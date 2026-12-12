@@ -374,6 +374,28 @@ describe('sandforge-autopilot — the matrix of five accounts and five opportuni
       expect(held.size).toBe(0);
     });
 
+    it('counts its read of the record types among the requests of the source it read to make the plan', async () => {
+      const { sourceQueries } = orgs();
+
+      await main(argv('--dry-run', '--json'));
+
+      const printed = JSON.parse(out.join('')) as {
+        writeGate: { sourceRequestsRead?: { scan?: number; recordTypes?: number } };
+      };
+      // Both orgs' record types, a request of the source, then the five
+      // opportunities copied, a page.
+      const read = sourceQueries.filter(
+        (soql) => soql.startsWith(RECORD_TYPES_SOQL) || soql.startsWith('SELECT Id, RecordTypeId'),
+      );
+      expect(read).toHaveLength(2);
+      expect(printed.writeGate.sourceRequestsRead?.recordTypes).toBe(2);
+      const scan = printed.writeGate.sourceRequestsRead?.scan ?? 0;
+      expect(err.join('')).toContain(
+        `beside them, the scan and the read of the record types read ${scan + 2} request(s) of SRC ` +
+          'to make the plan',
+      );
+    });
+
     it('says what the run then meets: the same two held back, under the same words', async () => {
       orgs();
       await main(argv('--dry-run', '--json'));

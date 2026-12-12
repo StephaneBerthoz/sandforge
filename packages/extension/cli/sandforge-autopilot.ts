@@ -31,6 +31,7 @@ import type {
   ComplianceFrameworkType,
   ExecutionPlan,
   ForgeTargetAutomation,
+  RecordTypeGiven,
   RunCheckpointEstimate,
   RunCheckpointInfo,
   RunCheckpointRequest,
@@ -1110,8 +1111,49 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     writePlan.totalRows > 0
       ? await autopilotSourceApiCheck(writePlan, () => readApiBudget(sourceConn))
       : undefined;
-  // And beside them, what the scan and the fit read of it before any gate.
-  const sourceRequestsRead = sourceRequestsReadOf(scanRequests, fit?.report);
+  // What a dry run says of the record types of the records the run copies,
+  // read here, before the line below, which counts its requests of the
+  // source: a table cut short is read a page of 2 000 at a time, up to five
+  // hundred requests for a million records, and the line said none of them.
+  let recordTypesRead = 0;
+  const planRecordTypes = args.planOnly
+    ? await (async () => {
+        const deps = executorDeps();
+        const { querySource, countRecordTypes } = deps;
+        // Both read the record types of the records the run copies, once.
+        const recordTypes = new AutopilotExecutor({
+          ...deps,
+          ...(querySource
+            ? {
+                querySource: (soql: string) => {
+                  recordTypesRead++;
+                  return querySource(soql);
+                },
+              }
+            : {}),
+          ...(countRecordTypes
+            ? {
+                countRecordTypes: (objectApiName: string) => {
+                  recordTypesRead++;
+                  return countRecordTypes(objectApiName);
+                },
+              }
+            : {}),
+        });
+        const cutShort = scan.scope.cutShort;
+        return {
+          given: await recordTypes.recordTypesGivenOf(plan, recordCounts, scan.parentIds, cutShort),
+          heldBack: await recordTypes.recordTypesHeldBackOf(
+            plan,
+            recordCounts,
+            scan.parentIds,
+            cutShort,
+          ),
+        };
+      })()
+    : undefined;
+  // And beside them, what the scan, the fit and that read took of it before any gate.
+  const sourceRequestsRead = sourceRequestsReadOf(scanRequests, fit?.report, recordTypesRead);
   if (sourceApi) log(sourceReadsLine(sourceApi, args.source, sourceRequestsRead));
   // The target's validation rules on the objects the plan writes records of,
   // read as Sync's simulation reads them and never evaluated: each that may
@@ -1199,14 +1241,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // What the target gives the records that go in without a record type,
     // as the describe of the user the run writes as says: on each node of
     // the graph, its lines said, and in --json. A real run reads it back.
-    // Both read the record types of the records the run copies, once.
-    const recordTypes = new AutopilotExecutor(executorDeps());
-    const given = await recordTypes.recordTypesGivenOf(
-      plan,
-      recordCounts,
-      scan.parentIds,
-      scan.scope.cutShort,
-    );
+    const given = planRecordTypes?.given ?? new Map<string, RecordTypeGiven>();
     for (const node of graph.nodes) {
       const entry = given.get(node.objectApiName);
       if (entry) node.recordTypeGiven = entry;
@@ -1216,12 +1251,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // And the records a record type closed to the user the run writes as
     // holds back, as the run holds them: a plan of five opportunities, two on
     // such a type, said nothing of them, and the run wrote three.
-    const heldBack = await recordTypes.recordTypesHeldBackOf(
-      plan,
-      recordCounts,
-      scan.parentIds,
-      scan.scope.cutShort,
-    );
+    const heldBack = planRecordTypes?.heldBack ?? new Map<string, AutopilotRefusal[]>();
     for (const line of recordTypesHeldBackLines(heldBack)) log(line);
     for (const refused of refusedFor) log(`  ${wouldBeRefusedLine(refused)}`);
     if (args.json) {
@@ -1795,35 +1825,46 @@ export function anonymizationLines(plan: ExecutionPlan): string[] {
  * them, what the scan and the fit read of the source to make the plan, spent
  * before any gate. The line said the run's reads alone.
  *
- * @param readBefore - The requests the scan sent the source, and the fit's.
+ * @param readBefore - The requests the scan sent the source, the fit's, and
+ *   those of a dry run's read of the record types.
  */
 export function sourceReadsLine(
   api: ApiBudgetCheck,
   source: string,
-  readBefore: { scan?: number; fit?: number } = {},
+  readBefore: { scan?: number; fit?: number; recordTypes?: number } = {},
 ): string {
   const line = apiRequestsLine(api, source).replace(
     /^ {2}API requests:/,
     '  API requests read from the source:',
   );
-  const { scan = 0, fit = 0 } = readBefore;
-  if (scan + fit === 0) return line;
-  const who = scan > 0 && fit > 0 ? 'the scan and the fit' : scan > 0 ? 'the scan' : 'the fit';
-  return `${line}; beside them, ${who} read ${scan + fit} request(s) of ${source} to make the plan`;
+  const { scan = 0, fit = 0, recordTypes = 0 } = readBefore;
+  const parts = [
+    ...(scan > 0 ? ['the scan'] : []),
+    ...(fit > 0 ? ['the fit'] : []),
+    ...(recordTypes > 0 ? ['the read of the record types'] : []),
+  ];
+  if (parts.length === 0) return line;
+  const who = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
+  return (
+    `${line}; beside them, ${who} read ${scan + fit + recordTypes} request(s) of ${source} ` +
+    'to make the plan'
+  );
 }
 
 /**
- * The requests the scan and the fit read of the source to make a plan, as
- * `--json` says them under `writeGate.sourceRequestsRead`; absent when none
- * were counted.
+ * The requests the scan, the fit and a dry run's read of the record types
+ * took of the source to make a plan, as `--json` says them under
+ * `writeGate.sourceRequestsRead`; absent when none were counted.
  */
 export function sourceRequestsReadOf(
   scan: number | undefined,
   fit: Pick<AutopilotFitReport, 'requestsRead'> | undefined,
-): { scan?: number; fit?: number } | undefined {
+  recordTypes = 0,
+): { scan?: number; fit?: number; recordTypes?: number } | undefined {
   const read = {
     ...(scan !== undefined && scan > 0 ? { scan } : {}),
     ...(fit !== undefined && fit.requestsRead > 0 ? { fit: fit.requestsRead } : {}),
+    ...(recordTypes > 0 ? { recordTypes } : {}),
   };
   return Object.keys(read).length > 0 ? read : undefined;
 }

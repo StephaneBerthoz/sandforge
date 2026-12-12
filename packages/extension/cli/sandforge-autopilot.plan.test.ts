@@ -304,11 +304,16 @@ describe('sandforge-autopilot — what a plan copies', () => {
 
     await main(argv('--object', 'Lead', '--object', 'Obj004__c', '--plan-only'));
 
-    const scanned = /the scan read (\d+) request\(s\) of SRC to make the plan/.exec(out.join(''));
+    // With the dry run's read of both orgs' record types, a request of the source.
+    const read =
+      /the scan and the read of the record types read (\d+) request\(s\) of SRC to make the plan/.exec(
+        out.join(''),
+      );
     expect(out.join('')).toMatch(
-      /\n {2}API requests read from the source: about \d+, of the 14000 SRC has left of its 15000 a day; beside them, the scan read \d+ request\(s\) of SRC to make the plan\n/,
+      /\n {2}API requests read from the source: about \d+, of the 14000 SRC has left of its 15000 a day; beside them, the scan and the read of the record types read \d+ request\(s\) of SRC to make the plan\n/,
     );
-    expect(Number(scanned?.[1])).toBeGreaterThan(
+    const scanned = Number(read?.[1]) - 1;
+    expect(scanned).toBeGreaterThan(
       source.calls.queries.filter((q) => q.includes('WHERE Id IN (')).length,
     );
 
@@ -317,7 +322,12 @@ describe('sandforge-autopilot — what a plan copies', () => {
     const printed = JSON.parse(out.join('')) as {
       writeGate: { sourceRequestsRead?: { scan: number } };
     };
-    expect(printed.writeGate.sourceRequestsRead).toEqual({ scan: Number(scanned?.[1]) });
+    // Beside the scan, the dry run's read of both orgs' record types, one
+    // request of the source: no object of this target has a type besides Master.
+    expect(printed.writeGate.sourceRequestsRead).toEqual({
+      scan: scanned,
+      recordTypes: 1,
+    });
   });
 
   it('names the scan and the fit beside the run’s reads of the source, or the one that read', () => {
@@ -333,7 +343,11 @@ describe('sandforge-autopilot — what a plan copies', () => {
     expect(sourceReadsLine(api, 'SRC')).toBe(
       '  API requests read from the source: about 2, of the 100 SRC has left of its 15000 a day',
     );
+    expect(sourceReadsLine(api, 'SRC', { scan: 9, fit: 18, recordTypes: 3 })).toContain(
+      'beside them, the scan, the fit and the read of the record types read 30 request(s) of SRC',
+    );
     expect(sourceRequestsReadOf(9, { requestsRead: 0 })).toEqual({ scan: 9 });
+    expect(sourceRequestsReadOf(9, undefined, 2)).toEqual({ scan: 9, recordTypes: 2 });
     expect(sourceRequestsReadOf(undefined, undefined)).toBeUndefined();
   });
 
