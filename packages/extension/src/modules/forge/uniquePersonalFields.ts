@@ -296,6 +296,22 @@ export interface UpsertOfThePage {
   ): string | undefined;
   /** What the writer is told: the personal key it upserts the page by, when one was chosen. */
   writes(): { upsertKey?: string };
+  /**
+   * The key the writer upserts the page by (`BatchWriter.pickUpsertField`):
+   * of the External IDs the target lets the write set and the rows hold as
+   * read, the first in the alphabet whose value each row holds once — the
+   * personal key chosen, alone, when one was. None when the run does not
+   * upsert, or no key holds: the page is inserted. What a simulation, which
+   * sends nothing, tells the rows an upsert would write over by.
+   *
+   * @param rows - The rows as sent.
+   * @param read - The rows as read and cleaned, index-aligned with `rows`.
+   */
+  writerKey(
+    fields: readonly UpsertCandidate[],
+    rows: ReadonlyArray<Record<string, unknown>>,
+    read: ReadonlyArray<Pick<CleanedRecord, 'cleaned'>>,
+  ): string | undefined;
 }
 
 /**
@@ -356,6 +372,20 @@ export class KeysAsRead {
         return key;
       },
       writes: () => (chosen === undefined ? {} : { upsertKey: chosen }),
+      writerKey: (fields, rows, read) => {
+        if (!options.upserts) return undefined;
+        const candidates = fields
+          .filter(
+            (f) =>
+              f.externalId === true &&
+              options.creatable.has(f.name) &&
+              (chosen === undefined || f.name === chosen) &&
+              rows.every((row, i) => row[f.name] === read[i]?.cleaned[f.name]),
+          )
+          .map((f) => f.name)
+          .sort((a, b) => a.localeCompare(b));
+        return upsertKeyOfRows(candidates, rows, options.table).key;
+      },
     };
   }
 

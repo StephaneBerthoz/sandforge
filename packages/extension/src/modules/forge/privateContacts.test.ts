@@ -67,6 +67,17 @@ function aRun(remapper: IdRemapper, idsRead: string[] = []) {
   return { remapper, idsRead: new Set(idsRead), simulated: null, gaps: null };
 }
 
+/** What `held` is told of a simulation, counting its gaps in `gaps`. */
+function aSimulation(remapper: IdRemapper, gaps: SimulationGaps | null = null) {
+  return { remapper, idsRead: new Set<string>(), simulated: {}, gaps };
+}
+
+/** A simulated id, as `SimulatedIds` gives them: they differ in their last characters. */
+const simulatedId = (n: number): string => `003SIM${String(n).padStart(12, '0')}`;
+
+/** One account, as a reason names it. */
+const one = (id: string): ReadonlySet<string> => new Set([id]);
+
 const CONTACT = { objectApiName: 'Contact' };
 
 describe('PrivateContacts', () => {
@@ -88,13 +99,13 @@ describe('PrivateContacts', () => {
         {
           field: 'ContactId',
           parentObject: 'Contact',
-          reason: outsideTheCloneReason(ACCOUNT_OUT),
+          reason: outsideTheCloneReason(one(ACCOUNT_OUT)),
           ofAPrivateContact: true,
         },
       ],
     ]);
-    expect(outsideTheCloneReason(ACCOUNT_OUT)).toContain(
-      `the Account ${ACCOUNT_OUT} its AccountId`,
+    expect(outsideTheCloneReason(one(ACCOUNT_OUT))).toMatch(
+      new RegExp(`Add its Account to the clone: ${ACCOUNT_OUT}\\.$`),
     );
     expect(gaps.list(new Set())).toEqual([
       expect.objectContaining({
@@ -106,6 +117,48 @@ describe('PrivateContacts', () => {
         decisions: ['exclude_object', 'ignore'],
       }),
     ]);
+  });
+
+  it('says the rows of one write in one sentence, naming five accounts and counting the others', async () => {
+    // One sentence per write: a sample per account kept a group per account
+    // for the whole of an object read page by page, to show three.
+    const accounts = Array.from({ length: 7 }, (_, i) => `001000000000${100 + i}AAA`);
+    const sources = accounts.map((account, i) => ({
+      id: `003000000000${100 + i}AAA`,
+      account,
+    }));
+    const kept = new PrivateContacts(WITH_RELATIONS, target(), 'tgt');
+    const { cleaned, payloads } = contacts(...sources);
+    kept.note(CONTACT, cleaned, payloads);
+
+    const held = await kept.held(
+      'AccountContactRelation',
+      sources.map(({ id }) => ({ ContactId: id })),
+      aRun(written(Object.fromEntries(sources.map(({ id }, i) => [id, simulatedId(i)])))),
+    );
+
+    expect(new Set([...held.values()].map((entry) => entry.reason)).size).toBe(1);
+    expect(held.get(0)?.reason).toMatch(
+      new RegExp(`clone: ${accounts.slice(0, 5).join(', ')} and 2 more\\.$`),
+    );
+  });
+
+  it('counts in its gap every account and every contact of the target held for over the run, not the first write alone', async () => {
+    const kept = new PrivateContacts(WITH_RELATIONS, target(), 'tgt');
+    const { cleaned, payloads } = contacts(
+      { id: FAR, account: ACCOUNT_OUT },
+      { id: NEAR, account: ACCOUNT_IN },
+    );
+    kept.note(CONTACT, cleaned, payloads);
+    const remapper = written({ [FAR]: simulatedId(1), [NEAR]: simulatedId(2) });
+    const first = new SimulationGaps();
+    const second = new SimulationGaps();
+
+    await kept.held('AccountContactRelation', [{ ContactId: FAR }], aSimulation(remapper, first));
+    await kept.held('AccountContactRelation', [{ ContactId: NEAR }], aSimulation(remapper, second));
+
+    expect(first.list(new Set())[0]?.detail).toEqual({ accountsToAdd: 1 });
+    expect(second.list(new Set())[0]?.detail).toEqual({ accountsToAdd: 2 });
   });
 
   it('says the account read and not written apart from one outside the clone, which the gap does not count', async () => {
@@ -120,7 +173,7 @@ describe('PrivateContacts', () => {
       gaps,
     });
 
-    expect(held.get(0)?.reason).toBe(notWrittenReason(ACCOUNT_IN));
+    expect(held.get(0)?.reason).toBe(notWrittenReason(one(ACCOUNT_IN)));
     expect(gaps.list(new Set())[0]).not.toHaveProperty('detail');
     expect(heldByTheirWhy(held.values(), 'want')).toEqual([
       { count: 1, why: OF_A_PRIVATE_CONTACT },
@@ -174,7 +227,25 @@ describe('PrivateContacts', () => {
       aRun(written({}, { [FAR]: TARGET_COPY })),
     );
 
-    expect(held.get(0)?.reason).toBe(heldWithoutAccountReason(TARGET_COPY));
+    expect(held.get(0)?.reason).toBe(heldWithoutAccountReason(one(TARGET_COPY)));
+    expect(read.queryRecords.mock.calls).toEqual([
+      ['tgt', `SELECT Id, AccountId FROM Contact WHERE Id IN ('${TARGET_COPY}')`],
+    ]);
+  });
+
+  it('holds back the relations of two contacts linked to one record of the target, asking it once', async () => {
+    // The source repeated a value the target keeps unique: both rows linked
+    // to one contact, and only the second's relation was held back.
+    const read = target([{ Id: TARGET_COPY, AccountId: null }]);
+    const kept = new PrivateContacts(WITH_RELATIONS, read, 'tgt');
+
+    const held = await kept.held(
+      'AccountContactRelation',
+      [{ ContactId: FAR }, { ContactId: NEAR }],
+      aRun(written({}, { [FAR]: TARGET_COPY, [NEAR]: TARGET_COPY })),
+    );
+
+    expect([...held.keys()]).toEqual([0, 1]);
     expect(read.queryRecords.mock.calls).toEqual([
       ['tgt', `SELECT Id, AccountId FROM Contact WHERE Id IN ('${TARGET_COPY}')`],
     ]);
@@ -201,21 +272,135 @@ describe('PrivateContacts', () => {
     const kept = new PrivateContacts(WITH_RELATIONS, read, 'tgt');
     const { cleaned, payloads } = contacts({ id: FAR, account: ACCOUNT_OUT });
     const payload = { ...payloads[0], Ext__c: 'X-1' };
-    kept.note(CONTACT, cleaned, [payload], new Map([[payload, 'Ext__c']]));
+    kept.note(CONTACT, cleaned, [payload], {
+      linkedByTheirValue: new Map([[payload, 'Ext__c']]),
+      fields: [],
+    });
     const gaps = new SimulationGaps();
 
-    const held = await kept.held('AccountContactRelation', [{ ContactId: FAR }], {
-      remapper: written({}, { [FAR]: '003000000000099SIM' }),
-      idsRead: new Set<string>(),
-      simulated: {},
-      gaps,
-    });
+    const held = await kept.held(
+      'AccountContactRelation',
+      [{ ContactId: FAR }],
+      aSimulation(written({}, { [FAR]: simulatedId(99) }), gaps),
+    );
 
-    expect(held.get(0)?.reason).toBe(heldWithoutAccountReason(TARGET_COPY));
+    expect(held.get(0)?.reason).toBe(heldWithoutAccountReason(one(TARGET_COPY)));
     expect(read.queryRecords.mock.calls[0]?.[1]).toBe(
       "SELECT Id, Ext__c, AccountId FROM Contact WHERE Ext__c IN ('X-1')",
     );
     expect(gaps.list(new Set())[0]?.detail).toEqual({ targetContactsWithoutAccount: 1 });
+  });
+
+  it('asks a simulation once of two contacts it links by one value, and holds back both relations', async () => {
+    const read = target([{ Id: TARGET_COPY, AccountId: null, Ext__c: 'X-1' }]);
+    const kept = new PrivateContacts(WITH_RELATIONS, read, 'tgt');
+    const { cleaned, payloads } = contacts(
+      { id: FAR, account: ACCOUNT_OUT },
+      { id: NEAR, account: ACCOUNT_OUT },
+    );
+    const sent = payloads.map((payload) => ({ ...payload, Ext__c: 'X-1' }));
+    kept.note(CONTACT, cleaned, sent, {
+      linkedByTheirValue: new Map(sent.map((payload) => [payload, 'Ext__c'])),
+      fields: [],
+    });
+
+    const held = await kept.held(
+      'AccountContactRelation',
+      [{ ContactId: FAR }, { ContactId: NEAR }],
+      aSimulation(written({}, { [FAR]: simulatedId(1), [NEAR]: simulatedId(1) })),
+    );
+
+    expect([...held.keys()]).toEqual([0, 1]);
+    expect(read.queryRecords.mock.calls).toEqual([
+      ['tgt', "SELECT Id, Ext__c, AccountId FROM Contact WHERE Ext__c IN ('X-1')"],
+    ]);
+  });
+
+  it('matches a value as the target compares it: in its case, where the field tells case apart', async () => {
+    // The target holds `Abc` without an account and `abc` with one.
+    const read = {
+      queryRecords: vi.fn(async () => [
+        { Id: TARGET_COPY, AccountId: null, Ext__c: 'Abc' },
+        { Id: '003T00000000002AAA', AccountId: '001T00000000005AAA', Ext__c: 'abc' },
+      ]),
+    };
+    const kept = new PrivateContacts(WITH_RELATIONS, read, 'tgt');
+    const { cleaned, payloads } = contacts(
+      { id: FAR, account: ACCOUNT_OUT },
+      { id: NEAR, account: ACCOUNT_OUT },
+    );
+    const sent = [
+      { ...payloads[0], Ext__c: 'Abc' },
+      { ...payloads[1], Ext__c: 'abc' },
+    ];
+    kept.note(CONTACT, cleaned, sent, {
+      linkedByTheirValue: new Map(sent.map((payload) => [payload, 'Ext__c'])),
+      fields: [{ name: 'Ext__c', caseSensitive: true }],
+    });
+
+    const held = await kept.held(
+      'AccountContactRelation',
+      [{ ContactId: FAR }, { ContactId: NEAR }],
+      aSimulation(written({}, { [FAR]: simulatedId(1), [NEAR]: simulatedId(2) })),
+    );
+
+    expect([...held.keys()]).toEqual([0]);
+    expect(held.get(0)?.reason).toBe(heldWithoutAccountReason(one(TARGET_COPY)));
+  });
+
+  it('asks a simulation that would upsert a contact by the key, and lets go the relation of the contact the target holds with an account', async () => {
+    // Run on a sandbox copied from the source, an upsert writes over the
+    // target's contact, which keeps its account: the run sends the relation,
+    // which its dry run had held back, counting the contact created.
+    const read = target([{ Id: TARGET_COPY, AccountId: '001T00000000005AAA', Ext__c: 'X-1' }]);
+    const kept = new PrivateContacts(WITH_RELATIONS, read, 'tgt');
+    const { cleaned, payloads } = contacts({ id: FAR, account: ACCOUNT_OUT });
+    const sent = [{ ...payloads[0], Ext__c: 'X-1' }];
+    kept.note(CONTACT, cleaned, sent, {
+      linkedByTheirValue: new Map(),
+      upsertKey: 'Ext__c',
+      fields: [],
+    });
+
+    const held = await kept.held(
+      'AccountContactRelation',
+      [{ ContactId: FAR }],
+      aSimulation(written({ [FAR]: simulatedId(1) })),
+    );
+
+    expect(held.size).toBe(0);
+    expect(read.queryRecords.mock.calls[0]?.[1]).toBe(
+      "SELECT Id, Ext__c, AccountId FROM Contact WHERE Ext__c IN ('X-1')",
+    );
+  });
+
+  it('holds back, of a simulation that would upsert, the relation of a contact the target holds none of under the key, or holds without an account', async () => {
+    const read = target([{ Id: TARGET_COPY, AccountId: null, Ext__c: 'X-2' }]);
+    const kept = new PrivateContacts(WITH_RELATIONS, read, 'tgt');
+    const { cleaned, payloads } = contacts(
+      { id: FAR, account: ACCOUNT_OUT },
+      { id: NEAR, account: ACCOUNT_OUT },
+    );
+    const sent = [
+      { ...payloads[0], Ext__c: 'X-1' },
+      { ...payloads[1], Ext__c: 'X-2' },
+    ];
+    kept.note(CONTACT, cleaned, sent, {
+      linkedByTheirValue: new Map(),
+      upsertKey: 'Ext__c',
+      fields: [],
+    });
+
+    const held = await kept.held(
+      'AccountContactRelation',
+      [{ ContactId: FAR }, { ContactId: NEAR }],
+      aSimulation(written({ [FAR]: simulatedId(1), [NEAR]: simulatedId(2) })),
+    );
+
+    // Created, as the simulation counts it: its account is to add.
+    expect(held.get(0)?.reason).toBe(outsideTheCloneReason(one(ACCOUNT_OUT)));
+    // Written over: the target's contact holds no account.
+    expect(held.get(1)?.reason).toBe(heldWithoutAccountReason(one(TARGET_COPY)));
   });
 
   it('holds back the relation of a contact linked to a copy the run created without an account, asking nothing', async () => {
@@ -235,7 +420,7 @@ describe('PrivateContacts', () => {
       aRun(written({ [FAR]: TARGET_COPY }, { [NEAR]: TARGET_COPY })),
     );
 
-    expect(held.get(0)?.reason).toBe(outsideTheCloneReason(ACCOUNT_OUT));
+    expect(held.get(0)?.reason).toBe(outsideTheCloneReason(one(ACCOUNT_OUT)));
     expect(read.queryRecords).not.toHaveBeenCalled();
   });
 
@@ -293,7 +478,7 @@ describe('what a line says of the rows held back', () => {
   const relation = {
     field: 'ContactId',
     parentObject: 'Contact',
-    reason: outsideTheCloneReason(ACCOUNT_OUT),
+    reason: outsideTheCloneReason(one(ACCOUNT_OUT)),
     ofAPrivateContact: true as const,
   };
 

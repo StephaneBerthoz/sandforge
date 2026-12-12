@@ -19997,8 +19997,15 @@ export class ForgeExecutor {
           written,
         });
       }
-      // The contacts that go without their account, or linked by a value: see `PrivateContacts`.
-      state.privateContacts.note(node, cleanedRecords, recordsToInsert, linkedByTheirValue);
+      // The contacts without their account, and those a simulation links or would upsert by a
+      // value: see `PrivateContacts`.
+      const upsertKey =
+        state.simulated && upsert.writerKey(fieldInfos, recordsToInsert, cleanedRecords);
+      state.privateContacts.note(node, cleanedRecords, recordsToInsert, {
+        linkedByTheirValue,
+        ...(upsertKey ? { upsertKey } : {}),
+        fields: targetFields ?? [],
+      });
 
       // A quote line the platform copied from one of the run's products, under
       // the quote the product's opportunity syncs with, is the source's line:

@@ -1628,7 +1628,7 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
       field('Id'),
       field('LastName', { type: 'string', length: 80 }),
       field('AccountId', { isReference: true, referenceTo: ['Account'], nillable: true }),
-      field('Ext__c', { type: 'string', length: 20, unique: true }),
+      field('Ext__c', { type: 'string', length: 20, unique: true, externalId: true }),
     ],
     AccountContactRelation: [
       field('Id'),
@@ -1772,6 +1772,27 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
       updateRecords: vi.fn(async (_org: string, _object: string, rows: Record<string, unknown>[]) =>
         rows.map((row) => ({ id: String(row['Id']), success: true, errors: [] })),
       ),
+      // An upsert writes over the record its key matches, which keeps what
+      // the row does not send — its account among them —, or creates one.
+      upsertRecords: vi.fn(
+        async (
+          _org: string,
+          object: string,
+          key: string,
+          rows: Record<string, unknown>[],
+        ): Promise<InsertResult[]> =>
+          rows.map((row) => {
+            (sent[`${object} upsert`] ??= []).push(row);
+            const held = (target[object] ??= []).find((record) => record[key] === row[key]);
+            if (held) {
+              Object.assign(held, row);
+              return { id: String(held['Id']), success: true, created: false, errors: [] };
+            }
+            const created = id(prefix[object] ?? 'a00', 100 + ++next);
+            target[object].push({ ...(row as FakeRow), Id: created });
+            return { id: created, success: true, created: true, errors: [] };
+          }),
+      ),
     } satisfies ForgeExecutorDeps;
     return { deps, sent, target };
   }
@@ -1790,6 +1811,7 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
     dryRun: boolean,
     wholeTables = false,
     target: Record<string, FakeRow[]> = emptyTarget(),
+    more: ExecuteOptions = {},
   ) {
     const orgs = relationOrgs(tables, target);
     const events: ForgeProgressEvent[] = [];
@@ -1799,8 +1821,8 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
       'tgt',
       (event) => events.push(event),
       wholeTables
-        ? { objectSoqlFilters: { Account: "Name = 'Root'" }, dryRun }
-        : { rootRecordId: ROOT, rootObjectApiName: 'Account', dryRun },
+        ? { objectSoqlFilters: { Account: "Name = 'Root'" }, dryRun, ...more }
+        : { rootRecordId: ROOT, rootObjectApiName: 'Account', dryRun, ...more },
     );
     return { ...orgs, summary, events };
   }
@@ -1812,7 +1834,7 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
 
   /** The words the dry run and the run hold such a relation back with. */
   const HELD = [
-    `Not written: its contact goes in without its account, the Account ${ELSEWHERE} its AccountId names being outside the clone, and the target refuses the relation of a contact without an account (INVALID_CROSS_REFERENCE_KEY: You can't associate a private contact with an account). Add that account to the clone.`,
+    `Not written: its contact goes in without its account, outside the clone, and the target refuses the relation of a contact without an account (INVALID_CROSS_REFERENCE_KEY: You can't associate a private contact with an account). Add its Account to the clone: ${ELSEWHERE}.`,
   ];
 
   it('is counted refused by the dry run, with why and a gap, where it said the relation would be inserted', async () => {
@@ -1874,7 +1896,7 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
     for (const { summary, events } of [dry, real]) {
       expect(summary.failedCount).toBe(1);
       expect(lineOf(events)).toContain(
-        ', 1 failed, 1 of them held back, their contact going in without an account',
+        ', 1 failed, 1 of them held back, their contact without an account in the target',
       );
       expect(relationErrors(summary)[0]?.samples).toEqual([
         { recordSummary: 'ContactId → Contact (1 record)', messages: HELD },
@@ -1898,7 +1920,7 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
     const second = await cloneRoot(tables, false, false, target);
 
     const linked = [
-      `Not written: its contact is one the target held already, ${copy}, which has no account, and the target refuses the relation of a contact without an account (INVALID_CROSS_REFERENCE_KEY: You can't associate a private contact with an account). Give the target's contact an account first.`,
+      `Not written: its contact is one the target held already without an account, and the target refuses the relation of a contact without an account (INVALID_CROSS_REFERENCE_KEY: You can't associate a private contact with an account). Give the target's contact an account first: ${copy}.`,
     ];
     expect(first.summary.failedCount).toBe(1);
     for (const { summary } of [dry, second]) {
@@ -1925,5 +1947,29 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
 
     expect(third.summary.failedCount).toBe(0);
     expect(third.sent['AccountContactRelation']).toHaveLength(1);
+  });
+
+  it('lets go, in the dry run as in the run, the relation of a contact an upsert writes over in a target that holds it with an account', async () => {
+    // Upserted into a sandbox copied from the source, the contact is the
+    // target's, which keeps its account: the run sends the relation. Counted
+    // created, the dry run had held it back, partial for a run that ended clean.
+    const tables = source(false);
+    tables['Contact'] = [{ Id: FAR, LastName: 'Far', AccountId: ELSEWHERE, Ext__c: 'X-1' }];
+    const sandbox = (): Record<string, FakeRow[]> => ({
+      ...emptyTarget(),
+      Account: [{ Id: id('001', 900), Name: 'Elsewhere' }],
+      Contact: [{ Id: id('003', 900), LastName: 'Far', AccountId: id('001', 900), Ext__c: 'X-1' }],
+    });
+
+    const dry = await cloneRoot(tables, true, false, sandbox(), { upsertMode: 'auto' });
+    const real = await cloneRoot(tables, false, false, sandbox(), { upsertMode: 'auto' });
+
+    expect(dry.summary.failedCount).toBe(0);
+    expect(
+      gapOf(dry.summary, forgeGapId('private_contact', 'AccountContactRelation', 'ContactId')),
+    ).toBeUndefined();
+    expect(real.sent['Contact upsert']).toHaveLength(1);
+    expect(real.summary.failedCount).toBe(0);
+    expect(real.sent['AccountContactRelation']).toHaveLength(1);
   });
 });

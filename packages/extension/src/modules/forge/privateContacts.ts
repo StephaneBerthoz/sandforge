@@ -42,6 +42,7 @@ import type { CleanedRecord } from './stages/RecordCleaner.js';
 import { ACCOUNT, ACCOUNT_CONTACT_RELATION, CONTACT } from '../../core/common/platformRecords.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { idLists } from '../dataops/RecordRemoval.js';
+import { uniqueValueKey } from './describeBounds.js';
 
 /** The lookup of a contact at its account, which a private contact goes without. */
 const ACCOUNT_OF_A_CONTACT = 'AccountId';
@@ -64,43 +65,53 @@ const REMEMBERED = 1 << 20;
 /** The ids a read of the target asks at once, as the run asks unique values (`uniqueValueGaps`). */
 const IDS_PER_READ = 200;
 
-/**
- * Why a relation of a contact sent without its account is not written, as
- * its sample says it after "Not written: ": the same in a dry run and a run.
- * The account outside the clone, the way to write the relation is to add it.
- */
-export function outsideTheCloneReason(account: string): string {
-  return (
-    `its contact goes in without its account, the ${ACCOUNT} ${account} its ` +
-    `${ACCOUNT_OF_A_CONTACT} names being outside the clone, and the target refuses the ` +
-    `relation of a contact without an account (${PRIVATE_CONTACT_REFUSAL}). Add that account ` +
-    'to the clone.'
-  );
-}
+/** How many Ids a reason names, the others counted. */
+const IDS_SAID = 5;
 
-/** The same, of an account the run read and did not write: held back, or refused. */
-export function notWrittenReason(account: string): string {
-  return (
-    `its contact goes in without its account, the ${ACCOUNT} ${account} its ` +
-    `${ACCOUNT_OF_A_CONTACT} names being one this run read and did not write, and the target ` +
-    `refuses the relation of a contact without an account (${PRIVATE_CONTACT_REFUSAL}).`
-  );
+/** `ids` sorted, as a reason names them: the first few, and how many more. */
+function named(ids: ReadonlySet<string>): string {
+  const sorted = [...ids].sort();
+  const said = sorted.slice(0, IDS_SAID).join(', ');
+  return sorted.length > IDS_SAID ? `${said} and ${sorted.length - IDS_SAID} more` : said;
 }
 
 /**
- * The same, of a contact the target held already, which the run linked the
- * row to or wrote over: nothing the run writes gives it an account.
+ * Why the relations of contacts sent without their account are not written,
+ * as their sample says it after "Not written: ": the same in a dry run and a
+ * run, one sentence for the rows of one write, naming their accounts. The
+ * accounts outside the clone, the way to write the relations is to add them.
  */
-export function heldWithoutAccountReason(contact: string): string {
+export function outsideTheCloneReason(accounts: ReadonlySet<string>): string {
   return (
-    `its contact is one the target held already, ${contact}, which has no account, and the ` +
-    `target refuses the relation of a contact without an account (${PRIVATE_CONTACT_REFUSAL}). ` +
-    "Give the target's contact an account first."
+    'its contact goes in without its account, outside the clone, and the target refuses the ' +
+    `relation of a contact without an account (${PRIVATE_CONTACT_REFUSAL}). Add its ` +
+    `${ACCOUNT} to the clone: ${named(accounts)}.`
+  );
+}
+
+/** The same, of accounts the run read and did not write: held back, or refused. */
+export function notWrittenReason(accounts: ReadonlySet<string>): string {
+  return (
+    'its contact goes in without its account, one this run read and did not write, and the ' +
+    `target refuses the relation of a contact without an account (${PRIVATE_CONTACT_REFUSAL}): ` +
+    `${named(accounts)}.`
+  );
+}
+
+/**
+ * The same, of contacts the target held already, which the run linked the
+ * rows to or wrote over: nothing the run writes gives them an account.
+ */
+export function heldWithoutAccountReason(contacts: ReadonlySet<string>): string {
+  return (
+    'its contact is one the target held already without an account, and the target refuses ' +
+    `the relation of a contact without an account (${PRIVATE_CONTACT_REFUSAL}). Give the ` +
+    `target's contact an account first: ${named(contacts)}.`
   );
 }
 
 /** Why a line says the relations of contacts without an account were held back. */
-export const OF_A_PRIVATE_CONTACT = 'held back, their contact going in without an account';
+export const OF_A_PRIVATE_CONTACT = 'held back, their contact without an account in the target';
 
 /** A row held back before the write, as the step that holds them back keeps it. */
 export interface HeldRelation {
@@ -121,6 +132,29 @@ export interface RunWrites {
   wasCreated(sourceId: string): boolean;
 }
 
+/** A field of the target's describe, as much as a value of it is compared by. */
+export interface ComparedField {
+  name: string;
+  caseSensitive?: boolean;
+}
+
+/** A value a simulation asks the target by: the field, the value, and how it compares. */
+interface AskedBy {
+  field: string;
+  value: string;
+  caseSensitive?: boolean;
+}
+
+/** What a simulation's page of contacts tells of their rows besides what it sends. */
+export interface SimulatedContacts {
+  /** The payloads it links by a unique value the target holds, and the field (`uniqueValueGaps`). */
+  linkedByTheirValue: ReadonlyMap<Record<string, unknown>, string>;
+  /** The key the writer would upsert the page by (`UpsertOfThePage.writerKey`); none, it inserts. */
+  upsertKey?: string;
+  /** The target's describe of Contact: how each field compares its values. */
+  fields: readonly ComparedField[];
+}
+
 /** A source id as two orgs' reads may give it: by its first 15 characters. */
 function idKey(id: string): string {
   return id.slice(0, 15);
@@ -132,12 +166,34 @@ function hasAnAccount(row: Readonly<Record<string, unknown>>): boolean {
   return typeof account === 'string' && account !== '';
 }
 
+/** How a row read matches what was asked: an Id by its first 15 characters, a value as the target compares it. */
+function matchOf(asked: Pick<AskedBy, 'field' | 'caseSensitive'>, value: string): string {
+  return asked.field === 'Id' ? idKey(value) : uniqueValueKey(asked, value);
+}
+
+/** What the target answered of a contact asked: its record, and whether it holds an account. */
+interface TargetContact {
+  id: string;
+  withAccount: boolean;
+}
+
 /** One for every relation of a contact without an account, held back. */
 export class PrivateContacts {
   /** By the contact's source id, it and the account its row named, which it was sent without. */
   private readonly sentWithout = new Map<string, { contact: string; account: string }>();
-  /** By the contact's source id, the unique value a simulation linked it by. */
-  private readonly linkedBy = new Map<string, { field: string; value: string }>();
+  /** Of a simulation, by the contact's source id, the unique value it linked the contact by. */
+  private readonly linkedBy = new Map<string, AskedBy>();
+  /** Of a simulation, by the contact's source id, the key and value the writer would upsert it by. */
+  private readonly upsertedBy = new Map<string, AskedBy>();
+  /**
+   * By the target's id, the copies the run created without their account:
+   * read when a relation names a contact the run linked, built once after
+   * the contacts are noted.
+   */
+  private copies: Map<string, { contact: string; account: string }> | undefined;
+  /** The accounts outside the clone, and the target's contacts without one, held for so far. */
+  private readonly toAdd = new Set<string>();
+  private readonly ofTheTarget = new Set<string>();
   /** Whether the run writes relations: nothing is kept otherwise. */
   private readonly relationsWritten: boolean;
 
@@ -160,28 +216,35 @@ export class PrivateContacts {
   /**
    * Note, of the rows of `node` as the write sends them, the contacts that go
    * without the account their row named — a row that named none is private
-   * in the source, which held no relation of it —, and those a simulation
-   * links by a unique value the target holds.
+   * in the source, which held no relation of it —, and, of a simulation, the
+   * value it links each by, or the key the writer would upsert it by.
    *
    * @param payloads - The rows as sent, index-aligned with `cleaned`.
-   * @param linkedByTheirValue - Of a simulation, the payloads it links by a
-   *   unique value the target holds, and the field (`uniqueValueGaps`).
    */
   note(
     node: Pick<ForgeGraphNode, 'objectApiName'>,
     cleaned: readonly Pick<CleanedRecord, 'source'>[],
     payloads: readonly Record<string, unknown>[],
-    linkedByTheirValue: ReadonlyMap<Record<string, unknown>, string> = new Map(),
+    simulation?: SimulatedContacts,
   ): void {
     if (!this.relationsWritten || node.objectApiName !== CONTACT) return;
+    this.copies = undefined;
+    const compared = new Map((simulation?.fields ?? []).map((field) => [field.name, field]));
+    const by = (field: string | undefined, payload: Record<string, unknown>) => {
+      const value = field === undefined ? undefined : payload[field];
+      if (field === undefined || typeof value !== 'string' || value === '') return undefined;
+      const caseSensitive = compared.get(field)?.caseSensitive;
+      return { field, value, ...(caseSensitive !== undefined ? { caseSensitive } : {}) };
+    };
     cleaned.forEach(({ source }, index) => {
       const contact = source['Id'];
       if (typeof contact !== 'string') return;
       const payload = payloads[index] ?? {};
-      const field = linkedByTheirValue.get(payload);
-      const value = field === undefined ? undefined : payload[field];
-      if (field !== undefined && typeof value === 'string' && this.linkedBy.size < REMEMBERED) {
-        this.linkedBy.set(idKey(contact), { field, value });
+      const linked = by(simulation?.linkedByTheirValue.get(payload), payload);
+      if (linked && this.linkedBy.size < REMEMBERED) this.linkedBy.set(idKey(contact), linked);
+      const upserted = by(simulation?.upsertKey, payload);
+      if (upserted && this.upsertedBy.size < REMEMBERED) {
+        this.upsertedBy.set(idKey(contact), upserted);
       }
       const account = source[ACCOUNT_OF_A_CONTACT];
       if (typeof account !== 'string' || account === '') return;
@@ -195,9 +258,13 @@ export class PrivateContacts {
   /**
    * Of the rows of `objectApiName` about to be written, by their index, the
    * relations whose contact is without an account in the target, each held
-   * back with why: one the run created without an account it never wrote, or
-   * one the target held, which the target says has none. A simulation counts
-   * them among its gaps.
+   * back with why:
+   * - one the run created without an account it never wrote — of a
+   *   simulation that upserts it, only when the target holds no contact
+   *   under its key, or holds one without an account;
+   * - one the target held, which the run linked or wrote over, and which the
+   *   target says has none.
+   * A simulation counts them among its gaps.
    *
    * @param rows - The rows as read.
    * @param run - What the run wrote (`remapper`) and read (`idsRead`), whether
@@ -217,132 +284,186 @@ export class PrivateContacts {
     const held = new Map<number, HeldRelation>();
     if (objectApiName !== ACCOUNT_CONTACT_RELATION) return held;
     const { remapper } = run;
-    /**
-     * The accounts the copies the run created without one name, by the copy's
-     * target id, whole: a simulation's ids differ in their last characters.
-     */
-    const copies = new Map<string, string>();
-    for (const { contact, account } of this.sentWithout.values()) {
-      const copy = remapper.get(contact);
-      if (
-        copy !== undefined &&
-        remapper.isCreated(contact) &&
-        remapper.get(account) === undefined
-      ) {
-        copies.set(copy, account);
-      }
-    }
-    /** The accounts outside the clone, and the target's contacts without one, the rows name. */
-    const toAdd = new Set<string>();
-    const ofTheTarget = new Set<string>();
-    /** The rows whose contact is the target's record, by the index of the row. */
+    /** The rows held for an account outside the clone, or read and not written, and theirs. */
+    const outside = new Map<number, string>();
+    const unwritten = new Map<number, string>();
+    /** The rows whose contact the target is asked about, and the contact. */
     const asked = new Map<number, string>();
+    /** Of the rows asked about, those whose contact the simulation counted created without one. */
+    const created = new Map<number, string>();
+    const ofItsAccount = (index: number, account: string): void => {
+      if (run.idsRead.has(account)) unwritten.set(index, account);
+      else outside.set(index, account);
+    };
     rows.forEach((row, index) => {
       const contact = row[CONTACT_OF_A_RELATION];
       if (typeof contact !== 'string' || contact === '') return;
       const copy = remapper.get(contact);
       if (copy === undefined) return;
-      const account = copies.get(copy);
-      if (account === undefined) {
-        if (!remapper.wasCreated(contact)) asked.set(index, contact);
+      if (remapper.isCreated(contact)) {
+        const sent = this.sentWithout.get(idKey(contact));
+        if (sent === undefined || remapper.get(sent.account) !== undefined) return;
+        if (run.simulated && this.upsertedBy.has(idKey(contact))) {
+          asked.set(index, contact);
+          created.set(index, sent.account);
+        } else {
+          ofItsAccount(index, sent.account);
+        }
         return;
       }
-      if (run.idsRead.has(account)) {
-        held.set(index, heldFor(notWrittenReason(account)));
-        return;
-      }
-      toAdd.add(account);
-      held.set(index, heldFor(outsideTheCloneReason(account)));
+      if (remapper.wasCreated(contact)) return;
+      const sent = this.copyOf(copy, remapper);
+      if (sent === undefined) asked.set(index, contact);
+      else if (remapper.get(sent.account) === undefined) ofItsAccount(index, sent.account);
     });
-    const without = await this.heldByTheTarget([...new Set(asked.values())], run);
+    /** The rows whose contact the target holds without an account, and that contact. */
+    const withoutAccount = new Map<number, string>();
+    const answered = await this.askTheTarget([...new Set(asked.values())], run);
     for (const [index, contact] of asked) {
-      const record = without.get(idKey(contact));
-      if (record === undefined) continue;
-      ofTheTarget.add(record);
-      held.set(index, heldFor(heldWithoutAccountReason(record)));
+      const found = answered.get(idKey(contact));
+      const account = created.get(index);
+      if (found === undefined) {
+        // Upserted by a key the target holds no contact under: created, as counted.
+        if (account !== undefined) ofItsAccount(index, account);
+      } else if (!found.withAccount) {
+        withoutAccount.set(index, found.id);
+      }
     }
-    if (held.size > 0) {
-      run.gaps?.add({
-        kind: 'private_contact',
-        severity: 'blocking',
-        objectApiName,
-        field: CONTACT_OF_A_RELATION,
-        rows: held.size,
-        ...(toAdd.size + ofTheTarget.size > 0
-          ? {
-              detail: {
-                ...(toAdd.size > 0 ? { accountsToAdd: toAdd.size } : {}),
-                ...(ofTheTarget.size > 0 ? { targetContactsWithoutAccount: ofTheTarget.size } : {}),
-              },
-            }
-          : {}),
-        decisions: ['exclude_object', 'ignore'],
-      });
-    }
+    this.holdFor(held, outside, outsideTheCloneReason);
+    this.holdFor(held, unwritten, notWrittenReason);
+    this.holdFor(held, withoutAccount, heldWithoutAccountReason);
+    for (const account of outside.values()) this.remember(this.toAdd, account);
+    for (const contact of withoutAccount.values()) this.remember(this.ofTheTarget, contact);
+    if (held.size > 0) run.gaps?.add(this.gapOf(objectApiName, held.size));
     return held;
   }
 
+  /** Hold back `rows`, one sentence for all, naming the Ids each row is held for. */
+  private holdFor(
+    held: Map<number, HeldRelation>,
+    rows: ReadonlyMap<number, string>,
+    reason: (ids: ReadonlySet<string>) => string,
+  ): void {
+    if (rows.size === 0) return;
+    const said = reason(new Set(rows.values()));
+    for (const index of rows.keys()) {
+      held.set(index, {
+        field: CONTACT_OF_A_RELATION,
+        parentObject: CONTACT,
+        reason: said,
+        ofAPrivateContact: true,
+      });
+    }
+  }
+
+  /** Keep an Id among those counted, up to the bound. */
+  private remember(kept: Set<string>, id: string): void {
+    if (kept.size < REMEMBERED) kept.add(id);
+  }
+
   /**
-   * Of `contacts`, the source contacts the run linked or wrote over, those the
-   * target holds without an account, with the target's id of each, by the
-   * source id. Asked by the target's id; of a simulation, by the unique value
-   * it linked the contact by — one it did not link by a value, it knows
-   * nothing of. A read the target refuses says none: the relation goes as it
-   * did, for the target to answer.
+   * The copy without an account the run created whose target id is `copy`,
+   * when it created one: the index is built once after the contacts are
+   * noted, and only when a relation names a contact the run linked.
    */
-  private async heldByTheTarget(
+  private copyOf(
+    copy: string,
+    remapper: RunWrites,
+  ): { contact: string; account: string } | undefined {
+    if (this.copies === undefined) {
+      this.copies = new Map();
+      for (const sent of this.sentWithout.values()) {
+        const id = remapper.get(sent.contact);
+        // By the whole id: a simulation's ids differ in their last characters.
+        if (id !== undefined && remapper.isCreated(sent.contact)) this.copies.set(id, sent);
+      }
+    }
+    return this.copies.get(copy);
+  }
+
+  /**
+   * Of `contacts`, what the target holds of each, by the source id: asked by
+   * the target's id of a contact the run linked or wrote over; of a
+   * simulation, whose ids are its own, by the unique value it linked the
+   * contact by or the key it would upsert it by — one it did neither for, it
+   * knows nothing of. A read the target refuses says none: the relation goes
+   * as it did, for the target to answer.
+   */
+  private async askTheTarget(
     contacts: readonly string[],
     run: { remapper: RunWrites; simulated: unknown },
-  ): Promise<Map<string, string>> {
-    const without = new Map<string, string>();
-    /** Per field asked by, the source contact of each value asked, by how a row read matches it. */
-    const askedBy = new Map<string, { asked: string[]; contactOf: Map<string, string> }>();
+  ): Promise<Map<string, TargetContact>> {
+    const answered = new Map<string, TargetContact>();
+    /** Per field, what is asked by it, and the source contacts of each value as rows match it. */
+    const byField = new Map<
+      string,
+      { compare: AskedBy; values: Set<string>; contactsOf: Map<string, string[]> }
+    >();
     for (const contact of contacts) {
-      const linked = run.simulated ? this.linkedBy.get(idKey(contact)) : undefined;
-      const field = run.simulated ? linked?.field : 'Id';
-      const asked = run.simulated ? linked?.value : run.remapper.get(contact);
-      if (field === undefined || asked === undefined) continue;
-      const by = askedBy.get(field) ?? { asked: [], contactOf: new Map<string, string>() };
-      by.asked.push(asked);
-      by.contactOf.set(matchOf(field, asked), contact);
-      askedBy.set(field, by);
+      const key = idKey(contact);
+      const by: AskedBy | undefined = run.simulated
+        ? (this.upsertedBy.get(key) ?? this.linkedBy.get(key))
+        : (() => {
+            const id = run.remapper.get(contact);
+            return id === undefined ? undefined : { field: 'Id', value: id };
+          })();
+      if (by === undefined) continue;
+      const asked = byField.get(by.field) ?? {
+        compare: by,
+        values: new Set<string>(),
+        contactsOf: new Map<string, string[]>(),
+      };
+      asked.values.add(by.value);
+      const match = matchOf(by, by.value);
+      asked.contactsOf.set(match, [...(asked.contactsOf.get(match) ?? []), contact]);
+      byField.set(by.field, asked);
     }
     try {
-      for (const [field, { asked, contactOf }] of askedBy) {
+      for (const [field, { compare, values, contactsOf }] of byField) {
         const column = assertSoqlIdentifier(field);
         const selected = field === 'Id' ? 'Id' : `Id, ${column}`;
-        for (const list of idLists(asked, IDS_PER_READ)) {
+        for (const list of idLists([...values], IDS_PER_READ)) {
           const read = await this.target.queryRecords(
             this.targetOrgId,
             `SELECT ${selected}, ${ACCOUNT_OF_A_CONTACT} FROM ${CONTACT} WHERE ${column} IN (${list})`,
           );
           for (const row of read) {
             const value = row[field];
-            if (typeof value !== 'string' || hasAnAccount(row)) continue;
-            const contact = contactOf.get(matchOf(field, value));
-            if (contact !== undefined) without.set(idKey(contact), String(row['Id']));
+            if (typeof value !== 'string') continue;
+            const found = { id: String(row['Id']), withAccount: hasAnAccount(row) };
+            for (const contact of contactsOf.get(matchOf(compare, value)) ?? []) {
+              answered.set(idKey(contact), found);
+            }
           }
         }
       }
     } catch {
       return new Map();
     }
-    return without;
+    return answered;
   }
-}
 
-/**
- * How a row read matches what was asked: an id by its first 15 characters,
- * a unique value whatever its case, as the target compares it unless the
- * field tells case apart.
- */
-function matchOf(field: string, value: string): string {
-  return field === 'Id' ? idKey(value) : value.toLowerCase();
-}
-
-/** A relation held back for its contact, with why. */
-function heldFor(reason: string): HeldRelation {
-  return { field: CONTACT_OF_A_RELATION, parentObject: CONTACT, reason, ofAPrivateContact: true };
+  /**
+   * The gap of the relations held back, as a simulation counts it: how many
+   * accounts outside the clone their contacts name, which adding to the clone
+   * writes them, and how many contacts of the target hold none — over the
+   * whole run, as `SimulationGaps` keeps the largest of each.
+   */
+  private gapOf(objectApiName: string, rows: number): FoundGap {
+    const detail = {
+      ...(this.toAdd.size > 0 ? { accountsToAdd: this.toAdd.size } : {}),
+      ...(this.ofTheTarget.size > 0 ? { targetContactsWithoutAccount: this.ofTheTarget.size } : {}),
+    };
+    return {
+      kind: 'private_contact',
+      severity: 'blocking',
+      objectApiName,
+      field: CONTACT_OF_A_RELATION,
+      rows,
+      ...(Object.keys(detail).length > 0 ? { detail } : {}),
+      decisions: ['exclude_object', 'ignore'],
+    };
+  }
 }
 
 /**
