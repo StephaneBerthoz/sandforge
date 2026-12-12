@@ -65,7 +65,9 @@ export const WRITERS = [
   {
     module: 'Seed',
     file: 'packages/extension/src/modules/seed/seedInsert.ts',
-    writes: 'the records of a seed, the panel’s and the command line’s, through REST',
+    writes:
+      'the records of a seed, the panel’s and the command line’s, through REST, and the ' +
+      'records a Bulk API job of theirs was refused for a limit, sent again by REST',
   },
   {
     module: 'Seed',
