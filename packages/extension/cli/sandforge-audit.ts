@@ -145,8 +145,9 @@ back. A run of a seed or a sync stopped during a call names the call, whose
 records no file names, with the listing its removal makes of what the run's
 user created then; each Bulk API job its file names that no line of it
 answers is named by its id and counted, its removal reading it back first. A
-lease whose run stopped as it assigned a set, and that names no assignment of
-it, is listed with its count unknown. It asks sf for the
+lease whose run stopped as it assigned a set, or is assigning one that instant,
+and that names no assignment of it, is listed with its count unknown. It asks
+sf for the
 org's Organization Id, which those stores are filed under, and reads no record;
 a run the org cannot be told of is looked for under the alias alone, and said.
 An Autopilot copy keeps no Id of what it created: it is listed apart, with the
@@ -420,7 +421,7 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
     lines.push(
       `${pad}left, count unknown: ${row.leftUncounted.join(', ')}` +
         (row.kind === 'mute'
-          ? ' — its run stopped as it assigned a permission set, made or not'
+          ? ' — its run stopped as it assigned a permission set, made or not, or is assigning one this instant'
           : ''),
     );
   }

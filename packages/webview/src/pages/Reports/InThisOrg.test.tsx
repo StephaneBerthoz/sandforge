@@ -271,7 +271,8 @@ describe('InThisOrg', () => {
     );
     const syncRow = within(screen.getByTestId('in-this-org-kind-sync'));
     expect(syncRow.getByTestId('in-this-org-row-sync-in-flight').textContent).toContain(
-      "Its page's removal does not take what the call left.",
+      "Nothing in the panel settles it: its page's removal takes what the run's file names, " +
+        'not what the call left, and the call stays named here.',
     );
     expect(syncRow.getByTestId('in-this-org-row-sync-job').textContent).toContain(
       'Its page reads the job back by its id when it lists the run, and its removal takes what ' +
@@ -296,7 +297,7 @@ describe('InThisOrg', () => {
 
     expect(screen.getByTestId('in-this-org-row-mute-uncounted').textContent).toBe(
       'PermissionSetAssignment — left: not known. Its run stopped as it assigned a permission ' +
-        'set, made or not.',
+        'set, made or not, or is assigning one this instant.',
     );
     expect(screen.queryByTestId('in-this-org-row-mute-objects')).toBeNull();
     expect(screen.getByTestId('in-this-org-row-mute-line').textContent).toContain(

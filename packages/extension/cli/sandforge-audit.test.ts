@@ -993,7 +993,7 @@ describe('--left --release-mute', () => {
 
     expect(out).toContain(
       'left, count unknown: PermissionSetAssignment — its run stopped as it assigned a ' +
-        'permission set, made or not',
+        'permission set, made or not, or is assigning one this instant',
     );
     expect(out).toContain(
       `take back: ${takeBackLine({ tool: 'audit', words: ['--left', '--release-mute', '--org', 'TGT'] })}`,
