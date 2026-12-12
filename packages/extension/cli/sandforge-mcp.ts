@@ -86,6 +86,12 @@ import { journalDirOf } from './journalDir.js';
 import { CLONE_ORG_PLAN_RELAY, CLONE_ORG_RELAY } from './relayWords.js';
 import { attestedVerificationOf } from './mcpDataopsVerify.js';
 import {
+  ANONYMIZED_SOURCE_WORDS,
+  CLONE_RECORDS_QUERY_WORDS,
+  realDataRefusalOf,
+  scopedRealDataWords,
+} from './mcpRealData.js';
+import {
   ANSWER_READ,
   BUDGET_WORDS,
   answerRead,
@@ -206,7 +212,8 @@ export const INSTRUCTIONS =
   '{count, first, truncated: true}, never a refusal, a question, a total, a cost or a journal: ' +
   'answer_read gives the rest. A clone of the whole org, or of a sample of it that fits the ' +
   'target: clone_org_plan, show the person the question its plan comes back with, then ' +
-  'clone_org with that plan and confirm; its personal fields are always anonymized. A call ' +
+  'clone_org with that plan and confirm; its personal fields are always anonymized. ' +
+  'clone_record and clone_records anonymize those of a production source, always. A call ' +
   `still running after ${Math.round(holdMsOf() / 1000)} seconds hands back a run: run_status ` +
   'follows it, run_stop stops it. pipeline_plan says what a run of a pipeline exported from the ' +
   'Automation page would do and refuse, writing nothing; no tool runs one: its run is the ' +
@@ -2560,7 +2567,8 @@ export const TOOLS: readonly ServedTool[] = [
       'acceptAutomation. checkpointFirst takes a checkpoint of what ' +
       'the clone writes before its first write, and a dry run says what it would hold and cost. ' +
       'The answer names the run journal, which run_remove with module "forge" takes the run back ' +
-      'from, and the checkpoint it took, which checkpoint_rewind returns the org to.',
+      'from, and the checkpoint it took, which checkpoint_rewind returns the org to. ' +
+      ANONYMIZED_SOURCE_WORDS,
     readOnly: false,
     destructive: false,
     args: z.strictObject({
@@ -2601,6 +2609,7 @@ export const TOOLS: readonly ServedTool[] = [
       muteAutomation: muteFor('the clone'),
       checkpointFirst: checkpointFirst('the clone'),
     }),
+    refuseFirst: (raw) => realDataRefusalOf('clone_record', '--record <id>', raw),
     writesTo: (args) => (args.dryRun ? undefined : args.target),
     writes: 'creates the records of the clone in it',
     readFirst: 'a dry run of the same clone says what it would write and meet',
@@ -2608,6 +2617,9 @@ export const TOOLS: readonly ServedTool[] = [
       '--accept-automation': 'acceptAutomation',
       '--accept-emails': 'acceptEmails',
       '--mute-automation': 'muteAutomation',
+    },
+    named: {
+      '--no-anonymize': `is no parameter of any tool. ${scopedRealDataWords('--record <id>')}`,
     },
     after: (args, answer) =>
       args.dryRun ? [] : [...removalHint('forge', answer), ...rewindHint(answer)],
@@ -2649,7 +2661,8 @@ export const TOOLS: readonly ServedTool[] = [
       'confirm, the alias of target; the run reads the query again. acceptAutomation, ' +
       'acceptEmails, muteAutomation and checkpointFirst as for clone_record. maxReadTotal bounds ' +
       'the records it reads in all before it writes. The answer names the run journal, which ' +
-      'run_remove with module "forge" takes the run back from.',
+      'run_remove with module "forge" takes the run back from. ' +
+      ANONYMIZED_SOURCE_WORDS,
     readOnly: false,
     destructive: false,
     args: z
@@ -2741,6 +2754,7 @@ export const TOOLS: readonly ServedTool[] = [
         checkpointFirst: checkpointFirst('the clone'),
       })
       .superRefine(refuseCloneRecords),
+    refuseFirst: (raw) => realDataRefusalOf('clone_records', CLONE_RECORDS_QUERY_WORDS, raw),
     writesTo: (args) => (args.dryRun ? undefined : args.target),
     writes: 'creates the records of the clone in it',
     readFirst: 'a dry run of the same clone says the records it chose and what it would write',
@@ -2757,6 +2771,7 @@ export const TOOLS: readonly ServedTool[] = [
       '--fit':
         'is clone_org_plan\'s fit: "share", a sample of the whole org, whose fitWhere draws ' +
         "an object's roots among the records a condition keeps.",
+      '--no-anonymize': `is no parameter of any tool. ${scopedRealDataWords(CLONE_RECORDS_QUERY_WORDS)}`,
     },
     exits: {
       [NO_TERMINAL_EXIT]:

@@ -3021,6 +3021,85 @@ describe('sandforge-mcp: what the tools reach', () => {
   });
 });
 
+describe('sandforge-mcp: a production source, cloned by clone_record and clone_records', () => {
+  const RECORD = { source: 'SRC', target: 'SB', recordId: '001000000000001AAA', dryRun: true };
+  const RECORDS = { source: 'SRC', target: 'SB', object: 'Account', limit: 5, dryRun: true };
+  // The line the clone says of a production source, before its run.
+  const PRODUCTION_LINE =
+    'anonymize: on, SRC being a production org (--no-anonymize copies its personal data as it is)\n';
+
+  it('never hands the clone --no-anonymize, and says of the flag its line names that no tool gives it, with the terminal and the file that do', async () => {
+    const { ran, run } = scripts(() => ({ stdout: '{}', stderr: PRODUCTION_LINE }));
+    const c = client(run);
+    await c.initialized();
+
+    const record = await c.call('clone_record', RECORD);
+    const records = await c.call('clone_records', RECORDS);
+
+    expect(ran.map(({ script }) => script)).toEqual(['sandforge-clone', 'sandforge-clone']);
+    for (const { args } of ran) expect(args).not.toContain('--no-anonymize');
+    expect(textOf(record)).toContain(
+      "--no-anonymize, named above, is no parameter of any tool. An agent's clone of a " +
+        'production source always anonymizes its personal fields',
+    );
+    expect(textOf(record)).toContain(
+      `${commandOf('clone')} --record <id> --source <alias> --target <alias> --no-anonymize ` +
+        'after its --dry-run, or in a sandforge.yaml whose resource says accept: { realData: ' +
+        'true }',
+    );
+    expect(textOf(records)).toContain(
+      `${commandOf('clone')} --query "SELECT Id FROM <object> WHERE … LIMIT <n>" --source ` +
+        '<alias> --target <alias> --no-anonymize after its --dry-run',
+    );
+    await c.close();
+  });
+
+  it('refuses an argument that asks for the personal data as it is, in its words, before any script runs', async () => {
+    const { ran, run } = scripts(() => ({ stdout: '{}' }));
+    const c = client(run);
+    await c.initialized();
+
+    for (const [tool, base] of [
+      ['clone_record', RECORD],
+      ['clone_records', RECORDS],
+    ] as const) {
+      for (const asked of [{ anonymize: false }, { acceptRealData: true }, { noAnonymize: true }]) {
+        const refused = await c.call(tool, { ...base, ...asked });
+        expect(refused.isError, `${tool} ${JSON.stringify(asked)}`).toBe(true);
+        expect(refused.structuredContent).toMatchObject({ refusal: { code: 'ARGUMENTS' } });
+        expect(textOf(refused)).toContain(
+          `${tool}: the personal fields of a production source cannot be left as they are.`,
+        );
+        expect(textOf(refused)).toContain('--no-anonymize after its --dry-run');
+        expect(textOf(refused)).toContain('Nothing was run.');
+      }
+    }
+    expect(ran).toEqual([]);
+    await c.close();
+  });
+
+  it('says in the description of each that a production source is anonymized, always', async () => {
+    const c = client();
+    await c.initialized();
+
+    const tools = (await c.request('tools/list')).result?.tools as Array<{
+      name: string;
+      description: string;
+    }>;
+    for (const name of ['clone_record', 'clone_records']) {
+      const description = tools.find((tool) => tool.name === name)?.description ?? '';
+      expect(description, name).toContain(
+        'A source that is a production org, or will not say whether it is one, has its ' +
+          'personal fields anonymized, always',
+      );
+    }
+    expect(INSTRUCTIONS).toContain(
+      'clone_record and clone_records anonymize those of a production source, always.',
+    );
+    await c.close();
+  });
+});
+
 describe('sandforge-mcp: the records a query chooses (clone_records)', () => {
   const clone = { source: 'SRC', target: 'SB' };
 
