@@ -5,9 +5,12 @@
  * the next removal reads back. Such a removal ends on 3, as one that left
  * records of the run does: it ended on 0, and a pipeline that removed a run
  * killed during a call went on as if nothing of it were left, though what
- * the call wrote was named nowhere but on a line.
+ * the call wrote was named nowhere but on a line. Its status is `partial`,
+ * in its summary and in the audit trail, as a removal whose sweep was
+ * refused is (`removalStatusWithSweep`).
  */
 
+import type { ForgeUndoStatus } from '@sandforge/shared';
 import type { SyncRunKept } from '../src/modules/sync/SyncRunCreations.js';
 import type { InFlightCall } from './inFlightCall.js';
 
@@ -24,4 +27,17 @@ export function removalLeavesRunOpen(
 ): boolean {
   if (call !== undefined && call.settled !== true) return true;
   return fromFile && (run.jobs ?? []).length > 0;
+}
+
+/**
+ * The status of a removal that ended on `status`: `partial` for one that
+ * otherwise succeeded while it leaves the run open ({@link removalLeavesRunOpen}).
+ */
+export function removalStatusLeavingRunOpen(
+  status: ForgeUndoStatus,
+  call: InFlightCall | undefined,
+  run: Pick<SyncRunKept, 'jobs'>,
+  fromFile: boolean,
+): ForgeUndoStatus {
+  return status === 'success' && removalLeavesRunOpen(call, run, fromFile) ? 'partial' : status;
 }

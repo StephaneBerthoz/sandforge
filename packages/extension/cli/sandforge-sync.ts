@@ -113,7 +113,7 @@ import {
 import { nodeSyncIdMap, savedConfigIdMap } from '../src/modules/sync/SyncIdMap.js';
 import { cliEarlierRuns } from './syncEarlierRuns.js';
 import { typeDryRunTarget } from './dryRunTarget.js';
-import { removalLeavesRunOpen } from './syncRemovalOpen.js';
+import { removalStatusLeavingRunOpen } from './syncRemovalOpen.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import type { InsertFn, OperationOutcome } from '../src/modules/sync/DataSync.js';
 import { removalOrg, setBackToDraftOf } from '../src/modules/forge/ForgeRunRemoval.js';
@@ -4375,8 +4375,9 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     const removedAt = earlier?.undo?.removedAt ?? earlier?.restoredAt ?? earlier?.undeletedAt;
     const words = sweepOptionWords('--sweep-list');
     for (const line of nothingToRemoveLines(removedAt, call, args.target, words)) say(line);
-    output('success', [], 0);
-    if (removalLeavesRunOpen(call, run, false)) process.exit(RECORDS_LEFT_EXIT);
+    const left = removalStatusLeavingRunOpen('success', call, run, false);
+    output(left, [], 0);
+    if (left !== 'success') process.exit(RECORDS_LEFT_EXIT);
     return;
   }
 
@@ -4809,9 +4810,23 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   }
   const { readWhole, filesForgotten } = outcome.result;
   const sweep = parts?.result();
+  if (parts) {
+    call = await callAfterSweep({
+      store: subject.runs,
+      run,
+      call,
+      listing: sweepListing ?? parts.listing,
+      sweep,
+      clock,
+      by: 'sweep',
+      say,
+    });
+  }
   // A set the org refused to delete leaves the removal partial, as a record
-  // of the run it refused does, and is named with the org's answer.
-  const status = removalStatusWithSweep(statusWithSetsTaken(outcome.result.status, emptied), sweep);
+  // of the run it refused does, and is named with the org's answer; so does
+  // a call or a job the run is still open on.
+  const base = removalStatusWithSweep(statusWithSetsTaken(outcome.result.status, emptied), sweep);
+  const status = removalStatusLeavingRunOpen(base, call, run, subject.runs !== undefined);
   // What it deleted, and what it brought back from the recycle bin, against
   // what the run wrote, for the next storage gate of the org, as a seed's
   // removal and the panel's note it: run for real, the gates took off the
@@ -4841,18 +4856,6 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   const objects = emptied.object
     ? [...outcome.result.objects, emptied.object]
     : outcome.result.objects;
-  if (parts) {
-    call = await callAfterSweep({
-      store: subject.runs,
-      run,
-      call,
-      listing: sweepListing ?? parts.listing,
-      sweep,
-      clock,
-      by: 'sweep',
-      say,
-    });
-  }
   // Its total is the sum of its lines, as the clone's removal counts it: the
   // run's records alone, it left out the duplicate record sets it took.
   output(
@@ -4869,8 +4872,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     outcome.result.undeleted,
     mutedAutomation,
   );
-  const open = removalLeavesRunOpen(call, run, subject.runs !== undefined);
-  if (status !== 'success' || open) process.exit(RECORDS_LEFT_EXIT);
+  if (status !== 'success') process.exit(RECORDS_LEFT_EXIT);
 }
 
 // `tsx` runs this file directly; the import check keeps it silent under test.

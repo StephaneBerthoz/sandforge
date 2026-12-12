@@ -22,6 +22,7 @@ import {
   uncountedWritesOf,
 } from '../src/modules/forge/storageWritten.js';
 import { SYNC_RUNS_DIR, nodeSyncRunCreations } from '../src/modules/sync/SyncRunCreations.js';
+import { auditTrailFileOf, auditTrailFolderOf } from '../src/modules/audit/diskAuditTrail.js';
 
 vi.mock('../src/logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -1481,10 +1482,25 @@ describe('sandforge-sync --remove', () => {
       // the run taken back whole, though what the call wrote was named on a
       // line alone.
       const exit = stubExit();
-      await expect(main(argv('--remove', runFile, '--target', 'TGT'))).rejects.toThrow('exit 3');
+      await expect(main(argv('--remove', runFile, '--target', 'TGT', '--json'))).rejects.toThrow(
+        'exit 3',
+      );
       expect(org.all('Account').some((row) => row.Id === A2)).toBe(false);
+      // Partial, as a removal whose sweep was refused, in its summary and its audit entry.
+      expect(JSON.parse(stdout).result.status).toBe('partial');
+      const audited = readFileSync(auditTrailFileOf(auditTrailFolderOf()), 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line) as { action?: string; outcome?: string })
+        .filter((entry) => entry.action === 'cleanup_delete');
+      expect(audited.at(-1)?.outcome).toBe('partial');
       vi.mocked(process.exit).mockClear();
-      await expect(main(argv('--remove', runFile, '--target', 'TGT'))).rejects.toThrow('exit 3');
+      stdout = '';
+      await expect(main(argv('--remove', runFile, '--target', 'TGT', '--json'))).rejects.toThrow(
+        'exit 3',
+      );
+      expect(JSON.parse(stdout).result).toMatchObject({ status: 'partial', planned: 0 });
+      stdout = '';
 
       // A listing reads, and keeps its own exit codes.
       vi.mocked(process.exit).mockClear();
