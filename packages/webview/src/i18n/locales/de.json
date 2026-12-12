@@ -5187,6 +5187,7 @@
     "depthAllTooltip": "Jeder Datensatz jedes Objekts, das die Quell-Org Forge lesen und die Ziel-Org anlegen lässt",
     "depthAllHint": "ALL kopiert die gesamte Quell-Org: jedes Objekt, das das Ziel erstellen kann, jeden Datensatz davon, ohne Obergrenze. Objekte, die Salesforce nicht per API erstellen lässt, werden ausgelassen, und die Überprüfung nennt sie. Dateien werden nur kopiert, wenn Sie sie in der Überprüfung ankreuzen.",
     "allPreviewRealData": "{{source}} enthält Daten echter Personen – eine Produktions-Org oder eine als Staging markierte Sandbox: Ein Klon der gesamten Org anonymisiert ihre personenbezogenen Felder, sofern Sie PII anonymisieren nicht abwählen.",
+    "previewRealData": "{{source}} enthält Daten echter Personen – eine Produktions-Org oder eine als Staging markierte Sandbox: Ein Klon eines Datensatzes oder einer Abfrage daraus anonymisiert ihre personenbezogenen Felder, sofern Sie PII anonymisieren nicht abwählen.",
     "recordLimitSample": "Eine Stichprobe, die in das Ziel passt",
     "recordLimitSampleHint": "Aus jedem Objekt gezogene Datensätze, mit ihren untergeordneten Datensätzen und den Datensätzen, die sie nennen, so viele, wie das Ziel Platz hat: keiner ohne einen Datensatz, den er braucht. Die Überprüfung liest den Platz und legt fest, wie gezogen wird.",
     "leftOutWay": {

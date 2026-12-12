@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import type { SalesforceOrg } from '@sandforge/shared';
 
 import { useForgeForm } from './useForgeForm';
@@ -175,5 +175,111 @@ describe('useForgeForm, a clone of the whole org asked for again', () => {
     const { result } = renderHook(() => useForgeForm());
 
     expect(result.current.depth).toBe('direct');
+  });
+});
+
+/**
+ * A clone of a record or a query from an org that holds real people's data
+ * anonymizes it unless the user unticks it, as a clone of the whole org does:
+ * a record of a production org was copied with its people's names, addresses
+ * and numbers as read unless the box was ticked.
+ */
+describe('useForgeForm, Anonymize PII for a source that holds real people’s data', () => {
+  const PRODUCTION = {
+    id: 'org-prod',
+    alias: 'prod',
+    username: 'admin@prod.example.invalid',
+    orgType: 'Production',
+  } as SalesforceOrg;
+  const STAGING = {
+    id: 'org-uat',
+    alias: 'uat',
+    username: 'admin@uat.example.invalid',
+    orgType: 'Sandbox',
+    staging: true,
+  } as SalesforceOrg;
+  const SANDBOX = {
+    id: 'org-sbx',
+    alias: 'sbx',
+    username: 'admin@sbx.example.invalid',
+    orgType: 'Sandbox',
+  } as SalesforceOrg;
+
+  beforeEach(() => {
+    useForgeStore.getState().reset();
+    useOrgStore.setState({ orgs: [PRODUCTION, STAGING, SANDBOX], selectedOrgId: SANDBOX.id });
+  });
+
+  it('ticks it as such a source is picked for a record, follows the source until the user chooses, and keeps the choice after', () => {
+    const { result } = renderHook(() => useForgeForm());
+    expect(result.current.depth).toBe('direct');
+    expect(result.current.anonymize).toBe(false);
+
+    act(() => result.current.setSourceOrgId(PRODUCTION.id));
+    expect(result.current.anonymize).toBe(true);
+    act(() => result.current.setSourceOrgId(SANDBOX.id));
+    expect(result.current.anonymize).toBe(false);
+    act(() => result.current.setSourceOrgId(STAGING.id));
+    expect(result.current.anonymize).toBe(true);
+
+    // Unticked by the user: so it stays, whatever source is picked after.
+    act(() => result.current.setAnonymize(false));
+    act(() => result.current.setSourceOrgId(SANDBOX.id));
+    act(() => result.current.setSourceOrgId(PRODUCTION.id));
+    expect(result.current.anonymize).toBe(false);
+    expect(result.current.sourceHoldsRealData).toBe(true);
+  });
+
+  it('ticks it as the form opens on the production org the panel selected', () => {
+    useOrgStore.setState({ selectedOrgId: PRODUCTION.id });
+
+    const { result } = renderHook(() => useForgeForm(), { wrapper: StrictMode });
+
+    expect(result.current.sourceOrgId).toBe(PRODUCTION.id);
+    expect(result.current.anonymize).toBe(true);
+  });
+
+  it('ticks it again as ALL is picked with such a source, whatever was chosen for a record, as before', () => {
+    const { result } = renderHook(() => useForgeForm());
+    act(() => result.current.setSourceOrgId(PRODUCTION.id));
+    act(() => result.current.setAnonymize(false));
+
+    act(() => result.current.setDepth('all'));
+
+    expect(result.current.anonymize).toBe(true);
+  });
+
+  it('leaves no tick of the production org the panel selected on a source a run asked for again, or a table handed over, puts in its place', () => {
+    useOrgStore.setState({ selectedOrgId: PRODUCTION.id });
+    useForgeStore
+      .getState()
+      .cloneWholeOrgAgain({ sourceOrgId: SANDBOX.id, targetOrgId: STAGING.id });
+    const again = renderHook(() => useForgeForm(), { wrapper: StrictMode });
+    expect(again.result.current.sourceOrgId).toBe(SANDBOX.id);
+    expect(again.result.current.anonymize).toBe(false);
+    again.unmount();
+
+    useForgeStore.getState().handOverTable({
+      objectApiName: 'Invoice__c',
+      sourceOrgId: SANDBOX.id,
+      targetOrgId: STAGING.id,
+    });
+    const table = renderHook(() => useForgeForm(), { wrapper: StrictMode });
+    expect(table.result.current.sourceOrgId).toBe(SANDBOX.id);
+    expect(table.result.current.anonymize).toBe(false);
+  });
+
+  it('ticks it for a table handed over from a production org', () => {
+    useForgeStore.getState().handOverTable({
+      objectApiName: 'Invoice__c',
+      sourceOrgId: PRODUCTION.id,
+      targetOrgId: SANDBOX.id,
+    });
+
+    const { result } = renderHook(() => useForgeForm(), { wrapper: StrictMode });
+
+    expect(result.current.inputMode).toBe('soql');
+    expect(result.current.sourceOrgId).toBe(PRODUCTION.id);
+    expect(result.current.anonymize).toBe(true);
   });
 });

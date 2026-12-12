@@ -5187,6 +5187,7 @@
     "depthAllTooltip": "Chaque enregistrement de chaque objet que l'org source laisse lire à Forge et que la cible le laisse créer",
     "depthAllHint": "ALL copie toute l'org source : chaque objet que la cible peut créer, chaque enregistrement de chacun, sans plafond. Les objets que Salesforce ne laisse pas créer par l'API sont écartés, et la revue les nomme. Les fichiers ne sont copiés que si vous les cochez dans la revue.",
     "allPreviewRealData": "{{source}} contient les données de vraies personnes — une org de production, ou une sandbox marquée Préproduction : un clonage de toute cette org anonymise leurs champs personnels, sauf si vous décochez Anonymiser les PII.",
+    "previewRealData": "{{source}} contient les données de vraies personnes — une org de production, ou une sandbox marquée Préproduction : le clonage d'un enregistrement ou d'une requête depuis cette org anonymise leurs champs personnels, sauf si vous décochez Anonymiser les PII.",
     "recordLimitSample": "Un échantillon qui tient dans la cible",
     "recordLimitSampleHint": "Des enregistrements tirés de chaque objet, avec leurs enfants et les enregistrements qu'ils nomment, autant que la cible a de place : aucun sans un enregistrement dont il a besoin. La revue lit la place, et règle comment ils sont tirés.",
     "leftOutWay": {

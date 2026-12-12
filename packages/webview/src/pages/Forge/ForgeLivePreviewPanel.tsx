@@ -28,8 +28,9 @@ export interface ForgeLivePreviewPanelProps {
   targetAlias?: string;
   /**
    * The source holds real people's data — a production org, or a sandbox
-   * marked Staging — which a clone of its whole anonymizes unless unticked:
-   * the card says why Anonymize PII came on.
+   * marked Staging — which a clone of it anonymizes unless unticked, of a
+   * record, a query or the whole of it: the panel says why Anonymize PII came
+   * on.
    */
   sourceHoldsRealData?: boolean;
 }
@@ -43,7 +44,7 @@ export interface ForgeLivePreviewPanelProps {
  * off, that every personal field of the org goes as it is. The record
  * banner could not say it: it counts the fields of one previewed record,
  * and ALL previews none. Of a source that holds real people's data, why
- * Anonymize PII came on.
+ * Anonymize PII came on, whatever the clone takes of it.
  */
 export const ForgeLivePreviewPanel: React.FC<ForgeLivePreviewPanelProps> = ({
   preview,
@@ -178,6 +179,15 @@ export const ForgeLivePreviewPanel: React.FC<ForgeLivePreviewPanelProps> = ({
             // paints, for one figure.
             formatted: rootFieldCount.toLocaleString(i18n.resolvedLanguage ?? i18n.language),
           })}
+        </p>
+      )}
+
+      {/* Why Anonymize PII came on for a clone of a record or a query, as the
+          card of the whole org says it for ALL: the box was ticked with the
+          source, and is easily taken for a choice the user made. */}
+      {!wholeOrg && sourceHoldsRealData && anonymize && sourceAlias && (
+        <p className="text-[11px] text-text-secondary" data-testid="forge-real-data">
+          {t('forge.previewRealData', { source: sourceAlias })}
         </p>
       )}
 

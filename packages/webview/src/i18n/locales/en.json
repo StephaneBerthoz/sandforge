@@ -5187,6 +5187,7 @@
     "depthAllTooltip": "Every record of every object the source org lets Forge read and the target lets it create",
     "depthAllHint": "ALL copies the whole source org: every object the target can create, every record of each, with no cap. Objects Salesforce does not let an API create are left out, and Review names them. Files are copied only if you tick them on Review.",
     "allPreviewRealData": "{{source}} holds real people’s data — a production org, or a sandbox marked Staging: a clone of the whole of it anonymizes their personal fields unless you untick Anonymize PII.",
+    "previewRealData": "{{source}} holds real people’s data — a production org, or a sandbox marked Staging: a clone of a record or a query from it anonymizes their personal fields unless you untick Anonymize PII.",
     "recordLimitSample": "A sample that fits the target",
     "recordLimitSampleHint": "Records drawn from each object, with their children and the records they name, as many as the target has room for: none left without a record it needs. Review reads the room, and sets how they are drawn.",
     "leftOutWay": {

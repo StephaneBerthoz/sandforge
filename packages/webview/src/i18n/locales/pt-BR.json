@@ -5187,6 +5187,7 @@
     "depthAllTooltip": "Cada registro de cada objeto que a org de origem deixa o Forge ler e que o destino deixa criar",
     "depthAllHint": "ALL copia a org de origem inteira: cada objeto que o destino pode criar, cada registro de cada um, sem limite. Os objetos que o Salesforce não deixa criar pela API ficam de fora, e a revisão os nomeia. Os arquivos só são copiados se você os marcar na revisão.",
     "allPreviewRealData": "{{source}} contém dados de pessoas reais — uma org de produção, ou uma sandbox marcada como Staging: um clone dela inteira anonimiza os campos pessoais, a menos que você desmarque Anonimizar PII.",
+    "previewRealData": "{{source}} contém dados de pessoas reais — uma org de produção, ou uma sandbox marcada como Staging: um clone de um registro ou de uma consulta a partir dela anonimiza os campos pessoais, a menos que você desmarque Anonimizar PII.",
     "recordLimitSample": "Uma amostra que caiba no destino",
     "recordLimitSampleHint": "Registros sorteados de cada objeto, com seus filhos e os registros que eles indicam, tantos quantos couberem no destino: nenhum sem um registro de que precise. A revisão lê o espaço e define como são sorteados.",
     "leftOutWay": {

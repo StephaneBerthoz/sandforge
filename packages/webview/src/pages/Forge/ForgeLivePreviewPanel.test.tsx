@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import '../../i18n';
 import { ForgeLivePreviewPanel } from './ForgeLivePreviewPanel';
 import type { ForgeLivePreviewPanelProps } from './ForgeLivePreviewPanel';
@@ -105,6 +105,30 @@ describe('ForgeLivePreviewPanel', () => {
       expect(screen.getByTestId('forge-all-real-data').textContent).toBe(
         'prod holds real people’s data — a production org, or a sandbox marked Staging: a clone of the whole of it anonymizes their personal fields unless you untick Anonymize PII.',
       );
+      // The card says it: no second sentence under it.
+      expect(screen.queryByTestId('forge-real-data')).toBeNull();
+    });
+  });
+
+  describe('a clone of a record or a query from a source that holds real people’s data', () => {
+    it('says why Anonymize PII came on, the record previewed or not', () => {
+      for (const preview of [null, PREVIEW]) {
+        renderPanel({ preview, sourceAlias: 'prod', anonymize: true, sourceHoldsRealData: true });
+
+        expect(screen.getByTestId('forge-real-data').textContent).toBe(
+          'prod holds real people’s data — a production org, or a sandbox marked Staging: a clone of a record or a query from it anonymizes their personal fields unless you untick Anonymize PII.',
+        );
+        cleanup();
+      }
+    });
+
+    it('says nothing of it once unticked, nor of a source that holds none', () => {
+      renderPanel({ sourceAlias: 'prod', anonymize: false, sourceHoldsRealData: true });
+      expect(screen.queryByTestId('forge-real-data')).toBeNull();
+      cleanup();
+
+      renderPanel({ sourceAlias: 'dev', anonymize: true, sourceHoldsRealData: false });
+      expect(screen.queryByTestId('forge-real-data')).toBeNull();
     });
   });
 

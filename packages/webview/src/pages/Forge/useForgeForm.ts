@@ -83,8 +83,11 @@ export type ForgeTabMode = Exclude<ForgeInputMode, 'org'>;
 
 /**
  * Whether an org holds real people's data, as the page knows it: a production
- * org, or a sandbox marked Staging (a full copy, UAT). A clone of the whole of
- * such an org anonymizes its personal fields unless the user unticks it.
+ * org, or a sandbox marked Staging (a full copy, UAT). A clone of such an org,
+ * of a record, a query or the whole of it, anonymizes its personal fields
+ * unless the user unticks it. The command line knows no Staging mark: it
+ * anonymizes by default a source its Organization record says is a
+ * production org.
  */
 export function holdsRealData(
   org: Pick<SalesforceOrg, 'orgType' | 'staging'> | undefined,
@@ -451,18 +454,28 @@ export function useForgeForm(): ForgeFormState {
   const [carriedFiles, setCarriedFiles] = useState<{ maxFileSizeMB: number } | null>(null);
 
   /*
-   * A clone of the whole of an org that holds real people's data anonymizes
-   * their personal fields unless the user unticks it: set as ALL is picked
-   * with such a source, or such a source is picked under ALL. The user's own
-   * choice stands after that, ticked or not.
+   * A clone of an org that holds real people's data anonymizes their
+   * personal fields unless the user unticks it, whatever it takes of the org:
+   * a record or a query as the whole of it. A clone of a record from a
+   * production org copied its people's names, addresses and numbers as read
+   * unless the box was ticked.
+   *
+   * Picked with such a source, or such a source picked under it, ALL ticks
+   * the box whatever was chosen before. At any other depth, the box follows
+   * the source until the user's own choice, a template's or a past run's:
+   * ticked for one that holds real data, as it is by default otherwise — and
+   * the org the panel selected, which the form takes as it opens, then put
+   * aside for the source of a run asked for again or of a table handed over,
+   * leaves no tick of its own behind. The choice stands after that, ticked
+   * or not.
    */
   const anonymizeFor = useCallback(
     (nextDepth: ForgeDepth, nextSourceId: string): void => {
-      if (nextDepth === 'all' && holdsRealData(orgs.find((o) => o.id === nextSourceId))) {
-        setAnonymize(true);
-      }
+      const real = holdsRealData(orgs.find((o) => o.id === nextSourceId));
+      if (nextDepth === 'all' && real) setAnonymize(true);
+      else if (!anonymizeChosen.current) setAnonymizeState(everythingByDefault || real);
     },
-    [orgs, setAnonymize],
+    [orgs, setAnonymize, everythingByDefault],
   );
   const setDepth = useCallback(
     (next: ForgeDepth): void => {
@@ -571,7 +584,10 @@ export function useForgeForm(): ForgeFormState {
     if (!table) return;
     setInputMode('soql');
     setSoqlQuery(`SELECT Id FROM ${table.objectApiName}`);
-    if (orgs.some((o) => o.id === table.sourceOrgId)) setSourceOrgIdState(table.sourceOrgId);
+    if (orgs.some((o) => o.id === table.sourceOrgId)) {
+      setSourceOrgIdState(table.sourceOrgId);
+      anonymizeFor(depth, table.sourceOrgId);
+    }
     if (orgs.some((o) => o.id === table.targetOrgId)) setTargetOrgId(table.targetOrgId);
   });
   useEffect(() => {

@@ -1639,14 +1639,18 @@ describe('ForgeInput with ALL picked', () => {
 
   it('turns Anonymize PII on when the source is a production org, and leaves it to the user after', () => {
     render(<ForgeInput />);
-    selectOrg('forge-source-org', 'org-prod');
-    selectOrg('forge-target-org', 'org-tgt');
     const anonymize = screen.getByTestId('forge-anonymize-toggle') as HTMLInputElement;
     expect(anonymize.checked).toBe(false);
+    // A clone of a record from it anonymizes too, and the preview says why.
+    selectOrg('forge-source-org', 'org-prod');
+    selectOrg('forge-target-org', 'org-tgt');
+    expect(anonymize.checked).toBe(true);
+    expect(screen.getByTestId('forge-real-data').textContent).toContain('ProdOrg');
 
     fireEvent.click(screen.getByTestId('forge-depth-all'));
     expect(anonymize.checked).toBe(true);
     expect(screen.getByTestId('forge-all-real-data').textContent).toContain('ProdOrg');
+    expect(screen.queryByTestId('forge-real-data')).toBeNull();
 
     fireEvent.click(anonymize);
     expect(anonymize.checked).toBe(false);
