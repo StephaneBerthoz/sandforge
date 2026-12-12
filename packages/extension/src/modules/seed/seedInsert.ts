@@ -47,8 +47,12 @@
  * 200 refused (`SplitRun.refusedIn`), before those refused for a lock: a
  * record on its own first, then in calls half as large, never at 200, out of
  * the same allowance. Each is answered in its place; one the cancel left
- * unsent keeps the job's answer. The object's result says how many went
- * again and what became of them, before what the calls cost.
+ * unsent keeps the job's answer. The object's result says how many were
+ * written so — counted once the records refused for a lock went again too —
+ * and what a stop left of them, before what the calls cost. A record refused
+ * there is not counted: the pass of the object without the fields a rule
+ * refused may write it, as a job again, and a line that counted it said
+ * "still refused" of records the run wrote, and counted them twice.
  */
 
 import {
@@ -271,15 +275,34 @@ function limitOf(row: InsertedRow | undefined): GovernorLimitCause | undefined {
 /**
  * What became, over the run, of the records of an object a Bulk API job was
  * refused for a limit of the target's automation and that went again through
- * REST: written, refused again, answered by a call that broke once sent, or
- * waiting to go when the run was stopped. Those the allowance or the object
- * kept whole never sent again are not among them: the cost line counts them.
+ * REST, counted on each record's last answer once the insert is through — a
+ * send for a lock included —, and only so far as no later pass of the object
+ * can change it: written, answered by a call that broke once sent, or left
+ * refused when the run was stopped, as the job refused them or as a REST call
+ * refused them again. A record refused there is not counted: the pass of the
+ * object without the fields a rule refused may write it, as a job again, and
+ * counted then it would be counted twice, or said refused once written.
  */
 interface JobRowsAgain {
   written: number;
-  refused: number;
   mayHaveWritten: number;
-  notSent: number;
+  leftAsTheJobRefused: number;
+  leftAsACallRefused: number;
+}
+
+/**
+ * Of one insert, the records a job was refused for a limit that went to
+ * REST: their places among the insert's, and how many the cancel left.
+ */
+interface RowsAgain {
+  at: readonly number[];
+  leftAsTheJobRefused: number;
+  leftAsACallRefused: number;
+}
+
+/** A count of an object's records with what they are, read as a list: `99 left as the job refused them`. */
+function counted(count: number, what: string): string[] {
+  return count > 0 ? [`${count} ${what}`] : [];
 }
 
 /** Whether a record's answer is that of a REST call that broke once sent: see {@link MAY_HAVE_BEEN_WRITTEN}. */
@@ -287,27 +310,38 @@ function mayHaveBeenWritten(row: InsertedRow): boolean {
   return row.id === undefined && row.error?.endsWith(MAY_HAVE_BEEN_WRITTEN) === true;
 }
 
-/** The line of an object some of whose records a job was refused for a limit went again: see {@link JobRowsAgain}. */
+/**
+ * The line of an object some of whose records a job was refused for a limit
+ * went again (see {@link JobRowsAgain}): what they were written as, and what
+ * the stop left of them. Nothing when none of them was written so, nor left
+ * by a stop: the cost line says how they were sent.
+ */
 function jobRowsAgainLine(objectApiName: string, again: JobRowsAgain): string | undefined {
-  const went = again.written + again.refused + again.mayHaveWritten + again.notSent;
-  if (went === 0) return undefined;
+  const sent = again.written + again.mayHaveWritten;
+  const left = again.leftAsTheJobRefused + again.leftAsACallRefused;
+  if (sent + left === 0) return undefined;
   return (
-    `${objectApiName}: ${went} record(s) a Bulk API job was refused for a Salesforce limit of ` +
-    `the target's automation, ${BULK_CHUNK} at a time as a job hands them to a trigger, went ` +
-    `again through REST: ${again.written} written` +
-    (again.refused > 0 ? `, ${again.refused} still refused` : '') +
+    `${objectApiName}: records a Bulk API job was refused for a Salesforce limit of the ` +
+    `target's automation, ${BULK_CHUNK} at a time as a job hands them to a trigger, go again ` +
+    `through REST in smaller calls: ${again.written} written` +
     (again.mayHaveWritten > 0
-      ? `, ${again.mayHaveWritten} whose call broke once sent: the org may hold them`
+      ? `, ${again.mayHaveWritten} in a call that broke once sent: the org may hold them`
       : '') +
-    (again.notSent > 0 ? `, ${again.notSent} not sent again: the run was stopped` : '') +
+    (left > 0
+      ? `; the run was stopped before ${left}${sent > 0 ? ' more' : ''} were written: ` +
+        [
+          ...counted(again.leftAsTheJobRefused, 'left as the job refused them'),
+          ...counted(again.leftAsACallRefused, 'left as a REST call refused them again'),
+        ].join(', ')
+      : '') +
     '.'
   );
 }
 
 /**
  * What an object's result says of the calls a limit of the target's
- * automation refused, over the run so far: how many records a Bulk API job
- * was refused so went again through REST and what became of them; which
+ * automation refused, over the run so far: what the records a Bulk API job
+ * was refused so were written as through REST, and what a stop left; which
  * trigger hit which limit on a call of how many, the size it went at and the
  * calls that cost; the records kept from smaller calls once the allowance
  * was spent; and, for a record refused though sent on its own, what to fix.
@@ -417,8 +451,9 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
    * limit, with what it answered each: they go as the records of a call of
    * {@link BULK_CHUNK} refused, never at that size (`SplitRun.refusedIn`),
    * and each waits to go with the job's answer, which one the cancel left
-   * unsent keeps. `sentAgain` names the records a REST call answered,
-   * `unsent` those the cancel left waiting to go.
+   * unsent keeps. `left` names the records the cancel left waiting to go:
+   * `byJob` as the job refused them, `byCall` as a REST call refused them
+   * again, waiting to go in a smaller one.
    */
   const sendThroughRest = async (
     objectApiName: string,
@@ -428,13 +463,10 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
   ): Promise<{
     rows: InsertedRow[];
     stopped?: true;
-    sentAgain: ReadonlySet<number>;
-    unsent: ReadonlySet<number>;
+    left: { byJob: ReadonlySet<number>; byCall: ReadonlySet<number> };
   }> => {
-    /** The records a REST call answered, not a call that answered before this one. */
-    const sentAgain = new Set<number>();
     /** The records the cancel left waiting to go, answered as the org last refused them. */
-    const unsent = new Set<number>();
+    const left = { byJob: new Set<number>(), byCall: new Set<number>() };
     // A cancel stops the insert before each call, with what the calls
     // before it created: the rest of a large object used to be inserted
     // after the seed was cancelled. The first call included, as in the
@@ -443,9 +475,9 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
     // came between them would still send a call. The calls after it are
     // looked at by `beforeEachSend`. Records a job refused keep its answer.
     if (signal.aborted) {
-      if (!refusedIn) return { rows: [], stopped: true, sentAgain, unsent };
-      records.forEach((_, index) => unsent.add(index));
-      return { rows: [...refusedIn.answers], stopped: true, sentAgain, unsent };
+      if (!refusedIn) return { rows: [], stopped: true, left };
+      records.forEach((_, index) => left.byJob.add(index));
+      return { rows: [...refusedIn.answers], stopped: true, left };
     }
     const rows = Array.from<InsertedRow | undefined>({ length: records.length });
     /**
@@ -541,7 +573,7 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
           if (cause && answer) refusedForALimit.set(index, answer);
           return cause;
         },
-        settle: (part, answers, again, _notes, held) => {
+        settle: (part, answers, again) => {
           part.forEach((index, at) => {
             if (again.has(at)) return;
             // One answer per record sent is what the API gives; a record it
@@ -551,9 +583,6 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
                 `No result returned for the record: the org answered ${answers.length} ` +
                 `of the ${part.length} records of its call`,
             };
-            // Held, a record is settled with what an earlier answer said:
-            // a job's, for one a job refused that is not sent again.
-            if (!held) sentAgain.add(index);
           });
         },
         // The refusal alone: what follows it — a record on its own, smaller
@@ -577,12 +606,12 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
         const refusal = refusedForALimit.get(index);
         if (refusal && rows[index] === undefined) {
           rows[index] = refusal;
-          unsent.add(index);
+          (refusal === refusedIn?.answers[index] ? left.byJob : left.byCall).add(index);
         }
       }
-      return { rows: settledRows(rows), stopped: true, sentAgain, unsent };
+      return { rows: settledRows(rows), stopped: true, left };
     }
-    return { rows: settledRows(rows), sentAgain, unsent };
+    return { rows: settledRows(rows), left };
   };
 
   /**
@@ -620,15 +649,16 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
    * A record refused for anything else is not among them, nor one the job
    * never processed or gave no result for, whatever the job's own error
    * says: none of those answers is the record's own. `again` when some went
-   * to REST; `stopped` when the cancel came first or between two calls: the
-   * records not sent again keep the job's answer.
+   * to REST — their places, and what the cancel left of them —, counted once
+   * the insert is through (`countAgain`); `stopped` when the cancel came first
+   * or between two calls: the records not sent again keep the job's answer.
    */
   const limitsAgain = async (
     objectApiName: string,
     records: Record<string, unknown>[],
     rows: InsertedRow[],
     batchSize: number,
-  ): Promise<{ rows: InsertedRow[]; again?: true; stopped?: true }> => {
+  ): Promise<{ rows: InsertedRow[]; again?: RowsAgain; stopped?: true }> => {
     let cause: GovernorLimitCause | undefined;
     const at = rows.flatMap((row, i) => {
       const found = limitOf(row);
@@ -647,22 +677,42 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
     sent.rows.forEach((row, k) => {
       merged[at[k]] = row;
     });
+    const again: RowsAgain = {
+      at,
+      leftAsTheJobRefused: sent.left.byJob.size,
+      leftAsACallRefused: sent.left.byCall.size,
+    };
+    return { rows: merged, again, ...(sent.stopped ? { stopped: true } : {}) };
+  };
+
+  /**
+   * Counts in the object's account what became of the records a job was
+   * refused for a limit, at the places they went again from, by `final`: the
+   * insert's last answer of each, a send for a lock included. A record
+   * written so is written once, and one whose call broke is never sent
+   * again; a record refused there is not counted — a later pass of the
+   * object may write it (see {@link JobRowsAgain}).
+   */
+  const countAgain = (
+    objectApiName: string,
+    again: RowsAgain,
+    final: readonly InsertedRow[],
+  ): void => {
     const tally = jobRowsAgain.get(objectApiName) ?? {
       written: 0,
-      refused: 0,
       mayHaveWritten: 0,
-      notSent: 0,
+      leftAsTheJobRefused: 0,
+      leftAsACallRefused: 0,
     };
-    for (const k of sent.sentAgain) {
-      const row = sent.rows[k];
-      if (row === undefined) continue;
-      if (row.id !== undefined) tally.written++;
-      else if (mayHaveBeenWritten(row)) tally.mayHaveWritten++;
-      else tally.refused++;
+    for (const place of again.at) {
+      const row = final[place];
+      // Every place was the job's refusal: an id there is a REST call's.
+      if (row?.id !== undefined) tally.written++;
+      else if (row !== undefined && mayHaveBeenWritten(row)) tally.mayHaveWritten++;
     }
-    tally.notSent += sent.unsent.size;
+    tally.leftAsTheJobRefused += again.leftAsTheJobRefused;
+    tally.leftAsACallRefused += again.leftAsACallRefused;
     jobRowsAgain.set(objectApiName, tally);
-    return { rows: merged, again: true, ...(sent.stopped ? { stopped: true } : {}) };
   };
 
   const wait = deps.wait ?? ((ms: number) => waitUnlessStopped(ms, signal));
@@ -757,8 +807,13 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
           );
       const limits = streamed && (await limitsAgain(objectApiName, records, streamed, batchSize));
       // Cancelled as they went: what the job and the calls before the cancel answered.
-      if (limits?.stopped) return { ...answeredBy(limits.rows), stopped: true };
+      if (limits?.stopped) {
+        if (limits.again) countAgain(objectApiName, limits.again, limits.rows);
+        return { ...answeredBy(limits.rows), stopped: true };
+      }
       const locked = limits && (await lockedAgain(objectApiName, records, limits.rows, batchSize));
+      // Counted once the records refused for a lock went again too.
+      if (locked && limits.again) countAgain(objectApiName, limits.again, locked.rows);
       if (locked && (locked.notes.length > 0 || limits.again)) {
         return {
           ...answeredBy(locked.rows),
@@ -802,9 +857,13 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
       // Cancelled as they went: what the job and the calls before the cancel
       // answered, each record in its place, nothing sent again for a lock.
       if (limits?.stopped) {
+        if (limits.again) countAgain(objectApiName, limits.again, limits.rows);
         return { ...answeredBy(limits.rows), rows: limits.rows, stopped: true };
       }
       const locked = limits && (await lockedAgain(objectApiName, records, limits.rows, batchSize));
+      // Counted once the records refused for a lock went again too: one a
+      // REST call refused for a lock and a send for the lock wrote is written.
+      if (locked && limits.again) countAgain(objectApiName, limits.again, locked.rows);
       // Once a record went again, the result is that of the rows merged,
       // not the job's alone.
       if (locked && (locked.notes.length > 0 || limits.again)) {

@@ -735,16 +735,25 @@ describe('the write path of a seed, a Bulk API job whose chunks a trigger refuse
     fields: [] as string[],
   };
 
+  /** A record another transaction holds the parent of, as the org refuses it. */
+  const LOCK_REFUSAL = {
+    statusCode: 'UNABLE_TO_LOCK_ROW',
+    message: `unable to obtain exclusive access to this record or 1 records: 001${'0'.repeat(11)}9AAA`,
+  };
+
   /** Why a job failed whole, naming the limit as a trigger's refusal would. */
   const JOB_FAILED_FOR_THE_LIMIT =
     'Ledger_Trigger: System.LimitException: Too many SOQL queries: 201';
 
-  /** The line an object's result opens with once records a job was refused for a limit went again. */
-  function jobLine(object: string, rows: number, what: string): string {
+  /**
+   * The line an object's result opens with once records a job was refused for
+   * a limit went again: no count a later pass of the object could belie.
+   */
+  function jobLine(object: string, what: string): string {
     return (
-      `${object}: ${rows} record(s) a Bulk API job was refused for a Salesforce limit of the ` +
-      "target's automation, 200 at a time as a job hands them to a trigger, went again through " +
-      `REST: ${what}.`
+      `${object}: records a Bulk API job was refused for a Salesforce limit of the target's ` +
+      'automation, 200 at a time as a job hands them to a trigger, go again through REST in ' +
+      `smaller calls: ${what}.`
     );
   }
 
@@ -766,6 +775,9 @@ describe('the write path of a seed, a Bulk API job whose chunks a trigger refuse
    * too. `refused` words a job's refusal of a record otherwise, or refuses a
    * record no limit refused; `failed` fails the job whole with that error,
    * its records `unprocessed`, or with no result at all (`results: false`).
+   * The records `locked` names are refused once, by the first REST call the
+   * trigger takes them in, because another transaction holds a record their
+   * insert needs, and written by the next.
    * Every record written is kept with the row it came from, so a row written
    * twice shows. `hooks.answering` sees each REST call before it answers.
    */
@@ -775,13 +787,17 @@ describe('the write path of a seed, a Bulk API job whose chunks a trigger refuse
     refused,
     failed,
     results = true,
+    locked = new Set<string>(),
   }: {
     jobAbove?: number;
     restAbove?: number;
     refused?: (chunk: number) => string | undefined;
     failed?: string;
     results?: boolean;
+    locked?: ReadonlySet<string>;
   } = {}) {
+    /** Of `locked`, the records refused for the lock already: the next call writes them. */
+    const letGo = new Set<string>();
     const rest: number[] = [];
     const jobs: number[] = [];
     const written: Array<{ id: string; row: Record<string, unknown> }> = [];
@@ -806,7 +822,14 @@ describe('the write path of a seed, a Bulk API job whose chunks a trigger refuse
           if (sent.length > restAbove) {
             return sent.map(() => ({ success: false, errors: [REST_LIMIT_REFUSAL] }));
           }
-          return sent.map((row) => ({ success: true, id: save(row) }));
+          return sent.map((row) => {
+            const name = String(row['Name']);
+            if (locked.has(name) && !letGo.has(name)) {
+              letGo.add(name);
+              return { success: false, errors: [{ ...LOCK_REFUSAL, fields: [] }] };
+            }
+            return { success: true, id: save(row) };
+          });
         },
       }),
       query: async () => ({ records: [] }),
@@ -938,7 +961,7 @@ describe('the write path of a seed, a Bulk API job whose chunks a trigger refuse
     expect(answer.stopped).toBeUndefined();
     expect(eachWrittenOnceAtItsPlace(org, sent, answer.rows)).toBe(true);
     expect(answer.limitNotes).toEqual([
-      jobLine('Account', 200, '200 written'),
+      jobLine('Account', '200 written'),
       'Account: Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a time, ' +
         '7 calls more.',
     ]);
@@ -966,7 +989,7 @@ describe('the write path of a seed, a Bulk API job whose chunks a trigger refuse
     expect(second.errors).toEqual([]);
     expect(org.written).toHaveLength(500);
     expect(second.limitNotes).toEqual([
-      jobLine('Account', 400, '400 written'),
+      jobLine('Account', '400 written'),
       'Account: Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a time, ' +
         '11 calls more.',
     ]);
@@ -1031,6 +1054,28 @@ describe('the write path of a seed, a Bulk API job whose chunks a trigger refuse
     },
   );
 
+  it('counts as written the records a REST call sending again what a job was refused refused for a lock, once a send for the lock wrote them', async () => {
+    // Ten records of the first half the trigger takes are refused for a lock once.
+    const org = jobLimitOrg({
+      locked: new Set(Array.from({ length: 10 }, (_, i) => `Row ${10 + i}`)),
+    });
+    const { insert } = jobWriter(org, { wait: async () => {} });
+    const sent = records(250);
+
+    const answer = await insert('org', 'Account', sent, 200);
+
+    expect(org.rest).toEqual([1, 100, 50, 50, 99, 50, 49, 10]);
+    expect(answer.successIds).toHaveLength(250);
+    expect(answer.errors).toEqual([]);
+    expect(eachWrittenOnceAtItsPlace(org, sent, answer.rows)).toBe(true);
+    expect(answer.limitNotes?.[0]).toBe(jobLine('Account', '200 written'));
+    expect(answer.notes).toEqual([
+      'Account: 10 record(s) refused because the target could not lock a record their write ' +
+        'needed (UNABLE_TO_LOCK_ROW), sent again up to 3 times, waiting longer each time: ' +
+        '10 written.',
+    ]);
+  });
+
   it('sends no more than two records on their own when they are refused for the limit too, the others left as the job refused them, and says it', async () => {
     // A trigger past the limit for every record, alone or not.
     const org = jobLimitOrg({ restAbove: 0 });
@@ -1042,8 +1087,8 @@ describe('the write path of a seed, a Bulk API job whose chunks a trigger refuse
     expect(answer.successIds).toHaveLength(50);
     expect(answer.errors).toHaveLength(200);
     expect(answer.rows?.slice(2, 200).every((row) => row.error === JOB_LIMIT_REFUSAL)).toBe(true);
+    // Nothing was written so, and nothing left by a stop: the cost says the rest.
     expect(answer.limitNotes).toEqual([
-      jobLine('Account', 2, '0 written, 2 still refused'),
       'Account: Ledger_Trigger hit Too many SOQL queries on a call of 200, and 2 records sent on ' +
         'their own were refused too: not sent in smaller calls, 2 calls more.',
       GOVERNOR_LIMIT_KEPT_WHOLE,
@@ -1071,7 +1116,7 @@ describe('the write path of a seed, a Bulk API job whose chunks a trigger refuse
     expect(answer.errors).toHaveLength(100);
     expect(answer.errors.every((error) => error.endsWith(MAY_HAVE_BEEN_WRITTEN))).toBe(true);
     expect(answer.limitNotes?.[0]).toBe(
-      jobLine('Account', 200, '100 written, 100 whose call broke once sent: the org may hold them'),
+      jobLine('Account', '100 written, 100 in a call that broke once sent: the org may hold them'),
     );
   });
 
@@ -1104,7 +1149,11 @@ describe('the write path of a seed, a Bulk API job whose chunks a trigger refuse
     ).toBe(true);
     expect(answer.rows?.slice(101, 200).every((row) => row.error === JOB_LIMIT_REFUSAL)).toBe(true);
     expect(answer.limitNotes?.[0]).toBe(
-      jobLine('Account', 200, '1 written, 199 not sent again: the run was stopped'),
+      jobLine(
+        'Account',
+        '1 written; the run was stopped before 199 more were written: 99 left as the job ' +
+          'refused them, 100 left as a REST call refused them again',
+      ),
     );
   });
 
@@ -1127,7 +1176,10 @@ describe('the write path of a seed, a Bulk API job whose chunks a trigger refuse
     expect(answer.successIds).toHaveLength(50);
     expect(answer.errors).toEqual(Array.from({ length: 200 }, () => JOB_LIMIT_REFUSAL));
     expect(answer.limitNotes).toEqual([
-      jobLine('Account', 200, '0 written, 200 not sent again: the run was stopped'),
+      jobLine(
+        'Account',
+        '0 written; the run was stopped before 200 were written: 200 left as the job refused them',
+      ),
     ]);
   });
 
@@ -1250,9 +1302,7 @@ describe('the write path of a seed, a Bulk API job whose chunks a trigger refuse
     expect(answer.errors).toEqual([]);
     expect(answer.stopped).toBeUndefined();
     expect(new Set(org.written.map(({ row }) => row['Name'])).size).toBe(STREAMING_THRESHOLD + 100);
-    expect(answer.limitNotes?.[0]).toBe(
-      jobLine('Account', STREAMING_THRESHOLD, `${STREAMING_THRESHOLD} written`),
-    );
+    expect(answer.limitNotes?.[0]).toBe(jobLine('Account', `${STREAMING_THRESHOLD} written`));
   });
 });
 
