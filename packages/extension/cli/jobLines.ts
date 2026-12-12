@@ -13,6 +13,7 @@
  * short has its `inFlightCall`.
  */
 
+import type { ForgeUndoStatus } from '@sandforge/shared';
 import type { JobAnswered } from '../src/modules/sync/inFlightJob.js';
 import type { InFlightCall } from './inFlightCall.js';
 import { sweepOptionWords } from './removal/sweepCli.js';
@@ -105,6 +106,20 @@ export function leavesCallsOpen(
   answered: readonly JobAnswered[],
 ): boolean {
   return (call !== undefined && call.settled !== true) || jobsUnanswered(answered).length > 0;
+}
+
+/**
+ * A removal's status once its run's calls and jobs are read: `partial` for a
+ * removal that took all it set out to but leaves a call or a job unsettled
+ * ({@link leavesCallsOpen}), as a sweep refused leaves it (`removalStatusWithSweep`):
+ * read in the JSON, the status said success where the removal exited 3.
+ */
+export function statusWithCallsOpen(
+  status: ForgeUndoStatus,
+  call: InFlightCall | undefined,
+  answered: readonly JobAnswered[],
+): ForgeUndoStatus {
+  return status === 'success' && leavesCallsOpen(call, answered) ? 'partial' : status;
 }
 
 /** The jobs still unanswered under `jobsUnanswered`, for a removal's `--json`; nothing when none is. */

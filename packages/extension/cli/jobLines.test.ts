@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { JobAnswered } from '../src/modules/sync/inFlightJob.js';
-import { jobLines, jobsUnanswered, jobsUnansweredJson, leavesCallsOpen } from './jobLines.js';
+import {
+  jobLines,
+  jobsUnanswered,
+  jobsUnansweredJson,
+  leavesCallsOpen,
+  statusWithCallsOpen,
+} from './jobLines.js';
 
 const JOB = `750${'0'.repeat(11)}1AAA`;
 const AT = '2026-12-05T13:36:48.904Z';
@@ -96,5 +102,19 @@ describe('leavesCallsOpen', () => {
       leavesCallsOpen({ ...call, settled: true }, [job({ state: 'never-closed' }, true)]),
     ).toBe(false);
     expect(leavesCallsOpen(undefined, [])).toBe(false);
+  });
+});
+
+describe('statusWithCallsOpen', () => {
+  it('reads partial where a removal took all it set out to but leaves a call or a job open, and keeps any other status', () => {
+    const call = { objectApiName: 'Contact', rows: 20, at: '2026-12-05T13:42:11.598Z' };
+    expect(statusWithCallsOpen('success', call, [])).toBe('partial');
+    expect(
+      statusWithCallsOpen('success', undefined, [
+        job({ state: 'unread', reason: 'NOT_FOUND' }, false),
+      ]),
+    ).toBe('partial');
+    expect(statusWithCallsOpen('success', { ...call, settled: true }, [])).toBe('success');
+    expect(statusWithCallsOpen('cancelled', call, [])).toBe('cancelled');
   });
 });

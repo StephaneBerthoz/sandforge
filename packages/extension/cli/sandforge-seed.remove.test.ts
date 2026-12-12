@@ -76,6 +76,7 @@ import { syncRemovalPlan } from '../src/modules/sync/SyncRunCreations.js';
 import { leavesSome, readOrgInventory } from '../src/modules/audit/orgInventory.js';
 import { main, parseRemoveArgs, readRunSummary, runOfSummary } from './sandforge-seed.js';
 import { jobSpanMs } from './inFlightCall.js';
+import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 import { refusedSummary } from './runRefused.js';
 
 /** A fake id: the object's prefix and a counter, the length of a real one. */
@@ -1391,7 +1392,7 @@ describe('sandforge-seed --remove', () => {
       expect(JSON.parse(stdout)).toMatchObject({
         action: 'remove',
         inFlightCall: { objectApiName: 'Contact', rows: 3, at },
-        result: { status: 'success' },
+        result: { status: 'partial' },
       });
       // What the file names goes all the same.
       expect(org.deletes).toEqual([{ objectApiName: 'Account', ids: [A1] }]);
@@ -1429,10 +1430,15 @@ describe('sandforge-seed --remove', () => {
       await expect(main(argv('--remove', runFile, '--target', 'TGT', '--json'))).rejects.toThrow(
         'exit 3',
       );
+      // Read in the JSON or in the trail, it is partial, as its exit says.
       expect(JSON.parse(stdout)).toMatchObject({
         inFlightCall: { objectApiName: 'Contact', rows: 3, at },
-        result: { status: 'success' },
+        result: { status: 'partial' },
       });
+      const removals = diskAuditTrail(auditTrailFolderOf(), () => undefined)
+        .read()
+        .filter((entry) => entry.action === 'cleanup_delete');
+      expect(removals).toMatchObject([{ module: 'seed', outcome: 'partial' }]);
       expect(org.deletes).toEqual([{ objectApiName: 'Account', ids: [A1] }]);
       // Nothing of the file left, the call alone keeps it at 3.
       await expect(main(argv('--remove', runFile, '--target', 'TGT'))).rejects.toThrow('exit 3');
