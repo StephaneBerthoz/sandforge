@@ -650,10 +650,15 @@ async function frozenRows(
     for (const key of await mappedOrgIds(sasDir, guard)) {
       const matched: Matched = byPanelId(org, key) ? 'now' : byOrganizationId(org, key);
       if (matched === undefined) continue;
-      const loads = await new SasReferenceIdMappingStore(sasDir, {
-        guard,
-        orgId: key,
-      }).recordedLoads();
+      const store = new SasReferenceIdMappingStore(sasDir, { guard, orgId: key });
+      const loads = await store.recordedLoads();
+      // The call a load killed part way had under way, by the load: what the
+      // org took of it is in no file, as of a Seed or a Sync run killed so.
+      const calls = new Map(
+        (await store.stoppedCalls()).flatMap((stopped) =>
+          stopped.loadedAt !== undefined ? [[stopped.loadedAt, stopped.call] as const] : [],
+        ),
+      );
       for (const load of loads) {
         // A load kept before loads said what they created cannot be told from what it linked.
         if (!load.created) continue;
@@ -664,6 +669,7 @@ async function frozenRows(
         const { objects, ids } = objectsOf(records);
         if (objects.length === 0) continue;
         const state = matched === 'before' ? 'beforeRefresh' : 'ended';
+        const inFlightCall = state === 'ended' ? calls.get(load.endedAt) : undefined;
         rows.push({
           kind: 'frozen',
           module: 'frozen',
@@ -672,6 +678,7 @@ async function frozenRows(
           endedAt: load.endedAt,
           state,
           objects,
+          ...(inFlightCall ? { inFlightCall: { ...inFlightCall } } : {}),
           takeBack:
             state === 'beforeRefresh'
               ? { none: 'beforeRefresh' }
