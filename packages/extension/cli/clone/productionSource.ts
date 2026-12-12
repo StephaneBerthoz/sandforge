@@ -138,3 +138,25 @@ export async function sourceAnonymizationOf(
     ...('typed' in read ? { typed: read.typed } : {}),
   };
 }
+
+/**
+ * What a refused `--resume` says when the run taken up copied its source's
+ * personal data as the source holds it, and this one anonymizes it because
+ * of its source alone: a run journaled before a production source was
+ * anonymized by default, taken up with the very flags it ran with. The
+ * refusal said "--anonymize differ", a flag nobody gave; `--no-anonymize`
+ * takes the run up as it began. Nothing for any other refusal.
+ *
+ * @param takenUp - The config the run taken up began with, as its journal keeps it.
+ * @param now - The source, and whether this run anonymizes and why.
+ */
+export function resumeAnonymizedWords(
+  takenUp: { anonymizePII?: boolean } | undefined,
+  now: { source: string; anonymize: boolean; why?: string },
+): string {
+  if (takenUp?.anonymizePII !== false || !now.anonymize || now.why === undefined) return '';
+  return (
+    ` The run taken up copied the personal data of ${now.source} as it holds it, and this one ` +
+    'anonymizes it, as its anonymize line says: --no-anonymize takes it up as it began.'
+  );
+}

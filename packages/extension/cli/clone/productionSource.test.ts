@@ -10,6 +10,7 @@ import { parseArgs } from './args';
 import { typeOrg, type TypedOrg } from './remove';
 import {
   readsSource,
+  resumeAnonymizedWords,
   sourceAnonymizationOf,
   sourceRuleOf,
   typedOnce,
@@ -366,5 +367,27 @@ describe('the line', () => {
     expect(() => lineOf(['--record', RECORD, '--yes'])).toThrow(ExitCalled);
     expect(vi.mocked(process.exit)).toHaveBeenCalledWith(2);
     expect(stderr).toBe('--yes goes with --depth all: no other clone asks before it writes.\n');
+  });
+});
+
+describe('a resume refused for the anonymization alone', () => {
+  const PRODUCTION = { source: 'SRC', anonymize: true, why: PRODUCTION_WHY };
+
+  it('names --no-anonymize when the run taken up copied the data as it is and the source alone anonymizes this one', () => {
+    expect(resumeAnonymizedWords({ anonymizePII: false }, PRODUCTION)).toBe(
+      ' The run taken up copied the personal data of SRC as it holds it, and this one ' +
+        'anonymizes it, as its anonymize line says: --no-anonymize takes it up as it began.',
+    );
+  });
+
+  it('says nothing when the run taken up anonymized, the line asked for it, or the journal keeps no config', () => {
+    expect(resumeAnonymizedWords({ anonymizePII: true }, PRODUCTION)).toBe('');
+    expect(resumeAnonymizedWords({ anonymizePII: false }, { source: 'SRC', anonymize: true })).toBe(
+      '',
+    );
+    expect(
+      resumeAnonymizedWords({ anonymizePII: false }, { source: 'SRC', anonymize: false }),
+    ).toBe('');
+    expect(resumeAnonymizedWords(undefined, PRODUCTION)).toBe('');
   });
 });
