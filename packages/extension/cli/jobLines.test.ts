@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { JobAnswered } from '../src/modules/sync/inFlightJob.js';
-import { jobLines, jobsUnanswered, jobsUnansweredJson } from './jobLines.js';
+import { jobLines, jobsUnanswered, jobsUnansweredJson, leavesCallsOpen } from './jobLines.js';
 
 const JOB = `750${'0'.repeat(11)}1AAA`;
 
@@ -76,5 +76,18 @@ describe('jobsUnanswered', () => {
   it('gives no key once every job is answered', () => {
     expect(jobsUnansweredJson([job({ state: 'never-closed' }, true)])).toEqual({});
     expect(jobsUnansweredJson([])).toEqual({});
+  });
+});
+
+describe('leavesCallsOpen', () => {
+  const call = { objectApiName: 'Contact', rows: 20, at: '2026-12-05T13:42:11.598Z' };
+
+  it('holds a removal at 3 while a call is not settled or a job not read back, and lets it go once both are', () => {
+    expect(leavesCallsOpen(call, [])).toBe(true);
+    expect(leavesCallsOpen(undefined, [job({ state: 'running' }, false)])).toBe(true);
+    expect(
+      leavesCallsOpen({ ...call, settled: true }, [job({ state: 'never-closed' }, true)]),
+    ).toBe(false);
+    expect(leavesCallsOpen(undefined, [])).toBe(false);
   });
 });

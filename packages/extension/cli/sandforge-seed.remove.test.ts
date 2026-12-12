@@ -1378,7 +1378,10 @@ describe('sandforge-seed --remove', () => {
     it('says the call, whose records are not in its file, and gives it under inFlightCall', async () => {
       const exit = stubExit();
 
-      await main(argv('--remove', runFile, '--target', 'TGT', '--json'));
+      // The call settled by no sweep, the removal ends 3 (LD2).
+      await expect(main(argv('--remove', runFile, '--target', 'TGT', '--json'))).rejects.toThrow(
+        'exit 3',
+      );
 
       const line =
         '  the run stopped during a call of 3 Contact row(s): those TGT took are not in its ' +
@@ -1393,7 +1396,7 @@ describe('sandforge-seed --remove', () => {
       expect(org.deletes).toEqual([{ objectApiName: 'Account', ids: [A1] }]);
 
       stdout = '';
-      await main(argv('--remove', runFile, '--target', 'TGT'));
+      await expect(main(argv('--remove', runFile, '--target', 'TGT'))).rejects.toThrow('exit 3');
       expect(stdout).toContain(line);
     });
 
@@ -1401,7 +1404,9 @@ describe('sandforge-seed --remove', () => {
       cut({ sending: { object: 'Account', rows: 3, at } });
       const exit = stubExit();
 
-      await main(argv('--remove', runFile, '--target', 'TGT', '--json'));
+      await expect(main(argv('--remove', runFile, '--target', 'TGT', '--json'))).rejects.toThrow(
+        'exit 3',
+      );
 
       expect(exit.stderr()).not.toContain('The run created nothing');
       expect(exit.stderr()).toContain(
@@ -1413,6 +1418,38 @@ describe('sandforge-seed --remove', () => {
       expect(JSON.parse(stdout)).toMatchObject({
         inFlightCall: { objectApiName: 'Account', rows: 3, at },
       });
+    });
+
+    it('ends 3 while the run keeps a call no sweep settled, its listing and its preview keeping their codes, and 0 once the call is settled', async () => {
+      // Ended 0, a removal that could not say nothing was left of the run
+      // read to a script as one that took it back.
+      stubExit();
+
+      await expect(main(argv('--remove', runFile, '--target', 'TGT', '--json'))).rejects.toThrow(
+        'exit 3',
+      );
+      expect(JSON.parse(stdout)).toMatchObject({
+        inFlightCall: { objectApiName: 'Contact', rows: 3, at },
+        result: { status: 'success' },
+      });
+      expect(org.deletes).toEqual([{ objectApiName: 'Account', ids: [A1] }]);
+      // Nothing of the file left, the call alone keeps it at 3.
+      await expect(main(argv('--remove', runFile, '--target', 'TGT'))).rejects.toThrow('exit 3');
+      // A preview and a listing read, and keep their codes.
+      stdout = '';
+      await main(argv('--remove', runFile, '--target', 'TGT', '--preview', '--json'));
+      expect(JSON.parse(stdout).inFlightCall).toMatchObject({ objectApiName: 'Contact' });
+      vi.mocked(listSweep).mockResolvedValue(
+        listingOf(Date.parse(at) - 5_000, Date.parse(at) + 61_000),
+      );
+      stdout = '';
+      await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+      expect(JSON.parse(stdout).inFlightCall).toMatchObject({ settled: true });
+
+      // Settled, the removal ends 0: it returns, never reaching an exit.
+      stdout = '';
+      await main(argv('--remove', runFile, '--target', 'TGT', '--json'));
+      expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
     });
 
     it('dates the window of its listing by the call too, which its records end before', async () => {
@@ -1541,7 +1578,9 @@ describe('sandforge-seed --remove', () => {
       const exit = stubExit();
       const before = readFileSync(runFile, 'utf8');
 
-      await main(argv('--remove', runFile, '--target', 'TGT', '--sweep', '--json'));
+      await expect(
+        main(argv('--remove', runFile, '--target', 'TGT', '--sweep', '--json')),
+      ).rejects.toThrow('exit 3');
 
       expect(exit.stderr()).toContain(
         "  the call of 3 Contact row(s) the run stopped during stays named: 3 Contact record(s) the run's " +
@@ -1641,7 +1680,10 @@ describe('sandforge-seed --remove', () => {
       } as unknown as Connection);
       const exit = stubExit();
 
-      await main(argv('--remove', runFile, '--target', 'TGT', '--json'));
+      // A job not read back keeps the removal at 3 (LD2).
+      await expect(main(argv('--remove', runFile, '--target', 'TGT', '--json'))).rejects.toThrow(
+        'exit 3',
+      );
 
       const until = new Date(opened.getTime() + 3_600_000).toISOString();
       expect(exit.stderr()).toContain(

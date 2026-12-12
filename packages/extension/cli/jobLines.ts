@@ -14,6 +14,7 @@
  */
 
 import type { JobAnswered } from '../src/modules/sync/inFlightJob.js';
+import type { InFlightCall } from './inFlightCall.js';
 
 /** A job a removal read back and could not answer in the run's file, as its `--json` names it. */
 export interface JobUnanswered {
@@ -78,6 +79,20 @@ export function jobsUnanswered(answered: readonly JobAnswered[]): JobUnanswered[
     }
     return [{ job, objectApiName, state: read.state }];
   });
+}
+
+/**
+ * Whether a removal leaves of its run a REST call no sweep settled, or a
+ * Bulk API job the run's file holds no answer of: either may have left
+ * records in the org that no file names, and the removal ends as one that
+ * left records (exit 3), however its own deletes went. Ending 0, a removal
+ * that could not say "nothing is left" read as one that took the run back.
+ */
+export function leavesCallsOpen(
+  call: InFlightCall | undefined,
+  answered: readonly JobAnswered[],
+): boolean {
+  return (call !== undefined && call.settled !== true) || jobsUnanswered(answered).length > 0;
 }
 
 /** The jobs still unanswered under `jobsUnanswered`, for a removal's `--json`; nothing when none is. */
