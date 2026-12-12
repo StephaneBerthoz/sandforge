@@ -751,7 +751,9 @@ describe('a clone from records weighed before it writes', () => {
   // contacts) refused past --max-roots 10 after discovery, the target's
   // automation and the preflight: 403 requests to the source, 74 to the
   // target, and its words said "refused before anything else was read".
-  it('refuses a query that chooses more than the run takes on its one statement of the source, nothing of the target read', async () => {
+  // Of the target, the dry run reads its Organization record alone, as the
+  // real run does before anything else: whether it is a sandbox.
+  it('refuses a query that chooses more than the run takes on its one statement of the source, nothing of the target read but what it is', async () => {
     const { calls } = withOrgs();
 
     expect(
@@ -764,14 +766,14 @@ describe('a clone from records weighed before it writes', () => {
     );
     expect(calls.SRC.filter((call) => call === 'request').length).toBeLessThanOrEqual(3);
     expect(calls.SRC.filter((call) => call.startsWith('describe'))).toEqual([]);
-    expect(calls.TGT).toEqual([]);
+    expect(calls.TGT).toEqual(['query']);
     expect(json<GateJson>().apiRequests).toEqual({
       target: { sent: 0 },
       source: { sent: calls.SRC.filter((call) => call === 'request').length },
     });
   });
 
-  it('refuses a query that chooses none on that statement too, nothing of the target read', async () => {
+  it('refuses a query that chooses none on that statement too, nothing of the target read but what it is', async () => {
     const { calls } = withOrgs();
 
     expect(
@@ -780,7 +782,7 @@ describe('a clone from records weighed before it writes', () => {
 
     expect(json<GateJson>().refused?.code).toBe('NO_ROOTS');
     expect(calls.SRC.filter((call) => call.startsWith('describe'))).toEqual([]);
-    expect(calls.TGT).toEqual([]);
+    expect(calls.TGT).toEqual(['query']);
   });
 
   it('reads the records the query chooses once, before discovery, and its run takes those', async () => {

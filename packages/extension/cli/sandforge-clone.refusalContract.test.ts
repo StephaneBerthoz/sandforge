@@ -216,13 +216,9 @@ const TABLE: Array<RefusalRow & { orgs?: CloneOrgs }> = [
     // Read all the same, which only reads, and named, as a seed's dry run names it.
     dryRun: { as: 'listed', exit: DONE_EXIT },
     coded: false,
-    // Finding: the dry run does not type the target, names nothing a
-    // real run would be refused for and ends on 0. Finding: the real
-    // run's refusal is said in a sentence no code is noted for, read as FAILED.
-    known: [
-      'dry run --json: wouldBeRefusedCodes null does not hold PRODUCTION_TARGET',
-      'real run --json: refused.code "FAILED", where the table says PRODUCTION_TARGET',
-    ],
+    // Finding: the real run's refusal is said in a sentence no code is
+    // noted for, read as FAILED.
+    known: ['real run --json: refused.code "FAILED", where the table says PRODUCTION_TARGET'],
   },
   {
     name: 'a query that chooses no record',

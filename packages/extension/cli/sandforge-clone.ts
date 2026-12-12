@@ -494,6 +494,7 @@ import {
   sameRecord,
 } from './clone/remove.js';
 import { fieldsNotWrittenLines } from './clone/fieldsNotWritten.js';
+import { typeDryRunCloneTarget } from './clone/dryRunRefusals.js';
 
 // The reading of the command line, the removal and what every removal says of
 // its sweep are modules of their own, given on from here as they were: the
@@ -5810,8 +5811,13 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       ...(fit ? { fit } : {}),
     });
   };
+  // A dry run types it as the real run does, and names the refusal of a production org.
+  const dryTarget =
+    args.dryRun && !args.listObjects
+      ? await typeDryRunCloneTarget(conns.get(args.target)!, args.target, say)
+      : undefined;
   /** The target as its Organization record says it is, once typed. */
-  let typedTarget: TypedOrg | undefined;
+  let typedTarget: TypedOrg | undefined = dryTarget?.org;
   if (!args.dryRun && !args.listObjects) {
     const target = await typeOrg(conns.get(args.target)!);
     typedTarget = target;
@@ -6833,6 +6839,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
    * them, as the lines say them on stderr.
    */
   const dryRunRefusals: RunRefusal[] = [
+    ...(dryTarget?.production !== undefined ? [dryTarget.production] : []),
     ...(exclusionsRefused !== undefined ? [exclusionsRefused] : []),
     ...(muteRefused !== undefined ? [muteRefused] : []),
   ];

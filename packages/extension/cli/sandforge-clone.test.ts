@@ -2255,13 +2255,16 @@ describe('sandforge-clone describes', () => {
       const recordTypes = sent.filter((soql) => soql.includes(' FROM RecordType '));
       // The read of the target's automation says its own requests, as
       // discovery's counts are not the run's either.
-      // Nor is the read of how the source is read, made before the run.
+      // Nor is the read of how the source is read, made before the run, nor
+      // the target's Organization record, which a dry run reads as the real
+      // run does, to type it.
       const reads = sent.filter(
         (soql) =>
           !soql.startsWith('SELECT COUNT()') &&
           !soql.includes(' FROM RecordType ') &&
           !AUTOMATION_READ.test(soql) &&
-          soql !== READ_AS_SOQL,
+          soql !== READ_AS_SOQL &&
+          !soql.includes(' FROM Organization '),
       );
       expect(recordTypes).toHaveLength(2);
       expect(reads.length).toBeGreaterThan(0);
@@ -2325,6 +2328,7 @@ describe('sandforge-clone describes', () => {
           !asked.includes(' FROM RecordType ') &&
           !AUTOMATION_READ.test(asked) &&
           asked !== READ_AS_SOQL &&
+          !asked.includes(' FROM Organization ') &&
           asked !== NEXT,
       );
       expect(recordTypes).toHaveLength(4);
