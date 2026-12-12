@@ -104,6 +104,7 @@ import {
   type OrgClock,
 } from './inFlightCall.js';
 import { jobLines, jobsUnansweredJson } from './jobLines.js';
+import { runFileRemovalMark } from './runFileRemovalMark.js';
 import {
   removalRefusal,
   removalSummaryLines,
@@ -3672,13 +3673,15 @@ function subjectOfSummary(args: RemoveArgs, say: (line: string) => void): Remova
   let state: SyncRunRemovalState = earlier ?? {};
   const swept = sweptOfSummary(summary.result);
   const runUserId = swept.runUserId ?? runUserOfRunFile(summary.runFile, runId, 'sandforge-seed');
+  const mark = runFileRemovalMark(summary.runFile, run, 'sandforge-seed');
   return {
     run,
     ...(summary.targetOrgId !== undefined ? { targetOrgId: summary.targetOrgId } : {}),
     ...(earlier ? { earlier } : {}),
     ...swept,
     ...(runUserId !== undefined ? { runUserId } : {}),
-    // Kept beside the summary whatever the removal ended on, written whole
+    // Kept beside the summary, and beside the run's file it names
+    // (`runFileRemovalMark`), whatever the removal ended on, written whole
     // through a file renamed over it, readable by its owner alone: it names
     // the run's records and the org, as the run files do. The summary's
     // folder is the user's, and keeps its mode.
@@ -3692,6 +3695,7 @@ function subjectOfSummary(args: RemoveArgs, say: (line: string) => void): Remova
       );
       shutOwnerOnlySync(written, OWNER_ONLY_FILE_MODE);
       renameSync(written, removalsFile);
+      await mark(state);
     },
   };
 }

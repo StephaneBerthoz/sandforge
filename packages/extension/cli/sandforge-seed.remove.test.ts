@@ -73,6 +73,7 @@ import {
 import { nodeSeedRunCreations } from '../src/modules/seed/SeedRunCreations.js';
 import { nodeSeedRunsDropped } from '../src/modules/seed/seedRunsDropped.js';
 import { syncRemovalPlan } from '../src/modules/sync/SyncRunCreations.js';
+import { leavesSome, readOrgInventory } from '../src/modules/audit/orgInventory.js';
 import { main, parseRemoveArgs, readRunSummary, runOfSummary } from './sandforge-seed.js';
 import { refusedSummary } from './runRefused.js';
 
@@ -352,6 +353,60 @@ describe('sandforge-seed --remove', () => {
     await main(argv('--remove', file, '--target', 'TGT', '--json'));
     expect(JSON.parse(stdout)).toMatchObject({ result: { status: 'success', planned: 0 } });
     expect(makeConn).not.toHaveBeenCalled();
+  });
+
+  it('keeps what a removal from a summary saved elsewhere did beside the run file it names: this machine lists nothing left', async () => {
+    // Run for real: a seed of 25 accounts taken back from its summary, saved
+    // in another folder than the journal. Every account went, and the run
+    // was still listed by sandforge audit --left with left: Account 25.
+    const journal = join(dir, 'journal');
+    const read = readRunSummary(readFileSync(file, 'utf8'));
+    if ('refusal' in read) throw new Error(read.refusal);
+    const recorder = nodeSeedRunCreations(journal).recorder({
+      runId: 'cli-run-1',
+      targetOrgId: ORG_ID,
+      targetAlias: 'TGT',
+      targetOrganizationId: ORG_ID,
+      ...(read.summary.startedAt !== undefined ? { startedAt: read.summary.startedAt } : {}),
+    });
+    await recorder.end({
+      status: 'success',
+      ...(read.summary.finishedAt !== undefined ? { finishedAt: read.summary.finishedAt } : {}),
+      objectResults: read.summary.result.objectResults,
+    });
+    const runFile = join(journal, 'seed-runs', 'cli-run-1.ndjson');
+    writeFileSync(file, JSON.stringify(summary({ runFile })));
+    const left = async () =>
+      (
+        await readOrgInventory(
+          {
+            panelIds: [],
+            organizationId: ORG_ID,
+            formerOrganizationIds: [],
+            names: ['TGT'],
+            lineAlias: 'TGT',
+          },
+          { journalRoot: journal, sasDirs: [], muteLeasesDir: join(dir, 'leases'), trail: [] },
+        )
+      ).rows
+        .filter(leavesSome)
+        .map((row) => ({ runId: row.runId, objects: row.objects }));
+    expect(await left()).toEqual([
+      {
+        runId: 'cli-run-1',
+        objects: [
+          { objectApiName: 'Contact', left: 2 },
+          { objectApiName: 'Account', left: 2 },
+        ],
+      },
+    ]);
+    const exit = stubExit();
+
+    await main(argv('--remove', file, '--target', 'TGT', '--json'));
+
+    expect(org.all('Account')).toEqual([]);
+    expect(await left()).toEqual([]);
+    expect(exit.stderr()).not.toContain('What this removal did');
   });
 
   // What the removal left names the run's records and the org: written under
