@@ -1802,6 +1802,7 @@ test('both READMEs open on Seed filling an empty org, and show the clone in its 
   assert.ok(flow.includes("path.resolve(SCREENSHOT_DIR, 'seed-flow.gif')"), 'no seed-flow test');
   for (const screen of [
     'sidepanel-first-org',
+    'cli-org-picker',
     'sidepanel-seed-hero',
     'template-card-prebuilt-crm-starter',
     'btn-quick-seed-start',
@@ -1815,6 +1816,7 @@ test('both READMEs open on Seed filling an empty org, and show the clone in its 
   }
   const said = [
     labelOf('sidePanel.firstOrg.title'),
+    labelOf('sidePanel.firstOrg.import'),
     labelOf('sidePanel.fillOrgAction'),
     crmStarter(),
     labelOf('seed.quickSeed.startSeeding'),

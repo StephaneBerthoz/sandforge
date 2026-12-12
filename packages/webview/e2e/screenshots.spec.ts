@@ -16,6 +16,7 @@ import {
 import type {
   CheckpointListEntry,
   CheckpointPreviewResponse,
+  CliOrgChoice,
   RecoveryReason,
   RecoveryStatus,
   RecoveryStepId,
@@ -94,6 +95,9 @@ const REVIEW_WIDTH = 1440;
  */
 const FIXED_NOW = new Date('2026-03-13T18:31:23Z');
 
+/** Where a page keeps how far `setClock` moved it from FIXED_NOW, in milliseconds. */
+const CLOCK_OFFSET_KEY = '__SCREENSHOT_CLOCK_OFFSET_MS__';
+
 /**
  * Answer "what time is it now" from FIXED_NOW, and change nothing else.
  *
@@ -110,25 +114,47 @@ const FIXED_NOW = new Date('2026-03-13T18:31:23Z');
  * Subclassing `Date` touches exactly the surface those reads use.
  * `Date.parse`, `Date.UTC` and every instance method are inherited untouched,
  * and `new Date(iso)` — the jobs table, the backup list — still parses what it
- * is given. Only the no-argument forms are answered from the fixture.
+ * is given. Only the no-argument forms are answered from the fixture, moved
+ * by `setClock` alone.
  */
 async function freezeClock(page: import('@playwright/test').Page): Promise<void> {
-  await page.addInitScript((millis: number) => {
-    const RealDate = Date;
-    class FixedDate extends RealDate {
-      constructor(...args: unknown[]) {
-        if (args.length === 0) {
-          super(millis);
-        } else {
-          super(...(args as [number]));
+  await page.addInitScript(
+    ({ millis, offsetKey }: { millis: number; offsetKey: string }) => {
+      const RealDate = Date;
+      const now = (): number =>
+        millis + Number((globalThis as unknown as Record<string, unknown>)[offsetKey] ?? 0);
+      class FixedDate extends RealDate {
+        constructor(...args: unknown[]) {
+          if (args.length === 0) {
+            super(now());
+          } else {
+            super(...(args as [number]));
+          }
+        }
+        static now(): number {
+          return now();
         }
       }
-      static now(): number {
-        return millis;
-      }
-    }
-    (globalThis as unknown as Record<string, unknown>).Date = FixedDate;
-  }, FIXED_NOW.getTime());
+      (globalThis as unknown as Record<string, unknown>).Date = FixedDate;
+    },
+    { millis: FIXED_NOW.getTime(), offsetKey: CLOCK_OFFSET_KEY },
+  );
+}
+
+/**
+ * Set a page's clock to FIXED_NOW plus `offsetMs`, and leave it there.
+ *
+ * A panel times a run under way by the clock: pinned, a seed half done read
+ * "Execution time: 0.0s". A flow moves the clock the way its run goes, from
+ * the start its fixtures give it to the end they give it.
+ */
+async function setClock(page: import('@playwright/test').Page, offsetMs: number): Promise<void> {
+  await page.evaluate(
+    ({ key, ms }) => {
+      (globalThis as unknown as Record<string, unknown>)[key] = ms;
+    },
+    { key: CLOCK_OFFSET_KEY, ms: offsetMs },
+  );
 }
 
 /**
@@ -1417,6 +1443,28 @@ const EMPTY_DEV_ORG = {
 };
 
 /**
+ * The orgs the Salesforce CLI holds in the Seed flow: the Developer Edition
+ * it fills, and a Dev Hub the CLI takes for production, which the list to
+ * tick leaves out.
+ */
+const CLI_ORGS: CliOrgChoice[] = [
+  {
+    username: EMPTY_DEV_ORG.username,
+    alias: EMPTY_DEV_ORG.alias,
+    host: new URL(EMPTY_DEV_ORG.instanceUrl).host,
+    presumed: 'developer',
+    registered: false,
+  },
+  {
+    username: 'admin@devhub.example',
+    alias: 'DevHub',
+    host: 'devhub.example.my.salesforce.com',
+    presumed: 'production',
+    registered: false,
+  },
+];
+
+/**
  * What CRM Starter writes, object by object, as `sandforge env validate`
  * counts the template: about 300 records, the figure the README gives.
  */
@@ -1429,6 +1477,9 @@ const CRM_STARTER_WRITES: ReadonlyArray<[string, number]> = [
   ['OpportunityLineItem', 75],
   ['Case', 50],
 ];
+
+/** How long the Seed flow's run takes, start to end, as its results say. */
+const SEED_RUN_MS = 41_000;
 
 /**
  * The editor beside the launcher in the Seed flow. VS Code shows the two side
@@ -1449,8 +1500,8 @@ function themeRgba(name: string): [number, number, number, number] {
 
 /**
  * The launcher beside the editor, as one frame: the launcher's screen, the
- * sidebar's border, then the panel's screen from its top — or the editor's
- * background alone, before anything opens in it.
+ * sidebar's border, then the panel's screen from its top. The editor always
+ * holds a panel: an empty one took three quarters of the first frames.
  *
  * `keepScroll` keeps the panel where the flow scrolled it: the button a
  * screen is about sits under its fold, and the top of the screen would leave
@@ -1458,38 +1509,35 @@ function themeRgba(name: string): [number, number, number, number] {
  */
 async function besideFrame(
   launcher: import('@playwright/test').Page,
-  panel: import('@playwright/test').Page | null,
+  panel: import('@playwright/test').Page,
   delayMs: number,
   { keepScroll = false }: { keepScroll?: boolean } = {},
 ): Promise<GifFrame> {
-  if (panel && !keepScroll) {
+  if (!keepScroll) {
     await panel.evaluate(() => document.querySelector('[data-testid="panel-app"]')?.scrollTo(0, 0));
   }
   await settle(launcher);
   const left = readPng(await launcher.screenshot({ animations: 'disabled' }));
-  const right = panel ? readPng(await panel.screenshot({ animations: 'disabled' })) : null;
+  const right = readPng(await panel.screenshot({ animations: 'disabled' }));
   const { width, height } = VIEWPORT;
   if (left.width !== LAUNCHER_WIDTH || left.height !== height) {
     throw new Error(
       `the launcher is ${left.width}x${left.height}, not ${LAUNCHER_WIDTH}x${height}`,
     );
   }
-  if (right && (right.width !== EDITOR_WIDTH || right.height !== height)) {
+  if (right.width !== EDITOR_WIDTH || right.height !== height) {
     throw new Error(`the editor is ${right.width}x${right.height}, not ${EDITOR_WIDTH}x${height}`);
   }
   const rgba = new Uint8Array(width * height * 4);
   const border = themeRgba('editorWidget-border');
-  const background = themeRgba('editor-background');
   for (let y = 0; y < height; y++) {
     const row = y * width * 4;
     rgba.set(left.rgba.subarray(y * LAUNCHER_WIDTH * 4, (y + 1) * LAUNCHER_WIDTH * 4), row);
     rgba.set(border, row + LAUNCHER_WIDTH * 4);
-    const editorAt = row + (LAUNCHER_WIDTH + 1) * 4;
-    if (right) {
-      rgba.set(right.rgba.subarray(y * EDITOR_WIDTH * 4, (y + 1) * EDITOR_WIDTH * 4), editorAt);
-    } else {
-      for (let x = 0; x < EDITOR_WIDTH; x++) rgba.set(background, editorAt + x * 4);
-    }
+    rgba.set(
+      right.rgba.subarray(y * EDITOR_WIDTH * 4, (y + 1) * EDITOR_WIDTH * 4),
+      row + (LAUNCHER_WIDTH + 1) * 4,
+    );
   }
   return { width, height, rgba, delayMs };
 }
@@ -1514,6 +1562,29 @@ async function openLauncher(page: import('@playwright/test').Page): Promise<Mock
   await page.waitForSelector('[data-testid="sidepanel-root"]');
   await waitForRawRequest(page, 'sidebar:requestOrgs');
   return bridge;
+}
+
+/**
+ * The import Organizations asks for once orgs of the CLI's list are ticked:
+ * the `org:connect` that names their users, after the one that asked for the
+ * list. The bridge's own wait answers the first `org:connect` it finds.
+ */
+async function importOfTicked(page: import('@playwright/test').Page): Promise<{ id: string }> {
+  const handle = await page.waitForFunction(
+    () =>
+      ((window as unknown as Record<string, unknown[]>).__SANDFORGE_MESSAGES__ ?? [])
+        .map((m) => ((m as Record<string, unknown>).payload ?? m) as Record<string, unknown>)
+        .find(
+          (m) =>
+            m.type === 'org:connect' &&
+            Array.isArray((m.payload as { usernames?: unknown } | undefined)?.usernames),
+        ),
+    undefined,
+    { timeout: 10_000 },
+  );
+  const request = (await handle.jsonValue()) as { id: string };
+  await handle.dispose();
+  return request;
 }
 
 /** Wait until the launcher has asked the extension for `type`, without the bridge's envelope. */
@@ -2031,18 +2102,56 @@ test.describe('Marketplace Screenshots', () => {
     const frames: GifFrame[] = [];
     const org = EMPTY_DEV_ORG;
 
-    // No org yet: the launcher's card that connects the first, the editor empty.
+    // No org yet: the launcher's card that connects the first. Its Import
+    // from Salesforce CLI opens Organizations beside it, on the orgs the CLI
+    // holds: the Developer Edition ticked, the Dev Hub, taken for
+    // production, left out.
     const launcher = await page.context().newPage();
-    const launcherBridge = await openLauncher(launcher);
+    await openLauncher(launcher);
     await sendExtensionMessage(launcher, {
       type: 'org:list:response',
       payload: { orgs: [], selectedOrgId: null },
     });
     await launcher.waitForSelector('[data-testid="sidepanel-first-org"]');
-    frames.push(await besideFrame(launcher, null, FLOW_FIRST_MS));
+    const organizations = await page.context().newPage();
+    await organizations.setViewportSize({ width: EDITOR_WIDTH, height: VIEWPORT.height });
+    const organizationsBridge = await openModule(organizations, 'orgs', []);
+    await sendExtensionMessage(organizations, {
+      type: 'navigation:intent',
+      payload: { route: 'orgs', orgAction: 'import-cli' },
+    });
+    const listAsked = await organizationsBridge.waitForMessage('org:connect', {
+      timeout: 10_000,
+    });
+    if ((listAsked.payload as { authMethod?: string }).authMethod !== 'sfdx_import') {
+      throw new Error('Organizations did not start the import the launcher opened it for');
+    }
+    // The list answers the import once the page holds it as its own: an
+    // answer ahead of that render is not the page's, and is dropped.
+    await organizations.waitForSelector('[data-testid="org-auth-sfdx_import"]:disabled');
+    await respondToAll(organizations, 'org:connect', 'org:cli-orgs', { orgs: CLI_ORGS });
+    await organizations.waitForSelector('[data-testid="cli-org-picker"]');
+    // Every request for its list of orgs answered: StrictMode mounts the page
+    // twice, and a request left unanswered kept "Loading…" under the list.
+    await respondToAll(organizations, 'org:list', 'org:list:response', { orgs: [] });
+    await blurFocus(organizations);
+    frames.push(await besideFrame(launcher, organizations, FLOW_FIRST_MS));
 
-    // The org connected, nothing SandForge wrote to it and no checkpoint of
-    // it: the hero fills it.
+    // The org imported, nothing SandForge wrote to it and no checkpoint of
+    // it: the launcher's hero fills it, and Organizations says what to do
+    // with it.
+    await organizations.getByTestId('cli-org-picker-import').click();
+    const imported = await importOfTicked(organizations);
+    await sendExtensionMessage(organizations, {
+      type: 'org:list:response',
+      payload: { orgs: [org], selectedOrgId: org.id },
+    });
+    await sendExtensionMessage(organizations, {
+      type: 'org:statusChanged',
+      correlationId: String(imported.id),
+      payload: { orgId: org.id, status: 'connected' },
+    });
+    await organizations.waitForSelector('[data-testid="org-connected-next-fill"]');
     await sendExtensionMessage(launcher, {
       type: 'org:list:response',
       payload: { orgs: [org], selectedOrgId: org.id },
@@ -2055,7 +2164,9 @@ test.describe('Marketplace Screenshots', () => {
     });
     await sendExtensionMessage(launcher, { type: 'sidebar:lastRun', payload: { orgId: org.id } });
     await launcher.waitForSelector('[data-testid="sidepanel-seed-hero"]');
-    frames.push(await besideFrame(launcher, null, FLOW_FRAME_MS));
+    await blurFocus(organizations);
+    frames.push(await besideFrame(launcher, organizations, FLOW_FRAME_MS));
+    await organizations.close();
 
     // Its Fill opens Seed beside it, on the gallery, CRM Starter first.
     await page.setViewportSize({ width: EDITOR_WIDTH, height: VIEWPORT.height });
@@ -2106,34 +2217,39 @@ test.describe('Marketplace Screenshots', () => {
     }
     frames.push(await besideFrame(launcher, page, FLOW_FRAME_MS, { keepScroll: true }));
 
-    // Start seeding, half way: the launcher lists the run under way.
+    // Start seeding, half way. The run is timed as its results say: started
+    // SEED_RUN_MS before FIXED_NOW, ended at it.
+    await setClock(page, -SEED_RUN_MS);
     await start.click();
     const run = await bridge.waitForMessage('seed:execute', { timeout: 10_000 });
     const operationId = String(run.id);
     const total = CRM_STARTER_WRITES.reduce((sum, [, count]) => sum + count, 0);
-    await launcherBridge.stream([
-      {
-        type: 'operation:started',
-        payload: { operationId, module: 'seed', description: 'Seed data generation' },
-      },
-    ]);
+    const halfWay = 162;
+    await setClock(page, -SEED_RUN_MS + Math.round((SEED_RUN_MS * halfWay) / total));
     await bridge.stream([
       {
         type: 'operation:progress',
         payload: {
           operationId,
-          percentage: 55,
-          processedRecords: 162,
+          percentage: Math.round((100 * halfWay) / total),
+          processedRecords: halfWay,
           totalRecords: total,
           currentStep: 'Insert Opportunity',
         },
       },
     ]);
+    // The seconds the run has taken, read from the clock as it ticks.
+    await page.waitForFunction(
+      () => /Execution time: [1-9]\d*\.\ds/.test(document.body.innerText),
+      undefined,
+      { timeout: 10_000 },
+    );
     await blurFocus(page);
     frames.push(await besideFrame(launcher, page, FLOW_FRAME_MS));
 
     // Its results, and what it created, kept to take it back. The launcher,
     // told the org's last run filled it, moves on to a checkpoint of it.
+    await setClock(page, 0);
     await respondToAll(page, 'seed:execute', 'seed:execute:response', {
       templateId: 'prebuilt-crm-starter',
       operationId,
@@ -2147,7 +2263,7 @@ test.describe('Marketplace Screenshots', () => {
       })),
       totalRecordsCreated: total,
       totalRecordsFailed: 0,
-      duration: 41_000,
+      duration: SEED_RUN_MS,
       timestamp: FIXED_NOW.toISOString(),
     });
     await page.waitForSelector('[data-testid="quick-seed-results"]');
@@ -2156,7 +2272,7 @@ test.describe('Marketplace Screenshots', () => {
       info: {
         runId: operationId,
         targetOrgId: org.id,
-        startedAt: new Date(FIXED_NOW.getTime() - 41_000).toISOString(),
+        startedAt: new Date(FIXED_NOW.getTime() - SEED_RUN_MS).toISOString(),
         endedAt: FIXED_NOW.toISOString(),
         created: total,
         left: [...CRM_STARTER_WRITES]
@@ -2165,9 +2281,6 @@ test.describe('Marketplace Screenshots', () => {
       },
     });
     await page.waitForSelector('[data-testid="seed-removal"]');
-    await launcherBridge.stream([
-      { type: 'operation:completed', payload: { operationId, result: {} } },
-    ]);
     await sendExtensionMessage(launcher, {
       type: 'sidebar:lastRun',
       payload: {

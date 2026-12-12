@@ -27,7 +27,7 @@
 - **Copy between orgs**: with two, Forge clones a record and what hangs on it into the one you fill.
 - **Protect and restore**: take a checkpoint before you test, and **Rewind…** returns the org's data to it.
 
-![Seed filling an empty Developer Edition: Connect your first org and Fill with demo data in the launcher, CRM Starter in the gallery, Start seeding, the results, and What this run created, which takes the run back](assets/screenshots/seed-flow.gif)
+![Seed filling an empty Developer Edition: Connect your first org in the launcher, Import from Salesforce CLI, Fill with demo data, CRM Starter in the gallery, Start seeding, the results, and What this run created, which takes the run back](assets/screenshots/seed-flow.gif)
 
 Website: [sandforge.fr](https://sandforge.fr/en/) · [en français](https://sandforge.fr/)
 
