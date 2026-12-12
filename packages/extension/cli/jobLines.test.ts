@@ -3,7 +3,7 @@ import type { JobAnswered } from '../src/modules/sync/inFlightJob.js';
 import {
   jobLines,
   jobsUnanswered,
-  jobsUnansweredJson,
+  jobsJson,
   leavesCallsOpen,
   statusWithCallsOpen,
 } from './jobLines.js';
@@ -60,8 +60,9 @@ describe('jobLines', () => {
     ).toEqual([
       `  Bulk API job ${JOB} (Task): never closed, it wrote nothing`,
       `  Bulk API job ${JOB} (Task): could not be read back (INVALIDJOB): what it created ` +
-        "stays, in no file; --sweep-list shows what the run's user created in the job's window, " +
-        'and once it or --sweep finds nothing of it left there, the job is settled',
+        "stays, in no file; --sweep-list shows what the run's user created since the job went, " +
+        'and once the job is past the time it is priced to end and that listing or --sweep ' +
+        'finds nothing of it there, the job is settled',
     ]);
   });
 });
@@ -83,12 +84,12 @@ describe('jobsUnanswered', () => {
       { ...named, state: 'running' },
       { ...named, state: 'unread' },
     ]);
-    expect(jobsUnansweredJson(answered).jobsUnanswered).toHaveLength(3);
+    expect(jobsJson(answered).jobsUnanswered).toHaveLength(3);
   });
 
   it('gives no key once every job is answered', () => {
-    expect(jobsUnansweredJson([job({ state: 'never-closed' }, true)])).toEqual({});
-    expect(jobsUnansweredJson([])).toEqual({});
+    expect(jobsJson([job({ state: 'never-closed' }, true)])).toEqual({});
+    expect(jobsJson([])).toEqual({});
   });
 });
 

@@ -1,8 +1,12 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { ForgeSweepListing, ForgeSweepResult } from '@sandforge/shared';
 import { SWEEP_TRAIL_MS, type SweepInput } from '../src/modules/forge/ForgeRunSweep.js';
 import {
   callAfterSweep,
+  callsAfterSweep,
   callUncovered,
   callWrites,
   inFlightCallJson,
@@ -145,21 +149,23 @@ describe('the writes a sweep of a run is dated by', () => {
     expect(callWrites({}, serverTime)).toBeUndefined();
   });
 
-  it('run on, of a run whose file names a job no line of it answers, ended or not, to the end the job would have had', () => {
-    // Processed once it was closed, a job writes after its line: 250 rows at
-    // 60 a second, and the wait, as a gate prices a job.
+  it('run on to now, of a run whose file names a job no line of it answers, ended or not', () => {
+    // Processed once it was closed, a job may write at any time after its
+    // line: no price of its time bounds when.
     const job = { objectApiName: 'Task', rows: 250, at: CALL.at, job: '750000000000001AAA' };
-    const end = new Date(Date.parse(CALL.at) + jobSpanMs(250)).toISOString();
-    expect(jobSpanMs(250)).toBeGreaterThan(Math.ceil((250 / 60) * 1000));
+    const now = () => AT + 3_600_000;
     const cut = { firstWrittenAt: '2026-10-14T08:00:01.000Z', lastWriteAt: CALL.at, jobs: [job] };
-    expect(callWrites(cut, serverTime)).toEqual({
+    expect(callWrites(cut, serverTime, now)).toEqual({
       at: '2026-10-14T08:00:01.000Z',
-      lastAt: end,
+      lastAt: new Date(now()).toISOString(),
       serverTime,
     });
     expect(
-      callWrites({ ...cut, end: { at: CALL.at, status: 'failure' as const } }, serverTime)?.lastAt,
-    ).toBe(end);
+      callWrites({ ...cut, end: { at: CALL.at, status: 'failure' as const } }, serverTime, now)
+        ?.lastAt,
+    ).toBe(new Date(now()).toISOString());
+    // The price of a job's time is what it is never settled before.
+    expect(jobSpanMs(250)).toBeGreaterThan(Math.ceil((250 / 60) * 1000));
   });
 });
 
@@ -198,6 +204,22 @@ describe('what a sweep of a run that stopped during a call is told', () => {
       first: '2026-10-14T08:00:03.000Z',
       last: '2026-10-14T08:00:03.000Z',
     });
+  });
+
+  it('looks at the object of each job no line of the run’s file answers', async () => {
+    const clock = orgClock();
+    const input = await sweepInputOfRun(
+      {
+        runId: 'run-job',
+        created,
+        jobs: [{ objectApiName: 'Task', rows: 250, at: CALL.at, job: '750000000000001AAA' }],
+      } as never,
+      clock,
+      removal,
+      async () => built,
+    );
+
+    expect(input).toEqual({ ...built, calledObjects: ['Task'] });
   });
 
   it('is what was built, of a run that stopped during no call', async () => {
@@ -511,5 +533,192 @@ describe('settling the call once a sweep looked through its window', () => {
       expect.stringContaining('is settled'),
       expect.stringContaining('stays named: the sweep read nothing'),
     ]);
+  });
+});
+
+describe('settling a Bulk API job the org could not be asked about', () => {
+  const JOB = '750000000000001AAA';
+  /** A job of 250 tasks that went at the account's date, read back in error. */
+  const job = {
+    job: JOB,
+    objectApiName: 'Task',
+    rows: 250,
+    at: '2026-10-14T08:00:04.000Z',
+    read: { state: 'unread' as const, reason: 'NOT_FOUND: The requested resource does not exist' },
+    answered: false,
+  };
+  const run = {
+    runId: 'run-job',
+    created: [{ objectApiName: 'Account', ids: ['001000000000001AAA'] }],
+    firstWrittenAt: '2026-10-14T08:00:01.000Z',
+    lastWrittenAt: '2026-10-14T08:00:04.000Z',
+  };
+  /** The org's clock, level with this machine's, read as the sweep listed at `listedAt`. */
+  const clockAt = (listedAt: number) => ({
+    ahead: () => 0,
+    readAt: () => listedAt,
+    recordsDated: async () => ({
+      first: '2026-10-14T08:00:03.000Z',
+      last: '2026-10-14T08:00:03.000Z',
+    }),
+  });
+  /** An hour after the job went: well past the time it is priced to end. */
+  const LATER = Date.parse(job.at) + 3_600_000;
+  let dir: string;
+  let file: string;
+  const said: string[] = [];
+  const input = (over: Record<string, unknown> = {}) => ({
+    store: { settleInFlight: async () => true, pathOf: () => file },
+    run,
+    call: undefined,
+    jobs: [job],
+    listing: listing(Date.parse(job.at) - 5_000, LATER + 1_000),
+    clock: clockAt(LATER),
+    by: 'sweep-list' as const,
+    say: (line: string) => said.push(line),
+    now: () => new Date(LATER),
+    ...over,
+  });
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'settle-job-'));
+    file = join(dir, 'run-job.ndjson');
+    writeFileSync(file, `${JSON.stringify({ run: { runId: 'run-job' } })}\n`);
+    said.length = 0;
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('settles it once a listing up to the org’s clock found nothing of its object, the mark naming who settled it', async () => {
+    const { jobs } = await callsAfterSweep(input());
+
+    expect(jobs).toEqual([{ ...job, answered: true, settled: 'sweep-list' }]);
+    expect(said).toEqual([
+      `  Bulk API job ${JOB} of 250 Task row(s), not read back, is settled: this listing looked ` +
+        "at Task from before the job went to the org's clock, and found nothing of it there; the " +
+        "run's file names the job no more",
+    ]);
+    const lines = readFileSync(file, 'utf8').trim().split('\n');
+    expect(JSON.parse(lines.at(-1) ?? '')).toEqual({
+      object: 'Task',
+      created: [],
+      at: job.at,
+      job: JOB,
+      readBack: true,
+      settledBy: 'sweep-list',
+      settledAt: new Date(LATER).toISOString(),
+    });
+  });
+
+  it('never settles a job before the time it is priced to end, and says from when to list again', async () => {
+    // Read in error ten seconds after it went, a job still queued.
+    const listedAt = Date.parse(job.at) + 10_000;
+    const ends = Date.parse(job.at) + jobSpanMs(250) + SWEEP_TRAIL_MS;
+    const before = readFileSync(file, 'utf8');
+
+    const { jobs } = await callsAfterSweep(
+      input({
+        clock: clockAt(listedAt),
+        listing: listing(Date.parse(job.at) - 5_000, listedAt + 60_000),
+      }),
+    );
+
+    expect(jobs).toEqual([job]);
+    expect(said[0]).toBe(
+      `  Bulk API job ${JOB} of 250 Task row(s), not read back, stays named: it may still be ` +
+        `running: it is priced to end by ${new Date(ends).toISOString().slice(11, 16)} UTC on ` +
+        "the org's clock; --sweep-list again from then",
+    );
+    expect(readFileSync(file, 'utf8')).toBe(before);
+  });
+
+  it('keeps naming it when the window stops short of the org’s clock as the sweep listed', async () => {
+    const { jobs } = await callsAfterSweep(
+      input({ listing: listing(Date.parse(job.at) - 5_000, Date.parse(job.at) + 600_000) }),
+    );
+
+    expect(jobs).toEqual([job]);
+    expect(said[0]).toContain(
+      "stays named: the sweep's window does not reach the org's clock as the sweep listed",
+    );
+  });
+
+  it('keeps naming it when the listing found records of its object, with what takes them', async () => {
+    const found = listing(Date.parse(job.at) - 5_000, LATER + 1_000, {
+      found: [
+        {
+          objectApiName: 'Task',
+          count: 2,
+          names: [],
+          classes: { made: 0, madeOver: 0, late: 0, untied: 2 },
+        },
+      ],
+    });
+
+    const { jobs } = await callsAfterSweep(input({ listing: found }));
+
+    expect(jobs).toEqual([job]);
+    expect(said[0]).toContain('stays named: 2 Task record(s)');
+    expect(said[0]).toContain('2 tied to nothing, which --sweep-untied takes');
+  });
+
+  it('keeps naming it, after a sweep, when its object was past the bound a sweep takes, or not read', async () => {
+    // A job of 25,000 contacts: the listing found 10,000 and the bound, and
+    // the sweep that followed swept none of them and counted nothing left.
+    const pastBound = listing(Date.parse(job.at) - 5_000, LATER + 1_000, {
+      found: [{ objectApiName: 'Task', count: 10_000, names: [], overBound: true }],
+    });
+    const swept: ForgeSweepResult = { status: 'success', objects: [], unread: [], handWork: [] };
+
+    const { jobs } = await callsAfterSweep(
+      input({ listing: pastBound, sweep: swept, by: 'sweep' }),
+    );
+    const unread = await callsAfterSweep(
+      input({
+        sweep: { ...swept, unread: [{ objectApiName: 'Task', reason: 'QUERY_TIMEOUT' }] },
+        by: 'sweep',
+      }),
+    );
+
+    expect(jobs).toEqual([job]);
+    expect(unread.jobs).toEqual([job]);
+    expect(said).toEqual([
+      `  Bulk API job ${JOB} of 250 Task row(s), not read back, stays named: 10000 Task ` +
+        "record(s) or more the run's user created in its window, past what a sweep takes of " +
+        'one object: none of them is swept, and what is left there is to check and delete by hand',
+      `  Bulk API job ${JOB} of 250 Task row(s), not read back, stays named: the sweep could ` +
+        'not read Task: what is left there is to check by hand',
+    ]);
+  });
+
+  it('keeps naming it when the sweep was refused', async () => {
+    const refused: ForgeSweepResult = { status: 'refused', objects: [], unread: [], handWork: [] };
+
+    const { jobs } = await callsAfterSweep(input({ sweep: refused, by: 'sweep' }));
+
+    expect(jobs).toEqual([job]);
+    expect(said[0]).toContain('stays named: the sweep did not go through');
+  });
+
+  it('says the mark could not be kept when the run’s file is gone, the job named again next time', async () => {
+    rmSync(file);
+
+    const { jobs } = await callsAfterSweep(input());
+
+    expect(jobs).toEqual([job]);
+    expect(said[0]).toContain(
+      "but the run's file could not take the mark: the next removal names the job again",
+    );
+  });
+
+  it('leaves a job read open or running to its next read', async () => {
+    const running = { ...job, read: { state: 'running' as const } };
+
+    const { jobs } = await callsAfterSweep(input({ jobs: [running] }));
+
+    expect(jobs).toEqual([running]);
+    expect(said).toEqual([]);
   });
 });

@@ -103,7 +103,7 @@ import {
   type InFlightCall,
   type OrgClock,
 } from './inFlightCall.js';
-import { jobLines, jobsUnansweredJson, leavesCallsOpen, statusWithCallsOpen } from './jobLines.js';
+import { jobLines, jobsJson, leavesCallsOpen, statusWithCallsOpen } from './jobLines.js';
 import { runFileRemovalMark } from './runFileRemovalMark.js';
 import {
   removalRefusal,
@@ -3817,7 +3817,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
             target: args.target,
             includeChanged: args.includeChanged,
             ...inFlightCallJson(call),
-            ...jobsUnansweredJson(jobsRead),
+            ...jobsJson(jobsRead),
             result: {
               status,
               planned,
@@ -3924,7 +3924,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
             summary: args.summaryPath,
             target: args.target,
             ...inFlightCallJson(call),
-            ...jobsUnansweredJson(jobsRead),
+            ...jobsJson(jobsRead),
             listing,
             elapsedMs: elapsedSince(t0),
           },

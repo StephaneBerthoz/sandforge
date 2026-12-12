@@ -75,7 +75,6 @@ import { nodeSeedRunsDropped } from '../src/modules/seed/seedRunsDropped.js';
 import { syncRemovalPlan } from '../src/modules/sync/SyncRunCreations.js';
 import { leavesSome, readOrgInventory } from '../src/modules/audit/orgInventory.js';
 import { main, parseRemoveArgs, readRunSummary, runOfSummary } from './sandforge-seed.js';
-import { jobSpanMs } from './inFlightCall.js';
 import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 import { refusedSummary } from './runRefused.js';
 
@@ -1419,6 +1418,8 @@ describe('sandforge-seed --remove', () => {
       );
       expect(JSON.parse(stdout)).toMatchObject({
         inFlightCall: { objectApiName: 'Account', rows: 3, at },
+        // Nothing in the file to remove, and the call open: partial, as its exit says.
+        result: { status: 'partial', planned: 0 },
       });
     });
 
@@ -1781,28 +1782,41 @@ describe('sandforge-seed --remove', () => {
         expect(exit.stderr()).toContain(
           `  Bulk API job ${JOB} (Task): could not be read back (NOT_FOUND: The requested ` +
             'resource does not exist): what it created stays, in no file; --sweep-list shows ' +
-            "what the run's user created in the job's window, and once it or --sweep finds " +
-            'nothing of it left there, the job is settled',
+            "what the run's user created since the job went, and once the job is past the time " +
+            'it is priced to end and that listing or --sweep finds nothing of it there, the job ' +
+            'is settled',
         );
         expect(JSON.parse(stdout).jobsUnanswered).toMatchObject([{ job: JOB, state: 'unread' }]);
 
-        // The line's way out: a listing that looked at Task through the
-        // job's window, to the end it would have had, and found nothing.
-        const end = Date.parse(at) + jobSpanMs(250);
-        vi.mocked(listSweep).mockResolvedValue(listingOf(Date.parse(at) - 5_000, end + 61_000));
+        // The line's way out: a listing that looked at Task from before the
+        // job went to the org's clock as it listed, and found nothing.
+        vi.mocked(listSweep).mockResolvedValue(
+          listingOf(Date.parse(at) - 5_000, Date.now() + 61_000),
+        );
         stdout = '';
+        const listed = Date.now();
         await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
 
         const input = vi.mocked(listSweep).mock.calls[0][1];
         expect(input.calledObjects).toEqual(['Task']);
-        expect(Date.parse(input.writtenBetween?.last ?? '')).toBeGreaterThanOrEqual(end - 1_000);
+        // Its window runs on to now: a job ends when it ends.
+        expect(Date.parse(input.writtenBetween?.last ?? '')).toBeGreaterThanOrEqual(listed - 1_000);
         expect(exit.stderr()).toContain(
           `  Bulk API job ${JOB} of 250 Task row(s), not read back, is settled: this listing ` +
-            "looked at Task through the job's window, and found nothing of it there; the run's " +
-            'file names the job no more',
+            "looked at Task from before the job went to the org's clock, and found nothing of it " +
+            "there; the run's file names the job no more",
         );
         expect(JSON.parse(stdout)).not.toHaveProperty('jobsUnanswered');
-        expect(lastLine()).toMatchObject({ object: 'Task', created: [], job: JOB, readBack: true });
+        expect(JSON.parse(stdout).jobsSettled).toEqual([
+          { job: JOB, objectApiName: 'Task', rows: 250, at, by: 'sweep-list' },
+        ]);
+        expect(lastLine()).toMatchObject({
+          object: 'Task',
+          created: [],
+          job: JOB,
+          readBack: true,
+          settledBy: 'sweep-list',
+        });
 
         const askedBefore = asked;
         stdout = '';
@@ -1811,9 +1825,9 @@ describe('sandforge-seed --remove', () => {
         expect(asked).toBe(askedBefore);
       });
 
-      it('keeps naming it when the listing did not reach the end the job would have had', async () => {
+      it('keeps naming it when the listing did not reach the org’s clock as it listed', async () => {
         vi.mocked(listSweep).mockResolvedValue(
-          listingOf(Date.parse(at) - 5_000, Date.parse(at) + 61_000),
+          listingOf(Date.parse(at) - 5_000, Date.parse(at) + 120_000),
         );
         const exit = stubExit();
         const before = readFileSync(runFile, 'utf8');
@@ -1822,10 +1836,89 @@ describe('sandforge-seed --remove', () => {
 
         expect(exit.stderr()).toContain(
           `  Bulk API job ${JOB} of 250 Task row(s), not read back, stays named: the sweep's ` +
-            'window does not reach a minute past the end the job would have had, at 60 records ' +
-            'a second',
+            "window does not reach the org's clock as the sweep listed",
         );
         expect(JSON.parse(stdout).jobsUnanswered).toMatchObject([{ job: JOB, state: 'unread' }]);
+        expect(readFileSync(runFile, 'utf8')).toBe(before);
+      });
+
+      it('settles it by --sweep, which left nothing of its object, and the removal ends 0', async () => {
+        vi.mocked(sweepParts).mockImplementation((sweptOrg, input, options) => ({
+          ...partsAnswering({ status: 'success', objects: [], unread: [], handWork: [] })(
+            sweptOrg,
+            input,
+            options,
+          ),
+          listing: listingOf(Date.parse(at) - 5_000, Date.now() + 61_000),
+        }));
+        const exit = stubExit();
+
+        await main(argv('--remove', runFile, '--target', 'TGT', '--sweep', '--json'));
+
+        expect(exit.stderr()).toContain(
+          `  Bulk API job ${JOB} of 250 Task row(s), not read back, is settled: this sweep ` +
+            "looked at Task from before the job went to the org's clock, and left nothing of it",
+        );
+        expect(JSON.parse(stdout)).toMatchObject({
+          jobsSettled: [{ job: JOB, by: 'sweep' }],
+          result: { status: 'success' },
+        });
+        expect(lastLine()).toMatchObject({ job: JOB, settledBy: 'sweep' });
+      });
+
+      it('never settles it by --sweep when its object was past the bound a sweep takes', async () => {
+        // A job of 25,000: the listing found 10,000 and the bound; the sweep
+        // swept none of them, and counted nothing of it left.
+        vi.mocked(sweepParts).mockImplementation((sweptOrg, input, options) => ({
+          ...partsAnswering({ status: 'success', objects: [], unread: [], handWork: [] })(
+            sweptOrg,
+            input,
+            options,
+          ),
+          listing: {
+            ...listingOf(Date.parse(at) - 5_000, Date.now() + 61_000),
+            found: [{ objectApiName: 'Task', count: 10_000, names: [], overBound: true }],
+          },
+        }));
+        const exit = stubExit();
+        const before = readFileSync(runFile, 'utf8');
+
+        await expect(
+          main(argv('--remove', runFile, '--target', 'TGT', '--sweep', '--json')),
+        ).rejects.toThrow('exit 3');
+
+        expect(exit.stderr()).toContain(
+          `  Bulk API job ${JOB} of 250 Task row(s), not read back, stays named: 10000 Task ` +
+            "record(s) or more the run's user created in its window, past what a sweep takes",
+        );
+        expect(JSON.parse(stdout)).toMatchObject({
+          jobsUnanswered: [{ job: JOB, state: 'unread' }],
+          result: { status: 'partial' },
+        });
+        expect(readFileSync(runFile, 'utf8')).toBe(before);
+      });
+
+      it('never settles a job sent a moment ago, read once in error, and says from when to list again', async () => {
+        const now = new Date().toISOString();
+        cut(
+          { sending: { object: 'Account', rows: 1, at } },
+          { object: 'Account', created: [A1], at },
+          { sending: { object: 'Task', rows: 250, at: now } },
+          { sending: { object: 'Task', rows: 250, at: now, job: JOB } },
+        );
+        vi.mocked(listSweep).mockResolvedValue(
+          listingOf(Date.parse(at) - 5_000, Date.now() + 61_000),
+        );
+        const exit = stubExit();
+        const before = readFileSync(runFile, 'utf8');
+
+        await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+
+        expect(exit.stderr()).toContain(
+          `  Bulk API job ${JOB} of 250 Task row(s), not read back, stays named: it may still be ` +
+            'running: it is priced to end by ',
+        );
+        expect(exit.stderr()).toContain("UTC on the org's clock; --sweep-list again from then");
         expect(readFileSync(runFile, 'utf8')).toBe(before);
       });
     });

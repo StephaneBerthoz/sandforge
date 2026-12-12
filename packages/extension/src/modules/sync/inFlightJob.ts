@@ -27,7 +27,7 @@
  */
 
 import { readJobResults, type IngestJobReading } from '../../core/engine/ingestJobRead.js';
-import type { SyncRunKept } from './SyncRunCreations.js';
+import type { CallSettledBy, SyncRunKept } from './SyncRunCreations.js';
 
 export type { IngestJobReading };
 
@@ -124,6 +124,11 @@ export interface JobAnswered {
   read: JobCreatedRead;
   /** Whether the run's file now holds its answer. */
   answered: boolean;
+  /**
+   * What settled it, for a job the org could not be asked about that a
+   * sweep, or its listing, then found nothing of (`callsAfterSweep`).
+   */
+  settled?: CallSettledBy;
 }
 
 /**

@@ -70,9 +70,9 @@ export function jobLines(answered: readonly JobAnswered[], target: string): stri
       default:
         return (
           `${of}: could not be read back (${read.reason}): what it created stays, in no file; ` +
-          `${sweepOptionWords('--sweep-list')} shows what the run's user created in the job's ` +
-          `window, and once it or ${sweepOptionWords('--sweep')} finds nothing of it left there, ` +
-          'the job is settled'
+          `${sweepOptionWords('--sweep-list')} shows what the run's user created since the job ` +
+          'went, and once the job is past the time it is priced to end and that listing or ' +
+          `${sweepOptionWords('--sweep')} finds nothing of it there, the job is settled`
         );
     }
   });
@@ -122,10 +122,31 @@ export function statusWithCallsOpen(
   return status === 'success' && leavesCallsOpen(call, answered) ? 'partial' : status;
 }
 
-/** The jobs still unanswered under `jobsUnanswered`, for a removal's `--json`; nothing when none is. */
-export function jobsUnansweredJson(answered: readonly JobAnswered[]): {
+/** A job the org could not be asked about that this command settled, as its `--json` names it. */
+export interface JobSettled {
+  job: string;
+  objectApiName: string;
+  rows: number;
+  at: string;
+  /** What settled it: the sweep, or its listing. */
+  by: NonNullable<JobAnswered['settled']>;
+}
+
+/**
+ * The jobs of a removal's `--json`: those still unanswered under
+ * `jobsUnanswered`, and those this command settled under `jobsSettled`, as
+ * a call it settled says `settled` and `by`; nothing when neither is.
+ */
+export function jobsJson(answered: readonly JobAnswered[]): {
   jobsUnanswered?: JobUnanswered[];
+  jobsSettled?: JobSettled[];
 } {
   const left = jobsUnanswered(answered);
-  return left.length > 0 ? { jobsUnanswered: left } : {};
+  const settled = answered.flatMap(({ job, objectApiName, rows, at, settled: by }) =>
+    by !== undefined ? [{ job, objectApiName, rows, at, by }] : [],
+  );
+  return {
+    ...(left.length > 0 ? { jobsUnanswered: left } : {}),
+    ...(settled.length > 0 ? { jobsSettled: settled } : {}),
+  };
 }

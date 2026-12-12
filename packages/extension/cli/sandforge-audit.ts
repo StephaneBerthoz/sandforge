@@ -449,8 +449,8 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
         'not read back: what it wrote is in no file; its removal reads it back by its id first, ' +
         'and takes what it created' +
         (row.module === 'seed'
-          ? ', or, the org no longer holding it, settles it once --sweep-list of the removal ' +
-            "finds nothing of it left in the job's window"
+          ? ', or, the org no longer holding it, settles it once the job is past the time it ' +
+            'is priced to end and --sweep-list of the removal finds nothing of it since it went'
           : ''),
     );
   }
