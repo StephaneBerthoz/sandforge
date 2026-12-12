@@ -33,7 +33,10 @@ import { join } from 'node:path';
  * `splitOnLimits`: a writer that splits needs a gate that bounds the calls it
  * may cost and a result that says them, which a Sync run's alone have. The
  * files that build one so are listed too (`SPLITTING_CONSTRUCTORS`), and held
- * to the code.
+ * to the code. Any other file that names `splitOnLimits` is wrong, however
+ * it is written: a first gate read `splitOnLimits: true` in the call alone,
+ * and let `{ …, splitOnLimits }`, `splitOnLimits: enabled`, `(true)` and deps
+ * built before the `new` through.
  */
 
 const ROOT = join(import.meta.dirname, '..');
@@ -163,6 +166,22 @@ export const SPLITTING_CONSTRUCTORS = [
 /** What a BulkDataWriter's construction says to split on limits. */
 const SPLITS_ON_LIMITS = /\bsplitOnLimits\s*:\s*true\b/;
 
+/** The writer that reads `splitOnLimits`, the one source besides the listed that names it. */
+export const BULK_DATA_WRITER = 'packages/extension/src/modules/sync/BulkDataWriter.ts';
+
+/**
+ * The lines of `text` that name `splitOnLimits` outside a comment, counted
+ * as the file counts them: a block comment keeps its line breaks.
+ */
+export function splitOnLimitsLines(text) {
+  return text
+    .replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ''))
+    .split('\n')
+    .flatMap((line, at) =>
+      !/^\s*\/\//.test(line) && /\bsplitOnLimits\b/.test(line) ? [at + 1] : [],
+    );
+}
+
 /** The fewest words a reason holds: a name or a word is no reason. */
 const REASON_WORDS = 8;
 
@@ -291,27 +310,31 @@ export function writerConstructions(text) {
 
 /**
  * What is wrong with `listed` against the files `files` names, each read by
- * `read`: a file that builds a BulkDataWriter which splits on limits and is
- * not listed, a listed one that builds one which does not, or none, and a
- * listed file gone.
+ * `read`: a file not listed, BulkDataWriter's own apart, that names
+ * `splitOnLimits` at all, a listed one that builds a BulkDataWriter which does
+ * not split, or none, and a listed file gone.
  */
 export function splittingConstructorOffenders(listed, files, read) {
   const offenders = [];
   for (const file of files) {
-    const built = writerConstructions(read(file) ?? '');
-    const splitting = built.filter((call) => SPLITS_ON_LIMITS.test(call));
+    const text = read(file) ?? '';
     if (listed.includes(file)) {
+      const built = writerConstructions(text);
+      const splitting = built.filter((call) => SPLITS_ON_LIMITS.test(call));
       if (built.length === 0 || splitting.length < built.length) {
         offenders.push(
           `${file}: listed among the writers that split on limits, but builds a ` +
             'BulkDataWriter without `splitOnLimits: true`: set it, or take the file off the list',
         );
       }
-    } else if (splitting.length > 0) {
-      offenders.push(
-        `${file}: builds a BulkDataWriter that splits on limits and is not listed: list it ` +
-          'once its gate bounds the smaller calls and its result says them, with its tests',
-      );
+    } else if (file !== BULK_DATA_WRITER) {
+      for (const line of splitOnLimitsLines(text)) {
+        offenders.push(
+          `${file}:${line}: names splitOnLimits and is not among the writers that split on ` +
+            'limits: list it once its gate bounds the smaller calls and its result says them, ' +
+            'with its tests',
+        );
+      }
     }
   }
   for (const file of listed) {
@@ -369,10 +392,53 @@ test('reads a writer that splits on limits and is not listed, and a listed one t
   assert.match(offenders[1], /^frozen\.ts: listed /);
   assert.match(
     offenders[2],
-    /^csv\.ts: builds a BulkDataWriter that splits on limits and is not listed/,
+    /^csv\.ts:5: names splitOnLimits and is not among the writers that split on limits/,
   );
   assert.match(offenders[3], /^none\.ts: listed /);
   assert.match(offenders[4], /^gone\.ts: no such file/);
+});
+
+test('reads every way a file not listed builds a writer that splits on limits as wrong, BulkDataWriter’s own apart', () => {
+  // A first gate read `splitOnLimits: true` in the call alone: each of these
+  // built a writer that splits, in a file no gate bounds, and passed.
+  const ways = {
+    'shorthand.ts':
+      'const splitOnLimits = true;\nconst writer = new BulkDataWriter({ connection, splitOnLimits });\n',
+    'variable.ts':
+      'const writer = new BulkDataWriter({\n  connection,\n  splitOnLimits: enabled,\n});\n',
+    'deps.ts':
+      'const deps = { connection, splitOnLimits: true };\n' +
+      '// the writer of the run\nconst writer = new BulkDataWriter(deps);\n',
+    'parenthesised.ts':
+      '/**\n * The writer of a run.\n */\nconst writer = new BulkDataWriter({ connection, splitOnLimits: (true) });\n',
+  };
+  const files = {
+    ...ways,
+    [BULK_DATA_WRITER]:
+      '  splitOnLimits?: boolean;\n  if (this.deps.splitOnLimits !== true) return;\n',
+    'said.ts':
+      '// built without splitOnLimits: no gate bounds its calls\n/** Not `splitOnLimits`. */\n' +
+      'const writer = new BulkDataWriter({ connection });\n',
+    'sync.ts': 'const writer = new BulkDataWriter({\n  connection,\n  splitOnLimits: true,\n});\n',
+  };
+  const read = (file) => files[file];
+
+  assert.deepEqual(
+    splittingConstructorOffenders(['sync.ts'], Object.keys(files), read).map(
+      (offender) => offender.split(': ')[0],
+    ),
+    ['shorthand.ts:1', 'shorthand.ts:2', 'variable.ts:3', 'deps.ts:1', 'parenthesised.ts:4'],
+  );
+  // A listed file is held as it was: each writer it builds says `splitOnLimits: true`.
+  assert.deepEqual(
+    splittingConstructorOffenders(['deps.ts', 'variable.ts'], ['deps.ts', 'variable.ts'], read),
+    [
+      'deps.ts: listed among the writers that split on limits, but builds a BulkDataWriter ' +
+        'without `splitOnLimits: true`: set it, or take the file off the list',
+      'variable.ts: listed among the writers that split on limits, but builds a BulkDataWriter ' +
+        'without `splitOnLimits: true`: set it, or take the file off the list',
+    ],
+  );
 });
 
 test('each of the four modules has its writers listed', () => {
