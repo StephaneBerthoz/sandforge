@@ -138,6 +138,9 @@ const dryRunAnswer = z
       .min(1),
     refusals: z.array(name).optional(),
     refusalCodes: z.array(name).optional(),
+    // The same, under the keys a seed's, a sync's or a clone's dry run gives them.
+    wouldBeRefused: z.array(name).optional(),
+    wouldBeRefusedCodes: z.array(name).optional(),
   })
   .strict();
 const verifyAnswer = z
@@ -1137,6 +1140,9 @@ describe('sandforge-frozen load --dry-run --max-total', () => {
     // Beside it, the code the load itself is refused with: the words alone, a
     // pipeline could not tell one refusal from another.
     expect(read.refusalCodes).toEqual(['MAX_RECORDS']);
+    // And under the keys a seed's dry run gives them, nothing renamed.
+    expect(read.wouldBeRefused).toEqual(read.refusals);
+    expect(read.wouldBeRefusedCodes).toEqual(['MAX_RECORDS']);
   });
 
   it('ends as done when the load fits the count it is held to', async () => {

@@ -6,7 +6,7 @@
  * handler into the memory org of `testing/envWorld.ts`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
@@ -34,6 +34,7 @@ vi.mock('../src/core/connection/ConnectionHelper.js', async (original) => ({
 }));
 
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
+import { findRepoRoot } from '../src/modules/frozendataset/SasPathGuard.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { SfSessionError } from './sfFailure.js';
 import { DONE_EXIT, FAILED_EXIT } from './exitCodes.js';
@@ -85,11 +86,34 @@ interface FrozenOrg {
    * the real one is, which notes its code as it is made.
    */
   session?: () => SfSessionError;
+  /** What is changed of the dataset frozen for the play, in its folder. */
+  dataset?: (datasetDir: string) => void;
 }
+
+/**
+ * The dataset's accounts without their name, which the world's org requires
+ * (`Account.Name`, not nillable) and the configuration gives no default for.
+ */
+function withoutAccountNames(datasetDir: string): void {
+  const file = join(datasetDir, 'data', 'Account.json');
+  const data = JSON.parse(readFileSync(file, 'utf8')) as {
+    records: Array<{ fields: Record<string, unknown> }>;
+  };
+  for (const record of data.records) delete record.fields.Name;
+  writeFileSync(file, `${JSON.stringify(data)}\n`);
+}
+
+/**
+ * A sas folder inside this repository, which the command refuses before it
+ * makes it: made first, its store was written there before the handler's
+ * guard refused it.
+ */
+const SAS_IN_REPO = join(findRepoRoot(process.cwd()), `.contract-sas-${process.pid}`);
 
 /** The memory org, set up as `over` says, every write it is sent named. */
 function frozenOrg(over: FrozenOrg = {}): ArrangedOrgs {
   const writes: string[] = [];
+  over.dataset?.(datasetDir);
   const world = new EnvWorld(over.world);
   if (over.automation !== undefined) world.automation = over.automation;
   const made = vi.mocked(makeConn).getMockImplementation();
@@ -111,11 +135,12 @@ function frozenOrg(over: FrozenOrg = {}): ArrangedOrgs {
 
 let dir: string;
 let config: string;
+let datasetDir: string;
 
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'sandforge-frozen-contract-'));
   vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(dir, 'journal'));
-  const datasetDir = await freezeDataset(join(dir, 'dataset'), {
+  datasetDir = await freezeDataset(join(dir, 'dataset'), {
     accounts: 2,
     perAccount: 1,
     mark: 'contract',
@@ -139,6 +164,8 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
   rmSync(dir, { recursive: true, force: true });
+  // Never made by a run that holds the contract: taken away if one made it.
+  rmSync(SAS_IN_REPO, { recursive: true, force: true });
 });
 
 /** A load of the dataset into TGT, with `extra`; its dry run drops --yes. */
@@ -189,15 +216,9 @@ const ROWS: Array<RefusalRow & { org?: FrozenOrg }> = [
     ...loadOf(),
     org: { world: { sandbox: false, edition: 'Enterprise Edition' } },
     exit: FAILED_EXIT,
+    // Read all the same, which only reads, and named first, as a seed's dry run names it.
     dryRun: { as: 'listed', exit: FAILED_EXIT },
-    coded: false,
-    // Finding: Production Guard's refusal goes as the panel's error,
-    // GUARD_REFUSED under `posted`, no "refused" and no line with its code,
-    // its dry run refused the same way, exit 1, nothing under its refusals.
-    known: [
-      'dry run --json: wouldBeRefusedCodes null does not hold PRODUCTION_TARGET',
-      'real run --json: refused.code null, where the table says PRODUCTION_TARGET',
-    ],
+    coded: true,
   },
   {
     name: 'automation the target runs on insert, not accepted',
@@ -207,8 +228,6 @@ const ROWS: Array<RefusalRow & { org?: FrozenOrg }> = [
     exit: FAILED_EXIT,
     dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: true,
-    // Finding: a load's dry run names it under refusalCodes alone.
-    known: ['dry run --json: wouldBeRefusedCodes null does not hold AUTOMATION_NOT_ACCEPTED'],
   },
   {
     name: 'more data storage than the target has left',
@@ -218,8 +237,6 @@ const ROWS: Array<RefusalRow & { org?: FrozenOrg }> = [
     exit: FAILED_EXIT,
     dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: true,
-    // Finding: a load's dry run names it under refusalCodes alone.
-    known: ['dry run --json: wouldBeRefusedCodes null does not hold FROZEN_STORAGE_EXCEEDED'],
   },
   {
     name: 'more records than --max-total',
@@ -229,15 +246,34 @@ const ROWS: Array<RefusalRow & { org?: FrozenOrg }> = [
     exit: FAILED_EXIT,
     dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: true,
-    // Finding: its dry run as above; the real run says it as
-    // the panel's error, "! frozen:load:error: … [MAX_RECORDS]", no
-    // "refused" and no "refused (MAX_RECORDS): …" line.
-    known: [
-      'dry run --json: wouldBeRefusedCodes null does not hold MAX_RECORDS',
-      'real run: no "refused (MAX_RECORDS): …" line',
-      'real run --json: refused.code null, where the table says MAX_RECORDS',
-      'real run --json: no "refused (MAX_RECORDS): …" line on stderr',
+  },
+  {
+    name: 'a field the target requires, which the dataset leaves empty and the configuration does not cover',
+    code: 'LOAD_CONFIG',
+    ...loadOf(),
+    org: { dataset: withoutAccountNames },
+    exit: FAILED_EXIT,
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
+    coded: true,
+  },
+  {
+    name: 'a sas inside the repository the command runs from',
+    code: 'SAS_PATH_REFUSED',
+    line: ['load', '--config', '<config>', '--target', 'TGT', '--yes', '--sas-dir', SAS_IN_REPO],
+    dryLine: [
+      'load',
+      '--config',
+      '<config>',
+      '--target',
+      'TGT',
+      '--dry-run',
+      '--sas-dir',
+      SAS_IN_REPO,
     ],
+    exit: FAILED_EXIT,
+    // Refused before anything is read, as the real run is.
+    dryRun: { as: 'refused', exit: FAILED_EXIT },
+    coded: true,
   },
 ];
 
@@ -253,5 +289,7 @@ describe('sandforge-frozen load, refused before its first write, the four ways a
     );
 
     expect(breaches).toEqual(row.known ?? []);
+    // Nothing made inside the repository either.
+    expect(existsSync(SAS_IN_REPO)).toBe(false);
   });
 });

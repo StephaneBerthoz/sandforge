@@ -169,7 +169,13 @@ import { readAsLine } from '../src/core/metadata/readAs.js';
 import { commandLineGuard } from './commandLineGuard.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { confirm, endQuestionLine, typed } from './prompt.js';
-import { refusedLine, wouldBeRefusedLine, type RunRefusal } from './runRefused.js';
+import {
+  refusedLine,
+  wouldBeRefusedJson,
+  wouldBeRefusedLine,
+  type RunRefusal,
+} from './runRefused.js';
+import { loadProductionRefusal, sasInRepositoryRefusal } from './frozenRefusals.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 import {
   DONE_EXIT,
@@ -439,9 +445,13 @@ ${checkpointFirstHelp({
                          removal's preview would be refused for ("refusals"), with the
                          code of each ("refusalCodes"), as its line names it: a load
                          would be refused (CODE): ..., a removal would be refused
-                         (CODE): ...; and what refused a load before it wrote — what
-                         runs as it writes, its purge, its checkpoint, its emails or
-                         its mute — or a removal
+                         (CODE): ... — a load's dry run gives them under
+                         "wouldBeRefused" and "wouldBeRefusedCodes" too, as a seed's
+                         does —; and what refused a load before it wrote — a
+                         production target, its count past --max-total, what its
+                         configuration leaves undeclared, what runs as it writes,
+                         its purge, its checkpoint, its emails or its mute — or a
+                         removal
                          before its first delete — what fires as it deletes, its mute
                          or Production Guard — ("refused": {"code", "message"}), as
                          its line names it: refused (CODE): ...; and, of a removal,
@@ -489,12 +499,15 @@ target, its checkpoint settled, before the command ends.
 
 Exit codes: 0 the step finished — a removal with nothing to take included, and a
 removal's preview once said, its refusals included —, and verify's verdict is
-PASSED; 1 it failed or could not start, verify's verdict is FAILED, a dry run says
-the load would be refused, a load was refused before it wrote for what the target
-runs as it writes (AUTOMATION_NOT_ACCEPTED without --accept-automation), for its
-emails (EMAILS_NOT_ACCEPTED without --accept-emails, FROZEN_EMAILS_EXCEEDED) or for
-the data storage its records take past what the target has left
-(FROZEN_STORAGE_EXCEEDED: --pilot, or a smaller dataset), or a removal
+PASSED; 1 it failed or could not start — a sas inside the repository included
+(SAS_PATH_REFUSED), nothing made there —, verify's verdict is FAILED, a dry run says
+the load would be refused, a load was refused before it wrote for its production
+target (PRODUCTION_TARGET), for more records than --max-total (MAX_RECORDS), for a
+required field or a record type its configuration does not cover (LOAD_CONFIG), for
+what the target runs as it writes (AUTOMATION_NOT_ACCEPTED without
+--accept-automation), for its emails (EMAILS_NOT_ACCEPTED without --accept-emails,
+FROZEN_EMAILS_EXCEEDED) or for the data storage its records take past what the
+target has left (FROZEN_STORAGE_EXCEEDED: --pilot, or a smaller dataset), or a removal
 stopped before its first delete at what the target runs, without
 --accept-automation; 2 a bad command line, or a question with
 no terminal to answer it (give --yes); 3 verify's verdict is PARTIAL, a load
@@ -1326,6 +1339,11 @@ const REFUSED_FIRST_CODES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   [
     'frozen:load:error',
     new Set([
+      // Its own count gate and the configuration a dataset needs, judged
+      // before its first write: said as the panel's error, under `posted`
+      // alone, a pipeline read no `refused`.
+      'MAX_RECORDS',
+      'LOAD_CONFIG',
       'EMAILS_NOT_ACCEPTED',
       'FROZEN_EMAILS_EXCEEDED',
       API_BUDGET_EXCEEDED,
@@ -1359,6 +1377,11 @@ export function refusedFirstOf(message: Posted): RunRefusal | undefined {
   const codes = REFUSED_FIRST_CODES.get(String(message.type ?? ''));
   if (typeof code !== 'string' || codes?.has(code) !== true) return undefined;
   return { code, message: String(message.payload?.message ?? '') };
+}
+
+/** Whether a message is the refusal of a load's preview for what its configuration leaves undeclared. */
+function configRefusedInPreview(message: Posted): boolean {
+  return message.type === 'frozen:load:preview:error' && message.payload?.code === 'LOAD_CONFIG';
 }
 
 /**
@@ -2849,6 +2872,14 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
     : typeof config.sasDir === 'string'
       ? config.sasDir
       : join(homedir(), '.sandforge-sas');
+  // A sas inside the repository is refused before it is made: made first, it
+  // and the store kept in it were written there before the handler's guard
+  // refused them.
+  const sasRefused = replay ? undefined : sasInRepositoryRefusal(sasDir);
+  if (sasRefused) {
+    process.stderr.write(`${refusedLine(sasRefused)}\n`);
+    process.exit(FAILED_EXIT);
+  }
   // Its owner's alone when this run makes it (`sasFolder.ts`): a sas it is
   // given that is there keeps its mode, the default one is shut.
   if (!replay) makeSasFolderSync(sasDir);
@@ -2894,6 +2925,9 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
           refusals.push(refused);
         }
         if (quiet) return;
+        // What a load's dry run is refused for by its configuration is said
+        // once, on the line a load would be refused on (`previewTheLoad`).
+        if (!replay && configRefusedInPreview(message)) return;
         const lines = refused ? [refusedLine(refused)] : messageLines(message, args, words);
         // Once a stop came, the load's answer that it stopped is the stop's
         // own lines to say: run for real, a Ctrl-C just after "loading
@@ -3131,6 +3165,9 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
         }
       : {
           ...answer,
+          // A load's dry run, beside `refusals` and `refusalCodes`: the keys
+          // a dry run of a seed, a sync or a clone says them under.
+          ...(args.step === 'load' && args.dryRun ? wouldBeRefusedJson(refusals) : {}),
           ...(notSwept ? { notSwept } : {}),
           ...(loadCalls ? loadCallJson(loadCalls.calls, loadCalls.readsALoad) : {}),
           ...(stepRefused ? { refused: stepRefused } : {}),
@@ -3407,7 +3444,11 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
       (m) => m.type === 'frozen:load:preview:error' && m.payload?.code === 'LOAD_CONFIG',
     )?.payload;
     if (plan === undefined && gaps !== undefined) {
-      refusals.push({ code: 'LOAD_CONFIG', message: String(gaps.message ?? '') });
+      const config = { code: 'LOAD_CONFIG', message: String(gaps.message ?? '') };
+      // On the line a load would be refused on, as the refusals beside it: a
+      // replay's says it in its own words, its error's line kept.
+      if (replay) refusals.push(config);
+      else wouldRefuse(config);
       const beside = Array.isArray(gaps.refusedBeside) ? (gaps.refusedBeside as RunRefusal[]) : [];
       // Its code and words: what each names beside them is the panel's.
       for (const { code, message } of beside) wouldRefuse({ code, message });
@@ -3594,6 +3635,20 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
         });
         break;
       case 'load': {
+        // A production target, typed as it was registered, before the handler
+        // is asked anything: refused by its guard, it went as the panel's
+        // error, GUARD_REFUSED under `posted`, and its dry run named nothing
+        // a load would be refused for. The dry run reads it all the same.
+        const production =
+          !replay && target ? loadProductionRefusal(args.target ?? '', target.typed) : undefined;
+        if (production && !args.dryRun) {
+          stepRefused = production;
+          refusals.push(production);
+          log(refusedLine(production));
+          failed = true;
+          return 'ended';
+        }
+        if (production) wouldRefuse(production);
         // A reload replaces the loads before it: refused before anything is
         // written when their removal would leave records.
         if (args.dryRun) {

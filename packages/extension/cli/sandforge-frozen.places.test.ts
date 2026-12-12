@@ -8,6 +8,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
+import { findRepoRoot } from '../src/modules/frozendataset/SasPathGuard.js';
 import { parseArgs, runFrozen } from './sandforge-frozen.js';
 
 function argv(...args: string[]): string[] {
@@ -106,5 +107,34 @@ describe('sandforge frozen --sas-dir and --dataset', () => {
       sasDir: named,
       datasetDir: join(dir, 'ds'),
     });
+  });
+
+  it('refuses a sas inside the repository before it makes it, nothing made there', async () => {
+    // Made first, the sas and the store kept in it were written into the
+    // repository before the handler's guard refused them.
+    const dir = tempDir();
+    const inside = join(findRepoRoot(process.cwd()), `.places-sas-${process.pid}`);
+    made.push(inside);
+    const config = join(dir, 'case.sandforge-frozen.json');
+    writeFileSync(config, JSON.stringify({ rootObject: 'Case', axes: [], edgeCases: [] }));
+    let stderr = '';
+    vi.spyOn(process.stdout, 'write').mockImplementation((() => true) as never);
+    vi.spyOn(process.stderr, 'write').mockImplementation(((chunk: string) => {
+      stderr += chunk;
+      return true;
+    }) as never);
+    vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+      throw new Error(`exit ${code}`);
+    }) as never);
+
+    await expect(
+      runFrozen(parseArgs(argv('status', '--config', config, '--sas-dir', inside))),
+    ).rejects.toThrow('exit 1');
+
+    expect(existsSync(inside)).toBe(false);
+    expect(stderr).toMatch(
+      /^refused \(SAS_PATH_REFUSED\): Refusing output path inside the repository: /,
+    );
+    expect(stderr).toContain('Nothing was created there');
   });
 });
