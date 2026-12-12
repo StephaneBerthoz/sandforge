@@ -194,6 +194,84 @@ describe('the file a run of sandforge-sync keeps', () => {
     });
   });
 
+  it('keeps in its file a call that broke once out, past the calls after it and its end, and its removal ends 3', async () => {
+    // Relayed to the summary's recorder and the file's alike but for this
+    // one, the line went nowhere: the run's file never named the call, and
+    // its removal ended 0 with up to its rows in the org.
+    const base = vi.mocked(makeConn).getMockImplementation()?.({} as never) as unknown as Record<
+      string,
+      unknown
+    >;
+    let calls = 0;
+    let made = 0;
+    vi.mocked(makeConn).mockReturnValue({
+      ...base,
+      sobject: () => ({
+        create: async (rows: Array<Record<string, unknown>>) => {
+          calls++;
+          if (calls === 1) {
+            throw Object.assign(new Error('request to the org failed, reason: ECONNRESET'), {
+              name: 'FetchError',
+              type: 'system',
+              code: 'ECONNRESET',
+              errno: 'ECONNRESET',
+            });
+          }
+          return rows.map(() => {
+            const id = fakeId('003', ++made);
+            org.add('Contact', { Id: id }, new Date().toISOString());
+            return { id, success: true, errors: [] };
+          });
+        },
+      }),
+    } as unknown as Connection);
+    // The run's real writer, as the command hands it to the engine.
+    engine.run = async (deps, config) => {
+      const { insert } = (
+        deps.dataSync as unknown as {
+          deps: {
+            insert: (
+              object: string,
+              records: Array<Record<string, unknown>>,
+              size: number,
+            ) => Promise<unknown>;
+          };
+        }
+      ).deps;
+      await insert(
+        'Contact',
+        Array.from({ length: 5 }, (_, n) => ({ LastName: `Contact ${n}` })),
+        2,
+      );
+      return answered(config, { status: 'partial' });
+    };
+
+    await run();
+
+    const [name] = runFiles();
+    const file = join(runsDir(), name);
+    const kept = readRunFile(readFileSync(file, 'utf8'));
+    expect(calls).toBe(3);
+    expect(kept?.end).toMatchObject({ status: 'partial' });
+    expect(kept?.brokenCalls).toEqual([
+      { objectApiName: 'Contact', rows: 2, at: expect.any(String) },
+    ]);
+
+    // Its summary names its file, where the removal from the summary reads the call.
+    const printed = join(runsDir(), '..', 'broken-summary.json');
+    writeFileSync(printed, stdout);
+    for (const subject of [printed, file]) {
+      stdout = '';
+      await expect(main(argv('--remove', subject, '--target', 'TGT', '--json'))).rejects.toThrow(
+        'exit 3',
+      );
+      expect(JSON.parse(stdout), subject).toMatchObject({
+        inFlightCall: { objectApiName: 'Contact', rows: 2, broke: true },
+        result: { status: 'partial' },
+      });
+    }
+  });
+
   it('keeps in its file the user the target says it writes as, for the sweep of its removal', async () => {
     engine.run = async (deps, config) => {
       deps.creations?.note('Account', [A1]);

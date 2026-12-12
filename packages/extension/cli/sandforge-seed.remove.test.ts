@@ -1732,6 +1732,47 @@ describe('sandforge-seed --remove', () => {
         );
       });
 
+      it('names, from the summary that names its file, a call that broke: 3, and 0 once a listing from it settled the call', async () => {
+        // The summary names no call: a removal from it ended 0, success,
+        // nothing said, where the same removal from the run's file ended 3.
+        cut(
+          { sending: { object: 'Account', rows: 2, at } },
+          { object: 'Account', created: [A1, A2], at },
+          { sending: { object: 'Contact', rows: 3, at } },
+          { broken: { object: 'Contact', rows: 3, at, brokeAt: later() } },
+          { sending: { object: 'Contact', rows: 2, at: later() } },
+          { object: 'Contact', created: [C1, C2], at: later() },
+          { end: { at: later(), status: 'partial' } },
+        );
+        const printed = summary({ runFile }) as { result: Record<string, unknown> };
+        printed.result.operationId = runId;
+        printed.result.status = 'partial';
+        writeFileSync(file, JSON.stringify(printed));
+        const exit = stubExit();
+
+        await expect(main(argv('--remove', file, '--target', 'TGT', '--json'))).rejects.toThrow(
+          'exit 3',
+        );
+
+        expect(exit.stderr()).toContain('  a call of 3 Contact row(s) broke once it was out');
+        expect(JSON.parse(stdout)).toMatchObject({
+          inFlightCall: { objectApiName: 'Contact', rows: 3, at, broke: true },
+          result: { status: 'partial' },
+        });
+
+        vi.mocked(listSweep).mockResolvedValue(
+          listingOf(Date.parse(at) - 5_000, Date.parse(later()) + 61_000),
+        );
+        stdout = '';
+        await main(argv('--remove', file, '--target', 'TGT', '--sweep-list', '--json'));
+        // Settled in the run's file, which the summary names.
+        expect(lastLine()).toMatchObject({ callSettled: { object: 'Contact', at } });
+
+        stdout = '';
+        await main(argv('--remove', file, '--target', 'TGT', '--json'));
+        expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
+      });
+
       it('settles every call that broke with one listing, and ends 0 after it', async () => {
         // Settled one a removal, a run with two broken calls ended its first
         // removal on 0, the second named nowhere in what it said.

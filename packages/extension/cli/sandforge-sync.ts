@@ -114,6 +114,7 @@ import { nodeSyncIdMap, savedConfigIdMap } from '../src/modules/sync/SyncIdMap.j
 import { cliEarlierRuns } from './syncEarlierRuns.js';
 import { typeDryRunTarget } from './dryRunTarget.js';
 import { removalStatusLeavingRunOpen } from './syncRemovalOpen.js';
+import { withBrokenCallsOfRunFile } from './summaryBrokenCalls.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import type { InsertFn, OperationOutcome } from '../src/modules/sync/DataSync.js';
 import { removalOrg, setBackToDraftOf } from '../src/modules/forge/ForgeRunRemoval.js';
@@ -2323,6 +2324,8 @@ export function bothRecorders(
       summary.answered?.(objectApiName, ids);
       file.answered?.(objectApiName, ids);
     },
+    // A call that broke once out, which the summary keeps nothing of.
+    broken: (objectApiName, rows) => file.broken?.(objectApiName, rows),
     writing: (objectApiName, rows) => {
       summary.writing?.(objectApiName, rows);
       file.writing?.(objectApiName, rows);
@@ -4044,6 +4047,8 @@ interface RemovalSubject {
   updateRemoval: (change: (state: SyncRunRemovalState) => SyncRunRemovalState) => Promise<void>;
   /** Its file's store, when it is taken back from its file: its jobs are read back into it. */
   runs?: SyncRunCreations;
+  /** The store of the file its summary names, which settles a call that broke once out. */
+  callStore?: Pick<SyncRunCreations, 'settleInFlight'>;
   /** The user it wrote as, when its summary or its file keeps it. */
   runUserId?: string;
   /** What its mute kept quiet and what still ran, when its summary says it. */
@@ -4146,7 +4151,8 @@ function subjectOfSummary(args: RemoveArgs, say: (line: string) => void): Remova
       process.exit(2);
     }
   }
-  const run = runOfSummary(summary, earlier);
+  const ofSummary = runOfSummary(summary, earlier);
+  const { run, callStore } = withBrokenCallsOfRunFile(ofSummary, summary.created?.runFile);
   let state: SyncRunRemovalState = earlier ?? {};
   const swept = sweptOfSummary(summary.result);
   const runUserId =
@@ -4159,6 +4165,7 @@ function subjectOfSummary(args: RemoveArgs, say: (line: string) => void): Remova
     ...(earlier ? { earlier } : {}),
     ...swept,
     ...(runUserId !== undefined ? { runUserId } : {}),
+    ...(callStore ? { callStore } : {}),
     // Kept beside the summary whatever the removal ended on, written whole
     // through a file renamed over it, readable by its owner alone: it names
     // the run's records and the org, as the run files do. The summary's
@@ -4479,7 +4486,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     // take: on stderr with --json, stdout carrying the listing alone.
     for (const line of sweepListingLines(listing, args.target, args, true)) say(line);
     call = await callAfterSweep({
-      store: subject.runs,
+      store: subject.runs ?? subject.callStore,
       run,
       call,
       listing,
@@ -4803,7 +4810,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   const sweep = parts?.result();
   if (parts) {
     call = await callAfterSweep({
-      store: subject.runs,
+      store: subject.runs ?? subject.callStore,
       run,
       call,
       listing: sweepListing ?? parts.listing,
