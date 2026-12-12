@@ -1047,9 +1047,11 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
       const { object, rows, at, brokeAt } = broken.data.broken;
       wrote(brokeAt, false);
       if (inFlight !== undefined && isCall(inFlight, object, at)) inFlight = undefined;
-      if (!brokenCalls.some((call) => isCall(call, object, at))) {
-        brokenCalls.push({ objectApiName: object, rows, at });
-      }
+      // Two calls of one object that went in the same millisecond, and broke:
+      // named as one, of the rows of both.
+      const same = brokenCalls.find((call) => isCall(call, object, at));
+      if (same) same.rows += rows;
+      else brokenCalls.push({ objectApiName: object, rows, at });
       continue;
     }
     const callSettled = callSettledSchema.safeParse(value);

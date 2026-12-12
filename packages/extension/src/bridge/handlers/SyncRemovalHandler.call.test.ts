@@ -474,6 +474,14 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
     await handler.handle(buildMsg('sync:removal:info', { runId: 'run-killed' }));
 
     expect(infoAnswered()?.inFlight).toEqual({ objectApiName: 'Contact', rows: 2 });
+    // Listed though it created nothing and ended: the call alone is left.
+    await handler.handle(buildMsg('sync:removal:list', {}));
+    const [listed] = vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map(([message]) => message as BaseMessage & { payload: Record<string, unknown> })
+      .filter((message) => message.type === 'sync:removal:list:response')
+      .map((message) => message.payload.runs as SyncRunRemovalInfo[]);
+    expect(listed.map((run) => run.runId)).toEqual(['run-killed']);
   });
 
   it('says of a job still running in the org that it runs, and of one the org cannot say, that it is unread', async () => {

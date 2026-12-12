@@ -1282,6 +1282,51 @@ describe('SyncRunCreations — what a run wrote over, named as it goes', () => {
     expect(syncRestorePlan(twice)).toEqual([]);
     expect(settled(twice)).toBe(true);
   });
+
+  it('names as one, of the rows of both, two calls of an object that went in the same millisecond and broke', () => {
+    const at = '2026-10-14T08:00:01.000Z';
+    const lines = [
+      { run: { ...start('run-1'), startedAt: at } },
+      { sending: { object: 'Contact', rows: 3, at } },
+      { broken: { object: 'Contact', rows: 3, at, brokeAt: '2026-10-14T08:00:02.000Z' } },
+      { sending: { object: 'Contact', rows: 2, at } },
+      { broken: { object: 'Contact', rows: 2, at, brokeAt: '2026-10-14T08:00:02.001Z' } },
+    ].map((line) => JSON.stringify(line));
+
+    expect(readRunFile(lines.join('\n'))?.brokenCalls).toEqual([
+      { objectApiName: 'Contact', rows: 5, at },
+    ]);
+  });
+
+  it('is not settled while a call that broke once out stays named, removed or not, and is once a sweep settled it', async () => {
+    // Read as removed with nothing left, its file went at the next bound, and
+    // the call's rows in the org with it.
+    const { deps } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    const recorder = store.recorder(start('run-1'));
+    recorder.sending?.('Contact', 3);
+    recorder.broken?.('Contact', 3);
+    await recorder.end({ status: 'partial' });
+    await store.updateRemoval('run-1', () => ({
+      undo: {
+        removedAt: '2026-10-14T09:00:00.000Z',
+        deleted: 0,
+        alreadyGone: 0,
+        kept: 0,
+        refused: 0,
+      },
+    }));
+    const removed = await store.get('run-1');
+    if (!removed) throw new Error('kept no run');
+    expect(removed.brokenCalls).toHaveLength(1);
+    expect(settled(removed)).toBe(false);
+
+    const [call] = removed.brokenCalls ?? [];
+    await store.settleInFlight('run-1', call, 'sweep', '2026-10-14T09:01:00.000Z');
+    const swept = await store.get('run-1');
+    expect(swept?.brokenCalls).toBeUndefined();
+    expect(settled(swept!)).toBe(true);
+  });
 });
 
 describe('SyncRunCreations — the encrypted fields a run could not keep', () => {

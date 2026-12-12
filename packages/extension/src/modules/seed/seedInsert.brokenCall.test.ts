@@ -6,13 +6,22 @@
  * removal named no call and ended on 0, the org holding up to its rows.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { seedInsert } from './seedInsert.js';
 import { nodeSeedRunCreations, SEED_RUNS_DIR, type SeedRunRecorder } from './SeedRunCreations.js';
 import { nodeSyncRunCreations } from '../sync/SyncRunCreations.js';
-import { restCallUnderWay, restCallsOpen } from '../sync/inFlightCall.js';
+import {
+  orgClock,
+  restCallUnderWay,
+  restCallsOpen,
+  sweepInputOfRun,
+} from '../sync/inFlightCall.js';
+import type { SweepInput } from '../forge/ForgeRunSweep.js';
+import { seedInsertCalls, seedWriterCalls } from './seedRunCalls.js';
+import { BulkDataWriter } from '../sync/BulkDataWriter.js';
+import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import { RetryableOperation } from '../../core/engine/RetryableOperation.js';
 
@@ -65,11 +74,7 @@ function insertBreaking(recorder: SeedRunRecorder, breaks: (call: number) => boo
     log: () => {},
     onProgress: () => {},
     // As the panel's run and the command line's hand the recorder on.
-    calls: {
-      sending: (object, rows, call) => recorder.sending(object, rows, call),
-      answered: (object, ids) => recorder.answered(object, ids),
-      broken: (object, rows) => recorder.broken?.(object, rows),
-    },
+    calls: seedInsertCalls(recorder),
   });
 }
 
@@ -99,9 +104,12 @@ describe('a Seed run whose REST call broke once out', () => {
       });
       // The call under way is the last, answered: none.
       expect(kept?.inFlight).toBeUndefined();
-      expect(kept?.brokenCalls).toEqual([
-        { objectApiName: 'Contact', rows: 2, at: expect.any(String) },
-      ]);
+      // Dated as its own line dated it when it went, not when it broke.
+      const [sent] = readFileSync(join(dir, SEED_RUNS_DIR, 'op-broken.ndjson'), 'utf8')
+        .split('\n')
+        .filter((line) => line.includes('"sending"'))
+        .map((line) => (JSON.parse(line) as { sending: { at: string } }).sending.at);
+      expect(kept?.brokenCalls).toEqual([{ objectApiName: 'Contact', rows: 2, at: sent }]);
       expect(restCallUnderWay(kept!)).toMatchObject({
         objectApiName: 'Contact',
         rows: 2,
@@ -150,6 +158,14 @@ describe('a Seed run whose REST call broke once out', () => {
       });
       const insert = insertBreaking(recorder, () => true);
       await insert('org', 'Contact', records(2), 2);
+      // No end yet: the call it broke during is the last it said, named once.
+      const cut = await vi.waitFor(async () => {
+        const read = await readBack(dir, 'op-broken-only');
+        expect(read?.brokenCalls).toHaveLength(1);
+        return read;
+      });
+      expect(cut?.inFlight).toBeUndefined();
+      expect(restCallsOpen(cut!)).toHaveLength(1);
 
       await recorder.end({
         finishedAt: new Date().toISOString(),
@@ -194,6 +210,88 @@ describe('a Seed run whose REST call broke once out', () => {
       const kept = await readBack(dir, 'op-broken-settled');
       expect(kept?.brokenCalls).toBeUndefined();
       expect(restCallUnderWay(kept!)).toBeUndefined();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('names, written by the writer of a CSV import or a clone, the call that broke past the calls after it', async () => {
+    // Relayed by the Seed page's other writer (`seedWriterCalls`) as by its own.
+    const dir = mkdtempSync(join(tmpdir(), 'seed-broken-writer-'));
+    try {
+      const recorder = nodeSeedRunCreations(dir).recorder({
+        runId: 'op-csv',
+        targetOrgId: 'org-target',
+      });
+      let calls = 0;
+      let made = 0;
+      const writer = new BulkDataWriter({
+        connection: {
+          sobject: () => ({
+            create: async (rows: Array<Record<string, unknown>>) => {
+              if (++calls === 1) throw fetchError('ECONNRESET');
+              return rows.map(() => ({
+                id: `003${String(++made).padStart(12, '0')}AAA`,
+                success: true,
+                errors: [],
+              }));
+            },
+          }),
+        } as unknown as ConstructorParameters<typeof BulkDataWriter>[0]['connection'],
+        bulkExecutor: new BulkApiExecutor(10_000),
+        bulkManager: new BulkApiManager(),
+        retryConfig: { maxRetries: 0, initialDelay: 0, jitter: false },
+        onProgress: () => undefined,
+        log: () => undefined,
+        calls: seedWriterCalls(recorder),
+      });
+
+      await writer.insert('Contact', records(5), 2);
+
+      const kept = await vi.waitFor(async () => {
+        const read = await readBack(dir, 'op-csv');
+        expect(read?.created.flatMap((object) => object.ids)).toHaveLength(3);
+        return read;
+      });
+      expect(restCallsOpen(kept!)).toEqual([
+        { objectApiName: 'Contact', rows: 2, at: expect.any(String), broke: true },
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('names each call that broke, of two objects, and the sweep looks at both', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'seed-broken-two-'));
+    try {
+      const recorder = nodeSeedRunCreations(dir).recorder({
+        runId: 'op-two',
+        targetOrgId: 'org-target',
+      });
+      const insert = insertBreaking(recorder, (call) => call === 1 || call === 3);
+      await insert('org', 'Account', records(3), 2);
+      const result = await insert('org', 'Contact', records(3), 2);
+      await recorder.end({
+        finishedAt: new Date().toISOString(),
+        status: 'partial',
+        objectResults: [{ objectApiName: 'Contact', createdIds: result.successIds }],
+      } as Parameters<SeedRunRecorder['end']>[0]);
+
+      const kept = (await readBack(dir, 'op-two'))!;
+      expect(restCallsOpen(kept).map((call) => [call.objectApiName, call.rows])).toEqual([
+        ['Account', 2],
+        ['Contact', 2],
+      ]);
+      const input = await sweepInputOfRun(
+        kept,
+        orgClock(),
+        {
+          queryDeleted: async () => ({ records: [] }),
+          serverTime: async () => new Date().toISOString(),
+        },
+        async () => ({}) as SweepInput,
+      );
+      expect(input.calledObjects).toEqual(['Account', 'Contact']);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
