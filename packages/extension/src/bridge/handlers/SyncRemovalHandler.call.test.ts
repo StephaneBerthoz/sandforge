@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type {
   BaseMessage,
+  ForgeSweepListing,
   ForgeTargetAutomation,
   SyncRemovalResult,
   SyncRunRemovalInfo,
@@ -399,6 +400,65 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
     expect(info?.inFlight).toBeUndefined();
     expect(info?.jobs).toEqual([{ objectApiName: 'Account', rows: 2, job: '750000000000001AAA' }]);
     expect(info?.runFile).toBe(runs.pathOf('run-killed'));
+  });
+
+  it('lists in the confirmation the call’s object the removal’s sweep looks at, and what it takes there', async () => {
+    // Listed by the run's own objects alone, the confirmation said one
+    // record, and the sweep it ticked deleted three, two of them never listed.
+    runFileOf(
+      { sending: { object: 'Account', rows: 1, at: WRITTEN_AT } },
+      { object: 'Account', created: [ACCOUNT], at: WRITTEN_AT },
+      { sending: { object: 'Invoice__c', rows: 2, at: CALL_AT } },
+    );
+    org.rows.set('Contact', []);
+    org.rows.set('Invoice__c', [
+      rec(id('a01', 1), USER, CALL_WRITTEN),
+      rec(id('a01', 2), USER, CALL_WRITTEN),
+    ]);
+
+    await handler.handle(buildMsg('sync:remove:sweep', { runId: 'run-killed' }));
+    const listing = vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map(([message]) => message as BaseMessage & { payload: Record<string, unknown> })
+      .filter((message) => message.type === 'sync:remove:sweep:response')
+      .map((message) => message.payload.listing as ForgeSweepListing)
+      .pop();
+    await handler.handle(
+      buildMsg('sync:remove', { runId: 'run-killed', sweep: true, sweepUntied: true }),
+    );
+
+    expect(listing?.looked).toContain('Invoice__c');
+    const listed = (listing?.found ?? []).map((found) => [found.objectApiName, found.count]);
+    const swept = (removed()?.sweep?.objects ?? []).map((object) => [
+      object.objectApiName,
+      object.found,
+    ]);
+    // What the confirmation listed is what the sweep found, and took.
+    expect(listed).toEqual([['Invoice__c', 2]]);
+    expect(swept).toEqual(listed);
+    expect(org.rows.get('Invoice__c')).toEqual([]);
+  });
+
+  it('answers partial, and records it so, while a Bulk API job of the run no line answers stays', async () => {
+    // Said success, the removal left the run open for its job, the next run
+    // refused for it, as the command line's says partial and ends on 3.
+    runFileOf(
+      { sending: { object: 'Account', rows: 1, at: WRITTEN_AT } },
+      { object: 'Account', created: [ACCOUNT], at: WRITTEN_AT },
+      { sending: { object: 'Contact', rows: 2, at: CALL_AT, job: '750000000000001AAA' } },
+    );
+    jobRead(async () => {
+      throw new Error('NOT_FOUND: The requested resource does not exist');
+    });
+
+    await handler.handle(buildMsg('sync:remove', { runId: 'run-killed' }));
+
+    expect(org.rows.get('Account')).toEqual([]);
+    expect(removed()?.status).toBe('partial');
+    expect(new AuditTrailStore(config).list().entries).toEqual([
+      expect.objectContaining({ action: 'cleanup_delete', module: 'sync', outcome: 'partial' }),
+    ]);
+    expect((await nextRun()).refusal).toContain('holds a Bulk API job of 2 Contact row(s)');
   });
 
   it('offers the removal of a run whose call broke once out, ended since, naming the call', async () => {

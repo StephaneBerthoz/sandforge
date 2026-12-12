@@ -876,7 +876,17 @@ export class SyncRemovalHandler implements DomainHandler {
             this.deps.orgRegistry,
             this.deps.orgManager,
           );
-          const input = await this.sweepInputOf(conn, run, 'sync:remove:sweep');
+          // Told as the removal's sweep is told (`sweepInputOfRun`): the
+          // object of a call the run stopped during, or of a job no line
+          // answers, looked at too. Told otherwise, the list said one record
+          // and the sweep it ticked deleted three, two of them never listed.
+          const input = await sweepInputOfRun(
+            run,
+            orgClock(),
+            removalOrg(conn, 'sync:remove:sweep'),
+            (serverTime) =>
+              this.sweepInputOf(conn, run, 'sync:remove:sweep', undefined, serverTime),
+          );
           return listSweep(
             sweepOrgOf(conn, 'sync:remove:sweep'),
             input,
@@ -1483,12 +1493,15 @@ export class SyncRemovalHandler implements DomainHandler {
             `the earlier run ${runId} again, stamped on it`,
         );
       }
+      /** The run's Bulk API jobs no line answers, read back as the removal began. */
+      const jobsLeft = (run.jobs ?? []).length;
       const result: SyncRemovalResult = {
         ...removed,
         objects: emptied.object ? [...removed.objects, emptied.object] : removed.objects,
         status: stillNamed(
           removalStatusWithSweep(statusWithSetsTaken(removed.status, emptied), swept),
           callSaid,
+          jobsLeft,
         ),
         ...(swept ? { sweep: swept } : {}),
         ...(callSaid ? { inFlightCall: callSaid } : {}),
@@ -1502,9 +1515,10 @@ export class SyncRemovalHandler implements DomainHandler {
         operationId,
         orgId,
         // A set the org refused to delete counts as a record of the run it
-        // refused; a call left named leaves it partial, as the command line's.
+        // refused; a call left named, or a job no line answers, leaves it
+        // partial, as the command line's.
         outcome: removalAuditOutcome({
-          status: stillNamed(statusWithSetsTaken(removed.status, emptied), callSaid),
+          status: stillNamed(statusWithSetsTaken(removed.status, emptied), callSaid, jobsLeft),
         }),
         guard: decision,
         objects: withRestoreAudit(
@@ -1567,13 +1581,20 @@ type JobStates = ReadonlyMap<string, 'running' | 'unread'>;
 
 /**
  * A removal that took all it set out to, partial while the call the run
- * stopped during stays named, as the command line's removal says it: its
- * rows may be in the org still, and the next run of the configuration is
- * refused for them. Said `success`, the page offered nothing more.
+ * stopped during stays named, or a Bulk API job of it no line answers, as the
+ * command line's removal says it (`removalStatusLeavingRunOpen`): their rows
+ * may be in the org still, and the next run of the configuration is refused
+ * for them. Said `success`, the page offered nothing more of the call, and a
+ * job left the run open under a removal said to have taken it all back.
+ *
+ * @param jobs - The jobs of the run no line answers, once the removal read
+ *   them back (`withJobAnswered`).
  */
 function stillNamed(
   status: SyncRemovalResult['status'],
   call: SyncRemovalResult['inFlightCall'],
+  jobs: number,
 ): SyncRemovalResult['status'] {
-  return status === 'success' && call !== undefined && !call.settled ? 'partial' : status;
+  const open = (call !== undefined && !call.settled) || jobs > 0;
+  return status === 'success' && open ? 'partial' : status;
 }
