@@ -430,6 +430,40 @@ describe('a journal no process writes any more, adopted', () => {
     ]);
   });
 
+  it('counts the rows a resume tries again once the org refused them again, and says the bound passed with one more', () => {
+    const left = Array.from({ length: MAX_CHECKPOINT_REFUSED }, (_, i) => idOf(i + 1));
+    const progress = contactProgress({ afterId: idOf(2000), refused: [...left] });
+    const first = begin(journalsOf(), progress);
+    // Tried again, every one refused again: 2,000 refused for good, the bound.
+    for (let n = 1; n <= 2000; n += 200) {
+      first?.page();
+      const batch = batchOf(n, n + 199);
+      first?.sent(progress, batch);
+      first?.answered(
+        progress,
+        batch,
+        batch.map((row) => String(row.Id)),
+      );
+    }
+    first?.page();
+    expect(JSON.parse(readFileSync(journalFile(), 'utf8').split('\n')[0])).not.toHaveProperty(
+      'beyond',
+    );
+
+    // One more refused by a page: past the bound.
+    const batch = batchOf(2001, 2001);
+    first?.sent(progress, batch);
+    progress.refused.push(idOf(2001));
+    progress.afterId = idOf(2001);
+    first?.answered(progress, batch, [idOf(2001)]);
+
+    expect(JSON.parse(readFileSync(journalFile(), 'utf8'))).toMatchObject({
+      sent: true,
+      beyond: 2001,
+      objects: [],
+    });
+  });
+
   it('leaves where an earlier run stopped as it is for a head said past the bound before any call', () => {
     checkpoints.save({
       id: 'run-0',

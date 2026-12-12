@@ -384,10 +384,17 @@ mask:
   is masked twice, and the rest is masked from there. A run that ends
   removes its journal, and so does a new Apply, which writes its own. A
   journal a process still alive writes is left, the output log naming that
-  process, and read once it is gone or after a day without a write. Past
+  process, and read once it is gone or after a day without a write. A
+  checkpoint keeps 2,000 refused records at most, those still to try again
+  included. A resume tries the records it read back first: once that write
+  is answered, it holds the records the run it resumes left refused, and
+  those it read back that the org refused again, and killed then it is
+  resumed while they number 2,000 at most. A record read back and emptied
+  since is not written, and counts one more until the next write. Past
   2,000 records the org refused for good during a run -- a record a resume
   tries again counts once the org refused it again --, the journal holds no
-  `Id` more: such a run is not resumed, killed or not, and Apply masks them. What
+  `Id` more: such a run is not resumed, killed or not, and Apply masks them.
+  What
   it holds through is a process killed, not a machine losing its power,
   whose last lines may never reach the disk. A host that keeps no backups
   on its disk writes no journal, and a run killed there is not resumed; a

@@ -115,11 +115,15 @@ function contactsOrg(count: number, hangOn?: number, empty = 0) {
     update?: number;
     lands: boolean;
     readAfter?: string;
+    /** The read by Id, counted from 1 since it was armed, that never answers. */
+    byId?: number;
+    byIdReads: number;
     hung: Promise<void>;
     refuses: (n: number) => boolean;
   } = {
     ...(hangOn !== undefined ? { update: hangOn } : {}),
     lands: true,
+    byIdReads: 0,
     hung: armed(),
     refuses: () => false,
   };
@@ -133,6 +137,13 @@ function contactsOrg(count: number, hangOn?: number, empty = 0) {
     ) {
       sentOff();
       return new Promise<never>(() => undefined);
+    }
+    if (!soql.startsWith('SELECT COUNT() ') && read.ids !== undefined) {
+      hangs.byIdReads += 1;
+      if (hangs.byIdReads === hangs.byId) {
+        sentOff();
+        return new Promise<never>(() => undefined);
+      }
     }
     if (!soql.startsWith('SELECT COUNT() ')) {
       const refused = readRefusal({ object: 'Contact', select: read.select }, {});
@@ -229,6 +240,15 @@ function contactsOrg(count: number, hangOn?: number, empty = 0) {
       hangs.hung = armed();
       return hangs.hung;
     },
+    /** From now on, the `n`-th read by Id never answers, and no other call hangs. */
+    hangReadById(n: number): Promise<void> {
+      delete hangs.update;
+      delete hangs.readAfter;
+      hangs.byIdReads = 0;
+      hangs.byId = n;
+      hangs.hung = armed();
+      return hangs.hung;
+    },
     /** From now on, the org refuses the update of the rows `rule` says, by their number. */
     refuse(rule: (n: number) => boolean): void {
       hangs.refuses = rule;
@@ -237,6 +257,7 @@ function contactsOrg(count: number, hangOn?: number, empty = 0) {
     answerAll(): void {
       delete hangs.update;
       delete hangs.readAfter;
+      delete hangs.byId;
     },
   };
 }
@@ -463,6 +484,50 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
       org.rows.slice(4200).map((row) => row.Id),
     );
     expect(org.rows.slice(0, 4200)).toEqual(masked);
+  });
+
+  it('keeps where a resume killed as it tries again the refused rows got: the rows it read back go first', async () => {
+    saveContactPoints();
+    const org = contactsOrg(6000);
+    vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+    // Rows 1 to 2,000 masked, 2,001 to 4,000 refused by a rule that stays,
+    // and the 21st update, rows 4,001 to 4,200, never reaches the org.
+    org.refuse((n) => n > 2000 && n <= 4000);
+    const first = org.hangUpdate(21, false);
+    void processOver().send('dataops:anonymize', POINTS, 'run-1');
+    await first;
+    const second = processOver();
+    expect((await offeredBy(second, POINTS, 'coverage-1'))?.id).toBe('run-1');
+    // The resume reads the 200 back, tries them again, and is killed as it
+    // reads the first of the 2,000 refused rows to try again.
+    const hung = org.hangReadById(3);
+    void second.send('dataops:anonymize', { ...POINTS, resumeFrom: 'run-1' }, 'run-2');
+    await hung;
+    const masked = org.rows.map((row) => ({ ...row }));
+    org.answerAll();
+
+    const third = processOver();
+    const offered = await offeredBy(third, POINTS, 'coverage-2');
+    expect(offered?.id).toBe('run-1');
+    // The 200 read back, tried again first, are masked.
+    expect(
+      masked.slice(4000, 4200).every((row, i) => row.Email !== `person${4001 + i}@example.com`),
+    ).toBe(true);
+    const updatesBefore = org.updates.length;
+    await third.send('dataops:anonymize', { ...POINTS, resumeFrom: offered?.id }, 'run-3');
+
+    expect(third.last('dataops:anonymize:response')?.payload).toMatchObject({
+      status: 'partial',
+      recordsNotMasked: 2000,
+    });
+    // The refused rows tried again, the rows past where it stopped masked:
+    // none the two runs masked sent again.
+    const sentNow = new Set(org.updates.slice(updatesBefore).flat());
+    expect(sentNow).toEqual(
+      new Set([...org.rows.slice(2000, 4000), ...org.rows.slice(4200)].map((row) => row.Id)),
+    );
+    expect(org.rows.slice(0, 2000)).toEqual(masked.slice(0, 2000));
+    expect(org.rows.slice(4000, 4200)).toEqual(masked.slice(4000, 4200));
   });
 
   it('leaves no journal once a run ended', async () => {

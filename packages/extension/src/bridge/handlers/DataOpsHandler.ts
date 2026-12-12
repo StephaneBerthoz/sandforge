@@ -7688,9 +7688,9 @@ export class DataOpsHandler implements DomainHandler {
 
         // A resume first reads back, by Id, the rows of the update whose
         // answer never came: those that hold what it sent were masked, and
-        // are done with; the others hold their original values, and are
-        // tried again with the rows the org refused. Sent again unread, a
-        // row the update did mask was masked a second time, another way.
+        // are done with; the others hold their values, and are tried again
+        // first, so a kill after that call leaves no more refused rows than a
+        // checkpoint keeps. Sent again unread, a masked row was masked twice.
         const unconfirmed = progress.unconfirmed ?? [];
         for (let i = 0; i < unconfirmed.length; i += MASKING_BATCH_SIZE) {
           if (stop.signal.aborted) {
@@ -7721,7 +7721,7 @@ export class DataOpsHandler implements DomainHandler {
           const left = (progress.unconfirmed ?? []).filter((row) => !checked.has(row.id));
           if (left.length > 0) progress.unconfirmed = left;
           else delete progress.unconfirmed;
-          progress.refused.push(...original);
+          progress.refused.unshift(...original);
         }
         if (cancelled || usageAtStop()) break;
 

@@ -43,6 +43,16 @@
  * quiet as its retries were masked, and once killed it forgot where the run
  * it resumed had stopped.
  *
+ * The checkpoint an adoption makes holds every refused row of where the run
+ * stood, those still to try again included, and keeps 2,000 at most. A
+ * resume tries the rows it read back first (`DataOpsHandler`): once that
+ * call is answered, it holds the rows the run it resumes left refused and
+ * those read back that the org refused again, and a kill then is resumed
+ * while they number 2,000 at most. Tried last, the rows read back sat beside
+ * the 2,000 left refused through the whole retry: a kill then forgot where
+ * the run stopped. A row read back and emptied since is not sent, and
+ * counts one more until the next call.
+ *
  * A journal no process writes any more is adopted ({@link MaskingJournals}):
  * its head and its lines give the checkpoint the run would have kept had it
  * ended, the rows of a call no answer followed held as unconfirmed, which a
