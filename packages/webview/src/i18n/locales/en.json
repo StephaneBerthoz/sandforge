@@ -6131,7 +6131,8 @@
         "object_feature_off": "Object of a feature or licence the target has not turned on for the user the clone writes as",
         "object_through_parent": "Object no permission set gives Create on: the user the clone writes as creates it through the records it hangs from, or no user can",
         "rehearsal_refusal": "Refused in the rehearsal",
-        "rehearsal_update_refusal": "Update refused in the rehearsal"
+        "rehearsal_update_refusal": "Update refused in the rehearsal",
+        "private_contact": "Relation of a contact sent without its account, which the target refuses"
       },
       "rows_one": "{{count}} row",
       "rows_other": "{{count}} rows",

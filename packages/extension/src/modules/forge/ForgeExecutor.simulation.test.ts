@@ -24,6 +24,7 @@ import type {
 } from '../../core/metadata/recordTypePicklists.js';
 import type { RecordTypeAvailability } from '../../core/metadata/recordTypeAvailability.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
+import { writeAsTheOrg } from '../../test/realDescribes.js';
 import { CURRENCY_TYPES_SOQL } from '../../core/common/recordCurrencies.js';
 import { RECORD_TYPE_NAMES_SOQL } from '../../core/metadata/recordTypeNames.js';
 import { RecordTypeMapper } from '../sync/RecordTypeMapper.js';
@@ -1606,5 +1607,264 @@ describe('ForgeExecutor, a simulation of the rows the target refuses for a field
 
     expect(dry.wouldInsertCount).toBe(2);
     expect(dry.failedCount).toBe(0);
+  });
+});
+
+describe('ForgeExecutor, a relation of a contact the run sends without its account', () => {
+  const ROOT = id('001', 11);
+  const ELSEWHERE = id('001', 12);
+  const KEY = id('003', 11);
+  const FAR = id('003', 12);
+  const DIRECT = id('07k', 11);
+  const INDIRECT = id('07k', 12);
+
+  /** What the target answered to the relation of a contact without an account, at the gate. */
+  const PRIVATE_REFUSAL =
+    "INVALID_CROSS_REFERENCE_KEY: You can't associate a private contact with an account. [ContactId]";
+
+  const FIELDS: Record<string, FieldInfo[]> = {
+    Account: [field('Id'), field('Name', { type: 'string', length: 255 })],
+    Contact: [
+      field('Id'),
+      field('LastName', { type: 'string', length: 80 }),
+      field('AccountId', { isReference: true, referenceTo: ['Account'], nillable: true }),
+    ],
+    AccountContactRelation: [
+      field('Id'),
+      field('AccountId', { isReference: true, referenceTo: ['Account'], nillable: false }),
+      field('ContactId', { isReference: true, referenceTo: ['Contact'], nillable: false }),
+      field('IsDirect', { type: 'boolean', createable: false }),
+    ],
+  };
+
+  const RELATIONS: ForgeGraph = {
+    nodes: [node('Account', 0), node('Contact', 1), node('AccountContactRelation', 2)],
+    edges: [
+      {
+        sourceObject: 'Account',
+        targetObject: 'Contact',
+        relationshipName: 'Contacts',
+        type: 'lookup',
+      },
+      {
+        sourceObject: 'Account',
+        targetObject: 'AccountContactRelation',
+        relationshipName: 'AccountContactRelations',
+        type: 'lookup',
+        required: true,
+      },
+      {
+        sourceObject: 'Contact',
+        targetObject: 'AccountContactRelation',
+        relationshipName: 'AccountContactRelations',
+        type: 'lookup',
+        required: true,
+      },
+    ],
+    totalRecords: 5,
+    estimatedSizeMB: 0,
+    estimatedDurationSeconds: 0,
+  };
+
+  /**
+   * The source of a clone of the account `ROOT`: a relation of it to a
+   * contact whose account is another, outside the clone — and, when
+   * `direct`, a contact of its own with the direct relation the platform
+   * wrote with it.
+   */
+  function source(direct: boolean): Record<string, FakeRow[]> {
+    return {
+      Account: [
+        { Id: ROOT, Name: 'Root' },
+        { Id: ELSEWHERE, Name: 'Elsewhere' },
+      ],
+      Contact: [
+        ...(direct ? [{ Id: KEY, LastName: 'Key', AccountId: ROOT }] : []),
+        { Id: FAR, LastName: 'Far', AccountId: ELSEWHERE },
+      ],
+      AccountContactRelation: [
+        ...(direct ? [{ Id: DIRECT, AccountId: ROOT, ContactId: KEY, IsDirect: true }] : []),
+        { Id: INDIRECT, AccountId: ROOT, ContactId: FAR, IsDirect: false },
+      ],
+    };
+  }
+
+  /**
+   * A source holding `tables`, and a target that refuses as Salesforce does:
+   * a field its describe will not let a user write, and the relation of a
+   * contact it holds without an account, in the words the org answered. A
+   * contact it takes with its account gets its direct relation from it.
+   */
+  function relationOrgs(tables: Record<string, FakeRow[]>) {
+    const target: Record<string, FakeRow[]> = {
+      Account: [],
+      Contact: [],
+      AccountContactRelation: [],
+    };
+    const sent: Record<string, Array<Record<string, unknown>>> = {};
+    let next = 0;
+    const prefix: Record<string, string> = {
+      Account: '001',
+      Contact: '003',
+      AccountContactRelation: '07k',
+    };
+    const deps = {
+      describeFields: vi.fn(
+        async (_org: string, object: string) => FIELDS[object] ?? [field('Id')],
+      ),
+      queryRecords: vi.fn(async (org: string, soql: string) => {
+        // A table read whole: every row of it.
+        const whole = /^SELECT .+ FROM (\w+)$/.exec(soql);
+        if (org === 'src') return whole ? [...(tables[whole[1]] ?? [])] : selectRows(tables, soql);
+        return soql.includes(' WHERE ') ? selectRows(target, soql) : [];
+      }),
+      insertRecords: vi.fn(
+        async (
+          _org: string,
+          object: string,
+          rows: Record<string, unknown>[],
+        ): Promise<InsertResult[]> =>
+          rows.map((row) => {
+            (sent[object] ??= []).push(row);
+            const refusal = writeAsTheOrg(
+              object,
+              'create',
+              row,
+              { mode: 'refuse' },
+              { fake: 'contacts' },
+            );
+            if (refusal) {
+              return {
+                id: '',
+                success: false,
+                errors: [`${refusal.statusCode}: ${refusal.message}`],
+              };
+            }
+            if (object === 'AccountContactRelation') {
+              const contact = target['Contact'].find((held) => held['Id'] === row['ContactId']);
+              if (typeof contact?.['AccountId'] !== 'string') {
+                return { id: '', success: false, errors: [PRIVATE_REFUSAL] };
+              }
+            }
+            const created = id(prefix[object] ?? 'a00', 100 + ++next);
+            (target[object] ??= []).push({ ...(row as FakeRow), Id: created });
+            const account = row['AccountId'];
+            if (object === 'Contact' && typeof account === 'string') {
+              target['AccountContactRelation'].push({
+                Id: id('07k', 100 + ++next),
+                AccountId: account,
+                ContactId: created,
+                IsDirect: true,
+              });
+            }
+            return { id: created, success: true, errors: [] };
+          }),
+      ),
+      updateRecords: vi.fn(async (_org: string, _object: string, rows: Record<string, unknown>[]) =>
+        rows.map((row) => ({ id: String(row['Id']), success: true, errors: [] })),
+      ),
+    } satisfies ForgeExecutorDeps;
+    return { deps, sent, target };
+  }
+
+  /**
+   * A clone of the account `ROOT` and what it reaches; of whole tables, the
+   * accounts held to it by a filter, when `wholeTables`.
+   */
+  async function cloneRoot(
+    tables: Record<string, FakeRow[]>,
+    dryRun: boolean,
+    wholeTables = false,
+  ) {
+    const orgs = relationOrgs(tables);
+    const events: ForgeProgressEvent[] = [];
+    const summary = await new ForgeExecutor(orgs.deps).execute(
+      RELATIONS,
+      'src',
+      'tgt',
+      (event) => events.push(event),
+      wholeTables
+        ? { objectSoqlFilters: { Account: "Name = 'Root'" }, dryRun }
+        : { rootRecordId: ROOT, rootObjectApiName: 'Account', dryRun },
+    );
+    return { ...orgs, summary, events };
+  }
+
+  const relationErrors = (summary: ExecutionSummary) =>
+    summary.errors.filter((error) => error.objectApiName === 'AccountContactRelation');
+  const lineOf = (events: readonly ForgeProgressEvent[]) =>
+    events.filter((event) => event.objectName === 'AccountContactRelation').at(-1)?.message;
+
+  /** The words the dry run and the run hold such a relation back with. */
+  const HELD = [
+    "Not written: its contact goes in without its account, the Account its AccountId names being outside the clone, and the target refuses the relation of a contact without an account (INVALID_CROSS_REFERENCE_KEY: You can't associate a private contact with an account). Add that account to the clone.",
+  ];
+
+  it('is counted refused by the dry run, with why and a gap, where it said the relation would be inserted', async () => {
+    // Run for real, the dry run said "Simulated AccountContactRelation: 1
+    // would be inserted, 0 failed" and "gaps: none found"; the run wrote the
+    // contact without its account, then the target refused the relation.
+    const dry = await cloneRoot(source(false), true);
+
+    expect(dry.deps.insertRecords).not.toHaveBeenCalled();
+    expect(dry.summary.wouldInsertCount).toBe(2);
+    expect(dry.summary.failedCount).toBe(1);
+    expect(lineOf(dry.events)).toBe(
+      'Held back AccountContactRelation, nothing written, 1 failed: every record is a relation ' +
+        'of a contact the run sends without its account, which the target refuses. Objects ' +
+        'that cannot be written without it will be skipped.',
+    );
+    expect(relationErrors(dry.summary)).toEqual([
+      expect.objectContaining({
+        stage: 'scope',
+        failedCount: 1,
+        attemptedCount: 0,
+        samples: [{ recordSummary: 'ContactId → Contact (1 record)', messages: HELD }],
+      }),
+    ]);
+    expect(
+      gapOf(dry.summary, forgeGapId('private_contact', 'AccountContactRelation', 'ContactId')),
+    ).toMatchObject({
+      severity: 'blocking',
+      source: 'simulation',
+      rows: 1,
+      detail: { addToTheClone: 'Account' },
+      decisions: ['exclude_object', 'ignore'],
+    });
+  });
+
+  it('is held back by the run with the dry run’s words, never sent for the target to refuse', async () => {
+    const dry = await cloneRoot(source(false), true);
+    const real = await cloneRoot(source(false), false);
+
+    // The contact goes in, without its account; its relation goes nowhere.
+    expect(real.sent['Contact']).toEqual([{ LastName: 'Far' }]);
+    expect(real.sent['AccountContactRelation'] ?? []).toEqual([]);
+    // No refusal of the target's among them: what the run says is the dry run's.
+    expect(relationErrors(real.summary).map((error) => error.stage)).toEqual(['scope']);
+    expect(real.summary.successCount).toBe(2);
+    expect(real.summary.failedCount).toBe(1);
+    expect(relationErrors(real.summary)).toEqual(relationErrors(dry.summary));
+    expect(lineOf(real.events)).toBe(lineOf(dry.events));
+  });
+
+  it('says it held back beside the relations it writes, in the dry run as in a run of whole tables', async () => {
+    // A clone of whole tables, the accounts held to one by a filter: the
+    // direct relation of that account's own contact goes in with it; the
+    // other is held back, and the line counts it apart. A scoped clone of an
+    // account with contacts reads no relation of another account's contact.
+    const dry = await cloneRoot(source(true), true, true);
+    const real = await cloneRoot(source(true), false, true);
+
+    for (const { summary, events } of [dry, real]) {
+      expect(summary.failedCount).toBe(1);
+      expect(lineOf(events)).toContain(
+        ', 1 failed, 1 of them held back, their contact going in without its account',
+      );
+      expect(relationErrors(summary)[0]?.samples).toEqual([
+        { recordSummary: 'ContactId → Contact (1 record)', messages: HELD },
+      ]);
+    }
+    expect(real.sent['AccountContactRelation'] ?? []).toEqual([]);
   });
 });

@@ -5,7 +5,7 @@
     "packages/extension/cli/sandforge-mcp.ts": 5548,
     "packages/extension/cli/sandforge-sync.ts": 4879,
     "packages/extension/cli/sandforge-seed.ts": 4546,
-    "packages/extension/src/modules/forge/ForgeExecutor.ts": 20468,
+    "packages/extension/src/modules/forge/ForgeExecutor.ts": 20495,
     "packages/extension/src/bridge/handlers/ForgeHandler.ts": 10353,
     "packages/extension/src/bridge/handlers/DataOpsHandler.ts": 8733,
     "packages/extension/src/bridge/handlers/FrozenDatasetHandler.ts": 7660,

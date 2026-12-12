@@ -457,7 +457,14 @@ export type ForgeGapKind =
    * record it created there: the record goes in, without what the update
    * gives it.
    */
-  | 'rehearsal_update_refusal';
+  | 'rehearsal_update_refusal'
+  /**
+   * A relation of a contact the run sends without its account, outside the
+   * clone: a contact without an account is private, and the target refuses
+   * its relations. The run holds them back; adding the account to the clone
+   * writes them (`detail.addToTheClone`).
+   */
+  | 'private_contact';
 
 /** `blocking`: rows will be refused; `warning`: rows may be, or change; `info`: nothing is refused. */
 export type ForgeGapSeverity = 'blocking' | 'warning' | 'info';

@@ -322,6 +322,7 @@ import {
   type UpsertOfThePage,
 } from './uniquePersonalFields.js';
 import { keepPartialSummary } from './interruptedRun.js';
+import { PrivateContacts, everyRecordHeldBack, heldByTheirWhy } from './privateContacts.js';
 import { AnonymizedAsWritten } from './anonymizedAsWritten.js';
 import { maskedEncryptedFields, viewsEncryptedDataOnce } from '../sync/encryptedFields.js';
 import { checkpointKey, type ForgeRunStore, type StoredOwedLookup } from './ForgeRunStore.js';
@@ -2770,6 +2771,8 @@ interface ExecutionState {
   readonly detectedPersonalFields: Map<string, string[]>;
   /** Per object, the fields anonymized and the short texts read in the rows the run sent. */
   readonly anonymizedAsWritten: AnonymizedAsWritten;
+  /** The contacts the run sent without their account: see `PrivateContacts`. */
+  readonly privateContacts: PrivateContacts;
   /** The key each page of a run that upserts goes by, and the personal ones written as read. */
   readonly keysAsRead: KeysAsRead;
   /**
@@ -6099,6 +6102,7 @@ export class ForgeExecutor {
         : new ContactPointNeutralizer(undefined, { upsertKeys: config.upsertMode === 'auto' }),
       detectedPersonalFields: new Map<string, string[]>(),
       anonymizedAsWritten: new AnonymizedAsWritten(),
+      privateContacts: new PrivateContacts(),
       keysAsRead: new KeysAsRead(),
       fileScope: new Map<string, string[]>(),
       files: null,
@@ -19573,6 +19577,10 @@ export class ForgeExecutor {
           });
         }
       });
+      // And a relation of a contact the run sent without its account: see `PrivateContacts`.
+      for (const [index, why] of state.privateContacts.held(node.objectApiName, toWrite, state)) {
+        if (!withoutParent.has(index)) withoutParent.set(index, why);
+      }
       if (withoutParent.size > 0) {
         // What hangs from a row held back is held back with it.
         if (config.stream?.everything === true) {
@@ -19586,7 +19594,7 @@ export class ForgeExecutor {
           // Reported once for all the object's pages, as the object ends.
           page.withoutParent += withoutParent.size;
           groupsOfParentsNotWritten(withoutParent.values(), page.withoutParentGroups);
-          carryHeld(page, [{ count: withoutParent.size, why: WITHOUT_THEIR_PARENT }]);
+          carryHeld(page, heldByTheirWhy(withoutParent.values(), WITHOUT_THEIR_PARENT));
         } else {
           state.errors.push({
             objectApiName: node.objectApiName,
@@ -19610,9 +19618,9 @@ export class ForgeExecutor {
             status: 'error',
             progress: 100,
             message:
-              `${heldBackWhole(node.objectApiName, withoutParent.size, excluded)}: every ` +
-              'record points at a parent this run did not write. Objects that cannot be ' +
-              'written without it will be skipped.',
+              `${heldBackWhole(node.objectApiName, withoutParent.size, excluded)}: ` +
+              `${everyRecordHeldBack(withoutParent.values())} Objects that cannot be written ` +
+              'without it will be skipped.',
           });
           return;
         }
@@ -19958,6 +19966,8 @@ export class ForgeExecutor {
           config.decisions.truncate(node.objectApiName, payload, lengths, state.decisionsApplied);
         }
       }
+      // The contacts that go without their account: see `PrivateContacts`.
+      state.privateContacts.note(node.objectApiName, cleanedRecords, recordsToInsert);
 
       // What a simulation finds the target would refuse or change in these
       // rows, as a real run would send them, and the rows it would link to a
@@ -20294,9 +20304,7 @@ export class ForgeExecutor {
       // as its other notes are: a cancel's line always ends it.
       const heldBeforeTheWrite = (endsTheNode: boolean): HeldBackReason[] => [
         ...heldWithoutParentWhy(heldForTheirType),
-        ...(withoutParent.size > 0
-          ? [{ count: withoutParent.size, why: WITHOUT_THEIR_PARENT }]
-          : []),
+        ...heldByTheirWhy(withoutParent.values(), WITHOUT_THEIR_PARENT),
         ...withTheirAccount.notSent,
         ...(endsTheNode ? heldForExclusionsOf(state, node.objectApiName) : []),
       ];

@@ -6131,7 +6131,8 @@
         "object_feature_off": "Objeto de una función o licencia que el destino no ha activado para el usuario con el que escribe la clonación",
         "object_through_parent": "Objeto sobre el que ningún conjunto de permisos da permiso de creación: el usuario con el que escribe la clonación lo crea a través de los registros de los que depende, o ningún usuario puede",
         "rehearsal_refusal": "Rechazado en el ensayo",
-        "rehearsal_update_refusal": "Actualización rechazada en el ensayo"
+        "rehearsal_update_refusal": "Actualización rechazada en el ensayo",
+        "private_contact": "Relación de un contacto enviado sin su cuenta, que el destino rechaza"
       },
       "rows_one": "{{count}} fila",
       "rows_other": "{{count}} filas",
