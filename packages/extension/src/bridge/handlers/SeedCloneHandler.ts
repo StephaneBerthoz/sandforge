@@ -559,12 +559,7 @@ export class SeedCloneHandler implements DomainHandler {
         cancelled: true,
       };
       this.deps.broker.postToWebview(
-        buildResponse(
-          this.deps,
-          msg,
-          'seed:clone:execute:response',
-          result as unknown as Record<string, unknown>,
-        ),
+        buildResponse(this.deps, msg, 'seed:clone:execute:response', result),
       );
       return;
     }
@@ -820,12 +815,7 @@ export class SeedCloneHandler implements DomainHandler {
         ...(sourceOnlyLookups.length > 0 ? { sourceOnlyLookups } : {}),
         ...(targetOnlyRequiredLookups.length > 0 ? { targetOnlyRequiredLookups } : {}),
       };
-      const response = buildResponse(
-        this.deps,
-        msg,
-        'seed:clone:preview:response',
-        payload as unknown as Record<string, unknown>,
-      );
+      const response = buildResponse(this.deps, msg, 'seed:clone:preview:response', payload);
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id}`);
       this.rememberPreview(
@@ -2359,12 +2349,7 @@ export class SeedCloneHandler implements DomainHandler {
       }
       // With the checkpoint taken first, or its deletion, beside the result.
       const answered = { ...result, ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}) };
-      const response = buildResponse(
-        this.deps,
-        msg,
-        'seed:clone:execute:response',
-        answered as unknown as Record<string, unknown>,
-      );
+      const response = buildResponse(this.deps, msg, 'seed:clone:execute:response', answered);
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id} status=${result.status}`);
       // In the registry as everywhere else: resolved, a clone that wrote

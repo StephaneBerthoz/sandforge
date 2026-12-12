@@ -1758,12 +1758,7 @@ export class SyncOpsHandler implements DomainHandler {
             )
             .join('; '),
       );
-      const response = buildResponse(
-        this.deps,
-        msg,
-        'sync:simulate:response',
-        result as unknown as Record<string, unknown>,
-      );
+      const response = buildResponse(this.deps, msg, 'sync:simulate:response', result);
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id}`);
       return result;
@@ -1892,12 +1887,7 @@ export class SyncOpsHandler implements DomainHandler {
       }
       answer = { success: true, operationId, paused: gate.isPaused };
     }
-    const response = buildResponse(
-      this.deps,
-      msg,
-      responseType,
-      answer as unknown as Record<string, unknown>,
-    );
+    const response = buildResponse(this.deps, msg, responseType, answer);
     this.deps.broker.postToWebview(response);
     this.deps.log(`[TX] ${response.type} id=${response.id} paused=${answer.paused}`);
   }
@@ -2616,12 +2606,7 @@ export class SyncOpsHandler implements DomainHandler {
       cancelled: true,
       error: 'Cancelled before it started: nothing was written.',
     };
-    const response = buildResponse(
-      this.deps,
-      msg,
-      'sync:execute:response',
-      result as unknown as Record<string, unknown>,
-    );
+    const response = buildResponse(this.deps, msg, 'sync:execute:response', result);
     this.deps.broker.postToWebview(response);
     this.deps.log(`[TX] ${response.type} id=${response.id} (cancelled before it started)`);
   }
@@ -3042,12 +3027,7 @@ export class SyncOpsHandler implements DomainHandler {
       }
       this.recordRun(config, operationId, result, guardDecision, triggeredBy, emails);
 
-      const response = buildResponse(
-        this.deps,
-        msg,
-        'sync:execute:response',
-        result as unknown as Record<string, unknown>,
-      );
+      const response = buildResponse(this.deps, msg, 'sync:execute:response', result);
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id}`);
       return result;

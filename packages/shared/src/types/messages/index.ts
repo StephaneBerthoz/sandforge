@@ -1389,3 +1389,18 @@ export type ExtensionToWebViewMessage =
   | RecoveryHandoffOpenResponse
   | RecoveryAckResponse
   | RecoveryErrorResponse;
+
+/** Every message `type` the extension may send to the webview. */
+export type ExtensionToWebViewType = ExtensionToWebViewMessage['type'];
+
+/**
+ * The payload the webview reads under a message `type` the extension sends.
+ *
+ * `buildResponse` takes its payload as `PayloadOf<T>` for the literal `T` it
+ * is given, so a handler whose keys drift from what the page reads fails to
+ * compile instead of reaching the page with a field missing.
+ */
+export type PayloadOf<T extends ExtensionToWebViewType> = Extract<
+  ExtensionToWebViewMessage,
+  { type: T }
+>['payload'];

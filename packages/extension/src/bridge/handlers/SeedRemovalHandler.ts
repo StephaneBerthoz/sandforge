@@ -470,12 +470,10 @@ export class SeedRemovalHandler implements DomainHandler {
       // Nothing of it kept: what the index of dropped runs says of it, if anything.
       const dropped = run ? undefined : await this.creations?.dropped(parsed.runId);
       const response = buildResponse(this.deps, msg, 'seed:removal:info:response', {
-        info: run
-          ? ((await this.withScenario(this.infoOf(run))) as unknown as Record<string, unknown>)
-          : null,
+        info: run ? await this.withScenario(this.infoOf(run)) : null,
         ...(dropped
           ? {
-              dropped: dropped as unknown as Record<string, unknown>,
+              dropped,
               cleanupLine: this.cleanupLineOf(dropped),
             }
           : {}),
@@ -582,7 +580,7 @@ export class SeedRemovalHandler implements DomainHandler {
       const infos: SeedRunRemovalInfo[] = [];
       for (const run of runs) infos.push(await this.withScenario(this.infoOf(run)));
       const response = buildResponse(this.deps, msg, 'seed:removal:list:response', {
-        runs: infos as unknown as Record<string, unknown>[],
+        runs: infos,
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id} runs=${runs.length}`);
@@ -706,7 +704,7 @@ export class SeedRemovalHandler implements DomainHandler {
       this.deps.broker.postToWebview(
         buildResponse(this.deps, msg, 'seed:remove:sweep:response', {
           runId: run.runId,
-          listing: listing as unknown as Record<string, unknown>,
+          listing,
         }),
       );
     } catch (err: unknown) {
@@ -1089,7 +1087,7 @@ export class SeedRemovalHandler implements DomainHandler {
       };
       this.deps.broker.postToWebview(
         buildResponse(this.deps, msg, 'seed:remove:response', {
-          result: result as unknown as Record<string, unknown>,
+          result,
           operationId: msg.id,
         }),
       );
@@ -1252,7 +1250,7 @@ export class SeedRemovalHandler implements DomainHandler {
       });
 
       const response = buildResponse(this.deps, msg, 'seed:remove:response', {
-        result: result as unknown as Record<string, unknown>,
+        result,
         operationId,
       });
       this.deps.broker.postToWebview(response);

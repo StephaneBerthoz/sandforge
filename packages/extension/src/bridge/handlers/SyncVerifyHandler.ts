@@ -195,7 +195,7 @@ export class SyncVerifyHandler implements DomainHandler {
         details: { runId, ...syncVerificationTotals(verification) },
       });
       const response = buildResponse(this.deps, msg, 'sync:verify:response', {
-        verification: verification as unknown as Record<string, unknown>,
+        verification,
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id} verdict=${verification.verdict}`);

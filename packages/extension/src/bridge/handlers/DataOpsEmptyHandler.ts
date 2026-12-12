@@ -5,8 +5,10 @@ import type {
   DataOpsEmptyRefusal,
   DataOpsEmptyRunResult,
   DataOpsEmptyUndoResult,
+  ExtensionToWebViewType,
   GuardDecision,
   MutedAutomation,
+  PayloadOf,
 } from '@sandforge/shared';
 import { auditMutedOf, guardTierOf, orgDisplayName } from '@sandforge/shared';
 import { join } from 'node:path';
@@ -407,7 +409,11 @@ export class DataOpsEmptyHandler implements DomainHandler {
     sendHandlerError(this.deps, msg.type, 'dataops:error', msg, err, { code });
   }
 
-  private respond(msg: InboundRequest, type: string, payload: Record<string, unknown>): void {
+  private respond<T extends ExtensionToWebViewType>(
+    msg: InboundRequest,
+    type: T,
+    payload: PayloadOf<T>,
+  ): void {
     const response = buildResponse(this.deps, msg, type, payload);
     this.deps.broker.postToWebview(response);
     this.deps.log(`[TX] ${response.type} id=${response.id}`);

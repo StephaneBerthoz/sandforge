@@ -2,6 +2,7 @@ import type {
   BaseMessage,
   ConflictStrategy,
   GuardDecision,
+  PayloadOf,
   RealTimeSyncMetrics,
 } from '@sandforge/shared';
 import { guardTierOf } from '@sandforge/shared';
@@ -434,7 +435,7 @@ export class RealtimeHandler implements DomainHandler {
     this.deps.broker.postToWebview(message);
   }
 
-  private statusPayload(): Record<string, unknown> {
+  private statusPayload(): PayloadOf<'realtime:status:response'> {
     if (!this.current) return { status: 'disconnected', watchedObjects: [] };
     // A panel opened again learns what the session's changes go without too.
     const masked = this.current.encryptedLeftOut ?? [];

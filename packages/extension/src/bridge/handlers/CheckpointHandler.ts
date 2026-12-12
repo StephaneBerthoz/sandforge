@@ -17,10 +17,12 @@ import type {
   CheckpointRewindListed,
   CheckpointScopeMode,
   CheckpointTakeRequests,
+  ExtensionToWebViewType,
   ForgeTargetAutomation,
   ISODateString,
   MutedAutomation,
   OrgCheckpoint,
+  PayloadOf,
   PipelineCheckpointStepConfig,
   PipelineRewindStepConfig,
   RewindDiff,
@@ -467,7 +469,7 @@ interface PipelineRewindAudit {
 interface ActAt {
   operationId: string;
   /** Answers the page that asked; nothing waits on a pipeline's step but what the act returns. */
-  respond?: (type: string, payload: Record<string, unknown>) => void;
+  respond?: <T extends ExtensionToWebViewType>(type: T, payload: PayloadOf<T>) => void;
   /** The pipeline step that runs it, recorded with it in the audit trail. */
   pipeline?: PipelineRewindAudit;
 }
@@ -2099,7 +2101,7 @@ export class CheckpointHandler implements DomainHandler {
         status: 'saved',
         checkpointId,
         fileName: basename(out),
-        key: answer.key,
+        key: answer.key!,
         records: answer.header.records,
         objects: answer.header.objects,
         bytes: answer.bytes,
@@ -2279,7 +2281,11 @@ export class CheckpointHandler implements DomainHandler {
   }
 
   /** Answer `msg` on its response channel. */
-  private respond(msg: InboundRequest, type: string, payload: Record<string, unknown>): void {
+  private respond<T extends ExtensionToWebViewType>(
+    msg: InboundRequest,
+    type: T,
+    payload: PayloadOf<T>,
+  ): void {
     const response = buildResponse(this.deps, msg, type, payload);
     this.deps.broker.postToWebview(response);
     this.deps.log(`[TX] ${response.type} id=${response.id}`);

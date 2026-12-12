@@ -299,7 +299,7 @@ export class OrgHandler implements DomainHandler {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
     const orgs = this.deps.orgManager.getAllOrgs();
     const response = buildResponse(this.deps, msg, 'org:list:response', {
-      orgs: orgs as unknown as Record<string, unknown>[],
+      orgs,
     });
     this.deps.broker.postToWebview(response);
     this.deps.log(`[TX] ${response.type} id=${response.id}`);
@@ -454,7 +454,7 @@ export class OrgHandler implements DomainHandler {
 
       const orgs = this.deps.orgManager.getAllOrgs();
       const response = buildResponse(this.deps, msg, 'org:list:response', {
-        orgs: orgs as unknown as Record<string, unknown>[],
+        orgs,
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id}`);
@@ -1107,7 +1107,7 @@ export class OrgHandler implements DomainHandler {
     }
 
     const response = buildResponse(this.deps, msg, 'org:list:response', {
-      orgs: this.deps.orgManager.getAllOrgs() as unknown as Record<string, unknown>[],
+      orgs: this.deps.orgManager.getAllOrgs(),
     });
     this.deps.broker.postToWebview(response);
     this.deps.log(`[TX] ${response.type} id=${response.id}`);

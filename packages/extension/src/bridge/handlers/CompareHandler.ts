@@ -569,12 +569,7 @@ export class CompareHandler implements DomainHandler {
     try {
       const result = await this.compareOrgs(payload);
 
-      const response = buildResponse(
-        this.deps,
-        msg,
-        'compare:execute:response',
-        result as unknown as Record<string, unknown>,
-      );
+      const response = buildResponse(this.deps, msg, 'compare:execute:response', result);
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id}`);
     } catch (err: unknown) {

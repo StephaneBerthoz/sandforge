@@ -487,7 +487,7 @@ export class AutopilotHandler implements DomainHandler {
         parsed.includeStandardObjects,
       );
       const response = buildResponse(this.deps, msg, 'autopilot:objects-listed', {
-        objects: objects as unknown as Record<string, unknown>[],
+        objects,
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id} count=${objects.length}`);

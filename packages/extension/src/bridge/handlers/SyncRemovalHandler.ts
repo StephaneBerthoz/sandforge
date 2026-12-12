@@ -632,9 +632,7 @@ export class SyncRemovalHandler implements DomainHandler {
         run !== undefined && (syncRemovalPlan(run).length > 0 || syncRestorePlan(run).length > 0);
       const runs = leftToTake ? ((await this.creations?.list()) ?? []) : [];
       const response = buildResponse(this.deps, msg, 'sync:removal:info:response', {
-        info: run
-          ? (this.infoOf(run, runs, read?.states) as unknown as Record<string, unknown>)
-          : null,
+        info: run ? this.infoOf(run, runs, read?.states) : null,
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id}`);
@@ -693,9 +691,7 @@ export class SyncRemovalHandler implements DomainHandler {
             restCallUnderWay(run) !== undefined),
       );
       const response = buildResponse(this.deps, msg, 'sync:removal:list:response', {
-        runs: unlisted.map((run) =>
-          this.infoOf(run, runs, states.get(run.runId)),
-        ) as unknown as Record<string, unknown>[],
+        runs: unlisted.map((run) => this.infoOf(run, runs, states.get(run.runId))),
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id} count=${unlisted.length}`);
@@ -740,7 +736,7 @@ export class SyncRemovalHandler implements DomainHandler {
         },
       });
       const response = buildResponse(this.deps, msg, 'sync:earlier-copies:response', {
-        copies: copies as unknown as Record<string, unknown>,
+        copies,
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id}`);
@@ -913,7 +909,7 @@ export class SyncRemovalHandler implements DomainHandler {
       this.deps.broker.postToWebview(
         buildResponse(this.deps, msg, 'sync:remove:sweep:response', {
           runId: run.runId,
-          listing: listing as unknown as Record<string, unknown>,
+          listing,
           ...(call
             ? {
                 call: {
@@ -1294,7 +1290,7 @@ export class SyncRemovalHandler implements DomainHandler {
       };
       this.deps.broker.postToWebview(
         buildResponse(this.deps, msg, 'sync:remove:response', {
-          result: result as unknown as Record<string, unknown>,
+          result,
           operationId: msg.id,
         }),
       );
@@ -1557,7 +1553,7 @@ export class SyncRemovalHandler implements DomainHandler {
       });
 
       const response = buildResponse(this.deps, msg, 'sync:remove:response', {
-        result: result as unknown as Record<string, unknown>,
+        result,
         operationId,
       });
       this.deps.broker.postToWebview(response);

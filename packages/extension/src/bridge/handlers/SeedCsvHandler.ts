@@ -344,12 +344,7 @@ export class SeedCsvHandler implements DomainHandler {
         cancelled: true,
       };
       this.deps.broker.postToWebview(
-        buildResponse(
-          this.deps,
-          msg,
-          'seed:csv:execute:response',
-          answered as unknown as Record<string, unknown>,
-        ),
+        buildResponse(this.deps, msg, 'seed:csv:execute:response', answered),
       );
       return;
     }
@@ -399,12 +394,7 @@ export class SeedCsvHandler implements DomainHandler {
         parsed.externalIdField,
       );
 
-      const response = buildResponse(
-        this.deps,
-        msg,
-        'seed:csv:validate:response',
-        result as unknown as Record<string, unknown>,
-      );
+      const response = buildResponse(this.deps, msg, 'seed:csv:validate:response', result);
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id} valid=${result.valid}`);
     } catch (err: unknown) {
@@ -1056,12 +1046,7 @@ export class SeedCsvHandler implements DomainHandler {
           this.liveTracker?.complete(operationId);
         }
       }
-      const response = buildResponse(
-        this.deps,
-        msg,
-        'seed:csv:execute:response',
-        payload as unknown as Record<string, unknown>,
-      );
+      const response = buildResponse(this.deps, msg, 'seed:csv:execute:response', payload);
       this.deps.broker.postToWebview(response);
       this.deps.log(
         `[TX] ${response.type} id=${response.id} inserted=${insertedCount} failed=${failedCount}`,

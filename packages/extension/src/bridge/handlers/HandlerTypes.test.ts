@@ -261,16 +261,17 @@ describe('buildResponse', () => {
     const deps = createMockDeps();
     const request: InboundRequest = inboundRequest({
       id: 'req-42',
-      type: 'seed:execute',
+      type: 'sync:schedule:delete',
       timestamp: 1000,
     });
-    const response = buildResponse(deps, request, 'seed:execute:response', {
-      total: 10,
+    const response = buildResponse(deps, request, 'sync:schedule:delete:response', {
+      success: true,
+      scheduleId: 'schedule-1',
     });
 
     expect(response.correlationId).toBe('req-42');
-    expect(response.type).toBe('seed:execute:response');
-    expect(response.payload).toEqual({ total: 10 });
+    expect(response.type).toBe('sync:schedule:delete:response');
+    expect(response.payload).toEqual({ success: true, scheduleId: 'schedule-1' });
     expect(response.id).toBeDefined();
     expect(response.id).not.toBe('req-42');
   });
@@ -282,8 +283,8 @@ describe('buildResponse', () => {
       type: 'org:list',
       timestamp: 1000,
     });
-    const r1 = buildResponse(deps, request, 'org:list:response', {});
-    const r2 = buildResponse(deps, request, 'org:list:response', {});
+    const r1 = buildResponse(deps, request, 'org:list:response', { orgs: [] });
+    const r2 = buildResponse(deps, request, 'org:list:response', { orgs: [] });
 
     expect(r1.id).not.toBe(r2.id);
   });

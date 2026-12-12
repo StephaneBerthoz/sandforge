@@ -2,6 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename } from 'node:path';
 import type { Connection } from 'jsforce';
+import type { ExtensionToWebViewType, PayloadOf } from '@sandforge/shared';
 import {
   guardTierOf,
   isDevelopmentOrg,
@@ -1190,7 +1191,11 @@ export class RecoveryHandler implements DomainHandler {
   }
 
   /** Answer `msg` on its response channel. */
-  private respond(msg: InboundRequest, type: string, payload: Record<string, unknown>): void {
+  private respond<T extends ExtensionToWebViewType>(
+    msg: InboundRequest,
+    type: T,
+    payload: PayloadOf<T>,
+  ): void {
     const response = buildResponse(this.deps, msg, type, payload);
     this.deps.broker.postToWebview(response);
     this.deps.log(`[TX] ${response.type} id=${response.id}`);

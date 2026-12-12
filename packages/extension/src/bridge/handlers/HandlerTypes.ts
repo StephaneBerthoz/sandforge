@@ -1,6 +1,8 @@
 import type {
   BaseMessage,
+  ExtensionToWebViewType,
   NotificationAction,
+  PayloadOf,
   NotificationMessage,
   GrappeConfig,
   OperationProgress,
@@ -368,12 +370,12 @@ export function syntheticRequest(
  * @param type - The response message type (e.g. `"seed:describe-global:response"`).
  * @param payload - The response payload.
  */
-export function buildResponse<P extends Record<string, unknown>>(
+export function buildResponse<T extends ExtensionToWebViewType>(
   deps: Pick<HandlerDeps, 'nextId'>,
   request: InboundRequest,
-  type: string,
-  payload: P,
-): BaseMessage & { payload: P } {
+  type: T,
+  payload: PayloadOf<T>,
+): BaseMessage & { type: T; payload: PayloadOf<T> } {
   return {
     id: deps.nextId(),
     type,

@@ -73,7 +73,7 @@ export class SyncHistoryHandler implements DomainHandler {
     try {
       const entries = this.historyStore.list();
       const response = buildResponse(this.deps, msg, 'sync:history:list:response', {
-        entries: entries as unknown as Record<string, unknown>[],
+        entries,
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id} count=${entries.length}`);
@@ -95,7 +95,7 @@ export class SyncHistoryHandler implements DomainHandler {
     try {
       const entry = this.historyStore.load(parsed.entryId) ?? null;
       const response = buildResponse(this.deps, msg, 'sync:history:detail:response', {
-        entry: entry as unknown as Record<string, unknown> | null,
+        entry,
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id}`);

@@ -184,7 +184,7 @@ export class SyncScheduleHandler implements DomainHandler {
     try {
       const schedules = this.getExecutor().getSchedules();
       const response = buildResponse(this.deps, msg, 'sync:schedule:list:response', {
-        schedules: schedules as unknown as Record<string, unknown>[],
+        schedules,
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id}`);
@@ -247,7 +247,7 @@ export class SyncScheduleHandler implements DomainHandler {
       );
       const response = buildResponse(this.deps, msg, 'sync:schedule:upsert:response', {
         success: true,
-        schedule: entry as unknown as Record<string, unknown>,
+        schedule: entry,
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id}`);
@@ -284,7 +284,7 @@ export class SyncScheduleHandler implements DomainHandler {
       }
       const response = buildResponse(this.deps, msg, 'sync:schedule:toggle:response', {
         success: true,
-        schedule: entry as unknown as Record<string, unknown>,
+        schedule: entry,
         scheduleId: parsed.scheduleId,
         enabled: parsed.enabled,
       });

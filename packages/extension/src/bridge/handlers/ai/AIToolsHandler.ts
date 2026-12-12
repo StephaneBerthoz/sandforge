@@ -1,3 +1,4 @@
+import type { PayloadOf } from '@sandforge/shared';
 import type { HandlerDeps, DomainHandler, InboundRequest } from '../HandlerTypes.js';
 import { buildResponse } from '../HandlerTypes.js';
 import {
@@ -487,7 +488,7 @@ export class AIToolsHandler implements DomainHandler {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
     const parsed = validatePayload(aiScenarioDraftPayloadSchema, msg, 'ai:error', this.deps);
     if (!parsed) return;
-    const answer = (payload: Record<string, unknown>): void =>
+    const answer = (payload: PayloadOf<'ai:scenario-draft:response'>): void =>
       this.deps.broker.postToWebview(
         buildResponse(this.deps, msg, 'ai:scenario-draft:response', payload),
       );
@@ -533,7 +534,9 @@ export class AIToolsHandler implements DomainHandler {
 }
 
 /** A scenario draft's outcome, as the page reads it on `ai:scenario-draft:response`. */
-function scenarioDraftAnswer(outcome: ScenarioDraftOutcome): Record<string, unknown> {
+function scenarioDraftAnswer(
+  outcome: ScenarioDraftOutcome,
+): PayloadOf<'ai:scenario-draft:response'> {
   switch (outcome.kind) {
     case 'complete':
       return { success: true, sentText: outcome.sentText, pack: outcome.pack };

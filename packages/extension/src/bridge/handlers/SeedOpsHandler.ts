@@ -3,7 +3,9 @@ import type {
   AuditOutcome,
   CheckpointRefusal,
   CompiledScenario,
+  ExtensionToWebViewType,
   GuardDecision,
+  PayloadOf,
   RunCheckpointEstimate,
   RunCheckpointInfo,
   RunCheckpointRequest,
@@ -876,7 +878,7 @@ export class SeedOpsHandler implements DomainHandler {
       const response = buildResponse(this.deps, msg, 'seed:automation:response', {
         orgId: validated.orgId,
         objects: validated.objects,
-        preview: read.preview as unknown as Record<string, unknown>,
+        preview: read.preview,
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id}`);
@@ -962,10 +964,10 @@ export class SeedOpsHandler implements DomainHandler {
   }
 
   /** Answer a scenario request on its response channel. */
-  private answerScenario(
+  private answerScenario<T extends ExtensionToWebViewType>(
     msg: InboundRequest,
-    type: string,
-    payload: Record<string, unknown>,
+    type: T,
+    payload: PayloadOf<T>,
   ): void {
     const response = buildResponse(this.deps, msg, type, payload);
     this.deps.broker.postToWebview(response);
@@ -1371,7 +1373,7 @@ export class SeedOpsHandler implements DomainHandler {
     try {
       const template = this.seedTemplateStore.load(parsed.id);
       const response = buildResponse(this.deps, msg, 'seed:template:load:response', {
-        template: (template as unknown as Record<string, unknown>) ?? null,
+        template: template ?? null,
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id}`);
@@ -3037,7 +3039,7 @@ export class SeedOpsHandler implements DomainHandler {
         this.deps,
         msg,
         'seed:execute:response',
-        capResultForBridge(result) as unknown as Record<string, unknown>,
+        capResultForBridge(result),
       );
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id}`);
