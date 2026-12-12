@@ -494,7 +494,11 @@ import {
   sameRecord,
 } from './clone/remove.js';
 import { fieldsNotWrittenLines } from './clone/fieldsNotWritten.js';
-import { typeCloneTarget, typeDryRunCloneTarget } from './clone/dryRunRefusals.js';
+import {
+  filesDryRunRefusals,
+  typeCloneTarget,
+  typeDryRunCloneTarget,
+} from './clone/dryRunRefusals.js';
 import { noteRefusal, PRODUCTION_TARGET } from './jsonFailure.js';
 
 // The reading of the command line, the removal and what every removal says of
@@ -8486,6 +8490,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         }
       });
     summary = withRecordTypeCalls(executed);
+    if (args.dryRun) dryRunRefusals.push(...filesDryRunRefusals(summary, say));
     await settleCheckpoint();
     // The diagnostic says what went through the cursor, as the paged read it shows.
     if (args.pageSize !== undefined) {

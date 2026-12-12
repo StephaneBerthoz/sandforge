@@ -40,6 +40,7 @@ import {
   BAD_LINE_EXIT,
   endingAs,
   playRefusal,
+  playRow,
   recordWrites,
   type ArrangedOrgs,
   type RefusalRow,
@@ -60,14 +61,20 @@ interface CloneOrgs {
    * the real one is, which notes its code as it is made.
    */
   session?: () => SfSessionError;
-  /** Whether the first account holds a file of 2 KB. */
-  file?: boolean;
+  /**
+   * Whether the first account holds a file of 2 KB; `links unread` when the
+   * source will not answer the links of the files of the records.
+   */
+  file?: boolean | 'links unread';
 }
 
 const page = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
 
-/** The source, its first account holding a file of 2 KB: its link and its version answered. */
-function withAFile(conn: Connection): Connection {
+/**
+ * The source, its first account holding a file of 2 KB: its link and its
+ * version answered, unless `linksUnread`, when the query of the links fails.
+ */
+function withAFile(conn: Connection, linksUnread = false): Connection {
   // Its own, as it was: the clone puts a counter of its requests in its place.
   const ownRequest = conn.request.bind(conn) as (request: unknown) => Promise<unknown>;
   return new Proxy(conn, {
@@ -76,6 +83,9 @@ function withAFile(conn: Connection): Connection {
       return async (request: { soql?: string }) => {
         const soql = request?.soql ?? '';
         if (/ FROM ContentDocumentLink /.test(soql)) {
+          if (linksUnread) {
+            throw new Error('QUERY_TIMEOUT: Your query request was running for too long.');
+          }
           return page([
             {
               ContentDocumentId: '069000000000001AAA',
@@ -130,7 +140,12 @@ function cloneOrgs(over: CloneOrgs = {}): ArrangedOrgs {
         }) as Connection);
   const read = sourceConn(source);
   const conns: Record<string, Connection> = {
-    SRC: recordWrites(over.file === true ? withAFile(read) : read, writes),
+    SRC: recordWrites(
+      over.file === undefined || over.file === false
+        ? read
+        : withAFile(read, over.file === 'links unread'),
+      writes,
+    ),
     TGT: recordWrites(typed, writes),
   };
   vi.mocked(loadOrg).mockImplementation(async (alias) => {
@@ -299,13 +314,27 @@ const TABLE: Array<RefusalRow & { orgs?: CloneOrgs }> = [
     exit: FAILED_EXIT,
     dryRun: { as: 'listed', exit: DONE_EXIT },
     coded: true,
-    // Finding: the dry run says the file and the storage left, and
-    // nothing of the refusal the real run meets on them; it ends on 0.
-    known: [
-      'dry run: no "would be refused (FILE_STORAGE_EXCEEDED): …" line',
-      'dry run --json: wouldBeRefusedCodes null does not hold FILE_STORAGE_EXCEEDED',
-      'dry run --json: no "would be refused (FILE_STORAGE_EXCEEDED): …" line on stderr',
-    ],
+  },
+  {
+    name: 'files of the records it could not all look up in the source',
+    code: 'FILES_UNREAD',
+    refusalClass: 'ForgeFilesRefusedError',
+    line: lineOf(ENERGY, '--files'),
+    orgs: { file: 'links unread' },
+    exit: FAILED_EXIT,
+    dryRun: { as: 'listed', exit: DONE_EXIT },
+    coded: true,
+  },
+  {
+    name: 'files, the file storage the target has left unread',
+    code: 'FILE_STORAGE_UNREAD',
+    refusalClass: 'ForgeFilesRefusedError',
+    line: lineOf(ENERGY, '--files'),
+    // Its limits say the storage of its records, and nothing of its files.
+    orgs: { file: true, target: { limits: { ...LIMITS, FileStorageMB: { Max: 20 } } } },
+    exit: FAILED_EXIT,
+    dryRun: { as: 'listed', exit: DONE_EXIT },
+    coded: true,
   },
   {
     // Refused on its line, before any org: Sync refuses the same files under
@@ -330,4 +359,31 @@ describe('sandforge-clone, refused before its first write, the four ways a pipel
 
     expect(breaches).toEqual(row.known ?? []);
   });
+});
+
+describe('sandforge-clone, the refusal its dry run names, in the words its real run is refused in', () => {
+  it.each(['PRODUCTION_TARGET', 'FILES_UNREAD', 'FILE_STORAGE_UNREAD', 'FILE_STORAGE_EXCEEDED'])(
+    '%s',
+    async (code) => {
+      const row = TABLE.find((each) => each.code === code)!;
+      const plays = await playRow(
+        { tool: 'sandforge-clone', run, arrange: () => cloneOrgs(row.orgs ?? {}) },
+        row,
+      );
+      const answer = (mode: string) =>
+        JSON.parse(plays.find((play) => play.mode === mode)!.run.stdout) as {
+          refused?: { code: string; message: string };
+          wouldBeRefused?: string[];
+          wouldBeRefusedCodes?: string[];
+        };
+
+      const dry = answer('dry run --json');
+      const real = answer('real run --json');
+
+      expect(real.refused?.code).toBe(code);
+      expect(dry.wouldBeRefused?.[dry.wouldBeRefusedCodes?.indexOf(code) ?? -1]).toBe(
+        real.refused?.message,
+      );
+    },
+  );
 });

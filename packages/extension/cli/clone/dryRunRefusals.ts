@@ -16,6 +16,8 @@ import { productionRefusal, typeOrg, type TypedOrg } from './remove.js';
 import { wouldBeRefusedLine, type RunRefusal } from '../runRefused.js';
 import { noteRefusal, ORG_UNTYPED } from '../jsonFailure.js';
 import { extractErrorMessage } from '../../src/core/common/extractErrorMessage.js';
+import { storageShortfall } from '../../src/modules/forge/stages/FileCopier.js';
+import type { ExecutionSummary } from '../../src/modules/forge/ForgeExecutor.js';
 
 /** The target a dry run read, typed, and the refusal a real run meets there, when it would. */
 export interface DryRunCloneTarget {
@@ -56,4 +58,59 @@ export async function typeDryRunCloneTarget(
   const production: RunRefusal = { code: 'PRODUCTION_TARGET', message: refusal };
   say(`  ${wouldBeRefusedLine(production)}`);
   return { org, production };
+}
+
+/**
+ * What the run's report of its files is kept under in its errors when it
+ * concerns no object: the file storage that could not be read, or that the
+ * files do not fit in (`filesRunError`).
+ */
+const FILES_REPORT = '__files__';
+
+/**
+ * The refusals a real run meets on the files of the records a dry run read,
+ * in the order it meets them and in its words (`ForgeExecutor.prepareFiles`):
+ * files it could not all look up in the source (`FILES_UNREAD`), the file
+ * storage of the target it could not read (`FILE_STORAGE_UNREAD`), files that
+ * do not fit in that storage (`FILE_STORAGE_EXCEEDED`). The dry run said the
+ * files and the storage left, ended on 0 with nothing under
+ * `wouldBeRefused`, and the real run after it was refused before its first
+ * write. Each is said on its line, its code named; none for a run that
+ * copies no file.
+ */
+export function filesDryRunRefusals(
+  summary: Pick<ExecutionSummary, 'files' | 'errors'>,
+  say: (line: string) => void,
+): RunRefusal[] {
+  const files = summary.files;
+  if (files === undefined) return [];
+  const refusals: RunRefusal[] = [];
+  if (files.lookupFailure !== undefined) {
+    refusals.push({ code: 'FILES_UNREAD', message: `${files.lookupFailure} Nothing was written.` });
+  }
+  // The storage is read once there is a file to copy, and kept in the
+  // report once read: a dry run that could not read it goes on, its reason
+  // among the run's errors.
+  if (files.objects.length > 0 && files.remainingStorageBytes === undefined) {
+    const reason =
+      summary.errors.find((error) => error.objectApiName === FILES_REPORT)?.samples[0]
+        ?.messages[0] ??
+      'The file storage the target has left could not be read, so the files could not be ' +
+        'checked against it.';
+    refusals.push({ code: 'FILE_STORAGE_UNREAD', message: `${reason} Nothing was written.` });
+  }
+  if (files.remainingStorageBytes !== undefined) {
+    // What the real run measures: every file it sets out to copy, as the
+    // report sums them per object.
+    const needed = files.objects.reduce((sum, entry) => sum + entry.plannedBytes, 0);
+    const shortfall = storageShortfall(needed, files.remainingStorageBytes);
+    if (shortfall !== null) {
+      refusals.push({
+        code: 'FILE_STORAGE_EXCEEDED',
+        message: `${shortfall} Nothing was written.`,
+      });
+    }
+  }
+  for (const refusal of refusals) say(`  ${wouldBeRefusedLine(refusal)}`);
+  return refusals;
 }

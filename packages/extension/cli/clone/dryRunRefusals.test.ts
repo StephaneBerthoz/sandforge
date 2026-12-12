@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { Connection } from 'jsforce';
-import { typeCloneTarget, typeDryRunCloneTarget } from './dryRunRefusals.js';
+import { filesDryRunRefusals, typeCloneTarget, typeDryRunCloneTarget } from './dryRunRefusals.js';
 import { productionRefusal } from './remove.js';
 import { failureAnswer } from '../jsonFailure.js';
+import {
+  bytesOf,
+  filesRunError,
+  lookupFailure,
+  plannedFilesReport,
+  storageShortfall,
+  type FileSelection,
+  type FileToCopy,
+} from '../../src/modules/forge/stages/FileCopier.js';
 
 /** An org whose Organization record says `row`, its edition `edition`. */
 function orgSaying(row: { IsSandbox?: boolean } | undefined, edition?: string): Connection {
@@ -98,5 +107,107 @@ describe('typeCloneTarget', () => {
       id: '00D000000000001AAA',
       sandbox: true,
     });
+  });
+});
+
+/** A file of `bytes` under `objectApiName`, hung on one account. */
+function fileOf(objectApiName: 'ContentDocument' | 'Attachment', bytes: number): FileToCopy {
+  return {
+    objectApiName,
+    sourceId: objectApiName === 'Attachment' ? '00P000000000001AAA' : '069000000000001AAA',
+    body:
+      objectApiName === 'Attachment'
+        ? { objectApiName: 'Attachment', id: '00P000000000001AAA' }
+        : { objectApiName: 'ContentVersion', id: '068000000000001AAA' },
+    name: 'spec.pdf',
+    bytes,
+    hosts: [],
+    fields: {},
+  };
+}
+
+/** Three files over two objects: 1 000, 2 000 and 500 bytes. */
+const SELECTION: FileSelection = {
+  files: [
+    fileOf('ContentDocument', 1_000),
+    fileOf('ContentDocument', 2_000),
+    fileOf('Attachment', 500),
+  ],
+  leftOut: [],
+  errors: [],
+};
+
+describe('filesDryRunRefusals', () => {
+  it('weighs the files as the real run weighs them, to the byte', () => {
+    // The report the dry run's result carries, made as the executor makes it.
+    const needed = bytesOf(SELECTION.files);
+    const fits = plannedFilesReport(SELECTION, 10_000, needed);
+    const short = plannedFilesReport(SELECTION, 10_000, needed - 1);
+
+    expect(filesDryRunRefusals({ files: fits, errors: [] }, () => {})).toEqual([]);
+    expect(filesDryRunRefusals({ files: short, errors: [] }, () => {})).toEqual([
+      {
+        code: 'FILE_STORAGE_EXCEEDED',
+        message: `${storageShortfall(needed, needed - 1)} Nothing was written.`,
+      },
+    ]);
+  });
+
+  it('says each refusal on its line, its code named', () => {
+    const said: string[] = [];
+
+    const [refusal] = filesDryRunRefusals(
+      { files: plannedFilesReport(SELECTION, 10_000, 0), errors: [] },
+      (line) => said.push(line),
+    );
+
+    expect(said).toEqual([
+      `  a real run would be refused (FILE_STORAGE_EXCEEDED): ${refusal!.message}`,
+    ]);
+  });
+
+  it('names files it could not all look up in the source, in the words the real run stops on', () => {
+    const unread: FileSelection = {
+      files: [],
+      leftOut: [],
+      errors: [
+        {
+          objectApiName: 'ContentDocument',
+          stage: 'query',
+          failedCount: 0,
+          attemptedCount: 0,
+          samples: [
+            { recordSummary: '(links of the records in scope)', messages: ['QUERY_TIMEOUT'] },
+          ],
+        },
+      ],
+    };
+    const files = { ...plannedFilesReport(unread, 10_000), lookupFailure: lookupFailure(unread)! };
+
+    expect(filesDryRunRefusals({ files, errors: unread.errors }, () => {})).toEqual([
+      { code: 'FILES_UNREAD', message: `${lookupFailure(unread)} Nothing was written.` },
+    ]);
+  });
+
+  it('names a file storage it could not read, with the reason the run gave', () => {
+    const reason =
+      'The file storage the target has left could not be read (socket hang up), so the files ' +
+      'could not be checked against it.';
+
+    expect(
+      filesDryRunRefusals(
+        { files: plannedFilesReport(SELECTION, 10_000), errors: [filesRunError(reason)] },
+        () => {},
+      ),
+    ).toEqual([{ code: 'FILE_STORAGE_UNREAD', message: `${reason} Nothing was written.` }]);
+  });
+
+  it('names nothing of a run that copies no file, or of one with no file to copy', () => {
+    const none = { files: [], leftOut: [], errors: [] };
+
+    expect(filesDryRunRefusals({ errors: [] }, () => {})).toEqual([]);
+    expect(
+      filesDryRunRefusals({ files: plannedFilesReport(none, 10_000), errors: [] }, () => {}),
+    ).toEqual([]);
   });
 });
