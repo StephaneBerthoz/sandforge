@@ -64,8 +64,17 @@ function decisionsOf(kind: ForgeGapKind): ForgeGapDecisionKind[] {
 /** The most values a gap's detail lists: a picklist can hold hundreds. */
 const LISTED_VALUES = 100;
 
-/** Detail entries the collector keeps the largest of, rather than the first. */
-const LARGEST_KEPT: ReadonlySet<string> = new Set(['longest', 'colliding']);
+/**
+ * Detail entries the collector keeps the largest of, rather than the first:
+ * the counts a gap's finder keeps over the whole run (`accountsToAdd`,
+ * `targetContactsWithoutAccount`, `PrivateContacts`) are the latest so.
+ */
+const LARGEST_KEPT: ReadonlySet<string> = new Set([
+  'longest',
+  'colliding',
+  'accountsToAdd',
+  'targetContactsWithoutAccount',
+]);
 
 /**
  * The gaps of a simulation, each once however many rows found it: rows added

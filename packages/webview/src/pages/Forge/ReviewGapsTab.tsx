@@ -193,6 +193,7 @@ const KINDS: ReadonlySet<string> = new Set<ForgeGapKind>([
   'object_through_parent',
   'rehearsal_refusal',
   'rehearsal_update_refusal',
+  'private_contact',
 ]);
 
 /** Whether `kind` is one the catalogue names. */

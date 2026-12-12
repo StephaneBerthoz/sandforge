@@ -459,10 +459,12 @@ export type ForgeGapKind =
    */
   | 'rehearsal_update_refusal'
   /**
-   * A relation of a contact the run sends without its account, outside the
-   * clone: a contact without an account is private, and the target refuses
-   * its relations. The run holds them back; adding the account to the clone
-   * writes them (`detail.addToTheClone`).
+   * A relation of a contact without an account in the target — one the run
+   * sends without its account, outside the clone, or one the target held
+   * already without one: a contact without an account is private, and the
+   * target refuses its relations. The run holds them back. Its detail counts
+   * the accounts to add to the clone (`accountsToAdd`) and the target's
+   * contacts without one (`targetContactsWithoutAccount`).
    */
   | 'private_contact';
 

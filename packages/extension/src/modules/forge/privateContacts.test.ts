@@ -161,6 +161,24 @@ describe('PrivateContacts', () => {
     expect(second.list(new Set())[0]?.detail).toEqual({ accountsToAdd: 2 });
   });
 
+  it('leaves one collector of a run the count over every write, not the first', async () => {
+    // A node read page by page adds its gap once a page: the collector keeps
+    // the largest count, the one over the run so far.
+    const kept = new PrivateContacts(WITH_RELATIONS, target(), 'tgt');
+    const { cleaned, payloads } = contacts(
+      { id: FAR, account: ACCOUNT_OUT },
+      { id: NEAR, account: ACCOUNT_IN },
+    );
+    kept.note(CONTACT, cleaned, payloads);
+    const remapper = written({ [FAR]: simulatedId(1), [NEAR]: simulatedId(2) });
+    const gaps = new SimulationGaps();
+
+    await kept.held('AccountContactRelation', [{ ContactId: FAR }], aSimulation(remapper, gaps));
+    await kept.held('AccountContactRelation', [{ ContactId: NEAR }], aSimulation(remapper, gaps));
+
+    expect(gaps.list(new Set())[0]).toMatchObject({ rows: 2, detail: { accountsToAdd: 2 } });
+  });
+
   it('says the account read and not written apart from one outside the clone, which the gap does not count', async () => {
     // The account failed or was held back: adding it to the clone is no way.
     const kept = new PrivateContacts(WITH_RELATIONS, target(), 'tgt');
