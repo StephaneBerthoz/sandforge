@@ -519,11 +519,13 @@ Remove what a run created:
                          way is said, its records not in the file, and with
                          --json named under inFlightCall, until --sweep-list
                          or --sweep finds nothing of it left in its window; a
-                         job not read back, under jobsUnanswered. The id of a
-                         run whose file the bound on the runs' files dropped,
-                         its records still in the org, is refused (NOT_KEPT,
-                         exit 2) with what it left and the sandforge cleanup
-                         line that lists them, deleting nothing.
+                         job not read back, under jobsUnanswered, and one the
+                         org cannot be asked about until they find nothing of
+                         it up to the org's clock. The id of a run whose file
+                         the bound on the runs' files dropped, its records
+                         still in the org, is refused (NOT_KEPT, exit 2) with
+                         what it left and the sandforge cleanup line that
+                         lists them, deleting nothing.
   --target <alias>       the org the run wrote to, and no other. It must be a
                          sandbox or a Developer Edition org.
   --preview              say what the removal would do, and do nothing: per
