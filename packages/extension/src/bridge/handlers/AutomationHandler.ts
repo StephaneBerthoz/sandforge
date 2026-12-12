@@ -6,7 +6,6 @@ import type {
   PipelineApprovalRecord,
   PipelineDefinition,
   PipelineExportOutcome,
-  PipelineExportResponse,
   PipelineHistoryEntry,
   PipelineOutsideStatus,
   PipelineRewindGrantResponse,
@@ -1715,12 +1714,7 @@ export class AutomationHandler implements DomainHandler {
     if (!parsed) return;
     try {
       const outcome = await this.exportPipeline(parsed.pipelineId);
-      const response = buildResponse(
-        this.deps,
-        msg,
-        'pipeline:export:response',
-        outcome as unknown as PipelineExportResponse['payload'] & Record<string, unknown>,
-      );
+      const response = buildResponse(this.deps, msg, 'pipeline:export:response', outcome);
       this.deps.broker.postToWebview(response);
       this.deps.log(
         `[TX] ${response.type} ${outcome.exported ? `exported ${outcome.fileName}` : `refused ${outcome.code}`}`,
