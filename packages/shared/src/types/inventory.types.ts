@@ -90,6 +90,15 @@ export interface InventoryResource {
   status: string;
 }
 
+/** A Bulk API job of a run that no line of its file answers: see {@link InventoryRow.jobsUnanswered}. */
+export interface InventoryJobUnanswered {
+  /** The job's id, as the org gave it. */
+  job: string;
+  objectApiName: string;
+  rows: number;
+  at: string;
+}
+
 /** One run, or one environment, and what it left. */
 export interface InventoryRow {
   kind: InventoryKind;
@@ -132,6 +141,21 @@ export interface InventoryRow {
    * window, the run names it no more.
    */
   inFlightCall?: { objectApiName: string; rows: number; at: string };
+  /**
+   * Of a Seed or Sync run: the Bulk API jobs the org opened for it that no
+   * line of its file answers, whether it ended or not — killed, or ended by
+   * an error, while one ran. A job runs on to its end on the org's side, and
+   * what it wrote is in no file: its removal reads it back by its id first,
+   * and takes what it created. Each by its id, its object, its rows and when
+   * it went, by this machine's clock.
+   */
+  jobsUnanswered?: InventoryJobUnanswered[];
+  /**
+   * The objects of which it may have left records no store counts: of a
+   * mute's lease, a permission set it was assigning when its run stopped,
+   * the assignment made or not, which its release looks up.
+   */
+  leftUncounted?: string[];
   takeBack: InventoryTakeBack;
 }
 

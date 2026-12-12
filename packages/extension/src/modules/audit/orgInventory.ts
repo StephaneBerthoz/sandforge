@@ -306,14 +306,24 @@ function runFileRow(
   // A call cut short leaves rows its file may not name: the run is still to
   // take back. A REST call a sweep, or its listing, found nothing of left in
   // its window is settled in the file (`callSettled`), which no longer names
-  // it (`readRunFile`).
-  const callsUnanswered =
-    run.end === undefined && (run.inFlight !== undefined || (run.jobs?.length ?? 0) > 0);
+  // it (`readRunFile`). A Bulk API job no line answers runs on to its end on
+  // the org's side whether the run ended or not: a run ended by an error
+  // while its job ran keeps its file for the job alone.
+  const jobs = (run.jobs ?? []).flatMap((call) =>
+    call.job !== undefined
+      ? [{ job: call.job, objectApiName: call.objectApiName, rows: call.rows, at: call.at }]
+      : [],
+  );
+  const callsUnanswered = (run.end === undefined && run.inFlight !== undefined) || jobs.length > 0;
   if (objects.length === 0 && restoreLeft === 0 && undeleteLeft === 0 && !callsUnanswered)
     return undefined;
   const running = isRunning(run, context.self, context.checks);
   const state =
     matched === 'before' ? 'beforeRefresh' : running ? 'running' : run.end ? 'ended' : 'unfinished';
+  // Named, each by its id: said nowhere, a seed killed while its job of 250
+  // tasks ran was a line that left 0 records, the tasks in the org, and the
+  // removal it offered read the job back by an id the line never gave.
+  const jobsUnanswered = state === 'unfinished' || state === 'ended' ? jobs : [];
   // The REST call it stopped during, of which no id came back: a Bulk API
   // job is read back by its id by the removal, and needs no listing. Said
   // nowhere, such a run was a line that left nothing, the removal it offered
@@ -346,6 +356,7 @@ function runFileRow(
     ...(module === 'sync' && restoreLeft > 0 ? { restoreLeft } : {}),
     ...(module === 'sync' && undeleteLeft > 0 ? { undeleteLeft } : {}),
     ...(inFlightCall ? { inFlightCall } : {}),
+    ...(jobsUnanswered.length > 0 ? { jobsUnanswered } : {}),
     takeBack:
       state === 'running'
         ? { none: 'running' }
@@ -960,7 +971,12 @@ async function muteRows(
         unread.push({ store: 'mute-leases', folder: dir, reason });
       }
       for (const lease of peeked.leases) {
-        if (lease.created.length === 0) continue;
+        // A lease that ended as it assigned a set names no assignment of it,
+        // made or not: skipped, the run that assigned it last was never
+        // listed, and its user may hold the bypass. Its release looks the set
+        // up by user and set.
+        const unsure = lease.assigning && !lease.live;
+        if (lease.created.length === 0 && !unsure) continue;
         const state =
           matched === 'before' ? 'beforeRefresh' : lease.live ? 'running' : 'unfinished';
         rows.push({
@@ -969,7 +985,11 @@ async function muteRows(
           runId: lease.runId,
           startedAt: lease.acquiredAt,
           state,
-          objects: [{ objectApiName: 'PermissionSetAssignment', left: lease.created.length }],
+          objects:
+            lease.created.length > 0
+              ? [{ objectApiName: 'PermissionSetAssignment', left: lease.created.length }]
+              : [],
+          ...(unsure ? { leftUncounted: ['PermissionSetAssignment'] } : {}),
           // A lease that no longer holds was released by the next run that
           // muted the org as the same user, and by nothing else: its user
           // kept the bypass, and the line had no command to give. The release

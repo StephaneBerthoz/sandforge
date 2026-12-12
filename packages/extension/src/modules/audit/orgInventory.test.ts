@@ -580,6 +580,40 @@ describe('readOrgInventory: Frozen loads, users, environments, mutes', () => {
       ['live-run', 'running', { none: 'running' }],
     ]);
   });
+
+  it('lists a dead lease that names only a set it was assigning, its count unknown, and no lease at work that assigned nothing', async () => {
+    muteJournal(leases, ORG, [
+      { runId: 'killed-assigning', pid: 5151, live: false, created: [] },
+      { runId: 'assigning-now', pid: 4343, live: true, created: [] },
+    ]);
+    // As a run killed between its question to the org and its answer leaves
+    // its lease: the set named as being assigned, no assignment of it kept.
+    // A lease at work that assigned nothing yet holds nothing to list.
+    const [file] = readdirSync(leases).map((name) => join(leases, name));
+    const journalRead = JSON.parse(readFileSync(file, 'utf8')) as {
+      leases: Array<{ assigning: string[] }>;
+    };
+    journalRead.leases[0].assigning = [fakeId('0PS', 1)];
+    writeFileSync(file, JSON.stringify(journalRead));
+
+    const { rows } = await read({
+      checks: { isAlive: (pid) => pid === 4343, bootedAt: () => 0, now: () => NOW },
+    });
+
+    expect(rows).toEqual([
+      expect.objectContaining({
+        kind: 'mute',
+        runId: 'killed-assigning',
+        state: 'unfinished',
+        objects: [],
+        leftUncounted: ['PermissionSetAssignment'],
+        takeBack: {
+          command: { tool: 'audit', words: ['--left', '--release-mute', '--org', 'TGT'] },
+        },
+      }),
+    ]);
+    expect(rows.filter(leavesSome)).toHaveLength(1);
+  });
 });
 
 describe('readOrgInventory: a run stopped during a call', () => {
@@ -672,6 +706,49 @@ describe('readOrgInventory: a run stopped during a call', () => {
     expect(rows[0]?.takeBack).toEqual({
       command: { tool: 'seed', words: ['--remove', file, '--target', 'TGT', '--preview'] },
     });
+  });
+
+  it('names each Bulk API job a run’s file leaves unanswered, of a run killed during it as of one an error ended', async () => {
+    const JOB = fakeId('750', 1);
+    const OTHER_JOB = fakeId('750', 2);
+    const cut = runFile(
+      journal,
+      'seed-runs',
+      'killed',
+      { targetOrgId: ORG, targetOrganizationId: ORG },
+      [],
+      {
+        ended: false,
+        lines: [
+          { sending: { object: 'Task', rows: 250, at: CALL_AT } },
+          { sending: { object: 'Task', rows: 250, at: CALL_AT, job: JOB } },
+        ],
+      },
+    );
+    // A run ended by an error while its job ran keeps its file for the job
+    // alone: listed nowhere, its records were in the org all the same.
+    runFile(journal, 'sync-runs', 'failed', { targetOrgId: ORG, targetOrganizationId: ORG }, [], {
+      lines: [{ sending: { object: 'Contact', rows: 300, at: CALL_AT, job: OTHER_JOB } }],
+    });
+
+    const { rows } = await read();
+
+    expect(rows.map((row) => [row.runId, row.state, row.jobsUnanswered])).toEqual(
+      expect.arrayContaining([
+        ['killed', 'unfinished', [{ job: JOB, objectApiName: 'Task', rows: 250, at: CALL_AT }]],
+        ['failed', 'ended', [{ job: OTHER_JOB, objectApiName: 'Contact', rows: 300, at: CALL_AT }]],
+      ]),
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows.find((row) => row.runId === 'killed')?.takeBack).toEqual({
+      command: { tool: 'seed', words: ['--remove', cut, '--target', 'TGT', '--preview'] },
+    });
+    // Once a line answers it, the job is named no more, and the run left nothing.
+    writeFileSync(
+      cut,
+      `${readFileSync(cut, 'utf8')}${JSON.stringify({ object: 'Task', created: [], at: CALL_AT, job: JOB, readBack: true })}\n`,
+    );
+    expect((await read()).rows.map((row) => row.runId)).toEqual(['failed']);
   });
 
   it('names the call of a run of the panel beside the page that takes it back', async () => {

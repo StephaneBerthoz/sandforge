@@ -143,7 +143,10 @@ not destroyed, with the runs they applied under them, and the permission set
 assignments a mute made that no release took back, which --release-mute takes
 back. A run of a seed or a sync stopped during a call names the call, whose
 records no file names, with the listing its removal makes of what the run's
-user created then. It asks sf for the
+user created then; each Bulk API job its file names that no line of it
+answers is named by its id and counted, its removal reading it back first. A
+lease whose run stopped as it assigned a set, and that names no assignment of
+it, is listed with its count unknown. It asks sf for the
 org's Organization Id, which those stores are filed under, and reads no record;
 a run the org cannot be told of is looked for under the alias alone, and said.
 An Autopilot copy keeps no Id of what it created: it is listed apart, with the
@@ -413,6 +416,14 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
   ];
   const pad = `${indent}        `;
   if (row.objects.length > 0) lines.push(`${pad}left: ${leftWords(row)}`);
+  if (row.leftUncounted?.length) {
+    lines.push(
+      `${pad}left, count unknown: ${row.leftUncounted.join(', ')}` +
+        (row.kind === 'mute'
+          ? ' — its run stopped as it assigned a permission set, made or not'
+          : ''),
+    );
+  }
   if (row.restoreLeft) lines.push(`${pad}written over, values not given back: ${row.restoreLeft}`);
   if (row.undeleteLeft)
     lines.push(`${pad}deleted, not brought back from the recycle bin: ${row.undeleteLeft}`);
@@ -427,6 +438,13 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
       `${pad}stopped during a call of ${call.rows} ${call.objectApiName} row(s), ${minute(call.at)}: ` +
         "what the org took of it is in no file; --sweep-list of its removal shows what the run's " +
         'user created then, and --sweep takes what it ties to the run',
+    );
+  }
+  for (const job of row.jobsUnanswered ?? []) {
+    lines.push(
+      `${pad}Bulk API job ${job.job} of ${job.rows} ${job.objectApiName} row(s), ${minute(job.at)}, ` +
+        'not read back: what it wrote is in no file; its removal reads it back by its id first, ' +
+        'and takes what it created',
     );
   }
   if (row.resources) {
@@ -467,6 +485,7 @@ export function leftLines(inventory: OrgInventory, org: string, journal: string)
     (sum, row) => sum + row.objects.reduce((all, object) => all + object.left, 0),
     0,
   );
+  const jobs = leaving.reduce((sum, row) => sum + (row.jobsUnanswered?.length ?? 0), 0);
   const lines = [
     `What SandForge left in ${org}, as this machine keeps it in ${journal}, newest first.`,
     'The runs of the VS Code panel are kept in its own storage: Reports -> In this org lists them with these.',
@@ -481,7 +500,8 @@ export function leftLines(inventory: OrgInventory, org: string, journal: string)
   lines.push(
     leaving.length === 0
       ? `Nothing left in ${org}, as this machine keeps it.`
-      : `Left: ${leaving.length} run(s), ${records} record(s).`,
+      : `Left: ${leaving.length} run(s), ${records} record(s)` +
+          `${jobs > 0 ? `, ${jobs} job(s) not read back` : ''}.`,
   );
   const before = inventory.rows.filter((row) => row.state === 'beforeRefresh').length;
   if (before > 0) {

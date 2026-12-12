@@ -983,6 +983,31 @@ describe('--left --release-mute', () => {
     expect(process.exitCode).toBe(3);
   });
 
+  it('lists the lease of a run killed as it assigned a set, its count unknown, and the line whose release takes what it made', async () => {
+    // Skipped, a lease that named no assignment made was never listed, its
+    // user holding the bypass.
+    org.assign(SET_FLOW);
+    journalOf([{ runId: 'killed-run', pid: 5151, created: [], assigning: [SET_FLOW] }]);
+
+    await main(argv('--org', 'TGT', '--left'), deps());
+
+    expect(out).toContain(
+      'left, count unknown: PermissionSetAssignment — its run stopped as it assigned a ' +
+        'permission set, made or not',
+    );
+    expect(out).toContain(
+      `take back: ${takeBackLine({ tool: 'audit', words: ['--left', '--release-mute', '--org', 'TGT'] })}`,
+    );
+    expect(out).toContain('Left: 1 run(s), 0 record(s).');
+
+    // The line's way out: the release looks the set up by user and set, and takes it.
+    await main(argv('--org', 'TGT', '--left', '--release-mute', '--yes'), deps());
+    expect(org.assignments()).toEqual([]);
+    out = '';
+    await main(argv('--org', 'TGT', '--left'), deps());
+    expect(out).toContain('Nothing left in TGT, as this machine keeps it.');
+  });
+
   it('gives --left the line that takes back a mute of a run that ended, which the command reads as its own', async () => {
     aKilledRunAndOneAtWork();
 
@@ -1044,6 +1069,45 @@ describe('--left: a run stopped during a call', () => {
         '--sweep-list',
       ]),
     ).toMatchObject({ summaryPath: file, target: 'TGT', sweepList: true });
+    process.exitCode = undefined;
+  });
+
+  it('names the Bulk API job of a run killed while it ran, and counts it, where it said 0 records left', async () => {
+    // Run for real: a seed of 250 tasks killed as its job ran. The job ended
+    // in the org with them all; --left said "Left: 2 run(s), 0 record(s)."
+    // and named no job.
+    const job = fakeId('750', 1);
+    const file = runFile(
+      dir,
+      'seed-runs',
+      'cut-job',
+      { targetOrgId: TARGET, targetOrganizationId: TARGET },
+      [],
+      {
+        ended: false,
+        lines: [
+          { sending: { object: 'Task', rows: 250, at: '2026-12-01T10:02:00.000Z' } },
+          { sending: { object: 'Task', rows: 250, at: '2026-12-01T10:02:00.000Z', job } },
+        ],
+      },
+    );
+
+    await main(argv('--org', 'TGT', '--left'), {
+      organizationIdOf: () => Promise.resolve(TARGET),
+      sessionOf: () => Promise.reject(new Error('nothing is recounted here')),
+      sasDirs: () => [],
+      muteLeasesDir: () => join(dir, 'mute-leases'),
+    });
+
+    expect(out).toContain(
+      `Bulk API job ${job} of 250 Task row(s), 2026-12-01 10:02, not read back: what it wrote ` +
+        'is in no file; its removal reads it back by its id first, and takes what it created',
+    );
+    expect(out).toContain('Left: 1 run(s), 0 record(s), 1 job(s) not read back.');
+    expect(out).toContain(
+      `take back: ${takeBackLine({ tool: 'seed', words: ['--remove', file, '--target', 'TGT', '--preview'] })}`,
+    );
+    expect(process.exitCode).toBe(1);
     process.exitCode = undefined;
   });
 });
