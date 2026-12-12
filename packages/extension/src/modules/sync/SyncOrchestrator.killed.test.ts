@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import type { Connection } from 'jsforce';
 import type { SyncConfig, SyncObjectConfig } from '@sandforge/shared';
 import { SyncOrchestrator } from './SyncOrchestrator.js';
-import { SyncRunRefused } from './SyncRunFailure.js';
+import { SyncRunFailure, SyncRunRefused } from './SyncRunFailure.js';
 import { DataSync, type OperationOutcome } from './DataSync.js';
 import { BulkDataWriter, syncWriterCalls } from './BulkDataWriter.js';
 import { FieldMappingService } from './FieldMapping.js';
@@ -527,6 +527,74 @@ describe('SyncOrchestrator — a run killed during a call, then run again', () =
       expect(result.objectResults.find((o) => o.objectApiName === 'Account')?.success).toBe(1);
       expect([...target.held.values()].some((row) => row.object === 'Contact')).toBe(false);
       expect(await accountPair()).toBe(accountCopy(target)?.[0]);
+    });
+
+    it('has the account’s pair on disk as the read of the cycle’s left-out last object fails, before it rejects', async () => {
+      // The contacts the target takes none of are read all the same, to hold
+      // back the rows that name them; that read failing ends the run there,
+      // and the pairs held for the cycle's pass are kept before it does. Of a
+      // delta configuration, the gate's read is not the run's: the contacts
+      // are read a second time once the account is written, and that one fails.
+      const target = targetOrg();
+      let accountWritten = false;
+      target.state.created = (object) => {
+        if (object === 'Account') accountWritten = true;
+      };
+      const delta: SyncConfig = { ...config, mode: 'delta' };
+      const describes = {
+        ...DESCRIBES,
+        Contact: targetWriteFieldsOf({
+          name: 'Contact',
+          createable: false,
+          updateable: false,
+          fields: [
+            { name: 'LastName', createable: true, type: 'string' },
+            { name: 'AccountId', createable: true, type: 'reference', referenceTo: ['Account'] },
+          ],
+        }),
+      };
+      const check = {
+        objects: [],
+        total: 0,
+        alreadyCopied: 0,
+        storage: { verdict: 'fits' as const, estimateMB: 0 },
+        emails: [],
+        verdict: 'writes' as const,
+      };
+      const writeGate = {
+        measure: async () => check,
+        hold: async () => ({ check, answer: { go: true as const, asked: false } }),
+      };
+      const failing = {
+        ...source,
+        get Contact(): Array<Record<string, unknown>> {
+          if (!accountWritten) return source.Contact;
+          throw new Error('QUERY_TIMEOUT: Your query request was running for too long.');
+        },
+      };
+
+      const failed = await runOf(
+        target,
+        'run-left-out-unread',
+        failing,
+        delta,
+        {
+          writeGate,
+          countSource: async (_org, objectConfig) =>
+            objectConfig.objectApiName === 'Contact' ? 6 : 1,
+        },
+        describes,
+      )
+        .orchestrator.execute(delta)
+        .catch((err: unknown) => err);
+
+      expect(failed).toBeInstanceOf(SyncRunFailure);
+      expect((failed as SyncRunFailure).message).toContain('QUERY_TIMEOUT');
+      expect([...target.held.values()].some((row) => row.object === 'Contact')).toBe(false);
+      const copy = accountCopy(target)?.[0];
+      expect(copy).toBeDefined();
+      // Read at once, as a command line ends on the rejection.
+      expect(await accountPair()).toBe(copy);
     });
 
     it('says on the account’s result a pair the store would not keep, noted once the pass has run', async () => {
