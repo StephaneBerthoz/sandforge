@@ -13,6 +13,7 @@ vi.mock('./sfSession.js', async (importOriginal) => {
 
 import { execFileSync } from 'node:child_process';
 import { loadOrg, makeConn } from './sfSession.js';
+import { typedWord } from './invocation.js';
 import {
   cliRunSetup,
   cloneInputLine,
@@ -662,11 +663,12 @@ describe('a clone from records, run against the orgs', () => {
   });
 
   it('refuses a run given a plan that is not there, or of another query, exit 2, nothing written', async () => {
-    const plan = join(journalDir, 'energy.roots.json');
+    // In a folder whose name holds a space: the dry run to run first is a line to type.
+    const plan = join(journalDir, 'roots plans', 'energy.roots.json');
 
     expect(await run(argv(ENERGY, '--roots-plan', plan, '--json'))).toBe(2);
     expect(stderr.join('')).toContain(`refused (ROOTS_PLAN_GONE): --roots-plan ${plan}`);
-    expect(stderr.join('')).toContain(`--dry-run --roots-plan ${plan}`);
+    expect(stderr.join('')).toContain(`--dry-run --roots-plan ${typedWord(plan)} first`);
     expect(json<{ refused: { code: string } }>().refused.code).toBe('ROOTS_PLAN_GONE');
     expect(loadOrg).not.toHaveBeenCalled();
 

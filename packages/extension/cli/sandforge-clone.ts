@@ -5674,7 +5674,7 @@ async function rootsPlanOf(args: CliArgs, t0: number): Promise<RootPlan | undefi
     }
     return process.exit(2);
   };
-  const dryRun = `${commandOf('clone')} … --dry-run --roots-plan ${file}`;
+  const dryRun = `${commandOf('clone')} … --dry-run --roots-plan ${typedWord(file)}`;
   if (args.dryRun) {
     if (!existsSync(file)) return undefined;
     try {
