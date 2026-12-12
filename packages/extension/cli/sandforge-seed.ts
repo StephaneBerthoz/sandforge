@@ -3812,6 +3812,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   const clock = orgClock();
   /** What the sweep found, said before its first delete: what it took, and what it listed and kept. */
   let sweepListing: ForgeSweepListing | undefined;
+  /** Every request the removal sent the target, as the org counts them: none until it is reached. */
+  let requestsSent: () => number = () => 0;
   const output = (
     status: ForgeUndoStatus,
     objects: ForgeUndoObjectResult[],
@@ -3830,6 +3832,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
             includeChanged: args.includeChanged,
             ...inFlightCallJson(call),
             ...jobsJson(jobs),
+            apiRequests: { sent: requestsSent() },
             result: {
               status,
               planned,
@@ -3872,6 +3875,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
 
   const session = await loadOrg(args.target);
   const conn = makeConn(session);
+  requestsSent = countRequests(conn);
   const org = await typeTarget(conn);
   // A listing deletes nothing; a removal and a sweep delete, and are refused
   // before either reads anything outside a sandbox or a Developer Edition.
