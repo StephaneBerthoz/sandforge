@@ -154,6 +154,11 @@ export interface SyncPageData {
   fieldsLoading: boolean;
   /** Error message from any bridge hook. */
   error: string | null;
+  /**
+   * The code the host sent beside that error, when a bridge hook's: what the
+   * banner explains it by, in the page's language, under the host's words.
+   */
+  errorCode: string | null;
   /** Clear the error message. */
   clearError: () => void;
   /** PII warnings for objects being synced. */
@@ -1524,6 +1529,17 @@ export function useSyncPageData(): SyncPageData {
     objectsLoading: objectsQuery.loading,
     fieldsLoading: fieldsMutation.loading,
     error,
+    errorCode:
+      error === null
+        ? null
+        : ([
+            objectsQuery,
+            fieldsMutation,
+            executeMutation,
+            simulateMutation,
+            saveConfigMutation,
+            loadConfigMutation,
+          ].find((hook) => hook.error === error)?.errorCode ?? null),
     clearError: () => setError(null),
     piiWarnings,
     currentStep,

@@ -78,8 +78,10 @@ describe('SyncUnfinishedRuns', () => {
 
     expect(screen.getByRole('heading', { name: 'Runs that never ended' })).toBeTruthy();
     expect(screen.getByTestId('sync-unfinished-run-9').textContent).toMatch(
-      /^Accounts, started 2026-10-14 \d\d:\d\d$/,
+      /^Accounts, started 2026-10-14 \d\d:\d\d run-9$/,
     );
+    // By the id that names its file, as a refused run's message names it.
+    expect(screen.getByTestId('sync-unfinished-id-run-9').textContent).toBe('run-9');
     // Its card asks what the run kept, by its id.
     expect(sent('sync:removal:info')?.payload).toEqual({ runId: 'run-9' });
   });

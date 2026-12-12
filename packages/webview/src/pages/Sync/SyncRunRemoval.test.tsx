@@ -84,6 +84,15 @@ const DONE: SyncRemovalResult = {
   ],
 };
 
+/** A removal that took what the run left, once. */
+const REMOVED = {
+  removedAt: '2026-10-14T09:00:00.000Z',
+  deleted: 3,
+  alreadyGone: 0,
+  kept: 0,
+  refused: 0,
+} as SyncRunRemovalInfo['removed'] & object;
+
 /** Every message of `type` the card sent through the bridge. */
 function sentAll(type: string): Array<BaseMessage & { payload: Record<string, unknown> }> {
   return mockPostMessage.mock.calls
@@ -158,6 +167,221 @@ describe('SyncRunRemoval', () => {
         .map((item) => item.textContent),
     ).toEqual(['ContentDocument: 1 file', 'Account: 2 records']);
     expect(sentAll('sync:remove')).toEqual([]);
+  });
+
+  it('offers the removal of a run stopped during its first call, which left nothing named, its sweep ticked', () => {
+    // Stopped during its first call that creates: nothing of it is named but
+    // the call. With no button, the next run of its configuration stayed
+    // refused for the call, and nothing settled it.
+    const callOnly: SyncRunRemovalInfo = {
+      ...KEPT,
+      created: 0,
+      left: [],
+      inFlight: { objectApiName: 'Account', rows: 2 },
+    };
+    delete (callOnly as { endedAt?: string }).endedAt;
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', { info: callOnly });
+
+    fireEvent.click(screen.getByTestId('sync-removal-remove'));
+
+    expect((screen.getByTestId('sync-removal-sweep-toggle') as HTMLInputElement).checked).toBe(
+      true,
+    );
+    expect(sentAll('sync:remove:sweep').pop()?.payload).toEqual({ runId: 'run-1' });
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+    expect(sentAll('sync:remove').pop()?.payload).toEqual({ runId: 'run-1', sweep: true });
+  });
+
+  it('offers it again, its sweep ticked, for a run removed once without the sweep whose call stays named', () => {
+    const removedOnce: SyncRunRemovalInfo = {
+      ...KEPT,
+      left: [],
+      removed: REMOVED,
+      inFlight: { objectApiName: 'Contact', rows: 20 },
+    };
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', { info: removedOnce });
+
+    fireEvent.click(screen.getByTestId('sync-removal-remove'));
+
+    expect((screen.getByTestId('sync-removal-sweep-toggle') as HTMLInputElement).checked).toBe(
+      true,
+    );
+  });
+
+  it('says the call still named after the removal, partial, and what to do in the org before removing again', () => {
+    // The rows of a first call tie to nothing of the run, and no sweep takes
+    // them: answered success with nothing said, the page sent the user away
+    // while the next run of the configuration stayed refused.
+    const callOnly: SyncRunRemovalInfo = {
+      ...KEPT,
+      created: 0,
+      left: [],
+      inFlight: { objectApiName: 'Account', rows: 2 },
+    };
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', { info: callOnly });
+    fireEvent.click(screen.getByTestId('sync-removal-remove'));
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+
+    answer('sync:remove', 'sync:remove:response', {
+      result: {
+        ...DONE,
+        objects: [],
+        status: 'partial',
+        inFlightCall: {
+          objectApiName: 'Account',
+          rows: 2,
+          settled: false,
+          said: 'the call of 2 Account row(s) the run stopped during stays named: 2 Account record(s) …',
+        },
+      },
+    });
+
+    const call = screen.getByTestId('sync-removal-call').textContent ?? '';
+    expect(call).toContain('The call of 2 Account rows the run stopped during stays named');
+    expect(call).toContain(
+      'Delete those records in DEV-SANDBOX, then remove this run again with “Sweep first” ticked.',
+    );
+    expect(call).toContain('stays named: 2 Account record(s)');
+  });
+
+  it('says the call settled once the sweep found nothing of it left', () => {
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', {
+      info: { ...KEPT, inFlight: { objectApiName: 'Contact', rows: 1 } },
+    });
+    confirmRemoval();
+
+    answer('sync:remove', 'sync:remove:response', {
+      result: {
+        ...DONE,
+        inFlightCall: { objectApiName: 'Contact', rows: 1, settled: true, said: 'settled' },
+      },
+    });
+
+    expect(screen.getByTestId('sync-removal-call').textContent).toBe(
+      'The call of 1 Contact row the run stopped during is settled: the sweep found nothing of ' +
+        'it left, and the next run of its configuration goes.',
+    );
+  });
+
+  it('names a Bulk API job no line answers and the command that accepts it, offering no removal for it', () => {
+    // No sweep settles a job: offered a removal for it, the page was refused.
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', {
+      info: {
+        ...KEPT,
+        created: 0,
+        left: [],
+        jobs: [{ objectApiName: 'Account', rows: 250, job: '750000000000001AAA' }],
+        runFile: '/home/someone/storage/sync-runs/run-1.ndjson',
+      },
+    });
+
+    const job = screen.getByTestId('sync-removal-job-750000000000001AAA').textContent ?? '';
+    expect(job).toContain('Bulk API job 750000000000001AAA of 250 Account rows');
+    // Without --target, the command line refused it before reading a thing.
+    expect(job).toContain(
+      'sandforge sync --remove /home/someone/storage/sync-runs/run-1.ndjson --target DEV-SANDBOX ' +
+        '--accept-unread-job 750000000000001AAA',
+    );
+    expect(job).not.toContain('<alias>');
+    expect(screen.queryByTestId('sync-removal-remove')).toBeNull();
+  });
+
+  it('names the target <alias> in the job’s command when it has no alias of its own, and says to give it one', () => {
+    // The registry's alias of such an org is the user's login: never on a line.
+    useOrgStore.setState({
+      orgs: [
+        {
+          ...DEV,
+          alias: 'someone@example.test',
+          username: 'someone@example.test',
+          orgId: '00D000000000001AAA',
+        } as SalesforceOrg,
+      ],
+    });
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', {
+      info: {
+        ...KEPT,
+        created: 0,
+        left: [],
+        jobs: [{ objectApiName: 'Account', rows: 250, job: '750000000000001AAA', state: 'unread' }],
+        runFile: '/home/someone/storage/sync-runs/run-1.ndjson',
+      },
+    });
+
+    const job = screen.getByTestId('sync-removal-job-750000000000001AAA').textContent ?? '';
+    expect(job).toContain('--target <alias> --accept-unread-job 750000000000001AAA');
+    expect(job).toContain('00D000000000001AAA has no alias of its own');
+    expect(job).not.toContain('someone@example.test');
+  });
+
+  it('says to wait for a job still running in the org, and gives no command, which would be refused', () => {
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', {
+      info: {
+        ...KEPT,
+        created: 0,
+        left: [],
+        jobs: [
+          { objectApiName: 'Account', rows: 250, job: '750000000000001AAA', state: 'running' },
+        ],
+        runFile: '/home/someone/storage/sync-runs/run-1.ndjson',
+      },
+    });
+
+    const job = screen.getByTestId('sync-removal-job-750000000000001AAA').textContent ?? '';
+    expect(job).toBe(
+      'Bulk API job 750000000000001AAA of Account is still running in DEV-SANDBOX: wait for it to ' +
+        'end. It is read back by its id as the run is listed again, and what it created is ' +
+        'removed with the rest.',
+    );
+    expect(screen.queryByTestId('sync-removal-remove')).toBeNull();
+  });
+
+  it('says the call stays named after a removal without the sweep, partial, and to remove again with the sweep', () => {
+    // Answered success with nothing of the call, the card said nothing more
+    // while the next run of the configuration stayed refused.
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', {
+      info: { ...KEPT, inFlight: { objectApiName: 'Contact', rows: 1 } },
+    });
+    confirmRemoval();
+
+    answer('sync:remove', 'sync:remove:response', {
+      result: {
+        ...DONE,
+        status: 'partial',
+        inFlightCall: {
+          objectApiName: 'Contact',
+          rows: 1,
+          settled: false,
+          said: '',
+          unswept: true,
+        },
+      },
+    });
+
+    expect(screen.getByTestId('sync-removal-call').textContent).toBe(
+      'The call of 1 Contact row the run stopped during stays named: no sweep looked through ' +
+        'its window, and the next run of its configuration is refused for it. Remove this run ' +
+        'again with “Sweep first” ticked.',
+    );
+  });
+
+  it('offers nothing for a run with nothing left and no call named', () => {
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', {
+      info: { ...KEPT, left: [], removed: REMOVED },
+    });
+
+    expect(screen.queryByTestId('sync-removal-remove')).toBeNull();
   });
 
   it('sends the run, never its records, once the org name is typed, with the changed ones when ticked', () => {

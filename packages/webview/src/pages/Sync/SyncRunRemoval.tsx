@@ -20,6 +20,8 @@ import {
   removalStepsWrites,
   sweepTakenObjects,
   orgDisplayName,
+  aliasWordOf,
+  ALIAS_PLACEHOLDER,
 } from '@sandforge/shared';
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
 import { useOrgStore } from '../../stores/useOrgStore';
@@ -491,10 +493,11 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
   }
   if (!kept) return null;
 
-  const org = orgDisplayName(
-    orgs.find((o) => o.id === kept.targetOrgId),
-    kept.targetOrgId,
-  );
+  const targetOrg = orgs.find((o) => o.id === kept.targetOrgId);
+  const org = orgDisplayName(targetOrg, kept.targetOrgId);
+  // What the command line's removal is given for the target: its alias of
+  // its own, which the Salesforce CLI resolves, never the user's login.
+  const targetWord = targetOrg ? aliasWordOf(targetOrg) : ALIAS_PLACEHOLDER;
   const removedOn = kept.removed
     ? (formatStoredDate(kept.removed.removedAt, 'yyyy-MM-dd HH:mm') ?? t('common.dateUnknown'))
     : undefined;
@@ -512,7 +515,13 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
       ? (formatStoredDate(rewound.undoneAt, 'yyyy-MM-dd HH:mm') ?? t('common.dateUnknown'))
       : undefined;
   const removing = again ? (kept.createdByObject ?? []) : kept.left;
-  const offered = removing.length > 0 || putBack.length > 0 || bringBack.length > 0;
+  // A call the run stopped during that no sweep settled: the removal's sweep
+  // settles it once it finds nothing of it left in its window, whatever is
+  // left of the run's records. Offered only for those, a run stopped during
+  // its first call, or removed once without the sweep, had no way out here,
+  // and the next run of its configuration stayed refused (`earlierRunOpen`).
+  const callNamed = kept.inFlight !== undefined;
+  const offered = removing.length > 0 || putBack.length > 0 || bringBack.length > 0 || callNamed;
   const kind = kindOf(kept);
   const words = KIND_KEYS[kind];
   const keptUntil =
@@ -539,7 +548,8 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
         disabled={removal.loading}
         onClick={() => {
           setIncludeChanged(false);
-          setSweep(false);
+          // Ticked for a run that stopped during a call: its sweep is what settles it.
+          setSweep(callNamed);
           setMuteAutomation(false);
           setConfirming(true);
         }}
@@ -627,6 +637,46 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
       {kept.writtenAgain && offered && (
         <SyncWrittenAgain writtenAgain={kept.writtenAgain} testId="sync-removal-written-again" />
       )}
+      {/* A Bulk API job no line answers is no sweep's to settle: read back by
+          its id as the run is listed, or accepted from the command line once
+          the org can no longer be asked about it. One still running is waited
+          for: the command line refuses to settle it. */}
+      {(kept.jobs ?? []).map((job) =>
+        job.state === 'running' ? (
+          <p
+            key={job.job}
+            className="text-[11px] text-status-warning"
+            data-testid={`sync-removal-job-${job.job}`}
+          >
+            {t('runRemoval.sync.jobRunning', { job: job.job, object: job.objectApiName, org })}
+          </p>
+        ) : (
+          <div
+            key={job.job}
+            className="flex flex-col gap-0.5"
+            data-testid={`sync-removal-job-${job.job}`}
+          >
+            <p className="text-[11px] text-status-warning">
+              {t('runRemoval.sync.jobUnanswered', {
+                count: job.rows,
+                formatted: formatNumber(job.rows),
+                object: job.objectApiName,
+                job: job.job,
+              })}
+            </p>
+            {kept.runFile !== undefined && (
+              <>
+                <code className="text-[10px] font-mono text-text-secondary wrap-break-word">
+                  {`sandforge sync --remove ${quotedPath(kept.runFile)} --target ${targetWord} --accept-unread-job ${job.job}`}
+                </code>
+                {targetWord === ALIAS_PLACEHOLDER && (
+                  <p className="text-[10px] text-text-secondary">{t('asCode.noAlias', { org })}</p>
+                )}
+              </>
+            )}
+          </div>
+        ),
+      )}
       {kept.removed && removedOn !== undefined && (
         <ForgeRunRemovalMark mark={kept.removed} date={removedOn} />
       )}
@@ -667,6 +717,34 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
           code={removal.errorCode}
           data-testid="sync-removal-error"
         />
+      )}
+      {result?.inFlightCall && (
+        <div className="flex flex-col gap-0.5" data-testid="sync-removal-call">
+          <p
+            className={`text-[11px] ${
+              result.inFlightCall.settled ? 'text-text-secondary' : 'text-status-warning'
+            }`}
+          >
+            {t(
+              result.inFlightCall.settled
+                ? 'runRemoval.sync.callSettled'
+                : result.inFlightCall.unswept
+                  ? 'runRemoval.sync.callUnswept'
+                  : 'runRemoval.sync.callStillNamed',
+              {
+                count: result.inFlightCall.rows,
+                formatted: formatNumber(result.inFlightCall.rows),
+                object: result.inFlightCall.objectApiName,
+                org,
+              },
+            )}
+          </p>
+          {!result.inFlightCall.settled && result.inFlightCall.said !== '' && (
+            <p className="text-[10px] text-text-secondary wrap-break-word">
+              {result.inFlightCall.said}
+            </p>
+          )}
+        </div>
       )}
       {result && (
         <>
@@ -811,7 +889,7 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
           />
           {t('runRemoval.sync.includeChanged')}
         </label>
-        {/* Never ticked unasked: a sweep deletes records the run did not write. */}
+        {/* Never ticked unasked but for a call to settle: a sweep deletes records the run did not write. */}
         <label className="flex items-center gap-2 mt-1 cursor-pointer">
           <input
             type="checkbox"
@@ -834,3 +912,12 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
     </section>
   );
 };
+
+/**
+ * A path as a shell reads it back whole: as it is when nothing in it is read
+ * by one, in double quotes otherwise, which cmd.exe, PowerShell and the POSIX
+ * shells all take.
+ */
+function quotedPath(path: string): string {
+  return /^[\w.@:+/=,-]+$/.test(path) ? path : `"${path.replace(/"/g, '\\"')}"`;
+}

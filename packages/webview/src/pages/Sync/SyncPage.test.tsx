@@ -120,6 +120,7 @@ let mockExecuteMutationState = {
   data: null as Record<string, unknown> | null,
   loading: false,
   error: null as string | null,
+  errorCode: null as string | null,
   reset: mockExecuteReset,
   requestId: null as string | null,
 };
@@ -341,6 +342,7 @@ describe('SyncPage', () => {
       data: null,
       loading: false,
       error: null,
+      errorCode: null,
       reset: mockExecuteReset,
       requestId: null,
     };
@@ -1845,6 +1847,25 @@ describe('SyncPage', () => {
 
     expect(screen.getByTestId('sync-error')).toBeDefined();
     expect(screen.getByText('Sync failed')).toBeDefined();
+  });
+
+  it('explains a refused run under the host’s message by the code it came with, in the page’s language', () => {
+    // Shown by the host's words alone, the refusal of a run an earlier one
+    // left part way said its way out in English only, whatever the language.
+    mockExecuteMutationState = {
+      ...mockExecuteMutationState,
+      error:
+        'An earlier run of this configuration into this org stopped part way. Nothing was written.',
+      errorCode: 'SYNC_EARLIER_RUN_OPEN',
+    };
+    useOrgStore.setState({ orgs: mockOrgs });
+    render(<SyncPage />);
+
+    const banner = screen.getByTestId('sync-error').textContent ?? '';
+    expect(banner).toContain(
+      'An earlier run of this configuration into this org stopped part way.',
+    );
+    expect(banner).toContain('“Runs that never ended”, with “Sweep first” ticked');
   });
 
   it('offers four tabs: the saved configurations under Saved, and the conflicts real-time holds under Real-Time', () => {

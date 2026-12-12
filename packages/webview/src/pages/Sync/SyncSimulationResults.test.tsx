@@ -598,4 +598,33 @@ describe('SyncSimulationResults', () => {
       expect(screen.queryByTestId('sync-simulation-deliverability')).toBeNull();
     });
   });
+  it('says under a refusal a real run would meet what it means and what to do, by its code', () => {
+    render(
+      <SyncSimulationResults
+        targetOrg="TGT-DEV"
+        simulation={simulation({
+          objects: [],
+          error: 'An earlier run of this configuration into this org stopped part way.',
+          errorCode: 'SYNC_EARLIER_RUN_OPEN',
+        })}
+        onRun={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('sync-simulation-error-hint').textContent).toContain(
+      'with “Sweep first” ticked',
+    );
+  });
+
+  it('says nothing more under an error that came with no code', () => {
+    render(
+      <SyncSimulationResults
+        targetOrg="TGT-DEV"
+        simulation={simulation({ objects: [], error: 'The read of Account failed.' })}
+        onRun={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByTestId('sync-simulation-error-hint')).toBeNull();
+  });
 });

@@ -265,6 +265,7 @@ export const SyncPage: React.FC = () => {
     objectsLoading,
     fieldsLoading,
     error,
+    errorCode,
     clearError,
     piiWarnings,
     currentStep,
@@ -445,7 +446,12 @@ export const SyncPage: React.FC = () => {
       <ModuleHowTo module="sync" />
 
       {error && (
-        <ErrorBanner message={error} code={null} onDismiss={clearError} data-testid="sync-error" />
+        <ErrorBanner
+          message={error}
+          code={errorCode}
+          onDismiss={clearError}
+          data-testid="sync-error"
+        />
       )}
 
       {/* Tab navigation */}

@@ -40,7 +40,14 @@ export const SyncUnfinishedRuns: React.FC = () => {
             {t('runRemoval.sync.unfinishedRun', {
               config: run.configName,
               date: formatStoredDate(run.startedAt, 'yyyy-MM-dd HH:mm') ?? t('common.dateUnknown'),
-            })}
+            })}{' '}
+            {/* Its id, which names its file: what a refused run's message names it by. */}
+            <span
+              className="font-mono text-text-secondary"
+              data-testid={`sync-unfinished-id-${run.runId}`}
+            >
+              {run.runId}
+            </span>
           </p>
           {run.runningElsewhere && (
             <p

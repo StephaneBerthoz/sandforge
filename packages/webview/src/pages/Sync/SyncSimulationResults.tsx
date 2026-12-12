@@ -1,6 +1,8 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SyncObjectSimulation, SyncSimulationResult } from '@sandforge/shared';
+import { bannerHintOf } from '@sandforge/shared';
+import { ErrorExplanation } from '../../components/ui/ErrorExplanation';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card, CardHeader, CardBody } from '../../components/ui/Card';
@@ -176,6 +178,11 @@ export const SyncSimulationResults: React.FC<SyncSimulationResultsProps> = ({
             error: simulation.error,
           })}
         </p>
+      )}
+      {/* What the refusal a real run would meet means, and what to do, by its
+          code, in the page's language: the host's words are English. */}
+      {simulation.error && simulation.errorCode && (
+        <SimulationErrorHint message={simulation.error} code={simulation.errorCode} />
       )}
 
       {simulation.objects.map((o) => (
@@ -355,4 +362,14 @@ export const SyncSimulationResults: React.FC<SyncSimulationResultsProps> = ({
       </div>
     </div>
   );
+};
+
+/** The catalogue's words for a code a simulation stopped on, or nothing when it has none. */
+const SimulationErrorHint: React.FC<{ message: string; code: string }> = ({ message, code }) => {
+  const hint = bannerHintOf(message, code);
+  return hint ? (
+    <div data-testid="sync-simulation-error-hint">
+      <ErrorExplanation hint={hint} className="text-xs" />
+    </div>
+  ) : null;
 };
