@@ -67,7 +67,33 @@ interface SeedOrg {
    * the real one is, which notes its code as it is made.
    */
   session?: () => SfSessionError;
+  /**
+   * The length of the rich text field an admin added to Knowledge for the
+   * article's body, when the org has Knowledge: 256 at the least, as Setup
+   * allows a rich text area.
+   */
+  knowledgeBody?: number;
 }
+
+/** Knowledge's article version, as an org with a rich text field for the body describes it. */
+const knowledgeOf = (length: number) => ({
+  name: 'Knowledge__kav',
+  createable: true,
+  recordTypeInfos: [],
+  fields: [
+    { name: 'Id', type: 'id', createable: false, nillable: false, length: 18 },
+    { name: 'Title', type: 'string', createable: true, nillable: false, length: 255 },
+    { name: 'UrlName', type: 'string', createable: true, nillable: false, length: 255 },
+    {
+      name: 'Body__c',
+      type: 'textarea',
+      extraTypeInfo: 'richtextarea',
+      createable: true,
+      nillable: true,
+      length,
+    },
+  ].map((f) => ({ referenceTo: [], defaultedOnCreate: false, picklistValues: [], ...f })),
+});
 
 /** An org that describes Asset and holds none, set up as `over` says. */
 function seedOrg(over: SeedOrg = {}): ArrangedOrgs {
@@ -75,12 +101,22 @@ function seedOrg(over: SeedOrg = {}): ArrangedOrgs {
   const page = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
   const conn = recordWrites(
     {
-      sobject: () => ({
-        describe: async () => ASSET,
+      sobject: (name: string) => ({
+        describe: async () =>
+          name === 'Knowledge__kav' && over.knowledgeBody !== undefined
+            ? knowledgeOf(over.knowledgeBody)
+            : ASSET,
         create: async (sent: unknown[]) => sent.map(() => ({ success: true, errors: [] })),
       }),
       describe: async () => ASSET,
-      describeGlobal: async () => ({ sobjects: [{ name: 'Asset', createable: true }] }),
+      describeGlobal: async () => ({
+        sobjects: [
+          { name: 'Asset', createable: true },
+          ...(over.knowledgeBody !== undefined
+            ? [{ name: 'Knowledge__kav', createable: true }]
+            : []),
+        ],
+      }),
       query: async (soql: string) => {
         if (!soql.includes('FROM Organization')) return page([]);
         if (over.kind === 'unread') {
@@ -208,6 +244,19 @@ const ROWS: Array<RefusalRow & { org?: SeedOrg; lineIs?: () => string[] }> = [
     coded: true,
   },
   {
+    // Compiled for the org it seeds: the facts of an article that do not
+    // fit the field the org gives its body refuse the scenario before any
+    // write, a dry run too, as a bad line.
+    name: 'a scenario that cannot be compiled for the org: the body field it offers is too short',
+    code: 'USAGE',
+    line: [],
+    lineIs: () => ['--target', 'TGT', '--scenario', 'retail-orders'],
+    org: { knowledgeBody: 256 },
+    exit: BAD_LINE_EXIT,
+    dryRun: { as: 'refused', exit: BAD_LINE_EXIT },
+    coded: false,
+  },
+  {
     name: 'more API requests than the org has left today',
     code: 'API_BUDGET_EXCEEDED',
     line: lineOf(),
@@ -229,5 +278,28 @@ describe('sandforge-seed, refused before its first write, the four ways a pipeli
     );
 
     expect(breaches).toEqual(row.known ?? []);
+  });
+
+  it('says of a scenario the org cannot compile which fact does not fit where, and writes nothing', async () => {
+    const { writes } = seedOrg({ knowledgeBody: 256 });
+    let said = '';
+    vi.spyOn(process.stderr, 'write').mockImplementation(((chunk: string) => {
+      said += chunk;
+      return true;
+    }) as never);
+    vi.spyOn(process.stdout, 'write').mockImplementation((() => true) as never);
+    vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+      throw new Error(`exit ${code}`);
+    }) as never);
+
+    await expect(
+      main(['node', 'sandforge-seed.ts', '--target', 'TGT', '--scenario', 'retail-orders']),
+    ).rejects.toThrow('exit 2');
+
+    expect(said).toMatch(
+      /The scenario cannot be compiled: pack\.topics\[\d+\]\.article\.facts\[\d+\]: the fact /,
+    );
+    expect(said).toContain('in the 256 characters of Body__c');
+    expect(writes).toEqual([]);
   });
 });
