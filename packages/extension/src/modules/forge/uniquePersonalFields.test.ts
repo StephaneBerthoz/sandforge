@@ -358,6 +358,19 @@ describe('DistinctPseudonyms', () => {
     expect(pseudonyms.of('Contact', 'Customer_SSN__c', values[7], 11)).toBe(given[7]);
   });
 
+  it('never gives a value back as its own pseudonym, whatever its case: the target would hold the value read', () => {
+    // One character of 36: drawn with this key, `e` came back as `e`, and
+    // `H` as `h`, the same to a target that tells values apart by no case.
+    const lower = new DistinctPseudonyms('run-key');
+    const upper = new DistinctPseudonyms('second-run');
+    const values = [...'abcdefghijklmnopqrstuvwxyz0123456789'];
+
+    for (const value of values) {
+      expect(lower.of('Contact', 'W_C__c', value, 1)).not.toBe(value);
+      expect(upper.of('Contact', 'W_C__c', value.toUpperCase(), 1)).not.toBe(value);
+    }
+  });
+
   it('draws again a pseudonym another value of the field took, until the field is full', () => {
     // One character of 36: twenty values meet one another's first draws, and
     // each is drawn again until it has one of its own.

@@ -404,8 +404,9 @@ const REMEMBERED = 1 << 20;
  * Pseudonyms for the values of fields a target holds unique: derived from the
  * value read and the run's key, the same for the same value throughout the
  * run, and never the same for two values of one field — a draw that meets
- * another value's pseudonym is drawn again. Held to the field's length; under
- * `.invalid` in an email field. One per run.
+ * another value's pseudonym is drawn again —, nor the value it replaces,
+ * whatever its case. Held to the field's length; under `.invalid` in an email
+ * field. One per run.
  *
  * A short pseudonym meets another often — some seven pairs among 5 000 values
  * at four characters — and its field's values are remembered, up to
@@ -460,7 +461,13 @@ export class DistinctPseudonyms {
       for (let i = 0; i < size; i++) drawn += ALPHABET[digest[i] % ALPHABET.length];
       return email ? `${drawn}${UNDELIVERABLE_DOMAIN}` : drawn;
     };
-    if (size >= DRAWN_ONCE_FROM) return draw(0);
+    // A draw that falls on the value read leaves it in the target: drawn
+    // again. One of 36 does on a field of one character.
+    const replaces = (drawn: string): boolean => drawn.toLowerCase() === value.toLowerCase();
+    if (size >= DRAWN_ONCE_FROM) {
+      const once = draw(0);
+      return replaces(once) ? draw(1) : once;
+    }
     const given = this.given.get(scope) ?? new Map<string, string | null>();
     this.given.set(scope, given);
     const known = given.get(value);
@@ -470,7 +477,7 @@ export class DistinctPseudonyms {
     let pseudonym: string | null = null;
     for (let n = 0; n < DRAWS && pseudonym === null; n++) {
       const written = draw(n);
-      if (!taken.has(written)) pseudonym = written;
+      if (!taken.has(written) && !replaces(written)) pseudonym = written;
     }
     if (given.size < this.most) {
       if (pseudonym !== null) taken.add(pseudonym);
