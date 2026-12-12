@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
@@ -85,7 +85,10 @@ afterEach(() => {
  * sandbox —, or refusing the first; every other read answered by the roots'
  * world. The statements the source is sent, in order.
  */
-function withOrgs(kind: SourceKind): { statements: string[] } {
+function withOrgs(
+  kind: SourceKind,
+  onCreate?: Parameters<typeof targetConn>[0],
+): { statements: string[] } {
   const statements: string[] = [];
   const source = sourceConn(rootsSource()) as unknown as {
     request: (request: unknown) => Promise<unknown>;
@@ -115,7 +118,7 @@ function withOrgs(kind: SourceKind): { statements: string[] } {
   };
   const conns = {
     SRC: source as unknown as Connection,
-    TGT: targetConn().conn,
+    TGT: targetConn(onCreate).conn,
   };
   vi.mocked(loadOrg).mockImplementation(async (alias) => ({
     alias,
@@ -359,51 +362,104 @@ describe('the lines other callers hand the clone', () => {
     }
   });
 
-  it('copies as it is what a forge resource accepts as real data from a production source, and anonymizes what it does not', async () => {
-    /** A forge resource of the record, converted as env converts it, its source read. */
-    const ready = (resource: EnvForgeResource): EnvFileResource => {
-      const converted = convertResource('demo', 'r', resource, journalDir, NOW);
-      if ('refusals' in converted) throw new Error(converted.refusals.map((r) => r.message).join());
-      const { run: forgeRun } = converted;
-      if (forgeRun.kind !== 'forge') throw new Error('not a forge run');
-      const { kind, ...rest } = forgeRun;
-      writeFileSync(join(journalDir, 'r.json'), JSON.stringify(rest.template));
-      return {
-        name: 'r',
-        kind,
-        dependsOn: [],
-        fingerprint: '',
-        run: rest,
-        source: { role: 'uat', alias: 'SRC' },
+  const forms: Array<[string, Pick<EnvForgeResource, 'record' | 'records' | 'tables'>]> = [
+    ['record', { record: { id: ROWS.energyOne } }],
+    ['records', { records: { object: 'Account', where: "Industry = 'Energy'", limit: 5 } }],
+    ['tables', { tables: [{ object: 'Account', where: "Industry = 'Energy'" }] }],
+  ];
+
+  it.each(forms)(
+    'copies as it is what a forge resource of %s accepts as real data from a production source, its dry run and its run, and anonymizes what it does not',
+    async (_form, scope) => {
+      /** A forge resource converted as env converts it, its template where the line reads it. */
+      const ready = (resource: EnvForgeResource): EnvFileResource => {
+        const converted = convertResource('demo', 'r', resource, journalDir, NOW);
+        if ('refusals' in converted) {
+          throw new Error(converted.refusals.map((r) => r.message).join());
+        }
+        const { run: forgeRun } = converted;
+        if (forgeRun.kind !== 'forge') throw new Error('not a forge run');
+        const { kind, ...rest } = forgeRun;
+        writeFileSync(join(journalDir, 'r.json'), JSON.stringify(rest.template));
+        return {
+          name: 'r',
+          kind,
+          dependsOn: [],
+          fingerprint: '',
+          run: rest,
+          source: { role: 'uat', alias: 'SRC' },
+        };
       };
-    };
-    const context = { target: 'TGT', templateFile: join(journalDir, 'r.json'), runId: '' };
-    const record = { id: ROWS.energyOne };
+      const context = { target: 'TGT', templateFile: join(journalDir, 'r.json'), runId: '' };
+      const accepting: EnvForgeResource = {
+        kind: 'forge',
+        source: 'uat',
+        ...scope,
+        accept: { realData: true },
+      };
 
-    const accepted = dryRunLineOf(
-      ready({ kind: 'forge', source: 'uat', record, accept: { realData: true } }),
-      context,
-    ).args;
-    const applied = applyLineOf(
-      ready({ kind: 'forge', source: 'uat', record, accept: { realData: true } }),
-      { ...context, summaryFile: join(journalDir, '1.summary.json'), maxTotal: 3 },
-    ).args;
-    expect(accepted).toContain('--no-anonymize');
-    expect(applied).toContain('--no-anonymize');
-    withOrgs('production');
-    expect(await run(accepted)).toBeUndefined();
-    expect(stderr.join('')).toContain(OFF);
-    expect(json().anonymize).toBe(false);
+      // The two lines env runs, through the kind's own line builders.
+      const dry = dryRunLineOf(ready(accepting), context).args;
+      const applied = applyLineOf(ready(accepting), {
+        ...context,
+        summaryFile: join(journalDir, '1.summary.json'),
+        maxTotal: 50,
+      }).args;
+      for (const line of [dry, applied]) {
+        stdout = [];
+        stderr = [];
+        withOrgs('production');
+        expect(line).toContain('--no-anonymize');
+        expect(await run(line)).toBeUndefined();
+        expect(stderr.join('')).toContain(OFF);
+        expect(json().anonymize).toBe(false);
+      }
 
-    // Without the acceptance, the plan refuses such a source; its line, run
-    // all the same, anonymizes it.
-    const plain = dryRunLineOf(ready({ kind: 'forge', source: 'uat', record }), context).args;
-    expect(plain).not.toContain('--no-anonymize');
-    stdout = [];
+      // Without the acceptance, the plan refuses such a source; its line, run
+      // all the same, anonymizes it.
+      const plain = dryRunLineOf(ready({ kind: 'forge', source: 'uat', ...scope }), context).args;
+      expect(plain).not.toContain('--no-anonymize');
+      stdout = [];
+      stderr = [];
+      withOrgs('production');
+      expect(await run(plain)).toBeUndefined();
+      expect(stderr.join('')).toContain(PRODUCTION);
+      expect(json().anonymize).toBe(true);
+    },
+  );
+});
+
+describe('a run taken up that copied a production source as it is', () => {
+  it('is refused naming --no-anonymize, which takes it up', async () => {
+    // Begun with --no-anonymize, as a run of a production source went before
+    // the source decided, and stopped part way.
+    let interrupted = false;
+    withOrgs('production', (call) => {
+      if (call.name === 'Contact' && !interrupted) {
+        interrupted = true;
+        process.emit('SIGINT', 'SIGINT');
+      }
+    });
+    expect(await run(recordLine('--no-anonymize'))).toBe(130);
+    const dir = join(journalDir, 'forge-runs');
+    const [journal] = readdirSync(dir).filter((name) => name.endsWith('.ndjson'));
+    if (journal === undefined) throw new Error('the run kept no journal');
+
+    // Taken up with the line it ran with but the flag: the source anonymizes it.
     stderr = [];
     withOrgs('production');
-    expect(await run(plain)).toBeUndefined();
-    expect(stderr.join('')).toContain(PRODUCTION);
-    expect(json().anonymize).toBe(true);
+    expect(await run(recordLine('--resume', join(dir, journal)))).toBe(1);
+    const said = stderr.join('');
+    expect(said).toContain('refused (RESUME_CHANGED): The clone is set up otherwise');
+    expect(said).toContain(
+      'The run taken up copied the personal data of SRC as it holds it, and this one ' +
+        'anonymizes it, as its anonymize line says: --no-anonymize takes it up as it began.',
+    );
+
+    // The way out it names, taken: taken up, no longer refused.
+    stderr = [];
+    withOrgs('production');
+    expect(await run(recordLine('--no-anonymize', '--resume', join(dir, journal)))).toBeUndefined();
+    expect(stderr.join('')).not.toContain('RESUME_CHANGED');
   });
 });

@@ -493,7 +493,11 @@ import {
   datedFromItsJournal,
   sameRecord,
 } from './clone/remove.js';
-import { sourceAnonymizationOf, typedOnce } from './clone/productionSource.js';
+import {
+  resumeAnonymizedWords,
+  sourceAnonymizationOf,
+  typedOnce,
+} from './clone/productionSource.js';
 import { fieldsNotWrittenLines } from './clone/fieldsNotWritten.js';
 import {
   filesDryRunRefusals,
@@ -1248,6 +1252,8 @@ export async function resumeRefusal(
     config?: ForgeConfig;
     /** The record the line clones, of a clone of one record. */
     record?: string;
+    /** The source, and whether the run anonymizes it and why: see `resumeAnonymizedWords`. */
+    anonymized?: { source: string; anonymize: boolean; why?: string };
   },
 ): Promise<{ code: string; message: string } | undefined> {
   const head = await journals.headAt(journalPath);
@@ -1326,7 +1332,8 @@ export async function resumeRefusal(
     return {
       code: 'RESUME_CHANGED',
       message:
-        `The clone is set up otherwise than the run to take up: ${resumeChangedWords(head.resume, run)}. ` +
+        `The clone is set up otherwise than the run to take up: ${resumeChangedWords(head.resume, run)}.` +
+        `${run.anonymized ? resumeAnonymizedWords(head.resume.startedWith?.config, run.anonymized) : ''} ` +
         'Give the same record or tables, orgs, depth, choices and flags it ran with; or take ' +
         `back what it wrote with --remove ${typedWord(journalPath)}, and run the clone again as it is now. ` +
         'Nothing was written.',
@@ -6493,6 +6500,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       },
       config: runConfig,
       ...(args.record ? { record: args.record } : {}),
+      anonymized: { source: args.source, ...anonymizes.rule },
     });
     // Each by its code, as any refusal before a row is read: a sample's plan
     // to give otherwise exits 2, a run the journal cannot take up 1. They
