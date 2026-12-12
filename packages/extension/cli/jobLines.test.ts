@@ -42,7 +42,7 @@ describe('jobLines', () => {
     ]);
   });
 
-  it('says a job never closed wrote nothing, and one that could not be read back why', () => {
+  it('says a job never closed wrote nothing, and of one that could not be read back why, and what settles it', () => {
     expect(
       jobLines(
         [
@@ -53,7 +53,9 @@ describe('jobLines', () => {
       ),
     ).toEqual([
       `  Bulk API job ${JOB} (Task): never closed, it wrote nothing`,
-      `  Bulk API job ${JOB} (Task): could not be read back (INVALIDJOB): what it created stays`,
+      `  Bulk API job ${JOB} (Task): could not be read back (INVALIDJOB): what it created ` +
+        "stays, in no file; --sweep-list shows what the run's user created in the job's window, " +
+        'and once it or --sweep finds nothing of it left there, the job is settled',
     ]);
   });
 });

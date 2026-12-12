@@ -7,6 +7,7 @@ import {
   callWrites,
   inFlightCallJson,
   inFlightCallLine,
+  jobSpanMs,
   nothingToRemoveLines,
   orgClock,
   restCallUnderWay,
@@ -142,6 +143,23 @@ describe('the writes a sweep of a run is dated by', () => {
     // A Sync run is dated by its writes whether it ended or not.
     expect(runWrites(ended, serverTime)).toEqual({ at: CALL.at, lastAt: CALL.at, serverTime });
     expect(callWrites({}, serverTime)).toBeUndefined();
+  });
+
+  it('run on, of a run whose file names a job no line of it answers, ended or not, to the end the job would have had', () => {
+    // Processed once it was closed, a job writes after its line: 250 rows at
+    // 60 a second, and the wait, as a gate prices a job.
+    const job = { objectApiName: 'Task', rows: 250, at: CALL.at, job: '750000000000001AAA' };
+    const end = new Date(Date.parse(CALL.at) + jobSpanMs(250)).toISOString();
+    expect(jobSpanMs(250)).toBeGreaterThan(Math.ceil((250 / 60) * 1000));
+    const cut = { firstWrittenAt: '2026-10-14T08:00:01.000Z', lastWriteAt: CALL.at, jobs: [job] };
+    expect(callWrites(cut, serverTime)).toEqual({
+      at: '2026-10-14T08:00:01.000Z',
+      lastAt: end,
+      serverTime,
+    });
+    expect(
+      callWrites({ ...cut, end: { at: CALL.at, status: 'failure' as const } }, serverTime)?.lastAt,
+    ).toBe(end);
   });
 });
 

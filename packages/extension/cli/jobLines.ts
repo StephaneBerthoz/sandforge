@@ -15,6 +15,7 @@
 
 import type { JobAnswered } from '../src/modules/sync/inFlightJob.js';
 import type { InFlightCall } from './inFlightCall.js';
+import { sweepOptionWords } from './removal/sweepCli.js';
 
 /** A job a removal read back and could not answer in the run's file, as its `--json` names it. */
 export interface JobUnanswered {
@@ -66,7 +67,12 @@ export function jobLines(answered: readonly JobAnswered[], target: string): stri
           : `${of}: still running in ${target}: what it creates stays, and the next --remove ` +
               'of the run reads it again';
       default:
-        return `${of}: could not be read back (${read.reason}): what it created stays`;
+        return (
+          `${of}: could not be read back (${read.reason}): what it created stays, in no file; ` +
+          `${sweepOptionWords('--sweep-list')} shows what the run's user created in the job's ` +
+          `window, and once it or ${sweepOptionWords('--sweep')} finds nothing of it left there, ` +
+          'the job is settled'
+        );
     }
   });
 }

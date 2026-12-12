@@ -441,10 +441,16 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
     );
   }
   for (const job of row.jobsUnanswered ?? []) {
+    // A job the org no longer holds is settled by a seed's listing, as a
+    // call is: read back it never can be again.
     lines.push(
       `${pad}Bulk API job ${job.job} of ${job.rows} ${job.objectApiName} row(s), ${minute(job.at)}, ` +
         'not read back: what it wrote is in no file; its removal reads it back by its id first, ' +
-        'and takes what it created',
+        'and takes what it created' +
+        (row.module === 'seed'
+          ? ', or, the org no longer holding it, settles it once --sweep-list of the removal ' +
+            "finds nothing of it left in the job's window"
+          : ''),
     );
   }
   if (row.resources) {

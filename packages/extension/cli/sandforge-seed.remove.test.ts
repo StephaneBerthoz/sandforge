@@ -75,6 +75,7 @@ import { nodeSeedRunsDropped } from '../src/modules/seed/seedRunsDropped.js';
 import { syncRemovalPlan } from '../src/modules/sync/SyncRunCreations.js';
 import { leavesSome, readOrgInventory } from '../src/modules/audit/orgInventory.js';
 import { main, parseRemoveArgs, readRunSummary, runOfSummary } from './sandforge-seed.js';
+import { jobSpanMs } from './inFlightCall.js';
 import { refusedSummary } from './runRefused.js';
 
 /** A fake id: the object's prefix and a counter, the length of a real one. */
@@ -1729,6 +1730,98 @@ describe('sandforge-seed --remove', () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    describe('a job the org can no longer be asked about', () => {
+      // A job the org no longer holds — purged past its seven days — is read
+      // "unread" for good: it held the removal at 3 with no way out, its line
+      // saying only that what it created stays.
+      const JOB = fakeId('750', 3);
+      let asked: number;
+
+      beforeEach(() => {
+        cut(
+          { sending: { object: 'Account', rows: 1, at } },
+          { object: 'Account', created: [A1], at },
+          { sending: { object: 'Task', rows: 250, at } },
+          { sending: { object: 'Task', rows: 250, at, job: JOB } },
+        );
+        asked = 0;
+        vi.mocked(makeConn).mockReturnValue({
+          query: vi.fn(async (soql: string) =>
+            soql.startsWith('SELECT Id, IsSandbox')
+              ? { records: [{ Id: ORG_ID, IsSandbox: false }] }
+              : { records: [{ OrganizationType: edition }] },
+          ),
+          bulk2: {
+            job: () => ({
+              check: async () => {
+                asked++;
+                throw new Error('NOT_FOUND: The requested resource does not exist');
+              },
+              abort: async () => undefined,
+              getSuccessfulResults: async () => [],
+            }),
+          },
+        } as unknown as Connection);
+      });
+
+      it('names the listing that settles it, settles it once that listing found nothing of it in its window, and the removal then ends 0', async () => {
+        const exit = stubExit();
+
+        await expect(main(argv('--remove', runFile, '--target', 'TGT', '--json'))).rejects.toThrow(
+          'exit 3',
+        );
+        expect(exit.stderr()).toContain(
+          `  Bulk API job ${JOB} (Task): could not be read back (NOT_FOUND: The requested ` +
+            'resource does not exist): what it created stays, in no file; --sweep-list shows ' +
+            "what the run's user created in the job's window, and once it or --sweep finds " +
+            'nothing of it left there, the job is settled',
+        );
+        expect(JSON.parse(stdout).jobsUnanswered).toMatchObject([{ job: JOB, state: 'unread' }]);
+
+        // The line's way out: a listing that looked at Task through the
+        // job's window, to the end it would have had, and found nothing.
+        const end = Date.parse(at) + jobSpanMs(250);
+        vi.mocked(listSweep).mockResolvedValue(listingOf(Date.parse(at) - 5_000, end + 61_000));
+        stdout = '';
+        await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+
+        const input = vi.mocked(listSweep).mock.calls[0][1];
+        expect(input.calledObjects).toEqual(['Task']);
+        expect(Date.parse(input.writtenBetween?.last ?? '')).toBeGreaterThanOrEqual(end - 1_000);
+        expect(exit.stderr()).toContain(
+          `  Bulk API job ${JOB} of 250 Task row(s), not read back, is settled: this listing ` +
+            "looked at Task through the job's window, and found nothing of it there; the run's " +
+            'file names the job no more',
+        );
+        expect(JSON.parse(stdout)).not.toHaveProperty('jobsUnanswered');
+        expect(lastLine()).toMatchObject({ object: 'Task', created: [], job: JOB, readBack: true });
+
+        const askedBefore = asked;
+        stdout = '';
+        await main(argv('--remove', runFile, '--target', 'TGT', '--json'));
+        expect(JSON.parse(stdout)).not.toHaveProperty('jobsUnanswered');
+        expect(asked).toBe(askedBefore);
+      });
+
+      it('keeps naming it when the listing did not reach the end the job would have had', async () => {
+        vi.mocked(listSweep).mockResolvedValue(
+          listingOf(Date.parse(at) - 5_000, Date.parse(at) + 61_000),
+        );
+        const exit = stubExit();
+        const before = readFileSync(runFile, 'utf8');
+
+        await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+
+        expect(exit.stderr()).toContain(
+          `  Bulk API job ${JOB} of 250 Task row(s), not read back, stays named: the sweep's ` +
+            'window does not reach a minute past the end the job would have had, at 60 records ' +
+            'a second',
+        );
+        expect(JSON.parse(stdout).jobsUnanswered).toMatchObject([{ job: JOB, state: 'unread' }]);
+        expect(readFileSync(runFile, 'utf8')).toBe(before);
+      });
     });
 
     it('dates the window of a run cut during its first job, read back days later, by the run’s own writes', async () => {

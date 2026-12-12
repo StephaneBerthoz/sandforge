@@ -29,6 +29,8 @@ import type { ForgeSweepListing, ForgeSweepResult, ForgeWrittenBetween } from '@
 import type { RemovalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import { SWEEP_TRAIL_MS, type SweepInput } from '../src/modules/forge/ForgeRunSweep.js';
 import { seedWrittenBetween, type RunWrites } from '../src/modules/seed/seedRunSweep.js';
+import { bulkJobSeconds } from '../src/core/engine/bulkJobCost.js';
+import type { JobAnswered } from '../src/modules/sync/inFlightJob.js';
 import type {
   CallSettledBy,
   SyncRunCreations,
@@ -177,16 +179,39 @@ export function runWrites(
 }
 
 /**
+ * How long after its line a Bulk API job may still write: the time a gate
+ * prices a job of its rows at, its wait and 60 records saved a second
+ * (`bulkJobSeconds`), in milliseconds.
+ */
+export function jobSpanMs(rows: number): number {
+  return Math.ceil(bulkJobSeconds(rows, 'save') * 1000);
+}
+
+/**
  * {@link runWrites} of a run that stopped part way: its records alone ended
  * the window a minute after the last one the file names, and the call it
- * stopped during came after it, settled or not. Undefined for a run that
- * ended, which its records date.
+ * stopped during came after it, settled or not. Of a run whose file names a
+ * Bulk API job no line of it answers, ended or not, the window runs on to the
+ * end that job would have had (`jobSpanMs`): processed once it was closed,
+ * the job may have written well after its line, and a job the org no longer
+ * holds is settled by a sweep that looked there ({@link callsAfterSweep}).
+ * Undefined for a run that ended keeping no such job, which its records date.
  */
 export function callWrites(
-  run: Pick<SyncRunKept, 'end' | 'firstWrittenAt' | 'lastWriteAt' | 'lastOwnWriteAt'>,
+  run: Pick<SyncRunKept, 'end' | 'firstWrittenAt' | 'lastWriteAt' | 'lastOwnWriteAt' | 'jobs'>,
   serverTime: () => Promise<string>,
 ): RunWrites | undefined {
-  return run.end !== undefined ? undefined : runWrites(run, serverTime);
+  const jobs = run.jobs ?? [];
+  if (run.end !== undefined && jobs.length === 0) return undefined;
+  const writes = runWrites(run, serverTime);
+  if (!writes || jobs.length === 0) return writes;
+  const ends = [
+    Date.parse(writes.lastAt ?? writes.at),
+    ...jobs.map((job) => Date.parse(job.at) + jobSpanMs(job.rows)),
+  ].filter(Number.isFinite);
+  return ends.length > 0
+    ? { ...writes, lastAt: new Date(Math.max(...ends)).toISOString() }
+    : writes;
 }
 
 /** The most statements a run's records are dated by, per object: its first ids and its last. */
@@ -194,10 +219,10 @@ const RECORDS_DATING_STATEMENTS = 2;
 
 /**
  * What a sweep of a run is told, built by `build` given the org's clock as
- * {@link orgClock} keeps it; of a run that stopped during a REST call, with
- * the call's object among those it looks at (`SweepInput.calledObjects`),
- * and the run's records dated for the call to be settled by
- * ({@link callAfterSweep}).
+ * {@link orgClock} keeps it; of a run that stopped during a REST call, or
+ * whose file names a Bulk API job no line of it answers, with their objects
+ * among those it looks at (`SweepInput.calledObjects`), and the run's records
+ * dated for the call or the job to be settled by ({@link callsAfterSweep}).
  */
 export async function sweepInputOfRun(
   run: SyncRunKept,
@@ -208,11 +233,17 @@ export async function sweepInputOfRun(
 ): Promise<SweepInput> {
   const input = await build(clock.of(() => removal.serverTime()));
   const call = restCallUnderWay(run);
-  if (!call) return input;
+  const objects = [
+    ...new Set([
+      ...(call ? [call.objectApiName] : []),
+      ...(run.jobs ?? []).map((job) => job.objectApiName),
+    ]),
+  ];
+  if (objects.length === 0) return input;
   clock.datesRecordsBy(() =>
     seedWrittenBetween(removal, run.created, signal, RECORDS_DATING_STATEMENTS),
   );
-  return { ...input, calledObjects: [call.objectApiName] };
+  return { ...input, calledObjects: objects };
 }
 
 /** Whether `names` holds `name`, spelled either way. */
@@ -227,11 +258,16 @@ function holds(names: readonly string[] | undefined, name: string): boolean {
  *
  * @param ahead - How far the org's clock stood ahead of this machine's when
  *   the sweep read it ({@link OrgClock.ahead}).
+ * @param span - How long after its line the call may have written: nothing
+ *   for a REST call, a Bulk API job's time for a job ({@link jobSpanMs}).
+ * @param past - What the window must reach a minute past, as the line names it.
  */
 export function callUncovered(
   listing: ForgeSweepListing | undefined,
-  call: InFlightCall,
+  call: Pick<InFlightCall, 'objectApiName' | 'at'>,
   ahead: number | undefined,
+  span = 0,
+  past = 'the call',
 ): string | undefined {
   if (!listing) return 'the sweep read nothing';
   if (listing.refusal !== undefined || listing.window === undefined) return 'the sweep was refused';
@@ -247,8 +283,8 @@ export function callUncovered(
   const from = Date.parse(listing.window.from);
   const to = Date.parse(listing.window.to);
   // The window is said to the second: a second's leeway either side.
-  if (!(from <= went + 1_000 && to + 1_000 >= went + SWEEP_TRAIL_MS)) {
-    return "the sweep's window does not reach a minute past the call";
+  if (!(from <= went + 1_000 && to + 1_000 >= went + span + SWEEP_TRAIL_MS)) {
+    return `the sweep's window does not reach a minute past ${past}`;
   }
   return undefined;
 }
@@ -373,6 +409,37 @@ function callLeftWords(object: string, left: CallLeft): string | undefined {
   );
 }
 
+/**
+ * Why a call, or a job, of a run stays named once a sweep, or its listing,
+ * has read, or undefined when it looked through its window on its object and
+ * nothing of that object is left there.
+ *
+ * @param span - How long after its line it may have written ({@link callUncovered}).
+ */
+async function whyStillNamed(
+  input: {
+    run: Pick<SyncRunKept, 'created' | 'firstWrittenAt' | 'lastWrittenAt'>;
+    listing: ForgeSweepListing | undefined;
+    sweep?: ForgeSweepResult;
+    clock: Pick<OrgClock, 'ahead' | 'recordsDated'>;
+  },
+  call: Pick<InFlightCall, 'objectApiName' | 'at'>,
+  span = 0,
+  past = 'the call',
+): Promise<string | undefined> {
+  const { listing, sweep } = input;
+  const ahead = input.clock.ahead();
+  const uncovered = callUncovered(listing, call, ahead, span, past);
+  if (uncovered !== undefined) return uncovered;
+  if (!listing || ahead === undefined) return 'the sweep read nothing';
+  if (sweep && (sweep.status === 'refused' || sweep.status === 'cancelled')) {
+    return 'the sweep did not go through';
+  }
+  const left = callLeftWords(call.objectApiName, callLeft(call.objectApiName, listing, sweep));
+  if (left !== undefined) return left;
+  return clockApart(input.run, input.clock, ahead);
+}
+
 /** What settling the call did, and the line that says it. */
 export interface CallSettled {
   settled: boolean;
@@ -399,23 +466,14 @@ export async function settleCoveredCall(input: {
   by: CallSettledBy;
   now?: () => Date;
 }): Promise<CallSettled> {
-  const { call, by, listing, sweep } = input;
+  const { call, by } = input;
   const named = `  the call of ${call.rows} ${call.objectApiName} row(s) the run stopped during`;
   const stays = (why: string): CallSettled => ({
     settled: false,
     line: `${named} stays named: ${why}`,
   });
-  const ahead = input.clock.ahead();
-  const uncovered = callUncovered(listing, call, ahead);
-  if (uncovered !== undefined) return stays(uncovered);
-  if (!listing || ahead === undefined) return stays('the sweep read nothing');
-  if (sweep && (sweep.status === 'refused' || sweep.status === 'cancelled')) {
-    return stays('the sweep did not go through');
-  }
-  const left = callLeftWords(call.objectApiName, callLeft(call.objectApiName, listing, sweep));
-  if (left !== undefined) return stays(left);
-  const apart = await clockApart(input.run, input.clock, ahead);
-  if (apart !== undefined) return stays(apart);
+  const why = await whyStillNamed(input, call);
+  if (why !== undefined) return stays(why);
   const settledAt = (input.now?.() ?? new Date()).toISOString();
   const kept = await input.store
     .settleInFlight(input.run.runId, call, by, settledAt)
@@ -463,4 +521,83 @@ export async function callAfterSweep(input: {
   const settled = await settleCoveredCall({ ...rest, store, call });
   say(settled.line);
   return settled.settled ? { ...call, settled: true, by: input.by } : call;
+}
+
+/**
+ * Settle a Bulk API job of the run that the org could not be asked about any
+ * more — a job it no longer holds, past the seven days it keeps one —, as a
+ * call is settled: once a sweep, or its listing, looked at the job's object
+ * through its window, to the end the job would have had ({@link jobSpanMs}),
+ * and nothing of that object is left there. The mark is the job's answer,
+ * none created, dated when it went, as a job never closed is answered
+ * (`answerJobsInFlight`): a removal no longer reads the job back, and the run
+ * no longer names it. Unsettled, such a job held the removal at exit 3 with
+ * no way out: read back it never could be. A job read open or running is
+ * left to its next read.
+ */
+async function settleUnreadJob(input: {
+  store: Pick<SyncRunCreations, 'answerInFlight'>;
+  run: Pick<SyncRunKept, 'runId' | 'created' | 'firstWrittenAt' | 'lastWrittenAt'>;
+  job: JobAnswered;
+  listing: ForgeSweepListing | undefined;
+  sweep?: ForgeSweepResult;
+  clock: Pick<OrgClock, 'ahead' | 'recordsDated'>;
+  by: CallSettledBy;
+}): Promise<CallSettled> {
+  const { job, by } = input;
+  const named = `  Bulk API job ${job.job} of ${job.rows} ${job.objectApiName} row(s), not read back,`;
+  const why = await whyStillNamed(
+    input,
+    job,
+    jobSpanMs(job.rows),
+    'the end the job would have had, at 60 records a second',
+  );
+  if (why !== undefined) return { settled: false, line: `${named} stays named: ${why}` };
+  const kept = await input.store
+    .answerInFlight(input.run.runId, job.objectApiName, [], job.at, job.job)
+    .catch(() => false);
+  const looked =
+    `this ${by === 'sweep' ? 'sweep' : 'listing'} looked at ${job.objectApiName} through the ` +
+    `job's window, and ${by === 'sweep' ? 'left' : 'found'} nothing of it there`;
+  return kept
+    ? {
+        settled: true,
+        line: `${named} is settled: ${looked}; the run's file names the job no more`,
+      }
+    : {
+        settled: false,
+        line:
+          `${named.slice(0, -1)}: ${looked}, but the run's file could not take the mark: the next ` +
+          'removal names the job again',
+      };
+}
+
+/**
+ * {@link callAfterSweep}, and the Bulk API jobs a removal read back that the
+ * org could not be asked about, each settled, and said, when the sweep
+ * looked through its window and nothing of it is left there
+ * ({@link settleUnreadJob}).
+ *
+ * @param jobs - The jobs as the removal read them back (`answerJobsInFlight`).
+ * @returns The call, and the jobs, those settled now answered.
+ */
+export async function callsAfterSweep(
+  input: Parameters<typeof callAfterSweep>[0] & {
+    store: Pick<SyncRunCreations, 'settleInFlight' | 'answerInFlight'> | undefined;
+    jobs: readonly JobAnswered[];
+  },
+): Promise<{ call: InFlightCall | undefined; jobs: JobAnswered[] }> {
+  const call = await callAfterSweep(input);
+  const { store, jobs, say } = input;
+  const after: JobAnswered[] = [];
+  for (const job of jobs) {
+    if (!store || job.answered || job.read.state !== 'unread') {
+      after.push(job);
+      continue;
+    }
+    const settled = await settleUnreadJob({ ...input, store, job });
+    say(settled.line);
+    after.push(settled.settled ? { ...job, answered: true } : job);
+  }
+  return { call, jobs: after };
 }

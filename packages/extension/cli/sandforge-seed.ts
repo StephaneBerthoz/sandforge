@@ -92,7 +92,7 @@ import {
 import { answerJobsInFlight, type IngestJobReading } from '../src/modules/sync/inFlightJob.js';
 import { writtenElsewhere } from '../src/modules/sync/runWriter.js';
 import {
-  callAfterSweep,
+  callsAfterSweep,
   callWrites,
   sweepInputOfRun,
   inFlightCallJson,
@@ -3905,15 +3905,16 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     // Read before a sweep, with what --sweep-late and --sweep-untied would
     // take: on stderr with --json, stdout carrying the listing alone.
     for (const line of sweepListingLines(listing, args.target, args, true)) say(line);
-    call = await callAfterSweep({
+    ({ call, jobs: jobsRead } = await callsAfterSweep({
       store: subject.runs,
       run,
       call,
+      jobs: jobsRead,
       listing,
       clock,
       by: 'sweep-list',
       say,
-    });
+    }));
     if (args.json) {
       process.stdout.write(
         `${JSON.stringify(
@@ -4192,16 +4193,17 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     ? [...outcome.result.objects, emptied.object]
     : outcome.result.objects;
   if (parts) {
-    call = await callAfterSweep({
+    ({ call, jobs: jobsRead } = await callsAfterSweep({
       store: subject.runs,
       run,
       call,
+      jobs: jobsRead,
       listing: sweepListing ?? parts.listing,
       sweep,
       clock,
       by: 'sweep',
       say,
-    });
+    }));
   }
   // Its total is the sum of its lines, as the clone's removal counts it: the
   // run's records alone, it said 2 planned beside lines that counted 3
