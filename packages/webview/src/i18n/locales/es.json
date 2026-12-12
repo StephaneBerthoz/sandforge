@@ -8909,7 +8909,7 @@
     },
     "syncEarlierRunOpen": {
       "explanation": "La sincronización se rechazó antes de escribir nada: una ejecución anterior de esta configuración en esta org se detuvo a medias — durante una llamada, durante un trabajo de Bulk API, o antes de guardar de qué registro de origen viene cada registro que creó — y esta ejecución copiaría por segunda vez lo que dejó allí.",
-      "action": "En el Historial de la página Sync, quite esa ejecución en «Ejecuciones que nunca terminaron» con «Barrer primero» marcado y vuelva a ejecutar esta. Una ejecución detenida durante una llamada sigue nombrada hasta que el barrido de la línea de comandos la resuelve: sandforge sync --remove <su archivo de ejecución> --target <el alias de la org> --sweep-list, luego --sweep."
+      "action": "En el Historial de la página Sync, quite la ejecución que nombra el mensaje en «Ejecuciones que nunca terminaron», con «Barrer primero» marcado, y vuelva a ejecutar esta: una llamada durante la que se detuvo queda resuelta en cuanto ese barrido no encuentra nada de ella en la ventana de la llamada."
     },
     "checkpointRefused": {
       "explanation": "La ejecución se rechazó antes de escribir nada: el punto de control que debía tomar primero de los objetos que escribe se rechazó.",

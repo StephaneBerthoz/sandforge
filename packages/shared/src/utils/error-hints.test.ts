@@ -949,7 +949,9 @@ describe('the connection errors a panel words by their code', () => {
     expect(panelWordingOf('SYNC_EARLIER_UNREAD')?.explanationKey).toBe(
       'errors.syncEarlierUnread.explanation',
     );
-    expect(panelWordingOf('SYNC_EARLIER_RUN_OPEN')).toEqual({
+    // Shown under the host's message, which names the run's file.
+    expect(panelWordingOf('SYNC_EARLIER_RUN_OPEN')).toBeUndefined();
+    expect(bannerHintOf('… holds a call …', 'SYNC_EARLIER_RUN_OPEN')).toMatchObject({
       explanationKey: 'errors.syncEarlierRunOpen.explanation',
       actionKey: 'errors.syncEarlierRunOpen.action',
     });

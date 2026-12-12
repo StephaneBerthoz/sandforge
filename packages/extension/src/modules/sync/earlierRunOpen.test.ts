@@ -36,6 +36,7 @@ function input(over: Partial<EarlierRunsInput> = {}): EarlierRunsInput {
   return {
     runs: [],
     configId: 'cfg',
+    sourceOrgId: 'src',
     target: { targetOrgId: 'tgt' },
     inserts: ['Account', 'Contact'],
     pairs: new Map(),
@@ -45,6 +46,9 @@ function input(over: Partial<EarlierRunsInput> = {}): EarlierRunsInput {
 }
 
 const call = { objectApiName: 'Contact', rows: 20, at: '2026-12-05T13:42:11.598Z' };
+
+/** The configuration the run is of, read from the source the earlier runs read. */
+const CONFIG = { id: 'cfg', sourceOrgId: 'src' };
 
 describe('earlierRunsOpen', () => {
   it('names the REST call a run of the configuration stopped during, of an object the run inserts', () => {
@@ -70,15 +74,63 @@ describe('earlierRunsOpen', () => {
     ).toEqual([['job', 250]]);
   });
 
-  it('names the records it created that no pair of the configuration names, and none a pair names', () => {
-    const ids = [1, 2, 3].map((n) => fakeId('003', n));
-    const pairs = new Map([[fakeId('003', 901).slice(0, 15), ids[0]]]);
+  it('names the records it created whose source record no pair names, or that no copies line names', () => {
+    // Three copies: the first's source paired, the second's not, the third
+    // never named by a copies line, killed before its pairs were written.
+    const ids = [901, 902, 903].map((n) => fakeId('003', n));
+    const copies = { [fakeId('003', 1)]: ids[0], [fakeId('003', 2)]: ids[1] };
+    const pairs = new Map([[fakeId('003', 1).slice(0, 15), ids[0]]]);
 
     expect(
       earlierRunsOpen(
-        input({ runs: [run({ created: [{ objectApiName: 'Contact', ids }] })], pairs }),
+        input({ runs: [run({ created: [{ objectApiName: 'Contact', ids }], copies })], pairs }),
       ).map((o) => [o.why, o.objectApiName, o.rows]),
     ).toEqual([['unpaired', 'Contact', 2]]);
+  });
+
+  it('counts no copy whose source record a later run copied again, its pair naming the new copy', () => {
+    // A copy of a run killed then taken up again, deleted in the target and
+    // copied again: the source record is paired with the new copy, and no run
+    // would copy it a third time.
+    const deletedThenCopiedAgain = fakeId('003', 901);
+    const run1 = run({
+      created: [{ objectApiName: 'Contact', ids: [deletedThenCopiedAgain] }],
+      copies: { [fakeId('003', 1)]: deletedThenCopiedAgain },
+    });
+    const pairs = new Map([[fakeId('003', 1).slice(0, 15), fakeId('003', 950)]]);
+
+    expect(earlierRunsOpen(input({ runs: [run1], pairs }))).toEqual([]);
+  });
+
+  it('counts no copy a run deleted since, as the source had deleted its record', () => {
+    const gone = fakeId('003', 901);
+    const killed = run({
+      created: [{ objectApiName: 'Contact', ids: [gone] }],
+      copies: { [fakeId('003', 1)]: gone },
+    });
+    const delta = run({
+      runId: 'delta',
+      end: { at: '2026-12-06T10:00:00.000Z', status: 'success' },
+      deleted: [{ objectApiName: 'Contact', ids: [gone] }],
+    });
+
+    expect(earlierRunsOpen(input({ runs: [killed, delta] }))).toEqual([]);
+  });
+
+  it('reads nothing of a run of the configuration from another source, whose records are other ones', () => {
+    expect(
+      earlierRunsOpen(
+        input({
+          runs: [
+            run({
+              sourceOrgId: 'other-source',
+              inFlight: call,
+              created: [{ objectApiName: 'Contact', ids: [fakeId('003', 901)] }],
+            }),
+          ],
+        }),
+      ),
+    ).toEqual([]);
   });
 
   it('leaves out the files it created, which no pair ever names, and the records its removal took', () => {
@@ -180,20 +232,23 @@ describe('earlierRunOpenRefusal', () => {
       'An earlier run of this configuration into this org stopped part way, and Contact is ' +
         'inserted: what it left there would be copied a second time. /runs/r.ndjson holds a ' +
         'call of 20 Contact row(s) it stopped during, whose records the target gave no id of, ' +
-        'and 60 Contact record(s) it created that no pair of the configuration names: out of ' +
+        'and 60 Contact record(s) it created whose source record no pair of the configuration ' +
+        'names: out of ' +
         '/runs/r.ndjson: call+unpaired. Nothing was written.',
     );
   });
 });
 
 describe('panelWayOut', () => {
-  it('sends a run left part way to its removal on the Sync page, and a call to the sweep that settles it', () => {
+  it('sends a run left part way to its removal on the Sync page, its sweep settling a call, and prints no command', () => {
     expect(panelWayOut('/runs/r.ndjson', new Set(['unpaired']))).toBe(
-      'remove it from History on the Sync page, under "Runs that never ended", with "Sweep first"',
+      'remove it from History on the Sync page, under "Runs that never ended", with ' +
+        '"Sweep first" ticked',
     );
-    expect(panelWayOut('/runs/r.ndjson', new Set(['call']))).toContain(
-      'sandforge sync --remove /runs/r.ndjson',
-    );
+    const call = panelWayOut('/my runs/r.ndjson', new Set(['call']));
+    expect(call).toContain("settled once that sweep finds nothing of it left in the call's window");
+    expect(call).not.toContain('sandforge sync');
+    expect(call).not.toContain('/my runs/');
   });
 });
 
@@ -220,8 +275,12 @@ describe('earlierRunOpenOf, over the runs kept on disk', () => {
     };
   }
 
-  /** A run whose calls answered, killed between a call's answer and its pairs: its file names its creations, no pair. */
-  async function killedBeforeItsPairs(): Promise<void> {
+  /**
+   * A run whose calls answered, killed between a call's answer and its pairs:
+   * its file names its creations, no copies line — or, `copied`, the copies
+   * lines its pairs were written with.
+   */
+  async function killedBeforeItsPairs(copied = false): Promise<void> {
     const recorder = runs.recorder({
       runId: 'killed',
       configId: 'cfg',
@@ -231,6 +290,12 @@ describe('earlierRunOpenOf, over the runs kept on disk', () => {
     });
     recorder.sending?.('Contact', 2);
     recorder.answered?.('Contact', [fakeId('003', 901), fakeId('003', 902)]);
+    if (copied) {
+      recorder.copies?.('Contact', [
+        [fakeId('003', 1), fakeId('003', 901)],
+        [fakeId('003', 2), fakeId('003', 902)],
+      ]);
+    }
     await recorder.flush();
   }
 
@@ -239,7 +304,7 @@ describe('earlierRunOpenOf, over the runs kept on disk', () => {
 
     const open = await earlierRunOpenOf(
       earlierRuns(),
-      'cfg',
+      CONFIG,
       [{ objectApiName: 'Contact' }],
       new Map(),
     );
@@ -249,14 +314,14 @@ describe('earlierRunOpenOf, over the runs kept on disk', () => {
   });
 
   it('lets the run go once the pairs of those records are kept', async () => {
-    await killedBeforeItsPairs();
+    await killedBeforeItsPairs(true);
     const pairs = new Map([
       [fakeId('003', 1).slice(0, 15), fakeId('003', 901)],
       [fakeId('003', 2).slice(0, 15), fakeId('003', 902)],
     ]);
 
     expect(
-      await earlierRunOpenOf(earlierRuns(), 'cfg', [{ objectApiName: 'Contact' }], pairs),
+      await earlierRunOpenOf(earlierRuns(), CONFIG, [{ objectApiName: 'Contact' }], pairs),
     ).toEqual({});
   });
 
@@ -264,11 +329,11 @@ describe('earlierRunOpenOf, over the runs kept on disk', () => {
     await killedBeforeItsPairs();
 
     expect(
-      await earlierRunOpenOf(earlierRuns(), 'cfg', [{ objectApiName: 'Contact' }], undefined),
+      await earlierRunOpenOf(earlierRuns(), CONFIG, [{ objectApiName: 'Contact' }], undefined),
     ).toEqual({});
-    expect(await earlierRunOpenOf(earlierRuns(), 'cfg', [], new Map())).toEqual({});
+    expect(await earlierRunOpenOf(earlierRuns(), CONFIG, [], new Map())).toEqual({});
     expect(
-      await earlierRunOpenOf(undefined, 'cfg', [{ objectApiName: 'Contact' }], new Map()),
+      await earlierRunOpenOf(undefined, CONFIG, [{ objectApiName: 'Contact' }], new Map()),
     ).toEqual({});
   });
 
@@ -280,7 +345,7 @@ describe('earlierRunOpenOf, over the runs kept on disk', () => {
     });
 
     expect(
-      await earlierRunOpenOf(unreadable, 'cfg', [{ objectApiName: 'Contact' }], new Map()),
+      await earlierRunOpenOf(unreadable, CONFIG, [{ objectApiName: 'Contact' }], new Map()),
     ).toEqual({
       unread: 'EACCES: permission denied',
     });

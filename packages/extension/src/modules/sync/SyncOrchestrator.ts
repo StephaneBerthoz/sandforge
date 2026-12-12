@@ -1420,7 +1420,7 @@ export class SyncOrchestrator {
       throw refuse(earlierUnreadRefusal(earlier.unread, inserts), SYNC_EARLIER_UNREAD);
     }
     // Nor one an earlier run of it left part way: see `earlierRunOpen`.
-    const open = await earlierRunOpenOf(this.deps.earlierRuns, config.id, inserts, earlier.links);
+    const open = await earlierRunOpenOf(this.deps.earlierRuns, config, inserts, earlier.links);
     if (open.unread !== undefined) {
       throw refuse(earlierUnreadRefusal(open.unread, inserts), SYNC_EARLIER_UNREAD);
     }
@@ -3075,7 +3075,7 @@ export class SyncOrchestrator {
         errorCode: SYNC_EARLIER_UNREAD,
       });
     }
-    const open = await earlierRunOpenOf(this.deps.earlierRuns, config.id, inserts, earlier.links);
+    const open = await earlierRunOpenOf(this.deps.earlierRuns, config, inserts, earlier.links);
     if (open.unread !== undefined) {
       return answer({
         error: earlierUnreadRefusal(open.unread, inserts),

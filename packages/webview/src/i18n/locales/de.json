@@ -8909,7 +8909,7 @@
     },
     "syncEarlierRunOpen": {
       "explanation": "Die Synchronisierung wurde abgelehnt, bevor sie etwas geschrieben hat: Ein früherer Lauf dieser Konfiguration in diese Org hat mittendrin angehalten — während eines Aufrufs, während eines Bulk-API-Jobs oder bevor er festhielt, aus welchem Quelldatensatz jeder von ihm erstellte Datensatz stammt —, und dieser Lauf würde, was er dort zurückgelassen hat, ein zweites Mal kopieren.",
-      "action": "Entfernen Sie im Verlauf der Sync-Seite diesen Lauf unter „Nie beendete Läufe“ mit aktiviertem „Zuerst aufräumen“ und führen Sie diesen dann erneut aus. Ein Lauf, der während eines Aufrufs angehalten hat, bleibt genannt, bis das Aufräumen der Befehlszeile ihn klärt: sandforge sync --remove <seine Laufdatei> --target <Alias der Org> --sweep-list, dann --sweep."
+      "action": "Entfernen Sie im Verlauf der Sync-Seite den Lauf, den die Meldung nennt, unter „Nie beendete Läufe“ mit aktiviertem „Zuerst aufräumen“ und führen Sie diesen dann erneut aus: Ein Aufruf, während dessen er angehalten hat, ist geklärt, sobald dieses Aufräumen im Fenster des Aufrufs nichts mehr davon findet."
     },
     "checkpointRefused": {
       "explanation": "Der Lauf wurde abgelehnt, bevor er etwas geschrieben hat: Der Prüfpunkt, den er zuerst von den Objekten nehmen sollte, die er schreibt, wurde abgelehnt.",

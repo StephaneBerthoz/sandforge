@@ -8909,7 +8909,7 @@
     },
     "syncEarlierRunOpen": {
       "explanation": "A sincronização foi recusada antes de gravar qualquer coisa: uma execução anterior desta configuração nesta org parou no meio — durante uma chamada, durante um job da Bulk API, ou antes de guardar de qual registro de origem vem cada registro que criou — e esta execução copiaria uma segunda vez o que ela deixou lá.",
-      "action": "No Histórico da página Sync, remova essa execução em “Execuções que nunca terminaram” com “Varrer primeiro” marcado e execute esta de novo. Uma execução parada durante uma chamada continua nomeada até que a varredura da linha de comando a resolva: sandforge sync --remove <seu arquivo de execução> --target <o alias da org> --sweep-list, depois --sweep."
+      "action": "No Histórico da página Sync, remova a execução que a mensagem nomeia em “Execuções que nunca terminaram”, com “Varrer primeiro” marcado, e execute esta de novo: uma chamada durante a qual ela parou fica resolvida assim que essa varredura não encontra mais nada dela na janela da chamada."
     },
     "checkpointRefused": {
       "explanation": "A execução foi recusada antes de gravar qualquer coisa: o ponto de verificação que ela devia criar primeiro dos objetos que grava foi recusado.",

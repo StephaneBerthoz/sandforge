@@ -18,7 +18,7 @@
  * the way out are named.
  */
 
-import type { SyncObjectConfig } from '@sandforge/shared';
+import type { SyncConfig, SyncObjectConfig } from '@sandforge/shared';
 import {
   SYNC_FILE_OBJECTS,
   sameTargetOrg,
@@ -79,10 +79,15 @@ export interface EarlierRuns {
 export interface EarlierRunsInput {
   runs: readonly SyncRunKept[];
   configId: string;
+  /** The source the run reads: a run of the configuration from another source copied other records. */
+  sourceOrgId: string;
   target: EarlierRuns['target'];
   /** The objects the run inserts. */
   inserts: readonly string[];
-  /** The configuration's pairs, by source id: their values are the records in the target they name. */
+  /**
+   * The configuration's pairs between the two orgs, by the first fifteen
+   * characters of each source id: what a run leaves as it is.
+   */
   pairs: ReadonlyMap<string, string>;
   pathOf(runId: string): string;
   running?(runId: string): boolean;
@@ -95,17 +100,30 @@ export interface EarlierRunsInput {
  * end, that no process writes any more — one under way here or in another
  * process is being written, not stopped —, and what each holds open of the
  * objects the run inserts: the REST call it stopped during; each Bulk API job
- * no line of its file answers; the records it created, still to remove, that
- * no pair of the configuration names. A file, which no pair ever names, is
- * not one of them.
+ * no line of its file answers; the records it created, still to remove, whose
+ * source record no pair of the configuration names — read from its `copies`
+ * lines, a record no line of which names its source counting. A file, which no
+ * pair ever names, is not one of them, nor a record a run deleted since.
+ *
+ * By its source record, not by the record itself: a run killed then taken up
+ * again never ends, and a copy of it deleted in the target and copied again by
+ * a later run leaves the source record paired with the new copy. Compared by
+ * the record, the next run was refused for a record nothing would copy again,
+ * and sent to remove the earlier run's sound copies with it.
  */
 export function earlierRunsOpen(input: EarlierRunsInput): EarlierRunOpen[] {
   const inserted = new Set(input.inserts.map((name) => name.toLowerCase()));
   const isInserted = (name: string): boolean => inserted.has(name.toLowerCase());
-  const named = new Set([...input.pairs.values()].map((id) => id.slice(0, 15)));
+  /** The records some run deleted, as the source had deleted them: gone, and copied by none. */
+  const deleted = new Set(
+    input.runs.flatMap((run) =>
+      (run.deleted ?? []).flatMap(({ ids }) => ids.map((id) => id.slice(0, 15))),
+    ),
+  );
   const open: EarlierRunOpen[] = [];
   for (const run of input.runs) {
     if (run.configId !== input.configId || run.end !== undefined) continue;
+    if (run.sourceOrgId !== input.sourceOrgId) continue;
     if (!sameTargetOrg(input.target, run)) continue;
     if (input.running?.(run.runId) === true) continue;
     if (writtenElsewhere(run, input.self ?? THIS_HOST, input.checks)) continue;
@@ -123,10 +141,20 @@ export function earlierRunsOpen(input: EarlierRunsInput): EarlierRunOpen[] {
     for (const job of run.jobs ?? []) {
       if (isInserted(job.objectApiName)) open.push(of(job.objectApiName, job.rows, 'job'));
     }
+    /** The source record each record it created copies, by the record, as its `copies` lines name it. */
+    const sourceOf = new Map(
+      Object.entries(run.copies ?? {}).map(([source, copy]) => [copy.slice(0, 15), source]),
+    );
+    const unpaired = (id: string): boolean => {
+      const key = id.slice(0, 15);
+      if (deleted.has(key)) return false;
+      const source = sourceOf.get(key);
+      return source === undefined || !input.pairs.has(source.slice(0, 15));
+    };
     for (const { objectApiName, ids } of syncRemovalPlan(run)) {
       if (SYNC_FILE_OBJECTS.includes(objectApiName) || !isInserted(objectApiName)) continue;
-      const unpaired = ids.filter((id) => !named.has(id.slice(0, 15))).length;
-      if (unpaired > 0) open.push(of(objectApiName, unpaired, 'unpaired'));
+      const count = ids.filter(unpaired).length;
+      if (count > 0) open.push(of(objectApiName, count, 'unpaired'));
     }
   }
   return open;
@@ -141,7 +169,7 @@ function openWords(open: EarlierRunOpen): string {
     case 'job':
       return `a Bulk API job of ${what} row(s) no line of its file answers`;
     case 'unpaired':
-      return `${what} record(s) it created that no pair of the configuration names`;
+      return `${what} record(s) it created whose source record no pair of the configuration names`;
   }
 }
 
@@ -178,7 +206,7 @@ export function earlierRunOpenRefusal(
  */
 export async function earlierRunOpenOf(
   earlierRuns: EarlierRuns | undefined,
-  configId: string,
+  config: Pick<SyncConfig, 'id' | 'sourceOrgId'>,
   inserts: readonly Pick<SyncObjectConfig, 'objectApiName'>[],
   pairs: ReadonlyMap<string, string> | undefined,
 ): Promise<{ refusal?: string; unread?: string }> {
@@ -191,7 +219,8 @@ export async function earlierRunOpenOf(
   }
   const open = earlierRunsOpen({
     runs,
-    configId,
+    configId: config.id,
+    sourceOrgId: config.sourceOrgId,
     target: earlierRuns.target,
     inserts: inserts.map(({ objectApiName }) => objectApiName),
     pairs,
@@ -208,15 +237,17 @@ export async function earlierRunOpenOf(
 /**
  * The way out of an earlier run, as the panel words it: its removal from the
  * Sync page's History, where it is listed among the runs that never ended,
- * which reads back a Bulk API job no line answers and takes what it created.
- * The panel's removal settles no call a run stopped during: the command
- * line's sweep alone does, once nothing of the call is left in its window.
+ * with its sweep, which reads back a Bulk API job no line answers, takes what
+ * the run created, and settles a call it stopped during once it finds nothing
+ * of it left in the call's window. No command: the run's file is the panel's,
+ * and the message names it.
  */
-export function panelWayOut(file: string, whys: ReadonlySet<EarlierRunOpenWhy>): string {
+export function panelWayOut(_file: string, whys: ReadonlySet<EarlierRunOpenWhy>): string {
   const removal =
-    'remove it from History on the Sync page, under "Runs that never ended", with "Sweep first"';
+    'remove it from History on the Sync page, under "Runs that never ended", with ' +
+    '"Sweep first" ticked';
   return whys.has('call')
-    ? `${removal}; the call stays named until the command line's sweep settles it: ` +
-        `sandforge sync --remove ${file} --target <the org's alias> --sweep-list, then --sweep`
+    ? `${removal}: a call it stopped during is settled once that sweep finds nothing of it ` +
+        "left in the call's window"
     : removal;
 }

@@ -8909,7 +8909,7 @@
     },
     "syncEarlierRunOpen": {
       "explanation": "The sync was refused before it wrote anything: an earlier run of this configuration into this org stopped part way — during a call, during a Bulk API job, or before it kept which source record each record it created came from — and this run would copy what it left there a second time.",
-      "action": "In History on the Sync page, remove that run under “Runs that never ended” with “Sweep first” ticked, then run this one again. A run that stopped during a call stays named until the command line's sweep settles it: sandforge sync --remove <its run file> --target <the org's alias> --sweep-list, then --sweep."
+      "action": "In History on the Sync page, remove the run the message names under “Runs that never ended”, with “Sweep first” ticked, then run this one again: a call it stopped during is settled once that sweep finds nothing of it left in the call's window."
     },
     "checkpointRefused": {
       "explanation": "The run was refused before it wrote anything: the checkpoint it was to take first of the objects it writes was refused.",
