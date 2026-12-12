@@ -143,12 +143,14 @@ function withOrgs(
   source: SampleSourceOrg = rootsSource(),
   onCreate?: (call: TargetCreate) => void,
   setup?: TargetSetup,
+  /** Whether the target's statements go out through its `request`, as a real connection's do. */
+  throughRequest = false,
 ) {
   const target = targetConn(onCreate, setup);
   const calls = { SRC: [] as string[], TGT: [] as string[] };
   const conns = {
     SRC: namingCalls(sourceConn(source), calls.SRC),
-    TGT: namingCalls(target.conn, calls.TGT),
+    TGT: namingCalls(throughRequest ? queryingThroughRequest(target.conn) : target.conn, calls.TGT),
   };
   vi.mocked(loadOrg).mockImplementation(async (alias) => ({
     alias,
@@ -158,6 +160,25 @@ function withOrgs(
   }));
   vi.mocked(makeConn).mockImplementation((org) => conns[org.alias as keyof typeof conns]);
   return { source, target, calls };
+}
+
+/**
+ * `conn`, each statement it is sent going out through its `request` first,
+ * as jsforce's `query` does: where the command counts what it sends the org
+ * (`countRequests`). The fake answered a statement without a request, and a
+ * count of what the target was sent missed it.
+ */
+function queryingThroughRequest(conn: Connection): Connection {
+  const c = conn as unknown as {
+    query: (soql: string) => Promise<unknown>;
+    request: (request: unknown) => Promise<unknown>;
+  };
+  const answer = c.query.bind(c);
+  c.query = async (soql: string) => {
+    await c.request({ method: 'GET', url: `/query?q=${encodeURIComponent(soql)}` });
+    return answer(soql);
+  };
+  return conn;
 }
 
 /**
@@ -756,7 +777,7 @@ describe('a clone from records weighed before it writes', () => {
   // Of the target, the dry run reads its Organization record alone, as the
   // real run does before anything else: whether it is a sandbox.
   it('refuses a query that chooses more than the run takes on its one statement of the source, nothing of the target read but what it is', async () => {
-    const { calls } = withOrgs();
+    const { calls } = withOrgs(rootsSource(), undefined, undefined, true);
 
     expect(
       await run(argv('SELECT Id FROM Account', '--max-roots', '2', '--dry-run', '--json')),
@@ -768,15 +789,16 @@ describe('a clone from records weighed before it writes', () => {
     );
     expect(calls.SRC.filter((call) => call === 'request').length).toBeLessThanOrEqual(3);
     expect(calls.SRC.filter((call) => call.startsWith('describe'))).toEqual([]);
-    expect(calls.TGT).toEqual(['query']);
+    expect(calls.TGT).toEqual(['query', 'request']);
+    // That statement, counted as the org counts it.
     expect(json<GateJson>().apiRequests).toEqual({
-      target: { sent: 0 },
+      target: { sent: 1 },
       source: { sent: calls.SRC.filter((call) => call === 'request').length },
     });
   });
 
   it('refuses a query that chooses none on that statement too, nothing of the target read but what it is', async () => {
-    const { calls } = withOrgs();
+    const { calls } = withOrgs(rootsSource(), undefined, undefined, true);
 
     expect(
       await run(argv("SELECT Id FROM Account WHERE Industry = 'Mining'", '--dry-run', '--json')),
@@ -784,7 +806,8 @@ describe('a clone from records weighed before it writes', () => {
 
     expect(json<GateJson>().refused?.code).toBe('NO_ROOTS');
     expect(calls.SRC.filter((call) => call.startsWith('describe'))).toEqual([]);
-    expect(calls.TGT).toEqual(['query']);
+    expect(calls.TGT).toEqual(['query', 'request']);
+    expect(json<GateJson>().apiRequests?.target).toEqual({ sent: 1 });
   });
 
   it('reads the records the query chooses once, before discovery, and its run takes those', async () => {

@@ -4509,7 +4509,7 @@ export function rootsOptionsOf(
  * run, by the statement its executor reads them by (`rootsStatement`): the
  * query's WHERE and the filter `--filter` gives its object, in the query's
  * order or by Id, to its LIMIT or to one past the most the run takes. One
- * request of the source, two past a page, nothing of the target: a query
+ * request of the source, two past a page, of the target its Organization record alone: a query
  * that chooses none (`NO_ROOTS`) or more than the run takes
  * (`ROOTS_EXCEEDED`) is refused there, before discovery has asked the source
  * for its describes; one of an object no clone writes (`ROOT_NEVER_CREATED`),
@@ -5878,9 +5878,9 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // mode was said for a clone of the whole org alone.
     say(anonymizeLine(args));
   }
-  // The records a query chooses, read before anything else of the run: a
-  // query that chooses none or more than the run takes is refused here, one
-  // statement of the source sent, nothing of the target read.
+  // The records a query chooses, read before the rest of the run: a query
+  // that chooses none or more than the run takes is refused here, one
+  // statement of the source sent, of the target its Organization record alone.
   const rootsFirst = await rootsChosenFirst(
     args,
     async (soql) => {
