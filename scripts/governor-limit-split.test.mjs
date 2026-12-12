@@ -170,15 +170,16 @@ const SPLITS_ON_LIMITS = /\bsplitOnLimits\s*:\s*true\b/;
 export const BULK_DATA_WRITER = 'packages/extension/src/modules/sync/BulkDataWriter.ts';
 
 /**
- * The lines of `text` that name `splitOnLimits` outside a comment, counted
- * as the file counts them: a block comment keeps its line breaks.
+ * The lines of `text` that name `splitOnLimits`, a line that opens with
+ * `//`, `/*` or `*` taken for a comment. No block is cut out: a `/*` written
+ * in a string (`'data/*'`) would open one up to the next comment and hide
+ * the writer between.
  */
 export function splitOnLimitsLines(text) {
   return text
-    .replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ''))
     .split('\n')
     .flatMap((line, at) =>
-      !/^\s*\/\//.test(line) && /\bsplitOnLimits\b/.test(line) ? [at + 1] : [],
+      !/^\s*(?:\/\/|\/\*|\*)/.test(line) && /\bsplitOnLimits\b/.test(line) ? [at + 1] : [],
     );
 }
 
@@ -411,6 +412,10 @@ test('reads every way a file not listed builds a writer that splits on limits as
       '// the writer of the run\nconst writer = new BulkDataWriter(deps);\n',
     'parenthesised.ts':
       '/**\n * The writer of a run.\n */\nconst writer = new BulkDataWriter({ connection, splitOnLimits: (true) });\n',
+    // A `/*` in a string opens no comment: the writer after it is read.
+    'glob.ts':
+      "const FILES = 'data/*';\nconst writer = new BulkDataWriter({ connection, splitOnLimits: true });\n" +
+      "/** The run's writer. */\n",
   };
   const files = {
     ...ways,
@@ -427,7 +432,14 @@ test('reads every way a file not listed builds a writer that splits on limits as
     splittingConstructorOffenders(['sync.ts'], Object.keys(files), read).map(
       (offender) => offender.split(': ')[0],
     ),
-    ['shorthand.ts:1', 'shorthand.ts:2', 'variable.ts:3', 'deps.ts:1', 'parenthesised.ts:4'],
+    [
+      'shorthand.ts:1',
+      'shorthand.ts:2',
+      'variable.ts:3',
+      'deps.ts:1',
+      'parenthesised.ts:4',
+      'glob.ts:2',
+    ],
   );
   // A listed file is held as it was: each writer it builds says `splitOnLimits: true`.
   assert.deepEqual(
