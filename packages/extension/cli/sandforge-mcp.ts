@@ -5495,6 +5495,18 @@ The orgs it writes to, set where the client starts it, out of the model's reach:
   name, none when they share none; stderr says what it retained as the server starts. Neither
   given, a call writes to any org its confirm names, a production refused.
 
+Exit codes:
+  0              --help; or the client closed stdin, or went away, and the server ended
+  1              an error stopped the server, said on stderr
+  2              a bad line or setting, nothing served: a flag it does not read, a list of
+                 ${WRITE_ORGS_FLAG} or ${WRITE_ORGS_VARIABLE} that names no org or a word no alias,
+                 ${READ_ONLY_VARIABLE} neither on nor off
+  129, 130, 143  a SIGHUP, a Ctrl-C or a SIGTERM stopped it, the scripts under way stopped
+                 first
+  A tool's script ends with its own code, which the call's answer says, never the server's:
+  3 partial, records left behind, refused or not checked; 4 unstable, no two readings of a
+  verification agreed.
+
 Environment:
   SANDFORGE_JOURNAL_DIR=<dir>   where the scripts keep their run files, journals and
                                 checkpoints (default: ~/.sandforge), as each script's --help says

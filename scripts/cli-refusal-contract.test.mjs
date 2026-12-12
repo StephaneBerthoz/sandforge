@@ -223,13 +223,11 @@ function scripts() {
 /**
  * The scripts whose help lists no exit code, each with why. Any other help
  * the gate reads no code in fails it: a heading renamed or taken out, which
- * left a help compared with nothing, was counted as one that held.
+ * left a help compared with nothing, was counted as one that held. The MCP
+ * server's lists its own, and those of the scripts its tools run, which its
+ * answers say.
  */
-export const HELP_WITHOUT_EXIT_CODES = {
-  'sandforge-mcp':
-    'a server its MCP client starts and reads by the answers of its tools, never by how its ' +
-    'process ends: it runs until the client closes it or a signal stops it',
-};
+export const HELP_WITHOUT_EXIT_CODES = {};
 
 /**
  * How the codes of a script's help stand against its source and the table,
@@ -497,6 +495,9 @@ test('names a help whose "Exit codes" it cannot read, unless the script is one n
   assert.deepEqual(exitCodeGapsOf('sandforge-x', renamed, 'process.exit(2)', table), [
     'sandforge-x: its help lists no code under "Exit codes", where the gate reads them',
   ]);
-  assert.deepEqual(exitCodeGapsOf('sandforge-mcp', renamed, 'process.exit(2)', table), []);
+  // The MCP server's help lists its codes: named no longer, it is read as any.
+  assert.deepEqual(exitCodeGapsOf('sandforge-mcp', renamed, 'process.exit(2)', table), [
+    'sandforge-mcp: its help lists no code under "Exit codes", where the gate reads them',
+  ]);
   for (const why of Object.values(HELP_WITHOUT_EXIT_CODES)) assert.ok(why.length > 40, why);
 });

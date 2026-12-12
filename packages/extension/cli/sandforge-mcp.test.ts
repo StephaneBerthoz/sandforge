@@ -44,6 +44,7 @@ import {
   cloneOrgPlanLine,
   commandText,
   exitWords,
+  main,
   planLines,
   planSummaryOf,
   requiredFieldWords,
@@ -170,6 +171,49 @@ function client(
 
 /** The text of a call's result: the lines the script said, and what the server added. */
 const textOf = (result: CallResult): string => result.content[0]?.text ?? '';
+
+describe('sandforge-mcp: its help and how its process ends', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('lists the codes its process ends with, and those of the scripts its answers carry, a bad line ending 2 as it says', async () => {
+    let out = '';
+    let err = '';
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      out += String(chunk);
+      return true;
+    });
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      err += String(chunk);
+      return true;
+    });
+    const exits: number[] = [];
+    vi.spyOn(process, 'exit').mockImplementation((code?: string | number | null) => {
+      exits.push(Number(code));
+      throw new Error(`exit ${String(code)}`);
+    });
+
+    await main(['node', 'sandforge-mcp.ts', '--help']);
+    expect(out).toContain(
+      'Exit codes:\n  0              --help; or the client closed stdin, or went away, and the ' +
+        'server ended\n  1              an error stopped the server, said on stderr\n  2   ',
+    );
+    expect(out).toContain('  129, 130, 143  a SIGHUP, a Ctrl-C or a SIGTERM stopped it');
+    expect(out).toContain('3 partial, records left behind, refused or not checked; 4 unstable');
+    expect(exits).toEqual([]);
+
+    // A flag it does not read, and a list that names no org: 2, nothing served.
+    for (const line of [
+      ['--wirte-orgs', 'SB'],
+      ['--write-orgs', ','],
+    ]) {
+      await expect(main(['node', 'sandforge-mcp.ts', ...line])).rejects.toThrow('exit 2');
+    }
+    expect(exits).toEqual([2, 2]);
+    expect(err).toContain('Run with --help.');
+  });
+});
 
 describe('sandforge-mcp: the protocol', () => {
   it('agrees on the version initialize asks for when it serves it, and offers the newest it serves otherwise', async () => {
