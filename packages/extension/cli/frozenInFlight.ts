@@ -18,7 +18,12 @@
 
 import type { ForgeSweepListing } from '@sandforge/shared';
 import type { StoppedCall } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
-import { inFlightCallJson, inFlightCallLine, type InFlightCall } from './inFlightCall.js';
+import {
+  callUncovered,
+  inFlightCallJson,
+  inFlightCallLine,
+  type InFlightCall,
+} from './inFlightCall.js';
 import { typedWord } from './invocation.js';
 import { sweepOptionWords } from './removal/sweepCli.js';
 
@@ -56,21 +61,19 @@ export async function loadCallsOf(
   };
 }
 
-/** Whether a sweep's listing looked at `object`, spelled either way. */
-function looksAt(listing: ForgeSweepListing, object: string): boolean {
-  const named = (names: readonly string[] | undefined): boolean =>
-    (names ?? []).some((name) => name.toLowerCase() === object.toLowerCase());
-  return (
-    named(listing.looked) &&
-    !named(listing.unread.map((entry) => entry.objectApiName)) &&
-    !named(listing.notLooked)
-  );
+/** The listing of `--sweep-list`, and how far the org's clock stood ahead of this machine's then. */
+export interface CallListing {
+  listing: ForgeSweepListing;
+  /** Undefined when the org's clock could not be read. */
+  ahead: number | undefined;
 }
 
 /**
  * The lines that name the calls: the load's own as Seed and Sync name theirs;
- * with the listing of `--sweep-list`, whether it looked at the call's object;
- * each call of a load that named no record, with where to look.
+ * with the listing of `--sweep-list`, why it does not cover the call when it
+ * does not — the call's object not looked at, the org's clock unread, its
+ * window ending short of a minute past the call (`callUncovered`); each call
+ * of a load that named no record, with where to look.
  *
  * @param run - What the command calls a load: `load`, or a replay's word.
  */
@@ -78,17 +81,21 @@ export function loadCallLines(
   calls: LoadCalls,
   target: string,
   run: string,
-  listing?: ForgeSweepListing,
+  listed?: CallListing,
 ): string[] {
   const lines: string[] = [];
   const own = calls.own;
   if (own) {
     lines.push(inFlightCallLine(own, target, sweepOptionWords('--sweep-list')));
-    if (listing && listing.refusal === undefined && !looksAt(listing, own.objectApiName)) {
+    // Refused, the listing says so itself, and looked at nothing.
+    const why =
+      listed && listed.listing.refusal === undefined
+        ? callUncovered(listed.listing, own, listed.ahead)
+        : undefined;
+    if (why !== undefined) {
       lines.push(
-        `  the sweep does not look at ${own.objectApiName}: what the call left there is to ` +
-          `look for by hand, among the ${own.objectApiName} records the ${run}'s user created ` +
-          `from ${own.at}`,
+        `  this listing does not cover the call of ${own.rows} ${own.objectApiName} row(s) the ` +
+          `${run} stopped during: ${why}`,
       );
     }
   }
@@ -98,8 +105,10 @@ export function loadCallLines(
         `${call.at}, before it named a record it created: those ${target} took are named ` +
         'nowhere, and stay; no removal or sweep reads them',
       `    look for them in ${target} among the ${call.objectApiName} records the ${run}'s user ` +
-        `created from then; once dealt with, delete ${typedWord(journal)}, and no removal names ` +
-        'the call again',
+        'created from then' +
+        (journal !== undefined
+          ? `; once dealt with, delete ${typedWord(journal)}, and no removal names the call again`
+          : ''),
     );
   }
   if (calls.unread !== undefined) {
@@ -112,12 +121,25 @@ export function loadCallLines(
 }
 
 /**
- * The call under `inFlightCall`, for the step's `--json`: the load's own; of
- * a step that reads no load, the newest call of a load that named no record.
+ * The calls, for the step's `--json`: under `inFlightCall`, the load's own —
+ * of a step that reads no load, the newest call of a load that named no
+ * record —; and under `unrecordedCalls`, every call of a load that named no
+ * record, which no removal reads, beside the load a step reads too.
  */
 export function loadCallJson(
   calls: LoadCalls,
   readsALoad: boolean,
-): { inFlightCall?: InFlightCall } {
-  return inFlightCallJson(calls.own ?? (readsALoad ? undefined : calls.unnamed[0]?.call));
+): { inFlightCall?: InFlightCall; unrecordedCalls?: InFlightCall[] } {
+  return {
+    ...inFlightCallJson(calls.own ?? (readsALoad ? undefined : calls.unnamed[0]?.call)),
+    ...(calls.unnamed.length > 0
+      ? {
+          unrecordedCalls: calls.unnamed.map(({ call }) => ({
+            objectApiName: call.objectApiName,
+            rows: call.rows,
+            at: call.at,
+          })),
+        }
+      : {}),
+  };
 }

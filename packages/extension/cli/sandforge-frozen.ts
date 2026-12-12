@@ -115,6 +115,8 @@ import {
 } from './sandforge-clone.js';
 import { relayTakes, relayedBy } from './relayWords.js';
 import { loadCallJson, loadCallLines, loadCallsOf, type LoadCalls } from './frozenInFlight.js';
+import { orgClock } from './inFlightCall.js';
+import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import type { OtherModuleRuns } from '../src/bridge/handlers/removalSweep.js';
 import { PRODUCTION_GUARD_MISSING } from '../src/bridge/handlers/HandlerTypes.js';
 import { recordTypeGivenOfObjectsLines } from './sandforge-sync.js';
@@ -442,11 +444,13 @@ ${checkpointFirstHelp({
                          its mute — or a removal
                          before its first delete — what fires as it deletes, its mute
                          or Production Guard — ("refused": {"code", "message"}), as
-                         its line names it: refused (CODE): ...; and, of a removal's
-                         preview and --sweep-list, the call a load was killed during,
-                         whose records no file of the sas names ("inFlightCall":
-                         {"objectApiName", "rows", "at"}), as its line names it: the
-                         run stopped during a call of N <Object> row(s)
+                         its line names it: refused (CODE): ...; and, of a removal,
+                         its preview and --sweep-list, the call a load was killed
+                         during, whose records no file of the sas names
+                         ("inFlightCall": {"objectApiName", "rows", "at"}), as its
+                         line names it: the run stopped during a call of N <Object>
+                         row(s); and the calls of loads killed before they named a
+                         record, which no removal reads ("unrecordedCalls")
   --draft                with rules: draft the rules file from the source org — a rule
                          for each field a load writes of the objects the selection's
                          graph reaches, from how the org classifies it (Compliance
@@ -3513,8 +3517,10 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
 
   /**
    * Say the calls the loads into the target had under way as they stopped,
-   * read from the sas: the one of the load `loadedAt` names, with words a
-   * listing of its sweep reads, and those of loads that named no record.
+   * read from the sas: the one of the load `loadedAt` names, and those of
+   * loads that named no record. Given the listing of `--sweep-list`, said
+   * too when it does not cover the load's call: the call's date set in its
+   * window by how far the org's clock stands from this machine's, read now.
    */
   async function sayLoadCalls(
     loadedAt: string | undefined,
@@ -3526,7 +3532,17 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
       : new SasReferenceIdMappingStore(sasDir, { orgId: targetOrgId });
     const calls = await loadCallsOf(store, loadedAt);
     loadCalls = { calls, readsALoad: loadedAt !== undefined };
-    for (const line of loadCallLines(calls, args.target ?? 'the target', words.run, listing)) {
+    let ahead: number | undefined;
+    if (listing && calls.own && targetConn) {
+      const clock = orgClock();
+      const removal = removalOrg(targetConn, 'sandforge frozen remove --sweep-list');
+      await clock
+        .of(() => removal.serverTime())()
+        .catch(() => undefined);
+      ahead = clock.ahead();
+    }
+    const listed = listing ? { listing, ahead } : undefined;
+    for (const line of loadCallLines(calls, args.target ?? 'the target', words.run, listed)) {
       log(line);
     }
   }
@@ -3904,6 +3920,10 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
               `records — run ${sweepOptionWords('--sweep-list')} to see what`,
           );
         }
+        // The call the load stopped during, said before anything is deleted:
+        // said by the preview alone, a removal run without one ended SUCCESS
+        // and named it nowhere.
+        await sayLoadCalls(records.loadedAt);
         // Asked by the removal once its sweep has read what it takes, before
         // the lease and before the first delete: what the target runs is read
         // on what both delete, and said before the name of the org is typed,

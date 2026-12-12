@@ -201,6 +201,9 @@ function readJournal(text: string): JournalRead | undefined {
         .map(([objectApiName, referenceIds]) => ({ objectApiName, referenceIds })),
       load: { startedAt: head.startedAt, endedAt },
       ...(head.runUserId ? { runUserId: head.runUserId } : {}),
+      // Kept with the load once a mapping holds it: its journal then goes,
+      // and the call with it, which a removal or a reload never named again.
+      ...(inFlight ? { inFlight } : {}),
     },
   };
 }
@@ -230,8 +233,11 @@ export interface StoppedCall {
   call: JournalCall;
   /** When the load began, on this machine's clock. */
   startedAt: string;
-  /** The journal that names the call, in the sas. */
-  journal: string;
+  /**
+   * The journal that names the call, in the sas; absent once the mapping
+   * holds the load, and the call with it.
+   */
+  journal?: string;
   /**
    * The load its journal is read as, named as {@link RecordedLoad.endedAt}
    * names it. Absent for a load stopped before it named a record it created,
@@ -372,6 +378,12 @@ interface LoadPayload {
    * what came late.
    */
   lateEarlier?: string[];
+  /**
+   * The call the load had under way when its process stopped, read from its
+   * journal and kept once the mapping holds the load (`readJournal`). Absent
+   * for a load that ended, or stopped between two calls.
+   */
+  inFlight?: JournalCall;
 }
 
 /** On-disk shape of the persisted mapping: the last load, and the ones it kept. */
@@ -421,6 +433,11 @@ const removalSpansSchema = z.array(
 /** Keys of the mapping, each with the key of the record it goes with. */
 const keyLinksSchema = z.record(z.string(), z.string());
 const recordIdSchema = z.string().regex(RECORD_ID);
+const journalCallSchema = z.object({
+  objectApiName: z.string().regex(OBJECT_NAME),
+  rows: z.number().int().positive(),
+  at: z.string().min(1).max(40),
+});
 
 /** The value a schema reads in `value`, or undefined when it reads none. */
 function readAs<T>(schema: z.ZodType<T>, value: unknown): T | undefined {
@@ -454,6 +471,7 @@ function loadPartsOf(value: unknown): LoadPayload | undefined {
   const runUserId = readAs(recordIdSchema, raw.runUserId);
   const madeEarlier = readAs(z.array(recordIdSchema), raw.madeEarlier);
   const lateEarlier = readAs(z.array(recordIdSchema), raw.lateEarlier);
+  const inFlight = readAs(journalCallSchema, raw.inFlight);
   return {
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : '',
     mapping,
@@ -468,6 +486,7 @@ function loadPartsOf(value: unknown): LoadPayload | undefined {
     ...(runUserId ? { runUserId } : {}),
     ...(madeEarlier ? { madeEarlier } : {}),
     ...(lateEarlier ? { lateEarlier } : {}),
+    ...(inFlight ? { inFlight } : {}),
   };
 }
 
@@ -838,33 +857,45 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
 
   /**
    * The calls the loads of the store had under way when their process
-   * stopped, read from their journals, the newest first: each written down
-   * before it went, with no answer after it. Of a load whose journal names
-   * records, the call is its own (`loadedAt`); of a load stopped during the
-   * call that would have named its first, the call is all its journal says —
-   * no removal reads such a load, and no reload purges it. Read as the
-   * removal reads the loads, without asking the target which org it is.
+   * stopped, the newest first: each written down before it went, with no
+   * answer after it. Of a load that names records, the call is its own
+   * (`loadedAt`), read from its journal or, once a mapping holds the load —
+   * a removal of it, a load after it —, from the file. Of a load stopped
+   * during the call that would have named its first record, the call is all
+   * its journal says: no removal reads such a load, and no reload purges it.
+   * Read as the removal reads the loads, without asking the target which org
+   * it is.
    */
   async stoppedCalls(): Promise<StoppedCall[]> {
-    const payload = await this.readFile();
-    const recorded = payload ? [loadPartsOf(payload), ...earlierOf(payload)] : [];
-    const stopped = await this.stoppedJournals(
-      recorded.filter((load): load is LoadPayload => load !== undefined),
+    const { payload, journals } = await this.readWithJournals();
+    const loads = payload ? [loadPartsOf(payload), ...earlierOf(payload)] : [];
+    const recorded = loads.filter((load): load is LoadPayload => load !== undefined);
+    // The journals read as loads, for the call of each to name its journal.
+    const stopped = await this.stoppedJournals([]);
+    const journalOf = new Map(
+      stopped.flatMap(({ file, read }) =>
+        read.load && journals.includes(file) ? [[endedAtOf(read.load), file] as const] : [],
+      ),
     );
-    return stopped
-      .flatMap(({ file, read }): StoppedCall[] =>
-        read.inFlight
-          ? [
-              {
-                call: read.inFlight,
-                startedAt: read.startedAt,
-                journal: file,
-                ...(read.load ? { loadedAt: endedAtOf(read.load) } : {}),
-              },
-            ]
-          : [],
-      )
-      .sort((a, b) => Date.parse(b.call.at) - Date.parse(a.call.at));
+    const held = recorded.flatMap((load): StoppedCall[] => {
+      if (!load.inFlight) return [];
+      const loadedAt = endedAtOf(load);
+      const journal = journalOf.get(loadedAt);
+      return [
+        {
+          call: load.inFlight,
+          startedAt: load.load?.startedAt ?? loadedAt,
+          ...(journal !== undefined ? { journal } : {}),
+          loadedAt,
+        },
+      ];
+    });
+    const unnamed = stopped.flatMap(({ file, read }): StoppedCall[] =>
+      read.inFlight && !read.load
+        ? [{ call: read.inFlight, startedAt: read.startedAt, journal: file }]
+        : [],
+    );
+    return [...held, ...unnamed].sort((a, b) => Date.parse(b.call.at) - Date.parse(a.call.at));
   }
 
   /** The journals no process writes any more, each read back: see {@link stoppedLoads}. */

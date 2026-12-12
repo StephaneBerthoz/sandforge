@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
@@ -57,8 +57,12 @@ const CASE = fakeId('500', 1);
 const CONTACTS = [1, 2, 3].map((n) => fakeId('003', n));
 
 const STARTED = '2026-10-01T10:00:00.000Z';
-/** When the call of the contacts went, by this machine's clock. */
-const CALL_AT = '2026-10-01T10:00:03.000Z';
+/**
+ * When the call of the contacts went, by this machine's clock: just after the
+ * case, the last record the load named, within the minute its sweep's window
+ * runs on past it.
+ */
+const CALL_AT = '2026-10-01T10:00:02.600Z';
 /** A process that is not running: the window whose load was killed. */
 const GONE = 2_147_483_646;
 
@@ -111,13 +115,13 @@ function targetOrg(): TiedTargetOrg {
   return org;
 }
 
-/** The journal the killed load left in the sas: its account, its case, and the call of contacts. */
-function killedJournal(sas: string, lines: readonly unknown[]): string {
+/** The journal a load begun at `startedAt` and killed left in the sas, with `lines`. */
+function killedJournal(sas: string, lines: readonly unknown[], startedAt = STARTED): string {
   const file = join(
     sas,
-    referenceIdMappingFileName(ORG_ID).replace(/\.json$/, `.load-${Date.parse(STARTED)}.ndjson`),
+    referenceIdMappingFileName(ORG_ID).replace(/\.json$/, `.load-${Date.parse(startedAt)}.ndjson`),
   );
-  const head = { journal: { startedAt: STARTED, pid: GONE, runUserId: USER } };
+  const head = { journal: { startedAt, pid: GONE, runUserId: USER } };
   writeFileSync(file, [head, ...lines].map((line) => `${JSON.stringify(line)}\n`).join(''));
   return file;
 }
@@ -242,8 +246,60 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       answer.posted.find((m) => m.type === 'frozen:remove:sweep:response')?.payload.listing?.found,
     ).toContainEqual(expect.objectContaining({ objectApiName: 'Contact', count: 3 }));
     expect(stderr).toContain(`${CALL_LINE}\n`);
-    expect(stderr).not.toContain('the sweep does not look at Contact');
+    expect(stderr).not.toContain('does not cover the call');
     expect(org.deletes).toEqual([]);
+  });
+
+  it('says when its window does not reach a minute past the call, which it then lists nothing of', async () => {
+    // A call answered long after the load's last record — a job, a call tried
+    // again after a wait — falls past the window the records date.
+    const late = { at: '2026-10-01T10:05:00.000Z', object: 'Contact', sending: 3 };
+    killedJournal(dir, [...WROTE_ACCOUNT_AND_CASE, late]);
+
+    expect(await remove('--sweep-list')).toBe(0);
+
+    expect(stdout).toContain(
+      '  this listing does not cover the call of 3 Contact row(s) the load stopped during: ' +
+        "the sweep's window does not reach a minute past the call\n",
+    );
+  });
+
+  it('names the call before a removal deletes anything, and every preview after it names it still', async () => {
+    // Said by the preview alone, a removal run without one ended and named the
+    // call nowhere; it wrote the load into the file, the journal went, and no
+    // preview after it named the call.
+    const journal = killedJournal(dir, [
+      ...WROTE_ACCOUNT_AND_CASE,
+      { at: CALL_AT, object: 'Contact', sending: 3 },
+    ]);
+
+    await remove('--yes', '--json');
+
+    expect(JSON.parse(stdout)).toMatchObject({ inFlightCall: CALL });
+    const said = stderr.indexOf(CALL_LINE);
+    expect(said).toBeGreaterThanOrEqual(0);
+    expect(said).toBeLessThan(stderr.indexOf('removing from TGT'));
+    expect(org.deletes.length).toBeGreaterThan(0);
+    expect(existsSync(journal)).toBe(false);
+
+    expect(await remove('--preview', '--json')).toBe(0);
+
+    expect(JSON.parse(stdout)).toMatchObject({ inFlightCall: CALL });
+    expect(stderr).toContain(`${CALL_LINE}\n`);
+  });
+
+  it('gives the calls of loads killed before they named a record beside the load a step reads', async () => {
+    killedJournal(dir, [...WROTE_ACCOUNT_AND_CASE, { at: CALL_AT, object: 'Contact', sending: 3 }]);
+    const first = { at: '2026-10-02T09:00:01.000Z', object: 'Account', sending: 1 };
+    killedJournal(dir, [first], '2026-10-02T09:00:00.000Z');
+
+    expect(await remove('--preview', '--json')).toBe(0);
+
+    expect(JSON.parse(stdout)).toMatchObject({
+      inFlightCall: CALL,
+      unrecordedCalls: [{ objectApiName: 'Account', rows: 1, at: first.at }],
+    });
+    expect(stderr).toContain('  a load stopped during a call of 1 Account row(s), sent at ');
   });
 
   it('names no call of a load whose every call answered', async () => {
@@ -262,11 +318,15 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
 
     expect(stderr).toContain('No load into TGT is recorded in this sas: nothing to remove.');
     expect(stderr).toContain(
-      '  a load stopped during a call of 3 Contact row(s), sent at 2026-10-01T10:00:03.000Z, ' +
+      `  a load stopped during a call of 3 Contact row(s), sent at ${CALL_AT}, ` +
         'before it named a record it created: those TGT took are named nowhere, and stay; no ' +
         'removal or sweep reads them\n',
     );
     expect(stderr).toContain(`delete ${typedWord(journal)}, and no removal names the call again`);
-    expect(JSON.parse(stdout)).toMatchObject({ ended: true, inFlightCall: CALL });
+    expect(JSON.parse(stdout)).toMatchObject({
+      ended: true,
+      inFlightCall: CALL,
+      unrecordedCalls: [CALL],
+    });
   });
 });

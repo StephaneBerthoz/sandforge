@@ -27,9 +27,15 @@ const UNNAMED: StoppedCall = {
 
 const storeOf = (calls: StoppedCall[]) => ({ stoppedCalls: async () => calls });
 
-/** A listing of the load's window, looking at `looked`. */
+/** A listing of the load's window, from a second before the call to two minutes after, looking at `looked`. */
 const listingOf = (looked: string[], extra: Partial<ForgeSweepListing> = {}): ForgeSweepListing =>
-  ({ looked, found: [], unread: [], ...extra }) as unknown as ForgeSweepListing;
+  ({
+    looked,
+    found: [],
+    unread: [],
+    window: { from: '2026-10-01T10:00:02.000Z', to: '2026-10-01T10:02:03.000Z' },
+    ...extra,
+  }) as unknown as ForgeSweepListing;
 
 describe('loadCallsOf', () => {
   it('takes the call of the load the step reads, and apart those of loads that named no record', async () => {
@@ -70,25 +76,28 @@ describe('loadCallLines', () => {
     ]);
   });
 
-  it('says when the listing of the sweep did not look at the call’s object', () => {
-    const lines = loadCallLines({ own: OWN.call, unnamed: [] }, 'TGT', 'load', listingOf(['Case']));
+  it('says why the listing of the sweep does not cover the call, as Seed and Sync say it', () => {
+    const own = { own: OWN.call, unnamed: [] };
+    const cover = (listing: ForgeSweepListing, ahead: number | undefined) =>
+      loadCallLines(own, 'TGT', 'load', { listing, ahead }).slice(1);
+    const said =
+      '  this listing does not cover the call of 150 Contact row(s) the load stopped during: ';
 
-    expect(lines[1]).toBe(
-      '  the sweep does not look at Contact: what the call left there is to look for by hand, ' +
-        `among the Contact records the load's user created from ${LOADED_AT}`,
-    );
-    expect(
-      loadCallLines({ own: OWN.call, unnamed: [] }, 'TGT', 'load', listingOf(['Contact'])),
-    ).toHaveLength(1);
+    expect(cover(listingOf(['Case']), 0)).toEqual([
+      `${said}the sweep did not look at Contact: what the call left there is to check by hand`,
+    ]);
+    expect(cover(listingOf(['Contact']), undefined)).toEqual([
+      `${said}the org's clock could not be read, and the call's date is this machine's`,
+    ]);
+    // The org's clock two minutes ahead: the window ends short of a minute past the call.
+    expect(cover(listingOf(['Contact']), 120_000)).toEqual([
+      `${said}the sweep's window does not reach a minute past the call`,
+    ]);
+    expect(cover(listingOf(['Contact']), 0)).toEqual([]);
     // Refused, the listing looked at nothing: its refusal says so already.
-    expect(
-      loadCallLines(
-        { own: OWN.call, unnamed: [] },
-        'TGT',
-        'load',
-        listingOf([], { refusal: 'refused' } as Partial<ForgeSweepListing>),
-      ),
-    ).toHaveLength(1);
+    expect(cover(listingOf([], { refusal: 'refused' } as Partial<ForgeSweepListing>), 0)).toEqual(
+      [],
+    );
   });
 
   it('says the call of a load that named no record, where to look, and the journal that names it', () => {
@@ -107,12 +116,17 @@ describe('loadCallLines', () => {
 });
 
 describe('loadCallJson', () => {
-  it('gives the load’s call under inFlightCall, and of a step that reads no load the newest unnamed one', () => {
+  it('gives the load’s call under inFlightCall, and every call of a load that named no record under unrecordedCalls', () => {
     expect(loadCallJson({ own: OWN.call, unnamed: [UNNAMED] }, true)).toEqual({
       inFlightCall: OWN.call,
+      unrecordedCalls: [UNNAMED.call],
     });
-    expect(loadCallJson({ unnamed: [UNNAMED] }, false)).toEqual({ inFlightCall: UNNAMED.call });
-    // Beside another load's removal, the line names it, and the key no other load's call.
-    expect(loadCallJson({ unnamed: [UNNAMED] }, true)).toEqual({});
+    expect(loadCallJson({ unnamed: [UNNAMED] }, false)).toEqual({
+      inFlightCall: UNNAMED.call,
+      unrecordedCalls: [UNNAMED.call],
+    });
+    // Beside another load's removal, inFlightCall names no other load's call.
+    expect(loadCallJson({ unnamed: [UNNAMED] }, true)).toEqual({ unrecordedCalls: [UNNAMED.call] });
+    expect(loadCallJson({ own: OWN.call, unnamed: [] }, true)).toEqual({ inFlightCall: OWN.call });
   });
 });

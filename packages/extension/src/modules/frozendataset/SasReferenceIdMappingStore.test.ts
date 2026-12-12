@@ -1571,6 +1571,36 @@ describe('SasReferenceIdMappingStore', () => {
       ]);
     });
 
+    it('keeps the call with the load once a removal writes the load into the file, its journal gone', async () => {
+      // Its journal the only trace of the call, a removal that wrote the load
+      // into the file let it go, and no preview after it named the call.
+      const dir = makeTmpDir();
+      await firstLoad(dir);
+      const file = writeJournal(dir, [
+        ACCOUNT_CREATED,
+        { at: '2026-09-24T11:00:09.000Z', object: 'Contact', sending: 150 },
+      ]);
+      const call = { objectApiName: 'Contact', rows: 150, at: '2026-09-24T11:00:09.000Z' };
+
+      const written = await storeOf(dir).recordRemoval(call.at, {
+        gone: [ACCOUNT],
+        stamps: {},
+        mark: {
+          removedAt: '2026-09-24T12:00:00.000Z',
+          deleted: 1,
+          alreadyGone: 0,
+          kept: 0,
+          refused: 0,
+        },
+      });
+
+      expect(written).toBe(true);
+      expect(fs.existsSync(file)).toBe(false);
+      await expect(storeOf(dir).stoppedCalls()).resolves.toEqual([
+        { call, startedAt: KILLED.toISOString(), loadedAt: call.at },
+      ]);
+    });
+
     it('reads a load killed during its first call as no load to remove or purge, and says the call', async () => {
       // Begun with its first answer, the journal of a load killed during its
       // first call was never written: up to two hundred records of it in the

@@ -149,6 +149,8 @@ const verifyAnswer = z
     verdict: verdictSchema,
   })
   .strict();
+/** A call a load was killed during, as a removal's answer names it. */
+const callSchema = z.object({ objectApiName: name, rows: count, at: name }).strict();
 const removeAnswer = z
   .object({
     ...answerBase,
@@ -179,6 +181,9 @@ const removeAnswer = z
         .strict(),
     ),
     includeChanged: z.boolean(),
+    // Named before its first delete, as its preview names them.
+    inFlightCall: callSchema.optional(),
+    unrecordedCalls: z.array(callSchema).optional(),
   })
   .strict();
 const previewAnswer = z
@@ -205,8 +210,10 @@ const previewAnswer = z
     includeChanged: z.boolean(),
     refusals: z.array(name).optional(),
     ended: z.literal(true).optional(),
-    // The call a load was killed during, of a load that stopped so.
-    inFlightCall: z.object({ objectApiName: name, rows: count, at: name }).strict().optional(),
+    // The call a load was killed during, of a load that stopped so; and the
+    // calls of loads killed before they named a record.
+    inFlightCall: callSchema.optional(),
+    unrecordedCalls: z.array(callSchema).optional(),
   })
   .strict();
 
