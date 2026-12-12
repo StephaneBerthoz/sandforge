@@ -379,6 +379,12 @@ const createdSchema = z.object({
    * run, it is no write of the run's own (`SyncRunKept.lastOwnWriteAt`).
    */
   readBack: z.literal(true).optional(),
+  /**
+   * Set on the answer of a Bulk API job the org could not be asked about that
+   * the person settled (`--accept-unread-job`): who settled it, and when.
+   */
+  settledBy: z.literal('accepted').optional(),
+  settledAt: dateSchema.optional(),
 });
 
 /**
