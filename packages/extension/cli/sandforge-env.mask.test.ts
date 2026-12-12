@@ -267,6 +267,8 @@ const refusingAutomation: CommandRunner = async (script, args, signal) => {
           },
         },
       ],
+      // Said by the script under its code too, beside its messages.
+      refused: AUTOMATION_REFUSAL,
     }),
     stderr: `${refusedLine(AUTOMATION_REFUSAL)}\n`,
   };
@@ -586,6 +588,8 @@ describe('a mask resource', () => {
       refusal: refusedLine(AUTOMATION_REFUSAL),
     });
     expect(step?.verification).toBeUndefined();
+    // Its answer kept, the messages of the masking with it.
+    expect(step?.answer).toMatchObject({ tool: 'sandforge-dataops', command: 'run' });
     expect((await stateOf()).state?.resources['customers']?.status).toBe('failed');
     // The apply stopped there: the next masking was never run, and is named.
     expect(fieldOf(own, 'Email')).toBe('own@example.com');

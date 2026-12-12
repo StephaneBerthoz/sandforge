@@ -305,13 +305,20 @@ function isRefusedSummary(stdout: string): boolean {
   }
 }
 
-/** What a script printed on stdout read with `read`, or undefined, the reason said. */
+/**
+ * What a script printed on stdout read with `read`, or undefined, the reason
+ * said.
+ *
+ * @param refusedToo - Read an answer that says its gate refused the run too:
+ *   a masking's, which carries its messages beside `refused`.
+ */
 function answerOf<T>(
   read: (stdout: string) => T,
   stdout: string,
   say: (line: string) => void,
+  refusedToo = false,
 ): T | undefined {
-  if (stdout.trim() === '' || isRefusedSummary(stdout)) return undefined;
+  if (stdout.trim() === '' || (!refusedToo && isRefusedSummary(stdout))) return undefined;
   try {
     return read(stdout);
   } catch (err: unknown) {
@@ -1252,7 +1259,10 @@ async function runMaskStep(
     input.acceptEmails,
   );
   const ran = await deps.runner(line.script, line.args, signal);
-  const answer = answerOf(readMaskRun, ran.stdout, deps.say);
+  // Refused by its gate, a masking still answers as a run, its code under
+  // `refused` beside its messages: the step keeps its answer and its summary,
+  // which say it took no snapshot (`tookNoSnapshot`).
+  const answer = answerOf(readMaskRun, ran.stdout, deps.say, true);
   const masking = answer !== undefined ? maskRunCount(answer) : undefined;
   if (masking?.refusal !== undefined) {
     deps.say(`${resource.name}: ${withoutRecordIds(masking.refusal)}`);
