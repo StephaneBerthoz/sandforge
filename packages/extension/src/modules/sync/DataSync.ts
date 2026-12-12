@@ -520,14 +520,31 @@ export class DataSync {
      * each row among the records handed over (`SyncWriteRun.answered`);
      * nothing for a write on its own. `creates` marks the rows of a key's
      * upsert that a call created, as `sendKeyed` marks them once it returns.
+     *
+     * A row that waits for a lookup set once the calls are through — at a row
+     * of the same write (`deferred`), set by its second pass, or at an object
+     * a cycle writes after it (`deferredAcross`), set by the run — is not
+     * told: its record is the run's once it holds that lookup, and the write's
+     * answer says it. Told as its call answered, a run killed before the
+     * second pass left accounts paired without their parent account, and the
+     * next run left them so, saying `success`.
      */
+    const waiting = new Set(
+      [...prepared.deferred, ...prepared.deferredAcross].map(({ index }) => index),
+    );
     const callsOf = (places: readonly number[], creates = false): WriterCalls | undefined => {
       const answered = run?.answered;
       if (!answered) return undefined;
       return callsAtPlaces(
         places.map((at) => prepared.sentAt[at]),
-        (at, told) =>
-          answered(at, creates ? told.map((outcome) => ({ ...outcome, created: true })) : told),
+        (at, told) => {
+          const kept = at.flatMap((place, k) => (waiting.has(place) ? [] : [k]));
+          if (kept.length === 0) return;
+          answered(
+            kept.map((k) => at[k]),
+            kept.map((k) => (creates ? { ...told[k], created: true } : told[k])),
+          );
+        },
       );
     };
     const send = (

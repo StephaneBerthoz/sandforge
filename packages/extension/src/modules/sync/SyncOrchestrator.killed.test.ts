@@ -55,7 +55,10 @@ const SOURCE: Record<string, Array<Record<string, unknown>>> = {
 const DESCRIBES: Record<string, TargetWriteFields> = {
   Account: targetWriteFieldsOf({
     name: 'Account',
-    fields: [{ name: 'Name', createable: true, type: 'string' }],
+    fields: [
+      { name: 'Name', createable: true, type: 'string' },
+      { name: 'ParentId', createable: true, type: 'reference', referenceTo: ['Account'] },
+    ],
   }),
   Contact: targetWriteFieldsOf({
     name: 'Contact',
@@ -69,17 +72,18 @@ const DESCRIBES: Record<string, TargetWriteFields> = {
 /**
  * The target, as a jsforce connection takes the writer's calls: each create
  * held, a lookup at a record it does not hold refused, and the call of
- * contacts `hangOn` names never answered.
+ * `hang.object` that `hang.call` counts never answered.
  */
 function targetOrg() {
   const held = new Map<string, Record<string, unknown>>();
   let next = 900;
-  let contactCalls = 0;
-  const state = { hangOn: 0 };
+  const calls = new Map<string, number>();
+  const state = { hang: { object: 'Contact', call: 0 } };
   const connection = {
     sobject: (object: string) => ({
       create: async (batch: Array<Record<string, unknown>>) => {
-        if (object === 'Contact' && ++contactCalls === state.hangOn) {
+        calls.set(object, (calls.get(object) ?? 0) + 1);
+        if (object === state.hang.object && calls.get(object) === state.hang.call) {
           return new Promise<never>(() => undefined);
         }
         return batch.map((record) => {
@@ -162,13 +166,18 @@ describe('SyncOrchestrator — a run killed during a call, then run again', () =
   });
 
   /** One run of the configuration, as a command line builds it: its own writer, recorder and stores. */
-  function runOf(target: ReturnType<typeof targetOrg>, runId: string) {
+  function runOf(
+    target: ReturnType<typeof targetOrg>,
+    runId: string,
+    source: Record<string, Array<Record<string, unknown>>> = SOURCE,
+    config: SyncConfig = CONFIG,
+  ) {
     const recorder = runs.recorder({
       runId,
-      configId: CONFIG.id,
-      configName: CONFIG.name,
-      sourceOrgId: CONFIG.sourceOrgId,
-      targetOrgId: CONFIG.targetOrgId,
+      configId: config.id,
+      configName: config.name,
+      sourceOrgId: config.sourceOrgId,
+      targetOrgId: config.targetOrgId,
     });
     const writer = new BulkDataWriter({
       connection: target.connection,
@@ -194,18 +203,18 @@ describe('SyncOrchestrator — a run killed during a call, then run again', () =
       conflictResolver: new ConflictResolver(),
       fieldMapping: new FieldMappingService(),
       transformPipeline: new TransformPipeline(),
-      querySource: async (_org, objectConfig) => SOURCE[objectConfig.objectApiName],
+      querySource: async (_org, objectConfig) => source[objectConfig.objectApiName],
       queryTarget: async () => [],
       findInTarget: target.find,
       describeTargetFields,
       readSourceIds: async (objectConfig) =>
-        SOURCE[objectConfig.objectApiName].map((row) => String(row.Id)),
+        source[objectConfig.objectApiName].map((row) => String(row.Id)),
       creations: recorder,
       idMap: savedConfigIdMap(runs.idMap(), () => true),
       earlierRuns: {
         list: () => runs.list(),
         pathOf: (id) => runs.pathOf(id),
-        target: { targetOrgId: CONFIG.targetOrgId },
+        target: { targetOrgId: config.targetOrgId },
         wayOut: (file, whys) => `take ${file} back (${[...whys].join(', ')})`,
       },
     });
@@ -213,18 +222,18 @@ describe('SyncOrchestrator — a run killed during a call, then run again', () =
   }
 
   /** The pairs the configuration keeps on disk, read by a store of its own. */
-  async function pairsOnDisk(): Promise<ReadonlyMap<string, string>> {
+  async function pairsOnDisk(config: SyncConfig = CONFIG): Promise<ReadonlyMap<string, string>> {
     return (
-      (await nodeSyncIdMap(dir).load(CONFIG.id, {
-        sourceOrgId: CONFIG.sourceOrgId,
-        targetOrgId: CONFIG.targetOrgId,
+      (await nodeSyncIdMap(dir).load(config.id, {
+        sourceOrgId: config.sourceOrgId,
+        targetOrgId: config.targetOrgId,
       })) ?? new Map()
     );
   }
 
   /** Run 1, killed: its fourth call of contacts never answers, and nothing of the run returns. */
   async function killedRun(target: ReturnType<typeof targetOrg>): Promise<{ returned: boolean }> {
-    target.state.hangOn = 4;
+    target.state.hang = { object: 'Contact', call: 4 };
     const watch = { returned: false };
     void runOf(target, 'run-1')
       .orchestrator.execute(CONFIG)
@@ -301,5 +310,52 @@ describe('SyncOrchestrator — a run killed during a call, then run again', () =
     expect(account).toMatchObject({ alreadyCopied: 1, success: 0 });
     expect(contact).toMatchObject({ alreadyCopied: 6, success: 4, failed: 0 });
     expect(target.contacts()).toBe(contactsBefore + 4);
+  });
+  it('keeps no pair of a row that waits for a lookup at a row of its own write, and the next run is refused for it rather than leaving it without', async () => {
+    // Six accounts, the first the parent of the five others: the parent is
+    // set by the write's second pass, once every call is through. Paired as
+    // its call answered, a run killed before that pass left three accounts
+    // without their parent, and the next run left them so, saying success.
+    const parent = fakeId('001', 1);
+    const source = {
+      Account: Array.from({ length: 6 }, (_, n) => ({
+        Id: fakeId('001', n + 1),
+        Name: `Account ${n + 1}`,
+        ...(n > 0 ? { ParentId: parent } : {}),
+      })),
+    };
+    const config: SyncConfig = { ...CONFIG, id: 'cfg-parents', objects: [insertOf('Account', 0)] };
+    const target = targetOrg();
+    target.state.hang = { object: 'Account', call: 3 };
+
+    void runOf(target, 'run-1', source, config).orchestrator.execute(config);
+    await vi.waitFor(
+      async () => {
+        const kept = await runs.get('run-1');
+        expect(kept?.created[0]?.ids).toHaveLength(4);
+        expect(kept?.inFlight).toMatchObject({ objectApiName: 'Account', rows: BATCH });
+      },
+      { timeout: 5_000 },
+    );
+    await vi.waitFor(async () => expect((await pairsOnDisk(config)).size).toBeGreaterThan(0));
+
+    // The parent alone, which waits for nothing.
+    expect([...(await pairsOnDisk(config)).keys()]).toEqual([parent.slice(0, 15)]);
+    expect(Object.keys((await runs.get('run-1'))?.copies ?? {})).toEqual([parent]);
+
+    const call = (await runs.get('run-1'))?.inFlight;
+    expect(call).toBeDefined();
+    await runs.settleInFlight('run-1', call!, 'sweep', new Date().toISOString());
+    const held = target.held.size;
+    const refused = await runOf(target, 'run-2', source, config)
+      .orchestrator.execute(config)
+      .catch((err: unknown) => err);
+
+    expect(refused).toBeInstanceOf(SyncRunRefused);
+    expect((refused as SyncRunRefused).code).toBe(SYNC_EARLIER_RUN_OPEN);
+    expect((refused as SyncRunRefused).message).toContain(
+      '3 Account record(s) it created whose source record no pair of the configuration names',
+    );
+    expect(target.held.size).toBe(held);
   });
 });

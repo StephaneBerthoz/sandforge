@@ -280,9 +280,11 @@ export interface SyncWriteRun {
    * upsert, a key's creates — as it answers, before the write goes on: the
    * places of its rows among the records handed over, and their outcomes, an
    * outcome a place, a key's creates said created. A row sent again is told
-   * again at its place. What the run keeps of each record it wrote is kept
-   * then: kept once the write returned, a run killed during its fourth call
-   * lost the three calls answered before it. Absent, nothing is told.
+   * again at its place; a row that waits for a lookup set once the calls are
+   * through (`deferred`, `deferredAcross`) is not, the write's answer saying
+   * it. What the run keeps of each record it wrote is kept then: kept once
+   * the write returned, a run killed during its fourth call lost the three
+   * calls answered before it. Absent, nothing is told.
    */
   answered?: (places: readonly number[], outcomes: readonly OperationOutcome[]) => void;
 }
