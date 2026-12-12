@@ -119,6 +119,10 @@ describe('redactShortText', () => {
     expect(redact('20241105-0001234509')).toBe('20241105-0001234509');
     // Groups of a card, but split by two signs.
     expect(redact('4111 1111-1111 1111')).toBe('4111 1111-1111 1111');
+    expect(redact('4111.1111 1111.1111')).toBe('4111.1111 1111.1111');
+    // A card's groups split by dots, as 1.89.0 replaced them.
+    expect(redact('Card 4111.1111.1111.1111')).toBe('Card [CARD NUMBER]');
+    expect(redact('3782.822463.10005')).toBe('[CARD NUMBER]');
     // A card's groups: four by four, an Amex's four, six and five, run together.
     expect(redact('Card 4111-1111-1111-1111')).toBe('Card [CARD NUMBER]');
     expect(redact('Amex 3782 822463 10005')).toBe('Amex [CARD NUMBER]');

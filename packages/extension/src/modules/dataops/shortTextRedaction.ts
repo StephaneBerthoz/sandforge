@@ -82,12 +82,12 @@ const US_SSN = /^\d{3}-\d{2}-\d{4}$/;
 const CARD_RUN = /^\d{15,19}$/;
 
 /**
- * A card number in its groups, split by one same sign, a space or a dash:
- * four by four, the last group of one to four; or an Amex's four, six and
- * five. Two numbers side by side are no card: "Lot 20241105 0001234509" made
- * eighteen digits that pass Luhn, as one run in ten does.
+ * A card number in its groups, split by one same sign, a space, a dot or a
+ * dash: four by four, the last group of one to four; or an Amex's four, six
+ * and five. Two numbers side by side are no card: "Lot 20241105 0001234509"
+ * made eighteen digits that pass Luhn, as one run in ten does.
  */
-const CARD_GROUPS = /^(?:\d{4}([ -])(?:\d{4}\1){2,3}\d{1,4}|\d{4}([ -])\d{6}\2\d{5})$/;
+const CARD_GROUPS = /^(?:\d{4}([ .-])(?:\d{4}\1){2,3}\d{1,4}|\d{4}([ .-])\d{6}\2\d{5})$/;
 
 /** A stretch of the text that proves to be personal data. */
 interface Span {
