@@ -33,6 +33,7 @@ import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js
 import { TargetAutomationReader } from '../src/modules/forge/TargetAutomationReader.js';
 import {
   FrozenDatasetLoader,
+  FrozenLoadFailedError,
   LoadConfigError,
 } from '../src/modules/frozendataset/FrozenDatasetLoader.js';
 import { SasReferenceIdMappingStore } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
@@ -1015,6 +1016,51 @@ describe('sandforge-frozen remove, and what the target runs as the records go', 
         });
         expect(stderr).toContain('mute: assigned Data_Load to the user the run writes as in');
         expect(stderr).toContain('  taken back: Data_Load, as the run ended');
+      });
+    });
+
+    describe('with what it wrote', () => {
+      it('says a placeholder the target refused once the load wrote as the failure it is, never as a refusal before its first write', async () => {
+        // A placeholder refused after a first one was created, or after a
+        // reload's purge, is LOAD_CONFIG too: read as refused before the first
+        // write, the answer said `refused` for a load that wrote, and
+        // `sandforge env` kept nothing of what it wrote.
+        vi.mocked(FrozenDatasetLoader.prototype.load).mockRejectedValue(
+          new FrozenLoadFailedError(
+            new LoadConfigError(
+              'Placeholder insert failed for required lookup Contact.Second_Lookup__c on ' +
+                'Account: REQUIRED_FIELD_MISSING. Fix the target org configuration and retry.',
+            ),
+            {
+              perObject: [],
+              placeholders: [
+                {
+                  objectApiName: 'Contact',
+                  field: 'Mandatory_Lookup__c',
+                  placeholderObjectApiName: 'Account',
+                  placeholderName: 'TECH_PLACEHOLDER_ONE',
+                  placeholderId: fakeId('001', 9),
+                  affectedRecords: 0,
+                },
+              ],
+              purge: { deleted: { Case: 1, Account: 1 }, deactivated: {}, failures: [] },
+            } as unknown as ConstructorParameters<typeof FrozenLoadFailedError>[1],
+          ),
+        );
+
+        expect(await reloadStep('--sweep', '--mute-automation', '--yes', '--json')).toBe(1);
+
+        const answer = JSON.parse(stdout) as {
+          refused?: unknown;
+          posted: Array<{ type: string; payload: { code?: string; written?: number } }>;
+        };
+        expect(answer).not.toHaveProperty('refused');
+        const error = answer.posted.find((m) => m.type === 'frozen:load:error');
+        expect(error?.payload.code).toBe('LOAD_CONFIG');
+        expect(error?.payload.written).toBeUndefined();
+        expect(stderr).toMatch(/! frozen:load:error: [^\n]*Placeholder insert failed[^\n]*/);
+        expect(stderr).toContain('[LOAD_CONFIG]');
+        expect(stderr).not.toContain('refused (LOAD_CONFIG)');
       });
     });
 

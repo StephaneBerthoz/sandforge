@@ -137,4 +137,28 @@ describe('sandforge frozen --sas-dir and --dataset', () => {
     );
     expect(stderr).toContain('Nothing was created there');
   });
+
+  it('runs a step from a folder no repository holds, where the sas guard threw and ended it on 1', async () => {
+    const dir = tempDir();
+    const sas = join(dir, 'sas');
+    const config = join(dir, 'case.sandforge-frozen.json');
+    writeFileSync(config, JSON.stringify({ rootObject: 'Case', axes: [], edgeCases: [] }));
+    vi.spyOn(process, 'cwd').mockReturnValue(dir);
+    let stderr = '';
+    vi.spyOn(process.stdout, 'write').mockImplementation((() => true) as never);
+    vi.spyOn(process.stderr, 'write').mockImplementation(((chunk: string) => {
+      stderr += chunk;
+      return true;
+    }) as never);
+    vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+      throw new Error(`exit ${code}`);
+    }) as never);
+
+    await runFrozen(parseArgs(argv('status', '--config', config, '--sas-dir', sas)));
+
+    expect(stderr).not.toContain('No repository root found');
+    expect(stderr).not.toContain('SAS_PATH_REFUSED');
+    expect(process.exitCode ?? 0).toBe(0);
+    expect(existsSync(join(sas, 'cli-store.json'))).toBe(true);
+  });
 });

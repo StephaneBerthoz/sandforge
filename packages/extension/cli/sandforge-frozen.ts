@@ -1339,11 +1339,6 @@ const REFUSED_FIRST_CODES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   [
     'frozen:load:error',
     new Set([
-      // Its own count gate and the configuration a dataset needs, judged
-      // before its first write: said as the panel's error, under `posted`
-      // alone, a pipeline read no `refused`.
-      'MAX_RECORDS',
-      'LOAD_CONFIG',
       'EMAILS_NOT_ACCEPTED',
       'FROZEN_EMAILS_EXCEEDED',
       API_BUDGET_EXCEEDED,
@@ -1366,6 +1361,21 @@ const REFUSED_FIRST_CODES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
 ]);
 
 /**
+ * The codes a step's error carries both before its first write and after it,
+ * by each step's error: a refusal only when the error says nothing was
+ * written (`written: 0`). A load's count gate refuses it before it writes,
+ * and its configuration's gaps too; a placeholder the target refused once
+ * the load had purged, or created a first placeholder, is LOAD_CONFIG as
+ * well. Read as refused, that load's answer said `refused` for a load that
+ * wrote, and `sandforge env` kept nothing of what it wrote. Said as the
+ * panel's error alone, a refusal before the first write gave a pipeline no
+ * `refused`.
+ */
+const REFUSED_WHEN_UNWRITTEN: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ['frozen:load:error', new Set(['MAX_RECORDS', 'LOAD_CONFIG'])],
+]);
+
+/**
  * The refusal a message posts of a load or a removal stopped before its first
  * write, with its code; undefined for any other message. Said on
  * `! frozen:load:error: … [FROZEN_EMAILS_EXCEEDED]`, a refused load and a
@@ -1374,9 +1384,12 @@ const REFUSED_FIRST_CODES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
  */
 export function refusedFirstOf(message: Posted): RunRefusal | undefined {
   const code = message.payload?.code;
-  const codes = REFUSED_FIRST_CODES.get(String(message.type ?? ''));
-  if (typeof code !== 'string' || codes?.has(code) !== true) return undefined;
-  return { code, message: String(message.payload?.message ?? '') };
+  if (typeof code !== 'string') return undefined;
+  const type = String(message.type ?? '');
+  const first =
+    REFUSED_FIRST_CODES.get(type)?.has(code) === true ||
+    (REFUSED_WHEN_UNWRITTEN.get(type)?.has(code) === true && message.payload?.written === 0);
+  return first ? { code, message: String(message.payload?.message ?? '') } : undefined;
 }
 
 /** Whether a message is the refusal of a load's preview for what its configuration leaves undeclared. */

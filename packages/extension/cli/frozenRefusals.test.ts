@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SasPathGuard } from '../src/modules/frozendataset/SasPathGuard.js';
@@ -62,5 +63,24 @@ describe('sasInRepositoryRefusal', () => {
 
   it('lets a sas outside it through', () => {
     expect(sasInRepositoryRefusal(join(tmpdir(), 'sas'), guard)).toBeUndefined();
+  });
+
+  describe('run from a folder no repository holds', () => {
+    const made: string[] = [];
+    afterEach(() => {
+      vi.restoreAllMocks();
+      for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
+    });
+
+    it('refuses nothing with the guard it finds itself, where it threw and ended every step', () => {
+      // Asked of a repository above the folder the command runs from, the
+      // guard threw "No repository root found above …" outside a checkout.
+      const outside = mkdtempSync(join(tmpdir(), 'sandforge-no-repo-'));
+      made.push(outside);
+      vi.spyOn(process, 'cwd').mockReturnValue(outside);
+
+      expect(() => new SasPathGuard()).toThrow('No repository root found above');
+      expect(sasInRepositoryRefusal(join(outside, 'sas'))).toBeUndefined();
+    });
   });
 });
