@@ -1629,6 +1629,7 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
       field('LastName', { type: 'string', length: 80 }),
       field('AccountId', { isReference: true, referenceTo: ['Account'], nillable: true }),
       field('Ext__c', { type: 'string', length: 20, unique: true, externalId: true }),
+      field('Badge__c', { type: 'string', length: 20, unique: true }),
     ],
     AccountContactRelation: [
       field('Id'),
@@ -1704,6 +1705,29 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
       Contact: '003',
       AccountContactRelation: '07k',
     };
+    /** The refusal of a row holding a unique value a record of the target, not `self`, holds. */
+    const duplicateOf = (
+      object: string,
+      row: Record<string, unknown>,
+      self?: FakeRow,
+    ): InsertResult | undefined => {
+      for (const unique of (FIELDS[object] ?? []).filter((f) => f.unique === true)) {
+        const value = row[unique.name];
+        if (typeof value !== 'string' || value === '') continue;
+        const holder = (target[object] ?? []).find(
+          (held) => held !== self && held[unique.name] === value,
+        );
+        if (!holder) continue;
+        return {
+          id: '',
+          success: false,
+          errors: [
+            `DUPLICATE_VALUE: duplicate value found: ${unique.name} duplicates value on record with id: ${String(holder['Id'])}`,
+          ],
+        };
+      }
+      return undefined;
+    };
     const deps = {
       describeFields: vi.fn(
         async (_org: string, object: string) => FIELDS[object] ?? [field('Id')],
@@ -1742,19 +1766,8 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
                 return { id: '', success: false, errors: [PRIVATE_REFUSAL] };
               }
             }
-            // A value its unique field holds already: refused, naming the record.
-            const ext = row['Ext__c'];
-            const holder = target['Contact'].find((held) => ext && held['Ext__c'] === ext);
-            if (object === 'Contact' && holder) {
-              const named = String(holder['Id']);
-              return {
-                id: '',
-                success: false,
-                errors: [
-                  `DUPLICATE_VALUE: duplicate value found: Ext__c duplicates value on record with id: ${named}`,
-                ],
-              };
-            }
+            const duplicate = duplicateOf(object, row);
+            if (duplicate) return duplicate;
             const created = id(prefix[object] ?? 'a00', 100 + ++next);
             (target[object] ??= []).push({ ...(row as FakeRow), Id: created });
             const account = row['AccountId'];
@@ -1784,6 +1797,10 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
           rows.map((row) => {
             (sent[`${object} upsert`] ??= []).push(row);
             const held = (target[object] ??= []).find((record) => record[key] === row[key]);
+            // A unique value another record holds refuses the upsert as it
+            // refuses an insert, naming that record.
+            const duplicate = duplicateOf(object, row, held);
+            if (duplicate) return duplicate;
             if (held) {
               Object.assign(held, row);
               return { id: String(held['Id']), success: true, created: false, errors: [] };
@@ -1971,5 +1988,36 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
     expect(real.sent['Contact upsert']).toHaveLength(1);
     expect(real.summary.failedCount).toBe(0);
     expect(real.sent['AccountContactRelation']).toHaveLength(1);
+  });
+
+  it('holds back, in the dry run as in the run that upserts, the relation of a contact linked by a unique value to a target contact without an account', async () => {
+    // Upserted by its External ID, which the target holds no contact under,
+    // the contact is refused for a unique badge the target holds, and linked
+    // to that contact, which has no account. Asked by the upsert's key, the
+    // dry run found nothing and promised the relation the run held back.
+    const tables = source(false);
+    tables['Contact'] = [
+      { Id: FAR, LastName: 'Far', AccountId: ELSEWHERE, Ext__c: 'X-1', Badge__c: 'B-1' },
+    ];
+    const badged = (): Record<string, FakeRow[]> => ({
+      ...emptyTarget(),
+      Contact: [{ Id: id('003', 900), LastName: 'Far', Badge__c: 'B-1' }],
+    });
+
+    const dry = await cloneRoot(tables, true, false, badged(), { upsertMode: 'auto' });
+    const real = await cloneRoot(tables, false, false, badged(), { upsertMode: 'auto' });
+
+    const linked = [
+      `Not written: its contact is one the target held already without an account, and the target refuses the relation of a contact without an account (INVALID_CROSS_REFERENCE_KEY: You can't associate a private contact with an account). Give the target's contact an account first: ${id('003', 900)}.`,
+    ];
+    expect(real.sent['Contact upsert']).toHaveLength(1);
+    expect(real.sent['AccountContactRelation'] ?? []).toEqual([]);
+    for (const { summary } of [dry, real]) {
+      expect(summary.linkedCount).toBe(1);
+      expect(summary.failedCount).toBe(1);
+      expect(relationErrors(summary)[0]?.samples).toEqual([
+        { recordSummary: 'ContactId → Contact (1 record)', messages: linked },
+      ]);
+    }
   });
 });

@@ -15,7 +15,7 @@ import { ForgeRunStore, memoryRunFile } from '../ForgeRunStore.js';
 import { logger } from '../../../logger.js';
 import { toSaveOutcome } from '../../../core/common/existingRecordMatch.js';
 import { flagsNotKeptNote } from '../../../core/common/platformRecords.js';
-import { notLinkedNote } from '../uniquePersonalFields.js';
+import { KeysAsRead, notLinkedNote } from '../uniquePersonalFields.js';
 import type { CleanedRecord } from './RecordCleaner.js';
 import type { PicklistField } from './RecordTypePicklists.js';
 import type {
@@ -1047,6 +1047,126 @@ describe('BatchWriter', () => {
     expect(deps.insertRecords).toHaveBeenCalledTimes(1);
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('falling back to insert'));
     warnSpy.mockRestore();
+  });
+
+  describe('the key a simulation says the writer upserts by (`UpsertOfThePage.writerKey`)', () => {
+    /** An External ID of the rows. */
+    const key = (name: string): FieldInfo => ({
+      name,
+      queryable: true,
+      createable: true,
+      isReference: false,
+      externalId: true,
+    });
+
+    /**
+     * The key the writer upserts `read` by, written as `written`, and the key
+     * a simulation of the same page says, the personal key `personal` chosen
+     * on the rows as read when one is.
+     */
+    async function bothKeys(options: {
+      fields: FieldInfo[];
+      creatable: string[];
+      read: Array<Record<string, unknown>>;
+      written: Array<Record<string, unknown>>;
+      personal?: string;
+      cut?: string[];
+    }): Promise<{ writer: string | undefined; simulated: string | undefined }> {
+      const upsertRecords = vi
+        .fn<UpsertFn>()
+        .mockImplementation(async (_org, _object, _key, rows) =>
+          rows.map((_, i) => ({ id: `001UP${i}`, success: true, created: true, errors: [] })),
+        );
+      const deps: WriterDeps = { ...makeDeps(), upsertRecords };
+      const creatable = new Set(options.creatable);
+      const page = new KeysAsRead().page('Account', {
+        upserts: true,
+        creatable,
+        ...(options.cut ? { cut: new Set(options.cut) } : {}),
+      });
+      if (options.personal !== undefined) {
+        page.keyAsRead([options.personal], options.read, options.fields, {});
+      }
+      const input = makeInput(options.read, {
+        records: options.written,
+        fieldInfos: [...FIELDS, ...options.fields],
+        creatableFields: creatable,
+        upsertMode: 'auto',
+        ...page.writes(),
+      });
+      const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+      await new BatchWriter(deps).writeNode(input);
+      warnSpy.mockRestore();
+
+      return {
+        writer: upsertRecords.mock.calls[0]?.[2],
+        simulated: page.writerKey(input.fieldInfos, input.records, input.cleanedRecords),
+      };
+    }
+
+    it('names the key the writer upserts by, or none where it inserts, whatever the page', async () => {
+      const rows = (...values: Array<Record<string, string>>) =>
+        values.map((value, i) => ({ Id: `001OLD${i}`, ...value }));
+      const cases = {
+        // Two keys: the first in the alphabet whose value each row holds once.
+        twoKeys: {
+          fields: [key('B_Key__c'), key('A_Key__c')],
+          creatable: ['A_Key__c', 'B_Key__c'],
+          read: rows({ A_Key__c: 'A-1', B_Key__c: 'B-1' }, { A_Key__c: 'A-2', B_Key__c: 'B-2' }),
+        },
+        // The first not createable in the target: the second.
+        notCreatable: {
+          fields: [key('A_Key__c'), key('B_Key__c')],
+          creatable: ['B_Key__c'],
+          read: rows({ A_Key__c: 'A-1', B_Key__c: 'B-1' }),
+        },
+        // No External ID: inserted.
+        noKey: { fields: [], creatable: ['Name'], read: rows({ Name: 'Acme' }) },
+        // The personal key the run chose on the rows as read, alone.
+        personal: {
+          fields: [key('P_Key__c')],
+          creatable: ['P_Key__c'],
+          read: rows({ P_Key__c: 'P-1' }),
+          personal: 'P_Key__c',
+        },
+        // Chosen over a key the run cuts, which the writer is not told of:
+        // the personal key alone, not the first in the alphabet.
+        personalOverACutKey: {
+          fields: [key('A_Key__c'), key('P_Key__c')],
+          creatable: ['A_Key__c', 'P_Key__c'],
+          read: rows({ A_Key__c: 'A-1', P_Key__c: 'P-1' }),
+          personal: 'P_Key__c',
+          cut: ['A_Key__c'],
+        },
+      };
+      for (const [name, page] of Object.entries(cases)) {
+        const { writer, simulated } = await bothKeys({ ...page, written: page.read });
+        expect({ name, simulated }).toEqual({ name, simulated: writer });
+      }
+      expect((await bothKeys({ ...cases.twoKeys, written: cases.twoKeys.read })).writer).toBe(
+        'A_Key__c',
+      );
+      expect(
+        (await bothKeys({ ...cases.notCreatable, written: cases.notCreatable.read })).writer,
+      ).toBe('B_Key__c');
+      expect((await bothKeys({ ...cases.personal, written: cases.personal.read })).writer).toBe(
+        'P_Key__c',
+      );
+      expect(
+        (await bothKeys({ ...cases.personalOverACutKey, written: cases.personalOverACutKey.read }))
+          .writer,
+      ).toBe('P_Key__c');
+
+      // A key the anonymization wrote is none, for either.
+      const anonymized = await bothKeys({
+        fields: [key('A_Key__c')],
+        creatable: ['A_Key__c'],
+        read: rows({ A_Key__c: 'A-1' }),
+        written: [{ A_Key__c: '[REDACTED]' }],
+      });
+      expect(anonymized).toEqual({ writer: undefined, simulated: undefined });
+    });
   });
 
   describe('the key of a run, chosen on the values read before the anonymization', () => {

@@ -236,10 +236,20 @@ export class PrivateContacts {
     if (!this.relationsWritten || node.objectApiName !== CONTACT) return;
     this.copies = undefined;
     const compared = new Map((simulation?.fields ?? []).map((field) => [field.name, field]));
-    const by = (field: string | undefined, payload: Record<string, unknown>) => {
+    /**
+     * What a contact is asked by: a unique value compared as written where the
+     * describe does not say, the careful way; an External ID an upsert keys
+     * by compared whatever its case where it does not say, as the describe
+     * says case only of a unique field (`fieldBoundsOf`).
+     */
+    const by = (
+      field: string | undefined,
+      payload: Record<string, unknown>,
+      unsaid?: boolean,
+    ): AskedBy | undefined => {
       const value = field === undefined ? undefined : payload[field];
       if (field === undefined || typeof value !== 'string' || value === '') return undefined;
-      const caseSensitive = compared.get(field)?.caseSensitive;
+      const caseSensitive = compared.get(field)?.caseSensitive ?? unsaid;
       return { field, value, ...(caseSensitive !== undefined ? { caseSensitive } : {}) };
     };
     cleaned.forEach(({ source }, index) => {
@@ -248,7 +258,7 @@ export class PrivateContacts {
       const payload = payloads[index] ?? {};
       const linked = by(simulation?.linkedByTheirValue.get(payload), payload);
       if (linked && this.linkedBy.size < REMEMBERED) this.linkedBy.set(idKey(contact), linked);
-      const upserted = by(simulation?.upsertKey, payload);
+      const upserted = by(simulation?.upsertKey, payload, false);
       if (upserted && this.upsertedBy.size < REMEMBERED) {
         this.upsertedBy.set(idKey(contact), upserted);
       }
@@ -407,8 +417,11 @@ export class PrivateContacts {
     >();
     for (const contact of contacts) {
       const key = idKey(contact);
+      // The value a simulation linked the contact by first: the run refuses
+      // its write naming the record that holds it, and links it there, upsert
+      // or not.
       const by: AskedBy | undefined = run.simulated
-        ? (this.upsertedBy.get(key) ?? this.linkedBy.get(key))
+        ? (this.linkedBy.get(key) ?? this.upsertedBy.get(key))
         : (() => {
             const id = run.remapper.get(contact);
             return id === undefined ? undefined : { field: 'Id', value: id };

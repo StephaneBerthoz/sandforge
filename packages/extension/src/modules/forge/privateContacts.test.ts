@@ -403,6 +403,82 @@ describe('PrivateContacts', () => {
     expect(held.get(1)?.reason).toBe(heldWithoutAccountReason(one(TARGET_COPY)));
   });
 
+  it('asks a simulation that upserts by the value it linked the contact by first, the record the run links it to', async () => {
+    // Upserted by its External ID, the contact is refused for a unique value
+    // the target holds, and linked to that contact: asked by the key, which
+    // the target holds none under, the dry run promised the relation.
+    const read = {
+      queryRecords: vi.fn(async (_org: string, soql: string) =>
+        soql.includes('Badge__c') ? [{ Id: TARGET_COPY, AccountId: null, Badge__c: 'B-1' }] : [],
+      ),
+    };
+    const kept = new PrivateContacts(WITH_RELATIONS, read, 'tgt');
+    const { cleaned, payloads } = contacts({ id: FAR, account: ACCOUNT_OUT });
+    const sent = [{ ...payloads[0], Ext__c: 'X-1', Badge__c: 'B-1' }];
+    kept.note(CONTACT, cleaned, sent, {
+      linkedByTheirValue: new Map([[sent[0], 'Badge__c']]),
+      upsertKey: 'Ext__c',
+      fields: [],
+    });
+
+    const held = await kept.held(
+      'AccountContactRelation',
+      [{ ContactId: FAR }],
+      aSimulation(written({}, { [FAR]: simulatedId(1) })),
+    );
+
+    expect(held.get(0)?.reason).toBe(heldWithoutAccountReason(one(TARGET_COPY)));
+    expect(read.queryRecords.mock.calls.map(([, soql]) => soql)).toEqual([
+      "SELECT Id, Badge__c, AccountId FROM Contact WHERE Badge__c IN ('B-1')",
+    ]);
+  });
+
+  it('matches the key of an upsert whatever its case where the describe does not say, as an External ID compares', async () => {
+    // The describe says case of a unique field only: of an External ID that
+    // is not unique it says nothing, and the upsert matches `x-1` for `X-1`.
+    const read = {
+      queryRecords: vi.fn(async () => [
+        { Id: TARGET_COPY, AccountId: '001T00000000005AAA', Ext__c: 'x-1' },
+      ]),
+    };
+    const kept = new PrivateContacts(WITH_RELATIONS, read, 'tgt');
+    const { cleaned, payloads } = contacts({ id: FAR, account: ACCOUNT_OUT });
+    const sent = [{ ...payloads[0], Ext__c: 'X-1' }];
+    kept.note(CONTACT, cleaned, sent, {
+      linkedByTheirValue: new Map(),
+      upsertKey: 'Ext__c',
+      fields: [],
+    });
+
+    const held = await kept.held(
+      'AccountContactRelation',
+      [{ ContactId: FAR }],
+      aSimulation(written({ [FAR]: simulatedId(1) })),
+    );
+
+    expect(held.size).toBe(0);
+  });
+
+  it('indexes again the copies it created once later contacts are noted, after a first page of relations', async () => {
+    const kept = new PrivateContacts(WITH_RELATIONS, target(), 'tgt');
+    const first = contacts({ id: FAR, account: ACCOUNT_OUT });
+    kept.note(CONTACT, first.cleaned, first.payloads);
+    const remapper = written({ [FAR]: TARGET_COPY }, { [NEAR]: TARGET_COPY });
+    await kept.held('AccountContactRelation', [{ ContactId: NEAR }], aRun(remapper));
+
+    const later = contacts({ id: ALONE, account: ACCOUNT_OUT });
+    kept.note(CONTACT, later.cleaned, later.payloads);
+    remapper.add(ALONE, '003T00000000002AAA');
+    remapper.addExisting('003000000000004AAA', '003T00000000002AAA');
+    const held = await kept.held(
+      'AccountContactRelation',
+      [{ ContactId: '003000000000004AAA' }],
+      aRun(remapper),
+    );
+
+    expect(held.get(0)?.reason).toBe(outsideTheCloneReason(one(ACCOUNT_OUT)));
+  });
+
   it('holds back the relation of a contact linked to a copy the run created without an account, asking nothing', async () => {
     // Two contacts of the source hold one unique value: the second is linked
     // to the first's copy, which went in without its account.
