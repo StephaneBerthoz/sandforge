@@ -72,6 +72,88 @@ function ruleAndTriggerOrg({ above = 100, titledUpTo = Infinity } = {}) {
   return { conn, calls, written: () => written };
 }
 
+/** A record of a job's chunk the trigger refused, in `sf__Error` as a real target's job wrote it. */
+const JOB_LIMIT_REFUSAL =
+  'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY:Ledger_Trigger: System.LimitException: Too many SOQL queries: 201:--';
+
+/** The rows of a Bulk API CSV upload, by its header's columns: no comma or quote in a cell. */
+function rowsOfCsv(csv: string): Array<Record<string, string>> {
+  const [header = '', ...lines] = csv.trim().split('\n');
+  const columns = header.split(',').map((cell) => cell.replace(/^"|"$/g, ''));
+  return lines.map((line) => {
+    const cells = line.split(',').map((cell) => cell.replace(/^"|"$/g, ''));
+    return Object.fromEntries(columns.map((column, i) => [column, cells[i] ?? '']));
+  });
+}
+
+/**
+ * An org whose contacts go through a trigger that runs two queries per
+ * record, once for each transaction, as a real target's did: a Bulk API job
+ * hands it its records 200 at a time and refuses a chunk of more than
+ * `jobAbove` record by record, nothing of it written; a REST call of more
+ * than `restAbove` is refused so too. No duplicate rule watches contacts, so
+ * that past the threshold they go as a job. Every record written is kept
+ * with its last name, so a record written twice shows.
+ */
+function jobAndTriggerOrg({ jobAbove = 100, restAbove = 50 } = {}) {
+  const rest: number[] = [];
+  const jobs: number[] = [];
+  const written: string[] = [];
+  const save = (record: Record<string, unknown>): string => {
+    written.push(String(record['LastName']));
+    return `003${String(written.length).padStart(12, '0')}AAA`;
+  };
+  const conn: SeedInsertConnection = {
+    sobject: () => ({
+      create: async (sent) => {
+        rest.push(sent.length);
+        if (sent.length > restAbove) {
+          return sent.map(() => ({ success: false, errors: [LIMIT_REFUSAL] }));
+        }
+        return sent.map((record) => ({ success: true, id: save(record) }));
+      },
+    }),
+    query: async () => ({ records: [] }),
+    bulk2: {
+      createJob: () => {
+        let uploaded: Array<Record<string, string>> = [];
+        const answer = {
+          successfulResults: [] as Array<Record<string, unknown>>,
+          failedResults: [] as Array<Record<string, unknown>>,
+        };
+        return {
+          id: `750${String(jobs.length + 1).padStart(12, '0')}AAA`,
+          open: async () => {},
+          uploadData: async (csv: string) => {
+            uploaded = rowsOfCsv(csv);
+            jobs.push(uploaded.length);
+          },
+          close: async () => {
+            for (let at = 0; at < uploaded.length; at += 200) {
+              const chunk = uploaded.slice(at, at + 200);
+              for (const cells of chunk) {
+                if (chunk.length > jobAbove) {
+                  answer.failedResults.push({ sf__Id: '', sf__Error: JOB_LIMIT_REFUSAL, ...cells });
+                } else {
+                  answer.successfulResults.push({
+                    sf__Id: save(cells),
+                    sf__Created: 'true',
+                    ...cells,
+                  });
+                }
+              }
+            }
+          },
+          abort: async () => {},
+          check: async () => ({ state: 'JobComplete', numberRecordsProcessed: uploaded.length }),
+          getAllResults: async () => answer,
+        };
+      },
+    },
+  };
+  return { conn, rest, jobs, written };
+}
+
 /** The deps of a run that writes through the seed's own write path into `conn`. */
 function depsOver(
   conn: SeedInsertConnection,
@@ -184,6 +266,42 @@ describe('an object whose calls a limit of the target refused, as its result say
     expect(limitLines(contact.errors)).toEqual([
       'Contact: Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 100 at a time, ' +
         '8 calls more.',
+    ]);
+  });
+
+  it('says once, for both, what became of the records two jobs of an object were refused for the limit, the second sent at the size the first learnt', async () => {
+    const org = jobAndTriggerOrg();
+    const deps = depsOver(org.conn, {
+      grappeAdapter: new SeedGrappeAdapter(() => 'gid', 250),
+      grappeConfig: {
+        enabled: true,
+        autoActivateThreshold: 1,
+        grappeSize: 250,
+      } as SeedOrchestratorDependencies['grappeConfig'],
+    });
+
+    const result = await new SeedOrchestrator(deps).execute(contacts(500), 'org');
+
+    expect(org.jobs).toEqual([250, 250]);
+    // The first job's 200 go on their own, then in halves; the call of 99 is
+    // the half queued before the call of 100 was refused, sent at its old
+    // size, a known gap of the splitting. The second job's 200 go at once at
+    // the size learnt, no record on its own.
+    expect(org.rest).toEqual([1, 100, 50, 50, 99, 50, 49, 50, 50, 50, 50]);
+    expect(org.written).toHaveLength(500);
+    expect(new Set(org.written).size).toBe(500);
+    const [contact] = result.objectResults;
+    expect(result.status).toBe('success');
+    expect(contact.recordsCreated).toBe(500);
+    expect(contact.recordsFailed).toBe(0);
+    expect(contact.errors.filter((line) => line.includes('a Bulk API job was refused'))).toEqual([
+      "Contact: 400 record(s) a Bulk API job was refused for a Salesforce limit of the target's " +
+        'automation, 200 at a time as a job hands them to a trigger, went again through REST: ' +
+        '400 written.',
+    ]);
+    expect(limitLines(contact.errors)).toEqual([
+      'Contact: Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a time, ' +
+        '11 calls more.',
     ]);
   });
 });
