@@ -92,18 +92,9 @@ export const EXEMPT_REFUSAL_CLASSES: Readonly<Record<string, string>> = {
     'a reload whose purge would take along records the target holds under those a load ' +
     'before it created: it needs that load and those records; ' +
     'FrozenDatasetHandler.reloadPurge.test.ts plays REPLACE_LEAVES_RECORDS',
-  LoadConfigError:
-    'a dataset that leaves empty a field the target requires, which the memory org of ' +
-    'testing/envWorld.ts describes none of, or record types the target cannot tell apart: ' +
-    'FrozenDatasetHandler.test.ts plays LOAD_CONFIG; it is thrown too for a placeholder the ' +
-    'target refused once the load wrote',
   ManifestError:
     'a dataset whose manifest does not read as one, refused as the load reads the dataset, ' +
     'before the target: manifest.test.ts holds each of its rules',
-  InsideRepoPathError:
-    'a sas folder or a dataset inside the repository the command runs from: a row would play ' +
-    'it in this checkout, where the load makes the sas folder (makeSasFolderSync) before the ' +
-    'handler’s guard refuses it',
   CsvContactPointsUnread:
     'an import of a CSV file by the Seed panel (SeedCsvHandler.ts), which no command line runs',
   ScenarioCompileError:

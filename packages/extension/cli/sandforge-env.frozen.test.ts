@@ -414,12 +414,11 @@ describe('plan and apply a frozen resource', () => {
     const result = envRunResultSchema.parse(ran.answer);
     const [claims] = result.steps;
     expect(claims).toMatchObject({ resource: 'claims', exitCode: 1, status: 'failed' });
-    // Its answer says it, among what the handler posted.
-    expect(JSON.stringify(claims?.answer)).toContain(claims?.refusal);
+    // The load's own refusal, as its line says it, its code named, as a clone's.
     expect(claims?.refusal).toBe(
-      'This load would insert 4 record(s), more than the 1 it may: nothing was written. The ' +
-        'dataset or the target changed since that count was taken: preview the load again, and ' +
-        'load with the count it gives.',
+      'refused (MAX_RECORDS): This load would insert 4 record(s), more than the 1 it may: ' +
+        'nothing was written. The dataset or the target changed since that count was taken: ' +
+        'preview the load again, and load with the count it gives.',
     );
     expect(named('Account', 'claim')).toEqual([]);
   });
@@ -432,13 +431,9 @@ describe('plan and apply a frozen resource', () => {
       const held = [...args];
       held[args.indexOf('--max-total') + 1] = '1';
       const ran = await world.runner(script, held, signal);
-      return {
-        ...ran,
-        stdout: ran.stdout.replace(
-          'nothing was written.',
-          'nothing was written, 001000000000042AAA first.',
-        ),
-      };
+      const named = (said: string): string =>
+        said.replaceAll('nothing was written.', 'nothing was written, 001000000000042AAA first.');
+      return { ...ran, stdout: named(ran.stdout), stderr: named(ran.stderr) };
     };
 
     const ran = await run(['apply', '--org', 'TGT', '--yes', '--json'], { runner: naming });
@@ -446,10 +441,10 @@ describe('plan and apply a frozen resource', () => {
     expect(ran.code).toBe(1);
     const [claims] = envRunResultSchema.parse(ran.answer).steps;
     const refusal =
-      'This load would insert 4 record(s), more than the 1 it may: nothing was written, ' +
-      '[1 record Id] first.';
+      'refused (MAX_RECORDS): This load would insert 4 record(s), more than the 1 it may: ' +
+      'nothing was written, [1 record Id] first.';
     expect(claims?.refusal).toContain(refusal);
-    expect(ran.said).toContain(`claims: ${refusal}`);
+    expect(ran.said).toContain(`      ${refusal}`);
     expect(ran.said).not.toContain('001000000000042');
   });
 

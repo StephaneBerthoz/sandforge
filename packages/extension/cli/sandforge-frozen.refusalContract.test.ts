@@ -250,6 +250,11 @@ const ROWS: Array<RefusalRow & { org?: FrozenOrg }> = [
   {
     name: 'a field the target requires, which the dataset leaves empty and the configuration does not cover',
     code: 'LOAD_CONFIG',
+    // Thrown too for a placeholder the target refused once the load wrote —
+    // purged, or created a first placeholder —: the cause of a
+    // FrozenLoadFailedError then, its error without `written: 0`, which no
+    // command reads as a refusal (sandforge-frozen.automation.test.ts).
+    refusalClass: 'LoadConfigError',
     ...loadOf(),
     org: { dataset: withoutAccountNames },
     exit: FAILED_EXIT,
@@ -259,6 +264,10 @@ const ROWS: Array<RefusalRow & { org?: FrozenOrg }> = [
   {
     name: 'a sas inside the repository the command runs from',
     code: 'SAS_PATH_REFUSED',
+    // A --dataset inside the repository is refused by the handler under the
+    // same class, as the panel's error "! frozen:load:error … [SAS_PATH_REFUSED]",
+    // with no "refused" and no coded line: an open gap, not played here.
+    refusalClass: 'InsideRepoPathError',
     line: ['load', '--config', '<config>', '--target', 'TGT', '--yes', '--sas-dir', SAS_IN_REPO],
     dryLine: [
       'load',
