@@ -22,16 +22,27 @@
  * The reading is heuristic:
  * - a path is followed through the test file's own declarations (`const dir =
  *   mkdtempSync(…)`, `file: join(…)`), not through what it imports, and a
- *   name that says it holds one (`journal`, `RUN_FILE`) is taken at its word,
- *   unless the file gives it a bare file name such as `'case.json'`;
+ *   name that says it holds one by a word of its own (`journal`, `datasetDir`,
+ *   `RUN_FILE`, not `profile`) is taken at its word, unless the file gives it
+ *   a bare file name such as `'case.json'`;
  * - a path after a flag counts as a line to type unless the sentence goes on
- *   to say something of it (`--plan <file> is not JSON`), which a message
- *   prints as it is;
+ *   to say something of it (`--plan <file> is not JSON`, `could not be
+ *   read`), which a message prints as it is, or the line is split into words
+ *   as the input of the test;
+ * - a word in single quotes counts unless a column of help follows it;
+ * - a mode compared whole (`.mode`, not `mode & 0o777`) counts when read from
+ *   the file's status, not from the options a fake `fs` was handed;
  * - a folder counts only as an environment variable or a flag's value written
  *   in the assertion, handed to a function the test imports whose own body
  *   calls `resolve(…)`;
  * - an assertion that a text is not there, or that pins the platform it reads
  *   (`lineOn('linux')`), holds on Windows whatever its quotes.
+ *
+ * A test this gate names that holds on Windows is the gate's mistake, not the
+ * test's: write the line that misled it as a sample of the last test below,
+ * among those named none, and narrow the rule that named it until the sample
+ * passes and every other sample still does. `KNOWN` holds lines of the
+ * product that print a path unquoted, never a mistake of the gate.
  *
  * `WINDOWS_PORTABLE_PACKAGE` names another copy of this package to read, such
  * as a past commit's `src`, `cli` and `tools` laid out by `git archive`: what
@@ -90,21 +101,40 @@ const PATH_CALLS = new Set([
   'fileURLToPath',
 ]);
 
-/** A name that says it holds a path: `dir`, `datasetDir`, `RUN_FILE`, `journal`, `store`. */
+/**
+ * A name that says it holds a path by a word of its own: the whole name
+ * (`dir`, `journal`, `store`), its last word in camelCase (`datasetDir`), or
+ * in capitals after `_` (`RUN_FILE`). Not `profile` nor `restore`, which only
+ * end in the letters of one.
+ */
 const PATH_NAME =
-  /(?:^|[a-z_])(?:[Dd]ir|DIR|[Ff]ile|FILE|[Pp]ath|PATH|[Ff]older|FOLDER|[Ss]tore|STORE|[Jj]ournal|JOURNAL)$/;
+  /(?:^|_)(?:dir|file|path|folder|store|journal)$|[a-z0-9](?:Dir|File|Path|Folder|Store|Journal)$|(?:^|_)(?:DIR|FILE|PATH|FOLDER|STORE|JOURNAL)$/;
 
 /** A flag at the end of a line's text, its value to follow: `--store ` or `--store=`. */
 const FLAG_BEFORE = /(?:^|[\s(])--[a-z][\w-]*[ =]$/;
 
-/** What a message says of a value it names, rather than a line to type it in. */
-const SAID_OF_AFTER = /^(?::\s|\s+(?:is|isn't|exists|was|are|names|holds|has|does)\b)/;
+/**
+ * What a message says of a value it names, rather than a line to type it in:
+ * a colon, or a verb of being, an auxiliary or a negation (`is not JSON`,
+ * `could not be read`, `cannot be opened`). A line to type goes on with what
+ * typing it does, in a verb of its own (`takes the run up`).
+ */
+const SAID_OF_AFTER =
+  /^(?::\s|\s+(?:is|isn't|are|aren't|was|wasn't|were|weren't|has|hasn't|have|haven't|had|does|doesn't|did|didn't|can|cannot|can't|could|couldn't|will|won't|would|wouldn't|should|shouldn't|must|may|might|not|exists|names|holds)\b)/;
 
 /** A flag a message names as where something comes from, or at the start of a refusal. */
 const SAID_OF_BEFORE = /(?:\b(?:from|in|of)\s|\):\s)--[a-z][\w-]*[ =]$/;
 
-/** A flag followed by a word in single quotes, as a POSIX shell reads it; not a bash array's. */
-const FLAG_SINGLE_QUOTED = /(?:^|\s|(?<!=)\()--[a-z][\w-]*[ =]'[^'\0]*'/;
+/**
+ * A flag followed by a word in single quotes, as a POSIX shell reads it; not
+ * a bash array's, nor a help text's, whose example value is followed by the
+ * column of what the flag does (`--where 'Industry = …'   the records`): a
+ * line to type joins its words with one space.
+ */
+const FLAG_SINGLE_QUOTED = /(?:^|\s|(?<!=)\()--[a-z][\w-]*[ =]'(?:[^'\\\0]|\\.)*'(?! {2,}\S)/;
+
+/** A call that reads a file's status, its mode with it: `statSync(…)`, `await lstat(…)`. */
+const STAT_CALL = /\b[lf]?stat(?:Sync)?\s*\(/;
 
 /** A POSIX absolute path, as a test writes one for a folder: `/s`, `/var/journals`. */
 const POSIX_ABSOLUTE = /^\/[A-Za-z]/;
@@ -196,6 +226,8 @@ interface FileFacts {
   readonly declared: Map<string, ts.Node[]>;
   /** Functions that read a file's mode: `modeOf`. */
   readonly modeReaders: Set<string>;
+  /** Names given a file's status: `const st = statSync(file)`. */
+  readonly statNames: Set<string>;
   /** Each name imported, with the module it comes from and its name there. */
   readonly imports: Map<string, { readonly from: string; readonly name: string }>;
 }
@@ -238,6 +270,7 @@ function factsOf(file: ts.SourceFile): FileFacts {
     pathKeys: new Set(),
     declared: new Map(),
     modeReaders: new Set(),
+    statNames: new Set(),
     imports: new Map(),
   };
   /** Each name with what it is given: a declaration, an assignment, an object key. */
@@ -284,6 +317,7 @@ function factsOf(file: ts.SourceFile): FileFacts {
     if (returned(value) !== undefined && /\bmode\s*&\s*0o[0-7]+/.test(text)) {
       facts.modeReaders.add(name);
     }
+    if (returned(value) === undefined && STAT_CALL.test(text)) facts.statNames.add(name);
   }
   let grown = true;
   while (grown) {
@@ -422,12 +456,35 @@ function holdsOnWindows(assertion: Assertion | undefined): boolean {
   return assertion.negated || /['"`](?:linux|darwin)['"`]/.test(assertion.actual.getText());
 }
 
-/** Whether an `expect(…)` reads a file's mode and compares it with one. */
+/**
+ * Whether `actual` reads `.mode` of a file's status: of a stat call, or of a
+ * name the file gives one (`const st = statSync(file)`).
+ */
+function modeOfStatus(actual: ts.Node, facts: FileFacts): boolean {
+  let found = false;
+  const visit = (node: ts.Node): void => {
+    if (ts.isPropertyAccessExpression(node) && node.name.text === 'mode') {
+      const of = bare(node.expression);
+      if (STAT_CALL.test(of.getText()) || (ts.isIdentifier(of) && facts.statNames.has(of.text))) {
+        found = true;
+      }
+    }
+    if (!found) ts.forEachChild(node, visit);
+  };
+  visit(actual);
+  return found;
+}
+
+/**
+ * Whether an `expect(…)` reads a file's mode and compares it with one. A
+ * `.mode` compared whole is a file's when read from its status: the option a
+ * fake `fs` was handed (`opts.mode`) is what the code asked, on every system.
+ */
 function assertsMode(assertion: Assertion, facts: FileFacts): boolean {
   const text = assertion.actual.getText();
   if (/\bmode\s*&\s*0o[0-7]+/.test(text)) return true;
   const octal = assertion.expected.some((value) => /\b0o[0-7]{3}\b/.test(value.getText()));
-  if (/\.mode\b/.test(text) && octal) return true;
+  if (octal && modeOfStatus(assertion.actual, facts)) return true;
   let reads = false;
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
@@ -581,6 +638,18 @@ function isWholeString(node: ts.Node): node is ts.Expression {
   return !(ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.PlusToken);
 }
 
+/**
+ * Whether a string is split into words (`` `--rules ${file}`.split(' ') ``):
+ * a line built as the input of a test, each word handed to the code as it
+ * is, and compared with nothing.
+ */
+function splitIntoWords(node: ts.Expression): boolean {
+  let child: ts.Node = node;
+  while (ts.isParenthesizedExpression(child.parent)) child = child.parent;
+  const parent = child.parent;
+  return ts.isPropertyAccessExpression(parent) && parent.name.text === 'split';
+}
+
 /** The text of the pieces from `from` on, up to the next value. */
 function textFrom(pieces: readonly Piece[], from: number): string {
   let text = '';
@@ -619,7 +688,7 @@ function findingsIn(path: string, source: string, root: string = PACKAGE): Findi
         note(node, 'driveLetter');
       }
     }
-    if (isWholeString(node) && !holdsOnWindows(assertionAround(node))) {
+    if (isWholeString(node) && !splitIntoWords(node) && !holdsOnWindows(assertionAround(node))) {
       const pieces = piecesOf(node);
       let before = '';
       pieces.forEach((piece, at) => {
@@ -696,6 +765,14 @@ describe('tests that hold on Linux and fail on Windows', () => {
     expect(
       named(`${header}it.skipIf(process.platform === 'win32')('does', () => {\n${mode}\n});\n`),
     ).toEqual([]);
+    // A mode compared whole, read from the file's status, then from the
+    // options a fake fs was handed, which the code asks on every system,
+    // beside a name the file gives a status.
+    const st = 'const st = statSync(dir);\n';
+    expect(named(test(`${st}expect(st.mode % 0o1000).toBe(0o700);`))).toEqual(['mode']);
+    expect(named(test(`${st}expect(statSync(dir).mode % 0o1000).toBe(0o700);`))).toEqual(['mode']);
+    const opts = 'const opts = { mode: 0o600 };\nexpect(opts.mode).toBe(0o600);';
+    expect(named(test(`const mode = statSync(dir).mode;\n${opts}`))).toEqual([]);
 
     // A path after a flag of a line to type, unquoted, then through typedWord;
     // a message that names the flag's value says something of it.
@@ -714,6 +791,28 @@ describe('tests that hold on Linux and fail on Windows', () => {
     ]);
     const config = 'expect(out).toContain(`--config ${configFile} --dry-run`);';
     expect(named(test(`const configFile = 'case.json';\n${config}`))).toEqual([]);
+    // A name says it by a word of its own: the whole name, its last word in
+    // camelCase, in capitals after `_`; not by the letters it ends in.
+    const into = (name: string): Kind[] =>
+      named(test(`expect(out).toContain(\`--into \${${name}} --dry-run\`);`));
+    for (const name of ['store', 'datasetDir', 'RUN_FILE', 'run_dir']) {
+      expect(into(name), name).toEqual(['typedPath']);
+    }
+    for (const name of ['profile', 'restore', 'datastore', 'mockRestore']) {
+      expect(into(name), name).toEqual([]);
+    }
+    const profile = 'expect(out).toContain(`--profile ${profile} --dry-run`);';
+    expect(named(test(`const profile = org.profile;\n${profile}`))).toEqual([]);
+    const restore = 'expect(out).toContain(`--snapshot ${restore} --org X`);';
+    expect(named(test(`const restore = org.snapshots[0];\n${restore}`))).toEqual([]);
+    // A message that says something of the path with another verb; a line
+    // split into the words a test hands the code.
+    expect(named(test('expect(out).toContain(`--config ${dir} could not be read`);'))).toEqual([]);
+    expect(named(test('expect(out).toBe(`refused: --store ${dir} cannot be opened`);'))).toEqual(
+      [],
+    );
+    const argv = "const argv = `anonymize --org X --rules ${dir}`.split(' ');";
+    expect(named(test(`${argv}\nexpect(run(argv)).toBe(0);`))).toEqual([]);
 
     // A word of a line in single quotes, then as typedWord gives it; a bash
     // array's own quotes, a text said not to be there, a platform pinned.
@@ -726,6 +825,13 @@ describe('tests that hold on Linux and fail on Windows', () => {
     expect(named(test('expect(script).toContain("args+=(--org \'a=b\')");'))).toEqual([]);
     expect(named(test('expect(line).not.toContain("--approve \'Gate\'");'))).toEqual([]);
     expect(named(test("expect(lineOn('linux')).toBe(\"run --file 'a b'\");"))).toEqual([]);
+    // A help text's example value, its column after it; a line to type goes
+    // on with one space.
+    const help = String.raw`"  --where 'Industry = \\'Energy\\''   the records to take"`;
+    expect(named(test(`expect(help).toContain(${help});`))).toEqual([]);
+    expect(named(test("expect(line).toBe(`${cmd} --config 'my config.json' --dry-run`);"))).toEqual(
+      ['quotedWord'],
+    );
 
     // A folder a function resolves, compared as given, then resolved; one
     // handed to a function that takes it as it is.
