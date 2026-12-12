@@ -227,6 +227,39 @@ describe('forge history entries are replayable', () => {
     expect(listed?.payload.history[0].config?.recordId).toBe('001000000000123');
   });
 
+  it('keeps the short texts a run read in its entry, and serves them back with it', async () => {
+    // Verify the values reads them from the entry: a run that had read short
+    // texts alone was refused there for anonymizing nothing.
+    const orchestrator = {
+      discover: vi.fn(),
+      execute: vi.fn().mockResolvedValue({
+        ...createResult(),
+        shortTexts: [{ objectApiName: 'Case', fields: ['Subject'] }],
+      }),
+      on: vi.fn().mockReturnValue(vi.fn()),
+      abort: vi.fn(),
+      pause: vi.fn(),
+      resume: vi.fn(),
+    } as unknown as ForgeOrchestrator;
+    handler.setForgeOrchestrator(orchestrator);
+    await handler.handle(
+      buildMsg('forge:execute', { graph: createGraph(), config: createConfig() }),
+    );
+    vi.mocked(deps.broker.postToWebview).mockClear();
+
+    await handler.handle(buildMsg('forge:history:list'));
+
+    const history = data.get('forge:history') as ForgeExecutionResult[];
+    expect(history[0].shortTexts).toEqual([{ objectApiName: 'Case', fields: ['Subject'] }]);
+    const listed = vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map((c) => c[0] as BaseMessage & { payload: { history: ForgeExecutionResult[] } })
+      .find((m) => m.type === 'forge:history:list:response');
+    expect(listed?.payload.history[0].shortTexts).toEqual([
+      { objectApiName: 'Case', fields: ['Subject'] },
+    ]);
+  });
+
   it('keeps pre-existing entries readable when they carry no config', () => {
     const legacy: ForgeExecutionResult = createResult();
     data.set('forge:history', [legacy]);

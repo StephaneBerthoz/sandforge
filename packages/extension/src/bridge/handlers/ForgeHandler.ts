@@ -292,7 +292,11 @@ import {
   removalStatusWithSweep,
   spansOf,
 } from '../../modules/forge/removalOutcome.js';
-import { forgeRunResult, writtenByThePlatformOf } from '../../modules/forge/runResult.js';
+import {
+  forgeRunResult,
+  valuesToVerify,
+  writtenByThePlatformOf,
+} from '../../modules/forge/runResult.js';
 import {
   lookupsLeftEmptyByTheRun,
   RunVerifier,
@@ -635,11 +639,6 @@ const RUN_NOT_IN_HISTORY = 'RUN_NOT_IN_HISTORY';
 
 /** The code of a verification of the values of a run that did not anonymize. */
 export const NOT_ANONYMIZED = 'NOT_ANONYMIZED';
-
-/** Whether a map of fields per object names any field. */
-function hasAny(fields: Readonly<Record<string, readonly string[]>>): boolean {
-  return Object.values(fields).some((names) => names.length > 0);
-}
 
 /** Where a verification of a run's values is held for its attestation: see `DataOpsVerifyHandler.keep`. */
 export interface MaskingsHeld {
@@ -7752,13 +7751,14 @@ export class ForgeHandler implements DomainHandler {
       refuse('This run is no longer in the Forge history.', RUN_NOT_IN_HISTORY);
       return;
     }
-    // What its graph selected, and what it anonymized as it wrote: a parent
-    // read from outside the graph, which no node names the fields of.
-    const anonymized = anonymizedOfRun(
-      anonymizedFieldsOfGraph(entry.graph),
-      entry.anonymizedAsWritten,
+    // What its graph selected, what it anonymized as it wrote — a parent read
+    // from outside the graph, which no node names the fields of —, and the
+    // short texts it read: none of them, and there is nothing to compare.
+    const values = valuesToVerify(
+      anonymizedOfRun(anonymizedFieldsOfGraph(entry.graph), entry.anonymizedAsWritten),
+      entry.shortTexts,
     );
-    if (entry.dryRun !== true && (entry.config?.anonymizePII !== true || !hasAny(anonymized))) {
+    if (entry.dryRun !== true && (entry.config?.anonymizePII !== true || !values)) {
       refuse(
         "This run did not anonymize: its records hold the source's values as they are, and " +
           'there is no masking to verify. Verify what this run wrote reads its records; a run ' +
@@ -7768,7 +7768,7 @@ export class ForgeHandler implements DomainHandler {
       return;
     }
     const toRead = await this.recordsToVerify(entry, refuse);
-    if (!toRead) return;
+    if (!toRead || !values) return;
     const { targetOrgId, withIds, records } = toRead;
     // A run recorded before it named what it anonymized as it wrote: what
     // its detector chose on an object no node knows the fields of is unsaid,
@@ -7819,7 +7819,7 @@ export class ForgeHandler implements DomainHandler {
           runId: forgeId,
           records,
           remapTable: withIds.idRemapTable ?? {},
-          anonymized,
+          ...values,
           mode: config?.anonymizationMode ?? 'standard',
           contactPointsNeutralized: entry.contactPoints
             ? entry.contactPoints.neutralized

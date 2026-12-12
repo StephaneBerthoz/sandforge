@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { ForgeGraph } from '@sandforge/shared';
 import type { ExecutionSummary } from './ForgeExecutor.js';
-import { finishedRunStatus, forgeRunResult } from './runResult.js';
+import { finishedRunStatus, forgeRunResult, valuesToVerify } from './runResult.js';
 
 const GRAPH: ForgeGraph = {
   nodes: [],
@@ -405,6 +405,16 @@ describe('forgeRunResult', () => {
     expect(forgeRunResult(summary(), GRAPH, run)).not.toHaveProperty('anonymizedAsWritten');
   });
 
+  it('keeps the short texts the run read, for the verification of its values in the panel', () => {
+    // The command line's summary named them; the panel's result did not, and
+    // Verify the values refused a run that had read short texts alone.
+    const run = { startedAt: Date.now(), status: 'success' as const };
+    const shortTexts = [{ objectApiName: 'Case', fields: ['Subject'] }];
+
+    expect(forgeRunResult(summary({ shortTexts }), GRAPH, run).shortTexts).toEqual(shortTexts);
+    expect(forgeRunResult(summary(), GRAPH, run)).not.toHaveProperty('shortTexts');
+  });
+
   it('keeps whose the records went in as, for the results and the history', () => {
     const run = { startedAt: Date.now(), status: 'success' as const };
     const owners = {
@@ -530,5 +540,36 @@ describe('forgeRunResult', () => {
 
     expect(stopped.status).toBe('failure');
     expect(stopped.idRemapCreated).toEqual(summary().createdByObject);
+  });
+});
+
+describe('valuesToVerify', () => {
+  it('gives the fields a run anonymized and the short texts it read per object, an object with none left out', () => {
+    expect(
+      valuesToVerify({ Contact: ['FirstName'] }, [
+        { objectApiName: 'Case', fields: ['Subject', 'Reason__c'] },
+        { objectApiName: 'Asset', fields: [] },
+      ]),
+    ).toEqual({
+      anonymized: { Contact: ['FirstName'] },
+      shortTexts: { Case: ['Subject', 'Reason__c'] },
+    });
+  });
+
+  it('compares a run that read short texts alone, and one recorded before it kept them by its fields', () => {
+    expect(valuesToVerify({}, [{ objectApiName: 'Case', fields: ['Subject'] }])).toEqual({
+      anonymized: {},
+      shortTexts: { Case: ['Subject'] },
+    });
+    expect(valuesToVerify({ Contact: ['Email'] }, undefined)).toEqual({
+      anonymized: { Contact: ['Email'] },
+    });
+  });
+
+  it('gives nothing to compare of a run that names neither', () => {
+    expect(
+      valuesToVerify({ Contact: [] }, [{ objectApiName: 'Case', fields: [] }]),
+    ).toBeUndefined();
+    expect(valuesToVerify({}, undefined)).toBeUndefined();
   });
 });

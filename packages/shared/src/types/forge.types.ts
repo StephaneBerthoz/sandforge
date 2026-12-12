@@ -3349,6 +3349,14 @@ export interface ForgeExecutionResult {
    */
   anonymizedAsWritten?: ForgeFieldsAnonymized[];
   /**
+   * Per object, the short texts the mode `everything` read for the personal
+   * data they hold in the rows it wrote, under their source names: what
+   * Verify the values compares as the run wrote them, an object it anonymized
+   * no field of among them. Absent when it read none, and from runs recorded
+   * before it was kept, whose short texts are not compared.
+   */
+  shortTexts?: ForgeFieldsAnonymized[];
+  /**
    * Whose the records it wrote went in as, kept or given to the user it wrote
    * as, with why (`ForgeConfig.owners`). Absent from a run that wrote no
    * record with an owner, and from runs recorded before it was kept.

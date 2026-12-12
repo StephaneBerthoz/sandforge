@@ -31,6 +31,7 @@ import {
   type CloneOrg,
   type CloneToVerify,
 } from '../src/modules/forge/forgeMaskingVerify.js';
+import { valuesToVerify } from '../src/modules/forge/runResult.js';
 
 /** An API name, as a summary names an object or a field. */
 const API_NAME = /^[A-Za-z][A-Za-z0-9_]{0,79}$/;
@@ -114,16 +115,12 @@ export function valuesOfSummary(
     };
   }
   const asWritten = summary.result?.anonymizedAsWritten;
-  const anonymized = anonymizedOfRun(summary.anonymizedFields, asWritten);
-  const shortTexts = Object.fromEntries(
-    (summary.result?.shortTexts ?? [])
-      .filter(({ fields }) => fields.length > 0)
-      .map(({ objectApiName, fields }) => [objectApiName, fields]),
+  // What the panel's Verify the values compares too: the fields, and the short texts.
+  const compared = valuesToVerify(
+    anonymizedOfRun(summary.anonymizedFields, asWritten),
+    summary.result?.shortTexts,
   );
-  if (
-    Object.values(anonymized).every((fields) => fields.length === 0) &&
-    Object.keys(shortTexts).length === 0
-  ) {
+  if (!compared) {
     return {
       refusal: `is of a run that anonymized no field: there is nothing of it to compare. ${without}`,
     };
@@ -132,8 +129,7 @@ export function valuesOfSummary(
   return {
     values: {
       runId: basename(summaryPath),
-      anonymized,
-      ...(Object.keys(shortTexts).length > 0 ? { shortTexts } : {}),
+      ...compared,
       mode: summary.anonymizationMode ?? 'standard',
       contactPointsNeutralized: summary.result?.contactPoints?.neutralized === true,
       ...(summary.fieldMappings && Object.keys(summary.fieldMappings).length > 0

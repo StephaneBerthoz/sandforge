@@ -7,7 +7,7 @@
  * interrupted tallies are (`interruptedRun.ts`), so the handler builds the
  * result of a run that threw without loading the executor.
  */
-import type { ForgeExecutionResult, ForgeGraph } from '@sandforge/shared';
+import type { ForgeExecutionResult, ForgeFieldsAnonymized, ForgeGraph } from '@sandforge/shared';
 
 import type { ExecutionSummary } from './ForgeExecutor.js';
 
@@ -74,6 +74,34 @@ export function writtenByThePlatformOf(
 ): Pick<ForgeExecutionResult, 'writtenByThePlatformCount'> {
   const rows = (summary.writtenByThePlatform ?? []).reduce((sum, { rows }) => sum + rows, 0);
   return rows > 0 ? { writtenByThePlatformCount: rows } : {};
+}
+
+/**
+ * What the verification of a run's values compares, the panel's and
+ * `sandforge clone --verify --values` alike: per object, the fields it
+ * anonymized, and the short texts it read (`ForgeExecutionResult.shortTexts`,
+ * a summary's `result.shortTexts`), an object it read none of left out —
+ * none of a run recorded before it kept them. Undefined when it names
+ * neither: there is nothing of the run to compare.
+ */
+export function valuesToVerify(
+  anonymized: Record<string, string[]>,
+  shortTexts: readonly ForgeFieldsAnonymized[] | undefined,
+): { anonymized: Record<string, string[]>; shortTexts?: Record<string, string[]> } | undefined {
+  const texts = (shortTexts ?? []).filter(({ fields }) => fields.length > 0);
+  if (texts.length === 0 && Object.values(anonymized).every((fields) => fields.length === 0)) {
+    return undefined;
+  }
+  return {
+    anonymized,
+    ...(texts.length > 0
+      ? {
+          shortTexts: Object.fromEntries(
+            texts.map(({ objectApiName, fields }) => [objectApiName, [...fields]]),
+          ),
+        }
+      : {}),
+  };
 }
 
 /**
@@ -192,6 +220,10 @@ export function forgeRunResult(
     // The fields it anonymized as it wrote, the detector's choices on what no
     // node knows the fields of among them: what Verify the values compares.
     ...(summary.anonymizedAsWritten ? { anonymizedAsWritten: summary.anonymizedAsWritten } : {}),
+    // And the short texts the mode everything read, which Verify the values
+    // compares as the run wrote them: the command line's summary named them,
+    // and the panel refused a run that had read short texts alone.
+    ...(summary.shortTexts ? { shortTexts: summary.shortTexts } : {}),
     // Whose the records went in as, kept or given to the user the run wrote
     // as, with why: the results and the history say so.
     ...(summary.owners ? { owners: summary.owners } : {}),

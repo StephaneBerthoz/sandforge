@@ -9,6 +9,9 @@ import type {
 import { ForgeHandler, NOT_ANONYMIZED } from './ForgeHandler.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
 import { inboundRequest } from '../../test/mockFactories.js';
+import type { ExecutionSummary } from '../../modules/forge/ForgeExecutor.js';
+import type { CloneOrg } from '../../modules/forge/forgeMaskingVerify.js';
+import { forgeRunResult } from '../../modules/forge/runResult.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -19,7 +22,11 @@ vi.mock('../../core/connection/ConnectionHelper.js', () => ({
 }));
 vi.mock('../../modules/forge/RunVerifier.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../modules/forge/RunVerifier.js')>();
-  return { ...actual, verifiedOrg: (conn: { name: string }) => ({ org: conn.name }) };
+  // A connection that carries an org of its own is read as that org.
+  return {
+    ...actual,
+    verifiedOrg: (conn: { name: string; org?: unknown }) => conn.org ?? { org: conn.name },
+  };
 });
 // The verification of the values is tested on its own: here, what the
 // handler hands it and what it makes of the answer.
@@ -307,6 +314,42 @@ describe('forge:verify-masking:request', () => {
     });
   });
 
+  it('verifies a run that read short texts alone, handing them to the verification by object', async () => {
+    // Refused NOT_ANONYMIZED, the run's copies were read by nothing, where
+    // the command line's --values read them.
+    data.set('forge:history', [
+      pastRun({
+        graph: { ...pastRun().graph, nodes: [node('Contact', [])] },
+        anonymizedAsWritten: [],
+        shortTexts: [
+          { objectApiName: 'Contact', fields: ['Title'] },
+          { objectApiName: 'Account', fields: [] },
+        ],
+      }),
+    ]);
+
+    await handler.handle(request({ forgeId: 'forge-run' }));
+
+    expect(mockVerifyCloneMasking.mock.calls[0]![1]).toMatchObject({
+      anonymized: {},
+      shortTexts: { Contact: ['Title'] },
+    });
+    expect(posted()).toEqual([expect.objectContaining({ type: 'forge:verify-masking:response' })]);
+  });
+
+  it('refuses as before a run recorded before it kept its short texts, when it anonymized no field', async () => {
+    data.set('forge:history', [
+      pastRun({
+        graph: { ...pastRun().graph, nodes: [node('Contact', [])] },
+        anonymizedAsWritten: [],
+      }),
+    ]);
+
+    await handler.handle(request({ forgeId: 'forge-run' }));
+
+    expect(refusedWith(NOT_ANONYMIZED)).toContain('This run did not anonymize');
+  });
+
   it("keeps what it found on the run's entry, and holds it for its attestation in the target", async () => {
     await handler.handle(request({ forgeId: 'forge-run' }));
 
@@ -347,5 +390,246 @@ describe('forge:verify-masking:request', () => {
     vi.mocked(deps.broker.postToWebview).mockClear();
     await handler.handle(request({ forgeId: 'forge-gone' }));
     expect(refusedWith('RUN_NOT_IN_HISTORY')).toContain('no longer in the Forge history');
+  });
+});
+
+/*
+ * The same request through the verification itself, `verifyCloneMasking`,
+ * over two orgs that answer reads by Id: the run's entry built from its
+ * executor's summary as the handler records it (`forgeRunResult`).
+ */
+describe('forge:verify-masking:request, read through the verification of the values', () => {
+  const CONTACT_SOURCE = '003S00000000001AAA';
+  const CONTACT_COPY = '003T00000000001AAA';
+  const CASE_SOURCE = '500S00000000001AAA';
+  const CASE_COPY = '500T00000000001AAA';
+  /** Before the run began: a source record last modified then has not changed since. */
+  const BEFORE_RUN = '2026-01-05T09:00:00.000Z';
+
+  /** The fields of the run's objects, as both orgs describe them. */
+  const FIELDS: Record<string, Array<{ name: string; type: string }>> = {
+    Contact: [
+      { name: 'Id', type: 'id' },
+      { name: 'FirstName', type: 'string' },
+      { name: 'LastName', type: 'string' },
+      { name: 'LastModifiedDate', type: 'datetime' },
+    ],
+    Case: [
+      { name: 'Id', type: 'id' },
+      { name: 'Subject', type: 'string' },
+      { name: 'LastModifiedDate', type: 'datetime' },
+    ],
+  };
+
+  /** An org holding `rows`, read by Id as the verification reads it, each object asked kept. */
+  function orgOf(rows: Record<string, Record<string, unknown>>): CloneOrg & { read: string[] } {
+    const org = {
+      read: [] as string[],
+      describe: async (object: string) => ({ name: object, fields: FIELDS[object] ?? [] }),
+      query: async (statement: string) => {
+        const read = /^SELECT (.+) FROM (\w+) WHERE Id IN \((.+)\)$/.exec(statement);
+        if (!read) throw new Error(`Not a read by Id: ${statement}`);
+        org.read.push(read[2]!);
+        const columns = read[1]!.split(', ');
+        const ids = [...read[3]!.matchAll(/'([^']+)'/g)].map((m) => m[1]!);
+        const records = ids.flatMap((id) => {
+          const row = rows[id];
+          if (!row) return [];
+          return [
+            {
+              attributes: { type: read[2] },
+              ...Object.fromEntries(columns.map((c) => [c, row[c] ?? null])),
+            },
+          ];
+        });
+        return { totalSize: records.length, records };
+      },
+    };
+    return org;
+  }
+
+  /** What the run read: a contact whose name it anonymized, and a case it read the subject of. */
+  const source = orgOf({
+    [CONTACT_SOURCE]: {
+      Id: CONTACT_SOURCE,
+      FirstName: 'Paul',
+      LastName: 'Okafor',
+      LastModifiedDate: BEFORE_RUN,
+    },
+    [CASE_SOURCE]: {
+      Id: CASE_SOURCE,
+      Subject: 'Refund for Paul Okafor',
+      LastModifiedDate: BEFORE_RUN,
+    },
+  });
+
+  /** What it wrote: the contact under a made-up name, the case's subject as read. */
+  function target(): CloneOrg & { read: string[] } {
+    return orgOf({
+      [CONTACT_COPY]: { Id: CONTACT_COPY, FirstName: 'Robin', LastName: 'Hale' },
+      [CASE_COPY]: { Id: CASE_COPY, Subject: 'Refund for Paul Okafor' },
+    });
+  }
+
+  /** The executor's summary of the run: the contact and the case created. */
+  function summaryOf(change: Partial<ExecutionSummary>): ExecutionSummary {
+    return {
+      successCount: 2,
+      updatedCount: 0,
+      linkedCount: 0,
+      wouldInsertCount: 0,
+      failedCount: 0,
+      skippedCount: 0,
+      remapCount: 2,
+      errors: [],
+      truncatedObjects: [],
+      remapTable: { [CONTACT_SOURCE]: CONTACT_COPY, [CASE_SOURCE]: CASE_COPY },
+      existingRecords: [],
+      existingSourceIds: [],
+      updatedSourceIds: [],
+      remapByObject: [
+        { objectApiName: 'Contact', created: 1, linked: 0 },
+        { objectApiName: 'Case', created: 1, linked: 0 },
+      ],
+      createdByObject: [
+        { objectApiName: 'Contact', sourceIds: [CONTACT_SOURCE] },
+        { objectApiName: 'Case', sourceIds: [CASE_SOURCE] },
+      ],
+      readByObject: [
+        { objectApiName: 'Contact', read: 1 },
+        { objectApiName: 'Case', read: 1 },
+      ],
+      failedReads: [],
+      ...change,
+    };
+  }
+
+  /** The run as the handler records it: its result, its configuration, its orgs. */
+  function recorded(summary: ExecutionSummary, nodes: ForgeGraphNode[]): ForgeExecutionResult {
+    const result = forgeRunResult(
+      summary,
+      { nodes, edges: [], totalRecords: 2, estimatedSizeMB: 0, estimatedDurationSeconds: 0 },
+      { startedAt: Date.now() - 60_000, status: 'success' },
+    );
+    return {
+      ...result,
+      forgeId: 'forge-run',
+      config: {
+        inputMode: 'record',
+        depth: 'direct',
+        anonymizePII: true,
+        anonymizationMode: 'everything',
+        skipEmpty: true,
+        batchSize: 'auto',
+      },
+      targetOrgId: 'tgt-org',
+      sourceOrgId: 'src-org',
+    };
+  }
+
+  let data: Map<string, unknown>;
+  let handler: ForgeHandler;
+  let deps: HandlerDeps;
+  let copies: CloneOrg & { read: string[] };
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    const actual = await vi.importActual<
+      typeof import('../../modules/forge/forgeMaskingVerify.js')
+    >('../../modules/forge/forgeMaskingVerify.js');
+    mockVerifyCloneMasking.mockImplementation(actual.verifyCloneMasking);
+    copies = target();
+    mockGetJsforceConnection.mockImplementation(async (orgId: string) => ({
+      name: orgId,
+      org: orgId === 'src-org' ? source : copies,
+    }));
+    data = new Map<string, unknown>();
+    let ids = 0;
+    deps = {
+      log: vi.fn(),
+      broker: { postToWebview: vi.fn() } as unknown as HandlerDeps['broker'],
+      stateSync: {} as HandlerDeps['stateSync'],
+      orgManager: {
+        getOrg: vi.fn((orgId: string) => ({
+          id: orgId,
+          alias: orgId.toUpperCase(),
+          orgType: 'Sandbox',
+        })),
+      } as unknown as HandlerDeps['orgManager'],
+      orgRegistry: {} as unknown as HandlerDeps['orgRegistry'],
+      configStore: {
+        get: vi.fn((key: string) => data.get(key)),
+        set: vi.fn((key: string, value: unknown) => {
+          data.set(key, value);
+        }),
+      } as unknown as HandlerDeps['configStore'],
+      secretVault: {} as unknown as HandlerDeps['secretVault'],
+      authProvider: {} as unknown as HandlerDeps['authProvider'],
+      sfdxBridge: {} as unknown as HandlerDeps['sfdxBridge'],
+      nextId: () => `ext-${++ids}`,
+    };
+    handler = new ForgeHandler(deps);
+  });
+
+  /** What the request answered: the verification, or the refusal's code. */
+  async function verified(): Promise<{ verification?: MaskingVerification; code?: string }> {
+    await handler.handle(
+      inboundRequest({
+        id: 'wv-values',
+        type: 'forge:verify-masking:request',
+        timestamp: Date.now(),
+        payload: { forgeId: 'forge-run' },
+      } as BaseMessage),
+    );
+    const [answer] = vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map((call) => call[0] as BaseMessage & { payload: Record<string, unknown> });
+    return answer?.type === 'forge:verify-masking:response'
+      ? { verification: answer.payload.verification as MaskingVerification }
+      : { code: String(answer?.payload.code) };
+  }
+
+  it('finds in the subject of a case it read short texts of the name of a contact of the run', async () => {
+    data.set('forge:history', [
+      recorded(
+        summaryOf({
+          anonymizedAsWritten: [{ objectApiName: 'Contact', fields: ['FirstName', 'LastName'] }],
+          shortTexts: [{ objectApiName: 'Case', fields: ['Subject'] }],
+        }),
+        [node('Contact', ['FirstName', 'LastName'])],
+      ),
+    ]);
+
+    const { verification } = await verified();
+
+    const ofCase = verification?.objects.find((o) => o.objectApiName === 'Case');
+    expect(ofCase?.verified).toBe(1);
+    expect(ofCase?.elsewhere).toEqual([
+      { fieldApiName: 'Subject', as: 'name', records: 1, ids: [CASE_COPY] },
+    ]);
+    expect(verification?.verdict).toBe('left');
+    expect(copies.read).toContain('Case');
+  });
+
+  it('reads a run that read short texts alone, never refused for anonymizing nothing', async () => {
+    data.set('forge:history', [
+      recorded(
+        summaryOf({
+          anonymizedAsWritten: [],
+          shortTexts: [{ objectApiName: 'Case', fields: ['Subject'] }],
+        }),
+        [node('Contact', []), node('Case', [])],
+      ),
+    ]);
+
+    const { verification, code } = await verified();
+
+    expect(code).toBeUndefined();
+    expect(verification?.objects.find((o) => o.objectApiName === 'Case')).toMatchObject({
+      kept: 1,
+      verified: 1,
+      fields: [expect.objectContaining({ fieldApiName: 'Subject', method: 'redact', left: 0 })],
+    });
+    expect(copies.read).toEqual(['Case']);
   });
 });
