@@ -1695,6 +1695,15 @@ describe('sandforge-seed --remove', () => {
         jobsUnanswered: [{ job: JOB, objectApiName: 'Task', state: 'open', openUntil: until }],
       });
       expect(abort).not.toHaveBeenCalled();
+      // Its listing names it too, and keeps its code.
+      vi.mocked(listSweep).mockResolvedValue(listingOf(opened.getTime() - 5_000, Date.now()));
+      stdout = '';
+      await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+      expect(JSON.parse(stdout)).toMatchObject({
+        action: 'sweep-list',
+        jobsUnanswered: [{ job: JOB, objectApiName: 'Task', state: 'open', openUntil: until }],
+      });
+      expect(abort).not.toHaveBeenCalled();
 
       // Past its hour of grace, the next removal ends it, as the line says.
       vi.useFakeTimers({ toFake: ['Date'] });
