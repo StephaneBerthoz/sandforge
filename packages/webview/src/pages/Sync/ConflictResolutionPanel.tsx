@@ -25,7 +25,7 @@ export interface ConflictResolutionPanelProps {
 
 /**
  * Panel for resolving a single conflict with per-field source/target/manual choices.
- * Embeds the ConflictDiffViewer and provides bulk actions behind DangerConfirm.
+ * Embeds the ConflictDiffViewer and asks before a bulk action (DangerConfirm).
  */
 export const ConflictResolutionPanel: React.FC<ConflictResolutionPanelProps> = ({
   conflict,
@@ -266,14 +266,17 @@ export const ConflictResolutionPanel: React.FC<ConflictResolutionPanelProps> = (
         {t('sync.conflictResolution.applyResolution')}
       </button>
 
-      {/* Danger confirm dialogs for bulk actions */}
+      {/* The bulk decisions, as questions whose button says the side that
+          wins and in how many conflicts: both asked to type CONFIRM, in
+          English whatever the panel's language, as Disconnect and a Forge
+          template's Delete asked to type a word before. */}
       <DangerConfirm
         open={showBulkSource}
         onClose={() => setShowBulkSource(false)}
         onConfirm={handleBulkSource}
         title={t('sync.conflictResolution.applySourceAll')}
         description={t('sync.conflictResolution.confirmBulk', { count: unresolvedTotal })}
-        confirmText="CONFIRM"
+        confirmLabel={t('sync.conflictResolution.confirmSourceAll', { count: unresolvedTotal })}
         variant="warning"
       />
       <DangerConfirm
@@ -282,7 +285,7 @@ export const ConflictResolutionPanel: React.FC<ConflictResolutionPanelProps> = (
         onConfirm={handleBulkTarget}
         title={t('sync.conflictResolution.applyTargetAll')}
         description={t('sync.conflictResolution.confirmBulk', { count: unresolvedTotal })}
-        confirmText="CONFIRM"
+        confirmLabel={t('sync.conflictResolution.confirmTargetAll', { count: unresolvedTotal })}
         variant="warning"
       />
     </div>

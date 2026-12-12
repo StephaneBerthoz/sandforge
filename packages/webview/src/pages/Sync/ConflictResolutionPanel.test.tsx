@@ -109,25 +109,55 @@ describe('ConflictResolutionPanel', () => {
     expect(envelope.payload.payload.conflictId).toBe('Account:001:1');
   });
 
-  it('should show bulk source button that opens DangerConfirm', () => {
+  // Both asked to type CONFIRM, in English in every language, for a choice
+  // the button can say in words: which side wins, and in how many conflicts.
+  it.each([
+    ['bulk-source-btn', 'Apply source to all', 'Apply the source to 3 conflicts', 'source_wins'],
+    ['bulk-target-btn', 'Apply target to all', 'Apply the target to 3 conflicts', 'target_wins'],
+  ])(
+    '%s asks a question with no field to type, its button saying the side and the count',
+    (button, title, confirm, resolution) => {
+      useConflictStore.setState({
+        conflicts: [
+          makeMockConflict(),
+          makeMockConflict({ id: 'Account:002:1', recordId: '002' }),
+          makeMockConflict({ id: 'Account:003:1', recordId: '003' }),
+          makeMockConflict({ id: 'Account:004:1', recordId: '004', resolved: true }),
+        ],
+      });
+      render(<ConflictResolutionPanel conflict={makeMockConflict()} />);
+      fireEvent.click(screen.getByTestId(button));
+
+      expect(screen.getByTestId('danger-title').textContent).toBe(title);
+      expect(screen.queryByTestId('danger-input')).toBeNull();
+      expect(screen.queryByText(/CONFIRM/)).toBeNull();
+      const armed = screen.getByTestId('danger-confirm-btn');
+      expect(armed.textContent).toBe(confirm);
+      expect(armed.hasAttribute('disabled')).toBe(false);
+
+      fireEvent.click(armed);
+      // The store posts through the broker envelope: unwrap it.
+      const sent = mockPostMessage.mock.calls
+        .map(
+          ([envelope]) =>
+            (envelope as { payload: { type: string; payload: { resolution: string } } }).payload,
+        )
+        .filter((message) => message.type === 'realtime:resolve-conflict');
+      expect(sent.map((message) => message.payload.resolution)).toEqual([
+        resolution,
+        resolution,
+        resolution,
+      ]);
+      expect(screen.queryByTestId('danger-title')).toBeNull();
+    },
+  );
+
+  it('names the one conflict it resolves in the singular', () => {
     render(<ConflictResolutionPanel conflict={makeMockConflict()} />);
-
-    const bulkBtn = screen.getByTestId('bulk-source-btn');
-    expect(bulkBtn).toBeDefined();
-    fireEvent.click(bulkBtn);
-
-    // DangerConfirm should appear
-    expect(screen.getByTestId('danger-title')).toBeDefined();
-  });
-
-  it('should show bulk target button that opens DangerConfirm', () => {
-    render(<ConflictResolutionPanel conflict={makeMockConflict()} />);
-
-    const bulkBtn = screen.getByTestId('bulk-target-btn');
-    expect(bulkBtn).toBeDefined();
-    fireEvent.click(bulkBtn);
-
-    expect(screen.getByTestId('danger-title')).toBeDefined();
+    fireEvent.click(screen.getByTestId('bulk-target-btn'));
+    expect(screen.getByTestId('danger-confirm-btn').textContent).toBe(
+      'Apply the target to 1 conflict',
+    );
   });
 
   it('should show read-only summary for resolved conflicts', () => {

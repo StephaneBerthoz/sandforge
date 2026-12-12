@@ -1578,6 +1578,8 @@
       "applyTargetAll": "すべてにターゲットを適用",
       "applyResolution": "解決を適用",
       "confirmBulk_other": "{{count}}件の競合を解決します。この操作は元に戻せません。",
+      "confirmSourceAll_other": "{{count}} 件の競合にソースを適用",
+      "confirmTargetAll_other": "{{count}} 件の競合にターゲットを適用",
       "resolved": "解決済み",
       "clearResolved": "解決済みをクリア",
       "fieldCount_other": "{{count}}個の項目",

@@ -203,13 +203,15 @@ async function selectConflict(page: Page, push: ConflictPush): Promise<void> {
   });
 }
 
-/** Type the confirmation word into the open DangerConfirm and confirm it. */
+/** Confirm the open question with its button, which says the side and the count. */
 async function confirmDanger(page: Page): Promise<void> {
-  const input = page.getByTestId('danger-input');
-  await expect(input).toBeVisible({ timeout: 10_000 });
-  await input.fill('CONFIRM');
-  await page.getByTestId('danger-confirm-btn').click();
+  const confirm = page.getByTestId('danger-confirm-btn');
+  await expect(confirm).toHaveText(/^Apply the (source|target) to \d+ conflicts?$/, {
+    timeout: 10_000,
+  });
   await expect(page.getByTestId('danger-input')).toHaveCount(0);
+  await confirm.click();
+  await expect(page.getByTestId('danger-title')).toHaveCount(0);
 }
 
 test.describe('Sync conflicts — listed on the real-time tab', () => {
@@ -495,23 +497,25 @@ test.describe('Sync conflicts — bulk resolution', () => {
     expect(sent.resolution).toBe('target_wins');
   });
 
-  test('the confirmation opens with its field focused, so the word is typed at once', async ({
+  test('the question opens on the button that leaves things as they are, and asks no word', async ({
     page,
   }) => {
-    // The dialog focused nothing: its effect ran before the portal had put the
-    // field on the page, and Radix's own focus on open was turned off. The
-    // word went nowhere until the field was clicked.
+    // It asked to type CONFIRM, in English whatever the panel's language. A
+    // question opens on Cancel: an Enter pressed as it opens resolves nothing.
     await openSyncPanel(page);
     await pushConflict(page, ACCOUNT_A);
     await openConflictsTab(page);
     await selectConflict(page, ACCOUNT_A);
 
     await page.getByTestId('bulk-source-btn').click();
-    await expect(page.getByTestId('danger-input')).toBeFocused();
-    await page.keyboard.type('CONFIRM');
-    await page.keyboard.press('Enter');
-
+    await expect(page.getByTestId('danger-dismiss-btn')).toBeFocused();
     await expect(page.getByTestId('danger-input')).toHaveCount(0);
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('danger-title')).toHaveCount(0);
+    expect(await resolutionsSent(page)).toHaveLength(0);
+
+    await page.getByTestId('bulk-source-btn').click();
+    await confirmDanger(page);
     await expect
       .poll(async () => (await resolutionsSent(page)).length, { timeout: 10_000 })
       .toBe(1);
@@ -524,13 +528,12 @@ test.describe('Sync conflicts — bulk resolution', () => {
     await selectConflict(page, ACCOUNT_A);
 
     await page.getByTestId('bulk-source-btn').click();
-    await expect(page.getByTestId('danger-input')).toBeVisible();
-    // The typed word is the gate; without it the confirm button is inert.
-    await expect(page.getByTestId('danger-confirm-btn')).toBeDisabled();
-    await page.getByTestId('danger-input').fill('CONFIRM');
-    await page.getByTestId('danger-input').press('Escape');
+    await expect(page.getByTestId('danger-confirm-btn')).toHaveText(
+      'Apply the source to 1 conflict',
+    );
+    await page.keyboard.press('Escape');
 
-    await expect(page.getByTestId('danger-input')).toHaveCount(0);
+    await expect(page.getByTestId('danger-title')).toHaveCount(0);
     expect(await resolutionsSent(page)).toHaveLength(0);
     await expect(tabBadge(page)).toHaveText('1');
   });
