@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { MockBridge } from './helpers';
+import { PANEL_ROUTES, routesTheRouterMounts } from './helpers/panelRoutes';
 import { MOCK_ORGS } from './fixtures';
 
 /**
@@ -58,32 +59,8 @@ const FR_BUNDLE = JSON.parse(readFileSync(path.join(LOCALES, 'fr.json'), 'utf8')
   unknown
 >;
 
-/**
- * Every route `PanelRouter` can mount. The extension opens one module per panel
- * (`__SANDFORGE_MODULE__`), and this list is that contract seen from the
- * webview side; the test below holds it to the router's own table, so a route
- * added there cannot quietly go unchecked.
- */
-const ROUTES: readonly string[] = [
-  'home',
-  'orgs',
-  'forge',
-  'frozen',
-  'checkpoint',
-  'recovery',
-  'monitor',
-  'compare',
-  'dataops',
-  'automation',
-  'migration',
-  'reports',
-  'settings',
-  'help',
-  'seed',
-  'sync',
-  'autopilot',
-  'ai',
-];
+/** Every route `PanelRouter` can mount, held to the router's own table below. */
+const ROUTES = PANEL_ROUTES;
 
 /**
  * A raw catalogue key, as it renders.
@@ -174,10 +151,8 @@ test.describe('every page reads as text, not as keys', () => {
   test('the route table covers every route the router mounts', () => {
     // A page missing from ROUTES is a page nothing below ever opens, and the
     // check would go green over it.
-    const router = readFileSync(path.join(__dirname, '..', 'src', 'PanelRouter.tsx'), 'utf8');
-    const table = /const panelComponents[^{]*\{([\s\S]*?)\n\};/.exec(router);
-    expect(table, 'panelComponents is not where this expects it').not.toBeNull();
-    const mounted = [...(table?.[1] ?? '').matchAll(/^\s{2}(\w+):/gm)].map((m) => m[1]).sort();
+    const mounted = routesTheRouterMounts();
+    expect(mounted, 'panelComponents is not where this expects it').not.toBeNull();
     expect(mounted).toEqual([...ROUTES].sort());
   });
 

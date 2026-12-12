@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
 import { MockBridge } from './helpers';
 import { MOCK_ORGS } from './fixtures';
+import { everyListLine } from './fixtures/checkpoints';
+import { refreshedStatus } from './fixtures/recovery';
+import { PANEL_ROUTES, routesTheRouterMounts } from './helpers/panelRoutes';
 
 /**
  * Every page in a panel 560 pixels wide, in German.
@@ -20,6 +23,14 @@ import { MOCK_ORGS } from './fixtures';
  * `rendered-text.spec.ts` opens it. Two things are refused: an element that
  * ends past the panel's right edge where nothing of its own clips it, and a
  * tile narrower than 160 pixels.
+ *
+ * A first screen is measured once it is drawn. With nothing answered but the
+ * org list, DataOps, Reports, Checkpoints, Back into service and Frozen were
+ * measured as skeletons, their tables and lists not on the page: a list of
+ * backups that ran past the panel would have stayed green. Each is answered
+ * with what it asks as it opens (`PRIMED`), its lists holding something, and
+ * measured once a mark of what it draws is on the page (`READY`). Monitor's
+ * panels other than its health and its figures are read as they load.
  */
 
 /** A split editor on a laptop: the panel's narrow width. */
@@ -33,36 +44,189 @@ const DE_BUNDLE = JSON.parse(
   readFileSync(new URL('../src/i18n/locales/de.json', import.meta.url), 'utf8'),
 ) as Record<string, unknown>;
 
-/** Every route the panel router mounts, as `rendered-text.spec.ts` holds them to it. */
-const ROUTES: readonly string[] = [
-  'home',
-  'orgs',
-  'forge',
-  'frozen',
-  'checkpoint',
-  'recovery',
-  'monitor',
-  'compare',
-  'dataops',
-  'automation',
-  'migration',
-  'reports',
-  'settings',
-  'help',
-  'seed',
-  'sync',
-  'autopilot',
-  'ai',
-];
+/** Every route the panel router mounts, held to the router's table below. */
+const ROUTES = PANEL_ROUTES;
 
 /**
  * What a route draws last on its first screen, where it is not drawn with the
- * page: Home lays its tiles out once the org list and the health are read.
+ * page: Home lays its tiles out once the org list and the health are read,
+ * and each primed route draws what its answers hold — DataOps its masking
+ * templates, and on its Backup tab the count of the backups it read.
  */
-const READY: Record<string, string> = { home: 'home-kpi-row' };
+const READY: Record<string, readonly string[]> = {
+  home: ['home-kpi-row'],
+  monitor: ['kpi-row'],
+  dataops: ['anonymize-panel', 'page-tab-badge-backup'],
+  reports: ['report-rpt-wide'],
+  checkpoint: ['checkpoint-row-ck-expiring'],
+  recovery: ['recovery-steps'],
+  frozen: ['frozen-load-tab'],
+};
 
 /** The health Home's row and Monitor's page wait for before they draw. */
 const HEALTH = { healthScore: 85, healthReport: null, jobs: [], limits: [], alerts: [] };
+
+/** One request a first screen sends, and what answers it. */
+interface Primed {
+  request: string;
+  response: string;
+  payload: Record<string, unknown>;
+}
+
+/** The first org of `MOCK_ORGS`, which each page opens on. */
+const ORG_ID = MOCK_ORGS[0]?.id ?? '';
+
+/**
+ * What each route asks as it opens, beyond the org list and the health, and
+ * the answer that draws it: the shapes the extension sends, as the specs of
+ * each page answer them (`dataops.spec.ts`, `reports-in-this-org.spec.ts`,
+ * `checkpoint.spec.ts`, `recovery.spec.ts`, `frozen-config-file.spec.ts`).
+ * The lists hold long names, as German writes them, where a row could run
+ * past the panel.
+ */
+const PRIMED: Record<string, readonly Primed[]> = {
+  dataops: [
+    {
+      request: 'backup:list',
+      response: 'backup:list:result',
+      payload: {
+        backups: [
+          {
+            operationId: 'op-backup-1',
+            orgId: ORG_ID,
+            timestamp: '2026-03-12T14:00:00Z',
+            totalRecords: 1500,
+            totalSize: 2_100_000,
+            status: 'completed',
+            objectResults: [
+              { objectApiName: 'Account', recordCount: 500 },
+              { objectApiName: 'Vertriebsgebietszuordnung__c', recordCount: 1000 },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      request: 'dataops:anonymization-templates',
+      response: 'dataops:anonymization-templates:response',
+      payload: {
+        templates: [
+          {
+            id: 'tpl-gdpr',
+            name: 'Datenschutz-Grundverordnung Kundendatenmaskierung',
+            description: 'Alle personenbezogenen Felder für die DSGVO anonymisieren',
+            complianceFramework: 'gdpr',
+            rules: [{ fieldPattern: 'Contact.Email', ruleType: 'hash', description: 'Hash.' }],
+          },
+        ],
+      },
+    },
+    {
+      request: 'backup:objects',
+      response: 'backup:objects:response',
+      payload: { objects: ['Account', 'Vertriebsgebietszuordnung__c'] },
+    },
+  ],
+  reports: [
+    {
+      request: 'reports:list',
+      response: 'reports:list:response',
+      payload: {
+        reports: [
+          {
+            id: 'rpt-wide',
+            definitionId: 'def-1',
+            type: 'seed_execution',
+            title: 'Seed-Bericht Vertriebsgebietszuordnungsdatensätze',
+            summary: '500 Datensätze',
+            sections: [],
+            metadata: { module: 'seed', orgId: ORG_ID, recordCount: 500, duration: 4200 },
+            generatedAt: '2026-02-20T10:00:00Z',
+          },
+        ],
+        summary: { totalOperations: 1, successRate: 100, avgDuration: 4200, errorRate: 0 },
+      },
+    },
+    {
+      request: 'reports:audit',
+      response: 'reports:audit:response',
+      payload: { entries: [], total: 0, offset: 0 },
+    },
+    {
+      request: 'reports:lineage',
+      response: 'reports:lineage:response',
+      payload: { lineage: null, runs: [] },
+    },
+    {
+      request: 'reports:inventory',
+      response: 'reports:inventory:response',
+      payload: {
+        inventory: { readAt: '2026-12-04T12:00:00.000Z', rows: [] },
+        markdown: '',
+        recountRequests: 0,
+        maxRequests: 0,
+      },
+    },
+  ],
+  checkpoint: [
+    {
+      request: 'checkpoint:list',
+      response: 'checkpoint:list:response',
+      payload: { checkpoints: everyListLine() },
+    },
+  ],
+  recovery: [
+    {
+      request: 'recovery:status',
+      response: 'recovery:status:response',
+      payload: { status: refreshedStatus() },
+    },
+  ],
+  frozen: [
+    {
+      request: 'frozen:status',
+      response: 'frozen:status:response',
+      payload: {
+        status: {
+          configured: true,
+          sasDir: '/home/qa/.sandforge-sas',
+          datasetDir: '/home/qa/.sandforge-sas/dataset',
+          salt: { present: true, fingerprint: 'abc123def456' },
+          mockDetectionConfigured: true,
+          selection: null,
+          manifest: {
+            version: '1.3.0',
+            status: 'frozen',
+            frozenAt: '2026-12-01T09:00:00.000Z',
+            source: { orgId: ORG_ID, decisionDate: '2026-12-01T08:00:00.000Z' },
+            saltFingerprint: 'abc123def456',
+            rulesVersion: '1.0.0',
+            volumetry: {
+              budgetMax: 100,
+              measured: { Vertriebsgebietszuordnung__c: 2 },
+              measuredAt: '2026-12-01',
+            },
+            controls: {
+              nonReidentification: {
+                passed: true,
+                checks: [],
+                author: 'qa',
+                checkedAt: '2026-12-01',
+              },
+              dryRunLoad: null,
+              author: 'qa',
+              date: '2026-12-01',
+            },
+          },
+          lastLoad: null,
+          lastLoads: [],
+          lastVerifies: [],
+          loadRecords: [],
+        },
+      },
+    },
+  ],
+};
 
 /**
  * Answer every request of `type` not answered yet. A page may ask more than
@@ -111,8 +275,13 @@ async function openPanel(page: Page, moduleId: string, viewport = NARROW): Promi
       async () => {
         await answerAll(bridge, 'org:list', 'org:list:response', { orgs: MOCK_ORGS }, answered);
         await answerAll(bridge, 'monitor:refresh', 'monitor:data', HEALTH, answered);
-        const ready = READY[moduleId];
-        return ready === undefined || (await page.getByTestId(ready).isVisible());
+        for (const primed of PRIMED[moduleId] ?? []) {
+          await answerAll(bridge, primed.request, primed.response, primed.payload, answered);
+        }
+        for (const mark of READY[moduleId] ?? []) {
+          if (!(await page.getByTestId(mark).isVisible())) return false;
+        }
+        return true;
       },
       { timeout: 15_000 },
     )
@@ -190,6 +359,13 @@ async function tileWidths(page: Page): Promise<number[]> {
 
 test.describe('every page in a 560-pixel panel, in German', () => {
   test.use({ locale: 'de-DE' });
+
+  test('the route table is the router’s, every route measured', () => {
+    // A route added to the router alone would be opened by no test here.
+    const mounted = routesTheRouterMounts();
+    expect(mounted, 'panelComponents is not where this expects it').not.toBeNull();
+    expect(mounted).toEqual([...ROUTES].sort());
+  });
 
   for (const id of ROUTES) {
     test(`${id} keeps everything inside the panel, no tile under ${MIN_TILE_WIDTH} pixels`, async ({
