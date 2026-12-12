@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { MockBridge } from './helpers';
+import { NEWEST_WHATS_NEW } from './helpers/whatsNewReleases';
 import { MOCK_EMPTY_ORGS, MOCK_ORGS, QA_SANDBOX } from './fixtures';
 import { sendExtensionMessage } from './mocks/vscode-api';
 
@@ -860,7 +861,7 @@ test.describe('Keyboard and screen reader — the overlays', () => {
     {
       name: "What's New",
       chunk: '**/src/pages/Welcome/WhatsNewPage.tsx*',
-      open: { type: 'whats-new:show', payload: { version: '1.0.0' } },
+      open: { type: 'whats-new:show', payload: { version: NEWEST_WHATS_NEW } },
       content: 'whats-new-page',
     },
     {

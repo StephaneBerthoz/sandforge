@@ -3,6 +3,7 @@ import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { MockBridge, checkAccessibility, formatViolations } from './helpers';
 import { themeContrastShortfalls } from './helpers/theme-contrast';
+import { NEWEST_WHATS_NEW, WHATS_NEW_RELEASES } from './helpers/whatsNewReleases';
 import {
   DEV_SANDBOX,
   MOCK_ORGS,
@@ -8421,8 +8422,8 @@ for (const theme of SCANNED_THEMES) {
 
     test("What's New overlay open over a page", async ({ page }) => {
       await navigateToModule(bridge, page, 'home', 'home-page', { theme });
-      // The panel opens only for a version that has highlights, and 1.0.0 has them.
-      await bridge.stream([{ type: 'whats-new:show', payload: { version: '1.0.0' } }]);
+      // The panel opens only for a version that has highlights: the newest listed has them.
+      await bridge.stream([{ type: 'whats-new:show', payload: { version: NEWEST_WHATS_NEW } }]);
 
       const dialog = page.getByRole('dialog', { name: "What's new" });
       await dialog.getByTestId('whats-new-page').waitFor({ state: 'visible', timeout: 5000 });
@@ -8438,29 +8439,33 @@ for (const theme of SCANNED_THEMES) {
       page,
     }) => {
       await navigateToModule(bridge, page, 'home', 'home-page', { theme });
+      const since = WHATS_NEW_RELEASES[2] ?? '';
       await bridge.stream([
-        { type: 'whats-new:show', payload: { version: '1.70.0', since: '1.67.0' } },
+        { type: 'whats-new:show', payload: { version: NEWEST_WHATS_NEW, since } },
       ]);
 
       const dialog = page.getByRole('dialog', { name: "What's new" });
       await dialog.getByTestId('whats-new-page').waitFor({ state: 'visible', timeout: 5000 });
-      // 1.68 and 1.69 were skipped: the panel showed 1.70 alone.
-      for (const version of ['1.70.0', '1.69.0', '1.68.0']) {
-        await expect(dialog.getByRole('heading', { name: version })).toBeVisible();
-      }
-      await expect(dialog.getByTestId('release-1.67.0')).toHaveCount(0);
-      await expect(dialog.getByTestId('changelog-link')).toHaveAttribute(
-        'href',
-        'https://marketplace.visualstudio.com/items/StephaneBerthoz.sandforge/changelog',
+      // Two releases were skipped: the newest is shown, the one between counted
+      // in a line that opens the changelog.
+      await expect(dialog.getByTestId(`release-${NEWEST_WHATS_NEW}`)).toBeVisible();
+      await expect(dialog.getByTestId(`release-${WHATS_NEW_RELEASES[1] ?? ''}`)).toHaveCount(0);
+      await expect(dialog.getByTestId('whats-new-before')).toHaveText(
+        `And 1 feature release before it, since ${since}, in the changelog`,
       );
+      for (const link of ['whats-new-before', 'changelog-link']) {
+        await expect(dialog.getByTestId(link)).toHaveAttribute(
+          'href',
+          'https://marketplace.visualstudio.com/items/StephaneBerthoz.sandforge/changelog',
+        );
+      }
 
-      // Three releases run past the window: each end is read in view, where axe
-      // can measure what it draws on.
-      await dialog.getByTestId('whats-new-since').scrollIntoViewIfNeeded();
+      // Each link is read in view, where axe can measure what it draws on.
+      await dialog.getByTestId('whats-new-before').scrollIntoViewIfNeeded();
       const top = await checkAccessibility(page);
       expectNoViolations(top);
       expect(
-        await contrastMeasuredIn(page, top, '[data-testid="whats-new-since"]'),
+        await contrastMeasuredIn(page, top, '[data-testid="whats-new-before"]'),
       ).toBeGreaterThan(0);
       await dialog.getByTestId('changelog-link').scrollIntoViewIfNeeded();
       const bottom = await checkAccessibility(page);

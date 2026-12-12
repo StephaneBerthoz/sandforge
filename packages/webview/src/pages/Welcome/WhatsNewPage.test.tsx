@@ -1,8 +1,15 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import { CHANGELOG_URL, WhatsNewPage, WHATS_NEW, releasesToShow } from './WhatsNewPage';
+import { cleanup, render, screen, fireEvent } from '@testing-library/react';
+import {
+  CHANGELOG_URL,
+  MAX_HIGHLIGHTS,
+  WhatsNewPage,
+  WHATS_NEW,
+  featureReleasesBefore,
+  releaseToShow,
+} from './WhatsNewPage';
 import en from '../../i18n/locales/en.json';
 import fr from '../../i18n/locales/fr.json';
 import de from '../../i18n/locales/de.json';
@@ -17,12 +24,12 @@ const manifest = JSON.parse(
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    // A version passed to the sentence shows beside its key.
+    // The values passed to a sentence show beside its key, in their order.
     t: (key: string, fallback?: unknown) =>
       typeof fallback === 'string'
         ? fallback
-        : typeof fallback === 'object' && fallback !== null && 'version' in fallback
-          ? `${key}(${String(fallback.version)})`
+        : typeof fallback === 'object' && fallback !== null
+          ? `${key}(${Object.values(fallback).map(String).join(',')})`
           : key,
     i18n: { changeLanguage: vi.fn() },
   }),
@@ -48,8 +55,50 @@ vi.mock('../../stores/useAppStore', () => ({
     }),
 }));
 
-/** A version that has highlights to show. */
-const LISTED = '1.0.0';
+/** The releases the table lists, newest first, read from it: a release added to it changes none of these tests. */
+const RELEASES = Object.keys(WHATS_NEW).sort((a, b) => {
+  const pa = a.split('.').map(Number);
+  const pb = b.split('.').map(Number);
+  for (let i = 0; i < 3; i++) {
+    const delta = (pb[i] ?? 0) - (pa[i] ?? 0);
+    if (delta !== 0) return delta;
+  }
+  return 0;
+});
+
+/** The newest release listed: a version that has highlights to show. */
+const LISTED = RELEASES[0] ?? '';
+
+/** The `n`th release listed, counted from the newest (0). */
+const listed = (n: number): string => {
+  const version = RELEASES[n];
+  if (version === undefined) throw new Error(`the table lists fewer than ${n + 1} releases`);
+  return version;
+};
+
+/** A version's major and minor numbers. */
+const minorOf = (version: string): [number, number] => {
+  const [major = 0, minor = 0] = version.split('.').map(Number);
+  return [major, minor];
+};
+
+/** A patch release of `version`, which lists nothing of its own. */
+const patchOf = (version: string): string => {
+  const [major, minor] = minorOf(version);
+  return `${major}.${minor}.4`;
+};
+
+/** A feature release `back` minors before `version`, which the table may no longer list. */
+const minorsBefore = (version: string, back: number): string => {
+  const [major, minor] = minorOf(version);
+  return `${major}.${minor - back}.0`;
+};
+
+/** The cards the page shows. */
+const cards = (): string[] =>
+  [...document.querySelectorAll('[data-testid^="feature-"]')].map(
+    (node) => node.getAttribute('data-testid') ?? '',
+  );
 
 describe('WhatsNewPage', () => {
   beforeEach(() => {
@@ -65,7 +114,7 @@ describe('WhatsNewPage', () => {
 
   it('should display the version number', () => {
     render(<WhatsNewPage version={LISTED} onDismiss={vi.fn()} />);
-    expect(screen.getByText('SandForge v1.0.0')).toBeDefined();
+    expect(screen.getByText(`SandForge v${LISTED}`)).toBeDefined();
   });
 
   it('should display the title', () => {
@@ -73,9 +122,10 @@ describe('WhatsNewPage', () => {
     expect(screen.getByText('onboarding.whatsNewTitle')).toBeDefined();
   });
 
-  it('keys every highlight list by a release version', () => {
+  it('keys every highlight list by a feature release', () => {
+    // A patch release adds no highlights (.claude/rules/whats-new-minor-only.md).
     for (const version of Object.keys(WHATS_NEW)) {
-      expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+      expect(version).toMatch(/^\d+\.\d+\.0$/);
     }
   });
 
@@ -94,6 +144,27 @@ describe('WhatsNewPage', () => {
         expect(lookup(feature.titleKey), `${version} › ${feature.titleKey}`).toBeTypeOf('string');
         expect(lookup(feature.descKey), `${version} › ${feature.descKey}`).toBeTypeOf('string');
       }
+    }
+  });
+
+  it('keeps in each catalogue the highlights of the releases the table lists, and no other', () => {
+    // The catalogues held 426 highlight texts in six languages for 95
+    // releases; the table keeps six, and a text it no longer names is read
+    // by no one.
+    const named = new Set(
+      Object.values(WHATS_NEW).flatMap((features) =>
+        features.flatMap((feature) => [feature.titleKey, feature.descKey]),
+      ),
+    );
+    for (const [locale, catalogue] of Object.entries({ en, fr, de, es, 'pt-BR': ptBR, ja })) {
+      const held = Object.keys(catalogue.onboarding.whatsNew).map(
+        (key) => `onboarding.whatsNew.${key}`,
+      );
+      expect(
+        held.filter((key) => !named.has(key)),
+        locale,
+      ).toEqual([]);
+      expect(held.length, locale).toBe(named.size);
     }
   });
 
@@ -133,27 +204,30 @@ describe('WhatsNewPage', () => {
     expect(onDismiss).toHaveBeenCalledOnce();
   });
 
-  it('should render category-specific icons', () => {
+  it('draws each highlight with the icon of its category', () => {
     render(<WhatsNewPage version={LISTED} onDismiss={vi.fn()} />);
-    // Feature entries have the sparkle icon (feature category)
-    expect(screen.getAllByTestId('icon-feature').length).toBeGreaterThan(0);
-    // Improvement entries have the arrow icon (improvement category)
-    expect(screen.getAllByTestId('icon-improvement').length).toBeGreaterThan(0);
+    const features = WHATS_NEW[LISTED] ?? [];
+    for (const category of ['feature', 'fix', 'improvement'] as const) {
+      expect(screen.queryAllByTestId(`icon-${category}`)).toHaveLength(
+        features.filter((feature) => feature.category === category).length,
+      );
+    }
   });
 
-  it('should render "Try it now" buttons for features with navigation', () => {
-    render(<WhatsNewPage version={LISTED} onDismiss={vi.fn()} />);
-    expect(screen.getByTestId('try-it-onboarding.whatsNew.i18n')).toBeDefined();
-    expect(screen.getByTestId('try-it-onboarding.whatsNew.help')).toBeDefined();
-    expect(screen.getByTestId('try-it-onboarding.whatsNew.onboarding')).toBeDefined();
-  });
-
-  it('should navigate and dismiss when "Try it now" is clicked', () => {
+  it('offers Try it now on a highlight that names a page, and goes there', () => {
+    const features = WHATS_NEW[LISTED] ?? [];
+    const leading = features.find((feature) => feature.navigateTo !== undefined);
+    if (!leading) throw new Error(`${LISTED} names no page`);
     const onDismiss = vi.fn();
     render(<WhatsNewPage version={LISTED} onDismiss={onDismiss} />);
-    fireEvent.click(screen.getByTestId('try-it-onboarding.whatsNew.i18n'));
+    for (const feature of features) {
+      expect(screen.queryByTestId(`try-it-${feature.titleKey}`) !== null, feature.titleKey).toBe(
+        feature.navigateTo !== undefined,
+      );
+    }
+    fireEvent.click(screen.getByTestId(`try-it-${leading.titleKey}`));
     expect(onDismiss).toHaveBeenCalledOnce();
-    expect(mockNavigate).toHaveBeenCalledWith('settings');
+    expect(mockNavigate).toHaveBeenCalledWith(leading.navigateTo);
   });
 
   it('links the full changelog to the Changelog tab of the Marketplace page', () => {
@@ -172,182 +246,149 @@ describe('WhatsNewPage', () => {
     );
   });
 
-  it('lists every release since the version last opened, newest first', () => {
-    // An upgrade from 1.68 to 1.70 showed 1.70 alone: what 1.69 brought was
-    // never told.
-    mockSince.value = '1.68.0';
-    render(<WhatsNewPage version="1.70.0" onDismiss={vi.fn()} />);
+  it('shows the newest release since the version last opened, and counts the ones before it in a line to the changelog', () => {
+    // An upgrade over three releases showed the three, one under the other;
+    // from 1.70.0 to 1.89.0 that was 97 cards.
+    mockSince.value = listed(3);
+    render(<WhatsNewPage version={LISTED} onDismiss={vi.fn()} />);
 
-    const shown = [...document.querySelectorAll('[data-testid^="release-"]')].map((node) =>
-      node.getAttribute('data-testid'),
-    );
-    expect(shown).toEqual(['release-1.70.0', 'release-1.69.0']);
-    for (const feature of [...(WHATS_NEW['1.70.0'] ?? []), ...(WHATS_NEW['1.69.0'] ?? [])]) {
-      expect(screen.getByText(feature.titleKey)).toBeDefined();
+    expect(screen.getByTestId(`release-${LISTED}`)).toBeDefined();
+    for (const older of [listed(1), listed(2), listed(3)]) {
+      expect(screen.queryByTestId(`release-${older}`)).toBeNull();
     }
-    for (const feature of WHATS_NEW['1.68.0'] ?? []) {
-      expect(screen.queryByText(feature.titleKey)).toBeNull();
-    }
-    expect(screen.getByRole('heading', { name: '1.69.0' })).toBeDefined();
-    expect(screen.getByTestId('whats-new-since').textContent).toBe(
-      'onboarding.whatsNewSince(1.68.0)',
+    expect(cards()).toEqual((WHATS_NEW[LISTED] ?? []).map((f) => `feature-${f.titleKey}`));
+    const before = screen.getByTestId('whats-new-before');
+    expect(before.tagName).toBe('A');
+    expect(before.getAttribute('href')).toBe(CHANGELOG_URL);
+    expect(before.getAttribute('target')).toBe('_blank');
+    const counted = minorOf(LISTED)[1] - minorOf(listed(3))[1] - 1;
+    expect(counted).toBe(2);
+    expect(before.textContent).toBe(`onboarding.whatsNewBefore(${counted},${listed(3)})`);
+    expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
+  });
+
+  it('from a version long before the table, shows five cards at most and the line of the versions before', () => {
+    // The table no longer lists the releases a year-old version brought, and
+    // the line counts them from the version numbers.
+    const since = minorsBefore(LISTED, 19);
+    mockSince.value = since;
+    render(<WhatsNewPage version={LISTED} onDismiss={vi.fn()} />);
+
+    expect(cards().length).toBeGreaterThan(0);
+    expect(cards().length).toBeLessThanOrEqual(MAX_HIGHLIGHTS);
+    expect(MAX_HIGHLIGHTS).toBe(5);
+    expect(screen.getByTestId('whats-new-before').textContent).toBe(
+      `onboarding.whatsNewBefore(18,${since})`,
     );
   });
 
-  it('shows the releases an upgrade skipped even when the current one lists nothing', () => {
-    const onDismiss = vi.fn();
-    mockSince.value = '1.69.0';
-    render(<WhatsNewPage version="1.70.4" onDismiss={onDismiss} />);
+  it('caps a release with more than five highlights at five', () => {
+    const many = [...(WHATS_NEW[LISTED] ?? []), ...(WHATS_NEW[listed(1)] ?? [])];
+    expect(many.length).toBeGreaterThan(MAX_HIGHLIGHTS);
+    const table = WHATS_NEW as Record<string, (typeof many)[number][]>;
+    const kept = table[LISTED];
+    table[LISTED] = many;
+    try {
+      render(<WhatsNewPage version={LISTED} onDismiss={vi.fn()} />);
+      expect(cards()).toEqual(many.slice(0, MAX_HIGHLIGHTS).map((f) => `feature-${f.titleKey}`));
+    } finally {
+      if (kept) table[LISTED] = kept;
+    }
+  });
 
-    expect(screen.getByTestId('release-1.70.0')).toBeDefined();
+  it('shows the release an upgrade skipped even when the current one lists nothing', () => {
+    const onDismiss = vi.fn();
+    mockSince.value = listed(2);
+    render(<WhatsNewPage version={patchOf(LISTED)} onDismiss={onDismiss} />);
+
+    expect(screen.getByTestId(`release-${LISTED}`)).toBeDefined();
+    expect(screen.getByText(`SandForge v${patchOf(LISTED)}`)).toBeDefined();
+    expect(screen.getByTestId('whats-new-before').textContent).toBe(
+      `onboarding.whatsNewBefore(1,${listed(2)})`,
+    );
     expect(onDismiss).not.toHaveBeenCalled();
   });
 
-  it('shows the current release alone, with no version headings, after a one-release upgrade', () => {
-    mockSince.value = '1.69.0';
-    render(<WhatsNewPage version="1.70.0" onDismiss={vi.fn()} />);
+  it('shows the current release alone, with no line, after a one-release upgrade', () => {
+    for (const since of [listed(1), patchOf(listed(1))]) {
+      cleanup();
+      mockSince.value = since;
+      render(<WhatsNewPage version={LISTED} onDismiss={vi.fn()} />);
 
-    expect(screen.getByTestId('release-1.70.0')).toBeDefined();
-    expect(screen.queryByTestId('release-1.69.0')).toBeNull();
-    expect(screen.queryByRole('heading', { name: '1.70.0' })).toBeNull();
-    expect(screen.queryByTestId('whats-new-since')).toBeNull();
-  });
-
-  it('lists the current release alone when the version last opened is unknown, later or not a version', () => {
-    for (const since of [undefined, '', '1.71.0', 'next']) {
-      expect(releasesToShow('1.70.0', since).map((release) => release.version)).toEqual(['1.70.0']);
+      expect(screen.getByTestId(`release-${LISTED}`)).toBeDefined();
+      expect(screen.queryByTestId('whats-new-before')).toBeNull();
     }
   });
 
+  it('shows the current release alone when the version last opened is unknown, later or not a version', () => {
+    for (const since of [undefined, '', patchOf(LISTED), 'next']) {
+      expect(releaseToShow(LISTED, since)?.version).toBe(LISTED);
+      expect(featureReleasesBefore(LISTED, since)).toBe(0);
+    }
+  });
+
+  it('counts the feature releases between two versions of a major, and none across majors', () => {
+    expect(featureReleasesBefore('1.89.0', '1.70.0')).toBe(18);
+    expect(featureReleasesBefore('1.89.0', '1.88.3')).toBe(0);
+    expect(featureReleasesBefore('1.89.0', '1.87.5')).toBe(1);
+    // The releases 1.x had after 1.95.0 are not known from 2.1.0: the
+    // changelog link below lists them.
+    expect(featureReleasesBefore('2.1.0', '1.95.0')).toBe(0);
+    expect(featureReleasesBefore('1.89.0', '1.90.0')).toBe(0);
+  });
+
   it('shows the newest release listed before a patch release that lists nothing, as Help asks with no version last opened', () => {
-    expect(WHATS_NEW['1.70.1']).toBeUndefined();
-    expect(releasesToShow('1.70.1', undefined, true).map((release) => release.version)).toEqual([
-      '1.70.0',
-    ]);
-    expect(releasesToShow('1.70.1', '', true).map((release) => release.version)).toEqual([
-      '1.70.0',
-    ]);
-    expect(releasesToShow('0.0.1', undefined, true)).toEqual([]);
-    expect(releasesToShow('next', undefined, true)).toEqual([]);
+    const patch = patchOf(LISTED);
+    expect(WHATS_NEW[patch]).toBeUndefined();
+    expect(releaseToShow(patch, undefined, true)?.version).toBe(LISTED);
+    expect(releaseToShow(patch, '', true)?.version).toBe(LISTED);
+    expect(releaseToShow('0.0.1', undefined, true)).toBeUndefined();
+    expect(releaseToShow('next', undefined, true)).toBeUndefined();
     // After an update, a release with nothing of its own still shows nothing.
-    expect(releasesToShow('1.70.1')).toEqual([]);
+    expect(releaseToShow(patch)).toBeUndefined();
   });
 
   it('shows from Help the release a patch release stands for, and closes on an update to it', () => {
     const onDismiss = vi.fn();
     mockStandIn.value = true;
-    const { unmount } = render(<WhatsNewPage version="1.70.1" onDismiss={onDismiss} />);
-    expect(screen.getByTestId('release-1.70.0')).toBeDefined();
+    const { unmount } = render(<WhatsNewPage version={patchOf(LISTED)} onDismiss={onDismiss} />);
+    expect(screen.getByTestId(`release-${LISTED}`)).toBeDefined();
+    expect(screen.queryByTestId('whats-new-before')).toBeNull();
     expect(onDismiss).not.toHaveBeenCalled();
     unmount();
     mockStandIn.value = false;
-    render(<WhatsNewPage version="1.70.1" onDismiss={onDismiss} />);
+    render(<WhatsNewPage version={patchOf(LISTED)} onDismiss={onDismiss} />);
     expect(screen.queryByTestId('whats-new-page')).toBeNull();
     expect(onDismiss).toHaveBeenCalledOnce();
   });
 
   it('closes itself when no release since the version last opened lists anything', () => {
     const onDismiss = vi.fn();
-    mockSince.value = '1.70.0';
-    render(<WhatsNewPage version="1.70.1" onDismiss={onDismiss} />);
+    mockSince.value = LISTED;
+    render(<WhatsNewPage version={patchOf(LISTED)} onDismiss={onDismiss} />);
 
     expect(screen.queryByTestId('whats-new-page')).toBeNull();
     expect(onDismiss).toHaveBeenCalledOnce();
   });
 
   it('compares versions by their numbers, not as text', () => {
-    // As text, 1.9.0 sorts after 1.10.0 and 1.100.0 before 1.20.0.
-    expect(releasesToShow('1.39.12', '1.39.9').map((release) => release.version)).toEqual([
-      '1.39.12',
-      '1.39.11',
-      '1.39.10',
-    ]);
-  });
-
-  it('should not render "Try it now" for features without navigation', () => {
-    render(<WhatsNewPage version={LISTED} onDismiss={vi.fn()} />);
-    // a11y and branding features have no navigateTo
-    expect(screen.queryByTestId('try-it-onboarding.whatsNew.a11y')).toBeNull();
-    expect(screen.queryByTestId('try-it-onboarding.whatsNew.branding')).toBeNull();
-  });
-
-  it('says where each 1.83.0 highlight is, by the names the panel gives those places in every language', () => {
-    // A highlight says what one can do and where: the page, tab or group it
-    // names is the one the panel shows, and Try it now opens that page.
-    const PLACES: ReadonlyArray<{ key: string; route?: string; names: readonly string[] }> = [
-      { key: 'recovery1830', route: 'recovery', names: ['nav.recovery'] },
-      {
-        key: 'launcher1830',
-        names: ['sidePanel.group.fill', 'sidePanel.group.automate'],
-      },
-      {
-        key: 'dataopsSync1830',
-        route: 'dataops',
-        names: ['dataops.anonymize', 'sync.tabs.schedules'],
-      },
-      { key: 'stagingReplay1830', route: 'checkpoint', names: ['nav.checkpoint', 'org.staging'] },
-      { key: 'home1830', route: 'home', names: ['nav.home'] },
-    ];
-    const listed = WHATS_NEW['1.83.0'] ?? [];
-    expect(listed.map((feature) => feature.titleKey)).toEqual(
-      PLACES.map((place) => `onboarding.whatsNew.${place.key}`),
-    );
-    for (const [feature, place] of listed.map((one, at) => [one, PLACES[at]] as const)) {
-      expect(feature.descKey).toBe(`onboarding.whatsNew.${place?.key}Desc`);
-      expect(feature.navigateTo).toBe(place?.route);
-    }
-    const textOf = (catalogue: unknown, key: string): string =>
-      String(
-        key
-          .split('.')
-          .reduce<unknown>(
-            (node, part) => (node as Record<string, unknown> | undefined)?.[part],
-            catalogue,
-          ),
-      );
-    const unnamed: string[] = [];
-    for (const locale of ['en', 'fr', 'de', 'es', 'pt-BR', 'ja']) {
-      const catalogue: unknown = JSON.parse(
-        readFileSync(resolve(__dirname, '..', '..', 'i18n', 'locales', `${locale}.json`), 'utf8'),
-      );
-      for (const place of PLACES) {
-        const description = textOf(catalogue, `onboarding.whatsNew.${place.key}Desc`);
-        for (const name of place.names) {
-          if (!description.includes(textOf(catalogue, name))) {
-            unnamed.push(`${locale} ${place.key}Desc: ${textOf(catalogue, name)} (${name})`);
-          }
-        }
-      }
-    }
-    expect(unnamed).toEqual([]);
-  });
-
-  it('names Rehearse as the Review button does in French and German, now that skipped releases show', () => {
-    // « Répéter » read "repeat" and „Proben“ "samples"; the button became
-    // « Essai à blanc » and „Probelauf“, the words of Automation's dry run,
-    // which writes nothing, then « Répéter dans la cible » and „Testlauf im
-    // Ziel“. An upgrade from before 1.43 lists this entry again.
-    for (const [catalogue, retired] of [
-      [fr, /Essai à blanc|Répéter (?!dans la cible)/],
-      [de, /\bProben\b|Probelauf/],
-    ] as const) {
-      const entry = catalogue.onboarding.whatsNew.gaps1430Desc;
-      expect(entry).toContain(catalogue.forgeRun.rehearsal.action);
-      expect(entry).not.toMatch(retired);
-    }
+    // As text, 1.100.0 sorts before 1.89.0 and 1.9.0 after it.
+    const [major] = minorOf(LISTED);
+    expect(releaseToShow(`${major}.100.0`, `${major}.9.0`)?.version).toBe(LISTED);
+    expect(featureReleasesBefore(`${major}.100.0`, `${major}.9.0`)).toBe(90);
   });
 });
 
 /**
- * From 1.82.0 on, a highlight says in one sentence what a release lets you do
+ * A highlight says in one sentence what a release lets you do
  * and where: in a module, a terminal, a CI job, sf or an AI agent.
  *
  * 1.82.0 first shipped five descriptions of 239 to 646 characters in English,
  * up to 801 in French, each a paragraph of flags, sandforge.yaml keys,
  * conditions and caveats, on the panel every upgrader opens. They were
  * rewritten to one sentence each; flags, keys, conditions and what is not yet
- * proven belong to the changelog and the guides. Releases before 1.82.0 keep
- * the text they shipped with.
+ * proven belong to the changelog and the guides. The table lists no release
+ * before 1.82.0 any more: the rule holds for every release it lists.
  *
  * Each cap leaves a little room above the rewritten 1.82.0 lines, and none
  * for a second clause of options:
@@ -360,9 +401,7 @@ describe('WhatsNewPage', () => {
  *    hold it back;
  *  - an English title, 40 characters, and five highlights per release.
  */
-describe("What's New stays short from 1.82.0 on", () => {
-  const LIGHT_SINCE = '1.82.0';
-  const MAX_HIGHLIGHTS = 5;
+describe("What's New stays short", () => {
   const MAX_TITLE_EN = 40;
   const MAX_DESCRIPTION: Readonly<Record<string, number>> = {
     en: 170,
@@ -373,17 +412,6 @@ describe("What's New stays short from 1.82.0 on", () => {
     ja: 130,
   };
   const CATALOGUES: Readonly<Record<string, unknown>> = { en, fr, de, es, 'pt-BR': ptBR, ja };
-
-  /** Whether `version` is `since` or a later release, compared by numbers. */
-  const isAtOrAfter = (version: string, since: string): boolean => {
-    const a = version.split('.').map(Number);
-    const b = since.split('.').map(Number);
-    for (let i = 0; i < 3; i++) {
-      const delta = (a[i] ?? 0) - (b[i] ?? 0);
-      if (delta !== 0) return delta > 0;
-    }
-    return true;
-  };
 
   /** The text a catalogue holds under a dotted key. */
   const textOf = (catalogue: unknown, key: string): string =>
@@ -399,15 +427,7 @@ describe("What's New stays short from 1.82.0 on", () => {
   /** Characters as a reader counts them, a Japanese one as one. */
   const lengthOf = (text: string): number => [...text].length;
 
-  const lightReleases = Object.entries(WHATS_NEW).filter(([version]) =>
-    isAtOrAfter(version, LIGHT_SINCE),
-  );
-
-  it('applies to 1.82.0 and every release after it, never to one before', () => {
-    const versions = lightReleases.map(([version]) => version);
-    expect(versions).toContain('1.82.0');
-    expect(versions).not.toContain('1.81.0');
-  });
+  const lightReleases = Object.entries(WHATS_NEW);
 
   it('caps the descriptions of every language the panel ships in', () => {
     const shipped = readdirSync(resolve(__dirname, '..', '..', 'i18n', 'locales'))

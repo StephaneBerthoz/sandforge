@@ -280,7 +280,6 @@ describe('ForgeRehearseAction in French and German', () => {
         catalogue.reports.context.rehearsedBefore,
         catalogue.reports.detailField.updatesNotRehearsed,
         catalogue.errors.wholeOrgRehearsal.explanation,
-        catalogue.onboarding.whatsNew.gaps1430Desc,
       ];
       expect(said.filter((text) => dryRun.test(text))).toEqual([]);
     },

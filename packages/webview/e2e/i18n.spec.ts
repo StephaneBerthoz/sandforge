@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 
 import { MOCK_ORGS } from './fixtures';
 import { MockBridge } from './helpers';
+import { NEWEST_WHATS_NEW } from './helpers/whatsNewReleases';
 import { sendExtensionMessage } from './mocks/vscode-api';
 
 /**
@@ -272,7 +273,12 @@ test.describe('i18n — a new panel on an editor in French', () => {
         timestamp: 0,
         payload: { route: 'orgs', orgAction: 'import-cli' },
       },
-      { type: 'whats-new:show', id: 'whatsnew-1', timestamp: 0, payload: { version: '1.0.0' } },
+      {
+        type: 'whats-new:show',
+        id: 'whatsnew-1',
+        timestamp: 0,
+        payload: { version: NEWEST_WHATS_NEW },
+      },
     ]);
     await page.addInitScript(() => {
       const w = window as unknown as Record<string, unknown>;

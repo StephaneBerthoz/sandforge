@@ -238,7 +238,6 @@ describe('a language names one thing with one word', () => {
   it('names every list of runs History, and sends the reader to it by that name', () => {
     const pointsToIt = [
       'automation.seedStepNote',
-      'onboarding.whatsNew.takeBack1630Desc',
       'howTo.forge.tip',
       'howTo.seed.tip',
       'forgeRun.stopUnanswered',
@@ -294,12 +293,10 @@ describe('a language names one thing with one word', () => {
 
   /* What's New for 1.62.0 and 1.63.0 named Seed's copy of real records
      "Clone from Org", a card the Seed page has not shown since it was renamed
-     Copy records from another org. */
+     Copy records from another org. The steps of Seed's empty state and Help
+     name it as the card does. */
   it("names Seed's copy of records from another org by the words of its card, on every surface", () => {
-    const naming = [
-      'onboarding.whatsNew.saferCopies1620Desc',
-      'onboarding.whatsNew.takeBack1630Desc',
-    ];
+    const naming = ['seed.emptyState.step2', 'help.seedContent'];
     const formerNames: Record<string, string[]> = {
       en: ['Clone from Org'],
       fr: ['Clone from Org', 'Cloner depuis une org'],

@@ -159,7 +159,6 @@ describe('OrgEditDialog', () => {
       fr.forge.allPreviewRealData,
       fr.dataopsEmpty.objects.staging,
       fr.dataopsEmpty.org.staging,
-      fr.onboarding.whatsNew.replay1810Desc,
       fr.automation.runnability.paletteNote,
       fr.automation.runnability.syncNeedsApproval,
       fr.automation.runnability.writeNeedsApproval,
