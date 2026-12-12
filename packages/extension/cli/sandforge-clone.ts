@@ -494,7 +494,8 @@ import {
   sameRecord,
 } from './clone/remove.js';
 import { fieldsNotWrittenLines } from './clone/fieldsNotWritten.js';
-import { typeDryRunCloneTarget } from './clone/dryRunRefusals.js';
+import { typeCloneTarget, typeDryRunCloneTarget } from './clone/dryRunRefusals.js';
+import { noteRefusal, PRODUCTION_TARGET } from './jsonFailure.js';
 
 // The reading of the command line, the removal and what every removal says of
 // its sweep are modules of their own, given on from here as they were: the
@@ -5819,7 +5820,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   /** The target as its Organization record says it is, once typed. */
   let typedTarget: TypedOrg | undefined = dryTarget?.org;
   if (!args.dryRun && !args.listObjects) {
-    const target = await typeOrg(conns.get(args.target)!);
+    const target = await typeCloneTarget(conns.get(args.target)!);
     typedTarget = target;
     targetOrgId = target.id;
     audited.set(target.id, { alias: args.target, username: targetOrg.username });
@@ -5831,6 +5832,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     const refusal = productionRefusal(args.target, target, 'clone');
     if (refusal) {
       recordClone({ outcome: 'stopped', code: 'PRODUCTION_TARGET', context: runAudit().context() });
+      // Under --json, the answer of its exit says PRODUCTION_TARGET, as Seed's and Sync's.
+      noteRefusal(PRODUCTION_TARGET, refusal);
       process.stderr.write(`${refusal}\n`);
       process.exit(1);
     }

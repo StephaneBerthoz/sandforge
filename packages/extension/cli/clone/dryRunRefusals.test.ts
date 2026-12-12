@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Connection } from 'jsforce';
-import { typeDryRunCloneTarget } from './dryRunRefusals.js';
+import { typeCloneTarget, typeDryRunCloneTarget } from './dryRunRefusals.js';
 import { productionRefusal } from './remove.js';
+import { failureAnswer } from '../jsonFailure.js';
 
 /** An org whose Organization record says `row`, its edition `edition`. */
 function orgSaying(row: { IsSandbox?: boolean } | undefined, edition?: string): Connection {
@@ -77,5 +78,25 @@ describe('typeDryRunCloneTarget', () => {
       'The org gave no Organization record: whether it is a sandbox cannot be told.',
     );
     expect(said).toEqual([]);
+  });
+});
+
+describe('typeCloneTarget', () => {
+  it('notes an org it cannot type under ORG_UNTYPED, for the answer the run exits with to say it', async () => {
+    const thrown = await typeCloneTarget(orgSaying(undefined)).catch((err: unknown) => err);
+
+    // As the clone's last lines say an error thrown out of its main.
+    const said = `FATAL: ${(thrown as Error).stack ?? String(thrown)}\n`;
+    expect(failureAnswer({ tool: 'sandforge-clone', exitCode: 1, stderr: said }).refused).toEqual({
+      code: 'ORG_UNTYPED',
+      message: 'The org gave no Organization record: whether it is a sandbox cannot be told.',
+    });
+  });
+
+  it('gives the org as typeOrg types it', async () => {
+    expect(await typeCloneTarget(orgSaying({ IsSandbox: true }))).toEqual({
+      id: '00D000000000001AAA',
+      sandbox: true,
+    });
   });
 });

@@ -53,8 +53,8 @@ interface CloneOrgs {
   volume?: { accounts: number; contacts: number };
   /** How the target is set up besides what it creates. */
   target?: TargetSetup;
-  /** What the target's Organization record says, in place of a sandbox. */
-  kind?: { IsSandbox: boolean; OrganizationType?: string };
+  /** What the target's Organization record says, in place of a sandbox; `unread` when it will not say. */
+  kind?: { IsSandbox: boolean; OrganizationType?: string } | 'unread';
   /**
    * Why sf could not show TGT, when it could not: made as sf is asked, as
    * the real one is, which notes its code as it is made.
@@ -119,10 +119,13 @@ function cloneOrgs(over: CloneOrgs = {}): ArrangedOrgs {
       : (new Proxy(target, {
           get(conn, property, receiver) {
             if (property !== 'query') return Reflect.get(conn, property, receiver) as unknown;
-            return async (soql: string) =>
-              /FROM Organization/.test(soql)
-                ? page([{ Id: '00D000000000002AAA', ...over.kind }])
-                : conn.query(soql);
+            return async (soql: string) => {
+              if (!/FROM Organization/.test(soql)) return conn.query(soql);
+              if (over.kind === 'unread') {
+                throw new Error('INSUFFICIENT_ACCESS: the user cannot read Organization');
+              }
+              return page([{ Id: '00D000000000002AAA', ...over.kind }]);
+            };
           },
         }) as Connection);
   const read = sourceConn(source);
@@ -216,9 +219,16 @@ const TABLE: Array<RefusalRow & { orgs?: CloneOrgs }> = [
     // Read all the same, which only reads, and named, as a seed's dry run names it.
     dryRun: { as: 'listed', exit: DONE_EXIT },
     coded: false,
-    // Finding: the real run's refusal is said in a sentence no code is
-    // noted for, read as FAILED.
-    known: ['real run --json: refused.code "FAILED", where the table says PRODUCTION_TARGET'],
+  },
+  {
+    name: 'a target that will not say what org it is',
+    code: 'ORG_UNTYPED',
+    line: lineOf(ENERGY),
+    orgs: { kind: 'unread' },
+    exit: FAILED_EXIT,
+    // Refused as the real run is, as a seed's and a sync's dry runs refuse one.
+    dryRun: { as: 'refused', exit: FAILED_EXIT },
+    coded: false,
   },
   {
     name: 'a query that chooses no record',

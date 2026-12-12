@@ -265,24 +265,29 @@ describe('a script that ends on a failure with --json', () => {
         '--dry-run',
         '--json',
       ],
-      /^FATAL: FetchError: request to https:\/\/127\.0\.0\.1:9\/.*ECONNREFUSED/,
+      // Its dry run types the target first, as its real run does: an org
+      // that does not answer is one it cannot tell from a production one,
+      // as Seed and Sync say of theirs. The reason is the error's own words.
+      'ORG_UNTYPED',
+      /^request to https:\/\/127\.0\.0\.1:9\/.*ECONNREFUSED/,
     ],
     [
       'cleanup',
       'its org at no URL',
       ['--target', 'DEV', '--since', 'today', '--dry-run', '--json'],
+      'FAILED',
       /^FATAL: TypeError: Only absolute URLs are supported$/,
     ],
   ] as const)(
     'answers the reason %s gave for a fault, %s, never a frame of its stack nor a path of this machine',
-    async (tool, _org, args, reason) => {
+    async (tool, _org, args, code, reason) => {
       const ran = await run(tool, args, tool === 'clone' ? closedSf : badUrlSf);
 
       expect(ran.code, ran.stderr).toBe(1);
       // The stack is there, on stderr, as before.
       expect(ran.stderr).toMatch(/\n\s+at /);
       const answer = JSON.parse(ran.stdout) as { refused: { code: string; message: string } };
-      expect(answer.refused.code).toBe('FAILED');
+      expect(answer.refused.code).toBe(code);
       expect(answer.refused.message).toMatch(reason);
       expect(answer.refused.message).not.toMatch(/^\s*at |node:internal|node_modules|file:\/\//);
     },
