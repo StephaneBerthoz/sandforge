@@ -61,6 +61,15 @@ export class AnonymizedAsWritten {
   }
 
   /**
+   * The fields anonymized on an object so far, by their source names: what
+   * the run writes itself in its rows (`writtenByTheRun`). None of the short
+   * texts, which change only where personal data is found.
+   */
+  fieldsOf(objectApiName: string): ReadonlySet<string> {
+    return this.fields.get(objectApiName) ?? new Set<string>();
+  }
+
+  /**
    * What the run's result says of it: `anonymizedAsWritten` always, and
    * `shortTexts` when it read some.
    */

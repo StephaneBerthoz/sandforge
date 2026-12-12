@@ -319,6 +319,7 @@ import {
   anonymizedRepeat,
   heldUnique,
   keyedFieldOf,
+  writtenByTheRun,
   type UpsertOfThePage,
 } from './uniquePersonalFields.js';
 import { keepPartialSummary } from './interruptedRun.js';
@@ -18640,6 +18641,8 @@ export class ForgeExecutor {
    *   row is held to it.
    * @param linkedByTheirValue - The payloads holding a unique value the target
    *   holds (`uniqueValueGaps`).
+   * @param written - The fields the run writes itself (`writtenByTheRun`): a
+   *   row meeting a value on one of them is counted refused, never linked.
    */
   private simulateWrite(
     state: ExecutionState,
@@ -18651,6 +18654,7 @@ export class ForgeExecutor {
     createdWithoutType?: (built: CleanedRecord) => void,
     targetFields?: readonly FieldInfo[],
     linkedByTheirValue: ReadonlyMap<Record<string, unknown>, string> = new Map(),
+    written?: ReadonlySet<string>,
   ): void {
     const { simulated } = state;
     if (!simulated) return;
@@ -18695,6 +18699,7 @@ export class ForgeExecutor {
       const sourceId = typeof built.source['Id'] === 'string' ? built.source['Id'] : undefined;
       const linkedUnderField = linkedByTheirValue.get(payload);
       if (linkedUnderField !== undefined) {
+        if (repeats.refused(payload, built, linkedUnderField, written)) continue;
         tally.linkedExistingCount++;
         linkedHere++;
         linkedUnder.add(linkedUnderField);
@@ -18710,7 +18715,7 @@ export class ForgeExecutor {
       const twin = keys
         .map(({ field, key }) => ({ field, id: simulated.holderOf(objectApiName, field, key) }))
         .find((held) => held.id !== undefined);
-      if (twin?.id !== undefined && repeats.refused(payload, built, twin.field)) continue;
+      if (twin?.id !== undefined && repeats.refused(payload, built, twin.field, written)) continue;
       if (twin?.id !== undefined) {
         tally.linkedExistingCount++;
         tally.linkedToCreatedCount = (tally.linkedToCreatedCount ?? 0) + 1;
@@ -19966,8 +19971,10 @@ export class ForgeExecutor {
           config.decisions.truncate(node.objectApiName, payload, lengths, state.decisionsApplied);
         }
       }
-      // The contacts that go without their account: see `PrivateContacts`.
+      // The contacts that go without their account, and the fields whose value the run
+      // writes itself: see `PrivateContacts` and `WriteNodeInput.writtenByTheRun`.
       state.privateContacts.note(node.objectApiName, cleanedRecords, recordsToInsert);
+      const written = writtenByTheRun(state, node.objectApiName, upsert);
 
       // What a simulation finds the target would refuse or change in these
       // rows, as a real run would send them, and the rows it would link to a
@@ -20107,6 +20114,7 @@ export class ForgeExecutor {
               createdWithoutType,
               targetFields,
               linkedByTheirValue,
+              written,
             );
             continue;
           }
@@ -20118,6 +20126,7 @@ export class ForgeExecutor {
               fieldInfos,
               creatableFields: effectiveCreatableSet,
               upsertMode: config.upsertMode,
+              writtenByTheRun: written,
               // One key for every page of an object read page by page.
               ...(page?.tableKeys ? { tableKeys: page.tableKeys } : {}),
               ...upsert.writes(),

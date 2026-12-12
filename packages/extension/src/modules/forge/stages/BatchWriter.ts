@@ -295,6 +295,16 @@ export interface WriteNodeInput {
   /** Insert vs upsert behaviour for this execution. */
   upsertMode: 'auto' | 'off';
   /**
+   * The fields, under the names the rows go under, whose value the run writes
+   * itself on this node: those a method anonymizes, the personal key of an
+   * upsert written as read aside, and those the user has it cut. A row the
+   * target refuses as a duplicate on one of them is never linked to the
+   * record the refusal names, whatever value it holds: a pseudonym that fell
+   * on the value read linked the row to the copy of another person
+   * (`refusedOnAValueWritten`). Absent, a field goes by its value alone.
+   */
+  writtenByTheRun?: ReadonlySet<string>;
+  /**
    * For a node written a page at a time, the external ids its upsert may match
    * by, judged on every row the run reads of it before its first page.
    * Picked on one page's rows, two pages could pick two keys, or a key one
@@ -687,6 +697,8 @@ interface NodeWrite {
   readonly upsertField: string | undefined;
   /** The users the run's owner mapping gives records to: see `WriteNodeInput.ownersMapped`. */
   readonly ownersMapped: ReadonlySet<string> | undefined;
+  /** The fields the run writes itself: see `WriteNodeInput.writtenByTheRun`. */
+  readonly writtenByTheRun: ReadonlySet<string> | undefined;
   /** The fields the run made unreachable: see `WriteNodeInput.contactPoints`. */
   readonly contactPoints: WriteNodeInput['contactPoints'];
   /**
@@ -1276,6 +1288,7 @@ export class BatchWriter {
       locked: [],
       upsertField,
       ownersMapped: input.ownersMapped,
+      writtenByTheRun: input.writtenByTheRun,
       contactPoints: input.contactPoints,
       remembered: new Set(
         [...(input.picklistFields ?? [])]
@@ -2309,7 +2322,7 @@ export class BatchWriter {
     // record named holds it by chance: another person's, never linked.
     const written =
       existing.kind === 'linked'
-        ? refusedOnAValueWritten(result.errors, payload, built?.cleaned)
+        ? refusedOnAValueWritten(result.errors, payload, built?.cleaned, write.writtenByTheRun)
         : undefined;
     if (existing.kind === 'linked' && written === undefined) {
       // The target refused the row because it holds it, and said which

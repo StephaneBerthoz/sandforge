@@ -9,6 +9,7 @@ import type {
 } from './ForgeExecutor.js';
 import { runAnonymization } from './ForgeAnonymizer.js';
 import { canonicalRecordId } from '../../core/common/existingRecordMatch.js';
+import { PIIDetector, personalFieldsByApiName } from '../../core/precheck/PIIDetector.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -441,5 +442,108 @@ describe('a row the target refuses for a unique value the anonymization wrote', 
     expect(second.summary.failedCount).toBeGreaterThanOrEqual(4);
     expect(second.summary.successCount + second.summary.failedCount).toBe(20);
     expect(target.records.size).toBe(20 + second.summary.successCount);
+  });
+});
+
+describe('a row refused on a unique field the run anonymizes, its pseudonym the value read', () => {
+  /** An anonymizer whose pseudonym of the number falls on the value read, as one of 36 does on a field of one character. */
+  const asRead = (request: { records: Row[] }): Row[] => request.records.map((row) => ({ ...row }));
+
+  /** A target holding the copy of another person under the first number. */
+  function heldByAnother(): ReturnType<typeof uniqueTarget> {
+    const target = uniqueTarget(false);
+    target.records.set(contactId('T', 900), { LastName: 'Copy', Customer_SSN__c: SSNS[0] });
+    return target;
+  }
+
+  it('is never linked to the record of another person the target holds, in the run as in the dry run', async () => {
+    // Run for real on a field of one character, the pseudonym of `o` was `o`:
+    // taken for a value written as read, the row was linked to the copy of
+    // another contact the run before had given `o`.
+    const dry = await run(heldByAnother(), false, { dryRun: true }, { anonymize: asRead });
+    const target = heldByAnother();
+    const ran = await run(target, false, {}, { anonymize: asRead });
+
+    expect(ran.summary).toMatchObject({ successCount: 2, linkedCount: 0, failedCount: 1 });
+    expect(ran.summary.remapTable?.[SOURCE[0]['Id'] as string]).toBeUndefined();
+    expect(JSON.stringify(ran.summary.errors)).toContain(
+      'Not linked to the record the target names: Customer_SSN__c is a field the run anonymizes or cuts',
+    );
+    expect(dry.summary).toMatchObject({ wouldInsertCount: 2, linkedCount: 0, failedCount: 1 });
+  });
+
+  it('is never linked to the copy of the row before it the run wrote, in the run as in the dry run', async () => {
+    const contacts: Contacts = {
+      fields: [
+        field('Id', { createable: false, updateable: false, type: 'id' }),
+        field('LastName'),
+        field('Customer_SSN__c', { length: 11 }),
+      ],
+      target: contactFields(false),
+      rows: [SSNS[0], SSNS[0]].map((ssn, i) => ({
+        Id: contactId('S', i + 1),
+        LastName: `Person ${i + 1}`,
+        Customer_SSN__c: ssn,
+      })),
+    };
+
+    const dry = await run(
+      uniqueTarget(false),
+      false,
+      { dryRun: true },
+      { anonymize: asRead },
+      contacts,
+    );
+    const ran = await run(uniqueTarget(false), false, {}, { anonymize: asRead }, contacts);
+
+    expect(dry.summary).toMatchObject({ wouldInsertCount: 1, linkedCount: 0, failedCount: 1 });
+    expect(ran.summary).toMatchObject({ successCount: 1, linkedCount: 0, failedCount: 1 });
+  });
+
+  it('is linked as before on a unique field the run writes as read, beside the one it anonymizes', async () => {
+    // A badge number no rule names goes as read: the record the target holds
+    // under it is the copy of the same person, and the row is linked to it.
+    const fields = [
+      ...contactFields(false),
+      field('Badge__c', { length: 10, unique: true, type: 'string' }),
+    ];
+    const rows = SOURCE.map((row, i) => ({ ...row, Badge__c: `B-${i + 1}` }));
+    const heldByTheSame = (): ReturnType<typeof uniqueTarget> => {
+      const target = uniqueTarget(false, fields);
+      target.records.set(contactId('T', 900), { LastName: 'Copy', Badge__c: 'B-1' });
+      return target;
+    };
+
+    const dry = await run(heldByTheSame(), false, { dryRun: true }, {}, { fields, rows });
+    const ran = await run(heldByTheSame(), false, {}, {}, { fields, rows });
+
+    expect(ran.summary).toMatchObject({ successCount: 2, linkedCount: 1, failedCount: 0 });
+    expect(ran.summary.remapTable?.[SOURCE[0]['Id'] as string]).toBe(contactId('T', 900));
+    expect(dry.summary).toMatchObject({ wouldInsertCount: 2, linkedCount: 1, failedCount: 0 });
+  });
+
+  it('leaves a second run of the mode everything linked by a unique text nothing touched', async () => {
+    const fields = [
+      ...contactFields(false),
+      field('Badge__c', { length: 10, unique: true, type: 'string' }),
+    ];
+    const rows = SOURCE.map((row, i) => ({ ...row, Badge__c: `B-${i + 1}` }));
+    const everything = {
+      anonymization: runAnonymization(
+        true,
+        GRAPH,
+        {},
+        (described) => personalFieldsByApiName(new PIIDetector(), described),
+        'everything',
+      ),
+    };
+    const target = uniqueTarget(false, fields);
+
+    const first = await run(target, false, everything, {}, { fields, rows });
+    const second = await run(target, false, everything, {}, { fields, rows });
+
+    expect(first.summary.successCount).toBe(3);
+    expect(second.summary).toMatchObject({ successCount: 0, linkedCount: 3, failedCount: 0 });
+    expect(target.records.size).toBe(3);
   });
 });

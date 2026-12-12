@@ -694,6 +694,58 @@ describe('BatchWriter', () => {
       expect(result.linkedExistingCount).toBe(1);
     });
 
+    it('never links a row refused on a field the run writes itself, its pseudonym the value read', async () => {
+      // On a field of one character, a pseudonym fell on the value read: taken
+      // for one written as read, the row was linked to the copy of another
+      // person, which the run before had given the same letter.
+      const deps = refusedWith([
+        `DUPLICATE_VALUE: duplicate value found: W_C__c duplicates value on record with id: ${EXISTING_15}`,
+      ]);
+      const input = accountInput({
+        records: [{ Name: 'Acme', W_C__c: 'o' }],
+        cleanedRecords: [
+          {
+            source: { Id: SOURCE_ID, Name: 'Acme', W_C__c: 'o' },
+            cleaned: { Name: 'Acme', W_C__c: 'o' },
+            nullifiedFks: [],
+          },
+        ],
+        writtenByTheRun: new Set(['W_C__c']),
+      });
+
+      const result = await new BatchWriter(deps).writeNode(input);
+
+      expect(input.remapper.get(SOURCE_ID)).toBeUndefined();
+      expect(result).toMatchObject({
+        linkedExistingCount: 0,
+        failureCount: 1,
+        alreadyExistsCount: 0,
+      });
+      expect(result.errorSamples[0]?.messages).toContain(notLinkedNote('W_C__c'));
+    });
+
+    it('links a row refused on a field the run writes as read, beside one it writes itself', async () => {
+      const deps = refusedWith([
+        `DUPLICATE_VALUE: duplicate value found: ExternalKey__c duplicates value on record with id: ${EXISTING_15}`,
+      ]);
+      const input = accountInput({
+        records: [{ Name: 'Acme', ExternalKey__c: 'K-1', W_C__c: 'o' }],
+        cleanedRecords: [
+          {
+            source: { Id: SOURCE_ID, Name: 'Acme' },
+            cleaned: { Name: 'Acme', ExternalKey__c: 'K-1', W_C__c: 'o' },
+            nullifiedFks: [],
+          },
+        ],
+        writtenByTheRun: new Set(['W_C__c']),
+      });
+
+      const result = await new BatchWriter(deps).writeNode(input);
+
+      expect(input.remapper.get(SOURCE_ID)).toBe(EXISTING_18);
+      expect(result.linkedExistingCount).toBe(1);
+    });
+
     it('never queues a pass-2 update against a record the run did not create', async () => {
       const deps = refusedWith([
         `DUPLICATE_VALUE: duplicate value found: ExternalKey__c duplicates value on record with id: ${EXISTING_15}`,

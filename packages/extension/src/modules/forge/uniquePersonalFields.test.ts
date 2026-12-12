@@ -15,6 +15,7 @@ import {
   personalUpsertKeysOf,
   refusedOnAValueWritten,
   upsertKeyOfRows,
+  writtenByTheRun,
   upsertKeysAsReadLines,
   type KeyedField,
   type UpsertCandidate,
@@ -279,12 +280,68 @@ describe('refusedOnAValueWritten', () => {
     ).toBeUndefined();
   });
 
-  it('says why such a row is not linked', () => {
+  it('names a field the run anonymizes or cuts whatever value it holds, the one read included', () => {
+    // Run for real on a field of one character, a pseudonym fell on the value
+    // read, `o`: taken for a value written as read, the row was linked to the
+    // copy of another person the run before had given `o`.
+    const read = { W_C__c: 'o', Key__c: 'K-1' };
+    const sent = { W_C__c: 'o', Key__c: 'K-1' };
+    const written = new Set(['W_C__c']);
+
+    expect(refusedOnAValueWritten([refusal('W_C__c')], sent, read, written)).toBe('W_C__c');
+    // Without what the run writes, the value read is all it goes by.
+    expect(refusedOnAValueWritten([refusal('W_C__c')], sent, read)).toBeUndefined();
+  });
+
+  it('leaves to the link a field the run writes as read, the key of an upsert or a text it did not touch', () => {
+    const read = { W_C__c: 'o', Key__c: 'K-1', Title: 'Buyer' };
+    const sent = { W_C__c: 'x', Key__c: 'K-1', Title: 'Buyer' };
+    const written = new Set(['W_C__c']);
+
+    expect(refusedOnAValueWritten([refusal('Key__c')], sent, read, written)).toBeUndefined();
+    expect(refusedOnAValueWritten([refusal('Title')], sent, read, written)).toBeUndefined();
+  });
+
+  it('says why such a row is not linked, whatever value the run wrote in the field', () => {
     expect(notLinkedNote('Customer_SSN__c')).toBe(
-      'Not linked to the record the target names: the value of Customer_SSN__c it repeats is ' +
-        "one the run wrote, anonymized or cut, and not the source's; a row is linked only on a " +
-        'value written as read, a written one naming no one.',
+      'Not linked to the record the target names: Customer_SSN__c is a field the run anonymizes ' +
+        'or cuts, and a row is linked only by a field written as read, whatever value the run ' +
+        'wrote in it.',
     );
+  });
+});
+
+describe('writtenByTheRun', () => {
+  it('holds the fields the run anonymizes on the page and those it cuts, under the names the rows go under', () => {
+    const written = writtenByTheRun(
+      {
+        anonymizedAsWritten: {
+          fieldsOf: () => new Set(['Customer_SSN__c', 'LastName', 'Passport__c']),
+        },
+        config: {
+          fieldMappings: { Contact: { LastName: 'Surname__c' } },
+          decisions: { truncatedFieldsOf: () => new Set(['Description']) },
+        },
+      },
+      'Contact',
+      { writes: () => ({ upsertKey: 'Passport__c' }) },
+    );
+
+    // The key the page is upserted by goes as read: no field of the set.
+    expect([...written].sort()).toEqual(['Customer_SSN__c', 'Description', 'Surname__c']);
+  });
+
+  it('holds none of an object the run neither anonymizes nor cuts', () => {
+    const written = writtenByTheRun(
+      {
+        anonymizedAsWritten: { fieldsOf: () => new Set<string>() },
+        config: { fieldMappings: {}, decisions: { truncatedFieldsOf: () => new Set<string>() } },
+      },
+      'Account',
+      { writes: () => ({}) },
+    );
+
+    expect(written.size).toBe(0);
   });
 });
 
@@ -412,8 +469,8 @@ describe('anonymizedRepeat', () => {
     expect(repeats.refused({ Customer_SSN__c: '[REDACTED]' }, read, 'Customer_SSN__c')).toBe(true);
     expect(counted.failureCount).toBe(1);
     expect(counted.errorSamples[0]?.messages).toEqual([
-      'DUPLICATE_VALUE: the value the run wrote in Customer_SSN__c, anonymized or cut, repeats ' +
-        "another row's, and the target holds the field unique",
+      'DUPLICATE_VALUE: the value the run wrote in Customer_SSN__c, anonymized or cut, meets ' +
+        'one the target would hold, and the target holds the field unique',
       notLinkedNote('Customer_SSN__c'),
     ]);
     const told: unknown[] = [];
@@ -425,10 +482,29 @@ describe('anonymizedRepeat', () => {
         progress: 0,
         message:
           '[dry-run] Contact: 1 would be refused, the value the run wrote in Customer_SSN__c, ' +
-          "anonymized or cut, repeating another row's, which the target holds unique: a row is " +
-          'linked to the record holding its value only on a value written as read',
+          'anonymized or cut, meeting one the target would hold in a field it keeps unique: a ' +
+          'row is linked to the record holding its value only by a field written as read',
       },
     ]);
+  });
+
+  it('counts refused a row whose field the run anonymizes or cuts, its value the one read or not', () => {
+    // The pseudonym of a field of one character fell on the value read: the
+    // dry run counted the row linked to the record of the row it met.
+    const counted = tally();
+    const repeats = anonymizedRepeat({
+      objectApiName: 'Contact',
+      tally: counted,
+      summarize: () => 'Contact',
+    });
+    const read = { cleaned: { W_C__c: 'o', Key__c: 'K-1' } };
+    const written = new Set(['W_C__c']);
+
+    expect(repeats.refused({ W_C__c: 'o' }, read, 'W_C__c', written)).toBe(true);
+    // A field the run writes as read is linked as the target links it.
+    expect(repeats.refused({ Key__c: 'K-1' }, read, 'Key__c', written)).toBe(false);
+    expect(counted.failureCount).toBe(1);
+    expect(counted.errorSamples[0]?.messages[1]).toBe(notLinkedNote('W_C__c'));
   });
 
   it('leaves a value as read, and no field, to the link the target makes', () => {

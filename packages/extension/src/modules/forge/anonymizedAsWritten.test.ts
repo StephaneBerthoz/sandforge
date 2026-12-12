@@ -38,6 +38,17 @@ describe('AnonymizedAsWritten', () => {
   });
 });
 
+describe('AnonymizedAsWritten.fieldsOf', () => {
+  it('reads the fields anonymized on an object, by their source names, and none of the short texts', () => {
+    const kept = new AnonymizedAsWritten();
+    kept.note('Contact', ['LastName'], [{ name: 'Title' }], { LastName: 'Surname__c' });
+    kept.note('Contact', ['Customer_SSN__c'], [], {});
+
+    expect([...kept.fieldsOf('Contact')].sort()).toEqual(['Customer_SSN__c', 'LastName']);
+    expect(kept.fieldsOf('Account').size).toBe(0);
+  });
+});
+
 describe('shortTextsSummaryLines', () => {
   it('counts the short texts a run read by object, says what it took out of them, and where each is named', () => {
     const lines = shortTextsSummaryLines(

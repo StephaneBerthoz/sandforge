@@ -21,9 +21,9 @@
  *   personal External ID went as read, the key or not, and on rows inserted
  *   for want of a key. Named before the run, and in its summary.
  * - A row the target refuses as a duplicate is linked to the record the
- *   refusal names only on a value the run wrote as read
+ *   refusal names only by a field the run writes as read
  *   (`refusedOnAValueWritten`): a pseudonym that meets a value the target
- *   holds names another person.
+ *   holds names another person, even one that fell on the value read.
  * - The detector, told which fields are keys, sets some aside (the words of
  *   their name alone, a name in another language, a French social security
  *   number). Forge names them all the same (`personalFieldsWithKeys`): copied
@@ -504,16 +504,22 @@ export function heldUnique(
 /** What a simulation does with a row whose unique value the run wrote and another row holds. */
 export interface AnonymizedRepeat {
   /**
-   * Whether the row meets another's value of `field` with a value the run
-   * wrote — anonymized, or cut —, not the value read: then counted refused,
-   * as the writer leaves it (`refusedOnAValueWritten`), never linked to the
-   * record of the row it repeats. False for a value as read, which meets
-   * another as it did without anonymization, and when there is no field.
+   * Whether the row meets the value of `field` a row before it holds, or a
+   * record the target holds, on a field the run writes itself — anonymized,
+   * or cut —: then counted refused, as the writer leaves it
+   * (`refusedOnAValueWritten`), never linked to the record that holds it.
+   * False for a field written as read, which meets another as it did without
+   * anonymization, and when there is no field.
+   *
+   * @param written - The fields the run writes itself on the node
+   *   (`writtenByTheRun`), whatever value they hold; without them, a field
+   *   whose value is not the one read.
    */
   refused(
     payload: Record<string, unknown>,
     built: Pick<CleanedRecord, 'cleaned'>,
     field: string | undefined,
+    written?: ReadonlySet<string>,
   ): boolean;
   /** The step a simulation says of the rows it counted refused so, when there were any. */
   say(
@@ -542,8 +548,10 @@ export function anonymizedRepeat(options: {
 }): AnonymizedRepeat {
   const under = new Map<string, number>();
   return {
-    refused: (payload, built, field) => {
-      if (field === undefined || payload[field] === built.cleaned[field]) return false;
+    refused: (payload, built, field, written) => {
+      if (field === undefined || !writtenItself(field, payload[field], built.cleaned, written)) {
+        return false;
+      }
       under.set(field, (under.get(field) ?? 0) + 1);
       const { tally } = options;
       tally.failureCount++;
@@ -551,8 +559,8 @@ export function anonymizedRepeat(options: {
         tally.errorSamples.push({
           recordSummary: options.summarize(payload),
           messages: [
-            `DUPLICATE_VALUE: the value the run wrote in ${field}, anonymized or cut, repeats ` +
-              "another row's, and the target holds the field unique",
+            `DUPLICATE_VALUE: the value the run wrote in ${field}, anonymized or cut, meets ` +
+              'one the target would hold, and the target holds the field unique',
             notLinkedNote(field),
           ],
         });
@@ -568,9 +576,9 @@ export function anonymizedRepeat(options: {
         progress: 0,
         message:
           `[dry-run] ${options.objectApiName}: ${rows} would be refused, the value the run ` +
-          `wrote in ${[...under.keys()].join(', ')}, anonymized or cut, repeating another ` +
-          "row's, which the target holds unique: a row is linked to the record holding its " +
-          'value only on a value written as read',
+          `wrote in ${[...under.keys()].join(', ')}, anonymized or cut, meeting one the target ` +
+          'would hold in a field it keeps unique: a row is linked to the record holding its ' +
+          'value only by a field written as read',
       });
     },
   };
@@ -579,13 +587,69 @@ export function anonymizedRepeat(options: {
 /** A field's API name, as a refusal quotes it: nothing a pattern would read otherwise. */
 const API_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
 
-/** What a row the target refused for a value the run wrote, and the writer did not link, says of it. */
+/**
+ * What a row the target refused on a field the run writes itself, and the
+ * writer did not link, says of it: true whatever the value, a pseudonym that
+ * fell on the value read, or a text the cut left whole, included.
+ */
 export function notLinkedNote(field: string): string {
   return (
-    `Not linked to the record the target names: the value of ${field} it repeats is one the ` +
-    "run wrote, anonymized or cut, and not the source's; a row is linked only on a value " +
-    'written as read, a written one naming no one.'
+    `Not linked to the record the target names: ${field} is a field the run anonymizes or ` +
+    'cuts, and a row is linked only by a field written as read, whatever value the run wrote ' +
+    'in it.'
   );
+}
+
+/**
+ * Whether the run wrote the value of `field` itself: a field of `written`,
+ * whatever it holds, or, outside it or without it, one whose value is not the
+ * one read.
+ */
+function writtenItself(
+  field: string,
+  value: unknown,
+  read: Readonly<Record<string, unknown>>,
+  written: ReadonlySet<string> | undefined,
+): boolean {
+  return written?.has(field) === true || value !== read[field];
+}
+
+/**
+ * The fields of one page of `objectApiName` whose value the run writes
+ * itself, under the names its rows go under (`WriteNodeInput.writtenByTheRun`):
+ * those a method anonymizes, the personal key the page is upserted by aside —
+ * written as read, the one field such a row is linked by —, and those the
+ * user has the run cut. Not the short texts of the mode `everything`, which
+ * change only where personal data is found, and none of which is a key of
+ * the target (`ForgeRunAnonymization.shortTextsOf`).
+ *
+ * A pseudonym of a field of one character fell on the value read: taken for
+ * a value written as read, the row the target refused on it was linked to
+ * the copy of another person.
+ *
+ * @param run - What the run anonymized, by source names (`AnonymizedAsWritten`),
+ *   and its field maps and decisions.
+ * @param page - The upsert of the page (`KeysAsRead.page`).
+ */
+export function writtenByTheRun(
+  run: {
+    readonly anonymizedAsWritten: { fieldsOf(objectApiName: string): ReadonlySet<string> };
+    readonly config: {
+      readonly fieldMappings: Readonly<Record<string, Readonly<Record<string, string>>>>;
+      readonly decisions: { truncatedFieldsOf(objectApiName: string): ReadonlySet<string> };
+    };
+  },
+  objectApiName: string,
+  page: Pick<UpsertOfThePage, 'writes'>,
+): ReadonlySet<string> {
+  const { config } = run;
+  const key = page.writes().upsertKey;
+  const rename = config.fieldMappings[objectApiName] ?? {};
+  const written = new Set(config.decisions.truncatedFieldsOf(objectApiName));
+  for (const name of run.anonymizedAsWritten.fieldsOf(objectApiName)) {
+    if (name !== key) written.add(rename[name] ?? name);
+  }
+  return written;
 }
 
 /**
@@ -593,6 +657,10 @@ export function notLinkedNote(field: string): string {
  * run did not write as read — anonymized, or cut —, when its refusal names
  * one: by the fields it lists, or by the API name its message quotes.
  * Undefined when it names none such, and the row is linked as before.
+ *
+ * A field the run writes itself (`written`) is one whatever it holds: a
+ * pseudonym that fell on the value read linked the row to the copy of
+ * another person. Outside it, or without it, a value not the one read.
  *
  * The writer linked every row refused `DUPLICATE_VALUE` to the record the
  * refusal names. A pseudonym that met a value the target held — a run before
@@ -603,11 +671,13 @@ export function notLinkedNote(field: string): string {
  * @param errors - The row's errors, as the writers format them.
  * @param payload - The row as sent.
  * @param read - The row as read and cleaned, before the anonymization.
+ * @param written - The fields the run writes itself on the node (`writtenByTheRun`).
  */
 export function refusedOnAValueWritten(
   errors: readonly string[],
   payload: Readonly<Record<string, unknown>>,
   read: Readonly<Record<string, unknown>> | undefined,
+  written?: ReadonlySet<string>,
 ): string | undefined {
   if (read === undefined) return undefined;
   const refusals = errors.filter((error) => error.includes(ALREADY_EXISTS_ERROR));
@@ -615,7 +685,8 @@ export function refusedOnAValueWritten(
   return Object.keys(payload).find((field) => {
     const value = payload[field];
     if (typeof value !== 'string' && typeof value !== 'number') return false;
-    if (value === '' || value === read[field] || !API_NAME.test(field)) return false;
+    if (value === '' || !writtenItself(field, value, read, written)) return false;
+    if (!API_NAME.test(field)) return false;
     const named = new RegExp(`(?<![A-Za-z0-9_])${field}(?![A-Za-z0-9_])`, 'i');
     return refusals.some((error) => named.test(error));
   });
