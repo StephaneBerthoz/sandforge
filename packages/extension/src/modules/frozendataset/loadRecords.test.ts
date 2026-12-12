@@ -262,6 +262,40 @@ describe('loadsSweptWith', () => {
     expect(loadsSweptWith([last, withRecords, unrecorded], withRecords)).toEqual([last]);
     expect(loadsSweptWith([last], last)).toEqual([]);
   });
+
+  it('leaves out a load a removal took back whole that names no record and keeps no window: nothing dates its sweep', () => {
+    const last = recordedLoad();
+    // Killed, and dated by its records alone, which its removal deleted.
+    const undatable = recordedLoad({
+      endedAt: '2026-09-22T10:02:00.000Z',
+      mapping: new Map(),
+      created: [],
+      removal,
+      earlier: true,
+    });
+    const dated = recordedLoad({
+      endedAt: '2026-09-21T10:02:00.000Z',
+      mapping: new Map(),
+      created: [],
+      writtenBetween: { first: '2026-09-21T10:00:01.000Z', last: '2026-09-21T10:01:59.000Z' },
+      removal,
+      earlier: true,
+    });
+
+    expect(loadsSweptWith([last, undatable, dated], last)).toEqual([dated]);
+  });
+
+  it('still names one a reload kept for what its sweep left, undated: no removal took it back', () => {
+    const last = recordedLoad();
+    const keptForItsSweep = recordedLoad({
+      endedAt: '2026-09-21T10:02:00.000Z',
+      mapping: new Map(),
+      created: [],
+      earlier: true,
+    });
+
+    expect(loadsSweptWith([last, keptForItsSweep], last)).toEqual([keptForItsSweep]);
+  });
 });
 
 describe('loadToRemove', () => {

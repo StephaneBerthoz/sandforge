@@ -373,4 +373,117 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       unrecordedCalls: [CALL],
     });
   });
+
+  /**
+   * A sas holding a load before the one killed: the load killed is read from
+   * its journal as the last one, and the one before it is kept under it. Run
+   * for real, the load before had been killed too and a removal had taken it
+   * back whole: its mapping named no record any more, and kept no window the
+   * target had dated it by. Every removal with a sweep in that sas swept it
+   * again, was refused it, and ended partial with exit 3, the org back to its
+   * accounts all the same.
+   */
+  describe('after an earlier load', () => {
+    const EARLIER_STARTED = '2026-09-24T14:03:44.000Z';
+    const EARLIER_ENDED = '2026-09-24T14:03:50.000Z';
+    /** The account the earlier load created, dated by the org as it wrote it. */
+    const EARLIER_ACCOUNT = fakeId('001', 2);
+
+    /** The sas's mapping, written by a removal or a load before the one killed. */
+    function mappingOf(earlier: Record<string, unknown>): void {
+      writeFileSync(
+        join(dir, referenceIdMappingFileName(ORG_ID)),
+        JSON.stringify({
+          version: 1,
+          orgId: ORG_ID,
+          updatedAt: EARLIER_ENDED,
+          load: { startedAt: EARLIER_STARTED, endedAt: EARLIER_ENDED },
+          runUserId: USER,
+          ...earlier,
+        }),
+      );
+    }
+
+    /** As the removal of the earlier load left it: no record named, no window kept. */
+    const REMOVED_WHOLE = {
+      updatedAt: '2026-09-24T14:08:55.000Z',
+      mapping: {},
+      created: [],
+      removal: {
+        removedAt: '2026-09-24T14:08:55.000Z',
+        deleted: 151,
+        alreadyGone: 0,
+        kept: 0,
+        refused: 0,
+      },
+      removalSpans: [
+        { first: '2026-09-24T14:06:46.000Z', last: '2026-09-24T14:07:09.000Z', userId: USER },
+        { first: '2026-09-24T14:08:49.000Z', last: '2026-09-24T14:09:05.000Z', userId: USER },
+      ],
+    };
+
+    it('ends a sweep and removal of the load killed a success, the earlier one taken back whole swept no more', async () => {
+      mappingOf(REMOVED_WHOLE);
+      killedJournal(dir, [
+        ...WROTE_ACCOUNT_AND_CASE,
+        { at: CALL_AT, object: 'Contact', sending: 3 },
+      ]);
+
+      expect(await remove('--sweep-list')).toBe(0);
+      expect(stdout).not.toContain(`sweep of the load of ${EARLIER_ENDED}`);
+      expect(stdout).not.toContain('cannot tell the window');
+
+      expect(await remove('--sweep', '--yes')).toBe(0);
+
+      expect(stdout).toContain('sweep: SUCCESS\n');
+      expect(stdout).toContain('removal: SUCCESS\n');
+      expect(stdout).not.toContain(`sweep of the load of ${EARLIER_ENDED}`);
+      expect(stdout).not.toContain('did not date');
+      // The call's contacts, swept, then the load's case and account.
+      expect(org.deletes.flatMap(({ ids }) => ids).sort()).toEqual(
+        [ACCOUNT, CASE, ...CONTACTS].sort(),
+      );
+    });
+
+    it('removes an earlier load no removal took back with a sweep of its own, dated by its records', async () => {
+      org.add('Account', {
+        Id: EARLIER_ACCOUNT,
+        Name: 'Earlier account',
+        CreatedById: USER,
+        CreatedDate: '2026-09-24T14:03:47.000+0000',
+        LastModifiedDate: '2026-09-24T14:03:47.000+0000',
+        LastModifiedById: USER,
+        SystemModstamp: '2026-09-24T14:03:47.000+0000',
+      });
+      mappingOf({
+        mapping: { 'Account-000001': EARLIER_ACCOUNT },
+        created: [{ objectApiName: 'Account', referenceIds: ['Account-000001'] }],
+      });
+      killedJournal(dir, [
+        ...WROTE_ACCOUNT_AND_CASE,
+        { at: CALL_AT, object: 'Contact', sending: 3 },
+      ]);
+
+      // The load killed first, the newest whose records are still to take;
+      // the earlier one, its records still there, is no part of its sweep.
+      expect(await remove('--sweep', '--yes')).toBe(0);
+      expect(stdout).toContain('removal: SUCCESS\n');
+      expect(stdout).not.toContain('sweep of the load of');
+      expect(org.deletes.flatMap(({ ids }) => ids)).not.toContain(EARLIER_ACCOUNT);
+
+      // Then the earlier one, its sweep dated by the account it created; the
+      // load killed, taken back whole and its window never dated, is not
+      // swept again with it.
+      expect(await remove('--sweep', '--yes')).toBe(0);
+      expect(stdout).toContain(
+        `a load before the last one, whose records the loads after it left in place, wrote to TGT at ${EARLIER_ENDED}; `,
+      );
+      // Dated, its sweep ran: undated, it is refused before it reads.
+      expect(stdout).toContain('sweep: SUCCESS\n');
+      expect(stdout).toContain('removal: SUCCESS\n');
+      expect(stdout).not.toContain('sweep of the load of');
+      expect(stdout).not.toContain('did not date');
+      expect(org.deletes.flatMap(({ ids }) => ids)).toContain(EARLIER_ACCOUNT);
+    });
+  });
 });

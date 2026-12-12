@@ -188,6 +188,13 @@ export function loadToRemove(loads: readonly RecordedLoad[]): RecordedLoad | und
  * the sweeps of two reloads had left stayed in the org until deleted by hand.
  * A load whose records are still to take is no part of it: its own removal
  * sweeps it.
+ *
+ * Nor is a load a removal took back whole that keeps no window the target
+ * dated and names no record to date it by — one killed, dated by its records
+ * alone, which that removal deleted: its sweep is refused before it reads,
+ * and its removal said what it took. Run for real, a load killed after one
+ * so removed was swept and removed in full, yet every removal in that sas
+ * ended partial, exit 3, on the refused sweep of the load before it.
  */
 export function loadsSweptWith(
   loads: readonly RecordedLoad[],
@@ -197,7 +204,20 @@ export function loadsSweptWith(
     (load) =>
       load.endedAt !== removed.endedAt &&
       load.created !== undefined &&
-      loadRecordsLeft(load).length === 0,
+      loadRecordsLeft(load).length === 0 &&
+      !(removalTookAll(load.removal) && !sweepDatable(load)),
+  );
+}
+
+/**
+ * Whether a sweep of the load can be dated: by the window the target dated
+ * its writes in, or by a record it created, read back from the org
+ * (`seedWrittenBetween`).
+ */
+function sweepDatable(load: Pick<RecordedLoad, 'mapping' | 'created' | 'writtenBetween'>): boolean {
+  return (
+    load.writtenBetween !== undefined ||
+    loadCreatedRecords(load).some((object) => object.ids.length > 0)
   );
 }
 
