@@ -288,6 +288,42 @@ describe('buildResponse', () => {
 
     expect(r1.id).not.toBe(r2.id);
   });
+
+  it('takes only the payload the webview reads under that type, and only a type it declares', () => {
+    // The guard is tsc: `pnpm typecheck` covers this file. Each directive is
+    // used only while `buildResponse` checks the payload against the shared
+    // `ExtensionToWebViewMessage` member of its type; given `type: string` and
+    // any record again, both directives go unused and typecheck fails (TS2578).
+    // Every other argument of each call is valid, so nothing else satisfies them.
+    const deps = createMockDeps();
+    const request: InboundRequest = inboundRequest({
+      id: 'req-7',
+      type: 'sync:schedule:toggle',
+      timestamp: 1000,
+    });
+    const sent = (): void => {
+      // The page updates the entry from `scheduleId` and `enabled`: an answer
+      // without them left the toggle as it was.
+      // @ts-expect-error -- `enabled` is missing from a payload the page reads it from.
+      buildResponse(deps, request, 'sync:schedule:toggle:response', {
+        success: true,
+        scheduleId: 'schedule-1',
+      });
+      // @ts-expect-error -- no message of this type goes to the webview.
+      buildResponse(deps, request, 'sync:schedule:toggled', { success: true });
+    };
+    const answer = buildResponse(deps, request, 'sync:schedule:toggle:response', {
+      success: true,
+      scheduleId: 'schedule-1',
+      enabled: false,
+    });
+    // The answer is typed as the page reads it, not as a bare record.
+    const enabled: boolean = answer.payload.enabled;
+
+    expect(sent).toBeTypeOf('function');
+    expect(enabled).toBe(false);
+    expect(answer.type).toBe('sync:schedule:toggle:response');
+  });
 });
 
 describe('sendNotification', () => {
