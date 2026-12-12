@@ -1986,6 +1986,40 @@ function tsxCli() {
   );
 }
 
+/**
+ * The section says of `plan` and `apply` in two sentences what the help of
+ * `sandforge env` says of them: plan writes nothing, apply asks for the org's
+ * alias typed, and applied again writes nothing.
+ */
+test('the environment section says of plan and apply what the help of sandforge env says', () => {
+  const help = read(...EXT, 'cli', 'sandforge-env.ts').replace(/\s+/g, ' ');
+  assert.match(
+    help,
+    / plan say what apply would do to the org: .*?; writes nothing apply do what plan says,/,
+    'the help no longer says plan writes nothing',
+  );
+  assert.ok(
+    help.includes(
+      "apply do what plan says, after asking you to type the org's alias exactly as --org gives it; applied again, it writes nothing;",
+    ),
+    "the help no longer says apply asks for the org's alias, and writes nothing applied again",
+  );
+  for (const relPath of READMES) {
+    const env = sectionOf(
+      read(...relPath.split('/')),
+      '## Test data as code, for the command line & CI',
+    );
+    assert.ok(
+      env.includes('`plan` says what `apply` would write, and writes nothing.'),
+      `${relPath}: the section no longer says plan writes nothing`,
+    );
+    assert.ok(
+      env.includes("`apply` asks you to type the org's alias and, applied again, writes nothing."),
+      `${relPath}: the section no longer says what apply asks, and what it writes applied again`,
+    );
+  }
+});
+
 test('the environment section is a file of six lines the script validates, and three commands of its help', () => {
   const script = [...EXT, 'cli', 'sandforge-env.ts'];
   const help = read(...script);
