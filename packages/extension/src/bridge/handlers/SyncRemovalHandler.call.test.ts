@@ -439,6 +439,33 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
     expect(org.rows.get('Invoice__c')).toEqual([]);
   });
 
+  it('settles by the confirmation’s list a call that broke once out of a run that ended, finding nothing of it, as --sweep-list does', async () => {
+    // Read only, the list was no way out on the page: the next run of the
+    // configuration stayed refused until all the run created was removed.
+    runFileOf(
+      { sending: { object: 'Account', rows: 1, at: WRITTEN_AT } },
+      { object: 'Account', created: [ACCOUNT], at: WRITTEN_AT },
+      { sending: { object: 'Invoice__c', rows: 2, at: CALL_AT } },
+      { broken: { object: 'Invoice__c', rows: 2, at: CALL_AT, brokeAt: CALL_AT } },
+      { end: { at: CALL_AT, status: 'partial' } },
+    );
+    org.rows.set('Contact', []);
+    org.rows.set('Invoice__c', []);
+    expect((await nextRun('Invoice__c')).refusal).toContain('that broke once it was out');
+
+    await handler.handle(buildMsg('sync:remove:sweep', { runId: 'run-killed' }));
+
+    const [answer] = vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map(([message]) => message as BaseMessage & { payload: Record<string, unknown> })
+      .filter((message) => message.type === 'sync:remove:sweep:response');
+    expect(answer?.payload.call).toEqual({ objectApiName: 'Invoice__c', rows: 2, settled: true });
+    expect((await runs.get('run-killed'))?.brokenCalls).toBeUndefined();
+    expect(await nextRun('Invoice__c')).toEqual({});
+    // Nothing deleted: the account the run created is still there.
+    expect(org.rows.get('Account')?.map((row) => row.Id)).toEqual([ACCOUNT]);
+  });
+
   it('answers partial, and records it so, while a Bulk API job of the run no line answers stays', async () => {
     // Said success, the removal left the run open for its job, the next run
     // refused for it, as the command line's says partial and ends on 3.

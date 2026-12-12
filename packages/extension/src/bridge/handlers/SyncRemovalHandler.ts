@@ -835,7 +835,9 @@ export class SyncRemovalHandler implements DomainHandler {
    * take, for the removal's confirmation to list before the user types the
    * org's name — per object, what the run's user created during the run that
    * the run did not write, a few of each by name, what could not be looked
-   * at, and why a sweep would be refused. Read only.
+   * at, and why a sweep would be refused. Deletes nothing; a call the run
+   * names that it finds nothing of in its window is settled, its mark
+   * written to the run's file, as `--sweep-list` settles it.
    */
   private async handleSweepList(msg: InboundRequest): Promise<void> {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
@@ -868,6 +870,7 @@ export class SyncRemovalHandler implements DomainHandler {
         );
         return;
       }
+      const clock = orgClock();
       const listing = await new TimeoutManager(SWEEP_LIST_TIMEOUT_MS).withTimeout(
         'sync:remove:sweep',
         async () => {
@@ -882,7 +885,7 @@ export class SyncRemovalHandler implements DomainHandler {
           // and the sweep it ticked deleted three, two of them never listed.
           const input = await sweepInputOfRun(
             run,
-            orgClock(),
+            clock,
             removalOrg(conn, 'sync:remove:sweep'),
             (serverTime) =>
               this.sweepInputOf(conn, run, 'sync:remove:sweep', undefined, serverTime),
@@ -894,10 +897,32 @@ export class SyncRemovalHandler implements DomainHandler {
           );
         },
       );
+      // Settled by the list that found nothing of it in its window, as
+      // `--sweep-list` settles it: read only, the list was no way out on the
+      // page, and a run that ended with a call that broke kept the next run
+      // of its configuration refused until all it created was removed.
+      const call = await callAfterSweep({
+        store: this.creations,
+        run,
+        call: restCallUnderWay(run),
+        listing,
+        clock,
+        by: 'sweep-list',
+        say: (line) => this.deps.log(`[INFO] sync:remove:sweep ${run.runId}: ${line.trim()}`),
+      });
       this.deps.broker.postToWebview(
         buildResponse(this.deps, msg, 'sync:remove:sweep:response', {
           runId: run.runId,
           listing: listing as unknown as Record<string, unknown>,
+          ...(call
+            ? {
+                call: {
+                  objectApiName: call.objectApiName,
+                  rows: call.rows,
+                  settled: call.settled === true,
+                },
+              }
+            : {}),
         }),
       );
     } catch (err: unknown) {

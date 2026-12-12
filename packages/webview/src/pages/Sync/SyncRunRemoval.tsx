@@ -89,6 +89,8 @@ interface RemoveAnswer {
 interface SweepAnswer {
   runId: string;
   listing: ForgeSweepListing;
+  /** The call the run names, as the list left it: settled once it found nothing of it. */
+  call?: { objectApiName: string; rows: number; settled: boolean };
 }
 
 /** What `sync:remove:automation` and `seed:remove:automation` answer. */
@@ -258,7 +260,22 @@ const SyncRemovalSweep: React.FC<{
       </p>
     );
   } else {
-    body = <ForgeSweepListingView listing={listing} ticks={ticks} onTicksChange={onTicksChange} />;
+    const call = read.data?.call;
+    body = (
+      <>
+        {/* Settled by this list, as --sweep-list settles it: the next run goes. */}
+        {call?.settled && (
+          <p data-testid="sync-sweep-call-settled" className="text-text-secondary">
+            {t('runRemoval.sync.callSettled', {
+              count: call.rows,
+              formatted: formatNumber(call.rows),
+              object: call.objectApiName,
+            })}
+          </p>
+        )}
+        <ForgeSweepListingView listing={listing} ticks={ticks} onTicksChange={onTicksChange} />
+      </>
+    );
   }
   return (
     <section

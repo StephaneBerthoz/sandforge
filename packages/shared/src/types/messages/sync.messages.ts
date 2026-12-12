@@ -415,7 +415,16 @@ export interface SyncRemoveSweepRequest extends BaseMessage {
 /** `sync:remove:sweep:response`. Extension -> WebView. */
 export interface SyncRemoveSweepResponse extends BaseMessage {
   type: 'sync:remove:sweep:response';
-  payload: { runId: string; listing: ForgeSweepListing };
+  payload: {
+    runId: string;
+    listing: ForgeSweepListing;
+    /**
+     * The REST call the run stopped during, or one that broke once out, as
+     * the listing left it: settled once it found nothing of it in the call's
+     * window, as `--sweep-list` settles it. Absent when the run names none.
+     */
+    call?: { objectApiName: string; rows: number; settled: boolean };
+  };
 }
 
 /** `sync:remove:sweep:error`. Extension -> WebView. The read of what a sweep would take failed. */

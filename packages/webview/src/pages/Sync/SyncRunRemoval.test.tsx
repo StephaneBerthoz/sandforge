@@ -393,6 +393,32 @@ describe('SyncRunRemoval', () => {
     expect(sentAll('sync:remove').pop()?.payload).toEqual({ runId: 'run-1', includeChanged: true });
   });
 
+  it('says the call the confirmation’s list settled, finding nothing of it', () => {
+    // Settled by the list as --sweep-list settles it: said nowhere, the card
+    // still read as if the call kept the next run refused.
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', {
+      info: { ...KEPT, inFlight: { objectApiName: 'Contact', rows: 3 } },
+    });
+    fireEvent.click(screen.getByTestId('sync-removal-remove'));
+    answer('sync:remove:sweep', 'sync:remove:sweep:response', {
+      runId: 'run-1',
+      listing: {
+        looked: ['Account', 'Contact'],
+        found: [],
+        unread: [],
+        handWork: [],
+        window: { from: '2026-10-14T07:59:59Z', to: '2026-10-14T08:02:00Z' },
+      },
+      call: { objectApiName: 'Contact', rows: 3, settled: true },
+    });
+
+    expect(screen.getByTestId('sync-sweep-call-settled').textContent).toBe(
+      'The call of 3 Contact rows the run stopped during is settled: the sweep found nothing of ' +
+        'it left, and the next run of its configuration goes.',
+    );
+  });
+
   it('lists what a sweep would take once asked, sends the removal with it, and says what it swept', () => {
     render(<SyncRunRemoval runId="run-1" />);
     answer('sync:removal:info', 'sync:removal:info:response', { info: KEPT });
