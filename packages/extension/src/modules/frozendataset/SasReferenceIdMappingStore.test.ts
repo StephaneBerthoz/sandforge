@@ -1596,8 +1596,14 @@ describe('SasReferenceIdMappingStore', () => {
 
       expect(written).toBe(true);
       expect(fs.existsSync(file)).toBe(false);
+      // Kept with when the removal ran: what it took of the call is recorded nowhere.
       await expect(storeOf(dir).stoppedCalls()).resolves.toEqual([
-        { call, startedAt: KILLED.toISOString(), loadedAt: call.at },
+        {
+          call,
+          startedAt: KILLED.toISOString(),
+          loadedAt: call.at,
+          removedAt: '2026-09-24T12:00:00.000Z',
+        },
       ]);
     });
 

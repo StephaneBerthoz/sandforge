@@ -25,9 +25,9 @@ const UNNAMED: StoppedCall = {
   journal: JOURNAL,
 };
 
-const storeOf = (calls: StoppedCall[]) => ({ stoppedCalls: async () => calls });
+const storeOf = (calls: StoppedCall[]) => () => ({ stoppedCalls: async () => calls });
 
-/** A listing of the load's window, from a second before the call to two minutes after, looking at `looked`. */
+/** A listing of a load's window, looking at `looked`. */
 const listingOf = (looked: string[], extra: Partial<ForgeSweepListing> = {}): ForgeSweepListing =>
   ({
     looked,
@@ -53,11 +53,11 @@ describe('loadCallsOf', () => {
   });
 
   it('says why the journals could not be read, rather than naming no call', async () => {
-    const store = {
+    const store = () => ({
       stoppedCalls: async (): Promise<StoppedCall[]> => {
         throw new Error('EACCES: permission denied');
       },
-    };
+    });
 
     const calls = await loadCallsOf(store, LOADED_AT);
 
@@ -66,6 +66,28 @@ describe('loadCallsOf', () => {
       '  warning: the journals of the sas could not be read (EACCES: permission denied): a load ' +
         'stopped during a call is not named here',
     ]);
+  });
+
+  it('reads a store that cannot be made as journals unread, where its making threw out of the step', async () => {
+    // Outside any checkout the store's guard throws as the store is made:
+    // made before the read, every removal ended on it, exit 1.
+    const store = () => {
+      throw new Error('No repository root found above /outside');
+    };
+
+    await expect(loadCallsOf(store, LOADED_AT)).resolves.toEqual({
+      unnamed: [],
+      unread: 'No repository root found above /outside',
+    });
+  });
+
+  it('keeps when a removal of the load ran since, beside its call', async () => {
+    const removed = { ...OWN, removedAt: '2026-10-02T08:00:00.000Z' };
+
+    await expect(loadCallsOf(storeOf([removed]), LOADED_AT)).resolves.toEqual({
+      own: { ...OWN.call, removedAt: '2026-10-02T08:00:00.000Z' },
+      unnamed: [],
+    });
   });
 });
 
@@ -76,28 +98,52 @@ describe('loadCallLines', () => {
     ]);
   });
 
-  it('says why the listing of the sweep does not cover the call, as Seed and Sync say it', () => {
+  it('says up to when the listing looked, and that what the call created after then is not in it', () => {
+    // The window of a stopped load ends a minute past the last record its
+    // journal names, whatever its call: held to reach a minute past the call,
+    // a listing that showed the call's records said it did not cover it.
     const own = { own: OWN.call, unnamed: [] };
     const cover = (listing: ForgeSweepListing, ahead: number | undefined) =>
       loadCallLines(own, 'TGT', 'load', { listing, ahead }).slice(1);
-    const said =
-      '  this listing does not cover the call of 150 Contact row(s) the load stopped during: ';
+    const to = '2026-10-01T10:01:02.000Z';
+    const window = { window: { from: '2026-10-01T10:00:00.000Z', to } };
 
-    expect(cover(listingOf(['Case']), 0)).toEqual([
-      `${said}the sweep did not look at Contact: what the call left there is to check by hand`,
+    expect(cover(listingOf(['Contact'], window), 0)).toEqual([
+      `  this listing looked at Contact up to ${to} (the org's clock), a minute past the last ` +
+        'record the load named: what the call created after then is not in it',
     ]);
-    expect(cover(listingOf(['Contact']), undefined)).toEqual([
-      `${said}the org's clock could not be read, and the call's date is this machine's`,
+    // Its clock unread, the call cannot be set against the window: the same words.
+    expect(cover(listingOf(['Contact'], window), undefined)).toEqual(
+      cover(listingOf(['Contact'], window), 0),
+    );
+    // The org's clock two minutes ahead: the call went after the window ended.
+    expect(cover(listingOf(['Contact'], window), 120_000)).toEqual([
+      `  the call went after this listing's window ended (${to}, the org's clock): nothing the ` +
+        "load's call created is in it, and what it left in Contact is to check by hand",
     ]);
-    // The org's clock two minutes ahead: the window ends short of a minute past the call.
-    expect(cover(listingOf(['Contact']), 120_000)).toEqual([
-      `${said}the sweep's window does not reach a minute past the call`,
+    expect(cover(listingOf(['Case'], window), 0)).toEqual([
+      '  this listing does not cover the call of 150 Contact row(s): the sweep did not look at ' +
+        'Contact: what the call left there is to check by hand',
     ]);
-    expect(cover(listingOf(['Contact']), 0)).toEqual([]);
     // Refused, the listing looked at nothing: its refusal says so already.
     expect(cover(listingOf([], { refusal: 'refused' } as Partial<ForgeSweepListing>), 0)).toEqual(
       [],
     );
+  });
+
+  it('no longer says the call’s records stay once a removal of the load ran', () => {
+    const lines = loadCallLines(
+      { own: { ...OWN.call, removedAt: '2026-10-02T08:00:00.000Z' }, unnamed: [] },
+      'TGT',
+      'load',
+    );
+
+    expect(lines).toEqual([
+      '  the load stopped during a call of 150 Contact row(s), whose records no file names; a ' +
+        'removal of it ran on 2026-10-02T08:00:00.000Z, and what it took of them is not ' +
+        "recorded: --sweep-list shows what is left of what the load's user created in its window",
+    ]);
+    expect(lines.join('\n')).not.toContain('and stay');
   });
 
   it('says the call of a load that named no record, where to look, and the journal that names it', () => {

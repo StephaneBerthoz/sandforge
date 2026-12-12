@@ -3581,10 +3581,15 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
     listing?: ForgeSweepListing,
   ): Promise<void> {
     if (targetOrgId === undefined) return;
-    const store = replay
-      ? replay.stores.replays.mappingStoreOf(replay.folder, targetOrgId)
-      : new SasReferenceIdMappingStore(sasDir, { orgId: targetOrgId });
-    const calls = await loadCallsOf(store, loadedAt);
+    const orgId = targetOrgId;
+    // Made in the read: outside a checkout its guard throws, said as unread.
+    const calls = await loadCallsOf(
+      () =>
+        replay
+          ? replay.stores.replays.mappingStoreOf(replay.folder, orgId)
+          : new SasReferenceIdMappingStore(sasDir, { orgId }),
+      loadedAt,
+    );
     loadCalls = { calls, readsALoad: loadedAt !== undefined };
     let ahead: number | undefined;
     if (listing && calls.own && targetConn) {

@@ -244,6 +244,8 @@ export interface StoppedCall {
    * which no removal and no reload reads.
    */
   loadedAt?: string;
+  /** When a removal of the load last ran, once one did: what it took of the call is recorded nowhere. */
+  removedAt?: string;
 }
 
 /** File name of the mapping of the loads into one registered org, inside the sas directory. */
@@ -887,6 +889,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
           startedAt: load.load?.startedAt ?? loadedAt,
           ...(journal !== undefined ? { journal } : {}),
           loadedAt,
+          ...(load.removal ? { removedAt: load.removal.removedAt } : {}),
         },
       ];
     });

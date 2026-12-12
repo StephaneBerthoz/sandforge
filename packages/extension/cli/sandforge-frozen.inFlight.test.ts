@@ -58,11 +58,13 @@ const CONTACTS = [1, 2, 3].map((n) => fakeId('003', n));
 
 const STARTED = '2026-10-01T10:00:00.000Z';
 /**
- * When the call of the contacts went, by this machine's clock: just after the
- * case, the last record the load named, within the minute its sweep's window
- * runs on past it.
+ * When the call of the contacts went, by this machine's clock: eight seconds
+ * after the case, the last record the load named, as the gate's contacts went
+ * after its cases; the org dates them two seconds later.
  */
-const CALL_AT = '2026-10-01T10:00:02.600Z';
+const CALL_AT = '2026-10-01T10:00:10.000Z';
+/** Where the sweep's window of the load ends: a minute past its case. */
+const WINDOW_TO = '2026-10-01T10:01:02Z';
 /** A process that is not running: the window whose load was killed. */
 const GONE = 2_147_483_646;
 
@@ -111,7 +113,7 @@ function targetOrg(): TiedTargetOrg {
   });
   org.add('Account', rec(ACCOUNT, 1));
   org.add('Case', rec(CASE, 2, { AccountId: ACCOUNT }));
-  org.add('Contact', ...CONTACTS.map((id) => rec(id, 4, { AccountId: ACCOUNT }, 'LastName')));
+  org.add('Contact', ...CONTACTS.map((id) => rec(id, 12, { AccountId: ACCOUNT }, 'LastName')));
   return org;
 }
 
@@ -246,7 +248,14 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       answer.posted.find((m) => m.type === 'frozen:remove:sweep:response')?.payload.listing?.found,
     ).toContainEqual(expect.objectContaining({ objectApiName: 'Contact', count: 3 }));
     expect(stderr).toContain(`${CALL_LINE}\n`);
+    // Up to when it looked, its window a minute past the case: the call went
+    // seconds after the case, and the listing holds its three contacts.
+    expect(stderr).toContain(
+      `  this listing looked at Contact up to ${WINDOW_TO} (the org's clock), a minute past the ` +
+        'last record the load named: what the call created after then is not in it\n',
+    );
     expect(stderr).not.toContain('does not cover the call');
+    expect(stderr).not.toContain('the call went after');
     expect(org.deletes).toEqual([]);
   });
 
@@ -259,8 +268,8 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
     expect(await remove('--sweep-list')).toBe(0);
 
     expect(stdout).toContain(
-      '  this listing does not cover the call of 3 Contact row(s) the load stopped during: ' +
-        "the sweep's window does not reach a minute past the call\n",
+      `  the call went after this listing's window ended (${WINDOW_TO}, the org's clock): ` +
+        "nothing the load's call created is in it, and what it left in Contact is to check by hand\n",
     );
   });
 
@@ -284,8 +293,43 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
 
     expect(await remove('--preview', '--json')).toBe(0);
 
+    // Named still, and no longer said to stay: what the removal took of the
+    // call's records is recorded nowhere.
     expect(JSON.parse(stdout)).toMatchObject({ inFlightCall: CALL });
-    expect(stderr).toContain(`${CALL_LINE}\n`);
+    expect(stderr).toMatch(
+      / {2}the load stopped during a call of 3 Contact row\(s\), whose records no file names; a removal of it ran on \S+, and what it took of them is not recorded: --sweep-list shows /,
+    );
+    expect(stderr).not.toContain('and stay');
+  });
+
+  describe('run from a folder no repository holds', () => {
+    beforeEach(() => {
+      vi.spyOn(process, 'cwd').mockReturnValue(dir);
+    });
+
+    it('ends a removal with nothing recorded as done, where the store it made threw', async () => {
+      // The error thrown as the store was made ended the step on it, exit 1.
+      expect(await remove('--yes')).toBe(0);
+
+      expect(stdout).toContain('No load into TGT is recorded in this sas: nothing to remove.');
+      expect(stdout).toContain(
+        '  warning: the journals of the sas could not be read (No repository root found above ',
+      );
+    });
+
+    it('answers a preview in JSON, the journals said unread, exit 0', async () => {
+      killedJournal(dir, [
+        ...WROTE_ACCOUNT_AND_CASE,
+        { at: CALL_AT, object: 'Contact', sending: 3 },
+      ]);
+
+      expect(await remove('--preview', '--json')).toBe(0);
+
+      expect(JSON.parse(stdout)).toMatchObject({ tool: 'sandforge-frozen', step: 'remove' });
+      expect(stderr).toContain(
+        '  warning: the journals of the sas could not be read (No repository root found above ',
+      );
+    });
   });
 
   it('gives the calls of loads killed before they named a record beside the load a step reads', async () => {
