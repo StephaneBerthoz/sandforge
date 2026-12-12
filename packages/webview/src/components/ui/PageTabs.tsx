@@ -35,13 +35,17 @@ export interface PageTabsProps {
 export const PageTabs: React.FC<PageTabsProps> = ({ tabs, activeTab, onTabChange, className }) => {
   /**
    * Arrow keys walk the tabs, as `role="tablist"` promises they will: the
-   * keys every tab bar of the panel shares (`tabListKeys`).
+   * keys every tab bar of the panel shares (`tabListKeys`), from the tab the
+   * key is pressed on. From the selected one, they went wrong once a page
+   * selected a tab under the keyboard: Frozen selects Load once it has read
+   * its status, while the keyboard still holds Extract, and ArrowRight went
+   * from Load back to Extract, taking away the tab the page had chosen.
    */
-  const handleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>): void =>
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, from: string): void =>
     handleTabListKeyDown(
       event,
       tabs.map((t) => t.id),
-      activeTab,
+      from,
       onTabChange,
     );
 
@@ -80,7 +84,7 @@ export const PageTabs: React.FC<PageTabsProps> = ({ tabs, activeTab, onTabChange
             id={`page-tab-btn-${tab.id}`}
             // Roving: one stop in the page's tab order, arrows for the rest.
             tabIndex={tab.id === stop ? 0 : -1}
-            onKeyDown={handleKeyDown}
+            onKeyDown={(event) => handleKeyDown(event, tab.id)}
             className={cn(
               'relative flex items-center gap-(--sf-space-2)',
               'px-(--sf-space-4) py-(--sf-space-3)',

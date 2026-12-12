@@ -140,15 +140,16 @@ describe('PageTabs — keyboard', () => {
     fireEvent.keyDown(screen.getAllByRole('tab')[0], { key: 'ArrowRight' });
     expect(onTabChange).toHaveBeenLastCalledWith('b');
 
+    // The key is pressed on the tab that holds the keyboard, the selected one.
     rerender(<PageTabs tabs={keyTabs} activeTab="c" onTabChange={onTabChange} />);
-    fireEvent.keyDown(screen.getAllByRole('tab')[0], { key: 'ArrowRight' });
+    fireEvent.keyDown(screen.getByTestId('page-tab-c'), { key: 'ArrowRight' });
     expect(onTabChange).toHaveBeenLastCalledWith('a');
   });
 
   it('moves on ArrowLeft', () => {
     const onTabChange = vi.fn();
     render(<PageTabs tabs={keyTabs} activeTab="b" onTabChange={onTabChange} />);
-    fireEvent.keyDown(screen.getAllByRole('tab')[0], { key: 'ArrowLeft' });
+    fireEvent.keyDown(screen.getByTestId('page-tab-b'), { key: 'ArrowLeft' });
     expect(onTabChange).toHaveBeenLastCalledWith('a');
   });
 
@@ -190,6 +191,32 @@ describe('PageTabs — keyboard', () => {
     fireEvent.keyDown(first, { key: 'ArrowRight' });
     expect(onTabChange).toHaveBeenLastCalledWith('b');
     expect(document.activeElement).toBe(screen.getByTestId('page-tab-b'));
+  });
+
+  it('moves from the tab that holds the keyboard, after the page selects another under it', () => {
+    // Frozen selects no tab until it has read its status, and the keyboard
+    // holds the first meanwhile. Once read, the page selects Load: the tab
+    // stop passed to it, the focus stayed on Extract, and ArrowRight went
+    // from Load, the selected tab, back to Extract, taking away the tab the
+    // page had just chosen.
+    const onTabChange = vi.fn();
+    const { rerender } = render(<PageTabs tabs={keyTabs} activeTab="" onTabChange={onTabChange} />);
+    const stops = () => screen.getAllByRole('tab').map((tab) => tab.getAttribute('tabindex'));
+    expect(stops()).toEqual(['0', '-1', '-1']);
+    const held = screen.getByTestId('page-tab-a');
+    held.focus();
+
+    rerender(<PageTabs tabs={keyTabs} activeTab="b" onTabChange={onTabChange} />);
+    expect(stops()).toEqual(['-1', '0', '-1']);
+    expect(document.activeElement).toBe(held);
+
+    fireEvent.keyDown(held, { key: 'ArrowRight' });
+    expect(onTabChange).toHaveBeenLastCalledWith('b');
+    expect(document.activeElement).toBe(screen.getByTestId('page-tab-b'));
+
+    fireEvent.keyDown(held, { key: 'ArrowLeft' });
+    expect(onTabChange).toHaveBeenLastCalledWith('c');
+    expect(document.activeElement).toBe(screen.getByTestId('page-tab-c'));
   });
 
   it('ignores keys outside the pattern', () => {
