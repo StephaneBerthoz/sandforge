@@ -10,6 +10,7 @@ import type {
   FrozenReloadSweep as FrozenReloadSwept,
   FrozenReloadSweepListing,
   FrozenRemovalResult,
+  FrozenRemoveSweepResponse,
   FrozenReplayRef,
 } from '@sandforge/shared';
 import {
@@ -73,11 +74,7 @@ interface RemoveAnswer {
 }
 
 /** What `frozen:remove:sweep` answers: the load's sweep, and each other load's it sweeps with it. */
-interface SweepAnswer {
-  loadedAt: string;
-  listing: ForgeSweepListing;
-  otherLoads?: FrozenReloadSweepListing[];
-}
+type SweepAnswer = Exclude<FrozenRemoveSweepResponse['payload'], { reload: true }>;
 
 /** What `frozen:remove:automation` answers. */
 interface AutomationAnswer {
@@ -436,10 +433,7 @@ const FrozenRemovalSweep: React.FC<FrozenRemovalSweepProps> = ({
 };
 
 /** What `frozen:remove:sweep` answers for a reload: the sweep of each load it replaces. */
-interface ReloadSweepAnswer {
-  loadedAt: string;
-  loads: FrozenReloadSweepListing[];
-}
+type ReloadSweepAnswer = Extract<FrozenRemoveSweepResponse['payload'], { reload: true }>;
 
 /** Props for {@link FrozenReloadSweep}. */
 interface FrozenReloadSweepProps {

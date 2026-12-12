@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { SyncHistoryEntry } from '@sandforge/shared';
+import type { SyncHistoryEntry, SyncHistoryExportResponse } from '@sandforge/shared';
 import { sendBridgeMessage } from '../bridge/sendBridgeMessage';
 import i18n from '../i18n';
 import { useNotificationStore } from './useNotificationStore';
@@ -167,11 +167,12 @@ export const useSyncHistoryStore = create<SyncHistoryState>((set, get) => ({
         break;
       }
       case 'sync:history:export:response': {
-        const data = payload?.data as string | undefined;
-        const format = payload?.format as SyncExportFormat | undefined;
-        if (data && format) {
-          const ext = format === 'csv' ? 'csv' : 'json';
-          set({ pendingSaveId: requestSave(data, `sync-history.${ext}`, ext) });
+        // Read as the extension sends it, which names no file: the store
+        // names it from the format.
+        const exported = payload as Partial<SyncHistoryExportResponse['payload']> | undefined;
+        if (exported?.data && exported.format) {
+          const ext = exported.format === 'csv' ? 'csv' : 'json';
+          set({ pendingSaveId: requestSave(exported.data, `sync-history.${ext}`, ext) });
         }
         break;
       }
