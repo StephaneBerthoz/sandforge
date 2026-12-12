@@ -7,10 +7,12 @@ import {
   SyncRunAnonymizer,
   anonymizeSyncRow,
   classifiedTargetsOf,
+  shortTextsReadOf,
   syncAnonymizationLines,
   syncAnonymizedFieldsOf,
   syncAnonymizes,
   syncTreatmentOf,
+  withShortTextsApart,
 } from './syncAnonymization.js';
 import { targetWriteFieldsOf } from './targetWriteFields.js';
 
@@ -728,5 +730,61 @@ describe('syncAnonymizationLines', () => {
     });
 
     expect(lines).toContain('  no row of Lead to write: none of its fields was looked at');
+  });
+});
+
+describe('shortTextsReadOf', () => {
+  it('names per object the short texts a run read, none of them a field it anonymized', () => {
+    expect(
+      shortTextsReadOf({
+        fields: { Contact: ['Email', 'LastName'] },
+        shortTexts: { Contact: ['LastName', 'Reference__c', 'Title'], Lead: ['Title'] },
+      }),
+    ).toEqual({ Contact: ['Reference__c', 'Title'], Lead: ['Title'] });
+    // A report kept before short texts were read, or of a run that read none.
+    expect(shortTextsReadOf({ fields: { Contact: ['Email'] } })).toBeUndefined();
+    expect(shortTextsReadOf(undefined)).toBeUndefined();
+    // A history entry kept by hand, read as far as it reads.
+    expect(shortTextsReadOf({ shortTexts: { Contact: ['Title', 3], Lead: 'Title' } })).toEqual({
+      Contact: ['Title'],
+    });
+  });
+});
+
+describe('withShortTextsApart', () => {
+  /** An object of a verification's comparison, as the verifier answers it. */
+  const compared = (anonymized?: string[]) => ({
+    objectApiName: 'Contact',
+    compared: 3,
+    sourceChanged: 0,
+    targetChanged: 0,
+    notInSource: 0,
+    fields: [],
+    ...(anonymized ? { anonymized } : {}),
+  });
+
+  it('says the short texts the comparison left out apart from the fields the run anonymized', () => {
+    // Left out together, they were said together: "4 field(s) the run
+    // anonymized" for two pseudonyms and two titles written as read.
+    const apart = withShortTextsApart(
+      { rewritten: [compared(['Email', 'LastName', 'Reference__c', 'Title'])] },
+      { Contact: ['Reference__c', 'Title'] },
+    );
+
+    expect(apart.rewritten).toEqual([
+      { ...compared(['Email', 'LastName']), shortTexts: ['Reference__c', 'Title'] },
+    ]);
+  });
+
+  it('leaves no anonymized fields where the run read short texts alone, and changes nothing without them', () => {
+    expect(
+      withShortTextsApart({ rewritten: [compared(['Title'])] }, { Contact: ['Title'] }).rewritten,
+    ).toEqual([{ ...compared(), shortTexts: ['Title'] }]);
+    const verification = { rewritten: [compared(['Email'])] };
+    expect(withShortTextsApart(verification, undefined)).toBe(verification);
+    // A short text the comparison did not leave out is not said left out.
+    expect(
+      withShortTextsApart({ rewritten: [compared(['Email'])] }, { Contact: ['Title'] }).rewritten,
+    ).toEqual([compared(['Email'])]);
   });
 });

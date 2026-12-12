@@ -46,6 +46,13 @@ export interface SyncRewrittenObject {
    * values. Absent when it anonymized none of the object's.
    */
   anonymized?: string[];
+  /**
+   * The short texts the run read for the personal data they hold
+   * (`shortTexts` of its anonymization), left out of the comparison too and
+   * said apart from `anonymized`: most hold what the source holds, some what
+   * the run replaced there. Absent when it read none of the object's.
+   */
+  shortTexts?: string[];
   /** Why the object's records could not be compared, when they could not. */
   unchecked?: string;
 }

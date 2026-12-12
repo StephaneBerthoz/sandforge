@@ -62,6 +62,7 @@ import type {
   SyncAnonymizationReport,
   SyncConfig,
   SyncObjectConfig,
+  SyncRewrittenObject,
   SyncSaltSource,
 } from '@sandforge/shared';
 import { PIIDetector, personalFieldsByApiName } from '../../core/precheck/PIIDetector.js';
@@ -324,6 +325,62 @@ export function rewrittenFieldsOf(
     rewritten[object] = [...new Set([...(rewritten[object] ?? []), ...strings])];
   }
   return rewritten;
+}
+
+/**
+ * Per object, the short texts a run read for the personal data they hold
+ * (`shortTexts`), none of them a field it anonymized: what a verification of
+ * the run leaves out of its comparison beside those fields, and says apart.
+ *
+ * @param report - The run's report, as its summary or its history entry keeps it.
+ * @returns Nothing when the run read none.
+ */
+export function shortTextsReadOf(
+  report: { fields?: Record<string, string[]>; shortTexts?: unknown } | undefined,
+): Record<string, string[]> | undefined {
+  const texts = report?.shortTexts;
+  if (texts === null || typeof texts !== 'object') return undefined;
+  const read: Record<string, string[]> = {};
+  for (const [object, names] of Object.entries(texts as Record<string, unknown>)) {
+    if (!Array.isArray(names)) continue;
+    const listed: unknown = report?.fields?.[object];
+    const anonymized = new Set(Array.isArray(listed) ? listed : []);
+    const apart = names.filter(
+      (name): name is string => typeof name === 'string' && !anonymized.has(name),
+    );
+    if (apart.length > 0) read[object] = apart;
+  }
+  return Object.keys(read).length > 0 ? read : undefined;
+}
+
+/**
+ * A verification's comparison with the short texts it left out said apart
+ * from the fields the run anonymized: the verifier is handed both to leave
+ * out (`rewrittenFieldsOf`), and named both "field(s) the run anonymized" —
+ * two pseudonyms and two titles written as read made four. Each object's
+ * `anonymized` keeps the fields, its `shortTexts` the short texts.
+ *
+ * @param shortTexts - Per object, the short texts the run read (`shortTextsReadOf`).
+ * @returns The verification itself when the run read none.
+ */
+export function withShortTextsApart<V extends { rewritten: SyncRewrittenObject[] }>(
+  verification: V,
+  shortTexts: Readonly<Record<string, readonly string[]>> | undefined,
+): V {
+  if (!shortTexts) return verification;
+  return {
+    ...verification,
+    rewritten: verification.rewritten.map((object) => {
+      const texts = new Set(shortTexts[object.objectApiName] ?? []);
+      const leftOut = object.anonymized ?? [];
+      const apart = leftOut.filter((name) => texts.has(name));
+      if (apart.length === 0) return object;
+      const fields = leftOut.filter((name) => !texts.has(name));
+      const said: SyncRewrittenObject = { ...object, anonymized: fields, shortTexts: apart };
+      if (fields.length === 0) delete said.anonymized;
+      return said;
+    }),
+  };
 }
 
 /** Names the detector gives the fields, as Forge's discovery reads them: made once, when first asked. */

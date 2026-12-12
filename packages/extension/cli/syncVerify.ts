@@ -54,7 +54,11 @@ import {
   syncVerificationTotals,
   type SyncRunToVerify,
 } from '../src/modules/sync/SyncRunVerifier.js';
-import { rewrittenFieldsOf } from '../src/modules/sync/syncAnonymization.js';
+import {
+  rewrittenFieldsOf,
+  shortTextsReadOf,
+  withShortTextsApart,
+} from '../src/modules/sync/syncAnonymization.js';
 
 /** What `--verify` reads of its line. */
 const VERIFY_FLAGS: CommandFlags = {
@@ -151,8 +155,10 @@ interface VerifySubject {
   writtenWithout?: Record<string, string[]>;
   /** Whether it kept the emails and phone numbers as read, when its summary says. */
   keptContactPoints?: boolean;
-  /** Per object, the fields it anonymized, when its summary says. */
+  /** Per object, the fields it anonymized and the short texts it read, when its summary says. */
   anonymized?: Record<string, string[]>;
+  /** Per object, the short texts it read, none of them a field it anonymized, said apart. */
+  shortTexts?: Record<string, string[]>;
 }
 
 /**
@@ -227,6 +233,9 @@ function subjectOfSummary(path: string): VerifySubject {
   const anonymized = result.success
     ? rewrittenFieldsOf(result.data.result.anonymization)
     : undefined;
+  const shortTexts = result.success
+    ? shortTextsReadOf(result.data.result.anonymization)
+    : undefined;
   const runUserId = (raw as { result?: { runUserId?: unknown } }).result?.runUserId;
   if (typeof runUserId === 'string' && run.runUserId === undefined) run = { ...run, runUserId };
   return {
@@ -236,6 +245,7 @@ function subjectOfSummary(path: string): VerifySubject {
     ...(Object.keys(writtenWithout).length > 0 ? { writtenWithout } : {}),
     ...(neutralized === false ? { keptContactPoints: true } : {}),
     ...(anonymized && Object.keys(anonymized).length > 0 ? { anonymized } : {}),
+    ...(shortTexts ? { shortTexts } : {}),
   };
 }
 
@@ -321,6 +331,15 @@ export function syncVerificationLines(verification: SyncRunVerification, target:
                 o.fields.map((f) => `${f.field} on ${f.records}`).join(', ') +
                 " — rewritten as the run wrote them: the target's automation, or a value it sets itself"),
       );
+      // The short texts it read, on their own line: most hold what the
+      // source holds, and said among the fields it anonymized they counted
+      // as pseudonyms.
+      if (o.shortTexts && o.shortTexts.length > 0) {
+        lines.push(
+          `    ${o.shortTexts.length} short text(s) the run read for personal data, not compared: ` +
+            o.shortTexts.join(', '),
+        );
+      }
     }
   }
   const points = verification.contactPoints;
@@ -448,10 +467,13 @@ export async function syncVerifyMain(argv: string[] = process.argv): Promise<voi
   // one: the command line's recorded none, and Reports said nothing of it.
   let verification: SyncRunVerification;
   try {
-    verification = await new SyncRunVerifier({
-      target: verifiedOrg(conn, 'sandforge sync --verify'),
-      source,
-    }).verify(input);
+    verification = withShortTextsApart(
+      await new SyncRunVerifier({
+        target: verifiedOrg(conn, 'sandforge sync --verify'),
+        source,
+      }).verify(input),
+      subject.shortTexts,
+    );
   } catch (err: unknown) {
     auditVerifyRun('sync', run.runId, org.id, undefined, session);
     throw err;

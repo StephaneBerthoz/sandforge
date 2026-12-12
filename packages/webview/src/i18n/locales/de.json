@@ -2173,6 +2173,8 @@
     "notInTarget_other": "{{formatted}} nicht mehr im Ziel, nicht verglichen",
     "anonymizedApart_one": "{{formatted}} vom Lauf anonymisiertes Feld, nicht verglichen: {{fields}}",
     "anonymizedApart_other": "{{formatted}} vom Lauf anonymisierte Felder, nicht verglichen: {{fields}}",
+    "shortTextsApart_one": "{{formatted}} vom Lauf auf personenbezogene Daten gelesener Kurztext, nicht verglichen: {{fields}}",
+    "shortTextsApart_other": "{{formatted}} vom Lauf auf personenbezogene Daten gelesene Kurztexte, nicht verglichen: {{fields}}",
     "asWritten": "jedes Feld so, wie der Durchlauf es geschrieben hat",
     "rewrittenField_one": "{{field}} anders auf {{formatted}} Datensatz",
     "rewrittenField_other": "{{field}} anders auf {{formatted}} Datensätzen",

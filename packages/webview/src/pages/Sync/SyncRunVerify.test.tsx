@@ -222,6 +222,29 @@ describe('SyncVerificationParts', () => {
     );
   });
 
+  it('says the short texts the run read apart from the fields it anonymized, neither compared', () => {
+    // Said together, a title written as read counted as a field the run anonymized.
+    render(
+      <SyncVerificationParts
+        verification={{
+          ...FOUND,
+          rewritten: [
+            {
+              ...FOUND.rewritten[0],
+              fields: [],
+              anonymized: ['Email', 'LastName'],
+              shortTexts: ['Title'],
+            },
+          ],
+        }}
+      />,
+    );
+
+    const said = screen.getByTestId('sync-verification-fields').textContent;
+    expect(said).toContain('2 fields the run anonymized, not compared: Email, LastName');
+    expect(said).toContain('1 short text the run read for personal data, not compared: Title');
+  });
+
   it('says no record was compared, and why, of a sample none of whose records the target holds: never every field as the run wrote it', () => {
     render(
       <SyncVerificationParts

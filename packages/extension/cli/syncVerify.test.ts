@@ -308,6 +308,55 @@ describe('sandforge-sync --verify', () => {
     });
   });
 
+  it('says the short texts it left out on a line of their own, apart from the fields the run anonymized, and under shortTexts in --json', async () => {
+    // Said together, two pseudonyms and two titles written as read made
+    // "4 field(s) the run anonymized".
+    const summary = runSummary();
+    const path = file({
+      ...summary,
+      result: {
+        ...(summary.result as Record<string, unknown>),
+        anonymization: {
+          fields: { Contact: ['Email', 'LastName'] },
+          shortTexts: { Contact: ['Reference__c', 'Title'] },
+          saltFingerprint: 'a1b2c3d4e5f6',
+          saltSource: 'run',
+        },
+      },
+    });
+    // What the verifier answers of the fields it was told to leave out: all of them.
+    const answer = (): SyncRunVerification =>
+      verification({
+        rewritten: [
+          {
+            ...verification().rewritten[0]!,
+            anonymized: ['Email', 'LastName', 'Reference__c', 'Title'],
+          },
+        ],
+      });
+    verifierAnswer = answer();
+
+    expect(await run(['--verify', path, '--target', 'TGT'])).toBeUndefined();
+
+    const said = stdout.join('').split('\n');
+    expect(said).toContain(
+      '  Contact: 3 compared (not compared: 2 field(s) the run anonymized: Email, LastName), ' +
+        'every field as the run wrote it',
+    );
+    expect(said).toContain(
+      '    2 short text(s) the run read for personal data, not compared: Reference__c, Title',
+    );
+
+    verifierAnswer = answer();
+    stdout.length = 0;
+    expect(await run(['--verify', path, '--target', 'TGT', '--json'])).toBeUndefined();
+    const printed = JSON.parse(stdout.join('')) as { result: SyncRunVerification };
+    expect(printed.result.rewritten[0]).toMatchObject({
+      anonymized: ['Email', 'LastName'],
+      shortTexts: ['Reference__c', 'Title'],
+    });
+  });
+
   it('hands the verifier the field each object matched on, as the summary of a run of the line says it, and as its file says it when there is one', async () => {
     // `--object Contact:Email_Key__c`: no configuration is kept of a run of
     // the line, and the key it wrote as read was counted reachable.

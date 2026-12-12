@@ -269,6 +269,52 @@ describe('SyncVerifyHandler — sync:verify', () => {
     });
   });
 
+  it('gives the page the short texts it left out apart from the fields the run anonymized', async () => {
+    history = [
+      {
+        id: 'h-1',
+        configSnapshot: config(),
+        startTime: '2026-10-01T09:59:00.000Z',
+        endTime: '2026-10-01T10:00:00.000Z',
+        triggeredBy: 'manual',
+        result: {
+          created: { runId: 'run-1', objects: [], files: 0 },
+          objectResults: [],
+          anonymization: {
+            fields: { Contact: ['Email', 'LastName'] },
+            shortTexts: { Contact: ['Title'] },
+            saltFingerprint: 'a1b2c3d4e5f6',
+            saltSource: 'secretStorage',
+          },
+        },
+      } as unknown as SyncHistoryEntry,
+    ];
+    // What the verifier answers of the fields it was told to leave out: all of them.
+    verifierAnswer = verification({
+      rewritten: [
+        {
+          objectApiName: 'Contact',
+          compared: 1,
+          sourceChanged: 0,
+          targetChanged: 0,
+          notInSource: 0,
+          fields: [],
+          anonymized: ['Email', 'LastName', 'Title'],
+        },
+      ],
+    });
+
+    await handler.handle(buildMsg('sync:verify', { runId: 'run-1' }));
+
+    const [response] = posted<BaseMessage & { payload: { verification: SyncRunVerification } }>(
+      'sync:verify:response',
+    );
+    expect(response?.payload.verification.rewritten[0]).toMatchObject({
+      anonymized: ['Email', 'LastName'],
+      shortTexts: ['Title'],
+    });
+  });
+
   it('reads the configuration as it is saved for a run no history entry holds, and its pairs', async () => {
     new SyncConfigStore(store).save(config());
 

@@ -16,7 +16,11 @@ import {
   syncVerificationTotals,
 } from '../../modules/sync/SyncRunVerifier.js';
 import { THIS_HOST, writtenElsewhere, type RunWriterHost } from '../../modules/sync/runWriter.js';
-import { rewrittenFieldsOf } from '../../modules/sync/syncAnonymization.js';
+import {
+  rewrittenFieldsOf,
+  shortTextsReadOf,
+  withShortTextsApart,
+} from '../../modules/sync/syncAnonymization.js';
 
 /** Message types handled by SyncVerifyHandler. */
 const SYNC_VERIFY_TYPES = new Set(['sync:verify']);
@@ -164,7 +168,7 @@ export class SyncVerifyHandler implements DomainHandler {
         this.deps.orgRegistry,
         this.deps.orgManager,
       );
-      const verification = await new SyncRunVerifier({
+      const verified = await new SyncRunVerifier({
         target: verifiedOrg(conn, 'sync:verify'),
         source: await this.sourceOf(run.sourceOrgId),
       }).verify({
@@ -176,6 +180,11 @@ export class SyncVerifyHandler implements DomainHandler {
         ...(configurationUnknown !== undefined ? { configurationUnknown } : {}),
         keepContactPoints,
       });
+      // The short texts it read said apart from the fields it anonymized.
+      const verification = withShortTextsApart(
+        verified,
+        shortTextsReadOf(entry?.result.anonymization),
+      );
       recordWriteRun(this.deps, {
         action: 'sync_verify',
         module: 'sync',

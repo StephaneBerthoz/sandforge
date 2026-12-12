@@ -54,6 +54,16 @@ function rewrittenParts(t: TFunction, object: SyncRewrittenObject): string[] {
       }),
     );
   }
+  // The short texts it read for personal data, apart: most hold what the
+  // source holds, and said among the fields it anonymized they counted as
+  // pseudonyms.
+  if (object.shortTexts && object.shortTexts.length > 0) {
+    parts.push(
+      counted(t, 'syncVerify.shortTextsApart', object.shortTexts.length, {
+        fields: object.shortTexts.join(', '),
+      }),
+    );
+  }
   // Nothing compared says nothing of the fields: "0 records compared ·
   // every field as the run wrote it" vouched for records no one had read.
   if (object.compared > 0 && object.fields.length === 0) parts.push(t('syncVerify.asWritten'));

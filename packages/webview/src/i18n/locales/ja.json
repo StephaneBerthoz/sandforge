@@ -2017,6 +2017,7 @@
     "noneCompared": "比較したレコードはありません",
     "notInTarget_other": "{{formatted}} 件はターゲットにもう存在しないため比較せず",
     "anonymizedApart_other": "実行が匿名化した {{formatted}} 件の項目は比較していません: {{fields}}",
+    "shortTextsApart_other": "実行が個人データを探して読んだ {{formatted}} 件の短いテキスト項目は比較していません: {{fields}}",
     "asWritten": "すべての項目が実行の書き込んだとおり",
     "rewrittenField_other": "{{field}} が {{formatted}} 件のレコードで異なる",
     "rewrittenNote": "ターゲットが異なる値を持つ項目は、実行が書き込んだ後に書き換えられました: フロー、トリガー、またはターゲット自身が設定する値によるものです。",

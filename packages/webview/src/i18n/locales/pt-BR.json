@@ -2173,6 +2173,8 @@
     "notInTarget_other": "{{formatted}} não estão mais no destino, não comparados",
     "anonymizedApart_one": "{{formatted}} campo anonimizado pela execução, não comparado: {{fields}}",
     "anonymizedApart_other": "{{formatted}} campos anonimizados pela execução, não comparados: {{fields}}",
+    "shortTextsApart_one": "{{formatted}} texto curto lido pela execução em busca de dados pessoais, não comparado: {{fields}}",
+    "shortTextsApart_other": "{{formatted}} textos curtos lidos pela execução em busca de dados pessoais, não comparados: {{fields}}",
     "asWritten": "cada campo como a execução o escreveu",
     "rewrittenField_one": "{{field}} diferente em {{formatted}} registro",
     "rewrittenField_other": "{{field}} diferente em {{formatted}} registros",
