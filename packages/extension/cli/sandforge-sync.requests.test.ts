@@ -379,6 +379,45 @@ describe('sandforge-sync --json, its API requests', () => {
     expect(said.join('')).not.toContain('anonymize:');
   });
 
+  it('names the short texts it reads in the head of --json beside the fields it anonymizes, a dry run and a run alike, and says their line without --json', async () => {
+    const said: string[] = [];
+    vi.mocked(process.stderr.write).mockImplementation((chunk) => {
+      said.push(String(chunk));
+      return true;
+    });
+    const held = process.env.SANDFORGE_FROZEN_SALT;
+    process.env.SANDFORGE_FROZEN_SALT = 'a-team-salt-of-sixteen-characters';
+    try {
+      // A text field no rule names: read for the personal data it holds.
+      orgs({ wide: 1 });
+      const dry = (await summaryOf(argv('--dry-run', '--json', '--anonymize-everything'))) as {
+        anonymizedFields?: Record<string, string[]>;
+        shortTexts?: Record<string, string[]>;
+      };
+      expect(dry.anonymizedFields).toEqual({ Account: ['Name'] });
+      expect(dry.shortTexts).toEqual({ Account: ['Custom_Field_000__c'] });
+
+      orgs({ wide: 1 });
+      const ran = (await summaryOf(argv('--json', '--anonymize-everything'))) as {
+        anonymizedFields?: Record<string, string[]>;
+        shortTexts?: Record<string, string[]>;
+        result?: { anonymization?: { shortTexts?: Record<string, string[]> } };
+      };
+      expect(ran.shortTexts).toEqual({ Account: ['Custom_Field_000__c'] });
+      expect(ran.shortTexts).toEqual(ran.result?.anonymization?.shortTexts);
+
+      // Without --json, the run says the line of its short texts.
+      said.length = 0;
+      out.length = 0;
+      orgs({ wide: 1 });
+      await main(argv('--anonymize-everything'));
+      expect(out.join('')).toContain('  1 short text(s) of 1 object(s) no rule names');
+    } finally {
+      if (held === undefined) delete process.env.SANDFORGE_FROZEN_SALT;
+      else process.env.SANDFORGE_FROZEN_SALT = held;
+    }
+  });
+
   it('refuses a salt file it cannot read before any org is reached', async () => {
     const said: string[] = [];
     vi.mocked(process.stderr.write).mockImplementation((chunk) => {
