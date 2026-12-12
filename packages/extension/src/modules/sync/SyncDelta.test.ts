@@ -266,7 +266,7 @@ describe('planObjectRead', () => {
       ).toMatchObject({ read: 'delta' });
     });
 
-    it('says a rule of the anonymization changed, not the anonymization, when the salt is the same', () => {
+    it('says a rule of the anonymization changed, not the anonymization, under the same kept salt or a salt drawn for each run both times', () => {
       // The first run after an update read every object whole and said
       // "anonymization turned on or off, or another salt": neither had happened.
       expect(

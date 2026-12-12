@@ -228,7 +228,11 @@ export function anonymizedWithOf(
   return `${salt.saltSource === 'run' ? 'run' : salt.saltFingerprint}+${ANONYMIZATION_RULE}`;
 }
 
-/** The salt of what a watermark records it was anonymized with ({@link anonymizedWithOf}), its rule left out. */
+/**
+ * The salt of what a watermark records it was anonymized with
+ * ({@link anonymizedWithOf}), its rule left out: a kept salt's fingerprint,
+ * or `run` for a salt drawn for each run, which nothing keeps.
+ */
 function saltOf(anonymizedWith: string): string {
   return anonymizedWith.split('+')[0];
 }
@@ -236,10 +240,10 @@ function saltOf(anonymizedWith: string): string {
 /**
  * How a run reads `objectConfig`: from its watermark, when the store holds one
  * for this pair of orgs recorded under the same scope and anonymized with the
- * same salt by the same rule, or whole, with the reason. Under the same salt
- * by another rule, the reason says the rule changed: the first run after an
- * update said "anonymization turned on or off, or another salt", and neither
- * had happened.
+ * same salt by the same rule, or whole, with the reason. Under the same kept
+ * salt, or a salt drawn for each run both times, by another rule, the reason
+ * says the rule changed: the first run after an update said "anonymization
+ * turned on or off, or another salt", and neither had happened.
  *
  * @param load - What the store holds, or `null` when the configuration is not saved.
  * @param anonymizedWith - What the run anonymizes with ({@link anonymizedWithOf}).

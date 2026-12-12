@@ -246,11 +246,13 @@ export interface SyncFilesStorage {
  * - `anonymization_changed`: the run anonymizes and its watermark was recorded
  *   by one that did not, or the reverse, or under another salt: the records a
  *   delta read would pass over hold in the target what the earlier run wrote;
- * - `anonymization_rule_changed`: the run anonymizes under the salt its
- *   watermark was recorded with, by rules an update of SandForge changed —
- *   the short texts, which a run of 1.88.0 copied as read: neither turned on
- *   or off nor keyed by another salt, the object is read whole once so that
- *   the records the earlier run wrote take the rules of this one.
+ * - `anonymization_rule_changed`: the run anonymizes as its watermark was
+ *   recorded — under the same kept salt, or under a salt drawn for each run
+ *   both times, which nothing keeps — by rules an update of SandForge
+ *   changed: the short texts, which a run of 1.88.0 copied as read. Neither
+ *   turned on or off nor keyed by another kept salt, the object is read whole
+ *   once so that the records the earlier run wrote take the rules of this
+ *   one.
  */
 export type SyncFullReadReason =
   | 'first_run'
