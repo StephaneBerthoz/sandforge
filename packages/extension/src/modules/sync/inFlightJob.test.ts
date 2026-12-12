@@ -5,6 +5,7 @@ import {
   readJobCreated,
   type IngestJobReading,
   type InFlightAnswers,
+  type JobAnswered,
 } from './inFlightJob';
 
 const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
@@ -208,6 +209,8 @@ describe('answerJobsInFlight', () => {
       {
         job: JOB,
         objectApiName: 'Contact',
+        rows: call.rows,
+        at: call.at,
         read: expect.objectContaining({ state: 'ended' }),
         answered: true,
       },
@@ -285,7 +288,14 @@ describe('answerJobsInFlight', () => {
     const running = answers();
     const stillRunning = await answerJobsInFlight(running, run, orgWithJob('InProgress').conn);
     expect(stillRunning).toEqual([
-      { job: JOB, objectApiName: 'Contact', read: { state: 'running' }, answered: false },
+      {
+        job: JOB,
+        objectApiName: 'Contact',
+        rows: call.rows,
+        at: call.at,
+        read: { state: 'running' },
+        answered: false,
+      },
     ]);
     const unread = answers();
     const notRead = await answerJobsInFlight(
@@ -344,28 +354,22 @@ describe('answerJobsInFlight', () => {
 describe('jobAnsweredLines', () => {
   it('says what became of each job, a job still running or unread said so', () => {
     expect(
-      jobAnsweredLines('sync:removal of op-1', [
-        {
+      jobAnsweredLines(
+        'sync:removal of op-1',
+        [
+          { read: { state: 'ended', created: [fakeId('003', 1)] }, answered: true },
+          { read: { state: 'never-closed' }, answered: true },
+          { read: { state: 'running' }, answered: false },
+          { read: { state: 'running', openUntil: '2026-12-05T14:36:48.000Z' }, answered: false },
+          { read: { state: 'unread', reason: 'INVALIDJOB' }, answered: false },
+        ].map((answer) => ({
           job: JOB,
           objectApiName: 'Contact',
-          read: { state: 'ended', created: [fakeId('003', 1)] },
-          answered: true,
-        },
-        { job: JOB, objectApiName: 'Contact', read: { state: 'never-closed' }, answered: true },
-        { job: JOB, objectApiName: 'Contact', read: { state: 'running' }, answered: false },
-        {
-          job: JOB,
-          objectApiName: 'Contact',
-          read: { state: 'running', openUntil: '2026-12-05T14:36:48.000Z' },
-          answered: false,
-        },
-        {
-          job: JOB,
-          objectApiName: 'Contact',
-          read: { state: 'unread', reason: 'INVALIDJOB' },
-          answered: false,
-        },
-      ]),
+          rows: 250,
+          at: '2026-12-05T13:36:48.000Z',
+          ...answer,
+        })) as JobAnswered[],
+      ),
     ).toEqual([
       `[INFO] sync:removal of op-1, job ${JOB}: the job no line of the run answered ended in the org; 1 record(s) it created kept with the run`,
       `[INFO] sync:removal of op-1, job ${JOB}: the job was never closed, and wrote nothing`,

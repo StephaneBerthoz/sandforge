@@ -116,6 +116,10 @@ export interface JobAnswered {
   job: string;
   /** Its object. */
   objectApiName: string;
+  /** The rows the run sent it, as its line in the run's file says. */
+  rows: number;
+  /** When it went, by this machine's clock, as its line says. */
+  at: string;
   /** Its state, as read. */
   read: JobCreatedRead;
   /** Whether the run's file now holds its answer. */
@@ -167,7 +171,7 @@ export async function answerJobsInFlight(
   const done: JobAnswered[] = [];
   for (const call of run.jobs ?? []) {
     if (call.job === undefined) continue;
-    const said = { job: call.job, objectApiName: call.objectApiName };
+    const said = { job: call.job, objectApiName: call.objectApiName, rows: call.rows, at: call.at };
     const read = await readJobCreated(conn, call.job, call.upsert === true, () => now().getTime());
     if (read.state === 'running' || read.state === 'unread') {
       done.push({ ...said, read, answered: false });

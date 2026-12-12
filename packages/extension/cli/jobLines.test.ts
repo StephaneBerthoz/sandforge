@@ -3,11 +3,14 @@ import type { JobAnswered } from '../src/modules/sync/inFlightJob.js';
 import { jobLines, jobsUnanswered, jobsUnansweredJson, leavesCallsOpen } from './jobLines.js';
 
 const JOB = `750${'0'.repeat(11)}1AAA`;
+const AT = '2026-12-05T13:36:48.904Z';
 
 /** A job of Task read back as `read`, its answer kept in the run's file or not. */
 const job = (read: JobAnswered['read'], answered: boolean): JobAnswered => ({
   job: JOB,
   objectApiName: 'Task',
+  rows: 250,
+  at: AT,
   read,
   answered,
 });
@@ -65,10 +68,12 @@ describe('jobsUnanswered', () => {
       job({ state: 'never-closed' }, true),
     ];
 
+    // As audit --left names a job, its rows and when it went, with what reading it back said.
+    const named = { job: JOB, objectApiName: 'Task', rows: 250, at: AT };
     expect(jobsUnanswered(answered)).toEqual([
-      { job: JOB, objectApiName: 'Task', state: 'open', openUntil: '2026-12-05T14:36:48.000Z' },
-      { job: JOB, objectApiName: 'Task', state: 'running' },
-      { job: JOB, objectApiName: 'Task', state: 'unread' },
+      { ...named, state: 'open', openUntil: '2026-12-05T14:36:48.000Z' },
+      { ...named, state: 'running' },
+      { ...named, state: 'unread' },
     ]);
     expect(jobsUnansweredJson(answered).jobsUnanswered).toHaveLength(3);
   });

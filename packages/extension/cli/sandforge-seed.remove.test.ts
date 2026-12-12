@@ -1691,9 +1691,17 @@ describe('sandforge-seed --remove', () => {
           `closed; from ${until.slice(11, 16)} UTC the next --remove ends it`,
       );
       expect(exit.stderr()).not.toContain('still running');
-      expect(JSON.parse(stdout)).toMatchObject({
-        jobsUnanswered: [{ job: JOB, objectApiName: 'Task', state: 'open', openUntil: until }],
-      });
+      // Named as audit --left names it, its rows and when it went, with its state.
+      expect(JSON.parse(stdout).jobsUnanswered).toEqual([
+        {
+          job: JOB,
+          objectApiName: 'Task',
+          rows: 250,
+          at: opened.toISOString(),
+          state: 'open',
+          openUntil: until,
+        },
+      ]);
       expect(abort).not.toHaveBeenCalled();
       // Its listing names it too, and keeps its code.
       vi.mocked(listSweep).mockResolvedValue(listingOf(opened.getTime() - 5_000, Date.now()));

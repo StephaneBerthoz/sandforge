@@ -21,6 +21,9 @@ export interface JobUnanswered {
   /** The job's id. */
   job: string;
   objectApiName: string;
+  /** The rows the run sent it, and when it went by this machine's clock: as `audit --left` names it. */
+  rows: number;
+  at: string;
   /**
    * `open`: never closed, within its hour of grace; `running`: the org is
    * processing it; `unread`: the org could not be asked, or no longer holds
@@ -70,15 +73,18 @@ export function jobLines(answered: readonly JobAnswered[], target: string): stri
 
 /** The jobs read back whose answer the run's file does not hold now, in the order the run sent them. */
 export function jobsUnanswered(answered: readonly JobAnswered[]): JobUnanswered[] {
-  return answered.flatMap(({ job, objectApiName, read, answered: kept }): JobUnanswered[] => {
-    if (kept) return [];
-    if (read.state === 'running') {
-      return read.openUntil !== undefined
-        ? [{ job, objectApiName, state: 'open', openUntil: read.openUntil }]
-        : [{ job, objectApiName, state: 'running' }];
-    }
-    return [{ job, objectApiName, state: read.state }];
-  });
+  return answered.flatMap(
+    ({ job, objectApiName, rows, at, read, answered: kept }): JobUnanswered[] => {
+      if (kept) return [];
+      const said = { job, objectApiName, rows, at };
+      if (read.state === 'running') {
+        return read.openUntil !== undefined
+          ? [{ ...said, state: 'open', openUntil: read.openUntil }]
+          : [{ ...said, state: 'running' }];
+      }
+      return [{ ...said, state: read.state }];
+    },
+  );
 }
 
 /**
