@@ -508,8 +508,9 @@ mask:
   the short texts it read per object after the run (`short texts read: 3 of 2
 object(s): Contact 2, Case 1 (…)`), and `--json` names them per object
   under `shortTexts`; Sync's command line says
-  how many such fields it read, and `--json` names them in its
-  `anonymization`, under `shortTexts`. A Sync delta configuration whose
+  how many such fields it read, and `--json` names them per object under
+  `shortTexts`, in its head beside `anonymizedFields` and in its
+  `anonymization`. A Sync delta configuration whose
   watermarks were recorded before 1.89.0, which copied its short texts as
   read, reads each object whole once. DataOps masks in place and reads no
   short text so: its verification looks for the full names a masking

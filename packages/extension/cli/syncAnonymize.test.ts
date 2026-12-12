@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { fingerprintOf } from '../src/modules/frozendataset/FrozenSalt.js';
+import { SyncRunAnonymizer } from '../src/modules/sync/syncAnonymization.js';
+import { targetWriteFieldsOf } from '../src/modules/sync/targetWriteFields.js';
 import { typedWord } from './invocation.js';
 import { readSyncSalt, syncAnonymizationJson, syncAnonymizeLine } from './syncAnonymize.js';
 
@@ -111,6 +113,59 @@ describe('syncAnonymizationJson', () => {
       anonymized: true,
     });
     expect(syncAnonymizationJson('standard', false, report)).toEqual({
+      anonymizationMode: 'standard',
+      anonymized: false,
+    });
+  });
+
+  it('names the short texts the run reads per object beside the fields it anonymizes, in a run as in a dry run', async () => {
+    // The head of the summary named the fields alone, while `result.anonymization`
+    // named the short texts too: a pipeline reading the head missed them.
+    const target = targetWriteFieldsOf({
+      name: 'Contact',
+      fields: [
+        { name: 'Ext_Email__c', type: 'email', createable: true, length: 80 },
+        { name: 'LastName', type: 'string', createable: true, length: 80 },
+        { name: 'Reference__c', type: 'string', createable: true, length: 255 },
+        { name: 'Title', type: 'string', createable: true, length: 128 },
+      ],
+    });
+    const contact = {
+      objectApiName: 'Contact',
+      operation: 'upsert' as const,
+      externalIdField: 'Ext_Email__c',
+      fieldMappings: [],
+      transformRules: [],
+      excludedFields: [],
+      addOnFields: [],
+      batchSize: 200,
+      insertOrder: 0,
+    };
+    const anonymizer = await SyncRunAnonymizer.begin(
+      { mode: 'everything', salt: async () => ({ salt: SALT, source: 'file' }) },
+      ['Contact'],
+    );
+    anonymizer.anonymize(contact, target, 'Ext_Email__c', [
+      { Ext_Email__c: 'a@b.test', LastName: 'Martinez', Reference__c: 'Order 5521', Title: 'CFO' },
+    ]);
+
+    for (const report of [anonymizer.report(true), anonymizer.report(false)]) {
+      expect(syncAnonymizationJson('everything', true, report)).toEqual({
+        anonymizationMode: 'everything',
+        anonymized: true,
+        anonymizedFields: { Contact: ['LastName'] },
+        shortTexts: { Contact: ['Reference__c', 'Title'] },
+      });
+    }
+    // A run that read no short text names none, and one that does not anonymize nothing.
+    expect(
+      syncAnonymizationJson('everything', true, {
+        fields: { Contact: ['LastName'] },
+        saltFingerprint: 'a1b2c3d4e5f6',
+        saltSource: 'run',
+      }),
+    ).not.toHaveProperty('shortTexts');
+    expect(syncAnonymizationJson('standard', false, anonymizer.report(true))).toEqual({
       anonymizationMode: 'standard',
       anonymized: false,
     });

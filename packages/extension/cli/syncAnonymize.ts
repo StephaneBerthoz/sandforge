@@ -10,7 +10,7 @@
  * pseudonyms are its own.
  */
 
-import type { RunAnonymizationMode, SyncAnonymizationReport, SyncConfig } from '@sandforge/shared';
+import type { RunAnonymizationMode, SyncConfig } from '@sandforge/shared';
 import { ANONYMIZATION_ENV, ANONYMIZE_EVERYTHING_FLAG } from '@sandforge/shared';
 import { FROZEN_SALT_ENV_VAR } from '../src/modules/frozendataset/DeterministicPseudonymizer.js';
 import {
@@ -19,7 +19,10 @@ import {
   saltProblem,
   type FrozenSalt,
 } from '../src/modules/frozendataset/FrozenSalt.js';
-import { syncAnonymizes } from '../src/modules/sync/syncAnonymization.js';
+import {
+  syncAnonymizes,
+  type SyncAnonymizationReportWithTexts,
+} from '../src/modules/sync/syncAnonymization.js';
 import { typedWord } from './invocation.js';
 
 /** The flag naming the file that holds the salt, as `sandforge frozen` reads it. */
@@ -113,22 +116,29 @@ export function syncAnonymizeLine(
 /**
  * What `--json` says of the run's anonymization: the mode asked for, whether
  * the run anonymizes, and, once it read what it reads, the fields it
- * anonymizes per object, as `sandforge clone` names them.
+ * anonymizes per object, as `sandforge clone` names them, and the short
+ * texts it reads for the personal data they hold (`shortTexts`), when it
+ * reads any. The head named the fields alone while `result.anonymization`
+ * named the short texts too: a pipeline that read the head took a run that
+ * rewrote a reference field for one that left it as read.
  *
  * @param report - What the run anonymized, or a dry run would.
  */
 export function syncAnonymizationJson(
   mode: RunAnonymizationMode,
   anonymized: boolean,
-  report?: SyncAnonymizationReport,
+  report?: SyncAnonymizationReportWithTexts,
 ): {
   anonymizationMode: RunAnonymizationMode;
   anonymized: boolean;
   anonymizedFields?: Record<string, string[]>;
+  shortTexts?: Record<string, string[]>;
 } {
+  const shortTexts = report?.shortTexts;
   return {
     anonymizationMode: mode,
     anonymized,
     ...(anonymized && report ? { anonymizedFields: report.fields } : {}),
+    ...(anonymized && shortTexts && Object.keys(shortTexts).length > 0 ? { shortTexts } : {}),
   };
 }
