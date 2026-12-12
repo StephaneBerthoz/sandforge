@@ -1185,6 +1185,72 @@ describe('ConnectionHelper', () => {
    * variables; the token reads start sf without them, as every sf run of the
    * extension does and as a terminal of the window gets it.
    */
+  describe('the requests its sf reads sent the org', () => {
+    afterEach(() => {
+      mockCliInvoker.mockReset();
+    });
+
+    const shown = {
+      stdout: JSON.stringify({ result: { instanceUrl: 'https://test.my.salesforce.com' } }),
+    };
+    const token = (accessToken: string) => ({
+      stdout: JSON.stringify({ result: { accessToken } }),
+    });
+
+    /** Answers each `sf` command of the read in turn, a rejection for one that failed. */
+    function cli(...answers: Array<{ stdout: string } | Error>): void {
+      for (const answer of answers) {
+        if (answer instanceof Error) mockCliInvoker.mockRejectedValueOnce(answer as never);
+        else mockCliInvoker.mockResolvedValueOnce({ ...answer, stderr: '' } as never);
+      }
+    }
+
+    it('counts one for each sf command that answered: the display and the token, each asking the org once', async () => {
+      cli(shown, token('fresh-token'));
+
+      const read = await refreshTokenViaCli('admin@test.com');
+
+      expect(read.sfRequests).toBe(2);
+    });
+
+    it('counts none for a display that failed, which the read goes on without', async () => {
+      cli(new Error('Command failed: sf org display'), token('fresh-token'));
+
+      const read = await refreshTokenViaCli('admin@test.com');
+
+      expect(read).toEqual({ accessToken: 'fresh-token', instanceUrl: undefined, sfRequests: 1 });
+    });
+
+    it('counts the display it falls back on, and nothing for a CLI that has no show-access-token', async () => {
+      cli(
+        shown,
+        new Error('Warning: org auth show-access-token is not a sf command.'),
+        token('legacy-token'),
+      );
+
+      const read = await refreshTokenViaCli('admin@test.com');
+
+      expect(read).toEqual({
+        accessToken: 'legacy-token',
+        instanceUrl: 'https://test.my.salesforce.com',
+        sfRequests: 2,
+      });
+    });
+
+    it('counts a show-access-token that answered with no usable token, and the display after it', async () => {
+      cli(
+        shown,
+        token("[REDACTED] Use 'sf org auth show-access-token' to view"),
+        token('legacy-token'),
+      );
+
+      const read = await refreshTokenViaCli('admin@test.com');
+
+      expect(read.accessToken).toBe('legacy-token');
+      expect(read.sfRequests).toBe(3);
+    });
+  });
+
   describe('the environment of its sf reads', () => {
     const realPlatform = process.platform;
     const savedElectron = process.env.ELECTRON_RUN_AS_NODE;
@@ -1223,6 +1289,7 @@ describe('ConnectionHelper', () => {
         await expect(refreshTokenViaCli('admin@test.com')).resolves.toEqual({
           accessToken: 'fresh-token',
           instanceUrl: 'https://test.my.salesforce.com',
+          sfRequests: 2,
         });
 
         expect(invoker().mock.calls).toHaveLength(2);

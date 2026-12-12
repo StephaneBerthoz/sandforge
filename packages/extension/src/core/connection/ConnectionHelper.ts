@@ -214,6 +214,15 @@ export interface CliCredentials {
   accessToken: string;
   /** Present when the CLI reports one (always in practice) — may differ from the stored URL. */
   instanceUrl?: string;
+  /**
+   * The requests the read's `sf` commands sent the org: one for each that
+   * answered, none for one that failed. Asked live, each `sf org display`
+   * and `sf org auth show-access-token` asked the org for its API versions
+   * once, which the org counts against its day; a scratch org's display read
+   * its Dev Hub as well, on the Dev Hub's day. Absent from a reader that
+   * runs no `sf`.
+   */
+  sfRequests?: number;
 }
 
 /**
@@ -312,8 +321,19 @@ export async function refreshTokenViaCli(username: string): Promise<CliCredentia
     });
   };
 
-  const run = (argsDisplay: string, argsArray: string[]): Promise<{ stdout: string }> =>
-    process.platform === 'win32' ? runInShell(argsDisplay) : runDirect(argsArray);
+  /**
+   * The `sf` commands that answered, each one request to the org. One that
+   * failed is taken to have sent none: a CLI too old for show-access-token
+   * refuses the command before reaching any org.
+   */
+  let sfRequests = 0;
+  const run = async (argsDisplay: string, argsArray: string[]): Promise<{ stdout: string }> => {
+    const answered = await (process.platform === 'win32'
+      ? runInShell(argsDisplay)
+      : runDirect(argsArray));
+    sfRequests++;
+    return answered;
+  };
 
   const parseResult = (stdout: string, cmdLabel: string): Record<string, unknown> => {
     // eslint-disable-next-line no-control-regex -- Intentional ANSI escape stripping
@@ -361,7 +381,7 @@ export async function refreshTokenViaCli(username: string): Promise<CliCredentia
     ]);
     const result = parseResult(stdout, 'sf org auth show-access-token');
     if (isUsableAccessToken(result.accessToken)) {
-      return { accessToken: result.accessToken, instanceUrl };
+      return { accessToken: result.accessToken, instanceUrl, sfRequests };
     }
   } catch (err: unknown) {
     if (isCliDeadline(err)) throw err;
@@ -387,7 +407,7 @@ export async function refreshTokenViaCli(username: string): Promise<CliCredentia
   if (!instanceUrl && typeof legacy.instanceUrl === 'string') {
     instanceUrl = legacy.instanceUrl;
   }
-  return { accessToken: legacy.accessToken, instanceUrl };
+  return { accessToken: legacy.accessToken, instanceUrl, sfRequests };
 }
 
 /**

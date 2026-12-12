@@ -5,13 +5,17 @@ import type { Connection } from 'jsforce';
 import {
   countRequests,
   isProductionTarget,
+  startFirstCountAt,
   typeTarget,
   untypedCauseOf,
   untypedWords,
 } from './orgKindLive.js';
 
 const ORG_ID = '00D000000000001AAA';
+const USER_ID = '005000000000001AAA';
 const RECORD_ID = '001000000000001AAA';
+/** The identity URL a sandbox's API version root names: on the login host, not the instance's. */
+const IDENTITY_URL = `https://test.salesforce.com/id/${ORG_ID}/${USER_ID}`;
 const ORG_CLOCK = '2026-10-22T20:17:20.966Z';
 
 /** An org whose Organization record says `row`, and whose edition reads `edition`. */
@@ -195,12 +199,124 @@ describe('countRequests, under the whole of jsforce down to the wire', () => {
         : {
             statusCode: 200,
             headers: { 'content-type': 'application/json;charset=UTF-8' },
-            body: JSON.stringify({ totalSize: 0, done: true, records: [] }),
+            body: JSON.stringify(restAnswer(new URL(request.url).pathname)),
           };
       return Object.assign(Promise.resolve(response), { stream: () => new PassThrough() });
     }) as unknown as Connection['_transport']['httpRequest'];
     return { conn, wire };
   }
+
+  /**
+   * What the fake org answers a REST call to `path` with: the API's version
+   * root names the identity URL, on the login host as a sandbox's does; the
+   * identity URL names the user; the Tooling API lists no object; any other
+   * call is a query that found nothing.
+   */
+  function restAnswer(path: string): unknown {
+    if (path === '/services/data/v66.0') return { identity: IDENTITY_URL };
+    if (path.startsWith('/id/')) {
+      return { id: IDENTITY_URL, user_id: USER_ID, organization_id: ORG_ID };
+    }
+    if (path.endsWith('/tooling/sobjects')) return { encoding: 'UTF-8', sobjects: [] };
+    return { totalSize: 0, done: true, records: [] };
+  }
+
+  /**
+   * `conn` with each URL its `request` is given written down, and each its
+   * transport sends, apart.
+   */
+  function watched(conn: Connection, wire: string[]): { asked: string[]; sentOn: string[] } {
+    const asked: string[] = [];
+    const send = conn.request.bind(conn) as Connection['request'];
+    conn.request = (<R>(...args: Parameters<Connection['request']>) => {
+      const [request] = args;
+      asked.push(typeof request === 'string' ? request : request.url);
+      return send<R>(...args);
+    }) as Connection['request'];
+    return { asked, sentOn: wire };
+  }
+
+  /** `url` without its query string, which may carry the session's token. */
+  const pathOf = (url: string): string => url.split('?')[0] ?? url;
+
+  it('shows the connection’s request a Tooling query and both calls of an identity, and its transport alone a SOAP call and a job’s', async () => {
+    const { conn, wire } = wiredConnection();
+    const { asked, sentOn } = watched(conn, wire);
+
+    await conn.tooling.query('SELECT Id FROM FlowDefinitionView');
+    await conn.identity();
+    await conn.soap.getServerTimestamp();
+    await conn.bulk2.createJob({ object: 'Account', operation: 'delete' }).open();
+
+    expect(asked.map(pathOf)).toEqual([
+      'https://example.my.salesforce.com/services/data/v66.0/tooling/query',
+      'https://example.my.salesforce.com/services/data/v66.0',
+      'https://test.salesforce.com/id/00D000000000001AAA/005000000000001AAA',
+    ]);
+    expect(sentOn.map(pathOf)).toEqual([
+      'https://example.my.salesforce.com/services/data/v66.0/tooling/query',
+      'https://example.my.salesforce.com/services/data/v66.0',
+      'https://test.salesforce.com/id/00D000000000001AAA/005000000000001AAA',
+      'https://example.my.salesforce.com/services/Soap/u/66.0',
+      'https://example.my.salesforce.com/services/data/v66.0/jobs/ingest',
+    ]);
+  });
+
+  it('counts each Tooling request twice, as the org counts it: a query, its next page and the list of its objects', async () => {
+    const { conn } = wiredConnection();
+    const sent = countRequests(conn);
+
+    await conn.tooling.query('SELECT Id FROM FlowDefinitionView');
+    await conn.tooling.queryMore('/services/data/v66.0/tooling/query/01g000000000001AAA-2000');
+    await conn.tooling.describeGlobal();
+    await conn.request('/tooling/query?q=SELECT+Id+FROM+ApexTrigger');
+
+    // Asked live, five Tooling queries cost the org ten of its day's requests.
+    expect(sent()).toBe(8);
+  });
+
+  it('counts an identity once, its call to the identity URL on the login host for nothing, as the org does', async () => {
+    const { conn, wire } = wiredConnection();
+    const sent = countRequests(conn);
+
+    await conn.identity();
+
+    // Two calls went out; the org counted the version root's alone.
+    expect(wire).toHaveLength(2);
+    expect(sent()).toBe(1);
+  });
+
+  it('counts an identity URL on the instance’s own host, and any other path on the login host, which no live count has cleared', async () => {
+    const { conn } = wiredConnection();
+    const sent = countRequests(conn);
+
+    await conn.request(
+      'https://example.my.salesforce.com/id/00D000000000001AAA/005000000000001AAA?format=json',
+    );
+    await conn.request('https://test.salesforce.com/id/x?format=json');
+
+    expect(sent()).toBe(2);
+  });
+
+  it('starts the first count of a connection at what was sent the org for it before it was made, and no later count', async () => {
+    const { conn } = wiredConnection();
+    startFirstCountAt(conn, 3);
+
+    const first = countRequests(conn);
+    const second = countRequests(conn);
+    await conn.query('SELECT Id FROM Account');
+
+    expect(first()).toBe(4);
+    expect(second()).toBe(1);
+  });
+
+  it('starts the first count of a stand-in with no request of its own there too', () => {
+    const standIn = {} as Connection;
+    startFirstCountAt(standIn, 3);
+
+    expect(countRequests(standIn)()).toBe(3);
+    expect(countRequests(standIn)()).toBe(0);
+  });
 
   it("counts the org's clock and an undelete, which jsforce sends over SOAP past the connection's request, once each", async () => {
     const { conn, wire } = wiredConnection();

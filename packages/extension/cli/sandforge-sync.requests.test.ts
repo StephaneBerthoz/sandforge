@@ -273,6 +273,14 @@ function orgs(shape: TargetShape = {}): { targetRequests: string[]; targetStatem
   return { targetRequests, targetStatements };
 }
 
+/**
+ * What the target counts of the requests it took: each once, a Tooling
+ * request twice, as an org counts it.
+ */
+function asTheOrgCounts(requests: readonly string[]): number {
+  return requests.length + requests.filter((url) => url.startsWith('/tooling/')).length;
+}
+
 /** Thrown where the command would exit: a test reads the code. */
 class Exited extends Error {
   constructor(readonly code: number | undefined) {
@@ -389,13 +397,13 @@ describe('sandforge-sync --json, its API requests', () => {
   it('says every request it sent the target beside what its gate priced, a dry run and a run alike', async () => {
     const dry = orgs();
     const planned = await summaryOf(argv('--dry-run', '--json'));
-    // Every request the target took, as it took it: the source's are its own.
-    expect(planned.apiRequests.sent).toBe(dry.targetRequests.length);
+    // Every request the target took, as it counts them: the source's are its own.
+    expect(planned.apiRequests.sent).toBe(asTheOrgCounts(dry.targetRequests));
     expect(planned.apiRequests.verdict).toBe('fits');
 
     const real = orgs();
     const ran = await summaryOf(argv('--json'));
-    expect(ran.apiRequests.sent).toBe(real.targetRequests.length);
+    expect(ran.apiRequests.sent).toBe(asTheOrgCounts(real.targetRequests));
     // Its write: 150 accounts in one call.
     expect(real.targetRequests.filter((url) => url === '/composite/sobjects')).toHaveLength(1);
     // Who the run writes as, read once, its two requests among those sent.
@@ -414,7 +422,7 @@ describe('sandforge-sync --json, its API requests', () => {
     expect(real.targetRequests.filter((url) => url === '/composite/sobjects/update')).toHaveLength(
       1,
     );
-    expect(ran.apiRequests.sent).toBe(real.targetRequests.length);
+    expect(ran.apiRequests.sent).toBe(asTheOrgCounts(real.targetRequests));
     expect(ran.apiRequests.estimate).toBeGreaterThanOrEqual(ran.apiRequests.sent);
   });
 
@@ -424,7 +432,7 @@ describe('sandforge-sync --json, its API requests', () => {
 
     // Its write, refused whole, then sent again without the lookup.
     expect(real.targetRequests.filter((url) => url === '/composite/sobjects')).toHaveLength(2);
-    expect(ran.apiRequests.sent).toBe(real.targetRequests.length);
+    expect(ran.apiRequests.sent).toBe(asTheOrgCounts(real.targetRequests));
     expect(ran.apiRequests.estimate).toBeGreaterThanOrEqual(ran.apiRequests.sent);
   });
 
@@ -494,7 +502,7 @@ describe('sandforge-sync --json, its API requests', () => {
         "SELECT COUNT() FROM Account WHERE Name LIKE 'Account%'",
       );
       expect(real.targetRequests.filter((url) => url === '/query/next')).toHaveLength(11);
-      expect(ran.apiRequests.sent).toBe(real.targetRequests.length);
+      expect(ran.apiRequests.sent).toBe(asTheOrgCounts(real.targetRequests));
       expect(ran.apiRequests.estimate).toBeGreaterThanOrEqual(ran.apiRequests.sent);
     });
 
@@ -531,7 +539,7 @@ describe('sandforge-sync --json, its API requests', () => {
         (soql) => / FROM Account WHERE Id IN \(/.test(soql) && !/LastModifiedDate/.test(soql),
       );
       expect(byId.length).toBeGreaterThan(20);
-      expect(ran.apiRequests.sent).toBe(real.targetRequests.length);
+      expect(ran.apiRequests.sent).toBe(asTheOrgCounts(real.targetRequests));
       expect(ran.apiRequests.estimate).toBeGreaterThanOrEqual(ran.apiRequests.sent);
     });
   });
@@ -546,7 +554,7 @@ describe('sandforge-sync --json, its API requests', () => {
     expect(real.targetRequests.filter((url) => url === '/composite/sobjects/update')).toHaveLength(
       15,
     );
-    expect(ran.apiRequests.sent).toBe(real.targetRequests.length);
+    expect(ran.apiRequests.sent).toBe(asTheOrgCounts(real.targetRequests));
     expect(ran.apiRequests.estimate).toBeGreaterThanOrEqual(ran.apiRequests.sent);
   });
 

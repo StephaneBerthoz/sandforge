@@ -384,3 +384,43 @@ describe('countRequests', () => {
     expect(countRequests).toBe(live.countRequests);
   });
 });
+
+describe('the sf commands that load an org, counted with its first connection', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    cliHidingTheToken();
+  });
+
+  const reading = (sfRequests?: number) =>
+    vi.fn().mockResolvedValue({
+      accessToken: LIVE_TOKEN,
+      instanceUrl: 'https://example.my.salesforce.com',
+      ...(sfRequests !== undefined ? { sfRequests } : {}),
+    });
+
+  it("starts the count of the org's first connection at its display and each command of the token's read", async () => {
+    const org = await loadOrg('TARGET-DEV', reading(2));
+
+    const sent = countRequests(makeConn(org));
+
+    expect(sent()).toBe(3);
+  });
+
+  it('counts them once for the org loaded: a second connection of the same session starts at nothing', async () => {
+    const org = await loadOrg('TARGET-DEV', reading(2));
+    const first = countRequests(makeConn(org));
+
+    const second = countRequests(makeConn(org));
+
+    expect(first() + second()).toBe(3);
+    expect(second()).toBe(0);
+  });
+
+  it('counts an org loaded again for its own load, and the display alone for a reader that runs no sf', async () => {
+    const once = await loadOrg('TARGET-DEV', reading(2));
+    const again = await loadOrg('TARGET-DEV', reading());
+
+    expect(countRequests(makeConn(once))()).toBe(3);
+    expect(countRequests(makeConn(again))()).toBe(1);
+  });
+});

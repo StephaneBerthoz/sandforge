@@ -1,6 +1,6 @@
 /**
  * What an org says it is when asked live, and how many requests a connection
- * sends it.
+ * sends it, as the org counts them.
  *
  * The rule is the panel's (`orgTypeOf`, `orgTypeToGuardTier`): a sandbox, a
  * scratch org and a Developer Edition org are development orgs, any other a
@@ -126,19 +126,95 @@ const BULK_JOB_ENDPOINT = /\/services\/data\/v\d+\.\d+\/jobs\/(?:ingest|query)(?
 /** The same path as `request` takes it from the API's version root, which it puts before it. */
 const BULK_JOB_FROM_VERSION_ROOT = /^\/jobs\/(?:ingest|query)(?:[/?]|$)/;
 
-/** Whether the URL a call of the connection's `request` names, as a string or as a request's, is a job's. */
+/** The URL a call of the connection's `request` names, as a string or as a request's. */
+function urlOf(request: Parameters<Connection['request']>[0] | undefined): string {
+  return typeof request === 'string' ? request : (request?.url ?? '');
+}
+
+/** Whether the URL a call of the connection's `request` names is a job's. */
 function isBulkJobCall(request: Parameters<Connection['request']>[0] | undefined): boolean {
-  const url = typeof request === 'string' ? request : (request?.url ?? '');
+  const url = urlOf(request);
   return BULK_JOB_ENDPOINT.test(url) || BULK_JOB_FROM_VERSION_ROOT.test(url);
 }
 
+/** The path of a Tooling API endpoint: its queries and their next pages, its objects, any other. */
+const TOOLING_ENDPOINT = /\/services\/data\/v\d+\.\d+\/tooling(?:\/|$)/;
+
+/** The same path as `request` takes it from the API's version root. */
+const TOOLING_FROM_VERSION_ROOT = /^\/tooling(?:\/|$)/;
+
 /**
- * Count each request `conn` sends from now on, and return what reads the count.
+ * What the org counts a Tooling request for. Asked live, five Tooling queries
+ * cost the org ten of its day's requests, where the count said five: the
+ * same org counted every other call once. Measured for a query; its next
+ * pages and the list of its objects go to the same API and are weighed as it
+ * is, which a live count has yet to confirm.
+ */
+const TOOLING_REQUEST_WEIGHT = 2;
+
+/** The identity URL's path: the org's id, then the user's. */
+const IDENTITY_PATH =
+  /^\/id\/00D[0-9A-Za-z]{12}(?:[0-9A-Za-z]{3})?\/005[0-9A-Za-z]{12}(?:[0-9A-Za-z]{3})?\/?$/;
+
+/** The host of `url`, or nothing for a URL relative to the connection's own. */
+function hostOf(url: string | undefined): string | undefined {
+  if (url === undefined || !/^https?:\/\//i.test(url)) return undefined;
+  try {
+    return new URL(url).host.toLowerCase();
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * What one call through the connection's `request` costs the org: a Tooling
+ * request twice ({@link TOOLING_REQUEST_WEIGHT}); the identity URL on the
+ * login host nothing; any other once. An identity reads the API's version
+ * root on the instance, then the identity URL it names, which a sandbox's
+ * names on the login host: asked live, the org counted the first and not the
+ * second, which the count had added to every run that read who it writes as.
+ * An identity URL on the instance's own host stays counted: no live count has
+ * cleared it.
+ */
+function requestCost(conn: Connection, url: string): number {
+  const path = url.split('?')[0] ?? url;
+  const host = hostOf(path);
+  if (host !== undefined && host !== hostOf(conn.instanceUrl)) {
+    if (IDENTITY_PATH.test(new URL(path).pathname)) return 0;
+  }
+  if (TOOLING_ENDPOINT.test(path) || TOOLING_FROM_VERSION_ROOT.test(path)) {
+    return TOOLING_REQUEST_WEIGHT;
+  }
+  return 1;
+}
+
+/** What was sent the org for a connection before it was made, until its first count takes it. */
+const sentBeforeConnection = new WeakMap<Connection, number>();
+
+/**
+ * Start the first count of `conn` ({@link countRequests}) at `requests`: what
+ * was sent the org for it before it was made. Loading an org from the
+ * command line runs `sf` three times, each asking the org for its API
+ * versions, which the org counts against its day as any other call: asked
+ * live, a run's count left those three out for every org it loaded. A later
+ * count of the same connection starts at nothing, so that two counts added
+ * together count them once.
+ */
+export function startFirstCountAt(conn: Connection, requests: number): void {
+  if (requests <= 0) return;
+  sentBeforeConnection.set(conn, (sentBeforeConnection.get(conn) ?? 0) + requests);
+}
+
+/**
+ * Count each request `conn` sends from now on, as the org counts it, and
+ * return what reads the count.
  *
  * A query and each further page of it, a describe the connection does not
  * already hold, a write of up to 200 records, a file read or written: each
  * goes out through the connection's `request`, and is counted there, the same
- * requests whichever method sent them.
+ * requests whichever method sent them. A Tooling request counts twice and the
+ * identity URL on the login host not at all, as the org counts them
+ * ({@link requestCost}).
  *
  * SOAP calls do not. jsforce's SOAP class sends each one through an HTTP
  * client of its own, straight to the connection's transport, so the org's
@@ -153,14 +229,19 @@ function isBulkJobCall(request: Parameters<Connection['request']>[0] | undefined
  * never twice. A connection with no transport of its own, as a test's
  * stand-in has, counts its `request` alone; one with no `request` either
  * sends nothing through it, and counts nothing.
+ *
+ * The first count of a connection starts at what was sent the org for it
+ * before it was made ({@link startFirstCountAt}); a later one at nothing.
  */
 export function countRequests(conn: Connection): () => number {
-  let sent = 0;
+  let sent = sentBeforeConnection.get(conn) ?? 0;
+  sentBeforeConnection.delete(conn);
   if (typeof (conn as Partial<Connection>).request !== 'function') return () => sent;
   const transport: Connection['_transport'] | undefined = conn._transport;
   const send = conn.request.bind(conn) as Connection['request'];
   conn.request = <R>(...args: Parameters<Connection['request']>) => {
-    if (transport === undefined || !isBulkJobCall(args[0])) sent++;
+    if (transport === undefined || !isBulkJobCall(args[0]))
+      sent += requestCost(conn, urlOf(args[0]));
     return send<R>(...args);
   };
   if (transport !== undefined) {

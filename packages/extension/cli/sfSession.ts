@@ -27,6 +27,7 @@ import {
 import { SF_ALIAS_RE } from './commandLine.js';
 import { sfDisplayFailure } from './sfFailure.js';
 import { proxyFor } from '../src/core/connection/proxyFor.js';
+import { startFirstCountAt } from '../src/core/precheck/orgKindLive.js';
 
 /** An authenticated org, as the `sf` CLI knows it. */
 export interface SfOrg {
@@ -50,6 +51,20 @@ export interface SfOrg {
 
 /** Reads a live token for an org through the `sf` CLI. */
 export type SfTokenReader = (alias: string) => Promise<CliCredentials>;
+
+/**
+ * What `sf org display` sends the org: asked live, it asks the org for its
+ * API versions once, which the org counts against its day. A scratch org's
+ * display reads its Dev Hub too, on the Dev Hub's day, not the org's.
+ */
+const DISPLAY_REQUESTS = 1;
+
+/**
+ * The requests loading each org sent it through `sf`, until its first
+ * connection ({@link makeConn}) takes them for its count: the org counted
+ * them, and a run's count did not, three for every org it loaded.
+ */
+const sentLoading = new WeakMap<SfOrg, number>();
 
 /**
  * Run `sf org display` for `alias`, its JSON document as `sf` printed it.
@@ -141,7 +156,7 @@ export async function loadOrg(
         `"sf org login sfdx-url --alias ${alias} --sfdx-url-file <file>" (see ci-examples/README.md).`,
     );
   }
-  return {
+  const org: SfOrg = {
     alias,
     username: parsed.result.username ?? '',
     // The instance the token was read for, which the CLI reports afresh.
@@ -156,6 +171,8 @@ export async function loadOrg(
       ? { scratch: true as const }
       : {}),
   };
+  sentLoading.set(org, DISPLAY_REQUESTS + Math.max(0, live.sfRequests ?? 0));
+  return org;
 }
 
 /**
@@ -170,6 +187,11 @@ export { proxyFor };
  * would take its proxy from the environment as it loaded, NO_PROXY unread: a
  * direct connection is given a proxy transport with no proxy, which jsforce's
  * request reads as none.
+ *
+ * The first connection made of a loaded org counts, from its first count,
+ * the requests the `sf` commands that loaded it sent the org
+ * (`startFirstCountAt`); a second one, as a checkpoint's own, does not count
+ * them again.
  */
 export function makeConn(org: SfOrg, env: NodeJS.ProcessEnv = process.env): Connection {
   const proxy = proxyFor(org.instanceUrl, env);
@@ -180,11 +202,17 @@ export function makeConn(org: SfOrg, env: NodeJS.ProcessEnv = process.env): Conn
     ...(proxy !== undefined ? { httpProxy: proxy } : {}),
   });
   if (proxy === undefined) conn._transport = new HttpProxyTransport('');
+  const loading = sentLoading.get(org);
+  if (loading !== undefined) {
+    sentLoading.delete(org);
+    startFirstCountAt(conn, loading);
+  }
   return conn;
 }
 
 /**
- * Count each request a connection sends from now on, SOAP calls included: the
- * extension's count, which a checkpoint's runs read too.
+ * Count each request a connection sends from now on, as the org counts it,
+ * SOAP calls included, and those of `sf` that loaded the org for its first
+ * connection: the extension's count, which a checkpoint's runs read too.
  */
 export { countRequests } from '../src/core/precheck/orgKindLive.js';
