@@ -29,8 +29,14 @@
  *   copy without an account the first run had left, and the target refused
  *   the relation the dry run had said it would insert. A simulation, whose
  *   ids are its own, asks by the unique value it linked the contact by, and
- *   knows the copies it counted created; it counts an upsert's rows inserted,
- *   as it counts them everywhere, and holds their relations so.
+ *   knows the copies it counted created. It counts an upsert's rows created,
+ *   and asks the target by the key the writer would upsert each by: run on a
+ *   sandbox copied from the source, its dry run held back the relation of a
+ *   contact the target held with its account, which the run sent.
+ * - A page of relations is judged by its own rows: with a million contacts
+ *   kept, each page took over a second, every one of them read again. The
+ *   copies are indexed once, and only when a row names a contact the run
+ *   linked.
  * - A contact an earlier part of a run taken up created is neither known nor
  *   asked: its relations go as they did, for the target to answer.
  * - The run writes no relation: nothing is kept.
