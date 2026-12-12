@@ -654,15 +654,17 @@ function isWholeString(node: ts.Node): node is ts.Expression {
 }
 
 /**
- * Whether a string is split into words (`` `--rules ${file}`.split(' ') ``):
- * a line built as the input of a test, each word handed to the code as it
- * is, and compared with nothing.
+ * Whether a string is split as the input of a test (`` `--rules
+ * ${file}`.split(' ') ``), each word handed to the code as it is. Split among
+ * the values a matcher compares with, it is still a line to read.
  */
-function splitIntoWords(node: ts.Expression): boolean {
+function splitAsInput(node: ts.Expression, assertion: Assertion | undefined): boolean {
   let child: ts.Node = node;
   while (ts.isParenthesizedExpression(child.parent)) child = child.parent;
   const parent = child.parent;
-  return ts.isPropertyAccessExpression(parent) && parent.name.text === 'split';
+  if (!ts.isPropertyAccessExpression(parent) || parent.name.text !== 'split') return false;
+  const expected = assertion?.expected ?? [];
+  return !expected.some((value) => value.pos <= node.pos && node.end <= value.end);
 }
 
 /** The text of the pieces from `from` on, up to the next value. */
@@ -703,7 +705,8 @@ function findingsIn(path: string, source: string, root: string = PACKAGE): Findi
         note(node, 'driveLetter');
       }
     }
-    if (isWholeString(node) && !splitIntoWords(node) && !holdsOnWindows(assertionAround(node))) {
+    const around = isWholeString(node) ? assertionAround(node) : undefined;
+    if (isWholeString(node) && !splitAsInput(node, around) && !holdsOnWindows(around)) {
       const pieces = piecesOf(node);
       let before = '';
       pieces.forEach((piece, at) => {
@@ -828,6 +831,13 @@ describe('tests that hold on Linux and fail on Windows', () => {
     );
     const argv = "const argv = `anonymize --org X --rules ${dir}`.split(' ');";
     expect(named(test(`${argv}\nexpect(run(argv)).toBe(0);`))).toEqual([]);
+    // A line split on the side a matcher compares with is still a line to
+    // read, a path in it as a word in single quotes.
+    const words =
+      "expect(out.split(' ')).toEqual(`${cmd} sync --store ${dir} --dry-run`.split(' '));";
+    expect(named(test(words))).toEqual(['typedPath']);
+    const lines = String.raw`expect(out.split('\n')).toEqual("run it:\nsandforge frozen rules --config 'my config.json'".split('\n'));`;
+    expect(named(test(lines))).toEqual(['quotedWord']);
 
     // A word of a line in single quotes, then as typedWord gives it; a bash
     // array's own quotes, a text said not to be there, a platform pinned.
