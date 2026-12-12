@@ -1700,14 +1700,20 @@ const wordsOf = (text) =>
 /**
  * The paragraphs and the list items of a page, each a block a reader takes
  * in one go: headings, pictures, badges, HTML, rules, tables and code blocks
- * left out.
+ * left out. A line that is only a picture, a badge, a tag, a heading or a
+ * rule goes before the page is cut into blocks, and leaves an empty line: a
+ * paragraph set right under one is still read.
  */
 function paragraphsOf(page) {
   const blocks = page
     .replace(/^```[\s\S]*?^```/gm, '')
+    .replace(
+      /^[ \t]*(?:!\[[^\]]*\]\([^)]*\)|\[!\[[^\]]*\]\([^)]*\)\]\([^)]*\)|<[^>]*>|#{1,6} .*|---)[ \t]*$/gm,
+      '',
+    )
     .split(/\n\s*\n/)
     .map((block) => block.trim())
-    .filter((block) => block !== '' && !/^(?:#|!\[|\[!\[|<|---$|\|)/.test(block));
+    .filter((block) => block !== '' && !block.startsWith('|'));
   return blocks.flatMap((block) =>
     /^(?:[-*]|\d+\.) /.test(block)
       ? block.split(/\n(?=(?:[-*]|\d+\.) )/).map((item) => item.replace(/^(?:[-*]|\d+\.) /, ''))
@@ -1890,6 +1896,40 @@ test('no paragraph or list item of either README runs past 80 words, tables left
       .filter(({ words }) => words > LONGEST_README_PARAGRAPH);
     assert.deepEqual(long, [], `${relPath}: a paragraph that long is not read on a listing`);
   }
+});
+
+/**
+ * Prettier keeps a paragraph set on the line under a picture, a badge or an
+ * HTML tag, with no empty line between: the walk dropped the whole block for
+ * the line that opened it, and a paragraph of any length passed under a
+ * screenshot.
+ */
+test('the paragraph walk reads a paragraph set right under a picture, a badge or a tag', () => {
+  const glued = 'Glued to the line above it, with no empty line between.';
+  const page = [
+    'Opening.',
+    '',
+    '![A picture](assets/screenshots/seed.png)',
+    glued,
+    '',
+    '[![CI](https://example.test/badge.svg)](https://example.test/ci)',
+    `${glued} Under a badge.`,
+    '',
+    '<!-- github-only:end -->',
+    `${glued} Under a tag.`,
+    '',
+    '![A picture](assets/screenshots/seed.png) Then words on its own line.',
+    '',
+    '| A | table |',
+    '| - | ----- |',
+  ].join('\n');
+  assert.deepEqual(paragraphsOf(page), [
+    'Opening.',
+    glued,
+    `${glued} Under a badge.`,
+    `${glued} Under a tag.`,
+    '![A picture](assets/screenshots/seed.png) Then words on its own line.',
+  ]);
 });
 
 test("both READMEs list the modules under the launcher's five groups, in its order, a row of twenty words at most each", () => {
