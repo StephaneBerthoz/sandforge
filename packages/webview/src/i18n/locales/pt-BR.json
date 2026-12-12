@@ -6132,7 +6132,7 @@
         "object_through_parent": "Objeto em que nenhum conjunto de permissões dá permissão de criação: o usuário com que a clonagem grava o cria pelos registros de que ele depende, ou nenhum usuário pode",
         "rehearsal_refusal": "Recusado no ensaio",
         "rehearsal_update_refusal": "Atualização recusada no ensaio",
-        "private_contact": "Relação de um contato enviado sem a sua conta, que o destino recusa"
+        "private_contact": "Relação de um contato sem conta no destino, que o destino recusa"
       },
       "rows_one": "{{count}} linha",
       "rows_other": "{{count}} linhas",

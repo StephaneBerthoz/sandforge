@@ -5765,7 +5765,7 @@
         "object_through_parent": "作成権限を与える権限セットがないオブジェクト: クローンで書き込むユーザーは、それが属するレコードを通じて作成するか、どのユーザーも作成できません",
         "rehearsal_refusal": "リハーサルで拒否",
         "rehearsal_update_refusal": "リハーサルで拒否された更新",
-        "private_contact": "取引先なしで送られる取引先責任者のリレーション（ターゲットが拒否）"
+        "private_contact": "ターゲットで取引先のない取引先責任者のリレーション（ターゲットが拒否）"
       },
       "rows_other": "{{count}} 行",
       "recordType": "レコードタイプ {{name}}",

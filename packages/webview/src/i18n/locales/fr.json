@@ -6132,7 +6132,7 @@
         "object_through_parent": "Objet sur lequel aucun ensemble d'autorisations ne donne le droit de création : l'utilisateur avec lequel le clonage écrit le crée par les enregistrements dont il dépend, ou aucun utilisateur ne le peut",
         "rehearsal_refusal": "Refusé lors de la répétition",
         "rehearsal_update_refusal": "Mise à jour refusée lors de la répétition",
-        "private_contact": "Relation d'un contact envoyé sans son compte, que la cible refuse"
+        "private_contact": "Relation d'un contact sans compte dans la cible, qui la refuse"
       },
       "rows_one": "{{count}} ligne",
       "rows_other": "{{count}} lignes",

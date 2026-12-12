@@ -6132,7 +6132,7 @@
         "object_through_parent": "Objekt, für das kein Berechtigungssatz das Erstellrecht gibt: Der Benutzer, mit dem der Klon schreibt, erstellt es über die Datensätze, an denen es hängt, oder kein Benutzer kann es",
         "rehearsal_refusal": "Beim Testlauf abgelehnt",
         "rehearsal_update_refusal": "Beim Testlauf abgelehnte Aktualisierung",
-        "private_contact": "Beziehung eines ohne sein Konto gesendeten Kontakts, die das Ziel ablehnt"
+        "private_contact": "Beziehung eines Kontakts ohne Konto im Ziel, die das Ziel ablehnt"
       },
       "rows_one": "{{count}} Zeile",
       "rows_other": "{{count}} Zeilen",
