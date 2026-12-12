@@ -1666,7 +1666,13 @@ and is refused on a production org (`MUTE_PRODUCTION`), where no refusal
 offers it.
 A dry run says all of it, and what a real run would be refused for, exit `1`.
 With `--json`, the masking's and the restore's answer carry it as
-`dataops:automation:response`, the cleanup's under `automation`. A pipeline's
+`dataops:automation:response`, the cleanup's under `automation`; a masking
+refused for it, or for a production org, says its code under `refused`, and
+its dry run under `wouldBeRefusedCodes`, beside their words under
+`wouldBeRefused`. A masking
+of a production org is refused by the command line before anything is read
+of it (`refused (PRODUCTION_TARGET)`, exit `1`), and its dry run, which only
+reads, says that refusal with the others. A pipeline's
 Anonymize step reads it before its first write too, and is refused the same
 way, nothing masked, unless the step's own settings accept it:
 `acceptAutomation`, `acceptEmails` and `muteAutomation`, each off by default,

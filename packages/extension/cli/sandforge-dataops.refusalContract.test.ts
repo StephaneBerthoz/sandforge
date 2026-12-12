@@ -208,17 +208,7 @@ const ROWS: Array<RefusalRow & { org?: MaskedOrg }> = [
     org: { world: { sandbox: false, edition: 'Enterprise Edition' } },
     exit: FAILED_EXIT,
     dryRun: { as: 'listed', exit: FAILED_EXIT },
-    coded: false,
-    // Finding: the dry run says nothing of it and ends on 0; the run
-    // is refused by its guard, "refused: TGT is taken for a production org…"
-    // then "Operation cancelled by user (confirmation declined)", no code
-    // under "refused"; its --json as the next row says.
-    known: [
-      'dry run: exit 0, where the table says 1',
-      'dry run --json: exit 0, where the table says 1',
-      'dry run --json: wouldBeRefusedCodes null does not hold PRODUCTION_TARGET',
-      'real run --json: refused.code null, where the table says PRODUCTION_TARGET',
-    ],
+    coded: true,
   },
   {
     name: 'automation the org runs on update, not accepted',
@@ -228,12 +218,6 @@ const ROWS: Array<RefusalRow & { org?: MaskedOrg }> = [
     exit: FAILED_EXIT,
     dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: true,
-    // Finding: its lines say the code, its --json carries it only in
-    // the messages it posted, never under "refused" or "wouldBeRefusedCodes".
-    known: [
-      'dry run --json: wouldBeRefusedCodes null does not hold AUTOMATION_NOT_ACCEPTED',
-      'real run --json: refused.code null, where the table says AUTOMATION_NOT_ACCEPTED',
-    ],
   },
 ];
 

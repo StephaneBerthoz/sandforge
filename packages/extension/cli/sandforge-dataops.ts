@@ -15,7 +15,9 @@
  *
  * A run takes a snapshot of the records it masks, their masked fields as they
  * are, once the guard let it go and before its first write; `--restore` puts
- * those values back, by Id. A production org is refused: the guard asks
+ * those values back, by Id. A masking of a production org is refused before
+ * the handler is asked anything, as every command that writes refuses one
+ * (`targetKind.ts`); a restore into one is refused by the guard, which asks
  * before every write to one, and nobody here may answer for it. A sandbox, a
  * scratch org and a Developer Edition org are what the handler takes them for.
  *
@@ -103,7 +105,13 @@ import {
   DATAOPS_AUTOMATION_SWITCHES,
   wouldBeRefusedLines,
 } from './dataOpsAutomationCli.js';
-import { refusedLine } from './runRefused.js';
+import {
+  refusedLine,
+  wouldBeRefusedJson,
+  wouldBeRefusedLine,
+  type RunRefusal,
+} from './runRefused.js';
+import { productionTargetRefusal, type TypedTarget } from './targetKind.js';
 import { relayTakes } from './relayWords.js';
 import { commandOf, typedWord } from './invocation.js';
 import {
@@ -297,7 +305,8 @@ copies are not counted.
 
 A run takes a snapshot of the records it masks, their masked fields as they are,
 before its first write, and writes nothing unless the snapshot holds every one of
-them. A production org is refused.
+them. A production org is refused before anything is read (PRODUCTION_TARGET);
+a dry run reads it, and says a run would be refused there.
 
 With --slices, each slice is backed up just before it is masked, and masked from
 that backup, so a record created since is never masked without one: a run says
@@ -319,7 +328,9 @@ written over — its record-triggered flows, Apex triggers, processes and workfl
 rules on update, and on undelete for what a restore brings back from the recycle
 bin —, the emails that sends against what the org has left today, and whether
 the org delivers them; a dry run says it too, and what a real run would be
-refused for (with --json, the dataops:automation:response it carries).
+refused for (with --json, under wouldBeRefused and wouldBeRefusedCodes, beside
+the dataops:automation:response it carries); a run refused for it, or for a
+production org, says its code under refused.
 
 Ctrl-C stops a run as the panel's Cancel does: before its next page, what it
 masked recorded in the audit trail of the store, and --resume masks only what it
@@ -330,7 +341,8 @@ SIGTERM — a CI job cancelled or timed out — or a SIGHUP stops it the same wa
 
 Exit codes: 0 the run masked every record it counted, or the restore put back
 every value; 1 it could not start, was refused or failed — what the org runs as
-it writes, without --accept-automation (AUTOMATION_NOT_ACCEPTED), emails it
+it writes, without --accept-automation (AUTOMATION_NOT_ACCEPTED), a production
+org (PRODUCTION_TARGET), emails it
 delivers, without --accept-emails (EMAILS_NOT_ACCEPTED), more emails than it
 has left today (EMAILS_EXCEEDED), a mute refused, or field history it may not
 delete with --purge-history (HISTORY_NOT_DELETABLE), or a restore of a copy
@@ -1353,6 +1365,41 @@ function resumeWrites(
   }));
 }
 
+/** The modes that mask: a run, a resume and their dry run. */
+const MASKING_MODES: readonly Mode[] = ['run', 'resume', 'dry-run'];
+
+/**
+ * Of a masking, the refusal a production org meets, the org typed from what
+ * its connection answered, as every command that writes types its target
+ * (`targetKind.ts`). The handler's guard asked a question nobody answers on
+ * a command line, and its no read as a cancel by the user, under no code a
+ * pipeline could read.
+ */
+function productionMasking(
+  alias: string,
+  identity: { orgId: string; isSandbox: boolean; orgType?: string },
+): RunRefusal | undefined {
+  const typed: TypedTarget = identity.isSandbox
+    ? { id: identity.orgId, sandbox: true }
+    : {
+        id: identity.orgId,
+        sandbox: false,
+        ...(identity.orgType ? { edition: identity.orgType } : {}),
+      };
+  const message = productionTargetRefusal(alias, typed, {
+    tool: 'sandforge dataops',
+    action: 'write',
+    readOnly: '--dry-run',
+  });
+  return message === undefined ? undefined : { code: 'PRODUCTION_TARGET', message };
+}
+
+/** What a run's `--json` says of the refusals it ended on: the first under `refused`, the others beside it. */
+function refusedJson(refusals: readonly RunRefusal[]): Record<string, unknown> {
+  const [first, ...also] = refusals;
+  return first ? { refused: first, ...(also.length > 0 ? { alsoRefused: also } : {}) } : {};
+}
+
 /** The posted messages, with a preview's original values left out (see --json). */
 function withoutOriginals(posted: readonly Posted[]): Posted[] {
   return posted.map((message) => {
@@ -1434,6 +1481,10 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     `sandforge dataops  ${args.org} (${identity.isSandbox ? 'sandbox' : identity.orgType || 'production'})` +
       `  store: ${args.storeDir}`,
   );
+  /** Of a masking on a production org, the refusal a run meets there, before the handler acts. */
+  const production = MASKING_MODES.includes(args.mode)
+    ? productionMasking(args.org, identity)
+    : undefined;
   const configStore = fileConfigStore(join(args.storeDir, 'snapshots.json'));
 
   // What the panel would have received, kept rather than posted; the progress
@@ -1706,6 +1757,18 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     return;
   }
 
+  // A production org refuses a run before anything is read of it; a dry run
+  // only reads, and says the refusal with the others a run would meet.
+  if (production && args.mode !== 'dry-run') {
+    emit(args.mode, refusedJson([production]));
+    fail(refusedLine(production));
+    return;
+  }
+  if (production) log(`  ${wouldBeRefusedLine(production)}`);
+  /** What a dry run says a run would be refused for, with what the org runs as it writes. */
+  const wouldBe = (also: readonly RunRefusal[] = []): Record<string, unknown> =>
+    wouldBeRefusedJson([...(production ? [production] : []), ...also]);
+
   // The template, as the panel lists it: one that ships, one saved in the
   // store, or the rules file saved as one the way the panel's editor saves it.
   const listed = await send('dataops:anonymization-templates', {});
@@ -1894,7 +1957,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // What a resume would do, read from where the run stopped: no record is
     // read for a preview, whose first records a resume does not write again.
     if (!checkpoint) {
-      emit('dry-run');
+      emit('dry-run', wouldBe());
       fail(nothingToResume());
       return;
     }
@@ -1906,11 +1969,11 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       log(line);
     }
     const automation = await automationOf('masking', resumeWrites(checkpoint, masked));
-    emit('dry-run');
+    emit('dry-run', wouldBe(automation?.refusals));
     if (!automation) return;
     for (const line of wouldBeRefusedLines(automation)) log(line);
     if (historyRefused !== undefined) log(`  a run would be refused: ${historyRefused}`);
-    if (historyRefused !== undefined || automation.refusals.length > 0) {
+    if (production || historyRefused !== undefined || automation.refusals.length > 0) {
       process.exitCode = FAILED_EXIT;
     }
     return;
@@ -1919,7 +1982,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   if (args.mode === 'dry-run') {
     const preview = await send('dataops:anonymize:preview', scope);
     if (failed(preview)) {
-      emit('dry-run');
+      emit('dry-run', wouldBe());
       fail(reason(preview));
       return;
     }
@@ -1968,13 +2031,14 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // asked for, and what a real run would be refused for: a dry run said
     // nothing of it, and the run then fired the org's update flows unasked.
     const automation = await automationOf('masking', masked);
-    emit('dry-run');
+    emit('dry-run', wouldBe(automation?.refusals));
     if (!automation) return;
     for (const line of wouldBeRefusedLines(automation)) log(line);
     const sliceRefused = sliceRefusedLines(coverage.payload ?? {}, args.slices);
     for (const line of sliceRefused) log(`  a run would be refused: ${line}`);
     if (historyRefused !== undefined) log(`  a run would be refused: ${historyRefused}`);
     if (
+      production ||
       historyRefused !== undefined ||
       sliceRefused.length > 0 ||
       automation.refusals.length > 0 ||
@@ -2038,7 +2102,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     return;
   }
   if (automation.refusals.length > 0) {
-    emit(args.mode);
+    emit(args.mode, refusedJson(automation.refusals));
     for (const refusal of automation.refusals) fail(refusedLine(refusal));
     return;
   }

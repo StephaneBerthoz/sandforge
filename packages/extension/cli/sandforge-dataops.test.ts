@@ -1518,10 +1518,40 @@ describe('sandforge-dataops', () => {
       expect(code).toBe(1);
       expect(update).not.toHaveBeenCalled();
       expect(rows).toEqual(before);
-      expect(stdout).toContain(
-        'refused: ORG is taken for a production org, and this command writes to none',
+      // Typed before the handler: refused under its code, never as a cancel by the user.
+      expect(stderr).toContain(
+        'refused (PRODUCTION_TARGET): ORG is a production org (its Organization record says ' +
+          'IsSandbox false, edition Enterprise Edition): sandforge dataops writes to sandboxes ' +
+          'and Developer Edition orgs only. Nothing was written; --dry-run, which only reads, ' +
+          'runs against it.',
       );
+      expect(`${stdout}${stderr}`).not.toContain('cancelled by user');
       expect(stdout).not.toContain('snapshot ');
+    });
+
+    it('says in a dry run of a production org that a run would be refused there, exit 1, under its code', async () => {
+      orgIs('Enterprise Edition');
+      const { update } = orgOf(contactsOf(5, 5));
+
+      const code = await run(
+        'anonymize',
+        '--org',
+        'ORG',
+        '--object',
+        'Contact',
+        '--template',
+        'tpl-gdpr-standard',
+        '--dry-run',
+        '--json',
+      );
+
+      expect(code).toBe(1);
+      expect(update).not.toHaveBeenCalled();
+      expect(stderr).toContain(
+        '  a real run would be refused (PRODUCTION_TARGET): ORG is a production org',
+      );
+      const answer = JSON.parse(stdout) as { wouldBeRefusedCodes?: string[] };
+      expect(answer.wouldBeRefusedCodes).toEqual(['PRODUCTION_TARGET']);
     });
 
     it('refuses a restore into a production org', async () => {
