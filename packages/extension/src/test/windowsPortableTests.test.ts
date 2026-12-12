@@ -94,12 +94,6 @@ const KNOWN: ReadonlyArray<{ file: string; test: string; kind: Kind }> = [
     test: 'refuses a run given a plan that is not there, or of another query, exit 2, nothing written',
     kind: 'typedPath',
   },
-  {
-    // `mask with it: … anonymize --org <alias> --rules ${args.out}` (dataopsTemplates.ts).
-    file: 'cli/dataopsTemplates.test.ts',
-    test: 'exports a template to a file --rules reads as it is, the rules the same and no salt',
-    kind: 'typedPath',
-  },
 ];
 
 /** Calls whose result is a path: Node's own, and the temporary folders of a test. */
