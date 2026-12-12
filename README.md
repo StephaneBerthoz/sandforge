@@ -106,11 +106,11 @@ SandForge ships 14 modules in a single extension, under the five groups of its l
 
 ### Protect and restore
 
-| Module                | What it does                                                                                                                                        |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Back into service** | After a sandbox refresh, the ten steps that hand it back to its testers, each with its status. [Guide](docs/modules/recovery.md)                    |
-| **Checkpoints**       | Rewinds an org's data to a checkpoint on this machine, and undoes a rewind. Never on a production org. [Guide](docs/modules/checkpoint.md)          |
-| **DataOps**           | Masking checked afterwards, personal data requests, cleanup scans, and emptying objects or a whole org, with Undo. [Guide](docs/modules/dataops.md) |
+| Module                | What it does                                                                                                                                               |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Back into service** | After a sandbox refresh, the ten steps that hand it back to its testers, each with its status. [Guide](docs/modules/recovery.md)                           |
+| **Checkpoints**       | Rewinds an org's data to a checkpoint on this machine, and undoes a rewind. Never on a production org. [Guide](docs/modules/checkpoint.md)                 |
+| **DataOps**           | Masking you can verify afterwards, personal data requests, cleanup scans, and emptying objects or a whole org, with Undo. [Guide](docs/modules/dataops.md) |
 
 ### Watch and compare
 
