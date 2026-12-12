@@ -50,9 +50,26 @@ describe('cliEarlierRuns', () => {
     const removal = `${commandOf('sync')} --remove ${typedWord(file)} --target TGT`;
 
     expect(
-      cliEarlierRuns(runs, undefined, 'TGT').wayOut(file, new Set(['broken']), { created: true }),
+      cliEarlierRuns(runs, undefined, 'TGT').wayOut(file, new Set(['broken']), { inHistory: true }),
     ).toBe(
       `list what it left with ${removal} --sweep-list, then take it back with ${removal} --sweep`,
+    );
+  });
+
+  it('names, for a call no sweep can check, the removal that settles it at your word', () => {
+    // Its window dated by nothing of the run left in the org, no sweep
+    // settles it: named nowhere, the gesture that does was no way out.
+    const file = runs.pathOf('sandforge-sync-1');
+    const removal = `${commandOf('sync')} --remove ${typedWord(file)} --target TGT`;
+    const at = '2026-12-05T13:42:11.598Z';
+
+    expect(
+      cliEarlierRuns(runs, undefined, 'TGT').wayOut(file, new Set(['broken']), undefined, [
+        { objectApiName: 'Contact', at },
+      ]),
+    ).toContain(
+      `; when nothing the run created is left in the org to date a call's window, ${removal} ` +
+        `--accept-unread-call Contact@${at} settles it at your word, deleting nothing`,
     );
   });
 

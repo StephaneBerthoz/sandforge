@@ -8,6 +8,7 @@
  */
 
 import type { EarlierRuns } from '../src/modules/sync/earlierRunOpen.js';
+import { ACCEPT_UNREAD_CALL, callWord } from '../src/modules/sync/inFlightCall.js';
 import {
   nodeSyncRunCreations,
   type SyncRunCreations,
@@ -42,11 +43,21 @@ export function cliEarlierRuns(
       targetOrgId: typed?.id ?? alias,
       ...(typed ? { targetOrganizationId: typed.id } : {}),
     },
-    wayOut: (file, whys) => {
+    wayOut: (file, whys, _ended, calls = []) => {
       const removal = `${commandOf('sync')} --remove ${typedWord(file)} --target ${typedWord(alias)}`;
-      return whys.has('call') || whys.has('broken') || whys.has('job')
-        ? `list what it left with ${removal} --sweep-list, then take it back with ${removal} --sweep`
-        : `take it back with ${removal}`;
+      if (!(whys.has('call') || whys.has('broken') || whys.has('job'))) {
+        return `take it back with ${removal}`;
+      }
+      // Nothing the run created left in the org to date a call's window, no
+      // sweep checks it: the person settles it, by the call's own name.
+      const accept = calls.map((call) => ` ${ACCEPT_UNREAD_CALL} ${typedWord(callWord(call))}`);
+      return (
+        `list what it left with ${removal} --sweep-list, then take it back with ${removal} --sweep` +
+        (accept.length > 0
+          ? `; when nothing the run created is left in the org to date a call's window, ` +
+            `${removal}${accept.join('')} settles it at your word, deleting nothing`
+          : '')
+      );
     },
   };
 }

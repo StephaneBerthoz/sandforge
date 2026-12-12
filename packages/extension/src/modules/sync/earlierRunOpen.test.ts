@@ -59,6 +59,7 @@ describe('earlierRunsOpen', () => {
         objectApiName: 'Contact',
         rows: 20,
         why: 'call',
+        at: call.at,
       },
     ]);
   });
@@ -117,6 +118,24 @@ describe('earlierRunsOpen', () => {
       'remove it from History on the Sync page, with "Sweep first" ticked: a call that broke',
     );
     expect(earlierRunsOpen(input({ runs: [{ ...ended, brokenCalls: undefined }] }))).toEqual([]);
+  });
+
+  it('sends to its own entry of History a run that ended having only written over records, which History lists', () => {
+    // Placed by its creations alone, a run that upserted accounts over the
+    // target's and broke on its contacts was sent among the runs that never
+    // ended, which History does not list it under.
+    const wroteOver = run({
+      end: { at: '2026-12-05T13:45:00.000Z', status: 'partial' },
+      brokenCalls: [call],
+      overwritten: [{ objectApiName: 'Account', backup: 'bk-1', ids: [fakeId('001', 1)] }],
+    });
+
+    const open = earlierRunsOpen(input({ runs: [wroteOver] }));
+
+    expect(open[0]?.ended).toEqual({ inHistory: true });
+    expect(earlierRunOpenRefusal(open, panelWayOut)).toContain(
+      'remove it from History on the Sync page, with "Sweep first" ticked',
+    );
   });
 
   it('names each Bulk API job no line of its file answers, and not as a call', () => {
@@ -345,7 +364,9 @@ describe('panelWayOut', () => {
     expect(panelWayOut('/runs/r.ndjson', new Set(['call', 'broken']))).toBe(
       'remove it from History on the Sync page, under "Runs that never ended", with "Sweep ' +
         'first" ticked: a call it stopped during, or that broke once it was out, is settled once ' +
-        "that sweep finds nothing of it left in the call's window, or its list does, deleting nothing",
+        "that sweep finds nothing of it left in the call's window, or its list does, deleting " +
+        "nothing; when nothing the run created is left in the org to date it, the run's card " +
+        'names the command that settles the call at your word',
     );
     expect(panelWayOut('/runs/r.ndjson', new Set(['broken']))).toContain(
       'under "Runs that never ended"',

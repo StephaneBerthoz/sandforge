@@ -21,6 +21,9 @@
 import type { SyncConfig, SyncObjectConfig } from '@sandforge/shared';
 import {
   SYNC_FILE_OBJECTS,
+  createdCount,
+  deletedCount,
+  overwrittenCount,
   sameTargetOrg,
   syncRemovalPlan,
   syncUndeletePlan,
@@ -53,14 +56,16 @@ export interface EarlierRunOpen {
   rows: number;
   why: EarlierRunOpenWhy;
   /**
-   * Set for a run that ended, with whether it created records: listed in
-   * History by its entry when it did, among the runs that never ended when
-   * it did not, whose entry offers no removal.
+   * Set for a run that ended, with whether History lists it by its own
+   * entry — it created, wrote over or deleted records, files among them —,
+   * or among the runs that never ended, its entry offering no removal.
    */
-  ended?: { created: boolean };
+  ended?: { inHistory: boolean };
+  /** Of a call, the date its line gives it: what names it to `--accept-unread-call`. */
+  at?: string;
 }
 
-/** Of the run a way out is for: whether it ended, and whether it created records. */
+/** Of the run a way out is for: whether it ended, and whether History lists it by its entry. */
 export type EarlierRunEnded = EarlierRunOpen['ended'];
 
 /** What a run reads of the runs kept before it (`SyncOrchestratorDeps.earlierRuns`). */
@@ -78,9 +83,15 @@ export interface EarlierRuns {
    * by its removal's line, the panel by its gesture.
    *
    * @param whys - What the run holds open.
-   * @param ended - Of a run that ended, whether it created records.
+   * @param ended - Of a run that ended, whether History lists it by its entry.
+   * @param calls - The calls it holds open, each by its object and its date.
    */
-  wayOut(file: string, whys: ReadonlySet<EarlierRunOpenWhy>, ended?: EarlierRunEnded): string;
+  wayOut(
+    file: string,
+    whys: ReadonlySet<EarlierRunOpenWhy>,
+    ended?: EarlierRunEnded,
+    calls?: ReadonlyArray<{ objectApiName: string; at: string }>,
+  ): string;
   /** This process, and what tells whether another one writes a run: tests set them. */
   self?: RunWriterHost;
   checks?: RunWriterChecks;
@@ -149,23 +160,26 @@ export function earlierRunsOpen(input: EarlierRunsInput): EarlierRunOpen[] {
     if (!sameTargetOrg(input.target, run)) continue;
     if (input.running?.(run.runId) === true) continue;
     if (writtenElsewhere(run, input.self ?? THIS_HOST, input.checks)) continue;
-    const created = run.created.some(({ ids }) => ids.length > 0);
+    // Listed by its own entry, as the run's result names what it took back.
+    const inHistory = createdCount(run) + overwrittenCount(run) + deletedCount(run) > 0;
     const of = (objectApiName: string, rows: number, why: EarlierRunOpenWhy): EarlierRunOpen => ({
       runId: run.runId,
       file: input.pathOf(run.runId),
       objectApiName,
       rows,
       why,
-      ...(ended ? { ended: { created } } : {}),
+      ...(ended ? { ended: { inHistory } } : {}),
     });
+    const ofCall = (open: EarlierRunOpen, at: string): EarlierRunOpen => ({ ...open, at });
     // The call it stopped during, and each that broke once out: the org may
     // hold their rows, whose ids never came back.
     const call = ended ? undefined : run.inFlight;
     if (call && call.job === undefined && isInserted(call.objectApiName)) {
-      open.push(of(call.objectApiName, call.rows, 'call'));
+      open.push(ofCall(of(call.objectApiName, call.rows, 'call'), call.at));
     }
     for (const broke of run.brokenCalls ?? []) {
-      if (isInserted(broke.objectApiName)) open.push(of(broke.objectApiName, broke.rows, 'broken'));
+      if (!isInserted(broke.objectApiName)) continue;
+      open.push(ofCall(of(broke.objectApiName, broke.rows, 'broken'), broke.at));
     }
     if (ended) continue;
     for (const job of run.jobs ?? []) {
@@ -219,7 +233,12 @@ export function earlierRunOpenRefusal(
   const runs = [...byFile].map(
     ([file, held]) =>
       `${file} holds ${held.map(openWords).join(', and ')}: ` +
-      wayOut(file, new Set(held.map(({ why }) => why)), held[0]?.ended),
+      wayOut(
+        file,
+        new Set(held.map(({ why }) => why)),
+        held[0]?.ended,
+        held.flatMap(({ objectApiName, at }) => (at !== undefined ? [{ objectApiName, at }] : [])),
+      ),
   );
   const objects = [...new Set(open.map(({ objectApiName }) => objectApiName))];
   // Said of each run as it is: one that ended did not stop part way.
@@ -273,8 +292,8 @@ export async function earlierRunOpenOf(
   return open.length === 0
     ? {}
     : {
-        refusal: earlierRunOpenRefusal(open, (file, whys, ended) =>
-          earlierRuns.wayOut(file, whys, ended),
+        refusal: earlierRunOpenRefusal(open, (file, whys, ended, calls) =>
+          earlierRuns.wayOut(file, whys, ended, calls),
         ),
       };
 }
@@ -292,17 +311,23 @@ export function panelWayOut(
   whys: ReadonlySet<EarlierRunOpenWhy>,
   ended?: EarlierRunEnded,
 ): string {
-  // A run that ended and created records is in History by its own entry; one
-  // that did not end, or created nothing, among the runs that never ended.
-  const where = ended?.created === true ? '' : 'under "Runs that never ended", ';
+  // A run that ended and History lists by its entry is removed from it; one
+  // that did not end, or that History lists by no entry, among the runs that
+  // never ended.
+  const where = ended?.inHistory === true ? '' : 'under "Runs that never ended", ';
   const removal = `remove it from History on the Sync page, ${where}with "Sweep first" ticked`;
   const settles = "is settled once that sweep finds nothing of it left in the call's window";
+  // Nothing the run created left in the org to date that window, no sweep
+  // can: the card names the command that settles it at your word.
+  const gone =
+    "; when nothing the run created is left in the org to date it, the run's card names the " +
+    'command that settles the call at your word';
   if (whys.has('broken')) {
     const which = whys.has('call')
       ? 'a call it stopped during, or that broke once it was out,'
       : 'a call that broke once it was out';
     // The list of what the sweep would take settles it too, as `--sweep-list`.
-    return `${removal}: ${which} ${settles}, or its list does, deleting nothing`;
+    return `${removal}: ${which} ${settles}, or its list does, deleting nothing${gone}`;
   }
-  return whys.has('call') ? `${removal}: a call it stopped during ${settles}` : removal;
+  return whys.has('call') ? `${removal}: a call it stopped during ${settles}${gone}` : removal;
 }
