@@ -1,0 +1,395 @@
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import * as path from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+import {
+  MAX_CHECKPOINT_REFUSED,
+  MaskingCheckpointStore,
+  sentValuesDigest,
+  type MaskingProgress,
+} from './MaskingCheckpointStore.js';
+import {
+  MaskingJournals,
+  maskingJournalFile,
+  type MaskingJournalsDeps,
+  type MaskingStanding,
+} from './maskingWriteAhead.js';
+
+/** An id shaped as the org gives one, numbered. */
+function idOf(n: number): string {
+  return `003${String(n).padStart(12, '0')}`;
+}
+
+/** Rows `from` to `to` as an update sends them: the Id, and a masked address. */
+function batchOf(from: number, to: number): Array<Record<string, unknown>> {
+  return Array.from({ length: to - from + 1 }, (_, i) => ({
+    Id: idOf(from + i),
+    Email: `masked-${from + i}@example.invalid`,
+  }));
+}
+
+const FINGERPRINT = 'a'.repeat(64);
+
+/** This process, as the journals of a test name it. */
+const SELF = { pid: 1717, startedAt: new Date(Date.now() - 60_000).toISOString() };
+
+let folder: string;
+let checkpoints: MaskingCheckpointStore;
+let said: string[];
+
+beforeEach(() => {
+  folder = mkdtempSync(path.join(tmpdir(), 'sandforge-masking-journal-'));
+  const config = new ConfigStore(new InMemoryConfigStoreBackend());
+  config.initialize();
+  checkpoints = new MaskingCheckpointStore(config);
+  said = [];
+});
+
+afterEach(() => {
+  rmSync(folder, { recursive: true, force: true });
+});
+
+/** The journals of a handler over the test's folder, its backups in `backups/`. */
+function journalsOf(over: Partial<MaskingJournalsDeps> = {}): MaskingJournals {
+  return new MaskingJournals({
+    backups: () => path.join(folder, 'backups'),
+    checkpoints: () => checkpoints,
+    log: (line) => said.push(line),
+    self: SELF,
+    ...over,
+  });
+}
+
+/** The journal file of the test's run. */
+function journalFile(): string {
+  return maskingJournalFile(path.join(folder, 'masking-journal'), 'org-1', 'tpl-1');
+}
+
+/** Where Contact stands, as a run holds it: a live object, changed as the run goes. */
+function contactProgress(over: Partial<MaskingProgress> = {}): MaskingProgress {
+  return { objectApiName: 'Contact', done: false, refused: [], ...over };
+}
+
+/** Begin the journal of run `run-1`, standing as `progress` says. */
+function begin(
+  journals: MaskingJournals,
+  progress: MaskingProgress,
+  standing: Partial<MaskingStanding> = {},
+) {
+  return journals.begin(
+    { runId: 'run-1', orgId: 'org-1', templateId: 'tpl-1', fingerprint: FINGERPRINT },
+    () => ({ objects: [progress], ...standing }),
+    { namesGiven: () => 'AAAA' },
+  );
+}
+
+describe('the journal a masking run writes ahead of each call', () => {
+  it('writes its head as it begins, its owner’s alone, beside the backups’ folder', () => {
+    const journal = begin(journalsOf(), contactProgress());
+
+    expect(journal).toBeDefined();
+    const [head] = readFileSync(journalFile(), 'utf8').trim().split('\n');
+    expect(JSON.parse(head)).toMatchObject({
+      kind: 'head',
+      runId: 'run-1',
+      orgId: 'org-1',
+      templateId: 'tpl-1',
+      fingerprint: FINGERPRINT,
+      writer: { pid: SELF.pid, hostStartedAt: SELF.startedAt },
+      objects: [{ objectApiName: 'Contact', done: false, refused: [] }],
+      namesGiven: 'AAAA',
+    });
+    expect(readdirSync(folder).sort()).toEqual(['masking-journal']);
+    if (process.platform !== 'win32') {
+      expect(statSync(journalFile()).mode & 0o777).toBe(0o600);
+      expect(statSync(path.dirname(journalFile())).mode & 0o777).toBe(0o700);
+    }
+  });
+
+  it('keeps no value: the rows a call sends go in as their Id, their fields and a digest', () => {
+    const progress = contactProgress();
+    const journal = begin(journalsOf(), progress);
+    const batch = batchOf(1, 3);
+
+    journal?.sent(progress, batch);
+
+    const text = readFileSync(journalFile(), 'utf8');
+    expect(text).not.toContain('masked-1@example.invalid');
+    const sent = JSON.parse(text.trim().split('\n')[1]) as Record<string, unknown>;
+    expect(sent).toEqual({
+      kind: 'sent',
+      object: 'Contact',
+      rows: batch.map((row) => ({
+        id: row.Id,
+        fields: ['Email'],
+        digest: sentValuesDigest(row, ['Email']),
+      })),
+      afterId: idOf(3),
+    });
+  });
+
+  it('holds one page of calls: the head written again in place of the file before each page', () => {
+    const progress = contactProgress();
+    const journal = begin(journalsOf(), progress);
+    journal?.sent(progress, batchOf(1, 2));
+    progress.afterId = idOf(2);
+    journal?.answered(progress, batchOf(1, 2), []);
+
+    journal?.page();
+
+    const lines = readFileSync(journalFile(), 'utf8').trim().split('\n');
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0])).toMatchObject({ kind: 'head', objects: [{ afterId: idOf(2) }] });
+  });
+
+  it('goes once the run ends and what it left is kept or forgotten', () => {
+    const journal = begin(journalsOf(), contactProgress());
+
+    journal?.end();
+
+    expect(readdirSync(path.join(folder, 'masking-journal'))).toEqual([]);
+  });
+
+  it('writes none where the host keeps no backups on its disk', () => {
+    expect(begin(journalsOf({ backups: () => undefined }), contactProgress())).toBeUndefined();
+    expect(readdirSync(folder)).toEqual([]);
+  });
+
+  it('gives the journal up when a write fails, takes away what it wrote, and says so', () => {
+    const progress = contactProgress();
+    const journal = begin(journalsOf(), progress);
+    rmSync(path.join(folder, 'masking-journal'), { recursive: true, force: true });
+    // A folder where the file would be made again: the next write fails.
+    writeFileSync(path.join(folder, 'masking-journal'), '');
+
+    journal?.sent(progress, batchOf(1, 2));
+    journal?.sent(progress, batchOf(3, 4));
+
+    expect(journal?.broken).toBe(true);
+    expect(said.filter((line) => line.includes('could not be written'))).toHaveLength(1);
+    expect(said[0]).toMatch(/^\[WARN\] dataops:anonymize run-1: its journal could not be written/);
+  });
+});
+
+describe('a journal no process writes any more, adopted', () => {
+  it('makes the rows of the call no answer came after unconfirmed, and reads on past them', () => {
+    const progress = contactProgress();
+    const first = begin(journalsOf(), progress);
+    first?.sent(progress, batchOf(1, 200));
+    progress.afterId = idOf(200);
+    first?.answered(progress, batchOf(1, 200), []);
+    const lost = batchOf(201, 400);
+    first?.sent(progress, lost);
+    // Killed here: the answer never came, and the run never ended.
+
+    const kept = journalsOf().adopted('org-1', 'tpl-1');
+
+    const checkpoint = kept.load('org-1', 'tpl-1', FINGERPRINT);
+    expect(checkpoint).toMatchObject({ id: 'run-1', namesGiven: 'AAAA' });
+    expect(checkpoint?.objects).toEqual([
+      {
+        objectApiName: 'Contact',
+        done: false,
+        afterId: idOf(400),
+        refused: [],
+        unconfirmed: lost.map((row) => ({
+          id: row.Id,
+          fields: ['Email'],
+          digest: sentValuesDigest(row, ['Email']),
+        })),
+      },
+    ]);
+    expect(readdirSync(path.join(folder, 'masking-journal'))).toEqual([]);
+    expect(said.at(-1)).toBe(
+      '[INFO] dataops:anonymize: masking run run-1 of tpl-1 on org-1 stopped without ending: ' +
+        'where it got is kept from its journal, and a resume carries it on.',
+    );
+  });
+
+  it('keeps where a call tried again the rows the org refused, and holds them unconfirmed', () => {
+    const progress = contactProgress({
+      done: true,
+      afterId: idOf(900),
+      refused: [idOf(5), idOf(9)],
+    });
+    const first = begin(journalsOf(), progress);
+    first?.sent(progress, [
+      { Id: idOf(5), Email: 'x@example.invalid' },
+      { Id: idOf(9), Email: 'y@example.invalid' },
+    ]);
+
+    journalsOf().adopted('org-1', 'tpl-1');
+
+    const [contact] = checkpoints.load('org-1', 'tpl-1', FINGERPRINT)?.objects ?? [];
+    expect(contact.afterId).toBe(idOf(900));
+    expect(contact.refused).toEqual([]);
+    expect(contact.unconfirmed?.map((row) => row.id)).toEqual([idOf(5), idOf(9)]);
+  });
+
+  it('takes an answer as where its object stands: what the org took is no longer refused', () => {
+    const progress = contactProgress({
+      done: true,
+      afterId: idOf(900),
+      refused: [idOf(5), idOf(9)],
+    });
+    const first = begin(journalsOf(), progress);
+    const retried = [
+      { Id: idOf(5), Email: 'x@example.invalid' },
+      { Id: idOf(9), Email: 'y@example.invalid' },
+    ];
+    first?.sent(progress, retried);
+    // The org took the first and refused the second again; the run takes
+    // the first out of its own list only once the page is written.
+    first?.answered(progress, retried, [idOf(9)]);
+
+    journalsOf().adopted('org-1', 'tpl-1');
+
+    expect(checkpoints.load('org-1', 'tpl-1', FINGERPRINT)?.objects).toEqual([
+      { objectApiName: 'Contact', done: true, afterId: idOf(900), refused: [idOf(9)] },
+    ]);
+  });
+
+  it('passes over a last line the process was killed writing', () => {
+    const progress = contactProgress();
+    const first = begin(journalsOf(), progress);
+    first?.sent(progress, batchOf(1, 2));
+    progress.afterId = idOf(2);
+    first?.answered(progress, batchOf(1, 2), []);
+    writeFileSync(journalFile(), `${readFileSync(journalFile(), 'utf8')}{"kind":"sent","obj`);
+
+    journalsOf().adopted('org-1', 'tpl-1');
+
+    expect(checkpoints.load('org-1', 'tpl-1', FINGERPRINT)?.objects).toEqual([
+      { objectApiName: 'Contact', done: false, afterId: idOf(2), refused: [] },
+    ]);
+  });
+
+  it('leaves the journal of a run this handler writes, and adopts one another handler of the process left', () => {
+    const journals = journalsOf();
+    const progress = contactProgress();
+    const journal = begin(journals, progress);
+    journal?.sent(progress, batchOf(1, 2));
+
+    journals.adopted('org-1', 'tpl-1');
+    expect(checkpoints.load('org-1', 'tpl-1', FINGERPRINT)).toBeUndefined();
+
+    journalsOf().adopted('org-1', 'tpl-1');
+    expect(checkpoints.load('org-1', 'tpl-1', FINGERPRINT)).toBeDefined();
+  });
+
+  it('leaves a journal another process alive writes, and adopts it once that process is gone', () => {
+    const progress = contactProgress();
+    const other = journalsOf({ self: { pid: 4242, startedAt: SELF.startedAt } });
+    begin(other, progress)?.sent(progress, batchOf(1, 2));
+    let alive = true;
+    const reader = journalsOf({ checks: { isAlive: () => alive } });
+
+    reader.adopted('org-1', 'tpl-1');
+    expect(checkpoints.load('org-1', 'tpl-1', FINGERPRINT)).toBeUndefined();
+    // Nor is it written over by a run of this process.
+    expect(begin(reader, contactProgress())).toBeUndefined();
+    expect(said.at(-1)).toMatch(/another process is masking org-1 with tpl-1/);
+
+    alive = false;
+    reader.adopted('org-1', 'tpl-1');
+    expect(checkpoints.load('org-1', 'tpl-1', FINGERPRINT)).toBeDefined();
+  });
+
+  it('leaves the checkpoint kept before as it is when the run sent nothing, and goes', () => {
+    checkpoints.save({
+      id: 'run-0',
+      orgId: 'org-1',
+      templateId: 'tpl-1',
+      fingerprint: FINGERPRINT,
+      savedAt: '2026-12-01T10:00:00.000Z',
+      objects: [contactProgress({ afterId: idOf(40) })],
+    });
+    begin(journalsOf(), contactProgress());
+
+    journalsOf().adopted('org-1', 'tpl-1');
+
+    expect(checkpoints.load('org-1', 'tpl-1', FINGERPRINT)?.id).toBe('run-0');
+    expect(readdirSync(path.join(folder, 'masking-journal'))).toEqual([]);
+  });
+
+  it('forgets where the run before stopped once its last call answered and nothing is left', () => {
+    checkpoints.save({
+      id: 'run-0',
+      orgId: 'org-1',
+      templateId: 'tpl-1',
+      fingerprint: FINGERPRINT,
+      savedAt: '2026-12-01T10:00:00.000Z',
+      objects: [contactProgress({ afterId: idOf(40) })],
+    });
+    const progress = contactProgress({ afterId: idOf(40) });
+    const first = begin(journalsOf(), progress);
+    first?.sent(progress, batchOf(41, 42));
+    Object.assign(progress, { afterId: idOf(42), done: true });
+    first?.answered(progress, batchOf(41, 42), []);
+
+    journalsOf().adopted('org-1', 'tpl-1');
+
+    expect(checkpoints.load('org-1', 'tpl-1', FINGERPRINT)).toBeUndefined();
+  });
+
+  it('resumes nothing past what a checkpoint keeps of refused rows, and says so', () => {
+    const refused = Array.from({ length: MAX_CHECKPOINT_REFUSED + 1 }, (_, i) => idOf(i + 1));
+    const progress = contactProgress({ refused });
+    const first = begin(journalsOf(), progress);
+    first?.sent(progress, batchOf(5000, 5001));
+
+    journalsOf().adopted('org-1', 'tpl-1');
+
+    expect(checkpoints.load('org-1', 'tpl-1', FINGERPRINT)).toBeUndefined();
+    expect(said.at(-1)).toMatch(
+      /^\[WARN\] dataops:anonymize: masking run run-1 stopped without ending, leaving 2001 record\(s\) the org refused .*only a full run masks them\.$/,
+    );
+  });
+
+  it('keeps the field history of what an answer said masked, still to delete', () => {
+    const progress = contactProgress();
+    const first = begin(journalsOf(), progress, {
+      history: { purge: true, pending: [{ objectApiName: 'Contact', ids: [idOf(1)] }] },
+    });
+    first?.sent(progress, batchOf(2, 4));
+    progress.refused.push(idOf(3));
+    progress.afterId = idOf(4);
+    first?.answered(progress, batchOf(2, 4), [idOf(3)]);
+
+    journalsOf().adopted('org-1', 'tpl-1');
+
+    expect(checkpoints.load('org-1', 'tpl-1', FINGERPRINT)?.history).toEqual({
+      purge: true,
+      pending: [{ objectApiName: 'Contact', ids: [idOf(1), idOf(2), idOf(4)] }],
+    });
+  });
+
+  it('keeps the journal when the checkpoint cannot be saved, for the next reading', () => {
+    const progress = contactProgress();
+    begin(journalsOf(), progress)?.sent(progress, batchOf(1, 2));
+    const failing = {
+      save: () => {
+        throw new Error('disk full');
+      },
+    } as unknown as MaskingCheckpointStore;
+
+    journalsOf({ checkpoints: () => failing }).adopted('org-1', 'tpl-1');
+
+    expect(readdirSync(path.join(folder, 'masking-journal'))).toHaveLength(1);
+    expect(said.at(-1)).toMatch(/where masking run run-1 stopped was not kept: disk full/);
+  });
+
+  it('leaves as it is a file that does not read as a journal, and says so', () => {
+    begin(journalsOf(), contactProgress());
+    writeFileSync(journalFile(), 'not a journal\n');
+
+    journalsOf().adopted('org-1', 'tpl-1');
+
+    expect(readFileSync(journalFile(), 'utf8')).toBe('not a journal\n');
+    expect(said.at(-1)).toMatch(/does not read as the journal of a masking run/);
+  });
+});

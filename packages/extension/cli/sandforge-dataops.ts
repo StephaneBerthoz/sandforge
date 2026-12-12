@@ -79,6 +79,7 @@ import type {
   ListedAnonymizationTemplate,
   MaskingHistoryObject,
   MaskingHistoryRun,
+  MaskingResumeObject,
   MaskingTemplateGaps,
   SlicePlan,
   SlicePlanObject,
@@ -202,7 +203,11 @@ Options:
   --resume               mask only what the last run of the same template, object
                          and filter left, from where it stopped; of a run in
                          slices, the rest of its set, with the key it was masked
-                         with
+                         with. A run killed outright is resumed too: it wrote
+                         where it got ahead of each call. With --dry-run, what the
+                         resume would do, by object: the records of the call it
+                         stopped during read back by Id, the refused ones tried
+                         again, those past where it stopped masked
   --abandon              give up the set of slices of the template left open on the
                          org: nothing more is masked, and no resume carries it on.
                          Its slices stay masked, each with its snapshot, which
@@ -366,6 +371,8 @@ interface FileRules {
 interface CliArgs {
   org: string;
   mode: Mode;
+  /** With `--dry-run`: what a resume would do, not a run. */
+  resume?: true;
   /** Verify the run once it ended. */
   verify: boolean;
   /** Where the verification's attestation goes. */
@@ -665,7 +672,6 @@ export function parseArgs(
         `(or ${ANONYMIZE_EVERYTHING_FLAG}, every personal field).`,
     );
   }
-  if (dryRun && resume) refuseLine('Give one of --dry-run or --resume.');
 
   const where = get('--where')?.trim();
   if (where !== undefined && (where === '' || !isSafeSoqlWhere(where))) {
@@ -679,6 +685,7 @@ export function parseArgs(
   return {
     ...common,
     mode: abandon ? 'abandon' : dryRun ? 'dry-run' : resume ? 'resume' : 'run',
+    ...(dryRun && resume ? { resume: true as const } : {}),
     ...(object !== undefined ? { object } : {}),
     ...(templateId !== undefined ? { templateId } : {}),
     ...(rulesFile !== undefined ? { rules: readRulesFile(rulesFile), rulesFile } : {}),
@@ -1285,6 +1292,67 @@ export function maskingInterruptedLine(setId?: string): string {
         'masks only what it left';
 }
 
+/** The checkpoint a coverage offers to resume, and what the resume does by object. */
+interface ResumeOffered {
+  id: string;
+  savedAt: string;
+  objects?: MaskingResumeObject[];
+}
+
+/**
+ * What `--resume --dry-run` says a resume would do, object by object: the
+ * records of the call the run stopped during, read back by Id first; those
+ * the org refused, tried again; those past where it stopped, masked.
+ * Exported so it can be tested.
+ */
+export function resumeDryRunLines(offered: ResumeOffered): string[] {
+  const lines = [`a resume carries on run ${offered.id}, which stopped at ${offered.savedAt}:`];
+  for (const o of offered.objects ?? []) {
+    const does: string[] = [];
+    if (o.toReadBack > 0) {
+      does.push(
+        `reads back by Id the ${o.toReadBack} record(s) of the call it stopped during, whose ` +
+          'answer never came: those holding what the call sent are not written again, the ' +
+          'others are masked',
+      );
+    }
+    if (o.toRetry > 0) does.push(`tries again the ${o.toRetry} record(s) the org refused`);
+    if (!o.done) {
+      does.push(
+        o.toRead === undefined
+          ? 'masks the rest of its slices'
+          : o.toRead === null
+            ? 'masks the records past where it stopped, which the org did not count'
+            : `masks the ${o.toRead} record(s) past where it stopped`,
+      );
+    }
+    lines.push(
+      `  ${o.objectApiName}: ${does.length > 0 ? does.join('; ') : 'read to its end, nothing left'}`,
+    );
+  }
+  lines.push('a dry run writes nothing');
+  return lines;
+}
+
+/**
+ * The records of each object a resume writes at most, as the read of what
+ * the org runs takes them: those it reads back, tries again and masks. An
+ * object the org did not count past where it stopped, or of a run in slices,
+ * is taken as the coverage counted it.
+ */
+function resumeWrites(
+  offered: ResumeOffered,
+  counted: ReadonlyArray<{ objectApiName: string; records: number }>,
+): Array<{ objectApiName: string; records: number }> {
+  return (offered.objects ?? []).map((o) => ({
+    objectApiName: o.objectApiName,
+    records:
+      typeof o.toRead === 'number' || o.done
+        ? o.toReadBack + o.toRetry + (o.toRead ?? 0)
+        : (counted.find((c) => c.objectApiName === o.objectApiName)?.records ?? 0),
+  }));
+}
+
 /** The posted messages, with a preview's original values left out (see --json). */
 function withoutOriginals(posted: readonly Posted[]): Posted[] {
   return posted.map((message) => {
@@ -1812,6 +1880,42 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       (args.slices && o.slicePlan !== undefined ? o.slicePlan.slices * o.slicePlan.size : 0),
   }));
 
+  const checkpoint = coverage.payload?.checkpoint as ResumeOffered | undefined;
+  /** Why a resume finds nothing to carry on, in the words its line and its dry run say. */
+  const nothingToResume = (): string =>
+    openSet !== undefined
+      ? `There is nothing to resume for this object and filter: set ${openSet.setId} of this ` +
+        `template is open on ${args.org}, its run given another object or filter. Its own ` +
+        'line with --resume masks the rest, and --abandon gives it up.'
+      : 'There is nothing to resume: no run of this template, object and filter stopped short ' +
+        `in ${args.storeDir}.`;
+
+  if (args.mode === 'dry-run' && args.resume) {
+    // What a resume would do, read from where the run stopped: no record is
+    // read for a preview, whose first records a resume does not write again.
+    if (!checkpoint) {
+      emit('dry-run');
+      fail(nothingToResume());
+      return;
+    }
+    for (const line of resumeDryRunLines(checkpoint)) log(line);
+    for (const line of historyLines(history, args.purgeHistory)) log(line);
+    for (const line of automaticPlanLines(
+      coverage.payload?.automatic as AutomaticMaskingPlan | undefined,
+    )) {
+      log(line);
+    }
+    const automation = await automationOf('masking', resumeWrites(checkpoint, masked));
+    emit('dry-run');
+    if (!automation) return;
+    for (const line of wouldBeRefusedLines(automation)) log(line);
+    if (historyRefused !== undefined) log(`  a run would be refused: ${historyRefused}`);
+    if (historyRefused !== undefined || automation.refusals.length > 0) {
+      process.exitCode = FAILED_EXIT;
+    }
+    return;
+  }
+
   if (args.mode === 'dry-run') {
     const preview = await send('dataops:anonymize:preview', scope);
     if (failed(preview)) {
@@ -1881,16 +1985,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     return;
   }
 
-  const checkpoint = coverage.payload?.checkpoint as { id: string; savedAt: string } | undefined;
   if (args.mode === 'resume' && !checkpoint) {
-    fail(
-      openSet !== undefined
-        ? `There is nothing to resume for this object and filter: set ${openSet.setId} of this ` +
-            `template is open on ${args.org}, its run given another object or filter. Its own ` +
-            'line with --resume masks the rest, and --abandon gives it up.'
-        : 'There is nothing to resume: no run of this template, object and filter stopped short ' +
-            `in ${args.storeDir}.`,
-    );
+    fail(nothingToResume());
     return;
   }
   /** A resume of a set of slices: its slices left, each backed up just before it is masked. */

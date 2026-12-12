@@ -1,0 +1,275 @@
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import * as path from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { BaseMessage, ForgeTargetAutomation } from '@sandforge/shared';
+import { DataOpsHandler } from './DataOpsHandler.js';
+import type { HandlerDeps } from './HandlerTypes.js';
+import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
+import { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
+import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+import { inboundRequest } from '../../test/mockFactories.js';
+import { readRefusal, realColumns, writeRefusal } from '../../test/realDescribes.js';
+
+vi.mock('../../core/connection/ConnectionHelper.js', () => ({
+  getJsforceConnection: vi.fn(),
+}));
+
+/*
+ * A masking run killed outright, then a handler of a new process over the
+ * same store: the run's journal, written ahead of each call, is adopted, and
+ * the resume reads back by Id the rows of the call no answer came for before
+ * it masks the rest. A killed run is an update that never answers — an
+ * exception would run the `finally` that a SIGKILL skips — and a handler
+ * made afresh on the same folder and the same configuration.
+ *
+ * The org refuses what the real one refuses of Contact: a column it does not
+ * have, a field a user may not update (`realDescribes`, in `refuse`).
+ */
+
+/** The fields of a contact the GDPR template masks, as the org lists them. */
+const FIELDS = realColumns('Contact', [
+  'Id',
+  'FirstName',
+  'LastName',
+  'Email',
+  'Phone',
+  'MailingStreet',
+  'MailingCity',
+  'MailingPostalCode',
+]);
+
+/** The `n`-th contact, ordered by the org as by its number. */
+function idOf(n: number): string {
+  return `003${String(n).padStart(12, '0')}AAA`;
+}
+
+/** How many contacts still hold the address they were made with. */
+function unmasked(rows: ReadonlyArray<Record<string, unknown>>): number {
+  return rows.filter((row, i) => row.Email === `person${i + 1}@example.com`).length;
+}
+
+/** What the org runs on Contact as it is updated: nothing. */
+const NOTHING_RUNS: ForgeTargetAutomation = {
+  objectsRead: ['Contact'],
+  objects: [],
+  unread: [],
+  conditionsNotRead: 0,
+  conditionsBound: 0,
+  requests: 0,
+};
+
+/** The fields a statement selects, and the Ids its WHERE keeps it to. */
+function readOf(soql: string): { select: string[]; after?: string; ids?: Set<string> } {
+  const select = (/^SELECT (.+?) FROM /.exec(soql)?.[1] ?? '').split(',').map((f) => f.trim());
+  const after = /\bId > '(\w+)'/.exec(soql)?.[1];
+  const inList = /\bId IN \(([^)]*)\)/.exec(soql)?.[1];
+  return {
+    select,
+    ...(after !== undefined ? { after } : {}),
+    ...(inList !== undefined
+      ? { ids: new Set(inList.split(',').map((id) => id.trim().replace(/'/g, ''))) }
+      : {}),
+  };
+}
+
+/** An error as jsforce throws the org's refusal of a whole call. */
+function orgError(errorCode: string, message: string): Error {
+  return Object.assign(new Error(message), { name: errorCode, errorCode });
+}
+
+/**
+ * An org of `count` contacts. The update numbered `hangOn` (from 1) is taken
+ * whole by the org and never answered: the process that sent it is killed
+ * while it waits.
+ */
+function contactsOrg(count: number, hangOn?: number) {
+  const rows = Array.from({ length: count }, (_, i) => ({
+    Id: idOf(i + 1),
+    FirstName: `First${i + 1}`,
+    LastName: `Last${i + 1}`,
+    Email: `person${i + 1}@example.com`,
+    Phone: `+33 1 00 00 ${String((i + 1) % 100).padStart(2, '0')}`,
+    MailingStreet: `${i + 1} rue Example`,
+    MailingCity: 'Example City',
+    MailingPostalCode: '75000',
+  })) as Array<Record<string, unknown> & { Id: string }>;
+  const updates: string[][] = [];
+  const reads: string[] = [];
+  let sentOff: () => void = () => undefined;
+  /** Settles once the update that never answers is sent. */
+  const hung = new Promise<void>((resolve) => {
+    sentOff = resolve;
+  });
+  const query = async (soql: string) => {
+    reads.push(soql);
+    const read = readOf(soql);
+    if (!soql.startsWith('SELECT COUNT() ')) {
+      const refused = readRefusal({ object: 'Contact', select: read.select }, {});
+      if (refused) throw orgError(refused.errorCode, refused.message);
+    }
+    const kept = rows.filter(
+      (row) =>
+        (read.after === undefined || row.Id > read.after) &&
+        (read.ids === undefined || read.ids.has(row.Id)),
+    );
+    if (soql.startsWith('SELECT COUNT() '))
+      return { totalSize: kept.length, records: [], done: true };
+    const limit = Number(/\bLIMIT (\d+)/.exec(soql)?.[1] ?? kept.length);
+    const records = kept.slice(0, limit).map((row) => {
+      const answer: Record<string, unknown> = {};
+      for (const field of read.select) answer[field] = row[field];
+      return answer;
+    });
+    return { totalSize: records.length, records, done: true };
+  };
+  const update = async (batch: Array<Record<string, unknown>>) => {
+    updates.push(batch.map((sent) => String(sent.Id)));
+    const answers = batch.map((sent) => {
+      const refused = writeRefusal('Contact', 'update', sent);
+      if (refused)
+        return {
+          success: false,
+          errors: [{ statusCode: refused.errorCode, message: refused.message }],
+        };
+      Object.assign(rows.find((row) => row.Id === sent.Id) ?? {}, sent);
+      return { success: true, id: sent.Id };
+    });
+    if (updates.length === hangOn) {
+      sentOff();
+      return new Promise<never>(() => undefined);
+    }
+    return answers;
+  };
+  const connection = {
+    query,
+    queryMore: async () => ({ totalSize: 0, records: [], done: true }),
+    describe: async () => ({
+      name: 'Contact',
+      label: 'Contact',
+      createable: true,
+      updateable: true,
+      deletable: true,
+      queryable: true,
+      fields: FIELDS.map((name) => ({
+        name,
+        label: name,
+        type: name === 'Id' ? 'id' : 'string',
+        createable: name !== 'Id',
+        updateable: name !== 'Id',
+      })),
+      recordTypeInfos: [],
+      childRelationships: [],
+    }),
+    sobject: () => ({ update }),
+  };
+  return { rows, updates, reads, connection, hung };
+}
+
+type Posted = BaseMessage & { payload: Record<string, unknown> };
+
+describe('DataOpsHandler — a masking run killed outright, resumed by a new process', () => {
+  let folder: string;
+  let config: ConfigStore;
+
+  /** A handler of a process of its own over the test's store, and what it posted. */
+  function processOver() {
+    let ids = 0;
+    const posted: Posted[] = [];
+    const deps = {
+      log: vi.fn(),
+      broker: { postToWebview: (message: Posted) => posted.push(message) },
+      stateSync: {},
+      orgManager: { getOrg: () => ({ alias: 'ORG', orgType: 'Sandbox' }) },
+      orgRegistry: {},
+      configStore: config,
+      secretVault: {},
+      authProvider: {},
+      sfdxBridge: {},
+      services: { getSandforgeSetting: (_key: string, fallback: unknown) => fallback },
+      infraServices: { productionGuard: new ProductionGuard() },
+      nextId: () => `msg-${++ids}`,
+    } as unknown as HandlerDeps;
+    const handler = new DataOpsHandler(deps);
+    handler.setBackupRecordStore(new BackupRecordStore(nodeBackupFiles(folder)));
+    handler.setTargetAutomation({ read: async () => NOTHING_RUNS });
+    handler.setDuplicatesSettle(0);
+    const send = (type: string, payload: Record<string, unknown>, id = type) =>
+      handler.handle(inboundRequest({ id, type, timestamp: Date.now(), payload } as BaseMessage));
+    const last = (type: string): Posted | undefined => posted.filter((m) => m.type === type).at(-1);
+    return { handler, deps, send, last };
+  }
+
+  const MASK = { orgId: 'org-1', templateId: 'tpl-gdpr-standard', objects: ['Contact'] };
+
+  beforeEach(() => {
+    folder = mkdtempSync(path.join(tmpdir(), 'sandforge-masking-kill-'));
+    config = new ConfigStore(new InMemoryConfigStoreBackend());
+    config.initialize();
+  });
+
+  afterEach(() => {
+    rmSync(folder, { recursive: true, force: true });
+    vi.mocked(getJsforceConnection).mockReset();
+  });
+
+  /** The journals left in the store's folder. */
+  function journals(): string[] {
+    const dir = path.join(folder, 'masking-journal');
+    return existsSync(dir) ? readdirSync(dir) : [];
+  }
+
+  it('offers the resume of a run killed during its second update, which reads that update back and masks the rest once', async () => {
+    const org = contactsOrg(600, 2);
+    vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+    const killed = processOver();
+    void killed.send('dataops:anonymize', MASK, 'run-1');
+    await org.hung;
+    // The org took the second update whole: 400 contacts masked, 200 not.
+    expect(unmasked(org.rows)).toBe(200);
+    const landed = org.rows.slice(200, 400).map((row) => ({ ...row }));
+
+    const next = processOver();
+    await next.send('dataops:anonymize:coverage', MASK);
+    const offered = next.last('dataops:anonymize:coverage:response')?.payload.checkpoint as
+      { id: string; savedAt: string } | undefined;
+    expect(offered?.id).toBe('run-1');
+    expect(journals()).toEqual([]);
+
+    const updatesBefore = org.updates.length;
+    const readsBefore = org.reads.length;
+    await next.send('dataops:anonymize', { ...MASK, resumeFrom: offered?.id }, 'run-2');
+
+    expect(next.last('dataops:anonymize:response')?.payload).toMatchObject({
+      status: 'success',
+      recordsNotMasked: 0,
+    });
+    // Read back by Id first: the 200 of the update no answer came for.
+    const readBack = org.reads.slice(readsBefore).find((soql) => soql.includes(' WHERE Id IN ('));
+    expect(readOf(readBack ?? '').ids).toEqual(new Set(org.rows.slice(200, 400).map((r) => r.Id)));
+    // None of them sent again; the 200 after them sent once.
+    const sentNow = org.updates.slice(updatesBefore).flat();
+    expect(sentNow).toEqual(org.rows.slice(400).map((row) => row.Id));
+    expect(org.rows.slice(200, 400)).toEqual(landed);
+    expect(unmasked(org.rows)).toBe(0);
+    expect(journals()).toEqual([]);
+    await next.send('dataops:anonymize:coverage', MASK, 'coverage-after');
+    expect(next.last('dataops:anonymize:coverage:response')?.payload.checkpoint).toBeUndefined();
+  });
+
+  it('leaves no journal once a run ended', async () => {
+    const org = contactsOrg(300);
+    vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+    const one = processOver();
+
+    await one.send('dataops:anonymize', MASK, 'run-1');
+
+    expect(one.last('dataops:anonymize:response')?.payload).toMatchObject({ status: 'success' });
+    expect(existsSync(path.join(folder, 'masking-journal'))).toBe(true);
+    expect(journals()).toEqual([]);
+  });
+});

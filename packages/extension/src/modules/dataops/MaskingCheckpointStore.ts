@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import * as z from 'zod';
-import type { AnonymizationTemplateRule } from '@sandforge/shared';
+import type { AnonymizationTemplateRule, MaskingResumeObject } from '@sandforge/shared';
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
 
 /** Key prefix for masking checkpoints in the config store. */
@@ -45,8 +45,8 @@ const unconfirmedSchema = z.object({
   digest: z.string().regex(/^[0-9a-f]{64}$/),
 });
 
-/** How far a masking run got through one object. */
-const progressSchema = z.object({
+/** How far a masking run got through one object: what a journal's state line holds too. */
+export const progressSchema = z.object({
   objectApiName: z.string().min(1).max(255),
   /** Whether the run read the object to its last row. */
   done: z.boolean(),
@@ -74,9 +74,11 @@ const progressSchema = z.object({
 /**
  * Where a masking run that stopped short left off, read back through this
  * schema: an entry edited by hand or written by another version is no
- * checkpoint, and a resume from it is refused rather than guessed.
+ * checkpoint, and a resume from it is refused rather than guessed. A
+ * journal's adoption holds the checkpoint it makes to it too, so that it
+ * saves none a resume would not find (`maskingWriteAhead.ts`).
  */
-const checkpointSchema = z.object({
+export const checkpointSchema = z.object({
   /**
    * The run that stopped — of a resume of whole objects that stopped again,
    * the first run it carries on, whose snapshot holds what every resume
@@ -214,6 +216,45 @@ export function sentValuesDigest(
 ): string {
   const values = [...fields].sort().map((field) => [field, comparable(row[field])]);
   return createHash('sha256').update(JSON.stringify(values)).digest('hex');
+}
+
+/**
+ * A row of an update whose answer never came back, as a checkpoint keeps it:
+ * its id, the fields the update sent and a digest of what it sent for them —
+ * masked values, never the originals. Nothing for a row without a usable id.
+ */
+export function unconfirmedRowOf(row: Readonly<Record<string, unknown>>): UnconfirmedRow[] {
+  const id = row['Id'];
+  if (typeof id !== 'string' || !RECORD_ID.test(id)) return [];
+  const fields = Object.keys(row).filter((field) => field !== 'Id');
+  return fields.length > 0 ? [{ id, fields, digest: sentValuesDigest(row, fields) }] : [];
+}
+
+/**
+ * A checkpoint as a coverage names it, with what a resume of it does, object
+ * by object (`MaskingResumeObject`): the page offers the resume by its id, and
+ * a dry run of it says what it reads back, tries again and masks.
+ *
+ * @param countPast - The rows of an object past a row, as the run counts
+ *   them; null when the org will not count them.
+ */
+export async function resumeSaidOf(
+  checkpoint: MaskingCheckpoint,
+  countPast: (objectApiName: string, afterId: string | undefined) => Promise<number | null>,
+): Promise<{ id: string; savedAt: string; objects: MaskingResumeObject[] }> {
+  const objects: MaskingResumeObject[] = [];
+  for (const o of checkpoint.objects) {
+    // Of a run in slices, `afterId` is a row of a slice's file, not of the org.
+    const counted = !o.done && checkpoint.setId === undefined;
+    objects.push({
+      objectApiName: o.objectApiName,
+      done: o.done,
+      toReadBack: o.unconfirmed?.length ?? 0,
+      toRetry: o.refused.length,
+      ...(counted ? { toRead: await countPast(o.objectApiName, o.afterId) } : {}),
+    });
+  }
+  return { id: checkpoint.id, savedAt: checkpoint.savedAt, objects };
 }
 
 /** Rows the org refused that a set of objects' progress holds. */

@@ -164,8 +164,15 @@ import {
   MaskingCheckpointStore,
   maskingFingerprint,
   refusedCount,
+  resumeSaidOf,
   sentValuesDigest,
+  unconfirmedRowOf,
 } from '../../modules/dataops/MaskingCheckpointStore.js';
+import {
+  MaskingJournals,
+  type MaskingStanding,
+  type MaskingWriteAhead,
+} from '../../modules/dataops/maskingWriteAhead.js';
 import {
   dataChangeOrgOfRegistry,
   keepDataChange,
@@ -993,18 +1000,6 @@ function templateNotFound(templateId: string): Error {
   return new Error(`Template "${templateId}" not found.`);
 }
 
-/**
- * A row of an update whose answer never came back, as a checkpoint keeps it:
- * its id, the fields the update sent and a digest of what it sent for them —
- * masked values, never the originals. Nothing for a row without a usable id.
- */
-function unconfirmedRowOf(row: Readonly<Record<string, unknown>>): UnconfirmedRow[] {
-  const id = row['Id'];
-  if (typeof id !== 'string' || !RECORD_ID.test(id)) return [];
-  const fields = Object.keys(row).filter((field) => field !== 'Id');
-  return fields.length > 0 ? [{ id, fields, digest: sentValuesDigest(row, fields) }] : [];
-}
-
 /** The code a masking run is recorded with when the org would not count an object's rows. */
 const COUNT_FAILED = 'COUNT_FAILED';
 
@@ -1526,6 +1521,13 @@ export class DataOpsHandler implements DomainHandler {
    */
   private readonly backupsWriting = new Set<string>();
 
+  /** What the masking runs write ahead of each call, and adopt of a run killed: `maskingWriteAhead.ts`. */
+  private readonly journals = new MaskingJournals({
+    backups: () => this.backupRecords?.directory,
+    checkpoints: () => new MaskingCheckpointStore(this.deps.configStore),
+    log: (line) => this.deps.log(line),
+  });
+
   /**
    * HMAC key the masking engine falls back to for rules that carry no salt,
    * and the salt every hash rule is given (see `ruleConfig`).
@@ -1617,10 +1619,9 @@ export class DataOpsHandler implements DomainHandler {
       detector: () => this.deps.infraServices?.piiDetector ?? new PIIDetector(),
       shippedObjects: defaultAutomaticObjects(ANONYMIZATION_TEMPLATES),
       keptRules: (orgId) =>
-        new MaskingCheckpointStore(this.deps.configStore).keptRules(
-          orgId,
-          AUTO_PERSONAL_TEMPLATE.id,
-        ),
+        this.journals
+          .adopted(orgId, AUTO_PERSONAL_TEMPLATE.id)
+          .keptRules(orgId, AUTO_PERSONAL_TEMPLATE.id),
     });
     return this.automaticPlansKept;
   }
@@ -6167,6 +6168,8 @@ export class DataOpsHandler implements DomainHandler {
     let checkpointSettled = false;
     /** The engine the run masks with, once made: what it drew is kept for a resume. */
     let drawing: AnonymizationEngine | undefined;
+    /** What the run writes ahead of each call, outside slices: a run killed is resumed from it. */
+    let journal: MaskingWriteAhead | undefined;
     /**
      * The snapshot taken before the first write, when the request asked for
      * one: every answer of the run names it, a failure's too, since that is
@@ -6345,6 +6348,7 @@ export class DataOpsHandler implements DomainHandler {
           (sliceSet !== undefined && sliceSet.state !== 'open')
         ) {
           checkpoints.clear(payload.orgId, payload.templateId);
+          journal?.end();
           return false;
         }
         // A run that handled no row changed nothing in the org: where the run
@@ -6352,7 +6356,9 @@ export class DataOpsHandler implements DomainHandler {
         // left open is resumed from its own checkpoint, kept whatever the run did.
         // A run that deletes field history keeps what it has still to delete.
         if (handled === 0 && sliceSet === undefined && !purge) {
-          return checkpoints.load(payload.orgId, payload.templateId, fingerprint) !== undefined;
+          journal?.end();
+          const kept = this.journals.adopted(payload.orgId, payload.templateId);
+          return kept.load(payload.orgId, payload.templateId, fingerprint) !== undefined;
         }
         const objects = work.map((w) => w.progress);
         if (refusedCount(objects) > MAX_CHECKPOINT_REFUSED) {
@@ -6361,6 +6367,7 @@ export class DataOpsHandler implements DomainHandler {
               `record(s), more than a resume retries (${MAX_CHECKPOINT_REFUSED}): only a full run masks them.`,
           );
           checkpoints.clear(payload.orgId, payload.templateId);
+          journal?.end();
           return false;
         }
         checkpoints.save({
@@ -6377,8 +6384,10 @@ export class DataOpsHandler implements DomainHandler {
           ...historyKept(),
           ...rulesKept(),
         });
+        journal?.end();
         return true;
       } catch (err: unknown) {
+        journal?.release();
         this.deps.log(
           `[WARN] dataops:anonymize ${operationId}: where the run stopped was not kept: ` +
             extractErrorMessage(err),
@@ -6499,8 +6508,9 @@ export class DataOpsHandler implements DomainHandler {
 
       /** Where the run this one resumes stopped; a run asked for whole starts from nothing. */
       let resumed: MaskingCheckpoint | undefined;
+      // Where a run killed before this one got, from its journal, before anything is read of it.
+      const checkpoints = this.journals.adopted(payload.orgId, payload.templateId);
       if (payload.resumeFrom !== undefined) {
-        const checkpoints = new MaskingCheckpointStore(this.deps.configStore);
         resumed = fingerprints
           .map((kept) => checkpoints.load(payload.orgId, payload.templateId, kept))
           .find((checkpoint) => checkpoint?.id === payload.resumeFrom);
@@ -7056,6 +7066,19 @@ export class DataOpsHandler implements DomainHandler {
             'names it made up, so this one may give again a name or an address that run gave.',
         );
       }
+      // Its head written before the first call, in place of the journal the run's start adopted.
+      const { orgId, templateId } = payload;
+      const standing = (): MaskingStanding => ({
+        objects: work.map((w) => w.progress),
+        ...historyKept(),
+      });
+      journal = sliceSet
+        ? undefined
+        : this.journals.begin(
+            { runId: operationId, carriesOn, orgId, templateId, fingerprint, ...rulesKept() },
+            standing,
+            engine,
+          );
 
       const maskErrors: Array<{ objectApiName: string; message: string }> = [];
       /** Whether a cancel stopped the run before every record it was for was masked. */
@@ -7541,6 +7564,8 @@ export class DataOpsHandler implements DomainHandler {
           const anonymized = records.map(
             (record, index) => engine.anonymize([record], rulesOfEach[index], lengths)[0],
           );
+          // The names drawn for the page, kept before any row of it is sent with one.
+          journal?.page();
 
           // Only the Id and the template's fields that held something go back.
           // Each record used to go back with every field it was read with — its
@@ -7594,6 +7619,7 @@ export class DataOpsHandler implements DomainHandler {
             // record of an object a duplicate rule covers, is dated back to
             // it, and what the rule writes from then on is read as the run ends.
             watch.beforeWrite(safeObj);
+            journal?.sent(progress, batch);
             try {
               updateResults = (await conn
                 .sobject(objectName)
@@ -7649,6 +7675,7 @@ export class DataOpsHandler implements DomainHandler {
               answers.flatMap((r, i) => (r.success ? [String(batch[i]?.Id)] : [])),
             );
             onAnswered(batch, refusedIds);
+            journal?.answered(progress, batch, refusedIds);
             reportProgress(objectName, tally);
           }
           // Rows that held nothing to mask are done with all the same.
@@ -8280,7 +8307,7 @@ export class DataOpsHandler implements DomainHandler {
       // The last run of this template on this org, when it stopped short and
       // its rules are still the template's: the page offers to resume it. A
       // run in slices is found by its set's size.
-      const checkpoints = new MaskingCheckpointStore(this.deps.configStore);
+      const checkpoints = this.journals.adopted(parsed.orgId, parsed.templateId);
       const checkpoint =
         (openSet
           ? checkpoints.load(
@@ -8293,6 +8320,12 @@ export class DataOpsHandler implements DomainHandler {
           parsed.orgId,
           parsed.templateId,
           maskingFingerprint(template.rules, planned, filterOf(parsed)),
+        );
+      const ofTemplate = template;
+      /** Past where it stopped, the rows a resume reads, counted as the run counts them. */
+      const countPast = (name: string, after?: string): Promise<number | null> =>
+        this.countRows(conn, name, after, whereOfObject(parsed, ofTemplate, name)).catch(
+          () => null,
         );
       // What field history keeps of the fields the run writes, said before it writes them.
       const history = await this.maskingHistoryOf(
@@ -8307,7 +8340,7 @@ export class DataOpsHandler implements DomainHandler {
           ? { backup: { operationId: backup.operationId, timestamp: backup.timestamp } }
           : {}),
         objects,
-        ...(checkpoint ? { checkpoint: { id: checkpoint.id, savedAt: checkpoint.savedAt } } : {}),
+        ...(checkpoint ? { checkpoint: await resumeSaidOf(checkpoint, countPast) } : {}),
         ...(plan ? { plan } : {}),
         ...(openSet ? { sliceSet: sliceSetOpenOf(openSet) } : {}),
         ...(history.length > 0 ? { history: history.map(saidOfHistory) } : {}),

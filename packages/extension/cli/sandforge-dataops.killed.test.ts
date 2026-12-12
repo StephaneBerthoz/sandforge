@@ -1,0 +1,254 @@
+/**
+ * A masking killed outright on the command line, then the same line with
+ * `--resume --dry-run` and `--resume` in a new process over the same store.
+ * The run that is killed is an update that never answers, its `main` left
+ * waiting: an exception would run the `finally` a SIGKILL skips. Its own
+ * file, as the run left waiting keeps its Ctrl-C listeners for the rest of
+ * the process.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+
+vi.mock('../src/modules/forge/TargetAutomationReader.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/modules/forge/TargetAutomationReader.js')>()),
+  TargetAutomationReader: class {
+    read(_orgId: string, objects: readonly string[]) {
+      return Promise.resolve({
+        objectsRead: [...objects],
+        objects: [],
+        unread: [],
+        conditionsNotRead: 0,
+        conditionsBound: 0,
+        requests: 0,
+      });
+    }
+  },
+}));
+vi.mock('./sfSession.js', () => ({ loadOrg: vi.fn() }));
+vi.mock('../src/core/connection/AuthProvider.js', () => ({
+  AuthProvider: class {
+    validateConnection = async () => ({
+      userId: '005000000000001AAA',
+      username: 'user@example.com',
+      displayName: 'User',
+      orgId: '00D000000000001AAA',
+      orgName: 'Example',
+      orgType: 'Developer Edition',
+      isSandbox: false,
+    });
+  },
+}));
+vi.mock('../src/core/connection/ConnectionHelper.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/core/connection/ConnectionHelper.js')>()),
+  getJsforceConnection: vi.fn(),
+}));
+
+import { loadOrg } from './sfSession.js';
+import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
+import { main } from './sandforge-dataops';
+
+/** Thrown in place of `process.exit` so a test can read the code it was given. */
+class ExitCalled extends Error {
+  constructor(readonly code: number | undefined) {
+    super(`process.exit(${String(code)})`);
+  }
+}
+
+/** The fields of a contact the GDPR template masks. */
+const CONTACT_FIELDS = [
+  'Id',
+  'FirstName',
+  'LastName',
+  'Email',
+  'Phone',
+  'MailingStreet',
+  'MailingCity',
+  'MailingPostalCode',
+];
+
+/** `count` contacts, ordered by the org as by their number. */
+function contactsOf(count: number): Array<Record<string, unknown>> {
+  return Array.from({ length: count }, (_, i) => ({
+    Id: `003${String(i + 1).padStart(12, '0')}`,
+    FirstName: `First${i + 1}`,
+    LastName: `Last${i + 1}`,
+    Email: `person${i + 1}@example.com`,
+    Phone: `+33 1 00 00 ${String((i + 1) % 100).padStart(2, '0')}`,
+    MailingStreet: `${i + 1} rue Example`,
+    MailingCity: 'Example City',
+    MailingPostalCode: '75000',
+  }));
+}
+
+/**
+ * An org of contacts read and written the way Salesforce does. The update
+ * numbered `hangOn`, from 1, is taken whole and never answered.
+ */
+function orgOf(rows: Array<Record<string, unknown>>, hangOn: number) {
+  let sentOff: () => void = () => undefined;
+  const hung = new Promise<void>((resolve) => {
+    sentOff = resolve;
+  });
+  const kept = (soql: string): Array<Record<string, unknown>> => {
+    const after = /\bId > '(\w+)'/.exec(soql)?.[1];
+    const inList = /\bId IN \(([^)]*)\)/.exec(soql)?.[1];
+    const ids = inList?.split(',').map((id) => id.trim().replace(/'/g, ''));
+    return rows.filter(
+      (r) =>
+        (after === undefined || String(r.Id) > after) &&
+        (ids === undefined || ids.includes(String(r.Id))),
+    );
+  };
+  const query = vi.fn(async (soql: string) => {
+    if (soql === 'SELECT Id FROM Organization') {
+      return { records: [{ Id: '00D000000000001AAA' }], done: true, totalSize: 1 };
+    }
+    if (soql.includes('IsDeleted = true')) return { records: [], done: true, totalSize: 0 };
+    if (soql.startsWith('SELECT COUNT() ')) {
+      return { records: [], done: true, totalSize: kept(soql).length };
+    }
+    const fields = /^SELECT (.+?) FROM /.exec(soql)?.[1].split(', ') ?? [];
+    const unknown = fields.find((f) => !CONTACT_FIELDS.includes(f));
+    if (unknown !== undefined) {
+      throw new Error(`INVALID_FIELD: No such column '${unknown}' on entity 'Contact'.`);
+    }
+    const limit = Number(/\bLIMIT (\d+)/.exec(soql)?.[1] ?? rows.length);
+    const records = kept(soql)
+      .slice(0, limit)
+      .map((r) => Object.fromEntries(fields.map((f) => [f, r[f]])));
+    return { records, done: true, totalSize: records.length };
+  });
+  const update = vi.fn(async (batch: Array<Record<string, unknown>>) => {
+    const answers = batch.map((sent) => {
+      Object.assign(rows.find((r) => r.Id === sent.Id) ?? {}, sent);
+      return { success: true, id: sent.Id };
+    });
+    if (update.mock.calls.length !== hangOn) return answers;
+    sentOff();
+    return new Promise<never>(() => undefined);
+  });
+  vi.mocked(getJsforceConnection).mockResolvedValue({
+    query,
+    queryMore: vi.fn(),
+    describe: vi.fn().mockResolvedValue({
+      name: 'Contact',
+      label: 'Contact',
+      createable: true,
+      updateable: true,
+      deletable: true,
+      queryable: true,
+      fields: CONTACT_FIELDS.map((name) => ({
+        name,
+        label: name,
+        type: name === 'Id' ? 'id' : 'string',
+        createable: name !== 'Id',
+        updateable: name !== 'Id',
+        permissionable: name !== 'Id',
+      })),
+      recordTypeInfos: [],
+      childRelationships: [],
+    }),
+    sobject: vi.fn(() => ({ update, upsert: update })),
+    soap: { undelete: vi.fn(async () => []) },
+  } as never);
+  return { update, query, hung };
+}
+
+describe('sandforge-dataops anonymize, killed outright and resumed', () => {
+  let stdout: string;
+  let stderr: string;
+  let store: string;
+
+  beforeEach(() => {
+    stdout = '';
+    stderr = '';
+    store = mkdtempSync(join(tmpdir(), 'sandforge dataops-killed-'));
+    process.exitCode = undefined;
+    vi.spyOn(process, 'exit').mockImplementation((code?: string | number | null) => {
+      throw new ExitCalled(typeof code === 'number' ? code : undefined);
+    });
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      stdout += String(chunk);
+      return true;
+    });
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      stderr += String(chunk);
+      return true;
+    });
+    vi.mocked(loadOrg).mockResolvedValue({
+      alias: 'ORG',
+      username: 'user@example.com',
+      instanceUrl: 'https://org.example.com',
+      accessToken: 'token',
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    process.exitCode = undefined;
+    rmSync(store, { recursive: true, force: true });
+  });
+
+  const LINE = [
+    'anonymize',
+    '--org',
+    'ORG',
+    '--object',
+    'Contact',
+    '--template',
+    'tpl-gdpr-standard',
+  ];
+
+  /** Run the command to its end, and the exit code it ended on. */
+  async function run(...args: string[]): Promise<number | undefined> {
+    try {
+      await main(['node', 'sandforge-dataops.ts', ...args, '--store', store]);
+    } catch (err: unknown) {
+      if (err instanceof ExitCalled) return err.code;
+      throw err;
+    }
+    return typeof process.exitCode === 'number' ? process.exitCode : undefined;
+  }
+
+  it('says with --resume --dry-run what the resume reads back and masks, writes nothing, and --resume masks the rest once', async () => {
+    const rows = contactsOf(600);
+    const { update, hung } = orgOf(rows, 2);
+    // Killed while its second update waits: no Ctrl-C, no end.
+    void main(['node', 'sandforge-dataops.ts', ...LINE, '--yes', '--store', store]).catch(
+      () => undefined,
+    );
+    await hung;
+    const original = (n: number): string => `person${n}@example.com`;
+    expect(rows.filter((r, i) => r.Email === original(i + 1))).toHaveLength(200);
+    const landed = rows.slice(200, 400).map((r) => ({ ...r }));
+    stdout = '';
+    stderr = '';
+
+    expect(await run(...LINE, '--resume', '--dry-run')).toBeUndefined();
+
+    expect(stdout).toContain(
+      '  Contact: reads back by Id the 200 record(s) of the call it stopped during, whose ' +
+        'answer never came: those holding what the call sent are not written again, the ' +
+        'others are masked; masks the 200 record(s) past where it stopped',
+    );
+    expect(stdout).toContain('a dry run writes nothing');
+    // Said as the journal is taken for where the run stopped; nothing on stderr.
+    expect(stdout).toMatch(
+      /\[INFO\] dataops:anonymize: masking run \S+ of tpl-gdpr-standard on ORG stopped without ending: where it got is kept from its journal/,
+    );
+    expect(stderr).toBe('');
+    expect(update).toHaveBeenCalledTimes(2);
+
+    const sentBefore = update.mock.calls.length;
+    expect(await run(...LINE, '--resume', '--yes')).toBeUndefined();
+
+    const sentNow = update.mock.calls
+      .slice(sentBefore)
+      .flatMap(([batch]) => batch.map((r: Record<string, unknown>) => r.Id));
+    expect(sentNow).toEqual(rows.slice(400).map((r) => r.Id));
+    expect(rows.slice(200, 400)).toEqual(landed);
+    expect(rows.filter((r, i) => r.Email === original(i + 1))).toEqual([]);
+  });
+});

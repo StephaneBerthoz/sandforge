@@ -61,6 +61,7 @@ import {
   parseArgs,
   restoreInterruptedLine,
   resultLines,
+  resumeDryRunLines,
   sliceRefusedLines,
 } from './sandforge-dataops';
 
@@ -390,6 +391,15 @@ describe('sandforge-dataops', () => {
       });
     });
 
+    it('reads --resume --dry-run as the dry run of a resume, which writes nothing', () => {
+      const line = ['anonymize', '--org', 'O', '--object', 'Contact', '--template', 't'];
+      expect(parseArgs(argv(...line, '--resume', '--dry-run'))).toMatchObject({
+        mode: 'dry-run',
+        resume: true,
+      });
+      expect(parseArgs(argv(...line, '--dry-run'))).not.toHaveProperty('resume');
+    });
+
     it('reads a rules file as the panel saves rules, named after the file when it names none', () => {
       const file = join(store, 'contact-rules.json');
       writeFileSync(file, JSON.stringify([{ fieldPattern: 'Contact.Email', ruleType: 'hash' }]));
@@ -480,20 +490,6 @@ describe('sandforge-dataops', () => {
           't',
           '--where',
           '--dry-run',
-        ],
-      ],
-      [
-        'a dry run and a resume',
-        [
-          'anonymize',
-          '--org',
-          'O',
-          '--object',
-          'Contact',
-          '--template',
-          't',
-          '--dry-run',
-          '--resume',
         ],
       ],
       [
@@ -1961,6 +1957,29 @@ describe('sandforge-dataops', () => {
           'access to it, or take it out of the template)',
       );
       expect(lines.at(-1)).toContain('--resume masks only what it left');
+    });
+
+    it('says in a resume’s dry run what it reads back, tries again and masks, object by object', () => {
+      const lines = resumeDryRunLines({
+        id: 'run-1',
+        savedAt: '2026-12-12T10:00:00.000Z',
+        objects: [
+          { objectApiName: 'Contact', done: false, toReadBack: 200, toRetry: 0, toRead: 200 },
+          { objectApiName: 'Lead', done: true, toReadBack: 0, toRetry: 3 },
+          { objectApiName: 'Account', done: false, toReadBack: 0, toRetry: 0, toRead: null },
+          { objectApiName: 'Case', done: true, toReadBack: 0, toRetry: 0 },
+        ],
+      });
+      expect(lines).toEqual([
+        'a resume carries on run run-1, which stopped at 2026-12-12T10:00:00.000Z:',
+        '  Contact: reads back by Id the 200 record(s) of the call it stopped during, whose ' +
+          'answer never came: those holding what the call sent are not written again, the ' +
+          'others are masked; masks the 200 record(s) past where it stopped',
+        '  Lead: tries again the 3 record(s) the org refused',
+        '  Account: masks the records past where it stopped, which the org did not count',
+        '  Case: read to its end, nothing left',
+        'a dry run writes nothing',
+      ]);
     });
 
     it('says in a dry run an object of which a run could mask no field', () => {

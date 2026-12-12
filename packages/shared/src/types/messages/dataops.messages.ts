@@ -375,6 +375,29 @@ export interface AnonymizeCoverageObject {
   slicePlan?: SlicePlanObject;
 }
 
+/**
+ * What a resume of a masking run that stopped short does to one object: the
+ * rows of the call it stopped during, read back by Id before anything else,
+ * those of them that hold what the call sent left as they are; the rows the
+ * org refused, tried again; then the rows past where it stopped, read and
+ * masked.
+ */
+export interface MaskingResumeObject {
+  objectApiName: string;
+  /** Whether the run read the object to its last row. */
+  done: boolean;
+  /** Rows of the call it stopped during, whose answer never came. */
+  toReadBack: number;
+  /** Rows the org refused, which hold their values. */
+  toRetry: number;
+  /**
+   * Rows past where it stopped, as the org counts them now; null when the
+   * org would not count them. Absent for an object read to its end, and of
+   * a run in slices, whose set says what is left.
+   */
+  toRead?: number | null;
+}
+
 /** What a restore of the latest backup can bring back of what a template masks. */
 export interface DataOpsAnonymizeCoverageResponse extends BaseMessage {
   type: 'dataops:anonymize:coverage:response';
@@ -388,7 +411,12 @@ export interface DataOpsAnonymizeCoverageResponse extends BaseMessage {
      * can be resumed: its id, which a resume names as its `resumeFrom`, and
      * when it stopped.
      */
-    checkpoint?: { id: string; savedAt: string };
+    checkpoint?: {
+      id: string;
+      savedAt: string;
+      /** What a resume of it does, object by object. */
+      objects?: MaskingResumeObject[];
+    };
     /** What the run in slices would cost; present when it was planned in slices. */
     plan?: SlicePlan;
     /**

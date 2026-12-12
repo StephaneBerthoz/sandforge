@@ -369,6 +369,28 @@ mask:
   resumes its set instead, with **Resume the run in slices**, whatever the
   org refused, and Apply waits for it (see
   [Stopped, resumed, given up](#stopped-resumed-given-up))
+- **A run killed outright is resumed too.** A window that crashed, a
+  command line killed: the run never ended, so it kept nothing as it ended. Before each write it sends, a
+  run notes in a journal what that write sends -- each record's `Id`, the
+  fields, a digest of the masked values, no value -- and, as each answer
+  comes, where the object stands; before each page, the names it drew and
+  the field history it has still to delete. The journal is a file only its
+  owner reads, one per org and template, in `masking-journal/` beside the
+  backups' folder: the extension's storage, or the command line's
+  `--store`. Once no process writes it any more, the next Masking tab, dry
+  run or run of that template on that org takes it for where the run
+  stopped: the records of the write it was killed during are read back by
+  `Id` first, as those of a write whose answer never came, so none of them
+  is masked twice, and the rest is masked from there. A run that ends
+  removes its journal, and so does a new Apply, which writes its own. What
+  it holds through is a process killed, not a machine losing its power,
+  whose last lines may never reach the disk. A host that keeps no backups
+  on its disk writes no journal, and a run killed there is not resumed; a
+  run in slices writes none either, its set and its checkpoint being kept
+  as each slice is taken and ends. On the command line,
+  `--resume --dry-run` beside the run's own flags says what a resume would
+  do, object by object -- the records it reads back, those it tries again,
+  those past where the run stopped -- and writes nothing
 - **What the templates that ship write.** Sandbox Data Scrub replaces a
   website with `https://example.com`. HIPAA Health Data keeps the first three
   characters of a postal code, the region a ZIP code's first three digits

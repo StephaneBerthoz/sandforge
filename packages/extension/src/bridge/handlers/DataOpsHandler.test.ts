@@ -5007,6 +5007,8 @@ describe('DataOpsHandler — what a restore can bring back of what a template ma
     expect(offered?.payload.checkpoint).toEqual({
       id: 'run-1',
       savedAt: '2026-10-09T10:00:00.000Z',
+      // What its resume does: Contact read on past where it stopped, as the org counts it.
+      objects: [{ objectApiName: 'Contact', done: false, toReadBack: 0, toRetry: 0, toRead: 4 }],
     });
 
     // Kept by a version of the template whose rules were other: a resume

@@ -878,4 +878,65 @@ describe('DataOpsHandler — masking in slices', () => {
       )?.setId,
     ).toBe('run-1');
   });
+
+  it('resumes in a new process a run killed while an update of a slice waited for its answer, from the first row of that slice', async () => {
+    const rows = contactsOf(1500);
+    const org = orgOf(rows);
+    // One connection, its update the org's until the third, which the org
+    // takes whole and never answers: the process that sent it is killed.
+    const conn = org.connection;
+    const writer = conn.sobject as () => {
+      update: (batch: Array<Record<string, unknown>>) => Promise<unknown>;
+    };
+    let sent = 0;
+    let killed: () => void = () => undefined;
+    const hung = new Promise<void>((resolve) => {
+      killed = resolve;
+    });
+    conn.sobject = () => ({
+      update: async (batch: Array<Record<string, unknown>>) => {
+        const answers = await writer().update(batch);
+        if (++sent !== 3) return answers;
+        killed();
+        return new Promise<never>(() => undefined);
+      },
+    });
+    vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
+    void send('dataops:anonymize', MASK);
+    await hung;
+    const sentBefore = updated().length;
+    const heldBefore = new Map(rows.slice(0, 600).map((row) => [row.Id, org.row(row.Id)?.Email]));
+
+    const second = newHandler();
+    const resumeFrom = await checkpointId(second);
+    await send(
+      'dataops:anonymize',
+      {
+        orgId: 'org-1',
+        templateId: MASK.templateId,
+        objects: ['Contact'],
+        resumeFrom,
+        slices: true,
+      },
+      'run-2',
+      second,
+    );
+
+    expect(resumeFrom).toBe('run-1');
+    expect(last('dataops:anonymize:response')?.payload).toMatchObject({
+      status: 'success',
+      recordsNotMasked: 0,
+    });
+    expect(rows.every((row) => org.row(row.Id)?.Email !== row.Email)).toBe(true);
+    // Where the run was in the slice was kept as the slice began, not after
+    // each update: the resume masks the slice from its first row, and sends
+    // again the 600 rows the killed run masked in it, masked from the
+    // slice's snapshot with the set's key, so each holds what it held.
+    const resent = updated().slice(sentBefore);
+    expect(resent.slice(0, 600)).toEqual(rows.slice(0, 600).map((row) => row.Id));
+    expect(resent).toHaveLength(1500);
+    expect(
+      rows.slice(0, 600).every((row) => org.row(row.Id)?.Email === heldBefore.get(row.Id)),
+    ).toBe(true);
+  });
 });

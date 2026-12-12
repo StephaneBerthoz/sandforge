@@ -1,0 +1,637 @@
+/**
+ * The journal a masking run of whole objects writes ahead of each call, so
+ * that a run killed outright is resumed where it stood.
+ *
+ * Where a run stopped was kept only as it ended (`settleCheckpoint`), on its
+ * own or on a cancel. A gate's run killed on its second page of 600 contacts
+ * left 400 of them masked in the org and no checkpoint: `--resume` answered
+ * that there was nothing to resume, and a second run from the first row would
+ * have masked the 400 again, another way, its snapshot keeping their masked
+ * values as the ones to put back.
+ *
+ * One file per org and template, in `masking-journal/` beside the backups'
+ * folder, made its owner's alone. It holds:
+ *
+ * - a head, written as the run begins and again, whole, before each page it
+ *   sends: the run and the one it carries on, the org, the template and the
+ *   fingerprint, the process writing it, the rules of the automatic
+ *   template, where each object stands, the names the run drew and the field
+ *   history it has still to delete. Written again in place of the file, the
+ *   head keeps the journal to one page of calls;
+ * - before each update, written before the call goes: the rows it sends, as
+ *   a checkpoint keeps the rows of an update whose answer never came — the
+ *   id, the fields sent, a digest of the masked values;
+ * - after each answer: where its object stands once the answer is taken, the
+ *   whole state rather than what changed.
+ *
+ * Ids, field names and digests: no value read from the org or written to it.
+ *
+ * A journal no process writes any more is adopted ({@link MaskingJournals}):
+ * its head and its lines give the checkpoint the run would have kept had it
+ * ended, the rows of a call no answer followed held as unconfirmed, which a
+ * resume reads back by Id before anything else. Then the file goes.
+ *
+ * What it holds through is a process killed: each line is handed to the
+ * system before the call it names goes, and the system keeps it when the
+ * process dies. It is not flushed to the disk, so a machine that loses its
+ * power may lose its last lines; a last line cut short is read as never
+ * written.
+ *
+ * A run in slices writes none: its set and its checkpoint, saved as each
+ * slice is taken and as it ends, are its journal.
+ */
+
+import { createHash } from 'node:crypto';
+import { appendFileSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import * as path from 'node:path';
+
+import * as z from 'zod';
+import type { AnonymizationTemplateRule } from '@sandforge/shared';
+
+import { makeOwnerOnlyDirSync, OWNER_ONLY_FILE_MODE } from '../../core/storage/ownerOnlyFiles.js';
+import {
+  THIS_HOST,
+  writtenElsewhere,
+  type RunWriterChecks,
+  type RunWriterHost,
+} from '../sync/runWriter.js';
+import {
+  MAX_CHECKPOINT_REFUSED,
+  checkpointSchema,
+  progressSchema,
+  refusedCount,
+  unconfirmedRowOf,
+  type MaskingCheckpoint,
+  type MaskingCheckpointStore,
+  type MaskingProgress,
+} from './MaskingCheckpointStore.js';
+
+/** The folder, beside the backups' own, the journals go in. */
+const JOURNAL_FOLDER = 'masking-journal';
+
+/** A record id, as a page's last row passes into `afterId`. */
+const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
+
+/**
+ * Where an object stands, as a journal holds it: a checkpoint's, but for the
+ * bounds of the lists a checkpoint keeps. A run holds as many refused rows as
+ * the org refuses, and the journal says it; past what a checkpoint keeps, the
+ * adoption says the run is not resumed, as the run's own end says it.
+ */
+const journalProgressSchema = progressSchema.extend({
+  refused: z.array(progressSchema.shape.refused.element),
+  unconfirmed: z.array(progressSchema.shape.unconfirmed.unwrap().element).optional(),
+});
+
+const headSchema = z.object({
+  kind: z.literal('head'),
+  /** The run writing the journal: its operation id. */
+  runId: z.string().min(1).max(200),
+  /** Of a resume of whole objects, the first run it carries on: the id its checkpoint keeps. */
+  carriesOn: z.string().min(1).max(200).optional(),
+  orgId: checkpointSchema.shape.orgId,
+  templateId: checkpointSchema.shape.templateId,
+  fingerprint: checkpointSchema.shape.fingerprint,
+  writer: z.object({ pid: z.number().int(), hostStartedAt: z.string() }),
+  startedAt: z.string(),
+  objects: z.array(journalProgressSchema),
+  namesGiven: checkpointSchema.shape.namesGiven,
+  rules: checkpointSchema.shape.rules,
+  history: checkpointSchema.shape.history,
+});
+
+const sentSchema = z.object({
+  kind: z.literal('sent'),
+  object: z.string().min(1).max(255),
+  rows: z.array(progressSchema.shape.unconfirmed.unwrap().element),
+  /** Of a batch of a page, its last row: where the run reads on once the call is past. */
+  afterId: progressSchema.shape.afterId,
+});
+
+const stateSchema = z.object({ kind: z.literal('state'), progress: journalProgressSchema });
+
+/** A line after the head. */
+const callLineSchema = z.discriminatedUnion('kind', [sentSchema, stateSchema]);
+
+type JournalHead = z.infer<typeof headSchema>;
+type CallLine = z.infer<typeof callLineSchema>;
+
+/** The run a journal is of, as its head names it. */
+export interface MaskingJournalRun {
+  runId: string;
+  carriesOn?: string;
+  orgId: string;
+  templateId: string;
+  fingerprint: string;
+  /** Of the automatic template, the rules drawn from the org: no store holds them. */
+  rules?: AnonymizationTemplateRule[];
+}
+
+/** Where a run's objects stand, and the field history it has still to delete. */
+export interface MaskingStanding {
+  objects: readonly MaskingProgress[];
+  history?: MaskingCheckpoint['history'];
+}
+
+/** What tells the names a run drew, compressed: its engine (`AnonymizationEngine.namesGiven`). */
+export interface NamesDrawn {
+  namesGiven(): string;
+}
+
+/** What the journals of a handler read and write through. */
+export interface MaskingJournalsDeps {
+  /** The backups' folder, when the host keeps backups on its disk: the journals go beside it. */
+  backups: () => string | undefined;
+  checkpoints: () => MaskingCheckpointStore;
+  log: (line: string) => void;
+  /** This process, as a head names it. */
+  self?: RunWriterHost;
+  /** What tells a process alive, injected so it can be tested. */
+  checks?: RunWriterChecks;
+}
+
+/** The file of the journal of `templateId` on `orgId`, in `folder`: named by a digest of both. */
+export function maskingJournalFile(folder: string, orgId: string, templateId: string): string {
+  const name = createHash('sha256').update(`${orgId}\n${templateId}`).digest('hex').slice(0, 32);
+  return path.join(folder, `${name}.ndjson`);
+}
+
+/** A journal as it reads: its head and its lines after it, or why it does not read. */
+type JournalRead = { head: JournalHead; lines: CallLine[] } | { none: true } | { unread: string };
+
+/**
+ * Read a journal: its head, then its lines. A last line with no end is one
+ * the process was killed writing, and is passed over; any other that does
+ * not read makes the journal one that does not read.
+ */
+function readJournal(file: string): JournalRead {
+  let text: string;
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch (err: unknown) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { none: true };
+    return { unread: err instanceof Error ? err.message : String(err) };
+  }
+  const pieces = text.split('\n');
+  // What follows the last end of line was cut short, or is nothing.
+  pieces.pop();
+  if (pieces.length === 0) return { none: true };
+  let head: JournalHead | undefined;
+  const lines: CallLine[] = [];
+  for (const [at, piece] of pieces.entries()) {
+    let value: unknown;
+    try {
+      value = JSON.parse(piece);
+    } catch {
+      return { unread: `line ${at + 1} is not JSON` };
+    }
+    if (at === 0) {
+      const parsed = headSchema.safeParse(value);
+      if (!parsed.success) return { unread: 'its first line is no head' };
+      head = parsed.data;
+      continue;
+    }
+    const parsed = callLineSchema.safeParse(value);
+    if (!parsed.success) return { unread: `line ${at + 1} is no call of a masking run` };
+    lines.push(parsed.data);
+  }
+  return head ? { head, lines } : { none: true };
+}
+
+/**
+ * Remove a journal, or leave it when the system will not: what writes or
+ * ends a journal never stops the run it is of.
+ */
+function removeQuietly(file: string): void {
+  try {
+    rmSync(file, { force: true });
+  } catch {
+    // The system that refused the write refuses the removal too: nothing more can be done.
+  }
+}
+
+/** A copy of an object's state, its lists its own. */
+function copyOf(progress: MaskingProgress): MaskingProgress {
+  return {
+    ...progress,
+    refused: [...progress.refused],
+    ...(progress.unconfirmed ? { unconfirmed: [...progress.unconfirmed] } : {}),
+    ...(progress.slice ? { slice: { ...progress.slice } } : {}),
+  };
+}
+
+/**
+ * What a journal says of where its run stopped: the checkpoint it would have
+ * kept had it ended, or none when nothing is left to mask nor to delete.
+ *
+ * Each object stands where its last state put it, or the head when no answer
+ * came after it. A call with no answer after it may have masked any of its
+ * rows: they become unconfirmed, a digest of what was sent beside each, out
+ * of the rows refused when the call tried them again, and the run reads on
+ * past the call when it was a page's. Of a run that deletes field history,
+ * the rows an answer said masked join what the head had still to delete.
+ *
+ * @param savedAt - When the journal was last written: when the run stopped.
+ * @returns Whether a call was sent since the head, and the checkpoint.
+ */
+export function checkpointOfJournal(
+  head: JournalHead,
+  lines: readonly CallLine[],
+  savedAt: string,
+): { sent: boolean; checkpoint?: MaskingCheckpoint } {
+  const objects = head.objects.map(copyOf);
+  const indexOf = (name: string): number => objects.findIndex((o) => o.objectApiName === name);
+  const unanswered = new Map<string, Array<z.infer<typeof sentSchema>>>();
+  const history = head.history
+    ? new Map(head.history.pending.map((p) => [p.objectApiName, new Set(p.ids)]))
+    : undefined;
+  let sent = false;
+  for (const line of lines) {
+    if (line.kind === 'sent') {
+      sent = true;
+      unanswered.set(line.object, [...(unanswered.get(line.object) ?? []), line]);
+      continue;
+    }
+    const name = line.progress.objectApiName;
+    const at = indexOf(name);
+    if (at < 0) continue;
+    if (history) {
+      const held = new Set([
+        ...line.progress.refused,
+        ...(line.progress.unconfirmed ?? []).map((row) => row.id),
+      ]);
+      const masked = (unanswered.get(name) ?? []).flatMap((call) =>
+        call.rows.map((row) => row.id).filter((id) => !held.has(id)),
+      );
+      if (masked.length > 0) {
+        history.set(name, new Set([...(history.get(name) ?? []), ...masked]));
+      }
+    }
+    unanswered.delete(name);
+    objects[at] = copyOf(line.progress);
+  }
+  for (const [name, calls] of unanswered) {
+    const at = indexOf(name);
+    if (at < 0) continue;
+    const progress = objects[at];
+    for (const call of calls) {
+      const ids = new Set(call.rows.map((row) => row.id));
+      progress.refused = progress.refused.filter((id) => !ids.has(id));
+      progress.unconfirmed = [
+        ...(progress.unconfirmed ?? []).filter((row) => !ids.has(row.id)),
+        ...call.rows,
+      ];
+      if (call.afterId !== undefined) progress.afterId = call.afterId;
+    }
+  }
+  for (const progress of objects) {
+    if (progress.unconfirmed?.length === 0) delete progress.unconfirmed;
+  }
+  const pending = history
+    ? [...history].map(([objectApiName, ids]) => ({ objectApiName, ids: [...ids] }))
+    : undefined;
+  const left =
+    objects.some((o) => !o.done || o.refused.length > 0 || (o.unconfirmed?.length ?? 0) > 0) ||
+    (pending ?? []).some((p) => p.ids.length > 0);
+  if (!left) return { sent };
+  return {
+    sent,
+    checkpoint: {
+      id: head.carriesOn ?? head.runId,
+      orgId: head.orgId,
+      templateId: head.templateId,
+      fingerprint: head.fingerprint,
+      savedAt,
+      objects,
+      ...(head.namesGiven !== undefined ? { namesGiven: head.namesGiven } : {}),
+      ...(head.rules ? { rules: head.rules } : {}),
+      ...(pending ? { history: { purge: true as const, pending } } : {}),
+    },
+  };
+}
+
+/** What an adoption did: see {@link MaskingJournals.adopted}. */
+export type JournalAdoption =
+  /** No journal of that run. */
+  | 'none'
+  /** Written by a run going on, in this handler or in a process alive. */
+  | 'writing'
+  /** A file that does not read as a journal, left as it is. */
+  | 'unread'
+  /** No call was sent: what the store kept still holds, and the journal went. */
+  | 'unchanged'
+  /** Its checkpoint kept, and the journal gone. */
+  | 'adopted'
+  /** Nothing left to resume, or more than a checkpoint keeps: forgotten, and the journal gone. */
+  | 'cleared'
+  /** Its checkpoint could not be kept: the journal stays for the next reading. */
+  | 'kept';
+
+/**
+ * The journals of one handler: those its runs write, and those it adopts,
+ * left by a run killed. A journal this handler writes is its own to say
+ * running; one of another handler of this process is read as one a killed
+ * process left — there is one handler per window and per command line, and
+ * the handler a checkpoint's take makes masks nothing.
+ */
+export class MaskingJournals {
+  /** The files this handler's runs are writing. */
+  private readonly writing = new Set<string>();
+
+  constructor(private readonly deps: MaskingJournalsDeps) {}
+
+  /** The folder the journals go in; none when the host keeps no backups on its disk. */
+  private folder(): string | undefined {
+    const backups = this.deps.backups();
+    return backups === undefined ? undefined : path.join(path.dirname(backups), JOURNAL_FOLDER);
+  }
+
+  /** Whether a journal is written by a process alive other than this one. */
+  private writtenElsewhere(file: string, head: JournalHead): boolean {
+    const lastWriteAt = statSync(file, { throwIfNoEntry: false })?.mtime.toISOString();
+    return writtenElsewhere(
+      {
+        writer: head.writer,
+        startedAt: head.startedAt,
+        ...(lastWriteAt !== undefined ? { lastWriteAt } : {}),
+      },
+      this.deps.self ?? THIS_HOST,
+      this.deps.checks,
+    );
+  }
+
+  /**
+   * The checkpoints of the handler, once the journal of a run of `templateId`
+   * on `orgId` that no process writes any more is adopted: read before every
+   * reading of where a run stopped. Never throws: a journal that cannot be
+   * read or adopted is said in the log and left.
+   */
+  adopted(orgId: string, templateId: string): MaskingCheckpointStore {
+    const checkpoints = this.deps.checkpoints();
+    try {
+      this.adopt(orgId, templateId, checkpoints);
+    } catch (err: unknown) {
+      this.deps.log(
+        `[WARN] dataops:anonymize: the journal of ${templateId} on ${orgId} was not read: ` +
+          (err instanceof Error ? err.message : String(err)),
+      );
+    }
+    return checkpoints;
+  }
+
+  private adopt(
+    orgId: string,
+    templateId: string,
+    checkpoints: MaskingCheckpointStore,
+  ): JournalAdoption {
+    const folder = this.folder();
+    if (folder === undefined) return 'none';
+    const file = maskingJournalFile(folder, orgId, templateId);
+    if (this.writing.has(file)) return 'writing';
+    const read = readJournal(file);
+    if ('none' in read) {
+      rmSync(file, { force: true });
+      return 'none';
+    }
+    if ('unread' in read) {
+      this.deps.log(
+        `[WARN] dataops:anonymize: ${file} does not read as the journal of a masking run ` +
+          `(${read.unread}), and is left as it is.`,
+      );
+      return 'unread';
+    }
+    const { head, lines } = read;
+    if (head.orgId !== orgId || head.templateId !== templateId) return 'unread';
+    if (this.writtenElsewhere(file, head)) return 'writing';
+    const savedAt =
+      statSync(file, { throwIfNoEntry: false })?.mtime.toISOString() ?? new Date().toISOString();
+    const made = checkpointOfJournal(head, lines, savedAt);
+    const said = `[INFO] dataops:anonymize: masking run ${head.runId} of ${templateId} on ${orgId}`;
+    if (!made.sent) {
+      rmSync(file, { force: true });
+      return 'unchanged';
+    }
+    if (!made.checkpoint) {
+      checkpoints.clear(orgId, templateId);
+      rmSync(file, { force: true });
+      this.deps.log(`${said} stopped without ending, its last call answered: nothing is left.`);
+      return 'cleared';
+    }
+    const refused = refusedCount(made.checkpoint.objects);
+    if (refused > MAX_CHECKPOINT_REFUSED || !checkpointSchema.safeParse(made.checkpoint).success) {
+      checkpoints.clear(orgId, templateId);
+      rmSync(file, { force: true });
+      this.deps.log(
+        `[WARN] dataops:anonymize: masking run ${head.runId} stopped without ending, leaving ` +
+          `${refused} record(s) the org refused and the rows of the call it stopped during, ` +
+          `more than a resume carries on (${MAX_CHECKPOINT_REFUSED}): only a full run masks them.`,
+      );
+      return 'cleared';
+    }
+    try {
+      checkpoints.save(made.checkpoint);
+    } catch (err: unknown) {
+      this.deps.log(
+        `[WARN] dataops:anonymize: where masking run ${head.runId} stopped was not kept: ` +
+          `${err instanceof Error ? err.message : String(err)}; its journal stays.`,
+      );
+      return 'kept';
+    }
+    rmSync(file, { force: true });
+    this.deps.log(
+      `${said} stopped without ending: where it got is kept from its journal, and a resume ` +
+        'carries it on.',
+    );
+    return 'adopted';
+  }
+
+  /**
+   * Begin the journal of a run, in place of the one before it, which the
+   * run's start adopted. None when the host keeps no backups on its disk,
+   * when another process alive writes the journal of the same template on
+   * the same org, or when its folder cannot be made: said in the log, and
+   * the run goes on as before, keeping where it stopped only as it ends.
+   *
+   * @param standing - Where the run stands, read each time its head is written.
+   * @param names - The names it drew, read then too.
+   */
+  begin(
+    run: MaskingJournalRun,
+    standing: () => MaskingStanding,
+    names: NamesDrawn,
+  ): MaskingWriteAhead | undefined {
+    const folder = this.folder();
+    if (folder === undefined) return undefined;
+    const file = maskingJournalFile(folder, run.orgId, run.templateId);
+    try {
+      const before = readJournal(file);
+      if ('head' in before && this.writtenElsewhere(file, before.head)) {
+        this.deps.log(
+          `[WARN] dataops:anonymize ${run.runId}: another process is masking ${run.orgId} with ` +
+            `${run.templateId}, and writes its journal: this run keeps none, and where it stops ` +
+            'is kept only as it ends.',
+        );
+        return undefined;
+      }
+      makeOwnerOnlyDirSync(folder);
+    } catch (err: unknown) {
+      this.deps.log(
+        `[WARN] dataops:anonymize ${run.runId}: its journal was not begun (` +
+          `${err instanceof Error ? err.message : String(err)}): where it stops is kept only as ` +
+          'it ends.',
+      );
+      return undefined;
+    }
+    const self = this.deps.self ?? THIS_HOST;
+    const journal = new MaskingWriteAhead(
+      file,
+      {
+        kind: 'head',
+        runId: run.runId,
+        ...(run.carriesOn !== undefined ? { carriesOn: run.carriesOn } : {}),
+        orgId: run.orgId,
+        templateId: run.templateId,
+        fingerprint: run.fingerprint,
+        writer: { pid: self.pid, hostStartedAt: self.startedAt },
+        startedAt: new Date().toISOString(),
+        ...(run.rules ? { rules: run.rules } : {}),
+      },
+      () => ({ ...standing(), namesGiven: names.namesGiven() }),
+      {
+        log: this.deps.log,
+        ended: () => this.writing.delete(file),
+      },
+    );
+    this.writing.add(file);
+    journal.page();
+    return journal.broken ? undefined : journal;
+  }
+}
+
+/** The head of a journal, but where the run stands, which is read as it is written. */
+type HeadOfRun = Omit<JournalHead, 'objects' | 'namesGiven' | 'history'>;
+
+/** The journal of one run as it writes it: see the module's comment. */
+export class MaskingWriteAhead {
+  /** Whether a write failed: the journal is gone, and the run writes no more of it. */
+  broken = false;
+
+  constructor(
+    private readonly file: string,
+    private readonly head: HeadOfRun,
+    private readonly standing: () => MaskingStanding & { namesGiven?: string },
+    private readonly host: { log: (line: string) => void; ended: () => void },
+  ) {}
+
+  /**
+   * Write the head again, where the run stands now, in place of the file: as
+   * the run begins, and before each page it sends. Written beside it, then
+   * put in its place, the journal is one or the other, never half of one.
+   */
+  page(): void {
+    const now = this.standing();
+    const head: JournalHead = {
+      ...this.head,
+      objects: now.objects.map(copyOf),
+      ...(now.namesGiven !== undefined ? { namesGiven: now.namesGiven } : {}),
+      ...(now.history ? { history: now.history } : {}),
+    };
+    this.write(() => {
+      const next = `${this.file}.next`;
+      writeFileSync(next, `${JSON.stringify(head)}\n`, { mode: OWNER_ONLY_FILE_MODE });
+      renameSync(next, this.file);
+    });
+  }
+
+  /**
+   * Before an update goes: the rows it sends. A batch whose rows the object
+   * holds as refused, or unconfirmed, tries them again, behind where the run
+   * reads on; any other is a page's, and the run reads on past its last row
+   * once the call is past.
+   *
+   * @param progress - Where the object stands as the call goes.
+   * @param batch - What the call sends: each row's Id and the masked values.
+   */
+  sent(progress: MaskingProgress, batch: ReadonlyArray<Record<string, unknown>>): void {
+    const held = new Set([
+      ...progress.refused,
+      ...(progress.unconfirmed ?? []).map((row) => row.id),
+    ]);
+    const last = batch.at(-1)?.Id;
+    const ofPage =
+      !batch.some((row) => held.has(String(row.Id))) &&
+      typeof last === 'string' &&
+      RECORD_ID.test(last);
+    this.append({
+      kind: 'sent',
+      object: progress.objectApiName,
+      rows: batch.flatMap(unconfirmedRowOf),
+      ...(ofPage ? { afterId: last } : {}),
+    });
+  }
+
+  /**
+   * Once the org answered an update: where its object stands, the rows the
+   * org took out of those it had refused and of those unconfirmed — the run
+   * takes them out of its own lists once the page is written.
+   *
+   * @param progress - Where the object stands as the answer is taken.
+   * @param batch - What the call sent.
+   * @param refused - The ids the org refused of it.
+   */
+  answered(
+    progress: MaskingProgress,
+    batch: ReadonlyArray<Record<string, unknown>>,
+    refused: readonly string[],
+  ): void {
+    const again = new Set(refused);
+    const sent = new Set(batch.map((row) => String(row.Id)));
+    const state = copyOf(progress);
+    state.refused = state.refused.filter((id) => !sent.has(id) || again.has(id));
+    const unconfirmed = (state.unconfirmed ?? []).filter((row) => !sent.has(row.id));
+    if (unconfirmed.length > 0) state.unconfirmed = unconfirmed;
+    else delete state.unconfirmed;
+    this.append({ kind: 'state', progress: state });
+  }
+
+  /**
+   * The run ended, and what it left is kept, or forgotten: its journal goes,
+   * unless another run's has taken its place since.
+   */
+  end(): void {
+    this.host.ended();
+    const read = readJournal(this.file);
+    if (!('head' in read) || read.head.runId === this.head.runId) removeQuietly(this.file);
+  }
+
+  /** The run ended, and what it left was not kept: its journal stays for the next reading. */
+  release(): void {
+    this.host.ended();
+  }
+
+  private append(line: CallLine): void {
+    this.write(() => {
+      appendFileSync(this.file, `${JSON.stringify(line)}\n`, { mode: OWNER_ONLY_FILE_MODE });
+    });
+  }
+
+  /**
+   * Write, or say why the journal is given up: what is left of it goes, so
+   * that no reading takes a journal that stopped short for where the run is.
+   */
+  private write(writing: () => void): void {
+    if (this.broken) return;
+    try {
+      writing();
+    } catch (err: unknown) {
+      this.broken = true;
+      removeQuietly(this.file);
+      this.host.ended();
+      this.host.log(
+        `[WARN] dataops:anonymize ${this.head.runId}: its journal could not be written (` +
+          `${err instanceof Error ? err.message : String(err)}), and was given up: where the ` +
+          'run stops is kept only as it ends.',
+      );
+    }
+  }
+}
