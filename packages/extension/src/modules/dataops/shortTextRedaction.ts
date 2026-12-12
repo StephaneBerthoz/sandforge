@@ -24,7 +24,11 @@
  *
  * A value the run empties is not looked for, nor one of fewer than three
  * characters: found as a word, a state or a country code — "IT", "DE", "IN" —
- * took "Head of IT" and "Directeur de la communication" for the record's.
+ * took "Head of IT" and "Directeur de la communication" for the record's. Nor
+ * is a placeholder a record holds for a name — "Unknown", "N/A", "TBD",
+ * "None", whatever the case. A first name that is a common word is: which
+ * field a value came from is not known here, and "Dean" took "Dean of
+ * Students" for the record's.
  */
 
 import {
@@ -109,8 +113,17 @@ function wordsPattern(original: string): RegExp {
 }
 
 /**
+ * What a record holds for a name it does not know, never looked for, in lower
+ * case. The same placeholder is typed in its other fields: a contact whose
+ * last name was "Unknown" had "Unknown" in its department rewritten to the
+ * name the run drew for it, and "N/A" in every field that held it.
+ */
+const PLACEHOLDERS: ReadonlySet<string> = new Set(['unknown', 'n/a', 'tbd', 'none']);
+
+/**
  * The values of the record a short text is read for: those the run writes
- * over with a value of its own, of three characters or more.
+ * over with a value of its own, of three characters or more, none of them a
+ * placeholder ({@link PLACEHOLDERS}).
  */
 function lookedFor(values: readonly KnownValue[]): KnownValue[] {
   return values.filter((value) => {
@@ -119,7 +132,8 @@ function lookedFor(values: readonly KnownValue[]): KnownValue[] {
       typeof value.masked === 'string' &&
       value.masked !== '' &&
       original.length >= 3 &&
-      original !== value.masked
+      original !== value.masked &&
+      !PLACEHOLDERS.has(original.toLowerCase())
     );
   });
 }

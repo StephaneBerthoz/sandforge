@@ -495,7 +495,12 @@ mask:
   layout, `04.98.76.54.32` among them, by its last eight digits. Any other
   number stays as read, with or without separators, and so does a part of
   the record's address, a value the run empties and one of fewer than three
-  characters: a country code `IT` took "Head of IT" for the record's. Never
+  characters: a country code `IT` took "Head of IT" for the record's. A
+  placeholder the record holds for a name is never looked for -- `Unknown`,
+  `N/A`, `TBD`, `None`, whatever the case --: typed in its department too,
+  it stays there. A first name that is a common word is: which field a
+  value came from is not known, and a contact named Dean has "Dean of
+  Students" written with the first name the run drew for him. Never
   read: an External ID, a field the org holds unique, the fields a Sync
   matches on or may match on (a field the describe marks `idLookup`), a
   field a clone's target holds unique or as an External ID, a picklist, a

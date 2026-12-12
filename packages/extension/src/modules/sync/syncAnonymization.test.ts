@@ -424,6 +424,27 @@ describe('anonymizeSyncRow', () => {
       `${String(row.FirstName)} ${String(row.LastName)}, ${String(row.Email)}`,
     );
   });
+
+  it('leaves a short text as read where it holds the placeholder the row holds for a name: Unknown, N/A', () => {
+    const texts = [
+      { name: 'Department', treatment: 'redact' as const, length: 80 },
+      { name: 'Title', treatment: 'redact' as const, length: 128 },
+    ];
+    for (const placeholder of ['Unknown', 'N/A']) {
+      const row: Record<string, unknown> = {
+        LastName: placeholder,
+        Department: placeholder,
+        Title: placeholder.toLowerCase(),
+      };
+
+      anonymizeSyncRow(row, fields, pseudonyms, digest, texts);
+
+      // The name itself takes a pseudonym; the department keeps its placeholder.
+      expect(row.LastName).not.toBe(placeholder);
+      expect(row.Department, placeholder).toBe(placeholder);
+      expect(row.Title, placeholder).toBe(placeholder.toLowerCase());
+    }
+  });
 });
 
 describe('SyncRunAnonymizer', () => {

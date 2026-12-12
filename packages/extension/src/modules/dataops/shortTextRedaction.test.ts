@@ -127,6 +127,42 @@ describe('redactShortText', () => {
     expect(redactText('Head of IT', { known, digest })).toBe('Head of [REDACTED]');
   });
 
+  it('looks for no placeholder a record holds for a name, whatever its case: Unknown, N/A, TBD, None', () => {
+    // The same placeholder is typed in the name and in the other fields of
+    // the record: read as the record's name, "Unknown" in its department
+    // became the name the run drew, "Birchridge".
+    const known: KnownValue[] = [
+      { original: 'Unknown', masked: 'Birchridge' },
+      { original: 'N/A', masked: 'Ashwood' },
+      { original: 'tbd', masked: 'Hale' },
+      { original: 'NONE', masked: 'Lane' },
+    ];
+    for (const text of ['Unknown', 'unknown department', 'N/A', 'n/a', 'TBD', 'None', 'none yet']) {
+      expect(redactShortText(text, { known, digest, length: 80 }), text).toBe(text);
+    }
+    // A name of the record beside them is still looked for.
+    expect(
+      redactShortText('Unknown, ask Martinez', {
+        known: [...known, ...KNOWN],
+        digest,
+        length: 80,
+      }),
+    ).toBe('Unknown, ask Lane');
+  });
+
+  it('still takes a first name that is a common word for the record’s: which field a value came from is not known (Dean of Students)', () => {
+    // A known value does not say whether it was a first name, a last name or
+    // a company's: "Dean" and "Art" cannot be told from a name in the text.
+    const known: KnownValue[] = [
+      { original: 'Dean', masked: 'Jordan' },
+      { original: 'Art', masked: 'Frankie' },
+    ];
+    expect(redactShortText('Dean of Students', { known, digest, length: 80 })).toBe(
+      'Jordan of Students',
+    );
+    expect(redactShortText('Art Director', { known, digest, length: 80 })).toBe('Frankie Director');
+  });
+
   it('holds what it writes to the field’s length, never cutting an address', () => {
     const written = redactShortText('Write to jeanne.martinez@corp-sample.test now', {
       known: KNOWN,
