@@ -58,6 +58,14 @@ const DESCRIBES: Record<string, TargetWriteFields> = {
     fields: [
       { name: 'Name', createable: true, type: 'string' },
       { name: 'ParentId', createable: true, type: 'reference', referenceTo: ['Account'] },
+      {
+        name: 'Primary_Contact__c',
+        createable: true,
+        updateable: true,
+        nillable: true,
+        type: 'reference',
+        referenceTo: ['Contact'],
+      },
     ],
   }),
   Contact: targetWriteFieldsOf({
@@ -104,6 +112,12 @@ function targetOrg() {
           return { id, success: true, errors: [] };
         });
       },
+      update: async (batch: Array<Record<string, unknown>>) =>
+        batch.map((record) => {
+          const id = String(record.Id);
+          held.set(id, { ...held.get(id), ...record });
+          return { id, success: true, errors: [] };
+        }),
     }),
   } as unknown as Connection;
   /** How many records the target holds of each key, as the orchestrator asks it. */
@@ -191,12 +205,14 @@ describe('SyncOrchestrator — a run killed during a call, then run again', () =
     });
     const unused = async (): Promise<OperationOutcome[]> => [];
     const describeTargetFields = async (object: string) => DESCRIBES[object];
+    const update = (object: string, records: Record<string, unknown>[], size: number) =>
+      writer.update(object, records, size);
     const orchestrator = new SyncOrchestrator({
       dataSync: new DataSync({
         insert: (object, records, size, calls) => writer.insert(object, records, size, calls),
         upsert: (object, key, records, size, calls) =>
           writer.upsert(object, key, records, size, calls),
-        update: unused,
+        update,
         delete: unused,
         describeTargetFields,
       }),
@@ -357,5 +373,63 @@ describe('SyncOrchestrator — a run killed during a call, then run again', () =
       '3 Account record(s) it created whose source record no pair of the configuration names',
     );
     expect(target.held.size).toBe(held);
+  });
+  describe('of a cycle, the lookup of a record set once the next object is written', () => {
+    // An account names its primary contact, the contact its account: the
+    // account goes first without it, and the cycle's pass sets it once the
+    // contacts are in.
+    const config: SyncConfig = { ...CONFIG, id: 'cfg-cycle' };
+    const source = {
+      Account: [{ Id: fakeId('001', 1), Name: 'Hub', Primary_Contact__c: fakeId('003', 1) }],
+      Contact: Array.from({ length: 6 }, (_, n) => ({
+        Id: fakeId('003', n + 1),
+        LastName: `Contact ${n + 1}`,
+        AccountId: fakeId('001', 1),
+      })),
+    };
+    const accountCopy = (target: ReturnType<typeof targetOrg>) =>
+      [...target.held.entries()].find(([, row]) => row.object === 'Account');
+
+    it('keeps the account’s pair once the pass has set its primary contact, left alone', async () => {
+      const target = targetOrg();
+
+      await runOf(target, 'run-whole', source, config).orchestrator.execute(config);
+
+      const [copy, row] = accountCopy(target) ?? [];
+      expect(row?.Primary_Contact__c).toBeDefined();
+      expect((await pairsOnDisk(config)).get(fakeId('001', 1).slice(0, 15))).toBe(copy);
+    });
+
+    it('keeps no pair of the account when the run is killed while the contacts are written, and the next run is refused for it', async () => {
+      // Paired as its write returned, the account was left without its primary
+      // contact, and the next run left it so, saying success.
+      const target = targetOrg();
+      target.state.hang = { object: 'Contact', call: 2 };
+
+      void runOf(target, 'run-1', source, config).orchestrator.execute(config);
+      await vi.waitFor(
+        async () => {
+          const kept = await runs.get('run-1');
+          expect(kept?.inFlight).toMatchObject({ objectApiName: 'Contact' });
+          expect((kept?.created ?? []).flatMap((object) => object.ids)).toHaveLength(3);
+        },
+        { timeout: 5_000 },
+      );
+      await vi.waitFor(async () => expect((await pairsOnDisk(config)).size).toBe(2));
+
+      expect((await pairsOnDisk(config)).has(fakeId('001', 1).slice(0, 15))).toBe(false);
+      expect(accountCopy(target)?.[1].Primary_Contact__c).toBeUndefined();
+
+      const call = (await runs.get('run-1'))?.inFlight;
+      await runs.settleInFlight('run-1', call!, 'sweep', new Date().toISOString());
+      const refused = await runOf(target, 'run-2', source, config)
+        .orchestrator.execute(config)
+        .catch((err: unknown) => err);
+
+      expect((refused as SyncRunRefused).code).toBe(SYNC_EARLIER_RUN_OPEN);
+      expect((refused as SyncRunRefused).message).toContain(
+        '1 Account record(s) it created whose source record no pair',
+      );
+    });
   });
 });

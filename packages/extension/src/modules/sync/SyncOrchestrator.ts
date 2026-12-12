@@ -519,6 +519,16 @@ interface RunContext {
  */
 type GateReads = Map<string, Record<string, unknown>[]>;
 
+/**
+ * Of an object's write, the records that wait for a lookup the cycle's pass
+ * sets, which the run keeps the pairs of once that pass has run: their
+ * outcomes, and the source id of each.
+ */
+interface WrittenHeld {
+  outcomes: OperationOutcome[];
+  sourceIds: Array<string | undefined>;
+}
+
 /** An active validation rule of the target as the simulation reads it. */
 type ReadRule = SyncValidationRule & { onChangeOnly?: true; reads?: string[] };
 
@@ -1693,8 +1703,20 @@ export class SyncOrchestrator {
     // written: an account's primary contact once the contacts are in.
     const pendingLookups = new Map<
       string,
-      { objectConfig: SyncObjectConfig; pending: PendingLookup[] }
+      { objectConfig: SyncObjectConfig; pending: PendingLookup[]; held: WrittenHeld[] }
     >();
+    /**
+     * Keep the pairs of the records whose lookups waited for the cycle's pass:
+     * once it has run, set or not — their records stay the run's and are said
+     * —, and however the run ends short of it, the cycle's last object never
+     * written included. Kept before, a run killed meanwhile left them paired
+     * without those lookups.
+     */
+    const noteHeld = (waiting: { objectConfig: SyncObjectConfig; held: WrittenHeld[] }): void => {
+      for (const { outcomes, sourceIds } of waiting.held.splice(0)) {
+        noteLinks(waiting.objectConfig, outcomes, sourceIds);
+      }
+    };
     const lastInCycle = new Set((order?.cycles ?? []).map((cycle) => cycle[cycle.length - 1]));
     /** An object's result, pushed already, with what setting its lookups came to. */
     const amend = (objectApiName: string, outcome: Pick<LookupsSet, 'set' | 'leftOut'>): void => {
@@ -1749,6 +1771,7 @@ export class SyncOrchestrator {
         const outcome = this.deps.signal?.aborted
           ? { leftOut: notReachedOf(waiting.pending), unset: unsetOf(waiting.pending) }
           : await this.deps.dataSync.setLookups(waiting.objectConfig, waiting.pending, links, true);
+        noteHeld(waiting);
         // Written again after the run's last creation, they are no change
         // since the run to its removal.
         if ('set' in outcome && outcome.set) recorder?.touched?.(name, outcome.set.records);
@@ -1769,6 +1792,7 @@ export class SyncOrchestrator {
     const leaveUnset = (): void => {
       for (const [name, waiting] of [...pendingLookups]) {
         pendingLookups.delete(name);
+        noteHeld(waiting);
         marksWaiting.delete(name);
         amend(name, { leftOut: notReachedOf(waiting.pending) });
         amendDelta(name, unsetOf(waiting.pending));
@@ -1907,6 +1931,8 @@ export class SyncOrchestrator {
           const message = err instanceof Error ? err.message : String(err);
           await push({ ...left, errors: [...left.errors, message] });
           leaveUnset();
+          // The pairs it kept as it left them written down before it fails.
+          await linksKept;
           throw new SyncRunFailure(
             message,
             finish(buildResult(config.id, operationId, objectResults, startTime, 'failure')),
@@ -1979,10 +2005,18 @@ export class SyncOrchestrator {
             : undefined,
           copied.get(objectConfig.objectApiName),
           (later.get(objectConfig.objectApiName)?.size ?? 0) > 0
-            ? (pending) => {
+            ? (pending, held) => {
                 const waiting = pendingLookups.get(objectConfig.objectApiName);
-                if (waiting) waiting.pending.push(...pending);
-                else pendingLookups.set(objectConfig.objectApiName, { objectConfig, pending });
+                if (waiting) {
+                  waiting.pending.push(...pending);
+                  waiting.held.push(held);
+                } else {
+                  pendingLookups.set(objectConfig.objectApiName, {
+                    objectConfig,
+                    pending,
+                    held: [held],
+                  });
+                }
               }
             : undefined,
         );
@@ -2029,6 +2063,7 @@ export class SyncOrchestrator {
           ),
         );
         leaveUnset();
+        await linksKept;
         throw new SyncRunFailure(
           err instanceof Error ? err.message : String(err),
           finish(buildResult(config.id, operationId, objectResults, startTime, 'failure')),
@@ -2188,6 +2223,9 @@ export class SyncOrchestrator {
       }
     }
 
+    // A cycle whose last object was never written: its lookups stay as the
+    // results say them, and the pairs of the records that waited are kept.
+    for (const waiting of pendingLookups.values()) noteHeld(waiting);
     // The last write is through: the bypass the gate's lease holds is held no
     // longer, and what follows only reads.
     await afterTheWrites();
@@ -3849,7 +3887,12 @@ export class SyncOrchestrator {
    * @param copied - The source records an earlier run copied, left as they
    *   are, by the first fifteen characters of their id.
    * @param onLookupsToSet - Told the lookups the records written left out at
-   *   an object written after this one, which a cycle ties to it.
+   *   an object written after this one, which a cycle ties to it, and what
+   *   `onWritten` was not told of those records: their pairs, kept once the
+   *   cycle's pass has set their lookups (`settleCycle`). Kept as the object's
+   *   write returned, a run killed while the next object of the cycle was
+   *   written left accounts paired without their primary contact, and the
+   *   next run left them so, saying success.
    */
   private async syncObject(
     config: SyncConfig,
@@ -3863,7 +3906,7 @@ export class SyncOrchestrator {
       sourceIds: ReadonlyArray<string | undefined>,
     ) => void,
     copied?: ReadonlySet<string>,
-    onLookupsToSet?: (pending: PendingLookup[]) => void,
+    onLookupsToSet?: (pending: PendingLookup[], held: WrittenHeld) => void,
   ): Promise<SyncObjectResult | typeof NOT_WRITTEN> {
     const asRead = await this.prepare(
       config,
@@ -3934,14 +3977,20 @@ export class SyncOrchestrator {
       // A run that copies files needs each record the write took, and its id
       // in the target: the files of a record go to its copy there. A run that
       // keeps what it creates needs each record the write created.
-      const note = (outcomes: readonly OperationOutcome[]): void => {
+      const note = (outcomes: readonly OperationOutcome[], held?: ReadonlySet<string>): void => {
         outcomes.forEach((outcome, at) => {
           const sourceId = sourceIds[at];
           if (written && outcome.success && outcome.id && sourceId) {
             written.set(sourceId, outcome.id);
           }
         });
-        onWritten?.(outcomes, byCall.left(outcomes, sourceIds));
+        const left = byCall.left(outcomes, sourceIds);
+        const waits = (outcome: OperationOutcome | undefined): boolean =>
+          held !== undefined && outcome?.id !== undefined && held.has(outcome.id);
+        onWritten?.(
+          outcomes,
+          left.map((id, at) => (waits(outcomes[at]) ? undefined : id)),
+        );
       };
       try {
         const {
@@ -3959,9 +4008,21 @@ export class SyncOrchestrator {
           writeRun,
         );
         if (read && lookupsUnset !== undefined) read.lookupsUnset = lookupsUnset;
-        note(outcomes);
+        // The records that wait for a lookup the cycle's pass sets are noted
+        // with it, once it has run (`onLookupsToSet`).
+        const across =
+          lookupsToSet && onLookupsToSet ? new Set(lookupsToSet.map(({ id }) => id)) : undefined;
+        note(outcomes, across);
         const heldWith = linkStandIns();
-        if (lookupsToSet) onLookupsToSet?.(lookupsToSet);
+        if (lookupsToSet) {
+          const at = outcomes.flatMap((outcome, k) =>
+            outcome.id !== undefined && across?.has(outcome.id) ? [k] : [],
+          );
+          onLookupsToSet?.(lookupsToSet, {
+            outcomes: at.map((k) => outcomes[k]),
+            sourceIds: at.map((k) => sourceIds[k]),
+          });
+        }
         return asCopied(
           withRowsLeftOut(
             withPricesHeldWithTheirs(
