@@ -88,6 +88,38 @@ describe('earlierRunsOpen', () => {
     ).toEqual([['unpaired', 'Contact', 2]]);
   });
 
+  it('reads a file written before copies lines by its records: the ones a pair names are not counted', () => {
+    // Kept by 1.86.0: no copies line, every record of it named by a pair but
+    // the last. Counted all, the next run was refused for sound copies.
+    const ids = [901, 902, 903].map((n) => fakeId('001', n));
+    const pairs = new Map([
+      [fakeId('001', 1).slice(0, 15), ids[0]],
+      [fakeId('001', 2).slice(0, 15), ids[1]],
+    ]);
+
+    expect(
+      earlierRunsOpen(
+        input({ runs: [run({ created: [{ objectApiName: 'Account', ids }] })], pairs }),
+      ).map((o) => [o.why, o.objectApiName, o.rows]),
+    ).toEqual([['unpaired', 'Account', 1]]);
+  });
+
+  it('counts again a copy a run deleted that a removal of that run brought back', () => {
+    const back = fakeId('003', 901);
+    const killed = run({
+      created: [{ objectApiName: 'Contact', ids: [back] }],
+      copies: { [fakeId('003', 1)]: back },
+    });
+    const delta = run({
+      runId: 'delta',
+      end: { at: '2026-12-06T10:00:00.000Z', status: 'success' },
+      deleted: [{ objectApiName: 'Contact', ids: [back] }],
+      removal: { undeleteLeft: [], undeletedAt: '2026-12-07T10:00:00.000Z' },
+    });
+
+    expect(earlierRunsOpen(input({ runs: [killed, delta] })).map((o) => o.rows)).toEqual([1]);
+  });
+
   it('counts no copy whose source record a later run copied again, its pair naming the new copy', () => {
     // A copy of a run killed then taken up again, deleted in the target and
     // copied again: the source record is paired with the new copy, and no run

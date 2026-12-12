@@ -23,6 +23,7 @@ import {
   SYNC_FILE_OBJECTS,
   sameTargetOrg,
   syncRemovalPlan,
+  syncUndeletePlan,
   type SyncRunKept,
 } from './SyncRunCreations.js';
 import {
@@ -101,9 +102,12 @@ export interface EarlierRunsInput {
  * process is being written, not stopped —, and what each holds open of the
  * objects the run inserts: the REST call it stopped during; each Bulk API job
  * no line of its file answers; the records it created, still to remove, whose
- * source record no pair of the configuration names — read from its `copies`
- * lines, a record no line of which names its source counting. A file, which no
- * pair ever names, is not one of them, nor a record a run deleted since.
+ * source record no pair of the configuration names, read from its `copies`
+ * lines — or, of a record no such line names, which no pair names itself: a
+ * file written before 1.87.0 has no `copies` line, and its records were taken
+ * for unpaired whatever the store held. A file, which no pair ever names, is
+ * not one of them, nor a record a run deleted since and no removal brought
+ * back.
  *
  * By its source record, not by the record itself: a run killed then taken up
  * again never ends, and a copy of it deleted in the target and copied again by
@@ -114,10 +118,15 @@ export interface EarlierRunsInput {
 export function earlierRunsOpen(input: EarlierRunsInput): EarlierRunOpen[] {
   const inserted = new Set(input.inserts.map((name) => name.toLowerCase()));
   const isInserted = (name: string): boolean => inserted.has(name.toLowerCase());
-  /** The records some run deleted, as the source had deleted them: gone, and copied by none. */
+  /** The records the pairs name, by their first fifteen characters. */
+  const named = new Set([...input.pairs.values()].map((id) => id.slice(0, 15)));
+  /**
+   * The records some run deleted, as the source had deleted them, that no
+   * removal of it brought back from the recycle bin: gone, and copied by none.
+   */
   const deleted = new Set(
     input.runs.flatMap((run) =>
-      (run.deleted ?? []).flatMap(({ ids }) => ids.map((id) => id.slice(0, 15))),
+      syncUndeletePlan(run).flatMap(({ ids }) => ids.map((id) => id.slice(0, 15))),
     ),
   );
   const open: EarlierRunOpen[] = [];
@@ -149,7 +158,7 @@ export function earlierRunsOpen(input: EarlierRunsInput): EarlierRunOpen[] {
       const key = id.slice(0, 15);
       if (deleted.has(key)) return false;
       const source = sourceOf.get(key);
-      return source === undefined || !input.pairs.has(source.slice(0, 15));
+      return source === undefined ? !named.has(key) : !input.pairs.has(source.slice(0, 15));
     };
     for (const { objectApiName, ids } of syncRemovalPlan(run)) {
       if (SYNC_FILE_OBJECTS.includes(objectApiName) || !isInserted(objectApiName)) continue;
