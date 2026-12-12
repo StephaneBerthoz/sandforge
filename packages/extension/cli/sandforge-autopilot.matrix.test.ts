@@ -324,6 +324,74 @@ describe('sandforge-autopilot — the matrix of five accounts and five opportuni
     vi.restoreAllMocks();
   });
 
+  describe('the dry run', () => {
+    /** What a closed record type holds back of the five opportunities, as the run says it. */
+    const HIDDEN_HELD = {
+      statusCode: 'RECORD_TYPE_UNAVAILABLE',
+      fields: ['RecordTypeId'],
+      count: 2,
+      message:
+        '2 Opportunity records use record type SFX_Hidden (SFX Hidden), which the running user ' +
+        'cannot use in the target org. Give the running user access to record type SFX_Hidden ' +
+        'on Opportunity, or map it to one they have.',
+    };
+
+    it('announces the two opportunities a closed record type holds back, in --json and on its line', async () => {
+      orgs();
+
+      await main(argv('--dry-run', '--json'));
+
+      const printed = JSON.parse(out.join('')) as { recordTypesHeldBack?: unknown };
+      expect(printed.recordTypesHeldBack).toEqual({ Opportunity: [HIDDEN_HELD] });
+      expect(err.join('')).toContain(
+        'records on a record type closed to the user the run writes as, held back before their ' +
+          'write with the records under them (1 object(s)):\n' +
+          `  Opportunity  RECORD_TYPE_UNAVAILABLE [RecordTypeId] x2: ${HIDDEN_HELD.message}\n`,
+      );
+    });
+
+    it('no longer says the five opportunities it copies go in on Master: none of them is', async () => {
+      orgs();
+
+      await main(argv('--dry-run', '--json'));
+
+      const printed = JSON.parse(out.join('')) as {
+        graph: { nodes: Array<{ objectApiName: string; recordTypeGiven?: unknown }> };
+      };
+      const node = printed.graph.nodes.find((n) => n.objectApiName === 'Opportunity');
+      expect(node).not.toHaveProperty('recordTypeGiven');
+      expect(err.join('')).not.toContain('on Master in the source');
+    });
+
+    it('reads the record types of the five it copies once, by Id, and writes nothing', async () => {
+      const { held, sourceQueries } = orgs();
+
+      await main(argv('--dry-run'));
+
+      expect(
+        sourceQueries.filter((soql) => soql.startsWith('SELECT Id, RecordTypeId FROM')),
+      ).toEqual(['SELECT Id, RecordTypeId FROM Opportunity ORDER BY Id LIMIT 5']);
+      expect(held.size).toBe(0);
+    });
+
+    it('says what the run then meets: the same two held back, under the same words', async () => {
+      orgs();
+      await main(argv('--dry-run', '--json'));
+      const plan = JSON.parse(out.join('')) as { recordTypesHeldBack: Record<string, unknown> };
+      out.length = 0;
+      orgs();
+
+      await main(argv('--json'));
+
+      const run = JSON.parse(out.join('')) as {
+        result: { objectOutcomes: Record<string, { refusals: unknown[] }> };
+      };
+      expect(run.result.objectOutcomes['Opportunity']?.refusals).toEqual(
+        plan.recordTypesHeldBack['Opportunity'],
+      );
+    });
+  });
+
   describe('a real run', () => {
     it('writes three opportunities of five and says the three AccountId it left empty, why and what to do, in --json', async () => {
       const { held } = orgs();

@@ -193,6 +193,29 @@ export function pageSoql(
 }
 
 /**
+ * Rows a page of a plan's read of the record types of a table's first records
+ * asks for: the most a page of a read that names its fields answers.
+ */
+const RECORD_TYPE_PAGE = 2000;
+
+/**
+ * The statement a plan reads the record types of a table's first records
+ * with, a page at a time, in the order of their ids, after the last id the
+ * read reached: the records a run copies of a table cut to its first records
+ * by Id, and no other ({@link pageSoql}).
+ */
+function recordTypePageSoql(
+  objectApiName: string,
+  afterId: string | undefined,
+  limit: number,
+): string {
+  return pageSoql(objectApiName, afterId, limit).replace(
+    /^SELECT FIELDS\(ALL\) /,
+    'SELECT Id, RecordTypeId ',
+  );
+}
+
+/**
  * Function to read records of the source org by id: every field of each, as
  * {@link QueryFn} reads a page. At most {@link IDS_PER_READ} ids a call.
  */
@@ -1080,6 +1103,13 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   private readonly recordTypesUnderTheLease = new Map<string, readonly RecordTypeAvailability[]>();
   /** What the target gives a record created without a record type, per object, read once a run. */
   private readonly givenRules = new Map<string, Promise<GivenRule | undefined>>();
+  /** The record types of the two orgs matched for a plan, once: see `mapForThePlan`. */
+  private plannedMapping: Promise<void> | undefined;
+  /** Of each object of a plan, its records the run copies per record type: see `recordTypesCopied`. */
+  private readonly copiedRecordTypes = new Map<
+    string,
+    Promise<ReadonlyMap<string | null, number> | undefined>
+  >();
   /** The lease its caller took, given back once the last write is through: see `AutopilotRunOptions.lease`. */
   private lease: AutopilotRunOptions['lease'];
   /** What a fitted plan holds its records to as they are read: see `holdBehindCutParents`. */
@@ -1203,13 +1233,13 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
    * `RecordTypeId` — and the type the describe of the user the run writes as
    * says the target gives them (`recordTypeGivenOf`). Nothing is written.
    *
-   * The records on Master are counted in the source, a request an object:
-   * of a table, by its `GROUP BY RecordTypeId` count, the records with no
-   * type kept; of a parent read by id, by those ids alone,
-   * {@link IDS_PER_READ} a request; of a table cut to its first records by
-   * Id, no more than the run copies — an estimate that errs says too much.
-   * An object the count fails for, or that no record type could be read of,
-   * is said nothing of: a real run counts what it creates.
+   * The records on Master are counted in the source among those the run
+   * copies ({@link recordTypesCopied}). Counted across a table cut to its
+   * first records by Id, a plan of five opportunities, none of them on
+   * Master, said "5 record(s) on Master in the source": the table held more
+   * than five there, past the five copied. An object the count fails for, or
+   * that no record type could be read of, is said nothing of: a real run
+   * counts what it creates.
    *
    * @param recordCounts - The records of each object the run copies, as the scan counted them.
    * @param parentIds - The objects read by id, with the ids: the scan's `parentIds`.
@@ -1222,7 +1252,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     cutShort: AutopilotPlanScope['cutShort'] = [],
   ): Promise<Map<string, RecordTypeGiven>> {
     // The target's own names of its types, `ns__Retail` for a package's.
-    await this.mapRecordTypes(plan);
+    await this.mapForThePlan(plan);
     const given = new Map<string, RecordTypeGiven>();
     for (const objectApiName of new Set(plan.waves.flatMap((wave) => wave.objects))) {
       const copied = recordCounts.get(objectApiName) ?? 0;
@@ -1236,10 +1266,9 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         rows = copied;
         why = 'notRead';
       } else {
-        const onMaster = await this.onMasterInSource(objectApiName, parentIds.get(objectApiName));
-        if (onMaster === undefined) continue;
-        const cut = cutShort.find((entry) => entry.objectApiName === objectApiName);
-        rows = cut ? Math.min(onMaster, copied) : onMaster;
+        const counts = await this.recordTypesCopied(objectApiName, parentIds, cutShort);
+        if (counts === undefined) continue;
+        rows = onMasterOf(counts);
       }
       if (rows === 0) continue;
       given.set(objectApiName, {
@@ -1253,34 +1282,130 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   }
 
   /**
-   * How many of an object's records are on Master in the source: of its
-   * whole table, or of `ids` alone, a count {@link IDS_PER_READ} ids at a
-   * time. Undefined when the source cannot say.
+   * The records of a plan's objects a record type closed to the user the run
+   * writes as will hold back, before the run, as its plan says it: per object,
+   * one refusal per record type, `RECORD_TYPE_UNAVAILABLE` with how many
+   * records carry it and what to change in the target, as the run counts
+   * them (`holdOnClosedRecordTypes`). Nothing is written.
+   *
+   * Asked only of an object whose describe shows such a type and whose
+   * `RecordTypeId` the run sends, as the run asks it; counted among the
+   * records the run copies ({@link recordTypesCopied}). A plan of five
+   * opportunities, two on a type closed to that user, said nothing of them,
+   * and the run held the two back. An object the count fails for is said
+   * nothing of: the run holds back what it meets.
+   *
+   * @param recordCounts - The records of each object the run copies, as the scan counted them.
+   * @param parentIds - The objects read by id, with the ids: the scan's `parentIds`.
+   * @param cutShort - The selected objects cut to their first records by Id: the scope's `cutShort`.
    */
-  private async onMasterInSource(
+  async recordTypesHeldBackOf(
+    plan: ExecutionPlan,
+    recordCounts: ReadonlyMap<string, number>,
+    parentIds: ReadonlyMap<string, readonly string[]> = new Map(),
+    cutShort: AutopilotPlanScope['cutShort'] = [],
+  ): Promise<Map<string, AutopilotRefusal[]>> {
+    // A source type goes in as the target's of its name: held back by that one.
+    await this.mapForThePlan(plan);
+    const heldBack = new Map<string, AutopilotRefusal[]>();
+    const describe = this.deps.describeRecordTypes;
+    if (!describe) return heldBack;
+    for (const objectApiName of new Set(plan.waves.flatMap((wave) => wave.objects))) {
+      if ((recordCounts.get(objectApiName) ?? 0) === 0) continue;
+      const writable = await this.creatableFieldsOf(objectApiName);
+      if (writable && !writable.has('RecordTypeId')) continue;
+      const infos = await describe(objectApiName).catch(() => undefined);
+      if (!infos?.some((info) => !info.available && !info.master)) continue;
+      const counts = await this.recordTypesCopied(objectApiName, parentIds, cutShort);
+      if (counts === undefined) continue;
+      const uses = unavailableRecordTypeUses(
+        objectApiName,
+        this.inTargetRecordTypes(counts),
+        withRecordTypeNames(infos, this.targetRecordTypes),
+      );
+      if (uses.length > 0) heldBack.set(objectApiName, uses.map(recordTypeRefusal));
+    }
+    return heldBack;
+  }
+
+  /** The record types of the two orgs matched once for a plan, whatever asks first. */
+  private mapForThePlan(plan: ExecutionPlan): Promise<void> {
+    this.plannedMapping ??= this.mapRecordTypes(plan);
+    return this.plannedMapping;
+  }
+
+  /**
+   * How many of the records the run copies of an object carry each
+   * `RecordTypeId` in the source, those on Master under `null`, read once a
+   * plan: of a parent read by id, by its ids, {@link IDS_PER_READ} a request;
+   * of a table cut to its first records by Id, those records, read in the
+   * order of their ids as the run reads them, {@link RECORD_TYPE_PAGE} a
+   * request; of a table copied whole, its `GROUP BY RecordTypeId` count, a
+   * request. Undefined when the source cannot say.
+   */
+  private recordTypesCopied(
+    objectApiName: string,
+    parentIds: ReadonlyMap<string, readonly string[]>,
+    cutShort: NonNullable<AutopilotPlanScope['cutShort']>,
+  ): Promise<ReadonlyMap<string | null, number> | undefined> {
+    let counted = this.copiedRecordTypes.get(objectApiName);
+    if (!counted) {
+      const ids = parentIds.get(objectApiName);
+      const copied = cutShort.find((entry) => entry.objectApiName === objectApiName)?.copied;
+      counted = this.countRecordTypesCopied(objectApiName, ids, copied).catch(() => undefined);
+      this.copiedRecordTypes.set(objectApiName, counted);
+    }
+    return counted;
+  }
+
+  /** {@link recordTypesCopied}, read. */
+  private async countRecordTypesCopied(
     objectApiName: string,
     ids: readonly string[] | undefined,
-  ): Promise<number | undefined> {
-    try {
-      if (ids === undefined) {
-        const count = this.deps.countRecordTypes;
-        return count ? onMasterOf(await count(objectApiName)) : undefined;
-      }
-      const query = this.deps.querySource;
+    copiedOfACut: number | undefined,
+  ): Promise<ReadonlyMap<string | null, number> | undefined> {
+    const query = this.deps.querySource;
+    if (ids !== undefined) {
       if (!query) return undefined;
-      let onMaster = 0;
+      const counts = new Map<string | null, number>();
       for (let at = 0; at < ids.length; at += IDS_PER_READ) {
         // The statement the read back asks of the records a run created,
         // asked here of the source's records by their ids.
         const rows = await query(
           recordTypeReadBackSoql(objectApiName, ids.slice(at, at + IDS_PER_READ)),
         );
-        onMaster += onMasterOf(parseRecordTypeCountsWithMaster(rows));
+        for (const [type, n] of parseRecordTypeCountsWithMaster(rows)) {
+          counts.set(type, (counts.get(type) ?? 0) + n);
+        }
       }
-      return onMaster;
-    } catch {
-      return undefined;
+      return counts;
     }
+    if (copiedOfACut !== undefined) {
+      if (!query) return undefined;
+      const counts = new Map<string | null, number>();
+      let after: string | undefined;
+      let read = 0;
+      while (read < copiedOfACut) {
+        const left = copiedOfACut - read;
+        const page = (
+          await query(recordTypePageSoql(objectApiName, after, Math.min(RECORD_TYPE_PAGE, left)))
+        ).slice(0, left);
+        if (page.length === 0) break;
+        for (const row of page) {
+          const type = row['RecordTypeId'];
+          const key = typeof type === 'string' && type !== '' ? type : null;
+          counts.set(key, (counts.get(key) ?? 0) + 1);
+        }
+        read += page.length;
+        const last = page.at(-1)?.['Id'];
+        // A page whose last row carries no id gives the next nowhere to start.
+        if (typeof last !== 'string') break;
+        after = last;
+      }
+      return counts;
+    }
+    const count = this.deps.countRecordTypes;
+    return count ? count(objectApiName) : undefined;
   }
 
   /**

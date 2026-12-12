@@ -41,6 +41,7 @@ const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart
 
 const MASTER_ID = '012000000000000AAA';
 const SOURCE_RETAIL = id('012', 1);
+const SOURCE_HIDDEN = id('012', 2);
 const TARGET_RETAIL = id('012', 101);
 const TARGET_HIDDEN = id('012', 102);
 const TARGET_PERSON = id('012', 201);
@@ -81,6 +82,10 @@ const TARGET_OPPORTUNITY_TWO_OPEN: RecordTypeAvailability[] = [
 const READ_BACK =
   /^SELECT RecordTypeId, COUNT\(Id\) n FROM (\w+) WHERE Id IN \((.*)\) GROUP BY RecordTypeId$/;
 
+/** A page of a table's first records by Id, as a plan reads their record types. */
+const FIRST_BY_ID =
+  /^SELECT Id, RecordTypeId FROM (\w+)(?: WHERE Id > '(\w+)')? ORDER BY Id LIMIT (\d+)$/;
+
 /** The record types of both orgs by name, as `RECORD_TYPES_SOQL` reads them: Retail is SFX_Retail. */
 const recordTypeRows = (org: 'source' | 'target') =>
   org === 'source'
@@ -89,6 +94,12 @@ const recordTypeRows = (org: 'source' | 'target') =>
           Id: SOURCE_RETAIL,
           Name: 'SFX Retail',
           DeveloperName: 'SFX_Retail',
+          SobjectType: 'Opportunity',
+        },
+        {
+          Id: SOURCE_HIDDEN,
+          Name: 'SFX Hidden',
+          DeveloperName: 'SFX_Hidden',
           SobjectType: 'Opportunity',
         },
       ]
@@ -188,8 +199,24 @@ function orgs(
     calls.push(`insert ${objectApiName}`);
     const given = recordTypeGivenOf(targetTypes[objectApiName] ?? []);
     return records.map((record) => {
-      const newId = id(objectApiName === 'Account' ? '001' : '006', 900 + ++next);
       const sent = record['RecordTypeId'];
+      // A type closed to the user, refused as the org refuses it: a run that
+      // sent one would read refused, not held back.
+      const closed = (targetTypes[objectApiName] ?? []).find(
+        (info) => info.recordTypeId === sent && !info.available,
+      );
+      if (closed) {
+        const message = `Record Type ID: this ID value isn't valid for the user: ${String(sent)}`;
+        return {
+          id: '',
+          success: false,
+          errors: [`INVALID_CROSS_REFERENCE_KEY: ${message}`],
+          errorDetails: [
+            { statusCode: 'INVALID_CROSS_REFERENCE_KEY', message, fields: ['RecordTypeId'] },
+          ],
+        };
+      }
+      const newId = id(objectApiName === 'Account' ? '001' : '006', 900 + ++next);
       held.set(
         newId,
         typeof sent === 'string'
@@ -223,9 +250,21 @@ function orgs(
       [...counted].map(([RecordTypeId, n]) => ({ RecordTypeId, n })),
     );
   });
-  /** The source by id: a count per record type of the ids asked, as the read back counts the target's. */
+  /**
+   * The source by id: a count per record type of the ids asked, as the read
+   * back counts the target's; and a table's first records by Id, a page after
+   * the last id read.
+   */
   const querySource = vi.fn<SoqlQuery>(async (soql) => {
     if (soql.startsWith(RECORD_TYPES_SOQL)) return recordTypeRows('source');
+    const first = FIRST_BY_ID.exec(soql);
+    if (first) {
+      const [, object, after, limit] = first;
+      return (rows[object] ?? [])
+        .filter((row) => after === undefined || String(row['Id']) > after)
+        .slice(0, Number(limit))
+        .map((row) => ({ Id: row['Id'], RecordTypeId: row['RecordTypeId'] ?? null }));
+    }
     const byIds = READ_BACK.exec(soql);
     if (!byIds) return [];
     const asked = new Set([...byIds[2].matchAll(/'([^']+)'/g)].map(([, value]) => value));
@@ -583,6 +622,55 @@ describe('AutopilotExecutor.recordTypesGivenOf — what a plan says before the r
     expect(given.get('Opportunity')?.rows).toBe(4);
   });
 
+  it('counts on Master only the records a table cut to its first records copies: none, where five past them are', async () => {
+    // Counted across the table and bounded by the five copied, a plan of five
+    // opportunities on types of their own said "5 record(s) on Master".
+    const rows = {
+      Opportunity: [
+        ...[SOURCE_RETAIL, SOURCE_HIDDEN, SOURCE_RETAIL, SOURCE_HIDDEN, SOURCE_RETAIL].map(
+          (type, i) => opportunity(i + 1, type),
+        ),
+        ...Array.from({ length: 5 }, (_, i) => opportunity(i + 6, null)),
+      ],
+    };
+    const { deps, countRecordTypes } = orgs(rows);
+
+    const given = await new AutopilotExecutor(deps).recordTypesGivenOf(
+      wavesOf('Opportunity'),
+      new Map([['Opportunity', 5]]),
+      new Map(),
+      [{ objectApiName: 'Opportunity', copied: 5, total: 10 }],
+    );
+
+    expect(given.has('Opportunity')).toBe(false);
+    // Read by the records copied, never by the table's count.
+    expect(countRecordTypes).not.toHaveBeenCalled();
+  });
+
+  it('reads the first records of a cut table a page at a time, in the order of their ids, and no further', async () => {
+    const rows = {
+      Opportunity: Array.from({ length: 2_600 }, (_, i) =>
+        opportunity(i + 1, i < 2_100 ? null : SOURCE_RETAIL),
+      ),
+    };
+    const { deps, querySource } = orgs(rows);
+
+    const given = await new AutopilotExecutor(deps).recordTypesGivenOf(
+      wavesOf('Opportunity'),
+      new Map([['Opportunity', 2_500]]),
+      new Map(),
+      [{ objectApiName: 'Opportunity', copied: 2_500, total: 2_600 }],
+    );
+
+    expect(given.get('Opportunity')?.rows).toBe(2_100);
+    expect(
+      querySource.mock.calls.map(([soql]) => soql).filter((soql) => FIRST_BY_ID.test(soql)),
+    ).toEqual([
+      'SELECT Id, RecordTypeId FROM Opportunity ORDER BY Id LIMIT 2000',
+      `SELECT Id, RecordTypeId FROM Opportunity WHERE Id > '${id('006', 2_000)}' ORDER BY Id LIMIT 500`,
+    ]);
+  });
+
   it('says every record goes without one when the target does not let the run send RecordTypeId', async () => {
     const rows = { Opportunity: [opportunity(1, SOURCE_RETAIL), opportunity(2, null)] };
     const { deps, countRecordTypes } = orgs(rows, { creatable: new Set(['Name']) });
@@ -613,6 +701,108 @@ describe('AutopilotExecutor.recordTypesGivenOf — what a plan says before the r
 
     expect(given.size).toBe(0);
     expect(countRecordTypes).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('AutopilotExecutor.recordTypesHeldBackOf — what a plan says a closed record type holds back', () => {
+  /** Ten opportunities: the first five on types of their own, two closed to the user; five on Master after them. */
+  const rows = {
+    Opportunity: [
+      ...[SOURCE_RETAIL, SOURCE_HIDDEN, SOURCE_RETAIL, SOURCE_HIDDEN, SOURCE_RETAIL].map(
+        (type, i) => opportunity(i + 1, type),
+      ),
+      ...Array.from({ length: 5 }, (_, i) => opportunity(i + 6, null)),
+    ],
+  };
+  const HIDDEN_HELD = {
+    statusCode: 'RECORD_TYPE_UNAVAILABLE',
+    fields: ['RecordTypeId'],
+    count: 2,
+    message:
+      '2 Opportunity records use record type SFX_Hidden (SFX Hidden), which the running user ' +
+      'cannot use in the target org. Give the running user access to record type SFX_Hidden ' +
+      'on Opportunity, or map it to one they have.',
+  };
+
+  it('announces, of a table cut to its first five, the two the run holds back, as the run then says them', async () => {
+    const plan = orgs(rows);
+
+    const heldBack = await new AutopilotExecutor(plan.deps).recordTypesHeldBackOf(
+      wavesOf('Opportunity'),
+      new Map([['Opportunity', 5]]),
+      new Map(),
+      [{ objectApiName: 'Opportunity', copied: 5, total: 10 }],
+    );
+
+    expect(heldBack.get('Opportunity')).toEqual([HIDDEN_HELD]);
+    // The run of the same five holds the same two back, and the target, which
+    // refuses the type as the org does, is sent the three others alone.
+    const copied = { Opportunity: rows.Opportunity.slice(0, 5) };
+    const real = orgs(copied);
+    const result = await run(real.deps, copied);
+    expect(result.objectOutcomes?.['Opportunity']).toMatchObject({
+      written: 3,
+      failed: 2,
+      refusals: [HIDDEN_HELD],
+    });
+    expect(real.insert.mock.calls.flatMap(([, records]) => records)).toHaveLength(3);
+  });
+
+  it('counts a parent read by id by its ids alone, and a table copied whole by its count', async () => {
+    const byId = orgs(rows);
+    const whole = orgs(rows);
+
+    const ofIds = await new AutopilotExecutor(byId.deps).recordTypesHeldBackOf(
+      wavesOf('Opportunity'),
+      new Map([['Opportunity', 2]]),
+      new Map([['Opportunity', [id('006', 1), id('006', 2)]]]),
+    );
+    const ofTable = await new AutopilotExecutor(whole.deps).recordTypesHeldBackOf(
+      wavesOf('Opportunity'),
+      new Map([['Opportunity', 10]]),
+    );
+
+    expect(ofIds.get('Opportunity')).toEqual([
+      {
+        ...HIDDEN_HELD,
+        count: 1,
+        message: HIDDEN_HELD.message.replace(
+          '2 Opportunity records use',
+          '1 Opportunity record uses',
+        ),
+      },
+    ]);
+    expect(byId.countRecordTypes).not.toHaveBeenCalled();
+    expect(ofTable.get('Opportunity')).toEqual([HIDDEN_HELD]);
+  });
+
+  it('says nothing where no type is closed to the user, or the run does not send RecordTypeId', async () => {
+    const open = orgs(rows, { targetTypes: { Opportunity: TARGET_OPPORTUNITY_TWO_OPEN } });
+    const unsent = orgs(rows, { creatable: new Set(['Name']) });
+
+    for (const { deps, querySource, countRecordTypes } of [open, unsent]) {
+      const heldBack = await new AutopilotExecutor(deps).recordTypesHeldBackOf(
+        wavesOf('Opportunity'),
+        new Map([['Opportunity', 10]]),
+      );
+      expect(heldBack.size).toBe(0);
+      expect(countRecordTypes).not.toHaveBeenCalled();
+      expect(querySource.mock.calls.some(([soql]) => FIRST_BY_ID.test(soql))).toBe(false);
+    }
+  });
+
+  it('reads the record types of the copied records once for the two things a plan says of them', async () => {
+    const { deps, querySource } = orgs(rows);
+    const executor = new AutopilotExecutor(deps);
+    const cut = [{ objectApiName: 'Opportunity' as const, copied: 5, total: 10 }];
+    const counts = new Map([['Opportunity', 5]]);
+
+    await executor.recordTypesGivenOf(wavesOf('Opportunity'), counts, new Map(), cut);
+    await executor.recordTypesHeldBackOf(wavesOf('Opportunity'), counts, new Map(), cut);
+
+    const asked = querySource.mock.calls.map(([soql]) => soql);
+    expect(asked.filter((soql) => FIRST_BY_ID.test(soql))).toHaveLength(1);
+    expect(asked.filter((soql) => soql.startsWith(RECORD_TYPES_SOQL))).toHaveLength(1);
   });
 });
 

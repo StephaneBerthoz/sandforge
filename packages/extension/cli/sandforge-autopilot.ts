@@ -1199,7 +1199,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // What the target gives the records that go in without a record type,
     // as the describe of the user the run writes as says: on each node of
     // the graph, its lines said, and in --json. A real run reads it back.
-    const given = await new AutopilotExecutor(executorDeps()).recordTypesGivenOf(
+    // Both read the record types of the records the run copies, once.
+    const recordTypes = new AutopilotExecutor(executorDeps());
+    const given = await recordTypes.recordTypesGivenOf(
       plan,
       recordCounts,
       scan.parentIds,
@@ -1211,6 +1213,16 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     }
     const muteAssigns = (mute?.plan?.assign.length ?? 0) > 0;
     for (const line of recordTypeGivenOfObjectsLines(graph.nodes, true, muteAssigns)) log(line);
+    // And the records a record type closed to the user the run writes as
+    // holds back, as the run holds them: a plan of five opportunities, two on
+    // such a type, said nothing of them, and the run wrote three.
+    const heldBack = await recordTypes.recordTypesHeldBackOf(
+      plan,
+      recordCounts,
+      scan.parentIds,
+      scan.scope.cutShort,
+    );
+    for (const line of recordTypesHeldBackLines(heldBack)) log(line);
     for (const refused of refusedFor) log(`  ${wouldBeRefusedLine(refused)}`);
     if (args.json) {
       process.stdout.write(
@@ -1241,6 +1253,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
             },
             // The target's rules that may refuse its inserts, and what lifts each.
             ...(validationRules ? { validationRules } : {}),
+            // The records a closed record type holds back, per object, as a
+            // real run's objectOutcomes count them: absent when none.
+            ...(heldBack.size > 0 ? { recordTypesHeldBack: Object.fromEntries(heldBack) } : {}),
             // What Change Data Capture publishes as it writes: absent when nothing applies.
             ...(changeEvents ? { changeEvents } : {}),
             // What a real run's mute would assign, silence, leave running
@@ -1492,6 +1507,31 @@ export function autopilotInterruptedLine(
     `written${cut.length > 0 ? `, ${cut.join(', ')} cut short or not written` : ''}; ` +
     '--json names every record it created'
   );
+}
+
+/**
+ * What a plan says of the records a record type closed to the user the run
+ * writes as holds back: per object, a line per record type, under the code a
+ * real run counts them by, with how many and what to change in the target.
+ * Nothing when none would be.
+ */
+function recordTypesHeldBackLines(
+  heldBack: ReadonlyMap<string, readonly AutopilotRefusal[]>,
+): string[] {
+  if (heldBack.size === 0) return [];
+  const lines = [
+    'records on a record type closed to the user the run writes as, held back before their ' +
+      `write with the records under them (${heldBack.size} object(s)):`,
+  ];
+  for (const [objectApiName, refusals] of heldBack) {
+    for (const refusal of refusals) {
+      const fields = refusal.fields.length > 0 ? ` [${refusal.fields.join(', ')}]` : '';
+      lines.push(
+        `  ${objectApiName}  ${refusal.statusCode}${fields} x${refusal.count}: ${refusal.message}`,
+      );
+    }
+  }
+  return lines;
 }
 
 /**
