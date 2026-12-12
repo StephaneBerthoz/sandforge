@@ -110,9 +110,10 @@ export interface CliArgs {
    */
   anonymizationMode: RunAnonymizationMode;
   /**
-   * Whether `--anonymize` or `--no-anonymize` said it. A clone of the whole
-   * org that neither says anonymizes when its source is a production org, as
-   * its Organization record says it once read.
+   * Whether `--anonymize`, `--no-anonymize` or the mode everything said it. A
+   * clone that none says, nor a template that anonymizes, anonymizes when its
+   * source is a production org, as its Organization record says it once read
+   * (`productionSource.ts`).
    */
   anonymizeGiven: boolean;
   /**
@@ -513,8 +514,6 @@ Clone the whole org, in place of --record:
                          --record, --object, --where, --template, --custom-depth,
                          --max-nodes, --max, --expand-orphans, --rehearse or
                          --upsert.
-  --no-anonymize         with --depth all, copy the personal data as the source
-                         holds it, a production org's too
   --yes                  with --depth all, write without the question
 
 Copy a sample of the whole org that fits the target, with --depth all:
@@ -646,9 +645,15 @@ Options:
                          An empty table takes no place under it, and nothing
                          is reached through it; discovery reads four times
                          the cap in objects at most.
-  --anonymize            anonymize PII fields                   (default: off)
-                         With --depth all, on unless --no-anonymize when the
-                         source's Organization record says a production org.
+  --anonymize            anonymize PII fields         (default: off; production: on)
+                         On unless --no-anonymize when the source's
+                         Organization record says a production org, whatever
+                         the clone takes of it: a record, a query, tables or
+                         the whole org; on too when that record cannot be
+                         read, but of the whole org, which stops. The line
+                         before the run says why.
+  --no-anonymize         copy the personal data as the source holds it, a
+                         production org's too, whatever a template says
   --anonymize-everything anonymize, besides the fields the detector names and
                          those the org classifies, the names of people and
                          companies, every part of an address, the birthdates and
@@ -867,7 +872,8 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
                          A larger file is left out and listed, never cut.
   --files-as-is          accept that files are copied as they are: their
                          content cannot be anonymized. Required with --files
-                         when --anonymize is on.
+                         when the run anonymizes: --anonymize, a template that
+                         does, or a production source.
   --audit <file>         keep a copy of the run's entry in <file>: every run
                          adds it to this machine's audit trail, flag or not
                          (sandforge audit). The entry the panel keeps in
@@ -1443,8 +1449,9 @@ const CLONE_FLAGS: CommandFlags = {
     '--write-uncertain',
     '--files',
     '--files-as-is',
-    // A clone of the whole org's own, refused with any other depth below.
+    // Read by every clone: a production source is anonymized unless given.
     '--no-anonymize',
+    // A clone of the whole org's own, refused with any other depth below.
     '--yes',
     ...CHECKPOINT_FIRST_FLAGS.switches,
     // A removal's, refused with its own words below.
@@ -1530,17 +1537,15 @@ const NOT_WITH_THE_WHOLE_ORG: ReadonlyArray<readonly [string, string]> = [
 
 /**
  * Exit 2 on a flag that does not go with the depth the line gives: one of a
- * walk from a root with `--depth all`, said each in its words, and one only a
- * clone of the whole org reads (`--yes`, `--no-anonymize`) with any other.
+ * walk from a root with `--depth all`, said each in its words, and the one
+ * only a clone of the whole org reads (`--yes`) with any other.
+ * `--no-anonymize` goes with every depth: a production source is anonymized
+ * at each unless it is given.
  */
 function wholeOrgArgs(has: (flag: string) => boolean, wholeOrg: boolean): void {
   if (!wholeOrg) {
-    const only = ['--yes', '--no-anonymize'].filter((flag) => has(flag));
-    if (only.length === 0) return;
-    process.stderr.write(
-      `${only.join(' and ')} ${only.length === 1 ? 'goes' : 'go'} with --depth all: no other ` +
-        'clone asks before it writes, and none anonymizes unless --anonymize is given.\n',
-    );
+    if (!has('--yes')) return;
+    process.stderr.write('--yes goes with --depth all: no other clone asks before it writes.\n');
     process.exit(2);
   }
   const refused = NOT_WITH_THE_WHOLE_ORG.filter(([flag]) => has(flag));
@@ -2458,7 +2463,9 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     process.exit(2);
   }
   // A template that anonymizes or keeps contact points does so unless told
-  // otherwise; there is no flag to turn either off, so the flag adds to it.
+  // otherwise: --no-anonymize turns its anonymization off, the run copying
+  // the personal data as the source holds it; no flag turns its contact
+  // points off, and the flag adds to it.
   if (has(ANONYMIZE_EVERYTHING_FLAG) && has('--no-anonymize')) {
     process.stderr.write(
       `${ANONYMIZE_EVERYTHING_FLAG} anonymizes every personal field, and --no-anonymize none: ` +
@@ -2466,11 +2473,20 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     );
     process.exit(2);
   }
+  // Both given to a clone of the whole org are refused in its own words, by
+  // wholeOrgArgs, before this.
+  if (has('--anonymize') && has('--no-anonymize')) {
+    process.stderr.write(
+      '--anonymize anonymizes the personal data, and --no-anonymize copies it as the source ' +
+        'holds it: give one of them.\n',
+    );
+    process.exit(2);
+  }
   // The flag, the variable, or a template saved from a run in the mode, its
   // switch on: the panel copies the line of such a run with the template
   // alone, and read without its mode, it anonymized every field the mode adds
-  // as read. --no-anonymize, of a clone of the whole org, still copies the
-  // personal data as the source holds it.
+  // as read. --no-anonymize still copies the personal data as the source
+  // holds it, over the variable and over a template that anonymizes.
   const templateEverything =
     template?.config.anonymizePII === true && template.config.anonymizationMode === 'everything';
   const anonymizationMode: RunAnonymizationMode =
@@ -2479,9 +2495,10 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
       ? 'everything'
       : 'standard';
   const anonymize =
-    has('--anonymize') ||
-    anonymizationMode === 'everything' ||
-    template?.config.anonymizePII === true;
+    !has('--no-anonymize') &&
+    (has('--anonymize') ||
+      anonymizationMode === 'everything' ||
+      template?.config.anonymizePII === true);
   const keepContactPoints =
     has('--keep-contact-points') || template?.config.keepContactPoints === true;
   const files = fileCopyArgs(args, anonymize);

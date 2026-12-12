@@ -544,25 +544,27 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
       }
     });
 
-    it.each([['--yes'], ['--no-anonymize']])(
-      'refuses %s with any other depth, which asks nothing and anonymizes only when told',
-      (flag) => {
-        const args = [
-          'node',
-          'x',
-          '--record',
-          '001000000000001AAA',
-          '--source',
-          'S',
-          '--target',
-          'T',
-        ];
+    it('refuses --yes with any other depth, which asks nothing, and takes --no-anonymize with any', () => {
+      const args = [
+        'node',
+        'x',
+        '--record',
+        '001000000000001AAA',
+        '--source',
+        'S',
+        '--target',
+        'T',
+      ];
 
-        expect(() => parseArgs([...args, flag])).toThrow(ExitCalled);
-        expect(vi.mocked(process.exit)).toHaveBeenCalledWith(2);
-        expect(stderr.join('')).toContain(`${flag} goes with --depth all`);
-      },
-    );
+      // A production source is anonymized at every depth unless told.
+      expect(parseArgs([...args, '--no-anonymize'])).toMatchObject({
+        anonymize: false,
+        anonymizeGiven: true,
+      });
+      expect(() => parseArgs([...args, '--yes'])).toThrow(ExitCalled);
+      expect(vi.mocked(process.exit)).toHaveBeenCalledWith(2);
+      expect(stderr.join('')).toContain('--yes goes with --depth all');
+    });
 
     it('names the whole org in what a removal calls the run, a few objects by name past a dozen', () => {
       const many = Array.from({ length: 14 }, (_, i) => ({ objectApiName: `O${i}__c` }));
