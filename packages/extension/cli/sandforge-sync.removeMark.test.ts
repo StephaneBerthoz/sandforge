@@ -14,7 +14,7 @@ import type { Connection } from 'jsforce';
 import type { SyncConfig, SyncExecutionResult } from '@sandforge/shared';
 import type { SyncOrchestratorDeps } from '../src/modules/sync/SyncOrchestrator.js';
 import { MemoryRemovalOrg } from '../src/test/memoryRemovalOrg.js';
-import { SYNC_RUNS_DIR } from '../src/modules/sync/SyncRunCreations.js';
+import { SYNC_RUNS_DIR, nodeSyncRunCreations } from '../src/modules/sync/SyncRunCreations.js';
 import { leavesSome, readOrgInventory } from '../src/modules/audit/orgInventory.js';
 
 vi.mock('../src/logger.js', () => ({
@@ -52,7 +52,7 @@ vi.mock('../src/modules/sync/SyncOrchestrator.js', () => ({
   }),
 }));
 
-import { makeConn } from './sfSession.js';
+import { loadOrg, makeConn } from './sfSession.js';
 import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import { main } from './sandforge-sync.js';
 import { leftLines } from './sandforge-audit.js';
@@ -397,5 +397,77 @@ describe('sandforge-sync --remove, a job the org can no longer be asked about', 
         "of it is left: its --sweep-list looks at Contact in the run's window, from its first " +
         'write to a minute after its last, and sees no record the job dated later',
     );
+  });
+});
+
+describe('sandforge-sync --remove, the job of a run of the page, its target named by its Organization Id alone', () => {
+  // The page's recorder heads a run's file with the registry's id of its
+  // target, the org's Organization Id, and no targetOrganizationId: the
+  // command the card gives for a job, by the org's alias, was refused for it
+  // (exit 2, "give --target 00D…"), and the job had no way out.
+  const pageRun = async (): Promise<string> => {
+    // Sent ten minutes ago: past the time the job is priced to end.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() - 10 * 60_000 });
+    try {
+      const recorder = nodeSyncRunCreations(journal()).recorder({
+        runId: 'run-of-the-page',
+        configId: 'cfg-1',
+        configName: 'Contacts',
+        sourceOrgId: 'org-source',
+        targetOrgId: ORG_ID,
+      });
+      recorder.sending?.('Contact', 300);
+      recorder.sending?.('Contact', 300, { job: JOB });
+      await recorder.end({ status: 'failure' });
+      await recorder.flush();
+    } finally {
+      vi.useRealTimers();
+    }
+    return nodeSyncRunCreations(journal()).pathOf('run-of-the-page');
+  };
+
+  beforeEach(() => {
+    // As the org answers a job it no longer holds.
+    job = {
+      check: async () => {
+        throw new Error('NOT_FOUND: The requested resource does not exist');
+      },
+      abort: async () => undefined,
+    };
+  });
+
+  it('takes the card’s command, by the org’s alias, to that org, and settles the job there', async () => {
+    const file = await pageRun();
+
+    await main(
+      argv('--remove', file, '--target', 'DEV-SANDBOX', '--accept-unread-job', JOB, '--json'),
+    );
+
+    expect(vi.mocked(loadOrg)).toHaveBeenCalledWith('DEV-SANDBOX');
+    expect(JSON.parse(stdout)).toMatchObject({
+      jobsSettled: [{ job: JOB, objectApiName: 'Contact', rows: 300, by: 'accepted' }],
+      result: { status: 'success' },
+    });
+  });
+
+  it('refuses, once typed, an alias of another org, deleting nothing', async () => {
+    const file = await pageRun();
+    const other = '00D000000000009AAA';
+    vi.mocked(makeConn).mockReturnValue({
+      query: vi.fn(async (soql: string) =>
+        soql.startsWith('SELECT OrganizationType')
+          ? { records: [{ OrganizationType: 'Developer Edition' }], totalSize: 1 }
+          : { records: [{ Id: other, IsSandbox: false }], totalSize: 1 },
+      ),
+      queryMore: vi.fn(),
+      identity: async () => ({ user_id: fakeId('005', 7) }),
+    } as unknown as Connection);
+
+    await expect(
+      main(argv('--remove', file, '--target', 'OTHER', '--accept-unread-job', JOB, '--json')),
+    ).rejects.toThrow('exit 1');
+
+    expect(stderr + stdout).toContain(`OTHER is not the org the run wrote to (${ORG_ID})`);
+    expect(readFileSync(file, 'utf8')).not.toContain('"settledBy"');
   });
 });

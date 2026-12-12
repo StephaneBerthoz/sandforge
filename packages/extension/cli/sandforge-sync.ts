@@ -4207,7 +4207,13 @@ async function subjectOfRunFile(file: string, args: RemoveArgs): Promise<Removal
     process.exit(2);
   }
   const run: SyncRunKept = (await runs.get(read.runId)) ?? read;
-  if (run.targetOrganizationId === undefined && run.targetOrgId !== args.target) {
+  // A run of the page names its target by the registry's id, the org's
+  // Organization Id, and by nothing else: read as one, checked once --target
+  // is typed. Refused for not being the alias, the card's command had no way.
+  const organizationId =
+    run.targetOrganizationId ??
+    (/^00D[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?$/.test(run.targetOrgId) ? run.targetOrgId : undefined);
+  if (organizationId === undefined && run.targetOrgId !== args.target) {
     process.stderr.write(
       `The run wrote to ${run.targetOrgId}, and what it created is removed from that org only: ` +
         `give --target ${run.targetOrgId}.\n`,
@@ -4219,7 +4225,7 @@ async function subjectOfRunFile(file: string, args: RemoveArgs): Promise<Removal
   return {
     run,
     ...(run.configId !== LINE_RUN ? { configId: run.configId } : {}),
-    ...(run.targetOrganizationId !== undefined ? { targetOrgId: run.targetOrganizationId } : {}),
+    ...(organizationId !== undefined ? { targetOrgId: organizationId } : {}),
     ...(run.removal ? { earlier: run.removal } : {}),
     updateRemoval: (change) => runs.updateRemoval(run.runId, change),
     runs,
