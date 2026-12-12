@@ -62,6 +62,25 @@ export interface InFlightCall {
    * the run went on, or ended, and the call stays named all the same.
    */
   broke?: true;
+  /**
+   * Set when its window cannot be checked: the run created records, and
+   * none of them is left in the org or its recycle bin to date that window.
+   * No sweep settles it then; the person does, {@link ACCEPT_UNREAD_CALL}.
+   */
+  unchecked?: 'runGone';
+}
+
+/**
+ * The flag of a seed's or a sync's removal that settles, at the person's
+ * word, a call whose window cannot be checked: `<Object>@<date>`, the call's
+ * object and the date its line gives it ({@link callWord}), as
+ * `--accept-unread-job` settles a job the org can no longer be asked about.
+ */
+export const ACCEPT_UNREAD_CALL = '--accept-unread-call';
+
+/** A call as {@link ACCEPT_UNREAD_CALL} names it: its object, `@`, its date. */
+export function callWord(call: Pick<InFlightCall, 'objectApiName' | 'at'>): string {
+  return `${call.objectApiName}@${call.at}`;
 }
 
 /**
@@ -131,6 +150,8 @@ export function inFlightCallJson(call: InFlightCall | undefined): { inFlightCall
       at,
       ...(call.settled ? { settled: true as const, ...(call.by ? { by: call.by } : {}) } : {}),
       ...(call.broke ? { broke: true as const } : {}),
+      // Its window not checked, and why: what the line says, the JSON says.
+      ...(call.unchecked ? { unchecked: call.unchecked } : {}),
     },
   };
 }
@@ -380,10 +401,6 @@ async function clockApart(
 ): Promise<string | undefined> {
   if (!run.created.some((object) => object.ids.length > 0)) return undefined;
   const dated = await clock.recordsDated();
-  // None of them left, in the org or its recycle bin: the sweep's window is
-  // the run's writes on this machine's clock, set by this same read of the
-  // org's, as for a run that created nothing; there is nothing to check.
-  if (dated === null) return undefined;
   const first = Date.parse(run.firstWrittenAt ?? '');
   const last = Date.parse(run.lastWrittenAt ?? '');
   if (!dated || !Number.isFinite(first) || !Number.isFinite(last)) {
@@ -492,6 +509,8 @@ function callLeftWords(
 export interface CallSettled {
   settled: boolean;
   line: string;
+  /** Set when its window cannot be checked, nothing of the run left in the org ({@link InFlightCall.unchecked}). */
+  unchecked?: 'runGone';
 }
 
 /**
@@ -524,6 +543,24 @@ export async function settleCoveredCall(input: {
     settled: false,
     line: `${named} stays named: ${why}`,
   });
+  // Nothing of the run left in the org or its recycle bin: the window has
+  // nothing of the org's to be dated by, and this machine's clock alone set
+  // it wrong by as much as the clock moved since — a listing that found
+  // nothing there settled a call whose records were in the org. Settled at
+  // the person's word alone, nothing deleted.
+  if (
+    input.run.created.some((object) => object.ids.length > 0) &&
+    (await input.clock.recordsDated()) === null
+  ) {
+    return {
+      ...stays(
+        "nothing the run created is left in the org or its recycle bin to date the call's " +
+          `window, which cannot be checked: ${ACCEPT_UNREAD_CALL} ${callWord(call)} of the ` +
+          "removal of the run's file settles it at your word, and deletes nothing",
+      ),
+      unchecked: 'runGone',
+    };
+  }
   const ahead = input.clock.ahead();
   const uncovered = callUncovered(listing, call, ahead);
   if (uncovered !== undefined) return stays(uncovered);
@@ -613,14 +650,15 @@ export async function callAfterSweep(input: {
   now?: () => Date;
 }): Promise<InFlightCall | undefined> {
   const { store, call, say, ...rest } = input;
-  if (!store || !call) return call;
+  if (!store || !call || call.settled) return call;
   const same = (one: InFlightCall): boolean =>
     one.objectApiName === call.objectApiName && Date.parse(one.at) === Date.parse(call.at);
   let named: InFlightCall | undefined;
   for (const one of [call, ...restCallsOpen(input.run).filter((other) => !same(other))]) {
     const settled = await settleCoveredCall({ ...rest, store, call: one });
     say(settled.line);
-    if (!settled.settled) named ??= one;
+    if (!settled.settled)
+      named ??= settled.unchecked ? { ...one, unchecked: settled.unchecked } : one;
   }
   return named ?? { ...call, settled: true, by: input.by };
 }

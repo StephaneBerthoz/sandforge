@@ -1,0 +1,244 @@
+/**
+ * A REST call of a seed or sync run whose window no sweep can check — the
+ * run created records, and none of them is left in the org or its recycle
+ * bin to date that window, removed and purged or deleted by hand —, settled
+ * by the person's word alone: `--remove <run file> --accept-unread-call
+ * <Object>@<date>`, as `--accept-unread-job` settles a job the org can no
+ * longer be asked about.
+ *
+ * Dated by this machine's clock alone, such a window was set wrong by as
+ * much as the clock moved since the run — a machine woken from sleep, a
+ * removal from another machine —, and a listing that found nothing in it
+ * settled a call whose records were in the org: the next run of the
+ * configuration copied them a second time. Left to no gesture, the call
+ * stayed named for good, and that next run refused with no way out.
+ *
+ * Refused (`UNREAD_CALL_READABLE`, exit 1, nothing written) while a record
+ * of the run is still in the org or its recycle bin: its window is dated by
+ * the org then, and `--sweep-list` looks through it. Accepted, the run's
+ * file takes the call's mark, `by: "accepted"`; the command's `--json` gives
+ * the call with `settled`, `by` and `unchecked: "runGone"`, and no removal
+ * names it again. Nothing is deleted.
+ */
+
+import { removalOrg, type RemovalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
+import { seedWrittenBetween } from '../src/modules/seed/seedRunSweep.js';
+import {
+  ACCEPT_UNREAD_CALL,
+  callWord,
+  restCallUnderWay,
+  restCallsOpen,
+  type InFlightCall,
+} from '../src/modules/sync/inFlightCall.js';
+import type { SyncRunCreations, SyncRunKept } from '../src/modules/sync/SyncRunCreations.js';
+import type { RunRefusal } from './runRefused.js';
+import { ACCEPT_UNREAD_JOB } from './jobLines.js';
+import { acceptedJobArgsOf, refuseJobsNotNamed, type AcceptedJobArgs } from './unreadJobs.js';
+
+/** The flags of a removal that settle a job or a call at the person's word, each with its value. */
+export const ACCEPT_FLAGS = [ACCEPT_UNREAD_JOB, ACCEPT_UNREAD_CALL] as const;
+
+/** The code a call accepted while the run's records still date its window is refused under. */
+export const UNREAD_CALL_READABLE = 'UNREAD_CALL_READABLE';
+
+/** A call as the flag takes it: an API name, `@`, an ISO date. */
+const CALL_WORD = /^([A-Za-z][A-Za-z0-9_]{0,79})@(\d{4}-\d{2}-\d{2}T[0-9:.]+Z)$/;
+
+/** What a removal's line accepts of the run's calls. */
+export interface AcceptedCallArgs {
+  /** The calls the person settles, each `<Object>@<date>`; absent unless given. */
+  acceptUnreadCalls?: string[];
+}
+
+/** A line of the command saying why it cannot be read, then exit 2. */
+function badLine(why: string): never {
+  process.stderr.write(`${why} Run with --help.\n`);
+  return process.exit(2);
+}
+
+/** What a removal's line accepts at the person's word: its jobs and its calls. */
+export interface AcceptedArgs extends AcceptedJobArgs, AcceptedCallArgs {}
+
+/** The jobs and the calls a removal's line accepts (`acceptedJobArgsOf`, {@link acceptedCallArgsOf}). */
+export function acceptedArgsOf(args: readonly string[]): AcceptedArgs {
+  return { ...acceptedJobArgsOf(args), ...acceptedCallArgsOf(args) };
+}
+
+/**
+ * The calls a removal's line accepts, each `--accept-unread-call
+ * <Object>@<date>`; a value that names no call so, or the flag beside
+ * `--preview` or `--sweep-list`, which settle nothing at a word, is a bad
+ * line (exit 2).
+ */
+export function acceptedCallArgsOf(args: readonly string[]): AcceptedCallArgs {
+  const calls: string[] = [];
+  for (let at = 0; at < args.length; at++) {
+    if (args[at] !== ACCEPT_UNREAD_CALL) continue;
+    const value = args[at + 1];
+    const named = value === undefined ? null : CALL_WORD.exec(value);
+    if (!named || !Number.isFinite(Date.parse(named[2]))) {
+      badLine(
+        `${ACCEPT_UNREAD_CALL} takes a call as its removal's line names it, ` +
+          `<Object>@<date>, not "${value ?? ''}".`,
+      );
+    }
+    if (!calls.includes(value as string)) calls.push(value as string);
+  }
+  for (const flag of ['--preview', '--sweep-list']) {
+    if (calls.length > 0 && args.includes(flag)) {
+      badLine(`${flag} settles nothing at your word: give ${ACCEPT_UNREAD_CALL} to the removal.`);
+    }
+  }
+  return calls.length > 0 ? { acceptUnreadCalls: calls } : {};
+}
+
+/** Whether `word` names `call`: its object, and the same instant. */
+function names(word: string, call: Pick<InFlightCall, 'objectApiName' | 'at'>): boolean {
+  const [, object, at] = CALL_WORD.exec(word) ?? [];
+  return object === call.objectApiName && Date.parse(at ?? '') === Date.parse(call.at);
+}
+
+/**
+ * Refuse, before any org is contacted, a call accepted that the run's file
+ * does not name as open, or a removal from a summary, which settles none at
+ * a word (exit 2).
+ *
+ * @param fromFile - Whether the run is taken back from its file.
+ */
+export function refuseCallsNotNamed(
+  accepted: readonly string[] | undefined,
+  run: Pick<SyncRunKept, 'end' | 'inFlight' | 'brokenCalls'>,
+  fromFile: boolean,
+): void {
+  if (!accepted?.length) return;
+  if (!fromFile) {
+    badLine(
+      `${ACCEPT_UNREAD_CALL} settles a call of a run's file: give the run's file, or its run id.`,
+    );
+  }
+  const open = restCallsOpen(run);
+  const unknown = accepted.filter((word) => !open.some((call) => names(word, call)));
+  if (unknown.length > 0) {
+    badLine(
+      `${ACCEPT_UNREAD_CALL} ${unknown.join(', ')}: the run's file names no open call so ` +
+        `(it names ${open.length > 0 ? open.map(callWord).join(', ') : 'none'}).`,
+    );
+  }
+}
+
+/**
+ * Refuse, before any org is contacted, a job or a call accepted that the
+ * run's file does not name as open, or a removal from a summary
+ * (`refuseJobsNotNamed`, {@link refuseCallsNotNamed}).
+ */
+export function refuseUnnamed(
+  args: AcceptedArgs,
+  run: Pick<SyncRunKept, 'end' | 'inFlight' | 'brokenCalls' | 'jobs'>,
+  fromFile: boolean,
+): void {
+  refuseJobsNotNamed(args.acceptUnreadJobs, run, fromFile);
+  refuseCallsNotNamed(args.acceptUnreadCalls, run, fromFile);
+}
+
+/**
+ * Settle the calls the person accepted, before anything is deleted: each
+ * marked in the run's file, `by: "accepted"`, once the org was read and
+ * holds nothing the run created, in it or its recycle bin. While it holds a
+ * record of it, the removal is refused whole (`refuse`,
+ * `UNREAD_CALL_READABLE`), nothing written.
+ *
+ * @returns The run as its file reads now, and the calls settled.
+ */
+export async function acceptUnreadCalls(input: {
+  accepted: readonly string[] | undefined;
+  run: SyncRunKept;
+  runs: Pick<SyncRunCreations, 'settleInFlight' | 'get'>;
+  removal: Pick<RemovalOrg, 'queryDeleted'>;
+  say: (line: string) => void;
+  refuse: (refused: RunRefusal) => never;
+  now?: () => Date;
+}): Promise<{ run: SyncRunKept; settled: InFlightCall[] }> {
+  const { accepted, run, say, refuse } = input;
+  if (!accepted?.length) return { run, settled: [] };
+  const created = run.created.some(({ ids }) => ids.length > 0);
+  let dated: Awaited<ReturnType<typeof seedWrittenBetween>>;
+  try {
+    dated = created ? await seedWrittenBetween(input.removal, run.created) : undefined;
+  } catch (err: unknown) {
+    refuse({
+      code: UNREAD_CALL_READABLE,
+      message:
+        `${ACCEPT_UNREAD_CALL}: whether a record of the run is left in the org could not be ` +
+        `read (${err instanceof Error ? err.message : String(err)}). Nothing was deleted.`,
+    });
+  }
+  if (!created || dated !== undefined) {
+    refuse({
+      code: UNREAD_CALL_READABLE,
+      message:
+        `${ACCEPT_UNREAD_CALL}: ` +
+        (created
+          ? 'records the run created are still in the org or its recycle bin, and date the ' +
+            "call's window"
+          : "the run created nothing, and its writes date the call's window") +
+        ': --sweep-list looks through it, and settles the call once nothing of it is left ' +
+        'there. Nothing was deleted.',
+    });
+  }
+  const settledAt = (input.now?.() ?? new Date()).toISOString();
+  const settled: InFlightCall[] = [];
+  for (const call of restCallsOpen(run)) {
+    if (!accepted.some((word) => names(word, call))) continue;
+    const named = `  the call of ${call.rows} ${call.objectApiName} row(s) ${callWord(call)}`;
+    if (!(await input.runs.settleInFlight(run.runId, call, 'accepted', settledAt))) {
+      say(`${named}: you accepted it, but the run's file could not take the mark`);
+      continue;
+    }
+    say(
+      `${named} is settled as you accepted (${ACCEPT_UNREAD_CALL}): its window could not be ` +
+        'checked, nothing the run created being left in the org or its recycle bin; what it may ' +
+        'have written stays in the org, in no file, and no removal names it again',
+    );
+    settled.push({ ...call, settled: true, by: 'accepted', unchecked: 'runGone' });
+  }
+  return { run: (await input.runs.get(run.runId)) ?? run, settled };
+}
+
+/**
+ * {@link acceptUnreadCalls} as a removal runs it once its org is reached:
+ * the run as its file reads after, and the call it names, settled when the
+ * person accepted the only one open. Nothing of a run taken back from its
+ * summary, or of a line that accepts none.
+ *
+ * @param command - The command, as the org is asked in its name: `sandforge sync --remove`.
+ */
+export async function acceptCalls(
+  subject: { runs?: Pick<SyncRunCreations, 'settleInFlight' | 'get'> },
+  run: SyncRunKept,
+  call: InFlightCall | undefined,
+  conn: Parameters<typeof removalOrg>[0],
+  args: AcceptedCallArgs,
+  say: (line: string) => void,
+  refuse: (refused: RunRefusal) => never,
+  command = 'sandforge sync --remove',
+): Promise<{ run: SyncRunKept; call: InFlightCall | undefined }> {
+  const { runs } = subject;
+  if (!runs || !args.acceptUnreadCalls?.length) return { run, call };
+  const accepted = await acceptUnreadCalls({
+    accepted: args.acceptUnreadCalls,
+    run,
+    runs,
+    removal: removalOrg(conn, command),
+    say,
+    refuse,
+  });
+  return { run: accepted.run, call: restCallUnderWay(accepted.run) ?? accepted.settled[0] ?? call };
+}
+
+/** {@link acceptCalls}, of `sandforge seed --remove`. */
+export function acceptSeedCalls(
+  ...args: Parameters<typeof acceptCalls>
+): ReturnType<typeof acceptCalls> {
+  const [subject, run, call, conn, accepted, say, refuse] = args;
+  return acceptCalls(subject, run, call, conn, accepted, say, refuse, 'sandforge seed --remove');
+}

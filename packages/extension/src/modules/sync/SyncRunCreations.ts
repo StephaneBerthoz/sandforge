@@ -448,14 +448,18 @@ const callSettledSchema = z.object({
     object: objectSchema,
     /** The date of the call it settles, as the call's own line gives it. */
     at: dateSchema,
-    /** What looked through the call's window: a sweep, or its listing. */
-    by: z.enum(['sweep', 'sweep-list']),
+    /**
+     * What looked through the call's window: a sweep, or its listing; or the
+     * person, who accepted it (`--accept-unread-call`) when nothing of the
+     * run was left in the org to date that window.
+     */
+    by: z.enum(['sweep', 'sweep-list', 'accepted']),
     /** When, on this machine's clock. */
     settledAt: dateSchema,
   }),
 });
 
-/** What looked through the window of the call a run stopped during: a sweep, or its listing. */
+/** What settled the call a run stopped during: a sweep, its listing, or the person's word. */
 export type CallSettledBy = z.infer<typeof callSettledSchema>['callSettled']['by'];
 
 /**

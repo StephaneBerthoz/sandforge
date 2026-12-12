@@ -212,6 +212,78 @@ describe('what a sweep of a run that stopped during a call is told', () => {
     expect(input.writtenBetween).toBe(built.writtenBetween);
   });
 
+  it('dates no window by this machine’s clock for a run that created records none of which is left', async () => {
+    // Dated by the run's writes alone, the window was set wrong by as much
+    // as this machine's clock moved since the run, and a listing that found
+    // nothing in it settled a call whose records were in the org.
+    const input = await seedSweepInput(
+      { queryDeleted: async () => ({ records: [] }) },
+      created,
+      { error: 'not read' },
+      undefined,
+      { at: CALL.at, lastAt: CALL.at, serverTime: async () => new Date().toISOString() },
+      [],
+      { ties: {} },
+    );
+
+    expect(input.writtenBetween).toBeUndefined();
+  });
+
+  it('reads the run’s records as gone, once none of them is left, and says the call’s window cannot be checked, naming the word that settles it', async () => {
+    const clock = orgClock();
+    await sweepInputOfRun(
+      { runId: 'run-cut', inFlight: { ...CALL }, created } as never,
+      clock,
+      { ...removal, queryDeleted: vi.fn(async () => ({ records: [] })) },
+      async () => built,
+    );
+
+    expect(await clock.recordsDated()).toBeNull();
+    const named = await settleCoveredCall({
+      store: { settleInFlight: vi.fn(async () => true) },
+      run: { runId: 'run-cut', created },
+      call: CALL,
+      listing: undefined,
+      clock,
+      by: 'sweep-list',
+    });
+    expect(named).toMatchObject({ settled: false, unchecked: 'runGone' });
+    expect(named.line).toContain(`--accept-unread-call Contact@${CALL.at}`);
+  });
+
+  it('reads as unread, not gone, the run’s records whose dating the signal cut short: the call stays named, and no word is offered', async () => {
+    // Taken for gone, a stop during the read offered to settle at a word a
+    // call whose records may be in the org.
+    const stop = new AbortController();
+    const clock = orgClock();
+    await sweepInputOfRun(
+      { runId: 'run-cut', inFlight: { ...CALL }, created } as never,
+      clock,
+      {
+        ...removal,
+        queryDeleted: vi.fn(async () => {
+          stop.abort();
+          return { records: [] };
+        }),
+      },
+      async () => built,
+      stop.signal,
+    );
+
+    expect(await clock.recordsDated()).toBeUndefined();
+    const named = await settleCoveredCall({
+      store: { settleInFlight: vi.fn(async () => true) },
+      run: { runId: 'run-cut', created },
+      call: CALL,
+      listing: undefined,
+      clock,
+      by: 'sweep-list',
+    });
+    expect(named.settled).toBe(false);
+    expect(named.unchecked).toBeUndefined();
+    expect(named.line).not.toContain('--accept-unread-call');
+  });
+
   it('is what was built, of a run that stopped during no call', async () => {
     const clock = orgClock();
     const input = await sweepInputOfRun(

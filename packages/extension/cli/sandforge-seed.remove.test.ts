@@ -1773,6 +1773,54 @@ describe('sandforge-seed --remove', () => {
         expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
       });
 
+      it('settles at the word alone a call that broke of a run nothing of which is left in the org, its listing settling nothing', async () => {
+        // Dated by this machine's clock alone, the window settled a call
+        // whose records were in the org. The person settles it, by its name.
+        cut(
+          { sending: { object: 'Account', rows: 1, at } },
+          { object: 'Account', created: [A1], at },
+          { sending: { object: 'Contact', rows: 3, at } },
+          { broken: { object: 'Contact', rows: 3, at, brokeAt: later() } },
+          { end: { at: later(), status: 'partial' } },
+        );
+        const exit = stubExit();
+        // Removed, then purged from the recycle bin: nothing of the run is left.
+        await expect(main(argv('--remove', runFile, '--target', 'TGT', '--json'))).rejects.toThrow(
+          'exit 3',
+        );
+        org.purge(A1);
+        stdout = '';
+        // Refused, as a sweep is with no record of the run to date its window by.
+        vi.mocked(listSweep).mockResolvedValue({
+          ...listingOf(Date.parse(at) - 5_000, Date.parse(later()) + 61_000),
+          refusal: "The target did not date this run's writes",
+        });
+        const word = `Contact@${at}`;
+
+        await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json')).catch(
+          () => undefined,
+        );
+        expect(exit.stderr()).toContain(
+          `stays named: nothing the run created is left in the org or its recycle bin to date the ` +
+            `call's window, which cannot be checked: --accept-unread-call ${word}`,
+        );
+        expect(JSON.parse(stdout).inFlightCall).toMatchObject({ unchecked: 'runGone' });
+
+        stdout = '';
+        await main(
+          argv('--remove', runFile, '--target', 'TGT', '--accept-unread-call', word, '--json'),
+        ).catch(() => undefined);
+
+        expect(lastLine()).toMatchObject({
+          callSettled: { object: 'Contact', at, by: 'accepted' },
+        });
+        expect(JSON.parse(stdout).inFlightCall).toMatchObject({
+          settled: true,
+          by: 'accepted',
+          unchecked: 'runGone',
+        });
+      });
+
       it('settles every call that broke with one listing, and ends 0 after it', async () => {
         // Settled one a removal, a run with two broken calls ended its first
         // removal on 0, the second named nowhere in what it said.

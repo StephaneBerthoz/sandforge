@@ -1409,13 +1409,19 @@ describe('sandforge-sync --remove', () => {
     });
 
     describe('of a run that ended after a call that broke once out', () => {
-      // Its records gone from the org and its recycle bin, the sweep could
-      // not date the run's window: refused, it left the call named for good,
-      // and the next run of the configuration refused with no way out.
+      // Its records gone from the org and its recycle bin, nothing dates the
+      // call's window but this machine's clock: a listing that found nothing
+      // there settled a call whose records were in the org, and the next run
+      // copied them again. No sweep settles it then; the person does, at a
+      // word the refusal and the listing name, and nothing is deleted.
       beforeEach(connOverOrg);
       const plus = (ms: number): string => new Date(Date.parse(at) + ms).toISOString();
-      /** The run's file, of the saved configuration `cfg-1`, ended with the call that broke. */
-      const ended = (configId = 'cfg-1'): void => {
+      /**
+       * The run's file, of the saved configuration `cfg-1`, ended with the
+       * call that broke; without the user it wrote as, which its last read
+       * may never have kept.
+       */
+      const ended = (configId = 'cfg-1', user = false): void => {
         cut(
           { sending: { object: 'Account', rows: 1, at } },
           { object: 'Account', created: [A2], at },
@@ -1427,6 +1433,7 @@ describe('sandforge-sync --remove', () => {
         const head = JSON.parse(lines[0]) as { run: Record<string, unknown> };
         head.run.configId = configId;
         head.run.configName = configId;
+        if (!user) delete head.run.runUserId;
         writeFileSync(runFile, [JSON.stringify(head), ...lines.slice(1)].join('\n') + '\n');
       };
       /** Why the next run of `configId` is refused, or undefined when it is not. */
@@ -1441,45 +1448,155 @@ describe('sandforge-sync --remove', () => {
         ).refusal;
       const lastLine = (): unknown =>
         JSON.parse(readFileSync(runFile, 'utf8').trim().split('\n').at(-1) ?? '');
-
-      it('settles the call by its listing once the run was removed and its records purged, and lifts the refusal', async () => {
-        ended();
-        expect(await refused()).toContain('that broke once it was out');
-        const exit = stubExit();
-        await expect(main(argv('--remove', runFile, '--target', 'TGT', '--json'))).rejects.toThrow(
-          'exit 3',
-        );
-        org.purge(A2);
-
+      /** The call as the flag names it. */
+      const word = (): string => `Contact@${at}`;
+      /** `main`, its exit code: 0 when it returns. */
+      const exitOf = async (...args: string[]): Promise<number> => {
         stdout = '';
-        await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+        try {
+          await main(argv(...args));
+          return 0;
+        } catch (err: unknown) {
+          return Number(/exit (\d+)/.exec(String(err))?.[1] ?? -1);
+        }
+      };
+
+      it('keeps the call named once the run was removed and its records purged, names the word that settles it, and lifts the refusal at that word alone', async () => {
+        ended();
+        const refusal = await refused();
+        expect(refusal).toContain('that broke once it was out');
+        expect(refusal).toContain(`--accept-unread-call ${word()} settles it at your word`);
+        const exit = stubExit();
+        expect(await exitOf('--remove', runFile, '--target', 'TGT', '--json')).toBe(3);
+        org.purge(A2);
+        const before = readFileSync(runFile, 'utf8');
+
+        // Its listing settles nothing: the window has nothing of the org's to be dated by.
+        expect(await exitOf('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json')).toBe(
+          3,
+        );
+        expect(exit.stderr()).toContain(
+          "stays named: nothing the run created is left in the org or its recycle bin to date the call's " +
+            `window, which cannot be checked: --accept-unread-call ${word()} of the removal`,
+        );
+        expect(JSON.parse(stdout).inFlightCall).toMatchObject({ unchecked: 'runGone' });
+        expect(JSON.parse(stdout).inFlightCall).not.toHaveProperty('settled');
+        expect(readFileSync(runFile, 'utf8')).toBe(before);
+        expect(await refused()).toContain('that broke once it was out');
+
+        const deletes = org.deletes.length;
+        expect(
+          await exitOf(
+            '--remove',
+            runFile,
+            '--target',
+            'TGT',
+            '--accept-unread-call',
+            word(),
+            '--json',
+          ),
+        ).toBe(0);
 
         expect(exit.stderr()).toContain(
-          '  the call of 3 Contact row(s) that broke once it was out is settled',
+          `  the call of 3 Contact row(s) ${word()} is settled as you accepted (--accept-unread-call): ` +
+            'its window could not be checked, nothing the run created being left in the org or ' +
+            'its recycle bin',
         );
-        expect(lastLine()).toMatchObject({
-          callSettled: { object: 'Contact', at, by: 'sweep-list' },
+        expect(JSON.parse(stdout).inFlightCall).toMatchObject({
+          settled: true,
+          by: 'accepted',
+          unchecked: 'runGone',
         });
+        expect(lastLine()).toMatchObject({
+          callSettled: { object: 'Contact', at, by: 'accepted' },
+        });
+        expect(org.deletes).toHaveLength(deletes);
         expect(await refused()).toBeUndefined();
       });
 
-      it('settles the call by its listing once the run’s records were deleted by hand and purged, never removed', async () => {
+      it('settles at the word alone the call of a run whose records were deleted by hand and purged, never removed', async () => {
         ended();
         org.trash('Account', A2);
         org.purge(A2);
         const exit = stubExit();
 
-        await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+        await exitOf('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json');
+        expect(exit.stderr()).toContain('stays named: nothing the run created is left in the org');
+        expect(await refused()).toContain('that broke once it was out');
 
-        expect(exit.stderr()).not.toContain('sweep refused');
+        await exitOf(
+          '--remove',
+          runFile,
+          '--target',
+          'TGT',
+          '--accept-unread-call',
+          word(),
+          '--json',
+        );
+
         expect(lastLine()).toMatchObject({
-          callSettled: { object: 'Contact', at, by: 'sweep-list' },
+          callSettled: { object: 'Contact', at, by: 'accepted' },
         });
         expect(await refused()).toBeUndefined();
       });
 
+      it('refuses the word while a record of the run is in the org, whose listing checks the window, writing nothing', async () => {
+        ended();
+        const exit = stubExit();
+        const before = readFileSync(runFile, 'utf8');
+
+        expect(
+          await exitOf(
+            '--remove',
+            runFile,
+            '--target',
+            'TGT',
+            '--accept-unread-call',
+            word(),
+            '--json',
+          ),
+        ).toBe(1);
+
+        expect(exit.stderr()).toContain('UNREAD_CALL_READABLE');
+        expect(exit.stderr()).toContain('--sweep-list looks through it');
+        expect(org.deletes).toEqual([]);
+        expect(readFileSync(runFile, 'utf8')).toBe(before);
+      });
+
+      it('refuses, before any org, a word that names no open call of the run, and the word beside --sweep-list', async () => {
+        ended();
+        const exit = stubExit();
+
+        expect(
+          await exitOf(
+            '--remove',
+            runFile,
+            '--target',
+            'TGT',
+            '--accept-unread-call',
+            `Account@${at}`,
+          ),
+        ).toBe(2);
+        expect(exit.stderr()).toContain(`it names ${word()}`);
+        expect(
+          await exitOf(
+            '--remove',
+            runFile,
+            '--target',
+            'TGT',
+            '--sweep-list',
+            '--accept-unread-call',
+            word(),
+          ),
+        ).toBe(2);
+        expect(
+          await exitOf('--remove', runFile, '--target', 'TGT', '--accept-unread-call', 'Contact'),
+        ).toBe(2);
+        expect(org.deletes).toEqual([]);
+      });
+
       it('settles the call from the summary in the run’s file it names, and the removal after it ends 0', async () => {
-        ended('sandforge-sync');
+        ended('sandforge-sync', true);
         const printed = join(dir, 'printed.json');
         writeFileSync(
           printed,
