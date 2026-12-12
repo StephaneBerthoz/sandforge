@@ -3,12 +3,15 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  bulkRows,
   MAY_HAVE_BEEN_WRITTEN,
   seedInsert,
   STREAMING_THRESHOLD,
   type SeedInsertConnection,
   type SeedInsertDeps,
 } from './seedInsert.js';
+import type { InsertedRow } from './SeedOrchestrator.js';
+import { GOVERNOR_LIMIT_KEPT_WHOLE } from '../../core/common/governorLimit.js';
 import { nodeSeedRunCreations, SEED_RUNS_DIR } from './SeedRunCreations.js';
 import { nodeSyncRunCreations } from '../sync/SyncRunCreations.js';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
@@ -709,6 +712,547 @@ describe('the write path of a seed, into a target whose trigger passes a Salesfo
     expect(answer.errors).toHaveLength(99);
     expect(answer.rows).toHaveLength(200);
     expect(answer.rows?.slice(101).every((row) => row.error?.includes('Too many SOQL'))).toBe(true);
+  });
+});
+
+describe('the write path of a seed, a Bulk API job whose chunks a trigger refuses for a Salesforce limit', () => {
+  /*
+   * The words a real target answered: a trigger that ran two queries per
+   * record had each chunk of 200 a job handed it refused whole, past the 200
+   * queries an asynchronous transaction allows, and a REST call of 100
+   * refused past the 100 a synchronous one allows; 50 records went either
+   * way. The trigger's name here is not the org's.
+   */
+
+  /** A record of a job's chunk the trigger refused, in `sf__Error` as the job wrote it. */
+  const JOB_LIMIT_REFUSAL =
+    'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY:Ledger_Trigger: System.LimitException: Too many SOQL queries: 201:--';
+
+  /** A record of a REST call the trigger refused. */
+  const REST_LIMIT_REFUSAL = {
+    statusCode: 'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY',
+    message: 'Ledger_Trigger: System.LimitException: Too many SOQL queries: 101',
+    fields: [] as string[],
+  };
+
+  /** Why a job failed whole, naming the limit as a trigger's refusal would. */
+  const JOB_FAILED_FOR_THE_LIMIT =
+    'Ledger_Trigger: System.LimitException: Too many SOQL queries: 201';
+
+  /** The line an object's result opens with once records a job was refused for a limit went again. */
+  function jobLine(object: string, rows: number, what: string): string {
+    return (
+      `${object}: ${rows} record(s) a Bulk API job was refused for a Salesforce limit of the ` +
+      "target's automation, 200 at a time as a job hands them to a trigger, went again through " +
+      `REST: ${what}.`
+    );
+  }
+
+  /** The rows of a Bulk API CSV upload, by its header's columns: no comma or quote in a cell. */
+  function rowsOfCsv(csv: string): Array<Record<string, string>> {
+    const [header = '', ...lines] = csv.trim().split('\n');
+    const columns = header.split(',').map((cell) => cell.replace(/^"|"$/g, ''));
+    return lines.map((line) => {
+      const cells = line.split(',').map((cell) => cell.replace(/^"|"$/g, ''));
+      return Object.fromEntries(columns.map((column, i) => [column, cells[i] ?? '']));
+    });
+  }
+
+  /**
+   * An org whose trigger runs two queries per record, once for each
+   * transaction: a Bulk API job hands it its records 200 at a time and refuses
+   * a chunk of more than `jobAbove` record by record in its failed results,
+   * nothing of it written; a REST call of more than `restAbove` is refused so
+   * too. `refused` words a job's refusal of a record otherwise, or refuses a
+   * record no limit refused; `failed` fails the job whole with that error,
+   * its records `unprocessed`, or with no result at all (`results: false`).
+   * Every record written is kept with the row it came from, so a row written
+   * twice shows. `hooks.answering` sees each REST call before it answers.
+   */
+  function jobLimitOrg({
+    jobAbove = 100,
+    restAbove = 50,
+    refused,
+    failed,
+    results = true,
+  }: {
+    jobAbove?: number;
+    restAbove?: number;
+    refused?: (chunk: number) => string | undefined;
+    failed?: string;
+    results?: boolean;
+  } = {}) {
+    const rest: number[] = [];
+    const jobs: number[] = [];
+    const written: Array<{ id: string; row: Record<string, unknown> }> = [];
+    const hooks: {
+      answering?: (rows: number, call: number) => Promise<void> | void;
+      throws?: (rows: number, call: number) => Error | undefined;
+    } = {};
+    let made = 0;
+    const save = (row: Record<string, unknown>): string => {
+      // Ids that differ in their first fifteen characters, as a run's file keeps them.
+      const id = `a00${String(++made).padStart(12, '0')}AAA`;
+      written.push({ id, row });
+      return id;
+    };
+    const conn: SeedInsertConnection = {
+      sobject: () => ({
+        create: async (sent) => {
+          rest.push(sent.length);
+          await hooks.answering?.(sent.length, rest.length);
+          const thrown = hooks.throws?.(sent.length, rest.length);
+          if (thrown) throw thrown;
+          if (sent.length > restAbove) {
+            return sent.map(() => ({ success: false, errors: [REST_LIMIT_REFUSAL] }));
+          }
+          return sent.map((row) => ({ success: true, id: save(row) }));
+        },
+      }),
+      query: async () => ({ records: [] }),
+      bulk2: {
+        createJob: () => {
+          const number = jobs.length + 1;
+          let uploaded: Array<Record<string, string>> = [];
+          /** The job's answer, as jsforce's `getAllResults` gives it. */
+          let answer = {
+            successfulResults: [] as Array<Record<string, unknown>>,
+            failedResults: [] as Array<Record<string, unknown>>,
+            unprocessedRecords: [] as Array<Record<string, unknown>>,
+          };
+          const job: BulkJobHandle = {
+            id: `750${String(number).padStart(12, '0')}AAA`,
+            open: async () => {},
+            uploadData: async (csv) => {
+              uploaded = rowsOfCsv(csv);
+              jobs.push(uploaded.length);
+            },
+            close: async () => {
+              answer = { successfulResults: [], failedResults: [], unprocessedRecords: [] };
+              if (failed !== undefined) {
+                if (results) answer.unprocessedRecords.push(...uploaded);
+                return;
+              }
+              // The trigger is handed the job's records 200 at a time.
+              for (let at = 0; at < uploaded.length; at += 200) {
+                const chunk = uploaded.slice(at, at + 200);
+                const error =
+                  refused?.(chunk.length) ??
+                  (chunk.length > jobAbove ? JOB_LIMIT_REFUSAL : undefined);
+                for (const cells of chunk) {
+                  if (error !== undefined) {
+                    answer.failedResults.push({ sf__Id: '', sf__Error: error, ...cells });
+                  } else {
+                    answer.successfulResults.push({
+                      sf__Id: save(cells),
+                      sf__Created: 'true',
+                      ...cells,
+                    });
+                  }
+                }
+              }
+            },
+            abort: async () => {},
+            check: async () =>
+              failed === undefined
+                ? { state: 'JobComplete', numberRecordsProcessed: uploaded.length }
+                : { state: 'Failed', numberRecordsProcessed: 0, errorMessage: failed },
+            getAllResults: async () => answer,
+          };
+          return job;
+        },
+      },
+    };
+    return { conn, rest, jobs, written, hooks };
+  }
+
+  /** The write path over `org`, with the panel's defaults and what `extra` sets. */
+  function jobWriter(org: ReturnType<typeof jobLimitOrg>, extra: Partial<SeedInsertDeps> = {}) {
+    const logged: string[] = [];
+    const signal = extra.signal ?? new AbortController().signal;
+    const insert = seedInsert({
+      conn: org.conn,
+      bulkThreshold: 200,
+      bulkManager: new BulkApiManager(5),
+      retry: new RetryableOperation({ retryConfig: { maxRetries: 0 }, signal }),
+      signal,
+      label: 'seed:execute op-1',
+      log: (line) => logged.push(line),
+      onProgress: () => {},
+      ...extra,
+    });
+    return { insert, logged };
+  }
+
+  /** Whether each row names the record written from the record at its place, each written once. */
+  function eachWrittenOnceAtItsPlace(
+    org: ReturnType<typeof jobLimitOrg>,
+    sent: ReadonlyArray<Record<string, unknown>>,
+    rows: readonly InsertedRow[] | undefined,
+  ): boolean {
+    const idOf = new Map(org.written.map(({ id, row }) => [row['Name'], id]));
+    return (
+      rows !== undefined &&
+      org.written.length === sent.length &&
+      idOf.size === sent.length &&
+      rows.length === sent.length &&
+      sent.every((record, i) => rows[i].id !== undefined && rows[i].id === idOf.get(record['Name']))
+    );
+  }
+
+  it('reads the limit a job refused a record for from its one error, in the words of the gate: code, message, no field', () => {
+    const rows = bulkRows(
+      { outcomes: [{ recordIndex: 0, success: false, error: JOB_LIMIT_REFUSAL }] },
+      1,
+    );
+
+    expect(rows).toEqual([
+      {
+        error: JOB_LIMIT_REFUSAL,
+        errorDetails: [
+          {
+            statusCode: 'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY',
+            message: 'Ledger_Trigger: System.LimitException: Too many SOQL queries: 201',
+            fields: [],
+          },
+        ],
+      },
+    ]);
+  });
+
+  it('writes every record a job was refused for the limit through REST: one on its own, then in halves, never at 200, each at its place', async () => {
+    const org = jobLimitOrg();
+    const { insert, logged } = jobWriter(org);
+    const sent = records(250);
+
+    const answer = await insert('org', 'Account', sent, 200);
+
+    expect(org.jobs).toEqual([250]);
+    // The call of 99 is the half queued before the call of 100 was refused,
+    // sent at the size the limit had called for when it was queued: a known
+    // gap of the splitting, a call and a run of the trigger more than the
+    // size learnt needs, pinned here as it stands.
+    expect(org.rest).toEqual([1, 100, 50, 50, 99, 50, 49]);
+    expect(answer.successIds).toHaveLength(250);
+    expect(answer.errors).toEqual([]);
+    expect(answer.stopped).toBeUndefined();
+    expect(eachWrittenOnceAtItsPlace(org, sent, answer.rows)).toBe(true);
+    expect(answer.limitNotes).toEqual([
+      jobLine('Account', 200, '200 written'),
+      'Account: Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a time, ' +
+        '7 calls more.',
+    ]);
+    expect(answer.notes).toBeUndefined();
+    expect(logged).toEqual([
+      "[WARN] seed:execute op-1: Account: Ledger_Trigger hit Too many SOQL queries on a Bulk API job's chunk of 200",
+    ]);
+  });
+
+  it('sends the records the next job of the object is refused for the limit at the size learnt, no record on its own, and says the whole object once', async () => {
+    const org = jobLimitOrg();
+    const { insert } = jobWriter(org);
+
+    await insert('org', 'Account', records(250), 200);
+    const second = await insert(
+      'org',
+      'Account',
+      records(250).map((r) => ({ Name: `${String(r['Name'])}b` })),
+      200,
+    );
+
+    expect(org.jobs).toEqual([250, 250]);
+    expect(org.rest).toEqual([1, 100, 50, 50, 99, 50, 49, 50, 50, 50, 50]);
+    expect(second.successIds).toHaveLength(250);
+    expect(second.errors).toEqual([]);
+    expect(org.written).toHaveLength(500);
+    expect(second.limitNotes).toEqual([
+      jobLine('Account', 400, '400 written'),
+      'Account: Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a time, ' +
+        '11 calls more.',
+    ]);
+  });
+
+  it('sends nothing again when the requests the org has left allow no smaller call: the records stay refused as the job refused them', async () => {
+    const org = jobLimitOrg();
+    const { insert } = jobWriter(org, { splitAllowance: 0 });
+
+    const answer = await insert('org', 'Account', records(250), 200);
+
+    expect(org.rest).toEqual([]);
+    expect(answer.successIds).toHaveLength(50);
+    expect(answer.errors).toEqual(Array.from({ length: 200 }, () => JOB_LIMIT_REFUSAL));
+    expect(answer.limitNotes).toEqual([
+      'Account: Ledger_Trigger hit Too many SOQL queries on a call of 200.',
+      '200 not sent in smaller calls: what the org has left today allowed the run none.',
+    ]);
+  });
+
+  it.each([
+    [
+      'a validation rule',
+      jobLimitOrg({
+        refused: () => 'FIELD_CUSTOM_VALIDATION_EXCEPTION:Title is not one we use.:Title --',
+      }),
+    ],
+    [
+      "a trigger's recursion, which Salesforce says as a limit",
+      jobLimitOrg({
+        refused: () =>
+          'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY:Ledger_Trigger: System.LimitException: Maximum trigger depth exceeded:--',
+      }),
+    ],
+    [
+      'two errors, the first a limit',
+      jobLimitOrg({
+        refused: () =>
+          `${JOB_LIMIT_REFUSAL} FIELD_CUSTOM_VALIDATION_EXCEPTION:Title is not one we use.:Title --`,
+      }),
+    ],
+    [
+      'nothing the job processed, its error naming the limit',
+      jobLimitOrg({ failed: JOB_FAILED_FOR_THE_LIMIT }),
+    ],
+    [
+      'no result at all, the job failed for the limit',
+      jobLimitOrg({ failed: JOB_FAILED_FOR_THE_LIMIT, results: false }),
+    ],
+  ])(
+    'sends no record a job refused for %s again: no limit is read but from a record’s own one error',
+    async (_why, org) => {
+      const { insert, logged } = jobWriter(org);
+
+      const answer = await insert('org', 'Account', records(201), 200);
+
+      expect(org.rest).toEqual([]);
+      expect(answer.successIds).toEqual([]);
+      expect(answer.errors).toHaveLength(201);
+      expect(answer.limitNotes).toBeUndefined();
+      expect(logged).toEqual([]);
+    },
+  );
+
+  it('sends no more than two records on their own when they are refused for the limit too, the others left as the job refused them, and says it', async () => {
+    // A trigger past the limit for every record, alone or not.
+    const org = jobLimitOrg({ restAbove: 0 });
+    const { insert } = jobWriter(org);
+
+    const answer = await insert('org', 'Account', records(250), 200);
+
+    expect(org.rest).toEqual([1, 1]);
+    expect(answer.successIds).toHaveLength(50);
+    expect(answer.errors).toHaveLength(200);
+    expect(answer.rows?.slice(2, 200).every((row) => row.error === JOB_LIMIT_REFUSAL)).toBe(true);
+    expect(answer.limitNotes).toEqual([
+      jobLine('Account', 2, '0 written, 2 still refused'),
+      'Account: Ledger_Trigger hit Too many SOQL queries on a call of 200, and 2 records sent on ' +
+        'their own were refused too: not sent in smaller calls, 2 calls more.',
+      GOVERNOR_LIMIT_KEPT_WHOLE,
+    ]);
+  });
+
+  it('never sends again the records of a call that broke once it was out, and says the org may hold them', async () => {
+    const org = jobLimitOrg();
+    // The call of 100 is cut once out: whatever the org did with it, it goes no more.
+    org.hooks.throws = (rows) =>
+      rows === 100
+        ? Object.assign(new Error('request to the org failed, reason: ECONNRESET'), {
+            name: 'FetchError',
+            type: 'system',
+            code: 'ECONNRESET',
+            errno: 'ECONNRESET',
+          })
+        : undefined;
+    const { insert } = jobWriter(org);
+
+    const answer = await insert('org', 'Account', records(250), 200);
+
+    expect(org.rest).toEqual([1, 100, 99, 50, 49]);
+    expect(answer.successIds).toHaveLength(150);
+    expect(answer.errors).toHaveLength(100);
+    expect(answer.errors.every((error) => error.endsWith(MAY_HAVE_BEEN_WRITTEN))).toBe(true);
+    expect(answer.limitNotes?.[0]).toBe(
+      jobLine('Account', 200, '100 written, 100 whose call broke once sent: the org may hold them'),
+    );
+  });
+
+  it('stops before its next call once the run is cancelled: the records not sent again keep the job’s refusal, none is lost from the account or written twice', async () => {
+    const org = jobLimitOrg();
+    const stop = new AbortController();
+    // Cancelled as the first of the halves goes.
+    org.hooks.answering = (rows) => {
+      if (rows === 100) stop.abort();
+    };
+    const { insert } = jobWriter(org, { signal: stop.signal });
+
+    const answer = await insert('org', 'Account', records(250), 200);
+
+    expect(org.rest).toEqual([1, 100]);
+    expect(answer.stopped).toBe(true);
+    // The job's 50 and the record sent on its own.
+    expect(answer.successIds).toHaveLength(51);
+    expect(org.written).toHaveLength(51);
+    expect(answer.errors).toHaveLength(199);
+    expect(answer.rows).toHaveLength(250);
+    // The 100 the refused call held, refused as it answered them; the 99 of
+    // the half never sent, as the job refused them.
+    expect(
+      answer.rows
+        ?.slice(1, 101)
+        .every((row) =>
+          row.error?.startsWith('CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: Ledger_Trigger'),
+        ),
+    ).toBe(true);
+    expect(answer.rows?.slice(101, 200).every((row) => row.error === JOB_LIMIT_REFUSAL)).toBe(true);
+    expect(answer.limitNotes?.[0]).toBe(
+      jobLine('Account', 200, '1 written, 199 not sent again: the run was stopped'),
+    );
+  });
+
+  it('sends nothing again once the run was cancelled as the job ended, and says the records it refused for the limit were not sent again', async () => {
+    const org = jobLimitOrg();
+    const stop = new AbortController();
+    const { insert } = jobWriter(org, {
+      signal: stop.signal,
+      // The cancel comes as the job's answer is told.
+      calls: {
+        sending: () => {},
+        answered: () => stop.abort(),
+      },
+    });
+
+    const answer = await insert('org', 'Account', records(250), 200);
+
+    expect(org.rest).toEqual([]);
+    expect(answer.stopped).toBe(true);
+    expect(answer.successIds).toHaveLength(50);
+    expect(answer.errors).toEqual(Array.from({ length: 200 }, () => JOB_LIMIT_REFUSAL));
+    expect(answer.limitNotes).toEqual([
+      jobLine('Account', 200, '0 written, 200 not sent again: the run was stopped'),
+    ]);
+  });
+
+  it('keeps the job and each call that sends its records again before it goes, so a run killed during one names that call, and no job', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'seed-insert-job-limit-'));
+    try {
+      const runs = nodeSeedRunCreations(dir);
+      const recorder = runs.recorder({ runId: 'op-job-limit', targetOrgId: 'org-target' });
+      const org = jobLimitOrg();
+      const told: string[] = [];
+      /** What the run's file named under way as each call went, read before it answered. */
+      const underWay: Array<{ rows?: number; job?: string } | undefined> = [];
+      org.hooks.answering = async (rows) => {
+        // Read as `sandforge seed --remove` reads a run killed now (`inFlight`).
+        await vi.waitFor(async () =>
+          expect((await runs.get('op-job-limit'))?.inFlight?.rows).toBe(rows),
+        );
+        const inFlight = (await runs.get('op-job-limit'))?.inFlight;
+        underWay.push(inFlight && { rows: inFlight.rows, job: inFlight.job });
+      };
+      const { insert } = jobWriter(org, {
+        calls: {
+          sending: (object, rows, call) => {
+            told.push(`sending ${object} ${rows}${call?.job ? ' job' : ''}`);
+            recorder.sending(object, rows, call);
+          },
+          answered: (object, ids) => {
+            told.push(`answered ${object} ${ids.length}`);
+            recorder.answered(object, ids);
+          },
+        },
+      });
+
+      const answer = await insert('org', 'Account', records(250), 200);
+
+      expect(answer.successIds).toHaveLength(250);
+      expect(underWay).toEqual(
+        [1, 100, 50, 50, 99, 50, 49].map((rows) => ({ rows, job: undefined })),
+      );
+      expect(told).toEqual([
+        'sending Account 250',
+        'sending Account 250 job',
+        'answered Account 50',
+        'sending Account 1',
+        'answered Account 1',
+        'sending Account 100',
+        'answered Account 0',
+        'sending Account 50',
+        'answered Account 50',
+        'sending Account 50',
+        'answered Account 50',
+        'sending Account 99',
+        'answered Account 0',
+        'sending Account 50',
+        'answered Account 50',
+        'sending Account 49',
+        'answered Account 49',
+      ]);
+      await vi.waitFor(async () => {
+        const kept = await runs.get('op-job-limit');
+        expect(kept?.inFlight).toBeUndefined();
+        expect(new Set(kept?.created.flatMap((object) => object.ids))).toEqual(
+          new Set(answer.successIds),
+        );
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('leaves in the run’s file, read by a store of its own, the call a run was killed during as it sent again what a job was refused, its job answered and named no more', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'seed-insert-job-killed-'));
+    try {
+      const recorder = nodeSeedRunCreations(dir).recorder({
+        runId: 'op-job-killed',
+        targetOrgId: 'org-target',
+      });
+      const org = jobLimitOrg();
+      // The call of 100 goes out and never answers: the run is killed during it.
+      org.hooks.answering = (rows) => (rows === 100 ? new Promise<never>(() => {}) : undefined);
+      const { insert } = jobWriter(org, {
+        calls: {
+          sending: (object, rows, call) => recorder.sending(object, rows, call),
+          answered: (object, ids) => recorder.answered(object, ids),
+        },
+      });
+
+      void insert('org', 'Account', records(250), 200);
+      await vi.waitFor(() => expect(org.rest).toEqual([1, 100]));
+
+      // Read as the next `sandforge seed --remove` reads it, by another process.
+      await vi.waitFor(async () => {
+        const kept = await nodeSeedRunCreations(dir).get('op-job-killed');
+        expect(kept?.inFlight).toMatchObject({ objectApiName: 'Account', rows: 100 });
+        expect(kept?.inFlight?.job).toBeUndefined();
+        expect(kept?.jobs).toBeUndefined();
+        // The job's 50 and the record sent on its own.
+        expect(new Set(kept?.created.flatMap((object) => object.ids))).toEqual(
+          new Set(org.written.map(({ id }) => id)),
+        );
+        expect(org.written).toHaveLength(51);
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('sends again the records an upload of more than 10 000 was refused for the limit', async () => {
+    // A REST call of 100 taken, so that the halves go as they are queued.
+    const org = jobLimitOrg({ restAbove: 100 });
+    const { insert } = jobWriter(org);
+    const sent = records(STREAMING_THRESHOLD + 100);
+
+    const answer = await insert('org', 'Account', sent, 200);
+
+    expect(org.jobs).toEqual([STREAMING_THRESHOLD + 100]);
+    // The job's last chunk of 100 taken; its 50 chunks of 200 refused.
+    expect(org.rest).toEqual([1, ...Array.from({ length: 99 }, () => 100), 99]);
+    expect(answer.successIds).toHaveLength(STREAMING_THRESHOLD + 100);
+    expect(answer.errors).toEqual([]);
+    expect(answer.stopped).toBeUndefined();
+    expect(new Set(org.written.map(({ row }) => row['Name'])).size).toBe(STREAMING_THRESHOLD + 100);
+    expect(answer.limitNotes?.[0]).toBe(
+      jobLine('Account', STREAMING_THRESHOLD, `${STREAMING_THRESHOLD} written`),
+    );
   });
 });
 

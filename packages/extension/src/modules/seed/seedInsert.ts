@@ -37,6 +37,18 @@
  * written: none of its records is sent again, whatever its words. One that
  * broke once it was out (`whatTheWriteLeft`) is left under way in the run's
  * file, and its records say the org may hold them.
+ *
+ * A Bulk API job hands a trigger its records 200 at a time, a size no one
+ * sets, and a trigger past a limit on 200 has each such chunk refused whole:
+ * a seed of 250 into a target whose trigger ran two queries per record wrote
+ * the 50 of the job's last chunk and left 200 refused, where the same seed
+ * through REST wrote them all. The records a job was refused so, by the words
+ * of their own one error, go again through REST as the records of a call of
+ * 200 refused (`SplitRun.refusedIn`), before those refused for a lock: a
+ * record on its own first, then in calls half as large, never at 200, out of
+ * the same allowance. Each is answered in its place; one the cancel left
+ * unsent keeps the job's answer. The object's result says how many went
+ * again and what became of them, before what the calls cost.
  */
 
 import {
@@ -47,6 +59,7 @@ import {
 } from '@sandforge/shared';
 import {
   allowedFor,
+  BULK_CHUNK,
   GOVERNOR_LIMIT_ALONE,
   GOVERNOR_LIMIT_KEPT_WHOLE,
   limitSplitting,
@@ -256,20 +269,66 @@ function limitOf(row: InsertedRow | undefined): GovernorLimitCause | undefined {
 }
 
 /**
- * What an object's result says of the calls a limit of the target's
- * automation refused, over the run so far: which trigger hit which limit on
- * a call of how many, the size it went at and the calls that cost; the
- * records kept from smaller calls once the allowance was spent; and, for a
- * record refused though sent on its own, what to fix. Nothing when no record
- * of it was settled after a refusal. As a removal says them
- * (`deleteLimitNotes`), its object named first, as the object's other notes.
- * Given with every insert of the object as its whole account
- * (`InsertResult.limitNotes`), which the object's result says once.
+ * What became, over the run, of the records of an object a Bulk API job was
+ * refused for a limit of the target's automation and that went again through
+ * REST: written, refused again, answered by a call that broke once sent, or
+ * waiting to go when the run was stopped. Those the allowance or the object
+ * kept whole never sent again are not among them: the cost line counts them.
  */
-function limitNotesOf(report: SmallerCalls, splitting: LimitSplitting): string[] {
-  if (report.rows + report.alone + report.notSplit + report.keptWhole === 0) return [];
+interface JobRowsAgain {
+  written: number;
+  refused: number;
+  mayHaveWritten: number;
+  notSent: number;
+}
+
+/** Whether a record's answer is that of a REST call that broke once sent: see {@link MAY_HAVE_BEEN_WRITTEN}. */
+function mayHaveBeenWritten(row: InsertedRow): boolean {
+  return row.id === undefined && row.error?.endsWith(MAY_HAVE_BEEN_WRITTEN) === true;
+}
+
+/** The line of an object some of whose records a job was refused for a limit went again: see {@link JobRowsAgain}. */
+function jobRowsAgainLine(objectApiName: string, again: JobRowsAgain): string | undefined {
+  const went = again.written + again.refused + again.mayHaveWritten + again.notSent;
+  if (went === 0) return undefined;
+  return (
+    `${objectApiName}: ${went} record(s) a Bulk API job was refused for a Salesforce limit of ` +
+    `the target's automation, ${BULK_CHUNK} at a time as a job hands them to a trigger, went ` +
+    `again through REST: ${again.written} written` +
+    (again.refused > 0 ? `, ${again.refused} still refused` : '') +
+    (again.mayHaveWritten > 0
+      ? `, ${again.mayHaveWritten} whose call broke once sent: the org may hold them`
+      : '') +
+    (again.notSent > 0 ? `, ${again.notSent} not sent again: the run was stopped` : '') +
+    '.'
+  );
+}
+
+/**
+ * What an object's result says of the calls a limit of the target's
+ * automation refused, over the run so far: how many records a Bulk API job
+ * was refused so went again through REST and what became of them; which
+ * trigger hit which limit on a call of how many, the size it went at and the
+ * calls that cost; the records kept from smaller calls once the allowance
+ * was spent; and, for a record refused though sent on its own, what to fix.
+ * The cost said only once a record of it was settled after a refusal. As a
+ * removal says them (`deleteLimitNotes`), its object named first, as the
+ * object's other notes. Given with every insert of the object as its whole
+ * account (`InsertResult.limitNotes`), which the object's result says once.
+ */
+function limitNotesOf(
+  objectApiName: string,
+  report: SmallerCalls | undefined,
+  splitting: LimitSplitting,
+  jobRows: JobRowsAgain | undefined,
+): string[] {
+  const jobLine = jobRows && jobRowsAgainLine(objectApiName, jobRows);
+  const notes = jobLine === undefined ? [] : [jobLine];
+  if (!report || report.rows + report.alone + report.notSplit + report.keptWhole === 0) {
+    return notes;
+  }
   const key = insertKey(report.objectApiName);
-  const notes = [`${report.objectApiName}: ${smallerCallsNote(report)}`];
+  notes.push(`${report.objectApiName}: ${smallerCallsNote(report)}`);
   if (report.notSplit > 0) {
     notes.push(notSplitNote(report.notSplit, allowedFor(splitting.allowance, key), 'run'));
   }
@@ -353,23 +412,49 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
    * the cancel came before a call: the rows are those of the records before
    * it, one the org refused for a limit and that waited to go again smaller
    * as the org refused it.
+   *
+   * Given `refusedIn`, the records are those a Bulk API job was refused for a
+   * limit, with what it answered each: they go as the records of a call of
+   * {@link BULK_CHUNK} refused, never at that size (`SplitRun.refusedIn`),
+   * and each waits to go with the job's answer, which one the cancel left
+   * unsent keeps. `sentAgain` names the records a REST call answered,
+   * `unsent` those the cancel left waiting to go.
    */
   const sendThroughRest = async (
     objectApiName: string,
     records: Record<string, unknown>[],
     batchSize: number,
-  ): Promise<{ rows: InsertedRow[]; stopped?: true }> => {
+    refusedIn?: { answers: readonly InsertedRow[]; cause?: GovernorLimitCause },
+  ): Promise<{
+    rows: InsertedRow[];
+    stopped?: true;
+    sentAgain: ReadonlySet<number>;
+    unsent: ReadonlySet<number>;
+  }> => {
+    /** The records a REST call answered, not a call that answered before this one. */
+    const sentAgain = new Set<number>();
+    /** The records the cancel left waiting to go, answered as the org last refused them. */
+    const unsent = new Set<number>();
     // A cancel stops the insert before each call, with what the calls
     // before it created: the rest of a large object used to be inserted
     // after the seed was cancelled. The first call included, as in the
     // writer Sync writes through: the run looks at the cancel just before it
     // inserts, and nothing between the two waits today, but a cancel that
     // came between them would still send a call. The calls after it are
-    // looked at by `beforeEachSend`.
-    if (signal.aborted) return { rows: [], stopped: true };
+    // looked at by `beforeEachSend`. Records a job refused keep its answer.
+    if (signal.aborted) {
+      if (!refusedIn) return { rows: [], stopped: true, sentAgain, unsent };
+      records.forEach((_, index) => unsent.add(index));
+      return { rows: [...refusedIn.answers], stopped: true, sentAgain, unsent };
+    }
     const rows = Array.from<InsertedRow | undefined>({ length: records.length });
-    /** What the org answered a record it refused for a limit, while it waits to go again smaller. */
-    const refusedForALimit = new Map<number, InsertedRow>();
+    /**
+     * What the org answered a record it refused for a limit, while it waits
+     * to go again smaller: a job's answer first, for the records it refused.
+     */
+    const refusedForALimit = new Map<number, InsertedRow>(
+      (refusedIn?.answers ?? []).map((answer, index): [number, InsertedRow] => [index, answer]),
+    );
     const { stopped } = await sendSplittingOnLimits<number, InsertedRow>(
       records.map((_, index) => index),
       {
@@ -377,6 +462,15 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
         sizes: splitting.sizes,
         allowance: splitting.allowance,
         maxSize: callSizeOf(batchSize),
+        ...(refusedIn
+          ? {
+              refusedIn: {
+                from: BULK_CHUNK,
+                answers: refusedIn.answers,
+                ...(refusedIn.cause ? { cause: refusedIn.cause } : {}),
+              },
+            }
+          : {}),
         beforeEachSend: () => (signal.aborted ? 'stop' : undefined),
         send: async (part) => {
           const batch = part.map((index) => records[index]);
@@ -447,7 +541,7 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
           if (cause && answer) refusedForALimit.set(index, answer);
           return cause;
         },
-        settle: (part, answers, again) => {
+        settle: (part, answers, again, _notes, held) => {
           part.forEach((index, at) => {
             if (again.has(at)) return;
             // One answer per record sent is what the API gives; a record it
@@ -457,30 +551,46 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
                 `No result returned for the record: the org answered ${answers.length} ` +
                 `of the ${part.length} records of its call`,
             };
+            // Held, a record is settled with what an earlier answer said:
+            // a job's, for one a job refused that is not sent again.
+            if (!held) sentAgain.add(index);
           });
         },
         // The refusal alone: what follows it — a record on its own, smaller
         // calls, or none when the allowance pays for none — is the object's
-        // result's to say.
+        // result's to say. A job's chunk is said as such: no call of that
+        // size went, and no batch size makes one smaller.
         onFirstRefusal: (report) =>
           deps.log(
             `[WARN] ${label}: ${report.objectApiName}: ` +
               `${report.automation ?? "the target's automation"} hit ` +
-              `${report.limit ?? 'a Salesforce limit'} on a call of ${report.from}`,
+              `${report.limit ?? 'a Salesforce limit'} on ` +
+              (refusedIn ? `a Bulk API job's chunk of ${report.from}` : `a call of ${report.from}`),
           ),
       },
     );
     if (stopped) {
       // The records the org refused for a limit and that waited to go again
-      // are refused as it refused them; the others were never sent.
+      // are refused as it refused them — a job's as the job did —; the
+      // others were never sent.
       for (const index of [...stopped.part, ...stopped.rest]) {
         const refusal = refusedForALimit.get(index);
-        if (refusal && rows[index] === undefined) rows[index] = refusal;
+        if (refusal && rows[index] === undefined) {
+          rows[index] = refusal;
+          unsent.add(index);
+        }
       }
-      return { rows: settledRows(rows), stopped: true };
+      return { rows: settledRows(rows), stopped: true, sentAgain, unsent };
     }
-    return { rows: settledRows(rows) };
+    return { rows: settledRows(rows), sentAgain, unsent };
   };
+
+  /**
+   * By object, what became of the records a Bulk API job was refused for a
+   * limit and that went again through REST, over every insert of the run:
+   * the object's result says it once, as its whole account.
+   */
+  const jobRowsAgain = new Map<string, JobRowsAgain>();
 
   /**
    * `answer` with the object's whole account of the limits its calls met over
@@ -488,9 +598,71 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
    * object's result says it once, from the last insert of it.
    */
   const withLimitNotes = (objectApiName: string, answer: InsertResult): InsertResult => {
-    const report = splitting.sizes.report(insertKey(objectApiName));
-    const limitNotes = report ? limitNotesOf(report, splitting) : [];
+    const limitNotes = limitNotesOf(
+      objectApiName,
+      splitting.sizes.report(insertKey(objectApiName)),
+      splitting,
+      jobRowsAgain.get(objectApiName),
+    );
     return limitNotes.length > 0 ? { ...answer, limitNotes } : answer;
+  };
+
+  /**
+   * The records of `rows` — a Bulk API job's answer, in the order of
+   * `records` — the job was refused for a limit of the target's automation,
+   * by the words of their own one error (`limitOf`), sent again through REST
+   * as the records of a call of {@link BULK_CHUNK} refused (`sendThroughRest`
+   * given `refusedIn`): a record on its own first, then in calls half as
+   * large, every call paid out of the run's allowance — or left refused as
+   * the job answered them, the object left whole or the allowance spent. Each
+   * row of the job's in its place, but theirs, which the REST calls answer.
+   *
+   * A record refused for anything else is not among them, nor one the job
+   * never processed or gave no result for, whatever the job's own error
+   * says: none of those answers is the record's own. `again` when some went
+   * to REST; `stopped` when the cancel came first or between two calls: the
+   * records not sent again keep the job's answer.
+   */
+  const limitsAgain = async (
+    objectApiName: string,
+    records: Record<string, unknown>[],
+    rows: InsertedRow[],
+    batchSize: number,
+  ): Promise<{ rows: InsertedRow[]; again?: true; stopped?: true }> => {
+    let cause: GovernorLimitCause | undefined;
+    const at = rows.flatMap((row, i) => {
+      const found = limitOf(row);
+      if (!found) return [];
+      cause ??= found;
+      return [i];
+    });
+    if (at.length === 0) return { rows };
+    const sent = await sendThroughRest(
+      objectApiName,
+      at.map((i) => records[i]),
+      batchSize,
+      { answers: at.map((i) => rows[i]), ...(cause ? { cause } : {}) },
+    );
+    const merged = [...rows];
+    sent.rows.forEach((row, k) => {
+      merged[at[k]] = row;
+    });
+    const tally = jobRowsAgain.get(objectApiName) ?? {
+      written: 0,
+      refused: 0,
+      mayHaveWritten: 0,
+      notSent: 0,
+    };
+    for (const k of sent.sentAgain) {
+      const row = sent.rows[k];
+      if (row === undefined) continue;
+      if (row.id !== undefined) tally.written++;
+      else if (mayHaveBeenWritten(row)) tally.mayHaveWritten++;
+      else tally.refused++;
+    }
+    tally.notSent += sent.unsent.size;
+    jobRowsAgain.set(objectApiName, tally);
+    return { rows: merged, again: true, ...(sent.stopped ? { stopped: true } : {}) };
   };
 
   const wait = deps.wait ?? ((ms: number) => waitUnlessStopped(ms, signal));
@@ -575,16 +747,23 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
       );
       deps.calls?.answered(objectApiName, streamResult.aborted ? [] : streamResult.successIds);
       // Read record by record, as a job's answer is, to send again those
-      // refused for a lock; the rows stay the job's own, as before.
+      // refused for a limit, then for a lock; the rows stay the job's own, as
+      // before.
       const streamed = streamResult.aborted
         ? undefined
         : bulkRows(
             { outcomes: streamResult.outcomes ?? [], unmatchedIds: streamResult.unmatchedIds },
             records.length,
           );
-      const locked = streamed && (await lockedAgain(objectApiName, records, streamed, batchSize));
-      if (locked && locked.notes.length > 0) {
-        return { ...answeredBy(locked.rows), notes: locked.notes };
+      const limits = streamed && (await limitsAgain(objectApiName, records, streamed, batchSize));
+      // Cancelled as they went: what the job and the calls before the cancel answered.
+      if (limits?.stopped) return { ...answeredBy(limits.rows), stopped: true };
+      const locked = limits && (await lockedAgain(objectApiName, records, limits.rows, batchSize));
+      if (locked && (locked.notes.length > 0 || limits.again)) {
+        return {
+          ...answeredBy(locked.rows),
+          ...(locked.notes.length > 0 ? { notes: locked.notes } : {}),
+        };
       }
       return {
         successIds: streamResult.successIds,
@@ -613,10 +792,27 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
       deps.calls?.sending(objectApiName, records.length);
       const bulkResult = await bulkExecutor.executeBulk(bulkDeps, objectApiName, 'insert', records);
       deps.calls?.answered(objectApiName, bulkResult.aborted ? [] : bulkResult.successIds);
+      // Never sent again on a guess: a job the cancel aborted, or one whose
+      // answer cannot be laid on its records, gives no rows.
       const rows = bulkRows(bulkResult, records.length);
-      const locked = rows && (await lockedAgain(objectApiName, records, rows, batchSize));
-      if (locked && locked.notes.length > 0) {
-        return { ...answeredBy(locked.rows), rows: locked.rows, notes: locked.notes };
+      // The records it was refused for a limit go again first, then those
+      // refused for a lock, in the order Sync's writer sends them: one a
+      // REST call of the first refuses for a lock goes again with the job's.
+      const limits = rows && (await limitsAgain(objectApiName, records, rows, batchSize));
+      // Cancelled as they went: what the job and the calls before the cancel
+      // answered, each record in its place, nothing sent again for a lock.
+      if (limits?.stopped) {
+        return { ...answeredBy(limits.rows), rows: limits.rows, stopped: true };
+      }
+      const locked = limits && (await lockedAgain(objectApiName, records, limits.rows, batchSize));
+      // Once a record went again, the result is that of the rows merged,
+      // not the job's alone.
+      if (locked && (locked.notes.length > 0 || limits.again)) {
+        return {
+          ...answeredBy(locked.rows),
+          rows: locked.rows,
+          ...(locked.notes.length > 0 ? { notes: locked.notes } : {}),
+        };
       }
       return {
         successIds: bulkResult.successIds,
