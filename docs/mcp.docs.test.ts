@@ -655,6 +655,28 @@ describe('docs/mcp.md', () => {
     );
   });
 
+  it('says a production source cloned by clone_record or clone_records is anonymized, always, as the server runs them', () => {
+    const clone = section('A clone of the whole org');
+    const rows = section('The tools')
+      .split('\n')
+      .filter((line) => /^\| `clone_records?` /.test(line));
+
+    expect(clone).toContain(
+      'So are those of a production source cloned by `clone_record` or `clone_records`',
+    );
+    expect(clone).toContain('neither hands the clone `--no-anonymize`, which no parameter gives');
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(row).toContain('a production source anonymized, always');
+    // What the server says and runs: the words in each description, a
+    // refusal of anonymize: false, and no line that hands the clone the flag.
+    const words = source('packages/extension/cli/mcpRealData.ts');
+    expect(words).toContain('has its personal ' + "' +\n  'fields anonymized, always");
+    expect(SERVER.match(/\n {6}ANONYMIZED_SOURCE_WORDS,\n/g)).toHaveLength(2);
+    expect(SERVER).toContain("refuseFirst: (raw) => realDataRefusalOf('clone_record'");
+    expect(SERVER).toContain("refuseFirst: (raw) => realDataRefusalOf('clone_records'");
+    expect(SERVER).not.toContain("'--no-anonymize',\n");
+  });
+
   it('says how long a call holds its script before it hands its run back, as the runs module holds it', () => {
     const long = section('Long calls');
     const runs = source('packages/extension/cli/mcpRuns.ts');
