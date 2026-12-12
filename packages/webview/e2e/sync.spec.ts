@@ -153,8 +153,8 @@ test.describe('Sync panel — simulate, then run', () => {
     expect(config.conflictStrategy).toBe('target_wins');
     expect(await bridge.getMessages('sync:execute')).toEqual([]);
 
-    // While it reads, only a cancel: a simulation writes nothing to hold.
-    await expect(page.getByTestId('sync-cancel')).toHaveText('Cancel simulation');
+    // While it reads, only a stop: a simulation writes nothing to hold.
+    await expect(page.getByTestId('sync-cancel')).toHaveText('Stop the simulation');
     await expect(page.getByTestId('sync-pause')).toHaveCount(0);
 
     await bridge.respond('sync:simulate:response', SIMULATION);

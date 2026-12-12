@@ -902,6 +902,13 @@
       "useThis": "Use this",
       "templateMissing": "This saved template no longer exists.",
       "recommended": "Start here",
+      "tags": {
+        "sales": "Sales",
+        "service": "Service",
+        "marketing": "Marketing",
+        "activities": "Activities",
+        "demo": "Demo"
+      },
       "useThisNamed": "Use this: {{name}}",
       "export": "Export…",
       "exportNamed": "Export {{name}} as a file",
@@ -1825,11 +1832,11 @@
       }
     },
     "runControls": {
-      "cancelSimulation": "Cancel simulation",
+      "cancelSimulation": "Stop the simulation",
       "pausedNote": "Paused: nothing more is written until you resume. A batch already sent, or a Bulk API job already under way, finishes first.",
       "stopping": "Stopping: the run ends before its next object or batch, and what it wrote stays in the target org.",
       "cancelConfirm": "Stop the running sync? It ends before its next object or batch, and the records already written stay in the target org.",
-      "cancelRefused": "Could not cancel the simulation",
+      "cancelRefused": "Could not stop the simulation",
       "cancelRefusedDetail": "The simulation is no longer in progress, or it was not started from this window."
     },
     "strategyNotice": {
@@ -4088,7 +4095,7 @@
   "onboarding": {
     "welcomeTitle": "Welcome to SandForge",
     "welcomeSubtitle": "Forge your Salesforce sandboxes with confidence",
-    "welcomeTagline": "Your all-in-one sandbox management toolkit",
+    "welcomeTagline": "Fill a Salesforce sandbox with realistic data, generated from a template or copied from another org.",
     "step1Title": "Connect your org",
     "step1Desc": "Connect an org: import it from the Salesforce CLI or log in with your browser",
     "step2Title": "Three ways to populate your sandbox",
@@ -8502,7 +8509,7 @@
     },
     "filesNotAccepted": {
       "explanation": "This run anonymizes its records and copies their files, whose content cannot be anonymized: files are copied only once you accept that they are copied as they are. Nothing was read or written.",
-      "action": "On Review, accept that the files are copied as they are, or turn the copy off, then run again."
+      "action": "Accept that the files are copied as they are, on Forge's Review or under Sync's Options, or turn the copy off, then run again."
     },
     "ownerMapInactive": {
       "explanation": "Owners given in Review → Controls give records to a user the target org holds inactive, named in the message. The target refuses a record owned by an inactive user, and the clone does not give it to the user it writes as instead of the one you chose. Nothing was read or written.",

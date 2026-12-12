@@ -54,7 +54,8 @@ describe('SyncRunControls', () => {
     render(<SyncRunControls operationId="wv-sim-1" kind="simulation" />);
 
     expect(screen.queryByTestId('sync-pause')).toBeNull();
-    expect(screen.getByTestId('sync-cancel').textContent).toBe('Cancel simulation');
+    // Stop, as DataOps' preview says it: Cancel closes a dialog and stops nothing.
+    expect(screen.getByTestId('sync-cancel').textContent).toBe('Stop the simulation');
 
     fireEvent.click(screen.getByTestId('sync-cancel'));
     expect(sentOf('execution:abort').map((m) => m.payload)).toEqual([{ operationId: 'wv-sim-1' }]);

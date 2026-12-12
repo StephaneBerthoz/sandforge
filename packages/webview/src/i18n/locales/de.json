@@ -902,6 +902,13 @@
       "useThis": "Diese verwenden",
       "templateMissing": "Diese gespeicherte Vorlage existiert nicht mehr.",
       "recommended": "Hier beginnen",
+      "tags": {
+        "sales": "Vertrieb",
+        "service": "Kundenservice",
+        "marketing": "Marketing",
+        "activities": "Aktivitäten",
+        "demo": "Demo"
+      },
       "useThisNamed": "Diese verwenden: {{name}}",
       "export": "Exportieren…",
       "exportNamed": "{{name}} als Datei exportieren",
@@ -1825,11 +1832,11 @@
       }
     },
     "runControls": {
-      "cancelSimulation": "Simulation abbrechen",
+      "cancelSimulation": "Simulation anhalten",
       "pausedNote": "Pausiert: Bis zur Fortsetzung wird nichts mehr geschrieben. Ein bereits gesendeter Stapel oder ein bereits laufender Bulk-API-Job wird zuerst beendet.",
       "stopping": "Wird gestoppt: Der Lauf endet vor seinem nächsten Objekt oder Stapel, und was er geschrieben hat, bleibt in der Ziel-Org.",
       "cancelConfirm": "Laufende Synchronisierung stoppen? Sie endet vor ihrem nächsten Objekt oder Stapel, und bereits geschriebene Datensätze bleiben in der Ziel-Org.",
-      "cancelRefused": "Simulation konnte nicht abgebrochen werden",
+      "cancelRefused": "Simulation konnte nicht angehalten werden",
       "cancelRefusedDetail": "Die Simulation ist nicht mehr aktiv oder wurde nicht in diesem Fenster gestartet."
     },
     "strategyNotice": {
@@ -3643,7 +3650,7 @@
       "sync_execute": "Sync ausführen",
       "backup_create": "Sicherung erstellen",
       "backup_restore": "Sicherung wiederherstellen",
-      "anonymize_execute": "Anonymisierung ausführen",
+      "anonymize_execute": "Maskierungslauf",
       "masking_verify": "Prüfung der Maskierung",
       "delete_execute": "Löschung ausführen",
       "compare_execute": "Vergleich ausführen",
@@ -4088,7 +4095,7 @@
   "onboarding": {
     "welcomeTitle": "Willkommen bei SandForge",
     "welcomeSubtitle": "Schmieden Sie Ihre Salesforce-Sandboxes mit Zuversicht",
-    "welcomeTagline": "Ihr All-in-One-Toolkit für die Sandbox-Verwaltung",
+    "welcomeTagline": "Füllen Sie eine Salesforce-Sandbox mit realistischen Daten, aus einer Vorlage erzeugt oder aus einer anderen Org kopiert.",
     "step1Title": "Verbinden Sie Ihre Org",
     "step1Desc": "Verbinden Sie eine Org: Importieren Sie sie aus der Salesforce CLI oder melden Sie sich im Browser an",
     "step2Title": "Drei Wege, Ihre Sandbox zu füllen",
@@ -8502,7 +8509,7 @@
     },
     "filesNotAccepted": {
       "explanation": "Dieser Lauf anonymisiert seine Datensätze und kopiert ihre Dateien, deren Inhalt nicht anonymisiert werden kann: Dateien werden erst kopiert, wenn Sie akzeptieren, dass sie so kopiert werden, wie sie sind. Es wurde nichts gelesen oder geschrieben.",
-      "action": "Akzeptieren Sie in der Überprüfung, dass die Dateien so kopiert werden, wie sie sind, oder schalten Sie das Kopieren aus, und starten Sie dann erneut."
+      "action": "Akzeptieren Sie in der Überprüfung von Forge oder unter den Optionen von Sync, dass die Dateien so kopiert werden, wie sie sind, oder schalten Sie das Kopieren aus, und starten Sie dann erneut."
     },
     "ownerMapInactive": {
       "explanation": "Unter Überprüfung → Einstellungen angegebene Inhaber geben Datensätze einem Benutzer, der in der Ziel-Org inaktiv ist und in der Meldung genannt wird. Die Ziel-Org lehnt einen Datensatz ab, dessen Inhaber inaktiv ist, und der Klon gibt ihn nicht dem Benutzer, unter dem er schreibt, statt dem von Ihnen gewählten. Es wurde nichts gelesen oder geschrieben.",

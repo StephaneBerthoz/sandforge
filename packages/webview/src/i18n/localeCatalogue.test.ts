@@ -353,21 +353,95 @@ describe('a language names one thing with one word', () => {
   /* Sync's one refusal served Stop the run and Cancel simulation alike, and
      said "Could not cancel the run" under both. A run stopped says it as
      every module does (common.runCancelRefused, above); a simulation, with
-     the words of the button that cancels it. */
-  it('says a simulation could not be cancelled with the words of the button that cancels it', () => {
-    const words: Record<string, { cancel: RegExp; simulation: RegExp; run: RegExp }> = {
-      en: { cancel: /\bcancel/i, simulation: /simulation/i, run: /\brun\b/i },
-      fr: { cancel: /annuler/i, simulation: /simulation/i, run: /exécution/i },
-      de: { cancel: /abbrechen|abgebrochen/i, simulation: /simulation/i, run: /\blauf\b/i },
-      es: { cancel: /cancelar/i, simulation: /simulación/i, run: /ejecución/i },
-      'pt-BR': { cancel: /cancelar/i, simulation: /simulação/i, run: /execução/i },
-      ja: { cancel: /キャンセル/, simulation: /シミュレーション/, run: /実行/ },
+     the words of the button that stops it. That button said Cancel
+     simulation, where DataOps' says Stop the simulation and Cancel, in every
+     dialog, closes it and stops nothing (DangerConfirm). */
+  /* FILES_NOT_ACCEPTED is Sync's refusal as much as Forge's (the files of a
+     run that anonymizes), and its hint sent the reader to "Review", a step
+     only Forge has. */
+  it('sends the reader of a refusal of files where each module accepts them', () => {
+    for (const locale of ['en', ...NON_EN]) {
+      const catalogue = load(locale);
+      const action = lookup(catalogue, 'errors.filesNotAccepted.action') as string;
+      for (const key of ['nav.forge', 'nav.sync', 'sync.optionsTitle']) {
+        expect(action, `${locale} ${key}`).toContain(lookup(catalogue, key));
+      }
+      const review = lookup(catalogue, 'forge.phaseName.review') as string;
+      expect(action.toLowerCase(), locale).toContain(review.toLowerCase());
+    }
+  });
+
+  /* Reports' masking run read as an order in four languages — « Exécution
+     anonymisation », „Anonymisierung ausführen“, « Ejecutar anonimización »,
+     « Executar anonimização » — and named the masking an anonymization. */
+  it('names the masking run of Reports by a noun, with the word its report type uses', () => {
+    const order: Record<string, RegExp> = {
+      de: /ausführen$/,
+      es: /^Ejecutar\b/,
+      'pt-BR': /^Executar\b/,
     };
     for (const locale of ['en', ...NON_EN]) {
       const catalogue = load(locale);
-      const { cancel, simulation, run } = words[locale];
-      expect(lookup(catalogue, 'sync.runControls.cancelSimulation'), locale).toMatch(cancel);
-      expect(lookup(catalogue, 'sync.runControls.cancelSimulation'), locale).toMatch(simulation);
+      const run = lookup(catalogue, 'reports.auditActions.anonymize_execute') as string;
+      const type = lookup(catalogue, 'reports.reportTypes.anonymization_result') as string;
+      const masking = type.toLowerCase().split(' ')[0] ?? type;
+      expect(run.toLowerCase(), locale).toContain(masking);
+      const verb = order[locale];
+      if (verb) expect(run, locale).not.toMatch(verb);
+    }
+  });
+
+  /* The welcome tour opened on "Your all-in-one sandbox management toolkit",
+     which says what kind of tool SandForge is and not what it does. */
+  it('opens the welcome tour on what SandForge does to a sandbox', () => {
+    const data: Record<string, RegExp> = {
+      en: /\bdata\b/,
+      fr: /\bdonnées\b/,
+      de: /\bDaten\b/,
+      es: /\bdatos\b/,
+      'pt-BR': /\bdados\b/,
+      ja: /データ/,
+    };
+    for (const locale of ['en', ...NON_EN]) {
+      const tagline = lookup(load(locale), 'onboarding.welcomeTagline') as string;
+      expect(tagline, locale).toContain('Salesforce');
+      expect(tagline, locale).toMatch(data[locale] ?? /$^/);
+      expect(tagline, locale).not.toMatch(
+        /all-in-one|tout-en-un|All-in-One|todo en uno|completo|オールインワン|toolkit|outils|Toolkit/i,
+      );
+    }
+  });
+
+  it('stops a simulation with Stop, and says it could not be stopped with the word of its button', () => {
+    const words: Record<string, { stop: RegExp; cancel: RegExp; simulation: RegExp; run: RegExp }> =
+      {
+        en: { stop: /\bstop\b/i, cancel: /\bcancel/i, simulation: /simulation/i, run: /\brun\b/i },
+        fr: { stop: /arrêter/i, cancel: /annuler/i, simulation: /simulation/i, run: /exécution/i },
+        de: {
+          stop: /anhalten|angehalten/i,
+          cancel: /abbrechen|abgebrochen/i,
+          simulation: /simulation/i,
+          run: /\blauf\b/i,
+        },
+        es: { stop: /detener/i, cancel: /cancelar/i, simulation: /simulación/i, run: /ejecución/i },
+        'pt-BR': {
+          stop: /parar/i,
+          cancel: /cancelar/i,
+          simulation: /simulação/i,
+          run: /execução/i,
+        },
+        ja: { stop: /停止/, cancel: /キャンセル/, simulation: /シミュレーション/, run: /実行/ },
+      };
+    for (const locale of ['en', ...NON_EN]) {
+      const catalogue = load(locale);
+      const { stop, cancel, simulation, run } = words[locale];
+      const button = lookup(catalogue, 'sync.runControls.cancelSimulation') as string;
+      expect(button, locale).toBe(lookup(catalogue, 'dataopsEmpty.preview.stop'));
+      for (const key of ['sync.runControls.cancelSimulation', 'sync.runControls.cancelRefused']) {
+        const value = lookup(catalogue, key) as string;
+        expect(value, `${locale} ${key}`).toMatch(stop);
+        expect(value, `${locale} ${key}`).not.toMatch(cancel);
+      }
       for (const key of [
         'sync.runControls.cancelRefused',
         'sync.runControls.cancelRefusedDetail',
@@ -376,7 +450,6 @@ describe('a language names one thing with one word', () => {
         expect(value, `${locale} ${key}`).toMatch(simulation);
         expect(value, `${locale} ${key}`).not.toMatch(run);
       }
-      expect(lookup(catalogue, 'sync.runControls.cancelRefused'), locale).toMatch(cancel);
     }
   });
 

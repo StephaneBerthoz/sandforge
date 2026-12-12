@@ -839,6 +839,13 @@
       "useThis": "これを使う",
       "templateMissing": "この保存済みテンプレートはもう存在しません。",
       "recommended": "ここから開始",
+      "tags": {
+        "sales": "営業",
+        "service": "サービス",
+        "marketing": "マーケティング",
+        "activities": "活動",
+        "demo": "デモ"
+      },
       "useThisNamed": "これを使う：{{name}}",
       "export": "エクスポート…",
       "exportNamed": "{{name}} をファイルにエクスポート",
@@ -1709,11 +1716,11 @@
       }
     },
     "runControls": {
-      "cancelSimulation": "シミュレーションをキャンセル",
+      "cancelSimulation": "シミュレーションを停止",
       "pausedNote": "一時停止中: 再開するまで何も書き込まれません。送信済みのバッチや実行中の Bulk API ジョブは先に完了します。",
       "stopping": "停止中: 実行は次のオブジェクトまたはバッチの前で終了し、書き込まれた内容はターゲット組織に残ります。",
       "cancelConfirm": "実行中の同期を停止しますか？次のオブジェクトまたはバッチの前で終了し、書き込み済みのレコードはターゲット組織に残ります。",
-      "cancelRefused": "シミュレーションをキャンセルできませんでした",
+      "cancelRefused": "シミュレーションを停止できませんでした",
       "cancelRefusedDetail": "このシミュレーションはすでに終了しているか、このウィンドウから開始されていません。"
     },
     "strategyNotice": {
@@ -3401,7 +3408,7 @@
       "sync_execute": "Sync 実行",
       "backup_create": "バックアップ作成",
       "backup_restore": "バックアップリストア",
-      "anonymize_execute": "匿名化実行",
+      "anonymize_execute": "マスキングの実行",
       "masking_verify": "マスクの検証",
       "delete_execute": "削除実行",
       "compare_execute": "比較実行",
@@ -3823,7 +3830,7 @@
   "onboarding": {
     "welcomeTitle": "SandForge へようこそ",
     "welcomeSubtitle": "自信を持って Salesforce Sandbox を構築しましょう",
-    "welcomeTagline": "オールインワンの Sandbox 管理ツールキット",
+    "welcomeTagline": "Salesforce Sandbox に、テンプレートから生成したデータや別の組織からコピーしたデータなど、リアルなデータを投入します。",
     "step1Title": "組織を接続",
     "step1Desc": "組織を接続します：Salesforce CLI からインポートするか、ブラウザでログインします",
     "step2Title": "Sandbox を満たす3つの方法",
@@ -7936,7 +7943,7 @@
     },
     "filesNotAccepted": {
       "explanation": "この実行はレコードを匿名化し、そのファイルもコピーしますが、ファイルの内容は匿名化できません。ファイルは、そのままの状態でコピーされることを承認した場合にのみコピーされます。何も読み込まれておらず、何も書き込まれていません。",
-      "action": "確認画面で、ファイルがそのままの状態でコピーされることを承認するか、コピーをオフにしてから、もう一度実行してください。"
+      "action": "Forge の確認画面または Sync のオプションで、ファイルがそのままの状態でコピーされることを承認するか、コピーをオフにしてから、もう一度実行してください。"
     },
     "ownerMapInactive": {
       "explanation": "確認画面の「設定」タブで指定された所有者が、ターゲット組織で無効なユーザー (メッセージに示されています) にレコードを割り当てています。ターゲット組織は所有者が無効なレコードを拒否します。クローンは、選択されたユーザーの代わりに書き込みに使うユーザーにレコードを割り当てることはしません。何も読み込まれておらず、何も書き込まれていません。",

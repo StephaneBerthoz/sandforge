@@ -902,6 +902,13 @@
       "useThis": "Utiliser",
       "templateMissing": "Ce modèle enregistré n'existe plus.",
       "recommended": "Commencez ici",
+      "tags": {
+        "sales": "Ventes",
+        "service": "Service client",
+        "marketing": "Marketing",
+        "activities": "Activités",
+        "demo": "Démo"
+      },
       "useThisNamed": "Utiliser : {{name}}",
       "export": "Exporter…",
       "exportNamed": "Exporter {{name}} dans un fichier",
@@ -1825,11 +1832,11 @@
       }
     },
     "runControls": {
-      "cancelSimulation": "Annuler la simulation",
+      "cancelSimulation": "Arrêter la simulation",
       "pausedNote": "En pause : plus rien n'est écrit jusqu'à la reprise. Un lot déjà envoyé, ou un job Bulk API déjà en cours, se termine d'abord.",
       "stopping": "Arrêt en cours : l'exécution s'arrête avant son prochain objet ou lot, et ce qu'elle a écrit reste dans l'org cible.",
       "cancelConfirm": "Arrêter la synchronisation en cours ? Elle s'arrête avant son prochain objet ou lot, et les enregistrements déjà écrits restent dans l'org cible.",
-      "cancelRefused": "Impossible d'annuler la simulation",
+      "cancelRefused": "Impossible d'arrêter la simulation",
       "cancelRefusedDetail": "La simulation n'est plus en cours, ou elle n'a pas été lancée depuis cette fenêtre."
     },
     "strategyNotice": {
@@ -3643,7 +3650,7 @@
       "sync_execute": "Exécution sync",
       "backup_create": "Création sauvegarde",
       "backup_restore": "Restauration sauvegarde",
-      "anonymize_execute": "Exécution anonymisation",
+      "anonymize_execute": "Exécution du masquage",
       "masking_verify": "Vérification du masquage",
       "delete_execute": "Exécution suppression",
       "compare_execute": "Exécution comparaison",
@@ -4088,7 +4095,7 @@
   "onboarding": {
     "welcomeTitle": "Bienvenue sur SandForge",
     "welcomeSubtitle": "Forgez vos sandboxes Salesforce en toute confiance",
-    "welcomeTagline": "Votre boîte à outils tout-en-un pour la gestion des sandboxes",
+    "welcomeTagline": "Remplissez une sandbox Salesforce de données réalistes, générées depuis un modèle ou copiées d'une autre org.",
     "step1Title": "Connectez votre org",
     "step1Desc": "Connectez une org : importez-la depuis la Salesforce CLI ou connectez-vous dans le navigateur",
     "step2Title": "Trois façons de peupler votre sandbox",
@@ -8502,7 +8509,7 @@
     },
     "filesNotAccepted": {
       "explanation": "Cette exécution anonymise ses enregistrements et copie leurs fichiers, dont le contenu ne peut pas être anonymisé : les fichiers ne sont copiés qu'une fois que vous acceptez qu'ils le soient tels qu'ils sont. Rien n'a été lu ni écrit.",
-      "action": "Dans la revue, acceptez que les fichiers soient copiés tels qu'ils sont, ou désactivez la copie, puis relancez."
+      "action": "Acceptez que les fichiers soient copiés tels qu'ils sont, dans la revue de Forge ou dans les Options de Sync, ou désactivez la copie, puis relancez."
     },
     "ownerMapInactive": {
       "explanation": "Des propriétaires donnés dans Revue → Réglages confient des enregistrements à un utilisateur inactif dans l'org cible, nommé dans le message. La cible refuse un enregistrement dont le propriétaire est inactif, et le clone ne le donne pas à l'utilisateur sous lequel il écrit à la place de celui que vous avez choisi. Rien n'a été lu ni écrit.",

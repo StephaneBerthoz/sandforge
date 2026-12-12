@@ -21,12 +21,30 @@ export interface TemplateCardProps {
  */
 const BUILT_IN_TAG = 'prebuilt';
 
+/**
+ * The words of the tags the built-in templates carry. Shown as written in
+ * the template — "sales", "service", "marketing" — they stayed English, in
+ * lower case, beside a translated name and "Hier beginnen". A saved
+ * template's tags are its author's own words, and are shown as written.
+ */
+const BUILT_IN_TAG_KEYS: Readonly<Record<string, string>> = {
+  sales: 'seed.gallery.tags.sales',
+  service: 'seed.gallery.tags.service',
+  marketing: 'seed.gallery.tags.marketing',
+  activities: 'seed.gallery.tags.activities',
+  demo: 'seed.gallery.tags.demo',
+};
+
 /** Renders a single seed template as a card in the gallery grid. */
 export const TemplateCard: React.FC<TemplateCardProps> = ({ item, onUseThis, onExport }) => {
   const { t } = useTranslation();
 
   const displayName = item.isPrebuilt ? t(item.name) : item.name;
   const displayDescription = item.isPrebuilt ? t(item.description) : item.description;
+  const tagWord = (tag: string): string => {
+    const key = item.isPrebuilt ? BUILT_IN_TAG_KEYS[tag] : undefined;
+    return key === undefined ? tag : t(key);
+  };
 
   return (
     <Card data-testid={`template-card-${item.id}`}>
@@ -43,7 +61,7 @@ export const TemplateCard: React.FC<TemplateCardProps> = ({ item, onUseThis, onE
               .filter((tag) => tag !== BUILT_IN_TAG)
               .map((tag) => (
                 <Badge key={tag} variant="default">
-                  {tag}
+                  {tagWord(tag)}
                 </Badge>
               ))}
           </div>

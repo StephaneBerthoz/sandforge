@@ -902,6 +902,13 @@
       "useThis": "Usar este",
       "templateMissing": "Este modelo salvo não existe mais.",
       "recommended": "Comece aqui",
+      "tags": {
+        "sales": "Vendas",
+        "service": "Atendimento",
+        "marketing": "Marketing",
+        "activities": "Atividades",
+        "demo": "Demonstração"
+      },
       "useThisNamed": "Usar este: {{name}}",
       "export": "Exportar…",
       "exportNamed": "Exportar {{name}} para um arquivo",
@@ -1825,11 +1832,11 @@
       }
     },
     "runControls": {
-      "cancelSimulation": "Cancelar simulação",
+      "cancelSimulation": "Parar a simulação",
       "pausedNote": "Em pausa: nada mais é gravado até a retomada. Um lote já enviado, ou um job da Bulk API já em andamento, termina primeiro.",
       "stopping": "Parando: a execução termina antes do próximo objeto ou lote, e o que ela gravou permanece na org de destino.",
       "cancelConfirm": "Parar a sincronização em execução? Ela termina antes do próximo objeto ou lote, e os registros já gravados permanecem na org de destino.",
-      "cancelRefused": "Não foi possível cancelar a simulação",
+      "cancelRefused": "Não foi possível parar a simulação",
       "cancelRefusedDetail": "A simulação não está mais em andamento ou não foi iniciada nesta janela."
     },
     "strategyNotice": {
@@ -3643,7 +3650,7 @@
       "sync_execute": "Executar Sync",
       "backup_create": "Criar backup",
       "backup_restore": "Restaurar backup",
-      "anonymize_execute": "Executar anonimização",
+      "anonymize_execute": "Execução do mascaramento",
       "masking_verify": "Verificação do mascaramento",
       "delete_execute": "Executar exclusão",
       "compare_execute": "Executar comparação",
@@ -4088,7 +4095,7 @@
   "onboarding": {
     "welcomeTitle": "Bem-vindo ao SandForge",
     "welcomeSubtitle": "Forje suas sandboxes Salesforce com confiança",
-    "welcomeTagline": "Seu kit de ferramentas completo para gerenciamento de sandboxes",
+    "welcomeTagline": "Preencha uma sandbox do Salesforce com dados realistas, gerados a partir de um modelo ou copiados de outra org.",
     "step1Title": "Conecte sua org",
     "step1Desc": "Conecte uma org: importe-a da Salesforce CLI ou entre pelo navegador",
     "step2Title": "Três maneiras de preencher sua sandbox",
@@ -8502,7 +8509,7 @@
     },
     "filesNotAccepted": {
       "explanation": "Esta execução anonimiza seus registros e copia os arquivos deles, cujo conteúdo não pode ser anonimizado: os arquivos só são copiados quando você aceita que sejam copiados como estão. Nada foi lido nem gravado.",
-      "action": "Na revisão, aceite que os arquivos sejam copiados como estão, ou desative a cópia, e execute de novo."
+      "action": "Aceite que os arquivos sejam copiados como estão, na revisão do Forge ou nas Opções do Sync, ou desative a cópia, e execute de novo."
     },
     "ownerMapInactive": {
       "explanation": "Proprietários dados em Revisão → Ajustes dão registros a um usuário inativo na org de destino, nomeado na mensagem. O destino recusa um registro cujo proprietário está inativo, e o clone não o dá ao usuário com que grava no lugar do que você escolheu. Nada foi lido nem gravado.",

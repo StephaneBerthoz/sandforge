@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import '../../i18n';
-import { MINIMAL_DEMO } from '@sandforge/shared';
+import i18n from '../../i18n';
+import { MINIMAL_DEMO, PREBUILT_SEED_TEMPLATES } from '@sandforge/shared';
 import en from '../../i18n/locales/en.json';
 import fr from '../../i18n/locales/fr.json';
 import de from '../../i18n/locales/de.json';
@@ -95,7 +95,37 @@ describe('TemplateCard', () => {
     render(<TemplateCard item={mockItem} onUseThis={vi.fn()} />);
 
     expect(screen.queryByText('prebuilt')).toBeNull();
-    expect(screen.getByText('sales')).toBeDefined();
+    expect(screen.getByText('Sales')).toBeDefined();
+  });
+
+  it('says the tags of every built-in template in each language, as its name is', async () => {
+    // "sales", "service" and "marketing" stayed English, in lower case, on
+    // cards whose names and "Start here" were translated.
+    const tags = [...new Set(PREBUILT_SEED_TEMPLATES.flatMap((template) => template.tags))]
+      .filter((tag) => tag !== 'prebuilt')
+      .sort();
+    expect(tags).toEqual(['activities', 'demo', 'marketing', 'sales', 'service']);
+    const catalogues = { en, fr, de, es, 'pt-BR': ptBR, ja };
+    for (const [language, catalogue] of Object.entries(catalogues)) {
+      const words = catalogue.seed.gallery.tags as Record<string, string>;
+      expect(Object.keys(words).sort(), language).toEqual(tags);
+      for (const tag of tags) expect(words[tag], `${language} ${tag}`).not.toBe(tag);
+    }
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      render(
+        <TemplateCard
+          item={{ ...mockItem, tags: ['prebuilt', 'sales', 'service'] }}
+          onUseThis={vi.fn()}
+        />,
+      );
+      expect(screen.getByText(fr.seed.gallery.tags.sales)).toBeDefined();
+      expect(screen.getByText(fr.seed.gallery.tags.service)).toBeDefined();
+      expect(screen.queryByText('sales')).toBeNull();
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('describes Minimal Demo by what it writes, in every language, as the other cards are', () => {
@@ -132,9 +162,10 @@ describe('TemplateCard', () => {
     ).toBeDefined();
   });
 
-  it('keeps the tags of a saved template', () => {
-    render(<TemplateCard item={savedItem} onUseThis={vi.fn()} />);
+  it('keeps the tags of a saved template as its author wrote them', () => {
+    render(<TemplateCard item={{ ...savedItem, tags: ['custom', 'sales'] }} onUseThis={vi.fn()} />);
 
     expect(screen.getByText('custom')).toBeDefined();
+    expect(screen.getByText('sales')).toBeDefined();
   });
 });

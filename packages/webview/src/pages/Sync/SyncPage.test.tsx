@@ -2580,13 +2580,13 @@ describe('SyncPage simulation, pause and cancel', () => {
     expect(screen.queryByTestId('sync-simulate')).toBeNull();
   });
 
-  it('offers only a cancel while a simulation reads', () => {
+  it('offers only a stop while a simulation reads', () => {
     mockSimulateMutationState = { ...idleSimulate, loading: true, requestId: 'sync-sim-1' };
 
     render(<SyncPage />);
 
     expect(screen.queryByTestId('sync-pause')).toBeNull();
-    expect(screen.getByTestId('sync-cancel').textContent).toBe('Cancel simulation');
+    expect(screen.getByTestId('sync-cancel').textContent).toBe('Stop the simulation');
     expect(screen.getByText('Simulating...')).toBeDefined();
   });
 

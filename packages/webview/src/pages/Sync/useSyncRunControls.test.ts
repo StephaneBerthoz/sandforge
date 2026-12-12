@@ -88,8 +88,9 @@ describe('useSyncRunControls', () => {
   });
 
   // The same refusal said "Could not cancel the run" under Stop the run, and
-  // named a run under Cancel simulation: each says it in its button's words.
-  it('says a simulation could not be cancelled in the words of its own button', () => {
+  // named a run under the simulation's button: each says it in its button's
+  // words, Stop the simulation.
+  it('says a simulation could not be stopped in the words of its own button', () => {
     const { result } = renderHook(() => useSyncRunControls('wv-dry-1', 'simulation'));
 
     act(() => result.current.cancel());
@@ -101,7 +102,7 @@ describe('useSyncRunControls', () => {
     expect(notified.calls).toEqual([
       expect.objectContaining({
         level: 'warning',
-        title: 'Could not cancel the simulation',
+        title: 'Could not stop the simulation',
         message: 'The simulation is no longer in progress, or it was not started from this window.',
       }),
     ]);
