@@ -1076,12 +1076,6 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   private readonly notWritten = new Map<string, NotWrittenReason>();
   /** The objects whose turn has come, written or not. */
   private readonly reached = new Set<string>();
-  /**
-   * The objects read to the end of what the run copies of them, neither cut
-   * short by a stop nor by a read or a write that threw: an id of one that the
-   * run holds no record of is outside what it read.
-   */
-  private readonly readWhole = new Set<string>();
   /** What the plan made of each object: copied whole, cut short, fitted, read by id. */
   private scope: AutopilotPlanScope | undefined;
   /** The target's person account record types, read once a run when a person account is written. */
@@ -1802,7 +1796,6 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
           stoppedObjects.push(objectApiName);
           return;
         }
-        if (objResult.threw === undefined) this.readWhole.add(objectApiName);
 
         // A node that wrote nothing is still whole when every record it
         // holds is in the target: linked to, its children point at it. One
@@ -2159,15 +2152,16 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
    * held it back (`PARENT_REFUSED`), it stayed out of a fitted plan with a
    * record the fit cut (`CUT_WITH_PARENT`), or its object was skipped or its
    * write threw (`PARENT_NOT_WRITTEN`). Or the run never read it: its object
-   * was read to the end of what the run copies of it, and holds no record of
-   * the id (`PARENT_OUTSIDE_RUN`) — past the first records of a table cut
-   * short, say. The second pass dropped them unsaid, and the record stood in
+   * had its turn, and none of the records it mapped has the id
+   * (`PARENT_OUTSIDE_RUN`) — past the first records of a table cut short,
+   * say. The second pass dropped them unsaid, and the record stood in
    * the target without its parent, counted written: run for real, three
    * opportunities of five went in without their accounts, and the result said
    * nothing of it. Counted among the lookups not filled, with the parent's
    * object, why, and what takes it in. A record the run read and left to the
    * platform is no record it set out to write, and a record a fit cut the
-   * plan named with the lookup it empties: a lookup at either is not said.
+   * plan named with the lookup it empties: a lookup at either is not said. One
+   * the fit kept, gone from the source since, is said.
    */
   private async sayLookupsLeftOwed(
     edges: readonly AutopilotEdge[],
@@ -2244,16 +2238,23 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     }
     // Read, and left to the platform: no record the run set out to write.
     if (this.leftToThePlatform.has(sourceId)) return undefined;
-    // Its object read to the end of what the run copies of it, the id among
-    // none of its records: outside what the run read. Of a selected object a
+    // Every wave written, the id among none of the records its object's turn
+    // mapped: outside what the run read. A stop's are settled before this, as
+    // the stop's (`countWhatTheStopLeft`). Of a record of a selected object a
     // fit cut, the plan named the lookup it empties (`fitted.emptied`), and the
-    // run did what it set out to: not said again.
+    // run did what it set out to: not said again. A record the fit kept is no
+    // cut of the fit: gone from the source since, it is said.
     const fit = this.fit;
-    const cutByTheFit = (parent: string): boolean =>
-      fit !== undefined &&
-      (this.scope ? this.scope.selected.includes(parent as ApiName) : fit.kept.has(parent));
+    const cutByTheFit = (parent: string): boolean => {
+      if (!fit) return false;
+      const kept = fit.kept.get(parent);
+      const fitted = this.scope
+        ? this.scope.selected.includes(parent as ApiName)
+        : kept !== undefined;
+      return fitted && kept?.has(idKey(sourceId)) !== true;
+    };
     for (const parent of lookup.parents) {
-      if (!this.readWhole.has(parent) || cutByTheFit(parent)) continue;
+      if (cutByTheFit(parent)) continue;
       const edge = edges.find(
         (e) =>
           e.from === parent && e.to === lookup.objectApiName && e.fieldApiName === fieldApiName,

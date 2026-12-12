@@ -255,6 +255,70 @@ describe('AutopilotExecutor — a lookup at a record outside what the run read',
     expect(autopilotRunStatus(result)).toBe('success');
   });
 
+  it('says a lookup at an account the fit kept and the source no longer holds, and nothing of one the fit cut', async () => {
+    // Judged by the object, every lookup at a fitted object was taken for one
+    // the plan named: an account kept, then gone from the source, left its
+    // opportunity without it, the run a success.
+    const kept = ACCOUNTS.slice(0, 5).map((row) => row.Id);
+    const opportunities = [
+      { Id: id('006', 1), Name: 'O1', AccountId: id('001', 1) },
+      { Id: id('006', 2), Name: 'O2', AccountId: id('001', 5) },
+      { Id: id('006', 3), Name: 'O3', AccountId: id('001', 7) },
+    ];
+    const deps = depsOf({});
+    // The fifth account kept is gone from the source: a read by id answers four.
+    const source: Record<string, Array<Record<string, unknown>>> = {
+      Account: ACCOUNTS.slice(0, 4),
+      Opportunity: opportunities,
+    };
+    deps.queryByIds = async (objectApiName, ids) =>
+      (source[objectApiName] ?? [])
+        .filter((row) => ids.includes(String(row['Id'])))
+        .map((row) => ({ ...row }));
+
+    const result = await new AutopilotExecutor(deps).execute(
+      planOf({ fitted: { objects: [] } as unknown as NonNullable<AutopilotPlanScope['fitted']> }),
+      [ACCOUNT_ID],
+      [],
+      new Map([
+        ['Account', 5],
+        ['Opportunity', 3],
+      ]),
+      undefined,
+      new Map([
+        ['Account', kept],
+        ['Opportunity', opportunities.map((row) => row.Id)],
+      ]),
+      {
+        fit: {
+          holds: [],
+          kept: new Map([
+            ['Account' as ApiName, kept],
+            ['Opportunity' as ApiName, opportunities.map((row) => row.Id)],
+          ]),
+        },
+      },
+    );
+
+    expect(result.lookups).toEqual({
+      Opportunity: {
+        filled: 0,
+        refusals: [
+          {
+            statusCode: PARENT_OUTSIDE_RUN,
+            fields: ['AccountId'],
+            count: 1,
+            message:
+              'the Account record its AccountId names is not among the Account records this ' +
+              'run read, and this record keeps its AccountId empty: the source no longer holds ' +
+              'it, took it in after the run read Account, or hides it from the user it is read as.',
+          },
+        ],
+        leftEmpty: 1,
+      },
+    });
+  });
+
   it('says the plan read no further when the accounts are read by id', async () => {
     const rows = { Account: ACCOUNTS.slice(0, 2), Opportunity: OPPORTUNITIES };
     const deps = depsOf(rows);
@@ -304,9 +368,16 @@ describe('AutopilotExecutor — a lookup at a record outside what the run read',
     );
   });
 
-  it('says nothing of it when the stop came before the accounts were read whole', async () => {
-    const rows = { Account: ACCOUNTS, Opportunity: OPPORTUNITIES };
-    const deps = depsOf(rows);
+  it('says a lookup the stop kept from its parent as left by the stop, never as outside the run', async () => {
+    // A child account read before its parent owes it its ParentId; the stop
+    // comes after the child's batch, before the parent is read. What the stop
+    // left is said as the stop's (`lookupsLeftEmpty`), not as a record the
+    // run never read.
+    const accounts = [
+      { Id: id('001', 1), Name: 'Child', ParentId: id('001', 2) },
+      { Id: id('001', 2), Name: 'Parent', ParentId: null },
+    ];
+    const deps = depsOf({ Account: accounts });
     const stop = new AbortController();
     const insert = deps.insert;
     deps.insert = vi.fn<InsertFn>(async (objectApiName, records) => {
@@ -315,18 +386,67 @@ describe('AutopilotExecutor — a lookup at a record outside what the run read',
       return outcomes;
     });
 
-    const result = await new AutopilotExecutor({ ...deps, batchSize: 2 }).execute(
-      planOf({ cutShort: [{ objectApiName: 'Account' as ApiName, copied: 5, total: 8 }] }),
-      [ACCOUNT_ID],
+    const result = await new AutopilotExecutor({ ...deps, batchSize: 1 }).execute(
+      planOf({}),
+      [{ ...ACCOUNT_ID, to: 'Account' as ApiName, fieldApiName: 'ParentId' }],
       [],
       new Map([
-        ['Account', 5],
-        ['Opportunity', 5],
+        ['Account', 2],
+        ['Opportunity', 0],
       ]),
       stop.signal,
     );
 
     expect(result.stopped).toBe(true);
+    expect(result.objectOutcomes?.['Account']).toMatchObject({
+      written: 1,
+      notSent: 1,
+      lookupsLeftEmpty: 1,
+    });
     expect(JSON.stringify(result.lookups ?? {})).not.toContain(PARENT_OUTSIDE_RUN);
+  });
+
+  it('says nothing of a lookup at a record it read and left to the platform', async () => {
+    // A tracked change is the platform's: read, and never sent. A record
+    // naming it is not outside what the run read.
+    const posts = [
+      { Id: id('0D5', 1), Type: 'TrackedChange', ParentId: null },
+      { Id: id('0D5', 2), Type: 'TextPost', ParentId: null },
+    ];
+    const notes = [{ Id: id('a01', 1), Name: 'N1', Post__c: id('0D5', 1) }];
+    const deps = depsOf({ FeedItem: posts, Note__c: notes });
+    deps.describeLookups = async (objectApiName) =>
+      objectApiName === 'Note__c'
+        ? [{ name: 'Post__c', referenceTo: ['FeedItem'], createable: true, updateable: true }]
+        : [];
+    const plan: ExecutionPlan = {
+      ...planOf({}),
+      waves: [
+        { order: 0, objects: ['FeedItem' as ApiName], dependsOn: [] },
+        { order: 1, objects: ['Note__c' as ApiName], dependsOn: [0] },
+      ],
+    };
+
+    const result = await new AutopilotExecutor(deps).execute(
+      plan,
+      [
+        {
+          from: 'FeedItem' as ApiName,
+          to: 'Note__c' as ApiName,
+          fieldApiName: 'Post__c',
+          relationshipType: 'lookup',
+          required: false,
+        },
+      ],
+      [],
+      new Map([
+        ['FeedItem', 2],
+        ['Note__c', 1],
+      ]),
+    );
+
+    expect(result.objectOutcomes?.['FeedItem']?.leftToThePlatform).toHaveLength(1);
+    expect(result.objectOutcomes?.['Note__c']?.written).toBe(1);
+    expect(result.lookups).toBeUndefined();
   });
 });
