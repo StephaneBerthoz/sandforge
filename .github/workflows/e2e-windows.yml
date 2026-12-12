@@ -2,17 +2,18 @@ name: E2E on Windows
 
 # The E2E suite runs on ubuntu in ci.yml. The page differs on Windows where it
 # meets the system: the clipboard, which keeps text with CRLF line endings, and
-# the keys of a shortcut. This job runs the specs that read the clipboard or
-# press a shortcut, on every push and pull request, and fails like any other.
+# the keys of a shortcut. This job runs the specs that read the clipboard and
+# the two specs about shortcuts, on every push and pull request, and fails like
+# any other.
 #
 # It used to run the whole suite here, in three shards that could not fail the
-# run. Two shards ran out of the hour more than once, and the third failed on
-# every run on the same six tests: each compared a copy of several lines with
-# the text the page wrote, `\n`, where Windows hands back `\r\n`. Nobody read
-# that signal. The six read the clipboard through e2e/helpers/clipboard.ts now.
+# run. One shard ran out of the hour twice, and the third failed on every run
+# on the same six tests: each compared a copy of several lines with the text
+# the page wrote, `\n`, where Windows hands back `\r\n`. Nobody read that
+# signal. The six read the clipboard through e2e/helpers/clipboard.ts now.
 #
 # scripts/ci-parity.test.mjs holds the list below to every spec that reads the
-# clipboard, and to the two that press shortcuts.
+# clipboard, and to the two specs about shortcuts.
 
 on:
   push:

@@ -1319,10 +1319,14 @@ test('the smoke suite starts VS Code on the three systems, under a display on Li
 const E2E_DIR = join(root, 'packages', 'webview', 'e2e');
 const e2eSpecs = () => readdirSync(E2E_DIR).filter((file) => file.endsWith('.spec.ts'));
 
-/** The specs where the page meets the system as well as the browser: shortcuts. */
+/**
+ * The two specs about shortcuts, listed by hand. Others press a shortcut on
+ * their way, as the accessibility spec presses Control+k and Alt+n, and stay
+ * off the Windows job: that one alone is a third of the suite's lines.
+ */
 const KEYBOARD_SPECS = ['keyboard-focus.spec.ts', 'navigation.spec.ts'];
 
-test('the Windows E2E job runs every spec that reads the clipboard, and the shortcuts, and can fail', () => {
+test('the Windows E2E job runs every spec that reads the clipboard, and the two about shortcuts, and can fail', () => {
   // The whole suite ran on Windows in shards allowed to fail, and nobody read
   // what they said: the same six clipboard tests failed on every run. The job
   // runs the specs where Windows differs, on every pull request, so that the
@@ -1376,7 +1380,7 @@ test('the Windows E2E job runs every spec that reads the clipboard, and the shor
   assert.deepEqual(
     left,
     [],
-    `these specs read the clipboard or press shortcuts and never run on Windows: ${left.join(', ')}`,
+    `these specs read the clipboard or are about shortcuts, and never run on Windows: ${left.join(', ')}`,
   );
 });
 
