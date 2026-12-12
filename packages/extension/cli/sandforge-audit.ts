@@ -452,8 +452,12 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
         (row.module === 'seed'
           ? `; one the org can no longer be asked about is settled by ${ACCEPT_UNREAD_JOB} ` +
             `${job.job} of the removal alone, once you are sure nothing of it is left: its ` +
-            `--sweep-list looks at ${job.objectApiName} in the run's window only, and sees no ` +
-            'record the job dated later, nor one created since a removal began'
+            `--sweep-list looks at ${job.objectApiName} ` +
+            (row.state === 'ended'
+              ? "in the window of the run's records alone, which may end before the job went, " +
+                'or be none,'
+              : "in the run's window, from its first write to a minute after its last,") +
+            ' and sees no record the job dated later, nor one created since a removal began'
           : ''),
     );
   }

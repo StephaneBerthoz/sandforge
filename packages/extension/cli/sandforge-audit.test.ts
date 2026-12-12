@@ -1104,14 +1104,42 @@ describe('--left: a run stopped during a call', () => {
         'is in no file; its removal reads it back by its id first, and takes what it created; ' +
         `one the org can no longer be asked about is settled by --accept-unread-job ${job} of ` +
         'the removal alone, once you are sure nothing of it is left: its --sweep-list looks at ' +
-        "Task in the run's window only, and sees no record the job dated later, nor one created " +
-        'since a removal began',
+        "Task in the run's window, from its first write to a minute after its last, and sees no " +
+        'record the job dated later, nor one created since a removal began',
     );
     expect(out).toContain('Left: 1 run(s), 0 record(s), 1 job(s) not read back.');
     expect(out).toContain(
       `take back: ${takeBackLine({ tool: 'seed', words: ['--remove', file, '--target', 'TGT', '--preview'] })}`,
     );
     expect(process.exitCode).toBe(1);
+    process.exitCode = undefined;
+  });
+
+  it('says of a run that ended the window of its records alone, which may end before its job went, or be none', async () => {
+    // A seed whose run threw ends in failure, its job no line answers.
+    const job = fakeId('750', 2);
+    runFile(
+      dir,
+      'seed-runs',
+      'failed-job',
+      { targetOrgId: TARGET, targetOrganizationId: TARGET },
+      [],
+      {
+        lines: [{ sending: { object: 'Task', rows: 250, at: '2026-12-01T10:03:00.000Z', job } }],
+      },
+    );
+
+    await main(argv('--org', 'TGT', '--left'), {
+      organizationIdOf: () => Promise.resolve(TARGET),
+      sessionOf: () => Promise.reject(new Error('nothing is recounted here')),
+      sasDirs: () => [],
+      muteLeasesDir: () => join(dir, 'mute-leases'),
+    });
+
+    expect(out).toContain(
+      "its --sweep-list looks at Task in the window of the run's records alone, which may end " +
+        'before the job went, or be none, and sees no record the job dated later',
+    );
     process.exitCode = undefined;
   });
 });

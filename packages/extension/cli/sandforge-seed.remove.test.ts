@@ -1775,11 +1775,10 @@ describe('sandforge-seed --remove', () => {
 
       /** The job's line, as the removal says it. */
       const unreadLine = (): string =>
-        `  Bulk API job ${JOB} (Task): could not be read back (NOT_FOUND: The requested ` +
-        'resource does not exist): what it created stays, in no file. --sweep-list shows what ' +
-        "the run's user created on Task in the run's window, from its first write to a minute " +
-        'after its last: it cannot see a record the job dated later, nor one created since a ' +
-        `removal of the run began. Once you are sure nothing of it is left, --accept-unread-job ${JOB} settles it`;
+        "--sweep-list shows what the run's user created on Task in the run's window, from its " +
+        'first write to a minute after its last: it cannot see a record the job dated later, nor ' +
+        'one created since a removal of the run began. Once you are sure nothing of it is left, ' +
+        `--accept-unread-job ${JOB} settles it: it is priced to have ended since `;
 
       it('is never settled by a listing or a sweep that found nothing of it: the removal stays at 3, the job named', async () => {
         // A sweep's window is the run's writes: a job writes when it is
@@ -1850,6 +1849,71 @@ describe('sandforge-seed --remove', () => {
         await main(argv('--remove', runFile, '--target', 'TGT', '--json'));
         expect(asked).toBe(askedBefore);
         expect(JSON.parse(stdout)).not.toHaveProperty('jobsUnanswered');
+      });
+
+      it('says, after a job it was the only write of is accepted, that the file names nothing the run created, and the job', async () => {
+        // Accepted, the job said nothing more: the next removal and its
+        // preview said "The run created nothing" of a run that sent 250 rows.
+        cut(
+          { sending: { object: 'Task', rows: 250, at } },
+          { sending: { object: 'Task', rows: 250, at, job: JOB } },
+        );
+        const exit = stubExit();
+        await main(
+          argv('--remove', runFile, '--target', 'TGT', '--accept-unread-job', JOB, '--json'),
+        );
+        const accepted =
+          `  Bulk API job ${JOB} (Task), sent ${at.slice(0, 16).replace('T', ' ')} UTC, was ` +
+          'settled as you accepted on ';
+
+        const saidBefore = exit.stderr().length;
+        stdout = '';
+        await main(argv('--remove', runFile, '--target', 'TGT', '--json'));
+        const removal = exit.stderr().slice(saidBefore);
+        stdout = '';
+        await main(argv('--remove', runFile, '--target', 'TGT', '--preview', '--json'));
+
+        expect(removal).not.toContain('The run created nothing');
+        expect(removal).toContain(
+          "The run's file names nothing it created: there is nothing of it to remove from the file.",
+        );
+        expect(removal).toContain(accepted);
+        expect(removal).toContain('what it may have written is in TGT, in no file');
+        const notes = (JSON.parse(stdout) as { notes: string[] }).notes;
+        expect(notes.join('\n')).not.toContain('The run created nothing');
+        expect(notes).toContain(
+          "The run's file names nothing it created: there is nothing of it to remove from the file.",
+        );
+        expect(notes.join('\n')).toContain(accepted.trim());
+      });
+
+      it('names the job it settled in the JSON of a removal refused after it', async () => {
+        automationRead.mockResolvedValueOnce({
+          objectsRead: ['Account'],
+          objects: [
+            {
+              objectApiName: 'Account',
+              flows: [],
+              triggers: [{ name: 'AccountCleanup', events: ['beforeDelete'] }],
+            },
+          ],
+          unread: [],
+          conditionsNotRead: 0,
+          conditionsBound: 25,
+          requests: 1,
+        });
+        stubExit();
+
+        await expect(
+          main(argv('--remove', runFile, '--target', 'TGT', '--accept-unread-job', JOB, '--json')),
+        ).rejects.toThrow('exit 1');
+
+        expect(JSON.parse(stdout)).toMatchObject({
+          refused: { code: 'AUTOMATION_NOT_ACCEPTED' },
+          jobsSettled: [{ job: JOB, by: 'accepted' }],
+        });
+        expect(lastLine()).toMatchObject({ job: JOB, settledBy: 'accepted' });
+        expect(org.deletes).toEqual([]);
       });
 
       it('refuses a job accepted before the time it is priced to end, deleting nothing', async () => {

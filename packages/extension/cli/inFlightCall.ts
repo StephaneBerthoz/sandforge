@@ -93,13 +93,38 @@ export function inFlightCallJson(call: InFlightCall | undefined): { inFlightCall
 }
 
 /**
+ * A Bulk API job of the run the person settled though the org could not be
+ * asked about it (`--accept-unread-job`), as its answer in the run's file
+ * says it (`acceptedJobsIn`).
+ */
+export interface AcceptedJob {
+  job: string;
+  objectApiName: string;
+  /** When it went, by this machine's clock. */
+  at: string;
+  /** When the person settled it. */
+  settledAt?: string;
+}
+
+/** An ISO date as the day and the minute it says, in UTC; as it is when it says none. */
+export function minuteOf(at: string | number): string {
+  const date = new Date(at);
+  return Number.isFinite(date.getTime())
+    ? `${date.toISOString().slice(0, 16).replace('T', ' ')} UTC`
+    : String(at);
+}
+
+/**
  * What a removal says of a run whose file leaves it nothing to remove: removed
  * already, or created nothing — unless it stopped during a call, or its file
  * names a Bulk API job no line of it answers, either of which may have
- * created records its file never named.
+ * created records its file never named, or one the person settled though
+ * no line of the org answered it. Settled so, the run whose job was its only
+ * write said "The run created nothing" to every removal and preview after.
  *
  * @param jobs - The jobs the run's file names that no line of it answers,
  *   which this removal did not read back: a preview reads none.
+ * @param accepted - The jobs the person settled (`acceptedJobsIn`).
  */
 export function nothingToRemoveLines(
   removedAt: string | undefined,
@@ -107,14 +132,24 @@ export function nothingToRemoveLines(
   target: string,
   listingWords: string,
   jobs = 0,
+  accepted: readonly AcceptedJob[] = [],
 ): string[] {
   const head =
     removedAt !== undefined
       ? `what the run created was removed already, on ${removedAt}`
-      : call || jobs > 0
+      : call || jobs > 0 || accepted.length > 0
         ? "The run's file names nothing it created: there is nothing of it to remove from the file."
         : 'The run created nothing: there is nothing of it to remove.';
-  return call ? [head, inFlightCallLine(call, target, listingWords)] : [head];
+  return [
+    head,
+    ...(call ? [inFlightCallLine(call, target, listingWords)] : []),
+    ...accepted.map(
+      (job) =>
+        `  Bulk API job ${job.job} (${job.objectApiName}), sent ${minuteOf(job.at)}, was ` +
+        `settled as you accepted${job.settledAt !== undefined ? ` on ${minuteOf(job.settledAt)}` : ''}: ` +
+        `what it may have written is in ${target}, in no file`,
+    ),
+  ];
 }
 
 /** The org's clock, as a sweep read it, and its dates of the run's records: see {@link orgClock}. */

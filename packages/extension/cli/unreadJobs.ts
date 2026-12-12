@@ -21,7 +21,7 @@
  * removal names the job again.
  */
 
-import { appendFileSync, existsSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { OWNER_ONLY_FILE_MODE } from '../src/core/storage/ownerOnlyFiles.js';
 import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import {
@@ -30,7 +30,8 @@ import {
   type JobAnswered,
 } from '../src/modules/sync/inFlightJob.js';
 import type { SyncRunCreations, SyncRunKept } from '../src/modules/sync/SyncRunCreations.js';
-import { ACCEPT_UNREAD_JOB, hourOf, jobLines, jobPricedEnd } from './jobLines.js';
+import { ACCEPT_UNREAD_JOB, hourOf, jobLines, jobPricedEnd, jobsJson } from './jobLines.js';
+import type { AcceptedJob } from './inFlightCall.js';
 import type { RunRefusal } from './runRefused.js';
 
 /** The code a job accepted before its priced end is refused under. */
@@ -43,6 +44,27 @@ const JOB_ID = /^750[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?$/;
 export interface AcceptedJobArgs {
   /** The jobs the person settles, by id; absent unless given. */
   acceptUnreadJobs?: string[];
+}
+
+/** The org's clock as read once, and how far it stands ahead of this machine's, in milliseconds. */
+export interface OrgNow {
+  now: number;
+  ahead: number;
+}
+
+/** The org's clock now, read once by `serverTime`; undefined when it cannot be read. */
+export async function orgClockNow(
+  serverTime: () => Promise<string>,
+  now: () => Date = () => new Date(),
+): Promise<OrgNow | undefined> {
+  try {
+    const before = now().getTime();
+    const orgNow = Date.parse(await serverTime());
+    if (!Number.isFinite(orgNow)) return undefined;
+    return { now: orgNow, ahead: orgNow - (before + now().getTime()) / 2 };
+  } catch {
+    return undefined;
+  }
 }
 
 /** A line of the command saying why it cannot be read, then exit 2. */
@@ -68,8 +90,15 @@ export function acceptedJobArgsOf(args: readonly string[]): AcceptedJobArgs {
   }
   if (jobs.length > 0 && args.includes('--preview')) {
     badLine(
-      `--preview reads no job back, and ${ACCEPT_UNREAD_JOB} settles one: give it to the ` +
-        'removal, or to its --sweep-list.',
+      `--preview reads no job back, and ${ACCEPT_UNREAD_JOB} settles one: give it to the removal.`,
+    );
+  }
+  // Settled before the listing read, the job's object was looked at no more:
+  // a listing comes first, and the person accepts at the removal after it.
+  if (jobs.length > 0 && args.includes('--sweep-list')) {
+    badLine(
+      `--sweep-list shows what is left of a job, and ${ACCEPT_UNREAD_JOB} settles it: list ` +
+        `first, then give ${ACCEPT_UNREAD_JOB} to the removal.`,
     );
   }
   return jobs.length > 0 ? { acceptUnreadJobs: jobs } : {};
@@ -144,6 +173,8 @@ export async function acceptUnreadJobs(input: {
   jobs: readonly JobAnswered[];
   file: string;
   serverTime: () => Promise<string>;
+  /** The org's clock as already read (`orgClockNow`): read again from `serverTime` when absent. */
+  clock?: OrgNow;
   say: (line: string) => void;
   refuse: (refused: RunRefusal) => never;
   now?: () => Date;
@@ -164,21 +195,27 @@ export async function acceptUnreadJobs(input: {
     }
   }
   if (unread.length === 0) return [...input.jobs];
-  let orgNow = Number.NaN;
-  let ahead = 0;
-  try {
-    const before = now().getTime();
-    orgNow = Date.parse(await input.serverTime());
-    ahead = orgNow - (before + now().getTime()) / 2;
-  } catch {
-    orgNow = Number.NaN;
-  }
+  const clock = input.clock ?? (await orgClockNow(input.serverTime, now));
+  const orgNow = clock?.now ?? Number.NaN;
+  const ahead = clock?.ahead ?? 0;
   if (!Number.isFinite(orgNow)) {
     input.refuse({
       code: UNREAD_JOB_NOT_ENDED,
       message:
         `${ACCEPT_UNREAD_JOB}: the org's clock could not be read, and whether the job is past ` +
         'the time it is priced to end cannot be told. Nothing was deleted.',
+    });
+  }
+  // A line that names no date it went has no priced end: compared, it was
+  // never early, and the job was accepted with no threshold at all.
+  const undated = unread.filter((job) => !Number.isFinite(jobPricedEnd(job, ahead)));
+  if (undated.length > 0) {
+    input.refuse({
+      code: UNREAD_JOB_NOT_ENDED,
+      message:
+        `${ACCEPT_UNREAD_JOB} ${undated.map((job) => job.job).join(', ')}: the job's line names ` +
+        'no date it went, and whether it is past the time it is priced to end cannot be told. ' +
+        'Nothing was deleted.',
     });
   }
   const early = unread.filter((job) => orgNow < jobPricedEnd(job, ahead));
@@ -235,15 +272,75 @@ export async function readJobs(
   const serverTime = () =>
     removalOrg(conn as Parameters<typeof removalOrg>[0], 'sandforge seed --remove').serverTime();
   const answered = await answerJobsInFlight(runs, run, conn as IngestJobReading, serverTime);
-  for (const line of jobLines(answered, args.target)) say(line);
+  // Read once: the time a line says a job may be accepted from, and the time
+  // its acceptance is held to, on the same clock.
+  const clock = answered.some((job) => job.read.state === 'unread' && !job.answered)
+    ? await orgClockNow(serverTime)
+    : undefined;
+  for (const line of jobLines(answered, args.target, { run, ...(clock ? { clock } : {}) })) {
+    say(line);
+  }
   const jobs = await acceptUnreadJobs({
     accepted: args.acceptUnreadJobs,
     jobs: answered,
     file: runs.pathOf(run.runId),
     serverTime,
+    ...(clock ? { clock } : {}),
     say,
     refuse,
   });
   const now = jobs.some((job) => job.answered) ? await runs.get(run.runId) : undefined;
   return { jobs, run: now ?? run };
+}
+
+/**
+ * The jobs of a run the person settled (`--accept-unread-job`), as the
+ * answers of its file say them, `settledBy: "accepted"`; none of a run taken
+ * back from its summary, nor of a file that cannot be read.
+ */
+export function acceptedJobsIn(
+  runs: Pick<SyncRunCreations, 'pathOf'> | undefined,
+  runId: string,
+): AcceptedJob[] {
+  if (!runs) return [];
+  let text: string;
+  try {
+    text = readFileSync(runs.pathOf(runId), 'utf8');
+  } catch {
+    return [];
+  }
+  return text.split('\n').flatMap((line): AcceptedJob[] => {
+    if (!line.includes('"settledBy"')) return [];
+    let value: unknown;
+    try {
+      value = JSON.parse(line);
+    } catch {
+      return [];
+    }
+    const answer = value as Record<string, unknown>;
+    if (answer['settledBy'] !== 'accepted') return [];
+    const { job, object, at, settledAt } = answer;
+    if (typeof job !== 'string' || typeof object !== 'string' || typeof at !== 'string') return [];
+    return [
+      {
+        job,
+        objectApiName: object,
+        at,
+        ...(typeof settledAt === 'string' ? { settledAt } : {}),
+      },
+    ];
+  });
+}
+
+/**
+ * The JSON of a removal refused after this command settled jobs at the
+ * person's word, with `jobsSettled` beside its refusal: the marks are
+ * written, and the refusal's answer said nothing of them.
+ */
+export function withSettledJobs(answer: string, jobs: readonly JobAnswered[]): string {
+  const { jobsSettled } = jobsJson(jobs);
+  if (!jobsSettled) return answer;
+  const read = JSON.parse(answer) as Record<string, unknown>;
+  const { elapsedMs, ...rest } = read;
+  return `${JSON.stringify({ ...rest, jobsSettled, elapsedMs }, null, 2)}\n`;
 }

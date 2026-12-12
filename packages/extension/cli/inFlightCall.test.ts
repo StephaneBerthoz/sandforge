@@ -10,6 +10,7 @@ import { seedSweepInput } from '../src/modules/seed/seedRunSweep.js';
 import { nodeSyncRunCreations, type SyncRunKept } from '../src/modules/sync/SyncRunCreations.js';
 import { tiedTargetOrg, type TiedRow, type TiedTargetOrg } from '../src/test/tiedTargetOrg.js';
 import { commandSweepTies, otherRunsOf, syncRunSpanOf } from './removal/sweepCli.js';
+import { jobLines } from './jobLines.js';
 import type { ForgeSweepListing, ForgeSweepResult } from '@sandforge/shared';
 import { SWEEP_TRAIL_MS, type SweepInput } from '../src/modules/forge/ForgeRunSweep.js';
 import {
@@ -703,6 +704,70 @@ describe('the window a sweep of a run that keeps a job no line answers looks in'
     expect(listed.found).toEqual([]);
     expect(sweep.objects.reduce((sum, object) => sum + object.deleted, 0)).toBe(0);
     expect(org.deletes).toEqual([]);
+  });
+
+  /** The run's jobs, each read back in error, as a removal says them. */
+  const linesOf = (run: SyncRunKept): string[] =>
+    jobLines(
+      (run.jobs ?? []).map((call) => ({
+        job: call.job ?? '',
+        objectApiName: call.objectApiName,
+        rows: call.rows,
+        at: call.at,
+        read: { state: 'unread' as const, reason: 'NOT_FOUND' },
+        answered: false,
+      })),
+      'TGT',
+      { run },
+    );
+
+  it('looks, for a run that ended, through its records’ window alone, which ends before its job went: and says so', async () => {
+    // A seed that threw ends in failure: its account at once, its job a
+    // minute and a half later, the job's invoices five seconds after that.
+    runFileOf('run-a', T0, [
+      { sending: { object: 'Account', rows: 1, at: iso(T0 + 1_000) } },
+      { object: 'Account', created: [id('001', 1)], at: iso(T0 + 2_000) },
+      { sending: { object: 'Invoice__c', rows: 250, at: iso(T0 + 90_000) } },
+      { sending: { object: 'Invoice__c', rows: 250, at: iso(T0 + 90_000), job: JOB } },
+      { end: { at: iso(T0 + 100_000), status: 'failure' } },
+    ]);
+    const org = orgWithAccount();
+    for (let n = 1; n <= 250; n++) org.add('Invoice__c', rec(id('a01', n), T0 + 95_000));
+    vi.setSystemTime(T0 + 2 * DAY);
+    const run = await kept();
+    const made = await chain(org, run);
+
+    const listed = await listSweep(made.sweepOrg, made.input, []);
+
+    expect(listed.window?.to).toBe('2026-12-01T10:01:02Z');
+    expect(listed.looked).toContain('Invoice__c');
+    expect(listed.found).toEqual([]);
+    expect(linesOf(run)[0]).toContain(
+      "--sweep-list shows what the run's user created on Invoice__c in the window of the " +
+        "run's records, which ends a minute after the last of them and may end before the job went",
+    );
+    expect(linesOf(run)[0]).toContain("It went 2026-12-01 10:01 UTC by this machine's clock");
+  });
+
+  it('has no window, for a run that ended with its job its only write: and says so', async () => {
+    runFileOf('run-a', T0, [
+      { sending: { object: 'Invoice__c', rows: 250, at: iso(T0 + 4_000) } },
+      { sending: { object: 'Invoice__c', rows: 250, at: iso(T0 + 4_000), job: JOB } },
+      { end: { at: iso(T0 + 10_000), status: 'failure' } },
+    ]);
+    const org = orgWithAccount();
+    for (let n = 1; n <= 250; n++) org.add('Invoice__c', rec(id('a01', n), T0 + 9_000));
+    vi.setSystemTime(T0 + 2 * DAY);
+    const run = await kept();
+    const made = await chain(org, run);
+
+    const listed = await listSweep(made.sweepOrg, made.input, []);
+
+    expect(listed.refusal).toContain('The target did not date this run’s writes');
+    expect(listed.looked).toEqual([]);
+    expect(linesOf(run)[0]).toContain(
+      '--sweep-list has no window to look in: the run ended with no record of its own to date it.',
+    );
   });
 
   it('keeps a record made for the run and changed since, without --include-changed', async () => {

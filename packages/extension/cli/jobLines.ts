@@ -15,11 +15,11 @@
 
 import type { ForgeUndoStatus } from '@sandforge/shared';
 import type { JobAnswered } from '../src/modules/sync/inFlightJob.js';
-import type { InFlightCall } from './inFlightCall.js';
+import { minuteOf, type InFlightCall } from './inFlightCall.js';
 import { sweepOptionWords } from './removal/sweepCli.js';
 import { bulkJobSeconds } from '../src/core/engine/bulkJobCost.js';
 import { SWEEP_TRAIL_MS } from '../src/modules/forge/ForgeRunSweep.js';
-import type { SyncRunCall } from '../src/modules/sync/SyncRunCreations.js';
+import type { SyncRunCall, SyncRunKept } from '../src/modules/sync/SyncRunCreations.js';
 
 /** The flag that settles, at the person's word, a job the org can no longer be asked about (`unreadJobs.ts`). */
 export const ACCEPT_UNREAD_JOB = '--accept-unread-job';
@@ -69,7 +69,69 @@ export interface JobUnanswered {
  * prints: each job no line of the run's file answered, read back from the
  * target by its id.
  */
-export function jobLines(answered: readonly JobAnswered[], target: string): string[] {
+/** What the line of a job the org can no longer be asked about is told of its run and the org's clock. */
+export interface JobLinesContext {
+  /**
+   * The run: whether it ended, and whether it created records of its own.
+   * A run killed is swept from its first write to a minute after its last; a
+   * run that ended, through the window of its records alone, which may end
+   * before the job went, or be none.
+   */
+  run?: Pick<SyncRunKept, 'end' | 'created'>;
+  /** The org's clock as read, and how far it stands ahead of this machine's, in milliseconds. */
+  clock?: { now: number; ahead: number };
+}
+
+/**
+ * The line of a job the org could not be asked about: what `--sweep-list`
+ * looks at and what it cannot see, and the flag that settles it, from when.
+ */
+function unreadLine(
+  of: string,
+  job: Pick<JobAnswered, 'job' | 'objectApiName' | 'rows' | 'at'>,
+  reason: string,
+  context: JobLinesContext,
+): string {
+  const { run, clock } = context;
+  const listing = sweepOptionWords('--sweep-list');
+  const unseen =
+    'it cannot see a record the job dated later, nor one created since a removal of the run began';
+  const sees =
+    run === undefined || run.end === undefined
+      ? `${listing} shows what the run's user created on ${job.objectApiName} in the run's ` +
+        `window, from its first write to a minute after its last: ${unseen}`
+      : run.created.some((object) => object.ids.length > 0)
+        ? `${listing} shows what the run's user created on ${job.objectApiName} in the window ` +
+          "of the run's records, which ends a minute after the last of them and may end before " +
+          `the job went: ${unseen}`
+        : `${listing} has no window to look in: the run ended with no record of its own to date it`;
+  const ends = jobPricedEnd(job, clock?.ahead ?? 0);
+  const now = clock?.now ?? Date.now();
+  const on = clock ? "on the org's clock" : "by this machine's clock";
+  const when = !Number.isFinite(ends)
+    ? `cannot settle it: its line names no date it went, and when it is priced to end cannot be told`
+    : ends <= now
+      ? `${job.job} settles it: it is priced to have ended since ${minuteOf(ends)} ${on}`
+      : `${job.job} settles it from ${hourOf(ends)} ${on}, when it is priced to have ended`;
+  return (
+    `${of}: could not be read back (${reason}): what it created stays, in no file. It went ` +
+    `${minuteOf(job.at)} by this machine's clock; ${sees}. Once you are sure nothing of it is ` +
+    `left, ${ACCEPT_UNREAD_JOB} ${when}`
+  );
+}
+
+/**
+ * The lines of the jobs a removal read back.
+ *
+ * @param context - Of a seed's removal, its run and the org's clock as read;
+ *   without them, a job the org could not be asked about is said of a run
+ *   killed, its time by this machine's clock.
+ */
+export function jobLines(
+  answered: readonly JobAnswered[],
+  target: string,
+  context: JobLinesContext = {},
+): string[] {
   return answered.map(({ job, objectApiName, rows, at, read, answered: kept }) => {
     const of = `  Bulk API job ${job} (${objectApiName})`;
     switch (read.state) {
@@ -89,15 +151,7 @@ export function jobLines(answered: readonly JobAnswered[], target: string): stri
           : `${of}: still running in ${target}: what it creates stays, and the next --remove ` +
               'of the run reads it again';
       default:
-        return (
-          `${of}: could not be read back (${read.reason}): what it created stays, in no file. ` +
-          `${sweepOptionWords('--sweep-list')} shows what the run's user created on ` +
-          `${objectApiName} in the run's window, from its first write to a minute after its ` +
-          'last: it cannot see a record the job dated later, nor one created since a removal ' +
-          `of the run began. Once you are sure nothing of it is left, ${ACCEPT_UNREAD_JOB} ` +
-          `${job} settles it, from ${hourOf(jobPricedEnd({ at, rows }))} by this machine's ` +
-          'clock, when it is priced to have ended'
-        );
+        return unreadLine(of, { job, objectApiName, rows, at }, read.reason, context);
     }
   });
 }

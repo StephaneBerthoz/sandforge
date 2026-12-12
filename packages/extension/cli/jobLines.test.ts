@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { JobAnswered } from '../src/modules/sync/inFlightJob.js';
+import { minuteOf } from './inFlightCall.js';
 import {
   jobLines,
   jobsUnanswered,
@@ -61,14 +62,61 @@ describe('jobLines', () => {
       ),
     ).toEqual([
       `  Bulk API job ${JOB} (Task): never closed, it wrote nothing`,
+      // A run killed: swept from its first write to a minute after its last.
       `  Bulk API job ${JOB} (Task): could not be read back (INVALIDJOB): what it created ` +
-        "stays, in no file. --sweep-list shows what the run's user created on Task in the run's " +
-        'window, from its first write to a minute after its last: it cannot see a record the ' +
-        'job dated later, nor one created since a removal of the run began. Once you are sure ' +
-        `nothing of it is left, --accept-unread-job ${JOB} settles it, from ` +
-        `${hourOf(jobPricedEnd({ at: AT, rows: 250 }))} by this machine's clock, when it is ` +
-        'priced to have ended',
+        `stays, in no file. It went 2026-12-05 13:36 UTC by this machine's clock; --sweep-list ` +
+        "shows what the run's user created on Task in the run's window, from its first write to " +
+        'a minute after its last: it cannot see a record the job dated later, nor one created ' +
+        'since a removal of the run began. Once you are sure nothing of it is left, ' +
+        `--accept-unread-job ${JOB} settles it: it is priced to have ended since ` +
+        `${minuteOf(jobPricedEnd({ at: AT, rows: 250 }))} by this machine's clock`,
     ]);
+  });
+});
+
+describe('the line of a job the org can no longer be asked about', () => {
+  const unread = job({ state: 'unread', reason: 'NOT_FOUND' }, false);
+  const records = [{ objectApiName: 'Account', ids: ['001000000000001AAA'] }];
+  const ended = { end: { at: AT, status: 'failure' as const } };
+
+  it('says of a run that ended the window of its records, which may end before the job went', () => {
+    const [line] = jobLines([unread], 'TGT', { run: { ...ended, created: records } });
+
+    expect(line).toContain(
+      "--sweep-list shows what the run's user created on Task in the window of the run's " +
+        'records, which ends a minute after the last of them and may end before the job went: ' +
+        'it cannot see a record the job dated later',
+    );
+    expect(line).toContain("It went 2026-12-05 13:36 UTC by this machine's clock");
+  });
+
+  it('says of a run that ended with no record of its own that --sweep-list has no window', () => {
+    const [line] = jobLines([unread], 'TGT', { run: { ...ended, created: [] } });
+
+    expect(line).toContain(
+      '--sweep-list has no window to look in: the run ended with no record of its own to date it.',
+    );
+  });
+
+  it('says from when, on the org’s clock once read, before the time the job is priced to end', () => {
+    // The org's clock two minutes ahead, read just after the job went.
+    const clock = { now: Date.parse(AT) + 10_000 + 120_000, ahead: 120_000 };
+    const [line] = jobLines([unread], 'TGT', { run: { created: [] }, clock });
+
+    expect(line).toContain(
+      `--accept-unread-job ${JOB} settles it from ` +
+        `${hourOf(jobPricedEnd({ at: AT, rows: 250 }, 120_000))} on the org's clock, when it is ` +
+        'priced to have ended',
+    );
+  });
+
+  it('says it cannot be settled when its line names no date it went', () => {
+    const [line] = jobLines([{ ...unread, at: 'not a date' }], 'TGT');
+
+    expect(line).toContain(
+      '--accept-unread-job cannot settle it: its line names no date it went, and when it is ' +
+        'priced to end cannot be told',
+    );
   });
 });
 

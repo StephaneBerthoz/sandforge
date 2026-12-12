@@ -61,12 +61,18 @@ describe('the jobs a removal’s line accepts', () => {
     );
     expect(() => acceptedJobArgsOf(['--accept-unread-job'])).toThrow('exit 2');
     expect(() => acceptedJobArgsOf(['--preview', '--accept-unread-job', JOB])).toThrow('exit 2');
+    expect(() => acceptedJobArgsOf(['--sweep-list', '--accept-unread-job', JOB])).toThrow('exit 2');
 
     expect(exit.stderr()).toContain(
       '--accept-unread-job takes the id of a Bulk API job, 750…, not "001000000000001AAA".',
     );
     expect(exit.stderr()).toContain(
-      '--preview reads no job back, and --accept-unread-job settles one',
+      '--preview reads no job back, and --accept-unread-job settles one: give it to the removal.',
+    );
+    // Settled before the listing read, the job's object was looked at no more.
+    expect(exit.stderr()).toContain(
+      '--sweep-list shows what is left of a job, and --accept-unread-job settles it: list ' +
+        'first, then give --accept-unread-job to the removal.',
     );
   });
 
@@ -168,6 +174,41 @@ describe('settling a job at the person’s word', () => {
         }),
       ),
     ).rejects.toMatchObject({ code: 'UNREAD_JOB_NOT_ENDED' });
+  });
+
+  it('refuses a job whose line names no date it went: no threshold holds it', async () => {
+    const undated = { ...unread, at: 'not a date' };
+
+    await expect(
+      acceptUnreadJobs(input(Date.parse(AT) + 3_600_000, { jobs: [undated] })),
+    ).rejects.toMatchObject({
+      code: 'UNREAD_JOB_NOT_ENDED',
+      message:
+        `--accept-unread-job ${JOB}: the job's line names no date it went, and whether it is ` +
+        'past the time it is priced to end cannot be told. Nothing was deleted.',
+    });
+  });
+
+  it('holds the job to the clock it was given, the time it says on that same clock', async () => {
+    // The org's clock thirty seconds ahead: the threshold and the time said are both the org's.
+    const end = jobPricedEnd(unread, 30_000);
+    const clock = { now: end - 5_000, ahead: 30_000 };
+
+    await expect(
+      acceptUnreadJobs(
+        input(end - 5_000 - 30_000, {
+          clock,
+          serverTime: async () => {
+            throw new Error('the clock given is read, not this one');
+          },
+        }),
+      ),
+    ).rejects.toMatchObject({
+      message: expect.stringContaining(
+        `priced to end by ${new Date(end).toISOString().slice(11, 16)} UTC on the org's clock, ` +
+          `and it is ${new Date(end - 5_000).toISOString().slice(11, 16)} UTC there`,
+      ) as string,
+    });
   });
 
   it('takes nothing of a job the org answered for, and says so', async () => {

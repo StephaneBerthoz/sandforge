@@ -104,7 +104,8 @@ import {
 } from './inFlightCall.js';
 import { ACCEPT_UNREAD_JOB, jobsJson, leavesCallsOpen, statusWithCallsOpen } from './jobLines.js';
 import { runFileRemovalMark } from './runFileRemovalMark.js';
-import { acceptedJobArgsOf, readJobs, refuseJobsNotNamed } from './unreadJobs.js';
+import { acceptedJobArgsOf, acceptedJobsIn, readJobs, refuseJobsNotNamed } from './unreadJobs.js';
+import { withSettledJobs } from './unreadJobs.js';
 import type { AcceptedJobArgs } from './unreadJobs.js';
 import {
   removalRefusal,
@@ -615,7 +616,8 @@ Remove what a run created:
                          it the removal stops before its first delete and
                          names them                             (default: off)
   --accept-unread-job <id>  settle a job of the run the org can no longer be
-                         asked about, once --sweep-list showed nothing of it;
+                         asked about, at the removal once --sweep-list showed
+                         nothing of it, never with --sweep-list or --preview;
                          refused (UNREAD_JOB_NOT_ENDED, exit 1) before the
                          time it is priced to end. Repeated for each job.
   --json                 print the removal as JSON; refused before its first
@@ -3788,6 +3790,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   const { earlier } = subject;
   let run = subject.run;
   refuseJobsNotNamed(args.acceptUnreadJobs, run, subject.runs !== undefined);
+  /** The Bulk API jobs no line of the run's file answered, as read back. */
+  let jobs: Awaited<ReturnType<typeof readJobs>>['jobs'] = [];
   // A run with no end whose process is alive is still being written — by a
   // window of the extension, or another command line — and not one that
   // stopped: its open Bulk API job would be aborted mid-upload, and what it
@@ -3804,8 +3808,6 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
 
   /** The REST call the run stopped during, until a sweep looks through its window. */
   let call: InFlightCall | undefined = restCallUnderWay(run);
-  /** The Bulk API jobs no line of the run's file answered, as read back. */
-  let jobs: Awaited<ReturnType<typeof readJobs>>['jobs'] = [];
   /** The org's clock, as the sweep reads it: what the call's date is set in its window by. */
   const clock = orgClock();
   /** What the sweep found, said before its first delete: what it took, and what it listed and kept. */
@@ -3858,7 +3860,9 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   // no line answers, the records it created.
   if (syncRemovalPlan(run).length === 0 && !jobsUnanswered && !args.sweep && !args.sweepList) {
     const words = sweepOptionWords('--sweep-list');
-    for (const line of nothingToRemoveLines(earlier?.undo?.removedAt, call, args.target, words)) {
+    const accepted = acceptedJobsIn(subject.runs, run.runId);
+    const removedAt = earlier?.undo?.removedAt;
+    for (const line of nothingToRemoveLines(removedAt, call, args.target, words, 0, accepted)) {
       say(line);
     }
     output(leavesCallsOpen(call, jobs) ? 'partial' : 'success', [], 0);
@@ -4030,18 +4034,13 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   function refuseTheRemoval(refused: RunRefusal): never {
     process.stderr.write(`${refusedLine(refused)}\n`);
     if (args.json) {
-      process.stdout.write(
-        refusedRemovalSummary(
-          {
-            tool: 'sandforge-seed',
-            ...(args.preview ? { action: 'remove-preview' as const } : {}),
-            summary: args.summaryPath,
-            target: args.target,
-            elapsedMs: elapsedSince(t0),
-          },
-          refused,
-        ),
+      const head = { tool: 'sandforge-seed', summary: args.summaryPath, target: args.target };
+      const action = args.preview ? { action: 'remove-preview' as const } : {};
+      const answer = refusedRemovalSummary(
+        { ...head, ...action, elapsedMs: elapsedSince(t0) },
+        refused,
       );
+      process.stdout.write(withSettledJobs(answer, jobs));
     }
     return process.exit(1);
   }
@@ -4389,7 +4388,8 @@ async function previewRemoval(
   // A sweep still has the run's window to look in.
   if (plan.length === 0 && !args.sweep) {
     const removedAt = subject.earlier?.undo?.removedAt;
-    const said = nothingToRemoveLines(removedAt, call, args.target, listingWords, jobs);
+    const accepted = acceptedJobsIn(subject.runs, run.runId);
+    const said = nothingToRemoveLines(removedAt, call, args.target, listingWords, jobs, accepted);
     notes.push(...said.map((line) => line.trim()));
     answer({ planned: 0, objects: [], userNames: {} }, []);
     return;
