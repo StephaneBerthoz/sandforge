@@ -4003,7 +4003,7 @@
       "jobUnanswered": "Job Bulk API {{job}} de {{object}} — lignes : {{rows}}, envoyé le {{at}}, non relu. Ce qu'il a écrit n'est dans aucun fichier.",
       "jobLine": "Son retrait relit d'abord le job par son Id, et prend ce qu'il a créé.",
       "jobPage": "Sa page relit le job par son Id quand elle liste le run, et son retrait prend ce qu'il a créé.",
-      "leftUncounted": "{{objects}} — reste : inconnu. Son run s'est arrêté en assignant un permission set, assigné ou non, ou en assigne un à cet instant.",
+      "leftUncounted": "{{objects}} — reste : inconnu. Son run s'est arrêté en assignant un ensemble d'autorisations, assigné ou non, ou en assigne un à cet instant.",
       "open": "Ouvrir dans {{module}}",
       "takeBackLine": "Repris depuis un terminal, le panneau ne la lance jamais :",
       "envLine": "Lancez-la depuis le dossier du sandforge.yaml de cet environnement.",

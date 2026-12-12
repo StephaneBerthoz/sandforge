@@ -4003,7 +4003,7 @@
       "jobUnanswered": "Bulk-API-Job {{job}} von {{object}} — Zeilen: {{rows}}, gesendet {{at}}, nicht zurückgelesen. Was er geschrieben hat, steht in keiner Datei.",
       "jobLine": "Seine Entfernung liest den Job zuerst über seine Id zurück und nimmt, was er erstellt hat.",
       "jobPage": "Seine Seite liest den Job über seine Id zurück, wenn sie den Lauf auflistet, und seine Entfernung nimmt, was er erstellt hat.",
-      "leftUncounted": "{{objects}} — verblieben: unbekannt. Sein Lauf brach ab, während er ein Permission Set zuwies, zugewiesen oder nicht, oder weist gerade eines zu.",
+      "leftUncounted": "{{objects}} — verblieben: unbekannt. Sein Lauf brach ab, während er einen Berechtigungssatz zuwies, zugewiesen oder nicht, oder weist gerade einen zu.",
       "open": "In {{module}} öffnen",
       "takeBackLine": "Aus einem Terminal zurückgenommen, das Panel führt sie nie aus:",
       "envLine": "Führen Sie sie im Ordner der sandforge.yaml dieser Umgebung aus.",

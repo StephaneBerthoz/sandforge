@@ -4003,7 +4003,7 @@
       "jobUnanswered": "Job de Bulk API {{job}} de {{object}} — filas: {{rows}}, enviado el {{at}}, no releído. Lo que escribió no está en ningún archivo.",
       "jobLine": "Su retirada relee primero el job por su Id y toma lo que creó.",
       "jobPage": "Su página relee el job por su Id cuando lista la ejecución, y su retirada toma lo que creó.",
-      "leftUncounted": "{{objects}} — quedan: no se sabe. Su ejecución se detuvo mientras asignaba un permission set, asignado o no, o está asignando uno en este instante.",
+      "leftUncounted": "{{objects}} — quedan: no se sabe. Su ejecución se detuvo mientras asignaba un conjunto de permisos, asignado o no, o está asignando uno en este instante.",
       "open": "Abrir en {{module}}",
       "takeBackLine": "Se retira desde una terminal; el panel nunca la ejecuta:",
       "envLine": "Ejecútela desde la carpeta del sandforge.yaml de este entorno.",
