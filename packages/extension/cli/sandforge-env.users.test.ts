@@ -650,7 +650,8 @@ describe('a users resource', () => {
       'emails to people: 1, which the line accepts with --accept-user-emails\n',
     );
     expect(ran.said).toContain(
-      'an apply now would be refused: testers has Salesforce email 1 person (the confirmation ' +
+      'an apply now would be refused (USERS_EMAILS_NOT_ACCEPTED): testers has Salesforce email ' +
+        '1 person (the confirmation ' +
         'of an address asked back), which only the line accepts: --accept-user-emails. Nothing ' +
         'was written.\n',
     );

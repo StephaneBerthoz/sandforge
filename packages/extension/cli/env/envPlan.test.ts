@@ -32,6 +32,7 @@ import {
   envPlan,
   planAnswer,
   planChanges,
+  planRefusals,
   planDrifts,
   planLines,
   RECOVERED_WHY,
@@ -753,7 +754,7 @@ describe('the plan, on the memory org', () => {
     expect(checkpointed.actions.map((a) => a.action)).toEqual(['create', 'create']);
   });
 
-  it('gives the refusal of the whole apply the code of the guard or of the checkpoint script that refuses it, and none for the day’s sums, in its own words', async () => {
+  it('gives the refusal of the whole apply the code of the guard, of the checkpoint script or of each of the day’s sums that refuses it', async () => {
     const guarded = await planOf(resolvedOf(document()), undefined, {
       refusal: 'This machine keeps no state of case-flow on TGT.',
       refusalCodes: ['NO_STATE'],
@@ -771,8 +772,43 @@ describe('the plan, on the memory org', () => {
       budget: { ...BUDGET, storage: { maxMB: 5, remainingMB: 0 } },
     });
     expect(short.refusal).toContain('of data storage, and TGT has 0 MB left');
-    expect(short).not.toHaveProperty('refusalCodes');
+    // The day's sum alone refuses it: the plan's code, never one of its resources'.
+    expect(short.refusalCodes).toEqual(['ENV_STORAGE_EXCEEDED']);
+    expect(planRefusals(short)).toEqual([{ code: 'ENV_STORAGE_EXCEEDED', message: short.refusal }]);
     for (const action of short.actions) expect(action).not.toHaveProperty('refusalCodes');
+    const requests = await planOf(resolvedOf(document()), undefined, {
+      budget: { ...BUDGET, apiRequests: { remaining: 12, max: 15_000 } },
+    });
+    expect(requests.refusalCodes).toEqual(['ENV_API_REQUESTS_EXCEEDED']);
+  });
+
+  it('gives the codes of the resources blocked by their own refusal first, then the day’s sums’, each in its own words', async () => {
+    // The org has no storage left: each seed's own dry run refuses, and so does the sum.
+    world = new EnvWorld({
+      organizationId: ORG_ID,
+      limits: { DataStorageMB: { Max: 5, Remaining: 0 } },
+    });
+    const plan = await planOf(resolvedOf(document()), undefined, {
+      budget: { ...BUDGET, storage: { maxMB: 5, remainingMB: 0 } },
+    });
+
+    expect(plan.refusalCodes).toEqual(['SEED_STORAGE_EXCEEDED', 'ENV_STORAGE_EXCEEDED']);
+    // The plan's refusal is the sum's, as it was.
+    expect(plan.refusal).toMatch(/^The resources the plan writes take about /);
+    // The code of a seed is never said in the sentence of the sum.
+    expect(planRefusals(plan)).toEqual([
+      {
+        code: 'SEED_STORAGE_EXCEEDED',
+        message: expect.stringMatching(
+          /^accounts: its own dry run says a real run would be refused: .* contacts: its own dry run says a real run would be refused: /,
+        ),
+      },
+      { code: 'ENV_STORAGE_EXCEEDED', message: plan.refusal },
+    ]);
+    expect(planLines(plan).slice(-2)).toEqual([
+      `an apply now would be refused (SEED_STORAGE_EXCEEDED): ${planRefusals(plan)[0]?.message}`,
+      `an apply now would be refused (ENV_STORAGE_EXCEEDED): ${plan.refusal}`,
+    ]);
   });
 
   it('answers a plan that refuses under refused and wouldBeRefused, as every script answers, its refusal and its codes as they were', async () => {
@@ -885,7 +921,10 @@ describe('the plan, on the memory org', () => {
       'API requests: about 81, 1 left; not counted: what contacts draws from the records ' +
         'accounts writes first',
     );
-    expect(lines.at(-1)).toMatch(/^an apply now would be refused: The resources the plan writes/);
+    // Its code named, as a dry run names what a real run would meet.
+    expect(lines.at(-1)).toMatch(
+      /^an apply now would be refused \(ENV_API_REQUESTS_EXCEEDED\): The resources the plan writes/,
+    );
   });
 });
 
@@ -1213,7 +1252,7 @@ describe('the plan of a forge resource', () => {
     }
   });
 
-  it('gives a resource its dry run blocks, and the plan, the codes the clone gave what it says, and none to the plan’s own words', () => {
+  it('gives a resource its dry run blocks, and the plan, the codes the clone gave what it says, and RESOURCE_BLOCKED to the plan’s own words', () => {
     const coded = planWith(forgeResolved({ organizationId: '00D000000000008AAA' }), {
       cloned: dryRunOf(
         ['TGT runs automation on the records this clone inserts.', 'More than its maxTotal.'],
@@ -1226,7 +1265,9 @@ describe('the plan of a forge resource', () => {
     });
     expect(coded.refusalCodes).toEqual(['AUTOMATION_NOT_ACCEPTED', 'MAX_TOTAL_EXCEEDED']);
 
-    // A clone of an earlier version, which gave no codes, and a source the plan did not read.
+    // A clone of an earlier version, which gave no codes, and a source the
+    // plan did not read: the resource has none of its script's, and the
+    // plan says it blocked under its own.
     for (const plan of [
       planWith(forgeResolved({ organizationId: '00D000000000008AAA' }), {
         cloned: dryRunOf(['More than its maxTotal.']),
@@ -1235,7 +1276,7 @@ describe('the plan of a forge resource', () => {
     ]) {
       expect(plan.actions[0]?.action).toBe('blocked');
       expect(plan.actions[0]).not.toHaveProperty('refusalCodes');
-      expect(plan).not.toHaveProperty('refusalCodes');
+      expect(plan.refusalCodes).toEqual(['RESOURCE_BLOCKED']);
     }
   });
 });

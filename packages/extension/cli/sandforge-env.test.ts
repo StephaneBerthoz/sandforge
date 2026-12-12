@@ -506,7 +506,7 @@ describe('destroy --sweep', () => {
     expect(destroyed.code).toBe(1);
     const said = stdout.join('');
     expect(said).toMatch(
-      /^a destroy now would be refused: accounts: a removal of its runs would be refused now: /m,
+      /^a destroy now would be refused \(AUTOMATION_NOT_ACCEPTED\): accounts: a removal of its runs would be refused now: /m,
     );
     expect(`${said}${destroyed.said}`).not.toContain('an apply now would be refused');
   });

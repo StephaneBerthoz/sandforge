@@ -127,7 +127,14 @@ import {
   type EnvRemovalAnswer,
 } from './envKinds.js';
 import { acquireEnvLock, checkpointLockRefusal, type EnvLockOperation } from './envLock.js';
-import { dryRunTotalOf, liveResources, removalOrder, type EnvDryRun } from './envPlan.js';
+import {
+  dryRunTotalOf,
+  liveResources,
+  refusalsOfRun,
+  removalOrder,
+  type EnvDryRun,
+} from './envPlan.js';
+import { refusedLine } from '../runRefused.js';
 import {
   EnvStateError,
   envRunIdOf,
@@ -2278,7 +2285,12 @@ export function runResultLines(
   }
   for (const skip of result.skipped ?? []) lines.push(`  ${skip.resource}: not run, ${skip.why}`);
   lines.push(...checkpointResultLines(result.checkpoints ?? []));
-  if (result.refusal !== undefined) lines.push(`${verb} refused: ${result.refusal}`);
+  // Each refusal on its line, its code named, as every script's run says its own.
+  const refusals = refusalsOfRun(result);
+  for (const refusal of refusals) lines.push(refusedLine(refusal));
+  if (result.refusal !== undefined && refusals.length === 0) {
+    lines.push(`${verb} refused: ${result.refusal}`);
+  }
   lines.push(...said);
   lines.push(`${verb}: ${result.status}; state serial ${result.state.serial}`);
   return lines;

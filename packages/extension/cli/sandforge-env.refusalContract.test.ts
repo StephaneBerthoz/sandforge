@@ -278,17 +278,6 @@ const ROWS: Array<
     // A plan answers 0 whatever it found, unless --fail-on-change.
     dryRun: { as: 'listed', exit: DONE_EXIT },
     coded: true,
-    // Finding, as above; and the plan's own storage gate refuses the
-    // apply in a sentence with no code anywhere, the seed's own code under
-    // its resource's refusalCodes alone; no line names a code.
-    known: [
-      'dry run: no "would be refused (SEED_STORAGE_EXCEEDED): …" line',
-      'dry run --json: wouldBeRefusedCodes null does not hold SEED_STORAGE_EXCEEDED',
-      'dry run --json: no "would be refused (SEED_STORAGE_EXCEEDED): …" line on stderr',
-      'real run: no "refused (SEED_STORAGE_EXCEEDED): …" line',
-      'real run --json: refused.code null, where the table says SEED_STORAGE_EXCEEDED',
-      'real run --json: no "refused (SEED_STORAGE_EXCEEDED): …" line on stderr',
-    ],
   },
   {
     // The plan quotes the refusal its clone's dry run answered, which named
@@ -392,6 +381,47 @@ describe('sandforge env, every answer that refuses, read by its code whatever it
       org: { world: { source: { alias: 'SRC' } } },
       standsIn: cloneRefusesItsRoot,
       fileIs: CLONES_A_LICENSE,
+    },
+    {
+      name: 'a plan refused for a seed past the storage left and for the day’s sum',
+      line: ['plan', '--org', 'TGT', '--json'],
+      code: 'SEED_STORAGE_EXCEEDED',
+      exit: DONE_EXIT,
+      org: { world: { limits: { ...DEVELOPER_LIMITS, DataStorageMB: { Max: 5, Remaining: 0 } } } },
+    },
+    {
+      name: 'an apply refused at its plan for that',
+      line: ['apply', '--org', 'TGT', '--yes', '--json'],
+      code: 'SEED_STORAGE_EXCEEDED',
+      exit: FAILED_EXIT,
+      org: { world: { limits: { ...DEVELOPER_LIMITS, DataStorageMB: { Max: 5, Remaining: 0 } } } },
+    },
+    {
+      name: 'a destroy refused at its plan: a trigger runs as the records go',
+      line: ['destroy', '--org', 'TGT', '--yes', '--json'],
+      code: 'AUTOMATION_NOT_ACCEPTED',
+      exit: FAILED_EXIT,
+      before: async () => {
+        const applied = await ranToItsExit(() =>
+          run(['node', 'sandforge-env.ts', 'apply', '--org', 'TGT', '--yes']),
+        );
+        if (applied.code !== DONE_EXIT) throw new Error(applied.stderr);
+        world.automation = {
+          objectsRead: ['Account'],
+          objects: [
+            {
+              objectApiName: 'Account',
+              flows: [],
+              triggers: [{ name: 'AccountGuard', events: ['beforeDelete'] }],
+            },
+          ],
+          unread: [],
+          conditionsNotRead: 0,
+          conditionsBound: 0,
+          requests: 1,
+        } as unknown as typeof world.automation;
+        return () => undefined;
+      },
     },
     {
       name: 'an apply refused by another that holds the org',

@@ -1010,12 +1010,12 @@ describe('the codes of a refused plan', () => {
     expect(plan.actions[0]?.refusal).toContain(counted);
     expect(plan.refusal).toContain(counted);
     expect(printed).toContain(`refused: ${counted}`);
-    expect(printed).toContain('an apply now would be refused: ');
+    expect(printed).toContain(`an apply now would be refused (${refused.code}): `);
     const result = envRunResultSchema.parse(applied.answer);
     expect(applied.code).toBe(1);
     expect(result.refusal).toContain(counted);
     expect(result.refusalCodes).toEqual([refused.code]);
-    expect(applied.said).toContain('apply refused: ');
+    expect(applied.said).toContain(`refused (${refused.code}): `);
     for (const [where, text] of [
       ['the plan --json', JSON.stringify(planned.answer)],
       ['the plan in words', `${planned.said}${words.said}${printed}`],

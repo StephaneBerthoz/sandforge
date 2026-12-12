@@ -77,6 +77,7 @@ import {
   type EnvPlanObject,
   type EnvResourceKind,
   type EnvResourceState,
+  type EnvRunResult,
   type EnvState,
 } from '@sandforge/shared';
 import { formatMB } from '../../src/modules/forge/ForgeRunGate.js';
@@ -1002,33 +1003,63 @@ export function dryRunTotalOf(dry: EnvDryRun | undefined): number | undefined {
   return dry !== undefined && 'answer' in dry ? dryRunCountOf(dry.answer).total : undefined;
 }
 
-/** What the summed gates refuse, each in its own words, against what the target has left. */
-function summedRefusals(gates: EnvPlan['gates'], alias: string): string[] {
-  const refusals: string[] = [];
+/**
+ * The codes of the day's sums, which refuse an apply whose resources each
+ * fit and together do not: the plan's own, apart from those its scripts give
+ * a resource alone (a seed's `SEED_STORAGE_EXCEEDED`, a clone's
+ * `STORAGE_EXCEEDED`), which a pipeline could not tell them from.
+ */
+export const ENV_API_REQUESTS_EXCEEDED = 'ENV_API_REQUESTS_EXCEEDED';
+export const ENV_STORAGE_EXCEEDED = 'ENV_STORAGE_EXCEEDED';
+export const ENV_EMAILS_EXCEEDED = 'ENV_EMAILS_EXCEEDED';
+
+/**
+ * The code of a resource the plan blocks for what its script gave no code
+ * of: its source or what the org holds of it not read, its dry run that did
+ * not answer, its draws refused. A plan blocked so said no code at all.
+ */
+export const RESOURCE_BLOCKED = 'RESOURCE_BLOCKED';
+
+/** The codes of a blocked resource: its script's, or {@link RESOURCE_BLOCKED} when it gave none. */
+function codesOfBlocked(action: Pick<EnvAction, 'refusalCodes'>): readonly string[] {
+  return action.refusalCodes !== undefined && action.refusalCodes.length > 0
+    ? action.refusalCodes
+    : [RESOURCE_BLOCKED];
+}
+
+/** What the summed gates refuse, each in its own words and under its code, against what the target has left. */
+function summedRefusals(gates: EnvPlan['gates'], alias: string): RunRefusal[] {
+  const refusals: RunRefusal[] = [];
   const { apiRequests, storage, emails } = gates;
   if (apiRequests.leftToday !== undefined && apiRequests.estimate > apiRequests.leftToday) {
-    refusals.push(
-      `The resources the plan writes take about ${apiRequests.estimate} API requests, and ` +
+    refusals.push({
+      code: ENV_API_REQUESTS_EXCEEDED,
+      message:
+        `The resources the plan writes take about ${apiRequests.estimate} API requests, and ` +
         `${alias} has ${apiRequests.leftToday} left today: the apply would stop part way. ` +
         'Apply once the org has requests to spare — the limit is counted over the last 24 ' +
         'hours — or write fewer records.',
-    );
+    });
   }
   if (storage.left !== undefined && storage.bytes > storage.left) {
-    refusals.push(
-      `The resources the plan writes take about ${formatMB(storage.bytes / BYTES_PER_MB)} MB ` +
+    refusals.push({
+      code: ENV_STORAGE_EXCEEDED,
+      message:
+        `The resources the plan writes take about ${formatMB(storage.bytes / BYTES_PER_MB)} MB ` +
         `of data storage, and ${alias} has ${formatMB(storage.left / BYTES_PER_MB)} MB left: ` +
         'the org would refuse records part way. Write fewer records, or free storage first.',
-    );
+    });
   }
   for (const limit of emails) {
     if (limit.left !== undefined && limit.emails > limit.left) {
-      refusals.push(
-        `The resources the plan writes make ${alias} send ${limit.emails} ${limit.limit} ` +
+      refusals.push({
+        code: ENV_EMAILS_EXCEEDED,
+        message:
+          `The resources the plan writes make ${alias} send ${limit.emails} ${limit.limit} ` +
           `emails, and it has ${limit.left} left today: each resource alone may fit, the day ` +
           'does not. Apply the resources over two days, or keep the automation that sends ' +
           'them quiet.',
-      );
+      });
     }
   }
   return refusals;
@@ -1279,7 +1310,9 @@ export function envPlan(input: EnvPlanInput): EnvPlan {
     input.acceptUserEmails === true,
   );
   const alias = input.org.alias ?? input.org.organizationId;
-  const summed = summedRefusals(gates, alias);
+  const summed = summedRefusals(gates, alias).map(({ message }) => message);
+  // Those blocked by their own refusal, before the sums block the others.
+  const blockedOwn = actions.filter((action) => action.action === 'blocked');
   if (summed.length > 0) {
     for (const action of actions) {
       if (!writes(action)) continue;
@@ -1302,16 +1335,20 @@ export function envPlan(input: EnvPlanInput): EnvPlan {
     people ??
     checkpointRefusalOf(checkpoints);
   // The codes of what `refusal` says, as a destroy's and an apply's carry
-  // theirs: the guard's, the blocked resources' where their scripts gave
-  // them, or the checkpoint script's; none for the day's sums, in the plan's
-  // own words. A pipeline read the code of a refused plan from no key.
+  // theirs: the guard's; the blocked resources', their scripts' or
+  // RESOURCE_BLOCKED, then the day's sums'; or the checkpoint script's. A
+  // plan refused for its sums, or for a resource its script gave no code of,
+  // said none, and a pipeline read the code of a refused plan from no key.
   const refusalCodes =
     input.refusal !== undefined
       ? [...(input.refusalCodes ?? [])]
       : summed.length > 0
-        ? []
+        ? [
+            ...blockedOwn.flatMap(codesOfBlocked),
+            ...summedRefusals(gates, alias).map(({ code }) => code),
+          ]
         : blocked.length > 0
-          ? blocked.flatMap((action) => action.refusalCodes ?? [])
+          ? blocked.flatMap(codesOfBlocked)
           : people !== undefined
             ? [USERS_EMAILS_NOT_ACCEPTED]
             : checkpoints.flatMap((checkpoint) =>
@@ -1403,7 +1440,7 @@ export function destructionPlan(
     };
   });
   const blocked = actions.filter((action) => action.action === 'blocked');
-  const blockedCodes = [...new Set(blocked.flatMap((action) => action.refusalCodes ?? []))];
+  const blockedCodes = [...new Set(blocked.flatMap(codesOfBlocked))];
   const removals = actions
     .filter((action) => action.kind !== 'mask')
     .map((action) => `the removal of the runs of ${action.resource}`);
@@ -1435,7 +1472,7 @@ export function destructionPlan(
           refusal:
             `${blocked.map((action) => `${action.resource}: ${action.refusal ?? ''}`).join(' ')} ` +
             'Nothing was deleted.',
-          ...(blockedCodes.length > 0 ? { refusalCodes: blockedCodes } : {}),
+          refusalCodes: blockedCodes,
         }
       : {}),
     ...(input.previews === undefined ? { quick: true as const } : {}),
@@ -1613,7 +1650,14 @@ export function planLines(
   lines.push(...checkpointPlanLines(plan));
   if (extra.audits !== undefined) lines.push(extra.audits);
   for (const warning of plan.warnings ?? []) lines.push(`warning: ${warning}`);
-  if (plan.refusal !== undefined) lines.push(`${ACT_NOW[act]} would be refused: ${plan.refusal}`);
+  // Each refusal on its line, its code named, as a dry run names what a real run would meet.
+  const refusals = planRefusals(plan);
+  for (const { code, message } of refusals) {
+    lines.push(`${ACT_NOW[act]} would be refused (${code}): ${message}`);
+  }
+  if (plan.refusal !== undefined && refusals.length === 0) {
+    lines.push(`${ACT_NOW[act]} would be refused: ${plan.refusal}`);
+  }
   return lines;
 }
 
@@ -1645,6 +1689,54 @@ export function refusedJson(refusals: readonly RunRefusal[]): {
 }
 
 /**
+ * The refusals of a plan, one under each of its codes, in their order, each
+ * in the words of what refused it: the plan's refusal for a plan refused for
+ * one thing; refused for several — a resource blocked and the day's sums —,
+ * each sum in its sentence and each blocked resource in its own words, under
+ * its name. A code would otherwise have been said in the words of another:
+ * a seed's own refusal in the sentence of the sums.
+ */
+export function planRefusals(plan: EnvPlan): RunRefusal[] {
+  const { refusal } = plan;
+  if (refusal === undefined) return [];
+  const codes = [...new Set(plan.refusalCodes ?? [])];
+  if (codes.length <= 1) return codes.map((code) => ({ code, message: refusal }));
+  const sums = summedRefusals(plan.gates, plan.org.alias ?? plan.org.organizationId);
+  // The sentence the sums gave every resource they blocked themselves.
+  const bySums = sums.map(({ message }) => message).join(' ');
+  const blocked = plan.actions.filter(
+    (action) => action.action === 'blocked' && action.refusal !== bySums,
+  );
+  return codes.map((code) => {
+    const sum = sums.filter((each) => each.code === code);
+    if (sum.length > 0) {
+      return {
+        code,
+        message: `${sum.map(({ message }) => message).join(' ')} Nothing was written.`,
+      };
+    }
+    const of = blocked.filter((action) => codesOfBlocked(action).includes(code));
+    return of.length > 0
+      ? {
+          code,
+          message: of.map((action) => `${action.resource}: ${action.refusal ?? ''}`).join(' '),
+        }
+      : { code, message: refusal };
+  });
+}
+
+/**
+ * The refusals of an apply or a destroy refused before its first step: its
+ * plan's, each in its own words, when its plan refused it; its own guard's
+ * otherwise, under its code (`LOCKED`, `STATE_MOVED`, `NO_STATE`).
+ */
+export function refusalsOfRun(result: EnvRunResult): RunRefusal[] {
+  return result.refusal !== undefined && result.refusal === result.plan.refusal
+    ? planRefusals(result.plan)
+    : refusalsOfAnswer(result);
+}
+
+/**
  * The answer `plan --json` gives: the plan, and of a plan that refuses, its
  * refusals as every answer that refuses says them (`refusedJson`), and as
  * the dry run of the apply it is says what a real run would meet,
@@ -1652,6 +1744,6 @@ export function refusedJson(refusals: readonly RunRefusal[]): {
  * kept by `--out`: the saved plan is the plan, as its schema reads it.
  */
 export function planAnswer(plan: EnvPlan): EnvPlan {
-  const refusals = refusalsOfAnswer(plan);
+  const refusals = planRefusals(plan);
   return { ...plan, ...refusedJson(refusals), ...wouldBeRefusedJson(refusals) };
 }

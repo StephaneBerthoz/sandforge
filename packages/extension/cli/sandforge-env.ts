@@ -196,7 +196,7 @@ import {
   planChanges,
   planDrifts,
   planLines,
-  refusalsOfAnswer,
+  refusalsOfRun,
   refusedJson,
   removalOrder,
   writes,
@@ -469,7 +469,9 @@ the org matches the checkpoint; output: every resource's records named, or taken
 before it read or wrote — a production org, a kind of org or a sandbox the file does not allow, a
 protected org, a state of another org, no state without --accept-no-state, another apply of the
 org under way, a removal or a frozen load refused for automation without --accept-automation,
-more API requests, storage or emails than the org has left, emails the org delivers or would not
+more API requests, storage or emails than the org has left, summed over the resources each of
+which fits (ENV_API_REQUESTS_EXCEEDED, ENV_STORAGE_EXCEEDED, ENV_EMAILS_EXCEEDED), a resource
+blocked for what its script gave no code of (RESOURCE_BLOCKED), emails the org delivers or would not
 say it withholds without --accept-emails (a clone's, a seed's or a load's EMAILS_NOT_ACCEPTED, a
 rewind's EMAILS_DELIVERED), emails to people without --accept-user-emails
 (USERS_EMAILS_NOT_ACCEPTED), a refusal of sandforge users (USERS_*), a checkpoint a replay
@@ -2608,7 +2610,7 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
           : { result: outcome.result, before: [], after: [] };
         for (const line of runResultLines(after.result, 'apply', after.before)) say(line);
         for (const line of after.after) say(line);
-        answerJson({ ...after.result, ...refusedJson(refusalsOfAnswer(after.result)) });
+        answerJson({ ...after.result, ...refusedJson(refusalsOfRun(after.result)) });
         endWith(outcome.exitCode);
         return;
       }
@@ -2700,7 +2702,7 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
           acceptAutomation: args.acceptAutomation,
         });
         for (const line of runResultLines(outcome.result, 'destroy')) say(line);
-        answerJson({ ...outcome.result, ...refusedJson(refusalsOfAnswer(outcome.result)) });
+        answerJson({ ...outcome.result, ...refusedJson(refusalsOfRun(outcome.result)) });
         endWith(outcome.exitCode);
         return;
       }
