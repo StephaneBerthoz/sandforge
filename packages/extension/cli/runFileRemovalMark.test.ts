@@ -204,7 +204,13 @@ describe('besideTheRunFile', () => {
     expect(
       besideTheRunFile(
         {
-          undo: { removedAt: '2026-12-05T10:00:00.000Z', deleted: 1, alreadyGone: 0, kept: 1, refused: 0 },
+          undo: {
+            removedAt: '2026-12-05T10:00:00.000Z',
+            deleted: 1,
+            alreadyGone: 0,
+            kept: 1,
+            refused: 0,
+          },
           removalLeft: [A2],
           removalStamps: { [A1]: 'a' },
           lateEarlier: [A3],
