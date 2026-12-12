@@ -1348,7 +1348,10 @@ describe('sandforge-sync --remove', () => {
     it('gives the call under inFlightCall, beside the line it says', async () => {
       const exit = stubExit();
 
-      await main(argv('--remove', runFile, '--target', 'TGT', '--json'));
+      // The call stays named: the run is not taken back whole.
+      await expect(main(argv('--remove', runFile, '--target', 'TGT', '--json'))).rejects.toThrow(
+        'exit 3',
+      );
 
       expect(exit.stderr()).toContain(
         '  the run stopped during a call of 3 Contact row(s): those TGT took are not in its file',
@@ -1362,8 +1365,9 @@ describe('sandforge-sync --remove', () => {
     it('never says that a run killed during its first call created nothing', async () => {
       cut({ sending: { object: 'Account', rows: 3, at } });
       vi.mocked(makeConn).mockClear();
+      stubExit();
 
-      await main(argv('--remove', runFile, '--target', 'TGT'));
+      await expect(main(argv('--remove', runFile, '--target', 'TGT'))).rejects.toThrow('exit 3');
 
       expect(stdout).not.toContain('The run created nothing');
       expect(stdout).toContain(
@@ -1470,6 +1474,29 @@ describe('sandforge-sync --remove', () => {
         expect(readFileSync(runFile, 'utf8')).toBe(before);
         expect(org.deletes).toEqual([]);
       });
+    });
+
+    it('exits 3 while the call stays named, its file names nothing left or not, and 0 once a listing settled it', async () => {
+      // Exited 0, a removal of a run killed during a call read to a script as
+      // the run taken back whole, though what the call wrote was named on a
+      // line alone.
+      const exit = stubExit();
+      await expect(main(argv('--remove', runFile, '--target', 'TGT'))).rejects.toThrow('exit 3');
+      expect(org.all('Account').some((row) => row.Id === A2)).toBe(false);
+      vi.mocked(process.exit).mockClear();
+      await expect(main(argv('--remove', runFile, '--target', 'TGT'))).rejects.toThrow('exit 3');
+
+      // A listing reads, and keeps its own exit codes.
+      vi.mocked(process.exit).mockClear();
+      vi.mocked(listSweep).mockResolvedValueOnce(
+        listingOf(Date.parse(at) - 5_000, Date.parse(at) + 61_000),
+      );
+      await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list'));
+      expect(process.exit).not.toHaveBeenCalled();
+      expect(exit.stderr() + stdout).toContain('is settled: this listing looked at Contact');
+
+      await main(argv('--remove', runFile, '--target', 'TGT'));
+      expect(process.exit).not.toHaveBeenCalled();
     });
 
     it('settles the call once --sweep looked through its window', async () => {

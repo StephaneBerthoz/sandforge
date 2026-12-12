@@ -113,6 +113,7 @@ import {
 import { nodeSyncIdMap, savedConfigIdMap } from '../src/modules/sync/SyncIdMap.js';
 import { cliEarlierRuns } from './syncEarlierRuns.js';
 import { typeDryRunTarget } from './dryRunTarget.js';
+import { removalLeavesRunOpen } from './syncRemovalOpen.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import type { InsertFn, OperationOutcome } from '../src/modules/sync/DataSync.js';
 import { removalOrg, setBackToDraftOf } from '../src/modules/forge/ForgeRunRemoval.js';
@@ -712,14 +713,14 @@ stopped on an error (its file keeps what it created), or --verify could not
 read an org; 2 a bad command line, a --config-file that cannot be read or
 holds no configuration a run takes (its refusal names where: a match key beside
 an External ID, say), or a summary or a file --remove or --verify cannot read a
-run from; 3 the removal
-left records of the run in the target, or its sweep was refused or did not
-take all it was asked to (a --sweep-untied refused included), or the run was
-partial — records refused, or an object read up to --max-records-per-object,
-a dry run's read among them — and --fail-on-partial was given, or --verify
-found the run partial; 4 --verify found no two readings that agreed; 130 a
-Ctrl-C stopped the run, 143 a SIGTERM (a CI job cancelled or timed out), 129 a
-SIGHUP: its file keeps what it created.
+run from; 3 the removal left records of the run in the target, or a call it
+stopped during unsettled or a Bulk API job of it unanswered, or its sweep was
+refused or did not take all it was asked to (a --sweep-untied refused
+included), or the run was partial — records refused, or an object read up to
+--max-records-per-object, a dry run's read among them — and --fail-on-partial
+was given, or --verify found the run partial; 4 --verify found no two readings
+that agreed; 130 a Ctrl-C stopped the run, 143 a SIGTERM (a CI job cancelled or
+timed out), 129 a SIGHUP: its file keeps what it created.
 `;
 
 /** One object to sync, as the command line describes it. */
@@ -4375,6 +4376,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     const words = sweepOptionWords('--sweep-list');
     for (const line of nothingToRemoveLines(removedAt, call, args.target, words)) say(line);
     output('success', [], 0);
+    if (removalLeavesRunOpen(call, run, false)) process.exit(RECORDS_LEFT_EXIT);
     return;
   }
 
@@ -4867,7 +4869,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     outcome.result.undeleted,
     mutedAutomation,
   );
-  if (status !== 'success') process.exit(RECORDS_LEFT_EXIT);
+  const open = removalLeavesRunOpen(call, run, subject.runs !== undefined);
+  if (status !== 'success' || open) process.exit(RECORDS_LEFT_EXIT);
 }
 
 // `tsx` runs this file directly; the import check keeps it silent under test.

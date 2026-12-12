@@ -578,6 +578,36 @@ describe('the file a run of sandforge-sync keeps', () => {
       expect(readRunFile(readFileSync(file, 'utf8'))?.jobs?.map((job) => job.job)).toEqual([JOB]);
     });
 
+    it('exits 3 while a job of the run is still unanswered, though nothing of its file is left to remove', async () => {
+      // The job alone: no line names the account, which stays the org's.
+      writeFileSync(
+        file,
+        readFileSync(file, 'utf8')
+          .split('\n')
+          .filter((line) => !line.includes('"created"'))
+          .join('\n'),
+      );
+      bulkJob = { state: 'InProgress', rows: [] };
+
+      await expect(main(argv('--remove', file, '--target', 'TGT'))).rejects.toThrow('exit 3');
+
+      expect(stdout).toContain('still running in TGT');
+      expect(readRunFile(readFileSync(file, 'utf8'))?.jobs?.map((job) => job.job)).toEqual([JOB]);
+
+      // Read back once the job ended, the removal takes what it created and ends on 0.
+      bulkJob = {
+        state: 'JobComplete',
+        rows: [
+          { sf__Id: C1, sf__Created: 'true' },
+          { sf__Id: C2, sf__Created: 'true' },
+        ],
+      };
+      vi.mocked(process.exit).mockClear();
+      await main(argv('--remove', file, '--target', 'TGT'));
+      expect(process.exit).not.toHaveBeenCalled();
+      expect(org.all('Contact')).toEqual([]);
+    });
+
     it('refuses an org that is not the one the run wrote to, reading nothing back', async () => {
       vi.mocked(makeConn).mockReturnValue({
         query: vi.fn(async () => ({ records: [{ Id: '00D000000000009AAA', IsSandbox: true }] })),
@@ -666,7 +696,8 @@ describe('the file a run of sandforge-sync keeps', () => {
     it('names the listing that shows what the call left, on its own output', async () => {
       vi.stubEnv(RELAYED_BY_VARIABLE, '');
 
-      await main(argv('--remove', file, '--target', 'TGT'));
+      // The call stays named: the run is not taken back whole (exit 3).
+      await expect(main(argv('--remove', file, '--target', 'TGT'))).rejects.toThrow('exit 3');
 
       expect(stdout).toContain(
         '  the run stopped during a call of 3 Contact row(s): those TGT took are not in its ' +
@@ -679,7 +710,7 @@ describe('the file a run of sandforge-sync keeps', () => {
       // takes, as the clone's same line no longer does.
       vi.stubEnv(RELAYED_BY_VARIABLE, 'sandforge mcp');
 
-      await main(argv('--remove', file, '--target', 'TGT'));
+      await expect(main(argv('--remove', file, '--target', 'TGT'))).rejects.toThrow('exit 3');
 
       expect(stdout).toContain(
         "and stay; this script's own removal with --sweep-list shows what the run's user " +
