@@ -146,6 +146,7 @@ import {
 import { createdByResource, createdByRun, drawnOf, type EnvDrawn } from './env/envReferences.js';
 import { StepAnswerError } from './env/kinds/common.js';
 import { refusalOfDryRun } from './runRefused.js';
+import { refusalOfFailure } from './jsonFailureRead.js';
 import {
   forgeRecordsQueryOf,
   forgeRootsPlanFileOf,
@@ -986,16 +987,45 @@ export async function readBudget(conn: Pick<Connection, 'request'>): Promise<Env
   };
 }
 
-/** The refusal a dry run's `--json` answer names, when its script refused it; nothing otherwise. */
+/**
+ * The refusal a dry run's `--json` answer names, when its script refused it;
+ * nothing otherwise. A failure the script printed no JSON for is answered as
+ * it exits (`jsonFailure.ts`): one refused under its code (`ORG_UNTYPED` of a
+ * target the clone could not type) is read so too; a fault (`FAILED`) or a
+ * stop is no refusal a real run would meet.
+ */
 function refusalOfAnswer(
   stdout: string,
   script: string,
 ): { code: string; message: string } | undefined {
   try {
-    return refusalOfDryRun(JSON.parse(stdout), script);
+    const raw: unknown = JSON.parse(stdout);
+    const failed = refusalOfFailure(raw);
+    return (
+      refusalOfDryRun(raw, script) ??
+      (failed !== undefined && !NO_REFUSAL_OF_A_FAILURE.has(failed.code) ? failed : undefined)
+    );
   } catch {
     return undefined;
   }
+}
+
+/** The codes a failure's answer gives what is no refusal: a fault, a stop. */
+const NO_REFUSAL_OF_A_FAILURE: ReadonlySet<string> = new Set(['FAILED', 'STOPPED']);
+
+/**
+ * Why a dry run that did not answer failed: the reason the answer of its
+ * failure gives — never a frame of its stack nor a path of this machine —,
+ * else the last line it said on stderr.
+ */
+function failedWords(ran: { code: number; stdout: string; stderr: string }): string {
+  let reason: string | undefined;
+  try {
+    reason = refusalOfFailure(JSON.parse(ran.stdout))?.message;
+  } catch {
+    reason = undefined;
+  }
+  return `exit ${ran.code}: ${reason ?? lastLine(ran.stderr)}`;
 }
 
 /**
@@ -1606,7 +1636,7 @@ async function dryRun(
         // would be: read under its code, never taken for no answer.
         const refused = refusalOfAnswer(ran.stdout, line.script);
         dryRuns[resource.name] = {
-          failed: `exit ${ran.code}: ${lastLine(ran.stderr)}`,
+          failed: failedWords(ran),
           ...(refused ? { refused } : {}),
         };
       }

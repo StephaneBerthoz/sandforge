@@ -538,3 +538,68 @@ describe('sandforge env, every answer that refuses, read by its code whatever it
     }
   });
 });
+
+describe('sandforge env plan, a clone whose dry run failed with no JSON of its own', () => {
+  /** The clone's dry run, ended on a failure answered as it exits (`jsonFailure.ts`), its stack on stderr. */
+  const failing =
+    (code: string, message: string): typeof cloneRefusesItsRoot =>
+    (script, args) =>
+      script === 'sandforge-clone' && args.includes('--dry-run')
+        ? {
+            code: FAILED_EXIT,
+            stdout: JSON.stringify({
+              tool: script,
+              exitCode: FAILED_EXIT,
+              refused: { code, message },
+            }),
+            stderr:
+              `FATAL: Error: ${message}\n` +
+              '    at typeOrg (/home/dev/sandforge/packages/extension/cli/clone/remove.ts:274:11)\n',
+          }
+        : undefined;
+
+  /** The plan of the file that clones the license, from SRC to TGT, with --json. */
+  async function planOf(standsIn: typeof cloneRefusesItsRoot) {
+    writeEnvFile(undefined, CLONES_A_LICENSE);
+    standIn = standsIn;
+    envOrg({ world: { source: { alias: 'SRC' } } });
+    const ran = await ranToItsExit(() =>
+      run(['node', 'sandforge-env.ts', 'plan', '--org', 'TGT', '--json']),
+    );
+    return {
+      ran,
+      plan: JSON.parse(ran.stdout) as Record<string, unknown> & {
+        actions: Array<Record<string, unknown>>;
+      },
+    };
+  }
+
+  it('blocks the resource under the code its target could not be typed under, in the failure’s words, no frame of a stack', async () => {
+    const { ran, plan } = await planOf(
+      failing(
+        'ORG_UNTYPED',
+        'The org gave no Organization record: whether it is a sandbox cannot be told.',
+      ),
+    );
+
+    expect(ran.code).toBe(DONE_EXIT);
+    expect(plan.actions[0]).toMatchObject({ action: 'blocked', refusalCodes: ['ORG_UNTYPED'] });
+    expect(plan['refused']).toMatchObject({ code: 'ORG_UNTYPED' });
+    expect(String(plan.actions[0]?.['refusal'])).toBe(
+      'its own dry run says a real run would be refused: The org gave no Organization record: ' +
+        'whether it is a sandbox cannot be told.',
+    );
+    expect(ran.stdout).not.toMatch(/\bat typeOrg|\/home\/dev/);
+  });
+
+  it('says a fault in its reason, never a frame of its stack, and no refusal a real run would meet', async () => {
+    const { plan, ran } = await planOf(failing('FAILED', 'FATAL: TypeError: x is not a function'));
+
+    expect(plan.actions[0]).toMatchObject({
+      action: 'blocked',
+      refusal: 'its dry run did not answer: exit 1: FATAL: TypeError: x is not a function',
+    });
+    expect(plan['refusalCodes']).toEqual(['RESOURCE_BLOCKED']);
+    expect(ran.stdout).not.toMatch(/\bat typeOrg|\/home\/dev/);
+  });
+});
