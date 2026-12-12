@@ -457,6 +457,15 @@ const CATALOGUE: Readonly<Record<string, Entry>> = {
     own: true,
     keys: ['errors.cutWithParent.explanation', 'errors.cutWithParent.action'],
   },
+  // A lookup Autopilot left empty: the record it names is not among those
+  // the run read — past the first records of a table cut short, past the
+  // depth the plan read records by id to, or gone from the source. Its
+  // message says which, and what takes the record in.
+  PARENT_OUTSIDE_RUN: {
+    severity: 'warning',
+    own: true,
+    keys: ['errors.parentOutsideRun.explanation', 'errors.parentOutsideRun.action'],
+  },
   PERSON_ACCOUNT_NOT_WRITTEN: {
     severity: 'warning',
     own: true,

@@ -815,6 +815,7 @@ describe('translateError in every other module', () => {
     for (const code of [
       'PARENT_REFUSED',
       'PARENT_NOT_WRITTEN',
+      'PARENT_OUTSIDE_RUN',
       'PERSON_ACCOUNT_NOT_WRITTEN',
       'PERSON_CONTACT_NOT_LOOKED_UP',
     ]) {
@@ -822,6 +823,23 @@ describe('translateError in every other module', () => {
       expect(hint?.explanationKey).toMatch(/^errors\.\w+\.explanation$/);
       expect(hint?.docUrl).toBeUndefined();
     }
+  });
+
+  it('says a lookup left empty at a record outside what the run read as a warning of its own, with no search of the Salesforce help', () => {
+    // Without an entry, the panel showed it as an error and offered to look
+    // the code up in the Salesforce help, which has never heard of it.
+    const hint = translateError(
+      'PARENT_OUTSIDE_RUN: the Account record its AccountId names is not among the Account ' +
+        'records this run read, and this record keeps its AccountId empty: the run copied the ' +
+        'first 5 Account records by Id; copy more of them per object to take it in.',
+    );
+    expect(hint).toMatchObject({
+      code: 'PARENT_OUTSIDE_RUN',
+      explanationKey: 'errors.parentOutsideRun.explanation',
+      actionKey: 'errors.parentOutsideRun.action',
+      severity: 'warning',
+    });
+    expect(hint?.docUrl).toBeUndefined();
   });
 
   it('says a record written before the parent it names keeps the lookup empty, not that it was held back', () => {

@@ -8732,6 +8732,10 @@
       "explanation": "O registro para o qual este vínculo aponta foi lido e depois retido: desde o ajuste, ele referencia um registro que o ajuste cortou. Este, gravado antes, mantém o vínculo vazio.",
       "action": "Ajuste o plano de novo para incluir o que mudou na origem desde então, ou preencha o vínculo na org de destino."
     },
+    "parentOutsideRun": {
+      "explanation": "O registro para o qual este vínculo aponta não está entre os que a execução leu: além dos primeiros registros que ela copia de uma tabela cortada, além da profundidade até a qual o plano leu por Id, ou sumiu da origem desde então. Este foi gravado com o vínculo vazio.",
+      "action": "Faça o que diz a linha acima para incluir esse registro — copiar mais registros por objeto, ou planejar de novo — ou preencha o vínculo na org de destino."
+    },
     "personAccountNotWritten": {
       "explanation": "A conta pessoal deste contato não está na org de destino, e o Salesforce grava o contato de uma conta pessoal junto com a conta.",
       "action": "Inclua as contas pessoais na execução, ou corrija o que as recusou, e execute de novo."

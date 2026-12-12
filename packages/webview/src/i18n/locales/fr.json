@@ -8732,6 +8732,10 @@
       "explanation": "L'enregistrement que ce lien désigne a été lu, puis retenu : depuis l'ajustement, il désigne un enregistrement que l'ajustement a coupé. Celui-ci, écrit avant lui, garde le lien vide.",
       "action": "Ajustez à nouveau le plan pour prendre en compte ce qui a bougé dans la source depuis, ou renseignez le lien dans l'org cible."
     },
+    "parentOutsideRun": {
+      "explanation": "L'enregistrement que ce lien désigne n'est pas parmi ceux que l'exécution a lus : au-delà des premiers enregistrements qu'elle copie d'une table coupée, au-delà de la profondeur jusqu'où le plan a lu par Id, ou disparu de la source depuis. Celui-ci a été écrit avec le lien vide.",
+      "action": "Faites ce que dit la ligne ci-dessus pour prendre cet enregistrement — copier plus d'enregistrements par objet, ou refaire le plan — ou renseignez le lien dans l'org cible."
+    },
     "personAccountNotWritten": {
       "explanation": "Le compte personnel de ce contact n'est pas dans l'org cible, et Salesforce écrit le contact d'un compte personnel avec son compte.",
       "action": "Incluez les comptes personnels dans l'exécution, ou corrigez ce qui les a refusés, puis relancez."

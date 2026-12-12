@@ -8732,6 +8732,10 @@
       "explanation": "El registro al que apunta este vínculo se leyó y luego se retuvo: desde el ajuste, hace referencia a un registro que el ajuste omitió. Este, escrito antes, mantiene el vínculo vacío.",
       "action": "Vuelva a ajustar el plan para incluir lo que cambió en el origen desde entonces, o rellene el vínculo en la org de destino."
     },
+    "parentOutsideRun": {
+      "explanation": "El registro al que apunta este vínculo no está entre los que leyó la ejecución: más allá de los primeros registros que copia de una tabla recortada, más allá de la profundidad hasta la que el plan leyó por Id, o desaparecido del origen desde entonces. Este se escribió con el vínculo vacío.",
+      "action": "Haga lo que indica la línea de arriba para incluir ese registro — copiar más registros por objeto, o planificar de nuevo — o rellene el vínculo en la org de destino."
+    },
     "personAccountNotWritten": {
       "explanation": "La cuenta personal de este contacto no está en la org de destino, y Salesforce escribe el contacto de una cuenta personal con su cuenta.",
       "action": "Incluya las cuentas personales en la ejecución, o corrija lo que las rechazó, y vuelva a ejecutar."
