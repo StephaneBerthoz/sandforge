@@ -93,10 +93,27 @@ describe('earlierRunsOpen', () => {
     const open = earlierRunsOpen(input({ runs: [ended] }));
 
     expect(open.map((o) => [o.why, o.objectApiName, o.rows])).toEqual([['broken', 'Contact', 20]]);
-    expect(earlierRunOpenRefusal(open, panelWayOut)).toContain(
+    const refusal = earlierRunOpenRefusal(open, panelWayOut);
+    // Said as it is: it ended, it did not stop part way.
+    expect(refusal).toContain(
+      'An earlier run of this configuration into this org ended after a call that broke once ' +
+        'it was out, and Contact is inserted',
+    );
+    expect(refusal).not.toContain('stopped part way');
+    expect(refusal).toContain(
       'a call of 20 Contact row(s) that broke once it was out, whose records the target may hold',
     );
-    expect(earlierRunOpenRefusal(open, panelWayOut)).toContain(
+    // It created nothing: no entry of History offers its removal, the runs that never ended do.
+    expect(refusal).toContain(
+      'remove it from History on the Sync page, under "Runs that never ended", with "Sweep ' +
+        'first" ticked: a call that broke once it was out is settled',
+    );
+    const created = earlierRunsOpen(
+      input({
+        runs: [{ ...ended, created: [{ objectApiName: 'Account', ids: [fakeId('001', 1)] }] }],
+      }),
+    );
+    expect(earlierRunOpenRefusal(created, panelWayOut)).toContain(
       'remove it from History on the Sync page, with "Sweep first" ticked: a call that broke',
     );
     expect(earlierRunsOpen(input({ runs: [{ ...ended, brokenCalls: undefined }] }))).toEqual([]);
@@ -320,6 +337,19 @@ describe('panelWayOut', () => {
     expect(call).toContain("settled once that sweep finds nothing of it left in the call's window");
     expect(call).not.toContain('sandforge sync');
     expect(call).not.toContain('/my runs/');
+  });
+
+  it('sends a run cut short that holds a call under way and one that broke to the runs that never ended, the sweep or its list settling both', () => {
+    // Worded by the reasons alone, a run that never ended and held a broken
+    // call was sent to an entry of History it has none of.
+    expect(panelWayOut('/runs/r.ndjson', new Set(['call', 'broken']))).toBe(
+      'remove it from History on the Sync page, under "Runs that never ended", with "Sweep ' +
+        'first" ticked: a call it stopped during, or that broke once it was out, is settled once ' +
+        "that sweep finds nothing of it left in the call's window, or its list does, deleting nothing",
+    );
+    expect(panelWayOut('/runs/r.ndjson', new Set(['broken']))).toContain(
+      'under "Runs that never ended"',
+    );
   });
 });
 

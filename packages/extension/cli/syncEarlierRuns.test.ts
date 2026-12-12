@@ -45,6 +45,17 @@ describe('cliEarlierRuns', () => {
     );
   });
 
+  it('lists a run that ended after a call that broke once out by its sweep first: a removal alone settles nothing', () => {
+    const file = runs.pathOf('sandforge-sync-1');
+    const removal = `${commandOf('sync')} --remove ${typedWord(file)} --target TGT`;
+
+    expect(
+      cliEarlierRuns(runs, undefined, 'TGT').wayOut(file, new Set(['broken']), { created: true }),
+    ).toBe(
+      `list what it left with ${removal} --sweep-list, then take it back with ${removal} --sweep`,
+    );
+  });
+
   it('takes back by its removal a run whose records no pair names', () => {
     const file = runs.pathOf('sandforge-sync-1');
 

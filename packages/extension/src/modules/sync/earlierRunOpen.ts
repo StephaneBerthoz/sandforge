@@ -52,7 +52,16 @@ export interface EarlierRunOpen {
   /** The rows of the call or of the job; the records no pair names. */
   rows: number;
   why: EarlierRunOpenWhy;
+  /**
+   * Set for a run that ended, with whether it created records: listed in
+   * History by its entry when it did, among the runs that never ended when
+   * it did not, whose entry offers no removal.
+   */
+  ended?: { created: boolean };
 }
+
+/** Of the run a way out is for: whether it ended, and whether it created records. */
+export type EarlierRunEnded = EarlierRunOpen['ended'];
 
 /** What a run reads of the runs kept before it (`SyncOrchestratorDeps.earlierRuns`). */
 export interface EarlierRuns {
@@ -69,8 +78,9 @@ export interface EarlierRuns {
    * by its removal's line, the panel by its gesture.
    *
    * @param whys - What the run holds open.
+   * @param ended - Of a run that ended, whether it created records.
    */
-  wayOut(file: string, whys: ReadonlySet<EarlierRunOpenWhy>): string;
+  wayOut(file: string, whys: ReadonlySet<EarlierRunOpenWhy>, ended?: EarlierRunEnded): string;
   /** This process, and what tells whether another one writes a run: tests set them. */
   self?: RunWriterHost;
   checks?: RunWriterChecks;
@@ -139,12 +149,14 @@ export function earlierRunsOpen(input: EarlierRunsInput): EarlierRunOpen[] {
     if (!sameTargetOrg(input.target, run)) continue;
     if (input.running?.(run.runId) === true) continue;
     if (writtenElsewhere(run, input.self ?? THIS_HOST, input.checks)) continue;
+    const created = run.created.some(({ ids }) => ids.length > 0);
     const of = (objectApiName: string, rows: number, why: EarlierRunOpenWhy): EarlierRunOpen => ({
       runId: run.runId,
       file: input.pathOf(run.runId),
       objectApiName,
       rows,
       why,
+      ...(ended ? { ended: { created } } : {}),
     });
     // The call it stopped during, and each that broke once out: the org may
     // hold their rows, whose ids never came back.
@@ -207,13 +219,22 @@ export function earlierRunOpenRefusal(
   const runs = [...byFile].map(
     ([file, held]) =>
       `${file} holds ${held.map(openWords).join(', and ')}: ` +
-      wayOut(file, new Set(held.map(({ why }) => why))),
+      wayOut(file, new Set(held.map(({ why }) => why)), held[0]?.ended),
   );
   const objects = [...new Set(open.map(({ objectApiName }) => objectApiName))];
+  // Said of each run as it is: one that ended did not stop part way.
+  const ended = open.filter((one) => one.ended !== undefined).length;
+  const how =
+    ended === 0
+      ? 'An earlier run of this configuration into this org stopped part way'
+      : ended === open.length
+        ? 'An earlier run of this configuration into this org ended after a call that broke ' +
+          'once it was out'
+        : 'Earlier runs of this configuration into this org stopped part way, or ended after a ' +
+          'call that broke once it was out';
   return (
-    `An earlier run of this configuration into this org stopped part way, and ` +
-    `${objects.join(', ')} ${objects.length === 1 ? 'is' : 'are'} inserted: what it left there ` +
-    `would be copied a second time. ${runs.join('. ')}. Nothing was written.`
+    `${how}, and ${objects.join(', ')} ${objects.length === 1 ? 'is' : 'are'} inserted: what ` +
+    `it left there would be copied a second time. ${runs.join('. ')}. Nothing was written.`
   );
 }
 
@@ -251,7 +272,11 @@ export async function earlierRunOpenOf(
   });
   return open.length === 0
     ? {}
-    : { refusal: earlierRunOpenRefusal(open, (file, whys) => earlierRuns.wayOut(file, whys)) };
+    : {
+        refusal: earlierRunOpenRefusal(open, (file, whys, ended) =>
+          earlierRuns.wayOut(file, whys, ended),
+        ),
+      };
 }
 
 /**
@@ -262,19 +287,22 @@ export async function earlierRunOpenOf(
  * of it left in the call's window. No command: the run's file is the panel's,
  * and the message names it.
  */
-export function panelWayOut(_file: string, whys: ReadonlySet<EarlierRunOpenWhy>): string {
-  // A run that ended is in History itself, not among the runs that never ended.
-  if ([...whys].every((why) => why === 'broken')) {
-    return (
-      'remove it from History on the Sync page, with "Sweep first" ticked: a call that broke ' +
-      "once it was out is settled once that sweep finds nothing of it left in the call's window"
-    );
+export function panelWayOut(
+  _file: string,
+  whys: ReadonlySet<EarlierRunOpenWhy>,
+  ended?: EarlierRunEnded,
+): string {
+  // A run that ended and created records is in History by its own entry; one
+  // that did not end, or created nothing, among the runs that never ended.
+  const where = ended?.created === true ? '' : 'under "Runs that never ended", ';
+  const removal = `remove it from History on the Sync page, ${where}with "Sweep first" ticked`;
+  const settles = "is settled once that sweep finds nothing of it left in the call's window";
+  if (whys.has('broken')) {
+    const which = whys.has('call')
+      ? 'a call it stopped during, or that broke once it was out,'
+      : 'a call that broke once it was out';
+    // The list of what the sweep would take settles it too, as `--sweep-list`.
+    return `${removal}: ${which} ${settles}, or its list does, deleting nothing`;
   }
-  const removal =
-    'remove it from History on the Sync page, under "Runs that never ended", with ' +
-    '"Sweep first" ticked';
-  return whys.has('call') || whys.has('broken')
-    ? `${removal}: a call it stopped during is settled once that sweep finds nothing of it ` +
-        "left in the call's window"
-    : removal;
+  return whys.has('call') ? `${removal}: a call it stopped during ${settles}` : removal;
 }
