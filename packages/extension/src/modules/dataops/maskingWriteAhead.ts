@@ -32,9 +32,16 @@
  *
  * Past the refused records a checkpoint keeps ({@link MAX_CHECKPOINT_REFUSED}),
  * the run is resumed no more, as its own end would say: the journal is then
- * a head that says so and counts them, and holds no Id. Each answer wrote the
- * whole list of the refused again, and an org that refused every row of a
- * hundred thousand made the run write some 590 MB of it for nothing.
+ * a head that says so, and holds no Id. Each answer wrote the whole list of
+ * the refused again, and an org that refused every row of a hundred thousand
+ * made the run write some 590 MB of it for nothing. Only the refusals the run
+ * cannot take back count: the rows a resume tries again — those the run it
+ * resumes left refused, and those of its call in flight still holding their
+ * values — count once a call of this run tried them and the org refused them
+ * again. Counted as they waited, a resume of 2,000 refused rows and 200 read
+ * back was said past the bound before its first call, its journal went
+ * quiet as its retries were masked, and once killed it forgot where the run
+ * it resumed had stopped.
  *
  * A journal no process writes any more is adopted ({@link MaskingJournals}):
  * its head and its lines give the checkpoint the run would have kept had it
@@ -428,14 +435,15 @@ export class MaskingJournals {
       statSync(file, { throwIfNoEntry: false })?.mtime.toISOString() ?? new Date().toISOString();
     const made = checkpointOfJournal(head, lines, savedAt);
     const said = `[INFO] dataops:anonymize: masking run ${head.runId} of ${templateId} on ${orgId}`;
-    if (head.beyond !== undefined) {
+    // Said past the bound before any call: nothing the store kept was overtaken.
+    if (head.beyond !== undefined && made.sent) {
       checkpoints.clear(orgId, templateId);
       rmSync(file, { force: true });
       this.deps.log(
-        `[WARN] dataops:anonymize: masking run ${head.runId} stopped without ending, leaving ` +
-          `${head.beyond} record(s) the org refused, more than a resume carries on ` +
-          `(${MAX_CHECKPOINT_REFUSED}): only a full run masks them, and where an earlier run ` +
-          'stopped is forgotten.',
+        `[WARN] dataops:anonymize: masking run ${head.runId} stopped without ending, the org ` +
+          `having refused more than ${MAX_CHECKPOINT_REFUSED} of its records, more than a ` +
+          'resume carries on: only a full run masks them, and where an earlier run stopped is ' +
+          'forgotten.',
       );
       return 'cleared';
     }
@@ -551,8 +559,18 @@ export class MaskingWriteAhead {
   /** Whether the run has sent a call: every head written after it says so. */
   private sentAny = false;
 
-  /** The records each object holds refused, as the journal last said it. */
+  /**
+   * The records each object holds refused that the run cannot take back, as
+   * the journal last said it: those it has still to try again left out.
+   */
   private readonly refusedOf = new Map<string, number>();
+
+  /**
+   * The rows the run is to try again, as its first head found them: refused
+   * by the run it resumes, or of that run's call in flight. Each leaves the
+   * set once a call of this run sent it.
+   */
+  private toRetry: Set<string> | undefined;
 
   /** Of a run past what a checkpoint keeps of refused records, how many: the journal says no more. */
   private beyond: number | undefined;
@@ -572,8 +590,11 @@ export class MaskingWriteAhead {
   page(): void {
     if (this.beyond !== undefined) return;
     const now = this.standing();
+    this.toRetry ??= new Set(
+      now.objects.flatMap((o) => [...o.refused, ...(o.unconfirmed ?? []).map((row) => row.id)]),
+    );
     this.refusedOf.clear();
-    for (const o of now.objects) this.refusedOf.set(o.objectApiName, o.refused.length);
+    for (const o of now.objects) this.refusedOf.set(o.objectApiName, this.settled(o.refused));
     if (this.past()) return;
     this.writeHead({
       ...this.head,
@@ -593,8 +614,21 @@ export class MaskingWriteAhead {
     const refused = [...this.refusedOf.values()].reduce((sum, n) => sum + n, 0);
     if (refused <= MAX_CHECKPOINT_REFUSED) return false;
     this.beyond = refused;
-    this.writeHead({ ...this.head, sent: true, beyond: refused, objects: [] });
+    this.writeHead({
+      ...this.head,
+      ...(this.sentAny ? { sent: true as const } : {}),
+      beyond: refused,
+      objects: [],
+    });
     return true;
+  }
+
+  /** Of an object's refused records, those the run cannot take back: see {@link toRetry}. */
+  private settled(refused: readonly string[]): number {
+    const toRetry = this.toRetry;
+    return toRetry === undefined || toRetry.size === 0
+      ? refused.length
+      : refused.filter((id) => !toRetry.has(id)).length;
   }
 
   /** Put `head` in place of the file: written beside it, then renamed, never half written. */
@@ -657,7 +691,9 @@ export class MaskingWriteAhead {
     const unconfirmed = (state.unconfirmed ?? []).filter((row) => !sent.has(row.id));
     if (unconfirmed.length > 0) state.unconfirmed = unconfirmed;
     else delete state.unconfirmed;
-    this.refusedOf.set(state.objectApiName, state.refused.length);
+    // Tried by this run: refused now, a row is refused for good.
+    for (const id of sent) this.toRetry?.delete(id);
+    this.refusedOf.set(state.objectApiName, this.settled(state.refused));
     if (this.past()) return;
     this.append({ kind: 'state', progress: state });
   }

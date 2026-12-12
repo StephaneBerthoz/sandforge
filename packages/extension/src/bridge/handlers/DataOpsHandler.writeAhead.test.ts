@@ -107,10 +107,21 @@ function contactsOrg(count: number, hangOn?: number, empty = 0) {
     new Promise<void>((resolve) => {
       sentOff = resolve;
     });
-  /** What never answers: an update by its number, and the read past a row. */
-  const hangs: { update?: number; readAfter?: string; hung: Promise<void> } = {
+  /**
+   * What never answers: an update by its number, taken by the org or never
+   * reaching it, and the read past a row. The rows a validation rule refuses.
+   */
+  const hangs: {
+    update?: number;
+    lands: boolean;
+    readAfter?: string;
+    hung: Promise<void>;
+    refuses: (n: number) => boolean;
+  } = {
     ...(hangOn !== undefined ? { update: hangOn } : {}),
+    lands: true,
     hung: armed(),
+    refuses: () => false,
   };
   const query = async (soql: string) => {
     reads.push(soql);
@@ -144,6 +155,10 @@ function contactsOrg(count: number, hangOn?: number, empty = 0) {
   };
   const update = async (batch: Array<Record<string, unknown>>) => {
     updates.push(batch.map((sent) => String(sent.Id)));
+    if (updates.length === hangs.update && !hangs.lands) {
+      sentOff();
+      return new Promise<never>(() => undefined);
+    }
     const answers = batch.map((sent) => {
       const refused = writeRefusal('Contact', 'update', sent);
       if (refused)
@@ -151,6 +166,14 @@ function contactsOrg(count: number, hangOn?: number, empty = 0) {
           success: false,
           errors: [{ statusCode: refused.errorCode, message: refused.message }],
         };
+      if (hangs.refuses(Number(String(sent.Id).slice(3, 15)))) {
+        return {
+          success: false,
+          errors: [
+            { statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message: 'This contact is locked.' },
+          ],
+        };
+      }
       Object.assign(rows.find((row) => row.Id === sent.Id) ?? {}, sent);
       return { success: true, id: sent.Id };
     });
@@ -197,6 +220,18 @@ function contactsOrg(count: number, hangOn?: number, empty = 0) {
       hangs.readAfter = id;
       hangs.hung = armed();
       return hangs.hung;
+    },
+    /** From now on, the update numbered `n` never answers: taken by the org, or never reaching it. */
+    hangUpdate(n: number, lands: boolean): Promise<void> {
+      delete hangs.readAfter;
+      hangs.update = n;
+      hangs.lands = lands;
+      hangs.hung = armed();
+      return hangs.hung;
+    },
+    /** From now on, the org refuses the update of the rows `rule` says, by their number. */
+    refuse(rule: (n: number) => boolean): void {
+      hangs.refuses = rule;
     },
     /** From now on, every call answers. */
     answerAll(): void {
@@ -390,6 +425,44 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
     });
     expect(org.updates.slice(updatesBefore).flat()).toEqual([]);
     expect(org.rows.slice(400, 2000)).toEqual(masked);
+  });
+
+  it('keeps where a resume killed after retrying 2,000 refused rows and 200 read back got: those it tries again count only once refused again', async () => {
+    saveContactPoints();
+    const org = contactsOrg(6000);
+    vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+    // A validation rule refuses the first 2,000; the 11th update never reaches the org.
+    org.refuse((n) => n <= 2000);
+    const first = org.hangUpdate(11, false);
+    void processOver().send('dataops:anonymize', POINTS, 'run-1');
+    await first;
+    const second = processOver();
+    expect((await offeredBy(second, POINTS, 'coverage-1'))?.id).toBe('run-1');
+    // The rule lifted, the resume reads back the 200 of the call in flight,
+    // tries again the 2,200 rows still holding their values, masks to row
+    // 4,200, and is killed as it reads past it.
+    org.refuse(() => false);
+    const hung = org.hangReadAfter(idOf(4200));
+    void second.send('dataops:anonymize', { ...POINTS, resumeFrom: 'run-1' }, 'run-2');
+    await hung;
+    expect(unmasked(org.rows.slice(0, 4200))).toBe(0);
+    const masked = org.rows.slice(0, 4200).map((row) => ({ ...row }));
+    org.answerAll();
+
+    const third = processOver();
+    const offered = await offeredBy(third, POINTS, 'coverage-2');
+    expect(offered?.id).toBe('run-1');
+    const updatesBefore = org.updates.length;
+    await third.send('dataops:anonymize', { ...POINTS, resumeFrom: offered?.id }, 'run-3');
+
+    expect(third.last('dataops:anonymize:response')?.payload).toMatchObject({
+      status: 'success',
+      recordsNotMasked: 0,
+    });
+    expect(org.updates.slice(updatesBefore).flat()).toEqual(
+      org.rows.slice(4200).map((row) => row.Id),
+    );
+    expect(org.rows.slice(0, 4200)).toEqual(masked);
   });
 
   it('leaves no journal once a run ended', async () => {

@@ -341,6 +341,23 @@ describe('a journal no process writes any more, adopted', () => {
     expect(checkpoints.load('org-1', 'tpl-1', FINGERPRINT)).toBeUndefined();
   });
 
+  /** Send rows `from` to `to` in calls of 200, every row refused by the org, as a page does. */
+  function refuseEach(
+    journal: ReturnType<typeof begin>,
+    progress: MaskingProgress,
+    from: number,
+    to: number,
+  ): void {
+    for (let n = from; n <= to; n += 200) {
+      const batch = batchOf(n, Math.min(n + 199, to));
+      const ids = batch.map((row) => String(row.Id));
+      journal?.sent(progress, batch);
+      progress.refused.push(...ids);
+      progress.afterId = ids.at(-1);
+      journal?.answered(progress, batch, ids);
+    }
+  }
+
   it('resumes nothing past what a checkpoint keeps of refused rows, forgets where an earlier run stopped, and says so', () => {
     checkpoints.save({
       id: 'run-0',
@@ -350,38 +367,89 @@ describe('a journal no process writes any more, adopted', () => {
       savedAt: '2026-12-01T10:00:00.000Z',
       objects: [contactProgress({ afterId: idOf(40) })],
     });
-    const refused = Array.from({ length: MAX_CHECKPOINT_REFUSED + 1 }, (_, i) => idOf(i + 1));
-    const progress = contactProgress({ refused });
-    const first = begin(journalsOf(), progress);
-    first?.sent(progress, batchOf(5000, 5001));
+    const progress = contactProgress();
+    refuseEach(begin(journalsOf(), progress), progress, 1, 2200);
 
     journalsOf().adopted('org-1', 'tpl-1');
 
     expect(checkpoints.load('org-1', 'tpl-1', FINGERPRINT)).toBeUndefined();
     expect(said.at(-1)).toBe(
-      '[WARN] dataops:anonymize: masking run run-1 stopped without ending, leaving 2001 ' +
-        'record(s) the org refused, more than a resume carries on (2000): only a full run ' +
-        'masks them, and where an earlier run stopped is forgotten.',
+      '[WARN] dataops:anonymize: masking run run-1 stopped without ending, the org having ' +
+        'refused more than 2000 of its records, more than a resume carries on: only a full ' +
+        'run masks them, and where an earlier run stopped is forgotten.',
     );
   });
 
-  it('writes no more Ids once the org refused more than a checkpoint keeps: a head that counts them, and nothing after it', () => {
-    const refused = Array.from({ length: MAX_CHECKPOINT_REFUSED - 1 }, (_, i) => idOf(i + 1));
-    const progress = contactProgress({ refused });
+  it('writes no more Ids once the org refused more than a checkpoint keeps: a head that says so, and nothing after it', () => {
+    const progress = contactProgress();
     const first = begin(journalsOf(), progress);
-    const batch = batchOf(5000, 5002);
-    first?.sent(progress, batch);
-    progress.refused.push(idOf(5000), idOf(5001));
-    first?.answered(progress, batch, [idOf(5000), idOf(5001)]);
+    refuseEach(first, progress, 1, 2200);
     first?.page();
     first?.sent(progress, batchOf(6000, 6199));
     first?.answered(progress, batchOf(6000, 6199), []);
 
     const text = readFileSync(journalFile(), 'utf8');
     expect(text.trim().split('\n')).toHaveLength(1);
-    expect(JSON.parse(text)).toMatchObject({ kind: 'head', sent: true, beyond: 2001, objects: [] });
+    expect(JSON.parse(text)).toMatchObject({ kind: 'head', sent: true, beyond: 2200, objects: [] });
     expect(text).not.toMatch(/003\d{12}/);
     expect(text.length).toBeLessThan(1_000);
+  });
+
+  it('counts the rows a resume tries again only once a call of it refused them again', () => {
+    // Where the run it resumes stopped: 2,000 refused, 200 of its call in
+    // flight, which the resume reads back and finds holding their values.
+    const left = Array.from({ length: MAX_CHECKPOINT_REFUSED }, (_, i) => idOf(i + 1));
+    const progress = contactProgress({
+      afterId: idOf(2200),
+      refused: [...left],
+      unconfirmed: batchOf(2001, 2200).map((row) => ({
+        id: String(row.Id),
+        fields: ['Email'],
+        digest: sentValuesDigest(row, ['Email']),
+      })),
+    });
+    const first = begin(journalsOf(), progress);
+    delete progress.unconfirmed;
+    progress.refused.push(...batchOf(2001, 2200).map((row) => String(row.Id)));
+    // Tried again, taken by the org: 2,200 waited, none refused for good.
+    for (let n = 1; n <= 2200; n += 200) {
+      first?.page();
+      const batch = batchOf(n, n + 199);
+      first?.sent(progress, batch);
+      first?.answered(progress, batch, []);
+      const tried = new Set(batch.map((row) => String(row.Id)));
+      progress.refused = progress.refused.filter((id) => !tried.has(id));
+    }
+
+    expect(JSON.parse(readFileSync(journalFile(), 'utf8').split('\n')[0])).not.toHaveProperty(
+      'beyond',
+    );
+    journalsOf().adopted('org-1', 'tpl-1');
+    expect(checkpoints.load('org-1', 'tpl-1', FINGERPRINT)?.objects).toEqual([
+      { objectApiName: 'Contact', done: false, afterId: idOf(2200), refused: [] },
+    ]);
+  });
+
+  it('leaves where an earlier run stopped as it is for a head said past the bound before any call', () => {
+    checkpoints.save({
+      id: 'run-0',
+      orgId: 'org-1',
+      templateId: 'tpl-1',
+      fingerprint: FINGERPRINT,
+      savedAt: '2026-12-01T10:00:00.000Z',
+      objects: [contactProgress({ afterId: idOf(40) })],
+    });
+    begin(journalsOf(), contactProgress());
+    const [head] = readFileSync(journalFile(), 'utf8').split('\n');
+    writeFileSync(
+      journalFile(),
+      `${JSON.stringify({ ...JSON.parse(head), beyond: 2001, objects: [] })}\n`,
+    );
+
+    journalsOf().adopted('org-1', 'tpl-1');
+
+    expect(checkpoints.load('org-1', 'tpl-1', FINGERPRINT)?.id).toBe('run-0');
+    expect(readdirSync(path.join(folder, 'masking-journal'))).toEqual([]);
   });
 
   it('takes a head written again after calls for a run that sent them: its objects stand where the calls left them', () => {

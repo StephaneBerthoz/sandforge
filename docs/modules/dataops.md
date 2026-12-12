@@ -385,8 +385,9 @@ mask:
   removes its journal, and so does a new Apply, which writes its own. A
   journal a process still alive writes is left, the output log naming that
   process, and read once it is gone or after a day without a write. Past
-  2,000 records the org refused, the journal holds no `Id` more, only their
-  count: such a run is not resumed, killed or not, and Apply masks them. What
+  2,000 records the org refused for good during a run -- a record a resume
+  tries again counts once the org refused it again --, the journal holds no
+  `Id` more: such a run is not resumed, killed or not, and Apply masks them. What
   it holds through is a process killed, not a machine losing its power,
   whose last lines may never reach the disk. A host that keeps no backups
   on its disk writes no journal, and a run killed there is not resumed; a
