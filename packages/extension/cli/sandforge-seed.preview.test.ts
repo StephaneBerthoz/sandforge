@@ -759,6 +759,30 @@ describe('sandforge-seed --remove --preview', () => {
       expect(stdout).toContain('the run stopped during a call of 3 Account row(s)');
       expect(makeConn).not.toHaveBeenCalled();
     });
+
+    it('never says that a run killed during its Bulk API job created nothing: the preview reads no job back', async () => {
+      // Run for real, a seed killed as its job of 250 tasks ran: the job
+      // ended in the org with them all, and the preview said "The run
+      // created nothing" under its note of the job it had not read.
+      const job = `750${'0'.repeat(11)}1AAA`;
+      cut(
+        { sending: { object: 'Task', rows: 250, at } },
+        { sending: { object: 'Task', rows: 250, at, job } },
+      );
+      vi.mocked(makeConn).mockClear();
+
+      await main(argv('--remove', runFile, '--target', 'TGT', '--preview', '--json'));
+
+      const answer = JSON.parse(stdout) as { notes: string[] };
+      expect(answer.notes.join('\n')).not.toContain('The run created nothing');
+      expect(answer.notes).toContain(
+        "The run's file names nothing it created: there is nothing of it to remove from the file.",
+      );
+      expect(answer.notes[0]).toContain(
+        "the run's file names 1 Bulk API job(s) no line of it answers: a removal reads back",
+      );
+      expect(makeConn).not.toHaveBeenCalled();
+    });
   });
 
   it('says it in lines without --json, who changed what by name, and what it cannot know', async () => {

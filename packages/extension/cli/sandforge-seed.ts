@@ -103,8 +103,8 @@ import {
   type InFlightCall,
   type OrgClock,
 } from './inFlightCall.js';
+import { jobLines, jobsUnansweredJson } from './jobLines.js';
 import {
-  jobLines,
   removalRefusal,
   removalSummaryLines,
   removalsPathOf,
@@ -517,12 +517,12 @@ Remove what a run created:
                          records go with the rest. A REST call it had under
                          way is said, its records not in the file, and with
                          --json named under inFlightCall, until --sweep-list
-                         or --sweep finds nothing of it left in its window.
-                         The id of a run whose file the bound on the runs'
-                         files dropped, its records still in the org, is
-                         refused (NOT_KEPT, exit 2) with what it left and the
-                         sandforge cleanup line that lists them, deleting
-                         nothing.
+                         or --sweep finds nothing of it left in its window; a
+                         job not read back, under jobsUnanswered. The id of a
+                         run whose file the bound on the runs' files dropped,
+                         its records still in the org, is refused (NOT_KEPT,
+                         exit 2) with what it left and the sandforge cleanup
+                         line that lists them, deleting nothing.
   --target <alias>       the org the run wrote to, and no other. It must be a
                          sandbox or a Developer Edition org.
   --preview              say what the removal would do, and do nothing: per
@@ -3789,6 +3789,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
 
   /** The REST call the run stopped during, until a sweep looks through its window. */
   let call: InFlightCall | undefined = restCallUnderWay(run);
+  /** The Bulk API jobs no line of the run's file answered, as read back. */
+  let jobsRead: Parameters<typeof jobLines>[0] = [];
   /** The org's clock, as the sweep reads it: what the call's date is set in its window by. */
   const clock = orgClock();
   /** What the sweep found, said before its first delete: what it took, and what it listed and kept. */
@@ -3810,6 +3812,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
             target: args.target,
             includeChanged: args.includeChanged,
             ...inFlightCallJson(call),
+            ...jobsUnansweredJson(jobsRead),
             result: {
               status,
               planned,
@@ -3874,6 +3877,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     const answered = await answerJobsInFlight(runs, run, conn as unknown as IngestJobReading, () =>
       removalOrg(conn, 'sandforge seed --remove').serverTime(),
     );
+    jobsRead = answered;
     for (const line of jobLines(answered, args.target)) say(line);
     if (answered.some((job) => job.answered)) run = (await runs.get(run.runId)) ?? run;
   }
@@ -3913,6 +3917,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
             summary: args.summaryPath,
             target: args.target,
             ...inFlightCallJson(call),
+            ...jobsUnansweredJson(jobsRead),
             listing,
             elapsedMs: elapsedSince(t0),
           },
@@ -4373,9 +4378,8 @@ async function previewRemoval(
   // A sweep still has the run's window to look in.
   if (plan.length === 0 && !args.sweep) {
     const removedAt = subject.earlier?.undo?.removedAt;
-    notes.push(
-      ...nothingToRemoveLines(removedAt, call, args.target, listingWords).map((l) => l.trim()),
-    );
+    const said = nothingToRemoveLines(removedAt, call, args.target, listingWords, jobs);
+    notes.push(...said.map((line) => line.trim()));
     answer({ planned: 0, objects: [], userNames: {} }, []);
     return;
   }

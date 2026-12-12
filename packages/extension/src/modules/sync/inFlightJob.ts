@@ -38,8 +38,13 @@ const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
 export type JobCreatedRead =
   /** It ended: the records it created, and when the org last dated it. */
   | { state: 'ended'; created: string[]; at?: string }
-  /** The org is still processing it: its records are not all known yet. */
-  | { state: 'running' }
+  /**
+   * The org is still processing it: its records are not all known yet. Or it
+   * is open still, within its hour of grace (`readJobResults`): never closed,
+   * it writes nothing unless it is closed, and from `openUntil`, on the org's
+   * clock, the next read of it aborts it.
+   */
+  | { state: 'running'; openUntil?: string }
   /** It was never closed, and wrote nothing: aborted now. */
   | { state: 'never-closed' }
   /** The org could not be asked, or no longer holds the job. */
@@ -70,8 +75,16 @@ export async function readJobCreated(
 ): Promise<JobCreatedRead> {
   // Its successful results alone: every record it wrote is there.
   const read = await readJobResults(conn, jobId, { now, successfulOnly: true });
-  // Running, it is read again at the next listing: what the org said of it is not kept.
-  if (read.state === 'running') return { state: 'running' };
+  // Running, it is read again at the next listing: what the org said of it is
+  // not kept, but for when a job still open stops being waited for. Dropped,
+  // a seed killed as it opened its job said the job was "still running" an
+  // hour long, and no removal said when the job would be ended.
+  if (read.state === 'running') {
+    return {
+      state: 'running',
+      ...(read.openUntil !== undefined ? { openUntil: read.openUntil } : {}),
+    };
+  }
   if (read.state !== 'ended') return read;
   const created = (read.results.successfulResults ?? []).flatMap((row) => {
     const id = row['sf__Id'];
@@ -207,7 +220,10 @@ export function jobAnsweredLines(context: string, answered: readonly JobAnswered
       case 'never-closed':
         return `[INFO] ${of}: the job was never closed, and wrote nothing`;
       case 'running':
-        return `[INFO] ${of}: the job is still running in the org; read again later`;
+        return read.openUntil !== undefined
+          ? `[INFO] ${of}: the job is open, never closed: it writes nothing unless it is ` +
+              `closed, and is ended when read again from ${read.openUntil}`
+          : `[INFO] ${of}: the job is still running in the org; read again later`;
       default:
         return `[WARN] ${of}: the job could not be read back: ${read.reason}`;
     }

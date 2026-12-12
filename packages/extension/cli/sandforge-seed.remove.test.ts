@@ -1551,6 +1551,72 @@ describe('sandforge-seed --remove', () => {
       expect(readFileSync(runFile, 'utf8')).toBe(before);
     });
 
+    it('says a job left open ten minutes ago is open and never closed, from when the next removal ends it, and names it under jobsUnanswered', async () => {
+      // Run for real: a seed of 250 tasks killed 12 ms after its job opened.
+      // The job stayed Open and wrote nothing; the removal said it was "still
+      // running", and its JSON said success with no key for it.
+      const opened = new Date(Date.now() - 10 * 60_000);
+      const JOB = fakeId('750', 2);
+      cut(
+        { sending: { object: 'Task', rows: 250, at: opened.toISOString() } },
+        { sending: { object: 'Task', rows: 250, at: opened.toISOString(), job: JOB } },
+      );
+      const abort = vi.fn(async () => undefined);
+      vi.mocked(makeConn).mockReturnValue({
+        query: vi.fn(async (soql: string) =>
+          soql.startsWith('SELECT Id, IsSandbox')
+            ? { records: [{ Id: ORG_ID, IsSandbox: false }] }
+            : { records: [{ OrganizationType: edition }] },
+        ),
+        // As the org answers a job its sender never closed: Open, dated
+        // when it was opened, no result to read.
+        bulk2: {
+          job: () => ({
+            check: async () => ({
+              id: JOB,
+              state: 'Open',
+              createdDate: opened.toISOString().replace('Z', '+0000'),
+            }),
+            abort,
+            getSuccessfulResults: async () => {
+              throw new Error('INVALIDJOBSTATE: the job is not complete');
+            },
+          }),
+        },
+      } as unknown as Connection);
+      const exit = stubExit();
+
+      await main(argv('--remove', runFile, '--target', 'TGT', '--json'));
+
+      const until = new Date(opened.getTime() + 3_600_000).toISOString();
+      expect(exit.stderr()).toContain(
+        `  Bulk API job ${JOB} (Task): open, never closed: it writes nothing unless it is ` +
+          `closed; from ${until.slice(11, 16)} UTC the next --remove ends it`,
+      );
+      expect(exit.stderr()).not.toContain('still running');
+      expect(JSON.parse(stdout)).toMatchObject({
+        jobsUnanswered: [{ job: JOB, objectApiName: 'Task', state: 'open', openUntil: until }],
+      });
+      expect(abort).not.toHaveBeenCalled();
+
+      // Past its hour of grace, the next removal ends it, as the line says.
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(Date.parse(until) + 60_000);
+        stdout = '';
+        const saidBefore = exit.stderr().length;
+        await main(argv('--remove', runFile, '--target', 'TGT', '--json'));
+        expect(abort).toHaveBeenCalledTimes(1);
+        expect(exit.stderr().slice(saidBefore)).toContain(
+          `  Bulk API job ${JOB} (Task): never closed, it wrote nothing`,
+        );
+        expect(JSON.parse(stdout)).not.toHaveProperty('jobsUnanswered');
+        expect(lastLine()).toMatchObject({ object: 'Task', created: [], job: JOB, readBack: true });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('dates the window of a run cut during its first job, read back days later, by the run’s own writes', async () => {
       // A seed killed as it sent its first Bulk API job, removed two days
       // later: the job never closed, its answer was dated when it was read

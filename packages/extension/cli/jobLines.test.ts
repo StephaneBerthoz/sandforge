@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+import type { JobAnswered } from '../src/modules/sync/inFlightJob.js';
+import { jobLines, jobsUnanswered, jobsUnansweredJson } from './jobLines.js';
+
+const JOB = `750${'0'.repeat(11)}1AAA`;
+
+/** A job of Task read back as `read`, its answer kept in the run's file or not. */
+const job = (read: JobAnswered['read'], answered: boolean): JobAnswered => ({
+  job: JOB,
+  objectApiName: 'Task',
+  read,
+  answered,
+});
+
+describe('jobLines', () => {
+  it('says a job left open within its hour of grace is open and never closed, and from when the next removal ends it', () => {
+    expect(
+      jobLines([job({ state: 'running', openUntil: '2026-12-05T14:36:48.000Z' }, false)], 'TGT'),
+    ).toEqual([
+      `  Bulk API job ${JOB} (Task): open, never closed: it writes nothing unless it is ` +
+        'closed; from 14:36 UTC the next --remove ends it',
+    ]);
+  });
+
+  it('says a job the org processes still running, what it creates staying until the next removal', () => {
+    expect(jobLines([job({ state: 'running' }, false)], 'TGT')).toEqual([
+      `  Bulk API job ${JOB} (Task): still running in TGT: what it creates stays, and the next ` +
+        '--remove of the run reads it again',
+    ]);
+  });
+
+  it('says what an ended job created is removed with the rest only once the run’s file holds it', () => {
+    const ended = { state: 'ended' as const, created: ['00T000000000001AAA'] };
+    expect(jobLines([job(ended, true), job(ended, false)], 'TGT')).toEqual([
+      `  Bulk API job ${JOB} (Task): the run's file holds no answer of it; it ended in TGT, and ` +
+        'the 1 record(s) it created are removed with the rest',
+      `  Bulk API job ${JOB} (Task): it ended in TGT with 1 record(s) created, but the run's ` +
+        'file could not take them: they stay, and the next --remove of the run reads it again',
+    ]);
+  });
+
+  it('says a job never closed wrote nothing, and one that could not be read back why', () => {
+    expect(
+      jobLines(
+        [
+          job({ state: 'never-closed' }, true),
+          job({ state: 'unread', reason: 'INVALIDJOB' }, false),
+        ],
+        'TGT',
+      ),
+    ).toEqual([
+      `  Bulk API job ${JOB} (Task): never closed, it wrote nothing`,
+      `  Bulk API job ${JOB} (Task): could not be read back (INVALIDJOB): what it created stays`,
+    ]);
+  });
+});
+
+describe('jobsUnanswered', () => {
+  it('names each job the run’s file still holds no answer of, an open one with when its grace ends', () => {
+    const answered = [
+      job({ state: 'running', openUntil: '2026-12-05T14:36:48.000Z' }, false),
+      job({ state: 'running' }, false),
+      job({ state: 'unread', reason: 'INVALIDJOB' }, false),
+      job({ state: 'ended', created: [] }, true),
+      job({ state: 'never-closed' }, true),
+    ];
+
+    expect(jobsUnanswered(answered)).toEqual([
+      { job: JOB, objectApiName: 'Task', state: 'open', openUntil: '2026-12-05T14:36:48.000Z' },
+      { job: JOB, objectApiName: 'Task', state: 'running' },
+      { job: JOB, objectApiName: 'Task', state: 'unread' },
+    ]);
+    expect(jobsUnansweredJson(answered).jobsUnanswered).toHaveLength(3);
+  });
+
+  it('gives no key once every job is answered', () => {
+    expect(jobsUnansweredJson([job({ state: 'never-closed' }, true)])).toEqual({});
+    expect(jobsUnansweredJson([])).toEqual({});
+  });
+});

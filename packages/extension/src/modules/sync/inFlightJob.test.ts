@@ -110,7 +110,12 @@ describe('readJobCreated', () => {
     const now = Date.parse('2026-10-22T12:00:00.000Z');
     const opened = orgWithJob('Open', [], { createdDate: '2026-10-22T11:58:00.000+0000' });
 
-    expect(await readJobCreated(opened.conn, JOB, false, () => now)).toEqual({ state: 'running' });
+    // Said open with when its hour of grace ends, on the org's clock: from
+    // then, the next read of it aborts it.
+    expect(await readJobCreated(opened.conn, JOB, false, () => now)).toEqual({
+      state: 'running',
+      openUntil: '2026-10-22T12:58:00.000Z',
+    });
     expect(opened.abort).not.toHaveBeenCalled();
 
     const left = orgWithJob('Open', [], { createdDate: '2026-10-22T10:30:00.000+0000' });
@@ -351,6 +356,12 @@ describe('jobAnsweredLines', () => {
         {
           job: JOB,
           objectApiName: 'Contact',
+          read: { state: 'running', openUntil: '2026-12-05T14:36:48.000Z' },
+          answered: false,
+        },
+        {
+          job: JOB,
+          objectApiName: 'Contact',
           read: { state: 'unread', reason: 'INVALIDJOB' },
           answered: false,
         },
@@ -359,6 +370,7 @@ describe('jobAnsweredLines', () => {
       `[INFO] sync:removal of op-1, job ${JOB}: the job no line of the run answered ended in the org; 1 record(s) it created kept with the run`,
       `[INFO] sync:removal of op-1, job ${JOB}: the job was never closed, and wrote nothing`,
       `[INFO] sync:removal of op-1, job ${JOB}: the job is still running in the org; read again later`,
+      `[INFO] sync:removal of op-1, job ${JOB}: the job is open, never closed: it writes nothing unless it is closed, and is ended when read again from 2026-12-05T14:36:48.000Z`,
       `[WARN] sync:removal of op-1, job ${JOB}: the job could not be read back: INVALIDJOB`,
     ]);
   });

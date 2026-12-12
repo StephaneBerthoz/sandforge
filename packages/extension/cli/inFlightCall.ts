@@ -94,19 +94,24 @@ export function inFlightCallJson(call: InFlightCall | undefined): { inFlightCall
 
 /**
  * What a removal says of a run whose file leaves it nothing to remove: removed
- * already, or created nothing — unless it stopped during a call, which may
- * have created records its file never named.
+ * already, or created nothing — unless it stopped during a call, or its file
+ * names a Bulk API job no line of it answers, either of which may have
+ * created records its file never named.
+ *
+ * @param jobs - The jobs the run's file names that no line of it answers,
+ *   which this removal did not read back: a preview reads none.
  */
 export function nothingToRemoveLines(
   removedAt: string | undefined,
   call: InFlightCall | undefined,
   target: string,
   listingWords: string,
+  jobs = 0,
 ): string[] {
   const head =
     removedAt !== undefined
       ? `what the run created was removed already, on ${removedAt}`
-      : call
+      : call || jobs > 0
         ? "The run's file names nothing it created: there is nothing of it to remove from the file."
         : 'The run created nothing: there is nothing of it to remove.';
   return call ? [head, inFlightCallLine(call, target, listingWords)] : [head];
