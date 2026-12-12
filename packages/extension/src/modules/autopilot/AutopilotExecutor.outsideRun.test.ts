@@ -1,0 +1,332 @@
+import { describe, it, expect, vi } from 'vitest';
+import type { ApiName, AutopilotEdge, AutopilotPlanScope, ExecutionPlan } from '@sandforge/shared';
+import {
+  AutopilotExecutor,
+  PARENT_OUTSIDE_RUN,
+  type AutopilotExecutorDeps,
+  type InsertFn,
+  type QueryFn,
+  type UpdateFn,
+} from './AutopilotExecutor.js';
+import { RecordIdRemapper } from './RecordIdRemapper.js';
+import type { SmartAnonymizer } from './SmartAnonymizer.js';
+import { autopilotRunStatus } from './autopilotRunStatus.js';
+
+vi.mock('../../logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+/*
+ * A lookup at a record the run never read. Run for real between two orgs, a
+ * plan of five accounts and five opportunities wrote three opportunities whose
+ * accounts were past the first five by Id: each went in with its AccountId
+ * empty, the second pass had nothing to fill it with, and neither the result
+ * nor the summary said so (`leftEmpty: []`).
+ */
+
+/** A fake id: the object's prefix, then a counter. */
+const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+
+/** Eight accounts in the order of their ids; a run cut to five copies the first five. */
+const ACCOUNTS = Array.from({ length: 8 }, (_, i) => ({ Id: id('001', i + 1), Name: `A${i + 1}` }));
+
+/** Five opportunities: two of accounts the run copies, three of accounts past them. */
+const OPPORTUNITIES = [1, 2, 6, 7, 8].map((account, i) => ({
+  Id: id('006', i + 1),
+  Name: `O${i + 1}`,
+  AccountId: id('001', account),
+}));
+
+const ACCOUNT_ID: AutopilotEdge = {
+  from: 'Account' as ApiName,
+  to: 'Opportunity' as ApiName,
+  fieldApiName: 'AccountId',
+  relationshipType: 'lookup',
+  required: false,
+};
+
+/** Accounts in wave one, opportunities in wave two, with the scope a scan gave them. */
+function planOf(scope?: Partial<AutopilotPlanScope>): ExecutionPlan {
+  return {
+    waves: [
+      { order: 0, objects: ['Account' as ApiName], dependsOn: [] },
+      { order: 1, objects: ['Opportunity' as ApiName], dependsOn: [0] },
+    ],
+    totalRecords: 10,
+    estimatedDurationSec: 1,
+    estimatedApiCalls: 2,
+    complianceFramework: 'none',
+    anonymizationSummary: {
+      totalPiiFields: 0,
+      totalFieldsToAnonymize: 0,
+      methodBreakdown: {
+        fake: 0,
+        mask: 0,
+        hash: 0,
+        nullify: 0,
+        redact: 0,
+        shuffle: 0,
+        truncate: 0,
+        preserve_format: 0,
+        age_band: 0,
+        generalize: 0,
+        constant: 0,
+      },
+      objectsWithPii: [],
+    },
+    cycleResolutions: [],
+    ...(scope
+      ? {
+          scope: {
+            maxDepth: 5,
+            maxObjects: 50,
+            selected: ['Account', 'Opportunity'] as ApiName[],
+            parents: [],
+            leftEmpty: [],
+            standardNeeded: [],
+            ...scope,
+          },
+        }
+      : {}),
+  };
+}
+
+/** A source holding `rows`, read a page at a time after the last id read, as the org reads it. */
+function sourceOf(rows: Record<string, Record<string, unknown>[]>): QueryFn {
+  return vi.fn(async (objectApiName: string, afterId: string | undefined, limit: number) => {
+    const list = rows[objectApiName] ?? [];
+    const start = afterId === undefined ? 0 : list.findIndex((row) => row['Id'] === afterId) + 1;
+    return list.slice(start, start + limit).map((row) => ({ ...row }));
+  });
+}
+
+/**
+ * A target that writes every record it is sent, and refuses an update that
+ * names a record it does not hold, as the org does
+ * (`INVALID_CROSS_REFERENCE_KEY`): a second pass that sent the source's id
+ * would be refused, never filled.
+ */
+function targetOf() {
+  const held = new Set<string>();
+  let next = 0;
+  const insert = vi.fn<InsertFn>(async (objectApiName, records) =>
+    records.map(() => {
+      const newId = `${objectApiName === 'Account' ? '001' : '006'}T${String(++next).padStart(11, '0')}AAA`;
+      held.add(newId);
+      return { id: newId, success: true, errors: [] };
+    }),
+  );
+  const update = vi.fn<UpdateFn>(async (_objectApiName, records) =>
+    records.map((record) => {
+      const named = Object.entries(record).find(
+        ([field, value]) => field !== 'Id' && typeof value === 'string' && !held.has(value),
+      );
+      return named
+        ? {
+            id: '',
+            success: false,
+            errors: [`INVALID_CROSS_REFERENCE_KEY: invalid cross reference id`],
+            errorDetails: [
+              {
+                statusCode: 'INVALID_CROSS_REFERENCE_KEY',
+                message: 'invalid cross reference id',
+                fields: [named[0]],
+              },
+            ],
+          }
+        : { id: String(record['Id']), success: true, errors: [] };
+    }),
+  );
+  return { insert, update };
+}
+
+/** The run's dependencies over `rows`, the opportunity's lookup described as the org describes it. */
+function depsOf(rows: Record<string, Record<string, unknown>[]>): AutopilotExecutorDeps {
+  const { insert, update } = targetOf();
+  return {
+    query: sourceOf(rows),
+    insert,
+    update,
+    anonymizer: { anonymize: (records: unknown[]) => records } as unknown as SmartAnonymizer,
+    remapper: new RecordIdRemapper(),
+    batchSize: 200,
+    describeLookups: async (objectApiName) =>
+      objectApiName === 'Opportunity'
+        ? [{ name: 'AccountId', referenceTo: ['Account'], createable: true, updateable: true }]
+        : [],
+  };
+}
+
+describe('AutopilotExecutor — a lookup at a record outside what the run read', () => {
+  it('says three AccountId left empty when the accounts they name are past the first five copied, with why and what to do', async () => {
+    const rows = { Account: ACCOUNTS, Opportunity: OPPORTUNITIES };
+    const deps = depsOf(rows);
+
+    const result = await new AutopilotExecutor(deps).execute(
+      planOf({ cutShort: [{ objectApiName: 'Account' as ApiName, copied: 5, total: 8 }] }),
+      [ACCOUNT_ID],
+      [],
+      new Map([
+        ['Account', 5],
+        ['Opportunity', 5],
+      ]),
+    );
+
+    expect(result.totalSuccess).toBe(10);
+    expect(result.lookups).toEqual({
+      Opportunity: {
+        filled: 0,
+        refusals: [
+          {
+            statusCode: PARENT_OUTSIDE_RUN,
+            fields: ['AccountId'],
+            count: 3,
+            message:
+              'the Account record its AccountId names is not among the Account records this ' +
+              'run read, and this record keeps its AccountId empty: the run copied the first 5 ' +
+              'Account records by Id; copy more of them per object to take it in.',
+          },
+        ],
+        leftEmpty: 3,
+      },
+    });
+    // Written without the link it was read with: partial, as any lookup left empty.
+    expect(autopilotRunStatus(result)).toBe('partial');
+  });
+
+  it('leaves the target as the run found it past its writes: no update sent for a lookup nothing can fill', async () => {
+    const rows = { Account: ACCOUNTS, Opportunity: OPPORTUNITIES };
+    const deps = depsOf(rows);
+
+    await new AutopilotExecutor(deps).execute(
+      planOf({ cutShort: [{ objectApiName: 'Account' as ApiName, copied: 5, total: 8 }] }),
+      [ACCOUNT_ID],
+      [],
+      new Map([
+        ['Account', 5],
+        ['Opportunity', 5],
+      ]),
+    );
+
+    expect(deps.update).not.toHaveBeenCalled();
+  });
+
+  it('says nothing more when every account the opportunities name is among those copied', async () => {
+    const rows = { Account: ACCOUNTS, Opportunity: OPPORTUNITIES.slice(0, 2) };
+
+    const result = await new AutopilotExecutor(depsOf(rows)).execute(
+      planOf({ cutShort: [{ objectApiName: 'Account' as ApiName, copied: 5, total: 8 }] }),
+      [ACCOUNT_ID],
+      [],
+      new Map([
+        ['Account', 5],
+        ['Opportunity', 2],
+      ]),
+    );
+
+    expect(result.lookups).toBeUndefined();
+    expect(autopilotRunStatus(result)).toBe('success');
+  });
+
+  it('says nothing again of a lookup at an account a fit cut: the plan named it, and the run did as planned', async () => {
+    const rows = { Account: ACCOUNTS.slice(0, 5), Opportunity: OPPORTUNITIES };
+
+    const result = await new AutopilotExecutor(depsOf(rows)).execute(
+      planOf({
+        fitted: { objects: [] } as unknown as NonNullable<AutopilotPlanScope['fitted']>,
+      }),
+      [ACCOUNT_ID],
+      [],
+      new Map([
+        ['Account', 5],
+        ['Opportunity', 5],
+      ]),
+      undefined,
+      new Map(),
+      {
+        fit: {
+          holds: [],
+          kept: new Map([['Account' as ApiName, ACCOUNTS.slice(0, 5).map((row) => row.Id)]]),
+        },
+      },
+    );
+
+    expect(result.lookups).toBeUndefined();
+    expect(autopilotRunStatus(result)).toBe('success');
+  });
+
+  it('says the plan read no further when the accounts are read by id', async () => {
+    const rows = { Account: ACCOUNTS.slice(0, 2), Opportunity: OPPORTUNITIES };
+    const deps = depsOf(rows);
+    deps.queryByIds = async (_objectApiName, ids) =>
+      ACCOUNTS.filter((row) => ids.includes(row.Id)).map((row) => ({ ...row }));
+
+    const result = await new AutopilotExecutor(deps).execute(
+      planOf({ selected: ['Opportunity' as ApiName] }),
+      [ACCOUNT_ID],
+      [],
+      new Map([
+        ['Account', 2],
+        ['Opportunity', 5],
+      ]),
+      undefined,
+      new Map([['Account', ACCOUNTS.slice(0, 2).map((row) => row.Id)]]),
+    );
+
+    expect(result.lookups?.['Opportunity']?.refusals[0]).toMatchObject({
+      statusCode: PARENT_OUTSIDE_RUN,
+      count: 3,
+      message:
+        'the Account record its AccountId names is not among the Account records this run ' +
+        'read, and this record keeps its AccountId empty: the plan reads by id only the ' +
+        'Account records named by those it copies, within its depth, as the source held them ' +
+        'then; plan again, with a greater depth if the depth left it out.',
+    });
+  });
+
+  it('says the source no longer holds it, or hides it, when the accounts were read whole', async () => {
+    const rows = { Account: ACCOUNTS.slice(0, 5), Opportunity: OPPORTUNITIES };
+
+    const result = await new AutopilotExecutor(depsOf(rows)).execute(
+      planOf({}),
+      [ACCOUNT_ID],
+      [],
+      new Map([
+        ['Account', 5],
+        ['Opportunity', 5],
+      ]),
+    );
+
+    expect(result.lookups?.['Opportunity']?.refusals[0]?.message).toBe(
+      'the Account record its AccountId names is not among the Account records this run read, ' +
+        'and this record keeps its AccountId empty: the source no longer holds it, took it in ' +
+        'after the run read Account, or hides it from the user it is read as.',
+    );
+  });
+
+  it('says nothing of it when the stop came before the accounts were read whole', async () => {
+    const rows = { Account: ACCOUNTS, Opportunity: OPPORTUNITIES };
+    const deps = depsOf(rows);
+    const stop = new AbortController();
+    const insert = deps.insert;
+    deps.insert = vi.fn<InsertFn>(async (objectApiName, records) => {
+      const outcomes = await insert(objectApiName, records);
+      stop.abort();
+      return outcomes;
+    });
+
+    const result = await new AutopilotExecutor({ ...deps, batchSize: 2 }).execute(
+      planOf({ cutShort: [{ objectApiName: 'Account' as ApiName, copied: 5, total: 8 }] }),
+      [ACCOUNT_ID],
+      [],
+      new Map([
+        ['Account', 5],
+        ['Opportunity', 5],
+      ]),
+      stop.signal,
+    );
+
+    expect(result.stopped).toBe(true);
+    expect(JSON.stringify(result.lookups ?? {})).not.toContain(PARENT_OUTSIDE_RUN);
+  });
+});

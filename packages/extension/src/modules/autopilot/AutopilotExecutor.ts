@@ -650,6 +650,49 @@ export const PARENT_NOT_WRITTEN = 'PARENT_NOT_WRITTEN';
  */
 export const CUT_WITH_PARENT = 'CUT_WITH_PARENT';
 
+/**
+ * The code of a lookup a written record keeps empty because the record it
+ * names is not among those the run read: past the first records of a table
+ * cut short, past the depth a plan read its parents to, or gone from the
+ * source.
+ */
+export const PARENT_OUTSIDE_RUN = 'PARENT_OUTSIDE_RUN';
+
+/**
+ * Why a lookup at a record outside what the run read stays empty, and what
+ * takes that record in: said by what the plan made of the parent's object.
+ * A plan with no scope says the fact alone.
+ */
+function outsideTheRunSaid(
+  parent: string,
+  field: string,
+  scope: AutopilotPlanScope | undefined,
+): string {
+  const fact =
+    `the ${parent} record its ${field} names is not among the ${parent} records this run ` +
+    `read, and this record keeps its ${field} empty`;
+  if (!scope) return `${fact}.`;
+  const selected = scope.selected.includes(parent as ApiName);
+  const cut = scope.cutShort?.find((entry) => entry.objectApiName === parent);
+  if (selected && cut) {
+    return (
+      `${fact}: the run copied the first ${cut.copied} ${parent} records by Id; copy more of them ` +
+      'per object to take it in.'
+    );
+  }
+  if (selected) {
+    return (
+      `${fact}: the source no longer holds it, took it in after the run read ${parent}, or ` +
+      'hides it from the user it is read as.'
+    );
+  }
+  return (
+    `${fact}: the plan reads by id only the ${parent} records named by those it copies, within ` +
+    'its depth, as the source held them then; plan again, with a greater depth if the depth ' +
+    'left it out.'
+  );
+}
+
 /** Why the run did not write an object of its plan: what a record naming one is held back for. */
 type NotWrittenReason = 'skipped' | 'failed';
 
@@ -1010,6 +1053,14 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   private readonly notWritten = new Map<string, NotWrittenReason>();
   /** The objects whose turn has come, written or not. */
   private readonly reached = new Set<string>();
+  /**
+   * The objects read to the end of what the run copies of them, neither cut
+   * short by a stop nor by a read or a write that threw: an id of one that the
+   * run holds no record of is outside what it read.
+   */
+  private readonly readWhole = new Set<string>();
+  /** What the plan made of each object: copied whole, cut short, fitted, read by id. */
+  private scope: AutopilotPlanScope | undefined;
   /** The target's person account record types, read once a run when a person account is written. */
   private personTypes: Promise<ReadonlySet<string> | undefined> | undefined;
   /** The contacts of person accounts linked to the one the platform wrote with each account. */
@@ -1513,6 +1564,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       );
     }
     this.parentIds = parentIds;
+    this.scope = plan.scope;
     // Every record's emails and phone numbers made unreachable before it is
     // written, as a Forge run's are, unless the run keeps them as read.
     this.contactPoints =
@@ -1625,6 +1677,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
           stoppedObjects.push(objectApiName);
           return;
         }
+        if (objResult.threw === undefined) this.readWhole.add(objectApiName);
 
         // A node that wrote nothing is still whole when every record it
         // holds is in the target: linked to, its children point at it. One
@@ -1980,11 +2033,16 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
    * names, and that record never followed: the target refused it or the run
    * held it back (`PARENT_REFUSED`), it stayed out of a fitted plan with a
    * record the fit cut (`CUT_WITH_PARENT`), or its object was skipped or its
-   * write threw (`PARENT_NOT_WRITTEN`). The second pass dropped them unsaid, and
-   * the record stood in the target without its parent, counted written.
-   * Counted among the lookups not filled, with the parent's object and why. A
-   * lookup at a record the run never set out to write, outside what it read,
-   * stays empty unsaid, as it would have outside a cycle.
+   * write threw (`PARENT_NOT_WRITTEN`). Or the run never read it: its object
+   * was read to the end of what the run copies of it, and holds no record of
+   * the id (`PARENT_OUTSIDE_RUN`) — past the first records of a table cut
+   * short, say. The second pass dropped them unsaid, and the record stood in
+   * the target without its parent, counted written: run for real, three
+   * opportunities of five went in without their accounts, and the result said
+   * nothing of it. Counted among the lookups not filled, with the parent's
+   * object, why, and what takes it in. A record the run read and left to the
+   * platform is no record it set out to write, and a record a fit cut the
+   * plan named with the lookup it empties: a lookup at either is not said.
    */
   private async sayLookupsLeftOwed(
     edges: readonly AutopilotEdge[],
@@ -2011,7 +2069,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     }
   }
 
-  /** Why a lookup still owed at the end stays empty, or nothing when the run never meant to write its record. */
+  /** Why a lookup still owed at the end stays empty, or nothing when no reason holds. */
   private async whyLeftOwed(
     lookup: OwedLookup,
     edges: readonly AutopilotEdge[],
@@ -2057,6 +2115,33 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
           `the ${parent} record its ${fieldApiName} names was not written: ` +
           `${NOT_WRITTEN_SAID[notWritten](parent)}, and this record, written before it, ` +
           `keeps its ${fieldApiName} empty.`,
+      };
+    }
+    // Read, and left to the platform: no record the run set out to write.
+    if (this.leftToThePlatform.has(sourceId)) return undefined;
+    // Its object read to the end of what the run copies of it, the id among
+    // none of its records: outside what the run read. Of a selected object a
+    // fit cut, the plan named the lookup it empties (`fitted.emptied`), and the
+    // run did what it set out to: not said again.
+    const fit = this.fit;
+    const cutByTheFit = (parent: string): boolean =>
+      fit !== undefined &&
+      (this.scope ? this.scope.selected.includes(parent as ApiName) : fit.kept.has(parent));
+    for (const parent of lookup.parents) {
+      if (!this.readWhole.has(parent) || cutByTheFit(parent)) continue;
+      const edge = edges.find(
+        (e) =>
+          e.from === parent && e.to === lookup.objectApiName && e.fieldApiName === fieldApiName,
+      );
+      if (
+        edge &&
+        !(await this.namesARecordOf(lookup.objectApiName, edge, sourceId, lookup.parents.length))
+      ) {
+        continue;
+      }
+      return {
+        statusCode: PARENT_OUTSIDE_RUN,
+        message: outsideTheRunSaid(parent, fieldApiName, this.scope),
       };
     }
     return undefined;

@@ -1,0 +1,382 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('./sfSession.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./sfSession.js')>();
+  return { ...actual, loadOrg: vi.fn(actual.loadOrg), makeConn: vi.fn(actual.makeConn) };
+});
+// What the target runs, as the reader Forge's clone command reads it with
+// would answer it: nothing, here.
+const readAutomation = vi.hoisted(() => vi.fn());
+vi.mock('./sandforge-clone.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./sandforge-clone.js')>()),
+  targetAutomationReader: () => ({ read: readAutomation }),
+}));
+
+import type { ForgeTargetAutomation } from '@sandforge/shared';
+import { loadOrg, makeConn } from './sfSession.js';
+import { main } from './sandforge-autopilot';
+import { countingConnection, describeOf, largeOrg, type LargeOrgField } from '../src/test/largeOrg';
+import { RECORD_TYPES_SOQL } from '../src/modules/sync/RecordTypeMapper.js';
+
+/*
+ * The matrix of a real gate, between a source of developer orgs and a target
+ * whose admin may not use one record type of the opportunity: the first five
+ * accounts and the first five opportunities by Id, three of those on a type
+ * the admin may use and two on the one they may not, every one of an account
+ * past the first five. The plan said "5 record(s) on Master in the source"
+ * and nothing of the two the run then held back; the run wrote three
+ * opportunities without their account and said nothing of it.
+ */
+
+/** A fake id: the object's prefix, then a counter. */
+const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+
+const SOURCE_RETAIL = id('012', 1);
+const SOURCE_HIDDEN = id('012', 2);
+const TARGET_RETAIL = id('012', 101);
+const TARGET_HIDDEN = id('012', 102);
+const MASTER = '012000000000000AAA';
+
+/** The field an opportunity holds its record type in. */
+const RECORD_TYPE_FIELD: LargeOrgField = {
+  name: 'RecordTypeId',
+  label: 'Record Type',
+  type: 'reference',
+  referenceTo: ['RecordType'],
+  relationshipName: 'RecordType',
+  nillable: true,
+  createable: true,
+  updateable: true,
+  unique: false,
+  externalId: false,
+  cascadeDelete: false,
+  defaultValue: null,
+};
+
+/** The target's Opportunity for its admin: SFX_Hidden kept from them, SFX_Retail open, Master the default. */
+const OPPORTUNITY_TYPES = [
+  {
+    recordTypeId: TARGET_HIDDEN,
+    developerName: 'SFX_Hidden',
+    name: 'SFX Hidden',
+    available: false,
+    active: true,
+    master: false,
+    defaultRecordTypeMapping: false,
+  },
+  {
+    recordTypeId: TARGET_RETAIL,
+    developerName: 'SFX_Retail',
+    name: 'SFX Retail',
+    available: true,
+    active: true,
+    master: false,
+    defaultRecordTypeMapping: false,
+  },
+  {
+    recordTypeId: MASTER,
+    developerName: 'Master',
+    name: 'Master',
+    available: true,
+    active: true,
+    master: true,
+    defaultRecordTypeMapping: true,
+  },
+];
+
+/** Each org's record types by name, as `RECORD_TYPES_SOQL` reads them. */
+const recordTypeRows = (retail: string, hidden: string) => [
+  { Id: retail, Name: 'SFX Retail', DeveloperName: 'SFX_Retail', SobjectType: 'Opportunity' },
+  { Id: hidden, Name: 'SFX Hidden', DeveloperName: 'SFX_Hidden', SobjectType: 'Opportunity' },
+];
+
+/** Eight accounts by Id; a run cut to five copies the first five. */
+const ACCOUNTS = Array.from({ length: 8 }, (_, i) => ({
+  Id: id('001', i + 1),
+  Name: `Account ${i + 1}`,
+  OperatingHoursId: null,
+}));
+
+/**
+ * Ten opportunities by Id: the first five, which a run cut to five copies,
+ * three on SFX_Retail and two on SFX_Hidden, each of an account past the
+ * first five; the five after them on Master.
+ */
+const OPPORTUNITIES = [
+  ...[SOURCE_RETAIL, SOURCE_HIDDEN, SOURCE_RETAIL, SOURCE_HIDDEN, SOURCE_RETAIL].map(
+    (recordTypeId, i) => ({
+      Id: id('006', i + 1),
+      Name: `Opportunity ${i + 1}`,
+      StageName: 'Prospecting',
+      AccountId: id('001', 6 + (i % 3)),
+      RecordTypeId: recordTypeId,
+    }),
+  ),
+  ...Array.from({ length: 5 }, (_, i) => ({
+    Id: id('006', i + 6),
+    Name: `Opportunity ${i + 6}`,
+    StageName: 'Prospecting',
+    AccountId: id('001', i + 1),
+    RecordTypeId: null,
+  })),
+];
+
+const TABLES: Record<string, Array<Record<string, unknown>>> = {
+  Account: ACCOUNTS,
+  Opportunity: OPPORTUNITIES,
+};
+
+/** The fields a `FIELDS(ALL)` read of each object answers. */
+const ALL_FIELDS: Record<string, string[]> = {
+  Account: ['Id', 'Name', 'OperatingHoursId'],
+  Opportunity: ['Id', 'Name', 'StageName', 'AccountId', 'RecordTypeId'],
+};
+
+const NOTHING_RUNS: ForgeTargetAutomation = {
+  objectsRead: ['Account', 'Opportunity'],
+  objects: [],
+  unread: [],
+  conditionsNotRead: 0,
+  conditionsBound: 25,
+  requests: 4,
+};
+
+/** The command line, after the script's own two words. */
+const argv = (...rest: string[]) => [
+  'node',
+  'sandforge-autopilot.ts',
+  '--source',
+  'SRC',
+  '--target',
+  'TGT',
+  '--object',
+  'Account',
+  '--object',
+  'Opportunity',
+  '--max-records-per-object',
+  '5',
+  ...rest,
+];
+
+/** The rows a read in the order of the ids selects: after an id, and up to a limit, of the fields named. */
+function readInIdOrder(soql: string): { records: Array<Record<string, unknown>> } | undefined {
+  const read =
+    /^SELECT (.+?) FROM (\w+)(?: WHERE Id > '(\w+)')? ORDER BY Id(?: LIMIT (\d+))?$/.exec(soql);
+  if (!read) return undefined;
+  const [, select, object, after, limit] = read;
+  const table = TABLES[object];
+  if (!table) return undefined;
+  const fields = select === 'FIELDS(ALL)' ? ALL_FIELDS[object] : select.split(', ');
+  const rows = table
+    .filter((row) => after === undefined || String(row['Id']) > after)
+    .slice(0, limit === undefined ? undefined : Number(limit));
+  return {
+    records: rows.map((row) => Object.fromEntries(fields.map((field) => [field, row[field]]))),
+  };
+}
+
+/** A count per record type, of a table or of the ids it names. */
+function recordTypeCount(soql: string): { records: Array<Record<string, unknown>> } | undefined {
+  const count =
+    /^SELECT RecordTypeId, COUNT\(Id\) n FROM (\w+)(?: WHERE Id IN \((.*)\))? GROUP BY RecordTypeId$/.exec(
+      soql,
+    );
+  if (!count) return undefined;
+  const asked = count[2] ? new Set([...count[2].matchAll(/'([^']+)'/g)].map(([, v]) => v)) : null;
+  const counted = new Map<unknown, number>();
+  for (const row of TABLES[count[1]] ?? []) {
+    if (asked && !asked.has(String(row['Id']))) continue;
+    const type = row['RecordTypeId'] ?? null;
+    counted.set(type, (counted.get(type) ?? 0) + 1);
+  }
+  return { records: [...counted].map(([RecordTypeId, n]) => ({ RecordTypeId, n })) };
+}
+
+/**
+ * The source above, and a target that refuses what the org refuses: a record
+ * on a record type its admin may not use, and a lookup at a record it does
+ * not hold, in the org's words. Every write the target took is in `held`.
+ */
+function orgs() {
+  const org = largeOrg({ customObjects: 0, cases: 0, leads: 0 });
+  org.objects.get('Opportunity')?.fields.push(RECORD_TYPE_FIELD);
+  org.rows.Account = ACCOUNTS;
+  org.rows.Opportunity = OPPORTUNITIES as never;
+  const source = countingConnection(org);
+  const target = countingConnection(org);
+  const sourceQueries: string[] = [];
+  const answered = (records: Array<Record<string, unknown>>) => ({
+    records,
+    totalSize: records.length,
+    done: true as const,
+  });
+  const sourceConn = {
+    ...source.conn,
+    query: async (soql: string) => {
+      sourceQueries.push(soql);
+      if (soql.startsWith(RECORD_TYPES_SOQL)) {
+        return answered(recordTypeRows(SOURCE_RETAIL, SOURCE_HIDDEN));
+      }
+      const ordered = readInIdOrder(soql) ?? recordTypeCount(soql);
+      return ordered ? answered(ordered.records) : source.conn.query(soql);
+    },
+  };
+  /** What the target holds of the run's writes, by id: each record as it went in. */
+  const held = new Map<string, Record<string, unknown>>();
+  let next = 0;
+  const refusal = (statusCode: string, message: string, fields: string[]) => ({
+    success: false,
+    errors: [{ statusCode, message, fields }],
+  });
+  /** What the org says of a write naming a record type its user may not use, or a record it lacks. */
+  const refusedFor = (record: Record<string, unknown>) => {
+    const type = record['RecordTypeId'];
+    if (typeof type === 'string' && type !== TARGET_RETAIL) {
+      return refusal(
+        'INVALID_CROSS_REFERENCE_KEY',
+        `Record Type ID: this ID value isn't valid for the user: ${type}`,
+        ['RecordTypeId'],
+      );
+    }
+    const account = record['AccountId'];
+    if (typeof account === 'string' && !held.has(account)) {
+      return refusal(
+        'INSUFFICIENT_ACCESS_ON_CROSS_REFERENCE_ENTITY',
+        'insufficient access rights on cross-reference id',
+        [],
+      );
+    }
+    return undefined;
+  };
+  const update = vi.fn(async (records: Array<Record<string, unknown>>) =>
+    records.map((record) => {
+      const refused = refusedFor(record);
+      if (refused) return refused;
+      held.set(String(record['Id']), { ...held.get(String(record['Id'])), ...record });
+      return { id: record['Id'], success: true, errors: [] };
+    }),
+  );
+  const targetConn = {
+    ...target.conn,
+    query: async (soql: string) => {
+      if (soql.includes('FROM Organization')) {
+        return answered([{ Id: '00D000000000001AAA', IsSandbox: true }]);
+      }
+      if (soql.startsWith(RECORD_TYPES_SOQL)) {
+        return answered(recordTypeRows(TARGET_RETAIL, TARGET_HIDDEN));
+      }
+      return target.conn.query(soql);
+    },
+    request: vi.fn(async () => ({
+      DataStorageMB: { Max: 200, Remaining: 150 },
+      DailyApiRequests: { Max: 15_000, Remaining: 14_000 },
+    })),
+    sobject: (name: string) => ({
+      describe: async () => ({
+        ...describeOf(org, name),
+        recordTypeInfos: name === 'Opportunity' ? OPPORTUNITY_TYPES : [],
+      }),
+      create: vi.fn(async (records: Array<Record<string, unknown>>) =>
+        records.map((record) => {
+          const refused = refusedFor(record);
+          if (refused) return refused;
+          const newId = `${name === 'Account' ? '001' : '006'}T${String(++next).padStart(11, '0')}AAA`;
+          held.set(newId, { ...record, Id: newId });
+          return { id: newId, success: true, errors: [] };
+        }),
+      ),
+      update,
+    }),
+  };
+  vi.mocked(loadOrg).mockImplementation(async (alias) => ({
+    alias,
+    username: `${alias}@example.invalid`,
+    accessToken: 'token',
+    instanceUrl: 'https://example.invalid',
+  }));
+  vi.mocked(makeConn).mockImplementation(
+    (session) => (session.alias === 'SRC' ? sourceConn : targetConn) as never,
+  );
+  return { held, update, sourceQueries };
+}
+
+describe('sandforge-autopilot — the matrix of five accounts and five opportunities', () => {
+  let out: string[];
+  let err: string[];
+
+  beforeEach(() => {
+    out = [];
+    err = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      out.push(String(chunk));
+      return true;
+    });
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+      err.push(String(chunk));
+      return true;
+    });
+    readAutomation.mockReset();
+    readAutomation.mockResolvedValue(NOTHING_RUNS);
+  });
+
+  afterEach(() => {
+    process.exitCode = undefined;
+    vi.restoreAllMocks();
+  });
+
+  describe('a real run', () => {
+    it('writes three opportunities of five and says the three AccountId it left empty, why and what to do, in --json', async () => {
+      const { held } = orgs();
+
+      await main(argv('--json'));
+
+      const printed = JSON.parse(out.join('')) as {
+        result: {
+          status: string;
+          objectOutcomes: Record<string, { written: number; failed: number }>;
+          lookups: unknown;
+        };
+      };
+      expect(printed.result.objectOutcomes['Opportunity']).toMatchObject({ written: 3, failed: 2 });
+      expect(printed.result.status).toBe('partial');
+      expect(printed.result.lookups).toEqual({
+        Opportunity: {
+          filled: 0,
+          refusals: [
+            {
+              statusCode: 'PARENT_OUTSIDE_RUN',
+              fields: ['AccountId'],
+              count: 3,
+              message:
+                'the Account record its AccountId names is not among the Account records this ' +
+                'run read, and this record keeps its AccountId empty: the run copied the first 5 ' +
+                'Account records by Id; copy more of them per object to take it in.',
+            },
+          ],
+          leftEmpty: 3,
+        },
+      });
+      // What the target holds says the same: three opportunities, none with an account.
+      const opportunities = [...held.values()].filter((row) => String(row['Id']).startsWith('006'));
+      expect(opportunities.map((row) => row['AccountId'] ?? null)).toEqual([null, null, null]);
+    });
+
+    it('says them on its summary, under a line that counts them left empty, not refused', async () => {
+      orgs();
+
+      await main(argv());
+
+      const printed = out.join('');
+      expect(printed).toContain(`  ${'Opportunity'.padEnd(28)} lookups filled 0  left empty 3\n`);
+      expect(printed).toContain('      PARENT_OUTSIDE_RUN [AccountId] x3: the Account record its');
+    });
+
+    it('sends no update for a lookup nothing in the run can fill', async () => {
+      const { update } = orgs();
+
+      await main(argv('--json'));
+
+      expect(update).not.toHaveBeenCalled();
+    });
+  });
+});

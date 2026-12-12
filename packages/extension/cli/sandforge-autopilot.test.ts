@@ -275,7 +275,7 @@ describe('sandforge-autopilot — the run summary', () => {
       statuses: { Order: { applied: 0, refusals: two, leftDraft: 1 } },
     });
 
-    expect(lines).toContain(`  ${'Account'.padEnd(28)} lookups filled 0  refused 1`);
+    expect(lines).toContain(`  ${'Account'.padEnd(28)} lookups filled 0  left empty 1`);
     expect(lines).toContain(`  ${'Order'.padEnd(28)} statuses applied 0  refused 1`);
   });
 
@@ -348,7 +348,7 @@ describe('sandforge-autopilot — the run summary', () => {
     expect(lines).toEqual([
       `  ${'Order'.padEnd(28)} written 11  linked 0  refused 0`,
       "      left to the target's default: OwnerId x11",
-      `  ${'Account'.padEnd(28)} lookups filled 15  refused 1`,
+      `  ${'Account'.padEnd(28)} lookups filled 15  left empty 1`,
       '      FIELD_CUSTOM_VALIDATION_EXCEPTION [KeyContact__c] x1: Le contact doit appartenir au compte',
     ]);
   });

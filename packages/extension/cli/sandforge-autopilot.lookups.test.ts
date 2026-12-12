@@ -181,7 +181,7 @@ describe('sandforge-autopilot — a lookup the second pass could not fill', () =
 
     const printed = out.join('');
     expect(printed).toContain('\nstatus:  partial\nwritten: 3');
-    expect(printed).toContain('lookups filled 0  refused 1');
+    expect(printed).toContain('lookups filled 0  left empty 1');
     expect(printed).toContain('INSUFFICIENT_ACCESS_ON_CROSS_REFERENCE_ENTITY [Referred_By__c] x1');
   });
 

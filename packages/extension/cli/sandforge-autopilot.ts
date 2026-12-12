@@ -1888,11 +1888,13 @@ export function outcomeLines(
     if (result.objectOutcomes?.[name]) continue;
     lines.push(`  ${name.padEnd(28)} FAILED: ${result.nodeErrors?.[name] ?? '(no message)'}`);
   }
-  // The records refused, each once: a reason counts a record under each it
-  // was refused for, and summed, one order refused for two read as two.
+  // The records left without a lookup, each once: a reason counts a record
+  // under each it was left for, and summed, one order left for two read as
+  // two. Not "refused": a lookup at a record the run never read is left empty
+  // with nothing sent, and the line said the target refused it.
   for (const [name, lookups] of Object.entries(result.lookups ?? {})) {
     lines.push(
-      `  ${name.padEnd(28)} lookups filled ${lookups.filled}  refused ${lookups.leftEmpty ?? 0}`,
+      `  ${name.padEnd(28)} lookups filled ${lookups.filled}  left empty ${lookups.leftEmpty ?? 0}`,
     );
     reasons(lookups.refusals);
   }

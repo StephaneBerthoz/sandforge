@@ -2728,7 +2728,7 @@ describe('AutopilotExecutor — the second pass', () => {
     ]);
   });
 
-  it('says nothing of a lookup at a record the run never read', async () => {
+  it('says a lookup at a record the run never read, which its whole table did not hold', async () => {
     const outside = {
       Account: [
         { Id: 'child', Name: 'Child', ParentId: 'elsewhere' },
@@ -2751,8 +2751,24 @@ describe('AutopilotExecutor — the second pass', () => {
       countsOf(outside),
     );
 
+    // Nothing to fill it with: no update, and said once the waves are written.
     expect(update).not.toHaveBeenCalled();
-    expect(result.lookups).toBeUndefined();
+    expect(result.lookups).toEqual({
+      Account: {
+        filled: 0,
+        refusals: [
+          {
+            statusCode: 'PARENT_OUTSIDE_RUN',
+            fields: ['ParentId'],
+            count: 1,
+            message:
+              'the Account record its ParentId names is not among the Account records this run ' +
+              'read, and this record keeps its ParentId empty.',
+          },
+        ],
+        leftEmpty: 1,
+      },
+    });
   });
 });
 
