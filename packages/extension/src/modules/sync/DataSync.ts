@@ -525,8 +525,9 @@ export class DataSync {
      * of the same write (`deferred`), set by its second pass, or at an object
      * a cycle writes after it (`deferredAcross`), set by the run's pass of
      * the cycle — is not told: its record is the run's once it holds that
-     * lookup, and the write's answer, or the run once its pass has run, says
-     * it. Told as its call answered, a run killed before the
+     * lookup, and the write's answer says it, or the run once its pass has
+     * run — or as the run stops or fails short of it, its results saying the
+     * lookup unset. Told as its call answered, a run killed before the
      * second pass left accounts paired without their parent account, and the
      * next run left them so, saying `success`.
      */
