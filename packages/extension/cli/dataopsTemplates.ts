@@ -300,7 +300,7 @@ export function runTemplates(args: TemplatesArgs, io: TemplatesIo): number {
   io.stdout(
     [
       `exported "${template.name}", ${template.rules.length} rule(s) and no salt, to ${args.out}`,
-      `mask with it: ${commandOf('dataops')} anonymize --org <alias> --rules ${args.out}`,
+      `mask with it: ${commandOf('dataops')} anonymize --org <alias> --rules ${typedWord(args.out)}`,
       '',
     ].join('\n'),
   );

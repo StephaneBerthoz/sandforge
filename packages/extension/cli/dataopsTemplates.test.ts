@@ -129,7 +129,8 @@ describe('runTemplates', () => {
   });
 
   it('exports a template to a file --rules reads as it is, the rules the same and no salt', () => {
-    const file = join(store, 'ccpa.json');
+    // A space in its name: the line to type takes it as one word.
+    const file = join(store, 'ccpa rules.json');
     const io = capture();
 
     expect(
@@ -148,9 +149,9 @@ describe('runTemplates', () => {
       ccpa.rules.map((rule) => ({ fieldPattern: rule.fieldPattern, ruleType: rule.ruleType })),
     );
     // And the panel's import reads it back to the same rules.
-    const read = readTemplateFile(text, 'ccpa.json');
+    const read = readTemplateFile(text, 'ccpa rules.json');
     expect(read.ok && read.template.rules).toEqual(parsed.data?.rules);
-    expect(io.out.join('')).toContain(`--rules ${file}`);
+    expect(io.out.join('')).toContain(`--rules ${typedWord(file)}\n`);
   });
 
   it('writes the file on stdout without --out', () => {
