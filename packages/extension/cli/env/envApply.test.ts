@@ -27,6 +27,7 @@ import { EnvWorld, dryRunsIn, previewsIn } from '../testing/envWorld.js';
 import {
   applyPlan,
   applySteps,
+  notTakenCode,
   removalSubjectOf,
   runResultLines,
   usersRunOf,
@@ -1449,5 +1450,20 @@ describe('the run of sandforge users a users run is', () => {
     expect(usersRunOf(launched, [], where, { store, journalDir })).toMatchObject({
       unknown: expect.stringContaining('2 runs of '),
     });
+  });
+});
+
+describe('notTakenCode', () => {
+  it('codes an apply whose checkpoint before the first write was not taken by why', () => {
+    // The checkpoint script's own refusal, as a plan names it.
+    expect(notTakenCode(1, { refusal: { code: 'RUN_WRITING', message: 'A run writes.' } })).toBe(
+      'RUN_WRITING',
+    );
+    // A stop signal, whatever the script answered.
+    expect(notTakenCode(130, { refusal: { code: 'RUN_WRITING', message: 'x' } })).toBe('STOPPED');
+    // No answer, or one that names no code a pipeline reads.
+    expect(notTakenCode(1, undefined)).toBe('CHECKPOINT_REFUSED');
+    expect(notTakenCode(1, { refusal: { code: 'not a code' } })).toBe('CHECKPOINT_REFUSED');
+    expect(notTakenCode(1, null)).toBe('CHECKPOINT_REFUSED');
   });
 });

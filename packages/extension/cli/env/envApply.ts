@@ -135,6 +135,7 @@ import {
   type EnvDryRun,
 } from './envPlan.js';
 import { refusedLine } from '../runRefused.js';
+import { CHECKPOINT_REFUSED } from '../../src/modules/forge/ForgeRunGate.js';
 import {
   EnvStateError,
   envRunIdOf,
@@ -1623,6 +1624,22 @@ export function withKeptFingerprints(
   return next;
 }
 
+/**
+ * The code of an apply whose checkpoint before the first write was not
+ * taken: `STOPPED` for a stop signal, the checkpoint script's own refusal
+ * where it gave one (`RUN_WRITING`, `PERMISSIONS`…), as a plan names it, and
+ * `CHECKPOINT_REFUSED` otherwise, as a clone, a seed or a sync whose
+ * `--checkpoint-first` could not be taken says it. It said a sentence alone.
+ * Exported so it can be tested.
+ */
+export function notTakenCode(exitCode: number, answer: unknown): string {
+  if (isStopCode(exitCode)) return 'STOPPED';
+  const refusal = (answer as { refusal?: { code?: unknown } } | null | undefined)?.refusal;
+  return typeof refusal?.code === 'string' && /^[A-Z][A-Z0-9_]*$/.test(refusal.code)
+    ? refusal.code
+    : CHECKPOINT_REFUSED;
+}
+
 /** The status a run result says, from the exit code an apply or a destroy ends with. */
 export function statusOf(exitCode: number): EnvRunResult['status'] {
   if (exitCode === DONE_EXIT) return 'success';
@@ -1788,6 +1805,7 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
             refusal:
               `The checkpoint before the first write, '${beforeTake.name}', was not taken ` +
               `(${taken.result.refusal ?? `exit ${taken.result.exitCode}`}). Nothing was written.`,
+            refusalCodes: [notTakenCode(code, taken.result.answer)],
             state: { serial: current.serial },
           },
           exitCode: code,

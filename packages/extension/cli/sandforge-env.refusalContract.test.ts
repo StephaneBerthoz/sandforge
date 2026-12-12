@@ -31,6 +31,10 @@ vi.mock('../src/modules/forge/ForgeRunRemoval.js', async (original) => ({
   ...(await original<typeof import('../src/modules/forge/ForgeRunRemoval.js')>()),
   removalOrg: vi.fn(),
 }));
+vi.mock('../src/core/connection/ConnectionHelper.js', async (original) => ({
+  ...(await original<typeof import('../src/core/connection/ConnectionHelper.js')>()),
+  getJsforceConnection: vi.fn(),
+}));
 
 import { loadOrg, makeConn } from './sfSession.js';
 import { SfSessionError } from './sfFailure.js';
@@ -48,6 +52,8 @@ import {
   type RefusalRow,
 } from './testing/refusalContract.js';
 import { acquireEnvLock } from './env/envLock.js';
+import { runnerWithCheckpoints } from './testing/envCheckpointWorld.js';
+import type { CommandRunner } from './scriptRunner.js';
 
 /** The org of one play, each way it can be told apart. */
 interface EnvOrg {
@@ -344,6 +350,8 @@ describe('sandforge env, every answer that refuses, read by its code whatever it
     journalInProject?: true;
     /** What happens first: an apply that held the org, a lock another holds. */
     before?: () => Promise<() => void>;
+    /** The runner of the scripts, in place of the world's. */
+    runner?: () => CommandRunner;
   }> = [
     {
       name: 'a journal directory inside the repository (a guard, its refusal an object)',
@@ -424,6 +432,51 @@ describe('sandforge env, every answer that refuses, read by its code whatever it
       },
     },
     {
+      // The checkpoint script refuses the take before the first write: the
+      // apply said it in a sentence alone.
+      name: 'an apply whose checkpoint before the first write was not taken',
+      line: ['apply', '--org', 'TGT', '--yes', '--json'],
+      code: 'RUN_WRITING',
+      exit: FAILED_EXIT,
+      fileIs: {
+        version: 1,
+        name: 'contract',
+        checkpoint: { before: true },
+        resources: {
+          accounts: {
+            kind: 'seed',
+            seed: 1,
+            objects: [
+              {
+                object: 'Account',
+                count: 2,
+                fields: [
+                  {
+                    fieldApiName: 'Name',
+                    ruleType: 'static',
+                    config: { staticValue: 'SFENV account' },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      },
+      runner: () => {
+        const checkpoints = runnerWithCheckpoints(world, { locksDir });
+        return async (script, args, signal, options) =>
+          script === 'sandforge-checkpoint' && args[0] === 'take' && !args.includes('--estimate')
+            ? {
+                code: FAILED_EXIT,
+                stdout: JSON.stringify({
+                  refusal: { code: 'RUN_WRITING', message: 'A run writes to the org.' },
+                }),
+                stderr: '',
+              }
+            : checkpoints(script, args, signal, options);
+      },
+    },
+    {
       name: 'an apply refused by another that holds the org',
       line: ['apply', '--org', 'TGT', '--yes', '--json'],
       code: 'LOCKED',
@@ -465,11 +518,12 @@ describe('sandforge env, every answer that refuses, read by its code whatever it
     standIn = situation.standsIn;
     envOrg(situation.org ?? {});
     const release = (await situation.before?.()) ?? (() => undefined);
+    const runner = situation.runner?.() ?? world.runner;
     try {
       const ran = await ranToItsExit(() =>
         main(['node', 'sandforge-env.ts', ...situation.line], {
           runner: async (script, args, signal, options) =>
-            standIn?.(script, args) ?? world.runner(script, args, signal, options),
+            standIn?.(script, args) ?? runner(script, args, signal, options),
           journalDir: situation.journalInProject ? join(project, 'journal') : journalDir,
           locksDir,
           onStop: () => () => undefined,
