@@ -293,6 +293,32 @@ describe('verifyMasking', () => {
     expect(verified.verdict).toBe('clean');
   });
 
+  it('reads no field nobody writes for a name of the masking where the record’s own name cannot answer: its first and last name not read', async () => {
+    // The org gives neither name field to the user who verifies: the name the
+    // record holds now is not known, and only the guard on the fields someone
+    // writes keeps the composed Name, which drew another record's name, out.
+    const contact = realDescribe('Contact');
+    if (!contact) throw new Error('The catalogue holds no describe of Contact');
+    const fields = Object.entries(contact.fields)
+      .filter(([name]) => name !== 'FirstName' && name !== 'LastName')
+      .map(([name, [type, ...flags]]) => ({
+        name,
+        type: type ?? '',
+        createable: flags.includes('create'),
+        updateable: flags.includes('update'),
+      }));
+    const rows = maskedRows();
+    rows[ID_1] = { ...rows[ID_1]!, Name: 'Paul Okafor' };
+    const org = orgOf(rows, { 'run-1-snapshot': KEPT }, { fields });
+
+    const verified = await verifyMasking(org, snapshotOf(KEPT), OPTIONS);
+
+    expect(org.soql.join(' ')).not.toMatch(/\bFirstName\b|\bLastName\b/);
+    expect(verified.objects[0]!.fieldsUnseen).toEqual(['FirstName', 'LastName']);
+    expect(verified.objects[0]!.elsewhere).toEqual([]);
+    expect(verified.verdict).toBe('incomplete');
+  });
+
   it('looks for no address a masking wrote before, which is nobody’s', async () => {
     const kept = [{ ...KEPT[0]!, Email: 'old.fake@example.invalid' }];
     const rows = maskedRows();

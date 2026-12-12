@@ -705,6 +705,27 @@ describe('verifyCloneMasking', () => {
       expect(verified.verdict).toBe('clean');
     });
 
+    it('reads no field nobody writes for a name of the run where the copy’s pseudonym cannot answer: its first and last name not read in the target', async () => {
+      // The target gives neither name field to the user who verifies: the
+      // copy's pseudonym is not known, and only the guard on the fields
+      // someone writes keeps its composed Name, another contact's, out.
+      const target = realContact().filter(
+        (field) => field.name !== 'FirstName' && field.name !== 'LastName',
+      );
+      const copied = orgOf(copies(), { fields: target });
+      const verified = await verifyCloneMasking(
+        { source: orgOf(source(), { fields: realContact() }), target: copied },
+        clone,
+        OPTIONS,
+      );
+
+      const read = copied.soql.join(' ');
+      expect(read).toMatch(/\bName\b/);
+      expect(read).not.toMatch(/\bFirstName\b|\bLastName\b/);
+      expect(verified.objects[0]!.elsewhere).toEqual([]);
+      expect(verified.verdict).not.toBe('left');
+    });
+
     it('does not count the copy’s own pseudonym in a text the run wrote it in', async () => {
       // The pass over short texts wrote the copy's name where the source's stood.
       const rows = copies();
