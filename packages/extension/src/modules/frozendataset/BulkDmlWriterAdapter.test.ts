@@ -187,6 +187,48 @@ describe('createBulkDmlWriter', () => {
     expect(told).toEqual(['sending 2', 'answered 0 2', 'sending 1']);
   });
 
+  it('tells the loader of a call again before each try after the first, and of its answer once', async () => {
+    // A call tried again after a wait writes long after its first line: the
+    // load's journal takes the last one said, and a load killed during the
+    // second try is read with the date that try went.
+    let tries = 0;
+    const connection = {
+      sobject: () => ({
+        create: (rows: Array<Record<string, unknown>>) => {
+          if (tries++ === 0) {
+            return Promise.reject(
+              Object.assign(new Error('UNABLE_TO_LOCK_ROW'), { errorCode: 'UNABLE_TO_LOCK_ROW' }),
+            );
+          }
+          return Promise.resolve(
+            rows.map((_, i) => ({ id: `003${String(i + 1).padStart(12, '0')}AAA`, success: true })),
+          );
+        },
+      }),
+    };
+    const writer = new BulkDataWriter({
+      connection: connection as unknown as Connection,
+      bulkExecutor: new BulkApiExecutor(200),
+      bulkManager: new BulkApiManager(5),
+      retryConfig: { maxRetries: 1, initialDelay: 0, jitter: false },
+      onProgress: () => {},
+      log: () => {},
+    });
+    const told: string[] = [];
+
+    const outcomes = await createBulkDmlWriter(writer, 2).insert(
+      '00D-any',
+      'Contact',
+      [{ LastName: 'Doe' }, { LastName: 'Roe' }],
+      (offset, answered) => told.push(`answered ${offset} ${answered.length}`),
+      (rows) => told.push(`sending ${rows}`),
+    );
+
+    expect(tries).toBe(2);
+    expect(outcomes.every((outcome) => outcome.success)).toBe(true);
+    expect(told).toEqual(['sending 2', 'sending 2', 'answered 0 2']);
+  });
+
   it('tells the loader once of a call answered with nothing, its rows sent out of their order', async () => {
     // A call of rows sent again at their places, cancelled before it was
     // tried again, answers none: told nothing, the call stayed said as under

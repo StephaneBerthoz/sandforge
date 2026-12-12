@@ -47,6 +47,40 @@ describe('answeredInOrder', () => {
       [3, 'd'],
     ]);
   });
+
+  it('tells each call before it goes, and again before each try after the first', () => {
+    const told: string[] = [];
+    const calls = answeredInOrder(
+      (offset, outcomes) => told.push(`answered ${offset} ${outcomes.length}`),
+      (rows) => told.push(`sending ${rows}`),
+    );
+
+    calls.sending('Contact', 'insert', 2);
+    calls.sending('Contact', 'insert', 2);
+    calls.answered('Contact', 'insert', [ok('a'), ok('b')]);
+    calls.sending('Contact', 'insert', 1);
+    calls.answered('Contact', 'insert', [ok('c')]);
+
+    expect(told).toEqual(['sending 2', 'sending 2', 'answered 0 2', 'sending 1', 'answered 2 1']);
+  });
+
+  it('tells once, with none, a call of rows sent out of order answered with none, and the next call keeps its place', () => {
+    const told: Array<[number, number]> = [];
+    const calls = answeredInOrder((offset, outcomes) => told.push([offset, outcomes.length]));
+
+    calls.sending('Contact', 'insert', 2);
+    calls.answered('Contact', 'insert', [ok('a'), ok('b')]);
+    calls.sending('Contact', 'insert', 1);
+    calls.answered('Contact', 'insert', [], []);
+    calls.sending('Contact', 'insert', 2);
+    calls.answered('Contact', 'insert', [ok('c'), ok('d')]);
+
+    expect(told).toEqual([
+      [0, 2],
+      [2, 0],
+      [2, 2],
+    ]);
+  });
 });
 
 describe('callsAtPlaces', () => {
