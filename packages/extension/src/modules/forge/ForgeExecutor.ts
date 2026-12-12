@@ -95,7 +95,6 @@ import {
   recordTypeGapOf,
   requiredLeftEmpty,
   rowGapsOf,
-  uniqueCollisionGapOf,
 } from './stages/SimulationGaps.js';
 import {
   buildNodeQuery,
@@ -317,6 +316,7 @@ import {
 import {
   KeysAsRead,
   anonymizedRepeat,
+  collisionGapOf,
   heldUnique,
   keyedFieldOf,
   writtenByTheRun,
@@ -18848,6 +18848,7 @@ export class ForgeExecutor {
       picklistFields: Map<string, PicklistField> | undefined;
       recordTypes: ReadonlyMap<string, RecordTypeValues> | undefined;
       unmapped: ReadonlyMap<string, number>;
+      written?: ReadonlySet<string>;
     },
   ): Promise<ReadonlyMap<Record<string, unknown>, string>> {
     const { gaps } = state;
@@ -18904,7 +18905,8 @@ export class ForgeExecutor {
       gaps,
     );
     await this.currencyGaps(state, objectApiName, targetFields, rows.cleanedRecords);
-    return this.uniqueValueGaps(state, objectApiName, targetFields, rows.recordsToInsert);
+    const { recordsToInsert, written } = rows;
+    return this.uniqueValueGaps(state, objectApiName, targetFields, recordsToInsert, written);
   }
 
   /**
@@ -19067,12 +19069,15 @@ export class ForgeExecutor {
    *   inserted, the dry run of a contact's clone said 3 records to insert and
    *   0 linked, where the run inserted 2 and linked the account the target
    *   held under the same external id.
+   * @param written - The fields the run writes itself: no row is linked by one
+   *   of them, and their gap says none is (`collisionGapOf`).
    */
   private async uniqueValueGaps(
     state: ExecutionState,
     objectApiName: string,
     targetFields: readonly FieldInfo[],
     payloads: readonly Record<string, unknown>[],
+    written?: ReadonlySet<string>,
   ): Promise<ReadonlyMap<Record<string, unknown>, string>> {
     const linked = new Map<Record<string, unknown>, string>();
     for (const field of uniqueFieldsOf(state.config, targetFields)) {
@@ -19114,7 +19119,7 @@ export class ForgeExecutor {
         colliding++;
       }
       if (rows > 0) {
-        state.gaps?.add(uniqueCollisionGapOf(objectApiName, field.name, rows, colliding));
+        state.gaps?.add(collisionGapOf(objectApiName, field.name, { rows, colliding }, written));
       }
       for (const payload of payloads) {
         const value = payload[field.name];
@@ -19989,6 +19994,7 @@ export class ForgeExecutor {
           picklistFields: targetPicklistFields,
           recordTypes: recordTypes?.byRecordType,
           unmapped,
+          written,
         });
       }
       // The contacts that go without their account, or linked by a value: see `PrivateContacts`.

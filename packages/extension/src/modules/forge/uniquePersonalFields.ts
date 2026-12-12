@@ -39,6 +39,7 @@ import {
 } from '@sandforge/shared';
 
 import type { ForgeProgressEvent } from './ForgeExecutor.js';
+import { uniqueCollisionGapOf, type FoundGap } from './stages/SimulationGaps.js';
 import type { BatchWriteResult, TableUpsertKeys } from './stages/BatchWriter.js';
 import type { CleanedRecord } from './stages/RecordCleaner.js';
 
@@ -605,6 +606,26 @@ export function notLinkedNote(field: string): string {
     'cuts, and a row is linked only by a field written as read, whatever value the run wrote ' +
     'in it.'
   );
+}
+
+/**
+ * The gap of the rows that hold, in a field the target holds unique, a value
+ * it holds already (`uniqueCollisionGapOf`). Of a field the run writes itself
+ * (`written`), without its word that a real run links each row to the record
+ * the target holds: the writer leaves such a row refused, never linked, and
+ * the simulation counts it so. Said linked beside a count of refused rows, a
+ * dry run's gap printed "a real run links each row to the record the target
+ * holds" of rows it had just counted refused.
+ */
+export function collisionGapOf(
+  objectApiName: string,
+  field: string,
+  found: { rows: number; colliding: number },
+  written?: ReadonlySet<string>,
+): FoundGap {
+  const gap = uniqueCollisionGapOf(objectApiName, field, found.rows, found.colliding);
+  if (written?.has(field) !== true) return gap;
+  return { ...gap, detail: { colliding: found.colliding, notLinked: true } };
 }
 
 /**

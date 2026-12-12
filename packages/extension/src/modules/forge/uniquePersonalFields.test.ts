@@ -4,6 +4,7 @@ import {
   DistinctPseudonyms,
   KeysAsRead,
   anonymizedRepeat,
+  collisionGapOf,
   graphWithoutUpsertKeys,
   heldUnique,
   keyedFieldOf,
@@ -308,6 +309,26 @@ describe('refusedOnAValueWritten', () => {
         'or cuts, and a row is linked only by a field written as read, whatever value the run ' +
         'wrote in it.',
     );
+  });
+});
+
+describe('collisionGapOf', () => {
+  it('says no row is linked by a field the run writes itself, and links the others as before', () => {
+    const written = new Set(['W_C__c']);
+
+    expect(collisionGapOf('Contact', 'W_C__c', { rows: 2, colliding: 1 }, written)).toMatchObject({
+      kind: 'unique_value_collision',
+      field: 'W_C__c',
+      rows: 2,
+      detail: { colliding: 1, notLinked: true },
+    });
+    expect(
+      collisionGapOf('Contact', 'Badge__c', { rows: 1, colliding: 1 }, written).detail,
+    ).toEqual({ colliding: 1, linkedToTheRecordItNames: true });
+    expect(collisionGapOf('Contact', 'W_C__c', { rows: 1, colliding: 1 }).detail).toEqual({
+      colliding: 1,
+      linkedToTheRecordItNames: true,
+    });
   });
 });
 

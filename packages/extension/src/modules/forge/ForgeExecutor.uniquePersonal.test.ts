@@ -470,6 +470,12 @@ describe('a row refused on a unique field the run anonymizes, its pseudonym the 
       'Not linked to the record the target names: Customer_SSN__c is a field the run anonymizes or cuts',
     );
     expect(dry.summary).toMatchObject({ wouldInsertCount: 2, linkedCount: 0, failedCount: 1 });
+    // Its gap says no row is linked: it said a real run links each row to the
+    // record the target holds, beside the row it counted refused.
+    expect(dry.summary.gaps?.find((gap) => gap.kind === 'unique_value_collision')?.detail).toEqual({
+      colliding: 1,
+      notLinked: true,
+    });
   });
 
   it('is never linked to the copy of the row before it the run wrote, in the run as in the dry run', async () => {
@@ -520,6 +526,11 @@ describe('a row refused on a unique field the run anonymizes, its pseudonym the 
     expect(ran.summary).toMatchObject({ successCount: 2, linkedCount: 1, failedCount: 0 });
     expect(ran.summary.remapTable?.[SOURCE[0]['Id'] as string]).toBe(contactId('T', 900));
     expect(dry.summary).toMatchObject({ wouldInsertCount: 2, linkedCount: 1, failedCount: 0 });
+    expect(
+      dry.summary.gaps?.find(
+        (gap) => gap.field === 'Badge__c' && gap.kind === 'unique_value_collision',
+      )?.detail,
+    ).toEqual({ colliding: 1, linkedToTheRecordItNames: true });
   });
 
   it('leaves a second run of the mode everything linked by a unique text nothing touched', async () => {
