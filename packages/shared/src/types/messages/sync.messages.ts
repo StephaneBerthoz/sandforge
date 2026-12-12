@@ -229,7 +229,11 @@ export interface SyncConfigResetDeltaRequest extends BaseMessage {
  */
 export interface SyncConfigSaveResponse extends BaseMessage {
   type: 'sync:config:save:response';
-  payload: { success: boolean; id: string; code?: 'DUPLICATE_NAME' };
+  /**
+   * A refusal names the id the configuration was sent with, and none when it
+   * was sent without one: never an id it was not saved under.
+   */
+  payload: { success: true; id: string } | { success: false; id?: string; code: 'DUPLICATE_NAME' };
 }
 
 /** Response for sync config load. */
@@ -314,7 +318,8 @@ export interface SyncHistoryExportRequest extends BaseMessage {
 /** Response containing exported sync history data. */
 export interface SyncHistoryExportResponse extends BaseMessage {
   type: 'sync:history:export:response';
-  payload: { data: string; format: ExportFormat; filename: string };
+  /** The page names the file itself, from the format. */
+  payload: { data: string; format: ExportFormat };
 }
 
 /** Error response for sync history operations (emitted via sendHandlerError). */
@@ -573,7 +578,8 @@ export interface SyncScheduleToggleRequest extends BaseMessage {
 /** Response after toggling a sync schedule. */
 export interface SyncScheduleToggleResponse extends BaseMessage {
   type: 'sync:schedule:toggle:response';
-  payload: { success: boolean; schedule?: SyncScheduleEntry };
+  /** `scheduleId` and `enabled` as asked: the page updates the entry from them. */
+  payload: { success: boolean; schedule?: SyncScheduleEntry; scheduleId: string; enabled: boolean };
 }
 
 /** Request to delete a sync schedule. */
@@ -585,7 +591,8 @@ export interface SyncScheduleDeleteRequest extends BaseMessage {
 /** Response after deleting a sync schedule. */
 export interface SyncScheduleDeleteResponse extends BaseMessage {
   type: 'sync:schedule:delete:response';
-  payload: { success: boolean };
+  /** `success` is whether a schedule had that id; the page drops it from its list by `scheduleId`. */
+  payload: { success: boolean; scheduleId: string };
 }
 
 /** Error response for sync schedule operations (emitted via sendHandlerError). */

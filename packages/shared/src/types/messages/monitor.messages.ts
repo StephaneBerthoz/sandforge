@@ -1,5 +1,12 @@
 import type { BaseMessage } from './base.messages.js';
-import type { AlertInstance, ApiLimit, JobInsight, OrgInfo, TrendData } from '../monitor.types.js';
+import type {
+  AlertInstance,
+  ApiLimit,
+  JobInsight,
+  OrgHealthStatus,
+  OrgInfo,
+  TrendData,
+} from '../monitor.types.js';
 
 /** Monitor messages */
 export interface MonitorRefreshRequest extends BaseMessage {
@@ -11,15 +18,22 @@ export interface MonitorRefreshRequest extends BaseMessage {
  * `monitor:data`. Extension -> WebView.
  *
  * Full monitor dashboard snapshot, result channel of `monitor:refresh`.
- * Mirrors the webview's `MonitorData` contract
- * (useMonitorPageData): `jobs` entries and `orgHealthStatus` are typed
- * webview-side only (JobDisplayInfo / OrgHealthStatus), hence the wide shapes.
+ * Mirrors the webview's `MonitorData` contract (useMonitorPageData): each of
+ * `jobs` is the job as the handler sums it up, which the page reads as a
+ * `JobDisplayInfo`.
  */
 export interface MonitorDataMessage extends BaseMessage {
   type: 'monitor:data';
   payload: {
     limits: ApiLimit[];
-    jobs: Array<Record<string, unknown>>;
+    jobs: Array<{
+      id: string;
+      jobType: string;
+      status: string;
+      createdBy: string;
+      createdDate: string;
+      failedRecords: number;
+    }>;
     /**
      * True when the recent-job window came back full: the org may hold older
      * jobs than `jobs` lists, and the counts drawn from it stop there too.
@@ -35,7 +49,7 @@ export interface MonitorDataMessage extends BaseMessage {
     trends?: Record<string, TrendData>;
     jobInsights?: JobInsight[];
     orgInfo?: OrgInfo;
-    orgHealthStatus?: Record<string, unknown>;
+    orgHealthStatus?: OrgHealthStatus;
     lastUpdated: string;
   };
 }

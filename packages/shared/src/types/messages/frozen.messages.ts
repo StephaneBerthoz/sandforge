@@ -15,6 +15,7 @@ import type {
 } from '../../utils/frozen-as-code.js';
 import type {
   FrozenControlReport,
+  FrozenDiscoveryOrigin,
   FrozenLoadPlanInfo,
   FrozenLoadProgress,
   FrozenSelectProgress,
@@ -555,6 +556,8 @@ export interface FrozenExtractResponse extends BaseMessage {
      * without it, the dataset holds what that user saw.
      */
     readAs?: ReadAs;
+    /** Where the graph it read came from: kept in the sas by the selection, or discovered again. */
+    discovery?: FrozenDiscoveryOrigin;
   };
 }
 
@@ -641,15 +644,22 @@ export interface FrozenRemoveAutomationResponse extends BaseMessage {
 /**
  * `frozen:remove:sweep:response`. Extension -> WebView. What a sweep of the
  * load's removal would take, and what it takes for each other load it sweeps
- * with it (`FrozenRemovalResult.otherLoadSweeps`), read the same way.
+ * with it (`FrozenRemovalResult.otherLoadSweeps`), read the same way. Asked
+ * with `reload`, the sweep of each load a reload replaces, under `loads`.
  */
 export interface FrozenRemoveSweepResponse extends BaseMessage {
   type: 'frozen:remove:sweep:response';
-  payload: {
-    loadedAt: string;
-    listing: ForgeSweepListing;
-    otherLoads?: FrozenReloadSweepListing[];
-  };
+  payload:
+    | {
+        loadedAt: string;
+        listing: ForgeSweepListing;
+        otherLoads?: FrozenReloadSweepListing[];
+      }
+    | {
+        loadedAt: string;
+        reload: true;
+        loads: FrozenReloadSweepListing[];
+      };
 }
 
 // ─── Frozen error channels (Extension -> WebView, via sendHandlerError) ─────

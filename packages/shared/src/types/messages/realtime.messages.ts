@@ -191,6 +191,8 @@ export interface RealTimeStatusResponse extends BaseMessage {
     refused?: Array<{ objectApiName: string; reason: string }>;
     notes?: string[];
     error?: string;
+    /** The encrypted fields the session's changes go without, per object, as `realtime:started` says them. */
+    encryptedLeftOut?: Array<{ objectApiName: string; fields: string[] }>;
   };
 }
 

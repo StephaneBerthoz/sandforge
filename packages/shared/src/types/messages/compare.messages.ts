@@ -175,5 +175,13 @@ export interface CompareDeployResponse extends BaseMessage {
 /** Error response for compare operations (emitted via sendHandlerError). */
 export interface CompareErrorResponse extends BaseMessage {
   type: 'compare:error';
-  payload: { message: string; code: string; retryable: boolean };
+  payload: {
+    message: string;
+    code: string;
+    retryable: boolean;
+    /** Under `STILL_RUNNING`: the deployment goes on in the org, the wait is what ended. */
+    leftRunning?: true;
+    /** The deployment the org went on with, once the org gave its id. */
+    deployId?: string;
+  };
 }

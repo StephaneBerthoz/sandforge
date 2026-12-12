@@ -195,12 +195,12 @@ export interface PipelineTemplatesRequest extends BaseMessage {
 export interface PipelineTemplatesResponse extends BaseMessage {
   type: 'pipeline:templates:response';
   payload: {
-    templates: Array<{
+    templates: ReadonlyArray<{
       id: string;
       name: string;
       description: string;
       category: string;
-      steps: Array<{ name: string; type: string; description: string }>;
+      steps: ReadonlyArray<{ name: string; type: string; description: string }>;
     }>;
   };
 }

@@ -764,6 +764,8 @@ export interface DataOpsRollbackResponse extends BaseMessage {
     totalUnchanged?: number;
     /** The restore was asked to write every row back, without comparing. */
     rewriteAll?: boolean;
+    /** Why the org refused rows, per object. */
+    errors: Array<{ objectApiName: string; message: string }>;
     /** Of a Sync run's backup, the restore was asked to include the records changed since the run. */
     includeChanged?: boolean;
     /** What the restore's mute assigned, kept quiet and left running, when it was asked to mute. */
@@ -1062,6 +1064,12 @@ export interface DataOpsCleanupExportResponse extends BaseMessage {
     records: number;
     /** More records are recommended than one export reads. */
     truncated: boolean;
+    /** The records the exports of this recommendation took so far, this one's included. */
+    exported: number;
+    /** The records the recommendation names, all told. */
+    recommended: number;
+    /** Where the next export carries on, when there are more: the page sends it back as `after`. */
+    next?: { skip: number; id?: string; modified?: string };
     saved:
       | { status: 'saved'; path: string }
       | { status: 'cancelled' }
