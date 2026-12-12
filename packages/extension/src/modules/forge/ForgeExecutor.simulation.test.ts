@@ -1628,6 +1628,7 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
       field('Id'),
       field('LastName', { type: 'string', length: 80 }),
       field('AccountId', { isReference: true, referenceTo: ['Account'], nillable: true }),
+      field('Ext__c', { type: 'string', length: 20, unique: true }),
     ],
     AccountContactRelation: [
       field('Id'),
@@ -1695,14 +1696,9 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
    * contact it holds without an account, in the words the org answered. A
    * contact it takes with its account gets its direct relation from it.
    */
-  function relationOrgs(tables: Record<string, FakeRow[]>) {
-    const target: Record<string, FakeRow[]> = {
-      Account: [],
-      Contact: [],
-      AccountContactRelation: [],
-    };
+  function relationOrgs(tables: Record<string, FakeRow[]>, target: Record<string, FakeRow[]>) {
     const sent: Record<string, Array<Record<string, unknown>>> = {};
-    let next = 0;
+    let next = Object.values(target).reduce((count, rows) => count + rows.length, 0);
     const prefix: Record<string, string> = {
       Account: '001',
       Contact: '003',
@@ -1746,6 +1742,19 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
                 return { id: '', success: false, errors: [PRIVATE_REFUSAL] };
               }
             }
+            // A value its unique field holds already: refused, naming the record.
+            const ext = row['Ext__c'];
+            const holder = target['Contact'].find((held) => ext && held['Ext__c'] === ext);
+            if (object === 'Contact' && holder) {
+              const named = String(holder['Id']);
+              return {
+                id: '',
+                success: false,
+                errors: [
+                  `DUPLICATE_VALUE: duplicate value found: Ext__c duplicates value on record with id: ${named}`,
+                ],
+              };
+            }
             const created = id(prefix[object] ?? 'a00', 100 + ++next);
             (target[object] ??= []).push({ ...(row as FakeRow), Id: created });
             const account = row['AccountId'];
@@ -1767,6 +1776,11 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
     return { deps, sent, target };
   }
 
+  /** A target that holds nothing yet. */
+  function emptyTarget(): Record<string, FakeRow[]> {
+    return { Account: [], Contact: [], AccountContactRelation: [] };
+  }
+
   /**
    * A clone of the account `ROOT` and what it reaches; of whole tables, the
    * accounts held to it by a filter, when `wholeTables`.
@@ -1775,8 +1789,9 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
     tables: Record<string, FakeRow[]>,
     dryRun: boolean,
     wholeTables = false,
+    target: Record<string, FakeRow[]> = emptyTarget(),
   ) {
-    const orgs = relationOrgs(tables);
+    const orgs = relationOrgs(tables, target);
     const events: ForgeProgressEvent[] = [];
     const summary = await new ForgeExecutor(orgs.deps).execute(
       RELATIONS,
@@ -1797,7 +1812,7 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
 
   /** The words the dry run and the run hold such a relation back with. */
   const HELD = [
-    "Not written: its contact goes in without its account, the Account its AccountId names being outside the clone, and the target refuses the relation of a contact without an account (INVALID_CROSS_REFERENCE_KEY: You can't associate a private contact with an account). Add that account to the clone.",
+    `Not written: its contact goes in without its account, the Account ${ELSEWHERE} its AccountId names being outside the clone, and the target refuses the relation of a contact without an account (INVALID_CROSS_REFERENCE_KEY: You can't associate a private contact with an account). Add that account to the clone.`,
   ];
 
   it('is counted refused by the dry run, with why and a gap, where it said the relation would be inserted', async () => {
@@ -1811,8 +1826,8 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
     expect(dry.summary.failedCount).toBe(1);
     expect(lineOf(dry.events)).toBe(
       'Held back AccountContactRelation, nothing written, 1 failed: every record is a relation ' +
-        'of a contact the run sends without its account, which the target refuses. Objects ' +
-        'that cannot be written without it will be skipped.',
+        'of a contact without an account in the target, which refuses it. Objects that cannot ' +
+        'be written without it will be skipped.',
     );
     expect(relationErrors(dry.summary)).toEqual([
       expect.objectContaining({
@@ -1828,7 +1843,7 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
       severity: 'blocking',
       source: 'simulation',
       rows: 1,
-      detail: { addToTheClone: 'Account' },
+      detail: { accountsToAdd: 1 },
       decisions: ['exclude_object', 'ignore'],
     });
   });
@@ -1859,12 +1874,56 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
     for (const { summary, events } of [dry, real]) {
       expect(summary.failedCount).toBe(1);
       expect(lineOf(events)).toContain(
-        ', 1 failed, 1 of them held back, their contact going in without its account',
+        ', 1 failed, 1 of them held back, their contact going in without an account',
       );
       expect(relationErrors(summary)[0]?.samples).toEqual([
         { recordSummary: 'ContactId → Contact (1 record)', messages: HELD },
       ]);
     }
     expect(real.sent['AccountContactRelation'] ?? []).toEqual([]);
+  });
+
+  it('holds back, in the dry run as in the run, the relation of a contact linked to the copy without an account a run before left', async () => {
+    // Run twice, the second clone linked its contact to the first's copy by a
+    // unique value written as read: the dry run said the relation would be
+    // inserted, and the target refused it, the contact it held having no
+    // account. Given an account in the target, the relation goes.
+    const tables = source(false);
+    tables['Contact'] = [{ Id: FAR, LastName: 'Far', AccountId: ELSEWHERE, Ext__c: 'X-1' }];
+    const target = emptyTarget();
+    const first = await cloneRoot(tables, false, false, target);
+    const copy = String(target['Contact'][0]?.['Id']);
+
+    const dry = await cloneRoot(tables, true, false, target);
+    const second = await cloneRoot(tables, false, false, target);
+
+    const linked = [
+      `Not written: its contact is one the target held already, ${copy}, which has no account, and the target refuses the relation of a contact without an account (INVALID_CROSS_REFERENCE_KEY: You can't associate a private contact with an account). Give the target's contact an account first.`,
+    ];
+    expect(first.summary.failedCount).toBe(1);
+    for (const { summary } of [dry, second]) {
+      expect(summary.linkedCount).toBe(1);
+      expect(summary.failedCount).toBe(1);
+      expect(relationErrors(summary)).toEqual([
+        expect.objectContaining({
+          stage: 'scope',
+          samples: [{ recordSummary: 'ContactId → Contact (1 record)', messages: linked }],
+        }),
+      ]);
+    }
+    expect(second.sent['AccountContactRelation'] ?? []).toEqual([]);
+    expect(lineOf(second.events)).toBe(lineOf(dry.events));
+    expect(
+      gapOf(dry.summary, forgeGapId('private_contact', 'AccountContactRelation', 'ContactId'))
+        ?.detail,
+    ).toEqual({ targetContactsWithoutAccount: 1 });
+
+    // The issue the words give: the target's contact given an account.
+    const held = target['Contact'][0];
+    if (held) held['AccountId'] = String(target['Account'][0]?.['Id']);
+    const third = await cloneRoot(tables, false, false, target);
+
+    expect(third.summary.failedCount).toBe(0);
+    expect(third.sent['AccountContactRelation']).toHaveLength(1);
   });
 });

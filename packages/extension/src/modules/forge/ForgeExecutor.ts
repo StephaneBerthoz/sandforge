@@ -6103,7 +6103,7 @@ export class ForgeExecutor {
         : new ContactPointNeutralizer(undefined, { upsertKeys: config.upsertMode === 'auto' }),
       detectedPersonalFields: new Map<string, string[]>(),
       anonymizedAsWritten: new AnonymizedAsWritten(),
-      privateContacts: new PrivateContacts(),
+      privateContacts: new PrivateContacts(runGraph, this.deps, targetOrgId),
       keysAsRead: new KeysAsRead(),
       fileScope: new Map<string, string[]>(),
       files: null,
@@ -19582,8 +19582,9 @@ export class ForgeExecutor {
           });
         }
       });
-      // And a relation of a contact the run sent without its account: see `PrivateContacts`.
-      for (const [index, why] of state.privateContacts.held(node.objectApiName, toWrite, state)) {
+      // And a relation of a contact without an account in the target: see `PrivateContacts`.
+      const ofPrivate = await state.privateContacts.held(node.objectApiName, toWrite, state);
+      for (const [index, why] of ofPrivate) {
         if (!withoutParent.has(index)) withoutParent.set(index, why);
       }
       if (withoutParent.size > 0) {
@@ -19971,9 +19972,7 @@ export class ForgeExecutor {
           config.decisions.truncate(node.objectApiName, payload, lengths, state.decisionsApplied);
         }
       }
-      // The contacts that go without their account, and the fields whose value the run
-      // writes itself: see `PrivateContacts` and `WriteNodeInput.writtenByTheRun`.
-      state.privateContacts.note(node.objectApiName, cleanedRecords, recordsToInsert);
+      // The fields whose value the run writes itself: see `WriteNodeInput.writtenByTheRun`.
       const written = writtenByTheRun(state, node.objectApiName, upsert);
 
       // What a simulation finds the target would refuse or change in these
@@ -19992,6 +19991,8 @@ export class ForgeExecutor {
           unmapped,
         });
       }
+      // The contacts that go without their account, or linked by a value: see `PrivateContacts`.
+      state.privateContacts.note(node, cleanedRecords, recordsToInsert, linkedByTheirValue);
 
       // A quote line the platform copied from one of the run's products, under
       // the quote the product's opportunity syncs with, is the source's line:
