@@ -19,6 +19,12 @@ interface OrgBehaviour {
   defined?: readonly string[];
   /** Whether a Tooling composite never answers. */
   compositeSilent?: boolean;
+  /**
+   * Whether each query of a composite answers its first listed field alone,
+   * saying more pages follow (`done: false`), as a query past the org's
+   * batch would.
+   */
+  firstOfPages?: boolean;
 }
 
 /**
@@ -27,7 +33,12 @@ interface OrgBehaviour {
  * does and halt the rest. What each is sent is kept, with the most
  * composites it had in flight at once.
  */
-function connectionOf({ viewAllData = true, defined = [], compositeSilent }: OrgBehaviour = {}) {
+function connectionOf({
+  viewAllData = true,
+  defined = [],
+  compositeSilent,
+  firstOfPages,
+}: OrgBehaviour = {}) {
   const queried: string[] = [];
   const tooled: string[] = [];
   const composites: string[][] = [];
@@ -79,15 +90,16 @@ function connectionOf({ viewAllData = true, defined = [], compositeSilent }: Org
             .exec(soqls[index])?.[1]
             .split(', ')
             .map((quoted) => quoted.slice(1, -1));
+          const records = (names ?? [])
+            .filter((name) => listed.has(name.toLowerCase()))
+            .map((name) => ({ QualifiedApiName: name }));
           return {
             referenceId,
             httpStatusCode: 200,
-            body: {
-              done: true,
-              records: (names ?? [])
-                .filter((name) => listed.has(name.toLowerCase()))
-                .map((name) => ({ QualifiedApiName: name })),
-            },
+            body:
+              firstOfPages === true && records.length > 1
+                ? { done: false, totalSize: records.length, records: records.slice(0, 1) }
+                : { done: true, totalSize: records.length, records },
           };
         }),
       };
@@ -182,6 +194,27 @@ describe('what Review reads of the two orgs beside their describes', () => {
     expect(target.composites).toHaveLength(1);
     expect(source.composites).toEqual([]);
     expect(compared.requests).toEqual({ source: 1, target: 1 });
+  });
+
+  it('says unclassified, with the series path’s reason, the fields of an answer that says more pages follow, never one missing', async () => {
+    // Its first page lists A__c alone: taken as the whole, B__c, deployed in
+    // the target, was said missing, and the tab said "Deploy the field".
+    const source = connectionOf();
+    const target = connectionOf({ defined: ['A__c', 'B__c'], firstOfPages: true });
+
+    const compared = await reviewComparison(
+      diffOf(['A__c', 'B__c']),
+      { sourceOrgId: 'src', targetOrgId: 'tgt', objectApiNames: ['Account'] },
+      async (orgId) => (orgId === 'src' ? source.conn : target.conn),
+    ).compare();
+
+    expect(target.composites).toHaveLength(1);
+    expect(
+      compared.diffs.map(({ fieldApiName, issue, orgError }) => [fieldApiName, issue, orgError]),
+    ).toEqual([
+      ['A__c', 'unclassified', 'FieldDefinition answered more than one page'],
+      ['B__c', 'unclassified', 'FieldDefinition answered more than one page'],
+    ]);
   });
 
   it('asks FieldDefinition of a hundred objects in Tooling composites of five, two in flight at most, none alone', async () => {

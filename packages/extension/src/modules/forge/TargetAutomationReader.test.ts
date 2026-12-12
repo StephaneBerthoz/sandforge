@@ -3046,6 +3046,31 @@ describe('readInComposites', () => {
     expect(outcomes).toContain('b0 refused: PROCESSING_HALTED');
   });
 
+  it('tells a query its rows are a first page alone when the org says more pages follow', async () => {
+    // The rows of an answer that says `done: false` are not all of it: taken
+    // as the whole, a field of the next page read as one the org lacks.
+    const taken: Array<{ soql: string; rows: number; more: true | undefined }> = [];
+    const query = (soql: string): CompositeQuery => ({
+      soql,
+      take: (records, more) => taken.push({ soql, rows: records.length, more }),
+      refused: () => undefined,
+    });
+
+    await readInComposites(
+      async () => [
+        { records: [{ QualifiedApiName: 'A__c' }], more: true },
+        { records: [{ QualifiedApiName: 'C__c' }] },
+      ],
+      [{ queries: [query('q0'), query('q1')], requests: 1 }],
+      1,
+    );
+
+    expect(taken).toEqual([
+      { soql: 'q0', rows: 1, more: true },
+      { soql: 'q1', rows: 1, more: undefined },
+    ]);
+  });
+
   /** A query that names the record it reads, recording what became of it. */
   function retrievable(n: number, outcomes: string[]): CompositeQuery {
     return {
@@ -3314,6 +3339,35 @@ describe('toolingCompositeBody and toolingAnswersOf', () => {
     expect(answers).toEqual([
       { refused: 'INVALID_QUERY_FILTER_OPERATOR: invalid ID field' },
       { refused: `PROCESSING_HALTED: ${HALTED}`, halted: true },
+    ]);
+  });
+
+  it('says of a query whose answer has more pages that its rows are the first page alone', () => {
+    const answers = toolingAnswersOf(
+      {
+        compositeResponse: [
+          {
+            referenceId: 'q0',
+            httpStatusCode: 200,
+            body: {
+              totalSize: 2,
+              done: false,
+              nextRecordsUrl: '/services/data/v66.0/tooling/query/01g000000000001AAA-2000',
+              records: [{ QualifiedApiName: 'A__c' }],
+            },
+          },
+          {
+            referenceId: 'q1',
+            httpStatusCode: 200,
+            body: { totalSize: 1, done: true, records: [{ QualifiedApiName: 'C__c' }] },
+          },
+        ],
+      },
+      2,
+    );
+    expect(answers).toEqual([
+      { records: [{ QualifiedApiName: 'A__c' }], more: true },
+      { records: [{ QualifiedApiName: 'C__c' }] },
     ]);
   });
 

@@ -459,6 +459,33 @@ describe('fieldsGoneOf through a reader that sends the statements together', () 
     });
   });
 
+  it('leaves uncertain, as the series path does, the fields of an answer that says more pages follow', async () => {
+    // Its first page names Due__c alone: taken as the whole, Tier__c, defined
+    // on the next page, was said absent, and Review said to deploy it.
+    const reader = {
+      tooling: (): Promise<DefinitionsPage> => Promise.reject(new Error('asked alone')),
+      readAll: (statements: readonly DefinitionStatement[]): Promise<number> => {
+        for (const statement of statements) statement.take([{ QualifiedApiName: 'Due__c' }], true);
+        return Promise.resolve(1);
+      },
+    };
+
+    const { gone } = await fieldsGoneOf(
+      reader,
+      new Map([['Account', ['Due__c', 'Tier__c']]]),
+      ACROSS,
+    );
+
+    expect(gone.get('Account')).toEqual({
+      removed: [],
+      hidden: [],
+      uncertain: {
+        fields: ['Due__c', 'Tier__c'],
+        reason: 'FieldDefinition answered more than one page',
+      },
+    });
+  });
+
   it('leaves uncertain the fields of an answer whose rows name no field, rather than say them absent', async () => {
     const reader = {
       tooling: (): Promise<DefinitionsPage> => Promise.reject(new Error('asked alone')),

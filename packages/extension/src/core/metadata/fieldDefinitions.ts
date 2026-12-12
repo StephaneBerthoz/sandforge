@@ -62,6 +62,13 @@ const ACTIVITIES = new Set(['Task', 'Event']);
  */
 const DEFINITIONS_PER_STATEMENT = 200;
 
+/**
+ * Why the fields of a statement are not told when its answer says more pages
+ * follow: a field the next page lists, taken for one the org lacks, was said
+ * absent.
+ */
+const MORE_THAN_ONE_PAGE = 'FieldDefinition answered more than one page';
+
 /** One page of a Tooling query, as far as the read of `FieldDefinition` needs it. */
 export interface DefinitionsPage {
   /** Whether no page follows. */
@@ -72,8 +79,11 @@ export interface DefinitionsPage {
 /** A statement of a read handed over with the others, and what becomes of its answer. */
 export interface DefinitionStatement {
   soql: string;
-  /** The rows the org answered it with, all of them. */
-  take(records: readonly unknown[]): void;
+  /**
+   * The rows the org answered it with; `more` when it said more pages
+   * follow, the rows its first page alone, and the statement is not told.
+   */
+  take(records: readonly unknown[], more?: true): void;
   /** Why it was not read: the org's answer, or why it was not sent. */
   refused(reason: string): void;
 }
@@ -347,7 +357,8 @@ export async function fieldsGoneOf(
           };
           return {
             soql,
-            take: (records) => {
+            take: (records, more) => {
+              if (more === true) return refuse(MORE_THAN_ONE_PAGE);
               const rows = fieldDefinitionsSchema.safeParse(records);
               if (!rows.success) return refuse('FieldDefinition answered rows with no field name');
               answered.add(soql);
@@ -369,7 +380,7 @@ export async function fieldsGoneOf(
         requests++;
         try {
           const page = await reader.tooling(statement.soql);
-          if (!page.done) throw new Error('FieldDefinition answered more than one page');
+          if (!page.done) throw new Error(MORE_THAN_ONE_PAGE);
           const rows = fieldDefinitionsSchema.safeParse(page.records);
           if (!rows.success) throw new Error('FieldDefinition answered rows with no field name');
           for (const row of rows.data) listed.add(row.QualifiedApiName.toLowerCase());

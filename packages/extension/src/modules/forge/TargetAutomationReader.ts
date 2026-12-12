@@ -199,10 +199,12 @@ export interface ToolingRetrieve {
  * What one subrequest of a Tooling composite came to: a query's rows, or the
  * record a retrieve read as its one row; or the org's refusal of it alone —
  * `halted` when the org did not run it, its limit of queries a composite
- * reached ({@link TOOLING_QUERIES_PER_REQUEST}).
+ * reached ({@link TOOLING_QUERIES_PER_REQUEST}). `more` when the query's
+ * answer says more pages follow (`done: false`): its rows are the first page
+ * alone, which a composite never reads past.
  */
 export type ToolingAnswer =
-  { records: Array<Record<string, unknown>> } | { refused: string; halted?: true };
+  { records: Array<Record<string, unknown>>; more?: true } | { refused: string; halted?: true };
 
 /**
  * Every page of `soql` from a connection, or from its Tooling API, and the
@@ -416,7 +418,9 @@ const compositeAnswerSchema = z.object({
     z.object({ body: z.unknown(), httpStatusCode: z.number(), referenceId: z.string() }).loose(),
   ),
 });
-const queryBodySchema = z.object({ records: z.array(z.record(z.string(), z.unknown())) }).loose();
+const queryBodySchema = z
+  .object({ done: z.boolean().optional(), records: z.array(z.record(z.string(), z.unknown())) })
+  .loose();
 const recordBodySchema = z.record(z.string(), z.unknown());
 const refusalBodySchema = z.array(
   z.object({ errorCode: z.string().optional(), message: z.string().optional() }).loose(),
@@ -435,7 +439,7 @@ function compositeAnswersOf(
   count: number,
   prefix: string,
   what: string,
-  rowsOf: (body: unknown) => Array<Record<string, unknown>> | undefined,
+  rowsOf: (body: unknown) => { records: Array<Record<string, unknown>>; more?: true } | undefined,
 ): ToolingAnswer[] {
   const parsed = compositeAnswerSchema.safeParse(raw);
   if (!parsed.success)
@@ -445,10 +449,11 @@ function compositeAnswersOf(
     const sub = byRef.get(`${prefix}${index}`);
     if (!sub) return { refused: `The org gave no answer to this ${what} of the composite` };
     if (sub.httpStatusCode < 400) {
-      const rows = rowsOf(sub.body);
-      return rows
-        ? { records: rows }
-        : { refused: `The org answered with status ${sub.httpStatusCode} and no rows` };
+      return (
+        rowsOf(sub.body) ?? {
+          refused: `The org answered with status ${sub.httpStatusCode} and no rows`,
+        }
+      );
     }
     const errors = refusalBodySchema.safeParse(sub.body);
     const first = errors.success ? errors.data[0] : undefined;
@@ -473,7 +478,9 @@ function compositeAnswersOf(
 export function toolingAnswersOf(raw: unknown, count: number): ToolingAnswer[] {
   return compositeAnswersOf(raw, count, 'q', 'query', (body) => {
     const parsed = queryBodySchema.safeParse(body);
-    return parsed.success ? parsed.data.records : undefined;
+    if (!parsed.success) return undefined;
+    const { records, done } = parsed.data;
+    return done === false ? { records, more: true } : { records };
   });
 }
 
@@ -487,7 +494,7 @@ export function toolingAnswersOf(raw: unknown, count: number): ToolingAnswer[] {
 export function toolingRecordsOf(raw: unknown, count: number): ToolingAnswer[] {
   return compositeAnswersOf(raw, count, 'r', 'retrieve', (body) => {
     const parsed = recordBodySchema.safeParse(body);
-    return parsed.success ? [parsed.data] : undefined;
+    return parsed.success ? { records: [parsed.data] } : undefined;
   });
 }
 
@@ -593,7 +600,8 @@ export function targetAutomationQueries(
 export interface CompositeQuery {
   soql: string;
   retrieve?: ToolingRetrieve;
-  take: (records: ReadonlyArray<Record<string, unknown>>) => void;
+  /** Its rows; `more` when the org said more pages follow, the rows its first page alone. */
+  take: (records: ReadonlyArray<Record<string, unknown>>, more?: true) => void;
   refused: (reason: string) => void;
 }
 
@@ -717,7 +725,7 @@ export async function readInComposites(
           refused: `The org gave no answer to this ${what} of the composite`,
         };
         if ('records' in answer) {
-          item.query.take(answer.records);
+          item.query.take(answer.records, answer.more);
           taken++;
         } else if (answer.halted) {
           halted.push(item);

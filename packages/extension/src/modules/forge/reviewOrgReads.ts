@@ -149,7 +149,7 @@ export async function readDefinitionsInComposites(
           {
             queries: statements.map((statement) => ({
               soql: statement.soql,
-              take: (records) => settle(statement, () => statement.take(records)),
+              take: (records, more) => settle(statement, () => statement.take(records, more)),
               // One never sent was left out by the bound of requests, or by
               // the stop; one sent, by the org.
               refused: (reason) =>
