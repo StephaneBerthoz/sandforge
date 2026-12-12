@@ -989,8 +989,8 @@ export const DataOpsPage: React.FC = () => {
     return (
       <EmptyState
         module="dataops"
-        title={t('dataops.emptyState.title')}
-        description={t('dataops.emptyState.description')}
+        title={t('nav.dataops')}
+        description={t('moduleSummary.dataops')}
         steps={[
           t('emptyState.connectViaSfdx'),
           t('dataops.emptyState.step2'),
@@ -1058,8 +1058,9 @@ export const DataOpsPage: React.FC = () => {
           anonymize both write to it, and the page previously named no org at
           all while silently acting on the first one in the list. */}
       <PageHeader
-        title={t('dataops.title')}
-        icon="wrench"
+        title={t('nav.dataops')}
+        subtitle={t('moduleSummary.dataops')}
+        icon="shield"
         // The org picker, as on Checkpoints, Forge and Frozen, with the org's
         // type beside it: a production org, or a sandbox marked Staging,
         // shows what it is before anything is clicked.

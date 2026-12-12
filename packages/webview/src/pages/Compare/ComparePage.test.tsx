@@ -217,14 +217,14 @@ describe('ComparePage', () => {
     render(<ComparePage />);
     expect(screen.getByTestId('empty-state')).toBeDefined();
     expect(screen.getByTestId('illustration-compare')).toBeDefined();
-    expect(screen.getByText('Spot differences between two orgs')).toBeDefined();
+    // Named and described as the launcher names and describes Compare.
+    expect(screen.getByRole('heading', { level: 3 }).textContent).toBe('Compare Org');
+    expect(
+      screen.getByText("Compare two orgs' metadata and settings, and deploy what differs"),
+    ).toBeDefined();
     expect(screen.getByTestId('empty-action-button').textContent).toBe('Connect an org');
-    // It promised permissions and drift; the page has three tabs, said by name.
-    const said = screen.getByTestId('empty-state').textContent ?? '';
-    for (const tab of ['Differences', 'Deploy from Diff', 'Org overview']) {
-      expect(said).toContain(tab);
-    }
-    expect(said).not.toMatch(/drift/i);
+    // It promised permissions and drift, which the page does not compare.
+    expect(screen.getByTestId('empty-state').textContent).not.toMatch(/drift|permission/i);
   });
 
   it('should prompt for a second org in the empty state when exactly one org exists', () => {
@@ -241,10 +241,13 @@ describe('ComparePage', () => {
     expect(screen.getByTestId('compare-page')).toBeDefined();
   });
 
-  it('should render the title', () => {
+  it('heads the page with the name and the phrase the launcher gives Compare', () => {
     render(<ComparePage />);
-    expect(screen.getByTestId('page-header')).toBeDefined();
-    expect(screen.getByText('Compare Org')).toBeDefined();
+    const header = screen.getByTestId('page-header');
+    expect(within(header).getByRole('heading', { level: 1 }).textContent).toBe('Compare Org');
+    expect(within(header).getByTestId('page-header-subtitle').textContent).toBe(
+      "Compare two orgs' metadata and settings, and deploy what differs",
+    );
   });
 
   it('should render org selector', () => {
@@ -269,7 +272,9 @@ describe('ComparePage', () => {
 
   it('should show no results message when no result', () => {
     render(<ComparePage />);
-    expect(screen.getAllByText('No comparison results yet').length).toBeGreaterThan(0);
+    // Said once, in the Differences tab: the header says what the page is for.
+    expect(screen.getAllByText('No comparison results yet')).toHaveLength(1);
+    expect(screen.getByTestId('compare-no-results').textContent).toBe('No comparison results yet');
   });
 
   it('does not say no comparison has run above the results of one', () => {

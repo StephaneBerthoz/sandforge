@@ -158,7 +158,7 @@ export function useSeedExecution(
     if (bridgeError) {
       addNotification({
         level: 'error',
-        title: t('seed.title'),
+        title: t('nav.seed'),
         message: bridgeError,
       });
     }

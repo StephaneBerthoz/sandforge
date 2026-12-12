@@ -380,8 +380,8 @@ export const SyncPage: React.FC = () => {
     return (
       <EmptyState
         module="sync"
-        title={t('sync.emptyState.title')}
-        description={t('sync.emptyState.description')}
+        title={t('nav.sync')}
+        description={t('moduleSummary.sync')}
         steps={[
           orgs.length === 1
             ? t('emptyState.connectSecondViaSfdx')
@@ -441,7 +441,7 @@ export const SyncPage: React.FC = () => {
 
   return (
     <div className="flex flex-col gap-(--sf-space-4) p-(--sf-space-4)" data-testid="sync-page">
-      <PageHeader title={t('sync.title')} subtitle={t('sync.subtitle')} icon="sync" />
+      <PageHeader title={t('nav.sync')} subtitle={t('moduleSummary.sync')} icon="sync" />
       {(headerSource || headerTarget) && <OrgRibbon source={headerSource} target={headerTarget} />}
       <ModuleHowTo module="sync" />
 

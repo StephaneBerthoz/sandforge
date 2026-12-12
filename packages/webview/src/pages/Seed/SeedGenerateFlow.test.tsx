@@ -209,8 +209,9 @@ describe('SeedGenerateFlow', () => {
     render(<SeedGenerateFlow active onBack={onBack} />);
 
     const header = screen.getByTestId('page-header');
-    expect(header.textContent).toContain('Seed Data');
-    expect(header.textContent).toContain('Seed DataObjects');
+    expect(within(header).getByRole('heading', { level: 1 }).textContent).toBe('Seed');
+    expect(within(header).getByTestId('page-header-subtitle').textContent).toBe('Objects');
+    expect(within(header).getByTestId('icon-sprout')).toBeDefined();
     expect(header.textContent).toContain('dev1');
     expect(screen.getByTestId('seed-step-select-content')).toBeDefined();
     expect(screen.getByTestId('seed-persona-choice')).toBeDefined();

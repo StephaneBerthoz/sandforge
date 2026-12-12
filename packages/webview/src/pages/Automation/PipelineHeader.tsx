@@ -98,9 +98,9 @@ export const PipelineHeader: React.FC<PipelineHeaderProps> = ({
   return (
     <div className="flex flex-col" data-testid="pipeline-header">
       <PageHeader
-        title={t('automation.title')}
-        subtitle={t('automation.subtitle')}
-        icon="circuit-board"
+        title={t('nav.automation')}
+        subtitle={t('moduleSummary.automation')}
+        icon="zap"
         actions={
           <div className="flex flex-wrap items-center justify-end gap-(--sf-space-2)">
             {pipeline === undefined ? (

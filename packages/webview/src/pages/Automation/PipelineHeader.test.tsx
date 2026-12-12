@@ -59,9 +59,11 @@ describe('PipelineHeader', () => {
     for (const id of ['new-pipeline-btn', 'open-pipeline-btn', 'save-pipeline-btn']) {
       expect(screen.queryByTestId(id)).toBeNull();
     }
+    // The launcher's phrase for Automation, under its bolt.
     expect(screen.getByTestId('page-header-subtitle').textContent).toBe(
-      'Compose and save multi-step pipelines',
+      'Chain steps into a pipeline, run on demand, on a schedule or after a refresh',
     );
+    expect(screen.getByTestId('icon-zap')).toBeDefined();
   });
 
   it('holds the name of the pipeline in a labelled field, and renames it as it is typed', () => {

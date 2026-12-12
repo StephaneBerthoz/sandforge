@@ -542,8 +542,6 @@
     "dependencies": "Dependencies",
     "empty": "(empty)",
     "emptyState": {
-      "title": "Spot differences between two orgs",
-      "description": "Three tabs: Differences between a source and a target org, Deploy from Diff to deploy what differs, and Org overview to see both orgs side by side.",
       "step2": "Pick source and target orgs",
       "step3": "Select the metadata categories to diff",
       "step4": "Run the comparison and review the diffs"
@@ -785,7 +783,6 @@
       "orgDefault": "The org's own locale (default)",
       "hint": "The people, companies, addresses and phone numbers the seed writes are drawn for this locale."
     },
-    "title": "Seed Data",
     "selectOrg": "Select target org",
     "selectOrgDesc": "Choose the org where data will be seeded",
     "selectObjects": "Select Objects",
@@ -1168,7 +1165,6 @@
       }
     },
     "emptyState": {
-      "title": "Fill your sandbox with realistic test data",
       "step2": "Pick a template, or Generate data, CSV Upload or Copy records from another org",
       "step3": "Choose objects and record volumes",
       "step4": "Execute and review the results"
@@ -1228,7 +1224,6 @@
       "historyRunningElsewhere": "running in another window: the seed is still writing there. Remove it once it has ended"
     },
     "start": {
-      "subtitle": "Fill an org with realistic data",
       "otherWays": "Other ways to seed",
       "copyElsewhere": "For a record with everything linked to it, Forge; for whole objects with their parents, Autopilot.",
       "openModule": "Open {{module}}"
@@ -1485,8 +1480,6 @@
   },
   "sync": {
     "standardPricebookMatched": "Standard price book: matched to the target org's, never written.",
-    "title": "Sync Data",
-    "subtitle": "Copy records from one org to another",
     "selectOrgs": "Select Orgs",
     "selectOrgsDesc": "Choose source and target orgs",
     "sameOrgWarning": "Source and target are the same org: pick another org as the target to go on.",
@@ -1694,8 +1687,6 @@
       "timestamp": "Timestamp"
     },
     "emptyState": {
-      "title": "Copy records between two orgs",
-      "description": "Sync copies records from one org into another, with field mappings, transforms and what to do with a record the target already holds.",
       "step2": "Pick source and target orgs",
       "step3": "Map objects and fields",
       "step4": "Run the sync and review the results"
@@ -2401,8 +2392,6 @@
       "redact": "Redact"
     },
     "emptyState": {
-      "title": "Protect your org data",
-      "description": "DataOps masks your org data, backs it up and restores it, answers a data subject request, cleans up the records nobody needs, and empties objects or the whole org.",
       "step2": "Back up the fields a template masks before you mask them",
       "step3": "Mask sensitive fields with a template",
       "step4": "Restore a backup into the org it was taken from"
@@ -3191,7 +3180,6 @@
     },
     "stepConfigDelay": "Delay (seconds)",
     "noExecution": "No active execution",
-    "subtitle": "Compose and save multi-step pipelines",
     "savePipeline": "Save Pipeline",
     "saving": "Saving...",
     "pipelineSaved": "Pipeline saved successfully",
@@ -3274,10 +3262,6 @@
       "rewindCheckpointUnusable": "The checkpoint this step rewinds to can no longer be rewound to: choose another.",
       "paletteListed": "Only the steps a pipeline runs are listed.",
       "paletteWhy": "Why?"
-    },
-    "emptyState": {
-      "title": "Build Your First Pipeline",
-      "description": "Compose pipelines on a visual canvas, save them and run them: back up, seed, mask and compare orgs, take a checkpoint and rewind to it, check their limits, show a notification."
     },
     "agenda": {
       "due": "Due now",
@@ -6789,7 +6773,6 @@
       "planning": "Generating plan..."
     },
     "emptyState": {
-      "title": "Auto-Provision Your Sandbox",
       "cta": "Select an Org"
     },
     "refusal": {
@@ -6963,10 +6946,7 @@
     }
   },
   "frozen": {
-    "subtitle": "Extract once, pseudonymize deterministically, replay identically after every sandbox refresh",
     "emptyState": {
-      "title": "No org connected",
-      "description": "Connect a Salesforce org to build or replay a frozen reference dataset.",
       "cta": "Connect an org"
     },
     "status": {

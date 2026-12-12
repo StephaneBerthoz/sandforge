@@ -419,7 +419,7 @@ export const AutopilotPage: React.FC = () => {
     return (
       <EmptyState
         module="autopilot"
-        title={t('autopilot.emptyState.title')}
+        title={t('nav.autopilot')}
         description={t('moduleSummary.autopilot')}
         actionLabel={orgs.length === 0 ? t('emptyState.connectOrg') : t('autopilot.emptyState.cta')}
         onAction={() => navigate('orgs')}
@@ -480,7 +480,7 @@ export const AutopilotPage: React.FC = () => {
             tabIndex={-1}
             className="text-sm font-semibold text-text-primary"
           >
-            {t('autopilot.title')}
+            {t('nav.autopilot')}
           </h1>
           {step === 'completed' && (
             <button

@@ -542,8 +542,6 @@
     "dependencies": "Dependencias",
     "empty": "(vacío)",
     "emptyState": {
-      "title": "Detecte diferencias entre dos orgs",
-      "description": "Tres pestañas: Diferencias entre una org de origen y una de destino, Desplegar desde diff para desplegar lo que difiere, y Resumen de las orgs para ver ambas orgs lado a lado.",
       "step2": "Elija las orgs de origen y destino",
       "step3": "Seleccione las categorías de metadatos a comparar",
       "step4": "Ejecute la comparación y revise las diferencias"
@@ -785,7 +783,6 @@
       "orgDefault": "La configuración regional de la org (predeterminada)",
       "hint": "Las personas, empresas, direcciones y números de teléfono que escribe el seed se generan para esta configuración regional."
     },
-    "title": "Seed: datos de prueba",
     "selectOrg": "Seleccionar org de destino",
     "selectOrgDesc": "Elija la org donde se generarán los datos",
     "selectObjects": "Seleccionar objetos",
@@ -1168,7 +1165,6 @@
       }
     },
     "emptyState": {
-      "title": "Llene su sandbox con datos de prueba realistas",
       "step2": "Elija una plantilla, o Generar datos, Subir CSV o Copiar registros de otra org",
       "step3": "Elija objetos y volúmenes de registros",
       "step4": "Ejecute y revise los resultados"
@@ -1228,7 +1224,6 @@
       "historyRunningElsewhere": "en curso en otra ventana: el seed sigue escribiendo allí. Quítelo cuando haya terminado"
     },
     "start": {
-      "subtitle": "Llenar una org con datos realistas",
       "otherWays": "Otras formas de poblar una org",
       "copyElsewhere": "Para un registro con todo lo que cuelga de él, Forge; para objetos enteros con sus padres, Autopilot.",
       "openModule": "Abrir {{module}}"
@@ -1485,8 +1480,6 @@
   },
   "sync": {
     "standardPricebookMatched": "Lista de precios estándar: emparejada con la de la org de destino, nunca escrita.",
-    "title": "Sincronizar datos",
-    "subtitle": "Copiar registros de una org a otra",
     "selectOrgs": "Seleccionar Orgs",
     "selectOrgsDesc": "Elija las orgs origen y destino",
     "sameOrgWarning": "El origen y el destino son la misma org: elija otra org como destino para continuar.",
@@ -1694,8 +1687,6 @@
       "timestamp": "Fecha y hora"
     },
     "emptyState": {
-      "title": "Copiar registros entre dos orgs",
-      "description": "Sync copia registros de una org a otra, con asignaciones de campos, transformaciones y qué hacer con un registro que el destino ya tiene.",
       "step2": "Elija las orgs de origen y destino",
       "step3": "Mapee objetos y campos",
       "step4": "Ejecute la sincronización y revise los resultados"
@@ -2401,8 +2392,6 @@
       "redact": "Censurar"
     },
     "emptyState": {
-      "title": "Proteja los datos de su org",
-      "description": "DataOps enmascara los datos de su org, los respalda y los restaura, atiende las solicitudes de interesados, limpia los registros que nadie necesita y vacía objetos o toda la org.",
       "step2": "Respalde los campos que una plantilla enmascara antes de enmascararlos",
       "step3": "Enmascare campos sensibles con una plantilla",
       "step4": "Restaure un respaldo en la org de la que se tomó"
@@ -3191,7 +3180,6 @@
     },
     "stepConfigDelay": "Retraso (segundos)",
     "noExecution": "Sin ejecución activa",
-    "subtitle": "Componga y guarde pipelines de varios pasos",
     "savePipeline": "Guardar pipeline",
     "saving": "Guardando...",
     "pipelineSaved": "Pipeline guardado exitosamente",
@@ -3274,10 +3262,6 @@
       "rewindCheckpointUnusable": "Ya no se puede retroceder al punto de control de este paso: elija otro.",
       "paletteListed": "Solo se ofrecen los pasos que un pipeline ejecuta.",
       "paletteWhy": "¿Por qué?"
-    },
-    "emptyState": {
-      "title": "Cree su primer pipeline",
-      "description": "Componga pipelines en un lienzo visual, guárdelos y ejecútelos: respalde, llene con datos de prueba, enmascare y compare orgs, cree un punto de control y retroceda a él, compruebe sus límites, muestre una notificación."
     },
     "agenda": {
       "due": "Pendientes ahora",
@@ -6789,7 +6773,6 @@
       "planning": "Generando plan..."
     },
     "emptyState": {
-      "title": "Aprovisione su sandbox automáticamente",
       "cta": "Seleccionar una org"
     },
     "refusal": {
@@ -6963,10 +6946,7 @@
     }
   },
   "frozen": {
-    "subtitle": "Extraer una vez, seudonimizar de forma determinista, recargar idénticamente tras cada actualización de sandbox",
     "emptyState": {
-      "title": "Ninguna org conectada",
-      "description": "Conecte una org de Salesforce para crear o recargar un dataset de referencia congelado.",
       "cta": "Conectar una org"
     },
     "status": {

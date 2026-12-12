@@ -301,7 +301,7 @@ export const SeedPage: React.FC = () => {
     return (
       <EmptyState
         module="seed"
-        title={t('seed.emptyState.title')}
+        title={t('nav.seed')}
         description={t('moduleSummary.seed')}
         steps={[
           t('emptyState.connectViaSfdx'),
@@ -321,7 +321,7 @@ export const SeedPage: React.FC = () => {
     if (seedMode === 'clone') return t('seed.modeSelect.clone');
     if (scenario !== null) return t('seed.scenario.section.title');
     if (quickSeed.phase !== 'idle') return t('seed.quickSeed.title');
-    return t('seed.start.subtitle');
+    return t('moduleSummary.seed');
   };
 
   return (
@@ -332,7 +332,7 @@ export const SeedPage: React.FC = () => {
     >
       {/* The wizard has a header of its own, which says its step and org. */}
       {seedMode !== 'generate' && (
-        <PageHeader title={t('seed.title')} subtitle={getPageSubtitle()} icon="database" />
+        <PageHeader title={t('nav.seed')} subtitle={getPageSubtitle()} icon="sprout" />
       )}
 
       {seedMode === 'start' && fillLanded && <ModuleHowTo module="seed" />}

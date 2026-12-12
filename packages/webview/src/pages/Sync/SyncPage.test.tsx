@@ -370,7 +370,13 @@ describe('SyncPage', () => {
     render(<SyncPage />);
     expect(screen.getByTestId('empty-state')).toBeDefined();
     expect(screen.getByTestId('illustration-sync')).toBeDefined();
-    expect(screen.getByText('Copy records between two orgs')).toBeDefined();
+    // Named and described as the launcher names and describes Sync.
+    expect(screen.getByRole('heading', { level: 3 }).textContent).toBe('Sync');
+    expect(
+      screen.getByText(
+        'Copy the objects you choose between two orgs, with mappings and transforms',
+      ),
+    ).toBeDefined();
     expect(screen.getByTestId('empty-action-button').textContent).toBe('Connect an org');
   });
 
@@ -414,11 +420,14 @@ describe('SyncPage', () => {
     expect(screen.getByTestId('sync-wizard')).toBeDefined();
   });
 
-  it('should show title', () => {
+  it('heads the page with the name the launcher gives Sync', () => {
+    // It read "Sync Data", „Daten synchronisieren“ in German, below a
+    // launcher row that says Sync.
     useOrgStore.setState({ orgs: mockOrgs });
     render(<SyncPage />);
-    expect(screen.getByTestId('page-header')).toBeDefined();
-    expect(screen.getByText('Sync Data')).toBeDefined();
+    const header = screen.getByTestId('page-header');
+    expect(within(header).getByRole('heading', { level: 1 }).textContent).toBe('Sync');
+    expect(within(header).getByTestId('icon-sync')).toBeDefined();
   });
 
   it('says under its title what the page does, and asks for the orgs on the first step alone', () => {
@@ -427,8 +436,8 @@ describe('SyncPage', () => {
     useOrgStore.setState({ orgs: mockOrgs });
     render(<SyncPage />);
 
-    expect(screen.getByTestId('page-header').textContent).toContain(
-      'Copy records from one org to another',
+    expect(screen.getByTestId('page-header-subtitle').textContent).toBe(
+      'Copy the objects you choose between two orgs, with mappings and transforms',
     );
     expect(screen.getByTestId('page-header').textContent).not.toContain(
       'Choose source and target orgs',

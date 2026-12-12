@@ -261,7 +261,7 @@ export function useSeedWizardState(t: TFunction, start?: SeedWizardStart): SeedW
       setError(bridgeError);
       addNotification({
         level: 'error',
-        title: t('seed.title'),
+        title: t('nav.seed'),
         message: bridgeError,
       });
     }

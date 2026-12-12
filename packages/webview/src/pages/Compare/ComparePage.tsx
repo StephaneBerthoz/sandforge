@@ -191,8 +191,8 @@ export const ComparePage: React.FC = () => {
     return (
       <EmptyState
         module="compare"
-        title={t('compare.emptyState.title')}
-        description={t('compare.emptyState.description')}
+        title={t('nav.compare')}
+        description={t('moduleSummary.compare')}
         steps={[
           orgs.length === 1
             ? t('emptyState.connectSecondViaSfdx')
@@ -229,9 +229,11 @@ export const ComparePage: React.FC = () => {
     <div className="flex flex-col gap-(--sf-space-4) p-(--sf-space-4)" data-testid="compare-page">
       {/* Header */}
       <PageHeader
-        title={t('compare.title')}
-        // It read "No comparison results yet" above the results of a run.
-        subtitle={result ? undefined : t('compare.noResults')}
+        title={t('nav.compare')}
+        // The launcher's phrase, whatever the page holds: the subtitle said
+        // "No comparison results yet", a state the Differences tab says in
+        // its own body, and said it above the results of a run.
+        subtitle={t('moduleSummary.compare')}
         icon="git-compare"
         actions={
           <div className="flex flex-col items-end gap-(--sf-space-1)">

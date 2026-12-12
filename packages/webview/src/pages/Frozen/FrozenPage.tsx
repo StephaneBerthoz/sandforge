@@ -170,8 +170,8 @@ export const FrozenPage: React.FC = () => {
     return (
       <EmptyState
         icon={<Snowflake className="w-10 h-10" />}
-        title={t('frozen.emptyState.title')}
-        description={t('frozen.emptyState.description')}
+        title={t('nav.frozen')}
+        description={t('moduleSummary.frozen')}
         actionLabel={t('frozen.emptyState.cta')}
         onAction={() => navigate('orgs')}
       />
@@ -229,7 +229,7 @@ export const FrozenPage: React.FC = () => {
 
   return (
     <div className="flex flex-col gap-4 p-4" data-testid="frozen-page">
-      <PageHeader title={t('nav.frozen')} subtitle={t('frozen.subtitle')} icon="snowflake" />
+      <PageHeader title={t('nav.frozen')} subtitle={t('moduleSummary.frozen')} icon="snowflake" />
       <ModuleHowTo module="frozen" />
 
       {saltMismatch && status?.manifest && (

@@ -283,7 +283,10 @@ test.describe('Compare panel — org prerequisites', () => {
 
     const emptyState = page.getByTestId('empty-state');
     await expect(emptyState).toBeVisible({ timeout: 10_000 });
-    await expect(emptyState).toContainText('Spot differences between two orgs');
+    await expect(emptyState.getByRole('heading')).toHaveText('Compare Org');
+    await expect(emptyState).toContainText(
+      "Compare two orgs' metadata and settings, and deploy what differs",
+    );
     // The first step is the one-org variant, not the connect-two variant.
     await expect(page.getByTestId('empty-step-0')).toContainText('second');
     await expect(page.getByTestId('compare-page')).toHaveCount(0);
@@ -356,7 +359,10 @@ test.describe('Compare panel — controls', () => {
 
   test('displays page header with the Compare title', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 1, name: 'Compare Org' })).toBeVisible();
-    await expect(page.getByTestId('page-header-subtitle')).toHaveText('No comparison results yet');
+    // The launcher's phrase: the Differences tab says no comparison has run.
+    await expect(page.getByTestId('page-header-subtitle')).toHaveText(
+      "Compare two orgs' metadata and settings, and deploy what differs",
+    );
   });
 
   test('displays the org selector with every connected org', async ({ page }) => {

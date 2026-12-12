@@ -224,8 +224,8 @@ export const AutomationPage: React.FC = () => {
     return (
       <EmptyState
         module="automation"
-        title={t('automation.emptyState.title')}
-        description={t('automation.emptyState.description')}
+        title={t('nav.automation')}
+        description={t('moduleSummary.automation')}
         actionLabel={t('emptyState.connectOrg')}
         onAction={() => navigate('orgs')}
       />

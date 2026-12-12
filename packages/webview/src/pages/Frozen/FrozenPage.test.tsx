@@ -152,10 +152,14 @@ describe('FrozenPage', () => {
   describe('with no org to work with', () => {
     // With orgs registered but none selected, it said "No org connected" and
     // "Select an Org", which opened Organizations, where nothing was missing.
-    it('says no org is connected when none is, and offers to connect one', () => {
+    it('opens on the module’s name and phrase when no org is connected, and offers to connect one', () => {
       mockOrgState = { orgs: [], selectedOrgId: null };
       render(<FrozenPage />);
-      expect(screen.getByTestId('empty-state').textContent).toContain('No org connected');
+      const empty = screen.getByTestId('empty-state');
+      expect(within(empty).getByRole('heading', { level: 3 }).textContent).toBe('Frozen Dataset');
+      expect(empty.textContent).toContain(
+        'Extract a set of records once, and load it into an org again after each refresh',
+      );
       const action = screen.getByTestId('empty-action-button');
       expect(action.textContent).toBe('Connect an org');
       fireEvent.click(action);

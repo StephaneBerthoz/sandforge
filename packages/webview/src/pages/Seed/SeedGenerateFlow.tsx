@@ -180,9 +180,9 @@ export const SeedGenerateFlow: React.FC<SeedGenerateFlowProps> = ({ active, onBa
         {active && (
           <>
             <PageHeader
-              title={t('seed.title')}
+              title={t('nav.seed')}
               subtitle={t(SEED_STEPS[state.currentStep].labelKey)}
-              icon="database"
+              icon="sprout"
               actions={state.selectedOrg ? <OrgBadge org={state.selectedOrg} /> : undefined}
             />
 

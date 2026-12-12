@@ -951,7 +951,7 @@ export function useSyncPageData(): SyncPageData {
       setError(bridgeError);
       addNotification({
         level: 'error',
-        title: t('sync.title'),
+        title: t('nav.sync'),
         message: bridgeError,
       });
     }

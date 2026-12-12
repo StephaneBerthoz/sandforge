@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '../../i18n';
 import en from '../../i18n/locales/en.json';
 import fr from '../../i18n/locales/fr.json';
@@ -538,7 +538,9 @@ describe('SeedPage', () => {
     render(<SeedPage />);
     expect(screen.getByTestId('empty-state')).toBeDefined();
     expect(screen.getByTestId('illustration-seed')).toBeDefined();
-    expect(screen.getByText('Fill your sandbox with realistic test data')).toBeDefined();
+    // Named and described as the launcher names and describes Seed.
+    expect(screen.getByRole('heading', { level: 3 }).textContent).toBe('Seed');
+    expect(screen.getByText('Fill an org with realistic fake data')).toBeDefined();
     expect(screen.getByTestId('empty-step-0').textContent).toContain(
       'Connect an org: import it from the Salesforce CLI or log in with your browser',
     );
@@ -585,11 +587,17 @@ describe('SeedPage', () => {
     expect(screen.queryByTestId('guided-first-step-card')).toBeNull();
   });
 
-  it('should show title in page header', () => {
+  it('heads the page with the name, the phrase and the sprout the launcher gives Seed', () => {
+    // It read "Seed Data" under a cylinder, beside a launcher row that says
+    // Seed beside a sprout.
     useOrgStore.setState({ orgs: mockOrgs });
     render(<SeedPage />);
-    expect(screen.getByTestId('page-header')).toBeDefined();
-    expect(screen.getByText('Seed Data')).toBeDefined();
+    const header = screen.getByTestId('page-header');
+    expect(within(header).getByRole('heading', { level: 1 }).textContent).toBe('Seed');
+    expect(within(header).getByTestId('page-header-subtitle').textContent).toBe(
+      'Fill an org with realistic fake data',
+    );
+    expect(within(header).getByTestId('icon-sprout')).toBeDefined();
   });
 
   it('lists the three other ways to seed, the first named for what it does', () => {

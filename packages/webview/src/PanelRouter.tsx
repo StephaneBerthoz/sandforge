@@ -58,6 +58,8 @@ const panelComponents: Record<string, React.LazyExoticComponent<React.FC>> = {
     'errors',
     'frozen',
     'howTo',
+    // The launcher's phrase, under the page's name and on its empty state.
+    'moduleSummary',
     'orgAutomation',
     // Said of an extraction read as a user without View All Data.
     'readAs',
@@ -94,6 +96,7 @@ const panelComponents: Record<string, React.LazyExoticComponent<React.FC>> = {
     'errors',
     'howTo',
     'list',
+    'moduleSummary',
   ]),
   dataops: page(() => import('./pages/DataOps/DataOpsPage'), 'DataOpsPage', [
     // What the org runs as a masking, a restore or a cleanup writes, listed
@@ -105,6 +108,7 @@ const panelComponents: Record<string, React.LazyExoticComponent<React.FC>> = {
     'emptyState',
     'errors',
     'howTo',
+    'moduleSummary',
     'orgAutomation',
     // Said of a backup taken as a user without View All Data.
     'readAs',
@@ -117,6 +121,7 @@ const panelComponents: Record<string, React.LazyExoticComponent<React.FC>> = {
     'emptyState',
     'errors',
     'howTo',
+    'moduleSummary',
     'syncParts',
   ]),
   migration: page(() => import('./pages/Migration/MigrationPage'), 'MigrationPage', [
@@ -174,6 +179,7 @@ const panelComponents: Record<string, React.LazyExoticComponent<React.FC>> = {
     'grappe',
     'howTo',
     'list',
+    'moduleSummary',
     'pagination',
     // The line that names the integrations of a sandbox which still call production.
     'productionEndpoints',

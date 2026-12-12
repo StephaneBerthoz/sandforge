@@ -288,7 +288,11 @@ test.describe('Automation panel — boot', () => {
     await openAutomation(page, []);
 
     await expect(page.getByTestId('empty-state')).toBeVisible();
-    await expect(page.getByTestId('empty-state')).toContainText('Build Your First Pipeline');
+    // Named and described as the launcher names and describes Automation.
+    await expect(page.getByTestId('empty-state').getByRole('heading')).toHaveText('Automation');
+    await expect(page.getByTestId('empty-state')).toContainText(
+      'Chain steps into a pipeline, run on demand, on a schedule or after a refresh',
+    );
     await expect(page.getByTestId('empty-action-button')).toHaveText('Connect an org');
     await expect(page.getByTestId('automation-page')).toHaveCount(0);
   });
@@ -299,7 +303,7 @@ test.describe('Automation panel — boot', () => {
     await expect(page.getByTestId('automation-page')).toBeVisible();
     await expect(page.getByTestId('page-header')).toContainText('Automation');
     await expect(page.getByTestId('page-header-subtitle')).toHaveText(
-      'Compose and save multi-step pipelines',
+      'Chain steps into a pipeline, run on demand, on a schedule or after a refresh',
     );
     await expect(page.getByTestId('automation-content')).toBeVisible();
   });

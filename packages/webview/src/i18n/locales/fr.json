@@ -542,8 +542,6 @@
     "dependencies": "Dépendances",
     "empty": "(vide)",
     "emptyState": {
-      "title": "Repérez les différences entre deux orgs",
-      "description": "Trois onglets : Différences entre une org source et une org cible, Déployer depuis le diff pour déployer ce qui diffère, et Aperçu des orgs pour voir les deux orgs côte à côte.",
       "step2": "Choisissez les orgs source et cible",
       "step3": "Sélectionnez les catégories de métadonnées à comparer",
       "step4": "Lancez la comparaison et passez les diffs en revue"
@@ -785,7 +783,6 @@
       "orgDefault": "Les paramètres régionaux de l'org (par défaut)",
       "hint": "Les personnes, sociétés, adresses et numéros de téléphone que le seed écrit sont tirés pour ces paramètres régionaux."
     },
-    "title": "Seed : données de test",
     "selectOrg": "Sélectionner l'org cible",
     "selectOrgDesc": "Choisissez l'org où les données seront générées",
     "selectObjects": "Sélectionner les objets",
@@ -1168,7 +1165,6 @@
       }
     },
     "emptyState": {
-      "title": "Remplissez votre sandbox de données de test réalistes",
       "step2": "Choisissez un modèle, ou Générer des données, Import CSV ou Copier des enregistrements d'une autre org",
       "step3": "Choisissez les objets et les volumes d'enregistrements",
       "step4": "Exécutez puis consultez les résultats"
@@ -1228,7 +1224,6 @@
       "historyRunningElsewhere": "en cours dans une autre fenêtre : le seed y écrit encore. Retirez-le une fois terminé"
     },
     "start": {
-      "subtitle": "Remplir une org de données réalistes",
       "otherWays": "Autres façons d'alimenter une org",
       "copyElsewhere": "Pour un enregistrement avec tout ce qui s'y rattache, Forge ; pour des objets entiers avec leurs parents, Autopilot.",
       "openModule": "Ouvrir {{module}}"
@@ -1485,8 +1480,6 @@
   },
   "sync": {
     "standardPricebookMatched": "Catalogue de prix standard : apparié à celui de l'org cible, jamais écrit.",
-    "title": "Synchroniser les données",
-    "subtitle": "Copier des enregistrements d'une org vers une autre",
     "selectOrgs": "Sélectionner les orgs",
     "selectOrgsDesc": "Choisissez les orgs source et cible",
     "sameOrgWarning": "La source et la cible sont la même org : choisissez une autre org comme cible pour continuer.",
@@ -1694,8 +1687,6 @@
       "timestamp": "Horodatage"
     },
     "emptyState": {
-      "title": "Copier des enregistrements entre deux orgs",
-      "description": "Sync copie des enregistrements d'une org dans une autre, avec des mappings de champs, des transformations et ce qu'il faut faire d'un enregistrement que la cible détient déjà.",
       "step2": "Choisissez les orgs source et cible",
       "step3": "Mappez les objets et les champs",
       "step4": "Lancez la synchronisation et vérifiez les résultats"
@@ -2401,8 +2392,6 @@
       "redact": "Caviarder"
     },
     "emptyState": {
-      "title": "Protégez les données de votre org",
-      "description": "DataOps masque les données de votre org, les sauvegarde et les restaure, traite les demandes des personnes concernées, nettoie les enregistrements dont personne n'a besoin, et vide des objets ou toute l'org.",
       "step2": "Sauvegardez les champs qu'un modèle masque avant de les masquer",
       "step3": "Masquez les champs sensibles avec un modèle",
       "step4": "Restaurez une sauvegarde dans l'org d'où elle provient"
@@ -3191,7 +3180,6 @@
     },
     "stepConfigDelay": "Délai (secondes)",
     "noExecution": "Aucune exécution active",
-    "subtitle": "Composez et enregistrez des pipelines en plusieurs étapes",
     "savePipeline": "Enregistrer le pipeline",
     "saving": "Enregistrement...",
     "pipelineSaved": "Pipeline enregistré",
@@ -3274,10 +3262,6 @@
       "rewindCheckpointUnusable": "Le point de contrôle de cette étape ne permet plus de revenir en arrière : choisissez-en un autre.",
       "paletteListed": "Seules les étapes qu'un pipeline exécute sont proposées.",
       "paletteWhy": "Pourquoi ?"
-    },
-    "emptyState": {
-      "title": "Créez votre premier pipeline",
-      "description": "Composez des pipelines sur un canevas visuel, enregistrez-les et exécutez-les : sauvegardez, générez des données, masquez et comparez des orgs, posez un point de contrôle et revenez-y, vérifiez leurs limites, affichez une notification."
     },
     "agenda": {
       "due": "À exécuter maintenant",
@@ -6789,7 +6773,6 @@
       "planning": "Génération du plan..."
     },
     "emptyState": {
-      "title": "Provisionnez votre sandbox automatiquement",
       "cta": "Sélectionner une org"
     },
     "refusal": {
@@ -6963,10 +6946,7 @@
     }
   },
   "frozen": {
-    "subtitle": "Extraire une fois, pseudonymiser de façon déterministe, rejouer à l'identique après chaque rafraîchissement de sandbox",
     "emptyState": {
-      "title": "Aucune org connectée",
-      "description": "Connectez une org Salesforce pour construire ou rejouer un jeu de données de référence figé.",
       "cta": "Connecter une org"
     },
     "status": {

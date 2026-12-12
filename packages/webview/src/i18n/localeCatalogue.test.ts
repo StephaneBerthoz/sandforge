@@ -887,11 +887,7 @@ describe('each locale reads as Salesforce’s own UI in that language, consisten
     frozen: 'Frozen Dataset',
   };
   /** Where Spanish and Portuguese write "Compare", the verb, and not the module. */
-  const COMPARE_THE_VERB = new Set([
-    'help.compareContent',
-    'compare.emptyState.description',
-    'errors.invalidType.forge.action',
-  ]);
+  const COMPARE_THE_VERB = new Set(['help.compareContent', 'errors.invalidType.forge.action']);
 
   it.each(NON_EN)(
     '%s names a module by its navigation label, not by its English name',

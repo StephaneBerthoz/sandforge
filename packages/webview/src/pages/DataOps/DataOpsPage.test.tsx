@@ -392,7 +392,11 @@ describe('DataOpsPage', () => {
   it('should show the data protection journey steps in the empty state', () => {
     useOrgStore.setState({ orgs: [] });
     render(<DataOpsPage />);
-    expect(screen.getByText('Protect your org data')).toBeDefined();
+    // Named and described as the launcher names and describes DataOps.
+    expect(screen.getByRole('heading', { level: 3 }).textContent).toBe('DataOps');
+    expect(
+      screen.getByText("Back up an org's data, mask it, erase a person's records and clean up"),
+    ).toBeDefined();
     expect(screen.getByTestId('empty-step-0').textContent).toContain(
       'Connect an org: import it from the Salesforce CLI or log in with your browser',
     );

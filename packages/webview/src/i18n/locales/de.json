@@ -542,8 +542,6 @@
     "dependencies": "Abhängigkeiten",
     "empty": "(leer)",
     "emptyState": {
-      "title": "Erkennen Sie Unterschiede zwischen zwei Orgs",
-      "description": "Drei Registerkarten: Unterschiede zwischen einer Quell- und einer Ziel-Org, Aus Diff bereitstellen, um bereitzustellen, was abweicht, und Org-Übersicht, um beide Orgs nebeneinander zu sehen.",
       "step2": "Quell- und Ziel-Org auswählen",
       "step3": "Zu vergleichende Metadatenkategorien auswählen",
       "step4": "Vergleich starten und Diffs prüfen"
@@ -785,7 +783,6 @@
       "orgDefault": "Das Gebietsschema der Org (Standard)",
       "hint": "Die Personen, Firmen, Adressen und Telefonnummern, die der Seed schreibt, werden für dieses Gebietsschema erzeugt."
     },
-    "title": "Seed: Testdaten",
     "selectOrg": "Ziel-Org auswählen",
     "selectOrgDesc": "Wählen Sie die Org, in der Daten generiert werden sollen",
     "selectObjects": "Objekte auswählen",
@@ -1168,7 +1165,6 @@
       }
     },
     "emptyState": {
-      "title": "Füllen Sie Ihre Sandbox mit realistischen Testdaten",
       "step2": "Eine Vorlage wählen, oder Daten generieren, CSV-Upload oder Datensätze aus einer anderen Org kopieren",
       "step3": "Objekte und Datensatzmengen festlegen",
       "step4": "Ausführen und Ergebnisse prüfen"
@@ -1228,7 +1224,6 @@
       "historyRunningElsewhere": "läuft in einem anderen Fenster: Der Seed schreibt dort noch. Entfernen Sie ihn, wenn er beendet ist"
     },
     "start": {
-      "subtitle": "Eine Org mit realistischen Daten füllen",
       "otherWays": "Weitere Wege, eine Org zu befüllen",
       "copyElsewhere": "Für einen Datensatz mit allem, was daran hängt, Forge; für ganze Objekte mit ihren übergeordneten Datensätzen, Autopilot.",
       "openModule": "{{module}} öffnen"
@@ -1485,8 +1480,6 @@
   },
   "sync": {
     "standardPricebookMatched": "Standardpreisbuch: dem der Ziel-Org zugeordnet, nie geschrieben.",
-    "title": "Daten synchronisieren",
-    "subtitle": "Datensätze von einer Org in eine andere kopieren",
     "selectOrgs": "Orgs auswählen",
     "selectOrgsDesc": "Quell- und Ziel-Org wählen",
     "sameOrgWarning": "Quelle und Ziel sind dieselbe Org: Wählen Sie eine andere Org als Ziel, um fortzufahren.",
@@ -1694,8 +1687,6 @@
       "timestamp": "Zeitstempel"
     },
     "emptyState": {
-      "title": "Datensätze zwischen zwei Orgs kopieren",
-      "description": "Sync kopiert Datensätze von einer Org in eine andere, mit Feld-Zuordnungen, Transformationen und dem, was mit einem Datensatz geschieht, den das Ziel schon hat.",
       "step2": "Quell- und Ziel-Org auswählen",
       "step3": "Objekte und Felder mappen",
       "step4": "Sync starten und Ergebnisse prüfen"
@@ -2401,8 +2392,6 @@
       "redact": "Schwärzen"
     },
     "emptyState": {
-      "title": "Schützen Sie die Daten Ihrer Org",
-      "description": "DataOps maskiert Ihre Org-Daten, sichert sie und stellt sie wieder her, bearbeitet Betroffenenanfragen, bereinigt die Datensätze, die niemand braucht, und leert Objekte oder die ganze Org.",
       "step2": "Sichern Sie vor dem Maskieren die Felder, die eine Vorlage maskiert",
       "step3": "Sensible Felder mit einer Vorlage maskieren",
       "step4": "Eine Sicherung in die Org zurückspielen, aus der sie stammt"
@@ -3191,7 +3180,6 @@
     },
     "stepConfigDelay": "Verzögerung (Sekunden)",
     "noExecution": "Keine aktive Ausführung",
-    "subtitle": "Mehrstufige Pipelines zusammenstellen und speichern",
     "savePipeline": "Pipeline speichern",
     "saving": "Speichern...",
     "pipelineSaved": "Pipeline erfolgreich gespeichert",
@@ -3274,10 +3262,6 @@
       "rewindCheckpointUnusable": "Auf den Prüfpunkt dieses Schritts kann nicht mehr zurückgesetzt werden: Wählen Sie einen anderen.",
       "paletteListed": "Aufgeführt sind nur die Schritte, die eine Pipeline ausführt.",
       "paletteWhy": "Warum?"
-    },
-    "emptyState": {
-      "title": "Erstellen Sie Ihre erste Pipeline",
-      "description": "Stellen Sie Pipelines auf einer visuellen Arbeitsfläche zusammen, speichern und starten Sie sie: Orgs sichern, mit Testdaten füllen, maskieren und vergleichen, einen Prüfpunkt setzen und darauf zurücksetzen, ihre Limits prüfen, eine Benachrichtigung anzeigen."
     },
     "agenda": {
       "due": "Jetzt fällig",
@@ -6789,7 +6773,6 @@
       "planning": "Plan wird generiert..."
     },
     "emptyState": {
-      "title": "Stellen Sie Ihre Sandbox automatisch bereit",
       "cta": "Org auswählen"
     },
     "refusal": {
@@ -6963,10 +6946,7 @@
     }
   },
   "frozen": {
-    "subtitle": "Einmal extrahieren, deterministisch pseudonymisieren, nach jedem Sandbox-Refresh identisch wieder laden",
     "emptyState": {
-      "title": "Keine Org verbunden",
-      "description": "Verbinden Sie eine Salesforce-Org, um ein eingefrorenes Referenz-Dataset zu erstellen oder erneut zu laden.",
       "cta": "Org verbinden"
     },
     "status": {
