@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { READ_AS_SOQL } from '../../core/metadata/readAs.js';
 import { ForgeMetadataDiff } from './ForgeMetadataDiff.js';
@@ -381,6 +381,64 @@ describe('what Review reads of the two orgs beside their describes', () => {
       }),
     ]);
     expect(compared.diffs[0]).not.toHaveProperty('orgErrorCode');
+  });
+
+  it('gives its code to a statement the org halted that the deadline then kept from going again', async () => {
+    // Sent, halted by the org, then refused by the read itself as the time
+    // ran out: taken for the org's refusal, its reason went to the page in
+    // English, "not read within 40 s" in a French sentence.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      const start = Date.now();
+      const statements = Array.from({ length: 5 }, (_, n) => ({
+        soql: `SELECT QualifiedApiName FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = 'Obj${n}__c' AND QualifiedApiName IN ('Due__c')`,
+        taken: false,
+        reason: undefined as string | undefined,
+        unread: undefined as unknown,
+      }));
+      let composites = 0;
+
+      await readDefinitionsInComposites(
+        statements.map((statement) => ({
+          soql: statement.soql,
+          take: () => {
+            statement.taken = true;
+          },
+          refused: (reason, unread) => {
+            statement.reason = reason;
+            statement.unread = unread;
+          },
+        })),
+        async (soqls) => {
+          composites++;
+          // The org runs the first and halts the rest; its answer comes past the deadline.
+          vi.setSystemTime(start + 41_000);
+          return soqls.map((_, index) =>
+            index === 0
+              ? { records: [] }
+              : { refused: 'PROCESSING_HALTED: Limit reached.', halted: true as const },
+          );
+        },
+        {
+          by: {
+            at: start + 40_000,
+            late: 'not read within 40 s',
+            unread: { code: 'NOT_READ_WITHIN', limit: 40 },
+          },
+        },
+      );
+
+      expect(composites).toBe(1);
+      expect(statements[0]?.taken).toBe(true);
+      expect(statements.slice(1).map(({ reason, unread }) => ({ reason, unread }))).toEqual(
+        Array.from({ length: 4 }, () => ({
+          reason: 'not read within 40 s',
+          unread: { code: 'NOT_READ_WITHIN', limit: 40 },
+        })),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('sends FieldDefinition nothing once the caller has stopped the comparison, and says why of each field', async () => {

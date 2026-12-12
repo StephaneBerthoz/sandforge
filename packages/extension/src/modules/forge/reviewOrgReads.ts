@@ -142,6 +142,9 @@ export async function readDefinitionsInComposites(
   let stopped: NotRead | undefined;
   const settled = new Set<DefinitionStatement>();
   const sentSoqls = new Set<string>();
+  // Refused here, once stopped, though sent before: one the org halted that
+  // was to go again. Its reason is SandForge's, never the org's.
+  const keptBack = new Set<string>();
   const settle = (statement: DefinitionStatement, answer: () => void): void => {
     if (settled.has(statement)) return;
     settled.add(statement);
@@ -172,6 +175,7 @@ export async function readDefinitionsInComposites(
           if (stopped === undefined && by && late && Date.now() >= by.at) stop(late);
           if (stopped !== undefined) {
             const { reason } = stopped;
+            for (const soql of soqls) keptBack.add(soql);
             return soqls.map(() => ({ refused: reason }));
           }
           sent++;
@@ -183,11 +187,13 @@ export async function readDefinitionsInComposites(
             queries: statements.map((statement) => ({
               soql: statement.soql,
               take: (records, more) => settle(statement, () => statement.take(records, more)),
-              // One never sent was left out by the bound of requests, or by
-              // the stop; one sent, by the org.
+              // One never sent, or kept back here, was left out by the bound
+              // of requests, or by the stop; one sent, by the org.
               refused: (reason) =>
                 settle(statement, () => {
-                  if (sentSoqls.has(statement.soql)) return statement.refused(reason);
+                  if (sentSoqls.has(statement.soql) && !keptBack.has(statement.soql)) {
+                    return statement.refused(reason);
+                  }
                   const notRead = stopped ?? PAST_THE_MOST;
                   statement.refused(notRead.reason, notRead.unread);
                 }),
