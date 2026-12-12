@@ -131,6 +131,53 @@ const RunRow: React.FC<{
           })}
         </p>
       )}
+      {row.leftUncounted && row.leftUncounted.length > 0 && (
+        <p className="text-text-secondary" data-testid={`${testId}-uncounted`}>
+          {t('reports.inThisOrg.leftUncounted', { objects: row.leftUncounted.join(', ') })}
+        </p>
+      )}
+      {/* What a run killed during a call, or a Bulk API job, may have left
+          that no file names, and what settles it: said nowhere on this tab,
+          such a run read as one that left nothing. */}
+      {row.inFlightCall && (
+        <p className="flex flex-col text-text-secondary" data-testid={`${testId}-in-flight`}>
+          <span>
+            {t('reports.inThisOrg.inFlightCall', {
+              object: row.inFlightCall.objectApiName,
+              rows: row.inFlightCall.rows,
+              at: minute(row.inFlightCall.at),
+            })}
+          </span>
+          {!under && (
+            <span>
+              {take.page
+                ? t('reports.inThisOrg.inFlightCallPage')
+                : t('reports.inThisOrg.inFlightCallLine')}
+            </span>
+          )}
+        </p>
+      )}
+      {row.jobsUnanswered?.map((job) => (
+        <p
+          key={job.job}
+          className="flex flex-col text-text-secondary"
+          data-testid={`${testId}-job`}
+        >
+          <span>
+            {t('reports.inThisOrg.jobUnanswered', {
+              job: job.job,
+              object: job.objectApiName,
+              rows: job.rows,
+              at: minute(job.at),
+            })}
+          </span>
+          {!under && (
+            <span>
+              {take.page ? t('reports.inThisOrg.jobPage') : t('reports.inThisOrg.jobLine')}
+            </span>
+          )}
+        </p>
+      ))}
       {row.runs && row.runs.length > 0 && (
         <ul className="flex flex-col">
           {row.runs.map((run) => (

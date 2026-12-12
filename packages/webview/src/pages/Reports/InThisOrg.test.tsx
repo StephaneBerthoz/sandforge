@@ -223,6 +223,87 @@ describe('InThisOrg', () => {
     );
   });
 
+  it('shows the call a run stopped during and the Bulk API job no line answers, each with what settles it', () => {
+    // No page read the call: a run killed during one read as a run that
+    // left nothing, and its jobs were named nowhere.
+    const JOB = '750000000000001AAA';
+    const cut: InventoryRow = {
+      ...cliSeed,
+      runId: 'seed-cut',
+      state: 'unfinished',
+      objects: [],
+      inFlightCall: { objectApiName: 'Contact', rows: 20, at: '2026-12-01T10:02:00.000Z' },
+      jobsUnanswered: [
+        { job: JOB, objectApiName: 'Task', rows: 250, at: '2026-12-01T10:03:00.000Z' },
+      ],
+      takeBack: {
+        command: { tool: 'seed', words: ['--remove', RUN_FILE, '--target', 'TGT', '--sweep-list'] },
+      },
+    };
+    const panelCut: InventoryRow = {
+      ...panelSeed,
+      kind: 'sync',
+      module: 'sync',
+      runId: 'sync-cut',
+      state: 'unfinished',
+      inFlightCall: { objectApiName: 'Case', rows: 5, at: '2026-12-01T09:00:00.000Z' },
+      jobsUnanswered: [
+        { job: JOB, objectApiName: 'Case', rows: 300, at: '2026-12-01T09:01:00.000Z' },
+      ],
+      takeBack: { page: 'sync' },
+    };
+    render(<InThisOrg {...props({ inventory: inventory({ rows: [cut, panelCut] }) })} />);
+
+    const seedRow = within(screen.getByTestId('in-this-org-kind-seed'));
+    expect(seedRow.getByTestId('in-this-org-row-seed-in-flight').textContent).toBe(
+      'Stopped during a call of Contact — rows: 20, sent 2026-12-01 10:02. What the org took ' +
+        "of it is in no file.Its removal's --sweep-list shows what the run's user created then, " +
+        "and --sweep takes what it ties to the run; once nothing of it is left in the call's " +
+        'window, the call is settled and named no more.',
+    );
+    expect(seedRow.getByTestId('in-this-org-row-seed-job').textContent).toBe(
+      `Bulk API job ${JOB} of Task — rows: 250, sent 2026-12-01 10:03, not read back. What it ` +
+        'wrote is in no file.Its removal reads the job back by its id first, and takes what it ' +
+        'created.',
+    );
+    expect(seedRow.getByTestId('in-this-org-row-seed-line').textContent).toContain(
+      `npx sandforge seed --remove ${RUN_FILE} --target TGT --sweep-list`,
+    );
+    const syncRow = within(screen.getByTestId('in-this-org-kind-sync'));
+    expect(syncRow.getByTestId('in-this-org-row-sync-in-flight').textContent).toContain(
+      "Its page's removal does not take what the call left.",
+    );
+    expect(syncRow.getByTestId('in-this-org-row-sync-job').textContent).toContain(
+      'Its page reads the job back by its id when it lists the run, and its removal takes what ' +
+        'it created.',
+    );
+  });
+
+  it('says of a mute that stopped as it assigned a set that how many it left is not known', () => {
+    const mute: InventoryRow = {
+      kind: 'mute',
+      module: 'mute',
+      runId: 'killed-assigning',
+      startedAt: '2026-12-04T11:30:00.000Z',
+      state: 'unfinished',
+      objects: [],
+      leftUncounted: ['PermissionSetAssignment'],
+      takeBack: {
+        command: { tool: 'audit', words: ['--left', '--release-mute', '--org', 'TGT'] },
+      },
+    };
+    render(<InThisOrg {...props({ inventory: inventory({ rows: [mute] }) })} />);
+
+    expect(screen.getByTestId('in-this-org-row-mute-uncounted').textContent).toBe(
+      'PermissionSetAssignment — left: not known. Its run stopped as it assigned a permission ' +
+        'set, made or not.',
+    );
+    expect(screen.queryByTestId('in-this-org-row-mute-objects')).toBeNull();
+    expect(screen.getByTestId('in-this-org-row-mute-line').textContent).toContain(
+      'npx sandforge audit --left --release-mute --org TGT',
+    );
+  });
+
   it('says a read that failed, with a retry, and a read under way', () => {
     const onRetry = vi.fn();
     const { rerender } = render(
