@@ -436,8 +436,11 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
   }
   if (row.inFlightCall) {
     const call = row.inFlightCall;
+    const what = call.broke
+      ? `a call of ${call.rows} ${call.objectApiName} row(s) broke once it was out`
+      : `stopped during a call of ${call.rows} ${call.objectApiName} row(s)`;
     lines.push(
-      `${pad}stopped during a call of ${call.rows} ${call.objectApiName} row(s), ${minute(call.at)}: ` +
+      `${pad}${what}, ${minute(call.at)}: ` +
         "what the org took of it is in no file; --sweep-list of its removal shows what the run's " +
         'user created then, and --sweep takes what it ties to the run',
     );

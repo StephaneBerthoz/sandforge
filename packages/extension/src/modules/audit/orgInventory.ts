@@ -74,6 +74,7 @@ import {
 } from '../frozendataset/SasReferenceIdMappingStore.js';
 import { SasPathGuard } from '../frozendataset/SasPathGuard.js';
 import { SEED_RUNS_DIR } from '../seed/SeedRunCreations.js';
+import { restCallsOpen } from '../sync/inFlightCall.js';
 import {
   SYNC_RUNS_DIR,
   SyncRunCreations,
@@ -314,7 +315,13 @@ function runFileRow(
       ? [{ job: call.job, objectApiName: call.objectApiName, rows: call.rows, at: call.at }]
       : [],
   );
-  const callsUnanswered = (run.end === undefined && run.inFlight !== undefined) || jobs.length > 0;
+  // The REST calls whose rows the org may hold: the one a run cut short was
+  // making, and each that broke once out, the run ended or not.
+  const callsOpen = restCallsOpen(run);
+  const callsUnanswered =
+    (run.end === undefined && run.inFlight !== undefined) ||
+    callsOpen.length > 0 ||
+    jobs.length > 0;
   if (objects.length === 0 && restoreLeft === 0 && undeleteLeft === 0 && !callsUnanswered)
     return undefined;
   const running = isRunning(run, context.self, context.checks);
@@ -328,10 +335,15 @@ function runFileRow(
   // job is read back by its id by the removal, and needs no listing. Said
   // nowhere, such a run was a line that left nothing, the removal it offered
   // said the file named nothing, and nothing said where the call's records were.
-  const call = run.inFlight;
+  const [call] = callsOpen;
   const inFlightCall =
-    state === 'unfinished' && call !== undefined && call.job === undefined
-      ? { objectApiName: call.objectApiName, rows: call.rows, at: call.at }
+    (state === 'unfinished' || state === 'ended') && call !== undefined
+      ? {
+          objectApiName: call.objectApiName,
+          rows: call.rows,
+          at: call.at,
+          ...(call.broke ? { broke: true as const } : {}),
+        }
       : undefined;
   /** The call alone is left: what shows its records is the line, the listing of what the run's user created then. */
   const callAlone =

@@ -311,6 +311,24 @@ describe('SeedRunHistory', () => {
     expect(screen.queryByTestId('seed-run-history-in-flight-op-none')).toBeNull();
   });
 
+  it('says a call that broke once out of a seed that ended as broken, not as a stop', () => {
+    render(<SeedRunHistory />);
+    answer('seed:removal:list', 'seed:removal:list:response', {
+      runs: [
+        {
+          ...RUNS[0],
+          runId: 'op-broke',
+          inFlight: { objectApiName: 'Contact', rows: 2, broke: true },
+        },
+      ],
+    });
+
+    expect(screen.getByTestId('seed-run-history-in-flight-op-broke').textContent).toBe(
+      'A call of 2 Contact records broke once it was out, its answer never back: those the org ' +
+        'took are not in this count, and no file names them.',
+    );
+  });
+
   it('says a seed still writing in this window is running, offers no removal, and leads to Live Operations', () => {
     useAppStore.setState({ currentRoute: 'seed' });
     render(<SeedRunHistory />);

@@ -350,6 +350,28 @@ describe('SeedRemovalHandler', () => {
       expect(listed.find((run) => run.runId === 'op-live')?.inFlight).toBeUndefined();
     });
 
+    it('lists the call that broke once out of a seed that ended, said as broken, though it created nothing', async () => {
+      // Its file kept, it was listed as a seed that created nothing, and the
+      // call's records in the org were said nowhere on the page.
+      const recorder = runs.recorder({ runId: 'op-broke', targetOrgId: TARGET });
+      recorder.sending('Contact', 2);
+      recorder.broken?.('Contact', 2);
+      await recorder.end({
+        status: 'failure',
+        finishedAt: new Date().toISOString(),
+        objectResults: [],
+      });
+
+      await handler.handle(buildMsg('seed:removal:list', {}));
+
+      const [listed] = lists();
+      expect(listed.find((run) => run.runId === 'op-broke')).toMatchObject({
+        created: 0,
+        inFlight: { objectApiName: 'Contact', rows: 2, broke: true },
+      });
+      expect(listed.find((run) => run.runId === 'op-broke')).not.toHaveProperty('unfinished');
+    });
+
     it('lists a run whose window closed under it as unfinished, dated by its last write, and removes what it wrote', async () => {
       const recorder = runs.recorder({
         runId: 'op-cut',

@@ -687,6 +687,43 @@ describe('readOrgInventory: a run stopped during a call', () => {
     expect((await read()).rows).toEqual([]);
   });
 
+  it('names the call a run that ended left broken once out, and gives --sweep-list once nothing else is left', async () => {
+    // Read of a run with no end alone, a run that ended with a call that
+    // broke was listed as leaving nothing, while its removal ended on 3.
+    const file = runFile(
+      journal,
+      'seed-runs',
+      'broke',
+      { targetOrgId: ORG, targetOrganizationId: ORG },
+      [],
+      {
+        lines: [
+          sending,
+          {
+            broken: { object: 'Task', rows: 20, at: CALL_AT, brokeAt: '2026-12-01T10:02:30.000Z' },
+          },
+        ],
+      },
+    );
+
+    const { rows } = await read();
+
+    expect(rows).toEqual([
+      expect.objectContaining({
+        runId: 'broke',
+        state: 'ended',
+        objects: [],
+        inFlightCall: { objectApiName: 'Task', rows: 20, at: CALL_AT, broke: true },
+        takeBack: {
+          command: {
+            tool: 'seed',
+            words: ['--remove', file, '--target', 'TGT', '--sweep-list'],
+          },
+        },
+      }),
+    ]);
+  });
+
   it('names no call of a Bulk API job, which a removal reads back by its id', async () => {
     const file = runFile(
       journal,

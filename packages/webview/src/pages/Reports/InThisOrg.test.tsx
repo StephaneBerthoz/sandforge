@@ -280,6 +280,31 @@ describe('InThisOrg', () => {
     );
   });
 
+  it('says a call that broke once out of a run that ended as broken, not as a stop', () => {
+    const broke: InventoryRow = {
+      ...cliSeed,
+      runId: 'seed-broke',
+      state: 'ended',
+      objects: [],
+      inFlightCall: {
+        objectApiName: 'Contact',
+        rows: 2,
+        at: '2026-12-01T10:02:00.000Z',
+        broke: true,
+      },
+      takeBack: {
+        command: { tool: 'seed', words: ['--remove', RUN_FILE, '--target', 'TGT', '--sweep-list'] },
+      },
+    };
+    render(<InThisOrg {...props({ inventory: inventory({ rows: [broke] }) })} />);
+
+    const row = within(screen.getByTestId('in-this-org-kind-seed'));
+    expect(row.getByTestId('in-this-org-row-seed-in-flight').textContent).toContain(
+      'A call of Contact broke once it was out — rows: 2, sent 2026-12-01 10:02. What the org ' +
+        'took of it is in no file.',
+    );
+  });
+
   it('says of a mute that stopped as it assigned a set that how many it left is not known', () => {
     const mute: InventoryRow = {
       kind: 'mute',

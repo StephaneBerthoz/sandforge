@@ -576,9 +576,11 @@ export interface SeedRunRemovalInfo {
   /**
    * Of a run that stopped part way, the call it had under way, which no line
    * of its file answers: the rows of it the target took are in the org and
-   * not in `created`, until a line of the call says them.
+   * not in `created`, until a line of the call says them. Or, `broke`, a
+   * call that broke once it was out, its answer never back, which a run
+   * that went on, or ended, names until a sweep settles it.
    */
-  inFlight?: { objectApiName: string; rows: number };
+  inFlight?: { objectApiName: string; rows: number; broke?: true };
   /**
    * Set for a run still writing in this window: it has no end yet because it
    * has not ended, not because its window closed. Its removal is refused

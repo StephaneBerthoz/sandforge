@@ -258,6 +258,10 @@ export class SeedRemovalHandler implements DomainHandler {
   /** What a run kept, as the page reads it, and why no removal can run when none can. */
   private infoOf(run: SyncRunKept): SeedRunRemovalInfo {
     const plan = syncRemovalPlan(run);
+    const writing = !run.end && (this.isRunning(run.runId) || this.elsewhere(run));
+    const [broken] = run.brokenCalls ?? [];
+    /** The call the page names: under way as the run stopped, or the first that broke once out. */
+    const call = writing ? undefined : ((run.end ? undefined : run.inFlight) ?? broken);
     const info: SeedRunRemovalInfo = {
       runId: run.runId,
       targetOrgId: run.targetOrgId,
@@ -276,19 +280,19 @@ export class SeedRemovalHandler implements DomainHandler {
           ? { running: true as const }
           : this.elsewhere(run)
             ? { runningElsewhere: true as const }
-            : {
-                unfinished: true as const,
-                // The call it had under way: a stop with a call in flight
-                // listed two records created when the org held three.
-                ...(run.inFlight
-                  ? {
-                      inFlight: {
-                        objectApiName: run.inFlight.objectApiName,
-                        rows: run.inFlight.rows,
-                      },
-                    }
-                  : {}),
-              }),
+            : { unfinished: true as const }),
+      // The call it had under way: a stop with a call in flight listed two
+      // records created when the org held three. Or one that broke once out,
+      // which a run that went on and ended names too (`brokenCalls`).
+      ...(call
+        ? {
+            inFlight: {
+              objectApiName: call.objectApiName,
+              rows: call.rows,
+              ...(call === broken ? { broke: true as const } : {}),
+            },
+          }
+        : {}),
       created: createdCount(run),
       // What a rewind's mark on the line tells inside its checkpoint from outside it.
       objects: [

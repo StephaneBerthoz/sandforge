@@ -365,6 +365,40 @@ describe('sandforge-sync --remove, a job the org can no longer be asked about', 
     expect(makeConn).not.toHaveBeenCalled();
   });
 
+  it('says in audit --left a call that broke once out, not as a run stopped during it', () => {
+    const lines = leftLines(
+      {
+        readAt: new Date().toISOString(),
+        rows: [
+          {
+            kind: 'sync',
+            module: 'sync',
+            surface: 'cli',
+            runId: 'sandforge-sync-broke',
+            state: 'ended',
+            objects: [],
+            inFlightCall: {
+              objectApiName: 'Contact',
+              rows: 2,
+              at: '2026-12-01T10:02:00.000Z',
+              broke: true,
+            },
+            takeBack: { command: { tool: 'sync', words: ['--remove', 'f', '--target', 'TGT'] } },
+          },
+        ],
+        notTracked: [],
+        unread: [],
+        panelRead: false,
+        organizationIdKnown: true,
+      },
+      'TGT',
+      dir,
+    ).join('\n');
+
+    expect(lines).toContain('a call of 2 Contact row(s) broke once it was out, ');
+    expect(lines).not.toContain('stopped during a call');
+  });
+
   it('is named by audit --left with what its listing sees of a Sync run, ended or not', () => {
     const lines = leftLines(
       {

@@ -140,7 +140,16 @@ export interface InventoryRow {
    * then; once a sweep, or its listing, finds nothing of it left in its
    * window, the run names it no more.
    */
-  inFlightCall?: { objectApiName: string; rows: number; at: string };
+  inFlightCall?: {
+    objectApiName: string;
+    rows: number;
+    at: string;
+    /**
+     * Set for a call that broke once it was out, its answer never back: the
+     * run went on, or ended, and the call stays named until a sweep settles it.
+     */
+    broke?: true;
+  };
   /**
    * Of a Seed or Sync run: the Bulk API jobs the org opened for it that no
    * line of its file answers, whether it ended or not — killed, or ended by

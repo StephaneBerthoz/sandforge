@@ -142,11 +142,16 @@ const RunRow: React.FC<{
       {row.inFlightCall && (
         <p className="flex flex-col text-text-secondary" data-testid={`${testId}-in-flight`}>
           <span>
-            {t('reports.inThisOrg.inFlightCall', {
-              object: row.inFlightCall.objectApiName,
-              rows: row.inFlightCall.rows,
-              at: minute(row.inFlightCall.at),
-            })}
+            {t(
+              row.inFlightCall.broke
+                ? 'reports.inThisOrg.brokenCall'
+                : 'reports.inThisOrg.inFlightCall',
+              {
+                object: row.inFlightCall.objectApiName,
+                rows: row.inFlightCall.rows,
+                at: minute(row.inFlightCall.at),
+              },
+            )}
           </span>
           {!under && (
             <span>

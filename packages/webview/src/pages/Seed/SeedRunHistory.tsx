@@ -168,11 +168,17 @@ export const SeedRunHistory: React.FC = () => {
                         className="text-status-warning"
                         data-testid={`seed-run-history-in-flight-${run.runId}`}
                       >
-                        {t('seed.removal.historyInFlight', {
-                          count: run.inFlight.rows,
-                          formatted: formatNumber(run.inFlight.rows),
-                          object: run.inFlight.objectApiName,
-                        })}
+                        {/* A call that broke once out, the run gone on or ended: no stop. */}
+                        {t(
+                          run.inFlight.broke
+                            ? 'seed.removal.historyBroken'
+                            : 'seed.removal.historyInFlight',
+                          {
+                            count: run.inFlight.rows,
+                            formatted: formatNumber(run.inFlight.rows),
+                            object: run.inFlight.objectApiName,
+                          },
+                        )}
                       </span>
                     )}
                     {/* Still writing in this window: it has no end because it
