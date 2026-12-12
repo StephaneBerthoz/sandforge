@@ -90,8 +90,41 @@ interface SweepAnswer {
   runId: string;
   listing: ForgeSweepListing;
   /** The call the run names, as the list left it: settled once it found nothing of it. */
-  call?: { objectApiName: string; rows: number; settled: boolean };
+  call?: {
+    objectApiName: string;
+    rows: number;
+    settled: boolean;
+    unchecked?: { at: string; runFile: string };
+  };
 }
+
+/**
+ * The command that settles at the person's word a call whose window nothing
+ * of the run left in the org dates (`--accept-unread-call`), as the card
+ * gives a job's: no sweep can, and the next run of the configuration stays
+ * refused until it is settled.
+ */
+const UncheckedCall: React.FC<{
+  object: string;
+  unchecked: { at: string; runFile: string };
+  targetWord: string;
+  org: string;
+}> = ({ object, unchecked, targetWord, org }) => {
+  const { t } = useTranslation();
+  return (
+    <div className="flex flex-col gap-0.5" data-testid="sync-removal-call-unchecked">
+      <p className="text-[11px] text-status-warning">
+        {t('runRemoval.sync.callUnchecked', { object, org })}
+      </p>
+      <code className="text-[10px] font-mono text-text-secondary wrap-break-word">
+        {`sandforge sync --remove ${quotedPath(unchecked.runFile)} --target ${targetWord} --accept-unread-call ${object}@${unchecked.at}`}
+      </code>
+      {targetWord === ALIAS_PLACEHOLDER && (
+        <p className="text-[10px] text-text-secondary">{t('asCode.noAlias', { org })}</p>
+      )}
+    </div>
+  );
+};
 
 /** What `sync:remove:automation` and `seed:remove:automation` answer. */
 export interface RunRemovalAutomationAnswer {
@@ -224,11 +257,13 @@ export const RunRemovalAutomation: React.FC<{
 const SyncRemovalSweep: React.FC<{
   runId: string;
   org: string;
+  /** What the command line names the target by: its alias of its own, or `<alias>`. */
+  targetWord: string;
   ticks: SweepTicks;
   onTicksChange: (ticks: SweepTicks) => void;
   /** Told what it read, null until it has: what the confirmation reads the automation of. */
   onListing: (listing: ForgeSweepListing | null) => void;
-}> = ({ runId, org, ticks, onTicksChange, onListing }) => {
+}> = ({ runId, org, targetWord, ticks, onTicksChange, onListing }) => {
   const { t } = useTranslation();
   const headingId = useId();
   const read = useBridgeMutation<SweepAnswer>('sync:remove:sweep', {
@@ -264,6 +299,14 @@ const SyncRemovalSweep: React.FC<{
     body = (
       <>
         {/* Settled by this list, as --sweep-list settles it: the next run goes. */}
+        {call?.unchecked && (
+          <UncheckedCall
+            object={call.objectApiName}
+            unchecked={call.unchecked}
+            targetWord={targetWord}
+            org={org}
+          />
+        )}
         {call?.settled && (
           <p data-testid="sync-sweep-call-settled" className="text-text-secondary">
             {t('runRemoval.sync.callSettled', {
@@ -756,6 +799,14 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
               },
             )}
           </p>
+          {result.inFlightCall.unchecked && (
+            <UncheckedCall
+              object={result.inFlightCall.objectApiName}
+              unchecked={result.inFlightCall.unchecked}
+              targetWord={targetWord}
+              org={org}
+            />
+          )}
           {!result.inFlightCall.settled && result.inFlightCall.said !== '' && (
             <p className="text-[10px] text-text-secondary wrap-break-word">
               {result.inFlightCall.said}
@@ -920,6 +971,7 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
           <SyncRemovalSweep
             runId={runId}
             org={org}
+            targetWord={targetWord}
             ticks={ticks}
             onTicksChange={setTicks}
             onListing={setSweepListing}

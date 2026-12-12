@@ -428,7 +428,18 @@ export interface SyncRemoveSweepResponse extends BaseMessage {
      * the listing left it: settled once it found nothing of it in the call's
      * window, as `--sweep-list` settles it. Absent when the run names none.
      */
-    call?: { objectApiName: string; rows: number; settled: boolean };
+    call?: {
+      objectApiName: string;
+      rows: number;
+      settled: boolean;
+      /**
+       * Set when the call's window cannot be checked, nothing the run created
+       * left in the org or its recycle bin to date it: no sweep settles it,
+       * `--accept-unread-call <Object>@<at>` of the removal of `runFile` does,
+       * at the person's word.
+       */
+      unchecked?: { at: string; runFile: string };
+    };
   };
 }
 

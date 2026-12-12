@@ -466,6 +466,35 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
     expect(org.rows.get('Account')?.map((row) => row.Id)).toEqual([ACCOUNT]);
   });
 
+  it('settles nothing by its list or its sweep once nothing the run created is left in the org, and gives the card the run’s file and the call’s date', async () => {
+    // Dated by this machine's clock alone, the window settled a call whose
+    // records were in the org: the person settles it at a word, from the
+    // command line, which the card names.
+    org.rows.set('Account', []);
+    org.rows.set('Contact', []);
+
+    await handler.handle(buildMsg('sync:remove:sweep', { runId: 'run-killed' }));
+    const [answer] = vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map(([message]) => message as BaseMessage & { payload: Record<string, unknown> })
+      .filter((message) => message.type === 'sync:remove:sweep:response');
+    expect(answer?.payload.call).toEqual({
+      objectApiName: 'Contact',
+      rows: 1,
+      settled: false,
+      unchecked: { at: CALL_AT, runFile: runs.pathOf('run-killed') },
+    });
+
+    await handler.handle(buildMsg('sync:remove', { runId: 'run-killed', sweep: true }));
+
+    expect(removed()?.inFlightCall).toMatchObject({
+      settled: false,
+      unchecked: { at: CALL_AT, runFile: runs.pathOf('run-killed') },
+    });
+    expect((await runs.get('run-killed'))?.inFlight).toMatchObject({ objectApiName: 'Contact' });
+    expect((await nextRun()).refusal).toContain('holds a call of 1 Contact row(s)');
+  });
+
   it('answers partial, and records it so, while a Bulk API job of the run no line answers stays', async () => {
     // Said success, the removal left the run open for its job, the next run
     // refused for it, as the command line's says partial and ends on 3.

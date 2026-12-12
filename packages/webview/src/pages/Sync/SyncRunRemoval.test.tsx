@@ -393,6 +393,41 @@ describe('SyncRunRemoval', () => {
     expect(sentAll('sync:remove').pop()?.payload).toEqual({ runId: 'run-1', includeChanged: true });
   });
 
+  it('names, for a call nothing of the run is left to check, the command that settles it at your word', () => {
+    // No sweep can settle it: named nowhere, the next run stayed refused.
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', {
+      info: { ...KEPT, inFlight: { objectApiName: 'Contact', rows: 3 } },
+    });
+    confirmRemoval();
+    answer('sync:remove', 'sync:remove:response', {
+      result: {
+        ...DONE,
+        status: 'partial',
+        inFlightCall: {
+          objectApiName: 'Contact',
+          rows: 3,
+          settled: false,
+          said: '',
+          unchecked: {
+            at: '2026-10-14T08:00:06.000Z',
+            runFile: '/home/someone/storage/sync-runs/run-1.ndjson',
+          },
+        },
+      },
+    });
+
+    const unchecked = screen.getByTestId('sync-removal-call-unchecked').textContent ?? '';
+    expect(unchecked).toContain(
+      'Nothing the run created is left in DEV-SANDBOX or its recycle bin to date the window of ' +
+        'its call of Contact',
+    );
+    expect(unchecked).toContain(
+      'sandforge sync --remove /home/someone/storage/sync-runs/run-1.ndjson --target DEV-SANDBOX ' +
+        '--accept-unread-call Contact@2026-10-14T08:00:06.000Z',
+    );
+  });
+
   it('says the call the confirmation’s list settled, finding nothing of it', () => {
     // Settled by the list as --sweep-list settles it: said nowhere, the card
     // still read as if the call kept the next run refused.

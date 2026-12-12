@@ -650,6 +650,13 @@ export interface SyncRemovalResult {
     settled: boolean;
     said: string;
     unswept?: true;
+    /**
+     * Set when the call's window cannot be checked, nothing the run created
+     * left in the org or its recycle bin to date it: no sweep settles it,
+     * `--accept-unread-call <Object>@<at>` of the removal of `runFile` does,
+     * at the person's word.
+     */
+    unchecked?: { at: string; runFile: string };
   };
   /**
    * What the run muted of the target's automation, when it was asked to

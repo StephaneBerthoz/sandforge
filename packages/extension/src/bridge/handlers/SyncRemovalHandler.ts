@@ -91,6 +91,7 @@ import {
   orgClock,
   restCallUnderWay,
   sweepInputOfRun,
+  type InFlightCall,
 } from '../../modules/sync/inFlightCall.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import { THIS_HOST, writtenElsewhere, type RunWriterHost } from '../../modules/sync/runWriter.js';
@@ -916,6 +917,7 @@ export class SyncRemovalHandler implements DomainHandler {
                   objectApiName: call.objectApiName,
                   rows: call.rows,
                   settled: call.settled === true,
+                  ...uncheckedOf(call, this.creations?.pathOf(run.runId)),
                 },
               }
             : {}),
@@ -1483,6 +1485,7 @@ export class SyncRemovalHandler implements DomainHandler {
         // The first call left named, or the call once all are settled.
         const named = after ?? call;
         callSaid = {
+          ...uncheckedOf(named, this.creations?.pathOf(run.runId)),
           objectApiName: named.objectApiName,
           rows: named.rows,
           settled: after?.settled === true,
@@ -1592,6 +1595,18 @@ export class SyncRemovalHandler implements DomainHandler {
       settle(runError);
     }
   }
+}
+
+/**
+ * Of a call whose window cannot be checked, nothing the run created left in
+ * the org to date it (`InFlightCall.unchecked`), what the card names the
+ * command that settles it by: its date, and the run's file.
+ */
+function uncheckedOf(
+  call: InFlightCall,
+  runFile: string | undefined,
+): { unchecked?: { at: string; runFile: string } } {
+  return call.unchecked && runFile !== undefined ? { unchecked: { at: call.at, runFile } } : {};
 }
 
 /**
