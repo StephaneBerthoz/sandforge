@@ -14,13 +14,19 @@
  * - an IBAN whose check digits hold, run together or in groups of four;
  * - a French social security number of fifteen characters whose key holds, a
  *   US one as it is written;
- * - a card number of fifteen to nineteen digits that passes Luhn;
+ * - a card number of fifteen to nineteen digits that passes Luhn, written as
+ *   a card is: run together, or in a card's groups split by one same sign;
  * - a number written after its country code, of eight digits or more;
  * - a value the run writes over on the record — a name, an email, a phone —,
  *   a phone in any layout by its last eight digits.
- * Each takes what a long text takes there (`redactText`). Anything else stays
- * as it was read: a number of any length and layout, and the name of someone
- * the record does not hold.
+ * An identifier takes the token of what proved it — a card `[CARD NUMBER]`,
+ * never `[SSN]` for a test Amex a long text's shapes read again as a social
+ * security number without its key —; an address, a phone and a value of the
+ * record take what a long text takes there (`redactText`). Anything else
+ * stays as it was read: a number of any length and layout, two numbers side
+ * by side whose digits together would pass Luhn, and the name of someone the
+ * record does not hold. An IMEI carries a Luhn check digit by construction:
+ * run together, it is replaced as a card.
  *
  * A value the run empties is not looked for, nor one of fewer than three
  * characters: found as a word, a state or a country code — "IT", "DE", "IN" —
@@ -37,6 +43,7 @@ import {
   passesLuhn,
 } from '../../core/precheck/paymentIdentifiers.js';
 import {
+  REDACTION_TOKENS,
   isContactPointValue,
   redactText,
   withinLength,
@@ -71,10 +78,27 @@ const LINK = /\b(?:https?:\/\/|www\.)[^\s<>"']+/gi;
 /** A US social security number as it is written. */
 const US_SSN = /^\d{3}-\d{2}-\d{4}$/;
 
+/** A card number run together. */
+const CARD_RUN = /^\d{15,19}$/;
+
+/**
+ * A card number in its groups, split by one same sign, a space or a dash:
+ * four by four, the last group of one to four; or an Amex's four, six and
+ * five. Two numbers side by side are no card: "Lot 20241105 0001234509" made
+ * eighteen digits that pass Luhn, as one run in ten does.
+ */
+const CARD_GROUPS = /^(?:\d{4}([ -])(?:\d{4}\1){2,3}\d{1,4}|\d{4}([ -])\d{6}\2\d{5})$/;
+
 /** A stretch of the text that proves to be personal data. */
 interface Span {
   start: number;
   end: number;
+  /**
+   * The token of what proved it, for an identifier: written as it is, never
+   * read again by a long text's shapes. Absent for an address, a phone or a
+   * value of the record, which take what a long text takes there.
+   */
+  token?: string;
 }
 
 /** Whether a French social security number's key is the one its first thirteen characters give. */
@@ -91,16 +115,25 @@ function phoneKey(number: string): string {
 }
 
 /**
- * Whether a number proves to be someone's: written after its country code, a
- * US social security number, the record's phone by its last eight digits, or
- * a card number that passes Luhn.
+ * What proves a number someone's, if anything: written after its country
+ * code or the record's phone by its last eight digits, a phone; a US social
+ * security number; a card number that passes Luhn, written as a card is
+ * ({@link CARD_RUN}, {@link CARD_GROUPS}).
  */
-function numberProves(number: string, phones: ReadonlySet<string>): boolean {
+function numberProof(
+  number: string,
+  phones: ReadonlySet<string>,
+): 'phone' | 'ssn' | 'card' | undefined {
   const digits = number.replace(/\D/g, '');
-  if (number.startsWith('+')) return digits.length >= 8;
-  if (US_SSN.test(number)) return true;
-  if (digits.length >= 8 && phones.has(digits.slice(-8))) return true;
-  return !number.includes('(') && digits.length >= 15 && digits.length <= 19 && passesLuhn(digits);
+  if (number.startsWith('+')) return digits.length >= 8 ? 'phone' : undefined;
+  if (US_SSN.test(number)) return 'ssn';
+  if (digits.length >= 8 && phones.has(digits.slice(-8))) return 'phone';
+  const card =
+    (CARD_RUN.test(number) || CARD_GROUPS.test(number)) &&
+    digits.length >= 15 &&
+    digits.length <= 19 &&
+    passesLuhn(digits);
+  return card ? 'card' : undefined;
 }
 
 /** A value found as whole words whatever their case, any spacing between them. */
@@ -146,8 +179,8 @@ function provenSpans(text: string, known: readonly KnownValue[]): Span[] {
     match.index + match[0].length,
   ]);
   const inLink = (at: number): boolean => links.some(([start, end]) => at >= start && at < end);
-  const add = (start: number, length: number): void => {
-    if (!inLink(start)) spans.push({ start, end: start + length });
+  const add = (start: number, length: number, token?: string): void => {
+    if (!inLink(start)) spans.push({ start, end: start + length, ...(token ? { token } : {}) });
   };
   for (const match of text.matchAll(ADDRESS)) add(match.index, match[0].length);
   const iban = new RegExp(IBAN.source, 'g');
@@ -157,11 +190,11 @@ function provenSpans(text: string, known: readonly KnownValue[]): Span[] {
       iban.lastIndex = found.index + 1;
       continue;
     }
-    add(found.index, length);
+    add(found.index, length, REDACTION_TOKENS.iban);
     iban.lastIndex = found.index + length;
   }
   for (const match of text.matchAll(NIR_WITH_KEY)) {
-    if (nirKeyHolds(match[0])) add(match.index, match[0].length);
+    if (nirKeyHolds(match[0])) add(match.index, match[0].length, REDACTION_TOKENS.ssn);
   }
   const phones = new Set<string>();
   const words: KnownValue[] = [];
@@ -170,7 +203,9 @@ function provenSpans(text: string, known: readonly KnownValue[]): Span[] {
     else if (!value.original.includes('@')) phones.add(phoneKey(value.original));
   }
   for (const match of text.matchAll(NUMBER)) {
-    if (numberProves(match[0], phones)) add(match.index, match[0].length);
+    const proof = numberProof(match[0], phones);
+    if (proof === undefined) continue;
+    add(match.index, match[0].length, proof === 'phone' ? undefined : REDACTION_TOKENS[proof]);
   }
   for (const value of words) {
     for (const match of text.matchAll(wordsPattern(value.original.trim()))) {
@@ -202,11 +237,13 @@ export function redactShortText(text: string, options: RedactionOptions): string
   if (spans.length === 0) return text;
   let redacted = '';
   let at = 0;
-  for (const { start, end } of spans) {
-    // What a long text takes there: a token, an address or a number of the
-    // run's own, or what the run wrote over the record's value.
+  for (const { start, end, token } of spans) {
+    // The token of what proved it; or what a long text takes there: an
+    // address or a number of the run's own, or what the run wrote over the
+    // record's value.
     redacted +=
-      text.slice(at, start) + redactText(text.slice(start, end), { known, digest: options.digest });
+      text.slice(at, start) +
+      (token ?? redactText(text.slice(start, end), { known, digest: options.digest }));
     at = end;
   }
   redacted += text.slice(at);

@@ -110,6 +110,36 @@ describe('redactShortText', () => {
     expect(redact('555-123-4567')).toBe('555-123-4567');
   });
 
+  it('proves a card by its shape: digits run together, or card groups split by one same sign', () => {
+    const redact = (text: string): string =>
+      redactShortText(text, { known: KNOWN, digest, length: 80 });
+    // Two numbers side by side: the eighteen digits they make pass Luhn, as
+    // one run in ten does, and "Lot 20241105 0001234509" became a card.
+    expect(redact('Lot 20241105 0001234509')).toBe('Lot 20241105 0001234509');
+    expect(redact('20241105-0001234509')).toBe('20241105-0001234509');
+    // Groups of a card, but split by two signs.
+    expect(redact('4111 1111-1111 1111')).toBe('4111 1111-1111 1111');
+    // A card's groups: four by four, an Amex's four, six and five, run together.
+    expect(redact('Card 4111-1111-1111-1111')).toBe('Card [CARD NUMBER]');
+    expect(redact('Amex 3782 822463 10005')).toBe('Amex [CARD NUMBER]');
+    expect(redact('Amex 3782 8224 6310 005')).toBe('Amex [CARD NUMBER]');
+    expect(redact('378282246310005')).toBe('[CARD NUMBER]');
+  });
+
+  it('writes the token of what proved the number: a card that passes Luhn is never read again as a social security number', () => {
+    const redact = (text: string): string =>
+      redactShortText(text, { known: KNOWN, digest, length: 80 });
+    // A test Amex has the shape of a French social security number without
+    // its key: read again by a long text's shapes, it became "[SSN]".
+    expect(redact('378282246310005')).toBe('[CARD NUMBER]');
+    expect(redactText('378282246310005', { digest })).toBe('[SSN]');
+    // An IMEI carries a Luhn check digit by construction: replaced as a card.
+    expect(redact('490154203237518')).toBe('[CARD NUMBER]');
+    expect(redact('IMEI 356938035643809')).toBe('IMEI [CARD NUMBER]');
+    // A social security number whose key holds stays one.
+    expect(redact('185057800608491')).toBe('[SSN]');
+  });
+
   it('looks for no value the run empties, nor one of fewer than three characters', () => {
     // A state, a country and a city the run empties, a last name of two letters.
     const known: KnownValue[] = [

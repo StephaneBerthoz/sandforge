@@ -490,9 +490,14 @@ mask:
   replaced: an email address, an IBAN whose check digits hold, a French
   social security number of fifteen characters whose key holds, a US one as
   it is written, a card number of fifteen to nineteen digits that passes
-  Luhn, a number written after its country code (`+`), and the name, the
+  Luhn, written as a card is -- run together, or in a card's groups split by
+  one same sign; two numbers side by side, `Lot 20241105 0001234509`, stay as
+  read --, a number written after its country code (`+`), and the name, the
   email or the phone the run wrote over on the record -- a phone in any
-  layout, `04.98.76.54.32` among them, by its last eight digits. Any other
+  layout, `04.98.76.54.32` among them, by its last eight digits. An
+  identifier takes the token of what proved it: a card `[CARD NUMBER]`, never
+  `[SSN]`. An IMEI carries a Luhn check digit by construction: run together,
+  it is replaced as a card. Any other
   number stays as read, with or without separators, and so does a part of
   the record's address, a value the run empties and one of fewer than three
   characters: a country code `IT` took "Head of IT" for the record's. A
