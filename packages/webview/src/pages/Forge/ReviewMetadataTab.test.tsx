@@ -547,7 +547,7 @@ describe('ReviewMetadataTab', () => {
       mockDiffs = [HIDDEN];
       const { unmount } = render(<ReviewMetadataTab requests={SENT} />);
       expect(screen.getByTestId('metadata-requests').textContent).toBe(
-        'Compared in 21 requests beside the describes: 20 to the target org, for the fields its describe leaves out, and 1 to the source org, for View All Data.',
+        'Sent 21 requests beside the describes: 20 to the target org, for the fields its describe leaves out (FieldDefinition) and who may create an object the user the clone writes as may not (EntityDefinition), and 1 to the source org, for View All Data.',
       );
       unmount();
 
@@ -555,19 +555,30 @@ describe('ReviewMetadataTab', () => {
       render(<ReviewMetadataTab requests={{ source: 1, target: 0 }} />);
       expect(screen.getByTestId('no-diffs')).toBeDefined();
       expect(screen.getByTestId('metadata-requests').textContent).toBe(
-        'Compared in 1 request beside the describes: 0 to the target org, for the fields its describe leaves out, and 1 to the source org, for View All Data.',
+        'Sent 1 request beside the describes: 0 to the target org, for the fields its describe leaves out (FieldDefinition) and who may create an object the user the clone writes as may not (EntityDefinition), and 1 to the source org, for View All Data.',
       );
     });
 
-    it('says nothing of requests while the comparison runs, once it failed, or of a comparison that sent none', () => {
+    it('says under the error of a comparison that failed or ran out of time what it had sent', () => {
+      // Up to forty composites and a query had gone to the orgs, and the
+      // error said none of it.
+      mockDiffs = [HIDDEN];
+      const failed = render(<ReviewMetadataTab error="Request timed out" requests={SENT} />);
+      expect(screen.getByTestId('metadata-error').textContent).toBe('Request timed out');
+      expect(screen.getByTestId('metadata-requests').textContent).toBe(
+        'Sent 21 requests beside the describes: 20 to the target org, for the fields its describe leaves out (FieldDefinition) and who may create an object the user the clone writes as may not (EntityDefinition), and 1 to the source org, for View All Data.',
+      );
+      failed.unmount();
+
+      render(<ReviewMetadataTab error="Metadata diff service not configured" />);
+      expect(screen.queryByTestId('metadata-requests')).toBeNull();
+    });
+
+    it('says nothing of requests while the comparison runs, or of a comparison that sent none', () => {
       mockDiffs = [HIDDEN];
       const pending = render(<ReviewMetadataTab pending requests={SENT} />);
       expect(screen.queryByTestId('metadata-requests')).toBeNull();
       pending.unmount();
-
-      const failed = render(<ReviewMetadataTab error="Request timed out" requests={SENT} />);
-      expect(screen.queryByTestId('metadata-requests')).toBeNull();
-      failed.unmount();
 
       const none = render(<ReviewMetadataTab requests={{ source: 0, target: 0 }} />);
       expect(screen.queryByTestId('metadata-requests')).toBeNull();
@@ -586,7 +597,7 @@ describe('ReviewMetadataTab', () => {
         });
         const french = render(<ReviewMetadataTab requests={SENT} />);
         expect(screen.getByTestId('metadata-requests').textContent).toBe(
-          "Comparé en 21 requêtes en plus des describes : 20 vers l'org cible, pour les champs que son describe omet, et 1 vers l'org source, pour View All Data.",
+          "21 requêtes envoyées en plus des describes : 20 vers l'org cible, pour les champs que son describe omet (FieldDefinition) et pour qui peut créer un objet que l'utilisateur avec lequel le clonage écrit ne peut pas créer (EntityDefinition), et 1 vers l'org source, pour View All Data.",
         );
         french.unmount();
         await act(async () => {
@@ -595,7 +606,7 @@ describe('ReviewMetadataTab', () => {
         });
         render(<ReviewMetadataTab requests={SENT} />);
         expect(screen.getByTestId('metadata-requests').textContent).toBe(
-          'describe とは別に 21 件のリクエストで比較しました。ターゲット組織に 20 件（describe に含まれない項目のため）、ソース組織に 1 件（View All Data のため）。',
+          'describe とは別に 21 件のリクエストを送信しました。ターゲット組織に 20 件（describe に含まれない項目の FieldDefinition と、クローンで書き込むユーザーが作成できないオブジェクトを作成できるユーザーの EntityDefinition のため）、ソース組織に 1 件（View All Data のため）。',
         );
       } finally {
         await act(async () => {

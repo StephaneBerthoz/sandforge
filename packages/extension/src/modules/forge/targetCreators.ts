@@ -207,16 +207,26 @@ export async function readEverCreatable(
  * the target's EntityDefinition for them, one request, and its facts, which
  * `createFacts` keeps. What the metadata comparison of Review and a command
  * refusing a root ask.
+ *
+ * `sent` is told the requests the read of EntityDefinition took, answered or
+ * refused: Review counts it among what its comparison sends. The facts are
+ * not: kept for the time a run's describes are, and shared with the read of
+ * the target's gaps, a comparison may send none of them.
  */
 export function whyNotCreatableOver(
   toolingQuery: (orgId: string, soql: string) => Promise<QueryAnswer>,
   createFacts: (orgId: string) => Promise<CreateFacts>,
-): (orgId: string, objectApiNames: readonly string[]) => Promise<Map<string, NotCreatableBy>> {
-  return async (orgId, objectApiNames) => {
+): (
+  orgId: string,
+  objectApiNames: readonly string[],
+  sent?: (requests: number) => void,
+) => Promise<Map<string, NotCreatableBy>> {
+  return async (orgId, objectApiNames, sent) => {
     const [facts, ever] = await Promise.all([
       createFacts(orgId).catch((): CreateFacts => ({})),
       readEverCreatable(toolingQuery, orgId, objectApiNames),
     ]);
+    sent?.(ever.requests);
     return new Map(
       objectApiNames.map((name) => [
         name,

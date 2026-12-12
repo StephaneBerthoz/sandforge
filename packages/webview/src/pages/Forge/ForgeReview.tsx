@@ -389,11 +389,15 @@ export const ForgeReview: React.FC = () => {
   // so without this the tab would sit on its loading text forever. How the
   // source is read comes with the error too: a comparison whose time ran out
   // on a large graph left the bounded read unsaid.
-  useMessageListener<BaseMessage & { payload: { message: string; readAs?: ReadAs } }>(
+  useMessageListener<
+    BaseMessage & { payload: { message: string; readAs?: ReadAs; requests?: MetadataRequests } }
+  >(
     'forge:metadata-diff:error',
     useCallback((msg) => {
       setMetadataError(msg.payload.message);
       if (msg.payload.readAs !== undefined) setReadAs(msg.payload.readAs);
+      // What this comparison had sent, or nothing: never an earlier answer's.
+      setMetadataRequests(msg.payload.requests);
       setMetadataPending(false);
     }, []),
   );

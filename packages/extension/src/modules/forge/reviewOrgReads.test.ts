@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { READ_AS_SOQL } from '../../core/metadata/readAs.js';
 import { ForgeMetadataDiff } from './ForgeMetadataDiff.js';
+import { everCreatableSoql, whyNotCreatableOver } from './targetCreators.js';
 import {
   DEFINITION_REQUESTS_IN_FLIGHT,
   DEFINITION_REQUESTS_MOST,
@@ -217,6 +218,44 @@ describe('what Review reads of the two orgs beside their describes', () => {
     ]);
   });
 
+  it('counts among what it sent the target the EntityDefinition read of who may create an object closed there', async () => {
+    // The line said "Compared in 2 requests" where three had gone: the read
+    // of who may create the object the target user may not was left out.
+    const source = connectionOf();
+    const target = connectionOf();
+    const entityReads: string[] = [];
+    const diff = new ForgeMetadataDiff({
+      describeObject: async (orgId, objectApiName) =>
+        orgId === 'tgt' && objectApiName === 'Invoice'
+          ? { createable: false, fields: [field('Name')] }
+          : {
+              createable: true,
+              fields: orgId === 'src' ? [field('Name'), field('Region__c')] : [field('Name')],
+            },
+      whyNotCreatable: whyNotCreatableOver(
+        async (_orgId, soql) => {
+          entityReads.push(soql);
+          return { records: [{ QualifiedApiName: 'Invoice', IsEverCreatable: true }], requests: 1 };
+        },
+        async () => ({ coverable: new Set(['invoice']), modifyAllData: true }),
+      ),
+    });
+
+    const compared = await reviewComparison(
+      diff,
+      { sourceOrgId: 'src', targetOrgId: 'tgt', objectApiNames: ['Account', 'Invoice'] },
+      async (orgId) => (orgId === 'src' ? source.conn : target.conn),
+    ).compare();
+
+    expect(entityReads).toEqual([everCreatableSoql(['Invoice'])]);
+    expect(target.composites).toHaveLength(1);
+    expect(compared.diffs.map(({ objectApiName, issue }) => [objectApiName, issue])).toEqual([
+      ['Account', 'missing'],
+      ['Invoice', 'object_not_createable'],
+    ]);
+    expect(compared.requests).toEqual({ source: 1, target: 2 });
+  });
+
   it('asks FieldDefinition of a hundred objects in Tooling composites of five, two in flight at most, none alone', async () => {
     // A source with several currencies against a target with one: every
     // object of the graph has a CurrencyIsoCode the target lacks. Asked one
@@ -355,5 +394,41 @@ describe('what Review reads of the two orgs beside their describes', () => {
     await expect(review.compare()).rejects.toThrow('Describe failed on Account');
     expect(await review.readAs()).toEqual({ viewAllData: false });
     expect(source.queried).toEqual([READ_AS_SOQL]);
+  });
+
+  it('gives, when the comparison fails, how the source is read and the requests it sent each org by then', async () => {
+    // A comparison that failed or ran out of time said nothing of the
+    // composites and the query it had sent.
+    const source = connectionOf({ viewAllData: false });
+    const target = connectionOf();
+    const failing = {
+      compare: async (
+        _source: string,
+        _target: string,
+        _objects: string[],
+        reads: Parameters<ForgeMetadataDiff['compare']>[3],
+      ): Promise<never> => {
+        await reads?.definitions?.readAll?.([
+          {
+            soql: "SELECT QualifiedApiName FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = 'Account' AND QualifiedApiName IN ('Region__c')",
+            take: () => undefined,
+            refused: () => undefined,
+          },
+        ]);
+        throw new Error('Describe failed on Contact');
+      },
+    };
+
+    const review = reviewComparison(
+      failing,
+      { sourceOrgId: 'src', targetOrgId: 'tgt', objectApiNames: ['Account', 'Contact'] },
+      async (orgId) => (orgId === 'src' ? source.conn : target.conn),
+    );
+
+    await expect(review.compare()).rejects.toThrow('Describe failed on Contact');
+    expect(await review.failed()).toEqual({
+      readAs: { viewAllData: false },
+      requests: { source: 1, target: 1 },
+    });
   });
 });

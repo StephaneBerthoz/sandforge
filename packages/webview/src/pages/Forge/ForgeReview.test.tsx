@@ -856,8 +856,40 @@ describe('ForgeReview', () => {
       });
 
       expect(screen.getByTestId('metadata-requests').textContent).toBe(
-        'Compared in 21 requests beside the describes: 20 to the target org, for the fields its describe leaves out, and 1 to the source org, for View All Data.',
+        'Sent 21 requests beside the describes: 20 to the target org, for the fields its describe leaves out (FieldDefinition) and who may create an object the user the clone writes as may not (EntityDefinition), and 1 to the source org, for View All Data.',
       );
+    });
+
+    it('says under the error what the comparison had sent by then, never what an earlier one sent', () => {
+      // A comparison that failed or ran out of time said nothing of the
+      // composites it had sent; compared again, it must not show the last
+      // answer's count under its error.
+      render(<ForgeReview />);
+      fireEvent.click(screen.getByTestId('tab-metadata'));
+      sendFromExtension('forge:metadata-diff:response', {
+        diffs: [],
+        readAs: { viewAllData: true },
+        requests: { source: 1, target: 20 },
+      });
+      sendFromExtension('forge:metadata-diff:error', {
+        message: 'forge:metadata-diff timed out after 60000ms',
+        code: 'TIMEOUT',
+        readAs: { viewAllData: true },
+        requests: { source: 1, target: 3 },
+      });
+
+      expect(screen.getByTestId('metadata-error').textContent).toBe(
+        'forge:metadata-diff timed out after 60000ms',
+      );
+      expect(screen.getByTestId('metadata-requests').textContent).toMatch(
+        /^Sent 4 requests beside the describes: 3 to the target org, /,
+      );
+
+      sendFromExtension('forge:metadata-diff:error', {
+        message: 'Metadata diff service not configured',
+        code: 'NOT_INITIALIZED',
+      });
+      expect(screen.queryByTestId('metadata-requests')).toBeNull();
     });
 
     it('should surface forge:metadata-diff:error instead of loading forever', () => {

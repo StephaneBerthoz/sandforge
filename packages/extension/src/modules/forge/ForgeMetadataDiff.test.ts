@@ -281,6 +281,39 @@ describe('ForgeMetadataDiff', () => {
       }
     });
 
+    it('tells the caller the requests its read of who may create sent, and asks nothing once stopped', async () => {
+      // Review counts what its comparison sends beside the describes: the
+      // target's EntityDefinition was asked and left out of the count.
+      const sentEach: number[] = [];
+      let asked = 0;
+      const diff = new ForgeMetadataDiff({
+        describeObject: async (orgId) =>
+          orgId === 'target' ? { createable: false, fields: [] } : { createable: true, fields: [] },
+        whyNotCreatable: async (_orgId, names, sent) => {
+          asked++;
+          sent?.(1);
+          return new Map(names.map((name) => [name, 'setup' as const]));
+        },
+      });
+
+      const [said] = await diff.compare('source', 'target', ['Report'], {
+        sent: (requests) => sentEach.push(requests),
+      });
+      const stop = new AbortController();
+      stop.abort();
+      const [unsaid] = await diff.compare('source', 'target', ['Report'], {
+        sent: (requests) => sentEach.push(requests),
+        signal: stop.signal,
+      });
+
+      expect(said).toMatchObject({ notCreatableBy: 'setup' });
+      expect(sentEach).toEqual([1]);
+      expect(asked).toBe(1);
+      // Stopped, the comparison's answer goes to nobody: who may create is not asked.
+      expect(unsaid).toMatchObject({ issue: 'object_not_createable', severity: 'error' });
+      expect(unsaid).not.toHaveProperty('notCreatableBy');
+    });
+
     it('says an object the target user may not create as before when the target does not say who may', async () => {
       const diff = new ForgeMetadataDiff({
         describeObject: async (orgId) =>

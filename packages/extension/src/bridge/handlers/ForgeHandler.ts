@@ -9457,7 +9457,7 @@ export class ForgeHandler implements DomainHandler {
       sendHandlerError(this.deps, 'forge:metadata-diff', 'forge:metadata-diff:error', msg, error, {
         code: isTimeout ? 'TIMEOUT' : 'METADATA_DIFF_ERROR',
         retryable: isTimeout,
-        extraPayload: { readAs: await review.readAs() },
+        extraPayload: await review.failed(),
       });
       sendOperationCompleted(this.deps, operationId, { status: 'failure' });
     }

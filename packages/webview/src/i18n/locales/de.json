@@ -5666,8 +5666,8 @@
         "leaveObject": "{{object}} aus dem Klon weglassen",
         "objectLeftOut": "Aus dem Klon weggelassen",
         "compareAgain": "Erneut vergleichen",
-        "requests_one": "Mit {{count}} Anfrage zusätzlich zu den Describes verglichen: {{target}} an die Ziel-Org, für die Felder, die ihr Describe auslässt, und {{source}} an die Quell-Org, für View All Data.",
-        "requests_other": "Mit {{count}} Anfragen zusätzlich zu den Describes verglichen: {{target}} an die Ziel-Org, für die Felder, die ihr Describe auslässt, und {{source}} an die Quell-Org, für View All Data.",
+        "requests_one": "{{count}} Anfrage zusätzlich zu den Describes gesendet: {{target}} an die Ziel-Org, für die Felder, die ihr Describe auslässt (FieldDefinition), und dafür, wer ein Objekt erstellen darf, das der Benutzer, mit dem der Klon schreibt, nicht erstellen darf (EntityDefinition), und {{source}} an die Quell-Org, für View All Data.",
+        "requests_other": "{{count}} Anfragen zusätzlich zu den Describes gesendet: {{target}} an die Ziel-Org, für die Felder, die ihr Describe auslässt (FieldDefinition), und dafür, wer ein Objekt erstellen darf, das der Benutzer, mit dem der Klon schreibt, nicht erstellen darf (EntityDefinition), und {{source}} an die Quell-Org, für View All Data.",
         "admin": {
           "grantFieldEdit": "Dem Benutzer, mit dem SandForge schreibt, das Bearbeitungsrecht für {{field}} von {{object}} geben (Setup > sein Profil oder ein Berechtigungssatz > Objekteinstellungen > {{object}} > Feldberechtigungen)."
         },

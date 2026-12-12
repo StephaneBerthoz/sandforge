@@ -5272,6 +5272,8 @@ describe('ForgeHandler', () => {
       expect(handled).toBe(true);
       expect(metadataDiff.compare).toHaveBeenCalledWith('src', 'tgt', ['Account'], {
         definitions: expect.objectContaining({ tooling: expect.any(Function) }),
+        sent: expect.any(Function),
+        signal: expect.any(AbortSignal),
       });
 
       const postCalls = vi.mocked(deps.broker.postToWebview).mock.calls;
@@ -5443,9 +5445,10 @@ describe('ForgeHandler', () => {
         .find((message) => message.type === 'forge:metadata-diff:error')?.payload;
     }
 
-    it('says with the error how the source is read: a comparison that fails still tells Review the read is bounded', async () => {
+    it('says with the error how the source is read and what the comparison sent: a comparison that fails still tells Review the read is bounded', async () => {
       // The note was sent with the comparison's answer alone: a comparison
-      // that failed left Review silent on a source read without View All Data.
+      // that failed left Review silent on a source read without View All Data,
+      // and on the requests it had sent.
       sourceReadBounded();
       const metadataDiff = {
         compare: vi.fn().mockRejectedValue(new Error('diff failed')),
@@ -5463,6 +5466,7 @@ describe('ForgeHandler', () => {
       expect(diffErrorPayload()).toMatchObject({
         code: 'METADATA_DIFF_ERROR',
         readAs: { viewAllData: false },
+        requests: { source: 1, target: 0 },
       });
     });
 
@@ -5500,6 +5504,7 @@ describe('ForgeHandler', () => {
         expect(diffErrorPayload()).toMatchObject({
           code: 'TIMEOUT',
           readAs: { viewAllData: false },
+          requests: { source: 1, target: 0 },
         });
         const refused: string[] = [];
         const sent = await definitions?.readAll?.([

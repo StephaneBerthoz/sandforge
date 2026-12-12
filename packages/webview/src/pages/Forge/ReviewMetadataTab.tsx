@@ -122,11 +122,18 @@ function adminText(t: TFunction, diffs: readonly MetadataDiffEntry[]): string {
   return [t('forgeRun.gaps.admin.heading'), '', ...steps.map((step) => `- ${step}`)].join('\n');
 }
 
-/** What the comparison sent each org beside the describes (`forge:metadata-diff:response`). */
+/**
+ * What the comparison sent each org beside the describes, with its answer or
+ * its error (`forge:metadata-diff:response`, `forge:metadata-diff:error`).
+ */
 export interface MetadataRequests {
   /** The read of View All Data of the user the source is read as. */
   source: number;
-  /** The reads of the target's `FieldDefinition`, for the fields its describe leaves out. */
+  /**
+   * The reads of the target's `FieldDefinition`, for the fields its describe
+   * leaves out, and of its `EntityDefinition`, for who may create an object
+   * the user the clone writes as may not.
+   */
   target: number;
 }
 
@@ -134,19 +141,21 @@ export interface MetadataRequests {
 export interface ReviewMetadataTabProps {
   /** True while ForgeReview's forge:metadata-diff:request is still in flight. */
   pending?: boolean;
-  /** Message from forge:metadata-diff:error, when the comparison could not run. */
+  /** Message from forge:metadata-diff:error, when the comparison could not run or ran out of time. */
   error?: string | null;
   /** Compare the two orgs' schemas again: an object one of them would not describe. */
   onCompareAgain?: () => void;
-  /** What the comparison sent each org beside the describes, once it answered. */
+  /** What the comparison sent each org beside the describes, once it answered or failed. */
   requests?: MetadataRequests;
 }
 
 /**
  * The line of what the comparison sent beside the describes, as the Gaps and
  * Automation rows say theirs: the target's `FieldDefinition` took up to a
- * request an object, at each comparison, and nothing said so. Nothing of a
- * comparison that sent none.
+ * request an object, at each comparison, and nothing said so. Said under its
+ * error too: a comparison that failed or ran out of time had sent its
+ * composites and its queries all the same. Nothing of a comparison that sent
+ * none.
  */
 const RequestsLine: React.FC<{ requests?: MetadataRequests }> = ({ requests }) => {
   const { t } = useTranslation();
@@ -197,6 +206,7 @@ export const ReviewMetadataTab: React.FC<ReviewMetadataTabProps> = ({
         <p data-testid="metadata-error" className="text-xs text-status-error text-center">
           {error}
         </p>
+        <RequestsLine requests={requests} />
       </div>
     );
   }

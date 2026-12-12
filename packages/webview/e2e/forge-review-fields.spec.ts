@@ -53,7 +53,13 @@ async function openReview(page: Page, readAs: object, failed?: string): Promise<
     'forge:metadata-diff:request',
     failed !== undefined ? 'forge:metadata-diff:error' : 'forge:metadata-diff:response',
     failed !== undefined
-      ? { message: failed, code: 'TIMEOUT', retryable: true, readAs }
+      ? {
+          message: failed,
+          code: 'TIMEOUT',
+          retryable: true,
+          readAs,
+          requests: { source: 1, target: 3 },
+        }
       : { diffs: DIFFS, readAs, requests: { source: 1, target: 1 } },
   );
   await answerOnceAsked(page, 'forge:automation:request', 'forge:automation:response', {
@@ -95,8 +101,9 @@ test.describe('Forge Review: the fields the target does not show, and how the so
     await expect(page.getByTestId('review-read-as')).toHaveCount(0);
     // What the comparison sent beside the describes, as Gaps and Automation say theirs.
     await expect(page.getByTestId('metadata-requests')).toHaveText(
-      'Compared in 2 requests beside the describes: 1 to the target org, for the fields its ' +
-        'describe leaves out, and 1 to the source org, for View All Data.',
+      'Sent 2 requests beside the describes: 1 to the target org, for the fields its describe ' +
+        'leaves out (FieldDefinition) and who may create an object the user the clone writes as ' +
+        'may not (EntityDefinition), and 1 to the source org, for View All Data.',
     );
   });
 
@@ -112,9 +119,12 @@ test.describe('Forge Review: the fields the target does not show, and how the so
     );
   });
 
-  test('says how the source is read when the comparison fails', async ({ page }) => {
+  test('says how the source is read, and what the comparison sent, when it fails', async ({
+    page,
+  }) => {
     // Sent with the comparison's answer alone, the note was lost to a
-    // comparison whose time ran out on a large graph.
+    // comparison whose time ran out on a large graph, and nothing said the
+    // composites it had sent.
     await openReview(page, { viewAllData: false }, 'forge:metadata-diff timed out after 60000ms');
 
     await expect(page.getByTestId('review-read-as')).toHaveText(
@@ -122,5 +132,8 @@ test.describe('Forge Review: the fields the target does not show, and how the so
     );
     await page.getByTestId('tab-metadata').click();
     await expect(page.getByTestId('metadata-error')).toContainText('timed out');
+    await expect(page.getByTestId('metadata-requests')).toHaveText(
+      /^Sent 4 requests beside the describes: 3 to the target org, /,
+    );
   });
 });

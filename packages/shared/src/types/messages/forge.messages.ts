@@ -830,8 +830,8 @@ export interface ForgeComplianceErrorMessage extends BaseMessage {
  * source is read, whether the user SandForge reads it as holds View All Data,
  * read with them: Review says a bounded read beside what discovery counted.
  * `requests`: what the comparison sent each org beside the describes, the
- * target's `FieldDefinition` and the source's View All Data, said on the
- * Metadata row as Gaps and Automation say theirs.
+ * target's `FieldDefinition` and `EntityDefinition` and the source's View All
+ * Data, said on the Metadata row as Gaps and Automation say theirs.
  */
 export interface ForgeMetadataDiffResponse extends BaseMessage {
   type: 'forge:metadata-diff:response';
@@ -845,11 +845,18 @@ export interface ForgeMetadataDiffResponse extends BaseMessage {
 /**
  * `forge:metadata-diff:error`. Extension -> WebView (emitted via
  * sendHandlerError), with how the source is read: a comparison that fails
- * still tells Review the read is bounded.
+ * still tells Review the read is bounded. And `requests`, what it had sent
+ * each org beside the describes by then, as the response says it.
  */
 export interface ForgeMetadataDiffErrorMessage extends BaseMessage {
   type: 'forge:metadata-diff:error';
-  payload: { message: string; code: string; retryable: boolean; readAs?: ReadAs };
+  payload: {
+    message: string;
+    code: string;
+    retryable: boolean;
+    readAs?: ReadAs;
+    requests?: { source: number; target: number };
+  };
 }
 
 /** `forge:rehearse:progress`. Extension -> WebView. How far the rehearsal has got. */

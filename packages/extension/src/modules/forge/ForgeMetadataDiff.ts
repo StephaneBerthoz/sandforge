@@ -39,12 +39,14 @@ export interface MetadataDiffDeps {
   /**
    * Why the user may not create each of the objects named in an org
    * (`notCreatableBy`), asked once for every object whose target describe
-   * says so. Without it, or unanswered, each is said one the user may not
-   * create, with the grant that would open it.
+   * says so, `sent` told the requests it took. Without it, or unanswered,
+   * each is said one the user may not create, with the grant that would open
+   * it.
    */
   whyNotCreatable?: (
     orgId: string,
     objectApiNames: readonly string[],
+    sent?: (requests: number) => void,
   ) => Promise<ReadonlyMap<string, NotCreatableBy>>;
 }
 
@@ -56,6 +58,18 @@ export interface MetadataDiffReads {
    * not have. Without it, each such field is said unclassified.
    */
   definitions?: DefinitionsReader;
+  /**
+   * Told the requests the comparison sends the target beside its describes
+   * and `definitions`: the read of who may create the objects the user may
+   * not (`MetadataDiffDeps.whyNotCreatable`).
+   */
+  sent?: (requests: number) => void;
+  /**
+   * The caller's stop: past it, nothing more is asked of the target beside
+   * its describes, the comparison's answer going to nobody, and what was
+   * counted sent stays all it sent.
+   */
+  signal?: AbortSignal;
 }
 
 /**
@@ -365,7 +379,7 @@ export class ForgeMetadataDiff {
         if (why !== undefined) diffs[at] = notShownEntry(objectApiName, field, why);
       }
     }
-    await this.sayWhoMayCreate(targetOrgId, diffs, closed);
+    await this.sayWhoMayCreate(targetOrgId, diffs, closed, reads);
     return diffs;
   }
 
@@ -378,14 +392,16 @@ export class ForgeMetadataDiff {
     targetOrgId: string,
     diffs: MetadataDiffEntry[],
     closed: readonly number[],
+    { sent, signal }: MetadataDiffReads,
   ): Promise<void> {
     const ask = this.deps.whyNotCreatable;
-    if (!ask || closed.length === 0) return;
+    if (!ask || closed.length === 0 || signal?.aborted === true) return;
     let answered: ReadonlyMap<string, NotCreatableBy>;
     try {
       answered = await ask(
         targetOrgId,
         closed.map((at) => diffs[at].objectApiName),
+        sent,
       );
     } catch {
       return;

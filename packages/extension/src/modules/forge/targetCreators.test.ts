@@ -9,6 +9,7 @@ import {
   parentsToEdit,
   readCreateFacts,
   readEverCreatable,
+  whyNotCreatableOver,
   type CreateFacts,
   type CreateFactsDeps,
   type ParentField,
@@ -226,6 +227,52 @@ describe('readEverCreatable', () => {
     expect(refused).toEqual({ answered: new Map(), requests: 1 });
     expect(none).toEqual({ answered: new Map(), requests: 0 });
     expect(asked).toBe(0);
+  });
+});
+
+describe('whyNotCreatableOver', () => {
+  it('tells the caller the requests its EntityDefinition read sent, answered or refused', async () => {
+    // Review counts what its comparison sends beside the describes: the
+    // query of EntityDefinition went uncounted, and the line said a total.
+    const told: number[] = [];
+    const answered = whyNotCreatableOver(
+      async () => ({
+        records: [{ QualifiedApiName: 'Report', IsEverCreatable: true }],
+        requests: 1,
+      }),
+      async () => factsOf(true),
+    );
+    const refused = whyNotCreatableOver(
+      async () => {
+        throw new Error('INSUFFICIENT_ACCESS: View Setup');
+      },
+      async () => factsOf(true),
+    );
+
+    expect(await answered('tgt', ['Report'], (requests) => told.push(requests))).toEqual(
+      new Map([['Report', 'setup']]),
+    );
+    expect(await refused('tgt', ['Report'], (requests) => told.push(requests))).toEqual(
+      new Map([['Report', 'setup']]),
+    );
+    expect(told).toEqual([1, 1]);
+  });
+
+  it('tells the caller nothing sent for no object a query may name', async () => {
+    const told: number[] = [];
+    let asked = 0;
+    const why = whyNotCreatableOver(
+      async () => {
+        asked++;
+        return { records: [], requests: 1 };
+      },
+      async () => ({}),
+    );
+
+    await why('tgt', ["bad'name"], (requests) => told.push(requests));
+
+    expect(asked).toBe(0);
+    expect(told).toEqual([0]);
   });
 });
 

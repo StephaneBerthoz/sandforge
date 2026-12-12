@@ -239,16 +239,22 @@ export interface OrgsHeld {
   orgManager: OrgManager;
 }
 
+/**
+ * The requests a comparison sent beside the describes: the target's
+ * `FieldDefinition` composites and its `EntityDefinition` read of who may
+ * create an object closed there, and the read of how the source is read.
+ */
+export type ReviewRequests = { source: number; target: number };
+
 /** What Review's comparison answers: the payload of `forge:metadata-diff:response`, as it is sent. */
 export type ReviewCompared = {
   diffs: ForgeMetadataDiffEntry[];
   readAs: ReadAs;
-  /**
-   * The requests it sent beside the describes: the target's `FieldDefinition`
-   * composites, and the read of how the source is read.
-   */
-  requests: { source: number; target: number };
+  requests: ReviewRequests;
 };
+
+/** What a comparison that failed tells beside its error: `forge:metadata-diff:error`'s payload. */
+export type ReviewFailed = { readAs: ReadAs; requests: ReviewRequests };
 
 /** One comparison of Review, the read of the source started with it. */
 export interface ReviewComparisonRun {
@@ -264,6 +270,12 @@ export interface ReviewComparisonRun {
    * it, and said not read past its bound. Never throws.
    */
   readAs(): Promise<ReadAs>;
+  /**
+   * Of a comparison that failed or ran out of time, how the source is read
+   * and the requests it had sent each org by then, the read of the source
+   * among them once answered or past its bound. Never throws.
+   */
+  failed(): Promise<ReviewFailed>;
 }
 
 /** `read`, or `late` once `ms` have gone by without it. */
@@ -311,6 +323,7 @@ export function reviewComparison(
     ));
   return {
     readAs: readAsBounded,
+    failed: async () => ({ readAs: await readAsBounded(), requests: { ...requests } }),
     compare: async (signal) => {
       const asked = readAsBounded();
       const diffs = await diff.compare(sourceOrgId, targetOrgId, objectApiNames, {
@@ -324,6 +337,11 @@ export function reviewComparison(
             requests.target++;
           },
         }),
+        // The read of who may create an object the target user may not.
+        sent: (sent) => {
+          requests.target += sent;
+        },
+        ...(signal !== undefined ? { signal } : {}),
       });
       return { diffs, readAs: await asked, requests: { ...requests } };
     },
