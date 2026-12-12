@@ -202,9 +202,13 @@ export interface OrgClock {
   /** How far the org's clock stood ahead of this machine's when last read; undefined until then. */
   ahead(): number | undefined;
   /** How the run's records are dated, read once when asked ({@link OrgClock.recordsDated}). */
-  datesRecordsBy(read: () => Promise<ForgeWrittenBetween | undefined>): void;
-  /** The first and last `CreatedDate` of the run's records; undefined unread, or never told how. */
-  recordsDated(): Promise<ForgeWrittenBetween | undefined>;
+  datesRecordsBy(read: () => Promise<ForgeWrittenBetween | null | undefined>): void;
+  /**
+   * The first and last `CreatedDate` of the run's records; `null` once read,
+   * none of them left in the org or its recycle bin; undefined unread, or
+   * never told how.
+   */
+  recordsDated(): Promise<ForgeWrittenBetween | null | undefined>;
 }
 
 /**
@@ -216,8 +220,8 @@ export interface OrgClock {
  */
 export function orgClock(now: () => number = () => Date.now()): OrgClock {
   let ahead: number | undefined;
-  let dating: (() => Promise<ForgeWrittenBetween | undefined>) | undefined;
-  let dated: Promise<ForgeWrittenBetween | undefined> | undefined;
+  let dating: (() => Promise<ForgeWrittenBetween | null | undefined>) | undefined;
+  let dated: Promise<ForgeWrittenBetween | null | undefined> | undefined;
   return {
     of: (serverTime) => async () => {
       const before = now();
@@ -304,9 +308,16 @@ export async function sweepInputOfRun(
   ];
   if (objects.length === 0) return input;
   if (calls.length > 0) {
-    clock.datesRecordsBy(() =>
-      seedWrittenBetween(removal, run.created, signal, RECORDS_DATING_STATEMENTS),
-    );
+    // Read, and none of them left: `null`, the sweep dated by the run's writes.
+    clock.datesRecordsBy(async () => {
+      const dated = await seedWrittenBetween(
+        removal,
+        run.created,
+        signal,
+        RECORDS_DATING_STATEMENTS,
+      );
+      return dated ?? (signal?.aborted ? undefined : null);
+    });
   }
   return { ...input, calledObjects: objects };
 }
@@ -369,6 +380,10 @@ async function clockApart(
 ): Promise<string | undefined> {
   if (!run.created.some((object) => object.ids.length > 0)) return undefined;
   const dated = await clock.recordsDated();
+  // None of them left, in the org or its recycle bin: the sweep's window is
+  // the run's writes on this machine's clock, set by this same read of the
+  // org's, as for a run that created nothing; there is nothing to check.
+  if (dated === null) return undefined;
   const first = Date.parse(run.firstWrittenAt ?? '');
   const last = Date.parse(run.lastWrittenAt ?? '');
   if (!dated || !Number.isFinite(first) || !Number.isFinite(last)) {

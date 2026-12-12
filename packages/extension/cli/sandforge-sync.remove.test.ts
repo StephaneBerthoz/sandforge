@@ -23,6 +23,8 @@ import {
 } from '../src/modules/forge/storageWritten.js';
 import { SYNC_RUNS_DIR, nodeSyncRunCreations } from '../src/modules/sync/SyncRunCreations.js';
 import { auditTrailFileOf, auditTrailFolderOf } from '../src/modules/audit/diskAuditTrail.js';
+import { earlierRunOpenOf } from '../src/modules/sync/earlierRunOpen.js';
+import { cliEarlierRuns } from './syncEarlierRuns.js';
 
 vi.mock('../src/logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -1404,6 +1406,109 @@ describe('sandforge-sync --remove', () => {
       await main(argv('--remove', runFile, '--target', 'TGT', '--json'));
       expect(exit.stderr().slice(saidBefore)).not.toContain('the run stopped during a call');
       expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
+    });
+
+    describe('of a run that ended after a call that broke once out', () => {
+      // Its records gone from the org and its recycle bin, the sweep could
+      // not date the run's window: refused, it left the call named for good,
+      // and the next run of the configuration refused with no way out.
+      beforeEach(connOverOrg);
+      const plus = (ms: number): string => new Date(Date.parse(at) + ms).toISOString();
+      /** The run's file, of the saved configuration `cfg-1`, ended with the call that broke. */
+      const ended = (configId = 'cfg-1'): void => {
+        cut(
+          { sending: { object: 'Account', rows: 1, at } },
+          { object: 'Account', created: [A2], at },
+          { sending: { object: 'Contact', rows: 3, at } },
+          { broken: { object: 'Contact', rows: 3, at, brokeAt: plus(1_000) } },
+          { end: { at: plus(2_000), status: 'partial' } },
+        );
+        const lines = readFileSync(runFile, 'utf8').trim().split('\n');
+        const head = JSON.parse(lines[0]) as { run: Record<string, unknown> };
+        head.run.configId = configId;
+        head.run.configName = configId;
+        writeFileSync(runFile, [JSON.stringify(head), ...lines.slice(1)].join('\n') + '\n');
+      };
+      /** Why the next run of `configId` is refused, or undefined when it is not. */
+      const refused = async (configId = 'cfg-1'): Promise<string | undefined> =>
+        (
+          await earlierRunOpenOf(
+            cliEarlierRuns(nodeSyncRunCreations(join(dir, 'journal')), { id: ORG_ID }, 'TGT'),
+            { id: configId, sourceOrgId: 'SRC' },
+            [{ objectApiName: 'Contact' }],
+            new Map(),
+          )
+        ).refusal;
+      const lastLine = (): unknown =>
+        JSON.parse(readFileSync(runFile, 'utf8').trim().split('\n').at(-1) ?? '');
+
+      it('settles the call by its listing once the run was removed and its records purged, and lifts the refusal', async () => {
+        ended();
+        expect(await refused()).toContain('that broke once it was out');
+        const exit = stubExit();
+        await expect(main(argv('--remove', runFile, '--target', 'TGT', '--json'))).rejects.toThrow(
+          'exit 3',
+        );
+        org.purge(A2);
+
+        stdout = '';
+        await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+
+        expect(exit.stderr()).toContain(
+          '  the call of 3 Contact row(s) that broke once it was out is settled',
+        );
+        expect(lastLine()).toMatchObject({
+          callSettled: { object: 'Contact', at, by: 'sweep-list' },
+        });
+        expect(await refused()).toBeUndefined();
+      });
+
+      it('settles the call by its listing once the run’s records were deleted by hand and purged, never removed', async () => {
+        ended();
+        org.trash('Account', A2);
+        org.purge(A2);
+        const exit = stubExit();
+
+        await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+
+        expect(exit.stderr()).not.toContain('sweep refused');
+        expect(lastLine()).toMatchObject({
+          callSettled: { object: 'Contact', at, by: 'sweep-list' },
+        });
+        expect(await refused()).toBeUndefined();
+      });
+
+      it('settles the call from the summary in the run’s file it names, and the removal after it ends 0', async () => {
+        ended('sandforge-sync');
+        const printed = join(dir, 'printed.json');
+        writeFileSync(
+          printed,
+          JSON.stringify(
+            summary({
+              result: { status: 'partial', objectResults: [] },
+              created: {
+                runId,
+                runFile,
+                lastWrittenAt: at,
+                objects: [{ objectApiName: 'Account', ids: [A2] }],
+              },
+            }),
+          ),
+        );
+        stubExit();
+
+        await main(argv('--remove', printed, '--target', 'TGT', '--sweep-list', '--json'));
+
+        expect(JSON.parse(stdout)).toMatchObject({
+          inFlightCall: { objectApiName: 'Contact', settled: true, broke: true },
+        });
+        expect(lastLine()).toMatchObject({
+          callSettled: { object: 'Contact', at, by: 'sweep-list' },
+        });
+        stdout = '';
+        await main(argv('--remove', printed, '--target', 'TGT', '--json'));
+        expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
+      });
     });
 
     describe('listed by the sweep itself, over the org', () => {

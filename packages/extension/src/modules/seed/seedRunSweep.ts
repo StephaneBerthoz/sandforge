@@ -611,10 +611,15 @@ export async function seedSweepInput(
   datingStatements?: number,
 ): Promise<SweepInput> {
   const createdAny = created.some(({ ids }) => ids.length > 0);
-  // A run that created nothing is dated by its writes alone.
-  const writtenBetween = createdAny
-    ? await writtenSince(await seedWrittenBetween(org, created, signal, datingStatements), writes)
-    : await writesWindow(writes);
+  const dated = createdAny
+    ? await seedWrittenBetween(org, created, signal, datingStatements)
+    : undefined;
+  // A run that created nothing is dated by its writes alone; so is one none
+  // of whose records the org holds any more, in it or in its recycle bin —
+  // removed and purged, deleted by hand. Undated, its sweep was refused, and
+  // a call of it that broke once out stayed named, the next run of its
+  // configuration refused for it, with no way out.
+  const writtenBetween = dated ? await writtenSince(dated, writes) : await writesWindow(writes);
   const runUserId =
     kept.runUserId !== undefined && SF_ID.test(kept.runUserId) ? kept.runUserId : undefined;
   const query = org.query?.bind(org);
