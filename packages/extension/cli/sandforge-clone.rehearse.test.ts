@@ -9,6 +9,7 @@ vi.mock('./sfSession.js', async (importOriginal) => {
 });
 
 import { loadOrg, makeConn } from './sfSession.js';
+import { asItExits } from './testing/refusalContract.js';
 import { selectRows, type FakeRow } from '../src/test/fakeSoql.js';
 import { main, parseArgs, rehearsalLines, rehearsalPlanLines } from './sandforge-clone';
 
@@ -111,6 +112,7 @@ function fakeOrg({
   flows = false,
   partnerRecordType,
   refuseLevel = false,
+  commits = false,
 }: {
   refuseContacts?: boolean;
   sandbox?: boolean;
@@ -122,6 +124,11 @@ function fakeOrg({
   partnerRecordType?: string;
   /** The target refuses the contact's Level__c, as a record type that does not select it does. */
   refuseLevel?: boolean;
+  /**
+   * The target commits the call: each row saved under an id of its object,
+   * and the update that ends the call to roll it back saved too.
+   */
+  commits?: boolean;
 } = {}) {
   const describes: Record<string, DescribeSObjectResult> = partnerRecordType
     ? { ...DESCRIBES, Contact: RANKED_CONTACT }
@@ -214,6 +221,20 @@ function fakeOrg({
       const sent = JSON.parse(body ?? '{}') as (typeof composites)[number];
       composites.push(sent);
       const collections = sent.compositeRequest.slice(0, -1);
+      if (commits) {
+        let made = 0;
+        const saved = collections.map((sub) => ({
+          body: (sub.body as { records: Array<{ attributes: { type: string } }> }).records.map(
+            (r) => ({
+              id: `${describes[r.attributes.type]?.keyPrefix ?? '001'}00000000000${++made}AAA`,
+              success: true,
+              errors: [],
+            }),
+          ),
+          httpStatusCode: 200,
+        }));
+        return { compositeResponse: [...saved, { body: null, httpStatusCode: 204 }] };
+      }
       const answers: unknown[] = collections.map(() => HALTED);
       const at = collections.findIndex((sub) =>
         ((sub.body as { records: Array<{ attributes: { type: string } }> }).records ?? []).some(
@@ -325,6 +346,42 @@ describe('sandforge-clone --rehearse', () => {
     const summary = JSON.parse(stdout) as { action: string; rehearsal: ForgeRehearsal };
     expect(summary.action).toBe('rehearse');
     expect(summary.rehearsal).toMatchObject({ rows: 2, judged: 2, passed: 2, calls: 1 });
+  });
+
+  it('answers a call the target committed with the records it left, by their ids, under --json, exit 1', async () => {
+    withOrgs(fakeOrg({ commits: true }));
+    const line = argv('--rehearse', '--skip-preflight', '--json');
+
+    const code = await run(line);
+
+    expect(code).toBe(1);
+    // Its sentence on stderr, as it was.
+    expect(stderr).toContain(
+      'A rehearsal call was not rolled back: the 2 record(s) it created stay in the target ' +
+        '(001000000000001AAA, 003000000000002AAA). The rehearsal stopped there; remove them from ' +
+        'the target.',
+    );
+    // What stdout answers as the process exits: the rehearsal's own document,
+    // never a failure answered for it, which says its ids as a count.
+    const answered = asItExits('sandforge-clone', line.slice(2), { code: 1, stdout, stderr });
+    const answer = JSON.parse(answered.stdout) as Record<string, unknown>;
+    expect(answer).toMatchObject({
+      tool: 'sandforge-clone',
+      action: 'rehearse',
+      source: 'SRC',
+      target: 'TGT',
+      error: 'REHEARSAL_NOT_ROLLED_BACK',
+      rehearsal: {
+        notRolledBack: {
+          ids: ['001000000000001AAA', '003000000000002AAA'],
+          objects: [
+            { objectApiName: 'Account', created: 1 },
+            { objectApiName: 'Contact', created: 1 },
+          ],
+        },
+      },
+    });
+    expect(answer).not.toHaveProperty('refused');
   });
 
   it("says why the target refused a restricted picklist's value, from its describe: the record type does not select it", async () => {

@@ -496,6 +496,7 @@ import {
 import { fieldsNotWrittenLines } from './clone/fieldsNotWritten.js';
 import {
   filesDryRunRefusals,
+  notRolledBackJson,
   typeCloneTarget,
   typeDryRunCloneTarget,
 } from './clone/dryRunRefusals.js';
@@ -7112,6 +7113,19 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     say(
       '\nrehearsing… (the rows are read and prepared as the run would; nothing stays in the target)',
     );
+    /** What the summary of a rehearsal names before its verdicts, or the records it left. */
+    const rehearsalHead = () => ({
+      tool: 'sandforge-clone',
+      version: 1,
+      action: 'rehearse',
+      source: args.source,
+      target: args.target,
+      ...(targetOrgId ? { targetOrgId } : {}),
+      record: args.record,
+      graph: graphJson(graph, plan),
+      readAs,
+      targetAutomation,
+    });
     let rehearsal: ForgeRehearsal;
     try {
       rehearsal = await rehearse({
@@ -7170,6 +7184,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     } catch (err: unknown) {
       if (err instanceof RehearsalNotRolledBackError) {
         process.stderr.write(`${err.message}\n`);
+        if (args.json)
+          process.stdout.write(notRolledBackJson(rehearsalHead(), err, elapsedSince(t0)));
         process.exit(1);
       }
       throw err;
@@ -7188,20 +7204,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     if (args.json) {
       process.stdout.write(
         JSON.stringify(
-          {
-            tool: 'sandforge-clone',
-            version: 1,
-            action: 'rehearse',
-            source: args.source,
-            target: args.target,
-            ...(targetOrgId ? { targetOrgId } : {}),
-            record: args.record,
-            graph: graphJson(graph, plan),
-            readAs,
-            targetAutomation,
-            rehearsal: rehearsalJson(rehearsal, liftedByMute),
-            elapsedMs,
-          },
+          { ...rehearsalHead(), rehearsal: rehearsalJson(rehearsal, liftedByMute), elapsedMs },
           null,
           2,
         ) + '\n',

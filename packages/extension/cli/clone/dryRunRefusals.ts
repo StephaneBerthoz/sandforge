@@ -18,6 +18,7 @@ import { noteRefusal, ORG_UNTYPED } from '../jsonFailure.js';
 import { extractErrorMessage } from '../../src/core/common/extractErrorMessage.js';
 import { storageShortfall } from '../../src/modules/forge/stages/FileCopier.js';
 import type { ExecutionSummary } from '../../src/modules/forge/ForgeExecutor.js';
+import type { RehearsalNotRolledBackError } from '../../src/modules/forge/rehearsal/rehearse.js';
 
 /** The target a dry run read, typed, and the refusal a real run meets there, when it would. */
 export interface DryRunCloneTarget {
@@ -113,4 +114,37 @@ export function filesDryRunRefusals(
   }
   for (const refusal of refusals) say(`  ${wouldBeRefusedLine(refusal)}`);
   return refusals;
+}
+
+/**
+ * The code a rehearsal ends under when the target committed one of its calls,
+ * as the panel records it in the audit trail.
+ */
+export const REHEARSAL_NOT_ROLLED_BACK = 'REHEARSAL_NOT_ROLLED_BACK';
+
+/**
+ * The `--json` document of a rehearsal the target committed a call of: the
+ * rehearsal's own, `action: "rehearse"`, its code under `error` as a clone
+ * that failed once it wrote says its own, and under `rehearsal.notRolledBack`
+ * the records that call created, by their ids and per object — the records
+ * to remove. With no document of its own, the answer of its exit said
+ * `FAILED` and each id as a count: a pipeline could not tell which records
+ * stayed in the target.
+ *
+ * @param head - What the summary of a rehearsal names before its verdicts.
+ */
+export function notRolledBackJson(
+  head: Record<string, unknown>,
+  err: Pick<RehearsalNotRolledBackError, 'ids' | 'objects'>,
+  elapsedMs: number,
+): string {
+  const notRolledBack = {
+    ids: [...err.ids],
+    objects: err.objects.map(({ objectApiName, created }) => ({ objectApiName, created })),
+  };
+  return `${JSON.stringify(
+    { ...head, rehearsal: { notRolledBack }, error: REHEARSAL_NOT_ROLLED_BACK, elapsedMs },
+    null,
+    2,
+  )}\n`;
 }

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Connection } from 'jsforce';
-import { filesDryRunRefusals, typeCloneTarget, typeDryRunCloneTarget } from './dryRunRefusals.js';
+import {
+  filesDryRunRefusals,
+  notRolledBackJson,
+  typeCloneTarget,
+  typeDryRunCloneTarget,
+} from './dryRunRefusals.js';
+import { RehearsalNotRolledBackError } from '../../src/modules/forge/rehearsal/rehearse.js';
 import { productionRefusal } from './remove.js';
 import { failureAnswer } from '../jsonFailure.js';
 import {
@@ -209,5 +215,38 @@ describe('filesDryRunRefusals', () => {
     expect(
       filesDryRunRefusals({ files: plannedFilesReport(none, 10_000), errors: [] }, () => {}),
     ).toEqual([]);
+  });
+});
+
+describe('notRolledBackJson', () => {
+  it('answers the records a committed call left by their ids, under the rehearsal, its code under error', () => {
+    const err = new RehearsalNotRolledBackError(
+      ['001000000000001AAA', '003000000000002AAA'],
+      [
+        { objectApiName: 'Account', created: 1 },
+        { objectApiName: 'Contact', created: 1 },
+      ],
+    );
+
+    const answer = JSON.parse(
+      notRolledBackJson({ tool: 'sandforge-clone', action: 'rehearse', target: 'TGT' }, err, 12),
+    ) as Record<string, unknown>;
+
+    expect(answer).toEqual({
+      tool: 'sandforge-clone',
+      action: 'rehearse',
+      target: 'TGT',
+      rehearsal: {
+        notRolledBack: {
+          ids: ['001000000000001AAA', '003000000000002AAA'],
+          objects: [
+            { objectApiName: 'Account', created: 1 },
+            { objectApiName: 'Contact', created: 1 },
+          ],
+        },
+      },
+      error: 'REHEARSAL_NOT_ROLLED_BACK',
+      elapsedMs: 12,
+    });
   });
 });
