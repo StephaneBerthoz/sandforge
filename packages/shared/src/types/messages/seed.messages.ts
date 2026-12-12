@@ -546,8 +546,8 @@ export interface SeedCsvValidateResponse extends BaseMessage {
 }
 
 /**
- * Response for CSV import execution (see SeedCsvHandler.CsvExecutionResultPayload;
- * consumed by useCsvImport in the webview).
+ * Response for CSV import execution (built by SeedCsvHandler; consumed by
+ * useCsvImport and CsvUploadWizard in the webview).
  */
 export interface SeedCsvExecuteResponse extends BaseMessage {
   type: 'seed:csv:execute:response';
@@ -555,6 +555,13 @@ export interface SeedCsvExecuteResponse extends BaseMessage {
     insertedCount: number;
     failedCount: number;
     errors: string[];
+    /** Set when a cancel stopped the import before its rows were written. */
+    cancelled?: boolean;
+    /**
+     * The id what the import created is kept under, for its removal from the
+     * results or Seed's History (`seed:remove`): set when it created a record.
+     */
+    runId?: string;
     /**
      * The checkpoint of the object it writes, when it was asked to take one
      * before its first write: taken, or deleted as it wrote nothing.

@@ -1,9 +1,4 @@
-import type {
-  CsvValidationResult,
-  ForgeContactPointsReport,
-  RunCheckpointInfo,
-  RunCheckpointTaken,
-} from '@sandforge/shared';
+import type { CsvValidationResult, PayloadOf, RunCheckpointTaken } from '@sandforge/shared';
 import { guardTierOf, orgDisplayName } from '@sandforge/shared';
 import type {
   HandlerDeps,
@@ -131,31 +126,6 @@ function rowsThatFit(
   const perRow = rows > 0 ? countedStorageBytes(objectApiName, { rows }) / rows : 0;
   const room = storageRoomMB(storage);
   return perRow > 0 ? Math.max(0, Math.floor((room * 1024 * 1024) / perRow)) : 0;
-}
-
-/** Shape of the `seed:csv:execute:response` payload (see useCsvImport.CsvExecutionResult). */
-interface CsvExecutionResultPayload {
-  insertedCount: number;
-  failedCount: number;
-  errors: string[];
-  /** Set when a cancel stopped the import before its rows were written. */
-  cancelled?: boolean;
-  /**
-   * The id what the import created is kept under, for its removal from the
-   * results or Seed's History (`seed:remove`): set when it created a record.
-   */
-  runId?: string;
-  /**
-   * The checkpoint of the object it writes, when it was asked to take one
-   * before its first write (`checkpointFirst`): taken, or deleted as it wrote
-   * nothing. Absent when it was not asked.
-   */
-  checkpoint?: RunCheckpointInfo;
-  /**
-   * What it did with the email addresses and phone numbers of its rows:
-   * see `CsvContactPoints.report`.
-   */
-  contactPoints?: ForgeContactPointsReport;
 }
 
 /**
@@ -337,7 +307,7 @@ export class SeedCsvHandler implements DomainHandler {
         failedCount: 0,
       });
       this.liveTracker?.cancel(operationId);
-      const answered: CsvExecutionResultPayload = {
+      const answered: PayloadOf<'seed:csv:execute:response'> = {
         insertedCount: 0,
         failedCount: 0,
         errors: [],
@@ -1010,7 +980,7 @@ export class SeedCsvHandler implements DomainHandler {
         cancelled,
       });
       kept = undefined;
-      const payload: CsvExecutionResultPayload = {
+      const payload: PayloadOf<'seed:csv:execute:response'> = {
         insertedCount,
         failedCount,
         errors,
