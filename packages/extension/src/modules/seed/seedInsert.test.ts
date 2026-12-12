@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -850,7 +850,79 @@ describe('the write path of a seed, a REST call that threw', () => {
         () => `request to the org failed, reason: ECONNRESET — ${MAY_HAVE_BEEN_WRITTEN}`,
       ),
     );
-    expect(refused.told).toEqual(['sending Account 3', 'answered Account 0']);
+    // Refused whole, it went four times, each said before it went.
+    expect(refused.told).toEqual([
+      'sending Account 3',
+      'sending Account 3',
+      'sending Account 3',
+      'sending Account 3',
+      'answered Account 0',
+    ]);
+  });
+
+  it('says a call again before each try after its wait: a run killed during a later try names the call as of that try', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'seed-insert-again-'));
+    try {
+      const runs = nodeSeedRunCreations(dir);
+      const recorder = runs.recorder({ runId: 'op-again', targetOrgId: 'org-target' });
+      let tries = 0;
+      const insert = seedInsert({
+        conn: {
+          sobject: () => ({
+            create: async () => {
+              tries++;
+              // The first try is refused whole for the day's requests; the
+              // second goes out after the wait and never answers: the run
+              // is killed during it.
+              if (tries === 1) throw apiError('REQUEST_LIMIT_EXCEEDED');
+              return new Promise<never>(() => {});
+            },
+          }),
+          query: async () => ({ records: [] }),
+          bulk2: {
+            createJob: () => {
+              throw new Error('a seed under the threshold opens no job');
+            },
+          },
+        },
+        bulkThreshold: 200,
+        bulkManager: new BulkApiManager(5),
+        retry: new RetryableOperation({
+          retryConfig: { maxRetries: 1, initialDelay: 300, maxDelay: 300, jitter: false },
+        }),
+        signal: new AbortController().signal,
+        label: 'seed:execute op-1',
+        log: () => {},
+        onProgress: () => {},
+        calls: {
+          sending: (object, rows) => recorder.sending(object, rows),
+          answered: (object, ids) => recorder.answered(object, ids),
+        },
+      });
+
+      void insert('org', 'Contact', records(3), 200);
+      await vi.waitFor(() => expect(tries).toBe(2));
+
+      // Read as `sandforge seed --remove` reads the run: the call under way
+      // is dated when it last went, and so is the run's last write, where
+      // the window its sweep looks through ends a minute later.
+      const text = await vi.waitFor(() => {
+        const read = readFileSync(join(dir, SEED_RUNS_DIR, 'op-again.ndjson'), 'utf8');
+        expect(read.match(/"sending"/g)).toHaveLength(2);
+        return read;
+      });
+      const sent = text
+        .split('\n')
+        .filter((line) => line.includes('"sending"'))
+        .map((line) => (JSON.parse(line) as { sending: { at: string } }).sending.at);
+      expect(Date.parse(sent[1]) - Date.parse(sent[0])).toBeGreaterThanOrEqual(250);
+      const kept = await runs.get('op-again');
+      expect(kept?.inFlight).toEqual({ objectApiName: 'Contact', rows: 3, at: sent[1] });
+      expect(kept?.lastWriteAt).toBe(sent[1]);
+      expect(kept?.firstWrittenAt).toBe(sent[0]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('names in the run’s file a call that may have written, as a run cut short after it, until a sweep settles it', async () => {

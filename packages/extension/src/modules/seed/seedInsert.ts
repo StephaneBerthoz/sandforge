@@ -383,7 +383,14 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
           // Kept before it goes, each smaller call as its own: a run killed
           // during one names that call and its records, none other.
           deps.calls?.sending(objectApiName, batch.length);
+          let tries = 0;
           const retryResult = await retry.execute(async () => {
+            // Said again before each try after the first, once its wait is
+            // over: the call's line is dated when it last went, and a sweep
+            // of a run killed during it looks a minute past that. Dated by
+            // its first try alone, a call tried again after a wait wrote past
+            // the window the sweep looked through, and was settled all the same.
+            if (tries++ > 0) deps.calls?.sending(objectApiName, batch.length);
             // Seeded rows are invented and land in an org that may already
             // hold rows like them — a duplicate rule stops exactly that. Forge
             // learnt it in 1.25.3 and Sync in 1.28.0; a hundred seeded
