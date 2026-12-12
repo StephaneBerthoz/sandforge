@@ -205,6 +205,8 @@ const previewAnswer = z
     includeChanged: z.boolean(),
     refusals: z.array(name).optional(),
     ended: z.literal(true).optional(),
+    // The call a load was killed during, of a load that stopped so.
+    inFlightCall: z.object({ objectApiName: name, rows: count, at: name }).strict().optional(),
   })
   .strict();
 

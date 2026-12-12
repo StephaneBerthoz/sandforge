@@ -1,6 +1,68 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Connection } from 'jsforce';
 
-import { messageLines, parseArgs } from './sandforge-frozen.js';
+vi.mock('../src/logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+vi.mock('./sfSession.js', () => ({
+  loadOrg: vi.fn(async (alias: string) => ({
+    alias,
+    username: 'someone@example.invalid',
+    instanceUrl: 'https://source.example.invalid',
+    accessToken: 'token',
+  })),
+  makeConn: vi.fn(
+    () =>
+      ({
+        query: async () => ({
+          done: true,
+          totalSize: 1,
+          records: [{ Id: '00D000000000009AAA', IsSandbox: true }],
+        }),
+      }) as unknown as Connection,
+  ),
+}));
+// The panel's handler, as a draft answers: a keep proposed, which the line after it approves.
+vi.mock('../src/bridge/handlers/FrozenDatasetHandler.js', () => ({
+  FrozenDatasetHandler: class {
+    constructor(
+      private readonly deps: {
+        broker: { postToWebview: (message: Record<string, unknown>) => void };
+      },
+    ) {}
+    setRegistry(): void {}
+    setTargetAutomation(): void {}
+    setMuteOffered(): void {}
+    setSaltKeeper(): void {}
+    setOtherModuleRuns(): void {}
+    async handle(msg: { id: string; type: string }): Promise<boolean> {
+      if (msg.type !== 'frozen:rules:draft') return true;
+      this.deps.broker.postToWebview({
+        type: 'frozen:rules:draft:response',
+        correlationId: msg.id,
+        payload: {
+          rulesPath: '/sas/rules.json',
+          rulesVersion: '1.0.0',
+          created: true,
+          objects: 1,
+          addedByBasis: { value: 1 },
+          proposedKeep: ['Opportunity.Amount'],
+          alreadyRuled: 0,
+          keptButPersonal: [],
+          unread: [],
+          toolingRequests: 1,
+        },
+      });
+      return true;
+    }
+  },
+}));
+
+import { approveLine } from './frozenRules.js';
+import { main, messageLines, parseArgs } from './sandforge-frozen.js';
 
 /** A command line, as `process.argv` hands it over. */
 function argv(...args: string[]): string[] {
@@ -136,5 +198,32 @@ describe('sandforge frozen rules', () => {
         payload: { message: 'No selection found', code: 'SELECTION_MISSING' },
       }),
     ).toEqual(['! frozen:rules:draft:error: No selection found [SELECTION_MISSING]']);
+  });
+});
+
+describe('sandforge frozen rules --draft', () => {
+  it('gives the line that approves with the sas the draft was given', async () => {
+    // Run for real with --sas-dir, the line it printed read the sas in the
+    // home folder: followed as printed, the approval read another store.
+    const dir = mkdtempSync(join(tmpdir(), 'sandforge-frozen-rules-'));
+    const sas = join(dir, 'gate sas');
+    const configPath = join(dir, 'frozen.json');
+    writeFileSync(configPath, JSON.stringify({ rootObject: 'Account', axes: [], edgeCases: [] }));
+    let stdout = '';
+    vi.spyOn(process.stdout, 'write').mockImplementation(((chunk: string) => {
+      stdout += chunk;
+      return true;
+    }) as never);
+    try {
+      await main(
+        argv('rules', '--config', configPath, '--source', 'SRC', '--draft', '--sas-dir', sas),
+      );
+
+      expect(stdout).toContain(`${approveLine(configPath, 'SRC', sas)}\n`);
+      expect(stdout).toContain(' --sas-dir ');
+    } finally {
+      process.exitCode = undefined;
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

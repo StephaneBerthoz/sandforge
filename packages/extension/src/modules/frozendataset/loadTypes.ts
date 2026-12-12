@@ -144,12 +144,16 @@ export interface FrozenDmlWriter {
    *   REST batch, a Bulk API job — with the place of its first record among
    *   `records` and an outcome per record it sent: what the load keeps a
    *   batch at a time (`LoadJournal`).
+   * @param onSending - Told of each call of the insert before it goes, and
+   *   again before it is tried again, with the rows it sends: what the load
+   *   writes down first, for a load killed during the call to name it.
    */
   insert(
     orgId: string,
     objectApiName: string,
     records: Array<Record<string, unknown>>,
     onAnswered?: (offset: number, outcomes: readonly OperationOutcome[]) => void,
+    onSending?: (rows: number) => void,
   ): Promise<OperationOutcome[]>;
   update(
     orgId: string,

@@ -1,0 +1,272 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Connection } from 'jsforce';
+import type { ForgeTargetAutomation } from '@sandforge/shared';
+
+vi.mock('../src/logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+vi.mock('./sfSession.js', async (original) => ({
+  ...(await original<typeof import('./sfSession.js')>()),
+  loadOrg: vi.fn(async (alias: string) => ({
+    alias,
+    username: 'someone@example.invalid',
+    instanceUrl: 'https://target.example.invalid',
+    accessToken: 'token',
+  })),
+  makeConn: vi.fn(),
+}));
+vi.mock('../src/core/connection/ConnectionHelper.js', async (original) => ({
+  ...(await original<typeof import('../src/core/connection/ConnectionHelper.js')>()),
+  getJsforceConnection: vi.fn(),
+}));
+
+import { makeConn } from './sfSession.js';
+import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
+import { TargetAutomationReader } from '../src/modules/forge/TargetAutomationReader.js';
+import { referenceIdMappingFileName } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
+import { tiedTargetOrg, type TiedRow, type TiedTargetOrg } from '../src/test/tiedTargetOrg.js';
+import { inFlightCallLine } from './inFlightCall.js';
+import { typedWord } from './invocation.js';
+import { main } from './sandforge-frozen.js';
+
+/**
+ * What `sandforge-frozen remove --preview` and `--sweep-list` say of the call
+ * a load was killed during: the handler, the sweep and the sas are the real
+ * ones, on a fake org that refuses a column the real object lacks. Run for
+ * real, a load killed during its call of 150 contacts left them in the org,
+ * and the preview named its account and its cases alone.
+ */
+
+/** Thrown in place of `process.exit`, with its code. */
+class ExitCalled extends Error {
+  constructor(readonly code: number | undefined) {
+    super(`process.exit(${String(code)})`);
+  }
+}
+
+/** A fake id: the object's prefix and a counter, the length of a real one. */
+const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+
+const ORG_ID = '00D000000000009AAA';
+const USER = fakeId('005', 1);
+const ACCOUNT = fakeId('001', 1);
+const CASE = fakeId('500', 1);
+const CONTACTS = [1, 2, 3].map((n) => fakeId('003', n));
+
+const STARTED = '2026-10-01T10:00:00.000Z';
+/** When the call of the contacts went, by this machine's clock. */
+const CALL_AT = '2026-10-01T10:00:03.000Z';
+/** A process that is not running: the window whose load was killed. */
+const GONE = 2_147_483_646;
+
+/** As the org writes a date, `seconds` into the load. */
+const orgDate = (seconds: number): string =>
+  `2026-10-01T10:00:${String(seconds).padStart(2, '0')}.000+0000`;
+
+/** A record the load's user created `seconds` into the load, named in its `nameField`. */
+const rec = (
+  id: string,
+  seconds: number,
+  lookups: Record<string, string> = {},
+  nameField = 'Name',
+): TiedRow => ({
+  Id: id,
+  [nameField]: `Record ${id.slice(-6)}`,
+  CreatedById: USER,
+  CreatedDate: orgDate(seconds),
+  LastModifiedDate: orgDate(seconds),
+  LastModifiedById: USER,
+  SystemModstamp: orgDate(seconds),
+  ...lookups,
+});
+
+/** The org once the load was killed: its account and its case, and the call's three contacts. */
+function targetOrg(): TiedTargetOrg {
+  const org = tiedTargetOrg(USER, { describes: { mode: 'refuse' } });
+  org.shape('Account', {
+    children: [
+      { childSObject: 'Case', field: 'AccountId', cascadeDelete: true },
+      { childSObject: 'Contact', field: 'AccountId' },
+    ],
+  });
+  org.shape('Case', { references: { AccountId: ['Account'] } });
+  org.shape('Contact', {
+    references: { AccountId: ['Account'] },
+    fields: [
+      'Id',
+      'LastName',
+      'CreatedById',
+      'CreatedDate',
+      'LastModifiedDate',
+      'LastModifiedById',
+      'SystemModstamp',
+    ],
+  });
+  org.add('Account', rec(ACCOUNT, 1));
+  org.add('Case', rec(CASE, 2, { AccountId: ACCOUNT }));
+  org.add('Contact', ...CONTACTS.map((id) => rec(id, 4, { AccountId: ACCOUNT }, 'LastName')));
+  return org;
+}
+
+/** The journal the killed load left in the sas: its account, its case, and the call of contacts. */
+function killedJournal(sas: string, lines: readonly unknown[]): string {
+  const file = join(
+    sas,
+    referenceIdMappingFileName(ORG_ID).replace(/\.json$/, `.load-${Date.parse(STARTED)}.ndjson`),
+  );
+  const head = { journal: { startedAt: STARTED, pid: GONE, runUserId: USER } };
+  writeFileSync(file, [head, ...lines].map((line) => `${JSON.stringify(line)}\n`).join(''));
+  return file;
+}
+
+const WROTE_ACCOUNT_AND_CASE = [
+  { at: '2026-10-01T10:00:01.000Z', object: 'Account', sending: 1 },
+  { at: '2026-10-01T10:00:01.500Z', object: 'Account', created: [['Account-000001', ACCOUNT]] },
+  { at: '2026-10-01T10:00:02.000Z', object: 'Case', sending: 1 },
+  { at: '2026-10-01T10:00:02.500Z', object: 'Case', created: [['Case-000001', CASE]] },
+];
+
+describe('sandforge-frozen remove, of a load killed during a call', () => {
+  let dir: string;
+  let configPath: string;
+  let org: TiedTargetOrg;
+  let stdout: string;
+  let stderr: string;
+
+  /** The command's step with `args`: how it ended. */
+  async function remove(...args: string[]): Promise<number> {
+    stdout = '';
+    stderr = '';
+    process.exitCode = undefined;
+    await main([
+      'node',
+      'sandforge-frozen.ts',
+      'remove',
+      '--config',
+      configPath,
+      '--target',
+      'TGT',
+      ...args,
+    ]);
+    return Number(process.exitCode ?? 0);
+  }
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'sandforge-frozen-inflight-'));
+    vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(dir, 'journal'));
+    configPath = join(dir, 'frozen.json');
+    writeFileSync(
+      configPath,
+      JSON.stringify({ rootObject: 'Account', axes: [], edgeCases: [], sasDir: dir }),
+    );
+    org = targetOrg();
+    const conn = {
+      ...org.conn,
+      query: async (soql: string, options?: { scanAll?: boolean }) => {
+        if (soql.startsWith('SELECT Id, IsSandbox')) {
+          return { records: [{ Id: ORG_ID, IsSandbox: true }] };
+        }
+        if (/\bFROM\s+Organization\b/i.test(soql)) return { records: [{ Id: ORG_ID }] };
+        return org.conn.query(soql, options);
+      },
+    };
+    vi.mocked(makeConn).mockReturnValue(conn as unknown as Connection);
+    vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
+    vi.spyOn(TargetAutomationReader.prototype, 'read').mockImplementation(
+      async (_org, objects) =>
+        ({
+          objectsRead: [...objects],
+          objects: [],
+          bypassGrants: [],
+          unread: [],
+        }) as unknown as ForgeTargetAutomation,
+    );
+    vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+      throw new ExitCalled(code);
+    }) as never);
+    vi.spyOn(process.stdout, 'write').mockImplementation(((chunk: string) => {
+      stdout += chunk;
+      return true;
+    }) as never);
+    vi.spyOn(process.stderr, 'write').mockImplementation(((chunk: string) => {
+      stderr += chunk;
+      return true;
+    }) as never);
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    process.exitCode = undefined;
+  });
+
+  const CALL = { objectApiName: 'Contact', rows: 3, at: CALL_AT };
+  /** The line Seed and Sync name such a call with. */
+  const CALL_LINE = inFlightCallLine(CALL, 'TGT', '--sweep-list');
+
+  it('names in its preview the call the load stopped during, with the words of Seed and Sync', async () => {
+    killedJournal(dir, [...WROTE_ACCOUNT_AND_CASE, { at: CALL_AT, object: 'Contact', sending: 3 }]);
+
+    expect(await remove('--preview')).toBe(0);
+
+    expect(stdout).toContain('Account: 1 to delete');
+    expect(stdout).toContain(`${CALL_LINE}\n`);
+    // Nothing deleted, nothing written to the sas.
+    expect(org.deletes).toEqual([]);
+  });
+
+  it('gives the call under inFlightCall with --json, its line on stderr', async () => {
+    killedJournal(dir, [...WROTE_ACCOUNT_AND_CASE, { at: CALL_AT, object: 'Contact', sending: 3 }]);
+
+    expect(await remove('--preview', '--json')).toBe(0);
+
+    expect(JSON.parse(stdout)).toMatchObject({ preview: true, inFlightCall: CALL });
+    expect(stderr).toContain(`${CALL_LINE}\n`);
+  });
+
+  it('lists with --sweep-list what the call left, tied to the load, and names the call', async () => {
+    killedJournal(dir, [...WROTE_ACCOUNT_AND_CASE, { at: CALL_AT, object: 'Contact', sending: 3 }]);
+
+    expect(await remove('--sweep-list', '--json')).toBe(0);
+
+    const answer = JSON.parse(stdout) as {
+      inFlightCall?: unknown;
+      posted: Array<{ type: string; payload: { listing?: { found: unknown[] } } }>;
+    };
+    expect(answer.inFlightCall).toEqual(CALL);
+    expect(
+      answer.posted.find((m) => m.type === 'frozen:remove:sweep:response')?.payload.listing?.found,
+    ).toContainEqual(expect.objectContaining({ objectApiName: 'Contact', count: 3 }));
+    expect(stderr).toContain(`${CALL_LINE}\n`);
+    expect(stderr).not.toContain('the sweep does not look at Contact');
+    expect(org.deletes).toEqual([]);
+  });
+
+  it('names no call of a load whose every call answered', async () => {
+    killedJournal(dir, WROTE_ACCOUNT_AND_CASE);
+
+    expect(await remove('--preview', '--json')).toBe(0);
+
+    expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
+    expect(stderr).not.toContain('stopped during a call');
+  });
+
+  it('says the call of a load killed during its first, which no removal reads, and how to stop it being named', async () => {
+    const journal = killedJournal(dir, [{ at: CALL_AT, object: 'Contact', sending: 3 }]);
+
+    expect(await remove('--preview', '--json')).toBe(0);
+
+    expect(stderr).toContain('No load into TGT is recorded in this sas: nothing to remove.');
+    expect(stderr).toContain(
+      '  a load stopped during a call of 3 Contact row(s), sent at 2026-10-01T10:00:03.000Z, ' +
+        'before it named a record it created: those TGT took are named nowhere, and stay; no ' +
+        'removal or sweep reads them\n',
+    );
+    expect(stderr).toContain(`delete ${typedWord(journal)}, and no removal names the call again`);
+    expect(JSON.parse(stdout)).toMatchObject({ ended: true, inFlightCall: CALL });
+  });
+});

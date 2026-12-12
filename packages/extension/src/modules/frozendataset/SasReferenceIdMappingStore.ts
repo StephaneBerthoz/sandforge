@@ -24,7 +24,9 @@
  * While a load writes, what each batch creates is kept beside the file, in a
  * journal of the load (`journal`), until the load's mapping is written: a load
  * whose process was killed is read back from its journal as a load that
- * stopped part way (`readWithJournals`), and removed or purged as one.
+ * stopped part way (`readWithJournals`), and removed or purged as one. Each
+ * call is written down there before it goes: the call a killed load had under
+ * way is read back too (`stoppedCalls`), for its removal to name it.
  */
 
 import * as fs from 'node:fs/promises';
@@ -82,11 +84,21 @@ function processRunning(pid: number): boolean {
   }
 }
 
+/** The name of an object, as a journal line gives it. */
+const OBJECT_NAME = /^[A-Za-z][A-Za-z0-9_]{0,79}$/;
+
 /** One line of a journal: a batch's records, by key, with their ids. */
 const journalBatchSchema = z.object({
   at: z.string().min(1).max(40),
-  object: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,79}$/),
+  object: z.string().regex(OBJECT_NAME),
   created: z.array(z.tuple([z.string().min(1).max(400), z.string().regex(RECORD_ID)])).max(10_000),
+});
+
+/** One line of a journal: a call about to go, of so many rows of an object. */
+const journalSendingSchema = z.object({
+  at: z.string().min(1).max(40),
+  object: z.string().regex(OBJECT_NAME),
+  sending: z.number().int().positive().max(100_000_000),
 });
 
 /** The first line of a journal: the load and the process writing it. */
@@ -99,17 +111,43 @@ const journalHeadSchema = z.object({
 });
 
 /**
- * A journal read back as the load it was writing: its records by key, what it
- * created per object in the order it wrote them, from when it began to its
- * last batch. Undefined for a journal that names no load, or no record.
+ * The call a load's journal names under way: written down before it went,
+ * and no answer after it. The target took up to `rows` records of it, whose
+ * ids never came back.
  */
-export function loadOfJournal(
-  text: string,
-): { load: LoadPayload; startedAt: string; pid: number } | undefined {
+export interface JournalCall {
+  objectApiName: string;
+  rows: number;
+  /** When it went, on this machine's clock: a call tried again, the last time it was said. */
+  at: string;
+}
+
+/** A journal read back: its load, and the call it names under way. */
+interface JournalRead {
+  startedAt: string;
+  pid: number;
+  /** Absent for a journal that names no record the load created. */
+  load?: LoadPayload;
+  inFlight?: JournalCall;
+}
+
+/** The later of two dates, either missing. */
+function laterOf(a: string | undefined, b: string | undefined): string | undefined {
+  if (a === undefined || b === undefined) return a ?? b;
+  return Date.parse(b) > Date.parse(a) ? b : a;
+}
+
+/**
+ * A journal read back: its records by key, what it created per object in the
+ * order it wrote them, and the call under way when it stopped — the last one
+ * said with no answer after it. Undefined for a journal that names no load.
+ */
+function readJournal(text: string): JournalRead | undefined {
   let head: z.infer<typeof journalHeadSchema>['journal'] | undefined;
   const mapping: Record<string, string> = {};
   const byObject = new Map<string, string[]>();
   let last: string | undefined;
+  let inFlight: JournalCall | undefined;
   for (const line of text.split('\n')) {
     if (line.trim() === '') continue;
     let value: unknown;
@@ -124,8 +162,17 @@ export function loadOfJournal(
       if (parsed.success) head = parsed.data.journal;
       continue;
     }
+    const sending = journalSendingSchema.safeParse(value);
+    if (sending.success) {
+      const { object, sending: rows, at } = sending.data;
+      inFlight = { objectApiName: object, rows, at };
+      continue;
+    }
     const batch = journalBatchSchema.safeParse(value);
     if (!batch.success) continue;
+    // Answered: the call said before it is no longer under way.
+    inFlight = undefined;
+    if (batch.data.created.length === 0) continue;
     const keys = byObject.get(batch.data.object) ?? [];
     for (const [key, id] of batch.data.created) {
       if (!Object.prototype.hasOwnProperty.call(mapping, key)) keys.push(key);
@@ -134,20 +181,63 @@ export function loadOfJournal(
     byObject.set(batch.data.object, keys);
     last = batch.data.at;
   }
-  if (!head || last === undefined || Object.keys(mapping).length === 0) return undefined;
-  return {
+  if (!head) return undefined;
+  const read: JournalRead = {
     startedAt: head.startedAt,
     pid: head.pid,
+    ...(inFlight ? { inFlight } : {}),
+  };
+  if (last === undefined || Object.keys(mapping).length === 0) return read;
+  // Its last write is the call under way, when one is: what the target took
+  // of it, it took after the call went.
+  const endedAt = laterOf(last, inFlight?.at) ?? last;
+  return {
+    ...read,
     load: {
-      updatedAt: last,
+      updatedAt: endedAt,
       mapping,
       created: [...byObject]
         .filter(([, keys]) => keys.length > 0)
         .map(([objectApiName, referenceIds]) => ({ objectApiName, referenceIds })),
-      load: { startedAt: head.startedAt, endedAt: last },
+      load: { startedAt: head.startedAt, endedAt },
       ...(head.runUserId ? { runUserId: head.runUserId } : {}),
     },
   };
+}
+
+/**
+ * A journal read back as the load it was writing: its records by key, what it
+ * created per object in the order it wrote them, from when it began to its
+ * last batch — or, killed during a call, to when that call went, the call
+ * named under `inFlight`. Undefined for a journal that names no load, or no
+ * record: a load killed during its first call is no load to remove or to
+ * purge, and its journal names the call alone (`stoppedCalls`).
+ */
+export function loadOfJournal(
+  text: string,
+): { load: LoadPayload; startedAt: string; pid: number; inFlight?: JournalCall } | undefined {
+  const read = readJournal(text);
+  if (!read?.load) return undefined;
+  const { load, startedAt, pid, inFlight } = read;
+  return { load, startedAt, pid, ...(inFlight ? { inFlight } : {}) };
+}
+
+/**
+ * A load whose process stopped during a call, the call as its journal names
+ * it: see {@link SasReferenceIdMappingStore.stoppedCalls}.
+ */
+export interface StoppedCall {
+  call: JournalCall;
+  /** When the load began, on this machine's clock. */
+  startedAt: string;
+  /** The journal that names the call, in the sas. */
+  journal: string;
+  /**
+   * The load its journal is read as, named as {@link RecordedLoad.endedAt}
+   * names it. Absent for a load stopped before it named a record it created,
+   * which no removal and no reload reads.
+   */
+  loadedAt?: string;
 }
 
 /** File name of the mapping of the loads into one registered org, inside the sas directory. */
@@ -642,14 +732,17 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
 
   /**
    * The journal of the load that begins at `startedAt`: see {@link LoadJournal}.
-   * Its file is begun with the load's first batch, and goes once the load's
-   * mapping is written ({@link persist}).
+   * Its file is begun with the load's first call, and goes once the load's
+   * mapping is written ({@link persist}), or once the load ends having created
+   * nothing.
    */
   journal(startedAt: Date): LoadJournal {
     const file = this.journalPath(startedAt);
     let begun = false;
     let retired = false;
     let createdSome = false;
+    /** Whether a call was said and not answered yet: its answer is written, even with nothing. */
+    let awaiting = false;
     let runUserId: string | undefined;
     let writes: Promise<void> = Promise.resolve();
     let failure: string | undefined;
@@ -686,9 +779,23 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       writtenAs: (userId) => {
         if (RECORD_ID.test(userId)) runUserId = userId;
       },
+      sending: (objectApiName, rows) => {
+        if (!OBJECT_NAME.test(objectApiName) || !Number.isInteger(rows) || rows <= 0) return;
+        awaiting = true;
+        append({ at: this.now().toISOString(), object: objectApiName, sending: rows });
+      },
       created: (objectApiName, records) => {
         const valid = records.filter(([key, id]) => key !== '' && RECORD_ID.test(id));
-        if (valid.length === 0) return;
+        const answering = awaiting;
+        awaiting = false;
+        if (valid.length === 0) {
+          // The call said before it answered, with nothing created: without
+          // its line, it would be read as the call a killed load had under way.
+          if (answering && OBJECT_NAME.test(objectApiName)) {
+            append({ at: this.now().toISOString(), object: objectApiName, created: [] });
+          }
+          return;
+        }
         createdSome = true;
         for (let from = 0; from < valid.length; from += 10_000) {
           append({
@@ -719,11 +826,51 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
    * stopped part way, their process killed before their mapping was written.
    * A journal this process writes is left out, and so is one of a process
    * still running — another window's load under way — and one whose load the
-   * file records already.
+   * file records already. One that names no record is no load (`readJournal`).
    */
   private async stoppedLoads(
     recorded: readonly LoadPayload[],
   ): Promise<Array<{ file: string; load: LoadPayload }>> {
+    return (await this.stoppedJournals(recorded)).flatMap(({ file, read }) =>
+      read.load ? [{ file, load: read.load }] : [],
+    );
+  }
+
+  /**
+   * The calls the loads of the store had under way when their process
+   * stopped, read from their journals, the newest first: each written down
+   * before it went, with no answer after it. Of a load whose journal names
+   * records, the call is its own (`loadedAt`); of a load stopped during the
+   * call that would have named its first, the call is all its journal says —
+   * no removal reads such a load, and no reload purges it. Read as the
+   * removal reads the loads, without asking the target which org it is.
+   */
+  async stoppedCalls(): Promise<StoppedCall[]> {
+    const payload = await this.readFile();
+    const recorded = payload ? [loadPartsOf(payload), ...earlierOf(payload)] : [];
+    const stopped = await this.stoppedJournals(
+      recorded.filter((load): load is LoadPayload => load !== undefined),
+    );
+    return stopped
+      .flatMap(({ file, read }): StoppedCall[] =>
+        read.inFlight
+          ? [
+              {
+                call: read.inFlight,
+                startedAt: read.startedAt,
+                journal: file,
+                ...(read.load ? { loadedAt: endedAtOf(read.load) } : {}),
+              },
+            ]
+          : [],
+      )
+      .sort((a, b) => Date.parse(b.call.at) - Date.parse(a.call.at));
+  }
+
+  /** The journals no process writes any more, each read back: see {@link stoppedLoads}. */
+  private async stoppedJournals(
+    recorded: readonly LoadPayload[],
+  ): Promise<Array<{ file: string; read: JournalRead }>> {
     let names: string[];
     try {
       names = await fs.readdir(this.guard.assertOutsideRepo(this.sasDir));
@@ -733,7 +880,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     }
     const prefix = `${this.journalStem}.load-`;
     const known = new Set(recorded.flatMap((load) => (load.load ? [load.load.startedAt] : [])));
-    const stopped: Array<{ file: string; load: LoadPayload }> = [];
+    const stopped: Array<{ file: string; read: JournalRead }> = [];
     for (const name of names) {
       if (!name.startsWith(prefix) || !/^\d{1,16}\.ndjson$/.test(name.slice(prefix.length))) {
         continue;
@@ -746,10 +893,10 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       } catch {
         continue;
       }
-      const read = loadOfJournal(text);
+      const read = readJournal(text);
       if (!read || known.has(read.startedAt)) continue;
       if (read.pid !== process.pid && processRunning(read.pid)) continue;
-      stopped.push({ file, load: read.load });
+      stopped.push({ file, read });
     }
     return stopped;
   }

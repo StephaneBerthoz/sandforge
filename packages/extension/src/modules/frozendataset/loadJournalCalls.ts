@@ -1,0 +1,44 @@
+/**
+ * What a load tells its journal of each call of an insert (`LoadJournal`):
+ * the call before it goes, then what it created once it answers.
+ *
+ * Written at the answer alone, a load killed while a call was under way left
+ * a journal that named what the calls before it created, and nothing of the
+ * call: run for real, the target held 150 contacts of it, which no removal
+ * named. The placeholder a load creates for a required lookup goes through
+ * the same two lines as every other record.
+ */
+
+import type { OperationOutcome } from '../sync/DataSync.js';
+import type { LoadJournal } from './types.js';
+
+/** The two hooks of an insert (`FrozenDmlWriter.insert`), in the order it takes them. */
+export type InsertJournalCalls = [
+  onAnswered: (offset: number, outcomes: readonly OperationOutcome[]) => void,
+  onSending: (rows: number) => void,
+];
+
+/**
+ * The hooks that keep in the load's journal each call of an insert of
+ * `rows`, in the order the insert sends them: the call before it goes, and
+ * the records it created as it answers, each by the key of its row — the
+ * call's first at `offset` — with its id in the target. Nothing without a
+ * journal.
+ */
+export function journalCallsOf(
+  journal: LoadJournal | undefined,
+  objectApiName: string,
+  rows: ReadonlyArray<{ referenceId: string }>,
+): InsertJournalCalls {
+  return [
+    (offset, outcomes) =>
+      journal?.created(
+        objectApiName,
+        outcomes.flatMap((outcome, index): Array<readonly [string, string]> => {
+          const row = rows[offset + index];
+          return outcome.success && outcome.id && row ? [[row.referenceId, outcome.id]] : [];
+        }),
+      ),
+    (count) => journal?.sending(objectApiName, count),
+  ];
+}

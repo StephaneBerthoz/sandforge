@@ -357,12 +357,25 @@ export interface PreviousLoad {
  * with their id in the target — ids and keys alone, as the mapping holds.
  * Appended as each batch answers and never held: what the load keeps in
  * memory is what it keeps anyway.
+ *
+ * And a line before each call goes, its object and how many rows it sends: a
+ * load killed while a call was under way left, in the target, up to that many
+ * records whose ids never came back. Written at the answer alone, the journal
+ * of a load killed during its contacts named its account and its cases, and
+ * nothing said that 150 contacts went in with them.
  */
 export interface LoadJournal {
   /**
+   * A call of `rows` rows of `objectApiName` is about to go: appended at once,
+   * before it goes. Said again before a call is tried again, the last one
+   * stands. Never throws.
+   */
+  sending(objectApiName: string, rows: number): void;
+  /**
    * The records a batch of the load created, each by its key with its id in
-   * the target: appended at once. Never throws: a write that fails is said by
-   * {@link flush}.
+   * the target: appended at once. A call that answered and created nothing
+   * still writes its line, with none: the call said before it is answered.
+   * Never throws: a write that fails is said by {@link flush}.
    */
   created(objectApiName: string, records: ReadonlyArray<readonly [key: string, id: string]>): void;
   /**

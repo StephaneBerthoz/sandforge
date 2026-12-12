@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import {
   approveLine,
@@ -46,6 +48,18 @@ describe('rulesDraftLines', () => {
     expect(approveLine('my config.json', 'SRC')).toBe(
       'review the proposals in the rules file, or with rules alone, then approve them with ' +
         `${commandOf('frozen')} rules --approve --config ${typedWord('my config.json')} --source SRC`,
+    );
+  });
+
+  it('names the sas the draft was given, which the approval reads its store and its selection from', () => {
+    // Followed as printed, the approval of a draft given --sas-dir read the
+    // default sas in the home folder.
+    const sas = join(tmpdir(), 'gate sas');
+
+    expect(approveLine('frozen.json', 'SRC', sas)).toBe(
+      'review the proposals in the rules file, or with rules alone, then approve them with ' +
+        `${commandOf('frozen')} rules --approve --config ${typedWord('frozen.json')} --source SRC ` +
+        `--sas-dir ${typedWord(sas)}`,
     );
   });
 });

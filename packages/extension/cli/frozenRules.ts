@@ -78,13 +78,17 @@ export function rulesDraftLines(result: FrozenRulesDraftResult): string[] {
 
 /**
  * The line that approves what a draft proposed keeping, for the
- * configuration and the source the draft ran with.
+ * configuration, the source and the sas the draft ran with: the sas given on
+ * its line, which the approval reads its store and its selection from.
+ * Without it, followed as printed, the approval of a draft given `--sas-dir`
+ * read the default sas in the home folder.
  */
-export function approveLine(configPath: string, source: string): string {
+export function approveLine(configPath: string, source: string, sasDir?: string): string {
   return (
     'review the proposals in the rules file, or with rules alone, then approve them with ' +
     `${commandOf('frozen')} rules --approve --config ${typedWord(configPath)} ` +
-    `--source ${typedWord(source)}`
+    `--source ${typedWord(source)}` +
+    (sasDir !== undefined ? ` --sas-dir ${typedWord(sasDir)}` : '')
   );
 }
 

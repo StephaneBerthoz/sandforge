@@ -1485,5 +1485,139 @@ describe('SasReferenceIdMappingStore', () => {
       // Closed, it is no load under way: read as one that stopped.
       await expect(store.recorded()).resolves.toMatchObject({ startedAt: KILLED.toISOString() });
     });
+
+    /** The file of the journal of the load killed, as `lines` and a process that is gone left it. */
+    function writeJournal(dir: string, lines: readonly unknown[], pid = GONE): string {
+      const file = path.join(dir, `referenceid-mapping.org-dev.load-${KILLED.getTime()}.ndjson`);
+      const head = { journal: { startedAt: KILLED.toISOString(), pid } };
+      fs.writeFileSync(file, [head, ...lines].map((line) => `${JSON.stringify(line)}\n`).join(''));
+      return file;
+    }
+
+    /** The account the killed load created, five seconds in. */
+    const ACCOUNT_CREATED = {
+      at: '2026-09-24T11:00:05.000Z',
+      object: 'Account',
+      created: [['Account-000002', ACCOUNT]],
+    };
+
+    it('writes each call down before it goes, and its answer after it, one that created nothing included', async () => {
+      const dir = makeTmpDir();
+      const store = storeOf(dir);
+      const journal = store.journal(KILLED);
+
+      journal.sending('Account', 1);
+      journal.created('Account', [['Account-000002', ACCOUNT]]);
+      journal.sending('Contact', 2);
+      journal.created('Contact', []);
+      // Told again with nothing once answered: no call is under way, nothing to write.
+      journal.created('Contact', []);
+      await expect(journal.flush()).resolves.toBeUndefined();
+
+      const file = path.join(dir, `referenceid-mapping.org-dev.load-${KILLED.getTime()}.ndjson`);
+      const text = fs.readFileSync(file, 'utf8');
+      const at = '2026-09-24T12:00:00.000Z';
+      // Every call answered, the one that created nothing included: none is under way.
+      expect(loadOfJournal(text)).not.toHaveProperty('inFlight');
+      expect(
+        text
+          .trim()
+          .split('\n')
+          .slice(1)
+          .map((line) => JSON.parse(line) as unknown),
+      ).toEqual([
+        { at, object: 'Account', sending: 1 },
+        { at, object: 'Account', created: [['Account-000002', ACCOUNT]] },
+        { at, object: 'Contact', sending: 2 },
+        { at, object: 'Contact', created: [] },
+      ]);
+      await journal.close();
+    });
+
+    it('leaves no journal of a load whose calls answered and created nothing', async () => {
+      const dir = makeTmpDir();
+      const journal = storeOf(dir).journal(KILLED);
+
+      journal.sending('Contact', 2);
+      journal.created('Contact', []);
+      await journal.close();
+
+      expect(fs.readdirSync(dir)).toEqual([]);
+    });
+
+    it('reads a load killed during a call with the call under way, the last time it was said, and its writes to then', async () => {
+      const dir = makeTmpDir();
+      await firstLoad(dir);
+      const file = writeJournal(dir, [
+        ACCOUNT_CREATED,
+        { at: '2026-09-24T11:00:09.000Z', object: 'Contact', sending: 150 },
+        // Tried again after a wait: said again, the last one stands.
+        { at: '2026-09-24T11:00:40.000Z', object: 'Contact', sending: 150 },
+      ]);
+      const call = { objectApiName: 'Contact', rows: 150, at: '2026-09-24T11:00:40.000Z' };
+
+      expect(loadOfJournal(fs.readFileSync(file, 'utf8'))).toMatchObject({
+        inFlight: call,
+        load: { load: { startedAt: KILLED.toISOString(), endedAt: call.at } },
+      });
+      const [last] = await storeOf(dir).recordedLoads();
+      expect(last).toMatchObject({
+        startedAt: KILLED.toISOString(),
+        endedAt: call.at,
+        created: [{ objectApiName: 'Account', referenceIds: ['Account-000002'] }],
+      });
+      await expect(storeOf(dir).stoppedCalls()).resolves.toEqual([
+        { call, startedAt: KILLED.toISOString(), journal: file, loadedAt: call.at },
+      ]);
+    });
+
+    it('reads a load killed during its first call as no load to remove or purge, and says the call', async () => {
+      // Begun with its first answer, the journal of a load killed during its
+      // first call was never written: up to two hundred records of it in the
+      // target, and nothing anywhere said so.
+      const dir = makeTmpDir();
+      await firstLoad(dir);
+      const file = writeJournal(dir, [
+        { at: '2026-09-24T11:00:02.000Z', object: 'Account', sending: 1 },
+      ]);
+      const store = storeOf(dir);
+
+      expect(loadOfJournal(fs.readFileSync(file, 'utf8'))).toBeUndefined();
+      // Read as a load, it would come first, with no mapping: a reload would
+      // find nothing of the load before it, and insert it all again.
+      expect((await store.recordedLoads()).map((load) => load.startedAt)).toEqual([
+        FIRST.toISOString(),
+      ]);
+      expect(await store.previousLoads()).toHaveLength(1);
+      await expect(store.load()).resolves.toEqual(new Map([['Account-000001', FIRST_ACCOUNT]]));
+      await expect(store.stoppedCalls()).resolves.toEqual([
+        {
+          call: { objectApiName: 'Account', rows: 1, at: '2026-09-24T11:00:02.000Z' },
+          startedAt: KILLED.toISOString(),
+          journal: file,
+        },
+      ]);
+
+      // No mapping holds what it sent: a load after it leaves its journal, which still says it.
+      const next = new Date('2026-09-24T12:00:00.000Z');
+      await store.persist(new Map([['Account-000009', '001XX00000PqRsTAAA']]), {
+        created: [{ objectApiName: 'Account', referenceIds: ['Account-000009'] }],
+        startedAt: next,
+        earlier: { settled: [] },
+      });
+      expect(fs.existsSync(file)).toBe(true);
+      await expect(storeOf(dir).stoppedCalls()).resolves.toHaveLength(1);
+    });
+
+    it('says no call of a load still under way, in another window', async () => {
+      const dir = makeTmpDir();
+      writeJournal(
+        dir,
+        [ACCOUNT_CREATED, { at: '2026-09-24T11:00:09.000Z', object: 'Contact', sending: 150 }],
+        process.ppid,
+      );
+
+      await expect(storeOf(dir).stoppedCalls()).resolves.toEqual([]);
+    });
   });
 });

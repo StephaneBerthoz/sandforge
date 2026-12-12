@@ -168,6 +168,7 @@ import {
   type CountingContractEntry,
 } from './CountingContract.js';
 import type { FrozenManifest } from './manifest.js';
+import { journalCallsOf } from './loadJournalCalls.js';
 import type {
   FrozenDataset,
   FrozenRecord,
@@ -5082,7 +5083,13 @@ export class FrozenDatasetLoader {
     const record: Record<string, unknown> = { Name: plan.name };
     if (plan.recordTypeId) record.RecordTypeId = plan.recordTypeId;
     await this.checkGuard(options, 'insert', targetObject, 1);
-    const [outcome] = await this.deps.writer.insert(options.orgId, targetObject, [record]);
+    const placeholderKey = `${PLACEHOLDER_KEY_PREFIX}${targetObject}:${key}`;
+    const [outcome] = await this.deps.writer.insert(
+      options.orgId,
+      targetObject,
+      [record],
+      ...journalCallsOf(this.journal, targetObject, [{ referenceId: placeholderKey }]),
+    );
     // No answer: the load's cancel came before the write went out, and the
     // writer sent nothing. The load stops at its next checkpoint, before
     // anything is pointed at a placeholder that is not there. Read as a
@@ -5103,10 +5110,8 @@ export class FrozenDatasetLoader {
           `${outcome?.errors.join('; ') || 'no id returned'}. ${way}`,
       );
     }
-    const placeholderKey = `${PLACEHOLDER_KEY_PREFIX}${targetObject}:${key}`;
     mapping.set(placeholderKey, outcome.id);
     created.add(targetObject, placeholderKey);
-    this.journal?.created(targetObject, [[placeholderKey, outcome.id]]);
     let affected = 0;
     for (const aligned of records) {
       const current = aligned.fields[missing.field];
@@ -5293,7 +5298,7 @@ export class FrozenDatasetLoader {
       options.orgId,
       objectApiName,
       payloads,
-      (offset, answered) => this.journalBatch(objectApiName, toInsert, offset, answered),
+      ...journalCallsOf(this.journal, objectApiName, toInsert),
     );
     const refused: Array<SentAgain & { referenceId: string; errors: string[] }> = [];
     /** The last answer of each record the writer sent again for a lock, by its key. */
@@ -5351,7 +5356,7 @@ export class FrozenDatasetLoader {
         options.orgId,
         objectApiName,
         refused.map((row) => row.payload),
-        (offset, answered) => this.journalBatch(objectApiName, refused, offset, answered),
+        ...journalCallsOf(this.journal, objectApiName, refused),
       );
     } catch (err: unknown) {
       notSentAgain(refused, extractErrorMessage(err));
@@ -5399,28 +5404,6 @@ export class FrozenDatasetLoader {
     });
     sayLockSends();
     return result;
-  }
-
-  /**
-   * Keep in the load's journal the records a call of an insert created, as
-   * it answers: each by the key of its row — `rows`, in the order the insert
-   * sent them, the call's first at `offset` — with its id in the target.
-   */
-  private journalBatch(
-    objectApiName: string,
-    rows: ReadonlyArray<{ referenceId: string }>,
-    offset: number,
-    outcomes: readonly OperationOutcome[],
-  ): void {
-    const journal = this.journal;
-    if (!journal) return;
-    journal.created(
-      objectApiName,
-      outcomes.flatMap((outcome, index): Array<readonly [string, string]> => {
-        const row = rows[offset + index];
-        return outcome.success && outcome.id && row ? [[row.referenceId, outcome.id]] : [];
-      }),
-    );
   }
 
   /**

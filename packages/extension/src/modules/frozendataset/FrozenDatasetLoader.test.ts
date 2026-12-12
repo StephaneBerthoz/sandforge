@@ -1787,6 +1787,169 @@ describe('FrozenDatasetLoader — what removing the load takes', () => {
     ]);
   });
 
+  describe('killed while a call is under way', () => {
+    /**
+     * A writer over the real adapter and the real batch writer, two rows a
+     * call, whose `hangsAt`-th call never answers: the process killed then.
+     */
+    function writerHangingAt(hangsAt: number): FrozenDmlWriter {
+      let calls = 0;
+      return createBulkDmlWriter(
+        new BulkDataWriter({
+          connection: {
+            sobject: (objectApiName: string) => ({
+              create: (rows: Array<Record<string, unknown>>) => {
+                calls++;
+                if (calls === hangsAt) return new Promise(() => undefined);
+                const prefix = objectApiName === 'Account' ? '001' : '003';
+                return Promise.resolve(
+                  rows.map((_, i) => ({
+                    success: true,
+                    id: `${prefix}${String(calls * 10 + i).padStart(12, '0')}AAA`,
+                  })),
+                );
+              },
+            }),
+          } as unknown as Connection,
+          bulkExecutor: new BulkApiExecutor(200),
+          bulkManager: new BulkApiManager(),
+          retryConfig: { maxRetries: 0, initialDelay: 0, jitter: false },
+          onProgress: () => undefined,
+          log: () => undefined,
+        }),
+        2,
+      );
+    }
+
+    /** One account and three contacts: the account's call, then two of contacts. */
+    function threeContacts(): FrozenDataset {
+      const dataset = makeAccountContactDataset();
+      for (const n of [2, 3]) {
+        dataset.objects[1].records.push({
+          referenceId: `Contact-00000${n}`,
+          fields: { LastName: `Roe ${n}`, AccountId: 'Account-000001' },
+        });
+      }
+      return dataset;
+    }
+
+    /**
+     * The store of the sas, as another process reads it once this one is
+     * killed: the store's module loaded afresh, which does not know the
+     * journal as one it writes.
+     */
+    async function readAfterTheKill(sasDir: string) {
+      vi.resetModules();
+      const fresh = await import('./SasReferenceIdMappingStore.js');
+      return new fresh.SasReferenceIdMappingStore(sasDir, { guard: new SasPathGuard(repoRoot) });
+    }
+
+    /** The load's journal once it holds `count` calls said, read as it is on disk. */
+    async function journalWithCalls(sasDir: string, count: number): Promise<void> {
+      await vi.waitFor(() => {
+        const name = fs.readdirSync(sasDir).find((file) => file.endsWith('.ndjson'));
+        const text = name ? fs.readFileSync(path.join(sasDir, name), 'utf8') : '';
+        expect(text.match(/"sending":/g)?.length ?? 0).toBe(count);
+      });
+    }
+
+    it('names the call it was killed during, read back by another process, the load it wrote before with it', async () => {
+      const dataset = threeContacts();
+      const deps = makeDeps({ dataset, writer: writerHangingAt(3) });
+
+      void new FrozenDatasetLoader(deps).load(makeOptions(deps, dataset)).catch(() => undefined);
+      await journalWithCalls(deps.sasDir, 3);
+      const store = await readAfterTheKill(deps.sasDir);
+
+      const [stopped] = await store.stoppedCalls();
+      expect(stopped).toMatchObject({ call: { objectApiName: 'Contact', rows: 1 } });
+      const [load] = await store.recordedLoads();
+      // The load is named by the call it stopped during, its last write.
+      expect(load?.endedAt).toBe(stopped?.call.at);
+      expect(stopped?.loadedAt).toBe(load?.endedAt);
+      expect(load?.created).toEqual([
+        { objectApiName: 'Account', referenceIds: ['Account-000001'] },
+        { objectApiName: 'Contact', referenceIds: ['Contact-000001', 'Contact-000002'] },
+      ]);
+    });
+
+    it('leaves a journal that names the call it was killed during, its first, and no load', async () => {
+      const dataset = threeContacts();
+      const deps = makeDeps({ dataset, writer: writerHangingAt(1) });
+
+      void new FrozenDatasetLoader(deps).load(makeOptions(deps, dataset)).catch(() => undefined);
+      await journalWithCalls(deps.sasDir, 1);
+      const store = await readAfterTheKill(deps.sasDir);
+
+      await expect(store.stoppedCalls()).resolves.toEqual([
+        {
+          call: { objectApiName: 'Account', rows: 1, at: expect.any(String) },
+          startedAt: expect.any(String),
+          journal: expect.stringMatching(/\.load-\d+\.ndjson$/),
+        },
+      ]);
+      await expect(store.recordedLoads()).resolves.toEqual([]);
+    });
+
+    /** The account and its contact, which a required lookup the dataset leaves empty points at a placeholder. */
+    function withPlaceholder(hangsAt: number) {
+      const dataset = makeAccountContactDataset();
+      const deps = makeDeps({
+        dataset,
+        writer: writerHangingAt(hangsAt),
+        describes: describeFromDataset(dataset, {
+          Contact: [
+            field({
+              name: 'Mandatory_Lookup__c',
+              type: 'reference',
+              nillable: false,
+              referenceTo: ['Account'],
+            }),
+          ],
+        }),
+        config: {
+          requiredLookupPlaceholders: {
+            'Contact.Mandatory_Lookup__c': { name: 'TECH_PLACEHOLDER_DO_NOT_USE' },
+          },
+        },
+      });
+      return { dataset, deps };
+    }
+
+    it('says the call of the placeholder it creates first, as the call of any other record', async () => {
+      // Sent on its own, the placeholder's call was written down at its
+      // answer alone: killed as it went, the load left nothing that said it.
+      const { dataset, deps } = withPlaceholder(1);
+
+      void new FrozenDatasetLoader(deps).load(makeOptions(deps, dataset)).catch(() => undefined);
+      await journalWithCalls(deps.sasDir, 1);
+      const store = await readAfterTheKill(deps.sasDir);
+
+      await expect(store.stoppedCalls()).resolves.toMatchObject([
+        { call: { objectApiName: 'Account', rows: 1 } },
+      ]);
+    });
+
+    it('keeps the placeholder it created as its answer comes, the load killed during the next call', async () => {
+      const { dataset, deps } = withPlaceholder(2);
+
+      void new FrozenDatasetLoader(deps).load(makeOptions(deps, dataset)).catch(() => undefined);
+      await journalWithCalls(deps.sasDir, 2);
+      const store = await readAfterTheKill(deps.sasDir);
+
+      const [load] = await store.recordedLoads();
+      expect(load?.created).toEqual([
+        {
+          objectApiName: 'Account',
+          referenceIds: ['placeholder:Account:Contact.Mandatory_Lookup__c'],
+        },
+      ]);
+      await expect(store.stoppedCalls()).resolves.toMatchObject([
+        { call: { objectApiName: 'Account', rows: 1 }, loadedAt: load?.endedAt },
+      ]);
+    });
+  });
+
   it('keeps as created every record it inserted, and never the standard book it matched', async () => {
     const dataset: FrozenDataset = {
       datasetVersion: '1.0.0',

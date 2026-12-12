@@ -146,6 +146,72 @@ describe('createBulkDmlWriter', () => {
     ]);
   });
 
+  it('tells the loader of each call before it goes, the writer’s own calls, the one it never got an answer to included', async () => {
+    // Told at the answer alone, a load killed while its second call of
+    // contacts was under way named nothing of it.
+    const sent: Array<Array<Record<string, unknown>>> = [];
+    const connection = {
+      sobject: () => ({
+        create: (rows: Array<Record<string, unknown>>) => {
+          sent.push(rows);
+          return sent.length === 1
+            ? Promise.resolve(
+                rows.map((_, i) => ({
+                  id: `003${String(i + 1).padStart(12, '0')}AAA`,
+                  success: true,
+                })),
+              )
+            : new Promise(() => undefined);
+        },
+      }),
+    };
+    const writer = new BulkDataWriter({
+      connection: connection as unknown as Connection,
+      bulkExecutor: new BulkApiExecutor(200),
+      bulkManager: new BulkApiManager(5),
+      retryConfig: { maxRetries: 0, initialDelay: 0, jitter: false },
+      onProgress: () => {},
+      log: () => {},
+    });
+    const told: string[] = [];
+
+    void createBulkDmlWriter(writer, 2).insert(
+      '00D-any',
+      'Contact',
+      Array.from({ length: 3 }, (_, i) => ({ LastName: `Doe ${i}` })),
+      (offset, outcomes) => told.push(`answered ${offset} ${outcomes.length}`),
+      (rows) => told.push(`sending ${rows}`),
+    );
+
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(told).toEqual(['sending 2', 'answered 0 2', 'sending 1']);
+  });
+
+  it('tells the loader once of a call answered with nothing, its rows sent out of their order', async () => {
+    // A call of rows sent again at their places, cancelled before it was
+    // tried again, answers none: told nothing, the call stayed said as under
+    // way in the load's journal.
+    const told: Array<[number, number]> = [];
+    const writer = {
+      insert: vi.fn(
+        async (_object: string, _records: unknown[], _batch: number, calls?: WriterCalls) => {
+          calls?.sending('Contact', 'insert', 2);
+          calls?.answered('Contact', 'insert', [], []);
+          return [];
+        },
+      ),
+    } as unknown as BulkDataWriter;
+
+    await createBulkDmlWriter(writer).insert(
+      '00D-any',
+      'Contact',
+      [{ LastName: 'Doe' }, { LastName: 'Roe' }],
+      (offset, outcomes) => told.push([offset, outcomes.length]),
+    );
+
+    expect(told).toEqual([[0, 0]]);
+  });
+
   it('lets any other error through: a failure stays a failure', async () => {
     const dml = createBulkDmlWriter(
       writerAnswering(async () => {
