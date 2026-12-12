@@ -627,8 +627,10 @@ describe('a rewind of the environment', () => {
 
     expect(locked.exitCode).toBe(1);
     expect(locked.result.refusal).toContain('an apply of pool');
+    expect(locked.result.refusalCodes).toEqual(['LOCKED']);
     expect(moved.exitCode).toBe(1);
     expect(moved.result.refusal).toContain('changed since it was read');
+    expect(moved.result.refusalCodes).toEqual(['STATE_MOVED']);
     expect(lines).toEqual([]);
   });
 

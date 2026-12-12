@@ -477,6 +477,59 @@ describe('sandforge env, every answer that refuses, read by its code whatever it
       },
     },
     {
+      // A rewind refused in its run: the lock another holds.
+      name: 'a reset refused by another that holds the org',
+      line: ['reset', '--org', 'TGT', '--yes', '--json'],
+      code: 'LOCKED',
+      exit: FAILED_EXIT,
+      fileIs: {
+        version: 1,
+        name: 'contract',
+        checkpoint: { after: 'baseline' },
+        resources: {
+          accounts: {
+            kind: 'seed',
+            seed: 1,
+            objects: [
+              {
+                object: 'Account',
+                count: 2,
+                fields: [
+                  {
+                    fieldApiName: 'Name',
+                    ruleType: 'static',
+                    config: { staticValue: 'SFENV account' },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      },
+      runner: () => runnerWithCheckpoints(world, { locksDir }),
+      before: async () => {
+        // An apply first, for the checkpoint taken after it that the reset rewinds to.
+        const runner = runnerWithCheckpoints(world, { locksDir });
+        const applied = await ranToItsExit(() =>
+          main(['node', 'sandforge-env.ts', 'apply', '--org', 'TGT', '--yes'], {
+            runner,
+            journalDir,
+            locksDir,
+            onStop: () => () => undefined,
+            cwd: project,
+          }),
+        );
+        if (applied.code !== DONE_EXIT) throw new Error(applied.stderr);
+        const held = acquireEnvLock(locksDir, '00D000000000009EAA', {
+          operation: 'apply',
+          env: 'contract',
+          alias: 'TGT',
+        });
+        if (!('lock' in held)) throw new Error('not taken');
+        return () => held.lock.release();
+      },
+    },
+    {
       name: 'an apply refused by another that holds the org',
       line: ['apply', '--org', 'TGT', '--yes', '--json'],
       code: 'LOCKED',

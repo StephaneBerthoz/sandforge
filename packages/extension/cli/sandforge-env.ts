@@ -197,6 +197,7 @@ import {
   planChanges,
   planDrifts,
   planLines,
+  refusalsOfAnswer,
   refusalsOfRun,
   refusedJson,
   removalOrder,
@@ -2473,7 +2474,7 @@ async function rewindVerb(
   }
   const outcome = await rewindEnvironment(stepDeps(prepared, deps, say), input, preview);
   for (const line of rewindResultLines(outcome.result)) say(line);
-  answerJson(outcome.result);
+  answerJson({ ...outcome.result, ...refusedJson(refusalsOfAnswer(outcome.result)) });
   endWith(outcome.exitCode);
 }
 

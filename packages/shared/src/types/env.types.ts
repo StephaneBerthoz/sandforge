@@ -1123,6 +1123,15 @@ export interface EnvRewindResult {
   undo: EnvRewindUndo;
   /** Why nothing was rewound, when it was refused before the rewind. */
   refusal?: string;
+  /**
+   * The code of what `refusal` says: the lock's or the state's (`LOCKED`,
+   * `STATE_MOVED`), or the checkpoint script's (`PEOPLE_ACTIVE`,
+   * `TOO_MANY_TO_REWIND`, `RECREATE`…). A pipeline read the sentence alone.
+   */
+  refusalCodes?: string[];
+  /** Of `--json`, the first of those refusals with its code; the others under `alsoRefused`. */
+  refused?: EnvRunRefusal;
+  alsoRefused?: EnvRunRefusal[];
   /** The checkpoints deleted once the environment was taken back: destroy --rewind's. */
   deleted?: EnvCheckpointStepResult[];
   state: { serial: number };

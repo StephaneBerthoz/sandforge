@@ -2340,6 +2340,11 @@ export const envRewindResultSchema = z.strictObject({
   answer: z.unknown().optional(),
   undo: envRewindUndoSchema,
   refusal: z.string().min(1).max(8_000).optional(),
+  /** The code of what `refusal` says: the lock's, the state's or the checkpoint script's. */
+  refusalCodes: envRefusalCodesSchema.optional(),
+  /** Of `--json`, the first of those refusals with its code; the others under `alsoRefused`. */
+  refused: envRunRefusalSchema.optional(),
+  alsoRefused: z.array(envRunRefusalSchema).min(1).max(50).optional(),
   deleted: z.array(envCheckpointStepResultSchema).max(10).optional(),
   state: z.strictObject({ serial: countSchema }),
 });

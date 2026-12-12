@@ -59,7 +59,14 @@ import {
   type RewindPreview,
 } from './envCheckpoints.js';
 import type { EnvFileResolved } from './envFile.js';
-import { lockRefusal, type EnvRefusal, type EnvTarget } from './envGuards.js';
+import {
+  STATE_MOVED,
+  lockRefusal,
+  stateRefusal,
+  type EnvRefusal,
+  type EnvTarget,
+} from './envGuards.js';
+import { refusedLine } from '../runRefused.js';
 import { acquireEnvLock } from './envLock.js';
 import { EnvStateError } from './envState.js';
 
@@ -411,13 +418,14 @@ export async function rewindEnvironment(
       : {}),
     held,
   };
-  const refused = (refusal: string, serial: number): EnvRewindOutcome => ({
+  const refused = (refusal: string, serial: number, code: string): EnvRewindOutcome => ({
     result: {
       ...base,
       exitCode: FAILED_EXIT,
       status: 'failure',
       undo: { offered: false, why: 'nothing was rewound' },
       refusal,
+      refusalCodes: [code],
       state: { serial },
     },
     exitCode: FAILED_EXIT,
@@ -435,7 +443,10 @@ export async function rewindEnvironment(
     { operation: verb, env, alias: target.alias },
     deps.lockOptions,
   );
-  if ('busy' in taken) return refused(lockRefusal(taken.busy).message, state.serial);
+  if ('busy' in taken) {
+    const busy = lockRefusal(taken.busy);
+    return refused(busy.message, state.serial, busy.code);
+  }
   const stop = new AbortController();
   let stoppedBy: StopSignal | undefined;
   const release = (deps.onStop ?? onStopSignal)((signal) => {
@@ -456,11 +467,14 @@ export async function rewindEnvironment(
             'destroy or reset ran, or a cache put back another state). Nothing was written: run ' +
             'this again.',
           read?.serial ?? state.serial,
+          STATE_MOVED,
         );
       }
       current = read;
     } catch (err: unknown) {
-      if (err instanceof EnvStateError) return refused(err.message, state.serial);
+      if (err instanceof EnvStateError) {
+        return refused(err.message, state.serial, stateRefusal(err).code);
+      }
       throw err;
     }
 
@@ -537,7 +551,9 @@ export async function rewindEnvironment(
         status: stoppedBy !== undefined ? 'cancelled' : ran.status,
         ...(ran.answer !== undefined ? { answer: ran.answer } : {}),
         undo,
-        ...(refusal !== undefined ? { refusal: refusal.slice(0, 8_000) } : {}),
+        ...(refusal !== undefined && ran.refusal !== undefined
+          ? { refusal: refusal.slice(0, 8_000), refusalCodes: [ran.refusal.code] }
+          : {}),
         ...(deleted.length > 0 ? { deleted } : {}),
         state: { serial: current.serial },
       },
@@ -577,7 +593,15 @@ export function rewindResultLines(result: EnvRewindResult): string[] {
         : `  checkpoint ${step.checkpoint ?? ''} kept: ${step.refusal ?? ''}`,
     );
   }
-  if (result.refusal !== undefined) lines.push(`${verb} refused: ${result.refusal}`);
+  // Its refusal on its line, its code named, as an apply's and a destroy's.
+  const code = result.refusalCodes?.[0];
+  if (result.refusal !== undefined) {
+    lines.push(
+      code !== undefined
+        ? refusedLine({ code, message: result.refusal })
+        : `${verb} refused: ${result.refusal}`,
+    );
+  }
   lines.push(undoLine(result.undo));
   lines.push(`${verb}: ${result.status}; state serial ${result.state.serial}`);
   return lines;

@@ -463,6 +463,10 @@ describe('checkpoint.after, and reset', () => {
       expect(answer.refusal).toMatch(
         /^1 person other than the user the rewind writes as changed records .+ reset refused; reset once they are done, or give --accept-people-at-work, or checkpoint\.reset\.refuseWhenActive: false in the file\. No record was written\.$/,
       );
+      // Its code, under refusalCodes and refused, and on its line.
+      expect(answer.refusalCodes).toEqual(['PEOPLE_ACTIVE']);
+      expect(answer.refused).toEqual({ code: 'PEOPLE_ACTIVE', message: answer.refusal });
+      expect(refused.said).toContain(`refused (PEOPLE_ACTIVE): ${answer.refusal ?? ''}`);
       expect(world.records('Account').map((r) => r['Name'])).toContain('A tester’s morning');
 
       const accepted = await run(line('reset', '--yes', '--json', '--accept-people-at-work'));
