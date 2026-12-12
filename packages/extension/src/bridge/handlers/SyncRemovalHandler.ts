@@ -86,6 +86,12 @@ import {
 } from '../../modules/dataops/backupRetention.js';
 import { withRestoreAudit, type BackupReader } from '../../modules/sync/SyncRunRestore.js';
 import { answerJobsInFlight, jobAnsweredLines } from '../../modules/sync/inFlightJob.js';
+import {
+  callAfterSweep,
+  orgClock,
+  restCallUnderWay,
+  sweepInputOfRun,
+} from '../../modules/sync/inFlightCall.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import { THIS_HOST, writtenElsewhere, type RunWriterHost } from '../../modules/sync/runWriter.js';
 import {
@@ -318,7 +324,11 @@ export class SyncRemovalHandler implements DomainHandler {
    * none can; with `runs`, every run kept, the later runs of its target that
    * wrote its records again.
    */
-  private infoOf(run: SyncRunKept, runs: readonly SyncRunKept[] = []): SyncRunRemovalInfo {
+  private infoOf(
+    run: SyncRunKept,
+    runs: readonly SyncRunKept[] = [],
+    jobStates?: JobStates,
+  ): SyncRunRemovalInfo {
     const plan = syncRemovalPlan(run);
     const again = writtenAgainBy(run, runs);
     const left = plan.map(({ objectApiName, ids }) => ({ objectApiName, count: ids.length }));
@@ -335,8 +345,24 @@ export class SyncRemovalHandler implements DomainHandler {
       targetOrgId: run.targetOrgId,
       startedAt: run.startedAt,
       ...(run.end ? { endedAt: run.end.at } : {}),
-      ...(!run.end && run.inFlight
+      // The REST call alone: its sweep settles it. A Bulk API job is read
+      // back by its id, or accepted from the command line (`jobs`).
+      ...(!run.end && run.inFlight && run.inFlight.job === undefined
         ? { inFlight: { objectApiName: run.inFlight.objectApiName, rows: run.inFlight.rows } }
+        : {}),
+      ...((run.jobs ?? []).length > 0
+        ? {
+            jobs: (run.jobs ?? []).map((job) => {
+              const state = job.job !== undefined ? jobStates?.get(job.job) : undefined;
+              return {
+                objectApiName: job.objectApiName,
+                rows: job.rows,
+                job: job.job ?? '',
+                ...(state ? { state } : {}),
+              };
+            }),
+            ...(this.creations ? { runFile: this.creations.pathOf(run.runId) } : {}),
+          }
         : {}),
       ...(this.elsewhere(run) ? { runningElsewhere: true as const } : {}),
       ...(run.realtime ? { realtime: true as const } : {}),
@@ -531,9 +557,22 @@ export class SyncRemovalHandler implements DomainHandler {
    * other run.
    */
   private async withJobAnswered(run: SyncRunKept): Promise<SyncRunKept> {
+    return (await this.jobsReadBack(run)).run;
+  }
+
+  /**
+   * {@link withJobAnswered}, with what the org said of each job it left
+   * unanswered: still running, or not to be asked about. The card says to
+   * wait for the first, and gives the command line's removal for the second;
+   * given for a job still running, the command was refused.
+   */
+  private async jobsReadBack(run: SyncRunKept): Promise<{ run: SyncRunKept; states: JobStates }> {
     const store = this.creations;
-    if (!store || (run.jobs ?? []).length === 0 || this.stillWriting(run)) return run;
-    if (!this.deps.orgManager.getOrg(run.targetOrgId)) return run;
+    const none: JobStates = new Map();
+    if (!store || (run.jobs ?? []).length === 0 || this.stillWriting(run)) {
+      return { run, states: none };
+    }
+    if (!this.deps.orgManager.getOrg(run.targetOrgId)) return { run, states: none };
     const context = `sync:removal of ${run.runId}`;
     try {
       const answered = await new TimeoutManager(JOB_READ_TIMEOUT_MS).withTimeout(
@@ -549,12 +588,20 @@ export class SyncRemovalHandler implements DomainHandler {
         },
       );
       for (const line of jobAnsweredLines(context, answered)) this.deps.log(line);
-      return answered.some((job) => job.answered) ? ((await store.get(run.runId)) ?? run) : run;
+      const states = new Map(
+        answered.flatMap((job): Array<[string, 'running' | 'unread']> =>
+          !job.answered && (job.read.state === 'running' || job.read.state === 'unread')
+            ? [[job.job, job.read.state]]
+            : [],
+        ),
+      );
+      const now = answered.some((job) => job.answered) ? await store.get(run.runId) : undefined;
+      return { run: now ?? run, states };
     } catch (err: unknown) {
       this.deps.log(
         `[WARN] ${context}: the job could not be read back: ${extractErrorMessage(err)}`,
       );
-      return run;
+      return { run, states: none };
     }
   }
 
@@ -574,14 +621,18 @@ export class SyncRemovalHandler implements DomainHandler {
     );
     if (!parsed) return;
     try {
-      const run = await this.runOf(parsed.runId);
+      const kept = await this.creations?.get(parsed.runId);
+      const read = kept ? await this.jobsReadBack(kept) : undefined;
+      const run = read?.run;
       // The other runs read only for a run with something left to take back:
       // what the later ones wrote of it again (`writtenAgainBy`).
       const leftToTake =
         run !== undefined && (syncRemovalPlan(run).length > 0 || syncRestorePlan(run).length > 0);
       const runs = leftToTake ? ((await this.creations?.list()) ?? []) : [];
       const response = buildResponse(this.deps, msg, 'sync:removal:info:response', {
-        info: run ? (this.infoOf(run, runs) as unknown as Record<string, unknown>) : null,
+        info: run
+          ? (this.infoOf(run, runs, read?.states) as unknown as Record<string, unknown>)
+          : null,
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id}`);
@@ -610,12 +661,19 @@ export class SyncRemovalHandler implements DomainHandler {
           .flatMap((entry) => (entry.result.created?.runId ? [entry.result.created.runId] : [])),
       );
       const runs: SyncRunKept[] = [];
+      const states = new Map<string, JobStates>();
       for (const run of (await this.creations?.list()) ?? []) {
         // A run the history lists is not listed here, nor one of the other
         // list: a job of it that no line answers is read back when its
         // removal is asked about (`runOf`).
         const other = listed.has(run.runId) || (run.realtime === true) !== sessions;
-        runs.push(other ? run : await this.withJobAnswered(run));
+        if (other) {
+          runs.push(run);
+          continue;
+        }
+        const read = await this.jobsReadBack(run);
+        runs.push(read.run);
+        states.set(run.runId, read.states);
       }
       // A run is kept from its first call that can create: one that created
       // nothing and ended has nothing to take back, and is not listed. One a
@@ -632,7 +690,9 @@ export class SyncRemovalHandler implements DomainHandler {
             (!run.end && run.inFlight !== undefined)),
       );
       const response = buildResponse(this.deps, msg, 'sync:removal:list:response', {
-        runs: unlisted.map((run) => this.infoOf(run, runs)) as unknown as Record<string, unknown>[],
+        runs: unlisted.map((run) =>
+          this.infoOf(run, runs, states.get(run.runId)),
+        ) as unknown as Record<string, unknown>[],
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id} count=${unlisted.length}`);
@@ -702,6 +762,7 @@ export class SyncRemovalHandler implements DomainHandler {
     run: SyncRunKept,
     context: string,
     signal?: AbortSignal,
+    serverTime?: () => Promise<string>,
   ): Promise<SweepInput> {
     const reader = this.targetAutomation;
     // The objects whose records it wrote over too: an update flow fires on them.
@@ -733,7 +794,7 @@ export class SyncRemovalHandler implements DomainHandler {
         ? {
             at: run.firstWrittenAt,
             ...(run.lastWriteAt !== undefined ? { lastAt: run.lastWriteAt } : {}),
-            serverTime: () => org.serverTime(),
+            serverTime: serverTime ?? (() => org.serverTime()),
           }
         : undefined,
       run.overwritten ?? [],
@@ -1057,21 +1118,33 @@ export class SyncRemovalHandler implements DomainHandler {
       return;
     }
     const again = parsed.again === true;
+    // A call the run stopped during that no sweep settled is the sweep's to
+    // settle, whatever is left of the run's records: refused here, a run of
+    // the configuration stayed refused for it (`earlierRunOpen`).
+    const callUnderWay = restCallUnderWay(run);
+    const callLeft = parsed.sweep === true && callUnderWay !== undefined;
     if (
+      !callLeft &&
       syncRemovalPlan(run, again).length === 0 &&
       syncRestorePlan(run).length === 0 &&
       syncUndeletePlan(run).length === 0
     ) {
       const removedAt =
         run.removal?.undo?.removedAt ?? run.removal?.restoredAt ?? run.removal?.undeletedAt;
+      // Said removed and no more, the call it stopped during read as taken too.
+      const callStays = callUnderWay
+        ? ` The call of ${callUnderWay.rows} ${callUnderWay.objectApiName} row(s) it stopped ` +
+          'during stays named: remove it again with the sweep ticked, which settles the call ' +
+          'once it finds nothing of it left.'
+        : '';
       if (removedAt !== undefined) {
         this.refuse(
           msg,
-          `What this run created was removed already, on ${removedAt}.`,
+          `What this run created was removed already, on ${removedAt}.${callStays}`,
           'ALREADY_REMOVED',
         );
       } else {
-        this.refuse(msg, 'This run created nothing to remove.', 'NOTHING_TO_REMOVE');
+        this.refuse(msg, `This run created nothing to remove.${callStays}`, 'NOTHING_TO_REMOVE');
       }
       return;
     }
@@ -1211,6 +1284,14 @@ export class SyncRemovalHandler implements DomainHandler {
     let runError: unknown;
     /** The sweep asked with the removal, in its parts around the run's records. */
     let sweeping: RemovalSweep | undefined;
+    /**
+     * The REST call the run stopped during, and the org's clock as the sweep
+     * reads it: settled once the sweep looked at its object through its
+     * window and left nothing of it there (`callAfterSweep`), as the command
+     * line's sweep settles it.
+     */
+    const call = restCallUnderWay(run);
+    const clock = orgClock();
 
     try {
       const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
@@ -1218,9 +1299,14 @@ export class SyncRemovalHandler implements DomainHandler {
       // the records a run that created nothing wrote over tell the user it
       // wrote as, and once their values are put back they no longer do.
       const sweepInput = asked.sweep
-        ? await this.sweepInputOf(conn, run, 'sync:remove sweep', abortController.signal).catch(
-            (err: unknown) => new Error(extractErrorMessage(err)),
-          )
+        ? await sweepInputOfRun(
+            run,
+            clock,
+            removalOrg(conn, 'sync:remove sweep'),
+            (serverTime) =>
+              this.sweepInputOf(conn, run, 'sync:remove sweep', abortController.signal, serverTime),
+            abortController.signal,
+          ).catch((err: unknown) => new Error(extractErrorMessage(err)))
         : undefined;
       // Made by the removal in its parts: the first once it has read the
       // run's records — a child the sweep deletes under one of them restamps
@@ -1342,6 +1428,46 @@ export class SyncRemovalHandler implements DomainHandler {
         });
       // What the sweep did, in all its parts, recorded beside the removal.
       const swept = await sweeping?.settle();
+      /** What the sweep made of the call: settled, or still named and why. */
+      let callSaid: SyncRemovalResult['inFlightCall'];
+      if (call && sweeping) {
+        let said = '';
+        const after = await callAfterSweep({
+          store,
+          run,
+          call,
+          listing: sweeping.listing,
+          sweep: swept,
+          clock,
+          by: 'sweep',
+          say: (line) => {
+            said = line.trim();
+            this.deps.log(`[INFO] sync:remove ${operationId}: ${said}`);
+          },
+        });
+        callSaid = {
+          objectApiName: call.objectApiName,
+          rows: call.rows,
+          settled: after?.settled === true,
+          said,
+        };
+      } else if (call) {
+        // No sweep looked through the call's window: it stays named, and the
+        // next run of the configuration is refused for it. Said `success`
+        // with nothing of the call, the card offered nothing more.
+        this.deps.log(
+          `[INFO] sync:remove ${operationId}: the run stopped during a call of ${call.rows} ` +
+            `${call.objectApiName} row(s), and no sweep looked through its window: it stays ` +
+            'named until a removal with the sweep finds nothing of it left',
+        );
+        callSaid = {
+          objectApiName: call.objectApiName,
+          rows: call.rows,
+          settled: false,
+          said: '',
+          unswept: true,
+        };
+      }
       for (const note of [...notes, ...(emptied.note ? [emptied.note] : [])]) {
         this.deps.log(`[WARN] sync:remove ${operationId}: ${note}`);
       }
@@ -1354,8 +1480,12 @@ export class SyncRemovalHandler implements DomainHandler {
       const result: SyncRemovalResult = {
         ...removed,
         objects: emptied.object ? [...removed.objects, emptied.object] : removed.objects,
-        status: removalStatusWithSweep(statusWithSetsTaken(removed.status, emptied), swept),
+        status: stillNamed(
+          removalStatusWithSweep(statusWithSetsTaken(removed.status, emptied), swept),
+          callSaid,
+        ),
         ...(swept ? { sweep: swept } : {}),
+        ...(callSaid ? { inFlightCall: callSaid } : {}),
         ...(mutedAutomation ? { mutedAutomation } : {}),
       };
 
@@ -1365,8 +1495,11 @@ export class SyncRemovalHandler implements DomainHandler {
         module: 'sync',
         operationId,
         orgId,
-        // A set the org refused to delete counts as a record of the run it refused.
-        outcome: removalAuditOutcome({ status: statusWithSetsTaken(removed.status, emptied) }),
+        // A set the org refused to delete counts as a record of the run it
+        // refused; a call left named leaves it partial, as the command line's.
+        outcome: removalAuditOutcome({
+          status: stillNamed(statusWithSetsTaken(removed.status, emptied), callSaid),
+        }),
         guard: decision,
         objects: withRestoreAudit(
           removalAuditObjects(result.objects),
@@ -1418,4 +1551,23 @@ export class SyncRemovalHandler implements DomainHandler {
       settle(runError);
     }
   }
+}
+
+/**
+ * What the org said of each Bulk API job a run's file leaves unanswered, by
+ * its id, as it was read back now: still running, or not to be asked about.
+ */
+type JobStates = ReadonlyMap<string, 'running' | 'unread'>;
+
+/**
+ * A removal that took all it set out to, partial while the call the run
+ * stopped during stays named, as the command line's removal says it: its
+ * rows may be in the org still, and the next run of the configuration is
+ * refused for them. Said `success`, the page offered nothing more.
+ */
+function stillNamed(
+  status: SyncRemovalResult['status'],
+  call: SyncRemovalResult['inFlightCall'],
+): SyncRemovalResult['status'] {
+  return status === 'success' && call !== undefined && !call.settled ? 'partial' : status;
 }

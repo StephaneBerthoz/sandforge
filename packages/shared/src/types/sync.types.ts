@@ -513,11 +513,31 @@ export interface SyncRunRemovalInfo {
   /** When it ended; absent from a run a closed window stopped part way. */
   endedAt?: ISODateString;
   /**
-   * Of a run a closed window stopped part way, the call it had under way: the
-   * rows of it that the target took are in the org and not in `created`, and
-   * no removal of the run takes them.
+   * Of a run a closed window stopped part way, the REST call it had under
+   * way: the rows of it that the target took are in the org and not in
+   * `created`. The removal's sweep settles it once it finds nothing of it
+   * left in its window. A Bulk API job is never here (`jobs`).
    */
   inFlight?: { objectApiName: string; rows: number };
+  /**
+   * The Bulk API jobs the run's file names that no line of it answers, and
+   * no read back answered yet: what the org created by them is read back by
+   * their id as the run is listed, and a job the org can no longer be asked
+   * about is accepted from the command line alone (`runFile`). Absent when none.
+   * `state` is what the org said of the job as it was read back for this
+   * listing: `running` while it is still processing it, or open within its
+   * hour of grace, which the command line would not settle either; `unread`
+   * when the org could not be asked about it, or no longer holds it. Absent
+   * when it could not be read back now: the org not connected, or no answer.
+   */
+  jobs?: Array<{
+    objectApiName: string;
+    rows: number;
+    job: string;
+    state?: 'running' | 'unread';
+  }>;
+  /** The run's file, given with `jobs`: what the command line's removal is handed. */
+  runFile?: string;
   /**
    * Set for a run with no end that another window is writing now — the
    * process its file names is alive: not one a closed window left. Its
@@ -608,6 +628,21 @@ export interface SyncRunRemovalInfo {
 /** What removing what a Sync run created did, object by object. */
 export interface SyncRemovalResult {
   runId: string;
+  /**
+   * Of a run that stopped during a REST call, what the removal made of it:
+   * settled once its sweep found nothing of the call left in its window, or
+   * still named, with why, in the host's words (`said`). A removal that ran
+   * no sweep leaves it named, `unswept`: the next run of the configuration is
+   * refused for it, and the removal is `partial`, as the command line's.
+   * Absent when the run stopped during none.
+   */
+  inFlightCall?: {
+    objectApiName: string;
+    rows: number;
+    settled: boolean;
+    said: string;
+    unswept?: true;
+  };
   /**
    * What the run muted of the target's automation, when it was asked to
    * (`muteAutomation`): the permission sets assigned to the user it wrote as

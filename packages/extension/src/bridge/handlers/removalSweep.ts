@@ -18,6 +18,7 @@
 import type {
   AuditAction,
   AuditLogEntry,
+  ForgeSweepListing,
   ForgeSweepResult,
   ForgeWrittenBetween,
   GuardDecision,
@@ -136,6 +137,12 @@ export interface RemovalSweep {
   /** What the sweep takes, which holds none of the run's records back: filled by `first`. */
   readonly automationMade: ReadonlySet<string>;
   /**
+   * What it found, read before its first delete: the window and the objects
+   * it looked at, which settle a call the run stopped during (`callAfterSweep`).
+   * Undefined for a sweep that did not read.
+   */
+  readonly listing: ForgeSweepListing | undefined;
+  /**
    * What the sweep did so far, recording and keeping nothing: what `settle`
    * says once it is through.
    */
@@ -232,6 +239,9 @@ export async function removalSweepOf(request: RemovalSweepRequest): Promise<Remo
   let settled: Promise<ForgeSweepResult> | undefined;
   return {
     automationMade: parts?.automationMade ?? new Set<string>(),
+    get listing() {
+      return parts?.listing;
+    },
     ask: async () => {
       await part(async (sweep) => {
         await sweep.ask();

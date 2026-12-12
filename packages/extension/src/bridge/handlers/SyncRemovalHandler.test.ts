@@ -549,10 +549,12 @@ describe('SyncRemovalHandler', () => {
       await handler.handle(buildMsg('sync:removal:info', { runId: 'run-job' }));
 
       expect(asked).toEqual([]);
+      // The job, as a job: no sweep settles it, the page offers no removal for it.
       expect(info()).toMatchObject({
         created: 0,
-        inFlight: { objectApiName: 'Contact', rows: 3 },
+        jobs: [{ objectApiName: 'Contact', rows: 3, job: JOB }],
       });
+      expect(info()?.inFlight).toBeUndefined();
     });
   });
 

@@ -1,0 +1,471 @@
+/**
+ * The Sync page's removal of a run a closed window stopped during a REST
+ * call, with its sweep: once the sweep looked at the call's object through the
+ * call's window and left nothing of it there, the call is settled, as the
+ * command line's sweep settles it, and the next run of the configuration is
+ * no longer refused for it (`earlierRunOpen`). Settled by the command line
+ * alone, a page that refused the run had no way out of it.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type {
+  BaseMessage,
+  ForgeTargetAutomation,
+  SyncRemovalResult,
+  SyncRunRemovalInfo,
+} from '@sandforge/shared';
+
+import { SyncRemovalHandler } from './SyncRemovalHandler.js';
+import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
+import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
+import { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
+import { SYNC_RUNS_DIR, nodeSyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
+import { earlierRunOpenOf, panelWayOut } from '../../modules/sync/earlierRunOpen.js';
+import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+import { compositeOver } from '../../test/compositeOver.js';
+import { inboundRequest } from '../../test/mockFactories.js';
+
+vi.mock('../../logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+vi.mock('../../core/connection/ConnectionHelper.js', () => ({
+  getJsforceConnection: vi.fn(),
+}));
+vi.mock('../../core/common/sforceLimitParser.js', () => ({
+  checkApiLimits: vi.fn(),
+}));
+
+import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+
+const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+
+const TARGET_ORG = 'org-dev';
+const USER = id('005', 1);
+const ACCOUNT = id('001', 1);
+/** The contact the cut call wrote: in the target, its id never given back to the run. */
+const CALL_CONTACT = id('003', 1);
+
+/** As the target dated the run's account, and as this machine dated its lines. */
+const WRITTEN = '2026-09-20T10:02:00.000+0000';
+const WRITTEN_AT = '2026-09-20T10:02:00.000Z';
+const STARTED = '2026-09-20T10:01:50.000Z';
+/** When the call it was killed during went, and when the target dated what it wrote. */
+const CALL_AT = '2026-09-20T10:02:05.000Z';
+const CALL_WRITTEN = '2026-09-20T10:02:06.000+0000';
+
+type Row = Record<string, unknown> & { Id: string };
+
+const rec = (recordId: string, by: string, created: string, extra = {}): Row => ({
+  Id: recordId,
+  Name: recordId,
+  CreatedById: by,
+  CreatedDate: created,
+  LastModifiedDate: created,
+  LastModifiedById: by,
+  ...extra,
+});
+
+/** The target after the killed run: its account, and the contact of the cut call under it. */
+function targetOrg() {
+  const rows = new Map<string, Row[]>([
+    ['Account', [rec(ACCOUNT, USER, WRITTEN)]],
+    ['Contact', [rec(CALL_CONTACT, USER, CALL_WRITTEN, { AccountId: ACCOUNT })]],
+  ]);
+  const lookups = new Map<string, Record<string, string[]>>([
+    ['Contact', { AccountId: ['Account'] }],
+  ]);
+  const children = new Map([
+    ['Account', [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: false }]],
+  ]);
+  const bin = new Map<string, Row>();
+  const pick = (row: Row, columns: string): Record<string, unknown> =>
+    Object.fromEntries(columns.split(', ').map((c) => [c, row[c]]));
+  const query = vi.fn(async (soql: string, options?: { scanAll?: boolean }) => {
+    const answer = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
+    const deleted = /^SELECT Id FROM \w+ WHERE Id IN \((.*)\) AND IsDeleted = true$/.exec(soql);
+    if (deleted) {
+      const wanted = deleted[1].split(', ').map((q) => q.slice(1, -1));
+      return answer(
+        wanted.filter((x) => options?.scanAll === true && bin.has(x)).map((Id) => ({ Id })),
+      );
+    }
+    const created =
+      /^SELECT (.+) FROM (\w+) WHERE CreatedById = '(\w+)' AND CreatedDate >= (\S+) AND CreatedDate <= (\S+?)(?: AND Id > '(\w+)')?(?: ORDER BY Id LIMIT \d+)?$/.exec(
+        soql,
+      );
+    if (created) {
+      const [, columns, object, user, from, to, after] = created;
+      const found = (rows.get(object) ?? []).filter((row) => {
+        const at = Date.parse(String(row.CreatedDate));
+        return (
+          row.CreatedById === user &&
+          at >= Date.parse(from) &&
+          at <= Date.parse(to) &&
+          (!after || row.Id > after)
+        );
+      });
+      if (columns === 'COUNT()') return { totalSize: found.length, done: true, records: [] };
+      return answer(found.map((row) => pick(row, columns)));
+    }
+    const match = /^SELECT (.+) FROM (\w+) WHERE (\w+) IN \((.*)\)(?: LIMIT \d+)?$/.exec(soql);
+    if (!match) throw new Error(`unexpected query: ${soql}`);
+    const [, columns, object, field, list] = match;
+    const wanted = new Set(list.split(', ').map((q) => q.slice(1, -1)));
+    const held = [
+      ...(rows.get(object) ?? []),
+      ...(options?.scanAll ? [...bin.values()].filter((row) => row.object === object) : []),
+    ];
+    return answer(
+      held.filter((row) => wanted.has(String(row[field]))).map((row) => pick(row, columns)),
+    );
+  });
+  const conn = {
+    limitInfo: undefined,
+    ...compositeOver(query),
+    query,
+    describe: vi.fn(async (object: string) => ({
+      name: object,
+      label: object,
+      queryable: true,
+      deletable: true,
+      fields: [
+        ...['Id', 'Name', 'CreatedById', 'CreatedDate', 'LastModifiedDate', 'LastModifiedById'].map(
+          (name) => ({ name, label: name, type: 'string', nameField: name === 'Name' }),
+        ),
+        ...Object.entries(lookups.get(object) ?? {}).map(([name, referenceTo]) => ({
+          name,
+          label: name,
+          type: 'reference',
+          referenceTo,
+        })),
+      ],
+      childRelationships: children.get(object) ?? [],
+    })),
+    describeGlobal: vi.fn(async () => ({
+      sobjects: [...rows.keys()].map((name) => ({
+        name,
+        label: name,
+        queryable: true,
+        createable: true,
+        layoutable: true,
+      })),
+    })),
+    soap: {
+      getServerTimestamp: vi.fn(async () => ({ timestamp: new Date().toISOString() })),
+      getUserInfo: vi.fn(async () => ({ userId: USER })),
+    },
+    sobject: (object: string) => ({
+      destroy: vi.fn(async (ids: string[]) =>
+        ids.map((recordId) => {
+          const row = (rows.get(object) ?? []).find((r) => r.Id === recordId);
+          if (!row) {
+            return {
+              id: recordId,
+              success: false,
+              errors: [{ statusCode: 'ENTITY_IS_DELETED', message: 'gone' }],
+            };
+          }
+          rows.set(
+            object,
+            (rows.get(object) ?? []).filter((r) => r.Id !== recordId),
+          );
+          bin.set(recordId, { ...row, object });
+          return { id: recordId, success: true, errors: [] };
+        }),
+      ),
+    }),
+  };
+  return { conn, rows };
+}
+
+/** Nothing of the target's automation runs on the run's objects. */
+const NO_AUTOMATION = {
+  objectsRead: ['Account', 'Contact'],
+  objects: [],
+  unread: [],
+} as unknown as ForgeTargetAutomation;
+
+function buildMsg(type: string, payload?: unknown): InboundRequest {
+  return inboundRequest({
+    id: `req-${type}`,
+    type,
+    timestamp: Date.now(),
+    ...(payload !== undefined ? { payload } : {}),
+  } as BaseMessage);
+}
+
+describe('the Sync page’s removal of a run killed during a REST call', () => {
+  let storage: string;
+  let deps: HandlerDeps;
+  let handler: SyncRemovalHandler;
+  let runs: ReturnType<typeof nodeSyncRunCreations>;
+  let org: ReturnType<typeof targetOrg>;
+  let config: ConfigStore;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // The org's clock is this machine's, read at the hour of the removal.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-09-20T12:00:00.000Z') });
+    storage = mkdtempSync(join(tmpdir(), 'sandforge-sync-call-'));
+    const store = new ConfigStore(new InMemoryConfigStoreBackend());
+    store.initialize();
+    config = store;
+    let n = 0;
+    deps = {
+      log: vi.fn(),
+      broker: { postToWebview: vi.fn() } as unknown as HandlerDeps['broker'],
+      stateSync: {} as HandlerDeps['stateSync'],
+      orgManager: {
+        getOrg: vi.fn().mockReturnValue({ orgType: 'Sandbox', alias: 'DEV' }),
+      } as unknown as HandlerDeps['orgManager'],
+      orgRegistry: {} as HandlerDeps['orgRegistry'],
+      configStore: store,
+      secretVault: {} as HandlerDeps['secretVault'],
+      authProvider: {} as HandlerDeps['authProvider'],
+      sfdxBridge: {} as HandlerDeps['sfdxBridge'],
+      infraServices: {
+        productionGuard: new ProductionGuard(),
+      } as unknown as HandlerDeps['infraServices'],
+      nextId: () => String(++n),
+    };
+    // As a window closed during its call of contacts leaves the run's file:
+    // the account answered, the call under way, no end.
+    mkdirSync(join(storage, SYNC_RUNS_DIR), { recursive: true });
+    writeFileSync(
+      join(storage, SYNC_RUNS_DIR, 'run-killed.ndjson'),
+      [
+        {
+          run: {
+            runId: 'run-killed',
+            configId: 'cfg-1',
+            configName: 'Contacts',
+            sourceOrgId: 'org-source',
+            targetOrgId: TARGET_ORG,
+            startedAt: STARTED,
+            answersNameJobs: true,
+            runUserId: USER,
+          },
+        },
+        { sending: { object: 'Account', rows: 1, at: WRITTEN_AT } },
+        { object: 'Account', created: [ACCOUNT], at: WRITTEN_AT },
+        { sending: { object: 'Contact', rows: 1, at: CALL_AT } },
+      ]
+        .map((line) => JSON.stringify(line))
+        .join('\n') + '\n',
+    );
+    runs = nodeSyncRunCreations(storage);
+    handler = new SyncRemovalHandler(deps, { list: () => [] }, () => false);
+    handler.setRunCreations(runs);
+    handler.setTargetAutomation({ read: vi.fn(async () => NO_AUTOMATION) });
+    org = targetOrg();
+    vi.mocked(getJsforceConnection).mockResolvedValue(org.conn as never);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    rmSync(storage, { recursive: true, force: true });
+  });
+
+  /** Whether the next run of the configuration is refused, as the page's run reads its earlier runs. */
+  const nextRun = (inserted = 'Contact') =>
+    earlierRunOpenOf(
+      {
+        list: () => runs.list(),
+        pathOf: (runId) => runs.pathOf(runId),
+        target: { targetOrgId: TARGET_ORG },
+        wayOut: panelWayOut,
+      },
+      { id: 'cfg-1', sourceOrgId: 'org-source' },
+      [{ objectApiName: inserted }],
+      new Map(),
+    );
+  /** What the page was answered of the last removal. */
+  const removed = () =>
+    vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map(([message]) => message as BaseMessage & { payload: Record<string, unknown> })
+      .filter((message) => message.type === 'sync:remove:response')
+      .map((message) => message.payload.result as SyncRemovalResult)
+      .pop();
+  /** The run's file, a head and then `lines`, as a window closed under it leaves it. */
+  const runFileOf = (...lines: unknown[]) =>
+    writeFileSync(
+      join(storage, SYNC_RUNS_DIR, 'run-killed.ndjson'),
+      [
+        {
+          run: {
+            runId: 'run-killed',
+            configId: 'cfg-1',
+            configName: 'Contacts',
+            sourceOrgId: 'org-source',
+            targetOrgId: TARGET_ORG,
+            startedAt: STARTED,
+            answersNameJobs: true,
+            runUserId: USER,
+          },
+        },
+        ...lines,
+      ]
+        .map((line) => JSON.stringify(line))
+        .join('\n') + '\n',
+    );
+
+  it('settles the call once its sweep left nothing of it in the call’s window, and the next run goes', async () => {
+    expect((await nextRun()).refusal).toContain(
+      `${runs.pathOf('run-killed')} holds a call of 1 Contact row(s) it stopped during`,
+    );
+
+    await handler.handle(buildMsg('sync:remove', { runId: 'run-killed', sweep: true }));
+
+    // What the call wrote went with the sweep, the run's account with the removal.
+    expect(org.rows.get('Contact')).toEqual([]);
+    expect(org.rows.get('Account')).toEqual([]);
+    expect((await runs.get('run-killed'))?.inFlight).toBeUndefined();
+    expect(
+      vi
+        .mocked(deps.log)
+        .mock.calls.map(([line]) => line)
+        .join('\n'),
+    ).toContain('the call of 1 Contact row(s) the run stopped during is settled');
+    expect(await nextRun()).toEqual({});
+    expect(removed()).toMatchObject({
+      status: 'success',
+      inFlightCall: { objectApiName: 'Contact', rows: 1, settled: true },
+    });
+  });
+
+  it('answers partial, the call still named and why, when the rows of a first call tie to nothing of the run', async () => {
+    // Killed during its first call: two accounts of it in the target, created
+    // by the run's user and tied to nothing the run kept, which no sweep
+    // takes. Answered success, the page said nothing more, and the next run
+    // of the configuration stayed refused.
+    runFileOf({ sending: { object: 'Account', rows: 2, at: CALL_AT } });
+    org.rows.set('Account', [
+      rec(id('001', 11), USER, CALL_WRITTEN),
+      rec(id('001', 12), USER, CALL_WRITTEN),
+    ]);
+    org.rows.set('Contact', []);
+
+    await handler.handle(buildMsg('sync:remove', { runId: 'run-killed', sweep: true }));
+
+    const result = removed();
+    expect(result?.status).toBe('partial');
+    expect(result?.inFlightCall).toMatchObject({
+      objectApiName: 'Account',
+      rows: 2,
+      settled: false,
+    });
+    expect(result?.inFlightCall?.said).toContain('stays named: 2 Account record(s)');
+    expect(org.rows.get('Account')).toHaveLength(2);
+    expect((await nextRun('Account')).refusal).toContain('holds a call of 2 Account row(s)');
+  });
+
+  /** What the page was answered of the last request for the run's info. */
+  const infoAnswered = () =>
+    vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map(([message]) => message as BaseMessage & { payload: Record<string, unknown> })
+      .filter((message) => message.type === 'sync:removal:info:response')
+      .map((message) => message.payload.info as SyncRunRemovalInfo)
+      .pop();
+  /** The org answering a read of the run's job by its id with `check`. */
+  const jobRead = (check: () => Promise<unknown>) =>
+    vi.mocked(getJsforceConnection).mockResolvedValue({
+      ...org.conn,
+      bulk2: {
+        job: () => ({
+          check,
+          getSuccessfulResults: async () => [],
+          abort: async () => undefined,
+        }),
+      },
+    } as never);
+
+  it('gives the page the REST call alone, and of a Bulk API job no line answers, the job and the run’s file', async () => {
+    // A job is not settled by a sweep: offered the removal for it, the page
+    // was refused, and the run stayed refused for the job.
+    runFileOf({
+      sending: { object: 'Account', rows: 2, at: CALL_AT, job: '750000000000001AAA' },
+    });
+    // The org not connected now: the job is not read back, and no state is said.
+    vi.mocked(deps.orgManager.getOrg).mockReturnValue(undefined);
+
+    await handler.handle(buildMsg('sync:removal:info', { runId: 'run-killed' }));
+
+    const info = infoAnswered();
+    expect(info?.inFlight).toBeUndefined();
+    expect(info?.jobs).toEqual([{ objectApiName: 'Account', rows: 2, job: '750000000000001AAA' }]);
+    expect(info?.runFile).toBe(runs.pathOf('run-killed'));
+  });
+
+  it('says of a job still running in the org that it runs, and of one the org cannot say, that it is unread', async () => {
+    // Given the command line's removal for a job still running, the person
+    // was refused by it: the card is told which the job is.
+    runFileOf({
+      sending: { object: 'Account', rows: 2, at: CALL_AT, job: '750000000000001AAA' },
+    });
+    jobRead(async () => ({ id: '750000000000001AAA', state: 'InProgress' }));
+
+    await handler.handle(buildMsg('sync:removal:info', { runId: 'run-killed' }));
+
+    expect(infoAnswered()?.jobs).toEqual([
+      { objectApiName: 'Account', rows: 2, job: '750000000000001AAA', state: 'running' },
+    ]);
+
+    jobRead(async () => {
+      throw new Error('NOT_FOUND: The requested resource does not exist');
+    });
+    await handler.handle(buildMsg('sync:removal:list', {}));
+
+    const [listed] = vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map(([message]) => message as BaseMessage & { payload: Record<string, unknown> })
+      .filter((message) => message.type === 'sync:removal:list:response')
+      .map((message) => message.payload.runs as SyncRunRemovalInfo[])
+      .pop()!;
+    expect(listed.jobs).toEqual([
+      { objectApiName: 'Account', rows: 2, job: '750000000000001AAA', state: 'unread' },
+    ]);
+  });
+
+  it('answers partial, the call named unswept, and the next run refused, after a removal asked without the sweep', async () => {
+    // Answered success with nothing of the call, the card said nothing more,
+    // and the next run of the configuration stayed refused for it.
+    await handler.handle(buildMsg('sync:remove', { runId: 'run-killed' }));
+
+    expect(org.rows.get('Contact')?.map((row) => row.Id)).toEqual([CALL_CONTACT]);
+    expect((await runs.get('run-killed'))?.inFlight).toMatchObject({ objectApiName: 'Contact' });
+    expect((await nextRun()).refusal).toContain('holds a call of 1 Contact row(s)');
+    expect(removed()).toMatchObject({
+      status: 'partial',
+      inFlightCall: { objectApiName: 'Contact', rows: 1, settled: false, unswept: true },
+    });
+    expect(removed()?.sweep).toBeUndefined();
+    // Recorded as the command line's removal records it.
+    expect(new AuditTrailStore(config).list().entries).toEqual([
+      expect.objectContaining({ action: 'cleanup_delete', module: 'sync', outcome: 'partial' }),
+    ]);
+
+    // Asked again without it, what is left is the call alone: it is named.
+    vi.mocked(deps.broker.postToWebview).mockClear();
+    await handler.handle(buildMsg('sync:remove', { runId: 'run-killed' }));
+
+    const [refused] = vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map(([message]) => message as BaseMessage & { payload: Record<string, unknown> })
+      .filter((message) => message.type === 'sync:remove:error');
+    expect(String(refused?.payload.message)).toContain(
+      'The call of 1 Contact row(s) it stopped during stays named',
+    );
+
+    // Asked again with its sweep, the removal settles the call.
+    vi.mocked(deps.broker.postToWebview).mockClear();
+    await handler.handle(buildMsg('sync:remove', { runId: 'run-killed', sweep: true }));
+
+    expect(org.rows.get('Contact')).toEqual([]);
+    expect(await nextRun()).toEqual({});
+  });
+});
