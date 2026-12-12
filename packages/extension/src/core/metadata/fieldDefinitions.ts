@@ -17,7 +17,7 @@
  * not list.
  */
 
-import { sanitizeSoqlObjectName } from '@sandforge/shared';
+import { sanitizeSoqlObjectName, type UnreadWhy } from '@sandforge/shared';
 import * as z from 'zod';
 
 import { extractErrorMessage } from '../common/extractErrorMessage.js';
@@ -69,6 +69,9 @@ const DEFINITIONS_PER_STATEMENT = 200;
  */
 const MORE_THAN_ONE_PAGE = 'FieldDefinition answered more than one page';
 
+/** {@link MORE_THAN_ONE_PAGE} by its code, for the page to say it. */
+const MORE_PAGES: UnreadWhy = { code: 'MORE_PAGES' };
+
 /** One page of a Tooling query, as far as the read of `FieldDefinition` needs it. */
 export interface DefinitionsPage {
   /** Whether no page follows. */
@@ -84,8 +87,11 @@ export interface DefinitionStatement {
    * follow, the rows its first page alone, and the statement is not told.
    */
   take(records: readonly unknown[], more?: true): void;
-  /** Why it was not read: the org's answer, or why it was not sent. */
-  refused(reason: string): void;
+  /**
+   * Why it was not read: the org's answer, or why it was not sent; and
+   * `unread`, the code of a reason of SandForge's own, for the page.
+   */
+  refused(reason: string, unread?: UnreadWhy): void;
 }
 
 /** Where the statements go: the Tooling API of the org whose fields are asked about. */
@@ -202,8 +208,11 @@ export interface FieldsGone {
   removed: string[];
   /** Standard fields, and custom fields `FieldDefinition` still lists: hidden by field-level security. */
   hidden: string[];
-  /** Fields whose read of `FieldDefinition` the org refused, with its answer. */
-  uncertain?: { fields: string[]; reason?: string };
+  /**
+   * Fields whose read of `FieldDefinition` the org refused, with its answer;
+   * `unread` when that one reason is SandForge's own, by its code.
+   */
+  uncertain?: { fields: string[]; reason?: string; unread?: UnreadWhy };
   /**
    * Of another org's describe, the fields `FieldDefinition` cannot tell of:
    * a part of a compound field whose compound is not known, a name no
@@ -340,7 +349,7 @@ export async function fieldsGoneOf(
       [...names.values()].map(({ name }) => name),
     ),
     listed: new Set<string>(),
-    refused: new Map<string, string>(),
+    refused: new Map<string, { reason: string; unread?: UnreadWhy }>(),
   }));
   let requests = 0;
   if (reader.readAll) {
@@ -351,14 +360,16 @@ export async function fieldsGoneOf(
     const statements: DefinitionStatement[] = reads.flatMap(
       ({ statements: own, listed, refused }) =>
         own.map(({ soql, names }) => {
-          const refuse = (reason: string): void => {
+          const refuse = (reason: string, unread?: UnreadWhy): void => {
             answered.add(soql);
-            for (const name of names) refused.set(name.toLowerCase(), reason);
+            for (const name of names) {
+              refused.set(name.toLowerCase(), { reason, ...(unread ? { unread } : {}) });
+            }
           };
           return {
             soql,
             take: (records, more) => {
-              if (more === true) return refuse(MORE_THAN_ONE_PAGE);
+              if (more === true) return refuse(MORE_THAN_ONE_PAGE, MORE_PAGES);
               const rows = fieldDefinitionsSchema.safeParse(records);
               if (!rows.success) return refuse('FieldDefinition answered rows with no field name');
               answered.add(soql);
@@ -387,23 +398,26 @@ export async function fieldsGoneOf(
         } catch (err: unknown) {
           if (options.stops?.(err) === true) throw err;
           const reason = extractErrorMessage(err);
-          for (const name of statement.names) refused.set(name.toLowerCase(), reason);
+          for (const name of statement.names) refused.set(name.toLowerCase(), { reason });
         }
       }
     }
   }
-  const uncertain = new Map<string, { fields: string[]; reasons: string[] }>();
+  const uncertain = new Map<
+    string,
+    { fields: string[]; reasons: Array<{ reason: string; unread?: UnreadWhy }> }
+  >();
   for (const { names, listed, refused } of reads) {
     for (const [key, { fields, unlistedUntold }] of names) {
-      const reason = refused.get(key);
+      const why = refused.get(key);
       for (const { objectApiName, field } of fields) {
         const told = gone.get(objectApiName);
         if (told === undefined) continue;
-        if (reason !== undefined) {
+        if (why !== undefined) {
           const held = uncertain.get(objectApiName) ?? { fields: [], reasons: [] };
           uncertain.set(objectApiName, held);
           held.fields.push(field);
-          if (!held.reasons.includes(reason)) held.reasons.push(reason);
+          if (!held.reasons.some(({ reason }) => reason === why.reason)) held.reasons.push(why);
         } else if (listed.has(key)) {
           told.hidden.push(field);
         } else if (unlistedUntold) {
@@ -420,9 +434,14 @@ export async function fieldsGoneOf(
     told.untold?.sort();
     const held = uncertain.get(objectApiName);
     if (held !== undefined) {
+      // A code says one reason: beside another, the English says both.
+      const unread = held.reasons.length === 1 ? held.reasons[0]?.unread : undefined;
       told.uncertain = {
         fields: held.fields.sort(),
-        ...(held.reasons.length > 0 ? { reason: held.reasons.join('; ') } : {}),
+        ...(held.reasons.length > 0
+          ? { reason: held.reasons.map(({ reason }) => reason).join('; ') }
+          : {}),
+        ...(unread ? { unread } : {}),
       };
     }
   }

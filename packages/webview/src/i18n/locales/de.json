@@ -5657,6 +5657,10 @@
         "missingStandard": "{{field}} ist in der Quelle und nicht im Ziel, das dieses Feld nicht hat: Die Funktion, die es mitbringt, ist dort aus, und Ausführen schreibt die Zeilen ohne es. Lassen Sie diese Funktion im Ziel einschalten, geben Sie das Feld unter Überprüfung → Einstellungen einem Feld des Ziels, oder lassen Sie es weg.",
         "unclassified": "{{field}} ist nicht unter den Feldern, die das Ziel dem Benutzer zeigt, mit dem der Klon schreibt: von der Feldsicherheit verborgen oder nicht vorhanden – seine FieldDefinition konnte es nicht sagen. Ausführen schreibt die Zeilen ohne es. Suchen Sie es im Setup des Ziels, oder lassen Sie es weg.",
         "unclassifiedBecause": "{{field}} ist nicht unter den Feldern, die das Ziel dem Benutzer zeigt, mit dem der Klon schreibt: von der Feldsicherheit verborgen oder nicht vorhanden – seine FieldDefinition konnte es nicht sagen ({{error}}). Ausführen schreibt die Zeilen ohne es. Suchen Sie es im Setup des Ziels, oder lassen Sie es weg.",
+        "notReadStopped": "nicht gelesen: der Vergleich wurde angehalten",
+        "notReadPastTheMost": "nicht gelesen: über die {{limit}} Anfragen hinaus, die ein Vergleich an FieldDefinition sendet",
+        "notReadWithin": "nicht innerhalb von {{limit}} s gelesen",
+        "morePages": "FieldDefinition hat mit mehr als einer Seite geantwortet",
         "objectMissing": "{{object}} ist nicht im Ziel, oder der Benutzer, mit dem der Klon schreibt, sieht es nicht: Ausführen überspringt es. Stellen Sie es bereit (Vergleich, dann Aus Diff bereitstellen), lassen Sie diesem Benutzer Zugriff darauf geben, oder lassen Sie es aus dem Klon weg.",
         "unreadableSource": "{{object}} konnte nicht verglichen werden: Die Quell-Org hat es nicht beschrieben ({{error}}). Vergleichen Sie erneut, sobald sie antwortet.",
         "unreadableTarget": "{{object}} konnte nicht verglichen werden: Die Ziel-Org hat es nicht beschrieben ({{error}}). Vergleichen Sie erneut, sobald sie antwortet.",
@@ -10563,6 +10567,7 @@
   },
   "readAs": {
     "bounded": "Der Benutzer, mit dem SandForge {{org}} liest, hat die Berechtigung View All Data nicht: Was dieser Benutzer nicht sieht, wird weder gezählt noch kopiert.",
+    "noAnswerWithin": "keine Antwort innerhalb von {{limit}} s",
     "unread": "Berechtigungen nicht gelesen: Ob der Benutzer, mit dem SandForge {{org}} liest, die Berechtigung View All Data hat, ist nicht bekannt ({{reason}}). Ohne sie wird, was dieser Benutzer nicht sieht, weder gezählt noch kopiert."
   },
   "report": {

@@ -5657,6 +5657,10 @@
         "missingStandard": "{{field}} is in the source and not in the target, which has no such field: the feature that gives it is off there, and Execute writes the rows without it. Have that feature turned on in the target, give the field to one the target has in Review → Controls, or leave it out.",
         "unclassified": "{{field}} is not among the fields the target shows the user the clone writes as: hidden there by field-level security or missing, its FieldDefinition could not tell. Execute writes the rows without it. Look for it in the target's Setup, or leave it out.",
         "unclassifiedBecause": "{{field}} is not among the fields the target shows the user the clone writes as: hidden there by field-level security or missing, its FieldDefinition could not tell ({{error}}). Execute writes the rows without it. Look for it in the target's Setup, or leave it out.",
+        "notReadStopped": "not read: the comparison was stopped",
+        "notReadPastTheMost": "not read: past the {{limit}} requests a comparison sends FieldDefinition",
+        "notReadWithin": "not read within {{limit}} s",
+        "morePages": "FieldDefinition answered more than one page",
         "objectMissing": "{{object}} is not in the target, or the user the clone writes as cannot see it: Execute skips it. Deploy it (Compare Org, then Deploy from Diff), have that user given access to it, or leave it out of the clone.",
         "unreadableSource": "{{object}} could not be compared: the source org did not describe it ({{error}}). Compare again once it answers.",
         "unreadableTarget": "{{object}} could not be compared: the target org did not describe it ({{error}}). Compare again once it answers.",
@@ -10563,6 +10567,7 @@
   },
   "readAs": {
     "bounded": "The user SandForge reads {{org}} as has no View All Data: what that user cannot see is neither counted nor copied.",
+    "noAnswerWithin": "no answer within {{limit}} s",
     "unread": "Permissions not read: whether the user SandForge reads {{org}} as has View All Data is not known ({{reason}}). Without it, what that user cannot see is neither counted nor copied."
   },
   "report": {

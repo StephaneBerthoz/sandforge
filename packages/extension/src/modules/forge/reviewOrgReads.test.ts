@@ -216,6 +216,10 @@ describe('what Review reads of the two orgs beside their describes', () => {
       ['A__c', 'unclassified', 'FieldDefinition answered more than one page'],
       ['B__c', 'unclassified', 'FieldDefinition answered more than one page'],
     ]);
+    expect(compared.diffs.map(({ orgErrorCode }) => orgErrorCode)).toEqual([
+      'MORE_PAGES',
+      'MORE_PAGES',
+    ]);
   });
 
   it('counts among what it sent the target the EntityDefinition read of who may create an object closed there', async () => {
@@ -298,6 +302,9 @@ describe('what Review reads of the two orgs beside their describes', () => {
         issue: 'unclassified',
         severity: 'warning',
         orgError: 'not read within 0.2 s',
+        // SandForge's own reason, by its code, for the page to say it in its language.
+        orgErrorCode: 'NOT_READ_WITHIN',
+        orgErrorLimit: 0.2,
       });
     }
     // Those in flight as the time ran out, never answered, and none after.
@@ -311,6 +318,7 @@ describe('what Review reads of the two orgs beside their describes', () => {
       soql: `SELECT QualifiedApiName FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = 'Obj${n}__c' AND QualifiedApiName IN ('Due__c')`,
       taken: false,
       reason: undefined as string | undefined,
+      unread: undefined as unknown,
     }));
     let composites = 0;
 
@@ -320,8 +328,9 @@ describe('what Review reads of the two orgs beside their describes', () => {
         take: () => {
           statement.taken = true;
         },
-        refused: (reason) => {
+        refused: (reason, unread) => {
           statement.reason = reason;
+          statement.unread = unread;
         },
       })),
       async (soqls) => {
@@ -338,6 +347,40 @@ describe('what Review reads of the two orgs beside their describes', () => {
       `not read: past the ${DEFINITION_REQUESTS_MOST} requests a comparison sends FieldDefinition`,
       `not read: past the ${DEFINITION_REQUESTS_MOST} requests a comparison sends FieldDefinition`,
     ]);
+    expect(statements.filter(({ taken }) => !taken).map(({ unread }) => unread)).toEqual(
+      Array.from({ length: 3 }, () => ({
+        code: 'PAST_THE_MOST',
+        limit: DEFINITION_REQUESTS_MOST,
+      })),
+    );
+  });
+
+  it('says a refusal of the org in its own words, with no code of SandForge', async () => {
+    const source = connectionOf();
+    const target = connectionOf();
+    target.conn.request = async () => ({
+      compositeResponse: [
+        {
+          referenceId: 'q0',
+          httpStatusCode: 400,
+          body: [{ errorCode: 'INSUFFICIENT_ACCESS', message: 'View Setup is required' }],
+        },
+      ],
+    });
+
+    const compared = await reviewComparison(
+      diffOf(['Region__c']),
+      { sourceOrgId: 'src', targetOrgId: 'tgt', objectApiNames: ['Account'] },
+      async (orgId) => (orgId === 'src' ? source.conn : target.conn),
+    ).compare();
+
+    expect(compared.diffs).toEqual([
+      expect.objectContaining({
+        issue: 'unclassified',
+        orgError: 'INSUFFICIENT_ACCESS: View Setup is required',
+      }),
+    ]);
+    expect(compared.diffs[0]).not.toHaveProperty('orgErrorCode');
   });
 
   it('sends FieldDefinition nothing once the caller has stopped the comparison, and says why of each field', async () => {
@@ -358,8 +401,10 @@ describe('what Review reads of the two orgs beside their describes', () => {
         fieldApiName: 'Region__c',
         issue: 'unclassified',
         orgError: 'not read: the comparison was stopped',
+        orgErrorCode: 'STOPPED',
       }),
     ]);
+    expect(compared.diffs[0]).not.toHaveProperty('orgErrorLimit');
   });
 
   it('holds a comparison no longer than its bound for a source that does not answer, and says its permissions not read', async () => {
@@ -374,7 +419,11 @@ describe('what Review reads of the two orgs beside their describes', () => {
     ).compare();
 
     expect(compared.diffs).toEqual([]);
-    expect(compared.readAs).toEqual({ unread: 'no answer within 0.03 s' });
+    expect(compared.readAs).toEqual({
+      unread: 'no answer within 0.03 s',
+      code: 'NO_ANSWER_WITHIN',
+      limit: 0.03,
+    });
     expect(compared.requests).toEqual({ source: 1, target: 0 });
   });
 

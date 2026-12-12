@@ -29,7 +29,14 @@ export const ReadAsNotice: React.FC<ReadAsNoticeProps> = ({ readAs, org, testId,
       data-testid={testId}
     >
       {'unread' in readAs
-        ? t('readAs.unread', { org, reason: readAs.unread })
+        ? t('readAs.unread', {
+            org,
+            // SandForge's own reason in the page's language; the org's in its words.
+            reason:
+              readAs.code === 'NO_ANSWER_WITHIN'
+                ? t('readAs.noAnswerWithin', { limit: readAs.limit })
+                : readAs.unread,
+          })
         : t('readAs.bounded', { org })}
     </p>
   );

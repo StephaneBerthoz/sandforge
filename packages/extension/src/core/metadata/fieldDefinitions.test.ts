@@ -459,6 +459,45 @@ describe('fieldsGoneOf through a reader that sends the statements together', () 
     });
   });
 
+  it('keeps with an object’s uncertain fields the code of SandForge’s own reason, and drops it beside another reason', async () => {
+    // A reason of SandForge — the read stopped, past its requests or its time
+    // — went to the page in English, inside a sentence in its language.
+    const late = { code: 'NOT_READ_WITHIN', limit: 40 } as const;
+    const reader = {
+      tooling: (): Promise<DefinitionsPage> => Promise.reject(new Error('asked alone')),
+      readAll: (statements: readonly DefinitionStatement[]): Promise<number> => {
+        for (const statement of statements) {
+          if (statement.soql.includes("= 'Contact'"))
+            statement.refused('not read within 40 s', late);
+          else if (statement.soql.includes("IN ('F199__c')")) {
+            statement.refused('not read within 40 s', late);
+          } else statement.refused('INSUFFICIENT_ACCESS: View Setup');
+        }
+        return Promise.resolve(1);
+      },
+    };
+    // Past two hundred names an object, its fields go in two statements.
+    const many = Array.from({ length: 200 }, (_, n) => `F${n}__c`);
+
+    const { gone } = await fieldsGoneOf(
+      reader,
+      new Map([
+        ['Contact', ['Score__c']],
+        ['Account', ['Due__c', ...many]],
+      ]),
+      ACROSS,
+    );
+
+    expect(gone.get('Contact')?.uncertain).toEqual({
+      fields: ['Score__c'],
+      reason: 'not read within 40 s',
+      unread: late,
+    });
+    const account = gone.get('Account')?.uncertain;
+    expect(account?.reason).toBe('INSUFFICIENT_ACCESS: View Setup; not read within 40 s');
+    expect(account).not.toHaveProperty('unread');
+  });
+
   it('leaves uncertain, as the series path does, the fields of an answer that says more pages follow', async () => {
     // Its first page names Due__c alone: taken as the whole, Tier__c, defined
     // on the next page, was said absent, and Review said to deploy it.
@@ -482,6 +521,7 @@ describe('fieldsGoneOf through a reader that sends the statements together', () 
       uncertain: {
         fields: ['Due__c', 'Tier__c'],
         reason: 'FieldDefinition answered more than one page',
+        unread: { code: 'MORE_PAGES' },
       },
     });
   });

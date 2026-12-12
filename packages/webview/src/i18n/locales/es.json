@@ -5657,6 +5657,10 @@
         "missingStandard": "{{field}} está en el origen y no en el destino, que no tiene ese campo: la función que lo aporta está desactivada allí, y Ejecutar escribe las filas sin él. Haga activar esa función en el destino, asigne el campo a uno que el destino tenga en Revisión → Ajustes, o déjelo fuera.",
         "unclassified": "{{field}} no está entre los campos que el destino muestra al usuario con el que escribe la clonación: oculto por la seguridad a nivel de campo o ausente, su FieldDefinition no pudo decirlo. Ejecutar escribe las filas sin él. Búsquelo en la Configuración del destino, o déjelo fuera.",
         "unclassifiedBecause": "{{field}} no está entre los campos que el destino muestra al usuario con el que escribe la clonación: oculto por la seguridad a nivel de campo o ausente, su FieldDefinition no pudo decirlo ({{error}}). Ejecutar escribe las filas sin él. Búsquelo en la Configuración del destino, o déjelo fuera.",
+        "notReadStopped": "no leído: la comparación se detuvo",
+        "notReadPastTheMost": "no leído: más allá de las {{limit}} solicitudes que una comparación envía a FieldDefinition",
+        "notReadWithin": "no leído en {{limit}} s",
+        "morePages": "FieldDefinition respondió con más de una página",
         "objectMissing": "{{object}} no está en el destino, o el usuario con el que escribe la clonación no puede verlo: Ejecutar lo omite. Despliéguelo (Comparación y luego Desplegar desde diff), haga que den acceso a ese usuario, o déjelo fuera de la clonación.",
         "unreadableSource": "{{object}} no se pudo comparar: la org de origen no lo describió ({{error}}). Vuelva a comparar cuando responda.",
         "unreadableTarget": "{{object}} no se pudo comparar: la org de destino no lo describió ({{error}}). Vuelva a comparar cuando responda.",
@@ -10563,6 +10567,7 @@
   },
   "readAs": {
     "bounded": "El usuario con el que SandForge lee {{org}} no tiene el permiso View All Data: lo que ese usuario no ve no se cuenta ni se copia.",
+    "noAnswerWithin": "sin respuesta en {{limit}} s",
     "unread": "Permisos no leídos: no se sabe si el usuario con el que SandForge lee {{org}} tiene el permiso View All Data ({{reason}}). Sin él, lo que ese usuario no ve no se cuenta ni se copia."
   },
   "report": {

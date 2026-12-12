@@ -3,8 +3,12 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 import type { ForgeConfig, ForgeGraph } from '@sandforge/shared';
 import { buildSyntheticForgeGraph } from '@sandforge/shared';
 import i18n from '../../i18n';
+import de from '../../i18n/locales/de.json';
+import en from '../../i18n/locales/en.json';
+import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
 import ja from '../../i18n/locales/ja.json';
+import ptBR from '../../i18n/locales/pt-BR.json';
 import { ReviewMetadataTab } from './ReviewMetadataTab';
 import type { MetadataDiffEntry } from '../../stores/useForgeStore';
 
@@ -492,6 +496,82 @@ describe('ReviewMetadataTab', () => {
       expect(refused).not.toContain('English of the host');
       expect(screen.getByTestId('diff-1').textContent).not.toContain('()');
       expect(screen.getByTestId('diff-1-leave-field')).toBeDefined();
+    });
+
+    it('says a reason of SandForge in the page’s language, in each of the six, the org’s own words kept', async () => {
+      // "not read within 40 s" went into the French sentence as it was.
+      const late = entry('Tier__c', 'unclassified', {
+        orgError: 'not read within 40 s',
+        orgErrorCode: 'NOT_READ_WITHIN',
+        orgErrorLimit: 40,
+      });
+      const refusedByTheOrg = entry('Kind__c', 'unclassified', {
+        orgError: 'INSUFFICIENT_ACCESS: FieldDefinition',
+      });
+      mockDiffs = [late, refusedByTheOrg];
+      const locales = { en, fr, de, es, 'pt-BR': ptBR, ja };
+      try {
+        for (const [lng, catalogue] of Object.entries(locales)) {
+          await act(async () => {
+            i18n.addResourceBundle(lng, 'translation', catalogue, true, true);
+            await i18n.changeLanguage(lng);
+          });
+          const words = catalogue.forgeRun.review.metadata;
+          const { unmount } = render(<ReviewMetadataTab />);
+          const said = screen.getByTestId('diff-0').textContent ?? '';
+          expect(said, lng).toContain(
+            words.unclassifiedBecause
+              .replace('{{field}}', 'Tier__c')
+              .replace('{{error}}', words.notReadWithin.replace('{{limit}}', '40')),
+          );
+          if (lng !== 'en') expect(said, lng).not.toContain('not read within 40 s');
+          expect(screen.getByTestId('diff-1').textContent, lng).toContain(
+            words.unclassifiedBecause
+              .replace('{{field}}', 'Kind__c')
+              .replace('{{error}}', 'INSUFFICIENT_ACCESS: FieldDefinition'),
+          );
+          unmount();
+        }
+      } finally {
+        await act(async () => {
+          await i18n.changeLanguage('en');
+        });
+      }
+    });
+
+    it('says the stop, the bound of requests and an answer of several pages by their codes', async () => {
+      mockDiffs = [
+        entry('A__c', 'unclassified', {
+          orgError: 'not read: the comparison was stopped',
+          orgErrorCode: 'STOPPED',
+        }),
+        entry('B__c', 'unclassified', {
+          orgError: 'not read: past the 40 requests a comparison sends FieldDefinition',
+          orgErrorCode: 'PAST_THE_MOST',
+          orgErrorLimit: 40,
+        }),
+        entry('C__c', 'unclassified', {
+          orgError: 'FieldDefinition answered more than one page',
+          orgErrorCode: 'MORE_PAGES',
+        }),
+      ];
+      try {
+        await act(async () => {
+          i18n.addResourceBundle('fr', 'translation', fr, true, true);
+          await i18n.changeLanguage('fr');
+        });
+        render(<ReviewMetadataTab />);
+        const words = fr.forgeRun.review.metadata;
+        expect(screen.getByTestId('diff-0').textContent).toContain(`(${words.notReadStopped})`);
+        expect(screen.getByTestId('diff-1').textContent).toContain(
+          `(${words.notReadPastTheMost.replace('{{limit}}', '40')})`,
+        );
+        expect(screen.getByTestId('diff-2').textContent).toContain(`(${words.morePages})`);
+      } finally {
+        await act(async () => {
+          await i18n.changeLanguage('en');
+        });
+      }
     });
 
     it('says them in French and in Japanese', async () => {

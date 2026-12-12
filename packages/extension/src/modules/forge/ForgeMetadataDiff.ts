@@ -5,7 +5,7 @@
  * hidden by field-level security, as its `FieldDefinition` tells it.
  */
 
-import { isCustomFieldName, type ForgeMetadataDiffEntry } from '@sandforge/shared';
+import { isCustomFieldName, type ForgeMetadataDiffEntry, type UnreadWhy } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import {
   fieldsGoneOf,
@@ -100,6 +100,8 @@ interface Told {
   reason: 'absent' | 'hidden' | 'unclassified';
   /** Of an unclassified field, the target's answer to the read, when it refused it. */
   because?: string;
+  /** When `because` is SandForge's own reason, its code, for the page to say it. */
+  unread?: UnreadWhy;
 }
 
 /** Of an object, the fields the source lets the clone write that the target's describe leaves out. */
@@ -155,6 +157,8 @@ function notShownEntry(objectApiName: string, field: string, told: Told): Metada
           `tell${told.because !== undefined ? ` (${told.because})` : ''}. Execute writes the ` +
           "rows without it. Look for it in the target's Setup, or leave it out",
         ...(told.because !== undefined ? { orgError: told.because } : {}),
+        ...(told.unread !== undefined ? { orgErrorCode: told.unread.code } : {}),
+        ...(told.unread?.limit !== undefined ? { orgErrorLimit: told.unread.limit } : {}),
       };
   }
 }
@@ -207,6 +211,7 @@ async function whyNotShown(
         tell(objectApiName, uncertain.fields, {
           reason: 'unclassified',
           ...(uncertain.reason !== undefined ? { because: uncertain.reason } : {}),
+          ...(uncertain.unread !== undefined ? { unread: uncertain.unread } : {}),
         });
       }
     }

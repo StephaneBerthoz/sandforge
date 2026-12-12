@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { isCustomFieldName } from '@sandforge/shared';
+import { isCustomFieldName, type UnreadCode } from '@sandforge/shared';
 import { useForgeStore, type MetadataDiffEntry } from '../../stores/useForgeStore';
 import { Button } from '../../components/ui/Button';
 import { withFieldExcluded } from '../../utils/forgeGapDecisions';
@@ -39,6 +39,24 @@ const SEVERITY_KEYS: Readonly<Record<MetadataDiffEntry['severity'], string>> = {
   error: 'forgeRun.review.metadata.severity.error',
 };
 
+/**
+ * A reason of SandForge's own that a field was not read, by its code: it went
+ * into the page's sentence in English, "not read within 40 s" in French. A
+ * code without a key here stays in the English the extension sent.
+ */
+const UNREAD_KEYS: Readonly<Partial<Record<UnreadCode, string>>> = {
+  STOPPED: 'forgeRun.review.metadata.notReadStopped',
+  PAST_THE_MOST: 'forgeRun.review.metadata.notReadPastTheMost',
+  NOT_READ_WITHIN: 'forgeRun.review.metadata.notReadWithin',
+  MORE_PAGES: 'forgeRun.review.metadata.morePages',
+};
+
+/** Why a field was not classified: SandForge's reason in the page's language, the org's in its words. */
+function unclassifiedBecause(t: TFunction, diff: MetadataDiffEntry): string {
+  const key = diff.orgErrorCode !== undefined ? UNREAD_KEYS[diff.orgErrorCode] : undefined;
+  return key !== undefined ? t(key, { limit: diff.orgErrorLimit }) : (diff.orgError ?? '');
+}
+
 /** The issues about a field, which the run can leave out of its object's rows. */
 const FIELD_ISSUES: ReadonlySet<MetadataDiffEntry['issue']> = new Set([
   'missing',
@@ -72,7 +90,10 @@ function diffWords(t: TFunction, diff: MetadataDiffEntry): string {
       return t('forgeRun.review.metadata.hidden', named);
     case 'unclassified':
       return diff.orgError !== undefined
-        ? t('forgeRun.review.metadata.unclassifiedBecause', { ...named, error: diff.orgError })
+        ? t('forgeRun.review.metadata.unclassifiedBecause', {
+            ...named,
+            error: unclassifiedBecause(t, diff),
+          })
         : t('forgeRun.review.metadata.unclassified', named);
     case 'permission_denied':
       return t('forgeRun.review.metadata.permissionDenied', named);

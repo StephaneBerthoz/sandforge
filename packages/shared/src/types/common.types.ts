@@ -5,14 +5,37 @@ export type UUID = string;
 export type ISODateString = string;
 
 /**
+ * Why SandForge itself, not the org, left a read without its answer, by a
+ * code the page says in its language; the English reason stays beside it for
+ * the command line and the logs. A refusal of the org has none, and is said
+ * in its own words.
+ * - `STOPPED`: the read was stopped;
+ * - `PAST_THE_MOST`: past the most requests it may send, `limit`;
+ * - `NOT_READ_WITHIN`: not read within the seconds it may take, `limit`;
+ * - `NO_ANSWER_WITHIN`: no answer within the seconds it waits, `limit`;
+ * - `MORE_PAGES`: the answer had more than one page, which the read does not
+ *   take for the whole.
+ */
+export type UnreadCode =
+  'STOPPED' | 'PAST_THE_MOST' | 'NOT_READ_WITHIN' | 'NO_ANSWER_WITHIN' | 'MORE_PAGES';
+
+/** An {@link UnreadCode}, and the number its reason names. */
+export interface UnreadWhy {
+  code: UnreadCode;
+  limit?: number;
+}
+
+/**
  * Whether the user a run reads an org as holds View All Data, as
  * `UserPermissionAccess` answers for the user the connection acts as. Without
  * it, the records the org's sharing hides from that user are neither counted
  * nor copied, and the run says so beside what it read: never a refusal, as a
  * read bounded to what one user sees is often the one wanted. `unread` says
- * why the org did not answer; the run goes on all the same.
+ * why the org did not answer; the run goes on all the same. `code` and
+ * `limit` when that reason is SandForge's own ({@link UnreadCode}).
  */
-export type ReadAs = { viewAllData: boolean } | { unread: string };
+export type ReadAs =
+  { viewAllData: boolean } | { unread: string; code?: UnreadCode; limit?: number };
 
 /** Salesforce 15 or 18 character ID */
 export type SalesforceId = string;

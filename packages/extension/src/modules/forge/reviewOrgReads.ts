@@ -20,7 +20,7 @@
  * In a module of its own so that the handler only calls it.
  */
 
-import type { ForgeMetadataDiffEntry, ReadAs } from '@sandforge/shared';
+import type { ForgeMetadataDiffEntry, ReadAs, UnreadWhy } from '@sandforge/shared';
 
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import type { OrgManager } from '../../core/connection/OrgManager.js';
@@ -76,19 +76,34 @@ export interface ReviewReadConnection extends ReadAsConnection, CompositeConnect
 
 /** When a read of `FieldDefinition` stops sending, and what it tells of what it sends. */
 export interface DefinitionReadBounds {
-  /** When it sends nothing more, in milliseconds since the epoch; and why a statement not read by then is not. */
-  by?: { at: number; late: string };
+  /**
+   * When it sends nothing more, in milliseconds since the epoch; and why a
+   * statement not read by then is not, in English and by its code.
+   */
+  by?: { at: number; late: string; unread?: UnreadWhy };
   /** The caller's stop, past which it sends nothing more either. */
   signal?: AbortSignal;
   /** Told of each request it sends, once the connection is open. */
   sent?: () => void;
 }
 
+/** Why a statement is not read, in English and by the code the page says it by. */
+interface NotRead {
+  reason: string;
+  unread?: UnreadWhy;
+}
+
 /** Why a statement the caller's stop left unsent is not read. */
-const STOPPED = 'not read: the comparison was stopped';
+const STOPPED: NotRead = {
+  reason: 'not read: the comparison was stopped',
+  unread: { code: 'STOPPED' },
+};
 
 /** Why a statement past {@link DEFINITION_REQUESTS_MOST} is not read. */
-const PAST_THE_MOST = `not read: past the ${DEFINITION_REQUESTS_MOST} requests a comparison sends FieldDefinition`;
+const PAST_THE_MOST: NotRead = {
+  reason: `not read: past the ${DEFINITION_REQUESTS_MOST} requests a comparison sends FieldDefinition`,
+  unread: { code: 'PAST_THE_MOST', limit: DEFINITION_REQUESTS_MOST },
+};
 
 /** A span of milliseconds in seconds, as the reasons say it. */
 function secondsOf(ms: number): string {
@@ -113,7 +128,7 @@ export async function readDefinitionsInComposites(
   bounds: DefinitionReadBounds = {},
 ): Promise<number> {
   let sent = 0;
-  let stopped: string | undefined;
+  let stopped: NotRead | undefined;
   const settled = new Set<DefinitionStatement>();
   const sentSoqls = new Set<string>();
   const settle = (statement: DefinitionStatement, answer: () => void): void => {
@@ -125,13 +140,17 @@ export async function readDefinitionsInComposites(
   const stoppedNow = new Promise<void>((resolve) => {
     release = resolve;
   });
-  const stop = (why: string): void => {
+  const stop = (why: NotRead): void => {
     stopped ??= why;
     release();
   };
   const { by, signal } = bounds;
+  const late: NotRead | undefined = by && {
+    reason: by.late,
+    ...(by.unread ? { unread: by.unread } : {}),
+  };
   const timer =
-    by !== undefined ? setTimeout(() => stop(by.late), Math.max(0, by.at - Date.now())) : undefined;
+    by && late ? setTimeout(() => stop(late), Math.max(0, by.at - Date.now())) : undefined;
   const onAbort = (): void => stop(STOPPED);
   if (signal?.aborted === true) onAbort();
   else signal?.addEventListener('abort', onAbort, { once: true });
@@ -139,8 +158,11 @@ export async function readDefinitionsInComposites(
     await Promise.race([
       readInComposites(
         async (soqls) => {
-          if (stopped === undefined && by !== undefined && Date.now() >= by.at) stop(by.late);
-          if (stopped !== undefined) return soqls.map(() => ({ refused: stopped as string }));
+          if (stopped === undefined && by && late && Date.now() >= by.at) stop(late);
+          if (stopped !== undefined) {
+            const { reason } = stopped;
+            return soqls.map(() => ({ refused: reason }));
+          }
           sent++;
           for (const soql of soqls) sentSoqls.add(soql);
           return send(soqls);
@@ -153,11 +175,11 @@ export async function readDefinitionsInComposites(
               // One never sent was left out by the bound of requests, or by
               // the stop; one sent, by the org.
               refused: (reason) =>
-                settle(statement, () =>
-                  statement.refused(
-                    sentSoqls.has(statement.soql) ? reason : (stopped ?? PAST_THE_MOST),
-                  ),
-                ),
+                settle(statement, () => {
+                  if (sentSoqls.has(statement.soql)) return statement.refused(reason);
+                  const notRead = stopped ?? PAST_THE_MOST;
+                  statement.refused(notRead.reason, notRead.unread);
+                }),
             })),
             requests: DEFINITION_REQUESTS_MOST,
           },
@@ -171,7 +193,8 @@ export async function readDefinitionsInComposites(
     signal?.removeEventListener('abort', onAbort);
   }
   for (const statement of statements) {
-    settle(statement, () => statement.refused(stopped ?? PAST_THE_MOST));
+    const notRead = stopped ?? PAST_THE_MOST;
+    settle(statement, () => statement.refused(notRead.reason, notRead.unread));
   }
   return sent;
 }
@@ -319,7 +342,11 @@ export function reviewComparison(
         requests.source++;
       }),
       limits.readAsWithinMs,
-      { unread: `no answer within ${secondsOf(limits.readAsWithinMs)}` },
+      {
+        unread: `no answer within ${secondsOf(limits.readAsWithinMs)}`,
+        code: 'NO_ANSWER_WITHIN',
+        limit: limits.readAsWithinMs / 1000,
+      },
     ));
   return {
     readAs: readAsBounded,
@@ -331,6 +358,7 @@ export function reviewComparison(
           by: {
             at: Date.now() + limits.definitionsWithinMs,
             late: `not read within ${secondsOf(limits.definitionsWithinMs)}`,
+            unread: { code: 'NOT_READ_WITHIN', limit: limits.definitionsWithinMs / 1000 },
           },
           ...(signal !== undefined ? { signal } : {}),
           sent: () => {

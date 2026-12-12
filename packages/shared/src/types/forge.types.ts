@@ -6,6 +6,7 @@ import type {
   CurrencyReplaced,
   RecordTypeGiven,
   UncountedWrites,
+  UnreadCode,
 } from './common.types.js';
 import type { RunCheckpointEstimate, RunCheckpointInfo } from './checkpoint.types.js';
 import type { OrgFieldClassification } from './dataops.types.js';
@@ -2399,6 +2400,14 @@ export interface ForgeMetadataDiffEntry {
    */
   unreadIn?: 'source' | 'target';
   orgError?: string;
+  /**
+   * Of `unclassified`, when `orgError` is SandForge's own reason rather than
+   * the org's — the read stopped, past the requests or the time it may take,
+   * an answer of more than one page —, its code and the number it names, for
+   * the page to say it in its language; `orgError` keeps the English.
+   */
+  orgErrorCode?: UnreadCode;
+  orgErrorLimit?: number;
 }
 
 /**

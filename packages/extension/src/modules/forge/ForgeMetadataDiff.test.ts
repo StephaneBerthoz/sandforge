@@ -498,6 +498,32 @@ describe('ForgeMetadataDiff', () => {
       });
       expect(entry.details).toContain('hidden there by field-level security or missing');
       expect(entry.details).not.toContain('Deploy');
+      expect(entry).not.toHaveProperty('orgErrorCode');
+    });
+
+    it('gives the code and the number of a reason of SandForge beside its English, for the page to say it', async () => {
+      const diff = new ForgeMetadataDiff(accountOf(['Name', 'Region__c'], ['Name']));
+
+      const [entry] = await diff.compare('source', 'target', ['Account'], {
+        definitions: {
+          tooling: () => Promise.reject(new Error('asked alone')),
+          readAll: async (statements) => {
+            for (const statement of statements) {
+              statement.refused('not read within 40 s', { code: 'NOT_READ_WITHIN', limit: 40 });
+            }
+            return 0;
+          },
+        },
+      });
+
+      expect(entry).toMatchObject({
+        fieldApiName: 'Region__c',
+        issue: 'unclassified',
+        orgError: 'not read within 40 s',
+        orgErrorCode: 'NOT_READ_WITHIN',
+        orgErrorLimit: 40,
+      });
+      expect(entry.details).toContain('(not read within 40 s)');
     });
 
     it('says a field unclassified when nothing can read the target’s FieldDefinition', async () => {

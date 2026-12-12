@@ -5657,6 +5657,10 @@
         "missingStandard": "{{field}} existe dans la source et pas dans la cible, qui n'a pas ce champ : la fonctionnalité qui le fournit y est désactivée, et Exécuter écrit les lignes sans lui. Faites activer cette fonctionnalité dans la cible, confiez le champ à un champ que la cible a dans Revue → Réglages, ou laissez-le de côté.",
         "unclassified": "{{field}} ne figure pas parmi les champs que la cible montre à l'utilisateur avec lequel le clonage écrit : masqué par la sécurité au niveau du champ ou absent, son FieldDefinition n'a pas permis de le dire. Exécuter écrit les lignes sans lui. Cherchez-le dans la configuration de la cible, ou laissez-le de côté.",
         "unclassifiedBecause": "{{field}} ne figure pas parmi les champs que la cible montre à l'utilisateur avec lequel le clonage écrit : masqué par la sécurité au niveau du champ ou absent, son FieldDefinition n'a pas permis de le dire ({{error}}). Exécuter écrit les lignes sans lui. Cherchez-le dans la configuration de la cible, ou laissez-le de côté.",
+        "notReadStopped": "non lu : la comparaison a été arrêtée",
+        "notReadPastTheMost": "non lu : au-delà des {{limit}} requêtes qu'une comparaison envoie à FieldDefinition",
+        "notReadWithin": "non lu dans les {{limit}} s",
+        "morePages": "FieldDefinition a répondu en plus d'une page",
         "objectMissing": "{{object}} n'est pas dans la cible, ou l'utilisateur avec lequel le clonage écrit ne le voit pas : Exécuter le saute. Déployez-le (Comparaison, puis Déployer depuis le diff), faites-y donner accès à cet utilisateur, ou laissez-le hors du clonage.",
         "unreadableSource": "{{object}} n'a pas pu être comparé : l'org source ne l'a pas décrit ({{error}}). Comparez à nouveau quand elle répond.",
         "unreadableTarget": "{{object}} n'a pas pu être comparé : l'org cible ne l'a pas décrit ({{error}}). Comparez à nouveau quand elle répond.",
@@ -10563,6 +10567,7 @@
   },
   "readAs": {
     "bounded": "L'utilisateur avec lequel SandForge lit {{org}} n'a pas l'autorisation View All Data : ce qu'il ne voit pas n'est ni compté ni copié.",
+    "noAnswerWithin": "aucune réponse dans les {{limit}} s",
     "unread": "Droits non lus : on ne sait pas si l'utilisateur avec lequel SandForge lit {{org}} a l'autorisation View All Data ({{reason}}). Sans elle, ce qu'il ne voit pas n'est ni compté ni copié."
   },
   "report": {
