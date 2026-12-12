@@ -272,7 +272,37 @@ describe('whyNotCreatableOver', () => {
     await why('tgt', ["bad'name"], (requests) => told.push(requests));
 
     expect(asked).toBe(0);
-    expect(told).toEqual([0]);
+    expect(told.reduce((sum, n) => sum + n, 0)).toBe(0);
+  });
+
+  it('tells the caller of the request as it goes, before the target answers it or the facts', async () => {
+    // Told once both were back, a comparison whose time ran out during the
+    // read said none of the request it had sent.
+    const told: number[] = [];
+    let answer = (): void => undefined;
+    let asked = (): void => undefined;
+    const sent = new Promise<void>((resolve) => {
+      asked = resolve;
+    });
+    const why = whyNotCreatableOver(
+      async () => {
+        asked();
+        await new Promise<void>((resolve) => {
+          answer = resolve;
+        });
+        return { records: [], requests: 2 };
+      },
+      () => new Promise<CreateFacts>(() => undefined),
+    );
+
+    void why('tgt', ['Report'], (requests) => told.push(requests));
+    await sent;
+
+    expect(told.reduce((sum, n) => sum + n, 0)).toBe(1);
+    answer();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // Its second page, once the answer says it took one: the facts still unread.
+    expect(told.reduce((sum, n) => sum + n, 0)).toBe(2);
   });
 });
 

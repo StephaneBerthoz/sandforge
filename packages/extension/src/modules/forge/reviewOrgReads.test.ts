@@ -445,6 +445,41 @@ describe('what Review reads of the two orgs beside their describes', () => {
     expect(source.queried).toEqual([READ_AS_SOQL]);
   });
 
+  it('counts under an error the EntityDefinition read the comparison had sent as it stopped, unanswered', async () => {
+    // Counted once the read and the facts were back, the request was left
+    // out of the line of a comparison whose time ran out during it.
+    const source = connectionOf();
+    const target = connectionOf();
+    let asked = (): void => undefined;
+    const entitySent = new Promise<void>((resolve) => {
+      asked = resolve;
+    });
+    const diff = new ForgeMetadataDiff({
+      describeObject: async (orgId) =>
+        orgId === 'tgt' ? { createable: false, fields: [] } : { createable: true, fields: [] },
+      whyNotCreatable: whyNotCreatableOver(
+        () => {
+          asked();
+          return new Promise(() => undefined);
+        },
+        () => new Promise(() => undefined),
+      ),
+    });
+    const review = reviewComparison(
+      diff,
+      { sourceOrgId: 'src', targetOrgId: 'tgt', objectApiNames: ['Invoice'] },
+      async (orgId) => (orgId === 'src' ? source.conn : target.conn),
+    );
+
+    void review.compare();
+    await entitySent;
+
+    expect(await review.failed()).toEqual({
+      readAs: { viewAllData: true },
+      requests: { source: 1, target: 1 },
+    });
+  });
+
   it('gives, when the comparison fails, how the source is read and the requests it sent each org by then', async () => {
     // A comparison that failed or ran out of time said nothing of the
     // composites and the query it had sent.
