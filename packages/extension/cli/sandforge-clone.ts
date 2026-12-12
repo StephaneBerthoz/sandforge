@@ -493,6 +493,7 @@ import {
   datedFromItsJournal,
   sameRecord,
 } from './clone/remove.js';
+import { sourceAnonymizationOf, typedOnce } from './clone/productionSource.js';
 import { fieldsNotWrittenLines } from './clone/fieldsNotWritten.js';
 import {
   filesDryRunRefusals,
@@ -5824,13 +5825,15 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       : undefined;
   /** The target as its Organization record says it is, once typed. */
   let typedTarget: TypedOrg | undefined = dryTarget?.org;
+  /** The source typed once, for the run's audit and for whether it anonymizes. */
+  const typeSource = typedOnce(() => typeOrg(conns.get(args.source)!));
   if (!args.dryRun && !args.listObjects) {
     const target = await typeCloneTarget(conns.get(args.target)!);
     typedTarget = target;
     targetOrgId = target.id;
     audited.set(target.id, { alias: args.target, username: targetOrg.username });
     if (!args.rehearse) {
-      sourceOrgId = (await typeOrg(conns.get(args.source)!).catch(() => undefined))?.id;
+      sourceOrgId = (await typeSource().catch(() => undefined))?.id;
       if (sourceOrgId)
         audited.set(sourceOrgId, { alias: args.source, username: sourceOrg.username });
     }
@@ -5843,41 +5846,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       process.exit(1);
     }
   }
-  // A clone of the whole org copies a production org's personal data
-  // anonymized unless told otherwise: the source is typed for it, from its
-  // Organization record, as the target is. A copy of a whole production
-  // otherwise landed with every name, address and number it holds.
   /** The source's own id, of a clone of the whole org: what a sample's plan is drawn of. */
   let sourceSalesforceId: string | undefined;
-  if (wholeOrg) {
-    const typed = await typeOrg(conns.get(args.source)!);
-    sourceSalesforceId = typed.id;
-    const production = productionRefusal(args.source, typed, 'clone') !== undefined;
-    if (production && !args.anonymizeGiven) {
-      args = { ...args, anonymize: true };
-      if (args.files && !args.files.acceptedAsIs) {
-        process.stderr.write(
-          `--files: ${args.source} is a production org, whose personal data a clone of the ` +
-            'whole org anonymizes unless --no-anonymize is given, and the content of a file ' +
-            'cannot be anonymized: add --files-as-is to accept that files are copied as they ' +
-            'are, give --no-anonymize, or leave out --files.\n',
-        );
-        process.exit(2);
-      }
-    }
-    say(
-      anonymizeLine(
-        args,
-        production && !args.anonymizeGiven
-          ? `${args.source} being a production org (--no-anonymize copies its personal data as it is)`
-          : undefined,
-      ),
-    );
-  } else {
-    // Every clone says what it anonymizes, a record's and a query's too: the
-    // mode was said for a clone of the whole org alone.
-    say(anonymizeLine(args));
-  }
   // The records a query chooses, read before the rest of the run: a query
   // that chooses none or more than the run takes is refused here, one
   // statement of the source sent, of the target its Organization record alone.
@@ -5923,6 +5893,18 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     process.exit(1);
   }
   const rootsChosen = rootsFirst?.chosen;
+  // A production source's personal data is copied anonymized unless told
+  // otherwise, whatever the clone takes of it: the source typed from its
+  // Organization record, as the target is, once the records a query chooses
+  // are read. Every clone says what it anonymizes, and why.
+  const anonymizes = await sourceAnonymizationOf(args, wholeOrg, typeSource);
+  if (anonymizes.rule.filesRefusal) {
+    process.stderr.write(`${anonymizes.rule.filesRefusal}\n`);
+    process.exit(2);
+  }
+  args = { ...args, anonymize: anonymizes.rule.anonymize };
+  if (wholeOrg) sourceSalesforceId = anonymizes.typed?.id;
+  say(anonymizeLine(args, anonymizes.rule.why));
   // An owner mapping to a user the target holds inactive, or holds no user
   // of, is refused here, before discovery reads the source and before the
   // target's automation is read. Refused only once the executor had the run,

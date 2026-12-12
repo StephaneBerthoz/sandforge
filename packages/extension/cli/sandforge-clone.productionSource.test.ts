@@ -1,0 +1,409 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Connection } from 'jsforce';
+import type { EnvForgeResource } from '@sandforge/shared';
+
+vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }));
+vi.mock('./sfSession.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./sfSession.js')>();
+  return { ...actual, loadOrg: vi.fn(), makeConn: vi.fn() };
+});
+
+import { execFileSync } from 'node:child_process';
+import { loadOrg, makeConn } from './sfSession.js';
+import { main } from './sandforge-clone';
+import { TOOLS, cloneRecordsLine } from './sandforge-mcp';
+import { convertResource, dryRunLineOf, applyLineOf } from './env/envKinds.js';
+import type { EnvFileResource } from './env/envFile.js';
+import { ROWS, rootsSource, sourceConn, targetConn } from './testing/cloneRootsWorld.js';
+
+/*
+ * The rule of a production source, run whole: the clone's line read by its
+ * parser, the source typed from its Organization record as an org answers
+ * the two statements, the line it says before it reads a row, and what its
+ * JSON says it did — for a clone of a record, of a query, of the whole org,
+ * and for the lines the MCP server and `sandforge env` hand it.
+ */
+
+/** Thrown in place of `process.exit` so a test can read the code it was given. */
+class ExitCalled extends Error {
+  constructor(readonly code: number | undefined) {
+    super(`process.exit(${String(code)})`);
+  }
+}
+
+const TYPED = 'SELECT Id, IsSandbox FROM Organization LIMIT 1';
+const EDITION = 'SELECT OrganizationType FROM Organization LIMIT 1';
+const NOW = new Date('2026-12-12T09:00:00.000Z');
+
+/** What the source's Organization record says: a sandbox, a Developer Edition, a production org, or nothing. */
+type SourceKind = 'sandbox' | 'developer' | 'production' | 'unreadable';
+
+let stdout: string[];
+let stderr: string[];
+let journalDir: string;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  stdout = [];
+  stderr = [];
+  journalDir = mkdtempSync(join(tmpdir(), 'sandforge-clone-production-source-'));
+  vi.stubEnv('SANDFORGE_JOURNAL_DIR', journalDir);
+  vi.spyOn(process, 'exit').mockImplementation((code?: string | number | null) => {
+    throw new ExitCalled(typeof code === 'number' ? code : undefined);
+  });
+  vi.spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => {
+    stdout.push(String(chunk));
+    return true;
+  });
+  vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+    stderr.push(String(chunk));
+    return true;
+  });
+  vi.spyOn(console, 'log').mockImplementation((line: unknown) => {
+    stderr.push(`${String(line)}\n`);
+  });
+  vi.spyOn(console, 'error').mockImplementation((line: unknown) => {
+    stderr.push(`${String(line)}\n`);
+  });
+  vi.mocked(execFileSync).mockImplementation(() => {
+    throw new Error('sf org display reached');
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  rmSync(journalDir, { recursive: true, force: true });
+});
+
+/**
+ * The two orgs: the source answering `typeOrg`'s two statements as an org of
+ * `kind` answers them — `IsSandbox`, then the edition of an org that is not a
+ * sandbox —, or refusing the first; every other read answered by the roots'
+ * world. The statements the source is sent, in order.
+ */
+function withOrgs(kind: SourceKind): { statements: string[] } {
+  const statements: string[] = [];
+  const source = sourceConn(rootsSource()) as unknown as {
+    request: (request: unknown) => Promise<unknown>;
+  };
+  const answer = source.request.bind(source);
+  source.request = async (request: unknown) => {
+    const soql = (request as { soql?: string }).soql;
+    if (soql !== undefined) statements.push(soql);
+    if (soql === TYPED) {
+      if (kind === 'unreadable') throw new Error('socket hang up');
+      return {
+        totalSize: 1,
+        done: true,
+        records: [{ Id: '00D000000000001AAA', IsSandbox: kind === 'sandbox' }],
+      };
+    }
+    if (soql === EDITION) {
+      return {
+        totalSize: 1,
+        done: true,
+        records: [
+          { OrganizationType: kind === 'developer' ? 'Developer Edition' : 'Enterprise Edition' },
+        ],
+      };
+    }
+    return answer(request);
+  };
+  const conns = {
+    SRC: source as unknown as Connection,
+    TGT: targetConn().conn,
+  };
+  vi.mocked(loadOrg).mockImplementation(async (alias) => ({
+    alias,
+    username: '',
+    instanceUrl: `https://${alias.toLowerCase()}.example.com`,
+    accessToken: 'token',
+  }));
+  vi.mocked(makeConn).mockImplementation((org) => conns[org.alias as keyof typeof conns]);
+  return { statements };
+}
+
+/** Run the command and return the exit code it stopped on, or the error it threw. */
+async function run(words: string[]): Promise<number | undefined | Error> {
+  try {
+    await main(['node', 'sandforge-clone.ts', ...words]);
+    return undefined;
+  } catch (err: unknown) {
+    if (err instanceof ExitCalled) return err.code;
+    return err as Error;
+  }
+}
+
+/** The JSON the command printed on stdout. */
+function json(): { anonymize: boolean } {
+  return JSON.parse(stdout.join('')) as { anonymize: boolean };
+}
+
+/** A clone of one record from SRC to TGT with `extra` flags. */
+function recordLine(...extra: string[]): string[] {
+  return [
+    '--record',
+    ROWS.energyOne,
+    '--source',
+    'SRC',
+    '--target',
+    'TGT',
+    '--skip-preflight',
+    ...extra,
+  ];
+}
+
+/** A template the panel exported, of the record, anonymizing or not. */
+function templateFile(anonymizes: boolean): string {
+  const path = join(journalDir, `tpl-${String(anonymizes)}.json`);
+  writeFileSync(
+    path,
+    JSON.stringify({
+      id: 'tpl-1',
+      name: 'Accounts',
+      description: '',
+      config: {
+        inputMode: 'record',
+        recordId: ROWS.energyOne,
+        depth: 'direct',
+        anonymizePII: anonymizes,
+        skipEmpty: true,
+        batchSize: 'auto',
+      },
+      ...(anonymizes ? { anonymization: { rules: { email: 'fake' } } } : {}),
+      objectCount: 1,
+      recordCount: 1,
+      createdAt: '2026-10-01T08:00:00.000Z',
+      lastUsedAt: '2026-10-01T08:00:00.000Z',
+    }),
+    'utf8',
+  );
+  return path;
+}
+
+const OFF = 'anonymize: off, the personal data copied as SRC holds it\n';
+const ON = 'anonymize: on\n';
+const PRODUCTION =
+  'anonymize: on, SRC being a production org (--no-anonymize copies its personal data as it is)\n';
+const UNTOLD =
+  'anonymize: on, SRC could not be told from a production org (its Organization record could ' +
+  'not be read: socket hang up; --no-anonymize copies its personal data as it is)\n';
+
+type Flag = 'none' | '--anonymize' | '--no-anonymize';
+type Template = 'none' | 'anonymizes' | 'does not';
+
+/** The line each case says before it reads a row. */
+function lineOf(source: SourceKind, flag: Flag, template: Template): string {
+  if (flag === '--anonymize' || template === 'anonymizes')
+    return flag === '--no-anonymize' ? OFF : ON;
+  if (flag === '--no-anonymize') return OFF;
+  if (source === 'production') return PRODUCTION;
+  if (source === 'unreadable') return UNTOLD;
+  return OFF;
+}
+
+describe('a clone of a record, its source typed for whether it anonymizes', () => {
+  const cases: Array<[SourceKind, Flag, Template]> = [];
+  for (const source of ['sandbox', 'developer', 'production', 'unreadable'] as const) {
+    for (const flag of ['none', '--anonymize', '--no-anonymize'] as const) {
+      for (const template of ['none', 'anonymizes', 'does not'] as const) {
+        cases.push([source, flag, template]);
+      }
+    }
+  }
+
+  it.each(cases)(
+    'from a %s source, flag %s, template %s: its dry run says what it anonymizes and why, as its JSON does',
+    async (source, flag, template) => {
+      const { statements } = withOrgs(source);
+      const words = [
+        ...(template === 'none'
+          ? ['--record', ROWS.energyOne]
+          : ['--template', templateFile(template === 'anonymizes')]),
+        '--source',
+        'SRC',
+        '--target',
+        'TGT',
+        '--skip-preflight',
+        ...(flag === 'none' ? [] : [flag]),
+        '--dry-run',
+        '--json',
+      ];
+
+      expect(await run(words)).toBeUndefined();
+
+      const line = lineOf(source, flag, template);
+      expect(stderr.join('')).toContain(line);
+      expect(json().anonymize).toBe(line !== OFF);
+      // The source typed only when nothing on the line or in the template said it.
+      const open = flag === 'none' && template !== 'anonymizes';
+      expect(statements.filter((soql) => soql === TYPED)).toHaveLength(open ? 1 : 0);
+    },
+  );
+});
+
+describe('the reads of the source', () => {
+  it('types the source once on a real run, for its audit and for whether it anonymizes, and anonymizes a production', async () => {
+    const { statements } = withOrgs('production');
+
+    expect(await run(recordLine('--json'))).toBeUndefined();
+
+    expect(stderr.join('')).toContain(PRODUCTION);
+    expect(json().anonymize).toBe(true);
+    expect(statements.filter((soql) => soql === TYPED)).toHaveLength(1);
+    expect(statements.filter((soql) => soql === EDITION)).toHaveLength(1);
+  });
+
+  it('types it after the records a query chooses, so a query refused for them sends that statement alone', async () => {
+    const { statements } = withOrgs('production');
+
+    expect(
+      await run([
+        '--query',
+        "SELECT Id FROM Account WHERE Industry = 'Mining'",
+        '--source',
+        'SRC',
+        '--target',
+        'TGT',
+        '--dry-run',
+        '--json',
+      ]),
+    ).toBe(1);
+
+    expect(stderr.join('')).toContain('refused (NO_ROOTS)');
+    expect(statements).toHaveLength(1);
+    expect(statements[0]).toContain('FROM Account');
+  });
+
+  it('anonymizes the records a query chooses from a production org, its line said once they are read', async () => {
+    const { statements } = withOrgs('production');
+
+    expect(
+      await run([
+        '--query',
+        "SELECT Id FROM Account WHERE Industry = 'Energy'",
+        '--source',
+        'SRC',
+        '--target',
+        'TGT',
+        '--skip-preflight',
+        '--dry-run',
+        '--json',
+      ]),
+    ).toBeUndefined();
+
+    expect(stderr.join('')).toContain(PRODUCTION);
+    expect(json().anonymize).toBe(true);
+    expect(statements[0]).toContain('FROM Account');
+    expect(statements[1]).toBe(TYPED);
+  });
+});
+
+describe('--files from a production source', () => {
+  it('is refused, exit 2, nothing read of the target, each way out it names going', async () => {
+    withOrgs('production');
+
+    expect(await run(recordLine('--files', '--dry-run'))).toBe(2);
+    expect(stderr.join('')).toContain(
+      '--files: SRC is a production org, whose personal data a clone anonymizes unless ' +
+        '--no-anonymize is given, and the content of a file cannot be anonymized: add ' +
+        '--files-as-is to accept that files are copied as they are, give --no-anonymize, or ' +
+        'leave out --files.\n',
+    );
+
+    for (const way of [['--files', '--files-as-is'], ['--files', '--no-anonymize'], []]) {
+      stderr = [];
+      withOrgs('production');
+      expect(await run(recordLine(...way, '--dry-run')), way.join(' ')).toBeUndefined();
+      expect(stderr.join('')).not.toContain('--files: SRC is a production org');
+    }
+  });
+});
+
+describe('the lines other callers hand the clone', () => {
+  it('anonymizes a production source cloned by clone_record and clone_records, whose lines never say --no-anonymize', async () => {
+    const tool = TOOLS.find((served) => served.definition.name === 'clone_record');
+    if (!tool) throw new Error('no clone_record');
+    const read = await tool.read(
+      { source: 'SRC', target: 'TGT', recordId: ROWS.energyOne, dryRun: true },
+      {} as never,
+      {} as never,
+    );
+    if (!('call' in read)) throw new Error(JSON.stringify(read.refusal));
+    const { run: ran } = read.call;
+    if (!('args' in ran)) throw new Error('clone_record runs no script');
+    const lines = [
+      ran.args,
+      cloneRecordsLine({
+        source: 'SRC',
+        target: 'TGT',
+        object: 'Account',
+        where: "Industry = 'Energy'",
+        limit: 5,
+        dryRun: true,
+      }),
+    ];
+
+    for (const words of lines) {
+      stdout = [];
+      stderr = [];
+      withOrgs('production');
+      expect(words).not.toContain('--no-anonymize');
+      expect(await run([...words])).toBeUndefined();
+      expect(stderr.join('')).toContain(PRODUCTION);
+      expect(json().anonymize).toBe(true);
+    }
+  });
+
+  it('copies as it is what a forge resource accepts as real data from a production source, and anonymizes what it does not', async () => {
+    /** A forge resource of the record, converted as env converts it, its source read. */
+    const ready = (resource: EnvForgeResource): EnvFileResource => {
+      const converted = convertResource('demo', 'r', resource, journalDir, NOW);
+      if ('refusals' in converted) throw new Error(converted.refusals.map((r) => r.message).join());
+      const { run: forgeRun } = converted;
+      if (forgeRun.kind !== 'forge') throw new Error('not a forge run');
+      const { kind, ...rest } = forgeRun;
+      writeFileSync(join(journalDir, 'r.json'), JSON.stringify(rest.template));
+      return {
+        name: 'r',
+        kind,
+        dependsOn: [],
+        fingerprint: '',
+        run: rest,
+        source: { role: 'uat', alias: 'SRC' },
+      };
+    };
+    const context = { target: 'TGT', templateFile: join(journalDir, 'r.json'), runId: '' };
+    const record = { id: ROWS.energyOne };
+
+    const accepted = dryRunLineOf(
+      ready({ kind: 'forge', source: 'uat', record, accept: { realData: true } }),
+      context,
+    ).args;
+    const applied = applyLineOf(
+      ready({ kind: 'forge', source: 'uat', record, accept: { realData: true } }),
+      { ...context, summaryFile: join(journalDir, '1.summary.json'), maxTotal: 3 },
+    ).args;
+    expect(accepted).toContain('--no-anonymize');
+    expect(applied).toContain('--no-anonymize');
+    withOrgs('production');
+    expect(await run(accepted)).toBeUndefined();
+    expect(stderr.join('')).toContain(OFF);
+    expect(json().anonymize).toBe(false);
+
+    // Without the acceptance, the plan refuses such a source; its line, run
+    // all the same, anonymizes it.
+    const plain = dryRunLineOf(ready({ kind: 'forge', source: 'uat', record }), context).args;
+    expect(plain).not.toContain('--no-anonymize');
+    stdout = [];
+    stderr = [];
+    withOrgs('production');
+    expect(await run(plain)).toBeUndefined();
+    expect(stderr.join('')).toContain(PRODUCTION);
+    expect(json().anonymize).toBe(true);
+  });
+});

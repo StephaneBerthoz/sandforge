@@ -28,6 +28,7 @@ import {
 import {
   FORGE_DEFAULT_MAX_TOTAL,
   FORGE_SCRIPT,
+  forgeAnonymizeOf,
   forgeApplyLine,
   forgeDryRunCount,
   forgeTargetRefusal,
@@ -555,16 +556,29 @@ function forgeLineOf(resource: Extract<EnvFileResource, { kind: 'forge' }>): {
   tables?: EnvForgeRun['tables'];
   wholeOrg?: EnvForgeRun['wholeOrg'];
   acceptAutomation: boolean;
+  anonymize?: boolean;
 } {
   const { run, source } = resource;
   if (run.wholeOrg) {
     return { source: source.alias, wholeOrg: run.wholeOrg, acceptAutomation: run.acceptAutomation };
   }
+  // A production source is anonymized at every depth unless told: the file's.
+  const anonymized = forgeAnonymizeOf(run);
   if (run.tables !== undefined) {
-    return { source: source.alias, tables: run.tables, acceptAutomation: run.acceptAutomation };
+    return {
+      source: source.alias,
+      tables: run.tables,
+      acceptAutomation: run.acceptAutomation,
+      ...anonymized,
+    };
   }
   if (run.records !== undefined) {
-    return { source: source.alias, records: run.records, acceptAutomation: run.acceptAutomation };
+    return {
+      source: source.alias,
+      records: run.records,
+      acceptAutomation: run.acceptAutomation,
+      ...anonymized,
+    };
   }
   const read = source.read;
   const recordId =
@@ -574,7 +588,7 @@ function forgeLineOf(resource: Extract<EnvFileResource, { kind: 'forge' }>): {
       `${resource.name} names its record by a query its source has not answered: plan again.`,
     );
   }
-  return { source: source.alias, recordId, acceptAutomation: run.acceptAutomation };
+  return { source: source.alias, recordId, acceptAutomation: run.acceptAutomation, ...anonymized };
 }
 
 /** A dry run's answer, read by its kind's reader. */

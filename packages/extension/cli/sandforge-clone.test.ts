@@ -2256,8 +2256,9 @@ describe('sandforge-clone describes', () => {
       // The read of the target's automation says its own requests, as
       // discovery's counts are not the run's either.
       // Nor is the read of how the source is read, made before the run, nor
-      // the target's Organization record, which a dry run reads as the real
-      // run does, to type it.
+      // the Organization record of either org: the target's, which a dry run
+      // reads as the real run does, to type it, and the source's, which says
+      // whether the run anonymizes.
       const reads = sent.filter(
         (soql) =>
           !soql.startsWith('SELECT COUNT()') &&
