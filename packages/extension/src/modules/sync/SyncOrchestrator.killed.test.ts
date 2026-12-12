@@ -86,7 +86,11 @@ function targetOrg() {
   const held = new Map<string, Record<string, unknown>>();
   let next = 900;
   const calls = new Map<string, number>();
-  const state = { hang: { object: 'Contact', call: 0 } };
+  const state: {
+    hang: { object: string; call: number };
+    /** Told each create, once it is answered. */
+    created?: (object: string) => void;
+  } = { hang: { object: 'Contact', call: 0 } };
   const connection = {
     sobject: (object: string) => ({
       create: async (batch: Array<Record<string, unknown>>) => {
@@ -94,7 +98,7 @@ function targetOrg() {
         if (object === state.hang.object && calls.get(object) === state.hang.call) {
           return new Promise<never>(() => undefined);
         }
-        return batch.map((record) => {
+        const answered = batch.map((record) => {
           const lookup = record.AccountId;
           if (typeof lookup === 'string' && !held.has(lookup)) {
             return {
@@ -111,6 +115,8 @@ function targetOrg() {
           held.set(id, { ...record, object });
           return { id, success: true, errors: [] };
         });
+        state.created?.(object);
+        return answered;
       },
       update: async (batch: Array<Record<string, unknown>>) =>
         batch.map((record) => {
@@ -185,6 +191,8 @@ describe('SyncOrchestrator — a run killed during a call, then run again', () =
     runId: string,
     source: Record<string, Array<Record<string, unknown>>> = SOURCE,
     config: SyncConfig = CONFIG,
+    over: Partial<ConstructorParameters<typeof SyncOrchestrator>[0]> = {},
+    describes: Record<string, TargetWriteFields> = DESCRIBES,
   ) {
     const recorder = runs.recorder({
       runId,
@@ -204,7 +212,7 @@ describe('SyncOrchestrator — a run killed during a call, then run again', () =
       splitOnLimits: true,
     });
     const unused = async (): Promise<OperationOutcome[]> => [];
-    const describeTargetFields = async (object: string) => DESCRIBES[object];
+    const describeTargetFields = async (object: string) => describes[object];
     const update = (object: string, records: Record<string, unknown>[], size: number) =>
       writer.update(object, records, size);
     const orchestrator = new SyncOrchestrator({
@@ -233,6 +241,7 @@ describe('SyncOrchestrator — a run killed during a call, then run again', () =
         target: { targetOrgId: config.targetOrgId },
         wayOut: (file, whys) => `take ${file} back (${[...whys].join(', ')})`,
       },
+      ...over,
     });
     return { orchestrator, recorder };
   }
@@ -429,6 +438,118 @@ describe('SyncOrchestrator — a run killed during a call, then run again', () =
       expect((refused as SyncRunRefused).code).toBe(SYNC_EARLIER_RUN_OPEN);
       expect((refused as SyncRunRefused).message).toContain(
         '1 Account record(s) it created whose source record no pair',
+      );
+    });
+
+    /** The account's pair on disk, by its source id. */
+    const accountPair = async (): Promise<string | undefined> =>
+      (await pairsOnDisk(config)).get(fakeId('001', 1).slice(0, 15));
+
+    it('keeps the account’s pair when the run is stopped before the contacts, its lookup said left out', async () => {
+      // Stopped there, nothing of the run keeps going: its pair is kept as it
+      // ends, or the next run copied the account a second time.
+      const target = targetOrg();
+      const stop = new AbortController();
+      target.state.created = (object) => {
+        if (object === 'Account') stop.abort();
+      };
+
+      const result = await runOf(target, 'run-stopped', source, config, {
+        signal: stop.signal,
+      }).orchestrator.execute(config);
+
+      expect(result.objectResults.map((o) => o.objectApiName)).toEqual(['Account']);
+      expect(await accountPair()).toBe(accountCopy(target)?.[0]);
+      expect(result.objectResults[0].lookupsLeftOut).toEqual([
+        expect.objectContaining({ reason: 'notReached' }),
+      ]);
+    });
+
+    it('has the account’s pair on disk as the run fails on the contacts, before it rejects', async () => {
+      const target = targetOrg();
+      const failing = {
+        ...source,
+        get Contact(): Array<Record<string, unknown>> {
+          throw new Error('QUERY_TIMEOUT: Your query request was running for too long.');
+        },
+      };
+
+      const failed = await runOf(target, 'run-failed', failing, config)
+        .orchestrator.execute(config)
+        .catch((err: unknown) => err);
+
+      expect(failed).toBeInstanceOf(Error);
+      // Read at once, as a command line ends on the rejection.
+      expect(await accountPair()).toBe(accountCopy(target)?.[0]);
+    });
+
+    it('keeps the account’s pair once the run ends, the cycle’s last object left out', async () => {
+      // Contacts the target takes none of, left out as the gate let them be:
+      // the cycle's pass never runs, and the pair is kept as the run ends.
+      const target = targetOrg();
+      const describes = {
+        ...DESCRIBES,
+        Contact: targetWriteFieldsOf({
+          name: 'Contact',
+          createable: false,
+          updateable: false,
+          fields: [
+            { name: 'LastName', createable: true, type: 'string' },
+            { name: 'AccountId', createable: true, type: 'reference', referenceTo: ['Account'] },
+          ],
+        }),
+      };
+      const check = {
+        objects: [],
+        total: 0,
+        alreadyCopied: 0,
+        storage: { verdict: 'fits' as const, estimateMB: 0 },
+        emails: [],
+        verdict: 'writes' as const,
+      };
+      const writeGate = {
+        measure: async () => check,
+        hold: async () => ({ check, answer: { go: true as const, asked: false } }),
+      };
+
+      const result = await runOf(
+        target,
+        'run-left-out',
+        source,
+        config,
+        {
+          writeGate,
+          countSource: async (_org, objectConfig) => source[objectConfig.objectApiName].length,
+        },
+        describes,
+      ).orchestrator.execute(config);
+
+      expect(result.objectResults.find((o) => o.objectApiName === 'Account')?.success).toBe(1);
+      expect([...target.held.values()].some((row) => row.object === 'Contact')).toBe(false);
+      expect(await accountPair()).toBe(accountCopy(target)?.[0]);
+    });
+
+    it('says on the account’s result a pair the store would not keep, noted once the pass has run', async () => {
+      // Noted after the account's result was pushed, a pair the store refused
+      // was said by no result, and the next run copied the account again.
+      const target = targetOrg();
+      const base = savedConfigIdMap(runs.idMap(), () => true);
+      const idMap = {
+        ...base,
+        record: async (...args: Parameters<typeof base.record>): ReturnType<typeof base.record> => {
+          if (args[2] === 'Account') throw new Error('EACCES: permission denied');
+          return base.record(...args);
+        },
+      };
+
+      const result = await runOf(target, 'run-unkept', source, config, {
+        idMap,
+      }).orchestrator.execute(config);
+
+      const account = result.objectResults.find((o) => o.objectApiName === 'Account');
+      expect(account?.errors.join(' ')).toContain(
+        'Which record of the target each record this run wrote became could not all be kept ' +
+          '(EACCES: permission denied)',
       );
     });
   });

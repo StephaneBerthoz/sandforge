@@ -970,6 +970,14 @@ function earlierUnreadRefusal(unread: string, inserts: readonly SyncObjectConfig
 /** The code a run is refused with when what earlier runs copied cannot be read. */
 export const SYNC_EARLIER_UNREAD = 'SYNC_EARLIER_UNREAD';
 
+/** What a result says, once, when pairs of what the run wrote could not all be kept. */
+function linksUnkeptWords(reason: string): string {
+  return (
+    `Which record of the target each record this run wrote became could not all be kept ` +
+    `(${reason}): a later run may send a lookup at one of them as the source holds it.`
+  );
+}
+
 export { SYNC_EARLIER_RUN_OPEN };
 
 /**
@@ -1687,10 +1695,7 @@ export class SyncOrchestrator {
       }
       if (linksUnkept !== undefined && !linksSaid) {
         linksSaid = true;
-        said.push(
-          `Which record of the target each record this run wrote became could not all be kept ` +
-            `(${linksUnkept}): a later run may send a lookup at one of them as the source holds it.`,
-        );
+        said.push(linksUnkeptWords(linksUnkept));
       }
       return said.length === 0 ? result : { ...result, errors: [...result.errors, ...said] };
     };
@@ -1709,12 +1714,31 @@ export class SyncOrchestrator {
      * Keep the pairs of the records whose lookups waited for the cycle's pass:
      * once it has run, set or not — their records stay the run's and are said
      * —, and however the run ends short of it, the cycle's last object never
-     * written included. Kept before, a run killed meanwhile left them paired
-     * without those lookups.
+     * written included, the results saying the lookups left unset: a run of
+     * the configuration after it leaves those records as they are, their
+     * lookups unset. Kept before, a run killed meanwhile left them paired
+     * without those lookups, and nothing said it.
      */
     const noteHeld = (waiting: { objectConfig: SyncObjectConfig; held: WrittenHeld[] }): void => {
       for (const { outcomes, sourceIds } of waiting.held.splice(0)) {
         noteLinks(waiting.objectConfig, outcomes, sourceIds);
+      }
+    };
+    /**
+     * {@link noteHeld}, waited for, and said on the object's result, pushed
+     * already, the first time some of it could not be kept: noted after the
+     * object's result, a pair the store refused was said by no result, and
+     * the next run copied the record a second time without a word.
+     */
+    const keepHeld = async (
+      name: string,
+      waiting: { objectConfig: SyncObjectConfig; held: WrittenHeld[] },
+    ): Promise<void> => {
+      noteHeld(waiting);
+      await linksKept;
+      if (linksUnkept !== undefined && !linksSaid) {
+        linksSaid = true;
+        amendErrors(name, linksUnkeptWords(linksUnkept));
       }
     };
     const lastInCycle = new Set((order?.cycles ?? []).map((cycle) => cycle[cycle.length - 1]));
@@ -1771,7 +1795,7 @@ export class SyncOrchestrator {
         const outcome = this.deps.signal?.aborted
           ? { leftOut: notReachedOf(waiting.pending), unset: unsetOf(waiting.pending) }
           : await this.deps.dataSync.setLookups(waiting.objectConfig, waiting.pending, links, true);
-        noteHeld(waiting);
+        await keepHeld(name, waiting);
         // Written again after the run's last creation, they are no change
         // since the run to its removal.
         if ('set' in outcome && outcome.set) recorder?.touched?.(name, outcome.set.records);
@@ -1788,11 +1812,14 @@ export class SyncOrchestrator {
         }
       }
     };
-    /** Said of the lookups still waiting when a cancel or a failure ends the run. */
-    const leaveUnset = (): void => {
+    /**
+     * Said of the lookups still waiting when a cancel or a failure ends the
+     * run, the pairs of their records kept and waited for before it ends.
+     */
+    const leaveUnset = async (): Promise<void> => {
       for (const [name, waiting] of [...pendingLookups]) {
         pendingLookups.delete(name);
-        noteHeld(waiting);
+        await keepHeld(name, waiting);
         marksWaiting.delete(name);
         amend(name, { leftOut: notReachedOf(waiting.pending) });
         amendDelta(name, unsetOf(waiting.pending));
@@ -1875,7 +1902,7 @@ export class SyncOrchestrator {
       notReached: readonly SyncObjectConfig[],
       reason?: string,
     ): Promise<SyncExecutionResult> => {
-      leaveUnset();
+      await leaveUnset();
       await afterTheWrites();
       endGrappe();
       await recorder?.flush();
@@ -1930,9 +1957,8 @@ export class SyncOrchestrator {
         } catch (err: unknown) {
           const message = err instanceof Error ? err.message : String(err);
           await push({ ...left, errors: [...left.errors, message] });
-          leaveUnset();
           // The pairs it kept as it left them written down before it fails.
-          await linksKept;
+          await leaveUnset();
           throw new SyncRunFailure(
             message,
             finish(buildResult(config.id, operationId, objectResults, startTime, 'failure')),
@@ -2062,8 +2088,7 @@ export class SyncOrchestrator {
             ),
           ),
         );
-        leaveUnset();
-        await linksKept;
+        await leaveUnset();
         throw new SyncRunFailure(
           err instanceof Error ? err.message : String(err),
           finish(buildResult(config.id, operationId, objectResults, startTime, 'failure')),
@@ -2225,7 +2250,7 @@ export class SyncOrchestrator {
 
     // A cycle whose last object was never written: its lookups stay as the
     // results say them, and the pairs of the records that waited are kept.
-    for (const waiting of pendingLookups.values()) noteHeld(waiting);
+    for (const [name, waiting] of pendingLookups) await keepHeld(name, waiting);
     // The last write is through: the bypass the gate's lease holds is held no
     // longer, and what follows only reads.
     await afterTheWrites();
