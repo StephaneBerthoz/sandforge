@@ -41,7 +41,7 @@ export const SYNC_EARLIER_RUN_OPEN = 'SYNC_EARLIER_RUN_OPEN';
  * it stopped during, a Bulk API job no line of its file answers, or records
  * it created that no pair of the configuration names.
  */
-export type EarlierRunOpenWhy = 'call' | 'job' | 'unpaired';
+export type EarlierRunOpenWhy = 'call' | 'broken' | 'job' | 'unpaired';
 
 /** One thing an earlier run holds open, of one object the run inserts. */
 export interface EarlierRunOpen {
@@ -131,7 +131,10 @@ export function earlierRunsOpen(input: EarlierRunsInput): EarlierRunOpen[] {
   );
   const open: EarlierRunOpen[] = [];
   for (const run of input.runs) {
-    if (run.configId !== input.configId || run.end !== undefined) continue;
+    // A run that ended is read for the calls that broke once out alone: it
+    // ran on and ended, and the next run copied their rows a second time.
+    const ended = run.end !== undefined;
+    if (run.configId !== input.configId || (ended && !run.brokenCalls?.length)) continue;
     if (run.sourceOrgId !== input.sourceOrgId) continue;
     if (!sameTargetOrg(input.target, run)) continue;
     if (input.running?.(run.runId) === true) continue;
@@ -145,13 +148,14 @@ export function earlierRunsOpen(input: EarlierRunsInput): EarlierRunOpen[] {
     });
     // The call it stopped during, and each that broke once out: the org may
     // hold their rows, whose ids never came back.
-    const calls = [
-      ...(run.inFlight && run.inFlight.job === undefined ? [run.inFlight] : []),
-      ...(run.brokenCalls ?? []),
-    ];
-    for (const call of calls) {
-      if (isInserted(call.objectApiName)) open.push(of(call.objectApiName, call.rows, 'call'));
+    const call = ended ? undefined : run.inFlight;
+    if (call && call.job === undefined && isInserted(call.objectApiName)) {
+      open.push(of(call.objectApiName, call.rows, 'call'));
     }
+    for (const broke of run.brokenCalls ?? []) {
+      if (isInserted(broke.objectApiName)) open.push(of(broke.objectApiName, broke.rows, 'broken'));
+    }
+    if (ended) continue;
     for (const job of run.jobs ?? []) {
       if (isInserted(job.objectApiName)) open.push(of(job.objectApiName, job.rows, 'job'));
     }
@@ -180,6 +184,8 @@ function openWords(open: EarlierRunOpen): string {
   switch (open.why) {
     case 'call':
       return `a call of ${what} row(s) it stopped during, whose records the target gave no id of`;
+    case 'broken':
+      return `a call of ${what} row(s) that broke once it was out, whose records the target may hold`;
     case 'job':
       return `a Bulk API job of ${what} row(s) no line of its file answers`;
     case 'unpaired':
@@ -257,10 +263,17 @@ export async function earlierRunOpenOf(
  * and the message names it.
  */
 export function panelWayOut(_file: string, whys: ReadonlySet<EarlierRunOpenWhy>): string {
+  // A run that ended is in History itself, not among the runs that never ended.
+  if ([...whys].every((why) => why === 'broken')) {
+    return (
+      'remove it from History on the Sync page, with "Sweep first" ticked: a call that broke ' +
+      "once it was out is settled once that sweep finds nothing of it left in the call's window"
+    );
+  }
   const removal =
     'remove it from History on the Sync page, under "Runs that never ended", with ' +
     '"Sweep first" ticked';
-  return whys.has('call')
+  return whys.has('call') || whys.has('broken')
     ? `${removal}: a call it stopped during is settled once that sweep finds nothing of it ` +
         "left in the call's window"
     : removal;

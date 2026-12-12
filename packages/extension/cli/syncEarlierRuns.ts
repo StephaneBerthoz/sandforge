@@ -44,7 +44,7 @@ export function cliEarlierRuns(
     },
     wayOut: (file, whys) => {
       const removal = `${commandOf('sync')} --remove ${typedWord(file)} --target ${typedWord(alias)}`;
-      return whys.has('call') || whys.has('job')
+      return whys.has('call') || whys.has('broken') || whys.has('job')
         ? `list what it left with ${removal} --sweep-list, then take it back with ${removal} --sweep`
         : `take it back with ${removal}`;
     },

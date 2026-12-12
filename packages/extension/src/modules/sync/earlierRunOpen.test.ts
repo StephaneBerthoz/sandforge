@@ -76,8 +76,30 @@ describe('earlierRunsOpen', () => {
       ]),
     ).toEqual([
       ['call', 'Contact', 2],
-      ['call', 'Contact', 20],
+      ['broken', 'Contact', 20],
     ]);
+  });
+
+  it('names the call that broke once out of a run that ended, and nothing else of it', () => {
+    // A run that ended was skipped whole: the next run copied the rows of its
+    // broken call a second time, while the page said it would be refused.
+    const ended = run({
+      end: { at: '2026-12-05T13:45:00.000Z', status: 'partial' },
+      inFlight: call,
+      jobs: [{ ...call, job: '750000000000001AAA' }],
+      brokenCalls: [call],
+    });
+
+    const open = earlierRunsOpen(input({ runs: [ended] }));
+
+    expect(open.map((o) => [o.why, o.objectApiName, o.rows])).toEqual([['broken', 'Contact', 20]]);
+    expect(earlierRunOpenRefusal(open, panelWayOut)).toContain(
+      'a call of 20 Contact row(s) that broke once it was out, whose records the target may hold',
+    );
+    expect(earlierRunOpenRefusal(open, panelWayOut)).toContain(
+      'remove it from History on the Sync page, with "Sweep first" ticked: a call that broke',
+    );
+    expect(earlierRunsOpen(input({ runs: [{ ...ended, brokenCalls: undefined }] }))).toEqual([]);
   });
 
   it('names each Bulk API job no line of its file answers, and not as a call', () => {
