@@ -1503,20 +1503,29 @@ function themeRgba(name: string): [number, number, number, number] {
  * sidebar's border, then the panel's screen from its top. The editor always
  * holds a panel: an empty one took three quarters of the first frames.
  *
- * `keepScroll` keeps the panel where the flow scrolled it: the button a
- * screen is about sits under its fold, and the top of the screen would leave
- * it out of the frame.
+ * `show` names what the frame is about when it sits under the panel's fold:
+ * the panel is scrolled to it instead of to its top, and the frame is refused
+ * unless it is inside, as the panel is captured. A check made before the
+ * scroll of the frame passed while the frame showed the top of the panel.
  */
 async function besideFrame(
   launcher: import('@playwright/test').Page,
   panel: import('@playwright/test').Page,
   delayMs: number,
-  { keepScroll = false }: { keepScroll?: boolean } = {},
+  { show }: { show?: import('@playwright/test').Locator } = {},
 ): Promise<GifFrame> {
-  if (!keepScroll) {
+  if (show) {
+    await show.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  } else {
     await panel.evaluate(() => document.querySelector('[data-testid="panel-app"]')?.scrollTo(0, 0));
   }
   await settle(launcher);
+  if (show) {
+    const box = await show.boundingBox();
+    if (!box || box.y < 0 || box.y + box.height > VIEWPORT.height) {
+      throw new Error(`${String(show)} is out of the frame`);
+    }
+  }
   const left = readPng(await launcher.screenshot({ animations: 'disabled' }));
   const right = readPng(await panel.screenshot({ animations: 'disabled' }));
   const { width, height } = VIEWPORT;
@@ -2210,12 +2219,7 @@ test.describe('Marketplace Screenshots', () => {
     await blurFocus(page);
     // Start seeding sits under the fold of the confirmation: the frame shows
     // the panel scrolled down to it, as a user reaches it.
-    await start.evaluate((button) => button.scrollIntoView({ block: 'center' }));
-    const box = await start.boundingBox();
-    if (!box || box.y < 0 || box.y + box.height > VIEWPORT.height) {
-      throw new Error('Start seeding is out of the frame of the confirmation');
-    }
-    frames.push(await besideFrame(launcher, page, FLOW_FRAME_MS, { keepScroll: true }));
+    frames.push(await besideFrame(launcher, page, FLOW_FRAME_MS, { show: start }));
 
     // Start seeding, half way. The run is timed as its results say: started
     // SEED_RUN_MS before FIXED_NOW, ended at it.
