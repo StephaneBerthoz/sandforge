@@ -6428,7 +6428,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   /** The plan of a dry run the line replays (`--fit-plan`), opened and held to its setup. */
   let replayed: SamplePlan | undefined;
   if (args.sample) {
-    const sampleTarget = targetOrgId ?? (await typeOrg(conns.get(args.target)!)).id;
+    const sampleTarget = typedTarget?.id ?? (await typeOrg(conns.get(args.target)!)).id;
     const sampleSetup = { ...(sourceSalesforceId ? { sourceOrgId: sourceSalesforceId } : {}) };
     drawFingerprint = forgeRunFingerprint(graph, cliRunSetup(args, sampleTarget, sampleSetup));
     const planDir = args.sample.options.plan;

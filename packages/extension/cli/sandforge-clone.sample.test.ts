@@ -1386,6 +1386,23 @@ function runPlans(): string[] {
 }
 
 describe('sandforge-clone --depth all --fit share, run whole', () => {
+  it('types the target of its dry run once, its drawing taking the id that typing read', async () => {
+    const orgs = withFakeOrgs({ target: { limits: DEVELOPER_EDITION } });
+    const conn = orgs.target.conn as unknown as { query: (soql: string) => Promise<unknown> };
+    const answer = conn.query.bind(conn);
+    const typings: string[] = [];
+    conn.query = async (soql: string) => {
+      if (/ FROM Organization /.test(soql)) typings.push(soql);
+      return answer(soql);
+    };
+
+    expect(
+      await run(argv('--fit', 'share', '--max-total', '60', '--dry-run', '--json')),
+    ).toBeUndefined();
+
+    expect(typings).toEqual(['SELECT Id, IsSandbox FROM Organization LIMIT 1']);
+  });
+
   it('draws a plan in its dry run, says it line by line and under wholeOrg.sample, keeps it a day, and writes nothing', async () => {
     const orgs = withFakeOrgs({ target: { limits: DEVELOPER_EDITION } });
 
