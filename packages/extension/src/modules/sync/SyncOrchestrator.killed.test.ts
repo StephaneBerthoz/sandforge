@@ -388,7 +388,7 @@ describe('SyncOrchestrator — a run killed during a call, then run again', () =
     // account goes first without it, and the cycle's pass sets it once the
     // contacts are in.
     const config: SyncConfig = { ...CONFIG, id: 'cfg-cycle' };
-    const source = {
+    const source: Record<string, Array<Record<string, unknown>>> = {
       Account: [{ Id: fakeId('001', 1), Name: 'Hub', Primary_Contact__c: fakeId('003', 1) }],
       Contact: Array.from({ length: 6 }, (_, n) => ({
         Id: fakeId('003', n + 1),
