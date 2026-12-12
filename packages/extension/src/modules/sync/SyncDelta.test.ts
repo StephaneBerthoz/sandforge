@@ -266,6 +266,50 @@ describe('planObjectRead', () => {
       ).toMatchObject({ read: 'delta' });
     });
 
+    it('says a rule of the anonymization changed, not the anonymization, when the salt is the same', () => {
+      // The first run after an update read every object whole and said
+      // "anonymization turned on or off, or another salt": neither had happened.
+      expect(
+        planObjectRead(
+          CONFIG,
+          account(),
+          stored(watermark({ anonymizedWith: SALT_A })),
+          `${SALT_A}+texts`,
+        ),
+      ).toMatchObject({
+        read: 'full',
+        reason: 'anonymization_rule_changed',
+      });
+      expect(
+        planObjectRead(
+          CONFIG,
+          account(),
+          stored(watermark({ anonymizedWith: 'run' })),
+          'run+texts',
+        ),
+      ).toMatchObject({ reason: 'anonymization_rule_changed' });
+      // Another salt beside the rule, or a run that stops anonymizing: the anonymization changed.
+      expect(
+        planObjectRead(
+          CONFIG,
+          account(),
+          stored(watermark({ anonymizedWith: SALT_A })),
+          `${SALT_B}+texts`,
+        ),
+      ).toMatchObject({ reason: 'anonymization_changed' });
+      expect(
+        planObjectRead(CONFIG, account(), stored(watermark({ anonymizedWith: `${SALT_A}+texts` }))),
+      ).toMatchObject({ reason: 'anonymization_changed' });
+      expect(
+        planObjectRead(
+          CONFIG,
+          account(),
+          stored(watermark({ anonymizedWith: 'run' })),
+          `${SALT_A}+texts`,
+        ),
+      ).toMatchObject({ reason: 'anonymization_changed' });
+    });
+
     it('says a changed scope before a changed anonymization', () => {
       expect(
         planObjectRead(CONFIG, account({ where: "Type = 'B'" }), stored(watermark()), SALT_A),
@@ -295,10 +339,11 @@ describe('anonymizedWithOf', () => {
       kind: 'stored' as const,
       state: { version: 1 as const, entries: [watermark({ anonymizedWith })] },
     });
-    // Recorded under the same salt by a run that copied its short texts as read: read whole once.
+    // Recorded under the same salt by a run that copied its short texts as
+    // read: read whole once, said as the rule that changed, not the salt.
     expect(planObjectRead(CONFIG, account(), stored('a1b2c3d4e5f6'), kept)).toMatchObject({
       read: 'full',
-      reason: 'anonymization_changed',
+      reason: 'anonymization_rule_changed',
     });
     expect(planObjectRead(CONFIG, account(), stored(kept!), kept)).toMatchObject({ read: 'delta' });
     expect(

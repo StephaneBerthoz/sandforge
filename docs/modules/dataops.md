@@ -522,7 +522,8 @@ object(s): Contact 2, Case 1 (…)`), and `--json` names them per object
   `shortTexts`, in its head beside `anonymizedFields` and in its
   `anonymization`. A Sync delta configuration whose
   watermarks were recorded before 1.89.0, which copied its short texts as
-  read, reads each object whole once. DataOps masks in place and reads no
+  read, reads each object whole once, and says so: "anonymization rules
+  updated by SandForge, same salt". DataOps masks in place and reads no
   short text so: its verification looks for the full names a masking
   anonymized in every record it reads (see [Verifying a
   masking](#verifying-a-masking))

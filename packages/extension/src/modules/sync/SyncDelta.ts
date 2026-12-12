@@ -228,10 +228,18 @@ export function anonymizedWithOf(
   return `${salt.saltSource === 'run' ? 'run' : salt.saltFingerprint}+${ANONYMIZATION_RULE}`;
 }
 
+/** The salt of what a watermark records it was anonymized with ({@link anonymizedWithOf}), its rule left out. */
+function saltOf(anonymizedWith: string): string {
+  return anonymizedWith.split('+')[0];
+}
+
 /**
  * How a run reads `objectConfig`: from its watermark, when the store holds one
  * for this pair of orgs recorded under the same scope and anonymized with the
- * same salt, or whole, with the reason.
+ * same salt by the same rule, or whole, with the reason. Under the same salt
+ * by another rule, the reason says the rule changed: the first run after an
+ * update said "anonymization turned on or off, or another salt", and neither
+ * had happened.
  *
  * @param load - What the store holds, or `null` when the configuration is not saved.
  * @param anonymizedWith - What the run anonymizes with ({@link anonymizedWithOf}).
@@ -262,6 +270,13 @@ export function planObjectRead(
     return { read: 'full', reason: 'scope_changed', fingerprint };
   }
   if (entry.anonymizedWith !== anonymizedWith) {
+    if (
+      entry.anonymizedWith !== undefined &&
+      anonymizedWith !== undefined &&
+      saltOf(entry.anonymizedWith) === saltOf(anonymizedWith)
+    ) {
+      return { read: 'full', reason: 'anonymization_rule_changed', fingerprint };
+    }
     return { read: 'full', reason: 'anonymization_changed', fingerprint };
   }
   if (entry.removedAt !== undefined) return { read: 'full', reason: 'removed', fingerprint };

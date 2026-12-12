@@ -60,6 +60,14 @@ describe('SyncDeltaLine', () => {
     );
   });
 
+  it('says a full read once an update changed the rules of the anonymization, the salt the same', () => {
+    // Neither turned on or off nor keyed by another salt: the first run after
+    // an update read every object whole and said it was.
+    const text = lineText(outcome({ read: 'full', reason: 'anonymization_rule_changed' }));
+    expect(text).toMatch(/^Full read \(anonymization rules updated by SandForge, same salt\)/);
+    expect(text).not.toContain('turned on or off');
+  });
+
   it('says the watermark was kept when the object did not finish', () => {
     expect(lineText(outcome())).toContain('Watermark kept');
   });
