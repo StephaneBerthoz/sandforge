@@ -1,5 +1,5 @@
 /**
- * A Bulk API job of a seed run that the org can no longer be asked about —
+ * A Bulk API job of a seed or sync run that the org can no longer be asked about —
  * one it no longer holds, past the seven days it keeps one, or one an error
  * keeps from being read —, settled by the person's word alone:
  * `sandforge seed --remove <run file> --accept-unread-job <job id>`.
@@ -252,14 +252,27 @@ export async function acceptUnreadJobs(input: {
   });
 }
 
+/** Who reads the jobs back: the command, and how its sweep dates the run. */
+export interface JobsReader {
+  /** The command, as the org's clock is asked in its name: `sandforge seed --remove`. */
+  command: string;
+  /**
+   * Set when the command's sweep dates a run by its writes whether it ended
+   * or not, as Sync's does (`runWrites`): Seed's dates a run that ended by
+   * its records alone.
+   */
+  byWrites?: true;
+}
+
 /**
- * Read back by their ids the Bulk API jobs a seed run's file names that no
- * line of it answers (`answerJobsInFlight`), say each, then settle those the
- * person accepted ({@link acceptUnreadJobs}): the jobs as read, and the run
- * as its file reads now.
+ * Read back by their ids the Bulk API jobs a seed or sync run's file names
+ * that no line of it answers (`answerJobsInFlight`), say each, then settle
+ * those the person accepted ({@link acceptUnreadJobs}): the jobs as read, and
+ * the run as its file reads now.
  *
  * @param conn - The connection to the target: what the jobs are read by, and its clock.
  * @param refuse - Ends the removal refused, its line and its `--json` said.
+ * @param reader - The command that reads them; Seed's removal unless told.
  */
 export async function readJobs(
   runs: Pick<SyncRunCreations, 'answerInFlight' | 'get' | 'pathOf'>,
@@ -268,18 +281,22 @@ export async function readJobs(
   args: { target: string } & AcceptedJobArgs,
   say: (line: string) => void,
   refuse: (refused: RunRefusal) => never,
+  reader: JobsReader = { command: 'sandforge seed --remove' },
 ): Promise<{ jobs: JobAnswered[]; run: SyncRunKept }> {
   const serverTime = () =>
-    removalOrg(conn as Parameters<typeof removalOrg>[0], 'sandforge seed --remove').serverTime();
+    removalOrg(conn as Parameters<typeof removalOrg>[0], reader.command).serverTime();
   const answered = await answerJobsInFlight(runs, run, conn as IngestJobReading, serverTime);
   // Read once: the time a line says a job may be accepted from, and the time
   // its acceptance is held to, on the same clock.
   const clock = answered.some((job) => job.read.state === 'unread' && !job.answered)
     ? await orgClockNow(serverTime)
     : undefined;
-  for (const line of jobLines(answered, args.target, { run, ...(clock ? { clock } : {}) })) {
-    say(line);
-  }
+  const context = {
+    run,
+    ...(clock ? { clock } : {}),
+    ...(reader.byWrites ? { byWrites: true as const } : {}),
+  };
+  for (const line of jobLines(answered, args.target, context)) say(line);
   const jobs = await acceptUnreadJobs({
     accepted: args.acceptUnreadJobs,
     jobs: answered,

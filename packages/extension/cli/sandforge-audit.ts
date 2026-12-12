@@ -444,16 +444,18 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
   }
   for (const job of row.jobsUnanswered ?? []) {
     // A job the org can no longer be asked about is settled at the person's
-    // word alone, by a seed's removal: no sweep sees all a job may write.
+    // word alone, by a seed's or a sync's removal: no sweep sees all a job may write.
     lines.push(
       `${pad}Bulk API job ${job.job} of ${job.rows} ${job.objectApiName} row(s), ${minute(job.at)}, ` +
         'not read back: what it wrote is in no file; its removal reads it back by its id first, ' +
         'and takes what it created' +
-        (row.module === 'seed'
+        (row.module === 'seed' || row.module === 'sync'
           ? `; one the org can no longer be asked about is settled by ${ACCEPT_UNREAD_JOB} ` +
             `${job.job} of the removal alone, once you are sure nothing of it is left: its ` +
             `--sweep-list looks at ${job.objectApiName} ` +
-            (row.state === 'ended'
+            // A Seed run that ended is swept through its records alone; a
+            // Sync run through its writes, ended or not.
+            (row.state === 'ended' && row.module === 'seed'
               ? "in the window of the run's records alone, which may end before the job went, " +
                 'or be none,'
               : "in the run's window, from its first write to a minute after its last,") +

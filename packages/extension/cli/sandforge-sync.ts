@@ -157,7 +157,10 @@ import {
 import { storeOverwriteBackup, syncOverwriteKeeper } from '../src/modules/sync/syncOverwrites.js';
 import { BackupRecordStore, nodeBackupFiles } from '../src/modules/dataops/BackupRecordStore.js';
 import { defaultBackupStoreOf, openBackupStore } from './backupStore.js';
-import { answerJobsInFlight, type IngestJobReading } from '../src/modules/sync/inFlightJob.js';
+import { ACCEPT_UNREAD_JOB, jobsJson } from './jobLines.js';
+import { runFileRemovalMark } from './runFileRemovalMark.js';
+import { acceptedJobArgsOf, acceptedJobsIn, readJobs, refuseJobsNotNamed } from './unreadJobs.js';
+import { withSettledJobs, type AcceptedJobArgs } from './unreadJobs.js';
 import {
   callAfterSweep,
   runWrites,
@@ -549,7 +552,10 @@ Remove what a run created:
                          records go with the rest. A REST call it had under
                          way is said, its records not in the file, and with
                          --json named under inFlightCall, until --sweep-list
-                         or --sweep finds nothing of it left in its window.
+                         or --sweep finds nothing of it left in its window; a
+                         job not read back, under jobsUnanswered, one the org
+                         cannot be asked about until --accept-unread-job
+                         settles it.
   --target <alias>       the org the run wrote to, and no other. It must be a
                          sandbox or a Developer Edition org.
   --include-changed      remove also the records changed since the run, which
@@ -626,6 +632,11 @@ Remove what a run created:
                          run, leaving those with what they hang from; without
                          it the removal stops before its first delete and
                          names them                             (default: off)
+  --accept-unread-job <id>  settle a job of the run the org can no longer be
+                         asked about, at the removal once --sweep-list showed
+                         nothing of it, never with --sweep-list; refused
+                         (UNREAD_JOB_NOT_ENDED, exit 1) before the time it is
+                         priced to end. Repeated for each job.
   --json                 print the removal as JSON; refused before its first
                          write, "refused": {"code", "message"}, the code its
                          line names: refused (CODE): ... — a production org
@@ -3600,7 +3611,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
 // ─── --remove ────────────────────────────────────────────────────────────────
 
 /** What `--remove` was given; `--sweep-late` and `--sweep-untied` among it, with `--sweep`. */
-export interface RemoveArgs extends SweepClassArgs {
+export interface RemoveArgs extends SweepClassArgs, AcceptedJobArgs {
   /**
    * The summary a run printed with `--json`, saved to a file; or the run's
    * file, or its id, which the command keeps in its directory.
@@ -3638,9 +3649,10 @@ const REMOVE_FLAGS: ReadonlySet<string> = new Set([
   '--sweep-list',
   ...SWEEP_CLASS_FLAGS,
   '--leave-undeletable',
+  ACCEPT_UNREAD_JOB,
   '--json',
 ]);
-const REMOVE_VALUE_FLAGS: ReadonlySet<string> = new Set(['--remove', '--target', '--store']);
+const REMOVE_VALUE_FLAGS = new Set(['--remove', '--target', '--store', ACCEPT_UNREAD_JOB]);
 
 /** Read the command line of a removal, or explain why it cannot be read. */
 export function parseRemoveArgs(argv: string[]): RemoveArgs {
@@ -3654,8 +3666,8 @@ export function parseRemoveArgs(argv: string[]): RemoveArgs {
     if (!REMOVE_FLAGS.has(arg)) {
       process.stderr.write(
         `--remove takes --target, --include-changed, --accept-automation, --mute-automation, ` +
-          `--store, --sweep, --sweep-late, --sweep-untied, --sweep-list, --leave-undeletable ` +
-          `and --json, not "${arg}". Run with --help.\n`,
+          `--store, --sweep, --sweep-late, --sweep-untied, --sweep-list, --leave-undeletable, ` +
+          `${ACCEPT_UNREAD_JOB} and --json, not "${arg}". Run with --help.\n`,
       );
       process.exit(2);
     }
@@ -3701,6 +3713,7 @@ export function parseRemoveArgs(argv: string[]): RemoveArgs {
     sweepList: args.includes('--sweep-list'),
     ...classes,
     leaveUndeletable: args.includes('--leave-undeletable'),
+    ...acceptedJobArgsOf(args),
   };
 }
 
@@ -4138,6 +4151,7 @@ function subjectOfSummary(args: RemoveArgs, say: (line: string) => void): Remova
   const swept = sweptOfSummary(summary.result);
   const runUserId =
     swept.runUserId ?? runUserOfRunFile(summary.created?.runFile, summary.created?.runId);
+  const mark = runFileRemovalMark(summary.created?.runFile, run);
   return {
     run,
     ...(summary.configId !== undefined ? { configId: summary.configId } : {}),
@@ -4159,6 +4173,7 @@ function subjectOfSummary(args: RemoveArgs, say: (line: string) => void): Remova
       );
       shutOwnerOnlySync(written, OWNER_ONLY_FILE_MODE);
       renameSync(written, removalsFile);
+      await mark(state);
     },
   };
 }
@@ -4213,36 +4228,6 @@ async function subjectOfRunFile(file: string, args: RemoveArgs): Promise<Removal
 }
 
 /**
- * What reading back a run's Bulk API jobs came to, as the lines the command
- * prints: each job no line of the run's file answered, read back from the
- * target by its id. Exported so it can be tested.
- */
-export function jobLines(
-  answered: ReadonlyArray<Awaited<ReturnType<typeof answerJobsInFlight>>[number]>,
-  target: string,
-): string[] {
-  return answered.map(({ job, objectApiName, read }) => {
-    const of = `  Bulk API job ${job} (${objectApiName})`;
-    switch (read.state) {
-      case 'ended':
-        return (
-          `${of}: the run's file holds no answer of it; it ended in ${target}, and the ` +
-          `${read.created.length} record(s) it created are removed with the rest`
-        );
-      case 'never-closed':
-        return `${of}: never closed, it wrote nothing`;
-      case 'running':
-        return (
-          `${of}: still running in ${target}: what it creates stays, and the next --remove ` +
-          'of the run reads it again'
-        );
-      default:
-        return `${of}: could not be read back (${read.reason}): what it created stays`;
-    }
-  });
-}
-
-/**
  * Remove from its target what a run created, from the summary the run printed
  * with `--json`, or from its file — the file's path, or the run's id — which
  * a run killed, stopped or ended by an error leaves too: the removal the
@@ -4290,6 +4275,9 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     }
   }
   let run = subject.run;
+  refuseJobsNotNamed(args.acceptUnreadJobs, run, subject.runs !== undefined);
+  /** The Bulk API jobs no line of the run's file answered, as read back. */
+  let jobs: Awaited<ReturnType<typeof readJobs>>['jobs'] = [];
   // A run with no end whose process is alive is still being written — by a
   // window of the extension, or another command line — and not one that
   // stopped: its open Bulk API job would be aborted mid-upload, and what it
@@ -4329,6 +4317,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
             target: args.target,
             includeChanged: args.includeChanged,
             ...inFlightCallJson(call),
+            ...jobsJson(jobs),
             result: {
               status,
               planned,
@@ -4374,7 +4363,10 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   ) {
     const removedAt = earlier?.undo?.removedAt ?? earlier?.restoredAt ?? earlier?.undeletedAt;
     const words = sweepOptionWords('--sweep-list');
-    for (const line of nothingToRemoveLines(removedAt, call, args.target, words)) say(line);
+    const accepted = acceptedJobsIn(subject.runs, run.runId);
+    for (const line of nothingToRemoveLines(removedAt, call, args.target, words, 0, accepted)) {
+      say(line);
+    }
     const left = removalStatusLeavingRunOpen('success', call, run, false);
     output(left, [], 0);
     if (left !== 'success') process.exit(RECORDS_LEFT_EXIT);
@@ -4404,12 +4396,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   // end in the target; read back by its id, what it created goes into the
   // run's file, and is removed with the rest.
   if (jobsUnanswered && subject.runs) {
-    const runs = subject.runs;
-    const answered = await answerJobsInFlight(runs, run, conn as unknown as IngestJobReading, () =>
-      removalOrg(conn, 'sandforge sync --remove').serverTime(),
-    );
-    for (const line of jobLines(answered, args.target)) say(line);
-    if (answered.some((job) => job.answered)) run = (await runs.get(run.runId)) ?? run;
+    const reader = { command: 'sandforge sync --remove', byWrites: true as const };
+    ({ jobs, run } = await readJobs(subject.runs, run, conn, args, say, refuseTheRemoval, reader));
   }
   // A call the run had under way when it stopped that no job id names: a
   // REST call, whose records the org gave no id of before the run stopped.
@@ -4498,6 +4486,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
             summary: args.summaryPath,
             target: args.target,
             ...inFlightCallJson(call),
+            ...jobsJson(jobs),
             listing,
             elapsedMs: Date.now() - t0,
           },
@@ -4650,17 +4639,9 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   function refuseTheRemoval(refused: RunRefusal): never {
     process.stderr.write(`${refusedLine(refused)}\n`);
     if (args.json) {
-      process.stdout.write(
-        refusedRemovalSummary(
-          {
-            tool: 'sandforge-sync',
-            summary: args.summaryPath,
-            target: args.target,
-            elapsedMs: Date.now() - t0,
-          },
-          refused,
-        ),
-      );
+      const head = { tool: 'sandforge-sync', summary: args.summaryPath, target: args.target };
+      const answer = refusedRemovalSummary({ ...head, elapsedMs: Date.now() - t0 }, refused);
+      process.stdout.write(withSettledJobs(answer, jobs));
     }
     return process.exit(1);
   }

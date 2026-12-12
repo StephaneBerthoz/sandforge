@@ -80,6 +80,8 @@ export interface JobLinesContext {
   run?: Pick<SyncRunKept, 'end' | 'created'>;
   /** The org's clock as read, and how far it stands ahead of this machine's, in milliseconds. */
   clock?: { now: number; ahead: number };
+  /** Set when the run is swept through its writes whether it ended or not: a Sync run's. */
+  byWrites?: true;
 }
 
 /**
@@ -92,12 +94,12 @@ function unreadLine(
   reason: string,
   context: JobLinesContext,
 ): string {
-  const { run, clock } = context;
+  const { run, clock, byWrites } = context;
   const listing = sweepOptionWords('--sweep-list');
   const unseen =
     'it cannot see a record the job dated later, nor one created since a removal of the run began';
   const sees =
-    run === undefined || run.end === undefined
+    run === undefined || run.end === undefined || byWrites
       ? `${listing} shows what the run's user created on ${job.objectApiName} in the run's ` +
         `window, from its first write to a minute after its last: ${unseen}`
       : run.created.some((object) => object.ids.length > 0)
