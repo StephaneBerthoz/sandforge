@@ -850,6 +850,12 @@ export interface EnvPlanRefreshed {
   setAside: string;
 }
 
+/** A refusal with its code, as `refused` carries it in every script's `--json`. */
+export interface EnvRunRefusal {
+  code: string;
+  message: string;
+}
+
 /** What applying the file to an org would do; writes nothing, to the org or the state. */
 export interface EnvPlan {
   env: string;
@@ -874,6 +880,16 @@ export interface EnvPlan {
   refusal?: string;
   /** The codes of what `refusal` says, where its scripts give them: a destroy's. */
   refusalCodes?: string[];
+  /**
+   * Of `plan --json`, the refusal a real apply meets first, with its code, as
+   * every script's answer says it; the others under `alsoRefused`.
+   */
+  refused?: EnvRunRefusal;
+  alsoRefused?: EnvRunRefusal[];
+  /** Of `plan --json`, what a real apply would be refused for, as a dry run says it. */
+  wouldBeRefused?: string[];
+  /** The code of each of `wouldBeRefused`, in its order. */
+  wouldBeRefusedCodes?: string[];
   /** Made with `--quick`: no dry run, no removal preview, so no count of what the org holds. */
   quick?: true;
   /** What the plan says without refusing: an apply under way, a scratch org with no state. */
@@ -982,6 +998,9 @@ export interface EnvRunResult {
    * (`LOCKED`, `STATE_MOVED`). A pipeline read them on stderr alone.
    */
   refusalCodes?: string[];
+  /** Of `--json`, the first of those refusals with its code; the others under `alsoRefused`. */
+  refused?: EnvRunRefusal;
+  alsoRefused?: EnvRunRefusal[];
   /** The state as the run left it: a destroy that took everything back keeps it, every resource destroyed. */
   state: { serial: number };
   /** The audits the file asks, read once the apply wrote. */
@@ -1128,6 +1147,8 @@ export interface EnvRefusalAnswer {
     /** The file's refusals, each where it stands. */
     issues?: EnvIssue[];
   };
+  /** Of `--json`, the same refusal, under the key every other script answers under. */
+  refused?: EnvRefusalAnswer['refusal'];
 }
 
 /** What `validate --json` answers: the file checked offline, or why it is not valid. */

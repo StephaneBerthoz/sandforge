@@ -1903,6 +1903,12 @@ const envActionDrawSchema = z.strictObject({
  */
 const envRefusalCodesSchema = z.array(z.string().min(1).max(64)).min(1).max(50);
 
+/** A refusal with its code, as `refused` carries it in every script's `--json`. */
+const envRunRefusalSchema = z.strictObject({
+  code: z.string().min(1).max(64),
+  message: z.string().min(1).max(8_000),
+});
+
 export const envActionSchema = z.strictObject({
   resource: envNameSchema,
   kind: envResourceKindSchema,
@@ -2047,6 +2053,12 @@ export const envPlanSchema = z.strictObject({
   refusal: z.string().min(1).max(2_000).optional(),
   /** The codes of what `refusal` says, where its scripts give them. */
   refusalCodes: envRefusalCodesSchema.optional(),
+  /** Of `plan --json`, the refusal a real apply meets first; the others under `alsoRefused`. */
+  refused: envRunRefusalSchema.optional(),
+  alsoRefused: z.array(envRunRefusalSchema).min(1).max(50).optional(),
+  /** Of `plan --json`, what a real apply would be refused for, and the code of each. */
+  wouldBeRefused: z.array(z.string().min(1).max(8_000)).min(1).max(50).optional(),
+  wouldBeRefusedCodes: envRefusalCodesSchema.optional(),
   /** Made with `--quick`: no dry run, no removal preview, so no count of what the org holds. */
   quick: z.literal(true).optional(),
   /** What the plan says without refusing: an apply under way, a scratch org with no state. */
@@ -2259,6 +2271,9 @@ export const envRunResultSchema = z.strictObject({
   refusal: z.string().min(1).max(4_000).optional(),
   /** The codes of what `refusal` says, where they are known. */
   refusalCodes: envRefusalCodesSchema.optional(),
+  /** Of `--json`, the first of those refusals with its code; the others under `alsoRefused`. */
+  refused: envRunRefusalSchema.optional(),
+  alsoRefused: z.array(envRunRefusalSchema).min(1).max(50).optional(),
   /** The state as the run left it: a destroy that took everything back keeps it, every resource destroyed. */
   state: z.strictObject({ serial: countSchema }),
   /** The audits the file asks, read once the apply wrote. */
@@ -2340,14 +2355,18 @@ const envIssueSchema = z.strictObject({
 });
 
 /** What a verb refused before it read or wrote anything, as `--json` answers it. */
+const envVerbRefusalSchema = z.strictObject({
+  /** What refused, in a word a pipeline reads: PRODUCTION, NOT_LISTED, LOCKED… */
+  code: z.string().regex(/^[A-Z][A-Z_]{1,40}$/),
+  message: z.string().min(1).max(8_000),
+  /** The file's refusals, each where it stands. */
+  issues: z.array(envIssueSchema).max(500).optional(),
+});
+
 export const envRefusalAnswerSchema = z.strictObject({
-  refusal: z.strictObject({
-    /** What refused, in a word a pipeline reads: PRODUCTION, NOT_LISTED, LOCKED… */
-    code: z.string().regex(/^[A-Z][A-Z_]{1,40}$/),
-    message: z.string().min(1).max(8_000),
-    /** The file's refusals, each where it stands. */
-    issues: z.array(envIssueSchema).max(500).optional(),
-  }),
+  refusal: envVerbRefusalSchema,
+  /** Of `--json`, the same refusal, under the key every other script answers under. */
+  refused: envVerbRefusalSchema.optional(),
 });
 
 /** What `validate --json` answers: the file checked offline, or why it is not valid. */

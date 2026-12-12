@@ -123,6 +123,7 @@ import { refreshedStateWords } from './envGuards.js';
 import { sandboxMyDomainOf } from './envTargetHost.js';
 import { nameOf } from '../invocation.js';
 import { withoutRecordIds } from '../relayedLines.js';
+import { wouldBeRefusedJson, type RunRefusal } from '../runRefused.js';
 
 /**
  * What a resource's own verification of its last run found, where its kind
@@ -1614,4 +1615,43 @@ export function planLines(
   for (const warning of plan.warnings ?? []) lines.push(`warning: ${warning}`);
   if (plan.refusal !== undefined) lines.push(`${ACT_NOW[act]} would be refused: ${plan.refusal}`);
   return lines;
+}
+
+/**
+ * The refusals an answer of `plan`, `apply` or `destroy` says before its
+ * first write, each with its code: the sentence of `refusal` under each code
+ * of `refusalCodes`. None when it is not refused.
+ */
+export function refusalsOfAnswer(answer: Pick<EnvPlan, 'refusal' | 'refusalCodes'>): RunRefusal[] {
+  const { refusal } = answer;
+  if (refusal === undefined) return [];
+  return [...new Set(answer.refusalCodes ?? [])].map((code) => ({ code, message: refusal }));
+}
+
+/**
+ * What an answer that refuses adds beside its `refusal`, a sentence a job
+ * could not read a code from: `refused: { code, message }`, the first of its
+ * refusals, the others under `alsoRefused`, as a run refused by its gate says
+ * them (`refusedSummary`), so `jq -r '(.refused // .refusal).code'` reads a
+ * code from every answer. `refusal` and `refusalCodes` stay as they were.
+ */
+export function refusedJson(refusals: readonly RunRefusal[]): {
+  refused?: RunRefusal;
+  alsoRefused?: RunRefusal[];
+} {
+  const [first, ...also] = refusals;
+  if (first === undefined) return {};
+  return { refused: first, ...(also.length > 0 ? { alsoRefused: also } : {}) };
+}
+
+/**
+ * The answer `plan --json` gives: the plan, and of a plan that refuses, its
+ * refusals as every answer that refuses says them (`refusedJson`), and as
+ * the dry run of the apply it is says what a real run would meet,
+ * `wouldBeRefused` and `wouldBeRefusedCodes` (`wouldBeRefusedJson`). Never
+ * kept by `--out`: the saved plan is the plan, as its schema reads it.
+ */
+export function planAnswer(plan: EnvPlan): EnvPlan {
+  const refusals = refusalsOfAnswer(plan);
+  return { ...plan, ...refusedJson(refusals), ...wouldBeRefusedJson(refusals) };
 }

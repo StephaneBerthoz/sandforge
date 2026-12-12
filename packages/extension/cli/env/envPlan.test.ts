@@ -30,10 +30,13 @@ import {
   dependencyOrder,
   destructionPlan,
   envPlan,
+  planAnswer,
   planChanges,
   planDrifts,
   planLines,
   RECOVERED_WHY,
+  refusalsOfAnswer,
+  refusedJson,
   removalOrder,
   type EnvBudget,
   type EnvDryRun,
@@ -770,6 +773,38 @@ describe('the plan, on the memory org', () => {
     expect(short.refusal).toContain('of data storage, and TGT has 0 MB left');
     expect(short).not.toHaveProperty('refusalCodes');
     for (const action of short.actions) expect(action).not.toHaveProperty('refusalCodes');
+  });
+
+  it('answers a plan that refuses under refused and wouldBeRefused, as every script answers, its refusal and its codes as they were', async () => {
+    const guarded = await planOf(resolvedOf(document()), undefined, {
+      refusal: 'This machine keeps no state of case-flow on TGT.',
+      refusalCodes: ['NO_STATE'],
+    });
+
+    const answer = planAnswer(guarded);
+
+    expect(answer).toMatchObject({
+      refusal: 'This machine keeps no state of case-flow on TGT.',
+      refusalCodes: ['NO_STATE'],
+      refused: { code: 'NO_STATE', message: 'This machine keeps no state of case-flow on TGT.' },
+      wouldBeRefused: ['This machine keeps no state of case-flow on TGT.'],
+      wouldBeRefusedCodes: ['NO_STATE'],
+    });
+    expect(answer).not.toHaveProperty('alsoRefused');
+    // What --out keeps is the plan, never its answer.
+    expect(guarded).not.toHaveProperty('refused');
+    const goes = await planOf(resolvedOf(document()), undefined);
+    expect(Object.keys(planAnswer(goes))).toEqual(Object.keys(goes));
+  });
+
+  it('gives the first refusal under refused and every other under alsoRefused', () => {
+    const refusals = refusalsOfAnswer({ refusal: 'Refused.', refusalCodes: ['A', 'B', 'A'] });
+
+    expect(refusedJson(refusals)).toEqual({
+      refused: { code: 'A', message: 'Refused.' },
+      alsoRefused: [{ code: 'B', message: 'Refused.' }],
+    });
+    expect(refusedJson(refusalsOfAnswer({}))).toEqual({});
   });
 
   it('adds each checkpoint’s estimate to the day’s requests, and says one it could not estimate', async () => {

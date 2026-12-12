@@ -192,9 +192,12 @@ import {
   destructionPlan,
   envPlan,
   liveResources,
+  planAnswer,
   planChanges,
   planDrifts,
   planLines,
+  refusalsOfAnswer,
+  refusedJson,
   removalOrder,
   writes,
   type EnvActionDraft,
@@ -2515,7 +2518,7 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
               (step !== undefined ? `, and to the job's step summary, ${step}` : ''),
           );
         }
-        answerJson(plan);
+        answerJson(planAnswer(plan));
         const changed = args.failOnChange && planChanges(plan);
         const drifted = args.failOnDrift && planDrifts(plan);
         endWith(changed || drifted ? PARTIAL_EXIT : DONE_EXIT);
@@ -2605,7 +2608,7 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
           : { result: outcome.result, before: [], after: [] };
         for (const line of runResultLines(after.result, 'apply', after.before)) say(line);
         for (const line of after.after) say(line);
-        answerJson(after.result);
+        answerJson({ ...after.result, ...refusedJson(refusalsOfAnswer(after.result)) });
         endWith(outcome.exitCode);
         return;
       }
@@ -2697,7 +2700,7 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
           acceptAutomation: args.acceptAutomation,
         });
         for (const line of runResultLines(outcome.result, 'destroy')) say(line);
-        answerJson(outcome.result);
+        answerJson({ ...outcome.result, ...refusedJson(refusalsOfAnswer(outcome.result)) });
         endWith(outcome.exitCode);
         return;
       }
@@ -2716,7 +2719,8 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
             FAILED_EXIT,
           );
     process.stderr.write(`${stop.message}\n`);
-    answerJson(stop.answer);
+    // The same refusal under `refused` too, the key every other script answers under.
+    answerJson({ ...stop.answer, refused: stop.answer.refusal });
     endWith(stop.code);
   }
 }

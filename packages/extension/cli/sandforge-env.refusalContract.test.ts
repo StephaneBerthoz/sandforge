@@ -42,10 +42,12 @@ import { DEVELOPER_LIMITS, EnvWorld, type EnvWorldOptions } from './testing/envW
 import {
   BAD_LINE_EXIT,
   playRefusal,
+  ranToItsExit,
   recordWrites,
   type ArrangedOrgs,
   type RefusalRow,
 } from './testing/refusalContract.js';
+import { acquireEnvLock } from './env/envLock.js';
 
 /** The org of one play, each way it can be told apart. */
 interface EnvOrg {
@@ -266,13 +268,6 @@ const ROWS: Array<
     exit: FAILED_EXIT,
     dryRun: { as: 'listed', exit: DONE_EXIT },
     coded: false,
-    // Finding: a plan and an apply refused at the plan say "refusal"
-    // as a sentence, the code under "refusalCodes" beside it: read as
-    // ci-examples/README.md reads it, `(.refused // .refusal).code` fails.
-    known: [
-      'dry run --json: wouldBeRefusedCodes null does not hold NO_STATE',
-      'real run --json: refused.code null, where the table says NO_STATE',
-    ],
   },
   {
     name: 'a seed past the data storage the org has left',
@@ -312,11 +307,6 @@ const ROWS: Array<
     // process is not; the plan's own words name none, as with the storage
     // above.
     coded: false,
-    // As the plan refused for no state, the code under "refusalCodes" alone.
-    known: [
-      'dry run --json: wouldBeRefusedCodes null does not hold ROOT_NEVER_CREATED',
-      'real run --json: refused.code null, where the table says ROOT_NEVER_CREATED',
-    ],
   },
 ];
 
@@ -332,5 +322,135 @@ describe('sandforge env apply, refused before its first write, the four ways a p
     );
 
     expect(breaches).toEqual(row.known ?? []);
+  });
+});
+
+/** What a pipeline reads of an answer's refusal: `jq -r '(.refused // .refusal).code'`, and `jq -r .refused.code`. */
+function codesRead(stdout: string): { either: unknown; refused: unknown } {
+  const answer = JSON.parse(stdout) as {
+    refused?: { code?: unknown };
+    refusal?: { code?: unknown } | string;
+  };
+  const either = answer.refused ?? answer.refusal;
+  return {
+    either: either !== null && typeof either === 'object' ? either.code : undefined,
+    refused: answer.refused?.code,
+  };
+}
+
+describe('sandforge env, every answer that refuses, read by its code whatever its shape', () => {
+  // Each answer env gives a refusal in: a verb stopped by a guard, whose
+  // `refusal` is an object; a plan, and an apply or a destroy refused at it
+  // or by their own guard, whose `refusal` is a sentence. A real gate read
+  // `.refusal` as an object of one and a string of the other in one command:
+  // `jq -r '(.refused // .refusal).code'` failed on the string.
+  const situations: Array<{
+    name: string;
+    line: string[];
+    code: string;
+    exit: number;
+    org?: EnvOrg;
+    standsIn?: typeof cloneRefusesItsRoot;
+    fileIs?: Record<string, unknown>;
+    journalInProject?: true;
+    /** What happens first: an apply that held the org, a lock another holds. */
+    before?: () => Promise<() => void>;
+  }> = [
+    {
+      name: 'a journal directory inside the repository (a guard, its refusal an object)',
+      line: ['plan', '--org', 'TGT', '--json'],
+      code: 'STORE_IN_REPOSITORY',
+      exit: BAD_LINE_EXIT,
+      journalInProject: true,
+    },
+    {
+      name: 'a production org (a guard)',
+      line: ['apply', '--org', 'TGT', '--yes', '--json'],
+      code: 'PRODUCTION',
+      exit: FAILED_EXIT,
+      org: { world: { sandbox: false, edition: 'Enterprise Edition' } },
+    },
+    {
+      name: 'a plan of an org this machine keeps no state of (its refusal a sentence)',
+      line: ['plan', '--org', 'TGT', '--json'],
+      code: 'NO_STATE',
+      exit: DONE_EXIT,
+      org: { world: { sandbox: false, edition: 'Developer Edition', scratch: false } },
+    },
+    {
+      name: 'an apply refused at its plan for that',
+      line: ['apply', '--org', 'TGT', '--yes', '--json'],
+      code: 'NO_STATE',
+      exit: FAILED_EXIT,
+      org: { world: { sandbox: false, edition: 'Developer Edition', scratch: false } },
+    },
+    {
+      name: 'a plan that blocks a resource its script refused',
+      line: ['plan', '--org', 'TGT', '--json'],
+      code: 'ROOT_NEVER_CREATED',
+      exit: DONE_EXIT,
+      org: { world: { source: { alias: 'SRC' } } },
+      standsIn: cloneRefusesItsRoot,
+      fileIs: CLONES_A_LICENSE,
+    },
+    {
+      name: 'an apply refused by another that holds the org',
+      line: ['apply', '--org', 'TGT', '--yes', '--json'],
+      code: 'LOCKED',
+      exit: FAILED_EXIT,
+      before: async () => {
+        const held = acquireEnvLock(locksDir, '00D000000000009EAA', {
+          operation: 'apply',
+          env: 'contract',
+          alias: 'TGT',
+        });
+        if (!('lock' in held)) throw new Error('not taken');
+        return () => held.lock.release();
+      },
+    },
+    {
+      name: 'a destroy refused by another that holds the org',
+      line: ['destroy', '--org', 'TGT', '--yes', '--json'],
+      code: 'LOCKED',
+      exit: FAILED_EXIT,
+      before: async () => {
+        // An apply first, for a state the destroy reads before it is refused.
+        const applied = await ranToItsExit(() =>
+          run(['node', 'sandforge-env.ts', 'apply', '--org', 'TGT', '--yes']),
+        );
+        if (applied.code !== DONE_EXIT) throw new Error(applied.stderr);
+        const held = acquireEnvLock(locksDir, '00D000000000009EAA', {
+          operation: 'apply',
+          env: 'contract',
+          alias: 'TGT',
+        });
+        if (!('lock' in held)) throw new Error('not taken');
+        return () => held.lock.release();
+      },
+    },
+  ];
+
+  it.each(situations)('$name: $code', async (situation) => {
+    if (situation.fileIs !== undefined) writeEnvFile(undefined, situation.fileIs);
+    standIn = situation.standsIn;
+    envOrg(situation.org ?? {});
+    const release = (await situation.before?.()) ?? (() => undefined);
+    try {
+      const ran = await ranToItsExit(() =>
+        main(['node', 'sandforge-env.ts', ...situation.line], {
+          runner: async (script, args, signal, options) =>
+            standIn?.(script, args) ?? world.runner(script, args, signal, options),
+          journalDir: situation.journalInProject ? join(project, 'journal') : journalDir,
+          locksDir,
+          onStop: () => () => undefined,
+          cwd: project,
+        }),
+      );
+
+      expect(ran.code).toBe(situation.exit);
+      expect(codesRead(ran.stdout)).toEqual({ either: situation.code, refused: situation.code });
+    } finally {
+      release();
+    }
   });
 });

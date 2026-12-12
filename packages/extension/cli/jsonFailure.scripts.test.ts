@@ -185,10 +185,12 @@ describe('a script that ends on a failure with --json', () => {
       const ran = await run('env', ['validate', '--file', join(folder, 'missing.yaml'), '--json']);
 
       expect(ran.code).toBe(2);
-      // One document: a second one after it would not parse.
+      // One document: a second one after it would not parse. Its refusal
+      // under `refused` too, the key every other script answers under.
       const answer = JSON.parse(ran.stdout) as Record<string, unknown>;
-      expect(Object.keys(answer)).toEqual(['refusal']);
+      expect(Object.keys(answer)).toEqual(['refusal', 'refused']);
       expect(answer.refusal).toMatchObject({ code: 'FILE_UNREAD' });
+      expect(answer.refused).toEqual(answer.refusal);
     },
     STARTS_WITHIN,
   );
