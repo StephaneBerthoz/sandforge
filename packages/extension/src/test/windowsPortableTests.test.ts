@@ -87,14 +87,7 @@ type Kind = keyof typeof KINDS;
  * the line breaks on a folder with a space. Each goes once its line quotes the
  * path with `typedWord`, and the test compares it that way; none is added.
  */
-const KNOWN: ReadonlyArray<{ file: string; test: string; kind: Kind }> = [
-  {
-    // `${commandOf('clone')} … --dry-run --roots-plan ${file}` (sandforge-clone.ts).
-    file: 'cli/sandforge-clone.roots.test.ts',
-    test: 'refuses a run given a plan that is not there, or of another query, exit 2, nothing written',
-    kind: 'typedPath',
-  },
-];
+const KNOWN: ReadonlyArray<{ file: string; test: string; kind: Kind }> = [];
 
 /** Calls whose result is a path: Node's own, and the temporary folders of a test. */
 const PATH_CALLS = new Set([
