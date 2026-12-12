@@ -290,6 +290,11 @@ describe('a journal no process writes any more, adopted', () => {
 
     reader.adopted('org-1', 'tpl-1');
     expect(checkpoints.load('org-1', 'tpl-1', FINGERPRINT)).toBeUndefined();
+    expect(said.at(-1)).toBe(
+      '[INFO] dataops:anonymize: masking run run-1 of tpl-1 on org-1 is still written by ' +
+        'process 4242, alive: where it stopped is read from its journal once that process is ' +
+        'gone, or after a day without a write.',
+    );
     // Nor is it written over by a run of this process.
     expect(begin(reader, contactProgress())).toBeUndefined();
     expect(said.at(-1)).toMatch(/another process is masking org-1 with tpl-1/);
@@ -336,7 +341,15 @@ describe('a journal no process writes any more, adopted', () => {
     expect(checkpoints.load('org-1', 'tpl-1', FINGERPRINT)).toBeUndefined();
   });
 
-  it('resumes nothing past what a checkpoint keeps of refused rows, and says so', () => {
+  it('resumes nothing past what a checkpoint keeps of refused rows, forgets where an earlier run stopped, and says so', () => {
+    checkpoints.save({
+      id: 'run-0',
+      orgId: 'org-1',
+      templateId: 'tpl-1',
+      fingerprint: FINGERPRINT,
+      savedAt: '2026-12-01T10:00:00.000Z',
+      objects: [contactProgress({ afterId: idOf(40) })],
+    });
     const refused = Array.from({ length: MAX_CHECKPOINT_REFUSED + 1 }, (_, i) => idOf(i + 1));
     const progress = contactProgress({ refused });
     const first = begin(journalsOf(), progress);
@@ -345,9 +358,47 @@ describe('a journal no process writes any more, adopted', () => {
     journalsOf().adopted('org-1', 'tpl-1');
 
     expect(checkpoints.load('org-1', 'tpl-1', FINGERPRINT)).toBeUndefined();
-    expect(said.at(-1)).toMatch(
-      /^\[WARN\] dataops:anonymize: masking run run-1 stopped without ending, leaving 2001 record\(s\) the org refused .*only a full run masks them\.$/,
+    expect(said.at(-1)).toBe(
+      '[WARN] dataops:anonymize: masking run run-1 stopped without ending, leaving 2001 ' +
+        'record(s) the org refused, more than a resume carries on (2000): only a full run ' +
+        'masks them, and where an earlier run stopped is forgotten.',
     );
+  });
+
+  it('writes no more Ids once the org refused more than a checkpoint keeps: a head that counts them, and nothing after it', () => {
+    const refused = Array.from({ length: MAX_CHECKPOINT_REFUSED - 1 }, (_, i) => idOf(i + 1));
+    const progress = contactProgress({ refused });
+    const first = begin(journalsOf(), progress);
+    const batch = batchOf(5000, 5002);
+    first?.sent(progress, batch);
+    progress.refused.push(idOf(5000), idOf(5001));
+    first?.answered(progress, batch, [idOf(5000), idOf(5001)]);
+    first?.page();
+    first?.sent(progress, batchOf(6000, 6199));
+    first?.answered(progress, batchOf(6000, 6199), []);
+
+    const text = readFileSync(journalFile(), 'utf8');
+    expect(text.trim().split('\n')).toHaveLength(1);
+    expect(JSON.parse(text)).toMatchObject({ kind: 'head', sent: true, beyond: 2001, objects: [] });
+    expect(text).not.toMatch(/003\d{12}/);
+    expect(text.length).toBeLessThan(1_000);
+  });
+
+  it('takes a head written again after calls for a run that sent them: its objects stand where the calls left them', () => {
+    const progress = contactProgress();
+    const first = begin(journalsOf(), progress);
+    first?.sent(progress, batchOf(1, 200));
+    progress.afterId = idOf(200);
+    first?.answered(progress, batchOf(1, 200), []);
+    // A page with nothing to mask: its head, and no call after it.
+    progress.afterId = idOf(2200);
+    first?.page();
+
+    journalsOf().adopted('org-1', 'tpl-1');
+
+    expect(checkpoints.load('org-1', 'tpl-1', FINGERPRINT)?.objects).toEqual([
+      { objectApiName: 'Contact', done: false, afterId: idOf(2200), refused: [] },
+    ]);
   });
 
   it('keeps the field history of what an answer said masked, still to delete', () => {

@@ -11,6 +11,7 @@ import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js'
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
+import { AnonymizationTemplateStore } from '../../modules/dataops/AnonymizationTemplateStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { readRefusal, realColumns, writeRefusal } from '../../test/realDescribes.js';
@@ -83,17 +84,18 @@ function orgError(errorCode: string, message: string): Error {
 }
 
 /**
- * An org of `count` contacts. The update numbered `hangOn` (from 1) is taken
- * whole by the org and never answered: the process that sent it is killed
- * while it waits.
+ * An org of `count` contacts, then `empty` ones with neither an email nor a
+ * phone. The update numbered `hangOn` (from 1) is taken whole by the org and
+ * never answered, and so is a read of the rows past the one
+ * {@link hangReadAfter} names: the process that sent it is killed while it waits.
  */
-function contactsOrg(count: number, hangOn?: number) {
-  const rows = Array.from({ length: count }, (_, i) => ({
+function contactsOrg(count: number, hangOn?: number, empty = 0) {
+  const rows = Array.from({ length: count + empty }, (_, i) => ({
     Id: idOf(i + 1),
     FirstName: `First${i + 1}`,
     LastName: `Last${i + 1}`,
-    Email: `person${i + 1}@example.com`,
-    Phone: `+33 1 00 00 ${String((i + 1) % 100).padStart(2, '0')}`,
+    Email: i < count ? `person${i + 1}@example.com` : null,
+    Phone: i < count ? `+33 1 00 00 ${String((i + 1) % 100).padStart(2, '0')}` : null,
     MailingStreet: `${i + 1} rue Example`,
     MailingCity: 'Example City',
     MailingPostalCode: '75000',
@@ -101,13 +103,26 @@ function contactsOrg(count: number, hangOn?: number) {
   const updates: string[][] = [];
   const reads: string[] = [];
   let sentOff: () => void = () => undefined;
-  /** Settles once the update that never answers is sent. */
-  const hung = new Promise<void>((resolve) => {
-    sentOff = resolve;
-  });
+  const armed = (): Promise<void> =>
+    new Promise<void>((resolve) => {
+      sentOff = resolve;
+    });
+  /** What never answers: an update by its number, and the read past a row. */
+  const hangs: { update?: number; readAfter?: string; hung: Promise<void> } = {
+    ...(hangOn !== undefined ? { update: hangOn } : {}),
+    hung: armed(),
+  };
   const query = async (soql: string) => {
     reads.push(soql);
     const read = readOf(soql);
+    if (
+      !soql.startsWith('SELECT COUNT() ') &&
+      read.after !== undefined &&
+      read.after === hangs.readAfter
+    ) {
+      sentOff();
+      return new Promise<never>(() => undefined);
+    }
     if (!soql.startsWith('SELECT COUNT() ')) {
       const refused = readRefusal({ object: 'Contact', select: read.select }, {});
       if (refused) throw orgError(refused.errorCode, refused.message);
@@ -139,7 +154,7 @@ function contactsOrg(count: number, hangOn?: number) {
       Object.assign(rows.find((row) => row.Id === sent.Id) ?? {}, sent);
       return { success: true, id: sent.Id };
     });
-    if (updates.length === hangOn) {
+    if (updates.length === hangs.update) {
       sentOff();
       return new Promise<never>(() => undefined);
     }
@@ -167,7 +182,28 @@ function contactsOrg(count: number, hangOn?: number) {
     }),
     sobject: () => ({ update }),
   };
-  return { rows, updates, reads, connection, hung };
+  return {
+    rows,
+    updates,
+    reads,
+    connection,
+    /** Settles once the call that never answers is sent. */
+    get hung(): Promise<void> {
+      return hangs.hung;
+    },
+    /** From now on, the read past `id` never answers, and no update hangs. */
+    hangReadAfter(id: string): Promise<void> {
+      delete hangs.update;
+      hangs.readAfter = id;
+      hangs.hung = armed();
+      return hangs.hung;
+    },
+    /** From now on, every call answers. */
+    answerAll(): void {
+      delete hangs.update;
+      delete hangs.readAfter;
+    },
+  };
 }
 
 type Posted = BaseMessage & { payload: Record<string, unknown> };
@@ -205,6 +241,40 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
   }
 
   const MASK = { orgId: 'org-1', templateId: 'tpl-gdpr-standard', objects: ['Contact'] };
+  /** A template the user saved: a contact's email and phone, which a contact may not have. */
+  const POINTS = { orgId: 'org-1', templateId: 'tpl-contact-points', objects: ['Contact'] };
+
+  /** Save the template of {@link POINTS}. */
+  function saveContactPoints(): void {
+    new AnonymizationTemplateStore(config).save({
+      id: 'tpl-contact-points',
+      name: 'Contact points',
+      description: '',
+      complianceFramework: 'custom',
+      rules: [
+        { fieldPattern: 'Contact.Email', ruleType: 'fake', description: '' },
+        {
+          fieldPattern: 'Contact.Phone',
+          ruleType: 'mask',
+          description: '',
+          config: { maskKeepLast: 2 },
+        },
+      ],
+      saved: true,
+      createdAt: '2026-12-01T10:00:00.000Z',
+    });
+  }
+
+  /** The checkpoint a coverage offers to resume, as `by` asks it. */
+  async function offeredBy(
+    by: ReturnType<typeof processOver>,
+    scope: Record<string, unknown>,
+    id: string,
+  ): Promise<{ id: string } | undefined> {
+    await by.send('dataops:anonymize:coverage', scope, id);
+    return by.last('dataops:anonymize:coverage:response')?.payload.checkpoint as
+      { id: string } | undefined;
+  }
 
   beforeEach(() => {
     folder = mkdtempSync(path.join(tmpdir(), 'sandforge-masking-kill-'));
@@ -259,6 +329,67 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
     expect(journals()).toEqual([]);
     await next.send('dataops:anonymize:coverage', MASK, 'coverage-after');
     expect(next.last('dataops:anonymize:coverage:response')?.payload.checkpoint).toBeUndefined();
+  });
+
+  it('offers the resume of a run killed as it read the page after one with nothing to mask, and the resume sends nothing it masked', async () => {
+    saveContactPoints();
+    // 2,000 contacts with an email and a phone, then 4,000 with neither: the
+    // second page holds nothing to mask, and its head is written with no
+    // call after it before the third page is read.
+    const org = contactsOrg(2000, undefined, 4000);
+    vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+    const hung = org.hangReadAfter(idOf(4000));
+    void processOver().send('dataops:anonymize', POINTS, 'run-1');
+    await hung;
+    expect(org.updates).toHaveLength(10);
+    expect(unmasked(org.rows.slice(0, 2000))).toBe(0);
+    org.answerAll();
+
+    const next = processOver();
+    const offered = await offeredBy(next, POINTS, 'coverage');
+    expect(offered?.id).toBe('run-1');
+    const updatesBefore = org.updates.length;
+    await next.send('dataops:anonymize', { ...POINTS, resumeFrom: offered?.id }, 'run-2');
+
+    expect(next.last('dataops:anonymize:response')?.payload).toMatchObject({
+      status: 'success',
+      recordsNotMasked: 0,
+    });
+    expect(org.updates.slice(updatesBefore).flat()).toEqual([]);
+    expect(journals()).toEqual([]);
+  });
+
+  it('keeps where a resume killed the same way got, and the next resume masks none of its rows again', async () => {
+    saveContactPoints();
+    const org = contactsOrg(2000, 2, 4000);
+    vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+    void processOver().send('dataops:anonymize', POINTS, 'run-1');
+    await org.hung;
+    const second = processOver();
+    const first = await offeredBy(second, POINTS, 'coverage-1');
+    expect(first?.id).toBe('run-1');
+    // The resume reads back the 200 of the call in flight, masks 401 to
+    // 2,000, then 2,000 rows with nothing to mask, and is killed as it reads
+    // past them.
+    const hung = org.hangReadAfter(idOf(4400));
+    void second.send('dataops:anonymize', { ...POINTS, resumeFrom: first?.id }, 'run-2');
+    await hung;
+    expect(unmasked(org.rows.slice(0, 2000))).toBe(0);
+    const masked = org.rows.slice(400, 2000).map((row) => ({ ...row }));
+    org.answerAll();
+
+    const third = processOver();
+    const offered = await offeredBy(third, POINTS, 'coverage-2');
+    expect(offered?.id).toBe('run-1');
+    const updatesBefore = org.updates.length;
+    await third.send('dataops:anonymize', { ...POINTS, resumeFrom: offered?.id }, 'run-3');
+
+    expect(third.last('dataops:anonymize:response')?.payload).toMatchObject({
+      status: 'success',
+      recordsNotMasked: 0,
+    });
+    expect(org.updates.slice(updatesBefore).flat()).toEqual([]);
+    expect(org.rows.slice(400, 2000)).toEqual(masked);
   });
 
   it('leaves no journal once a run ended', async () => {
