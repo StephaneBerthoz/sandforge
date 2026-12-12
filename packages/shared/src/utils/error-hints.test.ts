@@ -949,6 +949,11 @@ describe('the connection errors a panel words by their code', () => {
     expect(panelWordingOf('SYNC_EARLIER_UNREAD')?.explanationKey).toBe(
       'errors.syncEarlierUnread.explanation',
     );
+    expect(panelWordingOf('SYNC_EARLIER_RUN_OPEN')).toEqual({
+      explanationKey: 'errors.syncEarlierRunOpen.explanation',
+      actionKey: 'errors.syncEarlierRunOpen.action',
+    });
+    expect(translateError('', { code: 'SYNC_EARLIER_RUN_OPEN' })?.docUrl).toBeUndefined();
     // Its own codes: no search of Salesforce Help is linked for them.
     expect(translateError('', { code: 'SYNC_STORAGE_EXCEEDED' })?.docUrl).toBeUndefined();
   });

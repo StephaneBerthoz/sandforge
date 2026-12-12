@@ -55,21 +55,35 @@ import {
   type UnreachableField,
 } from '../forge/stages/contactPointForms.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
+import type { WriterCalls } from './BulkDataWriter.js';
+import { callsAtPlaces } from './callPlaces.js';
 import { CONTACT_FIELD } from '../../core/common/platformRecords.js';
 
-/** Function to upsert records using an external ID field */
+/**
+ * Function to upsert records using an external ID field.
+ *
+ * @param calls - Told of this write's calls as each goes and answers, its
+ *   rows' outcomes call by call (`BulkDataWriter.upsert`): what a run notes
+ *   the pairs of as they come. A writer that has none to tell leaves it.
+ */
 export type UpsertFn = (
   objectName: string,
   externalIdField: string,
   records: Record<string, unknown>[],
   batchSize: number,
+  calls?: WriterCalls,
 ) => Promise<OperationOutcome[]>;
 
-/** Function to insert records */
+/**
+ * Function to insert records.
+ *
+ * @param calls - As {@link UpsertFn}'s.
+ */
 export type InsertFn = (
   objectName: string,
   records: Record<string, unknown>[],
   batchSize: number,
+  calls?: WriterCalls,
 ) => Promise<OperationOutcome[]>;
 
 /** Function to update records */
@@ -500,16 +514,37 @@ export class DataSync {
     // The rows to send in calls of their own first: the standard prices,
     // which the custom ones sent in the same call were refused for want of.
     const first = prepared.sentAt.filter((index) => index < (run?.standardFirst ?? 0)).length;
-    const send = (payloads: Record<string, unknown>[]): Promise<OperationOutcome[]> =>
+    /**
+     * The calls of a write of payloads, `places` the place of each among
+     * `prepared.payloads`, told to the run as each answers, by the place of
+     * each row among the records handed over (`SyncWriteRun.answered`);
+     * nothing for a write on its own. `creates` marks the rows of a key's
+     * upsert that a call created, as `sendKeyed` marks them once it returns.
+     */
+    const callsOf = (places: readonly number[], creates = false): WriterCalls | undefined => {
+      const answered = run?.answered;
+      if (!answered) return undefined;
+      return callsAtPlaces(
+        places.map((at) => prepared.sentAt[at]),
+        (at, told) =>
+          answered(at, creates ? told.map((outcome) => ({ ...outcome, created: true })) : told),
+      );
+    };
+    const send = (
+      payloads: Record<string, unknown>[],
+      places: readonly number[],
+    ): Promise<OperationOutcome[]> =>
       key
-        ? this.sendKeyed(config, payloads, keyRefused)
+        ? this.sendKeyed(config, payloads, keyRefused, places, callsOf)
         : this.executeOperation(
             config.objectApiName,
             config.operation,
             payloads,
             config.batchSize,
             config.externalIdField,
+            callsOf(places),
           );
+    const everyPlace = prepared.payloads.map((_, at) => at);
     try {
       // Every record held back: nothing is sent.
       outcomes =
@@ -522,7 +557,7 @@ export class DataSync {
                 prepared.payloads.slice(0, first),
                 prepared.payloads.slice(first),
               )
-            : await send(prepared.payloads);
+            : await send(prepared.payloads, everyPlace);
     } catch (err: unknown) {
       if (!(err instanceof WriteCancelledError)) throw err;
       // The cancel stopped the write before one of its batches: the records
@@ -634,11 +669,17 @@ export class DataSync {
    * The updates go first: a cancel during the creates leaves every record
    * the write created among the outcomes, which stop at the first row not
    * answered, and the run's removal finds them all.
+   *
+   * @param places - The place of each row among the write's payloads.
+   * @param callsOf - What the creates' calls are told to the run by, each
+   *   row by its place, an upsert's said created as they are once this returns.
    */
   private async sendKeyed(
     config: SyncObjectConfig,
     rows: Record<string, unknown>[],
     refused: ReadonlyMap<Record<string, unknown>, OperationOutcome>,
+    places: readonly number[],
+    callsOf: (places: readonly number[], creates?: boolean) => WriterCalls | undefined,
   ): Promise<OperationOutcome[]> {
     const outcomes: Array<OperationOutcome | undefined> = rows.map((row) => refused.get(row));
     const updates: number[] = [];
@@ -674,6 +715,14 @@ export class DataSync {
           operation,
           positions.map((at) => rows[at]),
           config.batchSize,
+          undefined,
+          // An update creates nothing of the run's, and tells nothing as it goes.
+          operation === 'insert'
+            ? callsOf(
+                positions.map((at) => places[at]),
+                upsert,
+              )
+            : undefined,
         );
         answered.forEach(answer);
       } catch (err: unknown) {
@@ -846,7 +895,10 @@ export class DataSync {
    */
   private async retryRefused(
     config: SyncObjectConfig,
-    send: (rows: Record<string, unknown>[]) => Promise<OperationOutcome[]>,
+    send: (
+      rows: Record<string, unknown>[],
+      places: readonly number[],
+    ) => Promise<OperationOutcome[]>,
     records: Record<string, unknown>[],
     outcomes: OperationOutcome[],
     references: ReadonlySet<string> | null,
@@ -945,7 +997,7 @@ export class DataSync {
 
       let second: OperationOutcome[];
       try {
-        second = await send(again);
+        second = await send(again, failedAt);
       } catch (err: unknown) {
         if (!(err instanceof WriteCancelledError)) {
           notes.push(...couldNotSendAgain(failedAt, current, again, named, err));
@@ -1037,6 +1089,7 @@ export class DataSync {
     records: Record<string, unknown>[],
     batchSize: number,
     externalIdField?: string,
+    calls?: WriterCalls,
   ): Promise<OperationOutcome[]> {
     // Re-verify CRUD/FLS permissions immediately before DML execution
     if (this.deps.crudFlsGuard) {
@@ -1053,11 +1106,15 @@ export class DataSync {
 
     switch (operation) {
       case 'insert':
-        return this.deps.insert(objectName, records, batchSize);
+        return calls
+          ? this.deps.insert(objectName, records, batchSize, calls)
+          : this.deps.insert(objectName, records, batchSize);
       case 'update':
         return this.deps.update(objectName, records, batchSize);
       case 'upsert':
-        return this.deps.upsert(objectName, externalIdField ?? 'Id', records, batchSize);
+        return calls
+          ? this.deps.upsert(objectName, externalIdField ?? 'Id', records, batchSize, calls)
+          : this.deps.upsert(objectName, externalIdField ?? 'Id', records, batchSize);
       case 'delete': {
         const ids = records.map((r) => r.Id).filter((id): id is string => typeof id === 'string');
         return this.deps.delete(objectName, ids, batchSize);
@@ -1296,18 +1353,30 @@ export function linkedRecordOf(
  */
 /**
  * `first`, then `then`, each in calls of its own, their outcomes in that
- * order. A cancel during the second answers the first's outcomes with the
- * records it sent before it.
+ * order, each told its rows' places among both. A cancel during the second
+ * answers the first's outcomes with the records it sent before it.
  */
 async function sendInTurn(
   objectApiName: string,
-  send: (payloads: Record<string, unknown>[]) => Promise<OperationOutcome[]>,
+  send: (
+    payloads: Record<string, unknown>[],
+    places: readonly number[],
+  ) => Promise<OperationOutcome[]>,
   first: Record<string, unknown>[],
   then: Record<string, unknown>[],
 ): Promise<OperationOutcome[]> {
-  const before = await send(first);
+  const before = await send(
+    first,
+    first.map((_, at) => at),
+  );
   try {
-    return [...before, ...(await send(then))];
+    return [
+      ...before,
+      ...(await send(
+        then,
+        then.map((_, at) => first.length + at),
+      )),
+    ];
   } catch (err: unknown) {
     if (!(err instanceof WriteCancelledError)) throw err;
     throw new WriteCancelledError(

@@ -1,0 +1,52 @@
+/**
+ * The runs `sandforge sync` kept before this one, as a run of a saved
+ * configuration reads them before its first write, and the line that takes
+ * one it would otherwise copy a second time out of its way
+ * (`earlierRunOpen`). Read by a dry run as by a real run: a dry run that
+ * said `insert 150` of a configuration whose earlier run was killed during a
+ * call cleared a run that copied 80 contacts a second time.
+ */
+
+import type { EarlierRuns } from '../src/modules/sync/earlierRunOpen.js';
+import {
+  nodeSyncRunCreations,
+  type SyncRunCreations,
+} from '../src/modules/sync/SyncRunCreations.js';
+import { commandOf, typedWord } from './invocation.js';
+import { journalDirOf } from './journalDir.js';
+import type { TypedTarget } from './targetKind.js';
+
+/**
+ * The earlier runs of the command's own folder of runs, matched by the names
+ * the run's own file gives its target — its Organization id once the org said
+ * it, the alias it was given otherwise —, each way out a line of this
+ * command's removal: a call it stopped during or a job no line answers is
+ * listed by its sweep first, then taken back with it; records no pair names
+ * are taken back by its removal.
+ *
+ * @param kept - The run's own store of runs; a dry run, which keeps none,
+ *   reads the command's folder of runs all the same.
+ * @param typed - The target as it said what it is, when it did.
+ * @param alias - The alias `--target` was given.
+ */
+export function cliEarlierRuns(
+  kept: Pick<SyncRunCreations, 'list' | 'pathOf'> | undefined,
+  typed: Pick<TypedTarget, 'id'> | undefined,
+  alias: string,
+): EarlierRuns {
+  const runs = kept ?? nodeSyncRunCreations(journalDirOf());
+  return {
+    list: () => runs.list(),
+    pathOf: (runId) => runs.pathOf(runId),
+    target: {
+      targetOrgId: typed?.id ?? alias,
+      ...(typed ? { targetOrganizationId: typed.id } : {}),
+    },
+    wayOut: (file, whys) => {
+      const removal = `${commandOf('sync')} --remove ${typedWord(file)} --target ${typedWord(alias)}`;
+      return whys.has('call') || whys.has('job')
+        ? `list what it left with ${removal} --sweep-list, then take it back with ${removal} --sweep`
+        : `take it back with ${removal}`;
+    },
+  };
+}

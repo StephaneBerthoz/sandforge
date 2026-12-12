@@ -39,6 +39,8 @@ import {
   type OperationOutcome,
   type PendingLookup,
 } from './DataSync.js';
+import { PairsNotedByCall } from './callPlaces.js';
+import { SYNC_EARLIER_RUN_OPEN, earlierRunOpenOf, type EarlierRuns } from './earlierRunOpen.js';
 import type { SyncIdMapStore, SyncLinkPair } from './SyncIdMap.js';
 import type { ConflictResolver } from './ConflictResolver';
 import type { FieldMappingService } from './FieldMapping';
@@ -359,6 +361,15 @@ export interface SyncOrchestratorDeps {
    */
   idMap?: SyncIdMapStore;
   /**
+   * The runs kept before this one, and how a refusal names the way out of
+   * one (`earlierRunOpen`): a run or a simulation of a saved configuration
+   * that inserts an object an earlier run of it left part way into the same
+   * org — a REST call it stopped during, a Bulk API job no line answers,
+   * records no pair names — is refused before its first write, under
+   * `SYNC_EARLIER_RUN_OPEN`. Without it, nothing is looked at.
+   */
+  earlierRuns?: EarlierRuns;
+  /**
    * The record types of both orgs, read once a run before its first object
    * (`readSyncRecordTypes`): what a record's `RecordTypeId` is mapped with,
    * from the source's type to the target's of the same object and API name.
@@ -481,6 +492,18 @@ interface RunContext {
    * without a statement over the target: such an object is then refused.
    */
   matchKeys?: SyncWriteRun['matchKeys'];
+  /**
+   * What a call of a write that can create adds to the run's file and to the
+   * configuration's pairs as it answers, each record by its source id
+   * (`SyncWriteRun.answered`): those of the calls answered before a kill are
+   * kept, and the next run of the configuration leaves their records as they
+   * are. Absent for a run that keeps neither, and for a simulation.
+   */
+  noteLinksOfCall?: (
+    objectConfig: SyncObjectConfig,
+    outcomes: readonly OperationOutcome[],
+    sourceIds: ReadonlyArray<string | undefined>,
+  ) => void;
 }
 
 /**
@@ -936,6 +959,8 @@ function earlierUnreadRefusal(unread: string, inserts: readonly SyncObjectConfig
 
 /** The code a run is refused with when what earlier runs copied cannot be read. */
 export const SYNC_EARLIER_UNREAD = 'SYNC_EARLIER_UNREAD';
+
+export { SYNC_EARLIER_RUN_OPEN };
 
 /**
  * The code a run is refused with when its files do not fit in the target's
@@ -1394,6 +1419,12 @@ export class SyncOrchestrator {
     if (earlier.unread !== undefined && inserts.length > 0) {
       throw refuse(earlierUnreadRefusal(earlier.unread, inserts), SYNC_EARLIER_UNREAD);
     }
+    // Nor one an earlier run of it left part way: see `earlierRunOpen`.
+    const open = await earlierRunOpenOf(this.deps.earlierRuns, config.id, inserts, earlier.links);
+    if (open.unread !== undefined) {
+      throw refuse(earlierUnreadRefusal(open.unread, inserts), SYNC_EARLIER_UNREAD);
+    }
+    if (open.refusal !== undefined) throw refuse(open.refusal, SYNC_EARLIER_RUN_OPEN);
     // The records an earlier run copied whose copy is still in the target,
     // left as they are; then what the run writes, counted, held to its gate.
     let copied: AlreadyCopied;
@@ -1936,6 +1967,7 @@ export class SyncOrchestrator {
             createdWithoutRecordType,
             ...(gateReads ? { gateReads } : {}),
             ...(matchKeys ? { matchKeys } : {}),
+            ...(recorder || idMap ? { noteLinksOfCall: noteLinks } : {}),
           },
           plan ? read : undefined,
           written,
@@ -3043,6 +3075,16 @@ export class SyncOrchestrator {
         errorCode: SYNC_EARLIER_UNREAD,
       });
     }
+    const open = await earlierRunOpenOf(this.deps.earlierRuns, config.id, inserts, earlier.links);
+    if (open.unread !== undefined) {
+      return answer({
+        error: earlierUnreadRefusal(open.unread, inserts),
+        errorCode: SYNC_EARLIER_UNREAD,
+      });
+    }
+    if (open.refusal !== undefined) {
+      return answer({ error: open.refusal, errorCode: SYNC_EARLIER_RUN_OPEN });
+    }
     // The records an earlier run copied, which the run leaves as they are,
     // and what it writes, counted and measured as its gate measures them.
     let copied: AlreadyCopied;
@@ -3802,7 +3844,8 @@ export class SyncOrchestrator {
    * @param written - Receives the records the write took, source id to target id.
    * @param onWritten - Told what the write did, record by record, once it
    *   answers — also the records it wrote before a cancel stopped it — with
-   *   the source id of each record.
+   *   the source id of each record, but of those a call noted as it answered
+   *   (`RunContext.noteLinksOfCall`) and the write answers alike.
    * @param copied - The source records an earlier run copied, left as they
    *   are, by the first fifteen characters of their id.
    * @param onLookupsToSet - Told the lookups the records written left out at
@@ -3855,9 +3898,20 @@ export class SyncOrchestrator {
         withRowsLeftOut(withPricesSettled(createEmptyResult(objectConfig), settled), leftOut),
       );
     }
+    // What each call of the write notes of the records it wrote as it
+    // answers, which what the write answers once it returns does not note
+    // again (`PairsNotedByCall`).
+    const byCall = new PairsNotedByCall();
+    const noteLinksOfCall = run.noteLinksOfCall;
     const writeRun: SyncWriteRun = {
       ...(await writeRunOf(run, records, sources, objectConfig.objectApiName)),
       ...(settled.standardFirst > 0 ? { standardFirst: settled.standardFirst } : {}),
+      ...(noteLinksOfCall
+        ? {
+            answered: (places: readonly number[], outcomes: readonly OperationOutcome[]) =>
+              noteLinksOfCall(objectConfig, outcomes, byCall.ofCall(places, outcomes, sourceIds)),
+          }
+        : {}),
     };
     // A price left out for the source's own in the currency written is linked
     // to that one's copy once the write has made it, or refused with it.
@@ -3887,7 +3941,7 @@ export class SyncOrchestrator {
             written.set(sourceId, outcome.id);
           }
         });
-        onWritten?.(outcomes, sourceIds);
+        onWritten?.(outcomes, byCall.left(outcomes, sourceIds));
       };
       try {
         const {

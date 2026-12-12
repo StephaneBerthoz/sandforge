@@ -545,6 +545,8 @@ export class BulkDataWriter {
    * @param externalIdField - External ID field used as the upsert key.
    * @param records - Records to upsert.
    * @param batchSize - REST batch size (small-record path only).
+   * @param calls - Told of this upsert's calls, beside the writer's own, as
+   *   {@link insert}'s are.
    * @returns Per-record outcomes aligned with the input order.
    */
   async upsert(
@@ -552,9 +554,10 @@ export class BulkDataWriter {
     externalIdField: string,
     records: Record<string, unknown>[],
     batchSize: number,
+    calls?: WriterCalls,
   ): Promise<OperationOutcome[]> {
     return this.loggingLimitCost(objectName, 'upsert', () =>
-      this.upsertRows(objectName, externalIdField, records, batchSize),
+      this.upsertRows(objectName, externalIdField, records, batchSize, calls),
     );
   }
 
@@ -564,15 +567,17 @@ export class BulkDataWriter {
     externalIdField: string,
     records: Record<string, unknown>[],
     batchSize: number,
+    calls?: WriterCalls,
   ): Promise<OperationOutcome[]> {
+    const told = bothCalls(this.deps.calls, calls);
     const upsert = (batch: Record<string, unknown>[]) =>
       this.deps.connection.sobject(objectName).upsert(batch, externalIdField, {
         headers: recordWriteHeaders(),
       }) as unknown as Promise<JsforceResult[]>;
     const failure = 'Upsert failed after retries';
     const jobbed =
-      (await this.tryStreaming('upsert', objectName, records, externalIdField)) ??
-      (await this.tryBulk('upsert', objectName, records, externalIdField));
+      (await this.tryStreaming('upsert', objectName, records, externalIdField, told)) ??
+      (await this.tryBulk('upsert', objectName, records, externalIdField, told));
     const outcomes = jobbed
       ? await this.limitsAgain(
           'upsert',
@@ -586,12 +591,12 @@ export class BulkDataWriter {
             jobbed,
             upsert,
             failure,
-            this.deps.calls,
+            told,
             externalIdField,
           ),
           upsert,
           failure,
-          this.deps.calls,
+          told,
           externalIdField,
         )
       : await this.executeRestBatches(
@@ -601,7 +606,7 @@ export class BulkDataWriter {
           batchSize,
           upsert,
           failure,
-          this.deps.calls,
+          told,
           externalIdField,
         );
     return this.locksAgain(
@@ -611,7 +616,7 @@ export class BulkDataWriter {
       outcomes,
       upsert,
       failure,
-      this.deps.calls,
+      told,
       externalIdField,
     );
   }
@@ -1172,8 +1177,16 @@ export class BulkDataWriter {
         if (refused) return { answers: refused };
         if (this.deps.signal?.aborted) return 'stop';
       }
-      calls?.sending(objectName, operation, batch.length);
-      const retryResult = await this.retryOp.execute(() => call(batch));
+      // Said before each try, again before each after the first: a call
+      // tried again after a wait — up to a minute for a request limit —
+      // writes long after the date its first line gave it, and the sweep of
+      // a run stopped during it looks from that date to a minute after. What
+      // the call writes over was kept once, before the first: a try again
+      // sends the same rows.
+      const retryResult = await this.retryOp.execute(() => {
+        calls?.sending(objectName, operation, batch.length);
+        return call(batch);
+      });
       // The call failed and the cancel came before it was tried again:
       // none of it was written, and nothing after it is sent.
       if (retryResult.cancelled) {

@@ -8907,6 +8907,10 @@
       "explanation": "La synchronisation a été refusée avant d'écrire quoi que ce soit : ce que les exécutions précédentes de cette configuration ont copié n'a pas pu être lu, et ses insertions copieraient ces enregistrements une seconde fois.",
       "action": "Vérifiez que SandForge peut lire son dossier de stockage, puis relancez-la."
     },
+    "syncEarlierRunOpen": {
+      "explanation": "La synchronisation a été refusée avant d'écrire quoi que ce soit : une exécution précédente de cette configuration dans cette org s'est arrêtée en cours de route — pendant un appel, pendant un job Bulk API, ou avant de garder de quel enregistrement source vient chaque enregistrement qu'elle a créé — et cette exécution copierait une seconde fois ce qu'elle y a laissé.",
+      "action": "Dans l'Historique de la page Sync, retirez cette exécution sous « Exécutions jamais terminées » en cochant « Balayer d'abord », puis relancez celle-ci. Une exécution arrêtée pendant un appel reste nommée tant que le balayage de la ligne de commande ne l'a pas tranché : sandforge sync --remove <son fichier d'exécution> --target <l'alias de l'org> --sweep-list, puis --sweep."
+    },
     "checkpointRefused": {
       "explanation": "L'exécution a été refusée avant d'écrire quoi que ce soit : le point de contrôle qu'elle devait prendre d'abord des objets qu'elle écrit a été refusé.",
       "action": "Rien n'a été écrit. Décochez Point de contrôle d'abord pour la lancer sans lui, ou corrigez ce qui le refuse.",

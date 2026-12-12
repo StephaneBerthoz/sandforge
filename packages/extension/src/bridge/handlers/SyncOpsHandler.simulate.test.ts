@@ -1,4 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { nodeSyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
+import { panelWayOut } from '../../modules/sync/earlierRunOpen.js';
 import type { BaseMessage, SyncSimulationResult } from '@sandforge/shared';
 import { SyncOpsHandler } from './SyncOpsHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
@@ -412,6 +417,33 @@ describe('sync:simulate', () => {
     expect(String(error.payload.message)).toContain('Manual conflict review is not available');
     expect(getJsforceConnection).not.toHaveBeenCalled();
     expect(posted(deps, 'sync:simulate:response')).toEqual([]);
+  });
+
+  it('reads the runs this window keeps, as the run it stands for reads them', async () => {
+    mockOrgs();
+    const dir = mkdtempSync(join(tmpdir(), 'sandforge-sync-simulate-runs-'));
+    const runs = nodeSyncRunCreations(dir);
+    handler.setRunCreations(runs);
+    let given: SyncOrchestratorDeps['earlierRuns'];
+    deps.services = {
+      getSandforgeSetting: (_key: string, fallback: unknown) => fallback,
+      syncOrchestrator: (d: SyncOrchestratorDeps) => {
+        given = d.earlierRuns;
+        return new SyncOrchestrator(d);
+      },
+    } as unknown as HandlerDeps['services'];
+
+    try {
+      await simulate(handler, 'sim-runs', upsertConfig());
+      await vi.waitFor(() => expect(posted(deps, 'sync:simulate:response')).toHaveLength(1));
+
+      expect(given?.target).toMatchObject({ targetOrgId: upsertConfig().targetOrgId });
+      expect(given?.pathOf('run-1')).toBe(runs.pathOf('run-1'));
+      expect(given?.wayOut).toBe(panelWayOut);
+      expect(await given?.list()).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('is listed in the registry, where a cancel stops it as aborted', async () => {

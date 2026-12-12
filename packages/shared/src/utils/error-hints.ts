@@ -563,6 +563,15 @@ const CATALOGUE: Readonly<Record<string, Entry>> = {
     wordsTheMessage: true,
     keys: ['errors.syncEarlierUnread.explanation', 'errors.syncEarlierUnread.action'],
   },
+  // A run refused because an earlier run of its saved configuration into the
+  // same org stopped part way, and what that run left would be copied a
+  // second time: the panel says the run's removal from its History.
+  SYNC_EARLIER_RUN_OPEN: {
+    severity: 'error',
+    own: true,
+    wordsTheMessage: true,
+    keys: ['errors.syncEarlierRunOpen.explanation', 'errors.syncEarlierRunOpen.action'],
+  },
   // A run refused for the checkpoint it was to take first, at its scope or at
   // its take: the panel says what refused it between the two, by the take's
   // code, which the error carries beside its own (`checkpointRefusal`).

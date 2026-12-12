@@ -159,6 +159,7 @@ import {
   viewsEncryptedDataOnce,
 } from '../../modules/sync/encryptedFields.js';
 import { savedConfigIdMap, type SyncIdMapStore } from '../../modules/sync/SyncIdMap.js';
+import { panelWayOut, type EarlierRuns } from '../../modules/sync/earlierRunOpen.js';
 import type { SyncRecordTypes } from '../../modules/sync/syncRecordTypes.js';
 import type { RunCurrencies } from '../../core/common/recordCurrencies.js';
 import type { StandardPricebooks } from '../../modules/sync/syncPrices.js';
@@ -1108,6 +1109,28 @@ export class SyncOpsHandler implements DomainHandler {
   }
 
   /**
+   * The runs this window keeps, as a run of `config` reads them before its
+   * first write (`earlierRunOpen`): its target by the names a run's file
+   * gives it, a run under way here never read as stopped, and the way out as
+   * the panel words it. Nothing in a window that keeps no run's creations.
+   */
+  private earlierRunsFor(config: SyncConfig): EarlierRuns | undefined {
+    const runs = this.runCreations;
+    if (!runs) return undefined;
+    const organizationId = this.deps.orgManager.getOrg(config.targetOrgId)?.orgId;
+    return {
+      list: () => runs.list(),
+      pathOf: (runId) => runs.pathOf(runId),
+      target: {
+        targetOrgId: config.targetOrgId,
+        ...(organizationId ? { targetOrganizationId: organizationId } : {}),
+      },
+      running: (runId) => this.isRunning(runId),
+      wayOut: panelWayOut,
+    };
+  }
+
+  /**
    * Record a finished run — succeeded, partial, or failed with whatever it
    * wrote before it failed — in the audit trail and the lineage.
    *
@@ -1658,8 +1681,10 @@ export class SyncOpsHandler implements DomainHandler {
         deltaStore: this.deltaStoreFor(),
         deltaReads: readers.deltaReads,
         // What earlier runs of the configuration wrote, read as the run reads
-        // it, so a lookup at one of their copies is told as the run sends it.
+        // it, so a lookup at one of their copies is told as the run sends it;
+        // and the runs of it left part way, which refuse the run as they refuse it.
         idMap: this.idMapFor(),
+        earlierRuns: this.earlierRunsFor(config),
         // The files a run would copy, found and measured as the run finds
         // them; none is read or written, and nothing is recorded.
         files: readers.files,
@@ -2807,13 +2832,15 @@ export class SyncOpsHandler implements DomainHandler {
         if (rows.length > 0) wrote = true;
       };
       const dataSync = new DataSync({
-        upsert: (objectName, externalIdField, records, batchSize) => {
+        // Each call of a write told to the run as it answers, beside the
+        // run's own recorder: the pairs of what it wrote are kept as it goes.
+        upsert: (objectName, externalIdField, records, batchSize, calls) => {
           sending(records);
-          return writer.upsert(objectName, externalIdField, records, batchSize);
+          return writer.upsert(objectName, externalIdField, records, batchSize, calls);
         },
-        insert: (objectName, records, batchSize) => {
+        insert: (objectName, records, batchSize, calls) => {
           sending(records);
-          return writer.insert(objectName, records, batchSize);
+          return writer.insert(objectName, records, batchSize, calls);
         },
         update: (objectName, records, batchSize) => {
           sending(records);
@@ -2935,8 +2962,10 @@ export class SyncOpsHandler implements DomainHandler {
         },
         ...(creations ? { creations } : {}),
         // Which record of the target each record of a saved configuration's
-        // runs became: an earlier run's copy is what a lookup at it names.
+        // runs became: an earlier run's copy is what a lookup at it names. A
+        // run of it that stopped part way refuses the run (`earlierRunOpen`).
         idMap: this.idMapFor(),
+        earlierRuns: this.earlierRunsFor(config),
       };
       if (!this.deps.services) {
         throw new Error(

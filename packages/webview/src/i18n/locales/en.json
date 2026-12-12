@@ -8907,6 +8907,10 @@
       "explanation": "The sync was refused before it wrote anything: what earlier runs of this configuration copied could not be read, so its inserts would copy those records a second time.",
       "action": "Check that SandForge can read its storage folder, then run it again."
     },
+    "syncEarlierRunOpen": {
+      "explanation": "The sync was refused before it wrote anything: an earlier run of this configuration into this org stopped part way — during a call, during a Bulk API job, or before it kept which source record each record it created came from — and this run would copy what it left there a second time.",
+      "action": "In History on the Sync page, remove that run under “Runs that never ended” with “Sweep first” ticked, then run this one again. A run that stopped during a call stays named until the command line's sweep settles it: sandforge sync --remove <its run file> --target <the org's alias> --sweep-list, then --sweep."
+    },
     "checkpointRefused": {
       "explanation": "The run was refused before it wrote anything: the checkpoint it was to take first of the objects it writes was refused.",
       "action": "Nothing was written. Untick Checkpoint first to run without it, or fix what refuses it.",

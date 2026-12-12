@@ -8907,6 +8907,10 @@
       "explanation": "Die Synchronisierung wurde abgelehnt, bevor sie etwas geschrieben hat: Was frühere Läufe dieser Konfiguration kopiert haben, konnte nicht gelesen werden, und ihre Einfügungen würden diese Datensätze ein zweites Mal kopieren.",
       "action": "Prüfen Sie, ob SandForge seinen Speicherordner lesen kann, und führen Sie sie dann erneut aus."
     },
+    "syncEarlierRunOpen": {
+      "explanation": "Die Synchronisierung wurde abgelehnt, bevor sie etwas geschrieben hat: Ein früherer Lauf dieser Konfiguration in diese Org hat mittendrin angehalten — während eines Aufrufs, während eines Bulk-API-Jobs oder bevor er festhielt, aus welchem Quelldatensatz jeder von ihm erstellte Datensatz stammt —, und dieser Lauf würde, was er dort zurückgelassen hat, ein zweites Mal kopieren.",
+      "action": "Entfernen Sie im Verlauf der Sync-Seite diesen Lauf unter „Nie beendete Läufe“ mit aktiviertem „Zuerst aufräumen“ und führen Sie diesen dann erneut aus. Ein Lauf, der während eines Aufrufs angehalten hat, bleibt genannt, bis das Aufräumen der Befehlszeile ihn klärt: sandforge sync --remove <seine Laufdatei> --target <Alias der Org> --sweep-list, dann --sweep."
+    },
     "checkpointRefused": {
       "explanation": "Der Lauf wurde abgelehnt, bevor er etwas geschrieben hat: Der Prüfpunkt, den er zuerst von den Objekten nehmen sollte, die er schreibt, wurde abgelehnt.",
       "action": "Es wurde nichts geschrieben. Deaktivieren Sie „Zuerst ein Prüfpunkt“, um ihn ohne zu starten, oder beheben Sie, was ihn ablehnt.",

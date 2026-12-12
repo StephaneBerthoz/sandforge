@@ -1313,9 +1313,13 @@ function sameTarget(run: SyncRunKept, runs: readonly SyncRunKept[]): SyncRunKept
  * name it, as a run of the command line does beside the alias it was given;
  * by the name they give the org otherwise, the panel's registered id. Two
  * runs of the command line under two aliases of one org were taken for runs
- * of two targets.
+ * of two targets. Read too of a run about to begin, by the names its own file
+ * will give its target (`earlierRunOpen`).
  */
-function sameTargetOrg(a: SyncRunKept, b: SyncRunKept): boolean {
+export function sameTargetOrg(
+  a: Pick<SyncRunKept, 'targetOrgId' | 'targetOrganizationId'>,
+  b: Pick<SyncRunKept, 'targetOrgId' | 'targetOrganizationId'>,
+): boolean {
   if (a.targetOrganizationId !== undefined && b.targetOrganizationId !== undefined) {
     return a.targetOrganizationId.slice(0, 15) === b.targetOrganizationId.slice(0, 15);
   }

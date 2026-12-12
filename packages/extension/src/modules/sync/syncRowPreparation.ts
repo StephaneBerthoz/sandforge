@@ -32,6 +32,7 @@ import type {
 } from '@sandforge/shared';
 import { exclusiveFieldsToDrop, syncMatchKeyOf } from '@sandforge/shared';
 import type { MatchKeyResolution } from './syncMatchKeys.js';
+import type { OperationOutcome } from './DataSync.js';
 import {
   accountKindOf,
   isPersonAccountRow,
@@ -274,6 +275,16 @@ export interface SyncWriteRun {
     fields: readonly MatchKeyField[];
     rows: readonly Record<string, unknown>[];
   }) => Promise<MatchKeyResolution>;
+  /**
+   * Told each call of the write that can create a record — an insert, an
+   * upsert, a key's creates — as it answers, before the write goes on: the
+   * places of its rows among the records handed over, and their outcomes, an
+   * outcome a place, a key's creates said created. A row sent again is told
+   * again at its place. What the run keeps of each record it wrote is kept
+   * then: kept once the write returned, a run killed during its fourth call
+   * lost the three calls answered before it. Absent, nothing is told.
+   */
+  answered?: (places: readonly number[], outcomes: readonly OperationOutcome[]) => void;
 }
 
 /**

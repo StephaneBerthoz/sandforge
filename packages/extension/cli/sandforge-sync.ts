@@ -111,8 +111,9 @@ import {
   refusedFormsLines,
 } from '../src/modules/forge/stages/contactPointForms.js';
 import { nodeSyncIdMap, savedConfigIdMap } from '../src/modules/sync/SyncIdMap.js';
+import { cliEarlierRuns } from './syncEarlierRuns.js';
 import { fileConfigStore } from './fileConfigStore.js';
-import type { OperationOutcome } from '../src/modules/sync/DataSync.js';
+import type { InsertFn, OperationOutcome } from '../src/modules/sync/DataSync.js';
 import { removalOrg, setBackToDraftOf } from '../src/modules/forge/ForgeRunRemoval.js';
 import {
   removalAuditObjects,
@@ -689,7 +690,8 @@ and is refused, with nothing written, when they would take more data storage
 than the target has left, or make the target's automation send more emails
 than it has left today; --dry-run says what it would meet. A run of a saved
 configuration leaves as they are the records an earlier run of it copied that
-are still in the target, and inserts the others.
+are still in the target, and inserts the others; one that inserts what an
+earlier run of it left part way is refused (SYNC_EARLIER_RUN_OPEN).
 
 ${orgReactionHelp()}
 
@@ -2658,6 +2660,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     objectName: string,
     records: Record<string, unknown>[] | string[],
     batchSize: number,
+    calls?: Parameters<InsertFn>[3],
     externalIdField?: string,
   ): Promise<OperationOutcome[]> => {
     if (args.dryRun) throw new Error(`A dry run writes nothing: ${kind} ${objectName} refused.`);
@@ -2665,17 +2668,13 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     if (records.length > 0) wrote = true;
     if (kind === 'delete') return writer.delete(objectName, records as string[], batchSize);
     if (kind === 'upsert') {
-      return writer.upsert(
-        objectName,
-        externalIdField ?? 'Id',
-        records as Record<string, unknown>[],
-        batchSize,
-      );
+      const rows = records as Record<string, unknown>[];
+      return writer.upsert(objectName, externalIdField ?? 'Id', rows, batchSize, calls);
     }
     if (kind === 'update') {
       return writer.update(objectName, records as Record<string, unknown>[], batchSize);
     }
-    return writer.insert(objectName, records as Record<string, unknown>[], batchSize);
+    return writer.insert(objectName, records as Record<string, unknown>[], batchSize, calls);
   };
 
   const startedAt = new Date().toISOString();
@@ -3059,6 +3058,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     ...(saved && args.store !== undefined
       ? {
           idMap: savedConfigIdMap(nodeSyncIdMap(args.store), (configId) => saved.isSaved(configId)),
+          // And the runs of it that stopped part way, which a dry run reads too.
+          earlierRuns: cliEarlierRuns(runs, typed, args.target),
         }
       : {}),
     ...(saved
@@ -3079,10 +3080,10 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         }
       : {}),
     dataSync: new DataSync({
-      insert: (objectName, records, batchSize) => write('insert', objectName, records, batchSize),
+      insert: (object, records, size, calls) => write('insert', object, records, size, calls),
       update: (objectName, records, batchSize) => write('update', objectName, records, batchSize),
-      upsert: (objectName, externalIdField, records, batchSize) =>
-        write('upsert', objectName, records, batchSize, externalIdField),
+      upsert: (objectName, externalIdField, records, batchSize, calls) =>
+        write('upsert', objectName, records, batchSize, calls, externalIdField),
       delete: (objectName, recordIds, batchSize) =>
         write('delete', objectName, recordIds, batchSize),
       describeTargetFields,

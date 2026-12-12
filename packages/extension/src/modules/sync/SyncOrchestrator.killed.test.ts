@@ -1,0 +1,305 @@
+/**
+ * A Sync run of a saved configuration killed during a call, then run again:
+ * through the real orchestrator, `DataSync`, `BulkDataWriter`, the runs' files
+ * and the configuration's pairs on disk, against a target whose fourth call
+ * of contacts never answers. The kill is the call that never returns: no
+ * `finally` of the run is played, as a SIGKILL plays none, and the run after
+ * it is a new instance over the same store.
+ *
+ * Run between two orgs, a run killed during its fourth call of contacts left
+ * 80 of them in the target and the pair of its account alone; the next run
+ * of the configuration copied the 80 a second time, its dry run saying
+ * `insert 150` without a word.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Connection } from 'jsforce';
+import type { SyncConfig, SyncObjectConfig } from '@sandforge/shared';
+import { SyncOrchestrator } from './SyncOrchestrator.js';
+import { SyncRunRefused } from './SyncRunFailure.js';
+import { DataSync, type OperationOutcome } from './DataSync.js';
+import { BulkDataWriter, syncWriterCalls } from './BulkDataWriter.js';
+import { FieldMappingService } from './FieldMapping.js';
+import { TransformPipeline } from './TransformPipeline.js';
+import { ConflictResolver } from './ConflictResolver.js';
+import { targetWriteFieldsOf, type TargetWriteFields } from './targetWriteFields.js';
+import { nodeSyncIdMap, savedConfigIdMap } from './SyncIdMap.js';
+import { nodeSyncRunCreations, type SyncRunCreations } from './SyncRunCreations.js';
+import { simulationKey } from './SyncSimulation.js';
+import { SYNC_EARLIER_RUN_OPEN } from './earlierRunOpen.js';
+import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
+import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
+
+vi.mock('../../logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+/** A fake id: the object's prefix and a counter, the length of a real one. */
+const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+
+/** Contacts a call: the fourth call of the run's contacts is the one it is killed during. */
+const BATCH = 2;
+
+/** The source: an account, and ten contacts under it. */
+const SOURCE: Record<string, Array<Record<string, unknown>>> = {
+  Account: [{ Id: fakeId('001', 1), Name: 'Hub' }],
+  Contact: Array.from({ length: 10 }, (_, n) => ({
+    Id: fakeId('003', n + 1),
+    LastName: `Contact ${n + 1}`,
+    AccountId: fakeId('001', 1),
+  })),
+};
+
+const DESCRIBES: Record<string, TargetWriteFields> = {
+  Account: targetWriteFieldsOf({
+    name: 'Account',
+    fields: [{ name: 'Name', createable: true, type: 'string' }],
+  }),
+  Contact: targetWriteFieldsOf({
+    name: 'Contact',
+    fields: [
+      { name: 'LastName', createable: true, type: 'string' },
+      { name: 'AccountId', createable: true, type: 'reference', referenceTo: ['Account'] },
+    ],
+  }),
+};
+
+/**
+ * The target, as a jsforce connection takes the writer's calls: each create
+ * held, a lookup at a record it does not hold refused, and the call of
+ * contacts `hangOn` names never answered.
+ */
+function targetOrg() {
+  const held = new Map<string, Record<string, unknown>>();
+  let next = 900;
+  let contactCalls = 0;
+  const state = { hangOn: 0 };
+  const connection = {
+    sobject: (object: string) => ({
+      create: async (batch: Array<Record<string, unknown>>) => {
+        if (object === 'Contact' && ++contactCalls === state.hangOn) {
+          return new Promise<never>(() => undefined);
+        }
+        return batch.map((record) => {
+          const lookup = record.AccountId;
+          if (typeof lookup === 'string' && !held.has(lookup)) {
+            return {
+              success: false,
+              errors: [
+                {
+                  statusCode: 'INVALID_CROSS_REFERENCE_KEY',
+                  message: 'invalid cross reference id',
+                },
+              ],
+            };
+          }
+          const id = fakeId(object === 'Account' ? '001' : '003', next++);
+          held.set(id, { ...record, object });
+          return { id, success: true, errors: [] };
+        });
+      },
+    }),
+  } as unknown as Connection;
+  /** How many records the target holds of each key, as the orchestrator asks it. */
+  const find = async (
+    _org: string,
+    _objectConfig: SyncObjectConfig,
+    keyField: string,
+    keys: readonly (string | number | boolean)[],
+  ): Promise<ReadonlyMap<string, number>> => {
+    const found = new Map<string, number>();
+    for (const [id, record] of held) {
+      const key = simulationKey(keyField === 'Id' ? id : record[keyField]);
+      if (key !== null && keys.some((k) => simulationKey(k) === key)) found.set(key, 1);
+    }
+    return found;
+  };
+  const contacts = (): number => [...held.values()].filter((r) => r.object === 'Contact').length;
+  return { held, connection, find, state, contacts };
+}
+
+function insertOf(objectApiName: string, insertOrder: number): SyncObjectConfig {
+  return {
+    objectApiName,
+    operation: 'insert',
+    fieldMappings: [],
+    transformRules: [],
+    excludedFields: [],
+    addOnFields: [],
+    batchSize: BATCH,
+    insertOrder,
+  };
+}
+
+const CONFIG: SyncConfig = {
+  id: 'cfg-killed',
+  name: 'Hub and its contacts',
+  description: '',
+  sourceOrgId: 'src-org',
+  targetOrgId: 'tgt-org',
+  direction: 'source_to_target',
+  mode: 'full',
+  objects: [insertOf('Account', 0), insertOf('Contact', 1)],
+  conflictStrategy: 'source_wins',
+  enableRollback: false,
+  createdAt: '2026-12-01T00:00:00Z',
+  updatedAt: '2026-12-01T00:00:00Z',
+};
+
+describe('SyncOrchestrator — a run killed during a call, then run again', () => {
+  let dir: string;
+  let runs: SyncRunCreations;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'sandforge-sync-killed-'));
+    runs = nodeSyncRunCreations(dir);
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** One run of the configuration, as a command line builds it: its own writer, recorder and stores. */
+  function runOf(target: ReturnType<typeof targetOrg>, runId: string) {
+    const recorder = runs.recorder({
+      runId,
+      configId: CONFIG.id,
+      configName: CONFIG.name,
+      sourceOrgId: CONFIG.sourceOrgId,
+      targetOrgId: CONFIG.targetOrgId,
+    });
+    const writer = new BulkDataWriter({
+      connection: target.connection,
+      bulkExecutor: new BulkApiExecutor(10_000),
+      bulkManager: new BulkApiManager(),
+      retryConfig: { maxRetries: 0, initialDelay: 0, jitter: false },
+      onProgress: () => undefined,
+      log: () => undefined,
+      calls: syncWriterCalls(recorder),
+      splitOnLimits: true,
+    });
+    const unused = async (): Promise<OperationOutcome[]> => [];
+    const describeTargetFields = async (object: string) => DESCRIBES[object];
+    const orchestrator = new SyncOrchestrator({
+      dataSync: new DataSync({
+        insert: (object, records, size, calls) => writer.insert(object, records, size, calls),
+        upsert: (object, key, records, size, calls) =>
+          writer.upsert(object, key, records, size, calls),
+        update: unused,
+        delete: unused,
+        describeTargetFields,
+      }),
+      conflictResolver: new ConflictResolver(),
+      fieldMapping: new FieldMappingService(),
+      transformPipeline: new TransformPipeline(),
+      querySource: async (_org, objectConfig) => SOURCE[objectConfig.objectApiName],
+      queryTarget: async () => [],
+      findInTarget: target.find,
+      describeTargetFields,
+      readSourceIds: async (objectConfig) =>
+        SOURCE[objectConfig.objectApiName].map((row) => String(row.Id)),
+      creations: recorder,
+      idMap: savedConfigIdMap(runs.idMap(), () => true),
+      earlierRuns: {
+        list: () => runs.list(),
+        pathOf: (id) => runs.pathOf(id),
+        target: { targetOrgId: CONFIG.targetOrgId },
+        wayOut: (file, whys) => `take ${file} back (${[...whys].join(', ')})`,
+      },
+    });
+    return { orchestrator, recorder };
+  }
+
+  /** The pairs the configuration keeps on disk, read by a store of its own. */
+  async function pairsOnDisk(): Promise<ReadonlyMap<string, string>> {
+    return (
+      (await nodeSyncIdMap(dir).load(CONFIG.id, {
+        sourceOrgId: CONFIG.sourceOrgId,
+        targetOrgId: CONFIG.targetOrgId,
+      })) ?? new Map()
+    );
+  }
+
+  /** Run 1, killed: its fourth call of contacts never answers, and nothing of the run returns. */
+  async function killedRun(target: ReturnType<typeof targetOrg>): Promise<{ returned: boolean }> {
+    target.state.hangOn = 4;
+    const watch = { returned: false };
+    void runOf(target, 'run-1')
+      .orchestrator.execute(CONFIG)
+      .finally(() => {
+        watch.returned = true;
+      });
+    await vi.waitFor(async () => expect((await pairsOnDisk()).size).toBe(7), { timeout: 5_000 });
+    return watch;
+  }
+
+  it('keeps the pairs of the three calls answered before the one it was killed during, in the store and in its file', async () => {
+    const target = targetOrg();
+
+    const watch = await killedRun(target);
+
+    expect(watch.returned).toBe(false);
+    // The account and the six contacts of the three calls answered.
+    const pairs = await pairsOnDisk();
+    expect([...pairs.keys()].sort()).toEqual(
+      [fakeId('001', 1), ...[1, 2, 3, 4, 5, 6].map((n) => fakeId('003', n))]
+        .map((id) => id.slice(0, 15))
+        .sort(),
+    );
+    const kept = await runs.get('run-1');
+    expect(kept?.end).toBeUndefined();
+    expect(kept?.inFlight).toMatchObject({ objectApiName: 'Contact', rows: BATCH });
+    expect(Object.keys(kept?.copies ?? {}).sort()).toEqual(
+      [fakeId('001', 1), ...[1, 2, 3, 4, 5, 6].map((n) => fakeId('003', n))].sort(),
+    );
+    // Each call's pairs right after its answer, not once the object returned.
+    const lines = readFileSync(runs.pathOf('run-1'), 'utf8')
+      .split('\n')
+      .filter((line) => line.trim() !== '')
+      .map((line) => Object.keys(JSON.parse(line) as object)[0]);
+    const answeredCall = ['sending', 'object', 'copies'];
+    expect(lines).toEqual(['run', ...[1, 2, 3, 4].flatMap(() => answeredCall), 'sending']);
+  });
+
+  it('refuses the next run of the configuration before its first write, and its simulation names it', async () => {
+    const target = targetOrg();
+    await killedRun(target);
+    const contactsBefore = target.contacts();
+
+    const second = runOf(target, 'run-2').orchestrator;
+    const refused = await second.execute(CONFIG).catch((err: unknown) => err);
+    const simulation = await second.simulate(CONFIG);
+
+    expect(refused).toBeInstanceOf(SyncRunRefused);
+    expect((refused as SyncRunRefused).code).toBe(SYNC_EARLIER_RUN_OPEN);
+    expect((refused as SyncRunRefused).message).toContain(runs.pathOf('run-1'));
+    expect((refused as SyncRunRefused).message).toContain(
+      `a call of ${BATCH} Contact row(s) it stopped during`,
+    );
+    expect((refused as SyncRunRefused).message).toContain('Nothing was written.');
+    expect(target.contacts()).toBe(contactsBefore);
+    expect(await runs.get('run-2')).toBeUndefined();
+    expect(simulation.errorCode).toBe(SYNC_EARLIER_RUN_OPEN);
+    expect(simulation.error).toBe((refused as SyncRunRefused).message);
+  });
+
+  it('once the call is settled, leaves as they are the records the killed run copied and inserts the others', async () => {
+    const target = targetOrg();
+    await killedRun(target);
+    const call = (await runs.get('run-1'))?.inFlight;
+    expect(call).toBeDefined();
+    // What a sweep of the run's removal writes once nothing of the call is left in its window.
+    await runs.settleInFlight('run-1', call!, 'sweep', new Date().toISOString());
+    const contactsBefore = target.contacts();
+
+    const result = await runOf(target, 'run-2').orchestrator.execute(CONFIG);
+
+    const contact = result.objectResults.find((o) => o.objectApiName === 'Contact');
+    const account = result.objectResults.find((o) => o.objectApiName === 'Account');
+    expect(account).toMatchObject({ alreadyCopied: 1, success: 0 });
+    expect(contact).toMatchObject({ alreadyCopied: 6, success: 4, failed: 0 });
+    expect(target.contacts()).toBe(contactsBefore + 4);
+  });
+});

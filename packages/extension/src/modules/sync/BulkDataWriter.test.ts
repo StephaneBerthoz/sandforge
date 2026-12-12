@@ -2220,3 +2220,68 @@ describe("a Sync run's write into a target whose trigger passes a Salesforce lim
     ]);
   });
 });
+
+describe('the calls of an upsert, and of a call tried again', () => {
+  it("tells an upsert's calls to the hook it is given, beside the writer's own, as an insert tells them", async () => {
+    const h = createHarness();
+    const own: string[] = [];
+    const given: string[] = [];
+    const writer = new BulkDataWriter({
+      ...h.deps,
+      calls: {
+        sending: (_object, op, rows) => own.push(`sending ${op} ${rows}`),
+        answered: (_object, op, outcomes) => own.push(`answered ${op} ${outcomes.length}`),
+      },
+    });
+    h.sobject.upsert.mockResolvedValue([
+      { id: '001000000000001AAA', success: true, created: true, errors: [] },
+      { id: '001000000000002AAA', success: true, created: false, errors: [] },
+    ]);
+
+    await writer.upsert('Account', 'Ext__c', makeRecords(2), 200, {
+      sending: (_object, op, rows) => given.push(`sending ${op} ${rows}`),
+      answered: (_object, op, outcomes, at) =>
+        given.push(
+          `answered ${op} ${outcomes.map((o) => o.created).join(',')} ${at ?? 'in order'}`,
+        ),
+    });
+
+    expect(own).toEqual(['sending upsert 2', 'answered upsert 2']);
+    expect(given).toEqual(['sending upsert 2', 'answered upsert true,false in order']);
+  });
+
+  it('says a call again before each try after the first, and keeps what it writes over once', async () => {
+    // A call tried again after a wait writes long after the date its first
+    // line gave it: a run stopped during its second try was dated by the
+    // first, and the sweep of its removal looked a minute past that alone.
+    const h = createHarness();
+    const said: number[] = [];
+    const before = vi.fn(async () => undefined);
+    const writer = new BulkDataWriter({
+      ...h.deps,
+      retryConfig: { maxRetries: 1, initialDelay: 40, jitter: false },
+      calls: syncWriterCalls(
+        {
+          sending: () => said.push(Date.now()),
+          answered: () => undefined,
+          writing: () => undefined,
+        },
+        { before, answered: () => undefined },
+      ),
+    });
+    let tries = 0;
+    h.sobject.create.mockImplementation(async () => {
+      if (tries++ === 0) {
+        throw Object.assign(new Error('UNABLE_TO_LOCK_ROW'), { errorCode: 'UNABLE_TO_LOCK_ROW' });
+      }
+      return okResults(2);
+    });
+
+    await writer.insert('Contact', makeRecords(2), 2);
+
+    expect(tries).toBe(2);
+    expect(said).toHaveLength(2);
+    expect(said[1] - said[0]).toBeGreaterThanOrEqual(30);
+    expect(before).toHaveBeenCalledTimes(1);
+  });
+});

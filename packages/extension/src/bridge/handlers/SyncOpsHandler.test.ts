@@ -65,6 +65,7 @@ import { clearDescribeCache } from '../../core/connection/describeCache.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
 import type { SyncIdMapStore } from '../../modules/sync/SyncIdMap.js';
+import { panelWayOut, type EarlierRuns } from '../../modules/sync/earlierRunOpen.js';
 import { LineageStore } from '../../modules/audit/lineage.js';
 import {
   nodeSyncRunCreations,
@@ -2048,6 +2049,43 @@ describe('SyncOpsHandler', () => {
         created: [{ objectApiName: 'Account', ids: [CREATED] }],
       });
       expect((await creations.list()).map((run) => run.runId)).toContain('sync-no-id-1');
+    });
+
+    it('gives its run the runs this window keeps, its own read as under way, never as stopped', async () => {
+      handler.setRunCreations(creations);
+      const seen: { earlier?: EarlierRuns; running?: boolean } = {};
+      deps.services = {
+        getSandforgeSetting: vi.fn(function () {
+          return 200;
+        }),
+        syncOrchestrator: vi.fn(function (d: {
+          creations?: SyncCreationRecorder;
+          earlierRuns?: EarlierRuns;
+        }) {
+          return {
+            execute: vi.fn(async () => {
+              seen.earlier = d.earlierRuns;
+              seen.running = d.earlierRuns?.running?.(d.creations?.runId ?? '');
+              return { status: 'success', objectResults: [] };
+            }),
+          };
+        }),
+      } as unknown as HandlerDeps['services'];
+
+      await handler.handle(
+        inboundRequest({
+          id: 'sync-earlier-1',
+          type: 'sync:execute',
+          timestamp: Date.now(),
+          payload: { config: validSyncConfig() },
+        } as BaseMessage),
+      );
+
+      expect(seen.running).toBe(true);
+      expect(seen.earlier?.target).toEqual({ targetOrgId: 'tgt-org' });
+      expect(seen.earlier?.pathOf('sync-earlier-1')).toBe(creations.pathOf('sync-earlier-1'));
+      expect(seen.earlier?.wayOut).toBe(panelWayOut);
+      expect(handler.isRunning('sync-earlier-1')).toBe(false);
     });
 
     it('keeps each call of a write as it goes and as it answers, before the object is done', async () => {

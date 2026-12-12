@@ -3,7 +3,7 @@
   "files": {
     "packages/extension/cli/sandforge-clone.ts": 8760,
     "packages/extension/cli/sandforge-mcp.ts": 5548,
-    "packages/extension/cli/sandforge-sync.ts": 4879,
+    "packages/extension/cli/sandforge-sync.ts": 4889,
     "packages/extension/cli/sandforge-seed.ts": 4553,
     "packages/extension/src/modules/forge/ForgeExecutor.ts": 20495,
     "packages/extension/src/bridge/handlers/ForgeHandler.ts": 10353,
