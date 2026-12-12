@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, resolve as resolvePath } from 'node:path';
 import type { Connection } from 'jsforce';
-import { loadOrg, makeConn, type SfOrg } from '../sfSession.js';
+import { countRequests, loadOrg, makeConn, type SfOrg } from '../sfSession.js';
 import { journalDirOf } from '../journalDir.js';
 import { ownOptionWords, relayTakes } from '../relayWords.js';
 import {
@@ -1043,10 +1043,18 @@ async function removeUnderItsLock(
   }
   /** The org, reached once: before the plan when the run's journal has calls to look for. */
   let reached: { session: SfOrg; conn: Connection; org: TypedOrg } | undefined;
+  /**
+   * Every request the removal sent the target, as the org counts them, from
+   * the `sf` commands that loaded it to its last delete: none until it is
+   * reached. Its `--json` said nothing of them, and a removal of a large run
+   * costs more of the day's requests than the run did.
+   */
+  let requestsSent: () => number = () => 0;
   const reach = async (): Promise<{ session: SfOrg; conn: Connection; org: TypedOrg }> => {
     if (!reached) {
       const session = await loadOrg(args.target);
       const conn = makeConn(session);
+      requestsSent = countRequests(conn);
       reached = { session, conn, org: await typeOrg(conn) };
     }
     return reached;
@@ -1193,6 +1201,7 @@ async function removeUnderItsLock(
               ...(keptForParts.length > 0 ? { heldByOtherParts: keptForParts } : {}),
             },
             ...(removalsFile ? { removalsFile } : {}),
+            apiRequests: { sent: requestsSent() },
             elapsedMs: elapsedSince(t0),
           },
           null,

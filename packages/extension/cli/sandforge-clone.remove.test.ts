@@ -48,6 +48,7 @@ vi.mock('../src/modules/forge/AutomationMuteLease.js', async (importOriginal) =>
 });
 
 import { loadOrg, makeConn } from './sfSession.js';
+import { startFirstCountAt } from '../src/core/precheck/orgKindLive.js';
 import {
   removalOrg,
   removeRunRecords,
@@ -684,6 +685,71 @@ describe('sandforge-clone --remove', () => {
         ]);
       },
     );
+  });
+
+  describe('the requests it sends the target', () => {
+    /**
+     * The target's connection as the command line makes it of the org it
+     * loaded: its first count starts at the three `sf` commands that loaded
+     * the org, and each query goes through its `request`, as jsforce's does.
+     * Each URL its `request` was given is written down.
+     */
+    function countedTarget(): { sentThrough: string[] } {
+      const sentThrough: string[] = [];
+      const counted = {
+        ...targetConn,
+        query: async (soql: string) => {
+          await counted.request({ method: 'GET', url: '/query', body: '' });
+          return targetConn.query(soql);
+        },
+        request: async (request: Parameters<Connection['request']>[0]) => {
+          sentThrough.push(typeof request === 'string' ? request : request.url);
+          return targetConn.request(request);
+        },
+      };
+      vi.mocked(makeConn).mockImplementation(() => {
+        startFirstCountAt(counted as unknown as Connection, 3);
+        return counted as unknown as Connection;
+      });
+      return { sentThrough };
+    }
+
+    it('says in its --json every request it sent the target, the sf commands that loaded it among them, as the org counts them', async () => {
+      const { sentThrough } = countedTarget();
+
+      expect(
+        await run(['--remove', file(runSummary()), '--target', 'TGT', '--json']),
+      ).toBeUndefined();
+
+      // A Tooling request counts twice, as the org counts it.
+      const tooling = sentThrough.filter((url) => url.startsWith('/tooling/')).length;
+      expect(sentThrough.length).toBeGreaterThan(0);
+      expect(JSON.parse(stdout.join(''))).toMatchObject({
+        result: { status: 'success' },
+        apiRequests: { sent: 3 + sentThrough.length + tooling },
+      });
+    });
+
+    it('says it sent the target nothing when it never reached it', async () => {
+      countedTarget();
+      const path = file(runSummary());
+      file(
+        {
+          tool: 'sandforge-clone',
+          version: 1,
+          run: runKey(PLAN),
+          removalStamps: {},
+          removalSpans: [FIRST_SPAN],
+          removalLeft: [],
+        },
+        'clone-summary.removals.json',
+      );
+
+      expect(await run(['--remove', path, '--target', 'TGT', '--json'])).toBeUndefined();
+
+      expect(loadOrg).not.toHaveBeenCalled();
+      expect(JSON.parse(stdout.join(''))).toMatchObject({ apiRequests: { sent: 0 } });
+    });
   });
 
   describe('the removal', () => {
