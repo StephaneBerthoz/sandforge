@@ -701,11 +701,18 @@ describe('a seed from the command line', () => {
     const runId = readRunFile(atKill ?? '')?.runId ?? '';
     stdout.length = 0;
 
-    await main(['node', 'sandforge-seed.ts', '--remove', runId, '--target', 'TGT', '--json']);
+    // The second call was under way at the kill: until a sweep settles it,
+    // the removal takes what the file names and ends 3, partial.
+    vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+      throw new Error(`exit ${code}`);
+    }) as never);
+    await expect(
+      main(['node', 'sandforge-seed.ts', '--remove', runId, '--target', 'TGT', '--json']),
+    ).rejects.toThrow('exit 3');
 
     expect(memory.all('Asset')).toEqual([]);
     expect(JSON.parse(stdout.join(''))).toMatchObject({
-      result: { status: 'success', planned: 50 },
+      result: { status: 'partial', planned: 50 },
     });
   });
 
