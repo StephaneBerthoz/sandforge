@@ -601,6 +601,30 @@ export interface ForgeRunLine {
   maxTotal: number;
   /** Write although the target runs automation as the records go in: the file's acceptance. */
   acceptAutomation: boolean;
+  /**
+   * Of a record, a query or tables, the anonymization the line says, as
+   * {@link forgeAnonymizeOf} gives it: `--anonymize`, `--no-anonymize`, or
+   * neither, the clone then anonymizing a production source.
+   */
+  anonymize?: boolean;
+}
+
+/**
+ * What the line of a resource of a record, a query or tables says of its
+ * anonymization: `--anonymize` when its template anonymizes, as the clone
+ * reads the template; `--no-anonymize` when it does not and the file accepts
+ * real data (`accept: { realData: true }`); neither otherwise. The clone
+ * anonymizes a production source unless told, at every depth: without the
+ * flag, a file that accepts a production's data as it is, reviewed where the
+ * repository is, would have it anonymized all the same, under a plan that
+ * says "written as read". A production source the file does not accept is
+ * refused at the plan (`realDataRefusal`) before any line runs.
+ */
+export function forgeAnonymizeOf(run: Pick<EnvForgeRun, 'template' | 'acceptRealData'>): {
+  anonymize?: boolean;
+} {
+  if (run.template?.config.anonymizePII === true) return { anonymize: true };
+  return run.acceptRealData ? { anonymize: false } : {};
 }
 
 /** What a run and its dry run are given alike: the same records, planned then written. */
@@ -644,6 +668,11 @@ function forgeRunSwitches(input: ForgeRunLine): string[] {
     // The environment reads the clone's own gates; the row counts of the
     // target it prints first are thirty reads it does not need.
     '--skip-preflight',
+    ...(input.anonymize === true
+      ? ['--anonymize']
+      : input.anonymize === false
+        ? ['--no-anonymize']
+        : []),
     ...(input.acceptAutomation ? ['--accept-automation'] : []),
   ];
 }

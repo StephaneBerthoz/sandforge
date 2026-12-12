@@ -42,6 +42,7 @@ import { rootsSha256 } from '../../../src/modules/forge/stages/QueryRoots.js';
 import { StepAnswerError } from './common.js';
 import {
   FORGE_SCRIPT,
+  forgeAnonymizeOf,
   forgeAnonymizes,
   forgeApplyLine,
   forgeDryRunCount,
@@ -622,6 +623,68 @@ describe('the lines of a forge resource', () => {
     expect(() => forgeDryRunLine({ ...input, source: '-SRC' })).toThrow(
       '--source cannot be "-SRC"',
     );
+  });
+});
+
+describe('the anonymization the line of a forge resource of tables or a record says', () => {
+  /** The dry run's and the run's lines of `resource`, as the clone reads them, with what each says. */
+  function linesOf(resource: EnvForgeResource) {
+    const run = converted(resource);
+    const template = join(dir, 'template.json');
+    writeFileSync(template, JSON.stringify(run.template));
+    const line = {
+      source: 'SRC',
+      target: 'TGT',
+      templateFile: template,
+      tables: run.tables ?? [],
+      maxTotal: 4,
+      acceptAutomation: false,
+      ...forgeAnonymizeOf(run),
+    };
+    const dry = forgeDryRunLine(line);
+    const applied = forgeApplyLine({ ...line, summary: join(dir, '1.summary.json') });
+    return {
+      dry,
+      applied,
+      read: parseCloneArgs(['node', 'sandforge-clone.ts', ...dry]),
+      readApplied: parseCloneArgs(['node', 'sandforge-clone.ts', ...applied]),
+    };
+  }
+
+  it('says --no-anonymize for a file that accepts real data and anonymizes nothing: a production source is copied as the file accepts', () => {
+    const { dry, applied, read, readApplied } = linesOf({ ...tables, accept: { realData: true } });
+
+    expect(dry).toContain('--no-anonymize');
+    expect(applied).toContain('--no-anonymize');
+    expect(dry).not.toContain('--anonymize');
+    // Read by the clone of tables, no longer refused as a clone of the whole org's own.
+    for (const args of [read, readApplied]) {
+      expect(args).toMatchObject({ anonymize: false, anonymizeGiven: true });
+    }
+  });
+
+  it('says --anonymize for a template that anonymizes, whatever the file accepts', () => {
+    for (const resource of [
+      { ...tables, anonymize: { rules: { email: 'fake' as const } } },
+      { ...tables, anonymize: { rules: { email: 'fake' as const } }, accept: { realData: true } },
+      // A template that sets no method anonymizes all the same, by each
+      // category's default: the clone reads its switch, not its methods.
+      { ...tables, anonymize: { rules: {} }, accept: { realData: true } },
+    ]) {
+      const { dry, read } = linesOf(resource);
+      expect(dry).toContain('--anonymize');
+      expect(dry).not.toContain('--no-anonymize');
+      expect(read).toMatchObject({ anonymize: true, anonymizeGiven: true });
+    }
+  });
+
+  it('says neither for a file that accepts no real data and anonymizes nothing: the clone types the source, a production being refused at the plan', () => {
+    const { dry, read } = linesOf(tables);
+
+    expect(dry).not.toContain('--anonymize');
+    expect(dry).not.toContain('--no-anonymize');
+    expect(read).toMatchObject({ anonymize: false, anonymizeGiven: false });
+    expect(forgeAnonymizeOf(converted(tables))).toEqual({});
   });
 });
 
