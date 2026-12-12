@@ -404,12 +404,21 @@ export function useForgeForm(): ForgeFormState {
   const everythingByDefault = useAnonymizationModeStore((st) => st.setting === 'everything');
   const [anonymize, setAnonymizeState] = useState(everythingByDefault);
   const anonymizeChosen = useRef(false);
+  /**
+   * A template or a past run put back in the form left the box off: what it
+   * holds for a source of no real data, in place of the mode's default, until
+   * a choice is made. See `offToTheSource`.
+   */
+  const anonymizeOffByFile = useRef(false);
   const setAnonymize = useCallback((on: boolean): void => {
     anonymizeChosen.current = true;
+    anonymizeOffByFile.current = false;
     setAnonymizeState(on);
   }, []);
   useEffect(() => {
-    if (everythingByDefault && !anonymizeChosen.current) setAnonymizeState(true);
+    if (everythingByDefault && !anonymizeChosen.current && !anonymizeOffByFile.current) {
+      setAnonymizeState(true);
+    }
   }, [everythingByDefault]);
   const [skipEmpty, setSkipEmpty] = useState(false);
   const [expandOrphanParents, setExpandOrphanParents] = useState(false);
@@ -473,7 +482,9 @@ export function useForgeForm(): ForgeFormState {
     (nextDepth: ForgeDepth, nextSourceId: string): void => {
       const real = holdsRealData(orgs.find((o) => o.id === nextSourceId));
       if (nextDepth === 'all' && real) setAnonymize(true);
-      else if (!anonymizeChosen.current) setAnonymizeState(everythingByDefault || real);
+      else if (!anonymizeChosen.current) {
+        setAnonymizeState(real || (everythingByDefault && !anonymizeOffByFile.current));
+      }
     },
     [orgs, setAnonymize, everythingByDefault],
   );
@@ -1160,6 +1171,26 @@ export function useForgeForm(): ForgeFormState {
   );
 
   /**
+   * A template's or a past run's Anonymize PII left off is no choice of the
+   * user's: put back in the form, it marked the box chosen, and a production
+   * org picked as the source after it left the box off, where the command
+   * line anonymizes the same template from such a source. The box follows the
+   * source again — ticked for one that holds real people's data, now or once
+   * picked — and stays off for any other, as the file left it, until the
+   * user's own choice. A template or a run that anonymizes is a choice.
+   */
+  const offToTheSource = useCallback(
+    (config: ForgeRunConfig): void => {
+      if (config.anonymizePII) return;
+      anonymizeChosen.current = false;
+      anonymizeOffByFile.current = true;
+      const all = config.inputMode === 'org' || config.depth === 'all';
+      anonymizeFor(all ? 'all' : config.depth, sourceOrgId);
+    },
+    [anonymizeFor, sourceOrgId],
+  );
+
+  /**
    * Refill the form from a past run's stored configuration.
    *
    * Forge runs in three steps (discover -> plan -> execute), so a re-run puts
@@ -1202,6 +1233,7 @@ export function useForgeForm(): ForgeFormState {
       );
       setSelectedTemplate(mode === 'template' ? (config.templateId ?? '') : '');
       applyRunOptions(config);
+      offToTheSource(config);
       setCarried(carriedChoices(config));
       setCarriedFiles(null);
       setAnonymizeFieldChoices(null);
@@ -1209,7 +1241,7 @@ export function useForgeForm(): ForgeFormState {
       // ago; keeping it would caption the new one with the old one's counts.
       resetPreview();
     },
-    [applyRunOptions, resetPreview, setAnonymizeFieldChoices],
+    [applyRunOptions, offToTheSource, resetPreview, setAnonymizeFieldChoices],
   );
 
   /**
@@ -1231,6 +1263,7 @@ export function useForgeForm(): ForgeFormState {
       setInputMode('template');
       setSelectedTemplate(template.id);
       applyRunOptions(template.config);
+      offToTheSource(template.config);
       setCarried(carriedChoices(template.config));
       setCarriedFiles(template.files ?? null);
       setAnonymizeFieldChoices(template.anonymization?.fields ?? null);
@@ -1245,6 +1278,7 @@ export function useForgeForm(): ForgeFormState {
     },
     [
       applyRunOptions,
+      offToTheSource,
       setAnonymizationRules,
       setAnonymizationPresetId,
       setAnonymizeFieldChoices,

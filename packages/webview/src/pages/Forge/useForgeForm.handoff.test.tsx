@@ -6,6 +6,7 @@ import type { SalesforceOrg } from '@sandforge/shared';
 import { useForgeForm } from './useForgeForm';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { useAnonymizationModeStore } from '../../stores/useAnonymizationModeStore';
 
 /**
  * The Home hero hands a record id to the Forge form through the store, where
@@ -267,6 +268,84 @@ describe('useForgeForm, Anonymize PII for a source that holds real people’s da
     const table = renderHook(() => useForgeForm(), { wrapper: StrictMode });
     expect(table.result.current.sourceOrgId).toBe(SANDBOX.id);
     expect(table.result.current.anonymize).toBe(false);
+  });
+
+  /** A run or a template of a record, left with Anonymize PII as `anonymizePII` says. */
+  const runOf = (anonymizePII: boolean) => ({
+    inputMode: 'record' as const,
+    recordId: '001000000000001AAA',
+    depth: 'direct' as const,
+    sourceOrgId: '',
+    targetOrgId: '',
+    anonymizePII,
+    skipEmpty: false,
+    batchSize: 'auto' as const,
+  });
+  /** A saved template of a record, anonymizing or not. */
+  const templateOf = (anonymizePII: boolean) => ({
+    id: 'tpl-1',
+    name: 'Accounts',
+    description: '',
+    config: runOf(anonymizePII),
+    objectCount: 1,
+    recordCount: 1,
+    createdAt: '2026-10-01T08:00:00.000Z',
+    lastUsedAt: '2026-10-01T08:00:00.000Z',
+  });
+
+  it('ticks it for a production source picked after a template or a past run that anonymizes nothing, which is no choice of the user’s', () => {
+    for (const apply of [
+      (form: ReturnType<typeof useForgeForm>) => form.applyTemplate(templateOf(false)),
+      (form: ReturnType<typeof useForgeForm>) => form.applyHistoryConfig(runOf(false)),
+    ]) {
+      const { result, unmount } = renderHook(() => useForgeForm());
+      act(() => {
+        apply(result.current);
+      });
+      expect(result.current.anonymize).toBe(false);
+
+      act(() => result.current.setSourceOrgId(PRODUCTION.id));
+      expect(result.current.anonymize).toBe(true);
+      act(() => result.current.setSourceOrgId(SANDBOX.id));
+      expect(result.current.anonymize).toBe(false);
+      unmount();
+    }
+  });
+
+  it('ticks it at once for a template that anonymizes nothing put in the form with a production source, and keeps the tick of one that anonymizes', () => {
+    const { result } = renderHook(() => useForgeForm());
+    act(() => result.current.setSourceOrgId(PRODUCTION.id));
+    act(() => result.current.setAnonymize(false));
+
+    act(() => {
+      result.current.applyTemplate(templateOf(false));
+    });
+    expect(result.current.anonymize).toBe(true);
+
+    // A template that anonymizes is a choice: a source of no real data keeps it.
+    act(() => {
+      result.current.applyTemplate(templateOf(true));
+    });
+    act(() => result.current.setSourceOrgId(SANDBOX.id));
+    expect(result.current.anonymize).toBe(true);
+  });
+
+  it('keeps off, in the mode everything, what a template left off for a source of no real data, and ticks it for a production', () => {
+    useAnonymizationModeStore.setState({ setting: 'everything' });
+    try {
+      const { result } = renderHook(() => useForgeForm());
+      expect(result.current.anonymize).toBe(true);
+      act(() => {
+        result.current.applyTemplate(templateOf(false));
+      });
+      expect(result.current.anonymize).toBe(false);
+      act(() => result.current.setSourceOrgId(STAGING.id));
+      expect(result.current.anonymize).toBe(true);
+      act(() => result.current.setSourceOrgId(SANDBOX.id));
+      expect(result.current.anonymize).toBe(false);
+    } finally {
+      useAnonymizationModeStore.setState({ setting: undefined });
+    }
   });
 
   it('ticks it for a table handed over from a production org', () => {

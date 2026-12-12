@@ -1659,6 +1659,36 @@ describe('ForgeInput with ALL picked', () => {
     expect(discover.config.anonymizePII).toBe(false);
   });
 
+  it('turns Anonymize PII on for a production source picked after a template that anonymizes nothing, and says why', () => {
+    mockTemplates.list.push({
+      id: 'tpl-plain',
+      name: 'Plain accounts',
+      description: '',
+      config: {
+        inputMode: 'record',
+        recordId: '001XXXXXXXXXXXXXXX',
+        depth: 'direct',
+        anonymizePII: false,
+        skipEmpty: true,
+        batchSize: 'auto',
+      },
+      objectCount: 1,
+      recordCount: 1,
+      createdAt: '2026-09-01T08:00:00.000Z',
+      lastUsedAt: '2026-09-01T08:00:00.000Z',
+    });
+    render(<ForgeInput />);
+    fireEvent.mouseDown(screen.getByTestId('forge-tab-template'));
+    fireEvent.click(screen.getByTestId('forge-template-apply-tpl-plain'));
+    const anonymize = screen.getByTestId('forge-anonymize-toggle') as HTMLInputElement;
+    expect(anonymize.checked).toBe(false);
+
+    selectOrg('forge-source-org', 'org-prod');
+
+    expect(anonymize.checked).toBe(true);
+    expect(screen.getByTestId('forge-real-data').textContent).toContain('ProdOrg');
+  });
+
   it('leaves Anonymize PII as it is for a sandbox source', () => {
     renderAll();
 
