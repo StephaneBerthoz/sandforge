@@ -1036,7 +1036,14 @@ those values. It writes nothing.
   A value its rule writes as it was is counted apart, never as left: a
   constant that was the value already, a truncation of a value no longer than
   what it keeps, characters a shuffle cannot reorder, text a redaction found
-  nothing to replace in
+  nothing to replace in. A made-up name the masking drew again is not: on a
+  sandbox masked before, whose names were drawn from the same hundred first
+  names and hundred last names, a Fake rule gives about one record in a
+  hundred the first name, or the last name, it already held, and that record
+  counts as a value left. The draw is keyed by the run's own key, which the
+  snapshot does not keep, and follows the order the run read its records in:
+  the verification cannot draw it again to tell. Open the records it names:
+  a made-up name on both sides is the draw's, not a person's
 - **Found elsewhere.** In every text field of the record -- text, long and
   rich text, email, phone, URL, not only the masked fields -- an email
   address kept from a masked field, a phone number by its last 8 digits, as
