@@ -244,7 +244,7 @@ Options:
                          back as it ends; what no bypass keeps quiet still
                          runs, and is named. Refused on a production org and
                          for a user who cannot assign permission sets, exit
-                         1; with --plan-only, says what would be muted and
+                         1; with --dry-run, says what would be muted and
                          assigns nothing                   (default: off)
   --fit share            fit the plan to the data storage the target has left:
                          keep the largest share of every selected object that
@@ -263,7 +263,7 @@ Options:
                          the lookups of each selected object first. The
                          records are said object by object, then the gate is
                          met again by them; a plan that cannot be cut to fit
-                         is refused, exit 1. With --plan-only, says them and
+                         is refused, exit 1. With --dry-run, says them and
                          what they meet, and --json names the ids kept
                                                            (default: off)
   --fit-cap <Object>=<n> | <n>
@@ -287,7 +287,7 @@ Options:
                          read nowhere                     (default: off)
 ${checkpointFirstHelp({
   run: 'the run',
-  simulation: '--plan-only',
+  simulation: '--dry-run',
   note: ['An Autopilot run has no removal: a rewind to this', 'checkpoint is what takes it back.'],
 })}
   --json                 emit the run summary as JSON, with the id
@@ -313,7 +313,7 @@ lookup empty or as drafts, and --json names every record it created. Ctrl-C
 again ends the process at once.
 
 A production target is refused before the scan: Autopilot writes to sandboxes
-and Developer Edition orgs only, and --plan-only, which only reads, runs
+and Developer Edition orgs only, and --dry-run, which only reads, runs
 against any org.
 
 A run refused before its first write says each reason on a line of its own,
@@ -609,12 +609,12 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const targetConn = makeConn(targetSession);
   // Refused before the scan on a production org, or one that will not say
   // what it is: nothing keeps what an Autopilot run creates, and its write
-  // gate held it to volumes alone. --plan-only only reads.
+  // gate held it to volumes alone. --dry-run only reads.
   const typedTarget = !args.planOnly
     ? await refuseProductionTarget(targetConn, args.target, {
         tool: 'sandforge autopilot',
         action: 'write',
-        readOnly: '--plan-only',
+        readOnly: '--dry-run',
       })
     : undefined;
   // The checkpoint the run takes of what it writes before its first write:

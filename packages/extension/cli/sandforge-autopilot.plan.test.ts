@@ -581,16 +581,23 @@ describe('sandforge-autopilot — what the command line refuses, and how a run e
     expect(err.join('')).toContain(
       'TGT is a production org (its Organization record says IsSandbox false, edition ' +
         'Enterprise Edition): sandforge autopilot writes to sandboxes and Developer Edition ' +
-        'orgs only. Nothing was written; --plan-only, which only reads, runs against it.',
+        'orgs only. Nothing was written; --dry-run, which only reads, runs against it.',
     );
   });
 
-  it('plans against a production org all the same with --plan-only, which only reads', async () => {
-    orgs(150, 15, { IsSandbox: false, OrganizationType: 'Enterprise Edition' });
+  it('plans against a production org all the same with --dry-run, which the refusal names, as with --plan-only', async () => {
+    for (const flag of ['--dry-run', '--plan-only']) {
+      const { create } = orgs(150, 15, {
+        IsSandbox: false,
+        OrganizationType: 'Enterprise Edition',
+      });
+      out.length = 0;
 
-    await main(argv('--object', 'Lead', '--plan-only'));
+      await main(argv('--object', 'Lead', flag));
 
-    expect(out.join('')).toContain('plan: ');
+      expect(out.join('')).toContain('plan: ');
+      expect(create).not.toHaveBeenCalled();
+    }
   });
 
   it('refuses --plan-only=true, which it dropped and ran for real, before any org is reached', () => {

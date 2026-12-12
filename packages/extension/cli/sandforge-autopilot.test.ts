@@ -62,6 +62,17 @@ describe('sandforge-autopilot — the dry run', () => {
     const examples = help.slice(help.indexOf('Examples'), help.indexOf('\nUsage:'));
     expect(examples.split('\n').find((each) => each.startsWith('  '))).toMatch(/ --dry-run$/);
   });
+
+  it('names --plan-only only to say it is the older name of --dry-run', () => {
+    // The mute, the fit, the checkpoint and the production refusal said
+    // --plan-only, the help's first name for it --dry-run.
+    const lines = helpText()
+      .split('\n')
+      .filter((each) => each.includes('--plan-only'));
+    expect(lines).toEqual([
+      '  --plan-only            the same as --dry-run, its older name, still read',
+    ]);
+  });
 });
 
 describe('sandforge-autopilot — what it asks of the target', () => {
