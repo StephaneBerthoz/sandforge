@@ -5,10 +5,12 @@
  * refreshed token, and an org's check as it is connected
  * (`AuthProvider.validateConnection`), its Organization record read beside.
  *
- * None of them is any act's own, and the org counts each against its day: a
- * command line that says what it sent an org counts them with what its act
- * sent (`cli/panelHost.ts`), where its count left out the five that connect
- * an org and check the connection its act reads through.
+ * None of them is any act's own, and the org counts each against its day,
+ * but for the identity URL on the login host, which it does not count
+ * (`countRequests`): a command line that says what it sent an org counts
+ * them with what its act sent (`cli/panelHost.ts`), where its count left out
+ * the three that connect an org and check the connection its act reads
+ * through — five calls, the two identity URLs free.
  */
 
 import type { Connection } from 'jsforce';
