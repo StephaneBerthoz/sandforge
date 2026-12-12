@@ -38,6 +38,21 @@
  * - an assertion that a text is not there, or that pins the platform it reads
  *   (`lineOn('linux')`), holds on Windows whatever its quotes.
  *
+ * The folder is the kind it sees least. Of the 21 expectations of the package
+ * written with `resolve('/…')`, written back as `join('/…')`, it names 10
+ * (measured on 05/12, again on 12/12). The other 11 hand the folder over in a
+ * way it does not follow:
+ * - a function that calls the one that resolves (`journalRootOf`,
+ *   `defaultBackupStoreOf`, `envJournalDirOf`), so that a module which reuses
+ *   `journalDirOf` is out of its sight;
+ * - a folder passed as a plain argument (`auditHostFolderOf('/j', …)`,
+ *   `handoffPathOf('/j', …)`, `parseArgs(…, '/work').file`);
+ * - a constant (`STORE = resolve('/journal/checkpoints')`);
+ * - a folder under a key that names no environment variable (`place: { file:
+ *   '/runner/…' }`), or set in a fixture before the assertion
+ *   (`frozenResolved()`).
+ * Those still fail on the Windows leg of CI, not here.
+ *
  * A test this gate names that holds on Windows is the gate's mistake, not the
  * test's: write the line that misled it as a sample of the last test below,
  * among those named none, and narrow the rule that named it until the sample
