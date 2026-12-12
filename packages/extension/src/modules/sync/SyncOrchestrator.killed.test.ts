@@ -597,6 +597,33 @@ describe('SyncOrchestrator — a run killed during a call, then run again', () =
       expect(await accountPair()).toBe(copy);
     });
 
+    it('says on the account’s result a pair the store would not keep, as the run is stopped before the pass', async () => {
+      const target = targetOrg();
+      const stop = new AbortController();
+      target.state.created = (object) => {
+        if (object === 'Account') stop.abort();
+      };
+      const base = savedConfigIdMap(runs.idMap(), () => true);
+      const idMap = {
+        ...base,
+        record: async (...args: Parameters<typeof base.record>): ReturnType<typeof base.record> => {
+          if (args[2] === 'Account') throw new Error('EACCES: permission denied');
+          return base.record(...args);
+        },
+      };
+
+      const result = await runOf(target, 'run-stopped-unkept', source, config, {
+        signal: stop.signal,
+        idMap,
+      }).orchestrator.execute(config);
+
+      expect(result.objectResults.map((o) => o.objectApiName)).toEqual(['Account']);
+      expect(result.objectResults[0].errors.join(' ')).toContain(
+        'Which record of the target each record this run wrote became could not all be kept ' +
+          '(EACCES: permission denied)',
+      );
+    });
+
     it('says on the account’s result a pair the store would not keep, noted once the pass has run', async () => {
       // Noted after the account's result was pushed, a pair the store refused
       // was said by no result, and the next run copied the account again.
