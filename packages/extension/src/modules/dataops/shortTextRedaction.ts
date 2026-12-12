@@ -32,7 +32,7 @@
  * characters: found as a word, a state or a country code — "IT", "DE", "IN" —
  * took "Head of IT" and "Directeur de la communication" for the record's. Nor
  * is a placeholder a record holds for a name — "Unknown", "N/A", "TBD",
- * "None", whatever the case. A first name that is a common word is: which
+ * "None", whatever the case and the signs around it. A first name that is a common word is: which
  * field a value came from is not known here, and "Dean" took "Dean of
  * Students" for the record's.
  */
@@ -153,10 +153,18 @@ function wordsPattern(original: string): RegExp {
  */
 const PLACEHOLDERS: ReadonlySet<string> = new Set(['unknown', 'n/a', 'tbd', 'none']);
 
+/** The signs and spaces around a value: "Unknown." and "(unknown)" are the placeholder too. */
+const AROUND = /^[\p{P}\p{S}\s]+|[\p{P}\p{S}\s]+$/gu;
+
+/** Whether a value is a placeholder, whatever its case and the signs around it. */
+function isPlaceholder(original: string): boolean {
+  return PLACEHOLDERS.has(original.replace(AROUND, '').toLowerCase());
+}
+
 /**
  * The values of the record a short text is read for: those the run writes
  * over with a value of its own, of three characters or more, none of them a
- * placeholder ({@link PLACEHOLDERS}).
+ * placeholder ({@link isPlaceholder}).
  */
 function lookedFor(values: readonly KnownValue[]): KnownValue[] {
   return values.filter((value) => {
@@ -166,7 +174,7 @@ function lookedFor(values: readonly KnownValue[]): KnownValue[] {
       value.masked !== '' &&
       original.length >= 3 &&
       original !== value.masked &&
-      !PLACEHOLDERS.has(original.toLowerCase())
+      !isPlaceholder(original)
     );
   });
 }

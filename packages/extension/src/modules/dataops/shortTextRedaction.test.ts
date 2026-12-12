@@ -174,6 +174,16 @@ describe('redactShortText', () => {
     for (const text of ['Unknown', 'unknown department', 'N/A', 'n/a', 'TBD', 'None', 'none yet']) {
       expect(redactShortText(text, { known, digest, length: 80 }), text).toBe(text);
     }
+    // Typed with a sign around it, the placeholder is one all the same.
+    const signed: KnownValue[] = [
+      { original: 'Unknown.', masked: 'Hale' },
+      { original: '(unknown)', masked: 'Oak' },
+      { original: '[[Unknown]]', masked: 'Lane' },
+      { original: ' n/a ', masked: 'Ash' },
+    ];
+    for (const text of ['Unknown.', '(unknown)', '[[Unknown]]', 'n/a', 'Office (unknown)']) {
+      expect(redactShortText(text, { known: signed, digest, length: 80 }), text).toBe(text);
+    }
     // A name of the record beside them is still looked for.
     expect(
       redactShortText('Unknown, ask Martinez', {
