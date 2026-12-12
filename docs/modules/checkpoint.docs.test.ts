@@ -1305,7 +1305,9 @@ describe('the README lines of the module', () => {
       const row = section(source(path), '## Modules')
         .split('\n')
         .find((line) => line.startsWith('| **Checkpoints**'));
-      expect(row).toContain('whoever did it; the rewind itself can be undone.');
+      expect(row).toContain(
+        "Rewinds an org's data to a checkpoint on this machine, and undoes a rewind.",
+      );
     }
   });
 
@@ -1315,11 +1317,19 @@ describe('the README lines of the module', () => {
     expect(DIFF).toContain(
       "...(byOther > 0 ? [{ reason: 'deletedByOther' as const, count: byOther }] : []),",
     );
+    // The module's row of twenty words says what a rewind does, not whose
+    // changes it takes back: the section below says it, and so does the
+    // guide the row links, each with the two permissions it needs.
+    expect(DOC).toContain(
+      'its Rewind deletes what was added, gives back what changed and brings back what was ' +
+        'deleted, whoever did it -- with View All Data and Modify All Data;',
+    );
     for (const path of READMES) {
       const text = source(path);
-      expect(section(text, '## Modules')).toContain(
-        'brings back what was deleted — with View All Data and Modify All Data, whoever did it;',
-      );
+      const row = section(text, '## Modules')
+        .split('\n')
+        .find((line) => line.startsWith('| **Checkpoints**'));
+      expect(row).toMatch(/docs\/modules\/checkpoint\.md\)/);
       expect(section(text, '## Rewind an org to a checkpoint')).toContain(
         'whoever changed it since — you, your testers, flows or integrations — when the user ' +
           'SandForge connects as has View All Data and Modify All Data.',

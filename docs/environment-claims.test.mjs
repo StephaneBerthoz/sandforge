@@ -61,6 +61,8 @@ const GUIDE_ROW = GUIDE.split('\n').find((line) =>
   line.startsWith('| `packages/extension/cli/sandforge-env.ts`'),
 );
 const GUIDE_ENV = section(GUIDE, '## An environment as code');
+/** The environments guide the README sends a reader to, its lines joined as they read. */
+const ENVIRONMENTS = read('docs', 'environments.md').replace(/\s+/g, ' ');
 const FAQ = section(
   read('docs', 'faq.md'),
   '### Can I describe test data in a file my CI applies?',
@@ -111,35 +113,38 @@ test('each page names every kind of resource the file has, and what applies it',
     USERS_KIND.includes("function usersSwitches(verb: 'plan' | 'apply', input: UsersLine)"),
   );
 
-  /** Per kind, the words each page gives it. */
+  /**
+   * Per kind, the words each page gives it. The README shows a seed in its
+   * six-line file and names the other five in one line.
+   */
   const said = {
     seed: {
-      readme: 'so many contacts under each',
+      readme: 'kind: seed',
       guide: 'the seed',
       faq: "Seed's",
     },
     forge: {
-      readme: 'records cloned from an org it names',
+      readme: 'clone records from another org',
       guide: 'the clone',
       faq: "Forge's",
     },
     frozen: {
-      readme: 'a Frozen Dataset it loads',
+      readme: 'load a Frozen Dataset',
       guide: "Frozen's load",
       faq: "Frozen Dataset's",
     },
     mask: {
-      readme: 'the records a sandbox copied from production already holds, masked',
+      readme: 'mask what a sandbox copied from production',
       guide: "DataOps' masking for a mask resource",
       faq: "DataOps'",
     },
     users: {
-      readme: 'the users its testers sign in as, handed back by a users resource',
+      readme: 'hand its users back',
       guide: '`sandforge users` for a users resource',
       faq: '`sandforge users` for a users resource',
     },
     replay: {
-      readme: 'from a checkpoint a replay resource replays',
+      readme: 'replay a checkpoint',
       guide: '`sandforge checkpoint replay` for a replay resource',
       faq: '`sandforge checkpoint replay` for a replay resource',
     },
@@ -151,10 +156,28 @@ test('each page names every kind of resource the file has, and what applies it',
     assert.ok(GUIDE_SCRIPTS.includes(words.guide), `CI guide: what a ${kind} resource runs`);
     assert.ok(FAQ.includes(words.faq), `FAQ: what a ${kind} resource runs`);
   }
+  // What applies each kind, the README leaves to the guide its line sends to
+  // ("has each"): the guide names the script of every kind, from the dispatch
+  // table, and hands a refreshed sandbox back the users first.
   assert.ok(
-    README.includes(
-      '`apply` writes it through Seed, Forge, Frozen Dataset and DataOps, `sandforge users` and `sandforge checkpoint replay`, the users first',
+    README.includes('or replay a checkpoint: [the guide](docs/environments.md) has each.'),
+    'README: the line that names the kinds no longer sends to the guide',
+  );
+  const appliedBy = Object.entries(scriptsOfKinds())
+    .map(([kind, script]) => {
+      const command = script.replace('sandforge-', 'sandforge ');
+      return `\`${kind === 'replay' ? `${command} replay` : command}\` for a ${kind} resource`;
+    })
+    .join(', ');
+  assert.ok(
+    ENVIRONMENTS.includes(`Each resource of the file is applied by its script -- ${appliedBy} --`),
+    `the environments guide does not say what applies each kind: ${appliedBy}`,
+  );
+  assert.ok(
+    ENVIRONMENTS.includes(
+      'One file, applied by one command after each refresh, hands the sandbox back: the users first,',
     ),
+    'the environments guide no longer hands the users back first',
   );
   assert.ok(
     FAQ.includes(

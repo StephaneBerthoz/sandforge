@@ -769,18 +769,33 @@ test('the CI guide gets an auth URL from the command that prints it, and documen
 
 // ── DataOps backs up what an anonymization overwrites ─────────────────────
 
-test('both READMEs sell the DataOps snapshot as what it is', () => {
+/** The DataOps guide every README row links, its lines joined as they read. */
+const DATAOPS_GUIDE = () => read('docs', 'modules', 'dataops.md').replace(/\s+/g, ' ');
+
+test('both READMEs sell the DataOps snapshot as what it is, or leave it to the guide that does', () => {
   assert.match(
     read(...WEBVIEW_SRC, 'pages', 'DataOps', 'BackupCreate.tsx'),
     /the objects it reads follow the templates/,
     'Create backup may pick its objects now — re-read the DataOps rows',
   );
+  // The row of twenty words names no snapshot; the guide it links says what
+  // one holds.
+  assert.ok(
+    DATAOPS_GUIDE().includes(
+      '**Create backup**, beside the template on the Masking tab, takes a copy of the objects a masking run writes over.',
+    ),
+    'the DataOps guide no longer says what a backup holds',
+  );
   for (const relPath of READMES) {
     const text = read(...relPath.split('/'));
     const dataops = text.split('\n').find((line) => line.startsWith('| **DataOps**'));
     assert.ok(dataops, `${relPath}: the DataOps row is gone`);
+    assert.match(dataops, /docs\/modules\/dataops\.md\)/, `${relPath}: the row links no guide`);
     assert.doesNotMatch(dataops, /\|\s*Backup and restore/, `${relPath}: no backup of any object`);
-    assert.match(dataops, /anonymization writes over/);
+    // A row that names the snapshot again says what it holds.
+    if (/\b(?:backup|snapshot|restore)/i.test(dataops)) {
+      assert.match(dataops, /anonymization writes over/, relPath);
+    }
     // The screenshot gallery left the README with 1.83.0; a caption put back
     // must still say what the snapshot is.
     const caption = text.split('\n').find((line) => line.includes('screenshots/dataops.png'));
@@ -794,10 +809,11 @@ test('both READMEs sell the DataOps snapshot as what it is', () => {
 /**
  * Masking reads how the org classifies its fields in Setup, offers to delete
  * the field history of what it masks, and verifies afterwards what the org
- * still holds. The row says the three in one sentence, each as the panel
- * offers it: a row that outlives one of them sells a gesture no page shows.
+ * still holds. The row of twenty words keeps the last, as the panel offers
+ * it: a button, never a check said done. The guide it links says the three:
+ * a page that outlives one of them sells a gesture no screen shows.
  */
-test('both READMEs say what a masking reaches, deletes and checks, as the panel offers it', () => {
+test('both READMEs offer to verify a masking as the panel does, and the DataOps guide says what it reaches and deletes', () => {
   assert.match(
     label('dataops.automatic.unread'),
     /where the org classifies a field/,
@@ -813,14 +829,31 @@ test('both READMEs say what a masking reaches, deletes and checks, as the panel 
     /No value left/,
     'Verify the masking no longer says no value is left — re-read the DataOps rows',
   );
+  assert.equal(
+    label('dataops.verify.button'),
+    'Verify the masking',
+    'the verification is no longer a button of its own — re-read the DataOps rows',
+  );
   for (const relPath of READMES) {
     const dataops = read(...relPath.split('/'))
       .split('\n')
       .find((line) => line.startsWith('| **DataOps**'));
     assert.ok(dataops, `${relPath}: the DataOps row is gone`);
-    assert.match(dataops, /the fields the org classifies in Setup/, relPath);
-    assert.match(dataops, /field history of what it masks/, relPath);
-    assert.match(dataops, /no value is left/, relPath);
+    assert.match(dataops, /\| Masking you can verify afterwards, /, relPath);
+    assert.doesNotMatch(
+      dataops,
+      /\b(?:checked|verified) afterwards/,
+      `${relPath}: a verification said done, where the panel offers a button`,
+    );
+  }
+  const guide = DATAOPS_GUIDE();
+  for (const said of [
+    'and those the org classifies in Setup, whatever their names',
+    `**${label('dataops.history.purge')}**`,
+    `**${label('dataops.verify.button')}** looks afterwards at what the org holds`,
+    '**The verdict**: no value left',
+  ]) {
+    assert.ok(guide.includes(said), `the DataOps guide no longer says: ${said}`);
   }
 });
 
