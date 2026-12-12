@@ -5,7 +5,7 @@
  * orchestrator over a pair of fake orgs.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
@@ -205,6 +205,64 @@ function twoKeys(): string {
   return file;
 }
 
+/**
+ * A saved configuration of the accounts, and the file of an earlier run of it
+ * into TGT that a kill stopped during a call of two accounts, in the
+ * command's folder of runs: what the call wrote was never answered.
+ */
+function leftPartWay(): string {
+  const file = join(dir, 'left-part-way.sandforge-sync.json');
+  writeFileSync(
+    file,
+    JSON.stringify({
+      id: 'left-part-way',
+      name: 'Left part way',
+      description: '',
+      direction: 'source_to_target',
+      mode: 'full',
+      objects: [
+        {
+          objectApiName: 'Account',
+          operation: 'insert',
+          fieldMappings: [],
+          transformRules: [],
+          excludedFields: [],
+          addOnFields: [],
+          insertOrder: 0,
+        },
+      ],
+      conflictStrategy: 'source_wins',
+      enableRollback: false,
+    }),
+  );
+  const runs = join(dir, 'sync-runs');
+  mkdirSync(runs, { recursive: true });
+  const at = new Date(Date.now() - 60_000).toISOString();
+  writeFileSync(
+    join(runs, 'sandforge-sync-left-part-way.ndjson'),
+    [
+      {
+        run: {
+          runId: 'sandforge-sync-left-part-way',
+          configId: 'left-part-way',
+          configName: 'Left part way',
+          sourceOrgId: 'SRC',
+          targetOrgId: '00D000000000002AAA',
+          targetAlias: 'TGT',
+          targetOrganizationId: '00D000000000002AAA',
+          startedAt: at,
+          answersNameJobs: true,
+          writer: { pid: process.pid, hostStartedAt: at },
+        },
+      },
+      { sending: { object: 'Account', rows: 2, at } },
+    ]
+      .map((line) => JSON.stringify(line))
+      .join('\n') + '\n',
+  );
+  return file;
+}
+
 /** The table: each refusal a sync meets before its first write, with the orgs it meets it on. */
 const ROWS: Array<RefusalRow & { orgs?: SyncOrgs; lineIs?: () => string[] }> = [
   {
@@ -258,9 +316,6 @@ const ROWS: Array<RefusalRow & { orgs?: SyncOrgs; lineIs?: () => string[] }> = [
     // Read all the same, as a seed's dry run reads one, and named.
     dryRun: { as: 'listed', exit: DONE_EXIT },
     coded: false,
-    // Finding: the dry run reads a production target, names nothing a
-    // real run would be refused for and ends on 0; the real run is refused.
-    known: ['dry run --json: wouldBeRefusedCodes null does not hold PRODUCTION_TARGET'],
   },
   {
     name: 'a target that will not say what org it is',
@@ -271,12 +326,6 @@ const ROWS: Array<RefusalRow & { orgs?: SyncOrgs; lineIs?: () => string[] }> = [
     // Refused as the real run is, as a seed's dry run refuses one.
     dryRun: { as: 'refused', exit: FAILED_EXIT },
     coded: false,
-    // Finding: the dry run goes on, says nothing of it and ends on 0.
-    known: [
-      'dry run: exit 0, where the table says 1',
-      'dry run --json: exit 0, where the table says 1',
-      'dry run --json: refused.code null, where the table says ORG_UNTYPED',
-    ],
   },
   {
     name: 'files it may not copy, the run anonymizing them',
@@ -286,8 +335,6 @@ const ROWS: Array<RefusalRow & { orgs?: SyncOrgs; lineIs?: () => string[] }> = [
     exit: FAILED_EXIT,
     dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: true,
-    // Finding: under --json a dry run says none of it on stderr.
-    known: ['dry run --json: no "would be refused (FILES_NOT_ACCEPTED): …" line on stderr'],
   },
   {
     name: 'an object the target takes no record of',
@@ -298,8 +345,6 @@ const ROWS: Array<RefusalRow & { orgs?: SyncOrgs; lineIs?: () => string[] }> = [
     exit: FAILED_EXIT,
     dryRun: { as: 'listed', exit: DONE_EXIT },
     coded: true,
-    // Finding: under --json a dry run says none of it on stderr.
-    known: ['dry run --json: no "would be refused (SYNC_TARGET_UNWRITABLE): …" line on stderr'],
   },
   {
     name: 'more data storage than the target has left',
@@ -310,8 +355,26 @@ const ROWS: Array<RefusalRow & { orgs?: SyncOrgs; lineIs?: () => string[] }> = [
     exit: FAILED_EXIT,
     dryRun: { as: 'listed', exit: DONE_EXIT },
     coded: true,
-    // Finding: under --json a dry run says none of it on stderr.
-    known: ['dry run --json: no "would be refused (SYNC_STORAGE_EXCEEDED): …" line on stderr'],
+  },
+  {
+    name: 'an earlier run of the saved configuration killed during a call',
+    code: 'SYNC_EARLIER_RUN_OPEN',
+    refusalClass: 'SyncRunRefused',
+    line: [],
+    lineIs: () => [
+      '--config-file',
+      leftPartWay(),
+      '--store',
+      join(dir, 'store'),
+      '--source',
+      'SRC',
+      '--target',
+      'TGT',
+    ],
+    exit: FAILED_EXIT,
+    // Stopped there, as the run is: what the earlier run left would be copied again.
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
+    coded: true,
   },
   {
     name: 'more API requests than the target has left today',
@@ -322,8 +385,6 @@ const ROWS: Array<RefusalRow & { orgs?: SyncOrgs; lineIs?: () => string[] }> = [
     exit: FAILED_EXIT,
     dryRun: { as: 'listed', exit: DONE_EXIT },
     coded: true,
-    // Finding: under --json a dry run says none of it on stderr.
-    known: ['dry run --json: no "would be refused (API_BUDGET_EXCEEDED): …" line on stderr'],
   },
 ];
 

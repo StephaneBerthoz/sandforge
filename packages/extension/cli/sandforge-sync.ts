@@ -112,6 +112,7 @@ import {
 } from '../src/modules/forge/stages/contactPointForms.js';
 import { nodeSyncIdMap, savedConfigIdMap } from '../src/modules/sync/SyncIdMap.js';
 import { cliEarlierRuns } from './syncEarlierRuns.js';
+import { typeDryRunTarget } from './dryRunTarget.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import type { InsertFn, OperationOutcome } from '../src/modules/sync/DataSync.js';
 import { removalOrg, setBackToDraftOf } from '../src/modules/forge/ForgeRunRemoval.js';
@@ -2476,14 +2477,16 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // run that writes is refused first on a production org, or on one that
   // will not say what it is, as the clone is: the gate's policy for a command
   // line never read the type, and --remove refuses such an org, so a run
-  // written there could not be taken back. A dry run only reads.
-  const typed = args.dryRun
-    ? await typeTarget(targetConn).catch(() => undefined)
-    : await refuseProductionTarget(targetConn, args.target, {
-        tool: 'sandforge sync',
-        action: 'write',
-        readOnly: '--dry-run',
-      });
+  // written there could not be taken back. A dry run only reads: it reads a
+  // production org and lists the refusal, and is refused by an org that will
+  // not say what it is, as a seed's dry run is.
+  const refusing = { tool: 'sandforge sync', action: 'write', readOnly: '--dry-run' } as const;
+  const dryRunSaid = { json: args.json, tool: 'sandforge-sync', elapsedMs: () => Date.now() - t0 };
+  const dryTarget = args.dryRun
+    ? await typeDryRunTarget(targetConn, args.target, refusing, dryRunSaid)
+    : undefined;
+  const typed = dryTarget?.org ?? (await refuseProductionTarget(targetConn, args.target, refusing));
+  if (dryTarget?.production) log(`  ${wouldBeRefusedLine(dryTarget.production)}`);
   // What a real run creates, for its summary to name and --remove to take
   // back, and in its file as it writes it, whatever becomes of the run.
   const runId = `sandforge-sync-${randomUUID()}`;
@@ -2559,7 +2562,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         operationId: runId,
         request: args.checkpointFirst,
         session: targetSession,
-        org: checkpointOrgOf(targetSession, typed ?? (await typeTarget(targetConn))),
+        org: checkpointOrgOf(targetSession, typed),
         connect: (org) => {
           const own = makeConn(org);
           requestCounts.push(countRequests(own));
@@ -2743,11 +2746,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     readLimits: () => readEmailLimits(targetConn),
     // As the user the run writes as, once something that still runs may send
     // an email: one line of anonymous Apex that sends nothing, never in a
-    // production org, which a dry run reads: it is typed for it here.
+    // production org, which a dry run reads.
     readDeliverability: async () =>
-      isProductionTarget(typed ?? (await typeTarget(targetConn)))
-        ? NO_APEX_IN_PRODUCTION
-        : readEmailDeliverability(targetConn),
+      isProductionTarget(typed) ? NO_APEX_IN_PRODUCTION : readEmailDeliverability(targetConn),
     // The emails go out on --accept-emails alone: nothing else on the line
     // stands for it. The records keep their addresses under
     // --keep-contact-points, or a configuration's keepContactPoints.
@@ -3215,6 +3216,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // run meets them, its mute then its gate's: the first is the one it is
     // refused with.
     const wouldBeRefused = [
+      dryTarget?.production,
       ...simulationRefusals(simulation),
       muteRefused,
       unwritable.length > 0
@@ -3244,6 +3246,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         : runExitCode(statusWithReadCuts('success', [...readCuts.values()]), args.failOnPartial),
     );
     if (args.json) {
+      // Each on its line on stderr too, as a seed's dry run says them.
+      for (const refusal of wouldBeRefused) say(wouldBeRefusedLine(refusal));
       process.stdout.write(
         `${JSON.stringify({ tool: 'sandforge-sync', source: args.source, target: args.target, dryRun: true, ...syncAnonymizationJson(args.anonymizationMode, anonymizes, simulation.anonymization), simulation, ...(automationRead ? { targetAutomation: automationRead } : {}), ...readCutJson(), ...dryRunMuteOf(planned), ...(checkpointPlanned ? { checkpoint: checkpointPlanned } : {}), apiRequests: syncApiRequestsJson(simulation.writeCheck?.apiRequests, requestsSent()), ...wouldBeRefusedJson(wouldBeRefused), elapsedMs: elapsed }, null, 2)}\n`,
       );
