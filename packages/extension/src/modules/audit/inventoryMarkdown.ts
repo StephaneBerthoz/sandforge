@@ -108,6 +108,14 @@ function tableLines(row: InventoryRow, under = false): string[] {
     row.lastRemoval
       ? `last removal ${row.lastRemoval.status}, ${row.lastRemoval.kept} kept`
       : undefined,
+    // What may be left that no file counts: said by count, never by an Id.
+    row.inFlightCall
+      ? `stopped during a call of ${row.inFlightCall.rows} ${row.inFlightCall.objectApiName} row(s)`
+      : undefined,
+    row.jobsUnanswered?.length
+      ? `${row.jobsUnanswered.length} Bulk API job(s) not read back`
+      : undefined,
+    row.leftUncounted?.length ? `${row.leftUncounted.join(', ')}: count unknown` : undefined,
   ].filter((word): word is string => word !== undefined);
   const left = [objectsWords(row.objects), ...extra].filter((word) => word !== '').join('; ');
   return [

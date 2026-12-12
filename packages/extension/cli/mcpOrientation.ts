@@ -748,6 +748,14 @@ const leftRowSchema = z
       .object({ objectApiName: z.string(), rows: z.number(), at: z.string() })
       .loose()
       .optional(),
+    jobsUnanswered: z
+      .array(
+        z
+          .object({ job: z.string(), objectApiName: z.string(), rows: z.number(), at: z.string() })
+          .loose(),
+      )
+      .optional(),
+    leftUncounted: z.array(z.string()).optional(),
     runs: z.array(z.unknown()).optional(),
     takeBack: z
       .object({
@@ -803,6 +811,13 @@ function rowWords(row: LeftRow): string {
     ...(row.undeleteLeft
       ? [`deleted, not brought back from the recycle bin: ${row.undeleteLeft}`]
       : []),
+    // What it may have left that no file names, as the audit says it.
+    ...(row.jobsUnanswered ?? []).map(
+      (job) =>
+        `Bulk API job ${job.job} of ${job.rows} ${job.objectApiName} row(s), ${minute(job.at)}, ` +
+        'not read back: its removal reads it back by its id first',
+    ),
+    ...(row.leftUncounted?.length ? [`left, count unknown: ${row.leftUncounted.join(', ')}`] : []),
   ];
   return (
     `${row.module} ${row.runId}${row.surface !== undefined ? ` (${row.surface})` : ''}, ` +
