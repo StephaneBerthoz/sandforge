@@ -1,0 +1,193 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { JobAnswered } from '../src/modules/sync/inFlightJob.js';
+import { jobPricedEnd } from './jobLines.js';
+import { acceptedJobArgsOf, acceptUnreadJobs, refuseJobsNotNamed } from './unreadJobs.js';
+
+const JOB = `750${'0'.repeat(11)}1AAA`;
+const OTHER = `750${'0'.repeat(11)}2AAA`;
+const AT = '2026-12-05T13:36:48.904Z';
+
+/** A job of 250 tasks, read back as `read`. */
+const job = (read: JobAnswered['read'], answered = false): JobAnswered => ({
+  job: JOB,
+  objectApiName: 'Task',
+  rows: 250,
+  at: AT,
+  read,
+  answered,
+});
+const unread = job({ state: 'unread', reason: 'NOT_FOUND: The requested resource does not exist' });
+
+/** Stop at `process.exit`, with what stderr said. */
+function stubExit(): { stderr: () => string } {
+  let said = '';
+  vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+    throw new Error(`exit ${code}`);
+  }) as never);
+  vi.spyOn(process.stderr, 'write').mockImplementation(((chunk: string) => {
+    said += chunk;
+    return true;
+  }) as never);
+  return { stderr: () => said };
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('the jobs a removal’s line accepts', () => {
+  it('reads each --accept-unread-job, once, and nothing when none is given', () => {
+    expect(
+      acceptedJobArgsOf([
+        '--accept-unread-job',
+        JOB,
+        '--accept-unread-job',
+        OTHER,
+        '--accept-unread-job',
+        JOB,
+      ]),
+    ).toEqual({ acceptUnreadJobs: [JOB, OTHER] });
+    expect(acceptedJobArgsOf(['--sweep-list'])).toEqual({});
+  });
+
+  it('refuses a value that is no job’s id, and the flag beside --preview, which reads no job', () => {
+    const exit = stubExit();
+
+    expect(() => acceptedJobArgsOf(['--accept-unread-job', '001000000000001AAA'])).toThrow(
+      'exit 2',
+    );
+    expect(() => acceptedJobArgsOf(['--accept-unread-job'])).toThrow('exit 2');
+    expect(() => acceptedJobArgsOf(['--preview', '--accept-unread-job', JOB])).toThrow('exit 2');
+
+    expect(exit.stderr()).toContain(
+      '--accept-unread-job takes the id of a Bulk API job, 750…, not "001000000000001AAA".',
+    );
+    expect(exit.stderr()).toContain(
+      '--preview reads no job back, and --accept-unread-job settles one',
+    );
+  });
+
+  it('refuses a job the run’s file does not name as unanswered, or a run taken back from its summary', () => {
+    const exit = stubExit();
+    const run = { jobs: [{ objectApiName: 'Task', rows: 250, at: AT, job: JOB }] };
+
+    expect(refuseJobsNotNamed(undefined, run, false)).toBeUndefined();
+    expect(refuseJobsNotNamed([JOB], run, true)).toBeUndefined();
+    expect(() => refuseJobsNotNamed([OTHER], run, true)).toThrow('exit 2');
+    expect(() => refuseJobsNotNamed([JOB], run, false)).toThrow('exit 2');
+
+    expect(exit.stderr()).toContain(
+      `--accept-unread-job ${OTHER}: the run's file names no Bulk API job of that id that no ` +
+        `line of it answers (it names ${JOB}).`,
+    );
+    expect(exit.stderr()).toContain('a removal from its summary reads none');
+  });
+});
+
+describe('settling a job at the person’s word', () => {
+  let dir: string;
+  let file: string;
+  const said: string[] = [];
+  /** The removal refused: thrown, as the command's exit would end it. */
+  const refuse = (refused: { code: string; message: string }): never => {
+    throw Object.assign(new Error(refused.message), { code: refused.code });
+  };
+  /** The org's clock reads `at`, this machine's level with it. */
+  const input = (at: number, over: Partial<Parameters<typeof acceptUnreadJobs>[0]> = {}) => ({
+    accepted: [JOB],
+    jobs: [unread],
+    file,
+    serverTime: async () => new Date(at).toISOString(),
+    say: (line: string) => said.push(line),
+    refuse,
+    now: () => new Date(at),
+    ...over,
+  });
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'accept-job-'));
+    file = join(dir, 'run.ndjson');
+    writeFileSync(file, `${JSON.stringify({ run: { runId: 'run' } })}\n`);
+    said.length = 0;
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('marks the job settled by the person past its priced end, its answer none created', async () => {
+    const later = jobPricedEnd(unread) + 1_000;
+
+    const jobs = await acceptUnreadJobs(input(later));
+
+    expect(jobs).toEqual([{ ...unread, answered: true, settled: 'accepted' }]);
+    expect(said).toEqual([
+      `  Bulk API job ${JOB} of 250 Task row(s), not read back, is settled as you accepted ` +
+        '(--accept-unread-job): what it may have written stays in the org, in no file, and no ' +
+        'removal names it again',
+    ]);
+    expect(JSON.parse(readFileSync(file, 'utf8').trim().split('\n').at(-1) ?? '')).toEqual({
+      object: 'Task',
+      created: [],
+      at: AT,
+      job: JOB,
+      readBack: true,
+      settledBy: 'accepted',
+      settledAt: new Date(later).toISOString(),
+    });
+  });
+
+  it('refuses it before its priced end, rounded up to the minute, writing nothing', async () => {
+    // A second before the minute it is priced to end by: said that minute, not the one before.
+    const end = jobPricedEnd(unread);
+    const before = readFileSync(file, 'utf8');
+
+    await expect(acceptUnreadJobs(input(end - 1_000))).rejects.toMatchObject({
+      code: 'UNREAD_JOB_NOT_ENDED',
+      message:
+        `--accept-unread-job ${JOB}: the job is priced to end by ` +
+        `${new Date(end).toISOString().slice(11, 16)} UTC on the org's clock, and it is ` +
+        `${new Date(end - 1_000).toISOString().slice(11, 16)} UTC there: give it from then. ` +
+        'Nothing was deleted.',
+    });
+    expect(readFileSync(file, 'utf8')).toBe(before);
+    // At that minute, accepted.
+    expect((await acceptUnreadJobs(input(end)))[0]?.settled).toBe('accepted');
+  });
+
+  it('refuses it when the org’s clock cannot be read', async () => {
+    await expect(
+      acceptUnreadJobs(
+        input(jobPricedEnd(unread) + 60_000, {
+          serverTime: async () => {
+            throw new Error('ECONNRESET');
+          },
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'UNREAD_JOB_NOT_ENDED' });
+  });
+
+  it('takes nothing of a job the org answered for, and says so', async () => {
+    const running = job({ state: 'running', openUntil: '2026-12-05T14:36:48.000Z' });
+
+    const jobs = await acceptUnreadJobs(input(Date.parse(AT) + 3_600_000, { jobs: [running] }));
+
+    expect(jobs).toEqual([running]);
+    expect(said).toEqual([
+      `  Bulk API job ${JOB} (Task): the org answered for it (running): it is read, and ` +
+        '--accept-unread-job takes nothing of it',
+    ]);
+  });
+
+  it('says the mark could not be kept when the run’s file is gone, the job named again', async () => {
+    rmSync(file);
+
+    const jobs = await acceptUnreadJobs(input(jobPricedEnd(unread) + 1_000));
+
+    expect(jobs).toEqual([unread]);
+    expect(said[0]).toContain("you accepted it, but the run's file could not take the mark");
+  });
+});

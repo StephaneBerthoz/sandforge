@@ -3,6 +3,8 @@ import type { JobAnswered } from '../src/modules/sync/inFlightJob.js';
 import {
   jobLines,
   jobsUnanswered,
+  hourOf,
+  jobPricedEnd,
   jobsJson,
   leavesCallsOpen,
   statusWithCallsOpen,
@@ -60,9 +62,12 @@ describe('jobLines', () => {
     ).toEqual([
       `  Bulk API job ${JOB} (Task): never closed, it wrote nothing`,
       `  Bulk API job ${JOB} (Task): could not be read back (INVALIDJOB): what it created ` +
-        "stays, in no file; --sweep-list shows what the run's user created since the job went, " +
-        'and once the job is past the time it is priced to end and that listing or --sweep ' +
-        'finds nothing of it there, the job is settled',
+        "stays, in no file. --sweep-list shows what the run's user created on Task in the run's " +
+        'window, from its first write to a minute after its last: it cannot see a record the ' +
+        'job dated later, nor one created since a removal of the run began. Once you are sure ' +
+        `nothing of it is left, --accept-unread-job ${JOB} settles it, from ` +
+        `${hourOf(jobPricedEnd({ at: AT, rows: 250 }))} by this machine's clock, when it is ` +
+        'priced to have ended',
     ]);
   });
 });
@@ -85,6 +90,26 @@ describe('jobsUnanswered', () => {
       { ...named, state: 'unread' },
     ]);
     expect(jobsJson(answered).jobsUnanswered).toHaveLength(3);
+  });
+
+  it('names under jobsSettled a job the person settled, apart from those still unanswered', () => {
+    expect(
+      jobsJson([{ ...job({ state: 'unread', reason: 'NOT_FOUND' }, true), settled: 'accepted' }]),
+    ).toEqual({
+      jobsSettled: [{ job: JOB, objectApiName: 'Task', rows: 250, at: AT, by: 'accepted' }],
+    });
+  });
+
+  it('prices a job’s end a minute past its wait and 60 records a second, rounded up to the minute', () => {
+    // 250 rows: the wait, then a little over four seconds, and the minute's trail.
+    const end = jobPricedEnd({ at: '2026-12-05T13:36:48.904Z', rows: 250 });
+    expect(end % 60_000).toBe(0);
+    expect(end).toBeGreaterThan(Date.parse('2026-12-05T13:36:48.904Z') + 60_000 + 4_166);
+    expect(hourOf(end)).toMatch(/^\d{2}:\d{2} UTC$/);
+    // On the org's clock when told how far it stands ahead.
+    expect(jobPricedEnd({ at: '2026-12-05T13:36:48.904Z', rows: 250 }, 120_000)).toBe(
+      end + 120_000,
+    );
   });
 
   it('gives no key once every job is answered', () => {

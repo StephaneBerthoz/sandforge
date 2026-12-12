@@ -1101,9 +1101,11 @@ describe('--left: a run stopped during a call', () => {
 
     expect(out).toContain(
       `Bulk API job ${job} of 250 Task row(s), 2026-12-01 10:02, not read back: what it wrote ` +
-        'is in no file; its removal reads it back by its id first, and takes what it created, ' +
-        'or, the org no longer holding it, settles it once the job is past the time it is ' +
-        'priced to end and --sweep-list of the removal finds nothing of it since it went',
+        'is in no file; its removal reads it back by its id first, and takes what it created; ' +
+        `one the org can no longer be asked about is settled by --accept-unread-job ${job} of ` +
+        'the removal alone, once you are sure nothing of it is left: its --sweep-list looks at ' +
+        "Task in the run's window only, and sees no record the job dated later, nor one created " +
+        'since a removal began',
     );
     expect(out).toContain('Left: 1 run(s), 0 record(s), 1 job(s) not read back.');
     expect(out).toContain(

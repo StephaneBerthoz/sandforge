@@ -44,6 +44,7 @@ import { holdOutputWhole } from './wholeOutput.js';
 import { endWith, FAILED_EXIT, PARTIAL_EXIT } from './exitCodes.js';
 import { commandOf, typedWord } from './invocation.js';
 import { journalDirOf } from './journalDir.js';
+import { ACCEPT_UNREAD_JOB } from './jobLines.js';
 import { maxRequestsOf } from './dataopsVerify.js';
 import type { Tool } from './sandforge.js';
 import {
@@ -442,15 +443,17 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
     );
   }
   for (const job of row.jobsUnanswered ?? []) {
-    // A job the org no longer holds is settled by a seed's listing, as a
-    // call is: read back it never can be again.
+    // A job the org can no longer be asked about is settled at the person's
+    // word alone, by a seed's removal: no sweep sees all a job may write.
     lines.push(
       `${pad}Bulk API job ${job.job} of ${job.rows} ${job.objectApiName} row(s), ${minute(job.at)}, ` +
         'not read back: what it wrote is in no file; its removal reads it back by its id first, ' +
         'and takes what it created' +
         (row.module === 'seed'
-          ? ', or, the org no longer holding it, settles it once the job is past the time it ' +
-            'is priced to end and --sweep-list of the removal finds nothing of it since it went'
+          ? `; one the org can no longer be asked about is settled by ${ACCEPT_UNREAD_JOB} ` +
+            `${job.job} of the removal alone, once you are sure nothing of it is left: its ` +
+            `--sweep-list looks at ${job.objectApiName} in the run's window only, and sees no ` +
+            'record the job dated later, nor one created since a removal began'
           : ''),
     );
   }

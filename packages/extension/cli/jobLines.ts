@@ -17,6 +17,33 @@ import type { ForgeUndoStatus } from '@sandforge/shared';
 import type { JobAnswered } from '../src/modules/sync/inFlightJob.js';
 import type { InFlightCall } from './inFlightCall.js';
 import { sweepOptionWords } from './removal/sweepCli.js';
+import { bulkJobSeconds } from '../src/core/engine/bulkJobCost.js';
+import { SWEEP_TRAIL_MS } from '../src/modules/forge/ForgeRunSweep.js';
+import type { SyncRunCall } from '../src/modules/sync/SyncRunCreations.js';
+
+/** The flag that settles, at the person's word, a job the org can no longer be asked about (`unreadJobs.ts`). */
+export const ACCEPT_UNREAD_JOB = '--accept-unread-job';
+
+/** How long after its line a Bulk API job is priced to write: its wait and 60 records saved a second. */
+export function jobSpanMs(rows: number): number {
+  return Math.ceil(bulkJobSeconds(rows, 'save') * 1000);
+}
+
+/**
+ * When a job is priced to have ended, a minute's trail on, rounded up to the
+ * minute: on the org's clock when `ahead` says how far it stands from this
+ * machine's, in epoch milliseconds.
+ */
+export function jobPricedEnd(job: Pick<SyncRunCall, 'at' | 'rows'>, ahead = 0): number {
+  const ends = Date.parse(job.at) + ahead + jobSpanMs(job.rows) + SWEEP_TRAIL_MS;
+  return Math.ceil(ends / 60_000) * 60_000;
+}
+
+/** `at`, epoch milliseconds or an ISO date, as the hour and minute it says, in UTC. */
+export function hourOf(at: number | string): string {
+  const date = new Date(at);
+  return Number.isFinite(date.getTime()) ? `${date.toISOString().slice(11, 16)} UTC` : String(at);
+}
 
 /** A job a removal read back and could not answer in the run's file, as its `--json` names it. */
 export interface JobUnanswered {
@@ -37,19 +64,13 @@ export interface JobUnanswered {
   openUntil?: string;
 }
 
-/** `at`, an ISO date, as the hour and minute it says, in UTC. */
-function hourOf(at: string): string {
-  const date = new Date(at);
-  return Number.isFinite(date.getTime()) ? `${date.toISOString().slice(11, 16)} UTC` : at;
-}
-
 /**
  * What reading back a run's Bulk API jobs came to, as the lines the command
  * prints: each job no line of the run's file answered, read back from the
  * target by its id.
  */
 export function jobLines(answered: readonly JobAnswered[], target: string): string[] {
-  return answered.map(({ job, objectApiName, read, answered: kept }) => {
+  return answered.map(({ job, objectApiName, rows, at, read, answered: kept }) => {
     const of = `  Bulk API job ${job} (${objectApiName})`;
     switch (read.state) {
       case 'ended':
@@ -69,10 +90,13 @@ export function jobLines(answered: readonly JobAnswered[], target: string): stri
               'of the run reads it again';
       default:
         return (
-          `${of}: could not be read back (${read.reason}): what it created stays, in no file; ` +
-          `${sweepOptionWords('--sweep-list')} shows what the run's user created since the job ` +
-          'went, and once the job is past the time it is priced to end and that listing or ' +
-          `${sweepOptionWords('--sweep')} finds nothing of it there, the job is settled`
+          `${of}: could not be read back (${read.reason}): what it created stays, in no file. ` +
+          `${sweepOptionWords('--sweep-list')} shows what the run's user created on ` +
+          `${objectApiName} in the run's window, from its first write to a minute after its ` +
+          'last: it cannot see a record the job dated later, nor one created since a removal ' +
+          `of the run began. Once you are sure nothing of it is left, ${ACCEPT_UNREAD_JOB} ` +
+          `${job} settles it, from ${hourOf(jobPricedEnd({ at, rows }))} by this machine's ` +
+          'clock, when it is priced to have ended'
         );
     }
   });
@@ -122,13 +146,13 @@ export function statusWithCallsOpen(
   return status === 'success' && leavesCallsOpen(call, answered) ? 'partial' : status;
 }
 
-/** A job the org could not be asked about that this command settled, as its `--json` names it. */
+/** A job the org could not be asked about that this command settled at the person's word, as its `--json` names it. */
 export interface JobSettled {
   job: string;
   objectApiName: string;
   rows: number;
   at: string;
-  /** What settled it: the sweep, or its listing. */
+  /** Who settled it: the person (`--accept-unread-job`). */
   by: NonNullable<JobAnswered['settled']>;
 }
 

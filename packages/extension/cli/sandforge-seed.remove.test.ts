@@ -1773,153 +1773,130 @@ describe('sandforge-seed --remove', () => {
         } as unknown as Connection);
       });
 
-      it('names the listing that settles it, settles it once that listing found nothing of it in its window, and the removal then ends 0', async () => {
-        const exit = stubExit();
+      /** The job's line, as the removal says it. */
+      const unreadLine = (): string =>
+        `  Bulk API job ${JOB} (Task): could not be read back (NOT_FOUND: The requested ` +
+        'resource does not exist): what it created stays, in no file. --sweep-list shows what ' +
+        "the run's user created on Task in the run's window, from its first write to a minute " +
+        'after its last: it cannot see a record the job dated later, nor one created since a ' +
+        `removal of the run began. Once you are sure nothing of it is left, --accept-unread-job ${JOB} settles it`;
 
+      it('is never settled by a listing or a sweep that found nothing of it: the removal stays at 3, the job named', async () => {
+        // A sweep's window is the run's writes: a job writes when it is
+        // processed, and what it wrote after a first removal began is in no
+        // class of a sweep. Settled from either, 250 records stayed with no file.
+        const exit = stubExit();
+        const covering = listingOf(Date.parse(at) - 5_000, Date.now() + 61_000);
+        vi.mocked(listSweep).mockResolvedValue(covering);
+        vi.mocked(sweepParts).mockImplementation((sweptOrg, input, options) => ({
+          ...partsAnswering({ status: 'success', objects: [], unread: [], handWork: [] })(
+            sweptOrg,
+            input,
+            options,
+          ),
+          listing: covering,
+        }));
+        const before = readFileSync(runFile, 'utf8');
+
+        await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+        expect(exit.stderr()).toContain(unreadLine());
+        expect(JSON.parse(stdout).jobsUnanswered).toMatchObject([{ job: JOB, state: 'unread' }]);
+        expect(vi.mocked(listSweep).mock.calls[0][1].calledObjects).toEqual(['Task']);
+        expect(readFileSync(runFile, 'utf8')).toBe(before);
+
+        stdout = '';
+        await expect(
+          main(argv('--remove', runFile, '--target', 'TGT', '--sweep', '--json')),
+        ).rejects.toThrow('exit 3');
+        expect(JSON.parse(stdout)).toMatchObject({
+          jobsUnanswered: [{ job: JOB, state: 'unread' }],
+          result: { status: 'partial' },
+        });
+        expect(JSON.parse(stdout)).not.toHaveProperty('jobsSettled');
+        expect(lastLine()).toMatchObject({ sending: { job: JOB } });
+      });
+
+      it('is settled at the person’s word, --accept-unread-job, and the removal ends 0', async () => {
+        const exit = stubExit();
         await expect(main(argv('--remove', runFile, '--target', 'TGT', '--json'))).rejects.toThrow(
           'exit 3',
         );
-        expect(exit.stderr()).toContain(
-          `  Bulk API job ${JOB} (Task): could not be read back (NOT_FOUND: The requested ` +
-            'resource does not exist): what it created stays, in no file; --sweep-list shows ' +
-            "what the run's user created since the job went, and once the job is past the time " +
-            'it is priced to end and that listing or --sweep finds nothing of it there, the job ' +
-            'is settled',
-        );
-        expect(JSON.parse(stdout).jobsUnanswered).toMatchObject([{ job: JOB, state: 'unread' }]);
 
-        // The line's way out: a listing that looked at Task from before the
-        // job went to the org's clock as it listed, and found nothing.
-        vi.mocked(listSweep).mockResolvedValue(
-          listingOf(Date.parse(at) - 5_000, Date.now() + 61_000),
-        );
         stdout = '';
-        const listed = Date.now();
-        await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
-
-        const input = vi.mocked(listSweep).mock.calls[0][1];
-        expect(input.calledObjects).toEqual(['Task']);
-        // Its window runs on to now: a job ends when it ends.
-        expect(Date.parse(input.writtenBetween?.last ?? '')).toBeGreaterThanOrEqual(listed - 1_000);
-        expect(exit.stderr()).toContain(
-          `  Bulk API job ${JOB} of 250 Task row(s), not read back, is settled: this listing ` +
-            "looked at Task from before the job went to the org's clock, and found nothing of it " +
-            "there; the run's file names the job no more",
+        await main(
+          argv('--remove', runFile, '--target', 'TGT', '--accept-unread-job', JOB, '--json'),
         );
+
+        expect(exit.stderr()).toContain(
+          `  Bulk API job ${JOB} of 250 Task row(s), not read back, is settled as you accepted ` +
+            '(--accept-unread-job): what it may have written stays in the org, in no file, and ' +
+            'no removal names it again',
+        );
+        expect(JSON.parse(stdout)).toMatchObject({
+          jobsSettled: [{ job: JOB, objectApiName: 'Task', rows: 250, at, by: 'accepted' }],
+          result: { status: 'success' },
+        });
         expect(JSON.parse(stdout)).not.toHaveProperty('jobsUnanswered');
-        expect(JSON.parse(stdout).jobsSettled).toEqual([
-          { job: JOB, objectApiName: 'Task', rows: 250, at, by: 'sweep-list' },
-        ]);
         expect(lastLine()).toMatchObject({
           object: 'Task',
           created: [],
           job: JOB,
           readBack: true,
-          settledBy: 'sweep-list',
+          settledBy: 'accepted',
         });
-
+        // Named no more: the next removal reads no job back.
         const askedBefore = asked;
         stdout = '';
         await main(argv('--remove', runFile, '--target', 'TGT', '--json'));
-        expect(JSON.parse(stdout)).not.toHaveProperty('jobsUnanswered');
         expect(asked).toBe(askedBefore);
+        expect(JSON.parse(stdout)).not.toHaveProperty('jobsUnanswered');
       });
 
-      it('keeps naming it when the listing did not reach the org’s clock as it listed', async () => {
-        vi.mocked(listSweep).mockResolvedValue(
-          listingOf(Date.parse(at) - 5_000, Date.parse(at) + 120_000),
+      it('refuses a job accepted before the time it is priced to end, deleting nothing', async () => {
+        const sent = new Date().toISOString();
+        cut(
+          { sending: { object: 'Account', rows: 1, at } },
+          { object: 'Account', created: [A1], at },
+          { sending: { object: 'Task', rows: 250, at: sent } },
+          { sending: { object: 'Task', rows: 250, at: sent, job: JOB } },
         );
-        const exit = stubExit();
-        const before = readFileSync(runFile, 'utf8');
-
-        await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
-
-        expect(exit.stderr()).toContain(
-          `  Bulk API job ${JOB} of 250 Task row(s), not read back, stays named: the sweep's ` +
-            "window does not reach the org's clock as the sweep listed",
-        );
-        expect(JSON.parse(stdout).jobsUnanswered).toMatchObject([{ job: JOB, state: 'unread' }]);
-        expect(readFileSync(runFile, 'utf8')).toBe(before);
-      });
-
-      it('settles it by --sweep, which left nothing of its object, and the removal ends 0', async () => {
-        vi.mocked(sweepParts).mockImplementation((sweptOrg, input, options) => ({
-          ...partsAnswering({ status: 'success', objects: [], unread: [], handWork: [] })(
-            sweptOrg,
-            input,
-            options,
-          ),
-          listing: listingOf(Date.parse(at) - 5_000, Date.now() + 61_000),
-        }));
-        const exit = stubExit();
-
-        await main(argv('--remove', runFile, '--target', 'TGT', '--sweep', '--json'));
-
-        expect(exit.stderr()).toContain(
-          `  Bulk API job ${JOB} of 250 Task row(s), not read back, is settled: this sweep ` +
-            "looked at Task from before the job went to the org's clock, and left nothing of it",
-        );
-        expect(JSON.parse(stdout)).toMatchObject({
-          jobsSettled: [{ job: JOB, by: 'sweep' }],
-          result: { status: 'success' },
-        });
-        expect(lastLine()).toMatchObject({ job: JOB, settledBy: 'sweep' });
-      });
-
-      it('never settles it by --sweep when its object was past the bound a sweep takes', async () => {
-        // A job of 25,000: the listing found 10,000 and the bound; the sweep
-        // swept none of them, and counted nothing of it left.
-        vi.mocked(sweepParts).mockImplementation((sweptOrg, input, options) => ({
-          ...partsAnswering({ status: 'success', objects: [], unread: [], handWork: [] })(
-            sweptOrg,
-            input,
-            options,
-          ),
-          listing: {
-            ...listingOf(Date.parse(at) - 5_000, Date.now() + 61_000),
-            found: [{ objectApiName: 'Task', count: 10_000, names: [], overBound: true }],
-          },
-        }));
         const exit = stubExit();
         const before = readFileSync(runFile, 'utf8');
 
         await expect(
-          main(argv('--remove', runFile, '--target', 'TGT', '--sweep', '--json')),
-        ).rejects.toThrow('exit 3');
+          main(argv('--remove', runFile, '--target', 'TGT', '--accept-unread-job', JOB, '--json')),
+        ).rejects.toThrow('exit 1');
 
         expect(exit.stderr()).toContain(
-          `  Bulk API job ${JOB} of 250 Task row(s), not read back, stays named: 10000 Task ` +
-            "record(s) or more the run's user created in its window, past what a sweep takes",
+          `refused (UNREAD_JOB_NOT_ENDED): --accept-unread-job ${JOB}: the job is priced to end by `,
         );
-        expect(JSON.parse(stdout)).toMatchObject({
-          jobsUnanswered: [{ job: JOB, state: 'unread' }],
-          result: { status: 'partial' },
-        });
+        expect(exit.stderr()).toContain("on the org's clock, and it is ");
+        expect(exit.stderr()).toContain('give it from then. Nothing was deleted.');
+        expect(JSON.parse(stdout)).toMatchObject({ refused: { code: 'UNREAD_JOB_NOT_ENDED' } });
+        expect(org.deletes).toEqual([]);
         expect(readFileSync(runFile, 'utf8')).toBe(before);
       });
 
-      it('never settles a job sent a moment ago, read once in error, and says from when to list again', async () => {
-        const now = new Date().toISOString();
-        cut(
-          { sending: { object: 'Account', rows: 1, at } },
-          { object: 'Account', created: [A1], at },
-          { sending: { object: 'Task', rows: 250, at: now } },
-          { sending: { object: 'Task', rows: 250, at: now, job: JOB } },
-        );
-        vi.mocked(listSweep).mockResolvedValue(
-          listingOf(Date.parse(at) - 5_000, Date.now() + 61_000),
-        );
+      it('refuses, before any org, a job the run’s file names nowhere, or a removal from a summary', async () => {
+        vi.mocked(makeConn).mockClear();
         const exit = stubExit();
-        const before = readFileSync(runFile, 'utf8');
+        const other = fakeId('750', 4);
 
-        await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+        await expect(
+          main(argv('--remove', runFile, '--target', 'TGT', '--accept-unread-job', other)),
+        ).rejects.toThrow('exit 2');
+        await expect(
+          main(argv('--remove', file, '--target', 'TGT', '--accept-unread-job', JOB)),
+        ).rejects.toThrow('exit 2');
 
         expect(exit.stderr()).toContain(
-          `  Bulk API job ${JOB} of 250 Task row(s), not read back, stays named: it may still be ` +
-            'running: it is priced to end by ',
+          `--accept-unread-job ${other}: the run's file names no Bulk API job of that id that no ` +
+            `line of it answers (it names ${JOB}).`,
         );
-        expect(exit.stderr()).toContain("UTC on the org's clock; --sweep-list again from then");
-        expect(readFileSync(runFile, 'utf8')).toBe(before);
+        expect(exit.stderr()).toContain(
+          "a removal from its summary reads none. Give the run's file",
+        );
+        expect(makeConn).not.toHaveBeenCalled();
       });
     });
 

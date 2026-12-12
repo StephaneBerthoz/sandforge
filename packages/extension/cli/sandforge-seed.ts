@@ -89,10 +89,9 @@ import {
   type SyncRunKept,
   type SyncRunRemovalState,
 } from '../src/modules/sync/SyncRunCreations.js';
-import { answerJobsInFlight, type IngestJobReading } from '../src/modules/sync/inFlightJob.js';
 import { writtenElsewhere } from '../src/modules/sync/runWriter.js';
 import {
-  callsAfterSweep,
+  callAfterSweep,
   callWrites,
   sweepInputOfRun,
   inFlightCallJson,
@@ -103,8 +102,10 @@ import {
   type InFlightCall,
   type OrgClock,
 } from './inFlightCall.js';
-import { jobLines, jobsJson, leavesCallsOpen, statusWithCallsOpen } from './jobLines.js';
+import { ACCEPT_UNREAD_JOB, jobsJson, leavesCallsOpen, statusWithCallsOpen } from './jobLines.js';
 import { runFileRemovalMark } from './runFileRemovalMark.js';
+import { acceptedJobArgsOf, readJobs, refuseJobsNotNamed } from './unreadJobs.js';
+import type { AcceptedJobArgs } from './unreadJobs.js';
 import {
   removalRefusal,
   removalSummaryLines,
@@ -519,13 +520,13 @@ Remove what a run created:
                          way is said, its records not in the file, and with
                          --json named under inFlightCall, until --sweep-list
                          or --sweep finds nothing of it left in its window; a
-                         job not read back, under jobsUnanswered, and one the
-                         org cannot be asked about until they find nothing of
-                         it up to the org's clock. The id of a run whose file
-                         the bound on the runs' files dropped, its records
-                         still in the org, is refused (NOT_KEPT, exit 2) with
-                         what it left and the sandforge cleanup line that
-                         lists them, deleting nothing.
+                         job not read back, under jobsUnanswered, one the org
+                         cannot be asked about until --accept-unread-job
+                         settles it. The id of a run whose file the bound on
+                         the runs' files dropped, its records still in the
+                         org, is refused (NOT_KEPT, exit 2) with what it left
+                         and the sandforge cleanup line that lists them,
+                         deleting nothing.
   --target <alias>       the org the run wrote to, and no other. It must be a
                          sandbox or a Developer Edition org.
   --preview              say what the removal would do, and do nothing: per
@@ -613,6 +614,10 @@ Remove what a run created:
                          run, leaving those with what they hang from; without
                          it the removal stops before its first delete and
                          names them                             (default: off)
+  --accept-unread-job <id>  settle a job of the run the org can no longer be
+                         asked about, once --sweep-list showed nothing of it;
+                         refused (UNREAD_JOB_NOT_ENDED, exit 1) before the
+                         time it is priced to end. Repeated for each job.
   --json                 print the removal as JSON; refused before its first
                          delete, "refused": {"code", "message"}, the code its
                          line names: refused (CODE): ... — a production org
@@ -3300,7 +3305,7 @@ async function organizationIdOf(conn: ReturnType<typeof makeConn>): Promise<stri
 // ─── --remove ────────────────────────────────────────────────────────────────
 
 /** What `--remove` was given; `--sweep-late` and `--sweep-untied` among it, with `--sweep`. */
-export interface RemoveArgs extends SweepClassArgs {
+export interface RemoveArgs extends SweepClassArgs, AcceptedJobArgs {
   /** The summary a run printed with `--json`, saved to a file; or the run's file, or its id. */
   summaryPath: string;
   /** sf CLI alias of the org the run wrote to. */
@@ -3335,9 +3340,10 @@ const REMOVE_FLAGS: ReadonlySet<string> = new Set([
   '--sweep-list',
   ...SWEEP_CLASS_FLAGS,
   '--leave-undeletable',
+  ACCEPT_UNREAD_JOB,
   '--json',
 ]);
-const REMOVE_VALUE_FLAGS: ReadonlySet<string> = new Set(['--remove', '--target']);
+const REMOVE_VALUE_FLAGS = new Set(['--remove', '--target', ACCEPT_UNREAD_JOB]);
 
 /** Read the command line of a removal, or explain why it cannot be read. */
 export function parseRemoveArgs(argv: string[]): RemoveArgs {
@@ -3361,7 +3367,7 @@ export function parseRemoveArgs(argv: string[]): RemoveArgs {
       process.stderr.write(
         `--remove takes --target, --preview, --include-changed, --accept-automation, ` +
           `--mute-automation, --sweep, --sweep-late, --sweep-untied, --sweep-list, ` +
-          `--leave-undeletable and --json, not "${arg}". Run with --help.\n`,
+          `--leave-undeletable, ${ACCEPT_UNREAD_JOB} and --json, not "${arg}". Run with --help.\n`,
       );
       process.exit(2);
     }
@@ -3411,6 +3417,7 @@ export function parseRemoveArgs(argv: string[]): RemoveArgs {
     acceptAutomation: args.includes('--accept-automation'),
     muteAutomation: args.includes('--mute-automation'),
     ...(args.includes('--preview') ? { preview: true as const } : {}),
+    ...acceptedJobArgsOf(args),
   };
 }
 
@@ -3780,6 +3787,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     file !== undefined ? await subjectOfRunFile(file, args) : subjectOfSummary(args, say);
   const { earlier } = subject;
   let run = subject.run;
+  refuseJobsNotNamed(args.acceptUnreadJobs, run, subject.runs !== undefined);
   // A run with no end whose process is alive is still being written — by a
   // window of the extension, or another command line — and not one that
   // stopped: its open Bulk API job would be aborted mid-upload, and what it
@@ -3797,7 +3805,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   /** The REST call the run stopped during, until a sweep looks through its window. */
   let call: InFlightCall | undefined = restCallUnderWay(run);
   /** The Bulk API jobs no line of the run's file answered, as read back. */
-  let jobsRead: Parameters<typeof jobLines>[0] = [];
+  let jobs: Awaited<ReturnType<typeof readJobs>>['jobs'] = [];
   /** The org's clock, as the sweep reads it: what the call's date is set in its window by. */
   const clock = orgClock();
   /** What the sweep found, said before its first delete: what it took, and what it listed and kept. */
@@ -3819,7 +3827,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
             target: args.target,
             includeChanged: args.includeChanged,
             ...inFlightCallJson(call),
-            ...jobsJson(jobsRead),
+            ...jobsJson(jobs),
             result: {
               status,
               planned,
@@ -3853,8 +3861,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     for (const line of nothingToRemoveLines(earlier?.undo?.removedAt, call, args.target, words)) {
       say(line);
     }
-    output(leavesCallsOpen(call, jobsRead) ? 'partial' : 'success', [], 0);
-    if (leavesCallsOpen(call, jobsRead)) process.exit(RECORDS_LEFT_EXIT);
+    output(leavesCallsOpen(call, jobs) ? 'partial' : 'success', [], 0);
+    if (leavesCallsOpen(call, jobs)) process.exit(RECORDS_LEFT_EXIT);
     return;
   }
 
@@ -3881,13 +3889,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   // the org; read back by its id, what it created goes into the run's file,
   // and is removed with the rest.
   if (jobsUnanswered && subject.runs) {
-    const runs = subject.runs;
-    const answered = await answerJobsInFlight(runs, run, conn as unknown as IngestJobReading, () =>
-      removalOrg(conn, 'sandforge seed --remove').serverTime(),
-    );
-    jobsRead = answered;
-    for (const line of jobLines(answered, args.target)) say(line);
-    if (answered.some((job) => job.answered)) run = (await runs.get(run.runId)) ?? run;
+    ({ jobs, run } = await readJobs(subject.runs, run, conn, args, say, refuseTheRemoval));
   }
   // A call the run had under way when it stopped that no job id names: a
   // REST call, whose records the org gave no id of before the run stopped.
@@ -3907,16 +3909,15 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     // Read before a sweep, with what --sweep-late and --sweep-untied would
     // take: on stderr with --json, stdout carrying the listing alone.
     for (const line of sweepListingLines(listing, args.target, args, true)) say(line);
-    ({ call, jobs: jobsRead } = await callsAfterSweep({
+    call = await callAfterSweep({
       store: subject.runs,
       run,
       call,
-      jobs: jobsRead,
       listing,
       clock,
       by: 'sweep-list',
       say,
-    }));
+    });
     if (args.json) {
       process.stdout.write(
         `${JSON.stringify(
@@ -3926,7 +3927,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
             summary: args.summaryPath,
             target: args.target,
             ...inFlightCallJson(call),
-            ...jobsJson(jobsRead),
+            ...jobsJson(jobs),
             listing,
             elapsedMs: elapsedSince(t0),
           },
@@ -4169,23 +4170,22 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   }
   const sweep = parts?.result();
   if (parts) {
-    ({ call, jobs: jobsRead } = await callsAfterSweep({
+    call = await callAfterSweep({
       store: subject.runs,
       run,
       call,
-      jobs: jobsRead,
       listing: sweepListing ?? parts.listing,
       sweep,
       clock,
       by: 'sweep',
       say,
-    }));
+    });
   }
   // A set the org refused to delete leaves the removal partial, as a record
   // of the run it refused does, and is named with the org's answer: said in
   // the JSON alone, it ended success, exit 0. So does a call or a job left open.
   const swept = removalStatusWithSweep(statusWithSetsTaken(outcome.result.status, emptied), sweep);
-  const status = statusWithCallsOpen(swept, call, jobsRead);
+  const status = statusWithCallsOpen(swept, call, jobs);
   if (args.json) for (const line of setsRefusedLines(emptied, args.target)) say(line);
   // What it deleted, against what the seed wrote, for the next storage gate
   // of the org: freed, it is no longer taken off what `/limits` says.

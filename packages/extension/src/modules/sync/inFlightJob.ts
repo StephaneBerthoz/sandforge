@@ -27,7 +27,7 @@
  */
 
 import { readJobResults, type IngestJobReading } from '../../core/engine/ingestJobRead.js';
-import type { CallSettledBy, SyncRunKept } from './SyncRunCreations.js';
+import type { SyncRunKept } from './SyncRunCreations.js';
 
 export type { IngestJobReading };
 
@@ -125,10 +125,10 @@ export interface JobAnswered {
   /** Whether the run's file now holds its answer. */
   answered: boolean;
   /**
-   * What settled it, for a job the org could not be asked about that a
-   * sweep, or its listing, then found nothing of (`callsAfterSweep`).
+   * Set for a job the org could not be asked about that the person settled
+   * (`--accept-unread-job`, `acceptUnreadJobs`).
    */
-  settled?: CallSettledBy;
+  settled?: 'accepted';
 }
 
 /**
