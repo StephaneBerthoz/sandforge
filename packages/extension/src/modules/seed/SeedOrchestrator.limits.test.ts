@@ -76,6 +76,23 @@ function ruleAndTriggerOrg({ above = 100, titledUpTo = Infinity } = {}) {
 const JOB_LIMIT_REFUSAL =
   'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY:Ledger_Trigger: System.LimitException: Too many SOQL queries: 201:--';
 
+/** The validation rule's refusal of a title, in `sf__Error` as a job writes one: code, message, field. */
+const JOB_TITLE_REFUSAL = `${TITLE_REFUSAL.statusCode}:${TITLE_REFUSAL.message}:Title --`;
+
+/** The line an object's result opens with once records a job was refused for a limit went again. */
+function jobLine(what: string): string {
+  return (
+    "Contact: records a Bulk API job was refused for a Salesforce limit of the target's " +
+    'automation, 200 at a time as a job hands them to a trigger, go again through REST in ' +
+    `smaller calls: ${what}.`
+  );
+}
+
+/** The lines of an object's result that say what became of the records a job was refused for a limit. */
+function jobLines(errors: readonly string[]): string[] {
+  return errors.filter((line) => line.includes('a Bulk API job was refused'));
+}
+
 /** The rows of a Bulk API CSV upload, by its header's columns: no comma or quote in a cell. */
 function rowsOfCsv(csv: string): Array<Record<string, string>> {
   const [header = '', ...lines] = csv.trim().split('\n');
@@ -92,10 +109,15 @@ function rowsOfCsv(csv: string): Array<Record<string, string>> {
  * hands it its records 200 at a time and refuses a chunk of more than
  * `jobAbove` record by record, nothing of it written; a REST call of more
  * than `restAbove` is refused so too. No duplicate rule watches contacts, so
- * that past the threshold they go as a job. Every record written is kept
- * with its last name, so a record written twice shows.
+ * that past the threshold they go as a job. A trigger before the insert runs
+ * before the validation rules: in a chunk or a call the trigger takes, a
+ * validation rule refuses a title on a contact past the `titledUpTo`-th, as
+ * its own record's refusal. Every record written is kept with its last name,
+ * so a record written twice shows.
  */
-function jobAndTriggerOrg({ jobAbove = 100, restAbove = 50 } = {}) {
+function jobAndTriggerOrg({ jobAbove = 100, restAbove = 50, titledUpTo = Infinity } = {}) {
+  const refusedByRule = (record: Record<string, unknown>): boolean =>
+    typeof record['Title'] === 'string' && record['Title'] !== '' && numberOf(record) > titledUpTo;
   const rest: number[] = [];
   const jobs: number[] = [];
   const written: string[] = [];
@@ -110,7 +132,11 @@ function jobAndTriggerOrg({ jobAbove = 100, restAbove = 50 } = {}) {
         if (sent.length > restAbove) {
           return sent.map(() => ({ success: false, errors: [LIMIT_REFUSAL] }));
         }
-        return sent.map((record) => ({ success: true, id: save(record) }));
+        return sent.map((record) =>
+          refusedByRule(record)
+            ? { success: false, errors: [TITLE_REFUSAL] }
+            : { success: true, id: save(record) },
+        );
       },
     }),
     query: async () => ({ records: [] }),
@@ -132,8 +158,14 @@ function jobAndTriggerOrg({ jobAbove = 100, restAbove = 50 } = {}) {
             for (let at = 0; at < uploaded.length; at += 200) {
               const chunk = uploaded.slice(at, at + 200);
               for (const cells of chunk) {
-                if (chunk.length > jobAbove) {
-                  answer.failedResults.push({ sf__Id: '', sf__Error: JOB_LIMIT_REFUSAL, ...cells });
+                const error =
+                  chunk.length > jobAbove
+                    ? JOB_LIMIT_REFUSAL
+                    : refusedByRule(cells)
+                      ? JOB_TITLE_REFUSAL
+                      : undefined;
+                if (error !== undefined) {
+                  answer.failedResults.push({ sf__Id: '', sf__Error: error, ...cells });
                 } else {
                   answer.successfulResults.push({
                     sf__Id: save(cells),
@@ -294,14 +326,48 @@ describe('an object whose calls a limit of the target refused, as its result say
     expect(result.status).toBe('success');
     expect(contact.recordsCreated).toBe(500);
     expect(contact.recordsFailed).toBe(0);
-    expect(contact.errors.filter((line) => line.includes('a Bulk API job was refused'))).toEqual([
-      "Contact: 400 record(s) a Bulk API job was refused for a Salesforce limit of the target's " +
-        'automation, 200 at a time as a job hands them to a trigger, went again through REST: ' +
-        '400 written.',
-    ]);
+    expect(jobLines(contact.errors)).toEqual([jobLine('400 written')]);
     expect(limitLines(contact.errors)).toEqual([
       'Contact: Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a time, ' +
         '11 calls more.',
     ]);
+  });
+
+  it('counts as written by REST only what went so, when a validation rule refused there records the pass without the field then wrote', async () => {
+    // Contacts past the 50th are refused their title once the trigger takes the call.
+    const org = jobAndTriggerOrg({ titledUpTo: 50 });
+    const deps = depsOver(org.conn);
+
+    const result = await new SeedOrchestrator(deps).execute(contacts(250, true), 'org');
+
+    expect(org.jobs).toEqual([250]);
+    // The job's 200 again, 50 written, 150 refused their title; then the 150
+    // and the 50 of the job's last chunk the rule refused, without it, at
+    // the size learnt.
+    expect(org.rest).toEqual([1, 100, 50, 50, 99, 50, 49, 50, 50, 50, 50]);
+    expect(org.written).toHaveLength(250);
+    expect(new Set(org.written).size).toBe(250);
+    const [contact] = result.objectResults;
+    expect(contact.recordsCreated).toBe(250);
+    expect(contact.recordsFailed).toBe(0);
+    expect(jobLines(contact.errors)).toEqual([jobLine('50 written')]);
+  });
+
+  it('counts each record once when the pass without the field sends again as a job what the first job and its calls refused', async () => {
+    // Every titled contact is refused its title once the trigger takes the call.
+    const org = jobAndTriggerOrg({ titledUpTo: 0 });
+    const deps = depsOver(org.conn);
+
+    const result = await new SeedOrchestrator(deps).execute(contacts(450, true), 'org');
+
+    expect(org.jobs).toEqual([450, 450]);
+    expect(org.written).toHaveLength(450);
+    expect(new Set(org.written).size).toBe(450);
+    const [contact] = result.objectResults;
+    expect(contact.recordsCreated).toBe(450);
+    expect(contact.recordsFailed).toBe(0);
+    // The 400 the second job was refused for the limit, written by REST; the
+    // first job's, refused their title there, counted no more.
+    expect(jobLines(contact.errors)).toEqual([jobLine('400 written')]);
   });
 });
