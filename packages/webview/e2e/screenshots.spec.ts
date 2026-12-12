@@ -1451,13 +1451,18 @@ function themeRgba(name: string): [number, number, number, number] {
  * The launcher beside the editor, as one frame: the launcher's screen, the
  * sidebar's border, then the panel's screen from its top — or the editor's
  * background alone, before anything opens in it.
+ *
+ * `keepScroll` keeps the panel where the flow scrolled it: the button a
+ * screen is about sits under its fold, and the top of the screen would leave
+ * it out of the frame.
  */
 async function besideFrame(
   launcher: import('@playwright/test').Page,
   panel: import('@playwright/test').Page | null,
   delayMs: number,
+  { keepScroll = false }: { keepScroll?: boolean } = {},
 ): Promise<GifFrame> {
-  if (panel) {
+  if (panel && !keepScroll) {
     await panel.evaluate(() => document.querySelector('[data-testid="panel-app"]')?.scrollTo(0, 0));
   }
   await settle(launcher);
@@ -2089,12 +2094,20 @@ test.describe('Marketplace Screenshots', () => {
         conditionsNotRead: 0,
       },
     });
+    const start = page.getByTestId('btn-quick-seed-start');
     await page.waitForSelector('[data-testid="btn-quick-seed-start"]:enabled');
     await blurFocus(page);
-    frames.push(await besideFrame(launcher, page, FLOW_FRAME_MS));
+    // Start seeding sits under the fold of the confirmation: the frame shows
+    // the panel scrolled down to it, as a user reaches it.
+    await start.evaluate((button) => button.scrollIntoView({ block: 'center' }));
+    const box = await start.boundingBox();
+    if (!box || box.y < 0 || box.y + box.height > VIEWPORT.height) {
+      throw new Error('Start seeding is out of the frame of the confirmation');
+    }
+    frames.push(await besideFrame(launcher, page, FLOW_FRAME_MS, { keepScroll: true }));
 
     // Start seeding, half way: the launcher lists the run under way.
-    await page.getByTestId('btn-quick-seed-start').click();
+    await start.click();
     const run = await bridge.waitForMessage('seed:execute', { timeout: 10_000 });
     const operationId = String(run.id);
     const total = CRM_STARTER_WRITES.reduce((sum, [, count]) => sum + count, 0);
