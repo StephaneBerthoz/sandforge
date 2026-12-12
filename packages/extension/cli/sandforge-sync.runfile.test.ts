@@ -720,6 +720,56 @@ describe('the file a run of sandforge-sync keeps', () => {
     });
   });
 
+  describe('a run whose REST call broke once out, ended after it', () => {
+    // Answered failed, the call read as one that created nothing, and the
+    // run's end hid it: the removal named no call and ended 0.
+    const runId = 'sandforge-sync-broken-rest';
+    let file: string;
+
+    beforeEach(() => {
+      mkdirSync(runsDir(), { recursive: true });
+      file = join(runsDir(), `${runId}.ndjson`);
+      const at = new Date(Date.now() - 5 * 60_000).toISOString();
+      const brokeAt = new Date(Date.now() - 4 * 60_000).toISOString();
+      writeFileSync(
+        file,
+        [
+          JSON.stringify({
+            run: {
+              runId,
+              configId: 'sandforge-sync',
+              configName: 'sandforge-sync',
+              sourceOrgId: 'SRC',
+              targetOrgId: 'TGT',
+              targetOrganizationId: ORG_ID,
+              startedAt: at,
+              answersNameJobs: true,
+            },
+          }),
+          JSON.stringify({ object: 'Account', created: [A1], at }),
+          JSON.stringify({ sending: { object: 'Contact', rows: 3, at } }),
+          JSON.stringify({ broken: { object: 'Contact', rows: 3, at, brokeAt } }),
+          JSON.stringify({ object: 'Contact', created: [], at: brokeAt }),
+          JSON.stringify({ end: { at: brokeAt, status: 'partial' } }),
+          '',
+        ].join('\n'),
+      );
+      org.add('Account', { Id: A1 }, at);
+    });
+
+    it('names the call, partial, exit 3', async () => {
+      await expect(main(argv('--remove', file, '--target', 'TGT', '--json'))).rejects.toThrow(
+        'exit 3',
+      );
+
+      expect(JSON.parse(stdout)).toMatchObject({
+        inFlightCall: { objectApiName: 'Contact', rows: 3, broke: true },
+        result: { status: 'partial' },
+      });
+      expect(org.deletes).toEqual([{ objectApiName: 'Account', ids: [A1] }]);
+    });
+  });
+
   it('tells, removed from its file, the store of the configuration it ran what it took, kept under the alias it was given', async () => {
     // The configuration keeps its watermarks between the orgs of the line, by
     // the aliases it was given: the file names the target by its own id, and

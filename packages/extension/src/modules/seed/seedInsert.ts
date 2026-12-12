@@ -241,6 +241,12 @@ export interface SeedInsertCalls {
   sending(objectApiName: string, rows: number, call?: { job?: string }): void;
   /** The call answered: the records it created, none included. */
   answered(objectApiName: string, ids: readonly string[]): void;
+  /**
+   * The REST call broke once it was out (`whatTheWriteLeft`): its answer never
+   * came back, and the org may hold its records. Kept named until a sweep
+   * settles it, whatever the run sends after it (`SyncRunKept.brokenCalls`).
+   */
+  broken?(objectApiName: string, rows: number): void;
 }
 
 /** The orchestrator's `insert`, the panel's and the command line's. */
@@ -558,6 +564,9 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
             // its records. Not answered "nothing created" — the run's file
             // keeps the call under way, as Forge keeps one, and a run cut
             // short now names it — and each record says it may be there.
+            // Said broken, the call stays named past the calls after it and
+            // the run's end, until a sweep settles it.
+            deps.calls?.broken?.(objectApiName, batch.length);
             return {
               answers: batch.map((): InsertedRow => ({
                 error: `${failMsg} — ${MAY_HAVE_BEEN_WRITTEN}`,

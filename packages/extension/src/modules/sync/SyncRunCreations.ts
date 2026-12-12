@@ -413,6 +413,27 @@ const sendingSchema = z.object({
 });
 
 /**
+ * A line after a REST call that broke once it was out — a connection reset, a
+ * timeout, the edge saying the org failed it (`whatTheWriteLeft`): its answer
+ * never came back, and the org may hold its rows. The call goes on being
+ * named whatever the run does next — the calls after it, its end — until a
+ * sweep, or its listing, settles it (`callSettledSchema`). Without it, the
+ * next call's line took its place, and the run's end hid what was left of it:
+ * a removal named no call, and ended on 0 with up to 200 records of the run
+ * in the org that no file named.
+ */
+const brokenSchema = z.object({
+  broken: z.object({
+    object: objectSchema,
+    rows: z.number().int().positive(),
+    /** When the call went, its last try: the date its `sending` line gives it. */
+    at: dateSchema,
+    /** When it broke, on this machine's clock: the run may have written until then. */
+    brokeAt: dateSchema,
+  }),
+});
+
+/**
  * A line a removal adds to the file of a run that stopped during a REST call
  * — the call under way, whose records the org never gave the ids of — once a
  * sweep, or its listing, looked through the call's window, on the call's
@@ -795,6 +816,13 @@ export interface SyncRunKept extends Omit<SyncRunHead, 'answersNameJobs'> {
    */
   inFlight?: SyncRunCall;
   /**
+   * The REST calls that broke once they were out, whose answer never came
+   * back and whose rows the org may hold, that no sweep settled yet, whether
+   * the run went on and ended or not (`brokenSchema`): each named as the call
+   * under way of a run cut short is (`restCallsOpen`).
+   */
+  brokenCalls?: SyncRunCall[];
+  /**
    * Every Bulk API job the org opened for the run that no line answers,
    * whether the run ended or not: the job runs on to its end on the org's
    * side whatever becomes of the run. A run whose job failed while it was
@@ -931,6 +959,13 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
   let inFlight: SyncRunKept['inFlight'];
   /** The Bulk API jobs the org opened, by id, until a line answers each. */
   const jobs = new Map<string, SyncRunCall>();
+  /** The REST calls that broke once out, until a sweep settles each. */
+  const brokenCalls: SyncRunCall[] = [];
+  /** Whether `call` is the call of `object` that went at `at`. */
+  const isCall = (call: SyncRunCall, object: string, at: string): boolean =>
+    call.job === undefined &&
+    call.objectApiName === object &&
+    Date.parse(call.at) === Date.parse(at);
   const byObject = new Map<string, string[]>();
   const seen = new Set<string>();
   const overwrites = new OverwritesRead();
@@ -1007,17 +1042,22 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
       if (job !== undefined) jobs.set(job, inFlight);
       continue;
     }
+    const broken = brokenSchema.safeParse(value);
+    if (broken.success) {
+      const { object, rows, at, brokeAt } = broken.data.broken;
+      wrote(brokeAt, false);
+      if (inFlight !== undefined && isCall(inFlight, object, at)) inFlight = undefined;
+      if (!brokenCalls.some((call) => isCall(call, object, at))) {
+        brokenCalls.push({ objectApiName: object, rows, at });
+      }
+      continue;
+    }
     const callSettled = callSettledSchema.safeParse(value);
     if (callSettled.success) {
       const { object, at } = callSettled.data.callSettled;
-      if (
-        inFlight !== undefined &&
-        inFlight.job === undefined &&
-        inFlight.objectApiName === object &&
-        Date.parse(inFlight.at) === Date.parse(at)
-      ) {
-        inFlight = undefined;
-      }
+      if (inFlight !== undefined && isCall(inFlight, object, at)) inFlight = undefined;
+      const settledCall = brokenCalls.findIndex((call) => isCall(call, object, at));
+      if (settledCall >= 0) brokenCalls.splice(settledCall, 1);
       continue;
     }
     const touched = touchedSchema.safeParse(value);
@@ -1100,6 +1140,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
     ...(lastWriteAt !== undefined ? { lastWriteAt } : {}),
     ...(lastOwnWriteAt !== undefined && lastOwnWriteAt !== lastWriteAt ? { lastOwnWriteAt } : {}),
     ...(!end && inFlight ? { inFlight } : {}),
+    ...(brokenCalls.length > 0 ? { brokenCalls } : {}),
     ...(jobs.size > 0 ? { jobs: [...jobs.values()] } : {}),
     created: [...byObject].flatMap(([objectApiName, ids]) =>
       ids.length > 0 ? [{ objectApiName, ids }] : [],
@@ -1275,6 +1316,8 @@ export function syncUndeletePlan(
  */
 export function settled(run: SyncRunKept): boolean {
   if (syncRemovalPlan(run).length > 0 || syncRestorePlan(run).length > 0) return false;
+  // A call that broke once out may have left records no line names.
+  if ((run.brokenCalls ?? []).length > 0) return false;
   if (syncUndeletePlan(run).length > 0) return false;
   return (
     run.removal?.undo !== undefined ||
@@ -1420,6 +1463,14 @@ export interface SyncCreationRecorder {
    * org opened one.
    */
   answered?(objectApiName: string, ids: readonly string[]): void;
+  /**
+   * The call of `rows` rows of `objectApiName` {@link sending} announced broke
+   * once it was out (`whatTheWriteLeft`): its answer never came back, and the
+   * org may hold its rows. Written at once, dated by the call's last
+   * `sending` line and when it broke, so the run names it until a sweep
+   * settles it, whatever the run does next (`SyncRunKept.brokenCalls`).
+   */
+  broken?(objectApiName: string, rows: number): void;
   /**
    * A call of `rows` rows of `objectApiName` that creates none of the run's
    * — an update, a delete — is about to go, or has just answered: dated now,
@@ -1577,6 +1628,8 @@ export class SyncRunCreations {
     };
     /** The Bulk API job each object's call under way is, once the org opened it. */
     const jobOf = new Map<string, string>();
+    /** When each object's last call went, as its `sending` line dates it. */
+    const sentAt = new Map<string, string>();
     /** The records written over so far, as the file reads them back. */
     const overwrites = new OverwritesRead();
     let begun = false;
@@ -1654,13 +1707,27 @@ export class SyncRunCreations {
         // A call goes, then is said again with its job once the org opened it.
         if (job !== '') jobOf.set(objectApiName, job);
         else jobOf.delete(objectApiName);
+        const at = new Date().toISOString();
+        sentAt.set(objectApiName, at);
         append({
           sending: {
             object: objectApiName,
             rows,
-            at: new Date().toISOString(),
+            at,
             ...(job !== '' ? { job } : {}),
             ...(call?.upsert ? { upsert: true } : {}),
+          },
+        });
+      },
+      broken: (objectApiName, rows) => {
+        if (rows <= 0 || !objectSchema.safeParse(objectApiName).success) return;
+        const brokeAt = new Date().toISOString();
+        append({
+          broken: {
+            object: objectApiName,
+            rows,
+            at: sentAt.get(objectApiName) ?? brokeAt,
+            brokeAt,
           },
         });
       },
@@ -1936,7 +2003,8 @@ export class SyncRunCreations {
   }
 
   /**
-   * Settle the REST call a run stopped during (`SyncRunKept.inFlight`) once a
+   * Settle the REST call a run stopped during (`SyncRunKept.inFlight`), or
+   * one that broke once out (`SyncRunKept.brokenCalls`), once a
    * sweep, or its listing, looked through its window: a line added to the
    * run's file (`callSettledSchema`), after which the run names no call under
    * way. Only for a run no window writes any more.

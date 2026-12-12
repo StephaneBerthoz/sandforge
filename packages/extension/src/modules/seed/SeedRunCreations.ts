@@ -224,6 +224,12 @@ export interface SeedRunRecorder {
    */
   answered(objectApiName: ApiName, ids: readonly string[]): void;
   /**
+   * The REST call {@link sending} announced broke once it was out: the org may
+   * hold its records, and the run's file names the call until a sweep settles
+   * it (`SyncRunKept.brokenCalls`), the run's end included.
+   */
+  broken?(objectApiName: ApiName, rows: number): void;
+  /**
    * The run wrote again to records it created — a clone's second pass, which
    * fills the lookups they went in without: dated now, so a removal reads the
    * dates the pass left on them as the run's doing and not as changes since.
@@ -343,6 +349,8 @@ export class SeedRunCreations implements SyncRemovalStateStore {
       inLines(fresh(ids), (line) => recorder.note(objectApiName, line, at));
     /** The Bulk API job of each object's call under way, until the call answers. */
     const unanswered = new Map<string, string>();
+    /** Whether a call broke once out: its records may be in the org, the file is kept. */
+    let broke = false;
     /** Whether the run left no file: a line after would begin one with no run in it. */
     let forgotten = false;
     return {
@@ -352,6 +360,10 @@ export class SeedRunCreations implements SyncRemovalStateStore {
         if (call?.job !== undefined) unanswered.set(objectApiName, call.job);
         else unanswered.delete(objectApiName);
         recorder.sending?.(objectApiName, rows, call);
+      },
+      broken: (objectApiName, rows) => {
+        broke = true;
+        recorder.broken?.(objectApiName, rows);
       },
       answered: (objectApiName, ids) => {
         unanswered.delete(objectApiName);
@@ -376,7 +388,7 @@ export class SeedRunCreations implements SyncRemovalStateStore {
         for (const { objectApiName, createdIds } of run.objectResults) {
           note(objectApiName, createdIds, endedAt);
         }
-        if (noted.size === 0 && unanswered.size === 0) {
+        if (noted.size === 0 && unanswered.size === 0 && !broke) {
           // Its calls were kept as they went, and it created nothing: no file.
           // A job the org opened that never answered stays: it ran on, and
           // its records are read back from it.

@@ -63,6 +63,23 @@ describe('earlierRunsOpen', () => {
     ]);
   });
 
+  it('names a REST call that broke once out, past the call the run went on to', () => {
+    // Its line taken over by the next call's, the call that broke was named
+    // nowhere, and the next run copied its rows again.
+    const next = { ...call, rows: 2, at: '2026-12-05T13:42:30.000Z' };
+
+    expect(
+      earlierRunsOpen(input({ runs: [run({ inFlight: next, brokenCalls: [call] })] })).map((o) => [
+        o.why,
+        o.objectApiName,
+        o.rows,
+      ]),
+    ).toEqual([
+      ['call', 'Contact', 2],
+      ['call', 'Contact', 20],
+    ]);
+  });
+
   it('names each Bulk API job no line of its file answers, and not as a call', () => {
     const job = { ...call, rows: 250, job: '750000000000001AAA' };
 

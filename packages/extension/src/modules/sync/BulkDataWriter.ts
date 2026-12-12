@@ -46,6 +46,7 @@ import type { PauseGate } from './PauseGate.js';
 import type { SyncCreationRecorder } from './SyncRunCreations.js';
 import type { SyncOverwriteKeeper } from './syncOverwrites.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
+import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 
 /** Record count threshold above which the streaming pipeline is used. */
 const STREAMING_THRESHOLD = 10_000;
@@ -247,6 +248,12 @@ export interface WriterCalls {
    */
   opened?(objectName: string, operation: BulkOperation, rows: number, jobId: string): void;
   /**
+   * The REST call {@link sending} announced broke once it was out
+   * (`whatTheWriteLeft`): its answer never came back, and the org may hold
+   * its rows. Told before the call is answered, its rows refused.
+   */
+  broken?(objectName: string, operation: BulkOperation, rows: number): void;
+  /**
    * The call answered: one outcome per row it sent, in their order.
    *
    * @param at - Given for a call whose rows are not the ones after the call
@@ -280,6 +287,10 @@ function bothCalls(
       own.opened?.(objectName, operation, rows, jobId);
       more.opened?.(objectName, operation, rows, jobId);
     },
+    broken: (objectName, operation, rows) => {
+      own.broken?.(objectName, operation, rows);
+      more.broken?.(objectName, operation, rows);
+    },
     answered: (objectName, operation, outcomes, at) => {
       own.answered(objectName, operation, outcomes, at);
       more.answered(objectName, operation, outcomes, at);
@@ -311,7 +322,7 @@ function bothCalls(
  * before it goes, and is not sent when they could not be kept.
  */
 export function syncWriterCalls(
-  recorder: Pick<SyncCreationRecorder, 'sending' | 'answered' | 'writing'>,
+  recorder: Pick<SyncCreationRecorder, 'sending' | 'answered' | 'writing' | 'broken'>,
   overwrites?: Pick<SyncOverwriteKeeper, 'before' | 'answered'>,
 ): WriterCalls {
   const creates = (operation: BulkOperation): boolean =>
@@ -336,6 +347,9 @@ export function syncWriterCalls(
         job: jobId,
         ...(operation === 'upsert' ? { upsert: true } : {}),
       });
+    },
+    broken: (objectName, operation, rows) => {
+      if (creates(operation)) recorder.broken?.(objectName, rows);
     },
     answered: (objectName, operation, outcomes) => {
       if (creates(operation)) recorder.answered?.(objectName, createdIds(operation, outcomes));
@@ -1207,6 +1221,13 @@ export class BulkDataWriter {
           answered.push(outcome);
         }
       } else {
+        // Sent, and its answer never came back: the org may hold its rows.
+        // Answered failed all the same, the rows after it in their places,
+        // but said first, so the run's file names the call until a sweep
+        // settles it: answered alone, it read as a call that created nothing.
+        if (whatTheWriteLeft(retryResult.error) === 'may-have-written') {
+          calls?.broken?.(objectName, operation, batch.length);
+        }
         answered.push(
           ...batch.map(() => ({
             success: false as const,

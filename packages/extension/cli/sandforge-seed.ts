@@ -69,6 +69,7 @@ import {
 import { BulkApiManager } from '../src/core/engine/BulkApiManager.js';
 import { RetryableOperation } from '../src/core/engine/RetryableOperation.js';
 import { seedInsert, type SeedInsertConnection } from '../src/modules/seed/seedInsert.js';
+import { seedInsertCalls } from '../src/modules/seed/seedRunCalls.js';
 import { splitAllowanceAnswerOf } from '../src/core/common/governorLimit.js';
 import { ACCOUNT, leftOutForAccountKind } from '../src/core/common/platformRecords.js';
 import { parseRecordTypeInfos } from '../src/core/metadata/recordTypeAvailability.js';
@@ -2723,14 +2724,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // Each call kept before it goes — a Bulk API job with its id once the org
     // opened it — and as it answers, as the panel's run keeps them: a job
     // under way when the run was killed is read back by its id.
-    ...(kept
-      ? {
-          calls: {
-            sending: (objectApiName, rows, call) => kept.sending(objectApiName, rows, call),
-            answered: (objectApiName, ids) => kept.answered(objectApiName, ids),
-          },
-        }
-      : {}),
+    ...(kept ? { calls: seedInsertCalls(kept) } : {}),
   });
   /**
    * What a dry run answers in place of the target: the contact role the

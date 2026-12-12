@@ -401,6 +401,21 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
     expect(info?.runFile).toBe(runs.pathOf('run-killed'));
   });
 
+  it('offers the removal of a run whose call broke once out, ended since, naming the call', async () => {
+    // Named by the call under way of a run with no end alone, the call was
+    // forgotten once the run ended, and the card offered nothing for it.
+    runFileOf(
+      { sending: { object: 'Contact', rows: 2, at: CALL_AT } },
+      { broken: { object: 'Contact', rows: 2, at: CALL_AT, brokeAt: CALL_AT } },
+      { object: 'Contact', created: [], at: CALL_AT },
+      { end: { at: CALL_AT, status: 'partial' } },
+    );
+
+    await handler.handle(buildMsg('sync:removal:info', { runId: 'run-killed' }));
+
+    expect(infoAnswered()?.inFlight).toEqual({ objectApiName: 'Contact', rows: 2 });
+  });
+
   it('says of a job still running in the org that it runs, and of one the org cannot say, that it is unread', async () => {
     // Given the command line's removal for a job still running, the person
     // was refused by it: the card is told which the job is.

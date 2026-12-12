@@ -330,6 +330,7 @@ export class SyncRemovalHandler implements DomainHandler {
     jobStates?: JobStates,
   ): SyncRunRemovalInfo {
     const plan = syncRemovalPlan(run);
+    const callOpen = restCallUnderWay(run);
     const again = writtenAgainBy(run, runs);
     const left = plan.map(({ objectApiName, ids }) => ({ objectApiName, count: ids.length }));
     const back = syncRestorePlan(run);
@@ -345,10 +346,11 @@ export class SyncRemovalHandler implements DomainHandler {
       targetOrgId: run.targetOrgId,
       startedAt: run.startedAt,
       ...(run.end ? { endedAt: run.end.at } : {}),
-      // The REST call alone: its sweep settles it. A Bulk API job is read
-      // back by its id, or accepted from the command line (`jobs`).
-      ...(!run.end && run.inFlight && run.inFlight.job === undefined
-        ? { inFlight: { objectApiName: run.inFlight.objectApiName, rows: run.inFlight.rows } }
+      // The REST call alone, under way or broken once out: its sweep settles
+      // it. A Bulk API job is read back by its id, or accepted from the
+      // command line (`jobs`).
+      ...(callOpen
+        ? { inFlight: { objectApiName: callOpen.objectApiName, rows: callOpen.rows } }
         : {}),
       ...((run.jobs ?? []).length > 0
         ? {
@@ -687,7 +689,8 @@ export class SyncRemovalHandler implements DomainHandler {
           (createdCount(run) > 0 ||
             overwrittenCount(run) > 0 ||
             deletedCount(run) > 0 ||
-            (!run.end && run.inFlight !== undefined)),
+            (!run.end && run.inFlight !== undefined) ||
+            restCallUnderWay(run) !== undefined),
       );
       const response = buildResponse(this.deps, msg, 'sync:removal:list:response', {
         runs: unlisted.map((run) =>
@@ -1441,13 +1444,16 @@ export class SyncRemovalHandler implements DomainHandler {
           clock,
           by: 'sweep',
           say: (line) => {
-            said = line.trim();
-            this.deps.log(`[INFO] sync:remove ${operationId}: ${said}`);
+            // Of a run with more than one call, the line of the one left named.
+            if (!said.includes(' stays named: ')) said = line.trim();
+            this.deps.log(`[INFO] sync:remove ${operationId}: ${line.trim()}`);
           },
         });
+        // The first call left named, or the call once all are settled.
+        const named = after ?? call;
         callSaid = {
-          objectApiName: call.objectApiName,
-          rows: call.rows,
+          objectApiName: named.objectApiName,
+          rows: named.rows,
           settled: after?.settled === true,
           said,
         };

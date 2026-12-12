@@ -143,9 +143,14 @@ export function earlierRunsOpen(input: EarlierRunsInput): EarlierRunOpen[] {
       rows,
       why,
     });
-    const call = run.inFlight;
-    if (call && call.job === undefined && isInserted(call.objectApiName)) {
-      open.push(of(call.objectApiName, call.rows, 'call'));
+    // The call it stopped during, and each that broke once out: the org may
+    // hold their rows, whose ids never came back.
+    const calls = [
+      ...(run.inFlight && run.inFlight.job === undefined ? [run.inFlight] : []),
+      ...(run.brokenCalls ?? []),
+    ];
+    for (const call of calls) {
+      if (isInserted(call.objectApiName)) open.push(of(call.objectApiName, call.rows, 'call'));
     }
     for (const job of run.jobs ?? []) {
       if (isInserted(job.objectApiName)) open.push(of(job.objectApiName, job.rows, 'job'));

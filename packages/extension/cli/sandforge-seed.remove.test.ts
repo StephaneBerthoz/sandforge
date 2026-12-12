@@ -1653,6 +1653,117 @@ describe('sandforge-seed --remove', () => {
       expect(readFileSync(runFile, 'utf8')).toBe(before);
     });
 
+    describe('whose REST call broke once out', () => {
+      // A call that broke once out was named by its `sending` line alone: the
+      // next call's line took its place, and the run's end hid it. The
+      // removal named no call and ended 0, the org holding up to its rows.
+      /** Two seconds after the call went: when it broke, and the next call went. */
+      const later = (): string => new Date(Date.parse(at) + 2_000).toISOString();
+
+      it('names a call that broke, past the call after it and the run’s end: 3, and 0 once a listing settled it', async () => {
+        cut(
+          { sending: { object: 'Account', rows: 1, at } },
+          { object: 'Account', created: [A1], at },
+          { sending: { object: 'Contact', rows: 3, at } },
+          { broken: { object: 'Contact', rows: 3, at, brokeAt: later() } },
+          { sending: { object: 'Contact', rows: 1, at: later() } },
+          { object: 'Contact', created: [C1], at: later() },
+          { end: { at: later(), status: 'partial' } },
+        );
+        const exit = stubExit();
+
+        await expect(main(argv('--remove', runFile, '--target', 'TGT', '--json'))).rejects.toThrow(
+          'exit 3',
+        );
+
+        expect(exit.stderr()).toContain(
+          '  a call of 3 Contact row(s) broke once it was out, its answer never back: those TGT ' +
+            'took are not in its file, and stay',
+        );
+        expect(JSON.parse(stdout)).toMatchObject({
+          inFlightCall: { objectApiName: 'Contact', rows: 3, at, broke: true },
+          result: { status: 'partial' },
+        });
+        // What the file names goes all the same.
+        expect(org.deletes.flatMap((deleted) => deleted.ids).sort()).toEqual([A1, C1].sort());
+
+        vi.mocked(listSweep).mockResolvedValue(
+          listingOf(Date.parse(at) - 5_000, Date.parse(later()) + 61_000),
+        );
+        stdout = '';
+        await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+        expect(exit.stderr()).toContain(
+          '  the call of 3 Contact row(s) that broke once it was out is settled',
+        );
+        expect(lastLine()).toMatchObject({ callSettled: { object: 'Contact', at } });
+
+        // Settled, the removal ends 0: it returns, never reaching an exit.
+        stdout = '';
+        await main(argv('--remove', runFile, '--target', 'TGT', '--json'));
+        expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
+      });
+
+      it('names a call that broke last, the run ended after it: 3', async () => {
+        cut(
+          { sending: { object: 'Account', rows: 1, at } },
+          { object: 'Account', created: [A1], at },
+          { sending: { object: 'Contact', rows: 3, at } },
+          { broken: { object: 'Contact', rows: 3, at, brokeAt: later() } },
+          { end: { at: later(), status: 'partial' } },
+        );
+        stubExit();
+
+        await expect(main(argv('--remove', runFile, '--target', 'TGT', '--json'))).rejects.toThrow(
+          'exit 3',
+        );
+
+        expect(JSON.parse(stdout)).toMatchObject({
+          inFlightCall: { objectApiName: 'Contact', rows: 3, at, broke: true },
+          result: { status: 'partial' },
+        });
+
+        // Its listing looks to when the call broke, which the records end before.
+        vi.mocked(listSweep).mockResolvedValue(listingOf(Date.parse(at) - 5_000, Date.now()));
+        stdout = '';
+        await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+        const input = vi.mocked(listSweep).mock.calls[0][1];
+        expect(Date.parse(input.writtenBetween?.last ?? '')).toBeGreaterThanOrEqual(
+          Date.parse(later()) - 1_000,
+        );
+      });
+
+      it('settles every call that broke with one listing, and ends 0 after it', async () => {
+        // Settled one a removal, a run with two broken calls ended its first
+        // removal on 0, the second named nowhere in what it said.
+        const second = new Date(Date.parse(at) + 1_000).toISOString();
+        cut(
+          { sending: { object: 'Account', rows: 1, at } },
+          { object: 'Account', created: [A1], at },
+          { sending: { object: 'Contact', rows: 3, at } },
+          { broken: { object: 'Contact', rows: 3, at, brokeAt: second } },
+          { sending: { object: 'Contact', rows: 2, at: second } },
+          { broken: { object: 'Contact', rows: 2, at: second, brokeAt: later() } },
+          { end: { at: later(), status: 'partial' } },
+        );
+        vi.mocked(listSweep).mockResolvedValue(
+          listingOf(Date.parse(at) - 5_000, Date.parse(later()) + 61_000),
+        );
+        const exit = stubExit();
+
+        await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+
+        expect(exit.stderr()).toContain(
+          '  the call of 3 Contact row(s) that broke once it was out is settled',
+        );
+        expect(exit.stderr()).toContain(
+          '  the call of 2 Contact row(s) that broke once it was out is settled',
+        );
+        stdout = '';
+        await main(argv('--remove', runFile, '--target', 'TGT', '--json'));
+        expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
+      });
+    });
+
     it('says a job left open ten minutes ago is open and never closed, from when the next removal ends it, and names it under jobsUnanswered', async () => {
       // Run for real: a seed of 250 tasks killed 12 ms after its job opened.
       // The job stayed Open and wrote nothing; the removal said it was "still

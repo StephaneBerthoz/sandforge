@@ -57,19 +57,47 @@ export interface InFlightCall {
   settled?: true;
   /** What settled it: the sweep, or its listing. */
   by?: CallSettledBy;
+  /**
+   * Set for a call that broke once it was out (`SyncRunKept.brokenCalls`):
+   * the run went on, or ended, and the call stays named all the same.
+   */
+  broke?: true;
 }
 
 /**
- * The REST call a run stopped during, or undefined: the call under way of a
- * run with no end that no Bulk API job id names, a job being read back by its
- * id (`answerJobsInFlight`).
+ * Every REST call of a run whose records the org may hold and whose ids it
+ * never gave back, that no sweep settled: the call under way of a run with no
+ * end that no Bulk API job id names, a job being read back by its id
+ * (`answerJobsInFlight`); then each call that broke once it was out, whether
+ * the run went on and ended or not (`SyncRunKept.brokenCalls`). Named by the
+ * call under way alone, a call that broke was forgotten at the next call's
+ * line, or at the run's end, and its removal ended on 0.
+ */
+export function restCallsOpen(
+  run: Pick<SyncRunKept, 'end' | 'inFlight' | 'brokenCalls'>,
+): InFlightCall[] {
+  const call = run.inFlight;
+  const underWay =
+    run.end === undefined && call !== undefined && call.job === undefined
+      ? [{ objectApiName: call.objectApiName, rows: call.rows, at: call.at }]
+      : [];
+  const broken = (run.brokenCalls ?? []).map((one): InFlightCall => ({
+    objectApiName: one.objectApiName,
+    rows: one.rows,
+    at: one.at,
+    broke: true,
+  }));
+  return [...underWay, ...broken];
+}
+
+/**
+ * The REST call a removal names first of {@link restCallsOpen}, or undefined:
+ * its sweep settles the others with it ({@link callAfterSweep}).
  */
 export function restCallUnderWay(
-  run: Pick<SyncRunKept, 'end' | 'inFlight'>,
+  run: Pick<SyncRunKept, 'end' | 'inFlight' | 'brokenCalls'>,
 ): InFlightCall | undefined {
-  const call = run.inFlight;
-  if (run.end !== undefined || call === undefined || call.job !== undefined) return undefined;
-  return { objectApiName: call.objectApiName, rows: call.rows, at: call.at };
+  return restCallsOpen(run)[0];
 }
 
 /**
@@ -79,9 +107,12 @@ export function restCallUnderWay(
  *   (`sweepOptionWords('--sweep-list')`).
  */
 export function inFlightCallLine(call: InFlightCall, target: string, listingWords: string): string {
+  const what = call.broke
+    ? `a call of ${call.rows} ${call.objectApiName} row(s) broke once it was out, its answer ` +
+      'never back'
+    : `the run stopped during a call of ${call.rows} ${call.objectApiName} row(s)`;
   return (
-    `  the run stopped during a call of ${call.rows} ${call.objectApiName} ` +
-    `row(s): those ${target} took are not in its file, and stay; ` +
+    `  ${what}: those ${target} took are not in its file, and stay; ` +
     `${listingWords} shows what the run's user created in the run's window`
   );
 }
@@ -99,6 +130,7 @@ export function inFlightCallJson(call: InFlightCall | undefined): { inFlightCall
       rows,
       at,
       ...(call.settled ? { settled: true as const, ...(call.by ? { by: call.by } : {}) } : {}),
+      ...(call.broke ? { broke: true as const } : {}),
     },
   };
 }
@@ -225,14 +257,21 @@ export function runWrites(
 /**
  * {@link runWrites} of a run that stopped part way: its records alone ended
  * the window a minute after the last one the file names, and the call it
- * stopped during came after it, settled or not. Undefined for a run that
- * ended, which its records date.
+ * stopped during came after it, settled or not. So of a run that ended with a
+ * call that broke once out (`SyncRunKept.brokenCalls`), which may have written
+ * after its last record, up to when it broke. Undefined for any other run
+ * that ended, which its records date.
  */
 export function callWrites(
-  run: Pick<SyncRunKept, 'end' | 'firstWrittenAt' | 'lastWriteAt' | 'lastOwnWriteAt'>,
+  run: Pick<
+    SyncRunKept,
+    'end' | 'firstWrittenAt' | 'lastWriteAt' | 'lastOwnWriteAt' | 'brokenCalls'
+  >,
   serverTime: () => Promise<string>,
 ): RunWrites | undefined {
-  return run.end !== undefined ? undefined : runWrites(run, serverTime);
+  return run.end !== undefined && (run.brokenCalls ?? []).length === 0
+    ? undefined
+    : runWrites(run, serverTime);
 }
 
 /** The most statements a run's records are dated by, per object: its first ids and its last. */
@@ -256,15 +295,15 @@ export async function sweepInputOfRun(
   signal?: AbortSignal,
 ): Promise<SweepInput> {
   const input = await build(clock.of(() => removal.serverTime()));
-  const call = restCallUnderWay(run);
+  const calls = restCallsOpen(run);
   const objects = [
     ...new Set([
-      ...(call ? [call.objectApiName] : []),
+      ...calls.map((call) => call.objectApiName),
       ...(run.jobs ?? []).map((job) => job.objectApiName),
     ]),
   ];
   if (objects.length === 0) return input;
-  if (call) {
+  if (calls.length > 0) {
     clock.datesRecordsBy(() =>
       seedWrittenBetween(removal, run.created, signal, RECORDS_DATING_STATEMENTS),
     );
@@ -463,7 +502,9 @@ export async function settleCoveredCall(input: {
   now?: () => Date;
 }): Promise<CallSettled> {
   const { call, by, listing, sweep } = input;
-  const named = `  the call of ${call.rows} ${call.objectApiName} row(s) the run stopped during`;
+  const named = call.broke
+    ? `  the call of ${call.rows} ${call.objectApiName} row(s) that broke once it was out`
+    : `  the call of ${call.rows} ${call.objectApiName} row(s) the run stopped during`;
   const stays = (why: string): CallSettled => ({
     settled: false,
     line: `${named} stays named: ${why}`,
@@ -530,16 +571,22 @@ export async function settleCoveredCall(input: {
  * The call a removal names once its sweep, or its listing, has read:
  * settled, and said so, when the sweep looked through its window and nothing
  * of it is left there ({@link settleCoveredCall}); said as named still
- * otherwise, with what is left.
+ * otherwise, with what is left. Every other call of the run whose rows the
+ * org may hold ({@link restCallsOpen}) is settled, or said, alike: settled
+ * one a removal, a run with two broken calls ended its first removal on 0
+ * with the second named nowhere in what it said.
  *
  * @param store - The store of the run's file; absent for a run taken back
  *   from its summary, which names no call.
- * @returns The call, with `settled` and `by` once settled; undefined of a run
- *   that stopped during none.
+ * @returns The first call left named, or the call, with `settled` and `by`,
+ *   once all are settled; undefined of a run that stopped during none.
  */
 export async function callAfterSweep(input: {
   store: Pick<SyncRunCreations, 'settleInFlight'> | undefined;
-  run: Pick<SyncRunKept, 'runId' | 'created' | 'firstWrittenAt' | 'lastWrittenAt'>;
+  run: Pick<
+    SyncRunKept,
+    'runId' | 'created' | 'firstWrittenAt' | 'lastWrittenAt' | 'end' | 'inFlight' | 'brokenCalls'
+  >;
   call: InFlightCall | undefined;
   listing: ForgeSweepListing | undefined;
   sweep?: ForgeSweepResult;
@@ -552,7 +599,13 @@ export async function callAfterSweep(input: {
 }): Promise<InFlightCall | undefined> {
   const { store, call, say, ...rest } = input;
   if (!store || !call) return call;
-  const settled = await settleCoveredCall({ ...rest, store, call });
-  say(settled.line);
-  return settled.settled ? { ...call, settled: true, by: input.by } : call;
+  const same = (one: InFlightCall): boolean =>
+    one.objectApiName === call.objectApiName && Date.parse(one.at) === Date.parse(call.at);
+  let named: InFlightCall | undefined;
+  for (const one of [call, ...restCallsOpen(input.run).filter((other) => !same(other))]) {
+    const settled = await settleCoveredCall({ ...rest, store, call: one });
+    say(settled.line);
+    if (!settled.settled) named ??= one;
+  }
+  return named ?? { ...call, settled: true, by: input.by };
 }

@@ -104,6 +104,7 @@ import {
 import { RetryableOperation } from '../../core/engine/RetryableOperation.js';
 import { TimeoutManager } from '../../core/engine/TimeoutManager.js';
 import { seedInsert, type SeedInsertConnection } from '../../modules/seed/seedInsert.js';
+import { seedInsertCalls } from '../../modules/seed/seedRunCalls.js';
 import { splitAllowanceAnswerOf } from '../../core/common/governorLimit.js';
 import type { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
@@ -2745,14 +2746,7 @@ export class SeedOpsHandler implements DomainHandler {
         // Kept call by call, before each goes — a job with its id once the
         // org opened it — and as each answers: the insert notes them all
         // again once it returns, which the recorder keeps once.
-        ...(kept
-          ? {
-              calls: {
-                sending: (objectApiName, rows, call) => kept.sending(objectApiName, rows, call),
-                answered: (objectApiName, ids) => kept.answered(objectApiName, ids),
-              },
-            }
-          : {}),
+        ...(kept ? { calls: seedInsertCalls(kept) } : {}),
       });
       const insertFn = async (
         orgId: string,
