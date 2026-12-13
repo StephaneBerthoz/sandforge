@@ -1,0 +1,169 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { ForgeWrittenBetween } from '@sandforge/shared';
+import { loadWindowOf, type LoadDated, type LoadWindowReads } from './removalWindow.js';
+
+/** A fake record id: the object's prefix, then a counter. */
+const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+
+const ACCOUNT = id('001', 1);
+const CASE = id('500', 1);
+const CREATED = [
+  { objectApiName: 'Account', ids: [ACCOUNT] },
+  { objectApiName: 'Case', ids: [CASE] },
+];
+/** As the org dated the account and the case. */
+const DATED = { first: '2026-10-01T10:00:01.000Z', last: '2026-10-01T10:00:02.000Z' };
+/** The call of the contacts the load was killed during, eight seconds after the case. */
+const CALL = { objectApiName: 'Contact', rows: 3, at: '2026-10-01T10:00:10.000Z' };
+const KILLED: LoadDated = {
+  endedAt: CALL.at,
+  inFlight: CALL,
+  calls: { first: '2026-10-01T10:00:01.000Z', last: '2026-10-01T10:00:02.500Z' },
+};
+
+/**
+ * The org: the account and the case in its recycle bin, dated as `DATED`
+ * says, its clock `ahead` of this machine's by so many milliseconds.
+ */
+function orgOf(
+  ahead = 0,
+  rows: Record<string, string> = { [ACCOUNT]: DATED.first, [CASE]: DATED.last },
+) {
+  const queryDeleted = vi.fn(async (soql: string) => ({
+    records: Object.entries(rows)
+      .filter(([recordId]) => soql.includes(`'${recordId}'`))
+      .map(([recordId, at]) => ({ Id: recordId, CreatedDate: at })),
+  }));
+  const serverTime = vi.fn(async () => new Date(Date.now() + ahead).toISOString());
+  return { queryDeleted, serverTime };
+}
+
+/** A store that keeps what it is handed. */
+function keeping(): LoadWindowReads['keepIn'] & { kept: Array<[string, ForgeWrittenBetween]> } {
+  const kept: Array<[string, ForgeWrittenBetween]> = [];
+  return {
+    kept,
+    recordWindow: vi.fn(async (endedAt: string, window: ForgeWrittenBetween) => {
+      kept.push([endedAt, window]);
+      return true;
+    }),
+  };
+}
+
+describe('the window of a Frozen load the target did not date', () => {
+  it('is the target’s own for a load that ended, nothing read', async () => {
+    const org = orgOf();
+    const written = { first: '2026-09-01T10:00:00.000Z', last: '2026-09-01T10:05:00.000Z' };
+
+    await expect(
+      loadWindowOf({ endedAt: written.last, writtenBetween: written }, { org, created: CREATED }),
+    ).resolves.toBe(written);
+    expect(org.queryDeleted).not.toHaveBeenCalled();
+  });
+
+  it('reaches the call the load was killed during, set on the org’s clock', async () => {
+    // The org's clock half a minute ahead: the call, at ten seconds by this
+    // machine's, went at forty by the org's.
+    const window = await loadWindowOf(KILLED, { org: orgOf(30_000), created: CREATED });
+
+    expect(window?.first).toBe(DATED.first);
+    const last = Date.parse(window?.last ?? '');
+    expect(last).toBeGreaterThanOrEqual(Date.parse(CALL.at) + 29_000);
+    expect(last).toBeLessThanOrEqual(Date.parse(CALL.at) + 31_000);
+  });
+
+  it('ends at the last record when the org’s clock cannot be read, and the call is past it', async () => {
+    const org = orgOf();
+    org.serverTime.mockRejectedValue(new Error('UNKNOWN_EXCEPTION'));
+
+    await expect(loadWindowOf(KILLED, { org, created: CREATED })).resolves.toEqual(DATED);
+  });
+
+  it('is the records’ alone for a load that stopped between two calls', async () => {
+    const window = await loadWindowOf(
+      { endedAt: DATED.last },
+      { org: orgOf(30_000), created: CREATED },
+    );
+
+    expect(window).toEqual(DATED);
+  });
+
+  it('fails, and keeps nothing, when the records cannot be read: no read is none', async () => {
+    const org = orgOf();
+    org.queryDeleted.mockRejectedValue(new Error('INVALID_SESSION_ID'));
+    const store = keeping();
+
+    await expect(loadWindowOf(KILLED, { org, created: CREATED, keepIn: store })).rejects.toThrow(
+      'INVALID_SESSION_ID',
+    );
+    expect(store.kept).toEqual([]);
+  });
+
+  describe('kept', () => {
+    it('keeps the dates of the records the first time, as the org gave them, and not the call', async () => {
+      const store = keeping();
+
+      await loadWindowOf(KILLED, { org: orgOf(30_000), created: CREATED, keepIn: store });
+
+      expect(store.kept).toEqual([[CALL.at, DATED]]);
+    });
+
+    it('keeps nothing from a read a stop cut short', async () => {
+      const stop = new AbortController();
+      const org = orgOf();
+      // Stopped as the second object is read: the case's date never read.
+      org.queryDeleted.mockImplementation(async (soql: string) => {
+        if (soql.includes(ACCOUNT)) stop.abort();
+        return { records: [{ Id: ACCOUNT, CreatedDate: DATED.first }] };
+      });
+      const store = keeping();
+
+      await loadWindowOf(KILLED, { org, created: CREATED, signal: stop.signal, keepIn: store });
+
+      expect(store.kept).toEqual([]);
+    });
+
+    it('keeps nothing over a window kept before, which it never widens', async () => {
+      const store = keeping();
+      const kept = { first: DATED.first, last: DATED.first };
+
+      await loadWindowOf(
+        { ...KILLED, sweepWindow: kept },
+        { org: orgOf(), created: CREATED, keepIn: store },
+      );
+
+      expect(store.kept).toEqual([]);
+    });
+
+    it('dates the load by its kept window once nothing of it is read now, not moved to the call', async () => {
+      // Taken back whole: the mapping names no record of it any more.
+      const org = orgOf(30_000);
+
+      await expect(
+        loadWindowOf({ ...KILLED, sweepWindow: DATED }, { org, created: [] }),
+      ).resolves.toEqual(DATED);
+      expect(org.serverTime).not.toHaveBeenCalled();
+    });
+
+    it('spans the kept window and the records read now, then reaches the call', async () => {
+      // Kept by a removal that took the account, and left the case changed since.
+      const kept = { first: '2026-10-01T10:00:00.500Z', last: DATED.first };
+      const window = await loadWindowOf(
+        { ...KILLED, sweepWindow: kept },
+        { org: orgOf(), created: [{ objectApiName: 'Case', ids: [CASE] }] },
+      );
+
+      expect(window?.first).toBe(kept.first);
+      expect(Date.parse(window?.last ?? '')).toBeGreaterThanOrEqual(Date.parse(CALL.at) - 1_000);
+    });
+
+    it('dates the sweep all the same when the store cannot keep the window', async () => {
+      const store = keeping();
+      vi.mocked(store.recordWindow).mockRejectedValue(new Error('EACCES'));
+
+      await expect(
+        loadWindowOf({ endedAt: DATED.last }, { org: orgOf(), created: CREATED, keepIn: store }),
+      ).resolves.toEqual(DATED);
+    });
+  });
+});

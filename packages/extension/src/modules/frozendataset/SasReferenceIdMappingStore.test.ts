@@ -1688,6 +1688,100 @@ describe('SasReferenceIdMappingStore', () => {
       await expect(storeOf(dir).stoppedCalls()).resolves.toHaveLength(1);
     });
 
+    describe('the window a sweep dated it by', () => {
+      const CALL = { objectApiName: 'Contact', rows: 150, at: '2026-09-24T11:00:09.000Z' };
+      const LINES = [ACCOUNT_CREATED, { at: CALL.at, object: 'Contact', sending: 150 }];
+      /** As the org dated the account. */
+      const DATED = { first: '2026-09-24T11:00:05.000Z', last: '2026-09-24T11:00:05.000Z' };
+
+      it('keeps it with the load read from its journal, which the file then holds, with its call', async () => {
+        const dir = makeTmpDir();
+        const file = writeJournal(dir, LINES);
+
+        await expect(storeOf(dir).recordWindow(CALL.at, DATED)).resolves.toBe(true);
+
+        expect(fs.existsSync(file)).toBe(false);
+        const [load] = await storeOf(dir).recordedLoads();
+        expect(load).toMatchObject({
+          endedAt: CALL.at,
+          sweepWindow: DATED,
+          inFlight: CALL,
+          calls: { first: KILLED.toISOString(), last: ACCOUNT_CREATED.at },
+        });
+        expect(load).not.toHaveProperty('writtenBetween');
+        // Its call still open, named from the file.
+        await expect(storeOf(dir).stoppedCalls()).resolves.toMatchObject([{ call: CALL }]);
+      });
+
+      it('keeps the first window alone: a later one never widens it', async () => {
+        const dir = makeTmpDir();
+        writeJournal(dir, LINES);
+        await storeOf(dir).recordWindow(CALL.at, DATED);
+
+        await expect(
+          storeOf(dir).recordWindow(CALL.at, { first: DATED.first, last: CALL.at }),
+        ).resolves.toBe(false);
+
+        await expect(storeOf(dir).recorded()).resolves.toMatchObject({ sweepWindow: DATED });
+      });
+
+      it('keeps none for a load the target dated, nor for a load the file does not record', async () => {
+        const dir = makeTmpDir();
+        await firstLoad(dir);
+        await storeOf(dir).persist(new Map([['Account-000001', FIRST_ACCOUNT]]), {
+          created: [{ objectApiName: 'Account', referenceIds: ['Account-000001'] }],
+          startedAt: FIRST,
+          writtenBetween: { first: FIRST.toISOString(), last: '2026-09-24T10:01:00.000Z' },
+        });
+        const before = fs.readFileSync(storeOf(dir).filePath, 'utf8');
+        const [dated] = await storeOf(dir).recordedLoads();
+
+        await expect(storeOf(dir).recordWindow(dated!.endedAt, DATED)).resolves.toBe(false);
+        await expect(storeOf(dir).recordWindow(CALL.at, DATED)).resolves.toBe(false);
+
+        expect(fs.readFileSync(storeOf(dir).filePath, 'utf8')).toBe(before);
+      });
+
+      it('keeps it once a removal took the records that dated it, and once a reload kept the load', async () => {
+        const dir = makeTmpDir();
+        writeJournal(dir, LINES);
+        await storeOf(dir).recordWindow(CALL.at, DATED);
+
+        await storeOf(dir).recordRemoval(CALL.at, { gone: [ACCOUNT], stamps: {} });
+        await expect(storeOf(dir).recorded()).resolves.toMatchObject({
+          created: [],
+          sweepWindow: DATED,
+        });
+
+        // A reload that kept it for what its sweep left.
+        await storeOf(dir).persist(new Map([['Account-000009', '001XX00000PqRsTAAA']]), {
+          created: [{ objectApiName: 'Account', referenceIds: ['Account-000009'] }],
+          startedAt: new Date('2026-09-24T12:00:00.000Z'),
+          earlier: { settled: [ACCOUNT], stillToSweep: [CALL.at] },
+        });
+        const kept = (await storeOf(dir).recordedLoads()).find((load) => load.endedAt === CALL.at);
+        expect(kept).toMatchObject({ earlier: true, sweepWindow: DATED });
+      });
+
+      it('reads no window that is not one, as a file edited by hand may hold', async () => {
+        const dir = makeTmpDir();
+        await firstLoad(dir);
+        const payload = JSON.parse(fs.readFileSync(storeOf(dir).filePath, 'utf8')) as Record<
+          string,
+          unknown
+        >;
+        fs.writeFileSync(
+          storeOf(dir).filePath,
+          JSON.stringify({ ...payload, sweepWindow: { first: 1, last: 'x' } }),
+        );
+
+        await expect(storeOf(dir).recorded()).resolves.not.toHaveProperty('sweepWindow');
+        await expect(
+          storeOf(dir).recordWindow(CALL.at, { first: 1, last: 2 } as never),
+        ).resolves.toBe(false);
+      });
+    });
+
     describe('a call settled', () => {
       const CALL = { objectApiName: 'Contact', rows: 150, at: '2026-09-24T11:00:09.000Z' };
       const LINES = [ACCOUNT_CREATED, { at: CALL.at, object: 'Contact', sending: 150 }];

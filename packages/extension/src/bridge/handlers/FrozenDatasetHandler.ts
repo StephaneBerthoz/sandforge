@@ -148,7 +148,7 @@ import {
   type BeforeRunCheckpoints,
   type BeforeRunOwn,
 } from '../../modules/checkpoint/beforeRunCheckpoint.js';
-import { seedWrittenBetween } from '../../modules/seed/seedRunSweep.js';
+import { loadWindowOf } from '../../modules/frozendataset/removalWindow.js';
 import {
   removalAuditObjects,
   removalAuditOutcome,
@@ -7208,6 +7208,7 @@ export class FrozenDatasetHandler implements DomainHandler {
           context.store,
           context.sweptWith,
           context.audit?.sasMark,
+          true,
         ),
       org: sweepOrgOf(conn, 'frozen:remove sweep', context.signal),
       options: {
@@ -7256,19 +7257,20 @@ export class FrozenDatasetHandler implements DomainHandler {
    * A load the target did not date as it ended — killed part way, its
    * records read back from its journal, or whose dates could not all be read
    * then — is dated by the records it created, read back now from the org and
-   * its recycle bin, from the first `CreatedDate` to the last, as a Sync or
-   * Seed run is (`seedWrittenBetween`). The sweep refused it: "The target did
-   * not date this run's writes", the trap's flow having opened a task on each
-   * contact of a load killed under it, which no removal then took.
+   * its recycle bin, and by the call it was killed during (`loadWindowOf`),
+   * the dates kept by a removal or a reload that sweeps (`keeps`). The sweep
+   * refused it: "The target did not date this run's writes", the trap's flow
+   * having opened a task on each contact of a load killed under it.
    */
   private async sweepInputOfLoad(
-    org: Pick<RemovalOrg, 'query' | 'queryDeleted'>,
+    org: Pick<RemovalOrg, 'query' | 'queryDeleted' | 'serverTime'>,
     load: RecordedLoad,
     signal?: AbortSignal,
-    store?: Pick<SasReferenceIdMappingStore, 'recordedLoads'>,
+    store?: Pick<SasReferenceIdMappingStore, 'recordedLoads' | 'recordWindow'>,
     sweptWith: ReadonlySet<string> = new Set(),
     /** The mark of the sas the load wrote to: the project's unless given. */
     sasMark: string | undefined = this.sasMarkInUse(),
+    keeps = false,
   ): Promise<SweepInput> {
     const created = loadCreatedRecords(load);
     const reader = this.targetAutomation;
@@ -7285,7 +7287,8 @@ export class FrozenDatasetHandler implements DomainHandler {
     } catch (err: unknown) {
       automation = { error: extractErrorMessage(err) };
     }
-    const writtenBetween = load.writtenBetween ?? (await seedWrittenBetween(org, created, signal));
+    const keepIn = keeps ? store : undefined;
+    const writtenBetween = await loadWindowOf(load, { org, created, signal, keepIn });
     // The sweep takes only what is tied to the load's records.
     const { ties, sweptAlong } = await this.tiesOfLoad(
       load,

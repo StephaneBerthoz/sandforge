@@ -51,14 +51,15 @@ describe('earlierLoadOpen', () => {
     expect(wayOut).toBe(
       'list what that load left with `sandforge frozen remove … --sweep-list`, then take it with ' +
         "`--sweep`: the call is settled once the sweep finds nothing of it left in the call's " +
-        "window; a call that went later than a second after the load's last record is past " +
-        'that window: take the load back whole (`remove`, with `--include-changed` if it keeps ' +
+        "window, which reaches a minute past the call while the load's records date it; a " +
+        "window the org's clock could not be read for stops a minute past the load's last " +
+        'record: take the load back whole (`remove`, with `--include-changed` if it keeps ' +
         'records changed since), then `sandforge frozen remove … --accept-unread-call ' +
         'Contact@2026-12-13T10:00:09.000Z` settles it at your word, deleting nothing; nothing ' +
         'of the load that stopped during the call of Account@2026-12-12T09:00:01.000Z is left ' +
-        'in the org to date its window, which no sweep can check: `sandforge frozen remove … ' +
-        '--accept-unread-call Account@2026-12-12T09:00:01.000Z` settles it at your word, ' +
-        'deleting nothing',
+        'in the org to set the call in its window by, and no sweep settles it: `sandforge ' +
+        'frozen remove … --accept-unread-call Account@2026-12-12T09:00:01.000Z` settles it at ' +
+        'your word, deleting nothing',
     );
     expect(COMMAND_WAY_OUT([UNNAMED])).not.toContain('--sweep-list');
   });

@@ -438,6 +438,15 @@ interface LoadPayload {
    */
   writtenBetween?: ForgeWrittenBetween;
   /**
+   * Of a load the target did not date as it ended — killed part way —, the
+   * window the sweep of a removal, or of a reload, dated it by as it began:
+   * from the records it created as the org dated them, to the call it was
+   * killed during on the org's clock. Kept as it was dated, the first time,
+   * and read as it is by every sweep after it: once the records that dated it
+   * went, nothing else dates it. Absent from files written before it was kept.
+   */
+  sweepWindow?: ForgeWrittenBetween;
+  /**
    * Once a removal of the records the load created deleted some, or found
    * some gone, cancelled or not: when the last one ended, and how many went
    * each way.
@@ -579,6 +588,7 @@ function loadPartsOf(value: unknown): LoadPayload | undefined {
   const created = readAs(createdSchema, raw.created);
   const load = readAs(loadSpanSchema, raw.load);
   const writtenBetween = readAs(writtenBetweenSchema, raw.writtenBetween);
+  const sweepWindow = readAs(writtenBetweenSchema, raw.sweepWindow);
   const removal = readAs(removalMarkSchema, raw.removal);
   const removalStamps = readAs(removalStampsSchema, raw.removalStamps);
   const removalSpans = readAs(removalSpansSchema, raw.removalSpans);
@@ -595,6 +605,7 @@ function loadPartsOf(value: unknown): LoadPayload | undefined {
     ...(created ? { created } : {}),
     ...(load ? { load } : {}),
     ...(writtenBetween ? { writtenBetween } : {}),
+    ...(sweepWindow ? { sweepWindow } : {}),
     ...(removal ? { removal } : {}),
     ...(removalStamps ? { removalStamps } : {}),
     ...(removalSpans ? { removalSpans } : {}),
@@ -647,6 +658,16 @@ export interface RecordedLoad {
    * reads the load's span by. Undefined when the file does not say.
    */
   writtenBetween?: ForgeWrittenBetween;
+  /** The window a sweep dated a load the target did not date by, kept: see {@link recordWindow}. */
+  sweepWindow?: ForgeWrittenBetween;
+  /**
+   * The call the load was killed during, as its journal named it, settled or
+   * not: the window of its sweep reaches it, and the sweep looks at its
+   * object. Absent for a load that ended, or stopped between two calls.
+   */
+  inFlight?: JournalCall;
+  /** When its calls went and answered, as its journal dated them ({@link LoadCallsSpan}). */
+  calls?: LoadCallsSpan;
   /**
    * Set once a removal of the records the load created deleted some, or found
    * some gone, cancelled or not. The load is still to remove while its
@@ -1262,6 +1283,9 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       ...(load.load ? { startedAt: load.load.startedAt } : {}),
       endedAt: endedAtOf(load),
       ...(load.writtenBetween ? { writtenBetween: load.writtenBetween } : {}),
+      ...(load.sweepWindow ? { sweepWindow: load.sweepWindow } : {}),
+      ...(load.inFlight ? { inFlight: load.inFlight } : {}),
+      ...(load.calls ? { calls: load.calls } : {}),
       ...(load.removal ? { removal: load.removal } : {}),
       removalStamps: load.removalStamps ?? {},
       removalSpans: load.removalSpans ?? [],
@@ -1572,6 +1596,43 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     const [nextLast, ...nextEarlier] = loads.map((load, index) =>
       index === swept ? withMade(load) : load,
     );
+    await this.write({
+      version: 1,
+      orgId: typeof payload.orgId === 'string' ? payload.orgId : '',
+      ...(payload.organizationId !== undefined ? { organizationId: payload.organizationId } : {}),
+      ...nextLast,
+      ...(nextEarlier.length > 0 ? { earlier: nextEarlier } : {}),
+    });
+    await this.dropJournals(journals);
+    return true;
+  }
+
+  /**
+   * Keep the window a sweep dated a load by (`sweepWindow`), for a load the
+   * target did not date as it ended: dated from its records, which a removal
+   * or a reload's purge then takes, the window was read by no sweep after it,
+   * each refused ("The target did not date this run's writes"), and each
+   * removal asked to sweep ended partial.
+   *
+   * Written once: a load the target dated, or whose window is kept already,
+   * keeps it as it is, and a window kept is never widened by a later one.
+   *
+   * @param endedAt - When the load wrote its last record, as {@link recorded}
+   *   named it.
+   * @returns Whether the file still recorded that load undated, and was written.
+   */
+  async recordWindow(endedAt: string, window: ForgeWrittenBetween): Promise<boolean> {
+    const dated = readAs(writtenBetweenSchema, window);
+    if (!dated) return false;
+    const { payload, journals } = await this.readWithJournals();
+    const last = loadPartsOf(payload);
+    if (payload === undefined || last === undefined) return false;
+    const loads = [last, ...earlierOf(payload)];
+    const at = loads.findIndex((load) => endedAtOf(load) === endedAt);
+    const load = loads[at];
+    if (!load || load.writtenBetween || load.sweepWindow) return false;
+    loads[at] = { ...load, sweepWindow: { first: dated.first, last: dated.last } };
+    const [nextLast, ...nextEarlier] = loads;
     await this.write({
       version: 1,
       orgId: typeof payload.orgId === 'string' ? payload.orgId : '',

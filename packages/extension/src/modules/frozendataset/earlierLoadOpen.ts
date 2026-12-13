@@ -18,8 +18,8 @@
  * load's first write), its refusal naming the load, the call's object and
  * rows, and the way out: the removal of that load with its sweep, which
  * settles the call once it finds nothing of it left in the call's window, or
- * at the person's word when nothing of the load is left in the org to date
- * that window. A call whose journal could not be read is no call settled: the
+ * at the person's word when nothing of the load is left in the org to set
+ * the call in that window by. A call whose journal could not be read is no call settled: the
  * load is refused all the same; so is a load while another process writes a
  * load of the sas into the org — under way elsewhere, or a load killed whose
  * process id another process took since, which reads the same.
@@ -69,7 +69,8 @@ export type EarlierLoadWayOut = (open: readonly StoppedCall[]) => string;
  * it, call by call: the removal of `sandforge frozen` and its sweep, for a
  * call whose load still names records that date its window; the word that
  * settles it, deleting nothing, for one whose load names none — taken back
- * whole, or stopped before it named a record —, which no sweep can check.
+ * whole, or stopped before it named a record —, which no sweep can set the
+ * call against (`removalWindow`).
  */
 export const COMMAND_WAY_OUT: EarlierLoadWayOut = (open) =>
   [
@@ -79,9 +80,10 @@ export const COMMAND_WAY_OUT: EarlierLoadWayOut = (open) =>
         ({ call }) =>
           'list what that load left with `sandforge frozen remove … --sweep-list`, then take it ' +
           'with `--sweep`: the call is settled once the sweep finds nothing of it left in the ' +
-          "call's window; a call that went later than a second after the load's last record is " +
-          'past that window: take the load back whole (`remove`, with `--include-changed` if it ' +
-          'keeps records changed since), then `sandforge frozen remove … ' +
+          "call's window, which reaches a minute past the call while the load's records date " +
+          "it; a window the org's clock could not be read for stops a minute past the load's " +
+          'last record: take the load back whole (`remove`, with `--include-changed` if it keeps ' +
+          'records changed since), then `sandforge frozen remove … ' +
           `${ACCEPT_UNREAD_CALL} ${callWord(call)}\` settles it at your word, deleting nothing`,
       ),
     ...open
@@ -89,7 +91,7 @@ export const COMMAND_WAY_OUT: EarlierLoadWayOut = (open) =>
       .map(
         ({ call }) =>
           `nothing of the load that stopped during the call of ${callWord(call)} is left in the ` +
-          'org to date its window, which no sweep can check: `sandforge frozen remove … ' +
+          'org to set the call in its window by, and no sweep settles it: `sandforge frozen remove … ' +
           `${ACCEPT_UNREAD_CALL} ${callWord(call)}\` settles it at your word, deleting nothing`,
       ),
   ].join('; ');
