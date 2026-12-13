@@ -5,6 +5,47 @@ All notable changes to SandForge will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.90.0] - 2026-12-13
+
+A stopped run is never copied twice nor forgotten, a clone from production anonymizes by default, and refusals answer with a code.
+
+### Added
+
+- **Forge**: a clone of a record, a query or tables from a production org anonymizes its personal data, Anonymize PII ticked, and says why.
+- **Forge**: Review's Gaps and the results name a relation held back because its contact has no account in the target, and what to add.
+- **Sync**: the page offers the removal of a run stopped during a call, Sweep first ticked, and says what became of the call.
+- **Autopilot**: a dry run names the records a closed record type holds back, and a run each lookup it left empty, with what takes it in.
+- **Reports**: In this org shows the call a run stopped during and each Bulk API job left unanswered, with what settles each.
+- **Panel**: module pages open on the launcher's name and phrase; What's New shows the newest release since yours, five highlights at most.
+- **Command line and MCP**: `--accept-unread-job` and `--accept-unread-call` for `seed` and `sync --remove`; `clone --no-anonymize` at every depth; `dataops anonymize --resume --dry-run`; `mcp --help` exit codes; `--json` keys `jobsUnanswered`, `jobsSettled`, `inFlightCall.broke`, `unrecordedCalls`, `recordTypesHeldBack`, `shortTexts`, a removal's `apiRequests`; gap `private_contact`.
+
+### Changed
+
+- **Forge**: `clone` of a record, a query or tables from production anonymizes: add `--no-anonymize` to copy it as read, and `--files-as-is` with `--files`.
+- **MCP**: `clone_record` and `clone_records` always anonymize a production source and refuse `anonymize: false`; `clone_org_plan` refuses a production target.
+- **Forge, Autopilot**: a run that holds back a private contact's relation, or leaves a lookup empty, ends `partial`: `--fail-on-partial` exits 3.
+- **Sync**: a configuration's run or dry run exits 1, `SYNC_EARLIER_RUN_OPEN`, while an earlier run keeps a call unsettled: settle it first, as its line says.
+- **Seed, Sync**: `--remove` exits 3, `partial`, and `audit --left` 1, while a cut call or a Bulk API job stays unsettled: its line says what settles it.
+- **Seed, Sync**: a cut call nothing of the run is left to check stays named until `--remove --accept-unread-call <Object>@<date>` settles it, at your word.
+- **Sync**: applying the source to all conflicts says what the target receives, and asks for the target org's name when one of them is a deletion.
+- **Sync**: a verification lists short texts under `rewritten[].shortTexts`, no longer `anonymized`; a full run rewrites those 1.89.0 wrote, a delta keeps them.
+- **Frozen Dataset**: every step, `status` and `rules` included, refuses a sas inside the repository before making it: `SAS_PATH_REFUSED`, exit 1 (was 0).
+- **Command line**: a dry run now exits 1: `clone` or `sync` into an org it cannot type, `clone --depth all` or `dataops anonymize` into production.
+- **Command line**: `clone`, `frozen`, `dataops anonymize` and `env` answer a refusal as `refused: {code, message}` under `--json`; `env` says `refused (CODE)`.
+
+### Fixed
+
+- **Forge**: an anonymized unique value never links a row to another person's record, and a pseudonym never equals the value it replaces.
+- **Forge, Sync**: a short text keeps a placeholder such as Unknown or N/A as read, and two numbers side by side are not taken for a card.
+- **Forge, Sync, Seed**: a person account's own contact and a record's creation post are no longer counted as made by the target's automation.
+- **Sync**: a run killed during a call keeps the pairs of each call answered, so the next run of its configuration copies none of them twice.
+- **Seed, Sync**: a REST call that broke once out, or went again after a wait, stays named until settled, and a sweep looks where it wrote.
+- **Seed**: records a Bulk API job loses to a trigger's Salesforce limit go again through REST in smaller calls; the result says how many.
+- **DataOps**: a masking killed outright resumes where it stopped: the rows of its call in flight are read back by Id, never masked twice.
+- **Frozen Dataset**: a removal names the call a killed load stopped during, and no longer ends partial on an earlier load it took back whole.
+- **Reports**: `audit --left` and In this org list a mute stopped as it assigned its permission set, not a run taken back from a summary.
+- **Request counts**: a run counts its requests as the org does, a Tooling request twice and an identity check once, `apiRequests.sent` too.
+
 ## [1.89.0] - 2026-12-05
 
 A copy names the fields it left out and masks more personal data, Seed gets past trigger limits and address picklists, an agent keeps to its orgs.
