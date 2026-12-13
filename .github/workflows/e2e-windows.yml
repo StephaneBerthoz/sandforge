@@ -57,8 +57,11 @@ jobs:
       - name: Build shared
         run: pnpm build:shared
 
+      # Through pnpm's own bin: on the runner of 13/12/2026 (Node 24.23), npx
+      # resolved Playwright's CLI under packages/ and stopped at
+      # MODULE_NOT_FOUND, where it had installed on 05/12.
       - name: Install Playwright Chromium
-        run: npx playwright install chromium
+        run: pnpm exec playwright install chromium
         working-directory: packages/webview
 
       # Playwright matches each against a spec's path written with `/`, on
