@@ -4004,6 +4004,7 @@
       "inFlightCall": "Arrêté pendant un appel de {{object}} — lignes : {{rows}}, envoyé le {{at}}. Ce que l'org en a pris n'est dans aucun fichier.",
       "inFlightCallLine": "Le --sweep-list de son retrait montre ce que l'utilisateur du run a créé à ce moment-là, et --sweep prend ce qu'il rattache au run ; une fois que plus rien n'en reste dans la fenêtre de l'appel, l'appel est tranché et n'est plus nommé.",
       "inFlightCallPage": "Rien dans le panneau ne le tranche : le retrait de sa page prend ce que le fichier du run nomme, pas ce que l'appel a laissé, et l'appel reste nommé ici.",
+      "inFlightCallPageSync": "Le retrait de sa page, Balayer d'abord coché, liste ce que l'utilisateur du run a créé à ce moment-là ; une fois que plus rien n'en reste dans la fenêtre de l'appel, l'appel est tranché et n'est plus nommé.",
       "brokenCall": "Un appel de {{object}} a cassé une fois parti — lignes : {{rows}}, envoyé le {{at}}. Ce que l'org en a pris n'est dans aucun fichier.",
       "jobUnanswered": "Job Bulk API {{job}} de {{object}} — lignes : {{rows}}, envoyé le {{at}}, non relu. Ce qu'il a écrit n'est dans aucun fichier.",
       "jobLine": "Son retrait relit d'abord le job par son Id, et prend ce qu'il a créé.",

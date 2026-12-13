@@ -4004,6 +4004,7 @@
       "inFlightCall": "Parada durante uma chamada de {{object}} — linhas: {{rows}}, enviada em {{at}}. O que a org aceitou dela não está em nenhum arquivo.",
       "inFlightCallLine": "O --sweep-list da sua remoção mostra o que o usuário da execução criou naquele momento, e --sweep leva o que ele vincula à execução; quando nada dela resta na janela da chamada, a chamada fica resolvida e não é mais citada.",
       "inFlightCallPage": "Nada no painel a resolve: a remoção da sua página leva o que o arquivo da execução cita, não o que a chamada deixou, e a chamada continua citada aqui.",
+      "inFlightCallPageSync": "A remoção da sua página, com Varrer primeiro marcado, lista o que o usuário da execução criou naquele momento; quando nada dela resta na janela da chamada, a chamada fica resolvida e não é mais citada.",
       "brokenCall": "Uma chamada de {{object}} caiu depois de enviada — linhas: {{rows}}, enviada em {{at}}. O que a org aceitou dela não está em nenhum arquivo.",
       "jobUnanswered": "Job de Bulk API {{job}} de {{object}} — linhas: {{rows}}, enviado em {{at}}, não relido. O que ele gravou não está em nenhum arquivo.",
       "jobLine": "Sua remoção relê primeiro o job pelo seu Id e leva o que ele criou.",

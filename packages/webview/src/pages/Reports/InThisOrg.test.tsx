@@ -270,13 +270,33 @@ describe('InThisOrg', () => {
       `npx sandforge seed --remove ${RUN_FILE} --target TGT --sweep-list`,
     );
     const syncRow = within(screen.getByTestId('in-this-org-kind-sync'));
+    // Sync's page settles the call: Sweep first lists the call's window.
     expect(syncRow.getByTestId('in-this-org-row-sync-in-flight').textContent).toContain(
-      "Nothing in the panel settles it: its page's removal takes what the run's file names, " +
-        'not what the call left, and the call stays named here.',
+      "Its page's removal, with Sweep first ticked, lists what the run's user created then; " +
+        "once nothing of it is left in the call's window, the call is settled and named no more.",
+    );
+    expect(syncRow.getByTestId('in-this-org-row-sync-in-flight').textContent).not.toContain(
+      'Nothing in the panel settles it',
     );
     expect(syncRow.getByTestId('in-this-org-row-sync-job').textContent).toContain(
       'Its page reads the job back by its id when it lists the run, and its removal takes what ' +
         'it created.',
+    );
+  });
+
+  it("keeps saying of a Seed run's call that nothing in the panel settles it", () => {
+    const panelCut: InventoryRow = {
+      ...panelSeed,
+      runId: 'seed-panel-cut',
+      state: 'unfinished',
+      inFlightCall: { objectApiName: 'Contact', rows: 5, at: '2026-12-01T09:00:00.000Z' },
+      takeBack: { page: 'seed' },
+    };
+    render(<InThisOrg {...props({ inventory: inventory({ rows: [panelCut] }) })} />);
+
+    const row = within(screen.getByTestId('in-this-org-kind-seed'));
+    expect(row.getByTestId('in-this-org-row-seed-in-flight').textContent).toContain(
+      'Nothing in the panel settles it',
     );
   });
 

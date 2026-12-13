@@ -4004,6 +4004,7 @@
       "inFlightCall": "Während eines Aufrufs von {{object}} abgebrochen — Zeilen: {{rows}}, gesendet {{at}}. Was die Org davon übernommen hat, steht in keiner Datei.",
       "inFlightCallLine": "--sweep-list seiner Entfernung zeigt, was der Benutzer des Laufs damals erstellt hat, und --sweep nimmt, was es dem Lauf zuordnet; sobald im Fenster des Aufrufs nichts mehr davon übrig ist, ist der Aufruf geklärt und wird nicht mehr genannt.",
       "inFlightCallPage": "Nichts im Panel klärt ihn: Die Entfernung auf seiner Seite nimmt, was die Datei des Laufs nennt, nicht was der Aufruf hinterlassen hat, und der Aufruf bleibt hier genannt.",
+      "inFlightCallPageSync": "Die Entfernung auf seiner Seite listet, mit Zuerst aufräumen angehakt, was der Benutzer des Laufs damals erstellt hat; sobald im Fenster des Aufrufs nichts mehr davon übrig ist, ist der Aufruf geklärt und wird nicht mehr genannt.",
       "brokenCall": "Ein Aufruf von {{object}} brach nach dem Senden ab — Zeilen: {{rows}}, gesendet {{at}}. Was die Org davon übernommen hat, steht in keiner Datei.",
       "jobUnanswered": "Bulk-API-Job {{job}} von {{object}} — Zeilen: {{rows}}, gesendet {{at}}, nicht zurückgelesen. Was er geschrieben hat, steht in keiner Datei.",
       "jobLine": "Seine Entfernung liest den Job zuerst über seine Id zurück und nimmt, was er erstellt hat.",

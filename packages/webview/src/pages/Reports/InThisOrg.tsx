@@ -156,7 +156,9 @@ const RunRow: React.FC<{
           {!under && (
             <span>
               {take.page
-                ? t('reports.inThisOrg.inFlightCallPage')
+                ? row.module === 'sync'
+                  ? t('reports.inThisOrg.inFlightCallPageSync')
+                  : t('reports.inThisOrg.inFlightCallPage')
                 : t('reports.inThisOrg.inFlightCallLine')}
             </span>
           )}
