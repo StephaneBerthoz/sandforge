@@ -126,7 +126,10 @@ describe('the dating of a run’s records a call is settled by, read past its en
   }
 
   /** The call settled, or not, by a listing that found nothing, the records dated by `org`. */
-  async function settledBy(org: ReturnType<typeof orgHolding>, stop: AbortController) {
+  async function settledBy(
+    org: Pick<ReturnType<typeof orgHolding>, 'serverTime' | 'queryDeleted'>,
+    stop: AbortController,
+  ) {
     const clock = orgClock(() => Date.parse('2026-09-20T12:00:00.000Z'));
     await clock.of(async () => '2026-09-20T12:00:00.000Z')();
     await sweepInputOfRun(run, clock, org, async () => told(stop.signal), stop.signal);
@@ -159,6 +162,37 @@ describe('the dating of a run’s records a call is settled by, read past its en
     expect(said.line).toContain("the run's records could not be dated");
     expect(store.settleInFlight).not.toHaveBeenCalled();
   });
+
+  /** The org failing the statement of the run's accounts that `fails` names, holding none of them. */
+  function orgFailing(fails: (soql: string) => boolean) {
+    return {
+      serverTime: async () => '2026-09-20T12:00:00.000Z',
+      queryDeleted: vi.fn(async (soql: string) => {
+        if (fails(soql)) throw new Error('request to the org failed, reason: ECONNRESET');
+        return { records: [] };
+      }),
+    };
+  }
+
+  for (const [which, fails] of [
+    ['its first and last statements', (soql: string) => !soql.includes(`'${ids[200]}'`)],
+    ['its middle statement', (soql: string) => soql.includes(`'${ids[200]}'`)],
+  ] as const) {
+    it(`reads as unread, never as gone, a run whose records ${which} failed to read`, async () => {
+      // Taken for "nothing left", a reset connection said the call
+      // unchecked, named the word that settles it at your word, and its
+      // window was never read.
+      const org = orgFailing(fails);
+
+      const { dated, said, store } = await settledBy(org, new AbortController());
+
+      expect(dated).toBeUndefined();
+      expect(said.settled).toBe(false);
+      expect(said.unchecked).toBeUndefined();
+      expect(said.line).not.toContain('--accept-unread-call');
+      expect(store.settleInFlight).not.toHaveBeenCalled();
+    });
+  }
 
   it('reads as gone a run none of whose records its three statements found, read whole', async () => {
     const stop = new AbortController();
