@@ -306,22 +306,36 @@ function isPlaceholder(original: string): boolean {
  * personal data detector reads a person's name: a first name, a given name, a
  * "prénom", a "Vorname" — `FirstName`, `First_Name__c`, `CustomerFirstName__c`.
  */
-const FIRST_NAME_FIELD = /first[\s_]?name|given[\s_]?name|pr[eé]noms?|vornamen?/i;
+const FIRST_NAME_WORDS = /first[\s_]?name|given[\s_]?name|pr[eé]noms?|vornamen?/gi;
 
 /**
- * The words that say a field holds a last name, whatever else its name says:
- * "first" alone took `First_Applicant_Last_Name__c` for a first name, and the
- * last name, looked for only beside one, stayed whole in the text.
+ * The words that say a field holds another name than a first name, once the
+ * words of the first name are taken out of it: a last name, a family or a
+ * full name, a "nom", a "Nachname", a "sobrenome". "First" alone took
+ * `First_Applicant_Last_Name__c` for a first name; and `Nom_Prenom__c`, which
+ * holds the whole name, read as a prénom, had the whole name looked for only
+ * beside another one: it stayed in the text.
  */
-const LAST_NAME_FIELD = /last|surname|maiden|nachname|apellido/i;
+const OTHER_NAME_WORDS =
+  /nom|name|family|full|complet|sobrenome|last|surname|maiden|nachname|apellido/i;
+
+/**
+ * Whether a field holds a first name, by its API name: one of the words of a
+ * first name ({@link FIRST_NAME_WORDS}), and, those taken out, no word of
+ * another name ({@link OTHER_NAME_WORDS}). In doubt, no: a value of such a
+ * field is looked for alone in a short text, as before 1.91.0.
+ *
+ * @param apiName - The field's API name.
+ */
+export function isFirstNameField(apiName: string): boolean {
+  const name = apiName.toLowerCase();
+  const rest = name.replace(FIRST_NAME_WORDS, ' ');
+  return rest !== name && !OTHER_NAME_WORDS.test(rest);
+}
 
 /** Whether a value of the record is a first name, by the field it says it came from. */
 function isFirstName(value: KnownValue): boolean {
-  return (
-    value.field !== undefined &&
-    FIRST_NAME_FIELD.test(value.field) &&
-    !LAST_NAME_FIELD.test(value.field)
-  );
+  return value.field !== undefined && isFirstNameField(value.field);
 }
 
 /**

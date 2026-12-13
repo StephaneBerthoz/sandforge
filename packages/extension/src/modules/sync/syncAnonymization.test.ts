@@ -417,6 +417,32 @@ describe('anonymizeSyncRow', () => {
     expect(changed).toBe(3);
   });
 
+  it('looks for a whole name alone where its field says a prénom and a name: Nom_Prenom__c, Prenom_Nom__c', () => {
+    const whole = ['Nom_Prenom__c', 'Prenom_Nom__c', 'NomPrenom__c', 'Vorname_Name__c'].map(
+      (name) => ({ name, treatment: syncTreatmentOf('Contact', { name, type: 'string' }) }),
+    );
+    const row: Record<string, unknown> = {
+      Nom_Prenom__c: 'Martinez Dean',
+      Prenom_Nom__c: 'Dean Martinez',
+      NomPrenom__c: 'MARTINEZ Dean',
+      Vorname_Name__c: 'Dean Kowalski',
+      Reference__c: 'Dossier Martinez Dean - sinistre 2024',
+      Label__c: 'Contrat de Dean Martinez',
+      Title: 'Akte Dean Kowalski, Hamburg',
+    };
+
+    anonymizeSyncRow(row, whole, pseudonyms, digest, [
+      { name: 'Reference__c', treatment: 'redact', length: 80 },
+      { name: 'Label__c', treatment: 'redact', length: 80 },
+      { name: 'Title', treatment: 'redact', length: 80 },
+    ]);
+
+    expect(row.Nom_Prenom__c).not.toBe('Martinez Dean');
+    expect(row.Reference__c).toBe(`Dossier ${String(row.Nom_Prenom__c)} - sinistre 2024`);
+    expect(row.Label__c).toBe(`Contrat de ${String(row.Prenom_Nom__c)}`);
+    expect(row.Title).toBe(`Akte ${String(row.Vorname_Name__c)}, Hamburg`);
+  });
+
   it('looks for a last name alone where its field says first too: the first applicant’s last name', () => {
     const applicant = ['First_Applicant_First_Name__c', 'First_Applicant_Last_Name__c'].map(
       (name) => ({ name, treatment: syncTreatmentOf('Loan__c', { name, type: 'string' }) }),

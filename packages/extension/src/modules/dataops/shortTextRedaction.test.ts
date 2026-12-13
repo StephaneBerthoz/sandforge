@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
 
-import { redactShortText } from './shortTextRedaction.js';
+import { isFirstNameField, redactShortText } from './shortTextRedaction.js';
 import { redactText, type KnownValue } from './textRedaction.js';
 
 const digest = (input: string): string => createHmac('sha256', 'k').update(input).digest('hex');
@@ -384,7 +384,8 @@ describe('redactShortText', () => {
     expect(redact('Loan of Dean Martinez')).toBe('Loan of Jordan Lane');
     expect(redact('Martinez')).toBe('Lane');
     expect(redact('Borrower Roe')).toBe('Borrower Hale');
-    expect(redact('Kowalski')).toBe('Ash');
+    // Among other words: a text that is the value whole is replaced by another rule.
+    expect(redact('File of Kowalski')).toBe('File of Ash');
     // A whole name in a field whose name says "first" and no first name: looked for alone.
     const contact: KnownValue[] = [
       { original: 'Dean Martinez', masked: 'Avery Lane', field: 'First_Contact_Name__c' },
@@ -392,6 +393,31 @@ describe('redactShortText', () => {
     expect(redactShortText('Call Dean Martinez', { known: contact, digest, length: 80 })).toBe(
       'Call Avery Lane',
     );
+    // A whole name in a field whose name says a prénom or a Vorname and a name
+    // besides: read as a first name, it stayed whole in the text.
+    for (const field of [
+      'Nom_Prenom__c',
+      'Prenom_Nom__c',
+      'NomPrenom__c',
+      'Nom_et_Prenom__c',
+      'Prenom_Nom_De_Famille__c',
+      'Prenom_Sobrenome__c',
+      'Vorname_Name__c',
+      'First_Name_Family_Name__c',
+      'GivenName_FamilyName__c',
+      'Full_Name_First__c',
+    ]) {
+      const whole: KnownValue[] = [{ original: 'Martinez Dean', masked: 'Avery Lane', field }];
+      expect(
+        redactShortText('Dossier Martinez Dean - sinistre 2024', {
+          known: whole,
+          digest,
+          length: 80,
+        }),
+        field,
+      ).toBe('Dossier Avery Lane - sinistre 2024');
+      expect(isFirstNameField(field), field).toBe(false);
+    }
     // Its first name, a given name, a prénom or a Vorname is one.
     for (const field of [
       'FirstName',
@@ -407,6 +433,7 @@ describe('redactShortText', () => {
       expect(redactShortText('Dean of Students', { known: named, digest, length: 80 }), field).toBe(
         'Dean of Students',
       );
+      expect(isFirstNameField(field), field).toBe(true);
     }
   });
 

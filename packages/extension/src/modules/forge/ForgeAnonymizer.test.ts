@@ -844,6 +844,35 @@ describe('ForgeAnonymizer', () => {
       expect(row.Description).toBe('Card [CARD NUMBER], exp 12/27');
     });
 
+    it('looks for a whole name alone where its field says a prénom and a name: Nom_Prenom__c, Prenom_Nom__c', () => {
+      const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
+        objectApiName: 'Contact',
+        records: [
+          {
+            Nom_Prenom__c: 'Martinez Dean',
+            Prenom_Nom__c: 'Dean Martinez',
+            Reference__c: 'Dossier Martinez Dean - sinistre 2024',
+            Label__c: 'Contrat de Dean Martinez',
+          },
+        ],
+        sourceIds: ['003000000000001AAA'],
+        fields: [
+          { name: 'Nom_Prenom__c', type: 'string' },
+          { name: 'Prenom_Nom__c', type: 'string' },
+        ],
+        methods: {},
+        everything: true,
+        texts: [
+          { name: 'Reference__c', type: 'string', length: 80 },
+          { name: 'Label__c', type: 'string', length: 80 },
+        ],
+      });
+
+      expect(row.Nom_Prenom__c).not.toBe('Martinez Dean');
+      expect(row.Reference__c).toBe(`Dossier ${String(row.Nom_Prenom__c)} - sinistre 2024`);
+      expect(row.Label__c).toBe(`Contrat de ${String(row.Prenom_Nom__c)}`);
+    });
+
     it('looks for a last name alone where its field says first too: the first applicant’s last name', () => {
       const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
         objectApiName: 'Loan__c',

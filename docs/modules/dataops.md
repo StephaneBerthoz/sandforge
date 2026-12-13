@@ -514,8 +514,9 @@ mask:
   the case, the accents and the signs around it,
   `(unknown)` and `NON RENSEIGNE` among them --: typed in its department
   too, it stays there. The record's first name -- of a field whose name says
-  a first name, a given name, a prénom or a Vorname, and no last name -- is
-  looked for only beside its last name, spaces or one sign between them,
+  a first name, a given name, a prénom or a Vorname, and no other name: the
+  whole name of a `Nom_Prenom__c` is looked for alone -- is looked for only
+  beside its last name, spaces or one sign between them,
   `Dean Martinez`, `MARTINEZ, Dean` or `dean.martinez`, and where it is the
   whole text, a nickname: a contact named Dean keeps "Dean of Students" as
   his title, and "Martinez, Dean of Students" keeps it too; a first name
