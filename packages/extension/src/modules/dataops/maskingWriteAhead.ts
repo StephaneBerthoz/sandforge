@@ -56,7 +56,17 @@
  * A journal no process writes any more is adopted ({@link MaskingJournals}):
  * its head and its lines give the checkpoint the run would have kept had it
  * ended, the rows of a call no answer followed held as unconfirmed, which a
- * resume reads back by Id before anything else. Then the file goes.
+ * resume reads back by Id before anything else. Then the file goes, and so
+ * does the mark the run left as it began writing (`MaskingCheckpointStore`).
+ *
+ * A resume reads the journal, and that mark, before it carries a run on
+ * ({@link MaskingJournals.reading}): a journal that does not read, one a
+ * process alive still writes, one whose checkpoint could not be kept, and a
+ * mark no journal took back say that what the store keeps is not where the
+ * org stands. The resume is refused, and the refusal names them: a journal
+ * given up on an error, or a host that keeps no backups, left the
+ * checkpoint of the run before, which a resume took up and masked again
+ * over what the killed run had masked.
  *
  * What it holds through is a process killed: each line is handed to the
  * system before the call it names goes, and the system keeps it when the
@@ -95,6 +105,7 @@ import {
   type MaskingCheckpointStore,
   type MaskingProgress,
 } from './MaskingCheckpointStore.js';
+import { FirstWrite, resumeRefusals, type MaskedRun } from './maskingResume.js';
 
 /** The folder, beside the backups' own, the journals go in. */
 const JOURNAL_FOLDER = 'masking-journal';
@@ -182,6 +193,22 @@ export interface MaskingJournalsDeps {
   self?: RunWriterHost;
   /** What tells a process alive, injected so it can be tested. */
   checks?: RunWriterChecks;
+  /**
+   * How a refusal of a resume names a run that masks every record again, in
+   * the words of whoever reads it, a sentence's middle: Apply, by default.
+   */
+  apply?: () => string;
+}
+
+/**
+ * What a resume reads before it carries a run of whole objects on: the
+ * checkpoints, once the journal is adopted, and why none of them is where the
+ * org stands, when one is not.
+ */
+export interface MaskingReading {
+  checkpoints: MaskingCheckpointStore;
+  /** Why no resume of whole objects carries a run on: said as the resume's refusal. */
+  refusal?: string;
 }
 
 /** The file of the journal of `templateId` on `orgId`, in `folder`: named by a digest of both. */
@@ -344,6 +371,9 @@ export function checkpointOfJournal(
   };
 }
 
+/** What an adoption did, and why a resume is refused when it is: see {@link MaskingJournals.reading}. */
+type Adopted = { state: JournalAdoption; refusal?: string };
+
 /** What an adoption did: see {@link MaskingJournals.adopted}. */
 export type JournalAdoption =
   /** No journal of that run. */
@@ -401,48 +431,119 @@ export class MaskingJournals {
    * read or adopted is said in the log and left.
    */
   adopted(orgId: string, templateId: string): MaskingCheckpointStore {
+    return this.reading(orgId, templateId).checkpoints;
+  }
+
+  /**
+   * The checkpoints once the journal is adopted, as {@link adopted} gives
+   * them, and why a resume of whole objects carries none of them on, when it
+   * does not: the journal of the last run does not read, or was not read; a
+   * process alive writes it; where it stopped could not be kept; or a run
+   * began writing and said nothing of where it got — its mark is still
+   * there. Each of those is not where the org stands, and a read that failed
+   * is not taken for none. Never throws.
+   */
+  reading(orgId: string, templateId: string): MaskingReading {
     const checkpoints = this.deps.checkpoints();
+    const run: MaskedRun = { orgId, templateId, apply: this.deps.apply?.() ?? 'Apply' };
+    let refusal: string | undefined;
     try {
-      this.adopt(orgId, templateId, checkpoints);
+      refusal = this.adopt(orgId, templateId, checkpoints, run).refusal;
     } catch (err: unknown) {
+      const why = err instanceof Error ? err.message : String(err);
       this.deps.log(
-        `[WARN] dataops:anonymize: the journal of ${templateId} on ${orgId} was not read: ` +
-          (err instanceof Error ? err.message : String(err)),
+        `[WARN] dataops:anonymize: the journal of ${templateId} on ${orgId} was not read: ${why}`,
       );
+      refusal = resumeRefusals.journalNotRead(run, why);
     }
-    return checkpoints;
+    try {
+      refusal ??= this.markRefusal(checkpoints, run);
+    } catch (err: unknown) {
+      refusal = resumeRefusals.markUnread(run, err instanceof Error ? err.message : String(err));
+    }
+    return { checkpoints, ...(refusal !== undefined ? { refusal } : {}) };
+  }
+
+  /** Why a resume is refused for the mark of a run that began writing and said nothing since. */
+  private markRefusal(checkpoints: MaskingCheckpointStore, run: MaskedRun): string | undefined {
+    const mark = checkpoints.writingMark(run.orgId, run.templateId);
+    if (mark === undefined) return undefined;
+    if (mark === 'unread') return resumeRefusals.markUnread(run);
+    const alive = writtenElsewhere(
+      { writer: mark.writer, startedAt: mark.startedAt },
+      this.deps.self ?? THIS_HOST,
+      this.deps.checks,
+    );
+    return alive ? resumeRefusals.markAlive(run, mark) : resumeRefusals.markStopped(run, mark);
+  }
+
+  /**
+   * The note a run of whole objects leaves before its first write, that it
+   * writes the org (`FirstWrite`): its `before()` goes before each write.
+   *
+   * @param journal - The journal the run writes, if it began one.
+   */
+  firstWrite(
+    run: { runId: string; carriesOn?: string; orgId: string; templateId: string },
+    journal: MaskingWriteAhead | undefined,
+  ): FirstWrite {
+    return new FirstWrite(this.deps.checkpoints(), run, this.deps.self ?? THIS_HOST, journal);
   }
 
   private adopt(
     orgId: string,
     templateId: string,
     checkpoints: MaskingCheckpointStore,
-  ): JournalAdoption {
+    run: MaskedRun,
+  ): Adopted {
     const folder = this.folder();
-    if (folder === undefined) return 'none';
+    if (folder === undefined) return { state: 'none' };
     const file = maskingJournalFile(folder, orgId, templateId);
-    if (this.writing.has(file)) return 'writing';
+    if (this.writing.has(file)) {
+      return { state: 'writing', refusal: resumeRefusals.writtenHere(run) };
+    }
     const read = readJournal(file);
     if ('none' in read) {
       rmSync(file, { force: true });
-      return 'none';
+      return { state: 'none' };
     }
     if ('unread' in read) {
       this.deps.log(
         `[WARN] dataops:anonymize: ${file} does not read as the journal of a masking run ` +
           `(${read.unread}), and is left as it is.`,
       );
-      return 'unread';
+      return { state: 'unread', refusal: resumeRefusals.journalUnread(run, file, read.unread) };
     }
     const { head, lines } = read;
-    if (head.orgId !== orgId || head.templateId !== templateId) return 'unread';
+    if (head.orgId !== orgId || head.templateId !== templateId) {
+      return {
+        state: 'unread',
+        refusal: resumeRefusals.journalUnread(
+          run,
+          file,
+          'it is the journal of another org or template',
+        ),
+      };
+    }
     if (this.writtenElsewhere(file, head)) {
       this.deps.log(
         `[INFO] dataops:anonymize: masking run ${head.runId} of ${templateId} on ${orgId} is ` +
           `still written by process ${head.writer.pid}, alive: where it stopped is read from ` +
           'its journal once that process is gone, or after a day without a write.',
       );
-      return 'writing';
+      return {
+        state: 'writing',
+        refusal: resumeRefusals.writtenElsewhere(run, head.runId, head.writer.pid),
+      };
+    }
+    // Given up as the run went, and left on the disk: it stops short of where the run got.
+    const mark = checkpoints.writingMark(orgId, templateId);
+    if (typeof mark === 'object' && mark.runId === head.runId && mark.journal === 'none') {
+      this.deps.log(
+        `[WARN] dataops:anonymize: ${file} was given up by masking run ${head.runId} as it ` +
+          'went, stops short of where it got, and is left as it is.',
+      );
+      return { state: 'unread', refusal: resumeRefusals.journalCut(run, file, head.runId) };
     }
     const savedAt =
       statSync(file, { throwIfNoEntry: false })?.mtime.toISOString() ?? new Date().toISOString();
@@ -451,6 +552,7 @@ export class MaskingJournals {
     // Said past the bound before any call: nothing the store kept was overtaken.
     if (head.beyond !== undefined && made.sent) {
       checkpoints.clear(orgId, templateId);
+      checkpoints.unmark(orgId, templateId, head.runId);
       rmSync(file, { force: true });
       this.deps.log(
         `[WARN] dataops:anonymize: masking run ${head.runId} stopped without ending, the org ` +
@@ -458,44 +560,50 @@ export class MaskingJournals {
           'resume carries on: only a full run masks them, and where an earlier run stopped is ' +
           'forgotten.',
       );
-      return 'cleared';
+      return { state: 'cleared' };
     }
+    // No call went: the mark it may have left as its first call was about to go is taken back.
     if (!made.sent) {
+      checkpoints.unmark(orgId, templateId, head.runId);
       rmSync(file, { force: true });
-      return 'unchanged';
+      return { state: 'unchanged' };
     }
     if (!made.checkpoint) {
       checkpoints.clear(orgId, templateId);
+      checkpoints.unmark(orgId, templateId, head.runId);
       rmSync(file, { force: true });
       this.deps.log(`${said} stopped without ending, its last call answered: nothing is left.`);
-      return 'cleared';
+      return { state: 'cleared' };
     }
     const refused = refusedCount(made.checkpoint.objects);
     if (refused > MAX_CHECKPOINT_REFUSED || !checkpointSchema.safeParse(made.checkpoint).success) {
       checkpoints.clear(orgId, templateId);
+      checkpoints.unmark(orgId, templateId, head.runId);
       rmSync(file, { force: true });
       this.deps.log(
         `[WARN] dataops:anonymize: masking run ${head.runId} stopped without ending, leaving ` +
           `${refused} record(s) the org refused and the rows of the call it stopped during, ` +
           `more than a resume carries on (${MAX_CHECKPOINT_REFUSED}): only a full run masks them.`,
       );
-      return 'cleared';
+      return { state: 'cleared' };
     }
     try {
       checkpoints.save(made.checkpoint);
     } catch (err: unknown) {
+      const why = err instanceof Error ? err.message : String(err);
       this.deps.log(
         `[WARN] dataops:anonymize: where masking run ${head.runId} stopped was not kept: ` +
-          `${err instanceof Error ? err.message : String(err)}; its journal stays.`,
+          `${why}; its journal stays.`,
       );
-      return 'kept';
+      return { state: 'kept', refusal: resumeRefusals.notKept(run, head.runId, why) };
     }
+    checkpoints.unmark(orgId, templateId, head.runId);
     rmSync(file, { force: true });
     this.deps.log(
       `${said} stopped without ending: where it got is kept from its journal, and a resume ` +
         'carries it on.',
     );
-    return 'adopted';
+    return { state: 'adopted' };
   }
 
   /**
@@ -587,6 +695,9 @@ export class MaskingWriteAhead {
 
   /** Of a run past what a checkpoint keeps of refused records, how many: the journal says no more. */
   private beyond: number | undefined;
+
+  /** Told once the journal is given up on an error: the run's note says it writes none (`FirstWrite`). */
+  private givenUp: (() => void) | undefined;
 
   constructor(
     private readonly file: string,
@@ -726,6 +837,11 @@ export class MaskingWriteAhead {
     this.host.ended();
   }
 
+  /** Tell `listener` once the journal is given up on an error. */
+  whenGivenUp(listener: () => void): void {
+    this.givenUp = listener;
+  }
+
   private append(line: CallLine): void {
     this.write(() => {
       appendFileSync(this.file, `${JSON.stringify(line)}\n`, { mode: OWNER_ONLY_FILE_MODE });
@@ -742,6 +858,8 @@ export class MaskingWriteAhead {
       writing();
     } catch (err: unknown) {
       this.broken = true;
+      // Said first: a journal that could not be removed stops short of where the run gets.
+      this.givenUp?.();
       removeQuietly(this.file);
       this.host.ended();
       this.host.log(

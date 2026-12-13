@@ -7,7 +7,7 @@
  * the process.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -261,5 +261,36 @@ describe('sandforge-dataops anonymize, killed outright and resumed', () => {
     expect(sentNow).toEqual(rows.slice(400).map((r) => r.Id));
     expect(rows.slice(200, 400)).toEqual(landed);
     expect(rows.filter((r, i) => r.Email === original(i + 1))).toEqual([]);
+  });
+  it('refuses --resume and its dry run, naming the journal, when the journal of the killed run does not read, and the line without --resume masks again', async () => {
+    const rows = contactsOf(600);
+    const { update, hung } = orgOf(rows, 2);
+    void main(['node', 'sandforge-dataops.ts', ...LINE, '--yes', '--store', store]).catch(
+      () => undefined,
+    );
+    await hung;
+    const [name] = readdirSync(join(store, 'masking-journal'));
+    const file = join(store, 'masking-journal', name);
+    writeFileSync(file, 'not a journal\n');
+    const refusal =
+      'No resume carries on the last masking run of tpl-gdpr-standard on ORG: its journal, ' +
+      `${file}, does not read (line 1 is not JSON), so where it stopped is not known. The ` +
+      'resume masked nothing; the same line without --resume masks every record of its objects ' +
+      'again.';
+    stdout = '';
+    stderr = '';
+
+    expect(await run(...LINE, '--resume', '--dry-run')).toBe(1);
+    expect(stderr).toContain(`${refusal}\n`);
+    expect(await run(...LINE, '--resume', '--yes')).toBe(1);
+    expect(stderr.split(refusal)).toHaveLength(3);
+    expect(update).toHaveBeenCalledTimes(2);
+
+    // The way out it names: the run of every record, after which a resume finds nothing.
+    process.exitCode = undefined;
+    expect(await run(...LINE, '--yes')).toBeUndefined();
+    stderr = '';
+    expect(await run(...LINE, '--resume', '--yes')).toBe(1);
+    expect(stderr).toContain('There is nothing to resume: no run of this template');
   });
 });

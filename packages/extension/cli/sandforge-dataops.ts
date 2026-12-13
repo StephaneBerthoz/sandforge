@@ -1966,14 +1966,21 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   }));
 
   const checkpoint = coverage.payload?.checkpoint as ResumeOffered | undefined;
-  /** Why a resume finds nothing to carry on, in the words its line and its dry run say. */
+  /**
+   * Why a resume finds nothing to carry on, in the words its line and its dry
+   * run say: of whole objects, what the handler read of the last run — its
+   * journal, its note that it began writing — when they say that where the
+   * store holds it stopped is not where the org stands.
+   */
+  const resumeRefused = coverage.payload?.resumeRefused as string | undefined;
   const nothingToResume = (): string =>
     openSet !== undefined
       ? `There is nothing to resume for this object and filter: set ${openSet.setId} of this ` +
         `template is open on ${args.org}, its run given another object or filter. Its own ` +
         'line with --resume masks the rest, and --abandon gives it up.'
-      : 'There is nothing to resume: no run of this template, object and filter stopped short ' +
-        `in ${args.storeDir}.`;
+      : (resumeRefused ??
+        'There is nothing to resume: no run of this template, object and filter stopped short ' +
+          `in ${args.storeDir}.`);
 
   if (args.mode === 'dry-run' && args.resume) {
     // What a resume would do, read from where the run stopped: no record is

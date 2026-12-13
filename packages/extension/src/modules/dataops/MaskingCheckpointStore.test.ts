@@ -360,3 +360,77 @@ describe('resumeSaidOf', () => {
     ]);
   });
 });
+
+describe('the note a run of whole objects leaves as it begins writing', () => {
+  let config: ConfigStore;
+
+  beforeEach(() => {
+    config = new ConfigStore(new InMemoryConfigStoreBackend());
+    config.initialize();
+  });
+
+  /** The note of run `runId` on org-1 with tpl-1. */
+  function mark(runId: string) {
+    return {
+      runId,
+      orgId: 'org-1',
+      templateId: 'tpl-1',
+      startedAt: '2026-12-13T10:00:00.000Z',
+      writer: { pid: 1717, hostStartedAt: '2026-12-13T09:00:00.000Z' },
+      journal: 'kept' as const,
+    };
+  }
+
+  it('is read back as it was noted, and taken back by its own run alone', () => {
+    const store = new MaskingCheckpointStore(config);
+    store.markWriting(mark('run-2'));
+    expect(store.writingMark('org-1', 'tpl-1')).toEqual(mark('run-2'));
+    expect(store.writingMark('org-1', 'tpl-2')).toBeUndefined();
+
+    store.unmark('org-1', 'tpl-1', 'run-1');
+    expect(store.writingMark('org-1', 'tpl-1')).toEqual(mark('run-2'));
+    store.unmark('org-1', 'tpl-1', 'run-2');
+    expect(store.writingMark('org-1', 'tpl-1')).toBeUndefined();
+  });
+
+  it('is taken back once the run it is of saves or clears where it got, and no other run’s save takes it', () => {
+    new MaskingCheckpointStore(config).markWriting(mark('run-2'));
+
+    new MaskingCheckpointStore(config, 'run-1').save(checkpoint());
+    new MaskingCheckpointStore(config).save(checkpoint());
+    expect(new MaskingCheckpointStore(config).writingMark('org-1', 'tpl-1')).toEqual(mark('run-2'));
+
+    new MaskingCheckpointStore(config, 'run-2').save(checkpoint({ id: 'run-2' }));
+    expect(new MaskingCheckpointStore(config).writingMark('org-1', 'tpl-1')).toBeUndefined();
+
+    new MaskingCheckpointStore(config).markWriting(mark('run-3'));
+    new MaskingCheckpointStore(config, 'run-3').clear('org-1', 'tpl-1');
+    expect(new MaskingCheckpointStore(config).writingMark('org-1', 'tpl-1')).toBeUndefined();
+  });
+
+  it('keeps the note of a run whose save failed: where it got was not kept', () => {
+    new MaskingCheckpointStore(config).markWriting(mark('run-2'));
+    const bound = new MaskingCheckpointStore(config, 'run-2');
+    const refused = Array.from({ length: MAX_CHECKPOINT_REFUSED + 1 }, (_, i) => recordId(i + 1));
+
+    expect(() =>
+      bound.save(checkpoint({ objects: [{ objectApiName: 'Contact', done: true, refused }] })),
+    ).toThrow(/keeps at most/);
+    expect(bound.writingMark('org-1', 'tpl-1')).toEqual(mark('run-2'));
+  });
+
+  it('reads a kept entry that is no note as unread, never as none', () => {
+    config.set('anonymization:writing:org-1:tpl-1', { runId: 'run-2' }, 'anonymizationCheckpoints');
+    const store = new MaskingCheckpointStore(config);
+    expect(store.writingMark('org-1', 'tpl-1')).toBe('unread');
+    // Nor taken back as a run's own.
+    store.unmark('org-1', 'tpl-1', 'run-2');
+    expect(store.writingMark('org-1', 'tpl-1')).toBe('unread');
+  });
+
+  it('refuses to note what does not read as a note', () => {
+    expect(() =>
+      new MaskingCheckpointStore(config).markWriting({ ...mark('run-2'), runId: '' }),
+    ).toThrow();
+  });
+});

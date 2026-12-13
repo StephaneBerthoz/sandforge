@@ -413,6 +413,24 @@ mask:
   how many of them hold what that write sent: the number the resume's result
   says once it ran, unless the org changed them in between. An org that
   will not read them leaves that number unsaid
+- **A resume carries on the last run, and no other.** Before its first
+  write, a run of whole objects notes, beside the checkpoints, that it writes
+  the org; its end, or the reading of its journal, takes the note back.
+  While the note is there, no resume carries on a checkpoint kept before it:
+  a run killed with no journal -- on a host that keeps no backups, or once
+  its journal was given up on an error -- said nothing of where it got, and
+  a resume of the run before it would mask again, over what it masked, the
+  records that run had left. The Masking tab then offers no resume, and a
+  resume is refused (`NOTHING_TO_RESUME`), naming that run and when it began
+  writing; Apply masks every record again. So is a resume whose journal does
+  not read, was given up by its run as it went on, is still written by a
+  process alive, or could not be kept as a checkpoint: such a journal is
+  never taken for a run that wrote nothing, nor for one to start over, and
+  the refusal names it. A run that sent no write leaves where the run before
+  it stopped as it was. A note that cannot be kept stops the run before its
+  first write, nothing masked. On the command line, `--resume` and its dry
+  run say the same refusal, exit 1, and the same line without `--resume`
+  masks every record again
 - **What the templates that ship write.** Sandbox Data Scrub replaces a
   website with `https://example.com`. HIPAA Health Data keeps the first three
   characters of a postal code, the region a ZIP code's first three digits

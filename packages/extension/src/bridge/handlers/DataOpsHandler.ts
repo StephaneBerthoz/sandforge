@@ -1529,6 +1529,7 @@ export class DataOpsHandler implements DomainHandler {
     backups: () => this.backupRecords?.directory,
     checkpoints: () => new MaskingCheckpointStore(this.deps.configStore),
     log: (line) => this.deps.log(line),
+    apply: () => (this.onCommandLine ? 'the same line without --resume' : 'Apply'),
   });
 
   /**
@@ -6335,7 +6336,7 @@ export class DataOpsHandler implements DomainHandler {
      */
     const settleCheckpoint = (): boolean => {
       checkpointSettled = true;
-      const checkpoints = new MaskingCheckpointStore(this.deps.configStore);
+      const checkpoints = new MaskingCheckpointStore(this.deps.configStore, operationId);
       const { recordsNotMasked } = maskingTotals(tallies);
       // A call whose answer never came may have changed the org as well.
       const handled = tallies.reduce(
@@ -6360,6 +6361,7 @@ export class DataOpsHandler implements DomainHandler {
         // A run that deletes field history keeps what it has still to delete.
         if (handled === 0 && sliceSet === undefined && !purge) {
           journal?.end();
+          checkpoints.unmark(payload.orgId, payload.templateId);
           const kept = this.journals.adopted(payload.orgId, payload.templateId);
           return kept.load(payload.orgId, payload.templateId, fingerprint) !== undefined;
         }
@@ -6512,16 +6514,18 @@ export class DataOpsHandler implements DomainHandler {
       /** Where the run this one resumes stopped; a run asked for whole starts from nothing. */
       let resumed: MaskingCheckpoint | undefined;
       // Where a run killed before this one got, from its journal, before anything is read of it.
-      const checkpoints = this.journals.adopted(payload.orgId, payload.templateId);
+      const { checkpoints, refusal } = this.journals.reading(payload.orgId, payload.templateId);
       if (payload.resumeFrom !== undefined) {
         resumed = fingerprints
           .map((kept) => checkpoints.load(payload.orgId, payload.templateId, kept))
           .find((checkpoint) => checkpoint?.id === payload.resumeFrom);
         // Another run since, a run that finished, or rules edited since: what
         // the page offered to resume is not where the org stands, and a run
-        // from the first row would mask again what was masked.
-        if (!resumed) {
-          refuseResume();
+        // from the first row would mask again what was masked. Of whole
+        // objects, a journal or a run's note can say so too, named.
+        const notWhole = payload.slices === true || resumed?.setId !== undefined;
+        if (!resumed || (!notWhole && refusal !== undefined)) {
+          refuseResume(notWhole ? undefined : refusal);
           return;
         }
         // A run in slices resumes its set, open; a run of the whole object
@@ -7082,6 +7086,10 @@ export class DataOpsHandler implements DomainHandler {
             standing,
             engine,
           );
+      // Noted before its first write, so that no resume carries on a run before it meanwhile.
+      const firstWrite = sliceSet
+        ? undefined
+        : this.journals.firstWrite({ runId: operationId, carriesOn, orgId, templateId }, journal);
 
       const maskErrors: Array<{ objectApiName: string; message: string }> = [];
       /** Whether a cancel stopped the run before every record it was for was masked. */
@@ -7624,6 +7632,7 @@ export class DataOpsHandler implements DomainHandler {
             // record of an object a duplicate rule covers, is dated back to
             // it, and what the rule writes from then on is read as the run ends.
             watch.beforeWrite(safeObj);
+            firstWrite?.before();
             journal?.sent(progress, batch);
             try {
               updateResults = (await conn
@@ -8316,7 +8325,10 @@ export class DataOpsHandler implements DomainHandler {
       // The last run of this template on this org, when it stopped short and
       // its rules are still the template's: the page offers to resume it. A
       // run in slices is found by its set's size.
-      const checkpoints = this.journals.adopted(parsed.orgId, parsed.templateId);
+      const reading = this.journals.reading(parsed.orgId, parsed.templateId);
+      const { checkpoints } = reading;
+      // Of whole objects, what the journal or a run's note says refuses the resume, named.
+      const resumeRefused = openSet ? undefined : reading.refusal;
       const checkpoint =
         (openSet
           ? checkpoints.load(
@@ -8350,13 +8362,14 @@ export class DataOpsHandler implements DomainHandler {
           : {}),
         objects,
         // What the resume reads back, read now as it will read it, so both say the same number.
-        ...(checkpoint
+        ...(checkpoint && resumeRefused === undefined
           ? {
               checkpoint: await resumeSaidOf(checkpoint, countPast, (name, rows) =>
                 resumes.heldInOrg((soql) => queryAll(conn, soql), name, rows),
               ),
             }
           : {}),
+        ...(resumeRefused !== undefined ? { resumeRefused } : {}),
         ...(plan ? { plan } : {}),
         ...(openSet ? { sliceSet: sliceSetOpenOf(openSet) } : {}),
         ...(history.length > 0 ? { history: history.map(saidOfHistory) } : {}),

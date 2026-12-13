@@ -423,6 +423,13 @@ export interface DataOpsAnonymizeCoverageResponse extends BaseMessage {
       /** What a resume of it does, object by object. */
       objects?: MaskingResumeObject[];
     };
+    /**
+     * Why no resume of whole objects carries the last run on, said as a
+     * resume's refusal is: its journal does not read, a process alive still
+     * writes it, or a run began writing and said nothing of where it got.
+     * Present, no `checkpoint` is offered.
+     */
+    resumeRefused?: string;
     /** What the run in slices would cost; present when it was planned in slices. */
     plan?: SlicePlan;
     /**

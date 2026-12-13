@@ -10,6 +10,9 @@ const CHECKPOINT_PREFIX = 'anonymization:checkpoint:';
 /** Config store category for masking checkpoints. */
 const CHECKPOINT_CATEGORY = 'anonymizationCheckpoints';
 
+/** Key prefix for the mark a masking run of whole objects leaves as it begins writing. */
+const WRITING_PREFIX = 'anonymization:writing:';
+
 /**
  * The most record ids the org refused that a checkpoint keeps, over all its
  * objects. A run that leaves more cannot be resumed: past this, its ids would
@@ -142,8 +145,36 @@ export const checkpointSchema = z.object({
     .optional(),
 });
 
+/**
+ * The mark a masking run of whole objects leaves, before its first write, of
+ * the template on the org it writes: what tells a resume that the run wrote
+ * since the checkpoint it would carry on, whose position no longer says where
+ * the org stands. Its end, or the adoption of its journal, takes it back.
+ */
+const writingMarkSchema = z.object({
+  /** The run: its operation id. */
+  runId: z.string().min(1).max(200),
+  /** Of a resume, the first run it carries on: the id its checkpoint keeps. */
+  carriesOn: z.string().min(1).max(200).optional(),
+  orgId: z.string().min(1).max(200),
+  templateId: z.string().min(1).max(200),
+  /** When it began writing. */
+  startedAt: z.string(),
+  /** The process writing, as a journal's head names it. */
+  writer: z.object({ pid: z.number().int(), hostStartedAt: z.string() }),
+  /**
+   * Whether it writes a journal (`maskingWriteAhead.ts`): `none` when it
+   * began none, or gave it up on an error as it went — a journal of it left
+   * on the disk then stops short of where it got.
+   */
+  journal: z.enum(['kept', 'none']),
+});
+
 /** How far a masking run got through one object, as a checkpoint keeps it. */
 export type MaskingProgress = z.infer<typeof progressSchema>;
+
+/** The mark a masking run leaves as it begins writing: see {@link MaskingCheckpointStore.markWriting}. */
+export type MaskingWritingMark = z.infer<typeof writingMarkSchema>;
 
 /** A row of an update whose answer never came back, as a checkpoint keeps it. */
 export type UnconfirmedRow = z.infer<typeof unconfirmedSchema>;
@@ -280,10 +311,24 @@ export function refusedCount(objects: readonly MaskingProgress[]): number {
  * Thin facade over ConfigStore with a dedicated key prefix and category, the
  * pattern AnonymizationTemplateStore follows. One checkpoint per org and
  * template: the next run of the same template on the same org replaces it.
+ *
+ * It keeps beside it the mark of a run of whole objects that began writing
+ * and has not yet said where it got ({@link markWriting}). A run killed with
+ * no journal — on a host that keeps no backups, or once its journal was given
+ * up on an error — left the checkpoint of the run before it, which a resume
+ * took up: it masked again, over what the killed run had masked, the rows
+ * that run had left.
  */
 export class MaskingCheckpointStore {
-  /** @param configStore - The configuration store backend. */
-  constructor(private readonly configStore: ConfigStore) {}
+  /**
+   * @param configStore - The configuration store backend.
+   * @param by - The run whose checkpoint this store saves or clears: once it
+   *   has, the run said where it got, and its mark goes.
+   */
+  constructor(
+    private readonly configStore: ConfigStore,
+    private readonly by?: string,
+  ) {}
 
   /**
    * The checkpoint of a run of this template on this org, when its rules and
@@ -350,6 +395,7 @@ export class MaskingCheckpointStore {
       checkpoint,
       CHECKPOINT_CATEGORY,
     );
+    this.unmark(checkpoint.orgId, checkpoint.templateId);
   }
 
   /**
@@ -358,9 +404,55 @@ export class MaskingCheckpointStore {
    */
   clear(orgId: string, templateId: string): void {
     this.configStore.delete(this.key(orgId, templateId));
+    this.unmark(orgId, templateId);
+  }
+
+  /**
+   * Note, before its first write, that a run of whole objects writes the org
+   * with the template: in place of the mark of a run before it.
+   *
+   * @throws When the store cannot keep it: the run then writes nothing.
+   */
+  markWriting(mark: MaskingWritingMark): void {
+    this.configStore.set(
+      this.markKey(mark.orgId, mark.templateId),
+      writingMarkSchema.parse(mark),
+      CHECKPOINT_CATEGORY,
+    );
+  }
+
+  /**
+   * The mark of the run of the template on the org that began writing and has
+   * not said where it got; `unread` when an entry is kept that does not read
+   * as one — a read that fails is not taken for none.
+   */
+  writingMark(orgId: string, templateId: string): MaskingWritingMark | 'unread' | undefined {
+    const key = this.markKey(orgId, templateId);
+    if (!this.configStore.has(key)) return undefined;
+    const parsed = writingMarkSchema.safeParse(this.configStore.get(key));
+    return parsed.success && parsed.data.orgId === orgId && parsed.data.templateId === templateId
+      ? parsed.data
+      : 'unread';
+  }
+
+  /**
+   * Take back the mark of `runId` — by default the run this store is of —
+   * once that run said where it got, or wrote nothing. The mark of another
+   * run, which began writing since, stays.
+   */
+  unmark(orgId: string, templateId: string, runId: string | undefined = this.by): void {
+    if (runId === undefined) return;
+    const mark = this.writingMark(orgId, templateId);
+    if (mark !== undefined && mark !== 'unread' && mark.runId === runId) {
+      this.configStore.delete(this.markKey(orgId, templateId));
+    }
   }
 
   private key(orgId: string, templateId: string): string {
     return `${CHECKPOINT_PREFIX}${orgId}:${templateId}`;
+  }
+
+  private markKey(orgId: string, templateId: string): string {
+    return `${WRITING_PREFIX}${orgId}:${templateId}`;
   }
 }

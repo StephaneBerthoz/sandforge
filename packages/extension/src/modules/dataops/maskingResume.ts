@@ -10,10 +10,23 @@
  * processed", "masked 400" — nothing told that 200 of them, read back, held
  * what the call had sent and were never written by the resume. The dry run
  * now reads them as the resume does, and both say the same number.
+ *
+ * A resume carries on only the last run of its template on its org. A run
+ * of whole objects notes that it writes before its first write
+ * ({@link FirstWrite}); what a resume reads before it carries a run on —
+ * that note and the run's journal (`MaskingJournals.reading`) — refuses it,
+ * in the words of {@link resumeRefusals}, when the checkpoint is not where
+ * the org stands.
  */
 
 import { validateSoqlIdentifier } from '../../core/common/soqlValidator.js';
-import { sentValuesDigest, type UnconfirmedRow } from './MaskingCheckpointStore.js';
+import type { RunWriterHost } from '../sync/runWriter.js';
+import {
+  sentValuesDigest,
+  type MaskingCheckpointStore,
+  type MaskingWritingMark,
+  type UnconfirmedRow,
+} from './MaskingCheckpointStore.js';
 
 /** Rows read back by Id in one statement: as many as a call sends. */
 const READ_BACK_BATCH = 200;
@@ -89,4 +102,148 @@ export function alreadyMaskedSentence(objects: readonly ReadBackCount[]): string
     ? ` None of the ${readBack} record(s) read back by Id held what the call had sent.`
     : ` ${held} of the ${readBack} record(s) read back by Id already held what the call had ` +
         'sent, and were not written again.';
+}
+
+/** The template and org a resume is of, and how its refusal names a run that masks every record again. */
+export interface MaskedRun {
+  orgId: string;
+  templateId: string;
+  /** Apply on the page; the same line without --resume on a command line. */
+  apply: string;
+}
+
+/** The head every refusal of a resume of whole objects begins with. */
+function noResume(run: MaskedRun): string {
+  return `No resume carries on the last masking run of ${run.templateId} on ${run.orgId}`;
+}
+
+/** How a refusal that cannot tell where the run stopped ends: what lets a run go. */
+function wholeAgain(run: MaskedRun): string {
+  return `The resume masked nothing; ${run.apply} masks every record of its objects again.`;
+}
+
+/**
+ * Why a resume of whole objects is refused, naming what it read: each says
+ * that what the store keeps is not where the org stands, and what lets a run
+ * go. Each refusal goes under `NOTHING_TO_RESUME`; a run of every record of
+ * the objects is never refused for them.
+ */
+export const resumeRefusals = {
+  /** The journal of the last run does not read: where it stopped is not known. */
+  journalUnread: (run: MaskedRun, file: string, why: string): string =>
+    `${noResume(run)}: its journal, ${file}, does not read (${why}), so where it stopped is ` +
+    `not known. ${wholeAgain(run)}`,
+  /** The journal of the last run was not read: the system refused it. */
+  journalNotRead: (run: MaskedRun, why: string): string =>
+    `${noResume(run)}: its journal was not read (${why}), so where it stopped is not known. ` +
+    wholeAgain(run),
+  /** The journal of the run was given up on an error as it went: it stops short of where the run got. */
+  journalCut: (run: MaskedRun, file: string, runId: string): string =>
+    `${noResume(run)}: run ${runId} gave its journal up on an error as it went, and ${file} ` +
+    `stops short of where it got, so where it stopped is not known. ${wholeAgain(run)}`,
+  /** The run is going on in this window, or on this command line. */
+  writtenHere: (run: MaskedRun): string =>
+    `${noResume(run)} while it goes on here: its end says where it stopped. The resume masked ` +
+    'nothing.',
+  /** The run is going on in another process alive. */
+  writtenElsewhere: (run: MaskedRun, runId: string, pid: number): string =>
+    `${noResume(run)} while it goes on: run ${runId} is still written by process ${pid}, ` +
+    'alive. Its end says where it stopped, or its journal once that process is gone. The ' +
+    'resume masked nothing.',
+  /** Where the run stopped, read from its journal, could not be kept. */
+  notKept: (run: MaskedRun, runId: string, why: string): string =>
+    `${noResume(run)} yet: where run ${runId} stopped, read from its journal, could not be ` +
+    `kept (${why}). Its journal stays, and the next resume reads it again. The resume masked ` +
+    'nothing.',
+  /** A run began writing, and its note does not read. */
+  markUnread: (run: MaskedRun, why?: string): string =>
+    `${noResume(run)}: what this machine noted as a run of it began writing does not read` +
+    `${why !== undefined ? ` (${why})` : ''}, so where it stopped is not known. ${wholeAgain(run)}`,
+  /** A run began writing, and is still going on in a process alive. */
+  markAlive: (run: MaskedRun, mark: MaskingWritingMark): string =>
+    `${noResume(run)} while it goes on: run ${mark.runId} began writing at ${mark.startedAt}, ` +
+    `in process ${mark.writer.pid}, alive. Its end says where it stopped. The resume masked ` +
+    'nothing.',
+  /** A run began writing, kept no journal, and stopped without saying where it got. */
+  markStopped: (run: MaskedRun, mark: MaskingWritingMark): string =>
+    `${noResume(run)}: run ${mark.runId} began writing at ${mark.startedAt} and stopped ` +
+    'without saying where it got, keeping no journal, and a resume of where a run before it ' +
+    `stopped would mask again what it masked. ${wholeAgain(run)}`,
+};
+
+/** What a journal tells of itself to the note of its run: that it was given up. */
+export interface JournalOfRun {
+  readonly broken: boolean;
+  whenGivenUp(listener: () => void): void;
+}
+
+/**
+ * The note a run of whole objects leaves, before its first write, that it
+ * writes the org with its template (`MaskingCheckpointStore.markWriting`):
+ * from then on, no resume carries on a checkpoint kept before it, until the
+ * run says where it got — its end, or the adoption of its journal.
+ *
+ * A run killed with no journal said nothing of where it got, and the next
+ * resume carried on the run before it: it masked again, over what the killed
+ * run had masked, the rows the run before had left.
+ */
+export class FirstWrite {
+  private mark: MaskingWritingMark | undefined;
+  private journal: 'kept' | 'none';
+
+  /**
+   * @param journal - The run's journal, if it writes one: given up as the
+   *   run goes, the note says so, and a journal left of it is not adopted.
+   */
+  constructor(
+    private readonly store: MaskingCheckpointStore,
+    private readonly run: { runId: string; carriesOn?: string; orgId: string; templateId: string },
+    private readonly self: RunWriterHost,
+    journal?: JournalOfRun,
+  ) {
+    this.journal = journal !== undefined && !journal.broken ? 'kept' : 'none';
+    journal?.whenGivenUp(() => this.givenUp());
+  }
+
+  /**
+   * Before each write of the run: the first notes that it writes.
+   *
+   * @throws When the store cannot keep the note: the write does not go, and
+   *   nothing is masked.
+   */
+  before(): void {
+    if (this.mark !== undefined) return;
+    const mark: MaskingWritingMark = {
+      runId: this.run.runId,
+      ...(this.run.carriesOn !== undefined ? { carriesOn: this.run.carriesOn } : {}),
+      orgId: this.run.orgId,
+      templateId: this.run.templateId,
+      startedAt: new Date().toISOString(),
+      writer: { pid: this.self.pid, hostStartedAt: this.self.startedAt },
+      journal: this.journal,
+    };
+    try {
+      this.store.markWriting(mark);
+    } catch (err: unknown) {
+      throw new Error(
+        `Masking run ${this.run.runId} wrote nothing: that it writes ${this.run.orgId} could ` +
+          `not be noted before its first write (${err instanceof Error ? err.message : String(err)}), ` +
+          'and without it a resume could carry on a run before it over what this one masks. ' +
+          'Nothing was masked.',
+      );
+    }
+    this.mark = mark;
+  }
+
+  /** The run's journal was given up: the note says so, once it is taken. */
+  private givenUp(): void {
+    this.journal = 'none';
+    if (this.mark === undefined) return;
+    this.mark = { ...this.mark, journal: 'none' };
+    try {
+      this.store.markWriting(this.mark);
+    } catch {
+      // The store refuses as the journal did: nothing more can be noted.
+    }
+  }
 }
