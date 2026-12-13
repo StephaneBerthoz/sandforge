@@ -225,6 +225,33 @@ describe('useCDCLiveStore', () => {
     expect(useCDCLiveStore.getState().sessionTargetOrgId).toBeNull();
   });
 
+  it('learns the target of a session that outlived a reload from the host’s status', () => {
+    // A panel opened again since the session started never sent its start:
+    // only the host can say the org it writes to.
+    fromHost('realtime:status:response', {
+      status: 'syncing',
+      sessionId: 'session-1',
+      targetOrgId: 'org-tgt',
+    });
+    expect(useCDCLiveStore.getState().sessionId).toBe('session-1');
+    expect(useCDCLiveStore.getState().sessionTargetOrgId).toBe('org-tgt');
+
+    // The host's word holds over the target recorded for an earlier session.
+    fromHost('realtime:status:response', {
+      status: 'syncing',
+      sessionId: 'session-2',
+      targetOrgId: 'org-other',
+    });
+    expect(useCDCLiveStore.getState().sessionTargetOrgId).toBe('org-other');
+
+    // A status that names no target, from a host that did not say it, leaves
+    // the session's as it was; one of another session clears it.
+    fromHost('realtime:status:response', { status: 'connecting', sessionId: 'session-2' });
+    expect(useCDCLiveStore.getState().sessionTargetOrgId).toBe('org-other');
+    fromHost('realtime:status:response', { status: 'syncing', sessionId: 'session-3' });
+    expect(useCDCLiveStore.getState().sessionTargetOrgId).toBeNull();
+  });
+
   it('reads what the host refused and settled for off realtime:started', () => {
     window.dispatchEvent(
       new MessageEvent('message', {

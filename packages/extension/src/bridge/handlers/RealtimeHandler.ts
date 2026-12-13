@@ -202,6 +202,15 @@ export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
   };
 }
 
+/**
+ * The org a session writes to, as its status names it: a page opened again
+ * since the session started knows it from there alone. None for a session
+ * started with no target.
+ */
+function targetNamed(targetOrgId: string): { targetOrgId?: string } {
+  return targetOrgId !== '' ? { targetOrgId } : {};
+}
+
 /** The session of the window, with what cancels it and what reports its end. */
 interface RunningSession {
   session: RealtimeSession;
@@ -409,15 +418,16 @@ export class RealtimeHandler implements DomainHandler {
 
   /**
    * A session that changed state on its own — its connection lost, back, or
-   * given up on — tells the page on the channel the page reads status from.
+   * given up on — tells the page on the channel the page reads status from,
+   * with the org it writes to, as an answer to `realtime:status` names it.
    * Nothing asked, so nothing is correlated.
    */
-  private pushStatus(snapshot: SessionSnapshot): void {
-    const message: BaseMessage & { payload: SessionSnapshot } = {
+  private pushStatus(snapshot: SessionSnapshot, targetOrgId: string): void {
+    const message: BaseMessage & { payload: PayloadOf<'realtime:status:response'> } = {
       id: this.deps.nextId(),
       type: 'realtime:status:response',
       timestamp: Date.now(),
-      payload: snapshot,
+      payload: { ...snapshot, ...targetNamed(targetOrgId) },
     };
     this.deps.broker.postToWebview(message);
   }
@@ -437,10 +447,12 @@ export class RealtimeHandler implements DomainHandler {
 
   private statusPayload(): PayloadOf<'realtime:status:response'> {
     if (!this.current) return { status: 'disconnected', watchedObjects: [] };
-    // A panel opened again learns what the session's changes go without too.
+    // A panel opened again learns what the session's changes go without too,
+    // and the org it writes to: its decisions on held changes name that org.
     const masked = this.current.encryptedLeftOut ?? [];
     return {
       ...this.current.session.snapshot(),
+      ...targetNamed(this.current.targetOrgId),
       ...(masked.length > 0 ? { encryptedLeftOut: masked } : {}),
     };
   }
@@ -662,14 +674,14 @@ export class RealtimeHandler implements DomainHandler {
             conflict: (change) => this.pushConflict(change),
             status: (snapshot) => {
               if (snapshot.status !== 'error') {
-                this.pushStatus(snapshot);
+                this.pushStatus(snapshot, parsed.targetOrgId);
                 return;
               }
               // A session that gave up reconnecting ends its operation
               // failed, and what it wrote, before the page hears of it: the
               // tab lists it for removal as it hears.
               finish(snapshot.error);
-              void endRun().then(() => this.pushStatus(snapshot));
+              void endRun().then(() => this.pushStatus(snapshot, parsed.targetOrgId));
             },
           },
           log: (message) => this.deps.log(message),

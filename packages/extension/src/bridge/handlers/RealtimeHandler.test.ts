@@ -392,6 +392,37 @@ describe('RealtimeHandler', () => {
     });
   });
 
+  /*
+   * A panel opened again learned the session's id and what it watched, not
+   * the org it writes to: the page held "Apply the source to all" for want of
+   * a target name to type, though the host kept it.
+   */
+  it('tells a panel opened again the org the session writes to, answered and pushed', async () => {
+    const { handler, transport, ofType } = setup();
+    await handler.handle(start({ targetOrgId: 'org-target' }));
+    const sessionId = String(ofType('realtime:started')[0].payload.sessionId);
+
+    await handler.handle(request('realtime:status'));
+    expect(ofType('realtime:status:response').at(-1)?.payload).toMatchObject({
+      status: 'syncing',
+      sessionId,
+      targetOrgId: 'org-target',
+    });
+
+    // Its status pushed as the source drops it names the target too.
+    transport.goDown('401::Authentication invalid');
+    await vi.advanceTimersByTimeAsync(0);
+    const pushed = ofType('realtime:status:response').at(-1);
+    expect(pushed?.correlationId).toBeUndefined();
+    expect(pushed?.payload).toMatchObject({ sessionId, targetOrgId: 'org-target' });
+
+    // With no session, no target is named.
+    await handler.handle(request('realtime:stop', { sessionId }));
+    await handler.handle(request('realtime:status'));
+    expect(ofType('realtime:status:response').at(-1)?.payload).not.toHaveProperty('targetOrgId');
+    await handler.dispose();
+  });
+
   it('names nothing on its start when no field of what it writes is encrypted', async () => {
     const { handler, ofType } = setup();
 

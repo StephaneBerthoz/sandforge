@@ -193,6 +193,11 @@ export interface RealTimeStatusResponse extends BaseMessage {
     error?: string;
     /** The encrypted fields the session's changes go without, per object, as `realtime:started` says them. */
     encryptedLeftOut?: Array<{ objectApiName: string; fields: string[] }>;
+    /**
+     * The org the session writes to, as its start named it: a panel opened
+     * again since knows it from here alone. Absent while no session is held.
+     */
+    targetOrgId?: string;
   };
 }
 

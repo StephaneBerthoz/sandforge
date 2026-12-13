@@ -1,10 +1,14 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import type { RealTimePublishingObject } from '@sandforge/shared';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import type { RealTimePublishingObject, UIConflict } from '@sandforge/shared';
 import '../../i18n';
 import { RealTimeSyncPanel } from './RealTimeSyncPanel';
+import { ConflictResolutionPanel } from './ConflictResolutionPanel';
 import { useCDCLiveStore } from '../../stores/useCDCLiveStore';
+import { useConflictStore } from '../../stores/useConflictStore';
+import { useOrgStore } from '../../stores/useOrgStore';
+import { developerOrg } from '../Checkpoint/testing/checkpointFixtures';
 
 const mockPostMessage = vi.fn();
 
@@ -77,6 +81,7 @@ function sentTypes(): string[] {
 describe('RealTimeSyncPanel', () => {
   beforeEach(() => {
     useCDCLiveStore.getState().reset();
+    useConflictStore.setState({ conflicts: [] });
     mockPostMessage.mockClear();
     queries.length = 0;
     objectsAnswer = { data: { objects: [LEAD] }, loading: false, error: null };
@@ -94,6 +99,61 @@ describe('RealTimeSyncPanel', () => {
     render(<RealTimeSyncPanel {...orgs} />);
 
     expect(sentTypes()).toContain('realtime:status');
+  });
+
+  /*
+   * The page reloaded while a session ran knew its id, not the org it writes
+   * to: "Apply the source to all" over a deletion stayed held, "This page did
+   * not start the session", though the host held the session's target.
+   */
+  it('after a reload, offers the source to all over a deletion, armed by the name of the org the host says the session writes to', () => {
+    // The orgs picked now are another pair: the session's target is the host's word.
+    useOrgStore.setState({
+      orgs: [
+        developerOrg({ id: 'org-tgt-001', alias: 'DEV-SB' }),
+        developerOrg({ id: 'org-uat-001', alias: 'UAT-SB', orgId: '00Dxx0000005678AAA' }),
+      ],
+    });
+    render(<RealTimeSyncPanel sourceOrgId="org-src-001" targetOrgId="org-uat-001" />);
+    expect(sentTypes()).toContain('realtime:status');
+
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: {
+            type: 'realtime:status:response',
+            payload: {
+              status: 'syncing',
+              sessionId: 'session-1',
+              watchedObjects: ['Account'],
+              targetOrgId: 'org-tgt-001',
+            },
+          },
+        }),
+      );
+    });
+    const deletion: UIConflict = {
+      id: 'Account:001:1',
+      objectApiName: 'Account',
+      recordId: '001',
+      conflictType: 'delete/edit',
+      sourceValues: { Name: 'Source Corp' },
+      targetValues: { Name: 'Target Corp' },
+      conflictFields: ['Name'],
+      timestamp: '2026-03-27T00:00:00Z',
+      resolved: false,
+    };
+    useConflictStore.setState({ conflicts: [deletion] });
+    render(<ConflictResolutionPanel conflict={deletion} />);
+    fireEvent.click(screen.getByTestId('bulk-source-btn'));
+
+    expect(screen.queryByTestId('danger-held')).toBeNull();
+    expect(screen.getByText(/1 record of DEV-SB is overwritten/)).toBeDefined();
+    const confirm = screen.getByTestId('danger-confirm-btn');
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: 'UAT-SB' } });
+    expect(confirm.hasAttribute('disabled')).toBe(true);
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: 'DEV-SB' } });
+    expect(confirm.hasAttribute('disabled')).toBe(false);
   });
 
   it('carries the org pair into the store it starts from', () => {

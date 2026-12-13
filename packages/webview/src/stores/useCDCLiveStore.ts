@@ -104,10 +104,11 @@ export interface CDCLiveState {
    */
   pendingTargetOrgId: string | null;
   /**
-   * The org the session this panel started writes to, as it asked for it: the
-   * pickers can change while the session runs, and the target org it was
-   * given cannot. `null` for a session this panel did not start — one that
-   * outlived a reload, or another panel's — or after a refused start.
+   * The org the session writes to: as this panel asked for it on its start,
+   * or as the host names it on `realtime:status:response` for one that
+   * outlived a reload, or another panel's. The pickers can change while the
+   * session runs, and the target org it was given cannot. `null` after a
+   * refused start, or for another session from a host that does not name it.
    */
   sessionTargetOrgId: string | null;
   /** Watched objects the source org refused, with its answer, as the host reported them. */
@@ -533,16 +534,21 @@ function handleExtensionMessage(event: MessageEvent): void {
             notes?: string[];
             encryptedLeftOut?: EncryptedLeftOut[];
             error?: string;
+            targetOrgId?: string;
           }
         | undefined;
       // This is also how a reloaded webview learns the session the host still
-      // has open — the id it needs to be able to stop it, and what it watches.
-      // A response without one says nothing about the id, so it does not clear
-      // what is known.
+      // has open — the id it needs to be able to stop it, what it watches, and
+      // the org it writes to. A response without one says nothing about the
+      // id, so it does not clear what is known.
       if (typeof response?.sessionId === 'string' && response.sessionId.length > 0) {
-        // A session other than the one this panel started: its target was
-        // never sent from here, and the one recorded names another org.
-        if (response.sessionId !== useCDCLiveStore.getState().sessionId) {
+        if (typeof response.targetOrgId === 'string' && response.targetOrgId.length > 0) {
+          // The host's word on the session it holds, whoever started it: a
+          // panel opened again since never sent its start.
+          useCDCLiveStore.setState({ sessionTargetOrgId: response.targetOrgId });
+        } else if (response.sessionId !== useCDCLiveStore.getState().sessionId) {
+          // A session other than the one this panel started, from a host that
+          // does not name its target: the one recorded names another org.
           useCDCLiveStore.setState({ sessionTargetOrgId: null });
         }
         useCDCLiveStore.setState({ sessionId: response.sessionId });
