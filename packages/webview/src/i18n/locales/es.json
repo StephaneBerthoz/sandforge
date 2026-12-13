@@ -4022,6 +4022,7 @@
       "inFlightCallLine": "El --sweep-list de su retirada muestra lo que el usuario de la ejecución creó entonces, y --sweep toma lo que vincula a la ejecución; cuando ya no queda nada de ella en la ventana de la llamada, la llamada queda resuelta y no se nombra más.",
       "inFlightCallPage": "Nada en el panel la resuelve: la retirada de su página toma lo que nombra el archivo de la ejecución, no lo que dejó la llamada, y la llamada sigue nombrada aquí.",
       "inFlightCallPageSync": "La retirada de su página, con Barrer primero marcado, lista lo que el usuario de la ejecución creó entonces; cuando ya no queda nada de ella en la ventana de la llamada, la llamada queda resuelta y no se nombra más.",
+      "unrecordedCallLine": "Se detuvo antes de nombrar un registro que creó: ninguna retirada ni barrido lee la llamada. Busque sus registros entre los que el usuario de la carga creó desde entonces; hecho esto, elimine el diario que nombra la llamada, que el --preview de la línea nombra, y no se nombra más.",
       "brokenCall": "Una llamada de {{object}} se cortó una vez enviada — filas: {{rows}}, enviada el {{at}}. Lo que la org tomó de ella no está en ningún archivo.",
       "jobUnanswered": "Job de Bulk API {{job}} de {{object}} — filas: {{rows}}, enviado el {{at}}, no releído. Lo que escribió no está en ningún archivo.",
       "jobLine": "Su retirada relee primero el job por su Id y toma lo que creó.",

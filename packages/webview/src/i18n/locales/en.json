@@ -4022,6 +4022,7 @@
       "inFlightCallLine": "Its removal's --sweep-list shows what the run's user created then, and --sweep takes what it ties to the run; once nothing of it is left in the call's window, the call is settled and named no more.",
       "inFlightCallPage": "Nothing in the panel settles it: its page's removal takes what the run's file names, not what the call left, and the call stays named here.",
       "inFlightCallPageSync": "Its page's removal, with Sweep first ticked, lists what the run's user created then; once nothing of it is left in the call's window, the call is settled and named no more.",
+      "unrecordedCallLine": "It stopped before it named a record it created: no removal or sweep reads the call. Look for its records among those the load's user created from then; once that is done, delete the journal that names the call, which the line's --preview names, and it is named no more.",
       "brokenCall": "A call of {{object}} broke once it was out — rows: {{rows}}, sent {{at}}. What the org took of it is in no file.",
       "jobUnanswered": "Bulk API job {{job}} of {{object}} — rows: {{rows}}, sent {{at}}, not read back. What it wrote is in no file.",
       "jobLine": "Its removal reads the job back by its id first, and takes what it created.",
