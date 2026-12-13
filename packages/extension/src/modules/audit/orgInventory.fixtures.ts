@@ -76,6 +76,21 @@ export function runFile(
   return file;
 }
 
+/**
+ * The folder `sandforge sync --config-file … --store <dir>` keeps a saved
+ * configuration in, holding `configIds`, as its store writes them.
+ */
+export function savedConfigFolder(dir: string, configIds: readonly string[]): void {
+  mkdirSync(dir, { recursive: true });
+  const entries = Object.fromEntries(
+    configIds.map((id) => [
+      `sync:config:${id}`,
+      { value: JSON.stringify({ id, name: id, objects: [] }), category: 'syncConfigs' },
+    ]),
+  );
+  writeFileSync(join(dir, 'configStore.json'), JSON.stringify(entries));
+}
+
 /** A clone's journal under `root`, the records it created, and its end. */
 export async function cloneRan(
   root: string,

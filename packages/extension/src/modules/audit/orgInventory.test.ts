@@ -32,6 +32,7 @@ import {
   muteJournal,
   removedFromJournal,
   runFile,
+  savedConfigFolder,
   usersRun,
 } from './orgInventory.fixtures.js';
 
@@ -220,6 +221,7 @@ describe('readOrgInventory: Seed and Sync runs', () => {
     // Run for real, the line of a run made with --store had none: run as it
     // was, its removal left the links of the records it deleted in the store.
     const store = join(dir, 'kept elsewhere');
+    savedConfigFolder(store, ['cfg-accounts']);
     const saved = runFile(
       journal,
       'sync-runs',
@@ -249,6 +251,44 @@ describe('readOrgInventory: Seed and Sync runs', () => {
     expect(rows.find((row) => row.runId === 'line')?.takeBack).toEqual({
       command: { tool: 'sync', words: ['--remove', line, '--target', 'TGT'] },
     });
+  });
+
+  it('gives no --store for a folder that no longer holds the configuration of the run, whose removal refused it', async () => {
+    // Moved or deleted since, the folder given on the line refused the
+    // removal, exit 2, the run's records in the org: without it, the line
+    // takes the run back, as of a file that names no folder.
+    const cases: Array<[string, () => void]> = [
+      ['gone', () => undefined],
+      ['another', () => savedConfigFolder(join(dir, 'another'), ['cfg-other'])],
+      [
+        'unread',
+        () => {
+          mkdirSync(join(dir, 'unread'), { recursive: true });
+          writeFileSync(join(dir, 'unread', 'configStore.json'), '{ not json');
+        },
+      ],
+    ];
+    for (const [name, make] of cases) {
+      make();
+      runFile(
+        journal,
+        'sync-runs',
+        name,
+        {
+          targetOrgId: ORG,
+          targetAlias: 'TGT',
+          targetOrganizationId: ORG,
+          configId: 'cfg-accounts',
+          configStore: join(dir, name),
+        },
+        [['Account', [fakeId('001', 1)]]],
+      );
+    }
+
+    const { rows } = await read();
+
+    expect(rows.map((row) => row.runId).sort()).toEqual(['another', 'gone', 'unread']);
+    for (const row of rows) expect(row.takeBack.command?.words).not.toContain('--store');
   });
 
   it('says a session of Real-Time as such', async () => {

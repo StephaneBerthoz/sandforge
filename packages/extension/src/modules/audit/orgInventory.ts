@@ -58,6 +58,8 @@ import {
   type LocalCopiesFound,
   type OrgInventory,
 } from '@sandforge/shared';
+import { ConfigStore } from '../../core/storage/ConfigStore.js';
+import type { ConfigEntry } from '../../core/storage/ConfigStoreBackend.js';
 import { organizationKey } from '../checkpoint/OrgCheckpointStore.js';
 import { peekMuteLeases } from '../forge/AutomationMuteLease.js';
 import { ForgeRemovalPlanStore } from '../forge/ForgeRemovalPlanStore.js';
@@ -74,6 +76,7 @@ import {
 } from '../frozendataset/SasReferenceIdMappingStore.js';
 import { SasPathGuard } from '../frozendataset/SasPathGuard.js';
 import { SEED_RUNS_DIR } from '../seed/SeedRunCreations.js';
+import { SyncConfigStore } from '../sync/SyncConfigStore.js';
 import { restCallsOpen } from '../sync/inFlightCall.js';
 import {
   SYNC_RUNS_DIR,
@@ -300,6 +303,7 @@ function runFileRow(
     self: RunWriterHost;
     checks: RunWriterChecks;
   },
+  configStore?: string,
 ): HeldRow | undefined {
   const { objects, ids } = objectsOf(syncRemovalPlan(run));
   const restoreLeft = syncRestorePlan(run).reduce((sum, object) => sum + object.ids.length, 0);
@@ -397,9 +401,7 @@ function runFileRow(
                     file,
                     '--target',
                     context.org.lineAlias,
-                    ...(module === 'sync' && run.configStore !== undefined
-                      ? ['--store', run.configStore]
-                      : []),
+                    ...(configStore !== undefined ? ['--store', configStore] : []),
                     ...(callAlone ? ['--sweep-list'] : module === 'seed' ? ['--preview'] : []),
                   ],
                 },
@@ -407,6 +409,33 @@ function runFileRow(
     ids,
     ...(ended !== undefined ? { until: { at: ended, clock: 'machine' as const } } : {}),
   };
+}
+
+/**
+ * Whether the folder a Sync run's file names (`SyncRunKept.configStore`)
+ * still holds the saved configuration the run was of, read as its removal
+ * reads it before it reaches any org (`sandforge sync --remove --store`),
+ * and never written. Given on the line once moved or deleted, it refused the
+ * removal, exit 2, the run's records left in the org; the line without it
+ * takes the run back, and says the store was not told, as of a run whose
+ * file names no folder.
+ */
+async function keepsConfiguration(dir: string, configId: string): Promise<boolean> {
+  let entries: unknown;
+  try {
+    entries = JSON.parse(await readFile(join(dir, 'configStore.json'), 'utf8'));
+  } catch {
+    return false;
+  }
+  if (entries === null || typeof entries !== 'object' || Array.isArray(entries)) return false;
+  const held = entries as Record<string, ConfigEntry>;
+  const store = new ConfigStore({
+    getData: () => held,
+    setData: () => {
+      throw new Error('The inventory of an org reads the stores, and writes none.');
+    },
+  });
+  return new SyncConfigStore(store).isSaved(configId);
 }
 
 /** The Seed and Sync runs of one root: the panel's storage, or the journal folder. */
@@ -430,7 +459,14 @@ async function runFileRows(
         : cliRunOf(org, run);
       if (matched === undefined) continue;
       const file = join(root, dir, `${run.runId.replace(/[^A-Za-z0-9_-]/g, '_')}.ndjson`);
-      const row = runFileRow(run, file, matched, panel, module, context);
+      const store =
+        module === 'sync' &&
+        !panel &&
+        run.configStore !== undefined &&
+        (await keepsConfiguration(run.configStore, run.configId))
+          ? run.configStore
+          : undefined;
+      const row = runFileRow(run, file, matched, panel, module, context, store);
       if (row) rows.push(row);
     }
   }

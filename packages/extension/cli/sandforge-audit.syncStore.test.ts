@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
@@ -104,6 +104,7 @@ describe('audit --left, of a Sync run of a configuration kept in a store of its 
   let store: string;
   let config: string;
   let stdout: string;
+  let stderr: string;
   let org: MemoryRemovalOrg;
 
   beforeEach(() => {
@@ -131,7 +132,11 @@ describe('audit --left, of a Sync run of a configuration kept in a store of its 
       stdout += chunk;
       return true;
     }) as never);
-    vi.spyOn(process.stderr, 'write').mockImplementation((() => true) as never);
+    stderr = '';
+    vi.spyOn(process.stderr, 'write').mockImplementation(((chunk: string) => {
+      stderr += chunk;
+      return true;
+    }) as never);
     vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
       throw new Error(`exit ${code}`);
     }) as never);
@@ -221,6 +226,65 @@ describe('audit --left, of a Sync run of a configuration kept in a store of its 
     expect(delta.kind === 'stored' ? delta.state.entries : []).toEqual([
       { ...WATERMARK, removedAt: expect.any(String) },
     ]);
+  });
+
+  it('names no store once the folder was moved or deleted, and the line takes the run back all the same', async () => {
+    // Given on the line, a folder moved or deleted since refused the
+    // removal, exit 2, the account left in the org.
+    const ofTheLine = async (): Promise<string[]> => {
+      const { rows } = await readOrgInventory(
+        {
+          panelIds: [],
+          organizationId: ORG_ID,
+          formerOrganizationIds: [],
+          names: ['TGT'],
+          lineAlias: 'TGT',
+        },
+        {
+          journalRoot: process.env['SANDFORGE_JOURNAL_DIR'] ?? '',
+          sasDirs: [],
+          muteLeasesDir: join(dir, 'mute-leases'),
+          trail: [],
+        },
+      );
+      expect(rows).toHaveLength(1);
+      return rows[0]?.takeBack.command?.words ?? [];
+    };
+    const runOnce = async (): Promise<void> => {
+      await sync([
+        'node',
+        'sandforge-sync.ts',
+        '--config-file',
+        config,
+        '--store',
+        store,
+        '--source',
+        'SRC',
+        '--target',
+        'TGT',
+        '--json',
+      ]);
+      org.add('Account', { Id: A1 }, new Date(Date.now() - 60_000).toISOString());
+    };
+    for (const away of [
+      () => renameSync(store, `${store} moved`),
+      () => rmSync(store, { recursive: true, force: true }),
+    ]) {
+      await runOnce();
+      away();
+      const words = await ofTheLine();
+      expect(words).not.toContain('--store');
+
+      stdout = '';
+      stderr = '';
+      await sync(['node', 'sandforge-sync.ts', ...words, '--json']);
+
+      expect(org.all('Account')).toEqual([]);
+      expect(JSON.parse(stdout)).toMatchObject({ result: { status: 'success' } });
+      expect(stderr).toContain(
+        'The run was of the saved configuration cfg-accounts, and its store was not given',
+      );
+    }
   });
 
   it('names no store for a run of objects named on the line', async () => {
