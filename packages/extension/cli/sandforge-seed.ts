@@ -107,7 +107,14 @@ import { jobsJson, leavesCallsOpen, statusWithCallsOpen } from './jobLines.js';
 import { runFileRemovalMark } from './runFileRemovalMark.js';
 import { withBrokenCallsOfRunFile } from './summaryBrokenCalls.js';
 import { acceptedJobsIn, readJobs, withSettledJobs } from './unreadJobs.js';
-import { ACCEPT_FLAGS, acceptSeedCalls, acceptedArgsOf, refuseUnnamed } from './unreadCalls.js';
+import {
+  ACCEPT_FLAGS,
+  acceptSeedCalls,
+  acceptedArgsOf,
+  refuseUnnamed,
+  settlesAtAWordAlone,
+  wordAloneEnd,
+} from './unreadCalls.js';
 import type { AcceptedArgs } from './unreadCalls.js';
 import {
   removalRefusal,
@@ -531,7 +538,9 @@ Remove what a run created:
                          and the sandforge cleanup line that lists them,
                          deleting nothing.
   --target <alias>       the org the run wrote to, and no other. It must be a
-                         sandbox or a Developer Edition org.
+                         sandbox or a Developer Edition org; elsewhere,
+                         --accept-unread-call alone settles a call at your
+                         word, and nothing of the run is taken back there.
   --preview              say what the removal would do, and do nothing: per
                          object, the records it would delete, those it would
                          keep as changed since the run and who changed them,
@@ -3885,7 +3894,9 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   // A listing deletes nothing; a removal and a sweep delete, and are refused
   // before either reads anything outside a sandbox or a Developer Edition.
   const refusal = args.sweepList ? undefined : removalRefusal(args.target, org, 'sandforge seed');
-  if (refusal) refuseTheRemoval({ code: 'PRODUCTION_TARGET', message: refusal });
+  // There, the word alone, which writes nothing in the org, goes on.
+  const wordAlone = refusal !== undefined && settlesAtAWordAlone(args, run);
+  if (refusal && !wordAlone) refuseTheRemoval({ code: 'PRODUCTION_TARGET', message: refusal });
   if (
     subject.targetOrgId !== undefined &&
     subject.targetOrgId.slice(0, 15) !== org.id.slice(0, 15)
@@ -3904,7 +3915,24 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   if (jobsUnanswered && subject.runs) {
     ({ jobs, run } = await readJobs(subject.runs, run, conn, args, say, refuseTheRemoval));
   }
-  ({ run, call } = await acceptSeedCalls(subject, run, call, conn, args, say, refuseTheRemoval));
+  ({ run, call } = await acceptSeedCalls(
+    subject,
+    run,
+    call,
+    conn,
+    args,
+    say,
+    refuseTheRemoval,
+    undefined,
+    wordAlone,
+  ));
+  if (wordAlone) {
+    const end = wordAloneEnd(args.target, run);
+    for (const line of end.lines) say(line);
+    if (args.json) output(end.status, [], 0);
+    if (end.status !== 'success') process.exit(RECORDS_LEFT_EXIT);
+    return;
+  }
   // A call the run had under way when it stopped that no job id names: a
   // REST call, whose records the org gave no id of before the run stopped.
   if (call && !call.settled) say(inFlightCallLine(call, args.target));
