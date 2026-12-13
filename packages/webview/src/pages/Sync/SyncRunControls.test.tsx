@@ -47,7 +47,13 @@ describe('SyncRunControls', () => {
     expect(screen.getByTestId('danger-dismiss-btn').textContent).toBe('Keep running');
     fireEvent.click(screen.getByRole('button', { name: 'Stop the run' }));
     expect(sentOf('execution:abort').map((m) => m.payload)).toEqual([{ operationId: 'wv-run-1' }]);
-    expect(screen.getByTestId('sync-run-state').textContent).toContain('Stopping');
+    // A run writes: what it wrote stays, never "it writes nothing".
+    const state = screen.getByTestId('sync-run-state').textContent ?? '';
+    expect(state).toBe(
+      'Stopping: the run ends before its next object or batch, and what it wrote stays in the ' +
+        'target org.',
+    );
+    expect(state).not.toContain('writes nothing');
   });
 
   it('stops a simulation at once, since it writes nothing, and offers it no pause', () => {
