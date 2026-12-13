@@ -428,6 +428,8 @@ describe('SyncRunRemoval', () => {
       'sandforge sync --remove /home/someone/storage/sync-runs/run-1.ndjson --target DEV-SANDBOX ' +
         '--accept-unread-call Contact@2026-10-14T08:00:06.000Z',
     );
+    // The command is the run's removal, as the card says it.
+    expect(unchecked).toContain('as that removal takes back the rest of the run');
   });
 
   it('says, of a run that created nothing whose user nothing tells, why no sweep checks its call', () => {
