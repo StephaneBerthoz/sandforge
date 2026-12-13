@@ -293,6 +293,23 @@ describe('SyncRunRemoval', () => {
     expect(screen.queryByTestId('sync-removal-remove')).toBeNull();
   });
 
+  it('quotes a run file whose path a shell would split, its backslashes and quotes escaped', () => {
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', {
+      info: {
+        ...KEPT,
+        created: 0,
+        left: [],
+        jobs: [{ objectApiName: 'Account', rows: 250, job: '750000000000001AAA' }],
+        runFile: 'C:\\Users\\Jo "J" Doe\\sync-runs\\run-1.ndjson',
+      },
+    });
+
+    expect(screen.getByTestId('sync-removal-job-750000000000001AAA').textContent).toContain(
+      'sandforge sync --remove "C:\\\\Users\\\\Jo \\"J\\" Doe\\\\sync-runs\\\\run-1.ndjson" --target',
+    );
+  });
+
   it('names the target <alias> in the job’s command when it has no alias of its own, and says to give it one', () => {
     // The registry's alias of such an org is the user's login: never on a line.
     useOrgStore.setState({

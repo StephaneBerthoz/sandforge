@@ -22,6 +22,7 @@ import {
   orgDisplayName,
   aliasWordOf,
   ALIAS_PLACEHOLDER,
+  commandLineOf,
 } from '@sandforge/shared';
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
 import { useOrgStore } from '../../stores/useOrgStore';
@@ -991,10 +992,9 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
 };
 
 /**
- * A path as a shell reads it back whole: as it is when nothing in it is read
- * by one, in double quotes otherwise, which cmd.exe, PowerShell and the POSIX
- * shells all take.
+ * A path as a shell reads it back whole, quoted as every line the panel hands
+ * to a terminal is (`commandLineOf`): its quotes and its backslashes escaped.
  */
 function quotedPath(path: string): string {
-  return /^[\w.@:+/=,-]+$/.test(path) ? path : `"${path.replace(/"/g, '\\"')}"`;
+  return commandLineOf([path]);
 }
