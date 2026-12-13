@@ -4,6 +4,7 @@ import {
   OWED_IDS_PER_STATEMENT,
   owedFell,
   owedLookupsLines,
+  owesLookups,
   owedUpdatesOf,
   payOwedLookups,
   type OwedLookupsPayment,
@@ -459,5 +460,32 @@ describe('owedLookupsLines', () => {
     expect(owedFell({ ...owed, kept: [{ records: 1, reason: 'parentNotCopied' }] })).toBe(false);
     expect(owedFell({ ...owed, kept: [{ records: 1, reason: 'notReached' }] })).toBe(false);
     expect(owedFell(undefined)).toBe(false);
+  });
+});
+
+describe('owesLookups', () => {
+  const config = { id: 'cfg', sourceOrgId: 'src-org', targetOrgId: 'tgt-org' };
+
+  it('says a configuration owes lookups between its orgs when its store keeps one, and not otherwise', async () => {
+    const owing = { owed: vi.fn(async () => new Map([['Account', [debtOf(1)]]])) };
+
+    expect(await owesLookups(owing, config)).toBe(true);
+    expect(owing.owed).toHaveBeenCalledWith('cfg', {
+      sourceOrgId: 'src-org',
+      targetOrgId: 'tgt-org',
+    });
+    expect(await owesLookups({ owed: async () => new Map() }, config)).toBe(false);
+    expect(await owesLookups({}, config)).toBe(false);
+    expect(await owesLookups(undefined, config)).toBe(false);
+  });
+
+  it('answers yes when the store cannot be read: what the run writes over is kept', async () => {
+    const unreadable = {
+      owed: async (): Promise<Map<string, SyncOwedLookup[]>> => {
+        throw new Error('EACCES: permission denied');
+      },
+    };
+
+    expect(await owesLookups(unreadable, config)).toBe(true);
   });
 });

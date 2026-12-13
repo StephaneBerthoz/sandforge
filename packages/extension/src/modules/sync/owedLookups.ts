@@ -33,6 +33,7 @@ import type { LookupsSet, PendingLookup } from './DataSync.js';
 import type { SyncIdMapStore, SyncLinkPair, SyncOwedLookup } from './SyncIdMap.js';
 import type { SyncRunLinks } from './syncRowPreparation.js';
 import type {
+  SyncConfig,
   SyncLookupsOwed,
   SyncLookupsOwedKept,
   SyncObjectConfig,
@@ -466,4 +467,27 @@ export function owedLookupsLines(owed: SyncLookupsOwed | undefined, simulated = 
 /** Whether a run left owed a lookup it could not read or set: it did not finish what it owed. */
 export function owedFell(owed: SyncLookupsOwed | undefined): boolean {
   return (owed?.kept ?? []).some((kept) => kept.reason === 'unread' || kept.reason === 'notSet');
+}
+
+/**
+ * Whether the configuration's runs left lookups owed between its orgs: its
+ * next run, an insert's too, then writes over records an earlier run created,
+ * and keeps first what it writes over, for its removal to give it back.
+ * Without a store, nothing is owed; a store that cannot be read answers yes:
+ * a backup kept for nothing costs less than a write no removal gives back.
+ */
+export async function owesLookups(
+  store: Pick<SyncIdMapStore, 'owed'> | undefined,
+  config: Pick<SyncConfig, 'id' | 'sourceOrgId' | 'targetOrgId'>,
+): Promise<boolean> {
+  if (!store?.owed) return false;
+  try {
+    const owed = await store.owed(config.id, {
+      sourceOrgId: config.sourceOrgId,
+      targetOrgId: config.targetOrgId,
+    });
+    return owed.size > 0;
+  } catch {
+    return true;
+  }
 }
