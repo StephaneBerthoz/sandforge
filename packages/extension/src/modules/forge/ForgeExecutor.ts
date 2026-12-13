@@ -19721,6 +19721,7 @@ export class ForgeExecutor {
           ? (objectApiName, payload, sourceId, parentFields) =>
               this.anonymizeRows(state, objectApiName, [payload], [sourceId], parentFields, {})[0]
           : undefined,
+        writtenByTheRun: (objectApiName) => state.anonymizedAsWritten.fieldsOf(objectApiName),
         contactPoints: state.contactPoints ?? undefined,
         withoutFileContent: (objectApiName, parentFields) =>
           this.withoutFileContent(state, objectApiName, parentFields, true),
