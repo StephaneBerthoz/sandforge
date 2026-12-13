@@ -287,22 +287,23 @@ test.describe('Responsive layout', () => {
         (window as unknown as Record<string, unknown>).__SANDFORGE_MODULE__ = 'sync';
       });
       await page.goto('/');
+      const bundle = JSON.parse(
+        readFileSync(new URL('../src/i18n/locales/de.json', import.meta.url), 'utf8'),
+      ) as { nav: { sync: string } } & Record<string, unknown>;
       await bridge.respondToNext(
         'i18n:locale',
         'i18n:locale:response',
-        {
-          lng: 'de',
-          bundle: JSON.parse(
-            readFileSync(new URL('../src/i18n/locales/de.json', import.meta.url), 'utf8'),
-          ) as Record<string, unknown>,
-        },
+        { lng: 'de', bundle },
         { timeout: 10_000 },
       );
       await bridge.seedOrgs([
         { ...DEV_SANDBOX, sandboxType: 'DeveloperPro' },
         { ...QA_SANDBOX, staging: true },
       ]);
-      await expect(page.getByRole('heading', { name: 'Daten synchronisieren' })).toBeVisible();
+      // The page's heading is the name the launcher gives Sync, in German too.
+      await expect(
+        page.getByRole('heading', { level: 1, name: bundle.nav.sync, exact: true }),
+      ).toBeVisible();
       await page.getByLabel('Quelle', { exact: true }).selectOption(DEV_SANDBOX.id);
       await page.getByLabel('Ziel', { exact: true }).selectOption(QA_SANDBOX.id);
 
