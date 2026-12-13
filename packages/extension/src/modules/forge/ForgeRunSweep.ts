@@ -118,6 +118,7 @@ import {
   CHANGE_POSTS,
   platformLinksReached,
   platformWritten,
+  postsReadAsPlatforms,
   runsChangeOf,
   type PlatformFlags,
 } from './sweepPlatformRows.js';
@@ -1497,7 +1498,10 @@ async function findTied(
       listing.unread.push({ objectApiName, reason: count.reason });
       continue;
     }
-    const read = await readTiedRows(org, swept, creators, span, excluded, stopped, runsChange);
+    // On the object of a call cut short, a post may be the call's own.
+    const posts = postsReadAsPlatforms(objectApiName, input.calledObjects);
+    const object = posts ? swept : { ...swept, postType: undefined };
+    const read = await readTiedRows(org, object, creators, span, excluded, stopped, runsChange);
     if ('reason' in read) {
       listing.unread.push({ objectApiName, reason: read.reason });
       continue;

@@ -52,6 +52,24 @@ function recordKey(id: string): string {
   return id.slice(0, 15);
 }
 
+/**
+ * Whether the posts the platform writes with a record — of its creation
+ * (`RECORD_CREATED_POST`), of a change ({@link CHANGE_POSTS}) — are read as
+ * its own on `objectApiName`: never on the object of a call the run stopped
+ * during, or of a job no answer came from (`SweepInput.calledObjects`). The
+ * API takes an insert of a status post and of a creation post — probed on a
+ * scratch org, only a TrackedChange was refused —, so one the cut call may
+ * have written is read as the rest, and the call is not settled while it is
+ * there. Read as the platform's, it was out of the listing, and the call was
+ * settled with its row in the org.
+ */
+export function postsReadAsPlatforms(
+  objectApiName: string,
+  calledObjects: readonly string[] = [],
+): boolean {
+  return !calledObjects.some((called) => called.toLowerCase() === objectApiName.toLowerCase());
+}
+
 /** Whether the platform wrote `row` with a record: a link of a tie, and nothing more. */
 export function platformWritten(row: PlatformFlags): boolean {
   return row.personContact === true || row.recordCreatedPost === true || row.runChangePost === true;

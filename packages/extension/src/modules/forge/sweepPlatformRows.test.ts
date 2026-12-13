@@ -4,6 +4,7 @@ import {
   CHANGE_POSTS,
   platformLinksReached,
   platformWritten,
+  postsReadAsPlatforms,
   runsChangeOf,
   type PlatformRow,
 } from './sweepPlatformRows.js';
@@ -38,6 +39,14 @@ describe('platformWritten', () => {
 
   it('names the two posts the platform writes as an update goes in', () => {
     expect([...CHANGE_POSTS].sort()).toEqual(['ChangeStatusPost', 'TrackedChange']);
+  });
+});
+
+describe('postsReadAsPlatforms', () => {
+  it('reads no post as the platform’s on the object of a call the run stopped during, whatever its case', () => {
+    expect(postsReadAsPlatforms('FeedItem')).toBe(true);
+    expect(postsReadAsPlatforms('FeedItem', ['Contact'])).toBe(true);
+    expect(postsReadAsPlatforms('FeedItem', ['Contact', 'feeditem'])).toBe(false);
   });
 });
 
