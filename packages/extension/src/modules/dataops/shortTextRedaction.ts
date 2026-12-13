@@ -37,11 +37,13 @@
  * took "Head of IT" and "Directeur de la communication" for the record's. Nor
  * is a placeholder a record holds for a name — "Unknown", "N/A", "TBD",
  * "None", "Inconnu", "Non renseigné", "Non communiqué", "NC", "N/C",
- * "[not provided]" —, whatever the case, the accents and the signs around it. A first name, where the value
- * says the field it came from, is looked for only beside the record's other
- * name — "Dean Martinez", "MARTINEZ Dean" —: alone, a common word, "Dean"
- * took "Dean of Students" for the record's. A first name alone stays as
- * written, a rare one too; the last name is looked for alone.
+ * "[not provided]" —, whatever the case, the accents and the signs around it.
+ * A first name, where the value says the field it came from, is looked for
+ * only beside the record's other name — "Dean Martinez", "MARTINEZ, Dean",
+ * "dean.martinez" — or where it is the whole text, a nickname: alone in a
+ * sentence, a common word, "Dean" took "Dean of Students" for the record's.
+ * A first name alone in a sentence stays as written, a rare one too; the
+ * last name is looked for alone.
  */
 
 import {
@@ -324,23 +326,47 @@ function isFirstName(value: KnownValue): boolean {
 
 /**
  * What stands between a first name and the record's other name for the two
- * to name one person: spaces, and a middle initial — "Dean Martinez",
- * "MARTINEZ Dean", "Dean J. Martinez". Not a comma: after one, the word is a
- * title as often, "Martinez, Dean of Students".
+ * to name one person: spaces, a no-break space among them, or one sign — a
+ * comma, a dot, a dash, an underscore, a slash —, then a middle name or
+ * initial — "Dean Martinez", "MARTINEZ, Dean", "dean.martinez", "Dean J.
+ * Martinez". Spaces alone kept "Martinez, Dean" in a sorted name and "dean"
+ * in an alias, beside the last name the run drew.
  */
-const BESIDE = /^\s+(?:\p{Lu}\.?\s+)?$/u;
+const BESIDE = /^(?:\s+|\s*[,._\-/]\s*)(?:\p{Lu}[\p{L}'’-]*\.?\s+)?$/u;
+
+/** A word in lower case after a first name: "Martinez, Dean of Students" names a title. */
+const TITLE_AFTER = /^\s+\p{Ll}/u;
+
+/**
+ * Whether a first name, from `start` to `end`, stands beside one of the
+ * record's names, from `from` to `to` ({@link BESIDE}). After a sign, the
+ * first name followed by a word in lower case is a title, "Martinez, Dean of
+ * Students", and is not one.
+ */
+function besideName(text: string, start: number, end: number, from: number, to: number): boolean {
+  if (from >= end) return BESIDE.test(text.slice(end, from));
+  if (to > start) return false;
+  const between = text.slice(to, start);
+  return BESIDE.test(between) && !(/\S/.test(between) && TITLE_AFTER.test(text.slice(end)));
+}
 
 /**
  * The record's names a first name is looked for beside: each value of the
  * record that is no first name, no email, no phone and no placeholder, as
  * read — one too short to be looked for itself among them, a last name "Li",
- * which names the person beside the first name all the same.
+ * which names the person beside the first name all the same —, and each word
+ * of three letters or more of a name of several.
  */
 function namesBeside(values: readonly KnownValue[]): string[] {
   return values
     .filter((value) => !isFirstName(value) && !isContactPointValue(value.original))
     .map((value) => value.original.trim())
-    .filter((name) => name !== '' && !isPlaceholder(name));
+    .filter((name) => name !== '' && !isPlaceholder(name))
+    .flatMap((name) => {
+      // Each word of a name of several, "Martinez Garcia": "Dean Martinez" names the person.
+      const words = name.split(/[\s-]+/).filter((word) => word.length >= 3);
+      return words.length > 1 ? [name, ...words] : [name];
+    });
 }
 
 /**
@@ -424,12 +450,14 @@ function provenSpans(text: string, known: readonly KnownValue[], names: readonly
     ]),
   );
   for (const value of firstNames) {
-    for (const match of text.matchAll(wordsPattern(value.original.trim()))) {
+    const name = value.original.trim();
+    // A field that holds the first name alone, a nickname or a name in use:
+    // the person's, whatever the word.
+    const alone = text.replace(AROUND, '').toLowerCase() === name.toLowerCase();
+    for (const match of text.matchAll(wordsPattern(name))) {
       const start = match.index;
       const end = start + match[0].length;
-      const named = others.some(
-        ([from, to]) => BESIDE.test(text.slice(end, from)) || BESIDE.test(text.slice(to, start)),
-      );
+      const named = alone || others.some(([from, to]) => besideName(text, start, end, from, to));
       if (named) add(start, match[0].length);
     }
   }

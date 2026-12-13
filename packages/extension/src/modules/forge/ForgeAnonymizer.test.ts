@@ -875,6 +875,41 @@ describe('ForgeAnonymizer', () => {
       expect(row.Label__c).toBe(last);
     });
 
+    it('takes the first name beside the last name across one sign, and in a field that holds it alone', () => {
+      const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
+        objectApiName: 'Contact',
+        records: [
+          {
+            FirstName: 'Dean',
+            LastName: 'Martinez',
+            Alias__c: 'dean.martinez',
+            Sort_Name__c: 'MARTINEZ, Dean',
+            Nickname__c: 'Dean',
+            Greeting__c: 'Dear Dean',
+            Title: 'Dean of Students',
+          },
+        ],
+        sourceIds: ['003000000000001AAA'],
+        fields: NAMES,
+        methods: {},
+        everything: true,
+        texts: ['Alias__c', 'Sort_Name__c', 'Nickname__c', 'Greeting__c', 'Title'].map((name) => ({
+          name,
+          type: 'string',
+          length: 80,
+        })),
+      });
+
+      const first = String(row.FirstName);
+      const last = String(row.LastName);
+      expect(row.Alias__c).toBe(`${first}.${last}`);
+      expect(row.Sort_Name__c).toBe(`${last}, ${first}`);
+      expect(row.Nickname__c).toBe(first);
+      // A first name alone in a sentence, and a title, stay as written.
+      expect(row.Greeting__c).toBe('Dear Dean');
+      expect(row.Title).toBe('Dean of Students');
+    });
+
     it('looks for the first name only beside the last name: a contact named Dean keeps "Dean of Students" as his title', () => {
       const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
         objectApiName: 'Contact',

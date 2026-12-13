@@ -325,12 +325,25 @@ describe('redactShortText', () => {
     expect(redact('Dean of Students')).toBe('Dean of Students');
     expect(redact('Dean Martinez')).toBe('Jordan Lane');
     expect(redact('Dean Martinez, Dean of Students')).toBe('Jordan Lane, Dean of Students');
-    // Either order, a middle initial between them, any case.
+    // Either order, a middle name or initial between them, any case.
     expect(redact('MARTINEZ Dean')).toBe('Lane Jordan');
     expect(redact('Dean J. Martinez')).toBe('Jordan J. Lane');
-    // After a comma, the word is a title as often: it stays.
+    expect(redact('Dean James Martinez')).toBe('Jordan James Lane');
+    // One sign between them, or a no-break space: an alias, a sorted name.
+    expect(redact('Martinez, Dean')).toBe('Lane, Jordan');
+    expect(redact('MARTINEZ, Dean')).toBe('Lane, Jordan');
+    expect(redact('dean.martinez')).toBe('Jordan.Lane');
+    expect(redact('Dean_Martinez')).toBe('Jordan_Lane');
+    expect(redact('Dean-Martinez')).toBe('Jordan-Lane');
+    expect(redact('Martinez/Dean')).toBe('Lane/Jordan');
+    expect(redact('Dean\u00a0Martinez')).toBe('Jordan\u00a0Lane');
+    // After a sign, a word in lower case that follows makes it a title: it stays.
     expect(redact('Martinez, Dean of Students')).toBe('Lane, Dean of Students');
-    expect(redact('Martinez, Dean')).toBe('Lane, Dean');
+    expect(redact('Martinez - Dean of Students')).toBe('Lane - Dean of Students');
+    // A field that holds the first name alone, a nickname: replaced.
+    expect(redact('Dean')).toBe('Jordan');
+    expect(redact('dean.')).toBe('Jordan.');
+    expect(redact('Dear Dean')).toBe('Dear Dean');
     // The last name is looked for alone, as before.
     expect(redact('Ask Mr Martinez')).toBe('Ask Mr Lane');
     // A rare first name alone is no longer taken: the rule cannot tell it
@@ -348,6 +361,14 @@ describe('redactShortText', () => {
       { original: 'Li', masked: 'Lane', field: 'Last_Name__c' },
     ];
     expect(redactShortText('Wei Li', { known: wei, digest, length: 80 })).toBe('Avery Li');
+    // A last name of two words: the first name beside either of them names the person.
+    const compound: KnownValue[] = [
+      { original: 'Dean', masked: 'Jordan', field: 'FirstName' },
+      { original: 'Martinez Garcia', masked: 'Lane', field: 'LastName' },
+    ];
+    expect(redactShortText('Dean Martinez', { known: compound, digest, length: 80 })).toBe(
+      'Jordan Martinez',
+    );
   });
 
   it('takes a field for a first name by the words of its name, never one that names a last name too', () => {
