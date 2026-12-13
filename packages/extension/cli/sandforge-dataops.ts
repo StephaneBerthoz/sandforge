@@ -307,7 +307,8 @@ A run takes a snapshot of the records it masks, their masked fields as they are,
 before its first write, and writes nothing unless the snapshot holds every one of
 them. A production org is refused before anything is read (PRODUCTION_TARGET);
 a dry run reads it, and says a run would be refused there. A --restore into a
-production org is refused the same way, before the store is read.
+production org is refused too (PRODUCTION_TARGET), before any snapshot is read
+or written back.
 
 With --slices, each slice is backed up just before it is masked, and masked from
 that backup, so a record created since is never masked without one: a run says
@@ -1414,7 +1415,7 @@ function productionMasking(
   const message = productionTargetRefusal(alias, typed, {
     tool: 'sandforge dataops',
     action: 'write',
-    readOnly: restore ? 'sandforge dataops verify' : '--dry-run',
+    readOnly: restore ? `${commandOf('dataops')} verify` : '--dry-run',
   });
   return message === undefined ? undefined : { code: 'PRODUCTION_TARGET', message };
 }
@@ -1678,7 +1679,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   };
 
   if (args.mode === 'restore') {
-    // Refused before anything is read of the store or the org, as a masking is.
+    // Refused before any snapshot is read or written back, as a masking is.
     if (production) {
       emit('restore', refusedJson([production]));
       fail(refusedLine(production));

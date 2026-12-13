@@ -1582,8 +1582,8 @@ describe('sandforge-dataops', () => {
       expect(stderr).toContain(
         'refused (PRODUCTION_TARGET): ORG is a production org (its Organization record says ' +
           'IsSandbox false, edition Enterprise Edition): sandforge dataops writes to sandboxes and ' +
-          'Developer Edition orgs only. Nothing was written; sandforge dataops verify, which only ' +
-          'reads, runs against it.\n',
+          'Developer Edition orgs only. Nothing was written; pnpm exec tsx ' +
+          'packages/extension/cli/sandforge-dataops.ts verify, which only reads, runs against it.\n',
       );
       expect(`${stdout}${stderr}`).not.toContain('Operation cancelled by user');
       expect(`${stdout}${stderr}`).not.toContain('is taken for a');
