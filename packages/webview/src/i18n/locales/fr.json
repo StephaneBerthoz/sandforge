@@ -1743,7 +1743,7 @@
       "hint": "Une simulation lit les deux orgs comme le ferait l'exécution et indique, objet par objet, ce qu'elle insérerait, mettrait à jour, ignorerait ou trouverait en conflit. Elle n'écrit rien.",
       "running": "Simulation en cours...",
       "badge": "Simulation — rien n'a été écrit",
-      "cancelled": "Simulation annulée",
+      "cancelled": "La simulation a été arrêtée",
       "insert": "À insérer",
       "update": "À mettre à jour",
       "delete": "À supprimer",

@@ -435,7 +435,7 @@ describe('SyncSimulationResults', () => {
     );
   });
 
-  it('calls a simulation a cancel stopped cancelled', () => {
+  it('says a simulation its button stopped was stopped', () => {
     render(
       <SyncSimulationResults
         targetOrg="TGT-DEV"
@@ -444,8 +444,9 @@ describe('SyncSimulationResults', () => {
       />,
     );
 
+    // In the word of the button that stopped it.
     expect(screen.getByTestId('sync-simulation-summary').textContent).toContain(
-      'Simulation cancelled',
+      'The simulation was stopped',
     );
   });
 

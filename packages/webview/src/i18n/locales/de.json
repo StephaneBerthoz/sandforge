@@ -1743,7 +1743,7 @@
       "hint": "Eine Simulation liest beide Orgs so, wie es der Lauf täte, und zeigt Objekt für Objekt, was er einfügen, aktualisieren, überspringen oder als Konflikt finden würde. Sie schreibt nichts.",
       "running": "Simulation läuft...",
       "badge": "Simulation — nichts geschrieben",
-      "cancelled": "Simulation abgebrochen",
+      "cancelled": "Die Simulation wurde angehalten",
       "insert": "Würde einfügen",
       "update": "Würde aktualisieren",
       "delete": "Würde löschen",

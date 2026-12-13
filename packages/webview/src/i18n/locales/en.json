@@ -1743,7 +1743,7 @@
       "hint": "A simulation reads both orgs as the run would and says, object by object, what it would insert, update, skip or find in conflict. It writes nothing.",
       "running": "Simulating...",
       "badge": "Simulation — nothing written",
-      "cancelled": "Simulation cancelled",
+      "cancelled": "The simulation was stopped",
       "insert": "Would insert",
       "update": "Would update",
       "delete": "Would delete",

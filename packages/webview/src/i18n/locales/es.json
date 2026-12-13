@@ -1743,7 +1743,7 @@
       "hint": "Una simulación lee ambas orgs como lo haría la ejecución e indica, objeto por objeto, qué insertaría, actualizaría, omitiría o encontraría en conflicto. No escribe nada.",
       "running": "Simulando...",
       "badge": "Simulación: no se escribió nada",
-      "cancelled": "Simulación cancelada",
+      "cancelled": "La simulación se detuvo",
       "insert": "Insertaría",
       "update": "Actualizaría",
       "delete": "Eliminaría",

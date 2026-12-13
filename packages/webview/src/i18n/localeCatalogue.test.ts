@@ -415,18 +415,28 @@ describe('a language names one thing with one word', () => {
   it('stops a simulation with Stop, and says it could not be stopped with the word of its button', () => {
     const words: Record<string, { stop: RegExp; cancel: RegExp; simulation: RegExp; run: RegExp }> =
       {
-        en: { stop: /\bstop\b/i, cancel: /\bcancel/i, simulation: /simulation/i, run: /\brun\b/i },
-        fr: { stop: /arrêter/i, cancel: /annuler/i, simulation: /simulation/i, run: /exécution/i },
+        en: {
+          stop: /\bstop(?:ped)?\b/i,
+          cancel: /\bcancel/i,
+          simulation: /simulation/i,
+          run: /\brun\b/i,
+        },
+        fr: { stop: /arrêt/i, cancel: /annul/i, simulation: /simulation/i, run: /exécution/i },
         de: {
           stop: /anhalten|angehalten/i,
           cancel: /abbrechen|abgebrochen/i,
           simulation: /simulation/i,
           run: /\blauf\b/i,
         },
-        es: { stop: /detener/i, cancel: /cancelar/i, simulation: /simulación/i, run: /ejecución/i },
+        es: {
+          stop: /deten|detuv/i,
+          cancel: /cancel/i,
+          simulation: /simulación/i,
+          run: /ejecución/i,
+        },
         'pt-BR': {
-          stop: /parar/i,
-          cancel: /cancelar/i,
+          stop: /para[rd]/i,
+          cancel: /cancel/i,
           simulation: /simulação/i,
           run: /execução/i,
         },
@@ -437,7 +447,12 @@ describe('a language names one thing with one word', () => {
       const { stop, cancel, simulation, run } = words[locale];
       const button = lookup(catalogue, 'sync.runControls.cancelSimulation') as string;
       expect(button, locale).toBe(lookup(catalogue, 'dataopsEmpty.preview.stop'));
-      for (const key of ['sync.runControls.cancelSimulation', 'sync.runControls.cancelRefused']) {
+      // And what the results say of a simulation stopped by it.
+      for (const key of [
+        'sync.runControls.cancelSimulation',
+        'sync.runControls.cancelRefused',
+        'sync.simulation.cancelled',
+      ]) {
         const value = lookup(catalogue, key) as string;
         expect(value, `${locale} ${key}`).toMatch(stop);
         expect(value, `${locale} ${key}`).not.toMatch(cancel);
