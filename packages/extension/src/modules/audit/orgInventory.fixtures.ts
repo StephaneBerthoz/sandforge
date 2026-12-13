@@ -164,6 +164,24 @@ export function frozenLoad(
   );
 }
 
+/**
+ * The journal a Frozen load into `key` left in a sas when its process was
+ * killed: its head, then `lines` as the load wrote them (`sending`, `created`).
+ */
+export function killedLoadJournal(
+  sas: string,
+  key: string,
+  startedAt: string,
+  lines: readonly unknown[],
+): string {
+  mkdirSync(sas, { recursive: true });
+  const file = join(sas, `referenceid-mapping.${key}.load-${Date.parse(startedAt)}.ndjson`);
+  // A process that is not running: the window whose load was killed.
+  const head = { journal: { startedAt, pid: 2_147_483_646 } };
+  writeFileSync(file, [head, ...lines].map((line) => `${JSON.stringify(line)}\n`).join(''));
+  return file;
+}
+
 /** A run of `sandforge users` on `organizationId`, in `<journal>/users`, holding the accesses given. */
 export function usersRun(
   journal: string,

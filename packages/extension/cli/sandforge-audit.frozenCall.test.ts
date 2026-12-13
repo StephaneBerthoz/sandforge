@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { referenceIdMappingFileName } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
 import { main } from './sandforge-audit.js';
+import { typedWord } from './invocation.js';
 
 /**
  * `audit --left` of a Frozen load killed during a call: the call is named on
@@ -46,6 +47,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  process.exitCode = undefined;
   if (before === undefined) delete process.env['SANDFORGE_JOURNAL_DIR'];
   else process.env['SANDFORGE_JOURNAL_DIR'] = before;
   rmSync(dir, { recursive: true, force: true });
@@ -89,6 +91,32 @@ describe('--left: a Frozen load stopped during a call', () => {
         "in no file; --sweep-list of its removal shows what the run's user created then, and " +
         '--sweep takes what it ties to the run',
     );
+  });
+
+  it('names the call of a load killed during its first, which no removal or sweep reads, and leaves the exit at 1', async () => {
+    // Its journal names the call alone. Left out, the inventory said nothing
+    // was left in the org, exit 0, the call's 150 contacts there.
+    killedLoad([{ at: '2026-12-01T10:02:00.000Z', object: 'Contact', sending: 150 }]);
+
+    await main(['node', 'sandforge-audit.ts', '--org', 'TGT', '--left'], deps()).catch(
+      (err: unknown) => {
+        if (!(err instanceof Exited)) throw err;
+      },
+    );
+
+    expect(out).toContain('2026-12-01T10:00:00.000Z  2026-12-01 10:00  stopped as it wrote');
+    expect(out).toContain(
+      'stopped during a call of 150 Contact row(s), 2026-12-01 10:02, before it named a record ' +
+        'it created: what the org took of it is named nowhere, and no removal or sweep reads ' +
+        "it; look for it among the Contact records the load's user created from then, and " +
+        'once that is done, delete the journal that names the call, which remove --preview names',
+    );
+    // Not the line of a call a removal's --sweep-list shows.
+    expect(out).not.toContain('--sweep-list');
+    expect(out).toContain(`--sas-dir ${typedWord(sas)} --target TGT --preview`);
+    expect(out).toContain('Left: 1 run(s), 0 record(s).');
+    expect(out).not.toContain('Nothing left in TGT');
+    expect(process.exitCode).toBe(1);
   });
 
   it('names no call of a load whose every call answered', async () => {

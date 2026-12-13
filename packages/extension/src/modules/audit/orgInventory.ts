@@ -54,6 +54,7 @@ import {
   type InventoryObject,
   type InventoryRow,
   type InventorySurface,
+  type InventoryTakeBack,
   type InventoryUnread,
   type LocalCopiesFound,
   type OrgInventory,
@@ -707,13 +708,38 @@ async function frozenRows(
       if (matched === undefined) continue;
       const store = new SasReferenceIdMappingStore(sasDir, { guard, orgId: key });
       const loads = await store.recordedLoads();
+      const stoppedCalls = await store.stoppedCalls();
       // The call a load killed part way had under way, by the load: what the
       // org took of it is in no file, as of a Seed or a Sync run killed so.
       const calls = new Map(
-        (await store.stoppedCalls()).flatMap((stopped) =>
+        stoppedCalls.flatMap((stopped) =>
           stopped.loadedAt !== undefined ? [[stopped.loadedAt, stopped.call] as const] : [],
         ),
       );
+      /** The line that takes a load of the sas back: its removal's preview, which names its calls too. */
+      const takeBack = (state: InventoryRow['state']): InventoryTakeBack =>
+        state === 'beforeRefresh'
+          ? { none: 'beforeRefresh' }
+          : {
+              ...(byPanelId(org, key) ? { page: 'frozen' as const } : {}),
+              ...(command
+                ? {
+                    command: {
+                      tool: 'frozen' as const,
+                      words: [
+                        'remove',
+                        '--config',
+                        '<frozen.json>',
+                        '--sas-dir',
+                        resolve(sasDir),
+                        '--target',
+                        org.lineAlias,
+                        '--preview',
+                      ],
+                    },
+                  }
+                : {}),
+            };
       for (const load of loads) {
         // A load kept before loads said what they created cannot be told from what it linked.
         if (!load.created) continue;
@@ -734,33 +760,43 @@ async function frozenRows(
           state,
           objects,
           ...(inFlightCall ? { inFlightCall: { ...inFlightCall } } : {}),
-          takeBack:
-            state === 'beforeRefresh'
-              ? { none: 'beforeRefresh' }
-              : {
-                  ...(byPanelId(org, key) ? { page: 'frozen' as const } : {}),
-                  ...(command
-                    ? {
-                        command: {
-                          tool: 'frozen' as const,
-                          words: [
-                            'remove',
-                            '--config',
-                            '<frozen.json>',
-                            '--sas-dir',
-                            resolve(sasDir),
-                            '--target',
-                            org.lineAlias,
-                            '--preview',
-                          ],
-                        },
-                      }
-                    : {}),
-                },
+          takeBack: takeBack(state),
           ids,
           until: load.writtenBetween
             ? { at: load.writtenBetween.last, clock: 'org' }
             : { at: load.endedAt, clock: 'machine' },
+        });
+      }
+      // A load killed during the call that would have named its first record:
+      // no load a removal or a reload reads, its journal naming the call
+      // alone. Left out, `audit --left` said nothing was left in the org, the
+      // call's records there. Listed by the call, on the model of a load's,
+      // as stopped as it wrote, and with no end: no record of it was named,
+      // which is how `audit --left` tells it from a load that named some.
+      // Its removal's preview names the call too, where to look for what the
+      // org took of it, and the journal to delete once that is done.
+      for (const stopped of stoppedCalls) {
+        if (stopped.loadedAt !== undefined) continue;
+        const state = matched === 'before' ? 'beforeRefresh' : 'unfinished';
+        rows.push({
+          kind: 'frozen',
+          module: 'frozen',
+          runId: stopped.startedAt,
+          startedAt: stopped.startedAt,
+          state,
+          objects: [],
+          ...(state === 'unfinished'
+            ? {
+                inFlightCall: {
+                  objectApiName: stopped.call.objectApiName,
+                  rows: stopped.call.rows,
+                  at: stopped.call.at,
+                },
+              }
+            : {}),
+          takeBack: takeBack(state),
+          ids: new Map(),
+          until: { at: stopped.call.at, clock: 'machine' },
         });
       }
     }

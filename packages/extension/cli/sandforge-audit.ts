@@ -148,12 +148,14 @@ to be told what the removal took. A run of a seed or a sync stopped during a
 call names the call, whose records no file names, with the listing its removal
 makes of what the run's user created then; each Bulk API job its file names
 that no line of it answers is named by its id and counted, its removal reading
-it back first. A
-lease whose run stopped as it assigned a set, or is assigning one that instant,
-and that names no assignment of it, is listed with its count unknown. It asks
-sf for the
-org's Organization Id, which those stores are filed under, and reads no record;
-a run the org cannot be told of is looked for under the alias alone, and said.
+it back first. A Frozen load killed during its first call, before it named a
+record it created, is listed by that call, which no removal or sweep reads:
+the preview of its removal names the journal to delete once what the org took
+of it is dealt with. A lease whose run stopped as it assigned a set, or is
+assigning one that instant, and that names no assignment of it, is listed with
+its count unknown. It asks sf for the org's Organization Id, which those stores
+are filed under, and reads no record; a run the org cannot be told of is
+looked for under the alias alone, and said.
 An Autopilot copy keeps no Id of what it created: it is listed apart, with the
 dry run of a cleanup of its day. It is this machine's word: the runs of the VS
 Code panel, of another machine, of a CI job or a teammate are not here, and a
@@ -414,6 +416,15 @@ function leftWords(row: Pick<InventoryRow, 'objects'>): string {
     .join(', ');
 }
 
+/**
+ * Whether a row is a Frozen load killed during the call that would have
+ * named its first record: listed by that call alone, with no end, where a
+ * load that named a record ends when its last batch did (`orgInventory.ts`).
+ */
+function unrecordedLoadCall(row: Pick<InventoryRow, 'module' | 'endedAt'>): boolean {
+  return row.module === 'frozen' && row.endedAt === undefined;
+}
+
 /** The lines of one row, an environment's runs under it. */
 function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
   const lines = [
@@ -437,7 +448,18 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
       `${pad}its last removal ended ${row.lastRemoval.status}, ${row.lastRemoval.kept} change(s) kept`,
     );
   }
-  if (row.inFlightCall) {
+  if (row.inFlightCall && unrecordedLoadCall(row)) {
+    // No removal or sweep reads such a load: said with --sweep-list, the
+    // line named a listing that shows nothing of the call.
+    const call = row.inFlightCall;
+    lines.push(
+      `${pad}stopped during a call of ${call.rows} ${call.objectApiName} row(s), ` +
+        `${minute(call.at)}, before it named a record it created: what the org took of it is ` +
+        'named nowhere, and no removal or sweep reads it; look for it among the ' +
+        `${call.objectApiName} records the load's user created from then, and once that is ` +
+        'done, delete the journal that names the call, which remove --preview names',
+    );
+  } else if (row.inFlightCall) {
     const call = row.inFlightCall;
     const what = call.broke
       ? `a call of ${call.rows} ${call.objectApiName} row(s) broke once it was out`

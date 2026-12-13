@@ -29,6 +29,7 @@ import {
   envSeeded,
   fakeId,
   frozenLoad,
+  killedLoadJournal,
   muteJournal,
   removedFromJournal,
   runFile,
@@ -532,6 +533,54 @@ describe('readOrgInventory: Frozen loads, users, environments, mutes', () => {
       'TGT',
       '--preview',
     ]);
+  });
+
+  it('lists a Frozen load killed during its first call by that call, no record of it named, beside the loads that named some', async () => {
+    // Its journal names the call alone, which no removal or sweep reads.
+    // Left out, the inventory said nothing was left, the call's records in
+    // the org.
+    frozenLoad(sas, ORG, { 'ref-1': fakeId('001', 1) });
+    killedLoadJournal(sas, ORG, '2026-12-04T10:00:00.000Z', [
+      { at: '2026-12-04T10:01:00.000Z', object: 'Contact', sending: 150 },
+    ]);
+
+    const { rows } = await read();
+
+    expect(rows).toHaveLength(2);
+    const call = rows.find((row) => row.endedAt === undefined);
+    expect(call).toMatchObject({
+      kind: 'frozen',
+      module: 'frozen',
+      runId: '2026-12-04T10:00:00.000Z',
+      startedAt: '2026-12-04T10:00:00.000Z',
+      state: 'unfinished',
+      objects: [],
+      inFlightCall: { objectApiName: 'Contact', rows: 150, at: '2026-12-04T10:01:00.000Z' },
+    });
+    expect(call && leavesSome(call)).toBe(true);
+    // Taken back as a load of the sas is: its removal's preview names the
+    // call, where to look, and the journal to delete once that is done.
+    expect(call?.takeBack).toEqual(rows.find((row) => row !== call)?.takeBack);
+    expect(call?.takeBack.command?.words.at(-1)).toBe('--preview');
+  });
+
+  it('lists the call of a load killed during its first into the org before its refresh as gone with it', async () => {
+    killedLoadJournal(sas, FORMER, '2026-12-04T10:00:00.000Z', [
+      { at: '2026-12-04T10:01:00.000Z', object: 'Contact', sending: 150 },
+    ]);
+
+    const { rows } = await read({}, org({ formerOrganizationIds: [FORMER] }));
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ state: 'beforeRefresh', takeBack: { none: 'beforeRefresh' } });
+    expect(rows[0]).not.toHaveProperty('inFlightCall');
+    expect(rows[0] && leavesSome(rows[0])).toBe(false);
+  });
+
+  it('lists no call of a load killed before it sent one', async () => {
+    killedLoadJournal(sas, ORG, '2026-12-04T10:00:00.000Z', []);
+
+    expect((await read()).rows).toEqual([]);
   });
 
   it('lists the accesses a run of users holds, until a removal ends a success, and never a run another replaced', async () => {
