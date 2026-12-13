@@ -34,7 +34,7 @@
 import type { ForgeSweepListing, ForgeSweepResult, ForgeWrittenBetween } from '@sandforge/shared';
 import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import { SWEEP_TRAIL_MS, USER_UNTOLD_REFUSAL, type SweepInput } from '../forge/ForgeRunSweep.js';
-import { seedWrittenBetween, type RunWrites } from '../seed/seedRunSweep.js';
+import { createdRead, type RunWrites } from '../seed/seedRunSweep.js';
 import type { CallSettledBy, SyncRunCreations, SyncRunKept } from './SyncRunCreations.js';
 
 /**
@@ -372,27 +372,19 @@ export async function sweepInputOfRun(
     // nothing there: a removal that kept records changed since, then a
     // purged recycle bin, leave some only in the middle, and read as gone
     // the call's window was said unchecked while the records still dated it.
+    // Only a read that went to its end tells that none is left: one a stop
+    // cut short (`CreatedRead.complete`) leaves them unread, `undefined`.
     const found = input.writtenBetween !== undefined;
+    const whole = input.createdReadWhole === true;
     clock.datesRecordsBy(async () => {
-      if (!found) return signal?.aborted ? undefined : null;
-      const ends = await seedWrittenBetween(
-        removal,
-        run.created,
-        signal,
-        RECORDS_DATING_STATEMENTS,
-      );
-      const dated =
-        ends ??
-        (signal?.aborted
-          ? undefined
-          : await seedWrittenBetween(
-              removal,
-              run.created,
-              signal,
-              RECORDS_DATING_STATEMENTS,
-              'middle',
-            ));
-      return dated ?? (signal?.aborted ? undefined : null);
+      if (!found) return whole ? null : undefined;
+      // Stopped by the stop the input was built under when none is given.
+      const read = (part: 'ends' | 'middle') =>
+        createdRead(removal, run.created, signal ?? input.signal, RECORDS_DATING_STATEMENTS, part);
+      const ends = await read('ends');
+      if (ends.written || !ends.complete) return ends.written;
+      const middle = await read('middle');
+      return middle.written ?? (middle.complete ? null : undefined);
     });
   }
   return { ...input, calledObjects: objects };

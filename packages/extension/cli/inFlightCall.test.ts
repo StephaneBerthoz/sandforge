@@ -237,11 +237,59 @@ describe('what a sweep of a run that stopped during a call is told', () => {
       { runId: 'run-cut', inFlight: { ...CALL }, created } as never,
       clock,
       { ...removal, queryDeleted },
-      async () => ({ ...built, writtenBetween: undefined }),
+      async () => ({ ...built, writtenBetween: undefined, createdReadWhole: true }),
     );
 
     expect(await clock.recordsDated()).toBeNull();
     expect(queryDeleted).not.toHaveBeenCalled();
+  });
+
+  it('reads as unread, never gone, the run’s records a stop cut the sweep’s own read of short, and offers no word', async () => {
+    // Taken for a read that found nothing, a stop heard as the command line
+    // read the run's records said nothing of the run was left, the records
+    // all in the org, and named the word.
+    const clock = orgClock();
+    const queryDeleted = vi.fn(async () => ({ records: [] }));
+    await sweepInputOfRun(
+      { runId: 'run-cut', inFlight: { ...CALL }, created } as never,
+      clock,
+      { ...removal, queryDeleted },
+      async () => ({ ...built, writtenBetween: undefined, createdReadWhole: false }),
+    );
+
+    expect(await clock.recordsDated()).toBeUndefined();
+    expect(queryDeleted).not.toHaveBeenCalled();
+    const named = await settleCoveredCall({
+      store: { settleInFlight: vi.fn(async () => true) },
+      run: { runId: 'run-cut', created },
+      call: CALL,
+      listing: undefined,
+      clock,
+      by: 'sweep',
+    });
+    expect(named.unchecked).toBeUndefined();
+    expect(named.line).not.toContain('--accept-unread-call');
+  });
+
+  it('is stopped by the stop the input was built under, when given none: the command line’s', async () => {
+    // Given its stop only as it built the input, the command line's dating
+    // read on, unstopped, after a SIGHUP.
+    const stop = new AbortController();
+    const clock = orgClock();
+    await sweepInputOfRun(
+      { runId: 'run-cut', inFlight: { ...CALL }, created } as never,
+      clock,
+      {
+        ...removal,
+        queryDeleted: vi.fn(async () => {
+          stop.abort();
+          return { records: [] };
+        }),
+      },
+      async () => ({ ...built, signal: stop.signal }),
+    );
+
+    expect(await clock.recordsDated()).toBeUndefined();
   });
 
   it('reads the lists between the first and the last only when those found none of the run’s records', async () => {

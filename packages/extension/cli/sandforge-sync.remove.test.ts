@@ -1619,6 +1619,86 @@ describe('sandforge-sync --remove', () => {
         expect(JSON.parse(stdout).inFlightCall ?? {}).not.toHaveProperty('unchecked');
       });
 
+      it('never says nothing of the run is left once a stop cut its read of the run’s records short, nor names the word', async () => {
+        // Its read stopped at its first statement, the run was said gone, its
+        // 600 accounts all in the org, and the word named.
+        const ids = Array.from({ length: 600 }, (_, n) => fakeId('001', 1000 + n));
+        sixHundred((all) => all);
+        const real = org.queryDeleted.bind(org);
+        let reads = 0;
+        vi.spyOn(org, 'queryDeleted').mockImplementation(async (soql: string) => {
+          if (soql.startsWith('SELECT Id, CreatedDate FROM Account') && ++reads === 1) {
+            process.emit('SIGHUP');
+          }
+          return real(soql);
+        });
+        const exit = stubExit();
+        const before = readFileSync(runFile, 'utf8');
+
+        expect(await exitOf('--remove', runFile, '--target', 'TGT', '--sweep', '--json')).toBe(3);
+
+        expect(exit.stderr()).not.toContain('nothing the run created is left');
+        expect(exit.stderr()).not.toContain('--accept-unread-call');
+        expect(JSON.parse(stdout).inFlightCall ?? {}).not.toHaveProperty('unchecked');
+        expect(org.all('Account').filter((row) => ids.includes(String(row.Id)))).toHaveLength(600);
+        expect(readFileSync(runFile, 'utf8')).toBe(before);
+      });
+
+      it('refuses the listing of a run whose records left in the org two users created, saying so, and settles nothing', async () => {
+        // Taken as one, the first creator read was the run's user: the listing
+        // swept under it and could settle the call. Said untold, it read
+        // "none of its records is left", with five in the org.
+        sixHundred(() => []);
+        const ids = Array.from({ length: 600 }, (_, n) => fakeId('001', 1000 + n));
+        ids
+          .slice(300, 305)
+          .forEach((id, n) =>
+            org.add(
+              'Account',
+              { Id: id, CreatedById: n < 3 ? MEMORY_ORG_USER : fakeId('005', 42) },
+              at,
+            ),
+          );
+        const exit = stubExit();
+        const before = readFileSync(runFile, 'utf8');
+
+        await exitOf('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json');
+
+        expect(JSON.parse(stdout).listing.refusal).toContain(
+          "The run's records were created by 2 different users",
+        );
+        expect(exit.stderr()).not.toContain('none of its records is left');
+        expect(exit.stderr()).not.toContain('--accept-unread-call');
+        expect(readFileSync(runFile, 'utf8')).toBe(before);
+        expect(await refused()).toContain('that broke once it was out');
+      });
+
+      it('refuses the listing, saying the read failed, when who created the run’s records cannot be read', async () => {
+        // Swallowed, the failure read as no record left to tell the user.
+        sixHundred((ids) => ids.slice(50));
+        const real = org.queryDeleted.bind(org);
+        let failed = false;
+        vi.spyOn(org, 'queryDeleted').mockImplementation(async (soql: string) => {
+          if (!failed && soql.startsWith('SELECT CreatedById FROM Account')) {
+            failed = true;
+            throw new Error('request to the org failed, reason: ECONNRESET');
+          }
+          return real(soql);
+        });
+        const exit = stubExit();
+        const before = readFileSync(runFile, 'utf8');
+
+        await exitOf('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json');
+
+        expect(JSON.parse(stdout).listing.refusal).toContain(
+          'The user the run wrote as could not be read (request to the org failed, reason: ECONNRESET)',
+        );
+        expect(exit.stderr()).not.toContain('none of its records is left');
+        expect(exit.stderr()).not.toContain('--accept-unread-call');
+        expect(JSON.parse(stdout).inFlightCall ?? {}).not.toHaveProperty('unchecked');
+        expect(readFileSync(runFile, 'utf8')).toBe(before);
+      });
+
       /** A run that created nothing, its first call of contacts broke once out, then its end. */
       const nothingCreated = (user: boolean): void => {
         cut(
@@ -1715,6 +1795,31 @@ describe('sandforge-sync --remove', () => {
         );
         expect(readFileSync(runFile, 'utf8')).toBe(before);
         expect(await refused()).toContain('that broke once it was out');
+      });
+
+      it('refuses the listing, saying the read failed, when what the run wrote over cannot be read, and names no word', async () => {
+        // Taken for no user told, the listing said none of what the run wrote
+        // over said who wrote it, and named the word, which named the listing.
+        wroteOverOnly();
+        const query = org.query.bind(org);
+        vi.spyOn(org, 'query').mockImplementation(async (...args: Parameters<typeof query>) => {
+          if (String(args[0]).includes('LastModifiedById')) {
+            throw new Error('request to the org failed, reason: ECONNRESET');
+          }
+          return query(...args);
+        });
+        const exit = stubExit();
+        const before = readFileSync(runFile, 'utf8');
+
+        await exitOf('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json');
+
+        expect(JSON.parse(stdout).listing.refusal).toContain(
+          'The user the run wrote as could not be read (request to the org failed, reason: ECONNRESET)',
+        );
+        expect(exit.stderr()).not.toContain('--accept-unread-call');
+        expect(exit.stderr()).not.toContain('still says, in its window, who last modified it');
+        expect(JSON.parse(stdout).inFlightCall ?? {}).not.toHaveProperty('unchecked');
+        expect(readFileSync(runFile, 'utf8')).toBe(before);
       });
 
       it('refuses the word when the org’s clock cannot be read, nor offers it for that refusal of the sweep', async () => {

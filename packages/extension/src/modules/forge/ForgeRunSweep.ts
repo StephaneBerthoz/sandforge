@@ -417,6 +417,17 @@ export interface SweepInput {
    * records, by who created those a whole read found, its first ones gone.
    */
   user?: string;
+  /**
+   * Why the run's user cannot be told, when the read that would tell it
+   * failed or found two users (`seedSweepInput`): the sweep's refusal says it
+   * rather than its own, which said none of the run's records was left.
+   */
+  userRefusal?: string;
+  /**
+   * Whether `seedSweepInput`'s read of the run's records went to its end:
+   * what it did not find tells that nothing of the run is left only then.
+   */
+  createdReadWhole?: boolean;
   /** What tells the records tied to the run, the only ones it takes, from the rest, which it lists. */
   ties: SweepTies;
   /**
@@ -558,6 +569,7 @@ async function runUserOf(
   created: SweepInput['created'],
   stopped: () => boolean,
   told?: string,
+  untold?: string,
 ): Promise<{ user: string } | { refusal: string }> {
   /** The id of each creator, by its key. */
   const creators = new Map<string, string>();
@@ -589,6 +601,8 @@ async function runUserOf(
   if (creators.size === 1) return { user: [...creators.values()][0] };
   // None of its first records read: who created those a whole read found.
   if (creators.size === 0 && told !== undefined) return { user: told };
+  // Nor told: why the read that would have told it could not, as it is.
+  if (creators.size === 0 && untold !== undefined) return { refusal: untold };
   if (creators.size > 1) {
     return {
       refusal:
@@ -832,10 +846,10 @@ async function findSweep(
   const told = kept
     ? { user: kept }
     : createdAny
-      ? await runUserOf(org, input.created, stopped, toldUser)
+      ? await runUserOf(org, input.created, stopped, toldUser, input.userRefusal)
       : toldUser !== undefined
         ? { user: toldUser }
-        : { refusal: USER_UNTOLD_REFUSAL };
+        : { refusal: input.userRefusal ?? USER_UNTOLD_REFUSAL };
   if ('refusal' in told) {
     listing.refusal = told.refusal;
     findings.stopped = stopped();

@@ -90,10 +90,15 @@ export async function seedWrittenBetween(
   return (await createdRead(org, created, signal, statements, part)).written;
 }
 
-/** What {@link seedWrittenBetween} read: the window, and the records it found, by object. */
-interface CreatedRead {
+/**
+ * What {@link seedWrittenBetween} read: the window, the records it found, by
+ * object, and whether it went to its end — a stop cuts it short, and what a
+ * cut read did not find tells nothing of what is left.
+ */
+export interface CreatedRead {
   written?: ForgeWrittenBetween;
   found: Map<string, string[]>;
+  complete: boolean;
 }
 
 /**
@@ -102,7 +107,7 @@ interface CreatedRead {
  * @param part - Bounded, which lists of each object: its first and last
  *   (`ends`), or those between (`middle`), which the first read skipped.
  */
-async function createdRead(
+export async function createdRead(
   org: Pick<RemovalOrg, 'queryDeleted'>,
   created: Created,
   signal: AbortSignal | undefined,
@@ -128,7 +133,7 @@ async function createdRead(
           ? [...lists.slice(0, head), ...lists.slice(tail)]
           : lists.slice(head, tail);
     for (const list of read) {
-      if (signal?.aborted) return { found };
+      if (signal?.aborted) return { found, complete: false };
       const answer = await org.queryDeleted(
         `SELECT Id, CreatedDate FROM ${object} WHERE Id IN (${list})`,
       );
@@ -148,10 +153,14 @@ async function createdRead(
       }
     }
   }
-  if (!Number.isFinite(first) || !Number.isFinite(last)) return { found };
+  // A stop heard during its last statement cut it short too: what that
+  // statement gave back is not taken for all of it.
+  const complete = signal?.aborted !== true;
+  if (!Number.isFinite(first) || !Number.isFinite(last)) return { found, complete };
   return {
     written: { first: new Date(first).toISOString(), last: new Date(last).toISOString() },
     found,
+    complete,
   };
 }
 
@@ -172,15 +181,17 @@ function firstOnesFound(created: Created, found: ReadonlyMap<string, readonly st
 
 /**
  * Who created the records of the run the org still holds, read from those a
- * read found: one user, or undefined when none tells it, two do, or the
- * read fails. Read of the run's first records alone, a run whose first ones
- * were gone said its user could not be read, with records of it in the org.
+ * read found: one user; or why it cannot be told, when two do or the read
+ * fails, which the sweep's refusal says (`SweepInput.userRefusal`); or
+ * undefined when none tells it. Read of the run's first records alone, a run
+ * whose first ones were gone said its user could not be read, with records
+ * of it in the org.
  */
 async function creatorOf(
   org: Pick<RemovalOrg, 'queryDeleted'>,
   found: ReadonlyMap<string, readonly string[]>,
   signal?: AbortSignal,
-): Promise<string | undefined> {
+): Promise<{ user: string } | { refusal: string } | undefined> {
   const creators = new Set<string>();
   let objectsRead = 0;
   for (const [objectApiName, ids] of found) {
@@ -197,11 +208,27 @@ async function creatorOf(
         if (typeof creator === 'string' && SF_ID.test(creator)) creators.add(creator);
       }
       objectsRead++;
-    } catch {
-      return undefined;
+    } catch (err: unknown) {
+      // Said as it is: a read that failed is no record left to tell it.
+      return { refusal: userUnreadRefusal(err) };
     }
   }
-  return creators.size === 1 ? [...creators][0] : undefined;
+  if (creators.size > 1) {
+    return {
+      refusal:
+        `The run's records were created by ${creators.size} different users: whose records ` +
+        'came with the run cannot be told, and nothing is swept.',
+    };
+  }
+  return creators.size === 1 ? { user: [...creators][0] } : undefined;
+}
+
+/** Why the sweep is refused when a read of who the run wrote as failed: as it failed. */
+function userUnreadRefusal(err: unknown): string {
+  return (
+    `The user the run wrote as could not be read (${err instanceof Error ? err.message : String(err)}): ` +
+    'nothing is swept.'
+  );
 }
 
 /** What a removal did of the duplicate record sets its deletes left empty. */
@@ -723,16 +750,22 @@ export async function seedSweepInput(
     kept.runUserId !== undefined && SF_ID.test(kept.runUserId) ? kept.runUserId : undefined;
   const query = org.query?.bind(org);
   // Its user kept nowhere, told by who created the records of it the read
-  // found, when none is among the first ones the sweep reads it from.
-  const user = runUserId
+  // found, when none is among the first ones the sweep reads it from; or by
+  // who last modified what it wrote over. Either read failing, or two users,
+  // is said as it is, and the sweep refused for it.
+  const told = runUserId
     ? undefined
     : createdAny
       ? read && read.found.size > 0 && !firstOnesFound(created, read.found)
         ? await creatorOf(org, read.found, signal)
         : undefined
       : writtenBetween && query
-        ? await writerOf({ query }, writtenOver, writtenBetween, signal)
+        ? await writerOf({ query }, writtenOver, writtenBetween, signal, true).then(
+            (user) => (user !== undefined ? { user } : undefined),
+            (err: unknown) => ({ refusal: userUnreadRefusal(err) }),
+          )
         : undefined;
+  const user = told && 'user' in told ? told.user : undefined;
   const over = writtenOver.filter(({ ids }) => ids.length > 0);
   return {
     writtenBetween,
@@ -743,6 +776,10 @@ export async function seedSweepInput(
     automation: sweepAutomationOf(automation),
     ...(runUserId ? { runUserId } : {}),
     ...(user ? { user } : {}),
+    ...(told && 'refusal' in told ? { userRefusal: told.refusal } : {}),
+    // Whether the read of the run's records went to its end: what found
+    // nothing then tells that nothing is left, a cut read nothing.
+    ...(read ? { createdReadWhole: read.complete } : {}),
     ties: { ...kept.ties, ...(over.length > 0 ? { writtenOver: over } : {}) },
     ...(signal ? { signal } : {}),
   };

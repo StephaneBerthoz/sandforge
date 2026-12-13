@@ -457,6 +457,50 @@ describe('seedWrittenBetween', () => {
     ).toBeUndefined();
   });
 
+  it('says a read a stop cut short is not whole, nor what it did not find gone, as the sweep is told', async () => {
+    // Taken for whole, a read stopped after its first statement said the
+    // run's records gone, every one of them in the org.
+    const ids = Array.from({ length: 450 }, (_, i) => fakeId('003', i + 1));
+    const { org, statements } = orgDating(
+      Object.fromEntries(ids.map((id) => [id, '2026-10-18T09:00:00.000+0000'])),
+    );
+    const stop = new AbortController();
+    const asked = org.queryDeleted;
+    const cut = {
+      queryDeleted: vi.fn(async (soql: string) => {
+        stop.abort();
+        return asked(soql);
+      }),
+    };
+    const created = [{ objectApiName: 'Contact', ids }];
+
+    const input = await seedSweepInput(
+      cut,
+      created,
+      { error: 'not read' },
+      stop.signal,
+      undefined,
+      [],
+      { ties: {} },
+    );
+
+    expect(statements).toHaveLength(1);
+    expect(input.writtenBetween).toBeUndefined();
+    expect(input.createdReadWhole).toBe(false);
+    // Read to its end, it is whole, though it found nothing.
+    const whole = await seedSweepInput(
+      orgDating({}).org,
+      created,
+      { error: 'not read' },
+      undefined,
+      undefined,
+      [],
+      { ties: {} },
+    );
+    expect(whole.writtenBetween).toBeUndefined();
+    expect(whole.createdReadWhole).toBe(true);
+  });
+
   it('refuses an object name that is not one, before anything is read', async () => {
     const { org, statements } = orgDating({});
 
