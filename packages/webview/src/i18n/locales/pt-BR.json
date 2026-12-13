@@ -1843,6 +1843,7 @@
       "cancelSimulation": "Parar a simulação",
       "pausedNote": "Em pausa: nada mais é gravado até a retomada. Um lote já enviado, ou um job da Bulk API já em andamento, termina primeiro.",
       "stopping": "Parando: a execução termina antes do próximo objeto ou lote, e o que ela gravou permanece na org de destino.",
+      "stoppingSimulation": "Parando: a simulação termina antes do próximo objeto. Ela não grava nada na org de destino.",
       "cancelConfirm": "Parar a sincronização em execução? Ela termina antes do próximo objeto ou lote, e os registros já gravados permanecem na org de destino.",
       "cancelRefused": "Não foi possível parar a simulação",
       "cancelRefusedDetail": "A simulação não está mais em andamento ou não foi iniciada nesta janela."

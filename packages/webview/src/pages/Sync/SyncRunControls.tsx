@@ -34,8 +34,10 @@ export const SyncRunControls: React.FC<SyncRunControlsProps> = ({ operationId, k
 
   if (!operationId) return null;
 
+  // A simulation writes nothing: "what it wrote stays in the target org"
+  // was said of it all the same.
   const state = cancelRequested
-    ? t('sync.runControls.stopping')
+    ? t(kind === 'run' ? 'sync.runControls.stopping' : 'sync.runControls.stoppingSimulation')
     : paused
       ? t('sync.runControls.pausedNote')
       : '';

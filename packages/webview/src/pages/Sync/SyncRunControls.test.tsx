@@ -61,6 +61,20 @@ describe('SyncRunControls', () => {
     expect(sentOf('execution:abort').map((m) => m.payload)).toEqual([{ operationId: 'wv-sim-1' }]);
   });
 
+  it('says a simulation it stops wrote nothing, never that what it wrote stays in the target', () => {
+    // It said "what it wrote stays in the target org" of a simulation, whose
+    // writer refuses every write.
+    render(<SyncRunControls operationId="wv-sim-1" kind="simulation" />);
+
+    fireEvent.click(screen.getByTestId('sync-cancel'));
+
+    const state = screen.getByTestId('sync-run-state').textContent ?? '';
+    expect(state).toBe(
+      'Stopping: the simulation ends before its next object. It writes nothing to the target org.',
+    );
+    expect(state).not.toContain('stays in the target org');
+  });
+
   it('turns Pause into Resume once the run is held, and says nothing is written meanwhile', () => {
     render(<SyncRunControls operationId="wv-run-1" kind="run" />);
 

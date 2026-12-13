@@ -1843,6 +1843,7 @@
       "cancelSimulation": "Simulation anhalten",
       "pausedNote": "Pausiert: Bis zur Fortsetzung wird nichts mehr geschrieben. Ein bereits gesendeter Stapel oder ein bereits laufender Bulk-API-Job wird zuerst beendet.",
       "stopping": "Wird gestoppt: Der Lauf endet vor seinem nächsten Objekt oder Stapel, und was er geschrieben hat, bleibt in der Ziel-Org.",
+      "stoppingSimulation": "Wird gestoppt: Die Simulation endet vor ihrem nächsten Objekt. Sie schreibt nichts in die Ziel-Org.",
       "cancelConfirm": "Laufende Synchronisierung stoppen? Sie endet vor ihrem nächsten Objekt oder Stapel, und bereits geschriebene Datensätze bleiben in der Ziel-Org.",
       "cancelRefused": "Simulation konnte nicht angehalten werden",
       "cancelRefusedDetail": "Die Simulation ist nicht mehr aktiv oder wurde nicht in diesem Fenster gestartet."
