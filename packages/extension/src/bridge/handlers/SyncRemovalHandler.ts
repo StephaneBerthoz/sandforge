@@ -97,6 +97,7 @@ import {
   type OptionWords,
 } from '../../modules/sync/inFlightCall.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
+import { wordGoesAlone } from '../../modules/sync/wordAlone.js';
 import { THIS_HOST, writtenElsewhere, type RunWriterHost } from '../../modules/sync/runWriter.js';
 import {
   duplicateSetsOfRemoval,
@@ -361,9 +362,10 @@ export class SyncRemovalHandler implements DomainHandler {
               at: callOpen.at,
               ...brokeOf(callOpen),
             },
-            // No list can look for its user: the card names the word, which
-            // the command line takes where no sweep deletes.
-            ...(userUntold(run) ? { userUntold: true as const } : {}),
+            // No list can look for its user: the card names the word, where
+            // the command line takes it alone (`wordGoesAlone`). Told so of a
+            // run with a job unanswered, the card named a word refused there.
+            ...(userUntold(run) && wordGoesAlone(run) ? { userUntold: true as const } : {}),
           }
         : {}),
       ...((run.jobs ?? []).length > 0

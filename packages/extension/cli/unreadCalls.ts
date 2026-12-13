@@ -38,6 +38,7 @@ import {
   type SyncRunCreations,
   type SyncRunKept,
 } from '../src/modules/sync/SyncRunCreations.js';
+import { wordGoesAlone } from '../src/modules/sync/wordAlone.js';
 import type { RunRefusal } from './runRefused.js';
 import { ACCEPT_UNREAD_JOB } from './jobLines.js';
 import { acceptedJobArgsOf, refuseJobsNotNamed, type AcceptedJobArgs } from './unreadJobs.js';
@@ -61,6 +62,16 @@ const TWO_CREATORS_WAY_OUT =
   " Should --sweep-list be refused, two users having created the run's records, the run's " +
   `removal without ${ACCEPT_UNREAD_CALL} takes them back, and once neither the org nor its ` +
   `recycle bin holds any of them, ${ACCEPT_UNREAD_CALL} settles the call.`;
+
+/**
+ * {@link TWO_CREATORS_WAY_OUT} where the run's removal is refused — a
+ * production org, which no command removes from —: there, sent to that
+ * removal, the person met its refusal, and the word the same one again.
+ */
+const TWO_CREATORS_WAY_OUT_NO_DELETE =
+  " Should --sweep-list be refused, two users having created the run's records, delete them " +
+  'in the org itself, where no removal deletes, then empty them from its recycle bin: once ' +
+  `neither holds any of them, ${ACCEPT_UNREAD_CALL} settles the call.`;
 
 /** A call as the flag takes it: an API name, `@`, an ISO date. */
 const CALL_WORD = /^([A-Za-z][A-Za-z0-9_]{0,79})@(\d{4}-\d{2}-\d{2}T[0-9:.]+Z)$/;
@@ -178,6 +189,8 @@ export async function acceptUnreadCalls(input: {
   say: (line: string) => void;
   refuse: (refused: RunRefusal) => never;
   now?: () => Date;
+  /** Set where the run's removal is refused: what its refusal names as the way out says so. */
+  noDelete?: boolean;
 }): Promise<{ run: SyncRunKept; settled: InFlightCall[] }> {
   const { accepted, run, say, refuse } = input;
   if (!accepted?.length) return { run, settled: [] };
@@ -194,7 +207,7 @@ export async function acceptUnreadCalls(input: {
       const dated = await seedWrittenBetween(input.removal, run.created);
       if (dated !== undefined) {
         checkable = 'records the run created are still in the org or its recycle bin, and date';
-        wayOut = TWO_CREATORS_WAY_OUT;
+        wayOut = input.noDelete ? TWO_CREATORS_WAY_OUT_NO_DELETE : TWO_CREATORS_WAY_OUT;
       }
       why = 'runGone';
     } else {
@@ -274,6 +287,8 @@ async function userOfRun(
  * summary, or of a line that accepts none.
  *
  * @param command - The command, as the org is asked in its name: `sandforge sync --remove`.
+ * @param noDelete - Whether the removal is refused where it stands, the word
+ *   going alone ({@link settlesAtAWordAlone}).
  */
 export async function acceptCalls(
   subject: { runs?: Pick<SyncRunCreations, 'settleInFlight' | 'get'> },
@@ -284,6 +299,7 @@ export async function acceptCalls(
   say: (line: string) => void,
   refuse: (refused: RunRefusal) => never,
   command = 'sandforge sync --remove',
+  noDelete = false,
 ): Promise<{ run: SyncRunKept; call: InFlightCall | undefined }> {
   const { runs } = subject;
   if (!runs || !args.acceptUnreadCalls?.length) return { run, call };
@@ -294,6 +310,7 @@ export async function acceptCalls(
     removal: removalOrg(conn, command),
     say,
     refuse,
+    ...(noDelete ? { noDelete } : {}),
   });
   return { run: accepted.run, call: restCallUnderWay(accepted.run) ?? accepted.settled[0] ?? call };
 }
@@ -302,59 +319,84 @@ export async function acceptCalls(
 export function acceptSeedCalls(
   ...args: Parameters<typeof acceptCalls>
 ): ReturnType<typeof acceptCalls> {
-  const [subject, run, call, conn, accepted, say, refuse] = args;
-  return acceptCalls(subject, run, call, conn, accepted, say, refuse, 'sandforge seed --remove');
+  const [subject, run, call, conn, accepted, say, refuse, , noDelete] = args;
+  const command = 'sandforge seed --remove';
+  return acceptCalls(subject, run, call, conn, accepted, say, refuse, command, noDelete);
 }
 
 /**
  * Whether a removal's line refused where it stands — a production org, where
  * `removalRefusal` turns down every removal — only settles calls at the
  * person's word, and so goes on there: `--accept-unread-call` given, no
- * sweep, no mute, no Bulk API job of the run to read back, nothing the run
- * wrote over to give back nor deleted to bring back. The word writes a mark
- * in the run's file alone, behind its own guard (`UNREAD_CALL_READABLE`: no
- * record the run created left in the org or its recycle bin, and of a run
- * that created none, no user its writes tell), and the removal it rides on
- * is not made there ({@link wordAloneEnd}). Refused with the rest, a call no
- * sweep could check in a production org had no way out: its listing named
- * the word, and the word met the same refusal.
+ * sweep, no mute, and no Bulk API job of the run to read back
+ * (`wordGoesAlone`). The word writes a mark in the run's file alone, behind
+ * its own guard (`UNREAD_CALL_READABLE`: no record the run created left in
+ * the org or its recycle bin, and of a run that created none, no user its
+ * writes tell), and the removal it rides on is not made there
+ * ({@link wordAloneEnd}): what the run wrote over keeps its values, and
+ * what it deleted stays in the recycle bin, said so. Refused with the rest, a
+ * call no sweep could check in a production org had no way out: its listing
+ * named the word, and the word met the same refusal.
  */
 export function settlesAtAWordAlone(
   args: AcceptedCallArgs & { sweep: boolean; muteAutomation: boolean },
-  run: Pick<SyncRunKept, 'jobs' | 'overwritten' | 'deleted' | 'removal'>,
+  run: Pick<SyncRunKept, 'jobs'>,
 ): boolean {
   return (
     (args.acceptUnreadCalls?.length ?? 0) > 0 &&
     !args.sweep &&
     !args.muteAutomation &&
-    (run.jobs ?? []).length === 0 &&
-    syncRestorePlan(run).length === 0 &&
-    syncUndeletePlan(run).length === 0
+    wordGoesAlone(run)
   );
 }
 
 /**
  * How a removal's line that settled calls at a word alone ends
  * ({@link settlesAtAWordAlone}): the removal is not made where it stands,
- * and its status is partial while a call of the run stays named.
+ * and nothing of the run is taken back there. What the run wrote over and
+ * what it deleted, which that removal would have given back and brought
+ * back, are counted, theirs to give back or bring back by hand; the status
+ * is partial while any is left, or while a call of the run stays named.
  *
  * @param target - The org, as the line names it.
  * @param run - The run as its file reads once the word was heard.
  */
 export function wordAloneEnd(
   target: string,
-  run: Pick<SyncRunKept, 'end' | 'inFlight' | 'brokenCalls'>,
+  run: Pick<
+    SyncRunKept,
+    'end' | 'inFlight' | 'brokenCalls' | 'overwritten' | 'deleted' | 'removal'
+  >,
 ): { lines: string[]; status: 'success' | 'partial' } {
   const open = restCallsOpen(run);
+  const count = (objects: ReadonlyArray<{ ids: readonly string[] }>): number =>
+    objects.reduce((sum, object) => sum + object.ids.length, 0);
+  const back = count(syncRestorePlan(run));
+  const bringBack = count(syncUndeletePlan(run));
   const named =
     open.length > 0
       ? `, and ${open.length} call(s) of the run stay named: ${open.map(callWord).join(', ')}`
       : '';
+  const left = [
+    ...(back > 0
+      ? [
+          `  ${back} record(s) the run wrote over keep its values: no command gives them back in ` +
+            `${target}, they are yours to give back by hand`,
+        ]
+      : []),
+    ...(bringBack > 0
+      ? [
+          `  ${bringBack} record(s) the run deleted stay in the recycle bin of ${target}: no ` +
+            'command brings them back there, they are yours to bring back by hand',
+        ]
+      : []),
+  ];
   return {
     lines: [
       `${target} takes no delete: the removal is not made there, and nothing of the run is ` +
         `taken back; ${ACCEPT_UNREAD_CALL} settles at your word the call(s) it names${named}`,
+      ...left,
     ],
-    status: open.length > 0 ? 'partial' : 'success',
+    status: open.length > 0 || left.length > 0 ? 'partial' : 'success',
   };
 }

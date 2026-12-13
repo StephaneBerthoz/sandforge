@@ -811,6 +811,50 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
     );
     await handler.handle(buildMsg('sync:removal:info', { runId: 'run-killed' }));
     expect(infoAnswered()).not.toHaveProperty('userUntold');
+    // Told by the records it wrote over, to a list that reads who last modified them.
+    write(
+      head(),
+      { overwriting: { object: 'Account', backup: 'bk-1', ids: [ACCOUNT], at: WRITTEN_AT } },
+      { overwrote: { object: 'Account', notWritten: [], at: WRITTEN_AT } },
+      { sending: { object: 'Invoice__c', rows: 2, at: CALL_AT } },
+    );
+    await handler.handle(buildMsg('sync:removal:info', { runId: 'run-killed' }));
+    expect(infoAnswered()?.inFlight).toMatchObject({ objectApiName: 'Invoice__c' });
+    expect(infoAnswered()).not.toHaveProperty('userUntold');
+  });
+
+  it('never tells the page the user untold of a run with a Bulk API job unanswered, whose word the command line refuses where no removal goes', async () => {
+    // Told so, the card named --accept-unread-call to a run a production org
+    // refused it for: the job is read back by a removal alone.
+    writeFileSync(
+      join(storage, SYNC_RUNS_DIR, 'run-killed.ndjson'),
+      [
+        {
+          run: {
+            runId: 'run-killed',
+            configId: 'cfg-1',
+            configName: 'Contacts',
+            sourceOrgId: 'org-source',
+            targetOrgId: TARGET_ORG,
+            startedAt: STARTED,
+            answersNameJobs: true,
+          },
+        },
+        { sending: { object: 'Account', rows: 2, at: WRITTEN_AT, job: '750000000000001AAA' } },
+        { sending: { object: 'Invoice__c', rows: 2, at: CALL_AT } },
+        { broken: { object: 'Invoice__c', rows: 2, at: CALL_AT, brokeAt: CALL_AT } },
+      ]
+        .map((line) => JSON.stringify(line))
+        .join('\n') + '\n',
+    );
+    // The org not connected now: the job is not read back.
+    vi.mocked(deps.orgManager.getOrg).mockReturnValue(undefined);
+
+    await handler.handle(buildMsg('sync:removal:info', { runId: 'run-killed' }));
+
+    expect(infoAnswered()?.inFlight).toMatchObject({ objectApiName: 'Invoice__c' });
+    expect(infoAnswered()?.jobs).toHaveLength(1);
+    expect(infoAnswered()).not.toHaveProperty('userUntold');
   });
 
   it('offers the removal of a run naming its call alone into a sandbox, as before', async () => {

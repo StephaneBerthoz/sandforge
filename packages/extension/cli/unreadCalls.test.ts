@@ -247,18 +247,41 @@ describe('the word alone, where the removal it rides on is refused', () => {
     expect(settlesAtAWordAlone({ ...word, muteAutomation: true }, callOnly)).toBe(false);
   });
 
-  it('never goes on for a run with values to give back, records to bring back, or a job to read back', () => {
+  it('goes on for a run with values to give back or records to bring back, which the word leaves as they are', () => {
+    // Refused for them, the call of a run that wrote over a record had no
+    // way out in a production org: its listing named the word.
     const over = { objectApiName: 'Account', ids: [fakeId('001', 9)] };
     expect(settlesAtAWordAlone(word, { ...callOnly, overwritten: [over] } as SyncRunKept)).toBe(
-      false,
+      true,
     );
-    expect(settlesAtAWordAlone(word, { ...callOnly, deleted: [over] } as SyncRunKept)).toBe(false);
+    expect(settlesAtAWordAlone(word, { ...callOnly, deleted: [over] } as SyncRunKept)).toBe(true);
+  });
+
+  it('never goes on for a run with a Bulk API job to read back, which only a removal takes', () => {
     expect(
       settlesAtAWordAlone(word, {
         ...callOnly,
         jobs: [{ objectApiName: 'Account', rows: 2, at: '2026-10-14T08:00:06.000Z' }],
       } as unknown as SyncRunKept),
     ).toBe(false);
+  });
+
+  it('ends partial, saying them yours to give back and bring back, while values or records are left', () => {
+    const at = '2026-10-14T08:00:06.000Z';
+    const end = wordAloneEnd('PROD', {
+      end: { at, status: 'partial' },
+      overwritten: [{ objectApiName: 'Account', ids: [fakeId('001', 9)], backup: 'bk-1' }],
+      deleted: [{ objectApiName: 'Contact', ids: [fakeId('003', 9), fakeId('003', 10)] }],
+    } as unknown as SyncRunKept);
+
+    expect(end.status).toBe('partial');
+    expect(end.lines.join('\n')).toContain(
+      '1 record(s) the run wrote over keep its values: no command gives them back in PROD, they ' +
+        'are yours to give back by hand',
+    );
+    expect(end.lines.join('\n')).toContain(
+      '2 record(s) the run deleted stay in the recycle bin of PROD',
+    );
   });
 
   it('ends partial, naming them, while a call of the run stays named; success once none does', () => {

@@ -538,9 +538,11 @@ export interface SyncRunRemovalInfo {
   };
   /**
    * Set, with `inFlight`, for a run that kept no user it wrote as, created
-   * nothing and wrote over nothing: no sweep or list can look for what that
-   * user created in the call's window, and the call is settled at the
-   * person's word alone (`--accept-unread-call`).
+   * nothing and wrote over nothing, and has no Bulk API job unanswered: no
+   * sweep or list can look for what that user created in the call's window,
+   * and the call is settled at the person's word alone
+   * (`--accept-unread-call`), which a command line takes in a production org
+   * too (`wordGoesAlone`).
    */
   userUntold?: true;
   /**
