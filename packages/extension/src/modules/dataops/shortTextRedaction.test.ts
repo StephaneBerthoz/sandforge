@@ -168,6 +168,33 @@ describe('redactShortText', () => {
     }
   });
 
+  it('takes a card out of a longer number only where what stands beside it is written as a date or a cryptogram', () => {
+    const redact = (text: string): string =>
+      redactShortText(text, { known: KNOWN, digest, length: 80 });
+    // Beside the card, a date, an expiry and a cryptogram, a year before it.
+    expect(redact('4111 1111 1111 1111 12 27 123')).toBe('[CARD NUMBER] 12 27 123');
+    expect(redact('4111 1111 1111 1111 12 2027')).toBe('[CARD NUMBER] 12 2027');
+    expect(redact('4111 1111 1111 1111 1227')).toBe('[CARD NUMBER] 1227');
+    expect(redact('12 27 4111 1111 1111 1111')).toBe('12 27 [CARD NUMBER]');
+    // Twenty-four digits by four, or a card's groups beside a number of nine
+    // digits: sixteen of them passing Luhn, as one run in ten does, became a
+    // card and the rest stayed.
+    for (const text of [
+      '7656 5018 0921 7168 7108 5706',
+      '1746 5765 9272 4617 2236 3675',
+      '1667 3039 1999 1513 123456789',
+      // A French account number by four, its country left out of the IBAN.
+      '3422 0949 5438 9252 9650 725',
+    ]) {
+      expect(redact(text), text).toBe(text);
+    }
+    // Twenty digits by four, the last four an expiry or a year, are written
+    // as a card and its date are: sixteen of them that pass Luhn are taken
+    // for a card. Four that read as neither keep the number as read.
+    expect(redact('4111 1111 1111 1111 2027')).toBe('[CARD NUMBER] 2027');
+    expect(redact('4111 1111 1111 1111 6855')).toBe('4111 1111 1111 1111 6855');
+  });
+
   it('writes the token of what proved the number: a card that passes Luhn is never read again as a social security number', () => {
     const redact = (text: string): string =>
       redactShortText(text, { known: KNOWN, digest, length: 80 });

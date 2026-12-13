@@ -16,7 +16,7 @@
  *   US one as it is written;
  * - a card number of fifteen to nineteen digits that passes Luhn, written as
  *   a card is: run together, or in a card's groups split by a space, a dot or
- *   a dash, a date written beside it read apart;
+ *   a dash, a date, an expiry or a cryptogram written beside it read apart;
  * - a number written after its country code, of eight digits or more;
  * - a value the run writes over on the record — a name, an email, a phone —,
  *   a phone in any layout by its last eight digits.
@@ -24,10 +24,13 @@
  * never `[SSN]` for a test Amex a long text's shapes read again as a social
  * security number without its key —; an address, a phone and a value of the
  * record take what a long text takes there (`redactText`). Anything else
- * stays as it was read: a number of any length and layout, two numbers side
- * by side whose digits together would pass Luhn, and the name of someone the
- * record does not hold. An IMEI carries a Luhn check digit by construction:
- * run together, it is replaced as a card.
+ * stays as it was read: a number of any other length and layout, two numbers
+ * side by side whose digits together would pass Luhn, and the name of someone
+ * the record does not hold. An IMEI carries a Luhn check digit by
+ * construction: run together, it is replaced as a card. A number of twenty
+ * digits by four whose first or last four read as an expiry or a year is
+ * written as a card and its date are: where the other sixteen pass Luhn, they
+ * are replaced as a card.
  *
  * A value the run empties is not looked for, nor one of fewer than three
  * characters: found as a word, a state or a country code — "IT", "DE", "IN" —
@@ -165,6 +168,14 @@ function isCard(written: string): boolean {
  * was left. The groups around them stay as read, and two numbers side by
  * side — "Lot 20241105 0001234509" — hold no card's groups.
  *
+ * A card is looked for only where what stands beside it in the number is
+ * written as a date or a cryptogram is ({@link besideADate}): sixteen digits
+ * of a longer number by four pass Luhn one time in ten, and a reference of
+ * twenty-four digits became "[CARD NUMBER] 7108 5706". A number of twenty
+ * digits by four whose first or last four read as an expiry or a year is
+ * written as a card and its date are: sixteen of them that pass Luhn are
+ * taken for a card.
+ *
  * @returns Where each card starts and ends within the number, in order.
  */
 function cardsWithin(number: string): Array<[number, number]> {
@@ -184,7 +195,13 @@ function cardsWithin(number: string): Array<[number, number]> {
       const [from, to] = groups[at];
       digits += to - from;
       if (digits > CARD_MOST_DIGITS) break;
-      if (digits >= CARD_FEWEST_DIGITS && isCard(number.slice(start, to))) end = to;
+      if (
+        digits >= CARD_FEWEST_DIGITS &&
+        besideADate(number, groups, first, at) &&
+        isCard(number.slice(start, to))
+      ) {
+        end = to;
+      }
     }
     if (end === undefined) continue;
     const previous = cards[cards.length - 1];
@@ -192,6 +209,43 @@ function cardsWithin(number: string): Array<[number, number]> {
     else cards.push([start, end]);
   }
   return cards;
+}
+
+/** The most digits a date or a cryptogram written beside a card holds: "12 27 123", "12 2027". */
+const BESIDE_A_CARD_DIGITS = 8;
+
+/** Four digits as a date writes them beside a card: an expiry run together, "1227", or a year, "2027". */
+const DATE_OF_FOUR = /^(?:(?:0[1-9]|1[0-2])\d{2}|(?:19|20)\d{2})$/;
+
+/**
+ * Whether the groups of a number around a run of them are written as a date,
+ * an expiry or a cryptogram beside a card is: eight digits at most, in groups
+ * of two at most but for one of three — a cryptogram — or of four that reads
+ * as an expiry or a year ({@link DATE_OF_FOUR}): "12/27", "12 2027", "1227",
+ * "12 27 123", "2027". A reference holds other groups: one of twenty-four
+ * digits by four became "[CARD NUMBER] 7108 5706", and a French account
+ * number by four, "3000 6000 0112 3456 7890 189", ends with "7890 189".
+ *
+ * @param first - The run's first group.
+ * @param last - The run's last group.
+ */
+function besideADate(
+  number: string,
+  groups: ReadonlyArray<readonly [number, number]>,
+  first: number,
+  last: number,
+): boolean {
+  let digits = 0;
+  let long = 0;
+  for (let at = 0; at < groups.length; at++) {
+    if (at >= first && at <= last) continue;
+    const [from, to] = groups[at];
+    const length = to - from;
+    if (length > 4 || (length === 4 && !DATE_OF_FOUR.test(number.slice(from, to)))) return false;
+    if (length > 2) long++;
+    digits += length;
+  }
+  return digits <= BESIDE_A_CARD_DIGITS && long <= 1;
 }
 
 /** A value found as whole words whatever their case, any spacing between them. */
