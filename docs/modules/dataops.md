@@ -402,7 +402,10 @@ mask:
   whose last lines may never reach the disk. A host that keeps no backups
   on its disk writes no journal, and a run killed there is not resumed; a
   run in slices writes none either, its set and its checkpoint being kept
-  as each slice is taken and ends. On the command line,
+  as each slice is taken, after each write of it is answered, and as it
+  ends: killed, it is resumed from the write it was killed during, whose
+  records go again, masked from the slice's backup with the set's key, so
+  each is given what it was given. On the command line,
   `--resume --dry-run` beside the run's own flags says what a resume would
   do, object by object -- the records it reads back, those it tries again,
   those past where the run stopped -- and writes nothing. It reads the

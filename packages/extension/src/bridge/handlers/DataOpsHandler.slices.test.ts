@@ -879,7 +879,7 @@ describe('DataOpsHandler — masking in slices', () => {
     ).toBe('run-1');
   });
 
-  it('resumes in a new process a run killed while an update of a slice waited for its answer, from the first row of that slice', async () => {
+  it('resumes in a new process a run killed while an update of a slice waited for its answer, from the last batch it sent', async () => {
     const rows = contactsOf(1500);
     const org = orgOf(rows);
     // One connection, its update the org's until the third, which the org
@@ -928,15 +928,133 @@ describe('DataOpsHandler — masking in slices', () => {
       recordsNotMasked: 0,
     });
     expect(rows.every((row) => org.row(row.Id)?.Email !== row.Email)).toBe(true);
-    // Where the run was in the slice was kept as the slice began, not after
-    // each update: the resume masks the slice from its first row, and sends
-    // again the 600 rows the killed run masked in it, masked from the
-    // slice's snapshot with the set's key, so each holds what it held.
+    // Where the run was in the slice was kept after each update answered:
+    // the resume sends again the 200 rows of the update no answer came for,
+    // masked from the slice's snapshot with the set's key, so each holds
+    // what it held, and none of the 400 before them.
     const resent = updated().slice(sentBefore);
-    expect(resent.slice(0, 600)).toEqual(rows.slice(0, 600).map((row) => row.Id));
-    expect(resent).toHaveLength(1500);
+    expect(resent.slice(0, 200)).toEqual(rows.slice(400, 600).map((row) => row.Id));
+    expect(resent).toEqual(rows.slice(400).map((row) => row.Id));
     expect(
       rows.slice(0, 600).every((row) => org.row(row.Id)?.Email === heldBefore.get(row.Id)),
     ).toBe(true);
+    // The set counts each row of the first slice once: 400 masked before the
+    // kill, 600 by the resume.
+    expect(new BackupSetStore(config).get('run-1')?.objects[0].slices[0]).toMatchObject({
+      masked: 1000,
+      refused: 0,
+    });
+    const result = last('dataops:anonymize:response')?.payload as {
+      slices: { objects: Array<{ slices: Array<{ rows: number; masked: number }> }> };
+    };
+    expect(result.slices.objects[0].slices.map((s) => [s.rows, s.masked])).toEqual([
+      [1000, 1000],
+      [500, 500],
+    ]);
+  });
+});
+
+describe('DataOpsHandler — a run in slices killed, its refusals kept before where it got', () => {
+  it('tries again a row the org refused in a batch before the kill: where the run got is kept once its refusal is', async () => {
+    const config = new ConfigStore(new InMemoryConfigStoreBackend());
+    config.initialize();
+    const files = new Map<string, string>();
+    const keys = memoryKeys();
+    const sent: string[][] = [];
+    /** A handler of a process of its own over the same storage, and what it posted. */
+    const processOver = () => {
+      const posted: Posted[] = [];
+      let ids = 0;
+      const deps = {
+        log: vi.fn(),
+        broker: { postToWebview: (message: Posted) => posted.push(message) },
+        stateSync: {},
+        orgManager: { getOrg: vi.fn(() => ({ alias: 'ORG', orgType: 'Sandbox' })) },
+        orgRegistry: {},
+        configStore: config,
+        secretVault: {},
+        authProvider: {},
+        sfdxBridge: {},
+        services: {
+          getSandforgeSetting: (key: string, fallback: unknown) =>
+            key === 'backup.maxRecordsPerObject' ? 1000 : fallback,
+        },
+        infraServices: {
+          productionGuard: new ProductionGuard({ requestConfirmation: vi.fn(async () => false) }),
+          backgroundRegistry: new BackgroundOperationRegistry(),
+        },
+        nextId: () => String(++ids),
+      } as unknown as HandlerDeps;
+      const made = new DataOpsHandler(deps);
+      made.setBackupRecordStore(memoryBackups(files));
+      made.setRunKeyStore(keys);
+      made.setDuplicatesSettle(0);
+      made.setTargetAutomation({ read: async () => automation() });
+      made.setOnCommandLine(true);
+      const send = (type: string, payload: Record<string, unknown>, id: string) =>
+        made.handle(inboundRequest({ id, type, timestamp: Date.now(), payload } as BaseMessage));
+      const last = (type: string) => posted.filter((m) => m.type === type).at(-1);
+      return { send, last };
+    };
+    const rows = contactsOf(1500);
+    const org = new SlicedOrg(rows, { fields: FIELDS });
+    // A validation rule refuses the 250th contact; the third update is taken
+    // whole and never answered.
+    org.refuse.set(idOf(250), 'This contact is locked.');
+    // One connection, its updates the org's until the third.
+    const conn = org.connection;
+    const writer = conn.sobject as () => {
+      update: (batch: Array<Record<string, unknown>>) => Promise<unknown>;
+    };
+    let killed: () => void = () => undefined;
+    const hung = new Promise<void>((resolve) => {
+      killed = resolve;
+    });
+    conn.sobject = () => ({
+      update: async (batch: Array<Record<string, unknown>>) => {
+        sent.push(batch.map((row) => String(row.Id)));
+        const answers = await writer().update(batch);
+        if (sent.length !== 3) return answers;
+        killed();
+        return new Promise<never>(() => undefined);
+      },
+    });
+    vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
+    const MASK = {
+      orgId: 'org-1',
+      templateId: 'tpl-gdpr-standard',
+      objects: ['Contact'],
+      snapshot: true,
+      slices: true,
+    };
+    void processOver().send('dataops:anonymize', MASK, 'run-1');
+    await hung;
+    org.refuse.clear();
+    const sentBefore = sent.length;
+
+    const next = processOver();
+    await next.send(
+      'dataops:anonymize:coverage',
+      { orgId: 'org-1', templateId: MASK.templateId, objects: ['Contact'] },
+      'coverage',
+    );
+    const offered = next.last('dataops:anonymize:coverage:response')?.payload.checkpoint as {
+      id: string;
+    };
+    await next.send(
+      'dataops:anonymize',
+      { ...MASK, snapshot: undefined, resumeFrom: offered.id },
+      'run-2',
+    );
+
+    expect(next.last('dataops:anonymize:response')?.payload).toMatchObject({
+      status: 'success',
+      recordsNotMasked: 0,
+    });
+    // The refused row first, from the slice's side file; then the update no
+    // answer came for, and on.
+    const resent = sent.slice(sentBefore).flat();
+    expect(resent).toEqual([idOf(250), ...rows.slice(400).map((row) => row.Id)]);
+    expect(rows.every((row) => org.row(row.Id)?.Email !== row.Email)).toBe(true);
   });
 });

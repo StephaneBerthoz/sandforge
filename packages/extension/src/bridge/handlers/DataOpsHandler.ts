@@ -7323,6 +7323,8 @@ export class DataOpsHandler implements DomainHandler {
               addTo(slice, before);
               await addRefused(slice, refusedNow);
             }
+            // Kept once the batch's counts and refusals are, not only as the slice began.
+            keepSlicePosition();
             if (stopped) return true;
           }
           if (!passed) {

@@ -65,7 +65,10 @@
  * written.
  *
  * A run in slices writes none: its set and its checkpoint, saved as each
- * slice is taken and as it ends, are its journal.
+ * slice is taken, after each of its writes is answered and as it ends, are
+ * its journal. Killed, it sends again the write it was killed during, masked
+ * from the slice's snapshot with the set's key: saved only as a slice was
+ * taken, a run killed in a slice sent again every row of it before the kill.
  */
 
 import { createHash } from 'node:crypto';
