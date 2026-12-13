@@ -377,7 +377,7 @@ describe('writtenUnderAnUnnamedRefusal', () => {
 });
 
 describe('contactPointsDrawn', () => {
-  it('holds the numbers and addresses the run drew, not an address read given .invalid or .test after it', () => {
+  it('holds the numbers and addresses the run drew or removed, not an address read given .invalid or .test after it', () => {
     const before = {
       Name: 'Acme',
       Phone: '01 23 45 67 89',
@@ -396,7 +396,7 @@ describe('contactPointsDrawn', () => {
       Kept__c: 'ops@acme.com.invalid',
     };
 
-    expect([...contactPointsDrawn(before, after)]).toEqual(['Phone', 'Payable__c']);
+    expect([...contactPointsDrawn(before, after)]).toEqual(['Gone__c', 'Phone', 'Payable__c']);
   });
 });
 

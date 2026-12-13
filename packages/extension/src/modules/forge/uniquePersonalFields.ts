@@ -650,7 +650,8 @@ const UNREACHABLE_SUFFIXES: readonly string[] = ['.invalid', '.test'];
 /**
  * The fields of a row whose value the contact point stage drew itself, from
  * the row before it and after it: a fictional number, a short address under
- * `example.invalid`, a number or an address within a text. A refusal as a
+ * `example.invalid`, a number or an address within a text — or removed, no
+ * form of it fitting the field or no fictional number left. A refusal as a
  * duplicate on one of them names, by chance, the record a run before gave the
  * same draw: run by default, without anonymization, a clone linked a parent
  * by the fictional number of a text key to the account of another person.
@@ -665,6 +666,11 @@ export function contactPointsDrawn(
   after: Readonly<Record<string, unknown>>,
 ): Set<string> {
   const drawn = new Set<string>();
+  for (const [field, read] of Object.entries(before)) {
+    // Removed: no form of it that reaches no one fits the field, or the run's
+    // fictional numbers are all taken. The row goes without it.
+    if (typeof read === 'string' && read !== '' && isEmpty(after[field])) drawn.add(field);
+  }
   for (const [field, value] of Object.entries(after)) {
     const read = before[field];
     if (typeof value !== 'string' || value === read) continue;

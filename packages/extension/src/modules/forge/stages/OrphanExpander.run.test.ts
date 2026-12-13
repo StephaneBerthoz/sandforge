@@ -46,6 +46,8 @@ const MOBILE = 'Mobile_Number__c';
 const NATIONAL = 'National_SSN__c';
 /** A date of birth the anonymization empties, which a rule may match blank. */
 const BIRTH = 'Date_of_Birth__c';
+/** A text of twenty characters whose name gives it to an address: no unreachable form of one fits. */
+const LOGIN = 'Login_Email__c';
 /** What a field of one character takes a pseudonym from. */
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
@@ -80,6 +82,7 @@ const FIELDS: Record<string, FieldInfo[]> = {
     field(NATIONAL, { length: 11 }),
     field(BIRTH, { type: 'date', nillable: true }),
     field('Phone', { type: 'phone', length: 40 }),
+    field(LOGIN, { length: 20 }),
   ],
 };
 
@@ -584,5 +587,49 @@ describe('ForgeExecutor, a parent with a phone a blocking rule matches by its na
     const { summary } = await clone({ keepContactPoints: true });
 
     expect(summary.remapTable[ACCOUNT]).toBe(copy);
+  });
+});
+
+describe('ForgeExecutor, a parent the contact point stage left a value out of, a rule matching blank fields', () => {
+  /** The account as the source holds it, an address in a text too short for any unreachable form. */
+  const READ = { Id: ACCOUNT, Name: 'Acme', [LOGIN]: 'jane.doe@acme.com' };
+  const anothers = idOf('001', 'TG', 1);
+  const clone = async (more: Partial<ExecuteOptions>) => {
+    const { deps, inserted } = orgs(READ, [{ Name: 'Acme' }], 'en', {
+      ruleOn: ['Name', LOGIN],
+      blanksMatch: [LOGIN],
+    });
+    const summary = await new ForgeExecutor(deps).execute(GRAPH, 'src', 'tgt', () => undefined, {
+      expandOrphanParents: true,
+      ...more,
+    });
+    return {
+      summary,
+      sent: inserted.filter(({ object }) => object === 'Account').flatMap((c) => c.rows),
+      assets: inserted.filter(({ object }) => object === 'Asset').flatMap((c) => c.rows),
+    };
+  };
+
+  it('is refused, never linked, the address left out by default, no anonymization asked', async () => {
+    const { summary, sent, assets } = await clone({});
+
+    expect(sent).toEqual([{ Name: 'Acme' }]);
+    expect(summary.remapTable[ACCOUNT]).toBeUndefined();
+    expect(assets.filter((row) => row['AccountId'] === anothers)).toEqual([]);
+    expect(
+      summary.errors.find((e) => e.objectApiName === '__expandOrphanParents__')?.samples[0]
+        .messages,
+    ).toEqual([
+      'DUPLICATES_DETECTED: Use one of these records?',
+      unnamedRefusalNote('Account', [LOGIN], new Set([LOGIN])),
+    ]);
+  });
+
+  it('is written with its address as read once the contact points are kept, which the rule does not match', async () => {
+    const { summary, sent } = await clone({ keepContactPoints: true });
+
+    expect(sent).toEqual([{ Name: 'Acme', [LOGIN]: 'jane.doe@acme.com' }]);
+    expect(summary.remapTable[ACCOUNT]).toBeDefined();
+    expect(summary.remapTable[ACCOUNT]).not.toBe(anothers);
   });
 });

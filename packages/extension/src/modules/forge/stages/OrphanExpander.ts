@@ -672,11 +672,21 @@ export class OrphanExpander {
       if (leftOutForAccountKind(objectName, key, kind)) continue;
       cleaned[key] = value;
     }
+    // The parent as read, before any stage writes it: what a duplicate refusal
+    // is read against, as a row's `cleaned` is. Taken after the stages, a
+    // value one of them removed — a number past the 10 000 fictional ones, a
+    // picklist value the target's list does not hold — was in neither the
+    // parent sent nor the parent read, which then passed for sent as read.
+    const asRead: Record<string, unknown> = { ...cleaned };
     // What the contact point stage drew itself — a fictional number, a short
-    // address —, which a duplicate refusal names by chance: see `contactPointsDrawn`.
-    const beforeContactPoints = { ...cleaned };
+    // address, a value it removed —, which a duplicate refusal names by chance:
+    // see `contactPointsDrawn`. What it changed and did not draw — `.invalid`
+    // after an address, a key's short address — stays as read.
     input.contactPoints?.forObject(objectName, fields, rename)?.(cleaned);
-    const drawn = contactPointsDrawn(beforeContactPoints, cleaned);
+    const drawn = contactPointsDrawn(asRead, cleaned);
+    for (const [field, value] of Object.entries(cleaned)) {
+      if (value !== asRead[field] && !drawn.has(field)) asRead[field] = value;
+    }
     // Checked while `RecordTypeId` is still the source's, as the run's rows
     // are: what the record types allow is read by it.
     if (targetSets) {
@@ -691,9 +701,11 @@ export class OrphanExpander {
             warnUnmappedRecordType(objectName, id),
           )[0]
         : cleaned;
-    // The parent as read, cleaned, before the anonymization writes its values:
-    // what a duplicate refusal is read against, as a row's `cleaned` is.
-    const asRead = { ...mapped };
+    // A value the picklist stage replaced — the record type's default, another
+    // currency and its converted amounts — or removed is the run's own. The
+    // record type the mapping gives the parent is the one it was read with.
+    const typed = mapped['RecordTypeId'];
+    if (typeof typed === 'string' && typed !== '') asRead['RecordTypeId'] = typed;
     const payload = anonymize ? anonymize(objectName, mapped, sourceRecordId, fields) : mapped;
     // Copied as read, an activated order or contract was refused — "choose
     // Draft" — and the child that needed it with it. It goes in as a draft,

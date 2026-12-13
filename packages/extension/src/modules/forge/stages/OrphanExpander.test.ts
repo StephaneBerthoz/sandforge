@@ -16,7 +16,7 @@ import type { RecordTypePicklists } from '../../../core/metadata/recordTypePickl
 import { RecordTypeMapper } from '../../sync/RecordTypeMapper.js';
 import { PicklistChangeTally, RecordTypePicklistReads } from './RecordTypePicklists.js';
 import type { WrittenWithoutFields } from './BatchWriter.js';
-import { ContactPointNeutralizer } from './ContactPointNeutralizer.js';
+import { ContactPointNeutralizer, FICTIONAL_NUMBERS } from './ContactPointNeutralizer.js';
 import {
   CurrencyReplacementTally,
   orgCurrenciesOf,
@@ -2378,6 +2378,155 @@ describe('OrphanExpander', () => {
         expect(input.remapper.get(ORPHAN_ID)).toBe(canonicalRecordId(ANOTHERS));
         expect(expander.buildErrorReport()).toBeNull();
       });
+    });
+  });
+
+  describe('a parent a stage removed a value of, refused by a rule that matches blank fields', () => {
+    /** The account of another person of the same name, who holds no value in the field. */
+    const ANOTHERS = '001Fk00000AbCdE';
+
+    /**
+     * A source holding the parent as `read`, with `fields` in both orgs — the
+     * target's own when given —, and a target whose blocking rule matches an
+     * account of the same name when `field` is blank on both sides, as a rule
+     * that matches blank fields does; any other account is written.
+     */
+    function blankRule(
+      fields: FieldInfo[],
+      read: Record<string, unknown>,
+      field: string,
+      targetFields: FieldInfo[] = fields,
+    ) {
+      return {
+        ...makeDeps({
+          describeFields: vi.fn<ExpanderDeps['describeFields']>(async (org) =>
+            org === 'tgt' ? targetFields : fields,
+          ),
+          queryRecords: vi
+            .fn<ExpanderDeps['queryRecords']>()
+            .mockResolvedValue([{ Id: ORPHAN_ID, ...read }]),
+          insertRecords: vi.fn<ExpanderDeps['insertRecords']>(async (_org, object, rows) =>
+            toSaveOutcomes(
+              rows.map((row) =>
+                row['Name'] === 'Acme' && (row[field] === undefined || row[field] === null)
+                  ? {
+                      success: false,
+                      errors: [
+                        {
+                          statusCode: 'DUPLICATES_DETECTED',
+                          message: 'Use one of these records?',
+                          fields: [],
+                          duplicateResult: {
+                            matchResults: [
+                              {
+                                entityType: 'Account',
+                                matchRecords: [
+                                  { record: { attributes: { type: 'Account' }, Id: ANOTHERS } },
+                                ],
+                              },
+                            ],
+                          },
+                        },
+                      ],
+                    }
+                  : { id: '001AP0000000NEWAAA', success: true, errors: [] },
+              ),
+              object,
+            ),
+          ),
+        }),
+        describeObject: vi.fn(async () => ({ keyPrefix: '001', recordTypes: [] })),
+      };
+    }
+
+    const field = (name: string, more: Partial<FieldInfo> = {}): FieldInfo => ({
+      name,
+      queryable: true,
+      createable: name !== 'Id',
+      isReference: false,
+      type: 'string',
+      ...more,
+    });
+
+    /** A neutralizer whose fictional numbers a run before this parent took, all 10 000 of them. */
+    function exhausted(): ContactPointNeutralizer {
+      const points = new ContactPointNeutralizer('salt');
+      for (let n = 0; n < FICTIONAL_NUMBERS; n += 1) {
+        points.phone(`+33 1 ${String(n).padStart(8, '0')}`, 40);
+      }
+      return points;
+    }
+
+    it('fails a parent whose phone it left out, its fictional numbers all taken', async () => {
+      // A clone of a whole org draws past 10 000 numbers: the one after goes
+      // without its phone, and the rule took the blank for the account of
+      // another person of the same name.
+      const fields = [field('Id'), field('Name'), field('Phone', { type: 'phone', length: 40 })];
+      const deps = blankRule(fields, { Name: 'Acme', Phone: '01 23 45 67 89' }, 'Phone');
+      const points = exhausted();
+      const { input } = makeInput(deps, { contactPoints: points });
+      const expander = new OrphanExpander(deps);
+
+      await expander.expandForNode(input);
+
+      expect(points.report().numbersExhausted).toBe(1);
+      expect(vi.mocked(deps.insertRecords).mock.calls[0][2]).toEqual([{ Name: 'Acme' }]);
+      expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
+      expect(expander.buildErrorReport()?.samples[0].messages).toEqual([
+        'DUPLICATES_DETECTED: Use one of these records?',
+        unnamedRefusalNote('Account', ['Phone'], new Set(['Phone'])),
+      ]);
+    });
+
+    it('fails a parent whose address it left out, no form of it that reaches no one fitting the field', async () => {
+      const LOGIN = 'Login_Email__c';
+      const fields = [field('Id'), field('Name'), field(LOGIN, { length: 20 })];
+      const deps = blankRule(fields, { Name: 'Acme', [LOGIN]: 'jane.doe@acme.com' }, LOGIN);
+      const { input } = makeInput(deps, { contactPoints: new ContactPointNeutralizer('salt') });
+      const expander = new OrphanExpander(deps);
+
+      await expander.expandForNode(input);
+
+      expect(vi.mocked(deps.insertRecords).mock.calls[0][2]).toEqual([{ Name: 'Acme' }]);
+      expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
+      expect(expander.buildErrorReport()?.samples[0].messages[1]).toBe(
+        unnamedRefusalNote('Account', [LOGIN], new Set([LOGIN])),
+      );
+    });
+
+    it('fails a parent whose picklist value it left out, the target’s restricted list not holding it', async () => {
+      const type = (values: string[]): FieldInfo =>
+        field('Type', { type: 'picklist', restrictedPicklist: true, picklistValues: values });
+      const deps = blankRule(
+        [field('Id'), field('Name'), type(['Prospect', 'Legacy'])],
+        { Name: 'Acme', Type: 'Legacy' },
+        'Type',
+        [field('Id'), field('Name'), type(['Prospect'])],
+      );
+      const { input } = makeInput(deps);
+      const expander = new OrphanExpander(deps);
+
+      await expander.expandForNode(input);
+
+      expect(vi.mocked(deps.insertRecords).mock.calls[0][2]).toEqual([{ Name: 'Acme' }]);
+      expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
+      expect(expander.buildErrorReport()?.samples[0].messages[1]).toBe(
+        unnamedRefusalNote('Account', ['Type']),
+      );
+    });
+
+    it('writes as before a parent the stages leave whole, which the rule does not match', async () => {
+      // A number left to draw, and the value in the target's list: the
+      // parent holds both, and is written.
+      const fields = [field('Id'), field('Name'), field('Phone', { type: 'phone', length: 40 })];
+      const deps = blankRule(fields, { Name: 'Acme', Phone: '01 23 45 67 89' }, 'Phone');
+      const { input } = makeInput(deps, { contactPoints: new ContactPointNeutralizer('salt') });
+      const expander = new OrphanExpander(deps);
+
+      await expander.expandForNode(input);
+
+      expect(input.remapper.get(ORPHAN_ID)).toBe('001AP0000000NEWAAA');
+      expect(expander.buildErrorReport()).toBeNull();
     });
   });
 
