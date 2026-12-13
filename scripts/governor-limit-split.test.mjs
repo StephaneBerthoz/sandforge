@@ -651,7 +651,23 @@ test('reads a listed file’s constructions as code, whatever a comment or a str
     "  log: (line) => out(')' + line),\n  splitOnLimits: true,\n});\n";
   const said =
     '// splitOnLimits: true\nconst writer = new BulkDataWriter({\n  connection,\n  /* splitOnLimits: true */\n});\n';
-  const files = { 'opened.ts': opened, 'glob.ts': glob, 'closed.ts': closed, 'said.ts': said };
+  // Words of a string, a template or a regular expression are no code: a
+  // writer that only says `splitOnLimits: true` there does not split.
+  const string =
+    "const writer = new BulkDataWriter({ connection, label: 'splitOnLimits: true' });\n";
+  const template =
+    'const writer = new BulkDataWriter({ connection, label: `splitOnLimits: true` });\n';
+  const regex =
+    'const writer = new BulkDataWriter({ connection, keeps: /splitOnLimits: true/ });\n';
+  const files = {
+    'opened.ts': opened,
+    'glob.ts': glob,
+    'closed.ts': closed,
+    'said.ts': said,
+    'string.ts': string,
+    'template.ts': template,
+    'regex.ts': regex,
+  };
   const read = (file) => files[file];
 
   assert.equal(writerConstructions(opened).length, 2);
@@ -661,7 +677,7 @@ test('reads a listed file’s constructions as code, whatever a comment or a str
     splittingConstructorOffenders(Object.keys(files), Object.keys(files), read).map(
       (offender) => offender.split(': ')[0],
     ),
-    ['opened.ts', 'glob.ts', 'said.ts'],
+    ['opened.ts', 'glob.ts', 'said.ts', 'string.ts', 'template.ts', 'regex.ts'],
   );
 });
 
