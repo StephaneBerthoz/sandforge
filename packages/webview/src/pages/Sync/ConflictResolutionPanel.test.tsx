@@ -47,9 +47,14 @@ describe('ConflictResolutionPanel', () => {
       filterObject: null,
       filterType: null,
     });
-    // The session writes to DEV-SB, the target picked on the page.
-    useOrgStore.setState({ orgs: [developerOrg({ id: 'org-tgt', alias: 'DEV-SB' })] });
-    useCDCLiveStore.setState({ targetOrgId: 'org-tgt' });
+    // The session this page started writes to DEV-SB; UAT-SB is picked too.
+    useOrgStore.setState({
+      orgs: [
+        developerOrg({ id: 'org-tgt', alias: 'DEV-SB' }),
+        developerOrg({ id: 'org-uat', alias: 'UAT-SB', orgId: '00Dxx0000005678AAA' }),
+      ],
+    });
+    useCDCLiveStore.setState({ targetOrgId: 'org-tgt', sessionTargetOrgId: 'org-tgt' });
     mockPostMessage.mockClear();
   });
 
@@ -198,6 +203,23 @@ describe('ConflictResolutionPanel', () => {
     expect(resolutionsSent()).toEqual(['source_wins', 'source_wins', 'source_wins']);
   });
 
+  it('asks for the org the session writes to, not the target picked since it started', () => {
+    // The pickers can change while the session runs: a confirmation naming
+    // the org picked now would arm a delete in another org by its name.
+    threeUndecided(1);
+    useCDCLiveStore.setState({ targetOrgId: 'org-uat' });
+    render(<ConflictResolutionPanel conflict={makeMockConflict()} />);
+    fireEvent.click(screen.getByTestId('bulk-source-btn'));
+
+    expect(screen.getByText(/3 records of DEV-SB are overwritten/)).toBeDefined();
+    const input = screen.getByTestId('danger-input');
+    const confirm = screen.getByTestId('danger-confirm-btn');
+    fireEvent.change(input, { target: { value: 'UAT-SB' } });
+    expect(confirm.hasAttribute('disabled')).toBe(true);
+    fireEvent.change(input, { target: { value: 'DEV-SB' } });
+    expect(confirm.hasAttribute('disabled')).toBe(false);
+  });
+
   it('keeps the target side a question when a change is a deletion: keeping the target writes nothing', () => {
     threeUndecided(1);
     render(<ConflictResolutionPanel conflict={makeMockConflict()} />);
@@ -207,22 +229,29 @@ describe('ConflictResolutionPanel', () => {
     expect(screen.getByTestId('danger-confirm-btn').hasAttribute('disabled')).toBe(false);
   });
 
-  it('holds the source side, a deletion among its changes, while the target org is not known', () => {
-    threeUndecided(1);
-    useCDCLiveStore.setState({ targetOrgId: null });
-    render(<ConflictResolutionPanel conflict={makeMockConflict()} />);
-    fireEvent.click(screen.getByTestId('bulk-source-btn'));
+  it.each([
+    ['a session this page did not start', null],
+    ['an org no longer listed', 'org-gone'],
+  ])(
+    'holds the source side, a deletion among its changes, for %s, whatever is picked',
+    (_case, sessionTargetOrgId) => {
+      threeUndecided(1);
+      useCDCLiveStore.setState({ targetOrgId: 'org-uat', sessionTargetOrgId });
+      render(<ConflictResolutionPanel conflict={makeMockConflict()} />);
+      fireEvent.click(screen.getByTestId('bulk-source-btn'));
 
-    expect(
-      screen.getByText(
-        "3 records of the target org are overwritten with the source's changes, and deleted where the source deleted them.",
-      ),
-    ).toBeDefined();
-    expect(screen.getByTestId('danger-held').textContent).toContain(
-      'The org these changes go to is not known on this page',
-    );
-    expect(screen.getByTestId('danger-confirm-btn').hasAttribute('disabled')).toBe(true);
-  });
+      expect(
+        screen.getByText(
+          "3 records of the target org are overwritten with the source's changes, and deleted where the source deleted them.",
+        ),
+      ).toBeDefined();
+      expect(screen.queryByTestId('danger-input')).toBeNull();
+      expect(screen.getByTestId('danger-held').textContent).toContain(
+        'This page did not start the session these changes come from',
+      );
+      expect(screen.getByTestId('danger-confirm-btn').hasAttribute('disabled')).toBe(true);
+    },
+  );
 
   it('names the one conflict it resolves in the singular', () => {
     render(<ConflictResolutionPanel conflict={makeMockConflict()} />);

@@ -40,10 +40,12 @@ export const ConflictResolutionPanel: React.FC<ConflictResolutionPanelProps> = (
   const resolveAllTarget = useConflictStore((s) => s.resolveAllTarget);
   const allConflicts = useConflictStore((s) => s.conflicts);
   const unresolvedTotal = unresolvedCount(allConflicts);
-  // The org the session writes to: the target picked for it on the page.
-  const targetOrgId = useCDCLiveStore((s) => s.targetOrgId);
-  const targetOrg = useOrgStore((s) => s.orgs.find((org) => org.id === targetOrgId));
-  const targetName = orgDisplayName(targetOrg, targetOrgId ?? '');
+  // The org the session writes to, as this panel started it: not the target
+  // picked now, which can change while the session runs. Unknown for a
+  // session this panel did not start, or an org no longer listed.
+  const sessionTargetOrgId = useCDCLiveStore((s) => s.sessionTargetOrgId);
+  const targetOrg = useOrgStore((s) => s.orgs.find((org) => org.id === sessionTargetOrgId));
+  const targetName = targetOrg ? orgDisplayName(targetOrg) : '';
   const targetWord = targetName || t('sync.conflictResolution.theTarget');
   /**
    * Changes the source deleted, among those still undecided: applying the

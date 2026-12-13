@@ -1679,7 +1679,7 @@
       "targetAllDescription_one": "No se escribe nada en {{org}}: se descarta {{count}} cambio del origen.",
       "targetAllDescription_other": "No se escribe nada en {{org}}: se descartan {{count}} cambios del origen.",
       "theTarget": "la org de destino",
-      "targetUnknown": "Esta página no conoce la org a la que van estos cambios: elíjala como destino en Seleccionar Orgs y escriba su nombre.",
+      "targetUnknown": "Esta página no inició la sesión de la que vienen estos cambios, o ya no lista la org en la que escribe: decida cada conflicto por separado.",
       "confirmSourceAll_one": "Aplicar el origen a {{count}} conflicto",
       "confirmSourceAll_other": "Aplicar el origen a {{count}} conflictos",
       "confirmTargetAll_one": "Aplicar el destino a {{count}} conflicto",

@@ -1679,7 +1679,7 @@
       "targetAllDescription_one": "Nothing is written to {{org}}: the source's {{count}} change is dropped.",
       "targetAllDescription_other": "Nothing is written to {{org}}: the source's {{count}} changes are dropped.",
       "theTarget": "the target org",
-      "targetUnknown": "The org these changes go to is not known on this page: pick it as the target on Select Orgs, then type its name.",
+      "targetUnknown": "This page did not start the session these changes come from, or no longer lists the org it writes to: decide each conflict on its own.",
       "confirmSourceAll_one": "Apply the source to {{count}} conflict",
       "confirmSourceAll_other": "Apply the source to {{count}} conflicts",
       "confirmTargetAll_one": "Apply the target to {{count}} conflict",

@@ -1,7 +1,7 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
 
 import { MockBridge } from './helpers';
-import { DEV_SANDBOX, MOCK_ORGS, QA_SANDBOX } from './fixtures';
+import { DEV_SANDBOX, MOCK_ORGS, QA_SANDBOX, createMockOrg } from './fixtures';
 import { sendExtensionMessage } from './mocks/vscode-api';
 
 /**
@@ -490,14 +490,66 @@ test.describe('Sync conflicts — bulk resolution', () => {
     await expect(tabBadge(page)).toHaveCount(0);
   });
 
-  test('"apply source to all" over a deletion asks for the target org’s name before it sends', async ({
+  test('"apply source to all" over a deletion asks for the name of the org the session writes to, whatever is picked since', async ({
     page,
   }) => {
     // Applying the source deletes in the target the record the source
     // deleted: armed by the target's name, as every delete of the panel is.
-    await openSyncPanel(page);
+    // The name is that of the org the session was started with: the pickers
+    // can change while it runs, and a confirmation naming the org picked
+    // since would arm a delete in another org.
+    const uat = createMockOrg({
+      id: 'org-uat-1',
+      alias: 'UatSandbox',
+      username: 'uat@sandbox.com',
+    });
+    const bridge = new MockBridge();
+    await bridge.setup(page);
+    await page.addInitScript(() => {
+      (window as unknown as Record<string, unknown>).__SANDFORGE_MODULE__ = 'sync';
+    });
+    await page.goto('/');
+    await bridge.seedOrgs([...MOCK_ORGS, uat]);
+    await expect(page.getByTestId('sync-page')).toBeVisible({ timeout: 10_000 });
     await page.getByLabel('Source', { exact: true }).selectOption(DEV_SANDBOX.id);
     await page.getByLabel('Target', { exact: true }).selectOption(QA_SANDBOX.id);
+
+    // The session starts from the Real-Time tab, writing to QASandbox.
+    await page.getByTestId('tab-realtime').click();
+    // Every request of the publishing objects answered, by its correlation id.
+    await expect
+      .poll(async () => (await outgoing(page, 'realtime:objects')).length)
+      .toBeGreaterThan(0);
+    for (const request of await outgoing(page, 'realtime:objects')) {
+      await sendExtensionMessage(page, {
+        type: 'realtime:objects:response',
+        id: `resp-${String(request.id)}`,
+        correlationId: request.id as string,
+        payload: {
+          objects: [
+            {
+              objectApiName: 'Account',
+              channel: 'ChangeEvents',
+              inTarget: true,
+              externalIdFields: [],
+              syncConfigs: [],
+            },
+          ],
+        },
+      });
+    }
+    await page.getByTestId('cdc-object-checkbox-Account').check();
+    await page.getByTestId('cdc-start-btn').click();
+    await expect.poll(async () => (await outgoing(page, 'realtime:start')).length).toBe(1);
+    await sendExtensionMessage(page, {
+      type: 'realtime:started',
+      id: 'evt-realtime-started',
+      payload: { success: true, sessionId: 'sess-conflicts-1', watchedObjects: ['Account'] },
+    });
+
+    // Another target picked while it runs.
+    await page.getByTestId('tab-sync').click();
+    await page.getByLabel('Target', { exact: true }).selectOption(uat.id);
     await pushConflict(page, ACCOUNT_DELETED);
     await openConflictsTab(page);
     await selectConflict(page, ACCOUNT_DELETED);
@@ -509,8 +561,10 @@ test.describe('Sync conflicts — bulk resolution', () => {
     const input = page.getByTestId('danger-input');
     await expect(input).toBeFocused();
     const confirm = page.getByTestId('danger-confirm-btn');
-    await input.fill('CONFIRM');
-    await expect(confirm).toBeDisabled();
+    for (const word of ['CONFIRM', uat.alias]) {
+      await input.fill(word);
+      await expect(confirm).toBeDisabled();
+    }
     await input.fill(QA_SANDBOX.alias);
     await expect(confirm).toBeEnabled();
     await confirm.click();
@@ -520,6 +574,28 @@ test.describe('Sync conflicts — bulk resolution', () => {
         timeout: 10_000,
       })
       .toEqual(['source_wins']);
+  });
+
+  test('"apply source to all" over a deletion holds its button for a session this page did not start', async ({
+    page,
+  }) => {
+    // No session started here: the page does not know the org it writes to,
+    // whatever is picked, and asks for no name it cannot check.
+    await openSyncPanel(page);
+    await page.getByLabel('Source', { exact: true }).selectOption(DEV_SANDBOX.id);
+    await page.getByLabel('Target', { exact: true }).selectOption(QA_SANDBOX.id);
+    await pushConflict(page, ACCOUNT_DELETED);
+    await openConflictsTab(page);
+    await selectConflict(page, ACCOUNT_DELETED);
+
+    await page.getByTestId('bulk-source-btn').click();
+    await expect(page.getByTestId('danger-held')).toContainText(
+      'This page did not start the session these changes come from',
+    );
+    await expect(page.getByTestId('danger-input')).toHaveCount(0);
+    await expect(page.getByTestId('danger-confirm-btn')).toBeDisabled();
+    await page.keyboard.press('Escape');
+    expect(await resolutionsSent(page)).toHaveLength(0);
   });
 
   test('"apply target to all" sends target_wins, not the source strategy', async ({ page }) => {

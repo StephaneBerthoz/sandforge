@@ -1679,7 +1679,7 @@
       "targetAllDescription_one": "Rien n'est écrit dans {{org}} : {{count}} changement de la source est abandonné.",
       "targetAllDescription_other": "Rien n'est écrit dans {{org}} : {{count}} changements de la source sont abandonnés.",
       "theTarget": "l'org cible",
-      "targetUnknown": "L'org où vont ces changements n'est pas connue de cette page : choisissez-la comme cible dans Sélectionner les orgs, puis tapez son nom.",
+      "targetUnknown": "Cette page n'a pas lancé la session d'où viennent ces changements, ou ne liste plus l'org où elle écrit : tranchez chaque conflit à part.",
       "confirmSourceAll_one": "Appliquer la source à {{count}} conflit",
       "confirmSourceAll_other": "Appliquer la source à {{count}} conflits",
       "confirmTargetAll_one": "Appliquer la cible à {{count}} conflit",

@@ -98,6 +98,18 @@ export interface CDCLiveState {
    * which stream to close.
    */
   sessionId: string | null;
+  /**
+   * The target org the start request in flight names: what `targetOrgId` was
+   * when this panel asked for the session, whatever is picked since.
+   */
+  pendingTargetOrgId: string | null;
+  /**
+   * The org the session this panel started writes to, as it asked for it: the
+   * pickers can change while the session runs, and the target org it was
+   * given cannot. `null` for a session this panel did not start — one that
+   * outlived a reload, or another panel's — or after a refused start.
+   */
+  sessionTargetOrgId: string | null;
   /** Watched objects the source org refused, with its answer, as the host reported them. */
   refused: RefusedObject[];
   /** What the session had to settle for, as the host reported it. */
@@ -234,6 +246,8 @@ const initialState = {
   sourceOrgId: null as string | null,
   targetOrgId: null as string | null,
   sessionId: null as string | null,
+  pendingTargetOrgId: null as string | null,
+  sessionTargetOrgId: null as string | null,
   refused: [] as RefusedObject[],
   notes: [] as string[],
   encryptedLeftOut: [] as EncryptedLeftOut[],
@@ -353,7 +367,7 @@ export const useCDCLiveStore = create<CDCLiveState>((set, get) => ({
       // objects found by Id or an external id.
       ...(state.keepContactPoints ? { keepContactPoints: true } : {}),
     });
-    set({ pendingStartId: id });
+    set({ pendingStartId: id, pendingTargetOrgId: state.targetOrgId || null });
   },
 
   stopStream(): void {
@@ -432,6 +446,9 @@ function handleExtensionMessage(event: MessageEvent): void {
         // `realtime:stop` has to name the stream this opened. A refused start
         // opened none, so it leaves no id behind to stop.
         sessionId: opened && typeof started?.sessionId === 'string' ? started.sessionId : null,
+        // The target the start asked for is the one the session writes to.
+        sessionTargetOrgId: opened ? useCDCLiveStore.getState().pendingTargetOrgId : null,
+        pendingTargetOrgId: null,
         refused: Array.isArray(started?.refused) ? started.refused : [],
         notes: Array.isArray(started?.notes) ? started.notes : [],
         encryptedLeftOut: Array.isArray(started?.encryptedLeftOut) ? started.encryptedLeftOut : [],
@@ -523,6 +540,11 @@ function handleExtensionMessage(event: MessageEvent): void {
       // A response without one says nothing about the id, so it does not clear
       // what is known.
       if (typeof response?.sessionId === 'string' && response.sessionId.length > 0) {
+        // A session other than the one this panel started: its target was
+        // never sent from here, and the one recorded names another org.
+        if (response.sessionId !== useCDCLiveStore.getState().sessionId) {
+          useCDCLiveStore.setState({ sessionTargetOrgId: null });
+        }
         useCDCLiveStore.setState({ sessionId: response.sessionId });
         if (Array.isArray(response.watchedObjects) && response.watchedObjects.length > 0) {
           useCDCLiveStore.setState({ watchedObjects: response.watchedObjects });

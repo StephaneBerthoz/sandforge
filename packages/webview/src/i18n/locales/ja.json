@@ -1580,7 +1580,7 @@
       "sourceAllDescription_other": "{{org}} の {{count}} 件のレコードがソースの変更で上書きされ、ソースで削除されたものは削除されます。",
       "targetAllDescription_other": "{{org}} には何も書き込まれません。ソースの {{count}} 件の変更は破棄されます。",
       "theTarget": "ターゲット組織",
-      "targetUnknown": "これらの変更の書き込み先の組織がこのページでは分かりません。「組織を選択」でターゲットとして選んでから、その名前を入力してください。",
+      "targetUnknown": "このページはこれらの変更の元のセッションを開始していないか、その書き込み先の組織を一覧に表示していません。競合を一つずつ判断してください。",
       "confirmSourceAll_other": "{{count}} 件の競合にソースを適用",
       "confirmTargetAll_other": "{{count}} 件の競合にターゲットを適用",
       "resolved": "解決済み",

@@ -1679,7 +1679,7 @@
       "targetAllDescription_one": "Nada é gravado na {{org}}: {{count}} alteração da origem é descartada.",
       "targetAllDescription_other": "Nada é gravado na {{org}}: {{count}} alterações da origem são descartadas.",
       "theTarget": "org de destino",
-      "targetUnknown": "Esta página não conhece a org para onde vão essas alterações: escolha-a como destino em Selecionar Orgs e digite o nome dela.",
+      "targetUnknown": "Esta página não iniciou a sessão de onde vêm essas alterações, ou não lista mais a org em que ela grava: decida cada conflito separadamente.",
       "confirmSourceAll_one": "Aplicar a origem a {{count}} conflito",
       "confirmSourceAll_other": "Aplicar a origem a {{count}} conflitos",
       "confirmTargetAll_one": "Aplicar o destino a {{count}} conflito",

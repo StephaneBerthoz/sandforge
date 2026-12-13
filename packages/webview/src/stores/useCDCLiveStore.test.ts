@@ -186,6 +186,45 @@ describe('useCDCLiveStore', () => {
     });
   });
 
+  /** A message from the host, as the window receives it. */
+  const fromHost = (type: string, payload: Record<string, unknown>): void => {
+    window.dispatchEvent(new MessageEvent('message', { data: { type, payload } }));
+  };
+
+  it('keeps as the session’s target the org its start named, whatever is picked once it runs', () => {
+    // The pickers can change while a session runs: the org it writes to is
+    // the one its start request named.
+    const store = useCDCLiveStore.getState();
+    store.setOrgs('org-src', 'org-tgt');
+    store.startStream();
+    expect(useCDCLiveStore.getState().sessionTargetOrgId).toBeNull();
+    store.setOrgs('org-src', 'org-other');
+    fromHost('realtime:started', { success: true, sessionId: 'session-1' });
+    expect(useCDCLiveStore.getState().sessionTargetOrgId).toBe('org-tgt');
+
+    useCDCLiveStore.getState().setOrgs('org-src', 'org-later');
+    expect(useCDCLiveStore.getState().sessionTargetOrgId).toBe('org-tgt');
+    // A status of the same session leaves it; the session's end too.
+    fromHost('realtime:status:response', { status: 'syncing', sessionId: 'session-1' });
+    fromHost('realtime:stopped', {});
+    expect(useCDCLiveStore.getState().sessionTargetOrgId).toBe('org-tgt');
+  });
+
+  it('knows no target for a refused start, nor for a session this panel did not start', () => {
+    const store = useCDCLiveStore.getState();
+    store.setOrgs('org-src', 'org-tgt');
+    store.startStream();
+    fromHost('realtime:started', { success: false, error: 'refused' });
+    expect(useCDCLiveStore.getState().sessionTargetOrgId).toBeNull();
+
+    useCDCLiveStore.getState().startStream();
+    fromHost('realtime:started', { success: true, sessionId: 'session-1' });
+    expect(useCDCLiveStore.getState().sessionTargetOrgId).toBe('org-tgt');
+    // Another session, learned from the host's status: not the one started here.
+    fromHost('realtime:status:response', { status: 'syncing', sessionId: 'session-2' });
+    expect(useCDCLiveStore.getState().sessionTargetOrgId).toBeNull();
+  });
+
   it('reads what the host refused and settled for off realtime:started', () => {
     window.dispatchEvent(
       new MessageEvent('message', {
