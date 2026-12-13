@@ -1983,6 +1983,78 @@ describe('OrphanExpander', () => {
       expect(input.remapper.isExisting(ORPHAN_ID)).toBe(true);
       expect(expander.buildErrorReport()).toBeNull();
     });
+
+    it('reads the refusal against the parent as last sent, not as first sent', async () => {
+      // Sent again without the phone a rule refused, the parent is refused as
+      // a duplicate on a field it was no longer sent with — one the target's
+      // automation fills, say. What the run wrote in the phone names nothing
+      // of this refusal, and the refusal names no field the parent went with.
+      const rule = 'Enter the phone in international format';
+      const answers = [
+        {
+          success: false,
+          errors: [
+            { statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message: rule, fields: ['Phone'] },
+          ],
+        },
+        {
+          success: false,
+          errors: [
+            {
+              statusCode: 'DUPLICATE_VALUE',
+              message: `duplicate value found: Phone duplicates value on record with id: ${ANOTHERS}`,
+              fields: [],
+            },
+          ],
+        },
+      ];
+      const deps = {
+        ...makeDeps({
+          describeFields: vi.fn<ExpanderDeps['describeFields']>().mockResolvedValue([
+            ...PARENT_FIELDS,
+            {
+              name: 'Phone',
+              queryable: true,
+              createable: true,
+              isReference: false,
+              type: 'phone',
+            },
+          ]),
+          queryRecords: vi
+            .fn<ExpanderDeps['queryRecords']>()
+            .mockResolvedValue([{ Id: ORPHAN_ID, Name: 'Acme', Phone: '555-0100' }]),
+          insertRecords: vi.fn<ExpanderDeps['insertRecords']>(async (_org, object, rows) =>
+            toSaveOutcomes(
+              rows.map(() => answers.shift()),
+              object,
+            ),
+          ),
+        }),
+        describeObject: vi.fn(async () => ({ keyPrefix: '001', recordTypes: [] })),
+      };
+      const { input } = makeInput(deps, {
+        anonymize: (_object, payload) => ({
+          ...payload,
+          Name: 'Redacted Name',
+          Phone: '******0100',
+        }),
+        writtenByTheRun: () => new Set(['Name', 'Phone']),
+      });
+      const expander = new OrphanExpander(deps);
+
+      await expander.expandForNode(input);
+
+      expect(vi.mocked(deps.insertRecords).mock.calls.map(([, , rows]) => rows)).toEqual([
+        [{ Name: 'Redacted Name', Phone: '******0100' }],
+        [{ Name: 'Redacted Name' }],
+      ]);
+      expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
+      expect(expander.buildErrorReport()?.samples[0].messages).toEqual([
+        `DUPLICATE_VALUE: duplicate value found: Phone duplicates value on record with id: ${ANOTHERS}`,
+        unnamedRefusalNote(['Name']),
+        `Sent again without Phone after the first refusal: FIELD_CUSTOM_VALIDATION_EXCEPTION: ${rule} [Phone]`,
+      ]);
+    });
   });
 
   describe('a parent whose contact point the run drew, refused as a duplicate', () => {
