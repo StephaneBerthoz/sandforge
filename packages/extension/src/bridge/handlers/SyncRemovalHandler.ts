@@ -868,9 +868,11 @@ export class SyncRemovalHandler implements DomainHandler {
         return;
       }
       const clock = orgClock();
-      const listing = await new TimeoutManager(SWEEP_LIST_TIMEOUT_MS).withTimeout(
-        'sync:remove:sweep',
-        async () => {
+      // Stops what the list reads, the dating of the run's records it reads
+      // as it settles the call among it, once its time is up.
+      const stop = new AbortController();
+      const listing = await new TimeoutManager(SWEEP_LIST_TIMEOUT_MS)
+        .withTimeout('sync:remove:sweep', async () => {
           const conn = await getJsforceConnection(
             run.targetOrgId,
             this.deps.orgRegistry,
@@ -885,15 +887,20 @@ export class SyncRemovalHandler implements DomainHandler {
             clock,
             removalOrg(conn, 'sync:remove:sweep'),
             (serverTime) =>
-              this.sweepInputOf(conn, run, 'sync:remove:sweep', undefined, serverTime),
+              this.sweepInputOf(conn, run, 'sync:remove:sweep', stop.signal, serverTime),
+            stop.signal,
           );
           return listSweep(
             sweepOrgOf(conn, 'sync:remove:sweep'),
             input,
             run.removal?.removalSpans ?? [],
           );
-        },
-      );
+        })
+        .catch((err: unknown) => {
+          // Timed out, or failed: what it still reads goes no further.
+          stop.abort();
+          throw err;
+        });
       // Settled by the list that found nothing of it in its window, as
       // `--sweep-list` settles it: read only, the list was no way out on the
       // page, and a run that ended with a call that broke kept the next run

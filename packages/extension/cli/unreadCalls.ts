@@ -235,8 +235,14 @@ async function userOfRun(
   if (run.runUserId !== undefined) return run.runUserId;
   const over = (run.overwritten ?? []).filter(({ ids }) => ids.length > 0);
   if (over.length === 0) return undefined;
-  const window = await writesWindow(runWrites(run, () => org.serverTime()));
-  return window ? writerOf(org, over, window) : undefined;
+  // Strict: the org's clock, or a record written over, that could not be
+  // read throws, and the word is refused. Taken for no user told, a reset
+  // connection settled a call whose records were in the org.
+  const window = await writesWindow(
+    runWrites(run, () => org.serverTime()),
+    true,
+  );
+  return window ? writerOf(org, over, window, undefined, true) : undefined;
 }
 
 /**

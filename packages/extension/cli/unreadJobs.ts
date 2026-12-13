@@ -31,7 +31,7 @@ import {
 } from '../src/modules/sync/inFlightJob.js';
 import type { SyncRunCreations, SyncRunKept } from '../src/modules/sync/SyncRunCreations.js';
 import { ACCEPT_UNREAD_JOB, hourOf, jobLines, jobPricedEnd, jobsJson } from './jobLines.js';
-import type { AcceptedJob } from './inFlightCall.js';
+import type { AcceptedCall, AcceptedJob } from './inFlightCall.js';
 import type { RunRefusal } from './runRefused.js';
 
 /** The code a job accepted before its priced end is refused under. */
@@ -318,7 +318,7 @@ export async function readJobs(
 export function acceptedJobsIn(
   runs: Pick<SyncRunCreations, 'pathOf'> | undefined,
   runId: string,
-): AcceptedJob[] {
+): Array<AcceptedJob | AcceptedCall> {
   if (!runs) return [];
   let text: string;
   try {
@@ -326,7 +326,9 @@ export function acceptedJobsIn(
   } catch {
     return [];
   }
-  return text.split('\n').flatMap((line): AcceptedJob[] => {
+  return text.split('\n').flatMap((line): Array<AcceptedJob | AcceptedCall> => {
+    // A call settled at a word: its mark, `by: "accepted"`.
+    if (line.includes('"callSettled"') && line.includes('"accepted"')) return acceptedCallOf(line);
     if (!line.includes('"settledBy"')) return [];
     let value: unknown;
     try {
@@ -360,4 +362,26 @@ export function withSettledJobs(answer: string, jobs: readonly JobAnswered[]): s
   const read = JSON.parse(answer) as Record<string, unknown>;
   const { elapsedMs, ...rest } = read;
   return `${JSON.stringify({ ...rest, jobsSettled, elapsedMs }, null, 2)}\n`;
+}
+
+/** The call a `callSettled` line of the run's file says the person settled, or nothing. */
+function acceptedCallOf(line: string): AcceptedCall[] {
+  let value: unknown;
+  try {
+    value = JSON.parse(line);
+  } catch {
+    return [];
+  }
+  const mark = (value as { callSettled?: Record<string, unknown> }).callSettled;
+  if (!mark || mark['by'] !== 'accepted') return [];
+  const { object, at, settledAt } = mark;
+  if (typeof object !== 'string' || typeof at !== 'string') return [];
+  return [
+    {
+      call: true,
+      objectApiName: object,
+      at,
+      ...(typeof settledAt === 'string' ? { settledAt } : {}),
+    },
+  ];
 }

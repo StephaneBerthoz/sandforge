@@ -33,7 +33,7 @@
 
 import type { ForgeSweepListing, ForgeSweepResult, ForgeWrittenBetween } from '@sandforge/shared';
 import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
-import { SWEEP_TRAIL_MS, type SweepInput } from '../forge/ForgeRunSweep.js';
+import { SWEEP_TRAIL_MS, USER_UNTOLD_REFUSAL, type SweepInput } from '../forge/ForgeRunSweep.js';
 import { seedWrittenBetween, type RunWrites } from '../seed/seedRunSweep.js';
 import type { CallSettledBy, SyncRunCreations, SyncRunKept } from './SyncRunCreations.js';
 
@@ -76,12 +76,18 @@ export interface InFlightCall {
 export type CallUnchecked = 'runGone' | 'userUnknown';
 
 /**
- * What a removal does beside settling a call at a word, as its line says it:
- * the command is the run's removal, and takes back the rest of the run.
+ * What a removal does beside settling a call at a word, as its line says it
+ * for Seed and Sync alike: the command is the run's removal, and takes back
+ * the rest of the run.
  */
 export const ACCEPT_UNREAD_CALL_DOES =
-  'deleting nothing of the call, as that removal takes back the rest of the run: what it ' +
-  'wrote over given back, what it deleted brought back';
+  'deleting nothing of the call, as that removal takes back the rest of the run';
+
+/**
+ * {@link ACCEPT_UNREAD_CALL_DOES}, of a Sync run, which writes over records
+ * and deletes some: a seed does neither.
+ */
+export const ACCEPT_UNREAD_CALL_DOES_SYNC = `${ACCEPT_UNREAD_CALL_DOES}: what it wrote over given back, what it deleted brought back`;
 
 /**
  * The flag of a seed's or a sync's removal that settles, at the person's
@@ -183,6 +189,20 @@ export interface AcceptedJob {
   settledAt?: string;
 }
 
+/**
+ * A REST call of the run the person settled at a word, no sweep able to
+ * check its window ({@link ACCEPT_UNREAD_CALL}), as its mark in the run's
+ * file says it (`callSettled`, `by: "accepted"`).
+ */
+export interface AcceptedCall {
+  call: true;
+  objectApiName: string;
+  /** When it went, by this machine's clock. */
+  at: string;
+  /** When the person settled it. */
+  settledAt?: string;
+}
+
 /** An ISO date as the day and the minute it says, in UTC; as it is when it says none. */
 export function minuteOf(at: string | number): string {
   const date = new Date(at);
@@ -201,7 +221,9 @@ export function minuteOf(at: string | number): string {
  *
  * @param jobs - The jobs the run's file names that no line of it answers,
  *   which this removal did not read back: a preview reads none.
- * @param accepted - The jobs the person settled (`acceptedJobsIn`).
+ * @param accepted - The jobs and the calls the person settled
+ *   (`acceptedJobsIn`): settled so, a call that had written in the org left
+ *   "The run created nothing" said of a run it wrote in.
  */
 export function nothingToRemoveLines(
   removedAt: string | undefined,
@@ -209,7 +231,7 @@ export function nothingToRemoveLines(
   target: string,
   listingWords: string,
   jobs = 0,
-  accepted: readonly AcceptedJob[] = [],
+  accepted: ReadonlyArray<AcceptedJob | AcceptedCall> = [],
 ): string[] {
   const head =
     removedAt !== undefined
@@ -221,9 +243,10 @@ export function nothingToRemoveLines(
     head,
     ...(call ? [inFlightCallLine(call, target, listingWords)] : []),
     ...accepted.map(
-      (job) =>
-        `  Bulk API job ${job.job} (${job.objectApiName}), sent ${minuteOf(job.at)}, was ` +
-        `settled as you accepted${job.settledAt !== undefined ? ` on ${minuteOf(job.settledAt)}` : ''}: ` +
+      (one) =>
+        `  ${'job' in one ? `Bulk API job ${one.job} (${one.objectApiName})` : `a call of ${one.objectApiName}`}` +
+        `, sent ${minuteOf(one.at)}, was settled as you accepted` +
+        `${one.settledAt !== undefined ? ` on ${minuteOf(one.settledAt)}` : ''}: ` +
         `what it may have written is in ${target}, in no file`,
     ),
   ];
@@ -343,21 +366,32 @@ export async function sweepInputOfRun(
   if (objects.length === 0) return input;
   if (calls.length > 0) {
     // Read, and none of them left: `null`, nothing of the org's to date the
-    // window by. Bounded, the read looks at the first ids of each object and
-    // its last; finding nothing there, it reads them all before it says so:
-    // a removal that kept records changed since, then a purged recycle bin,
-    // leave some only in the middle, and read as gone the call's window was
-    // said unchecked while the records still dated it.
+    // window by. The sweep's own read went through them all: finding none,
+    // nothing is read again. Finding some, the read looks at the first ids
+    // of each object and its last, then at those between when it finds
+    // nothing there: a removal that kept records changed since, then a
+    // purged recycle bin, leave some only in the middle, and read as gone
+    // the call's window was said unchecked while the records still dated it.
+    const found = input.writtenBetween !== undefined;
     clock.datesRecordsBy(async () => {
-      const bounded = await seedWrittenBetween(
+      if (!found) return signal?.aborted ? undefined : null;
+      const ends = await seedWrittenBetween(
         removal,
         run.created,
         signal,
         RECORDS_DATING_STATEMENTS,
       );
       const dated =
-        bounded ??
-        (signal?.aborted ? undefined : await seedWrittenBetween(removal, run.created, signal));
+        ends ??
+        (signal?.aborted
+          ? undefined
+          : await seedWrittenBetween(
+              removal,
+              run.created,
+              signal,
+              RECORDS_DATING_STATEMENTS,
+              'middle',
+            ));
       return dated ?? (signal?.aborted ? undefined : null);
     });
   }
@@ -582,14 +616,13 @@ export async function settleCoveredCall(input: {
       unchecked: 'runGone',
     };
   }
-  // A run that created nothing, whose user is kept nowhere: the sweep, which
-  // looks for what that user created, is refused, and nothing else settles
-  // the call. Named as stays the sweep was refused, it had no way out.
-  if (
-    !input.run.created.some((object) => object.ids.length > 0) &&
-    input.run.runUserId === undefined &&
-    listing?.refusal !== undefined
-  ) {
+  // A run that created nothing, whose user is kept nowhere and told by
+  // nothing it wrote over: the sweep, which looks for what that user
+  // created, is refused for it (`USER_UNTOLD_REFUSAL`, said of no other
+  // run), and nothing else settles the call. Named as stays the sweep was
+  // refused, it had no way out. Only that refusal: one for anything else —
+  // the org's clock unread — is no word to settle at.
+  if (listing?.refusal === USER_UNTOLD_REFUSAL) {
     return {
       ...stays(
         `the sweep was refused (${listing.refusal}), and the run created nothing to tell the ` +

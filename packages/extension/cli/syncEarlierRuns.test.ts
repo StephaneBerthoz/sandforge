@@ -69,7 +69,9 @@ describe('cliEarlierRuns', () => {
       ]),
     ).toContain(
       `; when nothing the run created is left in the org to date a call's window, ${removal} ` +
-        `--accept-unread-call Contact@${at} settles it at your word, deleting nothing`,
+        `--accept-unread-call Contact@${at} settles it at your word, deleting nothing of the ` +
+        'call, as that removal takes back the rest of the run: what it wrote over given back, ' +
+        'what it deleted brought back',
     );
   });
 

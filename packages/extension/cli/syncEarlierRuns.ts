@@ -10,7 +10,7 @@
 import type { EarlierRuns } from '../src/modules/sync/earlierRunOpen.js';
 import {
   ACCEPT_UNREAD_CALL,
-  ACCEPT_UNREAD_CALL_DOES,
+  ACCEPT_UNREAD_CALL_DOES_SYNC,
   callWord,
 } from '../src/modules/sync/inFlightCall.js';
 import {
@@ -59,7 +59,7 @@ export function cliEarlierRuns(
         `list what it left with ${removal} --sweep-list, then take it back with ${removal} --sweep` +
         (accept.length > 0
           ? `; when nothing the run created is left in the org to date a call's window, ` +
-            `${removal}${accept.join('')} settles it at your word, ${ACCEPT_UNREAD_CALL_DOES}`
+            `${removal}${accept.join('')} settles it at your word, ${ACCEPT_UNREAD_CALL_DOES_SYNC}`
           : '')
       );
     },

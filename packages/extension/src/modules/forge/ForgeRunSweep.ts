@@ -201,7 +201,7 @@ export const SWEEP_LOOK_BOUND = 300;
 const PAGE = 2_000;
 
 /** The run's records read per object to tell the user it wrote as. */
-const USER_SAMPLE = 50;
+export const USER_SAMPLE = 50;
 
 /** Objects whose records are read for that user before it is taken as told. */
 const USER_SAMPLE_OBJECTS = 3;
@@ -411,9 +411,10 @@ export interface SweepInput {
    */
   runUserId?: string;
   /**
-   * The user the run wrote as, told where none of its records can tell it: a
-   * Sync run that created nothing and only wrote over records the target
-   * held (`seedSweepInput`). Records the run created tell it first.
+   * The user the run wrote as, told where the sweep's own read cannot
+   * (`seedSweepInput`): of a Sync run that created nothing and only wrote
+   * over records the target held, by those records; of a run that created
+   * records, by who created those a whole read found, its first ones gone.
    */
   user?: string;
   /** What tells the records tied to the run, the only ones it takes, from the rest, which it lists. */
@@ -538,6 +539,15 @@ interface SweptObject {
 }
 
 /**
+ * Why the sweep of a run that created nothing is refused when none of the
+ * records it wrote over tells the user it wrote as: what a removal of its
+ * call reads to name the word that settles it instead (`settleCoveredCall`).
+ */
+export const USER_UNTOLD_REFUSAL =
+  'The run created nothing, and none of the records it wrote over still says, in its window, ' +
+  'who last modified it: the user it wrote as cannot be told, and nothing is swept.';
+
+/**
  * The user the run wrote as, by the creator of its records, read from the
  * org and its recycle bin: a run's records may be gone by the time it is
  * swept, a removal having taken them. A few records of a few objects are
@@ -547,6 +557,7 @@ async function runUserOf(
   org: RemovalOrg,
   created: SweepInput['created'],
   stopped: () => boolean,
+  told?: string,
 ): Promise<{ user: string } | { refusal: string }> {
   /** The id of each creator, by its key. */
   const creators = new Map<string, string>();
@@ -576,6 +587,8 @@ async function runUserOf(
     }
   }
   if (creators.size === 1) return { user: [...creators.values()][0] };
+  // None of its first records read: who created those a whole read found.
+  if (creators.size === 0 && told !== undefined) return { user: told };
   if (creators.size > 1) {
     return {
       refusal:
@@ -814,18 +827,15 @@ async function findSweep(
     input.runUserId !== undefined && SF_ID_RE.test(input.runUserId) ? input.runUserId : undefined;
   const toldUser = input.user !== undefined && SF_ID_RE.test(input.user) ? input.user : undefined;
   const createdAny = input.created.some((object) => object.ids.length > 0);
+  // Its records tell it first; told by who created those of them a whole
+  // read found, a run's user goes when the first ones are gone.
   const told = kept
     ? { user: kept }
     : createdAny
-      ? await runUserOf(org, input.created, stopped)
+      ? await runUserOf(org, input.created, stopped, toldUser)
       : toldUser !== undefined
         ? { user: toldUser }
-        : {
-            refusal:
-              'The run created nothing, and none of the records it wrote over still says, in its ' +
-              'window, who last modified it: the user it wrote as cannot be told, and nothing is ' +
-              'swept.',
-          };
+        : { refusal: USER_UNTOLD_REFUSAL };
   if ('refusal' in told) {
     listing.refusal = told.refusal;
     findings.stopped = stopped();

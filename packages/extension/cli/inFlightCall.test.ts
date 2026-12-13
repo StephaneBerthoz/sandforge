@@ -229,6 +229,47 @@ describe('what a sweep of a run that stopped during a call is told', () => {
     expect(input.writtenBetween).toBeUndefined();
   });
 
+  it('reads the run’s records as gone, the sweep’s own read having found none, without reading them again', async () => {
+    // Read again whole, a run of 5,000 records gone took twice its reads.
+    const clock = orgClock();
+    const queryDeleted = vi.fn(async () => ({ records: [] }));
+    await sweepInputOfRun(
+      { runId: 'run-cut', inFlight: { ...CALL }, created } as never,
+      clock,
+      { ...removal, queryDeleted },
+      async () => ({ ...built, writtenBetween: undefined }),
+    );
+
+    expect(await clock.recordsDated()).toBeNull();
+    expect(queryDeleted).not.toHaveBeenCalled();
+  });
+
+  it('reads the lists between the first and the last only when those found none of the run’s records', async () => {
+    const many = [
+      {
+        objectApiName: 'Account',
+        ids: Array.from({ length: 1_000 }, (_, n) => `001${String(n).padStart(12, '0')}AAA`),
+      },
+    ];
+    const clock = orgClock();
+    const read: string[] = [];
+    const queryDeleted = vi.fn(async (soql: string) => {
+      read.push(soql);
+      return { records: [] };
+    });
+    await sweepInputOfRun(
+      { runId: 'run-cut', inFlight: { ...CALL }, created: many } as never,
+      clock,
+      { ...removal, queryDeleted },
+      async () => built,
+    );
+
+    expect(await clock.recordsDated()).toBeNull();
+    // Five lists of 200: the first and the last, then the three between, each once.
+    expect(read).toHaveLength(5);
+    expect(new Set(read).size).toBe(5);
+  });
+
   it('reads the run’s records as gone, once none of them is left, and says the call’s window cannot be checked, naming the word that settles it', async () => {
     const clock = orgClock();
     await sweepInputOfRun(

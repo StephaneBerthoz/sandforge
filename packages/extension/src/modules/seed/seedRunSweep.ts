@@ -60,6 +60,7 @@ import { DUPLICATE_SET_OBJECT } from '../forge/duplicateRecordSets.js';
 import {
   SWEEP_LEAD_MS,
   SWEEP_TRAIL_MS,
+  USER_SAMPLE,
   sweepAutomationOf,
   type SweepInput,
   type SweepTies,
@@ -84,36 +85,121 @@ export async function seedWrittenBetween(
   created: Created,
   signal?: AbortSignal,
   statements?: number,
+  part: 'ends' | 'middle' = 'ends',
 ): Promise<ForgeWrittenBetween | undefined> {
+  return (await createdRead(org, created, signal, statements, part)).written;
+}
+
+/** What {@link seedWrittenBetween} read: the window, and the records it found, by object. */
+interface CreatedRead {
+  written?: ForgeWrittenBetween;
+  found: Map<string, string[]>;
+}
+
+/**
+ * {@link seedWrittenBetween}, with the ids of the records it found.
+ *
+ * @param part - Bounded, which lists of each object: its first and last
+ *   (`ends`), or those between (`middle`), which the first read skipped.
+ */
+async function createdRead(
+  org: Pick<RemovalOrg, 'queryDeleted'>,
+  created: Created,
+  signal: AbortSignal | undefined,
+  statements: number | undefined,
+  part: 'ends' | 'middle',
+): Promise<CreatedRead> {
   let first = Number.POSITIVE_INFINITY;
   let last = Number.NEGATIVE_INFINITY;
+  const found = new Map<string, string[]>();
   for (const { objectApiName, ids } of created) {
     const object = assertSoqlIdentifier(objectApiName);
     const lists = idLists(ids);
     // Bounded, the first lists and the last: the run's first and last
-    // records of the object, as the org gave their ids.
+    // records of the object, as the org gave their ids; or those between.
+    const head = statements !== undefined ? Math.ceil(statements / 2) : 0;
+    const tail = statements !== undefined ? lists.length - Math.floor(statements / 2) : 0;
     const read =
-      statements !== undefined && lists.length > statements
-        ? [
-            ...lists.slice(0, Math.ceil(statements / 2)),
-            ...lists.slice(lists.length - Math.floor(statements / 2)),
-          ]
-        : lists;
+      statements === undefined || lists.length <= statements
+        ? part === 'ends'
+          ? lists
+          : []
+        : part === 'ends'
+          ? [...lists.slice(0, head), ...lists.slice(tail)]
+          : lists.slice(head, tail);
     for (const list of read) {
-      if (signal?.aborted) return undefined;
+      if (signal?.aborted) return { found };
       const answer = await org.queryDeleted(
         `SELECT Id, CreatedDate FROM ${object} WHERE Id IN (${list})`,
       );
       for (const row of answer.records) {
-        const at = Date.parse(String((row as { CreatedDate?: unknown }).CreatedDate ?? ''));
+        const { Id: id, CreatedDate: date } = (row ?? {}) as {
+          Id?: unknown;
+          CreatedDate?: unknown;
+        };
+        const at = Date.parse(String(date ?? ''));
         if (!Number.isFinite(at)) continue;
         first = Math.min(first, at);
         last = Math.max(last, at);
+        if (typeof id === 'string')
+          found.set(objectApiName, [...(found.get(objectApiName) ?? []), id]);
       }
     }
   }
-  if (!Number.isFinite(first) || !Number.isFinite(last)) return undefined;
-  return { first: new Date(first).toISOString(), last: new Date(last).toISOString() };
+  if (!Number.isFinite(first) || !Number.isFinite(last)) return { found };
+  return {
+    written: { first: new Date(first).toISOString(), last: new Date(last).toISOString() },
+    found,
+  };
+}
+
+/** Records read per object, and objects read, to tell who created the run's records. */
+const CREATOR_SAMPLE = 50;
+const CREATOR_SAMPLE_OBJECTS = 3;
+
+/**
+ * Whether the read found one of the first records of an object, which the
+ * sweep reads the run's user from (`USER_SAMPLE`): then it tells it.
+ */
+function firstOnesFound(created: Created, found: ReadonlyMap<string, readonly string[]>): boolean {
+  return created.some(({ objectApiName, ids }) => {
+    const first = new Set(ids.slice(0, USER_SAMPLE).map((id) => id.slice(0, 15)));
+    return (found.get(objectApiName) ?? []).some((id) => first.has(id.slice(0, 15)));
+  });
+}
+
+/**
+ * Who created the records of the run the org still holds, read from those a
+ * read found: one user, or undefined when none tells it, two do, or the
+ * read fails. Read of the run's first records alone, a run whose first ones
+ * were gone said its user could not be read, with records of it in the org.
+ */
+async function creatorOf(
+  org: Pick<RemovalOrg, 'queryDeleted'>,
+  found: ReadonlyMap<string, readonly string[]>,
+  signal?: AbortSignal,
+): Promise<string | undefined> {
+  const creators = new Set<string>();
+  let objectsRead = 0;
+  for (const [objectApiName, ids] of found) {
+    if (objectsRead >= CREATOR_SAMPLE_OBJECTS || creators.size > 1 || signal?.aborted) break;
+    const sample = ids.slice(0, CREATOR_SAMPLE);
+    if (sample.length === 0) continue;
+    try {
+      const [list] = idLists(sample, sample.length);
+      const answer = await org.queryDeleted(
+        `SELECT CreatedById FROM ${assertSoqlIdentifier(objectApiName)} WHERE Id IN (${list})`,
+      );
+      for (const row of answer.records) {
+        const creator = (row as { CreatedById?: unknown } | null)?.CreatedById;
+        if (typeof creator === 'string' && SF_ID.test(creator)) creators.add(creator);
+      }
+      objectsRead++;
+    } catch {
+      return undefined;
+    }
+  }
+  return creators.size === 1 ? [...creators][0] : undefined;
 }
 
 /** What a removal did of the duplicate record sets its deletes left empty. */
@@ -474,15 +560,22 @@ export async function writtenSince(
   };
 }
 
-/** How far the org's clock runs ahead of this machine's, or undefined when it cannot be read. */
-async function orgAheadOf(writes: RunWrites): Promise<number | undefined> {
+/**
+ * How far the org's clock runs ahead of this machine's, or undefined when it
+ * cannot be read.
+ *
+ * @param strict - Throw what the read threw: a caller that settles on a
+ *   user it could not read must not take the failure for "no user".
+ */
+async function orgAheadOf(writes: RunWrites, strict = false): Promise<number | undefined> {
   const now = writes.now ?? (() => new Date());
   try {
     const before = now().getTime();
     const orgNow = Date.parse(await writes.serverTime());
     if (!Number.isFinite(orgNow)) return undefined;
     return orgNow - (before + now().getTime()) / 2;
-  } catch {
+  } catch (err: unknown) {
+    if (strict) throw err;
     return undefined;
   }
 }
@@ -495,12 +588,13 @@ async function orgAheadOf(writes: RunWrites): Promise<number | undefined> {
  */
 export async function writesWindow(
   writes: RunWrites | undefined,
+  strict = false,
 ): Promise<ForgeWrittenBetween | undefined> {
   if (!writes) return undefined;
   const at = Date.parse(writes.at);
   if (!Number.isFinite(at)) return undefined;
   const lastAt = Date.parse(writes.lastAt ?? '');
-  const ahead = await orgAheadOf(writes);
+  const ahead = await orgAheadOf(writes, strict);
   if (ahead === undefined) return undefined;
   const last = Number.isFinite(lastAt) ? Math.max(at, lastAt) : at;
   return { first: new Date(at + ahead).toISOString(), last: new Date(last + ahead).toISOString() };
@@ -527,6 +621,7 @@ export async function writerOf(
   writtenOver: Created,
   written: ForgeWrittenBetween,
   signal?: AbortSignal,
+  strict = false,
 ): Promise<string | undefined> {
   const from = Date.parse(written.first) - SWEEP_LEAD_MS;
   const to = Date.parse(written.last) + SWEEP_TRAIL_MS;
@@ -545,7 +640,9 @@ export async function writerOf(
           `SELECT Id, LastModifiedById, LastModifiedDate FROM ${assertSoqlIdentifier(objectApiName)} WHERE Id IN (${list})`,
         )
       ).records;
-    } catch {
+    } catch (err: unknown) {
+      // Strict, a read that failed is no reader told: the caller refuses.
+      if (strict) throw err;
       continue;
     }
     let told = false;
@@ -614,16 +711,26 @@ export async function seedSweepInput(
   // A run that created nothing is dated by its writes alone. One none of
   // whose records the org holds any more is not: dated by this machine's
   // clock alone, its listing settled a call whose records were in the org.
+  const read = createdAny
+    ? await createdRead(org, created, signal, datingStatements, 'ends')
+    : undefined;
   const writtenBetween = createdAny
-    ? await writtenSince(await seedWrittenBetween(org, created, signal, datingStatements), writes)
+    ? await writtenSince(read?.written, writes)
     : await writesWindow(writes);
   const runUserId =
     kept.runUserId !== undefined && SF_ID.test(kept.runUserId) ? kept.runUserId : undefined;
   const query = org.query?.bind(org);
-  const user =
-    !runUserId && !createdAny && writtenBetween && query
-      ? await writerOf({ query }, writtenOver, writtenBetween, signal)
-      : undefined;
+  // Its user kept nowhere, told by who created the records of it the read
+  // found, when none is among the first ones the sweep reads it from.
+  const user = runUserId
+    ? undefined
+    : createdAny
+      ? read && read.found.size > 0 && !firstOnesFound(created, read.found)
+        ? await creatorOf(org, read.found, signal)
+        : undefined
+      : writtenBetween && query
+        ? await writerOf({ query }, writtenOver, writtenBetween, signal)
+        : undefined;
   const over = writtenOver.filter(({ ids }) => ids.length > 0);
   return {
     writtenBetween,

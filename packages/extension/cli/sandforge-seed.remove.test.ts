@@ -1819,6 +1819,41 @@ describe('sandforge-seed --remove', () => {
           by: 'accepted',
           unchecked: 'runGone',
         });
+        // Settled, the call is named no more by the line of an open call.
+        expect(exit.stderr().split('is settled as you accepted').at(-1)).not.toContain(
+          'broke once it was out, its answer never back',
+        );
+      });
+
+      it('never says, of a seed killed during its first call settled at the word, that it created nothing', async () => {
+        // Settled at the word, its call named no more, the seed read as one
+        // that created nothing at its removal and its preview.
+        cut({ sending: { object: 'Contact', rows: 3, at } });
+        const exit = stubExit();
+        await main(
+          argv(
+            '--remove',
+            runFile,
+            '--target',
+            'TGT',
+            '--accept-unread-call',
+            `Contact@${at}`,
+            '--json',
+          ),
+        ).catch(() => undefined);
+        expect(lastLine()).toMatchObject({
+          callSettled: { object: 'Contact', at, by: 'accepted' },
+        });
+
+        for (const extra of [[], ['--preview']]) {
+          const before = exit.stderr().length;
+          stdout = '';
+          await main(argv('--remove', runFile, '--target', 'TGT', ...extra)).catch(() => undefined);
+          const said = exit.stderr().slice(before) + stdout;
+          expect(said, extra.join(' ')).not.toContain('The run created nothing');
+          expect(said, extra.join(' ')).toContain('names nothing it created');
+          expect(said, extra.join(' ')).toContain('a call of Contact, sent ');
+        }
       });
 
       it('settles every call that broke with one listing, and ends 0 after it', async () => {
