@@ -529,7 +529,20 @@ export interface SyncRunRemovalInfo {
    * settles it once it finds nothing of it left in its window. A Bulk API
    * job is never here (`jobs`).
    */
-  inFlight?: { objectApiName: string; rows: number; broke?: true };
+  inFlight?: {
+    objectApiName: string;
+    rows: number;
+    broke?: true;
+    /** When it went, by this machine's clock, as `--accept-unread-call` names it. */
+    at?: string;
+  };
+  /**
+   * Set, with `inFlight`, for a run that kept no user it wrote as, created
+   * nothing and wrote over nothing: no sweep or list can look for what that
+   * user created in the call's window, and the call is settled at the
+   * person's word alone (`--accept-unread-call`).
+   */
+  userUntold?: true;
   /**
    * The Bulk API jobs the run's file names that no line of it answers, and
    * no read back answered yet: what the org created by them is read back by

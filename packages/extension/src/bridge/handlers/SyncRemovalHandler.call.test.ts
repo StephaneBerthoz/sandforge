@@ -594,7 +594,12 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
 
     await handler.handle(buildMsg('sync:removal:info', { runId: 'run-killed' }));
 
-    expect(infoAnswered()?.inFlight).toEqual({ objectApiName: 'Contact', rows: 2, broke: true });
+    expect(infoAnswered()?.inFlight).toEqual({
+      objectApiName: 'Contact',
+      rows: 2,
+      at: CALL_AT,
+      broke: true,
+    });
     // Listed though it created nothing and ended: the call alone is left.
     await handler.handle(buildMsg('sync:removal:list', {}));
     const [listed] = vi
@@ -655,7 +660,12 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
         .pop()?.payload;
 
     await handler.handle(buildMsg('sync:removal:info', { runId: 'run-killed' }));
-    expect(infoAnswered()?.inFlight).toEqual({ objectApiName: 'Contact', rows: 1, broke: true });
+    expect(infoAnswered()?.inFlight).toEqual({
+      objectApiName: 'Contact',
+      rows: 1,
+      at: CALL_AT,
+      broke: true,
+    });
 
     await handler.handle(buildMsg('sync:remove:sweep', { runId: 'run-killed' }));
     // The contact the call wrote is in its window: the list leaves it named.
@@ -704,7 +714,7 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
 
   it('tells the page no broke of a call the run stopped during', async () => {
     await handler.handle(buildMsg('sync:removal:info', { runId: 'run-killed' }));
-    expect(infoAnswered()?.inFlight).toEqual({ objectApiName: 'Contact', rows: 1 });
+    expect(infoAnswered()?.inFlight).toEqual({ objectApiName: 'Contact', rows: 1, at: CALL_AT });
 
     org.rows.set('Contact', []);
     await handler.handle(buildMsg('sync:remove', { runId: 'run-killed', sweep: true }));
@@ -726,10 +736,13 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
 
     const said = removed()?.inFlightCall?.said ?? '';
     expect(said).toContain(
-      '2 tied to nothing, which “Sweep first” with what is tied to nothing ticked takes unless ' +
-        "hand work is seen; the list under “Sweep first” in the removal's confirmation lists them",
+      "2 tied to nothing, which the removal's sweep with its box for what is tied to nothing " +
+        "ticked takes unless hand work is seen; the sweep's list in the removal's confirmation " +
+        'lists them',
     );
     expect(said).not.toMatch(/--sweep/);
+    // Nor a label of the page in English, which the other languages do not show.
+    expect(said).not.toContain('“');
   });
 
   it('says, before any button, that a run into a production org naming its call alone cannot be swept, with the run’s file for the command line', async () => {
@@ -755,6 +768,49 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
     });
     // Nothing was asked of the org to say it.
     expect(getJsforceConnection).not.toHaveBeenCalled();
+  });
+
+  it('tells the page a run whose user nothing tells, kept nowhere, created nothing and wrote over nothing, and no other', async () => {
+    // Offered the list for its call in a production org, the card sent the
+    // person to a listing that refuses for want of a user, and to a word it
+    // never named.
+    const head = (runUserId?: string) => ({
+      run: {
+        runId: 'run-killed',
+        configId: 'cfg-1',
+        configName: 'Contacts',
+        sourceOrgId: 'org-source',
+        targetOrgId: TARGET_ORG,
+        startedAt: STARTED,
+        answersNameJobs: true,
+        ...(runUserId ? { runUserId } : {}),
+      },
+    });
+    const write = (...lines: unknown[]) =>
+      writeFileSync(
+        join(storage, SYNC_RUNS_DIR, 'run-killed.ndjson'),
+        lines.map((line) => JSON.stringify(line)).join('\n') + '\n',
+      );
+
+    write(head(), { sending: { object: 'Invoice__c', rows: 2, at: CALL_AT } });
+    await handler.handle(buildMsg('sync:removal:info', { runId: 'run-killed' }));
+    expect(infoAnswered()).toMatchObject({
+      inFlight: { objectApiName: 'Invoice__c', rows: 2, at: CALL_AT },
+      userUntold: true,
+    });
+
+    // Its user kept, or told by the records it created: none of it.
+    write(head(USER), { sending: { object: 'Invoice__c', rows: 2, at: CALL_AT } });
+    await handler.handle(buildMsg('sync:removal:info', { runId: 'run-killed' }));
+    expect(infoAnswered()).not.toHaveProperty('userUntold');
+    write(
+      head(),
+      { sending: { object: 'Account', rows: 1, at: WRITTEN_AT } },
+      { object: 'Account', created: [ACCOUNT], at: WRITTEN_AT },
+      { sending: { object: 'Invoice__c', rows: 2, at: CALL_AT } },
+    );
+    await handler.handle(buildMsg('sync:removal:info', { runId: 'run-killed' }));
+    expect(infoAnswered()).not.toHaveProperty('userUntold');
   });
 
   it('offers the removal of a run naming its call alone into a sandbox, as before', async () => {
@@ -793,7 +849,7 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
       .mock.calls.map(([message]) => message as BaseMessage & { payload: Record<string, unknown> })
       .filter((message) => message.type === 'sync:remove:error');
     expect(String(refused?.payload.message)).toContain(
-      'The call of 1 Contact row(s) it stopped during stays named',
+      'The call of 1 Contact row(s) the run stopped during stays named',
     );
 
     // Asked again with its sweep, the removal settles the call.

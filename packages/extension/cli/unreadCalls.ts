@@ -32,7 +32,12 @@ import {
   type CallUnchecked,
   type InFlightCall,
 } from '../src/modules/sync/inFlightCall.js';
-import type { SyncRunCreations, SyncRunKept } from '../src/modules/sync/SyncRunCreations.js';
+import {
+  syncRestorePlan,
+  syncUndeletePlan,
+  type SyncRunCreations,
+  type SyncRunKept,
+} from '../src/modules/sync/SyncRunCreations.js';
 import type { RunRefusal } from './runRefused.js';
 import { ACCEPT_UNREAD_JOB } from './jobLines.js';
 import { acceptedJobArgsOf, refuseJobsNotNamed, type AcceptedJobArgs } from './unreadJobs.js';
@@ -299,4 +304,57 @@ export function acceptSeedCalls(
 ): ReturnType<typeof acceptCalls> {
   const [subject, run, call, conn, accepted, say, refuse] = args;
   return acceptCalls(subject, run, call, conn, accepted, say, refuse, 'sandforge seed --remove');
+}
+
+/**
+ * Whether a removal's line refused where it stands — a production org, where
+ * `removalRefusal` turns down every removal — only settles calls at the
+ * person's word, and so goes on there: `--accept-unread-call` given, no
+ * sweep, no mute, no Bulk API job of the run to read back, nothing the run
+ * wrote over to give back nor deleted to bring back. The word writes a mark
+ * in the run's file alone, behind its own guard (`UNREAD_CALL_READABLE`: no
+ * record the run created left in the org or its recycle bin, and of a run
+ * that created none, no user its writes tell), and the removal it rides on
+ * is not made there ({@link wordAloneEnd}). Refused with the rest, a call no
+ * sweep could check in a production org had no way out: its listing named
+ * the word, and the word met the same refusal.
+ */
+export function settlesAtAWordAlone(
+  args: AcceptedCallArgs & { sweep: boolean; muteAutomation: boolean },
+  run: Pick<SyncRunKept, 'jobs' | 'overwritten' | 'deleted' | 'removal'>,
+): boolean {
+  return (
+    (args.acceptUnreadCalls?.length ?? 0) > 0 &&
+    !args.sweep &&
+    !args.muteAutomation &&
+    (run.jobs ?? []).length === 0 &&
+    syncRestorePlan(run).length === 0 &&
+    syncUndeletePlan(run).length === 0
+  );
+}
+
+/**
+ * How a removal's line that settled calls at a word alone ends
+ * ({@link settlesAtAWordAlone}): the removal is not made where it stands,
+ * and its status is partial while a call of the run stays named.
+ *
+ * @param target - The org, as the line names it.
+ * @param run - The run as its file reads once the word was heard.
+ */
+export function wordAloneEnd(
+  target: string,
+  run: Pick<SyncRunKept, 'end' | 'inFlight' | 'brokenCalls'>,
+): { lines: string[]; status: 'success' | 'partial' } {
+  const open = restCallsOpen(run);
+  const named =
+    open.length > 0
+      ? `, and ${open.length} call(s) of the run stay named: ${open.map(callWord).join(', ')}`
+      : '';
+  return {
+    lines: [
+      `${target} takes no delete: the removal is not made there, and nothing of the run is ` +
+        `taken back; ${ACCEPT_UNREAD_CALL} settles at your word the call(s) it names${named}`,
+    ],
+    status: open.length > 0 ? 'partial' : 'success',
+  };
 }

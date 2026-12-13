@@ -151,27 +151,39 @@ const UncheckedCall: React.FC<{
 };
 
 /**
- * Of a run whose target allows no delete, the command line that lists what
- * the run's user created in the window of the call it names, deleting
- * nothing, and settles the call once it finds nothing of it there: no sweep
- * of the page's can, and the next run of the configuration stays refused
- * until one does. Offered the removal instead, the page led to a sweep
- * Production Guard refused, and its card to deleting by hand in production.
+ * Of a run whose target allows no delete, the command line that settles the
+ * call it names: no sweep of the page's can, and the next run of the
+ * configuration stays refused until one does. Offered the removal instead,
+ * the page led to a sweep Production Guard refused, and its card to deleting
+ * by hand in production.
+ *
+ * Its list, which looks through the call's window for what the run's user
+ * created there and settles the call once nothing of it is left; or, of a run
+ * whose user nothing tells (`userUntold`), whose list is refused for it, the
+ * word that settles the call at the person's own (`--accept-unread-call`),
+ * which takes nothing else back. Given the list for such a run, the card
+ * promised a settlement the list never made.
  */
 const ProductionCall: React.FC<{
   call: NonNullable<SyncRunRemovalInfo['inFlight']>;
+  userUntold: boolean;
   runFile: string;
   targetWord: string;
   org: string;
-}> = ({ call, runFile, targetWord, org }) => {
+}> = ({ call, userUntold, runFile, targetWord, org }) => {
   const { t } = useTranslation();
+  const word = userUntold && call.at !== undefined;
   return (
     <div className="flex flex-col gap-0.5" data-testid="sync-removal-call-production">
       <p className="text-[11px] text-status-warning">
-        {t('runRemoval.sync.callProduction', { call: callNamedOf(t, call), org })}
+        {t(word ? 'runRemoval.sync.callProductionWord' : 'runRemoval.sync.callProduction', {
+          call: callNamedOf(t, call),
+          org,
+        })}
       </p>
       <code className="text-[10px] font-mono text-text-primary wrap-break-word">
-        {`sandforge sync --remove ${quotedPath(runFile)} --target ${targetWord} --sweep-list`}
+        {`sandforge sync --remove ${quotedPath(runFile)} --target ${targetWord} ` +
+          (word ? `--accept-unread-call ${call.objectApiName}@${call.at}` : '--sweep-list')}
       </code>
       {targetWord === ALIAS_PLACEHOLDER && (
         <p className="text-[10px] text-text-secondary">{t('asCode.noAlias', { org })}</p>
@@ -649,6 +661,7 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
         {kept.refusal.code === 'GUARD_BLOCKED' && kept.inFlight && kept.runFile !== undefined && (
           <ProductionCall
             call={kept.inFlight}
+            userUntold={kept.userUntold === true}
             runFile={kept.runFile}
             targetWord={targetWord}
             org={org}

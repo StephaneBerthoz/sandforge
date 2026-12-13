@@ -271,7 +271,7 @@ describe('SyncRemovalHandler', () => {
         expect.objectContaining({
           runId: 'run-cut',
           created: 0,
-          inFlight: { objectApiName: 'Contact', rows: 12_000 },
+          inFlight: { objectApiName: 'Contact', rows: 12_000, at: expect.any(String) },
         }),
       ]);
     });

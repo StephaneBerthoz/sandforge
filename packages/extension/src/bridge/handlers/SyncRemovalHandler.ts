@@ -358,8 +358,12 @@ export class SyncRemovalHandler implements DomainHandler {
             inFlight: {
               objectApiName: callOpen.objectApiName,
               rows: callOpen.rows,
+              at: callOpen.at,
               ...brokeOf(callOpen),
             },
+            // No list can look for its user: the card names the word, which
+            // the command line takes where no sweep deletes.
+            ...(userUntold(run) ? { userUntold: true as const } : {}),
           }
         : {}),
       ...((run.jobs ?? []).length > 0
@@ -1661,6 +1665,18 @@ export class SyncRemovalHandler implements DomainHandler {
 }
 
 /**
+ * Whether no sweep or list can tell the user a run wrote as: kept nowhere,
+ * and told by nothing it created or wrote over (`USER_UNTOLD_REFUSAL`).
+ * Offered the list for its call, a run into a production org was sent to a
+ * listing that refuses, and to a word the card never named.
+ */
+function userUntold(run: Pick<SyncRunKept, 'runUserId' | 'created' | 'overwritten'>): boolean {
+  const none = (objects: ReadonlyArray<{ ids: readonly string[] }>): boolean =>
+    objects.every(({ ids }) => ids.length === 0);
+  return run.runUserId === undefined && none(run.created) && none(run.overwritten ?? []);
+}
+
+/**
  * A call that broke once it was out, as the page is told it: the run did not
  * stop during it, and of a run that ended, "the call the run stopped during"
  * was false.
@@ -1674,21 +1690,24 @@ function callNamedWords(
   call: Pick<InFlightCall, 'objectApiName' | 'rows' | 'broke'>,
   the: 'The' | 'the' = 'the',
 ): string {
-  const how = call.broke ? 'that broke once it was out' : 'it stopped during';
+  // "it stopped during" read with no run before it once the log line no
+  // longer began with the run: the run is named.
+  const how = call.broke ? 'that broke once it was out' : 'the run stopped during';
   return `${the} call of ${call.rows} ${call.objectApiName} row(s) ${how}`;
 }
 
 /**
  * The options of a sweep, as the line the card shows of a call left named
- * names them: the boxes of the removal's confirmation, which the page offers,
- * never the command line's flags, which it does not take.
+ * names them: the sweep of the removal's confirmation and its boxes, by what
+ * they do, never the command line's flags, which the page does not take, nor
+ * a label of the page in English, which another language does not show.
  */
 const PANEL_OPTION_WORDS: OptionWords = (option) =>
   ({
-    '--sweep': '“Sweep first”',
-    '--sweep-late': '“Sweep first” with what came late ticked',
-    '--sweep-untied': '“Sweep first” with what is tied to nothing ticked',
-    '--sweep-list': "the list under “Sweep first” in the removal's confirmation",
+    '--sweep': "the removal's sweep",
+    '--sweep-late': "the removal's sweep with its box for what came late ticked",
+    '--sweep-untied': "the removal's sweep with its box for what is tied to nothing ticked",
+    '--sweep-list': "the sweep's list in the removal's confirmation",
   })[option] ?? option;
 
 /**

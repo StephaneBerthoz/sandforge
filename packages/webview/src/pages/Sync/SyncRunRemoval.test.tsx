@@ -224,9 +224,48 @@ describe('SyncRunRemoval', () => {
       'sandforge sync --remove /home/someone/storage/sync-runs/run-1.ndjson --target ' +
         'DEV-SANDBOX --sweep-list',
     );
+    // What it lists holds the user's work by hand too: to check before deleting.
+    expect(call).toContain(
+      "What it lists, that user's own work by hand among it, is yours to check, then to " +
+        'delete in DEV-SANDBOX itself if the call wrote it:',
+    );
     expect(screen.queryByTestId('sync-removal-remove')).toBeNull();
     // Its file names nothing it created: "0 created" would read false of it.
     expect(screen.queryByTestId('sync-removal-created')).toBeNull();
+  });
+
+  it('gives, for a run into a production org whose user nothing tells, the word that settles its call, never the list, which is refused for it', () => {
+    // Given the list, the card promised a settlement the list never made:
+    // with no user to look for, the list is refused and names the word.
+    const untold: SyncRunRemovalInfo = {
+      ...KEPT,
+      created: 0,
+      left: [],
+      inFlight: { objectApiName: 'Invoice__c', rows: 2, at: '2026-10-14T08:00:06.000Z' },
+      userUntold: true,
+      runFile: '/home/someone/storage/sync-runs/run-1.ndjson',
+      refusal: {
+        code: 'GUARD_BLOCKED',
+        message: 'Deleting records is not allowed in the production org org-dev.',
+      },
+    };
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', { info: untold });
+
+    const call = screen.getByTestId('sync-removal-call-production').textContent ?? '';
+    expect(call).toContain(
+      "no list can look for what the run's user created, the run having neither kept that " +
+        'user nor written over a record that tells it. Once you are sure nothing of the call is ' +
+        'left in DEV-SANDBOX, the command line settles it at your word, deleting nothing and ' +
+        'taking nothing else back:',
+    );
+    expect(call).toContain(
+      'sandforge sync --remove /home/someone/storage/sync-runs/run-1.ndjson --target ' +
+        'DEV-SANDBOX --accept-unread-call Invoice__c@2026-10-14T08:00:06.000Z',
+    );
+    expect(call).not.toContain('--sweep-list');
+    expect(call).not.toContain('settles the call once it finds nothing');
+    expect(screen.queryByTestId('sync-removal-remove')).toBeNull();
   });
 
   it('gives no command line for a run refused for another reason than the guard', () => {

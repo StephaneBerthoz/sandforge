@@ -44,6 +44,8 @@ vi.mock('./sandforge-clone.js', async (original) => ({
 import { makeConn } from './sfSession.js';
 import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import { main } from './sandforge-sync.js';
+import { settlesAtAWordAlone, wordAloneEnd } from './unreadCalls.js';
+import type { SyncRunKept } from '../src/modules/sync/SyncRunCreations.js';
 
 /** A fake id: the object's prefix and a counter, the length of a real one. */
 const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
@@ -222,5 +224,58 @@ describe('--accept-unread-call refused while a record of the run dates the callâ
     ).toBe(1);
     expect(stderr + stdout).toContain('UNREAD_CALL_READABLE');
     expect(stderr + stdout).not.toContain('two users');
+  });
+});
+
+describe('the word alone, where the removal it rides on is refused', () => {
+  const word = {
+    acceptUnreadCalls: ['Contact@2026-10-14T08:00:06.000Z'],
+    sweep: false,
+    muteAutomation: false,
+  };
+  /** A run whose only open thing is its call: nothing written over, deleted or under way in a job. */
+  const callOnly = { created: [], end: undefined } as unknown as SyncRunKept;
+
+  it('goes on with the word alone, nothing to give back, bring back or read back, no sweep and no mute', () => {
+    expect(settlesAtAWordAlone(word, callOnly)).toBe(true);
+  });
+
+  it('never goes on for a line without the word, or with a sweep or a mute, which would write', () => {
+    expect(settlesAtAWordAlone({ ...word, acceptUnreadCalls: [] }, callOnly)).toBe(false);
+    expect(settlesAtAWordAlone({ sweep: false, muteAutomation: false }, callOnly)).toBe(false);
+    expect(settlesAtAWordAlone({ ...word, sweep: true }, callOnly)).toBe(false);
+    expect(settlesAtAWordAlone({ ...word, muteAutomation: true }, callOnly)).toBe(false);
+  });
+
+  it('never goes on for a run with values to give back, records to bring back, or a job to read back', () => {
+    const over = { objectApiName: 'Account', ids: [fakeId('001', 9)] };
+    expect(settlesAtAWordAlone(word, { ...callOnly, overwritten: [over] } as SyncRunKept)).toBe(
+      false,
+    );
+    expect(settlesAtAWordAlone(word, { ...callOnly, deleted: [over] } as SyncRunKept)).toBe(false);
+    expect(
+      settlesAtAWordAlone(word, {
+        ...callOnly,
+        jobs: [{ objectApiName: 'Account', rows: 2, at: '2026-10-14T08:00:06.000Z' }],
+      } as unknown as SyncRunKept),
+    ).toBe(false);
+  });
+
+  it('ends partial, naming them, while a call of the run stays named; success once none does', () => {
+    const at = '2026-10-14T08:00:06.000Z';
+    const still = wordAloneEnd('PROD', {
+      brokenCalls: [{ objectApiName: 'Contact', rows: 3, at, brokeAt: at }],
+      end: { at, status: 'partial' },
+    } as unknown as SyncRunKept);
+    expect(still.status).toBe('partial');
+    expect(still.lines.join('\n')).toContain(`1 call(s) of the run stay named: Contact@${at}`);
+
+    const settled = wordAloneEnd('PROD', {
+      end: { at, status: 'partial' },
+    } as unknown as SyncRunKept);
+    expect(settled.status).toBe('success');
+    expect(settled.lines.join('\n')).toContain(
+      'PROD takes no delete: the removal is not made there, and nothing of the run is taken back',
+    );
   });
 });
