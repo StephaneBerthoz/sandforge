@@ -9,6 +9,7 @@ import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import { duplicateRuleOrg } from '../../test/duplicateRuleOrg.js';
 import { WriteCancelledError } from '../sync/WriteCancelledError.js';
 import { createBulkDmlWriter, DEFAULT_FROZEN_LOAD_BATCH_SIZE } from './BulkDmlWriterAdapter.js';
+import type { CallLine } from '../../core/engine/callLines.js';
 import { journalCallsOf } from './loadJournalCalls.js';
 import { SasPathGuard, findRepoRoot } from './SasPathGuard.js';
 import { SasReferenceIdMappingStore } from './SasReferenceIdMappingStore.js';
@@ -275,7 +276,7 @@ describe('createBulkDmlWriter', () => {
         orgId: 'org-dev',
       });
       const journal = store.journal(new Date('2026-09-24T11:00:00.000Z'));
-      const handed: Array<Promise<void> | void> = [];
+      const handed: CallLine[] = [];
       const writer = {
         insert: vi.fn(
           async (_object: string, _records: unknown[], _batch: number, calls?: WriterCalls) => {
