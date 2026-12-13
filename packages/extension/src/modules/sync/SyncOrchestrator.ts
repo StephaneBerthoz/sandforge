@@ -171,7 +171,7 @@ import {
 } from './SyncFiles.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { idLists } from '../dataops/RecordRemoval.js';
-import type { SyncCreationRecorder } from './SyncRunCreations.js';
+import { afterTheLines, fileStoppedResult, type SyncCreationRecorder } from './SyncRunCreations.js';
 import { createdIds } from './BulkDataWriter.js';
 
 /** How a source read of one object is asked, beyond the object's own filter. */
@@ -1622,17 +1622,19 @@ export class SyncOrchestrator {
       const copied = [...pairs.written, ...pairs.found];
       if (copied.length > 0) copies?.(objectConfig.objectApiName, copied);
       if (!idMap) return;
+      // Once the run's file has the lines naming their records (`afterTheLines`).
+      const named = afterTheLines(this.deps.creations);
       for (const [kept, linked] of [
         [pairs.written, false],
         [[...pairs.linked, ...pairs.found], true],
       ] as const) {
         if (kept.length === 0) continue;
         linksKept = linksKept.then(() =>
-          idMap
-            .record(config.id, orgs, objectConfig.objectApiName, kept, linked)
-            .catch((err: unknown) => {
-              linksUnkept ??= err instanceof Error ? err.message : String(err);
-            }),
+          named(() =>
+            idMap.record(config.id, orgs, objectConfig.objectApiName, kept, linked),
+          ).catch((err: unknown) => {
+            linksUnkept ??= err instanceof Error ? err.message : String(err);
+          }),
         );
       }
     };
@@ -1990,10 +1992,16 @@ export class SyncOrchestrator {
       await leaveUnset();
       await afterTheWrites();
       endGrappe();
-      await recorder?.flush();
+      const unkept = await recorder?.flush();
       await linksKept;
+      // Stopped by its file, not by a cancel: said so (`fileStoppedResult`).
       return finish(
-        stoppedResult(config.id, operationId, objectResults, startTime, notReached, reason),
+        fileStoppedResult(
+          stoppedResult(config.id, operationId, objectResults, startTime, notReached, reason),
+          unkept,
+          this.deps.signal?.aborted === true,
+          notReached.map((object) => object.objectApiName),
+        ),
       );
     };
 

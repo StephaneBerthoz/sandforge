@@ -47,6 +47,7 @@ import { CloneReferenceLinker } from '../../modules/seed/CloneReferenceLinker.js
 import type { DescribeSObjectResultLike } from '../../modules/seed/CloneReferenceLinker.js';
 import { BulkDataWriter } from '../../modules/sync/BulkDataWriter.js';
 import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
+import { writeStops } from '../../core/engine/callLines.js';
 import type { PendingFkUpdate } from '../../modules/forge/stages/BatchWriter.js';
 import { idsTheTargetLacks } from '../../modules/forge/stages/TargetHolds.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
@@ -943,6 +944,8 @@ export class SeedCloneHandler implements DomainHandler {
     // never fire and this operation was never registered — `execution:abort`
     // reported "Operation not found" and the run carried on to completion.
     const abortController = new AbortController();
+    // Why a write stopped with no cancel: said, and recorded under its code (`writeStops`).
+    const stops = writeStops(abortController.signal);
     let settle: (err?: unknown) => void = () => {};
     const tracked = new Promise<void>((resolve, reject) => {
       settle = (err) => (err === undefined ? resolve() : reject(err));
@@ -1669,6 +1672,7 @@ export class SeedCloneHandler implements DomainHandler {
           return { outcomes, stopped: false };
         } catch (writeErr: unknown) {
           if (!(writeErr instanceof WriteCancelledError)) throw writeErr;
+          stops.note(writeErr, objectApiName);
           return { outcomes: writeErr.written, stopped: true };
         }
       };
@@ -1900,6 +1904,7 @@ export class SeedCloneHandler implements DomainHandler {
           answers = await writer.update(OPPORTUNITY_CONTACT_ROLE, updates, defaultBatchSize);
         } catch (updateErr: unknown) {
           if (!(updateErr instanceof WriteCancelledError)) throw updateErr;
+          stops.note(updateErr, OPPORTUNITY_CONTACT_ROLE);
           cancelled = true;
           answers = updateErr.written;
         }
@@ -2163,6 +2168,7 @@ export class SeedCloneHandler implements DomainHandler {
                 return await writer.update(objectApiName, records, defaultBatchSize);
               } catch (updateErr: unknown) {
                 if (!(updateErr instanceof WriteCancelledError)) throw updateErr;
+                stops.note(updateErr, objectApiName);
                 cancelled = true;
                 return updateErr.written;
               }
@@ -2289,6 +2295,7 @@ export class SeedCloneHandler implements DomainHandler {
         `seed:clone:execute ${operationId}`,
       );
       taken = undefined;
+      stops.tell(objectResults);
       const result: CloneExecutionResult = {
         status,
         objectResults,
@@ -2315,7 +2322,7 @@ export class SeedCloneHandler implements DomainHandler {
         : result.status;
       recordWriteRun(this.deps, {
         ...cloneRun(run, audited, objectResults, upserts, said),
-        ...(audited === 'stopped' ? { code: RUN_CANCELLED } : {}),
+        ...(audited === 'stopped' ? { code: stops.code(RUN_CANCELLED) } : {}),
         ...(checkpointInfo?.state === 'taken' ? { checkpointId: checkpointInfo.checkpointId } : {}),
       });
       /** Why the clone ended failed — it wrote nothing — or nothing when it did not. */

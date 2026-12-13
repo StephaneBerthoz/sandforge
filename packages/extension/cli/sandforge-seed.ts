@@ -70,6 +70,7 @@ import { BulkApiManager } from '../src/core/engine/BulkApiManager.js';
 import { RetryableOperation } from '../src/core/engine/RetryableOperation.js';
 import { seedInsert, type SeedInsertConnection } from '../src/modules/seed/seedInsert.js';
 import { seedInsertCalls } from '../src/modules/seed/seedRunCalls.js';
+import { runFileStopOf, seedSentNothing } from './runFileStop.js';
 import { splitAllowanceAnswerOf } from '../src/core/common/governorLimit.js';
 import { ACCOUNT, leftOutForAccountKind } from '../src/core/common/platformRecords.js';
 import { parseRecordTypeInfos } from '../src/core/metadata/recordTypeAvailability.js';
@@ -3017,6 +3018,18 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       `what the run created could not all be written to ${runFilePath ?? 'its file'} ` +
         `(${unkept}): --remove takes it back from the --json summary\n`,
     );
+  }
+  // A line its file refused stopped the seed before the call it named, not a cancel (`runFileStopOf`).
+  const fileStop = runFileStopOf(result, {
+    unkept: await kept?.unwritten?.(),
+    interrupted: stop.signal.aborted,
+    callRefused: kept?.callRefused?.() === true,
+    sentNothing: seedSentNothing(result),
+  });
+  if (fileStop?.sentNothing) refuse(fileStop);
+  if (fileStop) {
+    result = fileStop.result;
+    process.stderr.write(`${refusedLine(fileStop)}\n`);
   }
   const keptInFile = runFilePath !== undefined && existsSync(runFilePath) ? runFilePath : undefined;
   // A scenario's companion beside the run's file, once that is kept: the

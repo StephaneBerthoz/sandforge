@@ -75,6 +75,7 @@ import { CsvValidator } from '../../modules/seed/CsvValidator.js';
 import type { DescribeField } from '../../modules/seed/describeField.js';
 import { BulkDataWriter } from '../../modules/sync/BulkDataWriter.js';
 import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
+import { writeStops } from '../../core/engine/callLines.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
 import { emptyCounts, noteRunBegun, recordWriteRun } from '../../modules/audit/auditTrail.js';
@@ -388,6 +389,8 @@ export class SeedCsvHandler implements DomainHandler {
     // signal could never fire and the import was never registered —
     // execution:abort answered "Operation not found" and the load ran on.
     const abortController = new AbortController();
+    // Why a write stopped with no cancel: said, and recorded under its code (`writeStops`).
+    const stops = writeStops(abortController.signal);
     let settle: (err?: unknown) => void = () => {};
     const tracked = new Promise<void>((resolve, reject) => {
       settle = (err) => (err === undefined ? resolve() : reject(err));
@@ -887,6 +890,7 @@ export class SeedCsvHandler implements DomainHandler {
           // The rows written before the cancel stay in the org, and are
           // counted. Any other error is the import's failure.
           if (!(writeErr instanceof WriteCancelledError)) throw writeErr;
+          stops.note(writeErr);
           cancelled = true;
           outcomes = writeErr.written;
         }
@@ -906,7 +910,7 @@ export class SeedCsvHandler implements DomainHandler {
         cancelled = sent.cancelled;
       }
 
-      const errors: string[] = [];
+      const errors: string[] = stops.said();
       let insertedCount = 0;
       for (const outcome of outcomes) {
         if (outcome.success) {
@@ -948,7 +952,7 @@ export class SeedCsvHandler implements DomainHandler {
           ...run,
           outcome: 'stopped',
           source: undefined,
-          code: IMPORT_CANCELLED,
+          code: stops.code(IMPORT_CANCELLED),
         });
       } else {
         recordWriteRun(this.deps, {
