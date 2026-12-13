@@ -590,6 +590,91 @@ describe('ForgeExecutor, the relations of a contact in a cycle with its account'
     },
   );
 
+  it.each([
+    ['with the direct relations left to the platform', true],
+    ['with none left to it', false],
+  ])(
+    'ends an object read page by page whose every row is held back as a failure, skipping what cannot go without it, %s',
+    async (_, direct) => {
+      // Once a direct relation was left to the platform, an object read after
+      // it whose every row wanted a parent ended "0 succeeded, 2 failed", and
+      // its children were read and sent without it.
+      const fields: Record<string, FieldInfo[]> = {
+        ...REQUIRED_PRIMARY,
+        Foo__c: [
+          field('Id'),
+          field('Name', { type: 'string', length: 80 }),
+          field('Account__c', { isReference: true, referenceTo: ['Account'], nillable: true }),
+          field('Out__c', { isReference: true, referenceTo: ['Out__c'], nillable: false }),
+        ],
+        Bar__c: [
+          field('Id'),
+          field('Name', { type: 'string', length: 80 }),
+          field('Foo__c', { isReference: true, referenceTo: ['Foo__c'], nillable: false }),
+        ],
+      };
+      const graph: ForgeGraph = {
+        ...CYCLE,
+        nodes: [...CYCLE.nodes, node('Foo__c', 3), node('Bar__c', 4)],
+        edges: [
+          ...CYCLE.edges,
+          {
+            sourceObject: 'Account',
+            targetObject: 'Foo__c',
+            relationshipName: 'Foos__r',
+            type: 'lookup',
+          },
+          {
+            sourceObject: 'Foo__c',
+            targetObject: 'Bar__c',
+            relationshipName: 'Bars__r',
+            type: 'lookup',
+            required: true,
+          },
+        ],
+      };
+      const tables = allNamingOne();
+      if (!direct) {
+        tables['AccountContactRelation'] = tables['AccountContactRelation'].filter(
+          (row) => row['IsDirect'] !== true,
+        );
+      }
+      // Every Foo names, in a lookup it may not leave empty, a record of an
+      // object outside the run, which the target holds none of.
+      tables['Foo__c'] = [
+        { Id: id('a00', 1), Name: 'F1', Account__c: FIRST, Out__c: id('a02', 1) },
+        { Id: id('a00', 2), Name: 'F2', Account__c: SECOND, Out__c: id('a02', 2) },
+      ];
+      tables['Bar__c'] = [{ Id: id('a01', 1), Name: 'B1', Foo__c: id('a00', 1) }];
+      const orgs = cycleOrgs(
+        tables,
+        { Account: [], Contact: [], AccountContactRelation: [], Foo__c: [], Bar__c: [] },
+        { fields },
+      );
+      const events: ForgeProgressEvent[] = [];
+      await new ForgeExecutor(orgs.deps).execute(
+        graph,
+        'src',
+        'tgt',
+        (event) => events.push(event),
+        { stream: {} },
+      );
+
+      const of = (object: string) => events.filter((event) => event.objectName === object);
+      expect(of('Foo__c').at(-1)).toMatchObject({
+        status: 'error',
+        message: expect.stringMatching(/^Held back Foo__c, nothing written, 2 failed: /),
+      });
+      expect(of('Bar__c').at(-1)?.message).toMatch(/^Skipped Bar__c/);
+      expect(orgs.sent['Bar__c'] ?? []).toEqual([]);
+      expect(
+        orgs.deps.queryRecords.mock.calls.some(
+          ([org, soql]) => org === 'src' && / FROM Bar__c/.test(soql),
+        ),
+      ).toBe(false);
+    },
+  );
+
   describe('of a run taken up', () => {
     /**
      * Two accounts, the clone holding the first by a filter: the second's

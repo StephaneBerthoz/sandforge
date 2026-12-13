@@ -10944,8 +10944,9 @@ export class ForgeExecutor {
       );
       return;
     }
-    // Every row held back, none left to the platform: see `PrivateContacts`.
-    const leftNone = !state.privateContacts.leftAnyToThePlatform();
+    // Every row held back, none of the relations left to the platform: see `PrivateContacts`.
+    const leftNone =
+      object !== ACCOUNT_CONTACT_RELATION || !state.privateContacts.leftAnyToThePlatform();
     if (
       settled === 0 &&
       carry.failed === 0 &&
