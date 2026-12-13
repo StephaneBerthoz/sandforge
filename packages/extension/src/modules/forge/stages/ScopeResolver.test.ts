@@ -1075,6 +1075,35 @@ describe('sortNodesForWriting', () => {
   const order = (graph: ForgeGraph): string[] =>
     sortNodesForWriting(graph).map((n) => n.objectApiName);
 
+  it('counts no parent an order puts after the child: the account goes before an object whose one parent it is, named between Contact and Account', () => {
+    // The accounts go before the contacts of their relations; the account's
+    // lookup at its contact kept Contact counted among its parents, one
+    // behind, level with Foo__c, whose one parent is the account: the graph's
+    // order wrote Foo__c first, without its account.
+    const graph = makeGraph(
+      ['Contact', 'Foo__c', 'Account', 'AccountContactRelation'].map((n) => makeNode(n)),
+      [
+        link('Account', 'Contact'),
+        link('Contact', 'Account'),
+        link('Account', 'Foo__c'),
+        link('Account', 'AccountContactRelation', true),
+        link('Contact', 'AccountContactRelation', true),
+      ],
+    );
+    const accountsFirst = [
+      {
+        ...link('Account', 'Contact', true),
+        relationshipName: 'AccountBeforeContactOfTheirRelations',
+      },
+    ];
+
+    const written = sortNodesForWriting(graph, accountsFirst).map((n) => n.objectApiName);
+
+    expect(written.indexOf('Account')).toBeLessThan(written.indexOf('Foo__c'));
+    expect(written.indexOf('Account')).toBeLessThan(written.indexOf('Contact'));
+    expect(written.at(-1)).toBe('AccountContactRelation');
+  });
+
   it('writes an optional parent before its child where the required edges leave it free', () => {
     // Discovery meets the root opportunity first; its account and price book
     // are optional parents, and one line item has a required one.

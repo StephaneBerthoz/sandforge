@@ -402,6 +402,12 @@ export function sortNodesForWriting(
     const { sourceObject: parent, targetObject: child } = edge;
     if (parent === child || !names.has(parent) || !names.has(child)) continue;
     if (requiredParents.get(child)?.has(parent)) continue;
+    // A parent that must itself come after the child — an order the run sets,
+    // the accounts before the contacts of their relations — is none the child
+    // waits for. Counted, it kept the account one parent behind an object
+    // whose one parent is the account, which the graph's order then wrote
+    // first, without its account, for the second pass to fill in.
+    if (requiredParents.get(parent)?.has(child)) continue;
     link(optionalParents, child, parent);
   }
   const optionalChildren = new Map<string, Set<string>>();

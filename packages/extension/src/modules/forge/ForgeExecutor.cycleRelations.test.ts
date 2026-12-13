@@ -71,7 +71,15 @@ const OTHER = id('003', 2);
  */
 const PRIMARY = 'Primary_Contact__c';
 
+/** An object whose one lookup is at Account, which the order of the cycle must not pass over. */
+const FOO = 'Foo__c';
+
 const FIELDS: Record<string, FieldInfo[]> = {
+  [FOO]: [
+    field('Id'),
+    field('Name', { type: 'string', length: 80 }),
+    field('Account__c', { isReference: true, referenceTo: ['Account'], nillable: true }),
+  ],
   Account: [
     field('Id'),
     field('Name', { type: 'string', length: 255 }),
@@ -315,6 +323,12 @@ const WHOLE_TABLES: Array<[string, ExecuteOptions]> = [
   ['read page by page', { stream: {} }],
 ];
 
+/** The cycle with prices in the graph: a run that carries them orders its nodes by their fields. */
+const WITH_PRICES: ForgeGraph = {
+  ...CYCLE,
+  nodes: [...CYCLE.nodes, node('PricebookEntry', 2)],
+};
+
 /**
  * The account's lookup at its contact made one it may not leave empty: the
  * account cannot go before the contacts, and every account names one.
@@ -465,6 +479,78 @@ describe('ForgeExecutor, the relations of a contact in a cycle with its account'
         'contact, 0 failed',
     );
   });
+
+  it('writes the accounts first in a clone of whole tables that carries prices, which orders its nodes by their fields', async () => {
+    // The order of a run with prices in its graph is settled from the fields
+    // of every node, a branch of its own.
+    const withPrices = async (dryRun: boolean) => {
+      const orgs = cycleOrgs(source());
+      const events: ForgeProgressEvent[] = [];
+      const summary = await new ForgeExecutor(orgs.deps).execute(
+        WITH_PRICES,
+        'src',
+        'tgt',
+        (event) => events.push(event),
+        { dryRun },
+      );
+      return { ...orgs, summary, events };
+    };
+    const dry = await withPrices(true);
+    const real = await withPrices(false);
+
+    expect(real.deps.insertRecords.mock.calls.map(([, object]) => object)).toEqual([
+      'Account',
+      'Contact',
+      'AccountContactRelation',
+    ]);
+    expect([dry.summary.failedCount, real.summary.failedCount]).toEqual([0, 0]);
+    expect(lineOf(real.events)).toBe(
+      'Completed AccountContactRelation: 1 succeeded, 2 written by the platform with their ' +
+        'contact, 0 failed',
+    );
+  });
+
+  it.each(WHOLE_TABLES)(
+    'writes an object whose one parent is the account with its account, named between Contact and Account, in a clone of whole tables %s',
+    async (_, wholeTables) => {
+      // Contact, counted among the account's parents though it goes after it,
+      // kept the account level with Foo__c, which the graph's order then
+      // wrote first, without its account.
+      const graph: ForgeGraph = {
+        ...CYCLE,
+        nodes: [
+          node('Contact', 0),
+          node(FOO, 0),
+          node('Account', 0),
+          node('AccountContactRelation', 1),
+        ],
+        edges: [
+          ...CYCLE.edges,
+          {
+            sourceObject: 'Account',
+            targetObject: FOO,
+            relationshipName: 'Foos__r',
+            type: 'lookup',
+          },
+        ],
+      };
+      const tables = source();
+      tables[FOO] = [
+        { Id: id('a00', 1), Name: 'F1', Account__c: FIRST },
+        { Id: id('a00', 2), Name: 'F2', Account__c: SECOND },
+      ];
+      const orgs = cycleOrgs(tables, {
+        Account: [],
+        Contact: [],
+        AccountContactRelation: [],
+        [FOO]: [],
+      });
+      await new ForgeExecutor(orgs.deps).execute(graph, 'src', 'tgt', () => {}, wholeTables);
+
+      expect(orgs.sent[FOO]?.map((row) => typeof row['Account__c'])).toEqual(['string', 'string']);
+      expect(orgs.sent[`${FOO} update`] ?? []).toEqual([]);
+    },
+  );
 
   it.each<[string, ExecuteOptions]>([
     ['left out of the run', { fieldExclusions: { Contact: ['AccountId'] } }],
