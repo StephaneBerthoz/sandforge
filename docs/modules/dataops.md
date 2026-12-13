@@ -491,8 +491,10 @@ mask:
   social security number of fifteen characters whose key holds, a US one as
   it is written, a card number of fifteen to nineteen digits that passes
   Luhn, written as a card is -- run together, or in a card's groups split by
-  one same sign; two numbers side by side, `Lot 20241105 0001234509`, stay as
-  read --, a number written after its country code (`+`), and the name, the
+  spaces, dots or dashes, of one kind or several, `4111-1111 1111.1111`; a
+  date written beside it stays as read, `[CARD NUMBER] 12/27`; two numbers
+  side by side, `Lot 20241105 0001234509`, stay as read --, a number
+  written after its country code (`+`), and the name, the
   email or the phone the run wrote over on the record -- a phone in any
   layout, `04.98.76.54.32` among them, by its last eight digits. An
   identifier takes the token of what proved it: a card `[CARD NUMBER]`, never
@@ -502,11 +504,14 @@ mask:
   the record's address, a value the run empties and one of fewer than three
   characters: a country code `IT` took "Head of IT" for the record's. A
   placeholder the record holds for a name is never looked for -- `Unknown`,
-  `N/A`, `TBD`, `None`, whatever the case and the signs around it,
-  `(unknown)` among them --: typed in its department too,
-  it stays there. A first name that is a common word is: which field a
-  value came from is not known, and a contact named Dean has "Dean of
-  Students" written with the first name the run drew for him. Never
+  `N/A`, `TBD`, `None`, `Inconnu`, `Non renseigné`, `NC`, `[not provided]`,
+  `[[Unknown]]`, whatever the case, the accents and the signs around it,
+  `(unknown)` and `NON RENSEIGNE` among them --: typed in its department
+  too, it stays there. The record's first name is looked for only beside
+  its last name, `Dean Martinez` or `MARTINEZ Dean`: a contact named Dean
+  keeps "Dean of Students" as his title, and a first name written alone,
+  "Rémi called", stays as written, a rare one too; the last name is
+  looked for alone. Never
   read: an External ID, a field the org holds unique, the fields a Sync
   matches on or may match on (a field the describe marks `idLookup`), a
   field a clone's target holds unique or as an External ID, a picklist, a
