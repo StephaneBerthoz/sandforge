@@ -51,7 +51,22 @@ function killedAt(gesture: 'call' | 'create' | 'close') {
     encoding: 'utf8',
     timeout: STARTS_WITHIN,
   });
-  return { signal: ran.signal, stderr: ran.stderr };
+  return { signal: ran.signal, status: ran.status, stderr: ran.stderr };
+}
+
+/**
+ * That the probe was killed at its gesture: by SIGKILL, as the platform says
+ * it — Windows ends it outright, with an exit code and no signal —, never
+ * having gone past it.
+ */
+function expectKilled(ended: {
+  signal: NodeJS.Signals | null;
+  status: number | null;
+  stderr: string;
+}) {
+  expect(ended.stderr).not.toContain('never reached');
+  if (process.platform === 'win32') expect(ended.status).not.toBe(0);
+  else expect(ended.signal, ended.stderr).toBe('SIGKILL');
 }
 
 /** The run as a new store reads it from the folder, as its removal reads it. */
@@ -66,7 +81,7 @@ describe('a seed killed the moment its insert sends', () => {
     for (let time = 1; time <= 2; time++) {
       rmSync(folder, { recursive: true, force: true });
       const ended = killedAt('call');
-      expect(ended.signal, ended.stderr).toBe('SIGKILL');
+      expectKilled(ended);
 
       const run = await readBack();
       expect(run.created).toEqual([{ objectApiName: 'Contact', ids: expect.any(Array) }]);
@@ -78,7 +93,7 @@ describe('a seed killed the moment its insert sends', () => {
 
   it('names the Bulk API job it was killed creating', async () => {
     const ended = killedAt('create');
-    expect(ended.signal, ended.stderr).toBe('SIGKILL');
+    expectKilled(ended);
 
     const run = await readBack();
     expect(restCallsOpen(run)).toEqual([
@@ -88,7 +103,7 @@ describe('a seed killed the moment its insert sends', () => {
 
   it('names by its id the Bulk API job it was killed closing, which its removal reads back', async () => {
     const ended = killedAt('close');
-    expect(ended.signal, ended.stderr).toBe('SIGKILL');
+    expectKilled(ended);
 
     const run = await readBack();
     expect(run.jobs).toEqual([expect.objectContaining({ objectApiName: 'Contact', job: JOB })]);

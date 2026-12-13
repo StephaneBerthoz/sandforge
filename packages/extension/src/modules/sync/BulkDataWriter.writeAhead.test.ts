@@ -63,6 +63,21 @@ function killedAt(writer: 'sync' | 'seed' | 'sync-line', gesture: 'call' | 'crea
   return { signal: ran.signal, status: ran.status, stderr: ran.stderr };
 }
 
+/**
+ * That the probe was killed at its gesture: by SIGKILL, as the platform says
+ * it — Windows ends it outright, with an exit code and no signal —, never
+ * having gone past it.
+ */
+function expectKilled(ended: {
+  signal: NodeJS.Signals | null;
+  status: number | null;
+  stderr: string;
+}) {
+  expect(ended.stderr).not.toContain('never reached');
+  if (process.platform === 'win32') expect(ended.status).not.toBe(0);
+  else expect(ended.signal, ended.stderr).toBe('SIGKILL');
+}
+
 /** The run as a new store reads it from the folder: the next run's reading. */
 async function readBack() {
   const run = await nodeSyncRunCreations(folder).get(RUN);
@@ -89,7 +104,7 @@ describe('a Sync run killed the moment its writer sends', () => {
     for (let time = 1; time <= 2; time++) {
       rmSync(folder, { recursive: true, force: true });
       const ended = killedAt('sync', 'call');
-      expect(ended.signal, ended.stderr).toBe('SIGKILL');
+      expectKilled(ended);
 
       const run = await readBack();
       // The first call of two answered, the second named, under way.
@@ -107,7 +122,7 @@ describe('a Sync run killed the moment its writer sends', () => {
 
   it('names the Bulk API job it was killed creating', async () => {
     const ended = killedAt('sync', 'create');
-    expect(ended.signal, ended.stderr).toBe('SIGKILL');
+    expectKilled(ended);
 
     const run = await readBack();
     expect(run.inFlight).toMatchObject({ objectApiName: 'Contact', rows: 3 });
@@ -117,7 +132,7 @@ describe('a Sync run killed the moment its writer sends', () => {
 
   it('names by its id the Bulk API job it was killed closing, which the org then writes', async () => {
     const ended = killedAt('sync', 'close');
-    expect(ended.signal, ended.stderr).toBe('SIGKILL');
+    expectKilled(ended);
 
     const run = await readBack();
     expect(run.jobs).toEqual([expect.objectContaining({ objectApiName: 'Contact', job: JOB })]);
@@ -179,6 +194,10 @@ function orgAnswering(lockedFirst = false) {
           success: true,
           errors: [],
         }));
+      },
+      update: async (rows: Array<{ Id: string }>) => {
+        gestures.push(`update ${rows.length}`);
+        return rows.map((row) => ({ id: row.Id, success: true, errors: [] }));
       },
     }),
     bulk2: {
@@ -334,6 +353,20 @@ describe('a Sync run whose file refuses the line of a call', () => {
     // The next object's write sends nothing either.
     await expect(writer.insert('Account', contacts(1), 2)).rejects.toThrow(WriteCancelledError);
     expect(org.gestures).toEqual(['create 2']);
+  });
+
+  it('sends no update whose line the disk refused, once the file is begun', async () => {
+    // An insert begins the file; the update's `writing` line is the one refused.
+    const disk = refusingDisk((line) => line.includes('"writing"'));
+    const org = orgAnswering();
+    const writer = writerOver(org, disk);
+    await writer.insert('Contact', contacts(1), 2);
+
+    await expect(
+      writer.update('Contact', [{ Id: '003000000000001AAA', LastName: 'Again' }], 2),
+    ).rejects.toThrow("The run's file could not take the line of a call of Contact");
+
+    expect(org.gestures).toEqual(['create 1']);
   });
 
   it('creates no Bulk API job whose line the disk refused', async () => {

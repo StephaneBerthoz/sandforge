@@ -236,7 +236,10 @@ describe('sandforge-sync, the line of each call on the disk before the call goes
       encoding: 'utf8',
       timeout: STARTS_WITHIN,
     });
-    expect(ran.signal, ran.stderr).toBe('SIGKILL');
+    // Killed at the call, as the platform says it: Windows ends it with an exit code.
+    expect(ran.stderr).not.toContain('never reached');
+    if (process.platform === 'win32') expect(ran.status).not.toBe(0);
+    else expect(ran.signal, ran.stderr).toBe('SIGKILL');
     const sent: number[] = [];
     orgs((rows) => sent.push(rows));
     const config = savedConfiguration();
