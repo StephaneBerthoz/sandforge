@@ -21,8 +21,7 @@
  * removal names the job again.
  */
 
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
-import { OWNER_ONLY_FILE_MODE } from '../src/core/storage/ownerOnlyFiles.js';
+import { readFileSync } from 'node:fs';
 import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import {
   answerJobsInFlight,
@@ -134,25 +133,23 @@ export function refuseJobsNotNamed(
 }
 
 /**
- * Write to the run's `file` the answer of a job the person settled: none
- * created, dated when it went, naming it, read back since, and who settled it
- * and when. Whether the file was there to take it.
+ * Write to the run's file, through its store, the answer of a job the person
+ * settled: none created, dated when it went, naming it, read back since, and
+ * who settled it and when (`SyncRunCreations.answerInFlight`). Whether the
+ * file was there to take it. Written by a write of its own, beside the
+ * store's, it could lose the line of one under way, or have its own lost.
  */
-function markAccepted(file: string, job: JobAnswered, settledAt: string): boolean {
-  if (!existsSync(file)) return false;
-  const line = {
-    object: job.objectApiName,
-    created: [],
-    at: job.at,
-    job: job.job,
-    readBack: true,
-    settledBy: 'accepted',
-    settledAt,
-  };
+async function markAccepted(
+  runs: Pick<SyncRunCreations, 'answerInFlight'>,
+  runId: string,
+  job: JobAnswered,
+  settledAt: string,
+): Promise<boolean> {
   try {
-    // On a line of its own, as an answer read back is.
-    appendFileSync(file, `\n${JSON.stringify(line)}\n`, { mode: OWNER_ONLY_FILE_MODE });
-    return true;
+    return await runs.answerInFlight(runId, job.objectApiName, [], job.at, job.job, {
+      by: 'accepted',
+      at: settledAt,
+    });
   } catch {
     return false;
   }
@@ -171,7 +168,9 @@ function markAccepted(file: string, job: JobAnswered, settledAt: string): boolea
 export async function acceptUnreadJobs(input: {
   accepted: readonly string[] | undefined;
   jobs: readonly JobAnswered[];
-  file: string;
+  /** The store of the run's file, and the run: where the marks go. */
+  runs: Pick<SyncRunCreations, 'answerInFlight'>;
+  runId: string;
   serverTime: () => Promise<string>;
   /** The org's clock as already read (`orgClockNow`): read again from `serverTime` when absent. */
   clock?: OrgNow;
@@ -234,22 +233,28 @@ export async function acceptUnreadJobs(input: {
     });
   }
   const settledAt = now().toISOString();
-  return input.jobs.map((job) => {
-    if (!unread.includes(job)) return job;
+  const settled: JobAnswered[] = [];
+  for (const job of input.jobs) {
+    if (!unread.includes(job)) {
+      settled.push(job);
+      continue;
+    }
     const named = `  Bulk API job ${job.job} of ${job.rows} ${job.objectApiName} row(s), not read back`;
-    if (!markAccepted(input.file, job, settledAt)) {
+    if (!(await markAccepted(input.runs, input.runId, job, settledAt))) {
       say(
         `${named}: you accepted it, but the run's file could not take the mark: the next ` +
           'removal names it again',
       );
-      return job;
+      settled.push(job);
+      continue;
     }
     say(
       `${named}, is settled as you accepted (${ACCEPT_UNREAD_JOB}): what it may have written ` +
         'stays in the org, in no file, and no removal names it again',
     );
-    return { ...job, answered: true, settled: 'accepted' as const };
-  });
+    settled.push({ ...job, answered: true, settled: 'accepted' as const });
+  }
+  return settled;
 }
 
 /** Who reads the jobs back: the command, and how its sweep dates the run. */
@@ -300,7 +305,8 @@ export async function readJobs(
   const jobs = await acceptUnreadJobs({
     accepted: args.acceptUnreadJobs,
     jobs: answered,
-    file: runs.pathOf(run.runId),
+    runs,
+    runId: run.runId,
     serverTime,
     ...(clock ? { clock } : {}),
     say,

@@ -488,8 +488,9 @@ export class SeedRunCreations implements SyncRemovalStateStore {
     ids: readonly string[],
     at: string,
     job?: string,
+    settled?: { by: 'accepted'; at: string },
   ): Promise<boolean> {
-    return this.runs.answerInFlight(runId, objectApiName, ids, at, job);
+    return this.runs.answerInFlight(runId, objectApiName, ids, at, job, settled);
   }
 
   /** Keep what a removal of a run did, for the next one: see `SyncRemovalStateStore`. */

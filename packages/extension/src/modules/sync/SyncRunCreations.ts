@@ -2024,22 +2024,21 @@ export class SyncRunCreations {
    *
    * @param job - The job answered; a line naming none answers the call the
    *   run had under way, as a file written before answers named their job reads.
+   * @param settled - Of a job the person settled at their word
+   *   (`--accept-unread-job`): who settled it, and when. The mark went to the
+   *   file by a write of its own, beside the store's, and one of them could
+   *   lose the other's line.
    * @returns Whether the run's file was there to add to.
    */
-  async answerInFlight(
+  answerInFlight(
     runId: string,
     objectApiName: string,
     ids: readonly string[],
     at: string,
     job?: string,
+    settled?: { by: 'accepted'; at: string },
   ): Promise<boolean> {
-    if (!objectSchema.safeParse(objectApiName).success) return false;
-    const file = this.runPath(runId);
-    try {
-      await this.deps.readFile(file);
-    } catch {
-      return false;
-    }
+    if (!objectSchema.safeParse(objectApiName).success) return Promise.resolve(false);
     const valid = ids.filter((id) => idSchema.safeParse(id).success);
     const named = job !== undefined && idSchema.safeParse(job).success ? { job } : {};
     // As many lines as the ids need, at most what a line holds each.
@@ -2052,12 +2051,31 @@ export class SyncRunCreations {
           at,
           ...named,
           readBack: true,
+          ...(settled ? { settledBy: settled.by, settledAt: settled.at } : {}),
         }),
       );
     }
-    // On a line of its own: the window that closed may have cut its last one short.
-    await this.deps.appendFile(file, `\n${lines.join('\n')}\n`);
-    return true;
+    return this.addToRunFile(runId, lines);
+  }
+
+  /**
+   * Add `lines` to the end of a run's file, each change of the store's files
+   * one after the other ({@link queue}), on lines of their own: the window
+   * that closed may have cut its last one short. Whether the file was there.
+   */
+  private addToRunFile(runId: string, lines: readonly string[]): Promise<boolean> {
+    const file = this.runPath(runId);
+    const next = this.queue.then(async () => {
+      try {
+        await this.deps.readFile(file);
+      } catch {
+        return false;
+      }
+      await this.deps.appendFile(file, `\n${lines.join('\n')}\n`);
+      return true;
+    });
+    this.queue = next.catch(() => undefined);
+    return next;
   }
 
   /**
@@ -2080,15 +2098,8 @@ export class SyncRunCreations {
       callSettled: { object: call.objectApiName, at: call.at, by, settledAt },
     });
     if (!line.success) return false;
-    const file = this.runPath(runId);
-    try {
-      await this.deps.readFile(file);
-    } catch {
-      return false;
-    }
     // On a line of its own, as an answer read back is.
-    await this.deps.appendFile(file, `\n${JSON.stringify(line.data)}\n`);
-    return true;
+    return this.addToRunFile(runId, [JSON.stringify(line.data)]);
   }
 
   /** Forget a run: its file, what its removals did, and a scenario's companion file. */

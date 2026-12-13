@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { JobAnswered } from '../src/modules/sync/inFlightJob.js';
+import { nodeSyncRunCreations, SyncRunCreations } from '../src/modules/sync/SyncRunCreations.js';
 import { jobPricedEnd } from './jobLines.js';
 import { acceptedJobArgsOf, acceptUnreadJobs, refuseJobsNotNamed } from './unreadJobs.js';
 
@@ -96,6 +98,7 @@ describe('the jobs a removal’s line accepts', () => {
 describe('settling a job at the person’s word', () => {
   let dir: string;
   let file: string;
+  let runs: SyncRunCreations;
   const said: string[] = [];
   /** The removal refused: thrown, as the command's exit would end it. */
   const refuse = (refused: { code: string; message: string }): never => {
@@ -105,7 +108,8 @@ describe('settling a job at the person’s word', () => {
   const input = (at: number, over: Partial<Parameters<typeof acceptUnreadJobs>[0]> = {}) => ({
     accepted: [JOB],
     jobs: [unread],
-    file,
+    runs,
+    runId: 'run',
     serverTime: async () => new Date(at).toISOString(),
     say: (line: string) => said.push(line),
     refuse,
@@ -115,7 +119,9 @@ describe('settling a job at the person’s word', () => {
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'accept-job-'));
-    file = join(dir, 'run.ndjson');
+    runs = nodeSyncRunCreations(dir);
+    file = runs.pathOf('run');
+    mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, `${JSON.stringify({ run: { runId: 'run' } })}\n`);
     said.length = 0;
   });
@@ -220,6 +226,44 @@ describe('settling a job at the person’s word', () => {
     expect(said).toEqual([
       `  Bulk API job ${JOB} (Task): the org answered for it (running): it is read, and ` +
         '--accept-unread-job takes nothing of it',
+    ]);
+  });
+
+  it('keeps its mark, and the line the store writes meanwhile, each whole: the mark goes through the store', async () => {
+    // A store whose writes to a run's file take a while, as a slow disk's
+    // do: read, then written whole. A mark written beside them, by a write of
+    // its own, was lost under the store's line, or lost it.
+    const slow = new SyncRunCreations({
+      storagePath: dir,
+      readFile: (path) => readFile(path, 'utf8'),
+      writeFile: (path, content) => writeFile(path, content),
+      appendFile: async (path, content) => {
+        const before = await readFile(path, 'utf8').catch(() => '');
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        await writeFile(path, before + content);
+      },
+      rename: (from, to) => rename(from, to),
+      mkdir: async () => undefined,
+      rm: (path) => rm(path, { force: true }),
+      listFiles: async () => [],
+    });
+    const later = jobPricedEnd(unread) + 1_000;
+
+    const [settledCall, jobs] = await Promise.all([
+      slow.settleInFlight('run', { objectApiName: 'Contact', at: AT }, 'sweep', AT),
+      acceptUnreadJobs(input(later, { runs: slow })),
+    ]);
+
+    expect(settledCall).toBe(true);
+    expect(jobs[0]?.settled).toBe('accepted');
+    const lines = readFileSync(file, 'utf8')
+      .split('\n')
+      .filter((line) => line.trim() !== '')
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(lines).toEqual([
+      { run: { runId: 'run' } },
+      { callSettled: expect.objectContaining({ object: 'Contact', by: 'sweep' }) },
+      expect.objectContaining({ job: JOB, settledBy: 'accepted' }),
     ]);
   });
 
