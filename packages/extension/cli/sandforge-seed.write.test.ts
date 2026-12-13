@@ -677,7 +677,10 @@ describe('a seed from the command line', () => {
       do {
         file = /run file: (\S+)/.exec(stderr.join(''))?.[1];
         atKill = file && existsSync(file) ? readFileSync(file, 'utf8') : undefined;
-        if ((readRunFile(atKill ?? '')?.created.length ?? 0) > 0) break;
+        // The first call's answer and the second call's line, both: a
+        // Windows runner's disk took the answer before the line.
+        const kept = readRunFile(atKill ?? '');
+        if ((kept?.created.length ?? 0) > 0 && kept?.inFlight !== undefined) break;
         await new Promise((resolve) => setTimeout(resolve, 20));
       } while (Date.now() < until);
     });

@@ -265,7 +265,18 @@ describe('SyncOrchestrator — a run killed during a call, then run again', () =
       .finally(() => {
         watch.returned = true;
       });
-    await vi.waitFor(async () => expect((await pairsOnDisk()).size).toBe(7), { timeout: 5_000 });
+    // The pairs in the store, and the run's file with its third answer and
+    // its fourth call: two files, written apart, which a Windows runner's disk
+    // took one after the other.
+    await vi.waitFor(
+      async () => {
+        expect((await pairsOnDisk()).size).toBe(7);
+        const kept = await runs.get('run-1');
+        expect(Object.keys(kept?.copies ?? {})).toHaveLength(7);
+        expect(kept?.inFlight).toBeDefined();
+      },
+      { timeout: 5_000 },
+    );
     return watch;
   }
 
