@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { neutralizedUpsertKeys, upsertKeyLines, upsertKeysOf } from './upsertKeys.js';
+import {
+  neutralizedUpsertKeys,
+  upsertKeyLines,
+  upsertKeysOf,
+  wouldBeWrittenLine,
+} from './upsertKeys.js';
 
 /** A field as the source describes it. */
 const field = (name: string, type: string, over: Record<string, unknown> = {}) => ({
@@ -104,5 +109,15 @@ describe('upsertKeyLines', () => {
   it('says nothing of a run that does not upsert, or writes no object with an external id', async () => {
     expect(upsertKeyLines(undefined, 'TGT', false)).toEqual([]);
     expect(upsertKeyLines(await upsertKeysOf(['Case'], fieldsOf), 'TGT', false)).toEqual([]);
+  });
+});
+
+describe('wouldBeWrittenLine', () => {
+  it('says of what a dry run of --upsert counts both ways a row goes in, and inserted alone otherwise', () => {
+    expect(wouldBeWrittenLine(3, true)).toBe(
+      'would be upserted (inserted, or updated where the target holds the value): 3 (dry run, ' +
+        'nothing written)',
+    );
+    expect(wouldBeWrittenLine(3, false)).toBe('would be inserted: 3 (dry run, nothing written)');
   });
 });

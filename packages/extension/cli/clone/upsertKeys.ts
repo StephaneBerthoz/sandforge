@@ -141,3 +141,21 @@ export function upsertKeyLines(
       : []),
   ];
 }
+
+/**
+ * How the rows an upsert matches go in, as the dry run's line of each object
+ * says it beside the key.
+ */
+const INSERTED_OR_UPDATED = '(inserted, or updated where the target holds the value)';
+
+/**
+ * The summary's line of the rows a dry run counts it would write: of a clone
+ * that upserts, inserted or written over through their external id, which a
+ * dry run cannot tell apart, asking the target nothing of the values. It said
+ * "would be inserted" of rows the run then updated. The count is the same,
+ * `wouldInsertCount` in the JSON.
+ */
+export function wouldBeWrittenLine(count: number, upserts: boolean): string {
+  const written = upserts ? `would be upserted ${INSERTED_OR_UPDATED}` : 'would be inserted';
+  return `${written}: ${count} (dry run, nothing written)`;
+}

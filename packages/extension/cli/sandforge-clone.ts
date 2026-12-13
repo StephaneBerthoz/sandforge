@@ -496,7 +496,12 @@ import {
 import { fieldsNotWrittenLines } from './clone/fieldsNotWritten.js';
 import { gapDetail } from './clone/gapDetail.js';
 import { refuseOneOrgBothWays } from './clone/sameAlias.js';
-import { neutralizedUpsertKeys, upsertKeyLines, upsertKeysOf } from './clone/upsertKeys.js';
+import {
+  neutralizedUpsertKeys,
+  upsertKeyLines,
+  upsertKeysOf,
+  wouldBeWrittenLine,
+} from './clone/upsertKeys.js';
 import {
   filesDryRunRefusals,
   notRolledBackJson,
@@ -1954,18 +1959,21 @@ export function orphanParentsCappedLine(capped: ForgeOrphanParentsCapped): strin
  *   (`--max-records-per-object`), for the objects a read was cut at.
  * @param muteAssigns - Whether a real run's mute would assign permission
  *   sets, which may open record types a dry run's describe does not show.
+ * @param upserts - Whether the run upserts (`--upsert`): what a dry run
+ *   counts goes in inserted or written over.
  */
 export function summaryLines(
   summary: ExecutionSummary,
   dryRun = false,
   readCeiling?: number,
   muteAssigns = false,
+  upserts = false,
 ): string[] {
   const lines = [
     `success: ${summary.successCount}`,
     // A dry run creates nothing: what it would have inserted, under its own name.
     ...(summary.wouldInsertCount > 0
-      ? [`would be inserted: ${summary.wouldInsertCount} (dry run, nothing written)`]
+      ? [wouldBeWrittenLine(summary.wouldInsertCount, upserts)]
       : []),
     // Only an `--upsert` run updates: a row matched by its external id is a
     // record the target held, written over and not created.
@@ -8499,7 +8507,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         process.stdout.write(JSON.stringify(document, null, 2) + '\n');
       } else {
         console.log('');
-        for (const line of summaryLines(partial, args.dryRun, args.readCeiling)) console.log(line);
+        for (const line of summaryLines(partial, args.dryRun, args.readCeiling, false, args.upsert))
+          console.log(line);
       }
       say(interruptedLine(args.summary));
       process.exit(stopExitCode(interrupted ?? 'SIGINT'));
@@ -8606,7 +8615,13 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     console.log('');
     console.log(`status:  ${status}`);
     const muteAssigns = (mute?.plan?.assign.length ?? 0) > 0;
-    for (const line of summaryLines(summary, args.dryRun, args.readCeiling, muteAssigns)) {
+    for (const line of summaryLines(
+      summary,
+      args.dryRun,
+      args.readCeiling,
+      muteAssigns,
+      args.upsert,
+    )) {
       console.log(line);
     }
     if (summary.roots) {

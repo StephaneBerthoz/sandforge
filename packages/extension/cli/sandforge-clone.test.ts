@@ -655,6 +655,19 @@ describe('sandforge-clone summary', () => {
     });
   });
 
+  it('says of the rows a dry run of --upsert counts that each goes in inserted or written over, under the same key of its JSON', () => {
+    // It said "would be inserted" of rows the run then updated through their
+    // external id: the dry run asks the target nothing of the values.
+    const dry = summary({ successCount: 0, wouldInsertCount: 7 });
+
+    expect(summaryLines(dry, true, undefined, false, true).slice(0, 2)).toEqual([
+      'success: 0',
+      'would be upserted (inserted, or updated where the target holds the value): 7 (dry run, ' +
+        'nothing written)',
+    ]);
+    expect(jsonResult(dry)).toMatchObject({ wouldInsertCount: 7 });
+  });
+
   it('lists what a dry run found the target would refuse or change, a line a gap, never a record value', () => {
     const gaps: ForgeGap[] = [
       {
@@ -2510,6 +2523,14 @@ describe('sandforge-clone describes', () => {
             '  Contact.Legacy_Id__c',
           ]);
           expect(printed[at + 2] ?? '').not.toMatch(/^ {2}\S/);
+          if (extra[0] === '--dry-run') {
+            // The summary of the dry run says the rows go in by the key, never "inserted" alone.
+            expect(printed).toContain(
+              'would be upserted (inserted, or updated where the target holds the value): 2 ' +
+                '(dry run, nothing written)',
+            );
+            expect(printed.some((line) => line.startsWith('would be inserted:'))).toBe(false);
+          }
           if (extra[0] === '--accept-automation') {
             // The key the writer took, the one the line named.
             expect(orgs.TGT.upserted).toEqual([
