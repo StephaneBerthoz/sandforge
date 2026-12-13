@@ -818,6 +818,76 @@ describe('PrivateContacts, of a run taken up', () => {
     expect(pages).toHaveBeenCalledTimes(1);
   });
 
+  it('reads the journal again once a read of it failed, never taking the failure for a journal that owes nothing', async () => {
+    // Kept before the read, the empty memory a failed read left was taken for
+    // read: the next page sent the relation of a contact without an account,
+    // and the target refused it.
+    const store = journal({ contact: FAR, copy: COPY_OF_FAR, account: ACCOUNT_OUT });
+    const pages = vi.spyOn(store, 'owedPages').mockImplementationOnce(() => {
+      throw new Error('EIO: i/o error, read');
+    });
+    const kept = new PrivateContacts(WITH_RELATIONS, target(), 'tgt');
+    const remapper = takenUp({ [FAR]: COPY_OF_FAR });
+
+    await expect(
+      kept.held('AccountContactRelation', [{ ContactId: FAR }], ofARun(remapper, store)),
+    ).rejects.toThrow('EIO: i/o error, read');
+    const held = await kept.held(
+      'AccountContactRelation',
+      [{ ContactId: FAR }],
+      ofARun(remapper, store),
+    );
+
+    expect(held.get(0)?.reason).toBe(outsideTheCloneReason(one(ACCOUNT_OUT)));
+    expect(pages).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks the target of an earlier contact the bound of the read left out, and holds back the relation of one it holds without an account', async () => {
+    // Bounded, the read is not the whole journal: a contact it did not keep
+    // is no contact that owes nothing.
+    const read = target([
+      { Id: COPY_OF_NEAR, AccountId: null },
+      { Id: TARGET_COPY, AccountId: '001T00000000005AAA' },
+    ]);
+    const store = journal(
+      { contact: FAR, copy: COPY_OF_FAR, account: ACCOUNT_OUT },
+      { contact: NEAR, copy: COPY_OF_NEAR, account: ACCOUNT_OUT },
+    );
+    const kept = new PrivateContacts(WITH_RELATIONS, read, 'tgt', 1);
+    const remapper = takenUp({ [FAR]: COPY_OF_FAR, [NEAR]: COPY_OF_NEAR, [ALONE]: TARGET_COPY });
+
+    const held = await kept.held(
+      'AccountContactRelation',
+      [{ ContactId: FAR }, { ContactId: NEAR }, { ContactId: ALONE }],
+      ofARun(remapper, store),
+    );
+
+    expect(held.get(0)?.reason).toBe(outsideTheCloneReason(one(ACCOUNT_OUT)));
+    expect(held.get(1)?.reason).toBe(heldWithoutAccountReason(one(COPY_OF_NEAR)));
+    expect(held.has(2)).toBe(false);
+    expect(read.queryRecords.mock.calls).toEqual([
+      [
+        'tgt',
+        `SELECT Id, AccountId FROM Contact WHERE Id IN ('${COPY_OF_NEAR}', '${TARGET_COPY}')`,
+      ],
+    ]);
+  });
+
+  it('asks the target nothing of an earlier contact when the read kept the whole journal', async () => {
+    const read = target([{ Id: TARGET_COPY, AccountId: null }]);
+    const store = journal({ contact: FAR, copy: COPY_OF_FAR, account: ACCOUNT_OUT });
+    const kept = new PrivateContacts(WITH_RELATIONS, read, 'tgt');
+
+    const held = await kept.held(
+      'AccountContactRelation',
+      [{ ContactId: ALONE }],
+      ofARun(takenUp({ [FAR]: COPY_OF_FAR, [ALONE]: TARGET_COPY }), store),
+    );
+
+    expect(held.size).toBe(0);
+    expect(read.queryRecords).not.toHaveBeenCalled();
+  });
+
   it('reads a journal of 100 000 owed lookups once, in pages', async () => {
     // A run of a hundred thousand contacts each sent before its account: the
     // journal is read a page at a time, and each line once.

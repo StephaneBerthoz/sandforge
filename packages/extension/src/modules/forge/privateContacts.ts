@@ -45,7 +45,9 @@
  *   run's journal: the lookup at its account it went in without is owed
  *   there, and marked once filled in. One still owed is held as a contact of
  *   this part is. Not read, a run stopped after its contacts and taken up had
- *   its relations of contacts without an account sent, and refused.
+ *   its relations of contacts without an account sent, and refused. Past the
+ *   bound of that read, one it did not keep is asked of the target, as a
+ *   contact the run linked is.
  * - The run writes no relation: nothing is kept.
  */
 
@@ -188,6 +190,16 @@ export interface OwedInTheJournal {
   wasPatched(recordId: string, fieldName: string): boolean;
 }
 
+/**
+ * What the journal says of the contacts earlier parts of a run sent without
+ * their account (`PrivateContacts.sentByAnEarlierPart`): those it kept, and
+ * whether its bound left some out, which the target is asked about.
+ */
+interface EarlierParts {
+  readonly sent: ReadonlyMap<string, { contact: string; account: string }>;
+  readonly bounded: boolean;
+}
+
 /** A field of the target's describe, as much as a value of it is compared by. */
 export interface ComparedField {
   name: string;
@@ -249,10 +261,11 @@ export class PrivateContacts {
   private copies: Map<string, { contact: string; account: string }> | undefined;
   /**
    * Of a run taken up, by the contact's source id, those an earlier part sent
-   * without the account its row named and none gave it since: read once from
-   * the journal, when a relation first names such a contact.
+   * without the account its row named and none gave it since, and whether
+   * the bound cut the read short: read from the journal when a relation first
+   * names such a contact, and kept once the read went through.
    */
-  private earlier: Map<string, { contact: string; account: string }> | undefined;
+  private earlier: EarlierParts | undefined;
   /** The accounts outside the clone, and the target's contacts without one, held for so far. */
   private readonly toAdd = new Set<string>();
   private readonly ofTheTarget = new Set<string>();
@@ -262,6 +275,8 @@ export class PrivateContacts {
   /**
    * @param graph - The graph the run writes.
    * @param target - What reads the target, and the target's org.
+   * @param remembered - The most contacts of earlier parts the read of the
+   *   journal keeps: `REMEMBERED`, but for a test of the bound.
    */
   constructor(
     graph: { readonly nodes: readonly Pick<ForgeGraphNode, 'objectApiName' | 'included'>[] },
@@ -269,6 +284,7 @@ export class PrivateContacts {
       queryRecords(orgId: string, soql: string): Promise<Record<string, unknown>[]>;
     },
     private readonly targetOrgId: string,
+    private readonly remembered = REMEMBERED,
   ) {
     this.relationsWritten = graph.nodes.some(
       (node) => node.included && node.objectApiName === ACCOUNT_CONTACT_RELATION,
@@ -403,9 +419,15 @@ export class PrivateContacts {
       }
       if (remapper.wasCreated(contact)) {
         // Created by an earlier part of the run taken up: held as one of this
-        // part's while the journal still owes it its account.
-        const sent = run.store && this.sentByAnEarlierPart(run.store).get(idKey(contact));
-        if (sent && !givenFirst(sent.account)) ofItsAccount(index, sent.account);
+        // part's while the journal still owes it its account. Past the bound
+        // of the read, one it did not keep is asked of the target.
+        const earlier = run.store && this.sentByAnEarlierPart(run.store);
+        const sent = earlier && earlier.sent.get(idKey(contact));
+        if (sent) {
+          if (!givenFirst(sent.account)) ofItsAccount(index, sent.account);
+        } else if (earlier && earlier.bounded) {
+          asked.set(index, contact);
+        }
         return;
       }
       const sent = this.copyOf(copy, remapper);
@@ -464,16 +486,18 @@ export class PrivateContacts {
   /**
    * The contacts earlier parts of the run sent without the account their row
    * named, by source id, that no part gave it since: the journal's owed
-   * lookups at Contact's account no mark says were filled in. Read once, a
-   * page at a time, up to the bound; a run without a journal has none.
+   * lookups at Contact's account no mark says were filled in. Read a page at
+   * a time, up to the bound, and kept once the read went through: a read
+   * that fails fails the write it came for, and the next write reads again.
+   * Kept as it was set before the read, the map left empty by a failed read
+   * was taken for read, and the next page of relations sent one of a contact
+   * without an account, which the target refused.
    */
-  private sentByAnEarlierPart(
-    store: OwedInTheJournal,
-  ): ReadonlyMap<string, { contact: string; account: string }> {
+  private sentByAnEarlierPart(store: OwedInTheJournal): EarlierParts {
     if (this.earlier !== undefined) return this.earlier;
-    const earlier = new Map<string, { contact: string; account: string }>();
-    this.earlier = earlier;
-    for (const page of store.owedPages(OWED_PAGE)) {
+    const sent = new Map<string, { contact: string; account: string }>();
+    let bounded = false;
+    read: for (const page of store.owedPages(OWED_PAGE)) {
       for (const { update, toRowWrittenBefore } of page) {
         const contact = update.sourceId;
         if (
@@ -485,11 +509,15 @@ export class PrivateContacts {
         ) {
           continue;
         }
-        if (earlier.size >= REMEMBERED) return earlier;
-        earlier.set(idKey(contact), { contact, account: update.sourceRefId });
+        if (sent.size >= this.remembered) {
+          bounded = true;
+          break read;
+        }
+        sent.set(idKey(contact), { contact, account: update.sourceRefId });
       }
     }
-    return earlier;
+    this.earlier = { sent, bounded };
+    return this.earlier;
   }
 
   /** Keep an Id among those counted, up to the bound. */

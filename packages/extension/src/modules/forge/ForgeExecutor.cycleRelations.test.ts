@@ -468,5 +468,49 @@ describe('ForgeExecutor, the relations of a contact in a cycle with its account'
       ]);
       expect(lineOf(events)).toBe(lineOf(whole.events));
     });
+
+    it('fails the page whose read of the journal fails, and holds back the relation on the next, never sending it', async () => {
+      // Taken for read, the memory a failed read left empty let the next page
+      // send the relation of the other contact, which the target refused.
+      const disk = memoryRunFile();
+      const target = { Account: [], Contact: [], AccountContactRelation: [] };
+      let waiting: () => void = () => {};
+      const killed = new Promise<void>((resolve) => (waiting = resolve));
+      const first = cycleOrgs(tables(), target, {
+        hangsOn: (soql) => {
+          const hangs = soql.includes('FROM AccountContactRelation');
+          if (hangs) waiting();
+          return hangs;
+        },
+      });
+      void new ForgeExecutor(first.deps).execute(TAKEN_UP, 'src', 'tgt', () => {}, {
+        ...OF_THE_FIRST,
+        stream: { store: ForgeRunStore.open(disk) },
+      });
+      await killed;
+      await vi.waitFor(() => expect(disk.text()).toContain(`"${OTHER}","AccountId","${SECOND}"`));
+
+      const store = ForgeRunStore.open(memoryRunFile(disk.text()));
+      vi.spyOn(store, 'owedPages').mockImplementationOnce(() => {
+        throw new Error('EIO: i/o error, read');
+      });
+      const second = cycleOrgs(tables(), target, { givenBefore: 50 });
+      const resumed = await new ForgeExecutor(second.deps).execute(
+        TAKEN_UP,
+        'src',
+        'tgt',
+        () => {},
+        { ...OF_THE_FIRST, stream: { pageSize: 1, store } },
+      );
+
+      // The first page failed on the read; the relation of the second page is held back.
+      expect(second.sent['AccountContactRelation'] ?? []).toEqual([]);
+      const messages = relationErrors(resumed).flatMap((error) =>
+        error.samples.flatMap((sample) => sample.messages),
+      );
+      expect(messages).toContain(`Not written: ${outsideTheCloneReason(new Set([SECOND]))}`);
+      expect(messages.join(' ')).toContain('EIO: i/o error, read');
+      expect(messages.join(' ')).not.toContain('private contact with an account. [ContactId]');
+    });
   });
 });
