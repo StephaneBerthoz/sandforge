@@ -3,7 +3,9 @@ import { forgeGapId } from '@sandforge/shared';
 import {
   OF_A_PRIVATE_CONTACT,
   PrivateContacts,
+  afterTheRelationsReason,
   everyRecordHeldBack,
+  everyRecordOfThePagesHeldBack,
   heldByTheirWhy,
   heldWithoutAccountReason,
   notWrittenReason,
@@ -62,14 +64,20 @@ function written(
   return remapper;
 }
 
-/** What `held` is told of a run that is no simulation. */
+/** What `held` is told of a run that is no simulation, one that reads every object first. */
 function aRun(remapper: IdRemapper, idsRead: string[] = []) {
-  return { remapper, idsRead: new Set(idsRead), simulated: null, gaps: null };
+  return {
+    remapper,
+    idsRead: new Set(idsRead),
+    simulated: null,
+    readsEverythingFirst: true,
+    gaps: null,
+  };
 }
 
-/** What `held` is told of a simulation, counting its gaps in `gaps`. */
+/** What `held` is told of a simulation, counting its gaps in `gaps`, one that reads every object first. */
 function aSimulation(remapper: IdRemapper, gaps: SimulationGaps | null = null) {
-  return { remapper, idsRead: new Set<string>(), simulated: {}, gaps };
+  return { remapper, idsRead: new Set<string>(), simulated: {}, readsEverythingFirst: true, gaps };
 }
 
 /** A simulated id, as `SimulatedIds` gives them: they differ in their last characters. */
@@ -229,6 +237,106 @@ describe('PrivateContacts', () => {
     );
 
     expect(held.size).toBe(0);
+  });
+
+  it.each([
+    ['a run', aRun],
+    ['a simulation', aSimulation],
+  ])(
+    'holds back, of %s that writes each object as it reads it, the relation of a contact sent before an account it writes, naming the accounts of the relation and of its contact',
+    async (_, of) => {
+      // The update that gives the contact its account comes once every object
+      // is written, after the relations, which the target refused.
+      const kept = new PrivateContacts(WITH_RELATIONS, target(), 'tgt');
+      const { cleaned, payloads } = contacts({ id: FAR, account: ACCOUNT_OUT });
+      kept.note(CONTACT, cleaned, payloads);
+      const gaps = new SimulationGaps();
+
+      const held = await kept.held(
+        'AccountContactRelation',
+        [{ AccountId: ACCOUNT_IN, ContactId: FAR }],
+        {
+          ...of(written({ [FAR]: '003T1', [ACCOUNT_OUT]: '001T9' })),
+          readsEverythingFirst: false,
+          gaps,
+        },
+      );
+
+      const both = new Set([ACCOUNT_OUT, ACCOUNT_IN]);
+      expect([...held]).toEqual([
+        [
+          0,
+          {
+            field: 'ContactId',
+            parentObject: 'Contact',
+            reason: afterTheRelationsReason(both),
+            ofAPrivateContact: true,
+          },
+        ],
+      ]);
+      expect(afterTheRelationsReason(both)).toMatch(
+        new RegExp(`before its relations: ${ACCOUNT_IN}, ${ACCOUNT_OUT}\\.$`),
+      );
+      // Adding the account to the clone is no way: the clone has it.
+      expect(gaps.list(new Set())[0]).toMatchObject({ kind: 'private_contact', rows: 1 });
+      expect(gaps.list(new Set())[0]).not.toHaveProperty('detail');
+    },
+  );
+
+  it('holds back, of a run that writes each object as it reads it, the relation of a contact linked to a copy it sent before its account', async () => {
+    // Two rows of the source, one record of the target: the second linked to
+    // the copy the first created, which goes without its account as long.
+    const kept = new PrivateContacts(WITH_RELATIONS, target(), 'tgt');
+    const { cleaned, payloads } = contacts({ id: FAR, account: ACCOUNT_OUT });
+    kept.note(CONTACT, cleaned, payloads);
+    const remapper = written(
+      { [FAR]: TARGET_COPY, [ACCOUNT_OUT]: '001T9' },
+      { [NEAR]: TARGET_COPY },
+    );
+
+    const later = await kept.held('AccountContactRelation', [{ ContactId: NEAR }], {
+      ...aRun(remapper),
+      readsEverythingFirst: false,
+    });
+    const first = await kept.held('AccountContactRelation', [{ ContactId: NEAR }], aRun(remapper));
+
+    expect(later.get(0)?.reason).toBe(afterTheRelationsReason(one(ACCOUNT_OUT)));
+    expect(first.size).toBe(0);
+  });
+
+  it('holds back, of a simulation that upserts and writes each object as it reads it, the relation of a contact the target holds under no key', async () => {
+    // Created, as the target holds no contact under its key, it goes without
+    // its account until every object is written; one the target holds with
+    // an account keeps it, and its relation goes.
+    const read = target([{ Id: TARGET_COPY, AccountId: '001T00000000005AAA', Ext__c: 'X-2' }]);
+    const kept = new PrivateContacts(WITH_RELATIONS, read, 'tgt');
+    const { cleaned, payloads } = contacts(
+      { id: FAR, account: ACCOUNT_OUT },
+      { id: NEAR, account: ACCOUNT_OUT },
+    );
+    const sent = [
+      { ...payloads[0], Ext__c: 'X-1' },
+      { ...payloads[1], Ext__c: 'X-2' },
+    ];
+    kept.note(CONTACT, cleaned, sent, {
+      linkedByTheirValue: new Map(),
+      upsertKey: 'Ext__c',
+      fields: [],
+    });
+
+    const held = await kept.held(
+      'AccountContactRelation',
+      [{ ContactId: FAR }, { ContactId: NEAR }],
+      {
+        ...aSimulation(
+          written({ [FAR]: simulatedId(1), [NEAR]: simulatedId(2), [ACCOUNT_OUT]: '001T9' }),
+        ),
+        readsEverythingFirst: false,
+      },
+    );
+
+    expect([...held.keys()]).toEqual([0]);
+    expect(held.get(0)?.reason).toBe(afterTheRelationsReason(one(ACCOUNT_OUT)));
   });
 
   it('asks the target of a contact the run linked to its record, and holds back the relation of one it holds without an account', async () => {
@@ -584,6 +692,20 @@ describe('what a line says of the rows held back', () => {
       { count: 1, why: OF_A_PRIVATE_CONTACT },
     ]);
     expect(heldByTheirWhy([], 'held back for want of their parent')).toEqual([]);
+  });
+
+  it('says why every row of an object read page by page was held back, from the reasons its pages counted', () => {
+    // Said of every reason as wanting a parent, the line of a clone of whole
+    // tables whose relations were all held back for their contacts said
+    // "every record points at a parent this run did not write".
+    const want = 'held back for want of their parent';
+    expect(everyRecordOfThePagesHeldBack([OF_A_PRIVATE_CONTACT])).toBe(
+      everyRecordHeldBack([relation]),
+    );
+    expect(everyRecordOfThePagesHeldBack([want])).toBe(everyRecordHeldBack([parent]));
+    expect(everyRecordOfThePagesHeldBack([want, OF_A_PRIVATE_CONTACT])).toBe(
+      everyRecordHeldBack([parent, relation]),
+    );
   });
 
   it('says why every row was held back, as the line that ends the object says it', () => {

@@ -21,8 +21,12 @@
  *   before its account, one it writes later, is given it by the update that
  *   follows that account's write, before the relations, in a run that reads
  *   every object before it writes one. A run that writes each object as it
- *   reads it gives it only once every object is written, and sends the
- *   relations of such a contact while it is still private: not held back.
+ *   reads it — a clone of whole tables — gives it only once every object is
+ *   written, after the relations: its relations are held back too, in its
+ *   dry run as in the run. A clone of whole tables from Contact, the account
+ *   naming one of its contacts in a lookup, wrote the contacts first and had
+ *   every relation refused, its dry run having said "3 would be inserted, 0
+ *   failed"; the same rows cloned from the accounts' records went in.
  * - A contact the run linked to a record the target held, or wrote over by an
  *   upsert, is the target's record: the run asks the target whether it has an
  *   account, once for the node. Run twice, a clone linked its contact to the
@@ -101,6 +105,26 @@ export function notWrittenReason(accounts: ReadonlySet<string>): string {
     'its contact goes in without its account, one this run read and did not write, and the ' +
     `target refuses the relation of a contact without an account (${PRIVATE_CONTACT_REFUSAL}): ` +
     `${named(accounts)}.`
+  );
+}
+
+/**
+ * The same, of contacts sent before an account this run writes, in a run that
+ * writes each object as it reads it: the update that gives each contact its
+ * account comes once every object is written, after the relations. A clone
+ * from records reads every object before it writes one, and gives each
+ * contact its account before its relations: one of the accounts of the
+ * relations and of their contacts reads them all.
+ *
+ * @param accounts - The accounts the rows name, and those of their contacts.
+ */
+export function afterTheRelationsReason(accounts: ReadonlySet<string>): string {
+  return (
+    'its contact goes in before its account, which this run gives it only once every object ' +
+    'is written, after the relations, and the target refuses the relation of a contact ' +
+    `without an account (${PRIVATE_CONTACT_REFUSAL}). Clone from their records the accounts ` +
+    'of the relations and of their contacts instead, which gives each contact its account ' +
+    `before its relations: ${named(accounts)}.`
   );
 }
 
@@ -275,17 +299,19 @@ export class PrivateContacts {
    * Of the rows of `objectApiName` about to be written, by their index, the
    * relations whose contact is without an account in the target, each held
    * back with why:
-   * - one the run created without an account it never wrote — of a
-   *   simulation that upserts it, only when the target holds no contact
-   *   under its key, or holds one without an account;
+   * - one the run created without an account it never wrote, or wrote and
+   *   gives the contact only after the relations — of a simulation that
+   *   upserts it, only when the target holds no contact under its key, or
+   *   holds one without an account;
    * - one the target held, which the run linked or wrote over, and which the
    *   target says has none.
    * A simulation counts them among its gaps.
    *
    * @param rows - The rows as read.
    * @param run - What the run wrote (`remapper`) and read (`idsRead`), whether
-   *   it simulates (`simulated`), and where a simulation counts what the
-   *   target would refuse (`gaps`, none for a run).
+   *   it simulates (`simulated`), whether it reads every object before it
+   *   writes one (`readsEverythingFirst`), and where a simulation counts what
+   *   the target would refuse (`gaps`, none for a run).
    */
   async held(
     objectApiName: string,
@@ -294,23 +320,37 @@ export class PrivateContacts {
       remapper: RunWrites;
       idsRead: { has(sourceId: string): boolean };
       simulated: unknown;
+      readsEverythingFirst: boolean;
       gaps: { add(found: FoundGap): void } | null;
     },
   ): Promise<Map<number, HeldRelation>> {
     const held = new Map<number, HeldRelation>();
     if (objectApiName !== ACCOUNT_CONTACT_RELATION) return held;
     const { remapper } = run;
-    /** The rows held for an account outside the clone, or read and not written, and theirs. */
+    /**
+     * The rows held for an account outside the clone, read and not written,
+     * or written and given the contact after the relations, and theirs.
+     */
     const outside = new Map<number, string>();
     const unwritten = new Map<number, string>();
+    const afterTheRelations = new Map<number, string>();
     /** The rows whose contact the target is asked about, and the contact. */
     const asked = new Map<number, string>();
     /** Of the rows asked about, those whose contact the simulation counted created without one. */
     const created = new Map<number, string>();
     const ofItsAccount = (index: number, account: string): void => {
-      if (run.idsRead.has(account)) unwritten.set(index, account);
+      if (remapper.get(account) !== undefined) afterTheRelations.set(index, account);
+      else if (run.idsRead.has(account)) unwritten.set(index, account);
       else outside.set(index, account);
     };
+    /**
+     * Whether the contact sent without `account` has it before the relations:
+     * the run wrote it, and the update that follows its write gives it, in a
+     * run that reads every object before it writes one. One that writes each
+     * object as it reads it gives it once every object is written.
+     */
+    const givenFirst = (account: string): boolean =>
+      run.readsEverythingFirst && remapper.get(account) !== undefined;
     rows.forEach((row, index) => {
       const contact = row[CONTACT_OF_A_RELATION];
       if (typeof contact !== 'string' || contact === '') return;
@@ -318,7 +358,7 @@ export class PrivateContacts {
       if (copy === undefined) return;
       if (remapper.isCreated(contact)) {
         const sent = this.sentWithout.get(idKey(contact));
-        if (sent === undefined || remapper.get(sent.account) !== undefined) return;
+        if (sent === undefined || givenFirst(sent.account)) return;
         if (run.simulated && this.upsertedBy.has(idKey(contact))) {
           asked.set(index, contact);
           created.set(index, sent.account);
@@ -330,7 +370,7 @@ export class PrivateContacts {
       if (remapper.wasCreated(contact)) return;
       const sent = this.copyOf(copy, remapper);
       if (sent === undefined) asked.set(index, contact);
-      else if (remapper.get(sent.account) === undefined) ofItsAccount(index, sent.account);
+      else if (!givenFirst(sent.account)) ofItsAccount(index, sent.account);
     });
     /** The rows whose contact the target holds without an account, and that contact. */
     const withoutAccount = new Map<number, string>();
@@ -347,6 +387,15 @@ export class PrivateContacts {
     }
     this.holdFor(held, outside, outsideTheCloneReason);
     this.holdFor(held, unwritten, notWrittenReason);
+    // Named with the accounts the relations name: a clone from records of
+    // the contacts' accounts alone never reads the relation of a contact to
+    // another account.
+    const ofTheRelations = new Set(afterTheRelations.values());
+    for (const index of afterTheRelations.keys()) {
+      const account = rows[index]?.[ACCOUNT_OF_A_CONTACT];
+      if (typeof account === 'string' && account !== '') ofTheRelations.add(account);
+    }
+    this.holdFor(held, afterTheRelations, () => afterTheRelationsReason(ofTheRelations));
     this.holdFor(held, withoutAccount, heldWithoutAccountReason);
     for (const account of outside.values()) this.remember(this.toAdd, account);
     for (const contact of withoutAccount.values()) this.remember(this.ofTheTarget, contact);
@@ -514,11 +563,26 @@ export function heldByTheirWhy(
  * without an account, or both.
  */
 export function everyRecordHeldBack(held: Iterable<HeldRelation>): string {
-  const reasons = new Set([...held].map((entry) => entry.ofAPrivateContact === true));
+  return everyRecordHeldFor(new Set([...held].map((entry) => entry.ofAPrivateContact === true)));
+}
+
+/** The words of {@link everyRecordHeldBack}, from whether each reason is a contact's. */
+function everyRecordHeldFor(reasons: ReadonlySet<boolean>): string {
   const parents = 'points at a parent this run did not write';
   const privateContact =
     'is a relation of a contact without an account in the target, which refuses it';
   if (!reasons.has(true)) return `every record ${parents}.`;
   if (!reasons.has(false)) return `every record ${privateContact}.`;
   return `every record ${parents}, or ${privateContact}.`;
+}
+
+/**
+ * The same, of an object read page by page, from the reasons its pages held
+ * rows back for, as the line counts them (`heldByTheirWhy`). Said of every
+ * reason as wanting a parent, a clone of whole tables whose relations were
+ * all held back for their contacts said "every record points at a parent
+ * this run did not write".
+ */
+export function everyRecordOfThePagesHeldBack(reasons: Iterable<string>): string {
+  return everyRecordHeldFor(new Set([...reasons].map((why) => why === OF_A_PRIVATE_CONTACT)));
 }

@@ -323,7 +323,12 @@ import {
   type UpsertOfThePage,
 } from './uniquePersonalFields.js';
 import { keepPartialSummary } from './interruptedRun.js';
-import { PrivateContacts, everyRecordHeldBack, heldByTheirWhy } from './privateContacts.js';
+import {
+  PrivateContacts,
+  everyRecordHeldBack,
+  everyRecordOfThePagesHeldBack,
+  heldByTheirWhy,
+} from './privateContacts.js';
 import { AnonymizedAsWritten } from './anonymizedAsWritten.js';
 import { maskedEncryptedFields, viewsEncryptedDataOnce } from '../sync/encryptedFields.js';
 import { checkpointKey, type ForgeRunStore, type StoredOwedLookup } from './ForgeRunStore.js';
@@ -10937,9 +10942,8 @@ export class ForgeExecutor {
     }
     if (settled === 0 && carry.failed === 0 && carry.sent === 0 && carry.withoutParent > 0) {
       fail(
-        `${heldBackWhole(object, carry.withoutParent, excluded)}: every record points at a ` +
-          'parent this run did not write. Objects that cannot be written without it will be ' +
-          'skipped.',
+        `${heldBackWhole(object, carry.withoutParent, excluded)}: ${everyRecordOfThePagesHeldBack(carry.held.keys())} ` +
+          'Objects that cannot be written without it will be skipped.',
       );
       return;
     }
