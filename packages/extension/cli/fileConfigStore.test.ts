@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileConfigStore } from './fileConfigStore.js';
@@ -41,6 +41,22 @@ describe('fileConfigStore', () => {
       const path = join(dir, 'snapshots.json');
       fileConfigStore(path).set('backup:op-1', { operationId: 'op-1' }, 'backups');
       expect(statSync(path).mode & 0o777).toBe(0o600);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('writes beside the store under a name of its own process, which another process does not stand in the way of', () => {
+    // Two commands on one store each write beside it before putting their
+    // file in place: under one name for both, one wrote over the other's.
+    const dir = mkdtempSync(join(tmpdir(), 'sandforge-cli-test-'));
+    const path = join(dir, 'snapshots.json');
+    try {
+      mkdirSync(`${path}.next`);
+      const store = fileConfigStore(path);
+      store.set('backup:op-1', { operationId: 'op-1' }, 'backups');
+      expect(fileConfigStore(path).get('backup:op-1')).toEqual({ operationId: 'op-1' });
+      expect(readdirSync(dir).sort()).toEqual(['snapshots.json', 'snapshots.json.next']);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

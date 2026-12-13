@@ -32,7 +32,8 @@ export function fileConfigStore(path: string): ConfigStore {
     // it wrote — a run in slices keeps where it got after each write — left a
     // store that no longer read, its sets and snapshots out of reach.
     setData: (data) => {
-      const next = `${path}.next`;
+      // Its own to this process: two commands on one store do not write the same file beside it.
+      const next = `${path}.next-${process.pid}`;
       writeFileSync(next, JSON.stringify(data, null, 2), { encoding: 'utf8', mode: 0o600 });
       renameSync(next, path);
     },
