@@ -4,7 +4,7 @@ SandForge's commands copy, generate, mask and delete records in Salesforce orgs:
 
 ## Rules
 
-1. **Dry run first.** Run the line with `--dry-run` and `--json`, and read `wouldBeRefused`: each refusal the real run would meet, its code in `wouldBeRefusedCodes`. An environment's dry run is `env plan`, its key `refusal`. Show the person what the run would do; the real run is the same line without `--dry-run`, once they said so.
+1. **Dry run first.** Run the line with `--dry-run` and `--json`, and read `wouldBeRefused`: each refusal the real run would meet, its code in `wouldBeRefusedCodes`, none there when it would go; a dry run refused itself answers `refused` instead. Its exit code is not its verdict: one that names a refusal may end `0` or `1`. An environment's dry run is `env plan`, its key `refusal`. Show the person what the run would do; the real run is the same line without `--dry-run`, once they said so.
 2. **The person answers, never you.** Never add `--yes`, an `--accept-…` flag or, through the MCP server, `confirm` on your own: each answers a question or lifts a refusal on the person's behalf. Ask, and say what it lets through.
 3. **Orgs by alias.** Name each org by its `sf` alias, typed: `--org`, `--target` or `--source`, as the command's help says; `-o` stands for a command's one org flag. `sf alias list` names the aliases; never `sf org list`, which contacts every org. No command reads sf's default org, and none writes to a production org.
 4. **JSON on stdout.** With `--json`, stdout carries one JSON answer, a failure's too (`refused.code`, `refused.message`), and every other line goes to stderr. Redirect it to a file and read the keys you need: a clone's dry run can be 100 kB.
