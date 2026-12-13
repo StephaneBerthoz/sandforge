@@ -5,7 +5,13 @@ import { RecordScopeCache } from '../RecordScopeCache.js';
 import type { FieldInfo, ForgeExecutorDeps, InsertResult } from '../ForgeExecutor.js';
 import type { ForgeGraphNode } from '@sandforge/shared';
 import { RowsLeftToThePlatform } from '../../../core/common/platformRecords.js';
-import { toSaveOutcome } from '../../../core/common/existingRecordMatch.js';
+import {
+  canonicalRecordId,
+  toSaveOutcome,
+  toSaveOutcomes,
+} from '../../../core/common/existingRecordMatch.js';
+import { writeAsTheOrg } from '../../../test/realDescribes.js';
+import { notLinkedNote } from '../uniquePersonalFields.js';
 import type { RecordTypePicklists } from '../../../core/metadata/recordTypePicklists.js';
 import { RecordTypeMapper } from '../../sync/RecordTypeMapper.js';
 import { PicklistChangeTally, RecordTypePicklistReads } from './RecordTypePicklists.js';
@@ -1607,6 +1613,223 @@ describe('OrphanExpander', () => {
         expect(input.remapper.get(ORPHAN_ID)).toBe('001NEW');
         expect(linkPersonContacts).not.toHaveBeenCalled();
       });
+    });
+  });
+
+  describe('a parent the target refuses as a duplicate of a record it holds', () => {
+    /** A text of one character the target holds unique, as a real target and its source held one. */
+    const UNIQUE = 'W_C__c';
+    /** The account of another person the target holds under the value the run's pseudonym meets. */
+    const ANOTHERS = '001Fk00000AbCdE';
+    const RULE = 'Enter the phone in international format';
+    const PARENT_FIELDS: FieldInfo[] = [
+      { name: 'Id', queryable: true, createable: false, isReference: false },
+      { name: 'Name', queryable: true, createable: true, isReference: false, type: 'string' },
+      { name: 'Phone', queryable: true, createable: true, isReference: false, type: 'phone' },
+      {
+        name: UNIQUE,
+        queryable: true,
+        createable: true,
+        isReference: false,
+        type: 'string',
+        length: 1,
+        unique: true,
+      },
+    ];
+
+    /**
+     * The duplicate refusal of a unique index, in the language of the user the
+     * run writes as: the words a real target refused a copy with, in English,
+     * then with its user in French.
+     */
+    const duplicateOf = (language: 'en' | 'fr', holder: string): string =>
+      language === 'en'
+        ? `duplicate value found: ${UNIQUE} duplicates value on record with id: ${holder}`
+        : `valeur en double trouvée : ${UNIQUE} duplique une valeur dans l'enregistrement ID : ${holder}`;
+
+    /**
+     * A target that refuses an account as the org does: a field its describe
+     * lets no user set, by the catalogue of real describes; a phone a
+     * validation rule refuses when `rule` is set; and a value of the unique
+     * field one of its records holds, case aside, `DUPLICATE_VALUE` naming
+     * that record. What it answers goes through `toSaveOutcomes`, as the
+     * run's writers read the platform's answer.
+     */
+    function uniqueTarget(
+      held: ReadonlyMap<string, string>,
+      language: 'en' | 'fr',
+      rule = false,
+    ): ExpanderDeps['insertRecords'] {
+      return vi.fn<ExpanderDeps['insertRecords']>(async (_org, object, rows) =>
+        toSaveOutcomes(
+          rows.map((row) => {
+            const refused = writeAsTheOrg(
+              object,
+              'create',
+              row,
+              { mode: 'refuse' },
+              { fake: 'uniqueTarget' },
+            );
+            if (refused) return { success: false, errors: [refused] };
+            if (rule && row['Phone'] !== undefined) {
+              return {
+                success: false,
+                errors: [
+                  {
+                    statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+                    message: RULE,
+                    fields: ['Phone'],
+                  },
+                ],
+              };
+            }
+            const value = row[UNIQUE];
+            const holder = typeof value === 'string' ? held.get(value.toLowerCase()) : undefined;
+            if (holder !== undefined) {
+              return {
+                success: false,
+                errors: [
+                  {
+                    statusCode: 'DUPLICATE_VALUE',
+                    message: duplicateOf(language, holder),
+                    fields: [],
+                  },
+                ],
+              };
+            }
+            return { id: '001AP0000000NEWAAA', success: true, errors: [] };
+          }),
+          object,
+        ),
+      );
+    }
+
+    /** The source holding the parent, its unique value `o`, and `target`. */
+    const parentDeps = (
+      insertRecords: ExpanderDeps['insertRecords'],
+      read: Record<string, unknown> = { Id: ORPHAN_ID, Name: 'Acme', [UNIQUE]: 'o' },
+    ) => ({
+      ...makeDeps({
+        describeFields: vi.fn<ExpanderDeps['describeFields']>().mockResolvedValue(PARENT_FIELDS),
+        queryRecords: vi.fn<ExpanderDeps['queryRecords']>().mockResolvedValue([{ ...read }]),
+        insertRecords,
+      }),
+      describeObject: vi.fn(async () => ({ keyPrefix: '001', recordTypes: [] })),
+    });
+
+    /** An anonymization that gives the parent a name and the unique field `value`. */
+    const anonymizedTo =
+      (value: string) =>
+      (_object: string, payload: Record<string, unknown>): Record<string, unknown> => ({
+        ...payload,
+        Name: 'Redacted Name',
+        [UNIQUE]: value,
+      });
+
+    it.each(['en', 'fr'] as const)(
+      'fails, never linked to it, a parent whose anonymized unique value the target holds under another person’s record (%s)',
+      async (language) => {
+        // Run a second time with a key of its own, a clone drew for a parent
+        // a pseudonym the first had given another person: the refusal named
+        // that person's copy, and the child was linked to it.
+        const deps = parentDeps(uniqueTarget(new Map([['q', ANOTHERS]]), language));
+        const { input } = makeInput(deps, { anonymize: anonymizedTo('q') });
+        const expander = new OrphanExpander(deps);
+
+        await expander.expandForNode(input);
+
+        expect(vi.mocked(deps.insertRecords).mock.calls[0][2]).toEqual([
+          { Name: 'Redacted Name', [UNIQUE]: 'q' },
+        ]);
+        expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
+        expect(input.remapper.isExisting(ORPHAN_ID)).toBe(false);
+        expect(input.scopeCache?.has('Account')).toBe(false);
+        expect(expander.buildErrorReport()).toEqual({
+          objectApiName: '__expandOrphanParents__',
+          stage: 'insert',
+          failedCount: 1,
+          attemptedCount: 1,
+          samples: [
+            {
+              recordSummary: `Account/${ORPHAN_ID}`,
+              messages: [
+                `DUPLICATE_VALUE: ${duplicateOf(language, ANOTHERS)}`,
+                notLinkedNote(UNIQUE),
+              ],
+            },
+          ],
+        });
+      },
+    );
+
+    it('fails a parent whose pseudonym fell on the value read, on a field the run writes itself', async () => {
+      // One of 36 draws falls on the value read on a field of one character:
+      // taken for a value written as read, the parent was linked to the copy
+      // of another person the run before had given that value.
+      const deps = parentDeps(uniqueTarget(new Map([['o', ANOTHERS]]), 'en'));
+      const { input } = makeInput(deps, {
+        anonymize: anonymizedTo('o'),
+        writtenByTheRun: (object) => new Set(object === 'Account' ? [UNIQUE, 'Name'] : []),
+      });
+      const expander = new OrphanExpander(deps);
+
+      await expander.expandForNode(input);
+
+      expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
+      expect(expander.buildErrorReport()?.samples[0].messages).toEqual([
+        `DUPLICATE_VALUE: ${duplicateOf('en', ANOTHERS)}`,
+        notLinkedNote(UNIQUE),
+      ]);
+    });
+
+    it.each([
+      [
+        'a run that anonymizes another field of it',
+        {
+          anonymize: (_o: string, p: Record<string, unknown>) => ({ ...p, Name: 'Redacted Name' }),
+          writtenByTheRun: () => new Set(['Name']),
+        },
+      ],
+      ['a run that anonymizes nothing', {}],
+    ] satisfies Array<[string, Partial<OrphanExpansionInput>]>)(
+      'links as before a parent refused on a unique value written as read, in %s',
+      async (_case, options) => {
+        // The record the target holds under the value read is the copy of the
+        // same parent: the child goes under it, and nothing is written to it.
+        const deps = parentDeps(uniqueTarget(new Map([['o', ANOTHERS]]), 'fr'));
+        const { input } = makeInput(deps, options);
+        const expander = new OrphanExpander(deps);
+
+        await expander.expandForNode(input);
+
+        expect(input.remapper.get(ORPHAN_ID)).toBe(canonicalRecordId(ANOTHERS));
+        expect(input.remapper.isExisting(ORPHAN_ID)).toBe(true);
+        expect(expander.buildErrorReport()).toBeNull();
+      },
+    );
+
+    it('fails a parent sent again without a field a rule refused, then refused on its anonymized unique value', async () => {
+      const deps = parentDeps(uniqueTarget(new Map([['q', ANOTHERS]]), 'en', true), {
+        Id: ORPHAN_ID,
+        Name: 'Acme',
+        Phone: '555-0100',
+        [UNIQUE]: 'o',
+      });
+      const { input } = makeInput(deps, { anonymize: anonymizedTo('q') });
+      const expander = new OrphanExpander(deps);
+
+      await expander.expandForNode(input);
+
+      expect(vi.mocked(deps.insertRecords).mock.calls.map(([, , rows]) => rows)).toEqual([
+        [{ Name: 'Redacted Name', Phone: '555-0100', [UNIQUE]: 'q' }],
+        [{ Name: 'Redacted Name', [UNIQUE]: 'q' }],
+      ]);
+      expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
+      expect(expander.buildErrorReport()?.samples[0].messages).toEqual([
+        `DUPLICATE_VALUE: ${duplicateOf('en', ANOTHERS)}`,
+        notLinkedNote(UNIQUE),
+        `Sent again without Phone after the first refusal: FIELD_CUSTOM_VALIDATION_EXCEPTION: ${RULE} [Phone]`,
+      ]);
     });
   });
 

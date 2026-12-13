@@ -1,0 +1,324 @@
+import { describe, it, expect, vi } from 'vitest';
+import type { ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
+import { ForgeExecutor } from '../ForgeExecutor.js';
+import type { ExecuteOptions, FieldInfo, ForgeExecutorDeps } from '../ForgeExecutor.js';
+import { runAnonymization } from '../ForgeAnonymizer.js';
+import { notLinkedNote, personalFieldsWithKeys } from '../uniquePersonalFields.js';
+import { PIIDetector, personalFieldsByApiName } from '../../../core/precheck/PIIDetector.js';
+import { canonicalRecordId, toSaveOutcomes } from '../../../core/common/existingRecordMatch.js';
+import { writeAsTheOrg } from '../../../test/realDescribes.js';
+import { ForgeRunStore, memoryRunFile } from '../ForgeRunStore.js';
+import { callsInFlight } from '../ForgeInFlight.js';
+
+vi.mock('../../../logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+/*
+ * An asset whose account the clone never reached, copied from the source by
+ * the run (`expandOrphanParents`), the run anonymizing: the account's social
+ * security number, a text of one character the target holds unique, gets a
+ * pseudonym of the run's own key. A second clone drew, for such an account,
+ * a value the first had given another person: the target refused the copy as
+ * a duplicate of that person's account, and the asset went in under it.
+ */
+
+type Row = Record<string, unknown>;
+
+/** An 18-character id of the object `prefix` stands for, numbered `n` in an org. */
+function idOf(prefix: string, org: 'SR' | 'TG', n: number): string {
+  const id = canonicalRecordId(`${prefix}${org}${String(n).padStart(10, '0')}`);
+  if (!id) throw new Error('no id');
+  return id;
+}
+
+const ASSET = idOf('02i', 'SR', 1);
+const ACCOUNT = idOf('001', 'SR', 1);
+const SSN = 'Customer_SSN__c';
+const BADGE = 'Badge__c';
+/** What a field of one character takes a pseudonym from. */
+const ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
+
+const field = (name: string, more: Partial<FieldInfo> = {}): FieldInfo => ({
+  name,
+  queryable: true,
+  createable: name !== 'Id',
+  updateable: name !== 'Id',
+  isReference: false,
+  type: 'string',
+  ...more,
+});
+
+/** Both orgs' fields: the account's number held unique, and a badge number no rule names. */
+const FIELDS: Record<string, FieldInfo[]> = {
+  Asset: [
+    field('Id', { type: 'id' }),
+    field('Name'),
+    field('AccountId', {
+      type: 'reference',
+      isReference: true,
+      referenceTo: ['Account'],
+      nillable: false,
+    }),
+  ],
+  Account: [
+    field('Id', { type: 'id' }),
+    field('Name'),
+    field(SSN, { length: 1, unique: true }),
+    field(BADGE, { length: 10, unique: true }),
+  ],
+};
+
+const PREFIX: Record<string, string> = { Account: '001', Asset: '02i' };
+
+function asset(): ForgeGraphNode {
+  return {
+    objectApiName: 'Asset',
+    recordCount: 1,
+    fieldCount: FIELDS.Asset.length,
+    status: 'idle',
+    progress: 0,
+    included: true,
+    piiFields: [],
+    anonymizeFields: [],
+    level: 0,
+    successCount: 0,
+    failureCount: 0,
+    errors: [],
+    createableFieldCount: FIELDS.Asset.length - 1,
+    estimatedSizeMB: 0,
+    estimatedApiCalls: 1,
+    batchStrategy: 'rest',
+  };
+}
+
+const GRAPH: ForgeGraph = {
+  nodes: [asset()],
+  edges: [],
+  totalRecords: 1,
+  estimatedSizeMB: 0,
+  estimatedDurationSeconds: 0,
+};
+
+/**
+ * The run's anonymization as the command line builds it: an account, which
+ * no node knows the fields of, has what the detector names once told which
+ * fields are keys — its social security number, never its badge.
+ */
+function options(): ExecuteOptions {
+  const detect = (fields: Parameters<typeof personalFieldsByApiName>[1]): string[] =>
+    personalFieldsByApiName(new PIIDetector(), fields);
+  return {
+    expandOrphanParents: true,
+    anonymization: runAnonymization(true, GRAPH, {}, (fields) =>
+      personalFieldsWithKeys(detect, fields),
+    ),
+  };
+}
+
+/** The duplicate refusal of a unique index, in the words a real target refused a copy with in each language. */
+function duplicateOf(language: 'en' | 'fr', name: string, holder: string): string {
+  return language === 'en'
+    ? `duplicate value found: ${name} duplicates value on record with id: ${holder}`
+    : `valeur en double trouvée : ${name} duplique une valeur dans l'enregistrement ID : ${holder}`;
+}
+
+/** The fields of an object the target requires at an insert, as `FIELDS` describes them. */
+function requiredOf(object: string): string[] {
+  return (FIELDS[object] ?? [])
+    .filter((f) => f.createable && f.nillable === false)
+    .map((f) => f.name);
+}
+
+/**
+ * The source, holding the asset and its account, and a target holding
+ * `held` accounts of other people, that refuses as the org does: a field the
+ * catalogue of real describes says no user sets; a row without a field it
+ * requires, `REQUIRED_FIELD_MISSING` — an asset without its account; and a
+ * value of a unique field one of its records holds, case aside,
+ * `DUPLICATE_VALUE` naming that record in the language of the user the run
+ * writes as. Its answers go through `toSaveOutcomes`, as the run's writers
+ * read the platform's.
+ */
+function orgs(account: Row, held: Row[], language: 'en' | 'fr') {
+  const records = new Map<string, Row>(
+    held.map((row, i) => [idOf('001', 'TG', i + 1), { ...row }]),
+  );
+  const inserted: Array<{ object: string; rows: Row[] }> = [];
+  let next = 100;
+  const holderOf = (object: string, row: Row): { name: string; id: string } | undefined => {
+    for (const unique of (FIELDS[object] ?? []).filter((f) => f.unique === true)) {
+      const value = row[unique.name];
+      if (typeof value !== 'string' || value === '') continue;
+      for (const [id, record] of records) {
+        if (String(record[unique.name] ?? '').toLowerCase() === value.toLowerCase()) {
+          return { name: unique.name, id };
+        }
+      }
+    }
+    return undefined;
+  };
+  const deps = {
+    describeFields: vi.fn(async (_org: string, object: string) => FIELDS[object] ?? []),
+    describeObject: vi.fn(async (_org: string, object: string) => ({
+      keyPrefix: PREFIX[object] ?? '',
+      recordTypes: [],
+    })),
+    queryRecords: vi.fn(async (org: string, soql: string) => {
+      if (org !== 'src') return [];
+      if (/FROM Asset\b/.test(soql)) return [{ Id: ASSET, Name: 'Van', AccountId: ACCOUNT }];
+      if (/FROM Account\b/.test(soql)) return [{ ...account }];
+      return [];
+    }),
+    insertRecords: vi.fn(async (_org: string, object: string, rows: Row[]) => {
+      inserted.push({ object, rows: rows.map((row) => ({ ...row })) });
+      return toSaveOutcomes(
+        rows.map((row) => {
+          const refused = writeAsTheOrg(
+            object,
+            'create',
+            row,
+            { mode: 'refuse' },
+            { fake: 'orgs' },
+          );
+          if (refused) return { success: false, errors: [refused] };
+          const missing = requiredOf(object).filter((name) => row[name] == null);
+          if (missing.length > 0) {
+            return {
+              success: false,
+              errors: [
+                {
+                  statusCode: 'REQUIRED_FIELD_MISSING',
+                  message: `Required fields are missing: [${missing.join(', ')}]`,
+                  fields: missing,
+                },
+              ],
+            };
+          }
+          const holder = holderOf(object, row);
+          if (holder) {
+            return {
+              success: false,
+              errors: [
+                {
+                  statusCode: 'DUPLICATE_VALUE',
+                  message: duplicateOf(language, holder.name, holder.id),
+                  fields: [],
+                },
+              ],
+            };
+          }
+          const id = idOf(PREFIX[object] ?? '02i', 'TG', ++next);
+          records.set(id, { ...row });
+          return { id, success: true, errors: [] };
+        }),
+        object,
+      );
+    }),
+  } satisfies ForgeExecutorDeps;
+  return { deps, inserted, records };
+}
+
+/** The accounts of other people a first clone wrote, one under each pseudonym a field of one character takes. */
+const EVERY_PSEUDONYM: Row[] = [...ALPHABET].map((value, i) => ({
+  Name: `Other ${i}`,
+  [SSN]: value,
+}));
+
+describe('ForgeExecutor, a parent copied from outside the graph that the target refuses as a duplicate', () => {
+  it.each(['en', 'fr'] as const)(
+    'is refused on its anonymized number, and the asset goes under no other person’s account (%s)',
+    async (language) => {
+      const { deps, inserted } = orgs(
+        { Id: ACCOUNT, Name: 'Acme', [SSN]: 'a', [BADGE]: null },
+        EVERY_PSEUDONYM,
+        language,
+      );
+
+      const summary = await new ForgeExecutor(deps).execute(
+        GRAPH,
+        'src',
+        'tgt',
+        () => undefined,
+        options(),
+      );
+
+      // Sent under a pseudonym of its own, never its number as read.
+      const sent = inserted.filter(({ object }) => object === 'Account').flatMap((c) => c.rows);
+      expect(sent).toHaveLength(1);
+      expect(sent[0][SSN]).toMatch(/^[a-z0-9]$/);
+      expect(sent[0][SSN]).not.toBe('a');
+      expect(summary.remapTable[ACCOUNT]).toBeUndefined();
+      const others = new Set(EVERY_PSEUDONYM.map((_, i) => idOf('001', 'TG', i + 1)));
+      const assets = inserted.filter(({ object }) => object === 'Asset').flatMap((c) => c.rows);
+      expect(assets.filter((row) => others.has(String(row['AccountId'])))).toEqual([]);
+      const expansion = summary.errors.find((e) => e.objectApiName === '__expandOrphanParents__');
+      expect(expansion).toMatchObject({ failedCount: 1, attemptedCount: 1 });
+      expect(expansion?.samples[0].messages).toEqual([
+        expect.stringMatching(
+          language === 'en'
+            ? new RegExp(`^DUPLICATE_VALUE: duplicate value found: ${SSN} duplicates value`)
+            : new RegExp(`^DUPLICATE_VALUE: valeur en double trouvée : ${SSN} duplique une valeur`),
+        ),
+        notLinkedNote(SSN),
+      ]);
+      // The asset goes without its account, as under any parent refused, and
+      // the target refuses it: counted failed under its own object.
+      expect(assets).toEqual([{ Name: 'Van' }]);
+      expect(summary.failedCount).toBe(1);
+      expect(
+        summary.errors.find((e) => e.objectApiName === 'Asset' && e.stage === 'insert')?.samples[0]
+          .messages,
+      ).toEqual(['REQUIRED_FIELD_MISSING: Required fields are missing: [AccountId]']);
+    },
+  );
+
+  it('leaves in the run’s journal no record of the account’s, and no call open', async () => {
+    const { deps } = orgs(
+      { Id: ACCOUNT, Name: 'Acme', [SSN]: 'a', [BADGE]: null },
+      EVERY_PSEUDONYM,
+      'en',
+    );
+    const disk = memoryRunFile();
+    const store = ForgeRunStore.open(disk);
+
+    await new ForgeExecutor(deps).execute(GRAPH, 'src', 'tgt', () => undefined, {
+      ...options(),
+      stream: { store },
+    });
+    store.close();
+
+    // What a run taken up, or a removal, reads of it.
+    const read = ForgeRunStore.open(memoryRunFile(disk.text()));
+    expect(read.mapping(ACCOUNT)).toBeUndefined();
+    expect(callsInFlight(memoryRunFile(disk.text()))).toBe(0);
+  });
+
+  it('is linked as before to the account the target holds under its badge, a number written as read', async () => {
+    // The record the target holds under the badge read is the copy of the
+    // same account: the asset goes under it, and nothing is written to it.
+    const { deps, inserted, records } = orgs(
+      { Id: ACCOUNT, Name: 'Acme', [SSN]: 'a', [BADGE]: 'B-1' },
+      [{ Name: 'Acme', [BADGE]: 'B-1' }],
+      'fr',
+    );
+    const copy = idOf('001', 'TG', 1);
+
+    const summary = await new ForgeExecutor(deps).execute(
+      GRAPH,
+      'src',
+      'tgt',
+      () => undefined,
+      options(),
+    );
+
+    expect(summary.remapTable[ACCOUNT]).toBe(copy);
+    expect(inserted.find(({ object }) => object === 'Asset')?.rows).toEqual([
+      { Name: 'Van', AccountId: copy },
+    ]);
+    expect(records.get(copy)).toEqual({ Name: 'Acme', [BADGE]: 'B-1' });
+    expect(
+      summary.errors.find((e) => e.objectApiName === '__expandOrphanParents__'),
+    ).toBeUndefined();
+  });
+});

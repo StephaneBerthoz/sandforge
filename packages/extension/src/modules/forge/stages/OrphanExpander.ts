@@ -9,7 +9,8 @@
  *   2. Inserts a minimal copy into the target org.
  *   3. Records the source→target mapping in the IdRemapper — onto the
  *      record the target already holds when it refuses the copy as a
- *      duplicate and names that record.
+ *      duplicate and names that record, by a value the run wrote as read:
+ *      never by one it wrote itself, which names another person's copy.
  *
  * The copy goes in on the rules the run's own rows go in on: its picklist
  * values checked against what the target allows for the record type it gets
@@ -73,6 +74,7 @@ import {
   type WrittenWithoutFields,
 } from './BatchWriter.js';
 import { whatTheWriteLeft } from '../../../core/common/thrownWrite.js';
+import { notLinkedNote, refusedOnAValueWritten } from '../uniquePersonalFields.js';
 import type { ContactPointNeutralizer } from './ContactPointNeutralizer.js';
 import {
   CURRENCY_FIELD,
@@ -125,6 +127,16 @@ export interface OrphanExpansionInput {
     sourceId: string,
     fields: FieldInfo[],
   ) => Record<string, unknown>;
+  /**
+   * The fields of an object whose value the run writes itself on a parent,
+   * whatever value they hold: those its anonymization writes, asked once the
+   * parent is anonymized. A refusal as a duplicate on one of them links the
+   * child to no record (`refusedOnAValueWritten`): a pseudonym, or a method
+   * that left the value as read, names another person's copy. Absent, a
+   * field goes by its value alone, one the anonymization changed being one
+   * the run wrote.
+   */
+  writtenByTheRun?: (objectApiName: string) => ReadonlySet<string>;
   /**
    * Makes the email addresses and phone numbers of a parent unreachable
    * before it is inserted, as the rows of the run are: a contact copied from
@@ -519,7 +531,8 @@ export class OrphanExpander {
    * only, RecordType remapped if applicable, orphan FKs nullified, picklist
    * values checked), and returns the target ID it now has — the new record's,
    * or the existing one's when the target refuses the copy as a duplicate and
-   * names the record it holds — with the row read and, for a new one written
+   * names the record it holds, on a value the run wrote as read
+   * (`refusedOnAValueWritten`) — with the row read and, for a new one written
    * as a draft, the status it is owed. A copy a validation rule or a
    * restricted picklist of the target refuses on fields it names is written
    * once more without them, as the run's own rows are. Returns what the
@@ -667,6 +680,9 @@ export class OrphanExpander {
             warnUnmappedRecordType(objectName, id),
           )[0]
         : cleaned;
+    // The parent as read, cleaned, before the anonymization writes its values:
+    // what a duplicate refusal is read against, as a row's `cleaned` is.
+    const asRead = { ...mapped };
     const payload = anonymize ? anonymize(objectName, mapped, sourceRecordId, fields) : mapped;
     // Copied as read, an activated order or contract was refused — "choose
     // Draft" — and the child that needed it with it. It goes in as a draft,
@@ -675,6 +691,7 @@ export class OrphanExpander {
     const first = await this.insertParent(input, objectName, sourceRecordId, payload);
     let written = first.written;
     let callId = first.callId;
+    let sent = payload;
     if (!written) return null;
     // Refused by a validation rule on fields it named — a phone the target
     // wants in another format — or on a restricted picklist's value its record
@@ -683,12 +700,8 @@ export class OrphanExpander {
     const leftOut = written.success ? undefined : fieldsToLeaveOut(written, payload, undefined);
     const firstRefusal = written.errors;
     if (leftOut) {
-      const again = await this.insertParent(
-        input,
-        objectName,
-        sourceRecordId,
-        without(payload, leftOut),
-      );
+      sent = without(payload, leftOut);
+      const again = await this.insertParent(input, objectName, sourceRecordId, sent);
       if (!again.written) {
         return { refused: ['No result returned for record', sentAgainNote(leftOut, firstRefusal)] };
       }
@@ -721,9 +734,24 @@ export class OrphanExpander {
         )
       : null;
     const existing = existingRecordOf(written, keyPrefix);
-    if (existing.kind === 'linked') return { id: existing.id, existing: true, source: r };
+    // Unless the value it repeats is one the run wrote — a pseudonym that met
+    // a value the target holds, one its method left as read —: the record
+    // named holds it by chance, another person's, and the parent is refused.
+    // Linked, a second anonymized clone of a field of one character put the
+    // child under the copy of whoever the first had given that value.
+    const notLinked =
+      existing.kind === 'linked'
+        ? refusedOnAValueWritten(written.errors, sent, asRead, input.writtenByTheRun?.(objectName))
+        : undefined;
+    if (existing.kind === 'linked' && notLinked === undefined) {
+      return { id: existing.id, existing: true, source: r };
+    }
     return {
-      refused: leftOut ? [...written.errors, sentAgainNote(leftOut, firstRefusal)] : written.errors,
+      refused: [
+        ...written.errors,
+        ...(notLinked !== undefined ? [notLinkedNote(notLinked)] : []),
+        ...(leftOut ? [sentAgainNote(leftOut, firstRefusal)] : []),
+      ],
     };
   }
 
