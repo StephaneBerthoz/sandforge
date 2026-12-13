@@ -1841,6 +1841,8 @@ export class SyncOrchestrator {
         }
       }
     };
+    /** Whether the payment of what earlier runs left owed has been said on the results. */
+    let owedSaid = false;
     /**
      * An object's result, pushed already, with what became of the lookups
      * its records were owed, and a word when their payment could not be kept.
@@ -1891,8 +1893,9 @@ export class SyncOrchestrator {
         amendDelta(name, unsetOf(waiting.pending));
       }
       // What earlier runs left owed is set once the writes are through: a run
-      // that ends short of that keeps it owed, and says so.
-      for (const [name, owed] of earlier.owed ?? []) {
+      // that ends short of that keeps it owed, and says so. One stopped
+      // during that payment has said what it came to already.
+      for (const [name, owed] of owedSaid ? [] : (earlier.owed ?? [])) {
         amendOwed({
           objectApiName: name,
           set: 0,
@@ -2355,6 +2358,15 @@ export class SyncOrchestrator {
       idMap,
     );
     for (const paid of owedPaid) amendOwed(paid);
+    owedSaid = true;
+    // Stopped while it paid them: a run cancelled, never a success, its
+    // results saying what was set and what stays owed.
+    if (owedPaid.length > 0 && this.deps.signal?.aborted) {
+      return stopHere(
+        [],
+        'Cancelled while the lookups earlier runs left owed were set: those not set stay owed.',
+      );
+    }
     // The last write is through: the bypass the gate's lease holds is held no
     // longer, and what follows only reads.
     await afterTheWrites();
@@ -2480,8 +2492,8 @@ export class SyncOrchestrator {
       owed,
       objects,
       links,
-      setLookups: (objectConfig, pending, runLinks, asRead) =>
-        this.deps.dataSync.setLookups(objectConfig, pending, runLinks, asRead),
+      setLookups: (objectConfig, pending, runLinks, asRead, options) =>
+        this.deps.dataSync.setLookups(objectConfig, pending, runLinks, asRead, options),
       ...(query ? { query } : {}),
       ...(settle
         ? {

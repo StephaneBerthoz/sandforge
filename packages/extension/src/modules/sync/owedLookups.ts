@@ -29,7 +29,7 @@
 
 import { idLists } from '../dataops/RecordRemoval.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
-import type { LookupsSet, PendingLookup } from './DataSync.js';
+import type { LookupsSet, PendingLookup, UpdateOptions } from './DataSync.js';
 import type { SyncIdMapStore, SyncLinkPair, SyncOwedLookup } from './SyncIdMap.js';
 import type { SyncRunLinks } from './syncRowPreparation.js';
 import type {
@@ -328,6 +328,7 @@ export type OwedLookupsSetter = (
   pending: readonly PendingLookup[],
   links: SyncRunLinks,
   asRead: boolean,
+  options?: UpdateOptions,
 ) => Promise<LookupsSet>;
 
 /** What paying an object's owed lookups adds up to, slice after slice. */
@@ -341,6 +342,9 @@ class OwedTally {
   notReached = 0;
   notSet = 0;
   refusal: string | undefined;
+  /** The records refused for naming a record the target no longer holds. */
+  notInTarget = 0;
+  notInTargetWords: string | undefined;
   unreadWords: string | undefined;
   unsettled: string | undefined;
 
@@ -362,6 +366,11 @@ class OwedTally {
           records: recordsOf(this.unread),
           reason: 'unread',
           ...(this.unreadWords !== undefined ? { refusal: this.unreadWords } : {}),
+        },
+        {
+          records: this.notInTarget,
+          reason: 'notInTarget',
+          ...(this.notInTargetWords !== undefined ? { refusal: this.notInTargetWords } : {}),
         },
         {
           records: this.notSet,
@@ -440,7 +449,12 @@ export async function payOwedLookups(payment: OwedLookupsPayment): Promise<OwedL
       const updates = owedUpdatesOf(slice, read.rows, payment.links);
       const outcome =
         updates.toSet.length > 0
-          ? await payment.setLookups(object, updates.toSet, payment.links, false)
+          ? // Each row once: sent again after a lock, a limit or a failed call,
+            // a lookup went over a value set meanwhile. What the target
+            // refused stays owed, and the next run reads it before it sets it.
+            await payment.setLookups(object, updates.toSet, payment.links, false, {
+              sendOnce: true,
+            })
           : undefined;
       const unset = new Set(
         (outcome?.unsetLookups ?? []).map(({ id, field }) => `${idKey(id)}|${field.toLowerCase()}`),
@@ -455,7 +469,12 @@ export async function payOwedLookups(payment: OwedLookupsPayment): Promise<OwedL
       tally.parentNotCopied.push(...updates.parentNotCopied);
       for (const entry of outcome?.leftOut ?? []) {
         if (entry.reason === 'notReached') tally.notReached += entry.records;
-        else {
+        else if (entry.reason === 'notInTarget') {
+          // The copy of the record it names is gone from the target: no
+          // update sets it until a run copies that record again.
+          tally.notInTarget += entry.records;
+          tally.notInTargetWords ??= entry.refusal;
+        } else {
           tally.notSet += entry.records;
           tally.refusal ??= entry.refusal;
         }
@@ -534,6 +553,9 @@ const KEPT_WORDS: Readonly<Record<OwedKeptReason, (refusal: string) => string>> 
   unread: (refusal) =>
     `it could not be read in the target${refusal}, so nothing was set; it stays owed until ` +
     'a run can read it',
+  notInTarget: (refusal) =>
+    `the target refused it${refusal}: the copy of the record it names is no longer there; a run ` +
+    'that copies that record again sets it, or set it by hand and the next run leaves it as it is',
   notSet: (refusal) => `the target refused setting it${refusal}; the next run tries again`,
   notReached: () => 'the run was stopped before setting it; the next run sets it',
 };

@@ -1041,13 +1041,15 @@ export interface SyncLookupsFromEarlierRuns {
  * - `parentNotCopied`: the record it names has no copy in the target yet;
  * - `unread`: the read of the target failed, or returned the record without
  *   the field, so nothing was set;
+ * - `notInTarget`: the target refused it for naming a record it does not hold:
+ *   the copy of the record named is gone from it since;
  * - `notSet`: the target refused the update that set it, or the call failed;
  * - `notReached`: the run was stopped, or failed, before it got to it.
  */
 export interface SyncLookupsFromEarlierRunsKept {
   records: number;
-  reason: 'parentNotCopied' | 'unread' | 'notSet' | 'notReached';
-  /** For `unread` and `notSet`: the target's words, or why the call failed. */
+  reason: 'parentNotCopied' | 'unread' | 'notInTarget' | 'notSet' | 'notReached';
+  /** For `unread`, `notInTarget` and `notSet`: the target's words, or why the call failed. */
   refusal?: string;
 }
 

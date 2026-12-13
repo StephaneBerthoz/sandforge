@@ -201,8 +201,7 @@ function targetOrg() {
    * `SELECT Id, <fields> FROM <object> WHERE Id IN (…)`, as the org reads it:
    * a field the object does not have refused in the org's words.
    */
-  const rows = async (soql: string): Promise<Array<Record<string, unknown>>> => {
-    if (state.query) return state.query(soql);
+  const readRows = async (soql: string): Promise<Array<Record<string, unknown>>> => {
     const statement = /^SELECT (.+) FROM (\w+) WHERE Id IN \((.+)\)$/.exec(soql);
     if (!statement) throw new Error(`MALFORMED_QUERY: ${soql}`);
     const [, list, object, ids] = statement;
@@ -226,7 +225,10 @@ function targetOrg() {
     [...held.values()]
       .filter((record) => record.object === 'Account')
       .map((record) => [record.Name, held.get(record[PRIMARY] as string)?.LastName ?? null]);
-  return { held, updated, connection, find, rows, state, accounts };
+  /** The rows, as `state.query` answers them when set. */
+  const rows = (soql: string): Promise<Array<Record<string, unknown>>> =>
+    state.query ? state.query(soql) : readRows(soql);
+  return { held, updated, connection, find, rows, readRows, state, accounts };
 }
 
 function objectOf(
@@ -315,7 +317,7 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
         insert: (object, records, size, calls) => writer.insert(object, records, size, calls),
         upsert: (object, key, records, size, calls) =>
           writer.upsert(object, key, records, size, calls),
-        update: (object, records, size) => writer.update(object, records, size),
+        update: (object, records, size, options) => writer.update(object, records, size, options),
         delete: unused,
         describeTargetFields,
       }),
@@ -367,6 +369,21 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
   /** The copy of each account in the target, by its name. */
   const copyOf = (target: ReturnType<typeof targetOrg>, name: string): string | undefined =>
     [...target.held].find(([, row]) => row.object === 'Account' && row.Name === name)?.[0];
+
+  /**
+   * The target's reads, given up past `most` of them: a payment that reads
+   * again without waiting for a pause to end fails in finite time, rather
+   * than reading without end in microtasks, which no timer then resumes.
+   */
+  const boundedReads = (target: ReturnType<typeof targetOrg>, most = 20) => {
+    const rows = target.readRows;
+    let reads = 0;
+    return async (soql: string): Promise<Array<Record<string, unknown>>> => {
+      reads++;
+      if (reads > most) throw new Error(`read ${reads} times: the pause was not waited for`);
+      return rows(soql);
+    };
+  };
 
   /** What account `n`'s copy is owed: its contact, by the source's id. */
   const owedOf = (target: ReturnType<typeof targetOrg>, n: number) => ({
@@ -866,6 +883,7 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
       await runOf(target, 'run-1', sourceOrg(), { signal: stop.signal }, config).execute(config);
       target.state.created = undefined;
       const pauseGate = new PauseGate();
+      target.state.query = boundedReads(target);
       const other = fakeId('003', 777);
       target.held.set(other, { object: 'Contact', LastName: 'Set by hand' });
       let asked = false;
@@ -900,9 +918,9 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
       const pauseGate = new PauseGate();
       const other = fakeId('003', 777);
       target.held.set(other, { object: 'Contact', LastName: 'Set by hand' });
-      const rows = target.rows;
+      const rows = boundedReads(target);
       target.state.query = async (soql) => {
-        target.state.query = undefined;
+        target.state.query = rows;
         // Read as it stood, then paused, and account 2's contact set by hand.
         const answered = await rows(soql);
         pauseGate.pause();
@@ -937,10 +955,14 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
       await runOf(target, 'run-2', sourceOrg(), {}, CONFIG, backup).execute(CONFIG);
       expect((await owedOnDisk()).size).toBe(0);
 
-      // The target as run 2 left it, in the removal's org, and run 2's file.
+      // The target as run 2 left it, in the removal's org, and run 2's file:
+      // account 2 changed since by someone else, which the removal keeps.
       const org = new MemoryRestoreOrg();
+      const changed = copyOf(target, 'Account 2');
       for (const [id, row] of target.held) {
-        if (row.object === 'Account') org.add('Account', { Id: id, [PRIMARY]: row[PRIMARY] });
+        if (row.object !== 'Account') continue;
+        const later = id === changed ? new Date(Date.now() + 60_000).toISOString() : undefined;
+        org.add('Account', { Id: id, [PRIMARY]: row[PRIMARY] }, later);
       }
       const run2 = await runs.get('run-2');
       expect(run2?.overwritten).toEqual([
@@ -971,15 +993,20 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
       });
 
       expect(result.restored).toEqual([
-        expect.objectContaining({ objectApiName: 'Account', restored: 3 }),
+        expect.objectContaining({ objectApiName: 'Account', restored: 2 }),
       ]);
-      expect(org.all('Account').map((row) => row[PRIMARY] ?? null)).toEqual([null, null, null]);
+      expect(org.all('Account').map((row) => (row[PRIMARY] === null ? null : 'set'))).toEqual([
+        null,
+        'set',
+        null,
+      ]);
+      // Owed again: what it gave back, never the record it kept.
       expect(notes).toContain(
-        '3 lookup(s) the run had set, which an earlier run of the configuration left owed, are ' +
+        '2 lookup(s) the run had set, which an earlier run of the configuration left owed, are ' +
           'given back empty and owed again: the next run sets them.',
       );
       expect([...(await owedOnDisk())]).toEqual([
-        ['Account', [1, 2, 3].map((n) => owedOf(target, n))],
+        ['Account', [1, 3].map((n) => owedOf(target, n))],
       ]);
 
       // The target as the removal left it: what the org holds now.
@@ -989,12 +1016,208 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
       }
       const third = await runOf(target, 'run-3').execute(CONFIG);
 
-      expect(third.objectResults[0].lookupsFromEarlierRuns).toMatchObject({ set: 3, held: 0 });
+      expect(third.objectResults[0].lookupsFromEarlierRuns).toMatchObject({ set: 2, held: 0 });
       expect(target.accounts().map(([, contact]) => contact)).toEqual([
         'Contact 1',
         'Contact 2',
         'Contact 3',
       ]);
+    });
+
+    /** The target's update, `refused` answering a call instead when it gives an answer. */
+    const refusingUpdates = (
+      target: ReturnType<typeof targetOrg>,
+      refused: (batch: Array<Record<string, unknown>>) => unknown[] | undefined,
+    ): number[] => {
+      const sizes: number[] = [];
+      const connection = target.connection as unknown as {
+        sobject: (object: string) => Record<string, unknown>;
+      };
+      const sobject = connection.sobject.bind(connection);
+      connection.sobject = (object: string) => {
+        const api = sobject(object) as {
+          update: (batch: Array<Record<string, unknown>>) => Promise<unknown[]>;
+        };
+        return {
+          ...api,
+          update: async (batch: Array<Record<string, unknown>>) => {
+            sizes.push(batch.length);
+            return refused(batch) ?? api.update(batch);
+          },
+        };
+      };
+      return sizes;
+    };
+
+    it('never sends again a row the target could not lock, keeps it owed with why, and the run after reads it before it sets it', async () => {
+      const target = targetOrg();
+      await stoppedAfterTheContacts(target);
+      const third = copyOf(target, 'Account 3')!;
+      let locked = false;
+      const sizes = refusingUpdates(target, (batch) => {
+        if (locked) return undefined;
+        locked = true;
+        return batch.map((row) =>
+          row.Id === third
+            ? {
+                success: false,
+                errors: [
+                  {
+                    statusCode: 'UNABLE_TO_LOCK_ROW',
+                    message: 'unable to obtain exclusive access to this record',
+                  },
+                ],
+              }
+            : (() => {
+                const id = String(row.Id);
+                target.held.set(id, { ...target.held.get(id), ...row });
+                return { id, success: true, errors: [] };
+              })(),
+        );
+      });
+
+      const second = await runOf(target, 'run-2').execute(CONFIG);
+
+      // Sent once: never again after the lock, whatever was set meanwhile.
+      expect(sizes).toEqual([3]);
+      expect(target.accounts()).toEqual([
+        ['Account 1', 'Contact 1'],
+        ['Account 2', 'Contact 2'],
+        ['Account 3', null],
+      ]);
+      expect(second.status).toBe('partial');
+      expect(second.objectResults[0].lookupsFromEarlierRuns).toEqual({
+        set: 2,
+        held: 0,
+        kept: [
+          {
+            records: 1,
+            reason: 'notSet',
+            refusal: 'UNABLE_TO_LOCK_ROW: unable to obtain exclusive access to this record',
+          },
+        ],
+        fields: [PRIMARY],
+      });
+
+      // Set by hand meanwhile: the run after reads it, and leaves it.
+      const other = fakeId('003', 777);
+      target.held.set(other, { object: 'Contact', LastName: 'Set by hand' });
+      target.held.set(third, { ...target.held.get(third), [PRIMARY]: other });
+      const third3 = await runOf(target, 'run-3').execute(CONFIG);
+
+      expect(sizes).toEqual([3]);
+      expect(third3.objectResults[0].lookupsFromEarlierRuns).toMatchObject({ set: 0, held: 1 });
+      expect(target.accounts()[2]).toEqual(['Account 3', 'Set by hand']);
+      expect((await owedOnDisk()).size).toBe(0);
+    });
+
+    it('never sends again smaller a call refused for a limit of the target’s automation, and keeps it owed with why', async () => {
+      const target = targetOrg();
+      await stoppedAfterTheContacts(target);
+      let limited = false;
+      const sizes = refusingUpdates(target, (batch) => {
+        if (limited) return undefined;
+        limited = true;
+        return batch.map(() => ({
+          success: false,
+          errors: [
+            {
+              statusCode: 'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY',
+              message:
+                'AccountTrigger: execution of AfterUpdate caused by: System.LimitException: ' +
+                'Too many SOQL queries: 101 Trigger.AccountTrigger: line 4, column 1',
+            },
+          ],
+        }));
+      });
+
+      const second = await runOf(target, 'run-2').execute(CONFIG);
+
+      expect(sizes).toEqual([3]);
+      expect(target.accounts().map(([, contact]) => contact)).toEqual([null, null, null]);
+      expect(second.objectResults[0].lookupsFromEarlierRuns?.kept).toEqual([
+        {
+          records: 3,
+          reason: 'notSet',
+          refusal: expect.stringContaining('System.LimitException: Too many SOQL queries'),
+        },
+      ]);
+      expect((await owedOnDisk()).get('Account')).toHaveLength(3);
+    });
+
+    it('says apart, not partial, a lookup at a copy gone from the target, and its way out: the copy made again, or set by hand', async () => {
+      const target = targetOrg();
+      await stoppedAfterTheContacts(target);
+      // Contact 1's copy deleted by hand, and contact 1 out of the source's read.
+      const contact = [...target.held].find(
+        ([, row]) => row.object === 'Contact' && row.LastName === 'Contact 1',
+      )![0];
+      target.held.delete(contact);
+      const source = sourceOrg();
+      source.Contact = source.Contact.slice(1);
+
+      const second = await runOf(target, 'run-2', source).execute(CONFIG);
+
+      expect(second.status).toBe('success');
+      expect(second.objectResults[0].lookupsFromEarlierRuns).toEqual({
+        set: 2,
+        held: 0,
+        kept: [{ records: 1, reason: 'notInTarget' }],
+        fields: [PRIMARY],
+      });
+      expect([...(await owedOnDisk())]).toEqual([['Account', [owedOf(target, 1)]]]);
+
+      // Contact 1 read again: the run copies it, and sets the lookup at its copy.
+      const third = await runOf(target, 'run-3').execute(CONFIG);
+
+      expect(third.status).toBe('success');
+      expect(third.objectResults[0].lookupsFromEarlierRuns).toMatchObject({ set: 1, kept: [] });
+      expect(target.accounts().map(([, contact]) => contact)).toEqual([
+        'Contact 1',
+        'Contact 2',
+        'Contact 3',
+      ]);
+      expect((await owedOnDisk()).size).toBe(0);
+    });
+
+    it('ends cancelled, never a success, when stopped while it sets the lookups owed', async () => {
+      const target = targetOrg();
+      const config: SyncConfig = {
+        ...CONFIG,
+        objects: [{ ...objectOf('Account', 0), batchSize: 1 }, objectOf('Contact', 1)],
+      };
+      const first = new AbortController();
+      target.state.created = (object) => {
+        if (object === 'Contact') first.abort();
+      };
+      await runOf(target, 'run-1', sourceOrg(), { signal: first.signal }, config).execute(config);
+      target.state.created = undefined;
+      const stop = new AbortController();
+      target.state.refuseUpdate = (record) => {
+        if (record.Name === 'Account 1') stop.abort();
+        return undefined;
+      };
+
+      const second = await runOf(
+        target,
+        'run-2',
+        sourceOrg(),
+        { signal: stop.signal },
+        config,
+      ).execute(config);
+
+      expect(second.cancelled).toBe(true);
+      expect(second.status).not.toBe('success');
+      expect(second.error).toBe(
+        'Cancelled while the lookups earlier runs left owed were set: those not set stay owed.',
+      );
+      expect(second.objectResults[0].lookupsFromEarlierRuns).toEqual({
+        set: 1,
+        held: 0,
+        kept: [{ records: 2, reason: 'notReached' }],
+        fields: [PRIMARY],
+      });
+      expect((await owedOnDisk(config)).get('Account')).toHaveLength(2);
     });
 
     it('says on the accounts’ result the payments its pairs would not keep', async () => {

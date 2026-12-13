@@ -1991,6 +1991,7 @@
       "owedWhy": {
         "parentNotCopied": "l'enregistrement qu'il désigne n'a pas encore de copie dans l'org cible : une exécution qui le copie le renseigne, ou renseignez-le à la main et la prochaine exécution le laisse tel quel",
         "unread": "il n'a pas pu être lu dans l'org cible, donc rien n'a été renseigné ; il reste dû jusqu'à ce qu'une exécution puisse le lire",
+        "notInTarget": "la copie de l'enregistrement qu'il désigne n'est plus dans l'org cible : une exécution qui recopie cet enregistrement le renseigne, ou renseignez-le à la main et la prochaine exécution le laisse tel quel",
         "notSet": "l'org cible a refusé de le renseigner ; la prochaine exécution réessaie",
         "notReached": "l'exécution a été arrêtée avant de le renseigner ; la prochaine exécution le renseigne"
       },

@@ -347,6 +347,8 @@ describe('payOwedLookups', () => {
       },
       query: async () => {
         reads++;
+        // Read again without waiting for the resume: failed in finite time.
+        if (reads > 5) throw new Error('read again without waiting for the pause to end');
         if (reads === 1) paused = true;
         return [...rowsOf(values).values()];
       },
@@ -517,6 +519,20 @@ describe('owedLookupsLines', () => {
       `1 record(s) an earlier run of this configuration left without ${PRIMARY} still lack it: the target refused setting it (FIELD_CUSTOM_VALIDATION_EXCEPTION: locked); the next run tries again.`,
       `4 record(s) an earlier run of this configuration left without ${PRIMARY} still lack it: the run was stopped before setting it; the next run sets it.`,
     ]);
+  });
+
+  it('says apart a lookup at a copy gone from the target, with its ways out, and counts the run not short for it', () => {
+    const gone = {
+      set: 0,
+      held: 0,
+      kept: [{ records: 1, reason: 'notInTarget' as const }],
+      fields: [PRIMARY],
+    };
+
+    expect(owedLookupsLines(gone)).toEqual([
+      `1 record(s) an earlier run of this configuration left without ${PRIMARY} still lack it: the target refused it: the copy of the record it names is no longer there; a run that copies that record again sets it, or set it by hand and the next run leaves it as it is.`,
+    ]);
+    expect(owedFell(gone)).toBe(false);
   });
 
   it('says apart the records gone from the target, owed no longer', () => {

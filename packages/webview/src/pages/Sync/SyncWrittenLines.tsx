@@ -51,6 +51,7 @@ const REFUSED_BY_KEYS: Readonly<Record<ForgeFieldRefusal, string>> = {
 const OWED_WHY_KEYS: Readonly<Record<SyncLookupsFromEarlierRunsKept['reason'], string>> = {
   parentNotCopied: 'sync.written.owedWhy.parentNotCopied',
   unread: 'sync.written.owedWhy.unread',
+  notInTarget: 'sync.written.owedWhy.notInTarget',
   notSet: 'sync.written.owedWhy.notSet',
   notReached: 'sync.written.owedWhy.notReached',
 };

@@ -1991,6 +1991,7 @@
       "owedWhy": {
         "parentNotCopied": "the record it names has no copy in the target org yet: a run that copies it sets it, or set it by hand and the next run leaves it as it is",
         "unread": "it could not be read in the target org, so nothing was set; it stays owed until a run can read it",
+        "notInTarget": "the copy of the record it names is no longer in the target org: a run that copies that record again sets it, or set it by hand and the next run leaves it as it is",
         "notSet": "the target org refused setting it; the next run tries again",
         "notReached": "the run was stopped before setting it; the next run sets it"
       },

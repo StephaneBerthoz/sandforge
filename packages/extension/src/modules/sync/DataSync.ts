@@ -91,7 +91,17 @@ export type UpdateFn = (
   objectName: string,
   records: Record<string, unknown>[],
   batchSize: number,
+  options?: UpdateOptions,
 ) => Promise<OperationOutcome[]>;
+
+/**
+ * How an update goes, as the writer takes it: `sendOnce`, each row sent once
+ * and never again — after a lock, smaller after a limit, after a call that
+ * failed — nor held by a pause (`BulkDataWriter.update`). Absent, as any write.
+ */
+export interface UpdateOptions {
+  sendOnce?: boolean;
+}
 
 /** Function to delete records by IDs */
 export type DeleteFn = (
@@ -798,6 +808,7 @@ export class DataSync {
     pending: readonly PendingLookup[],
     links: SyncRunLinks,
     asRead: boolean,
+    options?: UpdateOptions,
   ): Promise<LookupsSet> {
     const name = config.objectApiName;
     /** The updates naming copies, and those naming records as read, by record. */
@@ -835,7 +846,15 @@ export class DataSync {
       }
       let answered: OperationOutcome[];
       try {
-        answered = await this.executeOperation(name, 'update', sent, config.batchSize);
+        answered = await this.executeOperation(
+          name,
+          'update',
+          sent,
+          config.batchSize,
+          undefined,
+          undefined,
+          options,
+        );
       } catch (err: unknown) {
         if (!(err instanceof WriteCancelledError)) {
           const reason = err instanceof Error ? err.message : String(err);
@@ -1123,6 +1142,7 @@ export class DataSync {
     batchSize: number,
     externalIdField?: string,
     calls?: WriterCalls,
+    options?: UpdateOptions,
   ): Promise<OperationOutcome[]> {
     // Re-verify CRUD/FLS permissions immediately before DML execution
     if (this.deps.crudFlsGuard) {
@@ -1143,7 +1163,9 @@ export class DataSync {
           ? this.deps.insert(objectName, records, batchSize, calls)
           : this.deps.insert(objectName, records, batchSize);
       case 'update':
-        return this.deps.update(objectName, records, batchSize);
+        return options
+          ? this.deps.update(objectName, records, batchSize, options)
+          : this.deps.update(objectName, records, batchSize);
       case 'upsert':
         return calls
           ? this.deps.upsert(objectName, externalIdField ?? 'Id', records, batchSize, calls)
