@@ -324,3 +324,131 @@ describe('the call of a Frozen load killed during one, on the panel', () => {
     await expect(openCalls()).resolves.toHaveLength(1);
   });
 });
+
+/**
+ * A load killed during a call of an object none of its records reaches: no
+ * lookup of it points at what the load wrote, and the target's automation
+ * creates none of it. Its sweep looked at the objects the load created and
+ * their children alone: the call's object was looked at by no sweep, its
+ * listing said so, and what the call left there stayed in the org, the call
+ * named for good.
+ */
+describe('the call of a Frozen load of an object nothing the load wrote reaches', () => {
+  const VISITS = [1, 2].map((n) => fakeId('a01', n));
+  const VISIT_CALL = { objectApiName: 'Visit__c', rows: 2, at: CALL_AT };
+  let sasDir: string;
+  let deps: HandlerDeps;
+  let handler: FrozenDatasetHandler;
+  let org: TiedTargetOrg;
+
+  const posted = <T extends BaseMessage>(type: string): T[] =>
+    vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map(([m]) => m as T)
+      .filter((m) => m.type === type);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    sasDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sandforge-frozen-called-'));
+    const config: FrozenProjectConfig = { rootObject: 'Account', axes: [], edgeCases: [], sasDir };
+    const store = new ConfigStore(new InMemoryConfigStoreBackend());
+    store.initialize();
+    store.set('frozen:config', config, 'frozen');
+    let n = 0;
+    deps = {
+      log: vi.fn(),
+      broker: { postToWebview: vi.fn() } as unknown as HandlerDeps['broker'],
+      stateSync: {} as HandlerDeps['stateSync'],
+      orgManager: {
+        getOrg: vi.fn().mockReturnValue({ orgType: 'Sandbox', alias: 'DEV' }),
+      } as unknown as HandlerDeps['orgManager'],
+      orgRegistry: {} as HandlerDeps['orgRegistry'],
+      configStore: store,
+      secretVault: {} as HandlerDeps['secretVault'],
+      authProvider: {} as HandlerDeps['authProvider'],
+      sfdxBridge: {} as HandlerDeps['sfdxBridge'],
+      infraServices: {
+        productionGuard: new ProductionGuard(),
+      } as unknown as HandlerDeps['infraServices'],
+      nextId: () => String(++n),
+    };
+    handler = new FrozenDatasetHandler(deps);
+    handler.setTargetAutomation({
+      read: async (_orgId, objects) =>
+        ({
+          objectsRead: [...objects],
+          objects: [],
+          bypassGrants: [],
+          unread: [],
+        }) as unknown as ForgeTargetAutomation,
+    });
+    org = tiedTargetOrg(USER, { describes: { mode: 'refuse' } });
+    org.shape('Account', {});
+    org.shape('Visit__c', {
+      fields: [
+        'Id',
+        'Name',
+        'CreatedById',
+        'CreatedDate',
+        'LastModifiedDate',
+        'LastModifiedById',
+        'SystemModstamp',
+      ],
+    });
+    org.add('Account', rec(ACCOUNT, 1));
+    org.add('Visit__c', ...VISITS.map((id) => rec(id, 12)));
+    vi.mocked(getJsforceConnection).mockResolvedValue({
+      ...org.conn,
+      request: compositeOver((soql, options) => org.conn.query(soql, options)).request,
+    } as never);
+    const lines = [
+      { journal: { startedAt: STARTED, pid: GONE, runUserId: USER } },
+      { at: '2026-10-01T10:00:01.000Z', object: 'Account', sending: 1 },
+      { at: '2026-10-01T10:00:01.500Z', object: 'Account', created: [['Account-000001', ACCOUNT]] },
+      { at: CALL_AT, object: 'Visit__c', sending: 2 },
+    ];
+    fs.writeFileSync(
+      path.join(
+        sasDir,
+        referenceIdMappingFileName(TARGET_ORG).replace(
+          /\.json$/,
+          `.load-${Date.parse(STARTED)}.ndjson`,
+        ),
+      ),
+      lines.map((line) => `${JSON.stringify(line)}\n`).join(''),
+    );
+  });
+
+  afterEach(() => {
+    fs.rmSync(sasDir, { recursive: true, force: true });
+  });
+
+  it('lists the call’s object for the confirmation, and the removal’s sweep takes what it listed there', async () => {
+    await handler.handle(
+      buildMsg('frozen:remove:sweep', { targetOrgId: TARGET_ORG, loadedAt: CALL_AT }),
+    );
+    const listing = posted<
+      BaseMessage & { payload: { listing: { looked: string[]; untied?: { objects: unknown[] } } } }
+    >('frozen:remove:sweep:response')[0]?.payload.listing;
+    expect(listing?.looked).toContain('Visit__c');
+    expect(listing?.untied?.objects).toEqual([{ objectApiName: 'Visit__c', count: 2 }]);
+
+    await handler.handle(
+      buildMsg('frozen:remove', {
+        targetOrgId: TARGET_ORG,
+        loadedAt: CALL_AT,
+        sweep: true,
+        sweepUntied: true,
+      }),
+    );
+
+    const result = posted<BaseMessage & { payload: { result: FrozenRemovalResult } }>(
+      'frozen:remove:response',
+    )[0]?.payload.result;
+    expect(result?.sweep?.objects).toEqual([
+      expect.objectContaining({ objectApiName: 'Visit__c', deleted: 2 }),
+    ]);
+    expect(org.ids('Visit__c')).toEqual([]);
+    expect(result?.inFlightCall).toMatchObject({ ...VISIT_CALL, settled: true });
+  });
+});

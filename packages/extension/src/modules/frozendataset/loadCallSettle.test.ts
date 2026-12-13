@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ForgeSweepListing, ForgeSweepResult } from '@sandforge/shared';
 import {
-  loadCallInfoOf,
+  callInfoOf,
+  calledOf,
   openCallOfLoad,
   removalCallOf,
   settleLoadCall,
@@ -128,17 +129,25 @@ describe('the call of a load, as the panel names it', () => {
 
   it('names the call open, datable while the load names records', () => {
     expect(openCallOfLoad(load)).toEqual(STOPPED);
-    expect(loadCallInfoOf(load)).toEqual({ inFlightCall: { ...CALL, datable: true } });
-    expect(loadCallInfoOf({ ...load, created: [], mapping: new Map() })).toEqual({
+    expect(callInfoOf(load)).toEqual({ inFlightCall: { ...CALL, datable: true } });
+    expect(callInfoOf({ ...load, created: [], mapping: new Map() })).toEqual({
       inFlightCall: { ...CALL, datable: false },
     });
+  });
+
+  it('has the sweep look at the object of the call open, and of none settled', () => {
+    const settled = { ...CALL, settlement: { by: 'sweep' as const, settledAt: CALL.at } };
+
+    expect(calledOf(load)).toEqual({ calledObjects: ['Contact'] });
+    expect(calledOf({ inFlight: settled })).toEqual({});
+    expect(calledOf({})).toEqual({});
   });
 
   it('names no call settled, nor one of a load that stopped between two calls', () => {
     const settled = { ...CALL, settlement: { by: 'sweep' as const, settledAt: CALL.at } };
 
     expect(openCallOfLoad({ ...load, inFlight: settled })).toBeUndefined();
-    expect(loadCallInfoOf({ ...load, inFlight: undefined })).toEqual({});
+    expect(callInfoOf({ ...load, inFlight: undefined })).toEqual({});
   });
 
   it('says nothing of the call after a removal asked without its sweep, which looked through no window', async () => {

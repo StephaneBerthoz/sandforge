@@ -174,7 +174,7 @@ export function openCallOfLoad(load: LoadWithCall): StoppedCall | undefined {
  * The call of the load the panel's card shows (`FrozenLoadRecordsInfo`):
  * nothing for a load that stopped during none, or whose call is settled.
  */
-export function loadCallInfoOf(load: LoadWithCall): { inFlightCall?: FrozenLoadCallInfo } {
+export function callInfoOf(load: LoadWithCall): { inFlightCall?: FrozenLoadCallInfo } {
   const open = openCallOfLoad(load);
   return open
     ? {
@@ -228,4 +228,19 @@ export async function removalCallOf(input: {
     settled: settled.settled,
     said: settled.line.trim(),
   };
+}
+
+/**
+ * The object of the call the load was killed during that nothing settled,
+ * for its sweep to look at (`SweepInput.calledObjects`), as a Seed or Sync
+ * run's sweep looks at the object of the call it stopped during: looked at
+ * only when a record the load wrote reached it, or the target's automation
+ * creates it, the call's object was looked at by no sweep, and what the call
+ * left there stayed, the call named for good. Its listing, which the
+ * removal's confirmation shows, is read from the same input as the sweep: it
+ * lists what the sweep then takes.
+ */
+export function calledOf(load: Pick<RecordedLoad, 'inFlight'>): { calledObjects?: string[] } {
+  const call = load.inFlight;
+  return call && !call.settlement ? { calledObjects: [call.objectApiName] } : {};
 }

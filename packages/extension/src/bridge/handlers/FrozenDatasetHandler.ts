@@ -149,7 +149,7 @@ import {
   type BeforeRunOwn,
 } from '../../modules/checkpoint/beforeRunCheckpoint.js';
 import { loadWindowOf } from '../../modules/frozendataset/removalWindow.js';
-import { loadCallInfoOf, removalCallOf } from '../../modules/frozendataset/loadCallSettle.js';
+import { callInfoOf, calledOf, removalCallOf } from '../../modules/frozendataset/loadCallSettle.js';
 import {
   removalAuditObjects,
   removalAuditOutcome,
@@ -7318,6 +7318,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         remap,
         automation: sweepAutomationOf(automation),
         ...(load.runUserId ? { runUserId: load.runUserId } : {}),
+        ...calledOf(load),
         ties,
         ...(signal ? { signal } : {}),
       },
@@ -7657,7 +7658,7 @@ export class FrozenDatasetHandler implements DomainHandler {
           const load = loadToRemove(
             await new SasReferenceIdMappingStore(sas, { guard, orgId }).recordedLoads(),
           );
-          if (load) loadRecords.push({ ...loadRecordsInfo(load), ...loadCallInfoOf(load) });
+          if (load) loadRecords.push({ ...loadRecordsInfo(load), ...callInfoOf(load) });
         } catch {
           // A mapping that cannot be read hides no other org's.
         }
