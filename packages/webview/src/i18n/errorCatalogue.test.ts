@@ -65,6 +65,7 @@ const MESSAGE_SAMPLES: readonly string[] = [
   "PARENT_NOT_WRITTEN: the Opportunity record its OpportunityId names was not written: the run's write of Opportunity failed, and written without it this record would stand without its Opportunity.",
   'PARENT_REFUSED: the Account record its ParentId names was refused in this run, and this record, written before it, keeps its ParentId empty.',
   'PARENT_NOT_WRITTEN: the Account record its ParentId names was not written: Account was skipped in this run, and this record, written before it, keeps its ParentId empty.',
+  'PARENT_NOT_WRITTEN: the FeedItem record its Post__c names was not written: it is a tracked change, which the platform writes itself, and this record keeps its Post__c empty.',
 ];
 
 /** Forge's refusals of a run, by their code. */

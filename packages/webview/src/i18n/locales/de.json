@@ -8388,6 +8388,10 @@
       "failed": {
         "explanation": "Ein Datensatz, auf den dieser verweist, gehört zu einem Objekt, dessen Schreiben in diesem Lauf fehlgeschlagen ist, daher wurde dieser zurückgehalten, statt ohne ihn geschrieben zu werden.",
         "action": "Beheben Sie, was das Schreiben dieses Objekts fehlschlagen ließ — sein Knoten nennt den Grund —, und starten Sie dann erneut."
+      },
+      "platform": {
+        "explanation": "Der Datensatz, auf den diese Verknüpfung zeigt, ist einer, den die Plattform selbst schreibt, oder hängt an einem solchen, und keine Kopie schreibt ihn. Dieser hier wurde mit leerer Verknüpfung geschrieben.",
+        "action": "Lassen Sie die Verknüpfung leer, oder setzen Sie sie in der Ziel-Org auf einen Datensatz, den die Plattform dort geschrieben hat."
       }
     },
     "cutWithParent": {
@@ -8397,6 +8401,10 @@
     "parentOutsideRun": {
       "explanation": "Der Datensatz, auf den diese Verknüpfung zeigt, ist nicht unter denen, die der Lauf gelesen hat: jenseits der ersten Datensätze, die er von einer gekürzten Tabelle kopiert, jenseits der Tiefe, bis zu der der Plan nach ID gelesen hat, oder seitdem aus der Quelle verschwunden. Dieser hier wurde mit leerer Verknüpfung geschrieben.",
       "action": "Tun Sie, was die Zeile darüber nennt, um diesen Datensatz aufzunehmen — mehr Datensätze pro Objekt kopieren oder neu planen —, oder setzen Sie die Verknüpfung in der Ziel-Org."
+    },
+    "parentWrittenAfter": {
+      "explanation": "Der Datensatz, auf den diese Verknüpfung zeigt, kam nach diesem in das Ziel, und die Verknüpfung lässt sich an einem vorhandenen Datensatz nicht setzen: Das Ziel lässt den Benutzer, als der der Lauf schreibt, sie nur an einem neuen Datensatz setzen. Dieser hier behält die Verknüpfung leer.",
+      "action": "Setzen Sie die Verknüpfung in der Ziel-Org: Der Datensatz, auf den sie zeigt, ist jetzt dort."
     },
     "personAccountNotWritten": {
       "explanation": "Das Personenkonto dieses Kontakts ist nicht in der Ziel-Org, und Salesforce schreibt den Kontakt eines Personenkontos mit seinem Konto.",

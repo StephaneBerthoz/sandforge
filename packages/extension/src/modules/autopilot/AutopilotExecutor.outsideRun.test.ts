@@ -2,7 +2,9 @@ import { describe, it, expect, vi } from 'vitest';
 import type { ApiName, AutopilotEdge, AutopilotPlanScope, ExecutionPlan } from '@sandforge/shared';
 import {
   AutopilotExecutor,
+  PARENT_NOT_WRITTEN,
   PARENT_OUTSIDE_RUN,
+  PARENT_WRITTEN_AFTER,
   type AutopilotExecutorDeps,
   type InsertFn,
   type QueryFn,
@@ -11,6 +13,7 @@ import {
 import { RecordIdRemapper } from './RecordIdRemapper.js';
 import type { SmartAnonymizer } from './SmartAnonymizer.js';
 import { autopilotRunStatus } from './autopilotRunStatus.js';
+import { realDescribe, writeRefusal } from '../../test/realDescribes.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -406,9 +409,10 @@ describe('AutopilotExecutor — a lookup at a record outside what the run read',
     expect(JSON.stringify(result.lookups ?? {})).not.toContain(PARENT_OUTSIDE_RUN);
   });
 
-  it('says nothing of a lookup at a record it read and left to the platform', async () => {
+  it('says a lookup at a record it read and left to the platform, which the record went in without', async () => {
     // A tracked change is the platform's: read, and never sent. A record
-    // naming it is not outside what the run read.
+    // naming it is not outside what the run read; it went in without it all
+    // the same, and nothing counted it.
     const posts = [
       { Id: id('0D5', 1), Type: 'TrackedChange', ParentId: null },
       { Id: id('0D5', 2), Type: 'TextPost', ParentId: null },
@@ -447,6 +451,222 @@ describe('AutopilotExecutor — a lookup at a record outside what the run read',
 
     expect(result.objectOutcomes?.['FeedItem']?.leftToThePlatform).toHaveLength(1);
     expect(result.objectOutcomes?.['Note__c']?.written).toBe(1);
-    expect(result.lookups).toBeUndefined();
+    expect(result.lookups).toEqual({
+      Note__c: {
+        filled: 0,
+        refusals: [
+          {
+            statusCode: PARENT_NOT_WRITTEN,
+            fields: ['Post__c'],
+            count: 1,
+            message:
+              'the FeedItem record its Post__c names was not written: it is a tracked change, ' +
+              'which the platform writes itself, and this record keeps its Post__c empty.',
+          },
+        ],
+        leftEmpty: 1,
+      },
+    });
+    expect(JSON.stringify(result.lookups)).not.toContain(PARENT_OUTSIDE_RUN);
+  });
+});
+
+describe('AutopilotExecutor — a lookup the second pass cannot set', () => {
+  /** The flags of Opportunity's fields, as a real org describes them. */
+  const OPPORTUNITY = realDescribe('Opportunity');
+
+  /** Opportunity.ContactId as the org describes it: set on a new record, never changed. */
+  const CONTACT_ID = {
+    name: 'ContactId',
+    referenceTo: ['Contact'],
+    createable: OPPORTUNITY?.fields['ContactId']?.includes('create') ?? false,
+    updateable: OPPORTUNITY?.fields['ContactId']?.includes('update') ?? false,
+  };
+
+  const CONTACT_EDGE: AutopilotEdge = {
+    from: 'Contact' as ApiName,
+    to: 'Opportunity' as ApiName,
+    fieldApiName: 'ContactId',
+    relationshipType: 'lookup',
+    required: false,
+  };
+
+  /** Opportunities in wave one, the contacts they name in wave two: a cycle's order. */
+  function contactsAfter(): ExecutionPlan {
+    return {
+      ...planOf({}),
+      waves: [
+        { order: 0, objects: ['Opportunity' as ApiName], dependsOn: [] },
+        { order: 1, objects: ['Contact' as ApiName], dependsOn: [0] },
+      ],
+    };
+  }
+
+  const rows = {
+    Opportunity: [
+      { Id: id('006', 1), Name: 'O1', ContactId: id('003', 1) },
+      { Id: id('006', 2), Name: 'O2', ContactId: null },
+    ],
+    Contact: [{ Id: id('003', 1), LastName: 'C1' }],
+  };
+
+  /**
+   * The run's dependencies over the rows above, the target refusing an update
+   * of a field its user may not change, in the org's words: a second pass that
+   * sent it would be refused, never filled.
+   */
+  function depsAsTheOrg(): AutopilotExecutorDeps & { update: ReturnType<typeof vi.fn> } {
+    const deps = depsOf(rows);
+    const update = vi.fn<UpdateFn>(async (objectApiName, records) =>
+      records.map((record) => {
+        const refusal = writeRefusal(objectApiName, 'update', record);
+        return refusal
+          ? {
+              id: '',
+              success: false,
+              errors: [`${refusal.errorCode}: ${refusal.message}`],
+              errorDetails: [
+                {
+                  statusCode: refusal.errorCode,
+                  message: refusal.message,
+                  fields: [...refusal.fields],
+                },
+              ],
+            }
+          : { id: String(record['Id']), success: true, errors: [] };
+      }),
+    );
+    return {
+      ...deps,
+      update,
+      describeLookups: async (objectApiName) =>
+        objectApiName === 'Opportunity' ? [CONTACT_ID] : [],
+    };
+  }
+
+  it('reads ContactId as the org describes it: set on a new opportunity, never changed', () => {
+    expect(CONTACT_ID).toMatchObject({ createable: true, updateable: false });
+  });
+
+  it('says a lookup at a record written after it, which the target lets its user set on a new record only', async () => {
+    // Emptied at the insert, never owed: the opportunity went in without its
+    // contact, the contact followed, and nothing said the link was lost.
+    const deps = depsAsTheOrg();
+
+    const result = await new AutopilotExecutor(deps).execute(
+      contactsAfter(),
+      [CONTACT_EDGE],
+      [],
+      new Map([
+        ['Opportunity', 2],
+        ['Contact', 1],
+      ]),
+    );
+
+    expect(result.objectOutcomes?.['Contact']?.written).toBe(1);
+    expect(result.lookups).toEqual({
+      Opportunity: {
+        filled: 0,
+        refusals: [
+          {
+            statusCode: PARENT_WRITTEN_AFTER,
+            fields: ['ContactId'],
+            count: 1,
+            message:
+              'the Contact record its ContactId names had no copy in the target yet when this ' +
+              'record went in, and the target lets the user the run writes as set ContactId on ' +
+              'a new record only: this record keeps its ContactId empty.',
+          },
+        ],
+        leftEmpty: 1,
+      },
+    });
+    // No update the org would refuse is sent for it.
+    expect(deps.update).not.toHaveBeenCalled();
+    expect(autopilotRunStatus(result)).toBe('partial');
+  });
+
+  it('says every lookup a record went in without when the run has no update to send', async () => {
+    // Every dependency but the update.
+    const deps = Object.fromEntries(
+      Object.entries(depsAsTheOrg()).filter(([name]) => name !== 'update'),
+    ) as unknown as AutopilotExecutorDeps;
+
+    const result = await new AutopilotExecutor(deps).execute(
+      contactsAfter(),
+      [CONTACT_EDGE],
+      [],
+      new Map([
+        ['Opportunity', 2],
+        ['Contact', 1],
+      ]),
+    );
+
+    expect(result.lookups?.['Opportunity']?.refusals).toEqual([
+      {
+        statusCode: PARENT_WRITTEN_AFTER,
+        fields: ['ContactId'],
+        count: 1,
+        message:
+          'the Contact record its ContactId names had no copy in the target yet when this ' +
+          'record went in, and this run sets no lookup once a record is in: this record keeps ' +
+          'its ContactId empty.',
+      },
+    ]);
+    expect(result.lookups?.['Opportunity']?.leftEmpty).toBe(1);
+  });
+
+  it('says why when the record it names never came, as of a lookup the second pass could set', async () => {
+    // The contact is past the one the run copies: the reason is where it went.
+    const deps = depsAsTheOrg();
+
+    const result = await new AutopilotExecutor(deps).execute(
+      {
+        ...contactsAfter(),
+        scope: {
+          ...(planOf({}).scope as AutopilotPlanScope),
+          selected: ['Opportunity', 'Contact'] as ApiName[],
+          cutShort: [{ objectApiName: 'Contact' as ApiName, copied: 0, total: 1 }],
+        },
+      },
+      [CONTACT_EDGE],
+      [],
+      new Map([
+        ['Opportunity', 2],
+        ['Contact', 0],
+      ]),
+    );
+
+    expect(result.lookups?.['Opportunity']?.refusals).toEqual([
+      expect.objectContaining({ statusCode: PARENT_OUTSIDE_RUN, fields: ['ContactId'], count: 1 }),
+    ]);
+  });
+
+  it('says it once a stop came after the record it names was in: the stop did not leave it empty', async () => {
+    const deps = depsAsTheOrg();
+    const stop = new AbortController();
+    const insert = deps.insert;
+    deps.insert = vi.fn<InsertFn>(async (objectApiName, records) => {
+      const outcomes = await insert(objectApiName, records);
+      if (objectApiName === 'Contact') stop.abort();
+      return outcomes;
+    });
+
+    const result = await new AutopilotExecutor(deps).execute(
+      contactsAfter(),
+      [CONTACT_EDGE],
+      [],
+      new Map([
+        ['Opportunity', 2],
+        ['Contact', 1],
+      ]),
+      stop.signal,
+    );
+
+    expect(result.stopped).toBe(true);
+    expect(result.objectOutcomes?.['Opportunity']).not.toHaveProperty('lookupsLeftEmpty');
+    expect(result.lookups?.['Opportunity']?.refusals).toEqual([
+      expect.objectContaining({ statusCode: PARENT_WRITTEN_AFTER, count: 1 }),
+    ]);
   });
 });

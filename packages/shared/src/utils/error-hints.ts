@@ -466,6 +466,14 @@ const CATALOGUE: Readonly<Record<string, Entry>> = {
     own: true,
     keys: ['errors.parentOutsideRun.explanation', 'errors.parentOutsideRun.action'],
   },
+  // A lookup Autopilot left empty: the record it names reached the target
+  // after this one, and the lookup cannot be set on a record that exists —
+  // the target lets the user the run writes as set it on a new record only.
+  PARENT_WRITTEN_AFTER: {
+    severity: 'warning',
+    own: true,
+    keys: ['errors.parentWrittenAfter.explanation', 'errors.parentWrittenAfter.action'],
+  },
   PERSON_ACCOUNT_NOT_WRITTEN: {
     severity: 'warning',
     own: true,
@@ -688,6 +696,22 @@ const VARIANTS: ReadonlyArray<{
       forge: [
         'errors.recordTypeUnavailable.forge.explanation',
         'errors.recordTypeUnavailable.forge.action',
+      ],
+    },
+  },
+  // Autopilot's own, on a lookup: the record it names is one the platform
+  // writes itself, which no copy writes. Before the one below, which matches
+  // the same message and says the object was not written.
+  {
+    code: 'PARENT_NOT_WRITTEN',
+    match: /which the platform writes itself/,
+    says: 'PARENT_NOT_WRITTEN',
+    entry: {
+      severity: 'warning',
+      own: true,
+      keys: [
+        'errors.parentNotWritten.platform.explanation',
+        'errors.parentNotWritten.platform.action',
       ],
     },
   },

@@ -8388,6 +8388,10 @@
       "failed": {
         "explanation": "Un enregistrement vers lequel celui-ci pointe appartient à un objet dont l'écriture a échoué dans cette exécution : celui-ci a été retenu plutôt qu'écrit sans lui.",
         "action": "Corrigez ce qui a fait échouer l'écriture de cet objet — son nœud dit pourquoi — puis relancez."
+      },
+      "platform": {
+        "explanation": "L'enregistrement que ce lien désigne est de ceux que la plateforme écrit elle-même, ou en dépend, et aucune copie ne l'écrit. Celui-ci a été écrit avec le lien vide.",
+        "action": "Laissez le lien vide, ou renseignez-le dans l'org cible vers un enregistrement que la plateforme y a écrit."
       }
     },
     "cutWithParent": {
@@ -8397,6 +8401,10 @@
     "parentOutsideRun": {
       "explanation": "L'enregistrement que ce lien désigne n'est pas parmi ceux que l'exécution a lus : au-delà des premiers enregistrements qu'elle copie d'une table coupée, au-delà de la profondeur jusqu'où le plan a lu par Id, ou disparu de la source depuis. Celui-ci a été écrit avec le lien vide.",
       "action": "Faites ce que dit la ligne ci-dessus pour prendre cet enregistrement — copier plus d'enregistrements par objet, ou refaire le plan — ou renseignez le lien dans l'org cible."
+    },
+    "parentWrittenAfter": {
+      "explanation": "L'enregistrement que ce lien désigne est arrivé dans la cible après celui-ci, et le lien ne peut pas être renseigné sur un enregistrement déjà là : la cible ne laisse l'utilisateur sous lequel l'exécution écrit le renseigner qu'à la création. Celui-ci garde le lien vide.",
+      "action": "Renseignez le lien dans l'org cible : l'enregistrement qu'il désigne y est maintenant."
     },
     "personAccountNotWritten": {
       "explanation": "Le compte personnel de ce contact n'est pas dans l'org cible, et Salesforce écrit le contact d'un compte personnel avec son compte.",

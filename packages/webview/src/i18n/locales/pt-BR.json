@@ -8388,6 +8388,10 @@
       "failed": {
         "explanation": "Um registro para o qual este aponta pertence a um objeto cuja gravação falhou nesta execução, então este foi retido em vez de ser gravado sem ele.",
         "action": "Corrija o que fez a gravação desse objeto falhar — o nó dele diz por quê — e execute de novo."
+      },
+      "platform": {
+        "explanation": "O registro para o qual este vínculo aponta é um dos que a própria plataforma grava, ou depende de um deles, e nenhuma cópia o grava. Este foi gravado com o vínculo vazio.",
+        "action": "Deixe o vínculo vazio, ou preencha-o na org de destino com um registro que a plataforma gravou lá."
       }
     },
     "cutWithParent": {
@@ -8397,6 +8401,10 @@
     "parentOutsideRun": {
       "explanation": "O registro para o qual este vínculo aponta não está entre os que a execução leu: além dos primeiros registros que ela copia de uma tabela cortada, além da profundidade até a qual o plano leu por Id, ou sumiu da origem desde então. Este foi gravado com o vínculo vazio.",
       "action": "Faça o que diz a linha acima para incluir esse registro — copiar mais registros por objeto, ou planejar de novo — ou preencha o vínculo na org de destino."
+    },
+    "parentWrittenAfter": {
+      "explanation": "O registro para o qual este vínculo aponta chegou ao destino depois deste, e o vínculo não pode ser preenchido em um registro que já existe: o destino só deixa o usuário com o qual a execução grava preenchê-lo ao criar o registro. Este mantém o vínculo vazio.",
+      "action": "Preencha o vínculo na org de destino: o registro para o qual ele aponta já está lá."
     },
     "personAccountNotWritten": {
       "explanation": "A conta pessoal deste contato não está na org de destino, e o Salesforce grava o contato de uma conta pessoal junto com a conta.",

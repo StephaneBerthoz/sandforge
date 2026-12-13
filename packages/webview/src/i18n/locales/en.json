@@ -8388,6 +8388,10 @@
       "failed": {
         "explanation": "A record this one points to belongs to an object whose write failed in this run, so this one was held back rather than written without it.",
         "action": "Fix what made that object's write fail — its node says why — then run again."
+      },
+      "platform": {
+        "explanation": "The record this lookup names is one the platform writes itself, or hangs from one, and no copy writes it. This one was written with the lookup empty.",
+        "action": "Leave the lookup empty, or set it in the target org to a record the platform wrote there."
       }
     },
     "cutWithParent": {
@@ -8397,6 +8401,10 @@
     "parentOutsideRun": {
       "explanation": "The record this lookup names is not among those the run read: past the first records it copies of a table cut short, past the depth to which the plan read records by id, or gone from the source since. This one was written with the lookup empty.",
       "action": "Do what the line above says to take that record in — copy more records per object, or plan again — or set the lookup in the target org."
+    },
+    "parentWrittenAfter": {
+      "explanation": "The record this lookup names reached the target after this one, and the lookup cannot be set on a record already there: the target lets the user the run writes as set it on a new record only. This one keeps the lookup empty.",
+      "action": "Set the lookup in the target org: the record it names is there now."
     },
     "personAccountNotWritten": {
       "explanation": "This contact's person account is not in the target org, and Salesforce writes a person account's contact with its account.",

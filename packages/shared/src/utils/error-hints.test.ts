@@ -816,6 +816,7 @@ describe('translateError in every other module', () => {
       'PARENT_REFUSED',
       'PARENT_NOT_WRITTEN',
       'PARENT_OUTSIDE_RUN',
+      'PARENT_WRITTEN_AFTER',
       'PERSON_ACCOUNT_NOT_WRITTEN',
       'PERSON_CONTACT_NOT_LOOKED_UP',
     ]) {
@@ -840,6 +841,33 @@ describe('translateError in every other module', () => {
       severity: 'warning',
     });
     expect(hint?.docUrl).toBeUndefined();
+  });
+
+  it('says a lookup a record went in without, its parent written after or left to the platform, as a warning of its own', () => {
+    // Emptied without a word before: given a code, the panel would have
+    // offered to look it up in the Salesforce help.
+    const writtenAfter = translateError(
+      'PARENT_WRITTEN_AFTER: the Contact record its ContactId names had no copy in the target ' +
+        'yet when this record went in, and the target lets the user the run writes as set ' +
+        'ContactId on a new record only: this record keeps its ContactId empty.',
+    );
+    const platform = translateError(
+      'PARENT_NOT_WRITTEN: the FeedItem record its Post__c names was not written: it is a ' +
+        'tracked change, which the platform writes itself, and this record keeps its Post__c empty.',
+    );
+    expect(writtenAfter).toMatchObject({
+      code: 'PARENT_WRITTEN_AFTER',
+      explanationKey: 'errors.parentWrittenAfter.explanation',
+      actionKey: 'errors.parentWrittenAfter.action',
+      severity: 'warning',
+    });
+    expect(platform).toMatchObject({
+      code: 'PARENT_NOT_WRITTEN',
+      explanationKey: 'errors.parentNotWritten.platform.explanation',
+      actionKey: 'errors.parentNotWritten.platform.action',
+      severity: 'warning',
+    });
+    expect([writtenAfter?.docUrl, platform?.docUrl]).toEqual([undefined, undefined]);
   });
 
   it('says a record written before the parent it names keeps the lookup empty, not that it was held back', () => {

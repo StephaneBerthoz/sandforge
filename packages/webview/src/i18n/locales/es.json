@@ -8388,6 +8388,10 @@
       "failed": {
         "explanation": "Un registro al que apunta este pertenece a un objeto cuya escritura falló en esta ejecución, así que este se retuvo en lugar de escribirse sin él.",
         "action": "Corrija lo que hizo fallar la escritura de ese objeto — su nodo indica por qué — y vuelva a ejecutar."
+      },
+      "platform": {
+        "explanation": "El registro al que apunta este vínculo es de los que la plataforma escribe por sí misma, o depende de uno de ellos, y ninguna copia lo escribe. Este se escribió con el vínculo vacío.",
+        "action": "Deje el vínculo vacío, o rellénelo en la org de destino con un registro que la plataforma escribió allí."
       }
     },
     "cutWithParent": {
@@ -8397,6 +8401,10 @@
     "parentOutsideRun": {
       "explanation": "El registro al que apunta este vínculo no está entre los que leyó la ejecución: más allá de los primeros registros que copia de una tabla recortada, más allá de la profundidad hasta la que el plan leyó por Id, o desaparecido del origen desde entonces. Este se escribió con el vínculo vacío.",
       "action": "Haga lo que indica la línea de arriba para incluir ese registro — copiar más registros por objeto, o planificar de nuevo — o rellene el vínculo en la org de destino."
+    },
+    "parentWrittenAfter": {
+      "explanation": "El registro al que apunta este vínculo llegó al destino después de este, y el vínculo no puede rellenarse en un registro que ya está: el destino solo deja al usuario con el que escribe la ejecución rellenarlo al crear el registro. Este mantiene el vínculo vacío.",
+      "action": "Rellene el vínculo en la org de destino: el registro al que apunta ya está allí."
     },
     "personAccountNotWritten": {
       "explanation": "La cuenta personal de este contacto no está en la org de destino, y Salesforce escribe el contacto de una cuenta personal con su cuenta.",
