@@ -13,9 +13,9 @@
  */
 import type { Connection } from 'jsforce';
 import { productionRefusal, typeOrg, type TypedOrg } from './remove.js';
-import { wouldBeRefusedLine, type RunRefusal } from '../runRefused.js';
-import { noteRefusal, ORG_UNTYPED } from '../jsonFailure.js';
-import { extractErrorMessage } from '../../src/core/common/extractErrorMessage.js';
+import { refusedLine, wouldBeRefusedLine, type RunRefusal } from '../runRefused.js';
+import { ORG_UNTYPED } from '../jsonFailure.js';
+import { REFUSED_EXIT, untypedTargetRefusal } from '../targetKind.js';
 import { storageShortfall } from '../../src/modules/forge/stages/FileCopier.js';
 import type { ExecutionSummary } from '../../src/modules/forge/ForgeExecutor.js';
 import type { RehearsalNotRolledBackError } from '../../src/modules/forge/rehearsal/rehearse.js';
@@ -27,33 +27,40 @@ export interface DryRunCloneTarget {
   production?: RunRefusal;
 }
 
+/** The clone, as a refusal of its target names it beside Seed's and Sync's. */
+const CLONE_WRITES = { tool: 'sandforge clone', action: 'write', readOnly: '--dry-run' } as const;
+
 /**
- * The target of a clone, typed by `typeOrg`. What it throws goes on out of
- * the clone's `main`, noted under `ORG_UNTYPED` first, as Seed and Sync note
- * an org they cannot tell from a production one: under `--json`, the answer
- * of the failure said `FAILED`, which a pipeline could not tell from a crash.
+ * The target of a clone, typed by `typeOrg`. One it cannot type ends the
+ * clone before anything else is read of it, as Seed and Sync end on an org
+ * they cannot tell from a production one: their words (`untypedTargetRefusal`),
+ * which say what lifts it, on a `refused (ORG_UNTYPED): …` line, exit
+ * {@link REFUSED_EXIT}; under `--json`, the answer of its exit reads the code
+ * on that line. What `typeOrg` threw went on out of the clone's `main`,
+ * which ended on "FATAL:" and the error's stack, read as a crash.
  */
-export async function typeCloneTarget(conn: Connection): Promise<TypedOrg> {
+export async function typeCloneTarget(conn: Connection, alias: string): Promise<TypedOrg> {
   try {
     return await typeOrg(conn);
   } catch (err: unknown) {
-    noteRefusal(ORG_UNTYPED, extractErrorMessage(err));
-    throw err;
+    const refused = { code: ORG_UNTYPED, message: untypedTargetRefusal(alias, err, CLONE_WRITES) };
+    process.stderr.write(`${refusedLine(refused)}\n`);
+    return process.exit(REFUSED_EXIT);
   }
 }
 
 /**
  * Type the target of a dry run as the real run types it, and say the line a
  * production org is refused on by a real run, its code named. A target that
- * cannot be typed ends the dry run as it ends the real run: what `typeOrg`
- * throws goes out of the clone's `main`, noted under `ORG_UNTYPED`.
+ * cannot be typed ends the dry run as it ends the real run
+ * ({@link typeCloneTarget}).
  */
 export async function typeDryRunCloneTarget(
   conn: Connection,
   alias: string,
   say: (line: string) => void,
 ): Promise<DryRunCloneTarget> {
-  const org = await typeCloneTarget(conn);
+  const org = await typeCloneTarget(conn, alias);
   const refusal = productionRefusal(alias, org, 'clone');
   if (refusal === undefined) return { org };
   const production: RunRefusal = { code: 'PRODUCTION_TARGET', message: refusal };

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Connection } from 'jsforce';
 import {
   filesDryRunRefusals,
@@ -9,6 +9,7 @@ import {
 import { RehearsalNotRolledBackError } from '../../src/modules/forge/rehearsal/rehearse.js';
 import { productionRefusal } from './remove.js';
 import { failureAnswer } from '../jsonFailure.js';
+import { untypedTargetRefusal } from '../targetKind.js';
 import {
   bytesOf,
   filesRunError,
@@ -32,6 +33,50 @@ function orgSaying(row: { IsSandbox?: boolean } | undefined, edition?: string): 
       throw new Error(`unexpected query: ${soql}`);
     },
   } as unknown as Connection;
+}
+
+/** What `typeOrg` throws of an org that gives no Organization record. */
+const NO_RECORD = 'The org gave no Organization record: whether it is a sandbox cannot be told.';
+
+/** What a clone is refused with, as Seed and Sync say it of their own targets. */
+const CLONE_WRITES = { tool: 'sandforge clone', action: 'write', readOnly: '--dry-run' } as const;
+
+/** The words a clone is refused in, on TGT, an org that gives no Organization record. */
+const UNTOLD =
+  `TGT did not say what org it is (${NO_RECORD}), and sandforge clone writes to no org it ` +
+  'cannot tell from a production one. Nothing was written.';
+
+/** Thrown in place of `process.exit`, as the process ends where it is called. */
+class Exited extends Error {
+  constructor(readonly code: number | undefined) {
+    super(`process.exit(${String(code)})`);
+  }
+}
+
+/**
+ * Run `act` to its end or to its exit: the code it exited with, what it said
+ * on stderr, and what it gave when it did not exit.
+ */
+async function exitOf<T>(
+  act: () => Promise<T>,
+): Promise<{ code: number | undefined; stderr: string[]; value?: T }> {
+  const stderr: string[] = [];
+  const exit = vi.spyOn(process, 'exit').mockImplementation((code?: string | number | null) => {
+    throw new Exited(typeof code === 'number' ? code : undefined);
+  });
+  const write = vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+    stderr.push(String(chunk));
+    return true;
+  });
+  try {
+    return { code: undefined, stderr, value: await act() };
+  } catch (err: unknown) {
+    if (err instanceof Exited) return { code: err.code, stderr };
+    throw err;
+  } finally {
+    exit.mockRestore();
+    write.mockRestore();
+  }
 }
 
 describe('typeDryRunCloneTarget', () => {
@@ -87,31 +132,70 @@ describe('typeDryRunCloneTarget', () => {
   it('ends on what the real run ends on when the target will not say what it is', async () => {
     const said: string[] = [];
 
-    await expect(
+    const ended = await exitOf(() =>
       typeDryRunCloneTarget(orgSaying(undefined), 'TGT', (line) => said.push(line)),
-    ).rejects.toThrow(
-      'The org gave no Organization record: whether it is a sandbox cannot be told.',
     );
+
+    expect(ended).toEqual({ code: 1, stderr: [`refused (ORG_UNTYPED): ${UNTOLD}\n`] });
     expect(said).toEqual([]);
   });
 });
 
 describe('typeCloneTarget', () => {
-  it('notes an org it cannot type under ORG_UNTYPED, for the answer the run exits with to say it', async () => {
-    const thrown = await typeCloneTarget(orgSaying(undefined)).catch((err: unknown) => err);
+  it('refuses an org it cannot type on its line, under ORG_UNTYPED, exit 1, in the words Seed and Sync say', async () => {
+    const ended = await exitOf(() => typeCloneTarget(orgSaying(undefined), 'TGT'));
 
-    // As the clone's last lines say an error thrown out of its main.
-    const said = `FATAL: ${(thrown as Error).stack ?? String(thrown)}\n`;
-    expect(failureAnswer({ tool: 'sandforge-clone', exitCode: 1, stderr: said }).refused).toEqual({
-      code: 'ORG_UNTYPED',
-      message: 'The org gave no Organization record: whether it is a sandbox cannot be told.',
-    });
+    // It went on out of the clone's main, which said "FATAL:" and the stack.
+    expect(ended).toEqual({ code: 1, stderr: [`refused (ORG_UNTYPED): ${UNTOLD}\n`] });
+    expect(UNTOLD).toBe(untypedTargetRefusal('TGT', new Error(NO_RECORD), CLONE_WRITES));
+    // The answer the run exits with under --json reads its code on that line.
+    expect(
+      failureAnswer({ tool: 'sandforge-clone', exitCode: 1, stderr: ended.stderr.join('') })
+        .refused,
+    ).toEqual({ code: 'ORG_UNTYPED', message: UNTOLD });
   });
 
-  it('gives the org as typeOrg types it', async () => {
-    expect(await typeCloneTarget(orgSaying({ IsSandbox: true }))).toEqual({
-      id: '00D000000000001AAA',
-      sandbox: true,
+  it('says what lifts the refusal: a session signed in again, an org that answers, the right to read the record', async () => {
+    const refusedBy = async (err: Error) =>
+      exitOf(() =>
+        typeCloneTarget(
+          {
+            query: async () => {
+              throw err;
+            },
+          } as unknown as Connection,
+          'TGT',
+        ),
+      );
+    const session = Object.assign(new Error('Session expired or invalid'), {
+      errorCode: 'INVALID_SESSION_ID',
+    });
+    const network = Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:443'), {
+      code: 'ECONNREFUSED',
+    });
+    const access = new Error('INSUFFICIENT_ACCESS: the user cannot read Organization');
+
+    for (const err of [session, network, access]) {
+      const ended = await refusedBy(err);
+      expect(ended.code).toBe(1);
+      expect(ended.stderr).toEqual([
+        `refused (ORG_UNTYPED): ${untypedTargetRefusal('TGT', err, CLONE_WRITES)}\n`,
+      ]);
+    }
+    expect((await refusedBy(session)).stderr[0]).toContain('"sf org login web --alias TGT"');
+    expect((await refusedBy(network)).stderr[0]).toContain(
+      'Run the command again once it answers.',
+    );
+    expect((await refusedBy(access)).stderr[0]).toContain('View Setup and Configuration');
+  });
+
+  it('gives the org as typeOrg types it, and says nothing', async () => {
+    const ended = await exitOf(() => typeCloneTarget(orgSaying({ IsSandbox: true }), 'TGT'));
+
+    expect(ended).toEqual({
+      code: undefined,
+      stderr: [],
+      value: { id: '00D000000000001AAA', sandbox: true },
     });
   });
 });

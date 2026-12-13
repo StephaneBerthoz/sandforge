@@ -243,7 +243,8 @@ const TABLE: Array<RefusalRow & { orgs?: CloneOrgs }> = [
     exit: FAILED_EXIT,
     // Refused as the real run is, as a seed's and a sync's dry runs refuse one.
     dryRun: { as: 'refused', exit: FAILED_EXIT },
-    coded: false,
+    // Its line names its code: the clone ended it on "FATAL:" and the stack.
+    coded: true,
   },
   {
     name: 'a query that chooses no record',
@@ -386,4 +387,27 @@ describe('sandforge-clone, the refusal its dry run names, in the words its real 
       );
     },
   );
+});
+
+describe('sandforge-clone, a target that will not say what org it is', () => {
+  it('is refused in the words Seed and Sync refuse one in, its dry run as its real run, no stack said', async () => {
+    const row = TABLE.find((each) => each.code === 'ORG_UNTYPED')!;
+
+    const plays = await playRow(
+      { tool: 'sandforge-clone', run, arrange: () => cloneOrgs(row.orgs ?? {}) },
+      row,
+    );
+
+    for (const { mode, run: ran } of plays) {
+      // It ended on "FATAL:" and the stack of the error, which read as a crash of the command.
+      expect(ran.stderr, mode).not.toMatch(/FATAL|\n\s+at /);
+      expect(ran.stderr, mode).toContain(
+        'refused (ORG_UNTYPED): TGT would not show its Organization record (INSUFFICIENT_ACCESS: ' +
+          'the user cannot read Organization), and sandforge clone writes to no org it cannot ' +
+          'tell from a production one. Reading it takes the View Setup and Configuration ' +
+          'permission: give it to the user the alias signs in as, or name an alias of a user ' +
+          'who has it. Nothing was written.\n',
+      );
+    }
+  });
 });
