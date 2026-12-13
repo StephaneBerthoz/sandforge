@@ -670,8 +670,10 @@ export async function writerOf(
         )
       ).records;
     } catch (err: unknown) {
-      // Strict, a read that failed is no reader told: the caller refuses.
-      if (strict) throw err;
+      // Strict, a read that failed is no reader told: the caller refuses. An
+      // object without the column tells no writer, as the sweep takes it
+      // (ForgeRunSweep's `modifiedBy`), and the next object is read.
+      if (strict && !lacksWriterColumn(err)) throw err;
       continue;
     }
     let told = false;
@@ -688,6 +690,19 @@ export async function writerOf(
     if (told) objectsRead++;
   }
   return writers.size === 1 ? [...writers.values()][0] : undefined;
+}
+
+/**
+ * Whether the org refused {@link writerOf}'s statement for an object that has
+ * no `LastModifiedById` or `LastModifiedDate`: `INVALID_FIELD`, by its code or
+ * by the platform's words, "No such column".
+ */
+function lacksWriterColumn(err: unknown): boolean {
+  const code =
+    typeof err === 'object' && err !== null && 'errorCode' in err ? err.errorCode : undefined;
+  if (code === 'INVALID_FIELD') return true;
+  const message = err instanceof Error ? err.message : String(err);
+  return /No such column 'LastModified(?:ById|Date)'/.test(message);
 }
 
 /** What a run's file keeps that a sweep of it is told beside its records. */

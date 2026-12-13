@@ -755,6 +755,33 @@ describe('a Sync run that created nothing and only wrote over records', () => {
     expect(await writerOf(none.org, over, WRITTEN)).toBeUndefined();
   });
 
+  it('strict, reads past an object without the column and throws on any other failure', async () => {
+    const { org } = orgModified({
+      [fakeId('001', 1)]: { by: USER, at: '2026-09-20T10:01:00.000+0000' },
+    });
+    const answer = org.query.getMockImplementation()!;
+    const over = [
+      { objectApiName: 'FeedItem', ids: [fakeId('0D5', 1)] },
+      { objectApiName: 'Account', ids: [fakeId('001', 1)] },
+    ];
+    org.query.mockImplementation(async (soql: string) => {
+      if (soql.includes('FROM FeedItem')) {
+        throw Object.assign(new Error("No such column 'LastModifiedById' on entity 'FeedItem'."), {
+          errorCode: 'INVALID_FIELD',
+        });
+      }
+      return answer(soql);
+    });
+
+    expect(await writerOf(org, over, WRITTEN, undefined, true)).toBe(USER);
+
+    org.query.mockImplementation(async (soql: string) => {
+      if (soql.includes('FROM FeedItem')) throw new Error('socket hang up');
+      return answer(soql);
+    });
+    await expect(writerOf(org, over, WRITTEN, undefined, true)).rejects.toThrow('socket hang up');
+  });
+
   it('takes the minute after its last write into the window, as the sweep does', async () => {
     const { org } = orgModified({
       [fakeId('001', 1)]: { by: USER, at: '2026-09-20T10:02:50.000+0000' },
