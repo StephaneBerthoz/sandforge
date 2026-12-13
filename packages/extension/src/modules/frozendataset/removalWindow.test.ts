@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ForgeWrittenBetween } from '@sandforge/shared';
-import { loadWindowOf, type LoadDated, type LoadWindowReads } from './removalWindow.js';
+import {
+  keepLoadDates,
+  loadWindowOf,
+  type LoadDated,
+  type LoadWindowReads,
+} from './removalWindow.js';
 
 /** A fake record id: the object's prefix, then a counter. */
 const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
@@ -123,6 +128,33 @@ describe('the window of a Frozen load the target did not date', () => {
       expect(store.kept).toEqual([]);
     });
 
+    it('keeps nothing from a read stopped during its last statement, which it answered', async () => {
+      // Stopped as the case's date is read: the read went through every list,
+      // and dates the window, but what its last answer gave is not taken for
+      // all of it.
+      const stop = new AbortController();
+      const org = orgOf();
+      org.queryDeleted.mockImplementation(async (soql: string) => {
+        if (soql.includes(CASE)) stop.abort();
+        return {
+          records: soql.includes(CASE)
+            ? [{ Id: CASE, CreatedDate: DATED.last }]
+            : [{ Id: ACCOUNT, CreatedDate: DATED.first }],
+        };
+      });
+      const store = keeping();
+
+      const window = await loadWindowOf(KILLED, {
+        org,
+        created: CREATED,
+        signal: stop.signal,
+        keepIn: store,
+      });
+
+      expect(window?.first).toBe(DATED.first);
+      expect(store.kept).toEqual([]);
+    });
+
     it('keeps nothing over a window kept before, which it never widens', async () => {
       const store = keeping();
       const kept = { first: DATED.first, last: DATED.first };
@@ -165,5 +197,63 @@ describe('the window of a Frozen load the target did not date', () => {
         loadWindowOf({ endedAt: DATED.last }, { org: orgOf(), created: CREATED, keepIn: store }),
       ).resolves.toEqual(DATED);
     });
+  });
+});
+
+describe('the dates a removal without its sweep keeps', () => {
+  const LOAD = {
+    endedAt: DATED.last,
+    mapping: new Map([
+      ['Account-000001', ACCOUNT],
+      ['Case-000001', CASE],
+    ]),
+    created: [
+      { objectApiName: 'Account', referenceIds: ['Account-000001'] },
+      { objectApiName: 'Case', referenceIds: ['Case-000001'] },
+    ],
+  };
+
+  it('keeps the dates of the records the load named, read from the org and its recycle bin', async () => {
+    const store = keeping();
+
+    await keepLoadDates(LOAD, orgOf(), store);
+
+    expect(store.kept).toEqual([[DATED.last, DATED]]);
+  });
+
+  it('keeps none for a load the target dated, one kept already, or one that names no record', async () => {
+    const store = keeping();
+    const org = orgOf();
+
+    await keepLoadDates({ ...LOAD, writtenBetween: DATED }, org, store);
+    await keepLoadDates({ ...LOAD, sweepWindow: DATED }, org, store);
+    await keepLoadDates({ ...LOAD, created: [], mapping: new Map() }, org, store);
+
+    expect(store.kept).toEqual([]);
+    expect(org.queryDeleted).not.toHaveBeenCalled();
+  });
+
+  it('keeps none from a read that failed, or that a stop cut during its last statement', async () => {
+    const store = keeping();
+    const failing = orgOf();
+    failing.queryDeleted.mockRejectedValue(new Error('INVALID_SESSION_ID'));
+    const stop = new AbortController();
+    const stopped = orgOf();
+    // The load's objects are read the last it wrote first: the account, read
+    // last, answers as the stop comes.
+    stopped.queryDeleted.mockImplementation(async (soql: string) => {
+      if (soql.includes(ACCOUNT)) stop.abort();
+      return {
+        records: soql.includes(CASE)
+          ? [{ Id: CASE, CreatedDate: DATED.last }]
+          : [{ Id: ACCOUNT, CreatedDate: DATED.first }],
+      };
+    });
+
+    await expect(keepLoadDates(LOAD, failing, store)).resolves.toBeUndefined();
+    await keepLoadDates(LOAD, stopped, store, stop.signal);
+
+    expect(stopped.queryDeleted).toHaveBeenCalledTimes(2);
+    expect(store.kept).toEqual([]);
   });
 });

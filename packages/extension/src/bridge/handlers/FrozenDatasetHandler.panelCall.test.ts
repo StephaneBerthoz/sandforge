@@ -388,7 +388,7 @@ describe('the call of a Frozen load killed during one, on the panel', () => {
     await expect(openCalls()).resolves.toHaveLength(1);
   });
 
-  it('settles nothing by a sweep once nothing of the load is left to set the call against the clock', async () => {
+  it('sweeps, settling nothing, once nothing of the load is left to set the call against the clock', async () => {
     // Taken back without its sweep: its records gone, the call named.
     await remove();
     vi.mocked(deps.broker.postToWebview).mockClear();
@@ -396,6 +396,9 @@ describe('the call of a Frozen load killed during one, on the panel', () => {
 
     await remove({ sweep: true });
 
+    // Dated by what the removal before it kept, the sweep goes through.
+    expect(answer()?.status).toBe('success');
+    expect(answer()?.sweep).toMatchObject({ status: 'success' });
     expect(answer()?.inFlightCall).toMatchObject({ ...CALL, datable: false, settled: false });
     expect(answer()?.inFlightCall?.said).toContain(
       `--accept-unread-call Contact@${CALL_AT} settles it at your word, deleting nothing`,

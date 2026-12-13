@@ -278,6 +278,25 @@ describe('sandforge-frozen remove --sweep, of a load killed during a call', () =
     });
   });
 
+  it('keeps the dates of the records a removal without its sweep took, for a sweep after it', async () => {
+    // Taken back with no sweep, as the command's removal does by default: the
+    // sweep asked after it was refused for a window nothing dated, exit 3,
+    // and so was its listing.
+    expect(await remove('--yes')).toBe(0);
+    expect(keptWindow()).toEqual({
+      first: '2026-10-01T10:00:01.000Z',
+      last: '2026-10-01T10:00:02.000Z',
+    });
+
+    expect(await remove('--sweep-list')).toBe(0);
+    expect(stdout).not.toContain('did not date');
+    expect(await remove('--sweep', '--yes')).toBe(0);
+
+    expect(stdout).toContain('sweep: SUCCESS\n');
+    expect(stdout).not.toContain('did not date');
+    expect(stdout).not.toContain('PARTIAL');
+  });
+
   it('keeps no window from a listing, which writes nothing to the sas of the load', async () => {
     expect(await remove('--sweep-list')).toBe(0);
 

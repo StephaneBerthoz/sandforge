@@ -33,6 +33,7 @@
 import type { ForgeWrittenBetween } from '@sandforge/shared';
 import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import { createdRead, writtenSince } from '../seed/seedRunSweep.js';
+import { loadCreatedRecords } from './loadRecords.js';
 import type { RecordedLoad, SasReferenceIdMappingStore } from './SasReferenceIdMappingStore.js';
 
 /** What of a load its window is read from. */
@@ -100,4 +101,32 @@ function spanOf(a: ForgeWrittenBetween, b: ForgeWrittenBetween): ForgeWrittenBet
     first: Date.parse(b.first) < Date.parse(a.first) ? b.first : a.first,
     last: Date.parse(b.last) > Date.parse(a.last) ? b.last : a.last,
   };
+}
+
+/**
+ * Keep with a load the target did not date the dates of the records it names,
+ * read as a removal without its sweep takes them back: the removal leaves
+ * none of them named, and a sweep asked after it — of what the load's
+ * automation made, of what came late — was refused for a window nothing dated
+ * any more ("The target did not date this run's writes"), and ended partial.
+ * Read from the org and its recycle bin by the ids the load named before the
+ * removal; kept only from a read that went through them all, and never over
+ * a window kept before. A read that fails keeps nothing, and the removal is
+ * recorded all the same.
+ *
+ * @param load - The load as the removal read it, before it took its records.
+ */
+export async function keepLoadDates(
+  load: LoadDated & Pick<RecordedLoad, 'mapping' | 'created'>,
+  org: Pick<RemovalOrg, 'queryDeleted'>,
+  keepIn: Pick<SasReferenceIdMappingStore, 'recordWindow'>,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (load.writtenBetween || load.sweepWindow) return;
+  const created = loadCreatedRecords(load);
+  if (!created.some(({ ids }) => ids.length > 0)) return;
+  const read = await createdRead(org, created, signal, undefined, 'ends').catch(() => undefined);
+  if (read?.written && read.complete) {
+    await keepIn.recordWindow(load.endedAt, read.written).catch(() => false);
+  }
 }

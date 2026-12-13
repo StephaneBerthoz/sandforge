@@ -148,7 +148,7 @@ import {
   type BeforeRunCheckpoints,
   type BeforeRunOwn,
 } from '../../modules/checkpoint/beforeRunCheckpoint.js';
-import { loadWindowOf } from '../../modules/frozendataset/removalWindow.js';
+import { keepLoadDates, loadWindowOf } from '../../modules/frozendataset/removalWindow.js';
 import { callInfoOf, calledOf, removalCallOf } from '../../modules/frozendataset/loadCallSettle.js';
 import {
   removalAuditObjects,
@@ -7003,6 +7003,8 @@ export class FrozenDatasetHandler implements DomainHandler {
       // kept, refused, or not reached before a cancel — is offered again for
       // those; so is one that took nothing.
       const mark = removalMark(result, total, load.removal);
+      // Without its sweep, the dates of the records it took kept for a sweep after it.
+      if (!sweeping) await keepLoadDates(load, removal, store, abortController.signal);
       if (
         outcome.gone.length > 0 ||
         Object.keys(outcome.stamps).length > 0 ||
