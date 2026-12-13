@@ -185,7 +185,7 @@ export async function acceptUnreadCalls(input: {
       why = 'userUnknown';
     }
   } catch (err: unknown) {
-    refuse({
+    return refuse({
       code: UNREAD_CALL_READABLE,
       message:
         `${ACCEPT_UNREAD_CALL}: whether a sweep can check the call's window could not be ` +
