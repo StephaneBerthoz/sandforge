@@ -2349,6 +2349,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     sourceOrgId: args.source,
     targetOrgId: typed?.id ?? args.target,
     targetAlias: args.target,
+    ...(saved && args.store !== undefined ? { configStore: resolvePath(args.store) } : {}),
     ...(typed ? { targetOrganizationId: typed.id } : {}),
     // The key each object matched on, which the run writes as read: a run of
     // the line keeps no configuration that would say it to --verify.

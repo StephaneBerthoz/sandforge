@@ -221,6 +221,17 @@ const headSchema = z.object({
      * written before, whose `targetOrgId` is that alias.
      */
     targetAlias: z.string().min(1).max(200).optional(),
+    /**
+     * The folder a run of the command line kept its saved configuration in
+     * (`sandforge sync --config-file … --store <dir>`), as an absolute path:
+     * what its removal is given as `--store`, for the configuration to be
+     * told what it took. `audit --left` named the run's removal without it,
+     * and that line, run as it was, left the links of the records it deleted
+     * in the store. Absent from a run of objects named on the line, from the
+     * panel's runs, and from a file written before; one that does not read is
+     * left out, never the line.
+     */
+    configStore: z.string().min(1).max(4096).optional().catch(undefined),
     startedAt: dateSchema,
     /**
      * Which of the Seed module's ways wrote the run, when not its generator:
