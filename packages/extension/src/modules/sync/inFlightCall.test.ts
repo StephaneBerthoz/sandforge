@@ -96,7 +96,6 @@ describe('settleCoveredCall, as the Sync page settles a call', () => {
         unread: [],
         handWork: [],
       },
-      { status: 'failure', objects: [], unread: [], handWork: [] },
       {
         status: 'success',
         refusal: 'refused, its status not said so',
@@ -122,6 +121,25 @@ describe('settleCoveredCall, as the Sync page settles a call', () => {
       });
     }
     expect(store.settleInFlight).not.toHaveBeenCalled();
+  });
+
+  it('settles by a sweep that ran to its end and kept something, its objects whole, as it counts them', async () => {
+    // A sweep that deletes nothing and keeps a record changed since ends in
+    // failure, with every object it read: nothing of the call left among
+    // them, the call is settled, as before a sweep that threw was told apart.
+    const store = { settleInFlight: vi.fn(async () => true) };
+    const settled = await settleCoveredCall({
+      store,
+      run,
+      call,
+      listing: listing(0),
+      sweep: { status: 'failure', objects: [], unread: [], handWork: [] },
+      clock: await clockReadNow(),
+      by: 'sweep',
+    });
+
+    expect(settled.settled).toBe(true);
+    expect(store.settleInFlight).toHaveBeenCalledWith('run-1', call, 'sweep', expect.any(String));
   });
 });
 

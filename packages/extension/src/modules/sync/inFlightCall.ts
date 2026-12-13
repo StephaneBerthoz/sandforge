@@ -656,14 +656,17 @@ export async function settleCoveredCall(input: {
   const uncovered = callUncovered(listing, call, ahead);
   if (uncovered !== undefined) return stays(uncovered);
   if (!listing || ahead === undefined) return stays('the sweep read nothing');
-  // A sweep that did not run through — refused, stopped, or failed: a part
-  // that threw after its listing was read ended it with none of its objects,
-  // counted from which nothing was left — or that says why it did not, is no
+  // A sweep that did not run through — refused, stopped, or a part that threw
+  // after its listing was read, which ends it in failure with none of its
+  // objects, counted from which nothing was left, and always says why — is no
   // sweep that left nothing. Settled so, the call went with what it wrote
-  // still in the org.
+  // still in the org. A sweep that ran to its end and kept something ends in
+  // failure too, its objects whole: what it counts stands.
   if (
     sweep &&
-    (sweep.refusal !== undefined || (sweep.status !== 'success' && sweep.status !== 'partial'))
+    (sweep.refusal !== undefined ||
+      sweep.status === 'refused' ||
+      sweep.status === 'cancelled')
   ) {
     return stays('the sweep did not go through');
   }
