@@ -91,6 +91,7 @@ import {
   callsAcceptedSaid,
   orgClock,
   restCallUnderWay,
+  restCallsOpen,
   sweepInputOfRun,
   type InFlightCall,
   type OptionWords,
@@ -372,8 +373,12 @@ export class SyncRemovalHandler implements DomainHandler {
                 ...(state ? { state } : {}),
               };
             }),
-            ...(this.creations ? { runFile: this.creations.pathOf(run.runId) } : {}),
           }
+        : {}),
+      // What the command line's removal is handed: of a job, to accept it;
+      // of a call, to list its window where the page's sweep is refused.
+      ...(((run.jobs ?? []).length > 0 || callOpen) && this.creations
+        ? { runFile: this.creations.pathOf(run.runId) }
         : {}),
       ...(this.elsewhere(run) ? { runningElsewhere: true as const } : {}),
       ...(run.realtime ? { realtime: true as const } : {}),
@@ -423,9 +428,34 @@ export class SyncRemovalHandler implements DomainHandler {
           }
         : info;
     const offered = plan.length > 0 || back.length > 0 || bringBack.length > 0 ? plan : every;
-    if (offered.length === 0 && back.length === 0 && bringBack.length === 0) return listed;
+    if (offered.length === 0 && back.length === 0 && bringBack.length === 0) {
+      // A run that names its call alone: its removal's one write is the
+      // sweep's delete on the call's object, judged as that delete. Offered
+      // without it, the button of a run into a production org led to a sweep
+      // Production Guard refused, and the card to deleting by hand there.
+      if (!callOpen) return listed;
+      const refusal = this.refusalOf(run, [], [], this.sweepGuardRequestOf(run));
+      return refusal ? { ...listed, refusal } : listed;
+    }
     const refusal = this.refusalOf(run, offered, [...back, ...bringBack]);
     return refusal ? { ...listed, refusal } : listed;
+  }
+
+  /**
+   * What Production Guard judges the sweep of a run that names its calls
+   * alone as: a delete, on their objects, of at most their rows, as the
+   * sweep asks it before its first delete (`removalSweepOf`).
+   */
+  private sweepGuardRequestOf(run: SyncRunKept): Parameters<ProductionGuard['check']>[0] {
+    const calls = restCallsOpen(run);
+    return {
+      orgId: run.targetOrgId,
+      orgTier: this.tierOf(run.targetOrgId),
+      operation: 'delete',
+      objectName: [...new Set(calls.map((call) => call.objectApiName))].join(', '),
+      recordCount: { atMost: calls.reduce((sum, call) => sum + call.rows, 0) },
+      module: 'sync',
+    };
   }
 
   /**
@@ -528,11 +558,15 @@ export class SyncRemovalHandler implements DomainHandler {
   /**
    * Why a removal of the run cannot run now, before anything is asked of the
    * org: offered, it would only be refused.
+   *
+   * @param request - What Production Guard judges, when not the removal of
+   *   `plan` and `back` ({@link guardRequestOf}).
    */
   private refusalOf(
     run: SyncRunKept,
     plan: ReadonlyArray<{ objectApiName: string; ids: readonly string[] }>,
     back: ReadonlyArray<{ objectApiName: string; ids: readonly string[] }>,
+    request: Parameters<ProductionGuard['check']>[0] = this.guardRequestOf(run, plan, back),
   ): SyncRunRemovalInfo['refusal'] {
     if (this.isRunning(run.runId)) {
       return { code: 'RUNNING', message: 'The run is still writing: remove it once it has ended.' };
@@ -547,7 +581,7 @@ export class SyncRemovalHandler implements DomainHandler {
     }
     const guard = this.deps.infraServices?.productionGuard;
     if (!guard) return { code: 'NO_GUARD', message: PRODUCTION_GUARD_MISSING.message };
-    const check = guard.check(this.guardRequestOf(run, plan, back));
+    const check = guard.check(request);
     return check.allowed
       ? undefined
       : { code: 'GUARD_BLOCKED', message: check.blockedReason ?? check.impactSummary };

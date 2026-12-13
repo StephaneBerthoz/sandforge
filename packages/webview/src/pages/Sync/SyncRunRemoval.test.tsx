@@ -194,6 +194,56 @@ describe('SyncRunRemoval', () => {
     expect(sentAll('sync:remove').pop()?.payload).toEqual({ runId: 'run-1', sweep: true });
   });
 
+  it('says, for a run into a production org that names its call alone, the refusal and the command line that lists and settles it, offering no removal', () => {
+    // Offered the removal, the run's one write was its sweep, which
+    // Production Guard refused: the card then said to delete by hand in
+    // production, and the next run stayed refused.
+    const callOnly: SyncRunRemovalInfo = {
+      ...KEPT,
+      created: 0,
+      left: [],
+      inFlight: { objectApiName: 'Invoice__c', rows: 2 },
+      runFile: '/home/someone/storage/sync-runs/run-1.ndjson',
+      refusal: {
+        code: 'GUARD_BLOCKED',
+        message: 'Deleting records is not allowed in the production org org-dev.',
+      },
+    };
+    delete (callOnly as { endedAt?: string }).endedAt;
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', { info: callOnly });
+
+    const refused = screen.getByTestId('sync-removal-refused').textContent ?? '';
+    expect(refused).toContain('Production Guard allows no delete in DEV-SANDBOX');
+    const call = screen.getByTestId('sync-removal-call-production').textContent ?? '';
+    expect(call).toContain(
+      'The call of 2 Invoice__c rows the run stopped during stays named, and the next run of ' +
+        'its configuration is refused for it: no sweep deletes in DEV-SANDBOX, a production org.',
+    );
+    expect(call).toContain(
+      'sandforge sync --remove /home/someone/storage/sync-runs/run-1.ndjson --target ' +
+        'DEV-SANDBOX --sweep-list',
+    );
+    expect(screen.queryByTestId('sync-removal-remove')).toBeNull();
+    // Its file names nothing it created: "0 created" would read false of it.
+    expect(screen.queryByTestId('sync-removal-created')).toBeNull();
+  });
+
+  it('gives no command line for a run refused for another reason than the guard', () => {
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', {
+      info: {
+        ...KEPT,
+        inFlight: { objectApiName: 'Invoice__c', rows: 2 },
+        runFile: '/home/someone/storage/sync-runs/run-1.ndjson',
+        refusal: { code: 'ORG_GONE', message: 'The org the run wrote to is no longer connected.' },
+      },
+    });
+
+    expect(screen.getByTestId('sync-removal-refused')).toBeTruthy();
+    expect(screen.queryByTestId('sync-removal-call-production')).toBeNull();
+  });
+
   it('offers it again, its sweep ticked, for a run removed once without the sweep whose call stays named', () => {
     const removedOnce: SyncRunRemovalInfo = {
       ...KEPT,

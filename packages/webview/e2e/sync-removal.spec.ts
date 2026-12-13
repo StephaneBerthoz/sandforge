@@ -265,5 +265,39 @@ for (const theme of THEMES) {
       const refused = await checkAccessibility(page);
       expect(refused.violations.length, formatViolations(refused.violations)).toBe(0);
     });
+
+    test('names, where Production Guard allows no delete, the call a run left and the command line that lists and settles it, and passes axe', async ({
+      page,
+    }) => {
+      const bridge = await openHistory(page, theme);
+      const callOnly = {
+        ...STOPPED,
+        created: 0,
+        left: [],
+        inFlight: { objectApiName: 'Contact', rows: 2 },
+        runFile: '/home/someone/storage/sync-runs/run-stopped.ndjson',
+      };
+      await answerAll(bridge, 'sync:removal:list', 'sync:removal:list:response', {
+        runs: [callOnly],
+      });
+      await answerAll(bridge, 'sync:removal:info', 'sync:removal:info:response', {
+        info: {
+          ...callOnly,
+          refusal: {
+            code: 'GUARD_BLOCKED',
+            message: `Deleting records is not allowed in the production org ${QA_SANDBOX.id}.`,
+          },
+        },
+      });
+
+      const card = page.getByTestId('sync-unfinished-removal-run-stopped');
+      await expect(card.getByTestId('sync-removal-call-production')).toContainText(
+        '--remove /home/someone/storage/sync-runs/run-stopped.ndjson',
+      );
+      await expect(card.getByTestId('sync-removal-call-production')).toContainText('--sweep-list');
+      await expect(card.getByTestId('sync-removal-remove')).toHaveCount(0);
+      const refused = await checkAccessibility(page);
+      expect(refused.violations.length, formatViolations(refused.violations)).toBe(0);
+    });
   });
 }

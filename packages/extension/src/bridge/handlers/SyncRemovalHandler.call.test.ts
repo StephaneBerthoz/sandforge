@@ -732,6 +732,40 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
     expect(said).not.toMatch(/--sweep/);
   });
 
+  it('says, before any button, that a run into a production org naming its call alone cannot be swept, with the run’s file for the command line', async () => {
+    // Judged as an update of nothing, the run was offered its removal: the
+    // sweep, its one write, was then refused by Production Guard, and the
+    // card sent the person to delete by hand in production.
+    runFileOf({ sending: { object: 'Invoice__c', rows: 2, at: CALL_AT } });
+    vi.mocked(deps.orgManager.getOrg).mockReturnValue({
+      orgType: 'Production',
+      alias: 'PROD',
+      metadata: { edition: 'Enterprise Edition' },
+    } as never);
+
+    await handler.handle(buildMsg('sync:removal:info', { runId: 'run-killed' }));
+
+    expect(infoAnswered()).toMatchObject({
+      inFlight: { objectApiName: 'Invoice__c', rows: 2 },
+      runFile: runs.pathOf('run-killed'),
+      refusal: {
+        code: 'GUARD_BLOCKED',
+        message: `Deleting records is not allowed in the production org ${TARGET_ORG}.`,
+      },
+    });
+    // Nothing was asked of the org to say it.
+    expect(getJsforceConnection).not.toHaveBeenCalled();
+  });
+
+  it('offers the removal of a run naming its call alone into a sandbox, as before', async () => {
+    runFileOf({ sending: { object: 'Invoice__c', rows: 2, at: CALL_AT } });
+
+    await handler.handle(buildMsg('sync:removal:info', { runId: 'run-killed' }));
+
+    expect(infoAnswered()?.refusal).toBeUndefined();
+    expect(infoAnswered()?.runFile).toBe(runs.pathOf('run-killed'));
+  });
+
   it('answers partial, the call named unswept, and the next run refused, after a removal asked without the sweep', async () => {
     // Answered success with nothing of the call, the card said nothing more,
     // and the next run of the configuration stayed refused for it.
