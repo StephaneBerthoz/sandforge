@@ -330,7 +330,7 @@ import {
   heldByTheirWhy,
 } from './privateContacts.js';
 import { AnonymizedAsWritten } from './anonymizedAsWritten.js';
-import { wouldBeWritten, wouldBeWrittenAtTheRead } from './upsertWords.js';
+import { wouldBeWritten, wouldBeWrittenAtTheRead, wouldBeWrittenRows } from './upsertWords.js';
 import { maskedEncryptedFields, viewsEncryptedDataOnce } from '../sync/encryptedFields.js';
 import { checkpointKey, type ForgeRunStore, type StoredOwedLookup } from './ForgeRunStore.js';
 import {
@@ -2232,8 +2232,8 @@ interface PageCarry {
   rowsLeft: () => number;
   /** Rows held back before the write, per reason. */
   readonly held: Map<string, number>;
-  /** Of a simulation that upserts, the keys its pages would match by: see `wouldBeWritten`. */
-  readonly upsertKeys: Set<string>;
+  /** Of a simulation that upserts, per key, the rows of the pages it would match: see `wouldBeWrittenRows`. */
+  readonly upserted: Map<string, number>;
   /** Why a page held the object back whole, for a record type; the rows of every page are held then. */
   heldWhole?: string;
   heldWholeRows: number;
@@ -2300,7 +2300,7 @@ function emptyPageCarry(): PageCarry {
     withoutParentGroups: new Map(),
     rowsLeft: () => 0,
     held: new Map(),
-    upsertKeys: new Set(),
+    upserted: new Map(),
     heldWholeRows: 0,
     picklists: new PicklistChangeTally(),
     currencies: new CurrencyReplacementTally(),
@@ -4315,7 +4315,6 @@ function pagedCounts(
   held: readonly HeldBackReason[],
   outsideTheSample = 0,
 ): string {
-  const succeeded = config.dryRun ? wouldBeWritten(carry.upsertKeys) : 'succeeded';
   const updated = carry.updated > 0 ? `, ${carry.updated} updated through their external id` : '';
   const linked = linkedNote(config, carry.linked, carry.linkedToCreated, {
     objectApiName,
@@ -4336,7 +4335,7 @@ function pagedCounts(
       ? ` (${carry.unidentified} already in the target without Salesforce naming the record — their children lose the link)`
       : '';
   return (
-    `${carry.succeeded} ${succeeded}${updated}${linked}${withTheirEmail}${withTheirAccount}${withTheirOpportunity}${already}, ` +
+    `${config.dryRun ? wouldBeWrittenRows(carry.succeeded, carry.upserted) : `${carry.succeeded} succeeded`}${updated}${linked}${withTheirEmail}${withTheirAccount}${withTheirOpportunity}${already}, ` +
     `${carry.failed + heldBackCount(held)} failed${unidentified}${ofThemHeldBack(held)}`
   );
 }
@@ -7365,8 +7364,10 @@ export class ForgeExecutor {
    * upsert wrote over the record the first had created. The read holds the
    * values of the keys still in the running, never the rows.
    *
-   * None when the run does not upsert, writes nothing (a simulation), or the
-   * read fails: every page is then inserted, as when no key is unique.
+   * A simulation reads them too, from the source alone: judged on each page,
+   * its dry run said upserted rows its run inserted (`wouldBeWrittenRows`).
+   * None when the run does not upsert, or the read fails: every page is then
+   * inserted, as when no key is unique.
    */
   private async keysOfTheTable(
     state: ExecutionState,
@@ -7374,9 +7375,7 @@ export class ForgeExecutor {
     cursor: NodeCursor,
   ): Promise<TableUpsertKeys | undefined> {
     const { config, sourceOrgId } = state;
-    if (config.upsertMode !== 'auto' || !this.deps.upsertRecords || state.simulated) {
-      return undefined;
-    }
+    if (config.upsertMode !== 'auto' || !this.deps.upsertRecords) return undefined;
     const object = node.objectApiName;
     const keys: TableUpsertKeys = { unique: new Set(), sent: new Set() };
     try {
@@ -14300,6 +14299,7 @@ export class ForgeExecutor {
               fieldInfos,
               createableSet,
               records,
+              cursor?.carry.tableKeys,
             ) +
             (withTheirAccount > 0
               ? `, ${withTheirAccount} would be written by the platform with ${writtenWithWords(node.objectApiName)}`
@@ -20026,7 +20026,6 @@ export class ForgeExecutor {
       // value: see `PrivateContacts`.
       const upsertKey =
         state.simulated && upsert.writerKey(fieldInfos, recordsToInsert, cleanedRecords);
-      if (page && upsertKey) page.upsertKeys.add(upsertKey);
       state.privateContacts.note(node, cleanedRecords, recordsToInsert, {
         linkedByTheirValue,
         ...(upsertKey ? { upsertKey } : {}),
@@ -20263,6 +20262,8 @@ export class ForgeExecutor {
         const handedOver = rounds.flatMap((round) => round.cleaned);
         page.sent += handed;
         page.succeeded += nodeSuccess;
+        if (upsertKey)
+          page.upserted.set(upsertKey, (page.upserted.get(upsertKey) ?? 0) + nodeSuccess);
         page.updated += nodeUpdated;
         page.linked += nodeLinked;
         page.linkedToCreated += writeResult.linkedToCreatedCount ?? 0;

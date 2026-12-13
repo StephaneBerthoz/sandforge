@@ -975,7 +975,10 @@ describe('a run of whole tables read page by page', () => {
       expect(summary.failedCount).toBe(0);
     });
 
-    it('reads no external id for a simulation, which writes nothing', async () => {
+    it('reads the external ids of the source for a simulation, as its run does, and writes nothing', async () => {
+      // Judged on each page alone, a dry run promised an upsert of rows whose
+      // key its run, which judges it on the whole table, found empty or
+      // repeated on a later page, and inserted.
       const { schema, graph, holds } = keyed();
       const simulated = await runOver(
         schema,
@@ -984,10 +987,17 @@ describe('a run of whole tables read page by page', () => {
         upserting(holds),
       );
 
-      expect(simulated.timeline.some((entry) => entry.includes('SELECT Id, Ext__c FROM'))).toBe(
-        false,
-      );
+      expect(simulated.timeline).toContain('page SELECT Id, Ext__c FROM Contact ORDER BY Id');
+      expect(simulated.insertCalls).toEqual([]);
+      expect(simulated.upsertCalls).toEqual([]);
       expect(simulated.summary.wouldInsertCount).toBe(23);
+      expect(
+        simulated.events.filter((e) => e.objectName === 'Contact' && e.status === 'done'),
+      ).toEqual([
+        expect.objectContaining({
+          message: expect.stringContaining('14 would be upserted on Ext__c'),
+        }),
+      ]);
     });
   });
 

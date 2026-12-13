@@ -16,8 +16,16 @@
  * (`upsertKeyOfRows`). A read says it of the rows it brings, before they are
  * cleaned; the write stage of the simulation of the key it chose on the rows
  * as sent. No key, every row is inserted, and the dry run says so.
+ *
+ * Read page by page, a run judges the key on every row of the table before
+ * its first page (`keysOfTheTable`), and its simulation as it does: judged on
+ * each page alone, a dry run said "2 would be upserted on Key__c" of a table
+ * whose key was empty on a row of its second page, or held the same value on
+ * two pages, and its run inserted both rows, the target's record doubled.
+ * Only the rows of the pages that have a key are said upserted.
  */
 
+import type { TableUpsertKeys } from './stages/BatchWriter.js';
 import { upsertKeyOfRows, type UpsertCandidate } from './uniquePersonalFields.js';
 
 /** How the rows an upsert matches go in: said beside the key. */
@@ -46,12 +54,15 @@ export function wouldBeWritten(keys: string | Iterable<string> | undefined): str
  * @param fields - The object's fields as described.
  * @param creatable - The fields the run may set.
  * @param rows - The rows read.
+ * @param table - Of an object read page by page, the keys judged on every
+ *   row of its table, and the values its pages sent.
  */
 export function upsertKeyAtTheRead(
   run: { upserts: boolean; renamed?: Readonly<Record<string, string>> },
   fields: readonly UpsertCandidate[],
   creatable: ReadonlySet<string>,
   rows: ReadonlyArray<Record<string, unknown>>,
+  table?: Pick<TableUpsertKeys, 'unique' | 'sent'>,
 ): string | undefined {
   if (!run.upserts || rows.length === 0) return undefined;
   const candidates = fields
@@ -64,7 +75,7 @@ export function upsertKeyAtTheRead(
     )
     .map((f) => f.name)
     .sort((a, b) => a.localeCompare(b));
-  return upsertKeyOfRows(candidates, rows).key;
+  return upsertKeyOfRows(candidates, rows, table).key;
 }
 
 /**
@@ -77,6 +88,7 @@ export function upsertKeyAtTheRead(
  *   it renames, and the rows it read so far (`preread`).
  * @param writer - What writes the run: one with no upsert inserts.
  * @param rows - The rows just read, when none were read before.
+ * @param table - Of an object read page by page, its keys judged on the whole table.
  */
 export function wouldBeWrittenAtTheRead(
   run: {
@@ -91,6 +103,7 @@ export function wouldBeWrittenAtTheRead(
   fields: readonly UpsertCandidate[],
   creatable: ReadonlySet<string>,
   rows: ReadonlyArray<Record<string, unknown>>,
+  table?: Pick<TableUpsertKeys, 'unique' | 'sent'>,
 ): string {
   const renamed = run.config.fieldMappings[objectApiName];
   const key = upsertKeyAtTheRead(
@@ -101,6 +114,22 @@ export function wouldBeWrittenAtTheRead(
     fields,
     creatable,
     run.preread.get(objectApiName)?.records ?? rows,
+    table,
   );
   return wouldBeWritten(key);
+}
+
+/**
+ * What a dry run says of the `rows` of an object read page by page it counts:
+ * those of the pages it would upsert, by key, upserted on it, the others
+ * inserted.
+ *
+ * @param upserted - Per key, the rows of the pages it would match.
+ */
+export function wouldBeWrittenRows(rows: number, upserted: ReadonlyMap<string, number>): string {
+  const matched = [...upserted].filter(([, count]) => count > 0);
+  const byKey = matched.reduce((sum, [, count]) => sum + count, 0);
+  if (byKey === 0) return `${rows} would be inserted`;
+  const said = `${byKey} ${wouldBeWritten(matched.map(([key]) => key))}`;
+  return byKey >= rows ? said : `${said}, ${rows - byKey} would be inserted`;
 }

@@ -2035,6 +2035,38 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
     },
   );
 
+  it('says, of the contacts it reads by id for relations no node of them holds, that they would be upserted on their key', async () => {
+    // Contact is no node of the graph: the contact of the relation is read by
+    // id, as a record the relation cannot be written without.
+    const tables = source(false);
+    tables['Contact'] = [{ Id: FAR, LastName: 'Far', AccountId: ELSEWHERE, Ext__c: 'X-1' }];
+    const withoutContacts: ForgeGraph = {
+      ...RELATIONS,
+      nodes: RELATIONS.nodes.filter((n) => n.objectApiName !== 'Contact'),
+      edges: RELATIONS.edges.filter(
+        (e) => e.sourceObject !== 'Contact' && e.targetObject !== 'Contact',
+      ),
+    };
+    const orgs = relationOrgs(tables, emptyTarget());
+    const events: ForgeProgressEvent[] = [];
+    await new ForgeExecutor(orgs.deps).execute(
+      withoutContacts,
+      'src',
+      'tgt',
+      (event) => events.push(event),
+      { rootRecordId: ROOT, rootObjectApiName: 'Account', dryRun: true, upsertMode: 'auto' },
+    );
+
+    const said = events
+      .filter((event) => event.objectName === 'Contact')
+      .map((event) => event.message ?? '');
+    expect(said[0]).toBe(
+      '[dry-run] Contact: 1 record(s) would be upserted on Ext__c (inserted, or updated where ' +
+        'the target holds the value), which the AccountContactRelation records cannot be written ' +
+        'without: read by id, nothing read under them',
+    );
+  });
+
   it('holds back, in the dry run as in the run that upserts, the relation of a contact linked by a unique value to a target contact without an account', async () => {
     // Upserted by its External ID, which the target holds no contact under,
     // the contact is refused for a unique badge the target holds, and linked
@@ -2064,5 +2096,106 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
         { recordSummary: 'ContactId → Contact (1 record)', messages: linked },
       ]);
     }
+  });
+});
+
+describe('ForgeExecutor, the dry run of a table read page by page that upserts', () => {
+  const KEYED: Record<string, FieldInfo[]> = {
+    Contact: [
+      field('Id'),
+      field('LastName', { type: 'string', length: 80 }),
+      // An External ID that is not unique: Salesforce lets one be so.
+      field('Key__c', { type: 'string', length: 20, externalId: true }),
+    ],
+  };
+  const CONTACTS: ForgeGraph = {
+    nodes: [node('Contact', 0)],
+    edges: [],
+    totalRecords: 2,
+    estimatedSizeMB: 0,
+    estimatedDurationSeconds: 0,
+  };
+
+  /** A source of `contacts`, and a target holding one under the key `K-1`, which upserts and inserts. */
+  function keyedOrgs(contacts: FakeRow[]) {
+    const target: FakeRow[] = [{ Id: id('003', 900), LastName: 'Held', Key__c: 'K-1' }];
+    const sent: Record<string, number> = {};
+    let next = 0;
+    const deps = {
+      describeFields: vi.fn(async (_org: string, object: string) => KEYED[object] ?? [field('Id')]),
+      queryRecords: vi.fn(async (org: string, soql: string) => {
+        const statement = parseSoql(soql);
+        return selectFrom(org === 'src' ? contacts : target, statement).map((row) => ({ ...row }));
+      }),
+      insertRecords: vi.fn(async (_org: string, _object: string, rows: Record<string, unknown>[]) =>
+        rows.map((row) => {
+          sent['insert'] = (sent['insert'] ?? 0) + 1;
+          const created = id('003', 100 + ++next);
+          target.push({ ...(row as FakeRow), Id: created });
+          return { id: created, success: true, errors: [] };
+        }),
+      ),
+      upsertRecords: vi.fn(
+        async (_org: string, _object: string, key: string, rows: Record<string, unknown>[]) =>
+          rows.map((row): InsertResult => {
+            sent['upsert'] = (sent['upsert'] ?? 0) + 1;
+            const held = target.find((record) => record[key] === row[key]);
+            if (held) {
+              Object.assign(held, row);
+              return { id: String(held['Id']), success: true, created: false, errors: [] };
+            }
+            const created = id('003', 100 + ++next);
+            target.push({ ...(row as FakeRow), Id: created });
+            return { id: created, success: true, created: true, errors: [] };
+          }),
+      ),
+    } satisfies ForgeExecutorDeps;
+    return { deps, sent, target };
+  }
+
+  async function run(contacts: FakeRow[], dryRun: boolean) {
+    const orgs = keyedOrgs(contacts.map((row) => ({ ...row })));
+    const events: ForgeProgressEvent[] = [];
+    await new ForgeExecutor(orgs.deps).execute(
+      CONTACTS,
+      'src',
+      'tgt',
+      (event) => events.push(event),
+      { dryRun, upsertMode: 'auto', stream: { pageSize: 1 } },
+    );
+    const said = events.filter((e) => e.objectName === 'Contact').map((e) => e.message ?? '');
+    return { ...orgs, said };
+  }
+
+  const ONE = { Id: id('003', 1), LastName: 'One', Key__c: 'K-1' };
+
+  it.each<[string, FakeRow]>([
+    ['empty on a row of its second page', { Id: id('003', 2), LastName: 'Two', Key__c: null }],
+    ['the same on two pages', { Id: id('003', 2), LastName: 'Two', Key__c: 'K-1' }],
+  ])(
+    'says its rows would be inserted, as its run inserts them, when the key is %s',
+    async (_, second) => {
+      // Judged on each page alone, the dry run said "2 would be upserted on
+      // Key__c"; its run judged the key on the whole table, inserted both
+      // rows, and the target held its record twice.
+      const dry = await run([ONE, second], true);
+      const real = await run([ONE, second], false);
+
+      expect(real.sent).toEqual({ insert: 2 });
+      expect(dry.said.filter((line) => line.includes('upserted'))).toEqual([]);
+      expect(dry.said.at(-1)).toBe('Simulated Contact: 2 would be inserted, 0 failed');
+    },
+  );
+
+  it('says its rows would be upserted on the key, as its run upserts them, when the key is unique over the table', async () => {
+    const two = { Id: id('003', 2), LastName: 'Two', Key__c: 'K-2' };
+    const dry = await run([ONE, two], true);
+    const real = await run([ONE, two], false);
+
+    expect(real.sent).toEqual({ upsert: 2 });
+    expect(dry.said.at(-1)).toBe(
+      'Simulated Contact: 2 would be upserted on Key__c (inserted, or updated where the target ' +
+        'holds the value), 0 failed',
+    );
   });
 });

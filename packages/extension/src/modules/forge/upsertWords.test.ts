@@ -4,6 +4,7 @@ import {
   upsertKeyAtTheRead,
   wouldBeWritten,
   wouldBeWrittenAtTheRead,
+  wouldBeWrittenRows,
 } from './upsertWords.js';
 
 const UPSERTS = { upserts: true };
@@ -113,5 +114,40 @@ describe('wouldBeWrittenAtTheRead', () => {
         { Ext__c: 'b', Alt__c: 'x' },
       ]),
     ).toBe(wouldBeWritten('Ext__c'));
+  });
+});
+
+describe('wouldBeWrittenRows', () => {
+  it('says upserted the rows of the pages that have a key, and inserted the others', () => {
+    expect(wouldBeWrittenRows(3, new Map())).toBe('3 would be inserted');
+    expect(wouldBeWrittenRows(3, new Map([['Ext__c', 0]]))).toBe('3 would be inserted');
+    expect(wouldBeWrittenRows(3, new Map([['Ext__c', 3]]))).toBe(`3 ${wouldBeWritten('Ext__c')}`);
+    expect(wouldBeWrittenRows(3, new Map([['Ext__c', 2]]))).toBe(
+      `2 ${wouldBeWritten('Ext__c')}, 1 would be inserted`,
+    );
+    expect(
+      wouldBeWrittenRows(
+        4,
+        new Map([
+          ['Ext__c', 1],
+          ['Alt__c', 1],
+        ]),
+      ),
+    ).toBe(`2 ${wouldBeWritten(['Ext__c', 'Alt__c'])}, 2 would be inserted`);
+  });
+});
+
+describe('upsertKeyAtTheRead, of a table read page by page', () => {
+  it('takes the key judged on the whole table, never one unique on the page alone', () => {
+    const page = [{ Ext__c: 'a', Alt__c: 'x' }];
+    // Alt__c is unique on the page, not on the table.
+    const table = { unique: new Set(['Ext__c']), sent: new Set<string>() };
+    expect(upsertKeyAtTheRead(UPSERTS, FIELDS, CREATABLE, page, table)).toBe('Ext__c');
+    expect(
+      upsertKeyAtTheRead(UPSERTS, FIELDS, CREATABLE, page, {
+        unique: new Set<string>(),
+        sent: new Set<string>(),
+      }),
+    ).toBeUndefined();
   });
 });
