@@ -430,10 +430,9 @@ export async function payOwedLookups(payment: OwedLookupsPayment): Promise<OwedL
         read = payment.signal?.aborted
           ? { stopped: true }
           : await readOwedValues(name, slice, payment);
-        // Paused while it read: what it read may change before the run goes on.
-        if (!('stopped' in read) && !payment.signal?.aborted && payment.isPaused?.() === true) {
-          continue;
-        }
+        // Paused while it read: what it read may change before the run goes
+        // on. A read that failed is not read again: it says why, and stays owed.
+        if ('rows' in read && !payment.signal?.aborted && payment.isPaused?.() === true) continue;
         break;
       }
       // Stopped once read: nothing of what it read is written.
