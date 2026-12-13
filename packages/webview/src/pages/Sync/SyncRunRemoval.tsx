@@ -95,8 +95,26 @@ interface SweepAnswer {
     objectApiName: string;
     rows: number;
     settled: boolean;
+    broke?: true;
     unchecked?: { at: string; runFile: string; why?: 'runGone' | 'userUnknown' };
   };
+}
+
+/**
+ * A call as a line of the card names it: the one the run stopped during, or
+ * one that broke once it was out, its answer never back. Said "the call the
+ * run stopped during" of every call, the card read false of a run that had
+ * ended, its call broken.
+ */
+function callNamedOf(
+  t: TFunction,
+  call: { objectApiName: string; rows: number; broke?: true },
+): string {
+  return t(call.broke ? 'runRemoval.sync.callBroke' : 'runRemoval.sync.callStopped', {
+    count: call.rows,
+    formatted: formatNumber(call.rows),
+    object: call.objectApiName,
+  });
 }
 
 /**
@@ -304,7 +322,7 @@ const SyncRemovalSweep: React.FC<{
     const call = read.data?.call;
     body = (
       <>
-        {/* Settled by this list, as --sweep-list settles it: the next run goes. */}
+        {/* Settled by this list, as --sweep-list settles it: said as the list found it, no sweep having run. */}
         {call?.unchecked && (
           <UncheckedCall
             object={call.objectApiName}
@@ -315,11 +333,7 @@ const SyncRemovalSweep: React.FC<{
         )}
         {call?.settled && (
           <p data-testid="sync-sweep-call-settled" className="text-text-secondary">
-            {t('runRemoval.sync.callSettled', {
-              count: call.rows,
-              formatted: formatNumber(call.rows),
-              object: call.objectApiName,
-            })}
+            {t('runRemoval.sync.callSettledByList', { call: callNamedOf(t, call) })}
           </p>
         )}
         <ForgeSweepListingView listing={listing} ticks={ticks} onTicksChange={onTicksChange} />
@@ -802,18 +816,15 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
               result.inFlightCall.settled ? 'text-text-secondary' : 'text-status-warning'
             }`}
           >
+            {/* Why it stays named is the host's line below: the sweep refused, a
+                window too short, the org's clock, what is left and what takes it. */}
             {t(
               result.inFlightCall.settled
                 ? 'runRemoval.sync.callSettled'
                 : result.inFlightCall.unswept
                   ? 'runRemoval.sync.callUnswept'
                   : 'runRemoval.sync.callStillNamed',
-              {
-                count: result.inFlightCall.rows,
-                formatted: formatNumber(result.inFlightCall.rows),
-                object: result.inFlightCall.objectApiName,
-                org,
-              },
+              { call: callNamedOf(t, result.inFlightCall), org },
             )}
           </p>
           {!result.inFlightCall.settled && result.inFlightCall.said !== '' && (

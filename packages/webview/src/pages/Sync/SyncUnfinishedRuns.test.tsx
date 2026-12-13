@@ -128,7 +128,29 @@ describe('SyncUnfinishedRuns', () => {
     });
 
     expect(screen.getByTestId('sync-unfinished-in-flight-run-9').textContent).toBe(
-      'It stopped while it was writing 12,000 Contact rows: those the target took are in the org but not listed here, and its removal does not take them.',
+      'Its call of 12,000 Contact rows never got its answer back: those the target took are in the org but not listed here.',
     );
+  });
+
+  it('never says a run that ended, its call broken once out, stopped while it was writing', () => {
+    // Listed here, a run that ended and created nothing names its broken
+    // call alone: "It stopped while it was writing" was false of it.
+    render(<SyncUnfinishedRuns />);
+
+    answer('sync:removal:list', 'sync:removal:list:response', {
+      runs: [
+        {
+          ...STOPPED,
+          endedAt: '2026-10-14T08:01:00.000Z',
+          inFlight: { objectApiName: 'Contact', rows: 2, broke: true },
+        },
+      ],
+    });
+
+    const said = screen.getByTestId('sync-unfinished-in-flight-run-9').textContent ?? '';
+    expect(said).toBe(
+      'Its call of 2 Contact rows never got its answer back: those the target took are in the org but not listed here.',
+    );
+    expect(said).not.toContain('stopped');
   });
 });

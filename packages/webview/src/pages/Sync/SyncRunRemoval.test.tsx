@@ -242,11 +242,100 @@ describe('SyncRunRemoval', () => {
     });
 
     const call = screen.getByTestId('sync-removal-call').textContent ?? '';
-    expect(call).toContain('The call of 2 Account rows the run stopped during stays named');
     expect(call).toContain(
-      'Delete those records in DEV-SANDBOX, then remove this run again with “Sweep first” ticked.',
+      'The call of 2 Account rows the run stopped during stays named, and the next run of its ' +
+        'configuration is refused for it: what it wrote may still be in DEV-SANDBOX. The ' +
+        "removal's line below says why, and what takes it.",
     );
     expect(call).toContain('stays named: 2 Account record(s)');
+  });
+
+  it('asserts no cause of its own for a call still named: the host’s line gives it', () => {
+    // It said "tied to nothing the sweep takes. Delete those records" of a
+    // call the sweep had left for a refusal, a window too short or the org's
+    // clock, where deleting by hand and removing again never ended.
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', {
+      info: { ...KEPT, inFlight: { objectApiName: 'Contact', rows: 3 } },
+    });
+    confirmRemoval();
+    answer('sync:remove', 'sync:remove:response', {
+      result: {
+        ...DONE,
+        status: 'partial',
+        inFlightCall: {
+          objectApiName: 'Contact',
+          rows: 3,
+          settled: false,
+          said:
+            "the call of 3 Contact row(s) the run stopped during stays named: the sweep's window " +
+            'does not reach a minute past the call',
+        },
+      },
+    });
+
+    const call = screen.getByTestId('sync-removal-call').textContent ?? '';
+    expect(call).not.toContain('tied to nothing');
+    expect(call).not.toContain('Delete');
+    expect(call).toContain("the sweep's window does not reach a minute past the call");
+  });
+
+  it('names a call that broke once out as one that broke, in every state the card says it', () => {
+    // Said "the call the run stopped during" of every call, the card read
+    // false of a run that had ended, its call broken once out.
+    const broken = { objectApiName: 'Contact', rows: 1, broke: true as const };
+    const removedWith = (inFlightCall: NonNullable<SyncRemovalResult['inFlightCall']>): string => {
+      cleanup();
+      mockPostMessage.mockClear();
+      render(<SyncRunRemoval runId="run-1" />);
+      answer('sync:removal:info', 'sync:removal:info:response', {
+        info: { ...KEPT, inFlight: broken },
+      });
+      confirmRemoval();
+      answer('sync:remove', 'sync:remove:response', { result: { ...DONE, inFlightCall } });
+      return screen.getByTestId('sync-removal-call').textContent ?? '';
+    };
+
+    const settled = removedWith({ ...broken, settled: true, said: 'settled' });
+    expect(settled).toBe(
+      'The call of 1 Contact row that broke once it was out is settled: the sweep found nothing ' +
+        'of it left in its window, and the next run of its configuration is no longer refused ' +
+        'for it.',
+    );
+    const unswept = removedWith({ ...broken, settled: false, said: '', unswept: true });
+    expect(unswept).toContain(
+      'The call of 1 Contact row that broke once it was out stays named: no sweep looked',
+    );
+    const named = removedWith({
+      ...broken,
+      settled: false,
+      said: 'the call of 1 Contact row(s) that broke once it was out stays named: …',
+    });
+    expect(named).toContain('The call of 1 Contact row that broke once it was out stays named,');
+    for (const said of [settled, unswept, named]) expect(said).not.toContain('stopped during');
+
+    cleanup();
+    mockPostMessage.mockClear();
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', {
+      info: { ...KEPT, inFlight: broken },
+    });
+    fireEvent.click(screen.getByTestId('sync-removal-remove'));
+    answer('sync:remove:sweep', 'sync:remove:sweep:response', {
+      runId: 'run-1',
+      listing: {
+        looked: ['Account', 'Contact'],
+        found: [],
+        unread: [],
+        handWork: [],
+        window: { from: '2026-10-14T07:59:59Z', to: '2026-10-14T08:02:00Z' },
+      },
+      call: { ...broken, settled: true },
+    });
+    expect(screen.getByTestId('sync-sweep-call-settled').textContent).toBe(
+      'The call of 1 Contact row that broke once it was out is settled: this list found nothing ' +
+        'of it in its window, and the next run of its configuration is no longer refused for it.',
+    );
   });
 
   it('says the call settled once the sweep found nothing of it left', () => {
@@ -265,7 +354,7 @@ describe('SyncRunRemoval', () => {
 
     expect(screen.getByTestId('sync-removal-call').textContent).toBe(
       'The call of 1 Contact row the run stopped during is settled: the sweep found nothing of ' +
-        'it left, and the next run of its configuration goes.',
+        'it left in its window, and the next run of its configuration is no longer refused for it.',
     );
   });
 
@@ -480,9 +569,10 @@ describe('SyncRunRemoval', () => {
     expect(call).not.toContain('stays named: the sweep was refused');
   });
 
-  it('says the call the confirmation’s list settled, finding nothing of it', () => {
+  it('says the call the confirmation’s list settled, finding nothing of it, as the list’s doing', () => {
     // Settled by the list as --sweep-list settles it: said nowhere, the card
-    // still read as if the call kept the next run refused.
+    // still read as if the call kept the next run refused. Said "the sweep
+    // found nothing", it named a sweep that never ran.
     render(<SyncRunRemoval runId="run-1" />);
     answer('sync:removal:info', 'sync:removal:info:response', {
       info: { ...KEPT, inFlight: { objectApiName: 'Contact', rows: 3 } },
@@ -501,8 +591,8 @@ describe('SyncRunRemoval', () => {
     });
 
     expect(screen.getByTestId('sync-sweep-call-settled').textContent).toBe(
-      'The call of 3 Contact rows the run stopped during is settled: the sweep found nothing of ' +
-        'it left, and the next run of its configuration goes.',
+      'The call of 3 Contact rows the run stopped during is settled: this list found nothing of ' +
+        'it in its window, and the next run of its configuration is no longer refused for it.',
     );
   });
 

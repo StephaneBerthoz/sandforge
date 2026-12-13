@@ -523,10 +523,13 @@ export interface SyncRunRemovalInfo {
   /**
    * Of a run a closed window stopped part way, the REST call it had under
    * way: the rows of it that the target took are in the org and not in
-   * `created`. The removal's sweep settles it once it finds nothing of it
-   * left in its window. A Bulk API job is never here (`jobs`).
+   * `created`. Or, `broke`, a call that broke once it was out, its answer
+   * never back, of a run that went on, or ended: said as one the run stopped
+   * during, it read false of a run that had ended. The removal's sweep
+   * settles it once it finds nothing of it left in its window. A Bulk API
+   * job is never here (`jobs`).
    */
-  inFlight?: { objectApiName: string; rows: number };
+  inFlight?: { objectApiName: string; rows: number; broke?: true };
   /**
    * The Bulk API jobs the run's file names that no line of it answers, and
    * no read back answered yet: what the org created by them is read back by
@@ -544,7 +547,10 @@ export interface SyncRunRemovalInfo {
     job: string;
     state?: 'running' | 'unread';
   }>;
-  /** The run's file, given with `jobs`: what the command line's removal is handed. */
+  /**
+   * The run's file, given with `jobs` or `inFlight`: what the command line's
+   * removal is handed.
+   */
   runFile?: string;
   /**
    * Set for a run with no end that another window is writing now — the
@@ -650,6 +656,8 @@ export interface SyncRemovalResult {
     settled: boolean;
     said: string;
     unswept?: true;
+    /** Set for a call that broke once it was out, which the run did not stop during. */
+    broke?: true;
     /**
      * Set when the call's window cannot be checked, nothing the run created
      * left in the org or its recycle bin to date it: no sweep settles it,

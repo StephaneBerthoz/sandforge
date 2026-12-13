@@ -113,7 +113,7 @@ describe('RealtimeSessionRuns', () => {
       /^org-source → org-dev, started 2026-10-24 \d\d:\d\d: the window closed before it stopped$/,
     );
     expect(screen.getByTestId('realtime-session-in-flight-session-1').textContent).toBe(
-      'It stopped while it was writing 3 Lead rows: those the target took are in the org but not listed here, and its removal does not take them.',
+      'Its call of 3 Lead rows never got its answer back: those the target took are in the org but not listed here.',
     );
   });
 

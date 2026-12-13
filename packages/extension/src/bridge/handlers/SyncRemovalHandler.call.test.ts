@@ -465,7 +465,12 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
       .mocked(deps.broker.postToWebview)
       .mock.calls.map(([message]) => message as BaseMessage & { payload: Record<string, unknown> })
       .filter((message) => message.type === 'sync:remove:sweep:response');
-    expect(answer?.payload.call).toEqual({ objectApiName: 'Invoice__c', rows: 2, settled: true });
+    expect(answer?.payload.call).toEqual({
+      objectApiName: 'Invoice__c',
+      rows: 2,
+      settled: true,
+      broke: true,
+    });
     expect((await runs.get('run-killed'))?.brokenCalls).toBeUndefined();
     expect(await nextRun('Invoice__c')).toEqual({});
     // Nothing deleted: the account the run created is still there.
@@ -589,7 +594,7 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
 
     await handler.handle(buildMsg('sync:removal:info', { runId: 'run-killed' }));
 
-    expect(infoAnswered()?.inFlight).toEqual({ objectApiName: 'Contact', rows: 2 });
+    expect(infoAnswered()?.inFlight).toEqual({ objectApiName: 'Contact', rows: 2, broke: true });
     // Listed though it created nothing and ended: the call alone is left.
     await handler.handle(buildMsg('sync:removal:list', {}));
     const [listed] = vi
@@ -628,6 +633,103 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
     expect(listed.jobs).toEqual([
       { objectApiName: 'Account', rows: 2, job: '750000000000001AAA', state: 'unread' },
     ]);
+  });
+
+  it('tells the page a call that broke once out of a run that ended as one that broke, never as one the run stopped during', async () => {
+    // Told the object and the rows alone, the card said "the call the run
+    // stopped during" of a run that had ended, its call broken.
+    runFileOf(
+      { sending: { object: 'Account', rows: 1, at: WRITTEN_AT } },
+      { object: 'Account', created: [ACCOUNT], at: WRITTEN_AT },
+      { sending: { object: 'Contact', rows: 1, at: CALL_AT } },
+      { broken: { object: 'Contact', rows: 1, at: CALL_AT, brokeAt: CALL_AT } },
+      { end: { at: CALL_AT, status: 'partial' } },
+    );
+    const answered = (type: string) =>
+      vi
+        .mocked(deps.broker.postToWebview)
+        .mock.calls.map(
+          ([message]) => message as BaseMessage & { payload: Record<string, unknown> },
+        )
+        .filter((message) => message.type === type)
+        .pop()?.payload;
+
+    await handler.handle(buildMsg('sync:removal:info', { runId: 'run-killed' }));
+    expect(infoAnswered()?.inFlight).toEqual({ objectApiName: 'Contact', rows: 1, broke: true });
+
+    await handler.handle(buildMsg('sync:remove:sweep', { runId: 'run-killed' }));
+    // The contact the call wrote is in its window: the list leaves it named.
+    expect(answered('sync:remove:sweep:response')?.call).toEqual({
+      objectApiName: 'Contact',
+      rows: 1,
+      settled: false,
+      broke: true,
+    });
+
+    await handler.handle(buildMsg('sync:remove', { runId: 'run-killed' }));
+    expect(removed()?.inFlightCall).toEqual({
+      objectApiName: 'Contact',
+      rows: 1,
+      settled: false,
+      said: '',
+      unswept: true,
+      broke: true,
+    });
+    const logged = vi
+      .mocked(deps.log)
+      .mock.calls.map(([line]) => line)
+      .join('\n');
+    expect(logged).toContain(
+      'the call of 1 Contact row(s) that broke once it was out, and no sweep',
+    );
+    expect(logged).not.toContain('stopped during a call');
+
+    // Asked again without the sweep, what is left is the call alone.
+    vi.mocked(deps.broker.postToWebview).mockClear();
+    await handler.handle(buildMsg('sync:remove', { runId: 'run-killed' }));
+    const refused = String(answered('sync:remove:error')?.message);
+    expect(refused).toContain(
+      'The call of 1 Contact row(s) that broke once it was out stays named: remove it again',
+    );
+    expect(refused).not.toContain('stopped during');
+
+    // Swept, the line of the call that stays named is the one that broke.
+    org.rows.set('Contact', [rec(CALL_CONTACT, USER, CALL_WRITTEN)]);
+    await handler.handle(buildMsg('sync:remove', { runId: 'run-killed', sweep: true }));
+    expect(removed()?.inFlightCall).toMatchObject({ settled: false, broke: true });
+    expect(removed()?.inFlightCall?.said).toContain(
+      'the call of 1 Contact row(s) that broke once it was out stays named',
+    );
+  });
+
+  it('tells the page no broke of a call the run stopped during', async () => {
+    await handler.handle(buildMsg('sync:removal:info', { runId: 'run-killed' }));
+    expect(infoAnswered()?.inFlight).toEqual({ objectApiName: 'Contact', rows: 1 });
+
+    org.rows.set('Contact', []);
+    await handler.handle(buildMsg('sync:remove', { runId: 'run-killed', sweep: true }));
+    expect(removed()?.inFlightCall).not.toHaveProperty('broke');
+  });
+
+  it('says what takes what the call left by the boxes of the page’s confirmation, never by the command line’s flags', async () => {
+    // Shown on the card as the host said it, the line sent the person to
+    // --sweep-untied and --sweep-list, which the page does not take.
+    runFileOf({ sending: { object: 'Invoice__c', rows: 2, at: CALL_AT } });
+    org.rows.set('Account', []);
+    org.rows.set('Contact', []);
+    org.rows.set('Invoice__c', [
+      rec(id('a01', 11), USER, CALL_WRITTEN),
+      rec(id('a01', 12), USER, CALL_WRITTEN),
+    ]);
+
+    await handler.handle(buildMsg('sync:remove', { runId: 'run-killed', sweep: true }));
+
+    const said = removed()?.inFlightCall?.said ?? '';
+    expect(said).toContain(
+      '2 tied to nothing, which “Sweep first” with what is tied to nothing ticked takes unless ' +
+        "hand work is seen; the list under “Sweep first” in the removal's confirmation lists them",
+    );
+    expect(said).not.toMatch(/--sweep/);
   });
 
   it('answers partial, the call named unswept, and the next run refused, after a removal asked without the sweep', async () => {

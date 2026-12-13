@@ -93,6 +93,7 @@ import {
   restCallUnderWay,
   sweepInputOfRun,
   type InFlightCall,
+  type OptionWords,
 } from '../../modules/sync/inFlightCall.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import { THIS_HOST, writtenElsewhere, type RunWriterHost } from '../../modules/sync/runWriter.js';
@@ -352,7 +353,13 @@ export class SyncRemovalHandler implements DomainHandler {
       // it. A Bulk API job is read back by its id, or accepted from the
       // command line (`jobs`).
       ...(callOpen
-        ? { inFlight: { objectApiName: callOpen.objectApiName, rows: callOpen.rows } }
+        ? {
+            inFlight: {
+              objectApiName: callOpen.objectApiName,
+              rows: callOpen.rows,
+              ...brokeOf(callOpen),
+            },
+          }
         : {}),
       ...((run.jobs ?? []).length > 0
         ? {
@@ -928,6 +935,7 @@ export class SyncRemovalHandler implements DomainHandler {
                   objectApiName: call.objectApiName,
                   rows: call.rows,
                   settled: call.settled === true,
+                  ...brokeOf(call),
                   ...uncheckedOf(call, this.creations?.pathOf(run.runId)),
                 },
               }
@@ -1180,9 +1188,8 @@ export class SyncRemovalHandler implements DomainHandler {
         run.removal?.undo?.removedAt ?? run.removal?.restoredAt ?? run.removal?.undeletedAt;
       // Said removed and no more, the call it stopped during read as taken too.
       const callStays = callUnderWay
-        ? ` The call of ${callUnderWay.rows} ${callUnderWay.objectApiName} row(s) it stopped ` +
-          'during stays named: remove it again with the sweep ticked, which settles the call ' +
-          'once it finds nothing of it left.'
+        ? ` ${callNamedWords(callUnderWay, 'The')} stays named: remove it again with the sweep ` +
+          'ticked, which settles the call once it finds nothing of it left.'
         : '';
       if (removedAt !== undefined) {
         this.refuse(
@@ -1493,6 +1500,8 @@ export class SyncRemovalHandler implements DomainHandler {
           listing: sweeping.listing,
           sweep: swept,
           clock,
+          // The card shows the line: what takes what is left, as this page asks it.
+          optionWords: PANEL_OPTION_WORDS,
           by: 'sweep',
           say: (line) => {
             // Of a run with more than one call, the line of the one left named.
@@ -1508,15 +1517,16 @@ export class SyncRemovalHandler implements DomainHandler {
           rows: named.rows,
           settled: after?.settled === true,
           said,
+          ...brokeOf(named),
         };
       } else if (call) {
         // No sweep looked through the call's window: it stays named, and the
         // next run of the configuration is refused for it. Said `success`
         // with nothing of the call, the card offered nothing more.
         this.deps.log(
-          `[INFO] sync:remove ${operationId}: the run stopped during a call of ${call.rows} ` +
-            `${call.objectApiName} row(s), and no sweep looked through its window: it stays ` +
-            'named until a removal with the sweep finds nothing of it left',
+          `[INFO] sync:remove ${operationId}: ${callNamedWords(call)}, and no ` +
+            'sweep looked through its window: it stays named until a removal with the sweep ' +
+            'finds nothing of it left',
         );
         callSaid = {
           objectApiName: call.objectApiName,
@@ -1524,6 +1534,7 @@ export class SyncRemovalHandler implements DomainHandler {
           settled: false,
           said: '',
           unswept: true,
+          ...brokeOf(call),
         };
       }
       for (const note of [...notes, ...(emptied.note ? [emptied.note] : [])]) {
@@ -1614,6 +1625,37 @@ export class SyncRemovalHandler implements DomainHandler {
     }
   }
 }
+
+/**
+ * A call that broke once it was out, as the page is told it: the run did not
+ * stop during it, and of a run that ended, "the call the run stopped during"
+ * was false.
+ */
+function brokeOf(call: Pick<InFlightCall, 'broke'>): { broke?: true } {
+  return call.broke ? { broke: true } : {};
+}
+
+/** A call as a line of the panel names it: the one the run stopped during, or one that broke. */
+function callNamedWords(
+  call: Pick<InFlightCall, 'objectApiName' | 'rows' | 'broke'>,
+  the: 'The' | 'the' = 'the',
+): string {
+  const how = call.broke ? 'that broke once it was out' : 'it stopped during';
+  return `${the} call of ${call.rows} ${call.objectApiName} row(s) ${how}`;
+}
+
+/**
+ * The options of a sweep, as the line the card shows of a call left named
+ * names them: the boxes of the removal's confirmation, which the page offers,
+ * never the command line's flags, which it does not take.
+ */
+const PANEL_OPTION_WORDS: OptionWords = (option) =>
+  ({
+    '--sweep': '“Sweep first”',
+    '--sweep-late': '“Sweep first” with what came late ticked',
+    '--sweep-untied': '“Sweep first” with what is tied to nothing ticked',
+    '--sweep-list': "the list under “Sweep first” in the removal's confirmation",
+  })[option] ?? option;
 
 /**
  * Of a call whose window cannot be checked, nothing the run created left in

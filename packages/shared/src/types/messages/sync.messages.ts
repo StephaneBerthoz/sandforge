@@ -432,6 +432,8 @@ export interface SyncRemoveSweepResponse extends BaseMessage {
       objectApiName: string;
       rows: number;
       settled: boolean;
+      /** Set for a call that broke once it was out, which the run did not stop during. */
+      broke?: true;
       /**
        * Set when the call's window cannot be checked, nothing the run created
        * left in the org or its recycle bin to date it: no sweep settles it,
