@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { RunCheckpointTaken } from '@sandforge/shared';
+import type { RunCheckpointTaken, SyncExecutionResult } from '@sandforge/shared';
 import * as path from 'node:path';
 import type { Connection } from 'jsforce';
 import type { BulkApiExecutor } from '../../core/engine/BulkApiExecutor';
@@ -26,6 +26,7 @@ import {
   type SyncRunCreationsDeps,
   type SyncRunKept,
   afterTheLines,
+  fileStoppedResult,
 } from './SyncRunCreations';
 
 /** A fake id: the object's prefix and a counter, the length of a real one. */
@@ -1688,5 +1689,41 @@ describe('afterTheLines', () => {
     });
 
     expect(kept).toEqual(['none']);
+  });
+});
+
+/** What the disk said of the run's file. */
+const FILE_REFUSED = 'ENOSPC: no space left on device, write';
+
+const STOPPED: SyncExecutionResult = {
+  configId: 'cfg-1',
+  operationId: 'run-1',
+  status: 'partial',
+  objectResults: [],
+  totalProcessed: 2,
+  totalSuccess: 2,
+  totalFailed: 0,
+  totalSkipped: 0,
+  duration: 5,
+  timestamp: '2026-12-13T08:00:00.000Z',
+  cancelled: true,
+  error: 'Cancelled before Contact, Case were synced.',
+};
+
+describe('fileStoppedResult', () => {
+  it('says why the run stopped, and the objects it never reached, with no cancel nobody asked for', () => {
+    const told = fileStoppedResult(STOPPED, FILE_REFUSED, false, ['Contact', 'Case']);
+
+    expect(told).not.toHaveProperty('cancelled');
+    expect(told.error).toBe(
+      `The run's file could not take the line of a call (${FILE_REFUSED}): the call was not sent, nor ` +
+        'any after it, and the run stopped there. Stopped before Contact, Case were synced.',
+    );
+    expect(told.status).toBe('partial');
+  });
+
+  it('leaves a run the cancel stopped, or one whose file took every line, as it was', () => {
+    expect(fileStoppedResult(STOPPED, FILE_REFUSED, true, ['Contact'])).toBe(STOPPED);
+    expect(fileStoppedResult(STOPPED, undefined, false, ['Contact'])).toBe(STOPPED);
   });
 });

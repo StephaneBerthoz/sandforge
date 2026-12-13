@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BulkApiConnection } from './BulkApiExecutor.js';
-import { bothLines, closedOnceNamed, heldLine } from './callLines.js';
+import { bothLines, closedOnceNamed, heldLine, writeStops } from './callLines.js';
+import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
 
 /** A connection whose one job says each gesture it is sent, its id once opened. */
 function connectionTelling() {
@@ -136,5 +137,53 @@ describe('the lines of a call', () => {
     } finally {
       process.off('unhandledRejection', note);
     }
+  });
+});
+
+const STOP_WHY =
+  "The run's file could not take the line of a call of Contact (ENOSPC: no space left on " +
+  'device, write): the call was not sent, nor any after it, and the run stopped there.';
+
+describe('writeStops', () => {
+  const stoppedShort = () => new WriteCancelledError('Contact', [], [STOP_WHY]);
+
+  it('keeps why a write stopped with no cancel, each once, and records the run under its own code', () => {
+    const stops = writeStops(new AbortController().signal);
+    const objects = [
+      { objectApiName: 'Account', errors: [] as Array<{ sourceId: string; message: string }> },
+      { objectApiName: 'Contact', errors: [] as Array<{ sourceId: string; message: string }> },
+    ];
+
+    stops.note(stoppedShort(), 'Contact');
+    stops.note(stoppedShort(), 'Contact');
+    stops.tell(objects);
+
+    expect(stops.said()).toEqual([STOP_WHY]);
+    expect(objects[1]?.errors).toEqual([{ sourceId: '', message: STOP_WHY }]);
+    expect(objects[0]?.errors).toEqual([]);
+    expect(stops.code('IMPORT_CANCELLED')).toBe('RUN_FILE_UNWRITTEN');
+  });
+
+  it('says nothing of a write the cancel stopped, recorded under the code of a cancel', () => {
+    const cancel = new AbortController();
+    cancel.abort();
+    const stops = writeStops(cancel.signal);
+
+    stops.note(new WriteCancelledError('Contact'));
+
+    expect(stops.said()).toEqual([]);
+    expect(stops.code('IMPORT_CANCELLED')).toBe('IMPORT_CANCELLED');
+  });
+
+  it('tells a reason of no object it knows among the errors of the last one', () => {
+    const stops = writeStops(new AbortController().signal);
+    const objects = [
+      { objectApiName: 'Account', errors: [] as Array<{ sourceId: string; message: string }> },
+    ];
+
+    stops.note(stoppedShort(), 'OpportunityContactRole');
+    stops.tell(objects);
+
+    expect(objects[0]?.errors).toEqual([{ sourceId: '', message: STOP_WHY }]);
   });
 });

@@ -40,6 +40,7 @@ import type {
   ForgeRemovalSpan,
   ForgeUndoMark,
   RunCheckpointTaken,
+  SyncExecutionResult,
   SyncObjectConfig,
 } from '@sandforge/shared';
 import {
@@ -58,7 +59,11 @@ import {
 import { MADE_KEPT_PER_OBJECT } from '../forge/sweepTies.js';
 import { SyncIdMap, type SyncLinkPair } from './SyncIdMap.js';
 import { THIS_HOST, type RunWriterHost } from './runWriter.js';
-import { RunFileLineError, type CallLine } from '../../core/engine/callLines.js';
+import {
+  RunFileLineError,
+  runFileStoppedWords,
+  type CallLine,
+} from '../../core/engine/callLines.js';
 
 /** The directory, under the extension's storage, that the runs' files go in. */
 export const SYNC_RUNS_DIR = 'sync-runs';
@@ -1613,6 +1618,37 @@ export function afterTheLines(
     if ((await named) !== undefined) return;
     await keep();
   };
+}
+
+/**
+ * A Sync run's result, stopped (`stoppedResult`), as its file stopped it
+ * (`RunFileLineError`): no cancel, its `error` why and the objects it never
+ * reached. The writer stops such a write as a cancel stops one, and the
+ * panel's run said "Cancelled before …", the disk's words in an object's
+ * notes alone. As it was for a run the cancel stopped, or one whose file
+ * took every line.
+ *
+ * @param unkept - Why the run's file could not take a line (`flush`), if it could not.
+ * @param cancelled - Whether the run's cancel was asked for.
+ * @param notReached - The objects the run never reached.
+ */
+export function fileStoppedResult(
+  result: SyncExecutionResult,
+  unkept: string | undefined,
+  cancelled: boolean,
+  notReached: readonly string[],
+): SyncExecutionResult {
+  if (unkept === undefined || cancelled) return result;
+  const told: SyncExecutionResult = {
+    ...result,
+    error:
+      runFileStoppedWords(unkept) +
+      (notReached.length > 0
+        ? ` Stopped before ${notReached.join(', ')} ${notReached.length === 1 ? 'was' : 'were'} synced.`
+        : ''),
+  };
+  delete told.cancelled;
+  return told;
 }
 
 /** What a `sending` line says of its call beside its object and rows. */

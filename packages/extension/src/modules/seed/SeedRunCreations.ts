@@ -224,6 +224,17 @@ export interface SeedRunRecorder {
    */
   sending(objectApiName: ApiName, rows: number, call?: SendingCall): CallLine;
   /**
+   * Whether the line of a call was refused (`RunFileLineError`), the call not
+   * sent: what a command line says the run stopped for (`RUN_FILE_UNWRITTEN`).
+   */
+  callRefused?(): boolean;
+  /**
+   * Why the run's file could not take a line, once every line put so far was
+   * tried; nothing when it took them all. Said whatever the run created: a
+   * run that created nothing leaves no file, and its end says nothing.
+   */
+  unwritten?(): Promise<string | undefined>;
+  /**
    * The call {@link sending} announced answered: what it created, none
    * included, written at once.
    */
@@ -358,14 +369,22 @@ export class SeedRunCreations implements SyncRemovalStateStore {
     let broke = false;
     /** Whether the run left no file: a line after would begin one with no run in it. */
     let forgotten = false;
+    /** Whether the line of a call was refused, the call not sent. */
+    let refused = false;
     return {
       runId: start.runId,
       note: (objectApiName, ids) => note(objectApiName, ids),
       sending: (objectApiName, rows, call) => {
         if (call?.job !== undefined) unanswered.set(objectApiName, call.job);
         else unanswered.delete(objectApiName);
-        return recorder.sending?.(objectApiName, rows, call);
+        const line = recorder.sending?.(objectApiName, rows, call);
+        line?.then(undefined, () => {
+          refused = true;
+        });
+        return line;
       },
+      callRefused: () => refused,
+      unwritten: () => recorder.flush(),
       broken: (objectApiName, rows) => {
         broke = true;
         recorder.broken?.(objectApiName, rows);

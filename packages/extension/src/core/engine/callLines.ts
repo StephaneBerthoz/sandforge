@@ -18,6 +18,7 @@
 
 import type { BulkApiConnection, BulkJobHandle } from './BulkApiExecutor.js';
 import { abortOpenJob } from './BulkApiExecutor.js';
+import type { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
 
 /**
  * The code of a run stopped because its file refused the line of a call: the
@@ -42,6 +43,19 @@ export class RunFileLineError extends Error {
     super(`The run's file could not take the line of a call (${why}): the call was not sent.`);
     this.name = 'RunFileLineError';
   }
+}
+
+/**
+ * What a run its file stopped says of it, as a run's result says why it
+ * ended: that the call was not sent, nor any after it, and why.
+ *
+ * @param why - What the disk said (`RunFileLineError.why`, the run's `flush`).
+ */
+export function runFileStoppedWords(why: string): string {
+  return (
+    `The run's file could not take the line of a call (${why}): the call was not sent, nor ` +
+    'any after it, and the run stopped there.'
+  );
 }
 
 /**
@@ -130,5 +144,56 @@ export function closedOnceNamed(
         };
       },
     },
+  };
+}
+
+/**
+ * The writes of one run of the panel that stopped short, and why. The writer
+ * stops a write whose line the run's file refused as a cancel stops one
+ * (`WriteCancelledError`), what it wrote before held, the reason in its
+ * notes. A CSV import and a clone from another org took it for the person's
+ * cancel: they said `cancelled` without a word of why, and recorded the run
+ * under the code of a cancel. A write stops so with no cancel only when the
+ * run's file refused a line: the signal tells them apart.
+ */
+export interface WriteStops {
+  /** A write that stopped short: its words kept, of `objectApiName`, unless the cancel stopped it. */
+  note(stopped: WriteCancelledError, objectApiName?: string): void;
+  /** Why the writes stopped, each once, first among the run's errors: none for a cancel. */
+  said(): string[];
+  /**
+   * Each reason, among the errors of the object whose write it stopped, or
+   * of the last one when none is named.
+   */
+  tell(
+    objects: ReadonlyArray<{
+      objectApiName: string;
+      errors: Array<{ sourceId: string; message: string }>;
+    }>,
+  ): void;
+  /** The code a stopped run is recorded under: `cancelCode` for a cancel, `RUN_FILE_UNWRITTEN` otherwise. */
+  code(cancelCode: string): string;
+}
+
+/** The stops of one run's writes, its cancel `signal`. */
+export function writeStops(signal: AbortSignal): WriteStops {
+  const stops: Array<{ objectApiName?: string; why: string }> = [];
+  return {
+    note: (stopped, objectApiName) => {
+      if (signal.aborted) return;
+      for (const why of stopped.notes.length > 0 ? stopped.notes : [stopped.message]) {
+        if (!stops.some((stop) => stop.why === why)) {
+          stops.push({ ...(objectApiName !== undefined ? { objectApiName } : {}), why });
+        }
+      }
+    },
+    said: () => stops.map((stop) => stop.why),
+    tell: (objects) => {
+      for (const stop of stops) {
+        const named = objects.find((object) => object.objectApiName === stop.objectApiName);
+        (named ?? objects.at(-1))?.errors.push({ sourceId: '', message: stop.why });
+      }
+    },
+    code: (cancelCode) => (stops.length > 0 ? RUN_FILE_UNWRITTEN : cancelCode),
   };
 }

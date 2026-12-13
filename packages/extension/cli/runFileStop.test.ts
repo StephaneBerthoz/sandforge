@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { runFileStopOf, type RunFileState } from './runFileStop.js';
+import { runFileStopOf, seedSentNothing, type RunFileState } from './runFileStop.js';
 
 const DISK = 'ENOSPC: no space left on device, write';
 /** A run its orchestrator returned stopped, as it returns a cancelled one. */
@@ -38,5 +38,13 @@ describe('runFileStopOf', () => {
     expect(runFileStopOf(STOPPED, { ...STATE, interrupted: true })).toBeUndefined();
     expect(runFileStopOf(STOPPED, { ...STATE, callRefused: false })).toBeUndefined();
     expect(runFileStopOf(STOPPED, { ...STATE, unkept: undefined })).toBeUndefined();
+  });
+});
+
+describe('seedSentNothing', () => {
+  it('says a seed sent nothing only when it created none and had none refused, a call broken once out among them', () => {
+    expect(seedSentNothing({ totalRecordsCreated: 0, totalRecordsFailed: 0 })).toBe(true);
+    expect(seedSentNothing({ totalRecordsCreated: 0, totalRecordsFailed: 2 })).toBe(false);
+    expect(seedSentNothing({ totalRecordsCreated: 1, totalRecordsFailed: 0 })).toBe(false);
   });
 });

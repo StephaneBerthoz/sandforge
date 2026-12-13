@@ -16,7 +16,8 @@
  * user read; refused, it was thrown away with those words.
  */
 
-import { RUN_FILE_UNWRITTEN } from '../src/core/engine/callLines.js';
+import type { SeedExecutionResult } from '@sandforge/shared';
+import { RUN_FILE_UNWRITTEN, runFileStoppedWords } from '../src/core/engine/callLines.js';
 
 /** What a command says of such a stop: its code and why. */
 export interface RunFileStopped {
@@ -55,9 +56,7 @@ export function runFileStopOf<
   if (state.unkept === undefined || state.interrupted || !state.callRefused) return undefined;
   const stopped: RunFileStopped = {
     code: RUN_FILE_UNWRITTEN,
-    message:
-      `The run's file could not take the line of a call (${state.unkept}): the call was not ` +
-      'sent, nor any after it, and the run stopped there.',
+    message: runFileStoppedWords(state.unkept),
   };
   // No cancel stopped it: nobody asked for one.
   const told: Omit<R, 'cancelled' | 'status'> & {
@@ -67,4 +66,15 @@ export function runFileStopOf<
   } = { ...result, status: 'partial', stopped };
   delete told.cancelled;
   return { ...stopped, result: told, sentNothing: state.sentNothing };
+}
+
+/**
+ * Whether a seed sent nothing that could have written, as it returned: no
+ * record created, none the org refused, none of a call that broke once out,
+ * which its result counts failed (`runFileStopOf`).
+ */
+export function seedSentNothing(
+  result: Pick<SeedExecutionResult, 'totalRecordsCreated' | 'totalRecordsFailed'>,
+): boolean {
+  return result.totalRecordsCreated === 0 && result.totalRecordsFailed === 0;
 }

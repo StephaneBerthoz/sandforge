@@ -9,7 +9,7 @@ import {
   seedRunKept,
   type SeedRunEnded,
 } from './SeedRunCreations';
-import { nodeSyncRunCreations, syncRemovalPlan } from '../sync/SyncRunCreations';
+import { nodeSyncRunCreations, SyncRunCreations, syncRemovalPlan } from '../sync/SyncRunCreations';
 
 const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
 
@@ -66,6 +66,38 @@ describe('SeedRunCreations', () => {
 
   afterEach(() => {
     rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("says a call's line was refused, and why, though the run created nothing and leaves no file", async () => {
+    // A disk that takes no line: the run's file is never begun.
+    const disk = new SyncRunCreations({
+      storagePath: dir,
+      runsDir: SEED_RUNS_DIR,
+      readFile: async () => {
+        throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+      },
+      writeFile: async () => undefined,
+      appendFile: async () => {
+        throw new Error('ENOSPC: no space left on device, write');
+      },
+      rename: async () => undefined,
+      mkdir: async () => undefined,
+      rm: async () => undefined,
+      listFiles: async () => [],
+    });
+    const recorder = new SeedRunCreations(disk).recorder({
+      runId: 'op-refused',
+      targetOrgId: fakeId('00D', 1),
+    });
+
+    expect(recorder.callRefused?.()).toBe(false);
+    await expect(recorder.sending('Contact', 2)).rejects.toMatchObject({
+      code: 'RUN_FILE_UNWRITTEN',
+    });
+    await recorder.end(run('op-refused', { objectResults: [] }));
+
+    expect(recorder.callRefused?.()).toBe(true);
+    expect(await recorder.unwritten?.()).toBe('ENOSPC: no space left on device, write');
   });
 
   it('keeps what a run created on disk, where a store made after a reload reads it whole', async () => {
