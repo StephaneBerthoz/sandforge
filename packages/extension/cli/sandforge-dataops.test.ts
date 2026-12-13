@@ -2012,6 +2012,56 @@ describe('sandforge-dataops', () => {
       ]);
     });
 
+    it('says in a resume’s dry run how many of the rows it reads back hold what the call sent, as the org answered', () => {
+      const lines = resumeDryRunLines({
+        id: 'run-1',
+        savedAt: '2026-12-12T10:00:00.000Z',
+        objects: [
+          { objectApiName: 'Contact', done: true, toReadBack: 200, alreadyMasked: 200, toRetry: 0 },
+          { objectApiName: 'Lead', done: true, toReadBack: 200, alreadyMasked: 150, toRetry: 0 },
+          { objectApiName: 'Account', done: true, toReadBack: 200, alreadyMasked: 0, toRetry: 0 },
+          { objectApiName: 'Case', done: true, toReadBack: 200, alreadyMasked: null, toRetry: 0 },
+        ],
+      });
+      expect(lines.slice(1, 5)).toEqual([
+        '  Contact: reads back by Id the 200 record(s) of the call it stopped during, whose ' +
+          'answer never came: 200 of them hold what the call sent, and are not written again',
+        '  Lead: reads back by Id the 200 record(s) of the call it stopped during, whose answer ' +
+          'never came: 150 of them hold what the call sent, and are not written again; the ' +
+          'other 50 are masked',
+        '  Account: reads back by Id the 200 record(s) of the call it stopped during, whose ' +
+          'answer never came: none of them holds what the call sent, and they are masked',
+        '  Case: reads back by Id the 200 record(s) of the call it stopped during, whose answer ' +
+          'never came (the org did not read them for this dry run): those holding what the call ' +
+          'sent are not written again, the others are masked',
+      ]);
+    });
+
+    it('says per object how many of the rows a resume read back already held what the call had sent', () => {
+      const lines = resultLines(
+        {
+          message: 'Anonymization completed: 400 records processed.',
+          objects: [
+            {
+              objectApiName: 'Contact',
+              total: 400,
+              processed: 400,
+              failed: 0,
+              notMasked: 0,
+              alreadyMasked: 200,
+            },
+            { objectApiName: 'Lead', total: 5, processed: 5, failed: 0, notMasked: 0 },
+          ],
+        },
+        (id) => `restore ${id}`,
+      );
+      expect(lines.slice(1)).toEqual([
+        '  Contact                      counted 400  masked 400  refused 0  still original 0  ' +
+          'already held 200',
+        '  Lead                         counted 5  masked 5  refused 0  still original 0',
+      ]);
+    });
+
     it('says in a dry run an object of which a run could mask no field', () => {
       const lines = dryRunLines(
         { id: 't', name: 'T', rules: [{ fieldPattern: 'Lead.Email', ruleType: 'hash' }] },

@@ -173,6 +173,7 @@ import {
   type MaskingStanding,
   type MaskingWriteAhead,
 } from '../../modules/dataops/maskingWriteAhead.js';
+import * as resumes from '../../modules/dataops/maskingResume.js';
 import {
   dataChangeOrgOfRegistry,
   keepDataChange,
@@ -891,8 +892,8 @@ const MASKING_API_STOP_PERCENT = 95;
 /** A record id, as the last row of a page hands it on: 15 or 18 letters and digits. */
 const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
 
-/** What a masking run did to one object, counted against the rows it held. */
-interface MaskingTally {
+/** What a masking run did to one object, counted against the rows it held, and read back. */
+interface MaskingTally extends resumes.ReadBackCount {
   objectApiName: string;
   /** Rows the object held when the run counted them, before it wrote anything. */
   total: number;
@@ -1148,6 +1149,7 @@ function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
   processed: number;
   failed: number;
   notMasked: number;
+  alreadyMasked?: number;
 }> {
   return tallies.map((t) => ({
     objectApiName: t.objectApiName,
@@ -1155,6 +1157,7 @@ function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
     processed: t.masked + t.nothingToMask,
     failed: t.refused,
     notMasked: notMasked(t),
+    ...(t.readBack ? { alreadyMasked: t.alreadyMasked ?? 0 } : {}),
   }));
 }
 
@@ -7699,6 +7702,7 @@ export class DataOpsHandler implements DomainHandler {
           }
           if (usageAtStop()) break;
           const part = unconfirmed.slice(i, i + MASKING_BATCH_SIZE);
+          tally.readBack = (tally.readBack ?? 0) + part.length;
           const ids = part.map((row) => `'${row.id}'`).join(', ');
           const rows = await queryAll<Record<string, unknown>>(
             conn,
@@ -7713,6 +7717,7 @@ export class DataOpsHandler implements DomainHandler {
             if (row === undefined) tally.total -= 1;
             else if (sentValuesDigest(row, sent.fields) === sent.digest) {
               tally.nothingToMask++;
+              tally.alreadyMasked = (tally.alreadyMasked ?? 0) + 1;
               // Masked by the run it resumes: its history is deleted with the rest.
               purge?.add(safeObj, [sent.id]);
             } else original.push(sent.id);
@@ -7981,6 +7986,7 @@ export class DataOpsHandler implements DomainHandler {
         : '';
       const message =
         ranMessage +
+        resumes.alreadyMaskedSentence(tallies) +
         (slicesSaid ? ` ${slicesSaid}` : resumeHint) +
         (duplicatesSaid ? ` ${duplicatesSaid}` : '') +
         (historyWords ? ` ${historyWords}` : '');
@@ -7992,6 +7998,7 @@ export class DataOpsHandler implements DomainHandler {
         recordsProcessed,
         recordsFailed,
         recordsNotMasked,
+        ...resumes.alreadyMaskedOf(tallies),
         objects: maskingResultObjects(tallies),
         message,
         errors: maskErrors,
@@ -8340,7 +8347,14 @@ export class DataOpsHandler implements DomainHandler {
           ? { backup: { operationId: backup.operationId, timestamp: backup.timestamp } }
           : {}),
         objects,
-        ...(checkpoint ? { checkpoint: await resumeSaidOf(checkpoint, countPast) } : {}),
+        // What the resume reads back, read now as it will read it, so both say the same number.
+        ...(checkpoint
+          ? {
+              checkpoint: await resumeSaidOf(checkpoint, countPast, (name, rows) =>
+                resumes.heldInOrg((soql) => queryAll(conn, soql), name, rows),
+              ),
+            }
+          : {}),
         ...(plan ? { plan } : {}),
         ...(openSet ? { sliceSet: sliceSetOpenOf(openSet) } : {}),
         ...(history.length > 0 ? { history: history.map(saidOfHistory) } : {}),

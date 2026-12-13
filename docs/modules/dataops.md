@@ -362,7 +362,10 @@ mask:
   of a write whose answer never came are read back first: those holding what
   the run sent are done, the others go again -- an address
   already hashed would be hashed once more, and no longer give the same
-  pseudonym as on the objects masked once. Apply still masks every record. A
+  pseudonym as on the objects masked once. The resume's result says how many
+  of the records it read back already held what that write had sent, and
+  were not written again (`alreadyMasked` in its `--json`, overall and per
+  object); they are counted among those processed. Apply still masks every record. A
   run that leaves nothing unmasked forgets where the last one stopped; a
   template whose rules changed since cannot be resumed, nor can a run the org
   refused more than 2,000 records of -- Apply masks those. A run in slices
@@ -402,7 +405,11 @@ mask:
   as each slice is taken and ends. On the command line,
   `--resume --dry-run` beside the run's own flags says what a resume would
   do, object by object -- the records it reads back, those it tries again,
-  those past where the run stopped -- and writes nothing
+  those past where the run stopped -- and writes nothing. It reads the
+  records of the write in flight back by `Id` as the resume will, and says
+  how many of them hold what that write sent: the number the resume's result
+  says once it ran, unless the org changed them in between. An org that
+  will not read them leaves that number unsaid
 - **What the templates that ship write.** Sandbox Data Scrub replaces a
   website with `https://example.com`. HIPAA Health Data keeps the first three
   characters of a postal code, the region a ZIP code's first three digits

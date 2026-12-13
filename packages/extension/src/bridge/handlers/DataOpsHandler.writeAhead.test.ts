@@ -362,17 +362,36 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
     const next = processOver();
     await next.send('dataops:anonymize:coverage', MASK);
     const offered = next.last('dataops:anonymize:coverage:response')?.payload.checkpoint as
-      { id: string; savedAt: string } | undefined;
+      { id: string; savedAt: string; objects: Array<Record<string, unknown>> } | undefined;
     expect(offered?.id).toBe('run-1');
+    // Read back by Id as the dry run is asked: the 200 hold what the call sent.
+    expect(offered?.objects).toEqual([
+      {
+        objectApiName: 'Contact',
+        done: false,
+        toReadBack: 200,
+        alreadyMasked: 200,
+        toRetry: 0,
+        toRead: 200,
+      },
+    ]);
     expect(journals()).toEqual([]);
 
     const updatesBefore = org.updates.length;
     const readsBefore = org.reads.length;
     await next.send('dataops:anonymize', { ...MASK, resumeFrom: offered?.id }, 'run-2');
 
+    // Done with 400, of which the 200 read back held what the call had sent:
+    // the same number the dry run said.
     expect(next.last('dataops:anonymize:response')?.payload).toMatchObject({
       status: 'success',
       recordsNotMasked: 0,
+      recordsProcessed: 400,
+      alreadyMasked: 200,
+      objects: [{ objectApiName: 'Contact', total: 400, processed: 400, alreadyMasked: 200 }],
+      message:
+        'Anonymization completed: 400 records processed. 200 of the 200 record(s) read back by ' +
+        'Id already held what the call had sent, and were not written again.',
     });
     // Read back by Id first: the 200 of the update no answer came for.
     const readBack = org.reads.slice(readsBefore).find((soql) => soql.includes(' WHERE Id IN ('));
@@ -385,6 +404,66 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
     expect(journals()).toEqual([]);
     await next.send('dataops:anonymize:coverage', MASK, 'coverage-after');
     expect(next.last('dataops:anonymize:coverage:response')?.payload.checkpoint).toBeUndefined();
+  });
+
+  it('says, before and after the resume, that none of the rows read back held what a call that never reached the org had sent', async () => {
+    const org = contactsOrg(600);
+    vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+    const hung = org.hangUpdate(2, false);
+    void processOver().send('dataops:anonymize', MASK, 'run-1');
+    await hung;
+    expect(unmasked(org.rows)).toBe(400);
+    org.answerAll();
+
+    const next = processOver();
+    const offered = (await offeredBy(next, MASK, 'coverage')) as
+      { id: string; objects: Array<Record<string, unknown>> } | undefined;
+    expect(offered?.objects).toEqual([
+      {
+        objectApiName: 'Contact',
+        done: false,
+        toReadBack: 200,
+        alreadyMasked: 0,
+        toRetry: 0,
+        toRead: 200,
+      },
+    ]);
+    const updatesBefore = org.updates.length;
+    await next.send('dataops:anonymize', { ...MASK, resumeFrom: offered?.id }, 'run-2');
+
+    expect(next.last('dataops:anonymize:response')?.payload).toMatchObject({
+      status: 'success',
+      recordsNotMasked: 0,
+      recordsProcessed: 400,
+      alreadyMasked: 0,
+      objects: [{ objectApiName: 'Contact', total: 400, processed: 400, alreadyMasked: 0 }],
+      message:
+        'Anonymization completed: 400 records processed. None of the 200 record(s) read back by ' +
+        'Id held what the call had sent.',
+    });
+    // The 200 the call never brought to the org go again, then the 200 past them.
+    expect(org.updates.slice(updatesBefore).flat()).toEqual(
+      org.rows.slice(200).map((row) => row.Id),
+    );
+    expect(unmasked(org.rows)).toBe(0);
+  });
+
+  it('says nothing of rows read back for a run that had no call in flight', async () => {
+    const org = contactsOrg(300);
+    vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+    const one = processOver();
+
+    await one.send('dataops:anonymize', MASK, 'run-1');
+
+    const answer = one.last('dataops:anonymize:response')?.payload;
+    expect(answer).toMatchObject({
+      status: 'success',
+      message: 'Anonymization completed: 300 records processed.',
+    });
+    expect(answer).not.toHaveProperty('alreadyMasked');
+    expect(answer?.objects).toEqual([
+      { objectApiName: 'Contact', total: 300, processed: 300, failed: 0, notMasked: 0 },
+    ]);
   });
 
   it('offers the resume of a run killed as it read the page after one with nothing to mask, and the resume sends nothing it masked', async () => {

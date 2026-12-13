@@ -388,6 +388,12 @@ export interface MaskingResumeObject {
   done: boolean;
   /** Rows of the call it stopped during, whose answer never came. */
   toReadBack: number;
+  /**
+   * Of those, the rows the org holds as the call sent them, read back by Id
+   * as the resume reads them: not written again. Null when the org would not
+   * read them; absent when there are none to read back.
+   */
+  alreadyMasked?: number | null;
   /** Rows the org refused, which hold their values. */
   toRetry: number;
   /**
@@ -870,9 +876,16 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
      */
     recordsNotMasked: number;
     /**
+     * Of a resume that read back by Id the rows of the call the run it carries
+     * on stopped during, those that already held what the call had sent:
+     * counted done, and not written again. Absent when it read none back.
+     */
+    alreadyMasked?: number;
+    /**
      * Per object, the records it held when the run counted them, those done
      * with (masked, or holding nothing to mask), those refused, and those still
-     * holding their original values.
+     * holding their original values; of a resume that read rows back, those
+     * that already held what the call had sent.
      */
     objects: Array<{
       objectApiName: string;
@@ -880,6 +893,7 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
       processed: number;
       failed: number;
       notMasked: number;
+      alreadyMasked?: number;
     }>;
     message: string;
     /** Why the org refused them, per object. */

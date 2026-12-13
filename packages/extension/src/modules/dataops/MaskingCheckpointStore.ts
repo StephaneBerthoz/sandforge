@@ -237,19 +237,28 @@ export function unconfirmedRowOf(row: Readonly<Record<string, unknown>>): Unconf
  *
  * @param countPast - The rows of an object past a row, as the run counts
  *   them; null when the org will not count them.
+ * @param heldOf - Of the rows of the call the run stopped during, how many
+ *   the org holds as the call sent them, read back by Id as the resume reads
+ *   them (`maskingResume.ts`); null when the org would not read them. Without
+ *   it, no count is said.
  */
 export async function resumeSaidOf(
   checkpoint: MaskingCheckpoint,
   countPast: (objectApiName: string, afterId: string | undefined) => Promise<number | null>,
+  heldOf?: (objectApiName: string, rows: readonly UnconfirmedRow[]) => Promise<number | null>,
 ): Promise<{ id: string; savedAt: string; objects: MaskingResumeObject[] }> {
   const objects: MaskingResumeObject[] = [];
   for (const o of checkpoint.objects) {
     // Of a run in slices, `afterId` is a row of a slice's file, not of the org.
     const counted = !o.done && checkpoint.setId === undefined;
+    const unconfirmed = o.unconfirmed ?? [];
     objects.push({
       objectApiName: o.objectApiName,
       done: o.done,
-      toReadBack: o.unconfirmed?.length ?? 0,
+      toReadBack: unconfirmed.length,
+      ...(heldOf && unconfirmed.length > 0
+        ? { alreadyMasked: await heldOf(o.objectApiName, unconfirmed) }
+        : {}),
       toRetry: o.refused.length,
       ...(counted ? { toRead: await countPast(o.objectApiName, o.afterId) } : {}),
     });

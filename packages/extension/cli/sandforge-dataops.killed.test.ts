@@ -228,10 +228,11 @@ describe('sandforge-dataops anonymize, killed outright and resumed', () => {
 
     expect(await run(...LINE, '--resume', '--dry-run')).toBeUndefined();
 
+    // Read back by Id as it says: the org took the call whole.
     expect(stdout).toContain(
       '  Contact: reads back by Id the 200 record(s) of the call it stopped during, whose ' +
-        'answer never came: those holding what the call sent are not written again, the ' +
-        'others are masked; masks the 200 record(s) past where it stopped',
+        'answer never came: 200 of them hold what the call sent, and are not written again; ' +
+        'masks the 200 record(s) past where it stopped',
     );
     expect(stdout).toContain('a dry run writes nothing');
     // Said as the journal is taken for where the run stopped; nothing on stderr.
@@ -242,7 +243,17 @@ describe('sandforge-dataops anonymize, killed outright and resumed', () => {
     expect(update).toHaveBeenCalledTimes(2);
 
     const sentBefore = update.mock.calls.length;
+    stdout = '';
     expect(await run(...LINE, '--resume', '--yes')).toBeUndefined();
+
+    // The same number after the resume as before it.
+    expect(stdout).toContain(
+      'Anonymization completed: 400 records processed. 200 of the 200 record(s) read back by Id ' +
+        'already held what the call had sent, and were not written again.',
+    );
+    expect(stdout).toMatch(
+      /\n {2}Contact +counted 400 {2}masked 400 {2}refused 0 {2}still original 0 {2}already held 200\n/,
+    );
 
     const sentNow = update.mock.calls
       .slice(sentBefore)

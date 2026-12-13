@@ -7,6 +7,7 @@ import {
   MAX_CHECKPOINT_REFUSED,
   MaskingCheckpointStore,
   maskingFingerprint,
+  resumeSaidOf,
   sentValuesDigest,
 } from './MaskingCheckpointStore.js';
 import type { MaskingCheckpoint } from './MaskingCheckpointStore.js';
@@ -295,5 +296,67 @@ describe('MaskingCheckpointStore — a run in slices', () => {
     expect(
       checkpoints.load('org-1', 'tpl-1', maskingFingerprint(RULES, ['Contact'])),
     ).toBeUndefined();
+  });
+});
+
+describe('resumeSaidOf', () => {
+  it('says per object what a resume reads back and how many of those hold what the call sent, as the org answered', async () => {
+    const sent = [recordId(1), recordId(2)].map((id) => ({
+      id,
+      fields: ['Email'],
+      digest: sentValuesDigest({ Email: `${id}@example.invalid` }, ['Email']),
+    }));
+    const held: Array<{ objectApiName: string; ids: string[] }> = [];
+    const said = await resumeSaidOf(
+      checkpoint({
+        objects: [
+          {
+            objectApiName: 'Contact',
+            done: false,
+            afterId: recordId(2),
+            refused: [],
+            unconfirmed: sent,
+          },
+          { objectApiName: 'Lead', done: true, refused: [recordId(9)] },
+        ],
+      }),
+      async () => 40,
+      async (objectApiName, rows) => {
+        held.push({ objectApiName, ids: rows.map((row) => row.id) });
+        return 1;
+      },
+    );
+    expect(said.objects).toEqual([
+      {
+        objectApiName: 'Contact',
+        done: false,
+        toReadBack: 2,
+        alreadyMasked: 1,
+        toRetry: 0,
+        toRead: 40,
+      },
+      { objectApiName: 'Lead', done: true, toReadBack: 0, toRetry: 1 },
+    ]);
+    // Asked of the object with rows to read back alone.
+    expect(held).toEqual([{ objectApiName: 'Contact', ids: [recordId(1), recordId(2)] }]);
+  });
+
+  it('says no count of rows that hold what the call sent when no one reads them', async () => {
+    const said = await resumeSaidOf(
+      checkpoint({
+        objects: [
+          {
+            objectApiName: 'Contact',
+            done: true,
+            refused: [],
+            unconfirmed: [{ id: recordId(1), fields: ['Email'], digest: 'a'.repeat(64) }],
+          },
+        ],
+      }),
+      async () => 0,
+    );
+    expect(said.objects).toEqual([
+      { objectApiName: 'Contact', done: true, toReadBack: 1, toRetry: 0 },
+    ]);
   });
 });

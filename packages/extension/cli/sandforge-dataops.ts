@@ -729,6 +729,8 @@ interface ResultObject {
   processed: number;
   failed: number;
   notMasked: number;
+  /** Of a resume that read rows back by Id, those that already held what the call had sent. */
+  alreadyMasked?: number;
 }
 
 /** The rules of a template that mask `object`: those naming it, and a wildcard. */
@@ -787,7 +789,8 @@ export function resultLines(
   for (const o of (payload.objects as ResultObject[] | undefined) ?? []) {
     lines.push(
       `  ${o.objectApiName.padEnd(28)} counted ${o.total}  masked ${o.processed}  ` +
-        `refused ${o.failed}  still original ${o.notMasked}`,
+        `refused ${o.failed}  still original ${o.notMasked}` +
+        (o.alreadyMasked !== undefined ? `  already held ${o.alreadyMasked}` : ''),
     );
   }
   const errors = (payload.errors as Array<{ objectApiName: string; message: string }>) ?? [];
@@ -1312,6 +1315,31 @@ interface ResumeOffered {
 }
 
 /**
+ * What a resume's dry run says of the rows of the call the run stopped
+ * during: how many of them the org holds as the call sent them, read back by
+ * Id as the resume reads them — the number its result says once it ran.
+ *
+ * @param held - How many hold what the call sent; null when the org would
+ *   not read them, absent when no one read them.
+ */
+function readBackSaid(toReadBack: number, held: number | null | undefined): string {
+  const head =
+    `reads back by Id the ${toReadBack} record(s) of the call it stopped during, whose ` +
+    'answer never came';
+  if (held === undefined || held === null) {
+    return (
+      `${head}${held === null ? ' (the org did not read them for this dry run)' : ''}: those ` +
+      'holding what the call sent are not written again, the others are masked'
+    );
+  }
+  if (held === 0) return `${head}: none of them holds what the call sent, and they are masked`;
+  return (
+    `${head}: ${held} of them hold what the call sent, and are not written again` +
+    (held < toReadBack ? `; the other ${toReadBack - held} are masked` : '')
+  );
+}
+
+/**
  * What `--resume --dry-run` says a resume would do, object by object: the
  * records of the call the run stopped during, read back by Id first; those
  * the org refused, tried again; those past where it stopped, masked.
@@ -1321,13 +1349,7 @@ export function resumeDryRunLines(offered: ResumeOffered): string[] {
   const lines = [`a resume carries on run ${offered.id}, which stopped at ${offered.savedAt}:`];
   for (const o of offered.objects ?? []) {
     const does: string[] = [];
-    if (o.toReadBack > 0) {
-      does.push(
-        `reads back by Id the ${o.toReadBack} record(s) of the call it stopped during, whose ` +
-          'answer never came: those holding what the call sent are not written again, the ' +
-          'others are masked',
-      );
-    }
+    if (o.toReadBack > 0) does.push(readBackSaid(o.toReadBack, o.alreadyMasked));
     if (o.toRetry > 0) does.push(`tries again the ${o.toRetry} record(s) the org refused`);
     if (!o.done) {
       does.push(
