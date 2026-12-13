@@ -1163,6 +1163,11 @@ describe('ForgeAnonymizer', () => {
       expect(SHORT_TEXTS_LINE).toContain('any other code or number stays as read');
       expect(SHORT_TEXTS_LINE).not.toContain('a number, an identifier');
       expect(SHORT_TEXTS_LINE).toContain('a name the record does not hold');
+      // A first name alone in a sentence is not replaced: the line says where it is.
+      expect(SHORT_TEXTS_LINE).toContain(
+        "the record's name, email or phone, each replaced where it stands, its first name only " +
+          'beside its last name or alone in the field;',
+      );
       expect(SHORT_TEXTS_LINE).toContain('--verify --values');
     });
   });

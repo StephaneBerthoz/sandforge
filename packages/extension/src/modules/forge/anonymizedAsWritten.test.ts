@@ -62,6 +62,10 @@ describe('shortTextsSummaryLines', () => {
     expect(lines[0]).toMatch(/^short texts read: 3 of 2 object\(s\): Contact 2, Case 1 /);
     expect(lines[0]).toContain('an IBAN, a card or a social security number whose check holds');
     expect(lines[0]).toContain('any other code or number');
+    expect(lines[0]).toContain(
+      "the record's name, email or phone replaced where they stand, its first name only beside " +
+        'its last name or alone in the field;',
+    );
     expect(lines[0]).toContain('--json names each under shortTexts');
   });
 

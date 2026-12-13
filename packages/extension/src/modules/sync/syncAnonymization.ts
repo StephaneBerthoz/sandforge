@@ -44,8 +44,9 @@
  * - a short text no rule names (`shortTextsOf`): what proves to be personal
  *   data in it replaced where it stands, an address, an IBAN, a card or a
  *   social security number whose check holds, a number written after its
- *   country code, the row's name, email or phone (`redactShortText`); any
- *   other code or number stays, and so does a name the row does not hold.
+ *   country code, the row's name, email or phone, its first name only beside
+ *   its last name or alone in the field (`redactShortText`); any other code
+ *   or number stays, and so does a name the row does not hold.
  *   Never one the write matches on, the target holds unique or a constant
  *   mapping writes.
  *
@@ -779,8 +780,9 @@ export function syncAnonymizationLines(report: SyncAnonymizationReportWithTexts)
     lines.push(
       `  ${count} short text(s) of ${texts.length} object(s) no rule names, read for an address, ` +
         'an IBAN, a card or a social security number whose check holds, a number after its ' +
-        "country code and the row's name, email or phone, each replaced where it stands; any " +
-        'other code or number, and a name the row does not hold, stay as read (--json names each)',
+        "country code and the row's name, email or phone, each replaced where it stands, its " +
+        'first name only beside its last name or alone in the field; any other code or number, ' +
+        'and a name the row does not hold, stay as read (--json names each)',
     );
   }
   lines.push(
