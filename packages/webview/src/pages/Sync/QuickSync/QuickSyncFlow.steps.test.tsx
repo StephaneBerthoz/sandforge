@@ -94,6 +94,28 @@ describe('QuickSyncFlow between its screens', () => {
     expect(onPairChange).toHaveBeenCalledTimes(2);
   });
 
+  it('tells the page when its run is under way in the extension, from its sending to its end', () => {
+    const onRunningChange = vi.fn();
+    const { rerender } = render(
+      <QuickSyncFlow onBack={vi.fn()} onRunningChange={onRunningChange} />,
+    );
+    expect(onRunningChange).toHaveBeenLastCalledWith(false);
+
+    // Prepared, not sent yet: no run in the extension.
+    flowState = { ...OBJECTS, step: 'executing', isExecuting: true };
+    rerender(<QuickSyncFlow onBack={vi.fn()} onRunningChange={onRunningChange} />);
+    expect(onRunningChange).toHaveBeenLastCalledWith(false);
+
+    flowState = { ...OBJECTS, step: 'executing', isExecuting: true, runOperationId: 'op-1' };
+    rerender(<QuickSyncFlow onBack={vi.fn()} onRunningChange={onRunningChange} />);
+    expect(onRunningChange).toHaveBeenLastCalledWith(true);
+
+    flowState = { ...OBJECTS, step: 'results' };
+    rerender(<QuickSyncFlow onBack={vi.fn()} onRunningChange={onRunningChange} />);
+    expect(onRunningChange).toHaveBeenLastCalledWith(false);
+    expect(onRunningChange).toHaveBeenCalledTimes(3);
+  });
+
   it('draws the arrow of its back link and the chevrons between its steps', () => {
     render(<QuickSyncFlow onBack={vi.fn()} />);
 

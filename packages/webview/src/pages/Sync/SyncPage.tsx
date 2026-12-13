@@ -41,6 +41,7 @@ import {
   ConflictListPanel,
   ConflictResolutionPanel,
   QuickSyncFlow,
+  preloadQuickSyncFlow,
   RealTimeSyncPanel,
   SyncHistoryPanel,
   SyncSchedulePanel,
@@ -222,6 +223,8 @@ export const SyncPage: React.FC = () => {
   const selectedOrgId = useOrgStore((s) => s.selectedOrgId);
   const navigate = useAppStore((s) => s.navigate);
   const [quickSyncActive, setQuickSyncActive] = React.useState(false);
+  /** Whether Quick Sync's run is under way, as its flow says: what its boundary says if it breaks. */
+  const [quickSyncRunning, setQuickSyncRunning] = React.useState(false);
   /** The orgs Quick Sync copies between, as its flow reports them: what the header names while it is open. */
   const [quickSyncPair, setQuickSyncPair] = React.useState<{
     sourceOrgId: string;
@@ -372,6 +375,12 @@ export const SyncPage: React.FC = () => {
     ]
       .filter(Boolean)
       .join(' ') || undefined;
+
+  // Quick Sync's flow comes in a chunk of its own: fetched once the Sync tab
+  // has painted, it is in by the time its card is clicked.
+  React.useEffect(() => {
+    if (activeTab === 'sync') preloadQuickSyncFlow();
+  }, [activeTab]);
 
   if (orgs.length < 2) {
     // Sync copies between two orgs. With one, the empty state offered only to
@@ -554,10 +563,14 @@ export const SyncPage: React.FC = () => {
         )}
 
         {activeTab === 'sync' && quickSyncActive && (
-          <PartBoundary data-testid="sync-quick-failed">
+          <PartBoundary
+            note={quickSyncRunning ? t('errorBoundary.runGoesOn') : undefined}
+            data-testid="sync-quick-failed"
+          >
             <Suspense fallback={<Skeleton variant="rect" height="140px" />}>
               <QuickSyncFlow
                 onBack={() => setQuickSyncActive(false)}
+                onRunningChange={setQuickSyncRunning}
                 onPairChange={(source, target) =>
                   setQuickSyncPair({ sourceOrgId: source, targetOrgId: target })
                 }

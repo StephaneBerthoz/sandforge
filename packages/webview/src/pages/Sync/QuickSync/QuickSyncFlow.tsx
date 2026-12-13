@@ -30,6 +30,11 @@ export interface QuickSyncFlowProps {
    * each object takes a filter: Back to wizard left them behind.
    */
   onOpenInWizard?: (pick: QuickSyncPick) => void;
+  /**
+   * Whether the flow's run is under way in the extension, from the moment it
+   * is sent to its end: what the page says if the flow breaks meanwhile.
+   */
+  onRunningChange?: (running: boolean) => void;
 }
 
 /**
@@ -43,6 +48,7 @@ export const QuickSyncFlow: React.FC<QuickSyncFlowProps> = ({
   onOpenHistory,
   onPairChange,
   onOpenInWizard,
+  onRunningChange,
 }) => {
   const { t } = useTranslation();
   const flow = useQuickSyncFlow();
@@ -57,6 +63,13 @@ export const QuickSyncFlow: React.FC<QuickSyncFlowProps> = ({
   useEffect(() => {
     pairChanged.current?.(state.sourceOrgId, state.targetOrgId);
   }, [pairChanged, state.sourceOrgId, state.targetOrgId]);
+  // The run goes on in the extension whatever becomes of this flow: the page
+  // says so where the flow was, should the flow break while it runs.
+  const running = state.runOperationId !== null;
+  const runningChanged = useLatestRef(onRunningChange);
+  useEffect(() => {
+    runningChanged.current?.(running);
+  }, [runningChanged, running]);
   /** The target, as the box that mutes its automation names it. */
   const target = useOrgStore((s) => s.orgs.find((o) => o.id === state.targetOrgId));
   const targetOrgName = orgDisplayName(target, state.targetOrgId);

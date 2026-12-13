@@ -182,6 +182,13 @@ const assignRightAnswer = vi.hoisted(() => ({
  * once loaded.
  */
 const schedulesUnreadable = vi.hoisted(() => ({ value: false }));
+/** Quick Sync's flow fetched ahead, once the Sync tab has painted. */
+const quickSyncPreloaded = vi.hoisted(() => ({ count: 0 }));
+/**
+ * A stand-in for Quick Sync's flow, saying its run under way or not, which
+ * breaks when its button is pressed; null draws the real flow.
+ */
+const quickSyncBreaks = vi.hoisted(() => ({ running: null as boolean | null }));
 vi.mock('./syncPanels', async () => {
   const { SyncSchedulePanel } = await import('./SyncSchedulePanel');
   const { SyncHistoryPanel } = await import('./SyncHistoryPanel');
@@ -189,8 +196,27 @@ vi.mock('./syncPanels', async () => {
   const { ConflictListPanel } = await import('./ConflictListPanel');
   const { ConflictResolutionPanel } = await import('./ConflictResolutionPanel');
   const { QuickSyncFlow } = await import('./QuickSync/QuickSyncFlow');
+  const { useEffect, useState } = await import('react');
+  const BreakingFlow = ({
+    onRunningChange,
+  }: React.ComponentProps<typeof QuickSyncFlow>): React.ReactElement => {
+    const [broken, setBroken] = useState(false);
+    useEffect(() => {
+      onRunningChange?.(quickSyncBreaks.running === true);
+    }, [onRunningChange]);
+    if (broken) throw new Error('The flow stopped on an error');
+    return (
+      <button type="button" data-testid="quick-sync-break" onClick={() => setBroken(true)}>
+        Break
+      </button>
+    );
+  };
   return {
-    QuickSyncFlow,
+    QuickSyncFlow: (props: React.ComponentProps<typeof QuickSyncFlow>) =>
+      quickSyncBreaks.running === null ? <QuickSyncFlow {...props} /> : <BreakingFlow {...props} />,
+    preloadQuickSyncFlow: () => {
+      quickSyncPreloaded.count++;
+    },
     SyncHistoryPanel,
     RealTimeSyncPanel,
     ConflictListPanel,
@@ -3074,6 +3100,36 @@ describe('SyncPage header while Quick Sync is open', () => {
     fireEvent.click(screen.getByTestId('quick-sync-back-to-wizard'));
     expect(headerAliases()).toEqual(['dev1', 'dev2']);
   });
+
+  it('fetches Quick Sync’s flow once the Sync tab has painted, for its card to open it at once', () => {
+    quickSyncPreloaded.count = 0;
+    render(<SyncPage />);
+    expect(screen.getByTestId('quick-sync-card')).toBeDefined();
+    expect(quickSyncPreloaded.count).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['under way', true, 'The run goes on in the extension'],
+    ['not started', false, null],
+  ])(
+    'says where Quick Sync’s flow broke whether its run goes on, its run %s',
+    (_case, running, said) => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      quickSyncBreaks.running = running;
+      try {
+        render(<SyncPage />);
+        fireEvent.click(screen.getByTestId('quick-sync-start-btn'));
+        fireEvent.click(screen.getByTestId('quick-sync-break'));
+
+        const failed = screen.getByTestId('sync-quick-failed').textContent ?? '';
+        expect(failed).toContain('This part stopped with an error');
+        if (said === null) expect(failed).not.toContain('The run goes on');
+        else expect(failed).toContain(said);
+      } finally {
+        quickSyncBreaks.running = null;
+      }
+    },
+  );
 
   it('names the pair Quick Sync copies between when the wizard has no draft', () => {
     draft.value = null;
