@@ -3193,6 +3193,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     const byThePlatform = writtenByThePlatformLine(entry.writtenByThePlatform);
     if (byThePlatform !== undefined) log(`      ${byThePlatform}`);
     for (const line of refusalLines(entry.errors ?? [])) log(`      ${line}`);
+    for (const note of entry.notes ?? []) log(`      ${note}`);
   }
   for (const line of scenarioKnowledgeLines(result.knowledge)) log(line);
   log(`seed: ${seed}`);

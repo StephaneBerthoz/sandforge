@@ -18,6 +18,7 @@ import { useFocusOnChange } from '../../../hooks/useFocusOnChange';
 import { orgOptionLabel } from '../../../utils/orgFormatters';
 import { SeedAutomationNotice } from '../SeedAutomationNotice';
 import { SeedObjectBadge, SeedWrittenByThePlatformLine } from '../SeedObjectBadge';
+import { hasNotes, SeedObjectNotes } from '../SeedObjectNotes';
 import { SeedOpenRecord } from '../SeedOpenRecord';
 import { SeedRunRemoval } from '../SeedRunRemoval';
 import { Step7Execute } from '../Step7_Execute';
@@ -408,13 +409,17 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
                 title={object.objectApiName}
                 action={<SeedObjectBadge result={object} />}
               />
-              {(object.errors.length > 0 || object.writtenByThePlatform) && (
+              {(object.errors.length > 0 || object.writtenByThePlatform || hasNotes(object)) && (
                 <CardBody>
                   {/* The contact roles linked to the one the platform wrote
                       with their opportunity, which the badge alone said. */}
                   <SeedWrittenByThePlatformLine
                     result={object}
                     testId={`scenario-result-written-by-the-platform-${object.objectApiName}`}
+                  />
+                  <SeedObjectNotes
+                    result={object}
+                    testId={`scenario-result-notes-${object.objectApiName}`}
                   />
                   {object.errors.length > 0 && (
                     <RecordErrorGroups
