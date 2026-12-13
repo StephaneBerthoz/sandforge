@@ -93,6 +93,12 @@ export interface KnownValue {
   original: string;
   /** What the run writes over it; empty or null where it empties the field. */
   masked: string | null;
+  /**
+   * The API name of the field it came from, where the caller knows it: a
+   * short text looks for a first name only beside the record's other names
+   * (`redactShortText`). A long text looks for every value alone.
+   */
+  field?: string;
 }
 
 /** What redact needs besides the text. */

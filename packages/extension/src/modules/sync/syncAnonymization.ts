@@ -532,7 +532,12 @@ export function anonymizeSyncRow(
         : fit(pseudonyms.pseudonymize(field.treatment.generator, held), field.length);
     row[key] = now;
     if (typeof held === 'string') {
-      const value = { original: held, masked: typeof now === 'string' && now !== '' ? now : null };
+      // Its field said: a short text looks for a first name beside the last name alone.
+      const value: KnownValue = {
+        original: held,
+        masked: typeof now === 'string' && now !== '' ? now : null,
+        field: key,
+      };
       known.push(value);
       if (field.treatment !== 'empty' && SHORT_TEXT_KNOWN.has(field.treatment.generator)) {
         knownToShort.push(value);

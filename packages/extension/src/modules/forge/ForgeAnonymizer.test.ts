@@ -844,6 +844,29 @@ describe('ForgeAnonymizer', () => {
       expect(row.Description).toBe('Card [CARD NUMBER], exp 12/27');
     });
 
+    it('looks for the first name only beside the last name: a contact named Dean keeps "Dean of Students" as his title', () => {
+      const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
+        objectApiName: 'Contact',
+        records: [
+          {
+            FirstName: 'Dean',
+            LastName: 'Martinez',
+            Title: 'Dean of Students',
+            Reference__c: 'Dean Martinez',
+          },
+        ],
+        sourceIds: ['003000000000001AAA'],
+        fields: NAMES,
+        methods: {},
+        everything: true,
+        texts: TEXTS,
+      });
+
+      expect(row.FirstName).not.toBe('Dean');
+      expect(row.Title).toBe('Dean of Students');
+      expect(row.Reference__c).toBe(`${String(row.FirstName)} ${String(row.LastName)}`);
+    });
+
     it('leaves a short text as read where it holds the placeholder the record holds for a name: Inconnu, [not provided]', () => {
       for (const placeholder of ['Inconnu', 'Non renseigné', '[not provided]', '[[Unknown]]']) {
         const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({

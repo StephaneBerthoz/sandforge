@@ -33,9 +33,12 @@
  * characters: found as a word, a state or a country code — "IT", "DE", "IN" —
  * took "Head of IT" and "Directeur de la communication" for the record's. Nor
  * is a placeholder a record holds for a name — "Unknown", "N/A", "TBD",
- * "None", whatever the case and the signs around it. A first name that is a common word is: which
- * field a value came from is not known here, and "Dean" took "Dean of
- * Students" for the record's.
+ * "None", "Inconnu", "Non renseigné", "NC", "[not provided]" —, whatever the
+ * case, the accents and the signs around it. A first name, where the value
+ * says the field it came from, is looked for only beside the record's other
+ * name — "Dean Martinez", "MARTINEZ Dean" —: alone, a common word, "Dean"
+ * took "Dean of Students" for the record's. A first name alone stays as
+ * written, a rare one too; the last name is looked for alone.
  */
 
 import {
@@ -240,6 +243,39 @@ function isPlaceholder(original: string): boolean {
 }
 
 /**
+ * A field that holds a first name, by its API name: one that says "first",
+ * as Sync draws a first name for it — `FirstName`, `First_Name__c` —, a
+ * given name, a "prénom", a "Vorname".
+ */
+const FIRST_NAME_FIELD = /first|given|pr[eé]nom|vorname/i;
+
+/** Whether a value of the record is a first name, by the field it says it came from. */
+function isFirstName(value: KnownValue): boolean {
+  return value.field !== undefined && FIRST_NAME_FIELD.test(value.field);
+}
+
+/**
+ * What stands between a first name and the record's other name for the two
+ * to name one person: spaces, and a middle initial — "Dean Martinez",
+ * "MARTINEZ Dean", "Dean J. Martinez". Not a comma: after one, the word is a
+ * title as often, "Martinez, Dean of Students".
+ */
+const BESIDE = /^\s+(?:\p{Lu}\.?\s+)?$/u;
+
+/**
+ * The record's names a first name is looked for beside: each value of the
+ * record that is no first name, no email, no phone and no placeholder, as
+ * read — one too short to be looked for itself among them, a last name "Li",
+ * which names the person beside the first name all the same.
+ */
+function namesBeside(values: readonly KnownValue[]): string[] {
+  return values
+    .filter((value) => !isFirstName(value) && !isContactPointValue(value.original))
+    .map((value) => value.original.trim())
+    .filter((name) => name !== '' && !isPlaceholder(name));
+}
+
+/**
  * The values of the record a short text is read for: those the run writes
  * over with a value of its own, of three characters or more, none of them a
  * placeholder ({@link isPlaceholder}).
@@ -257,8 +293,13 @@ function lookedFor(values: readonly KnownValue[]): KnownValue[] {
   });
 }
 
-/** The stretches of a text that prove to be personal data, the first to start winning, the longest of those. */
-function provenSpans(text: string, known: readonly KnownValue[]): Span[] {
+/**
+ * The stretches of a text that prove to be personal data, the first to start
+ * winning, the longest of those.
+ *
+ * @param names - The record's names a first name is looked for beside ({@link namesBeside}).
+ */
+function provenSpans(text: string, known: readonly KnownValue[], names: readonly string[]): Span[] {
   const spans: Span[] = [];
   const links = [...text.matchAll(LINK)].map((match) => [
     match.index,
@@ -284,9 +325,12 @@ function provenSpans(text: string, known: readonly KnownValue[]): Span[] {
   }
   const phones = new Set<string>();
   const words: KnownValue[] = [];
+  const firstNames: KnownValue[] = [];
   for (const value of known) {
-    if (!isContactPointValue(value.original)) words.push(value);
-    else if (!value.original.includes('@')) phones.add(phoneKey(value.original));
+    if (isContactPointValue(value.original)) {
+      if (!value.original.includes('@')) phones.add(phoneKey(value.original));
+    } else if (isFirstName(value)) firstNames.push(value);
+    else words.push(value);
   }
   for (const match of text.matchAll(NUMBER)) {
     const proof = numberProof(match[0], phones);
@@ -301,6 +345,24 @@ function provenSpans(text: string, known: readonly KnownValue[]): Span[] {
   for (const value of words) {
     for (const match of text.matchAll(wordsPattern(value.original.trim()))) {
       add(match.index, match[0].length);
+    }
+  }
+  // A first name beside the record's other name alone: looked for alone, a
+  // common word — "Dean" — took "Dean of Students" for the record's.
+  const others = (firstNames.length > 0 ? names : []).flatMap((name) =>
+    [...text.matchAll(wordsPattern(name))].map((match): [number, number] => [
+      match.index,
+      match.index + match[0].length,
+    ]),
+  );
+  for (const value of firstNames) {
+    for (const match of text.matchAll(wordsPattern(value.original.trim()))) {
+      const start = match.index;
+      const end = start + match[0].length;
+      const named = others.some(
+        ([from, to]) => BESIDE.test(text.slice(end, from)) || BESIDE.test(text.slice(to, start)),
+      );
+      if (named) add(start, match[0].length);
     }
   }
   spans.sort((a, b) => a.start - b.start || b.end - a.end);
@@ -324,7 +386,7 @@ function provenSpans(text: string, known: readonly KnownValue[]): Span[] {
 export function redactShortText(text: string, options: RedactionOptions): string {
   if (text.trim() === '') return text;
   const known = lookedFor(options.known ?? []);
-  const spans = provenSpans(text, known);
+  const spans = provenSpans(text, known, namesBeside(options.known ?? []));
   if (spans.length === 0) return text;
   let redacted = '';
   let at = 0;

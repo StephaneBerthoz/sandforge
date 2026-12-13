@@ -593,7 +593,14 @@ export class ForgeAnonymizer {
           const held = original[field.name];
           if (typeof held !== 'string' || held.trim() === '') return [];
           const now = written[field.name];
-          return [{ original: held, masked: typeof now === 'string' ? now : null }];
+          // Its field said: a short text looks for a first name beside the last name alone.
+          return [
+            {
+              original: held,
+              masked: typeof now === 'string' ? now : null,
+              field: field.name,
+            },
+          ];
         });
     const known = knownOf(request.fields);
     // A short text is read for the name, the email and the phone the run

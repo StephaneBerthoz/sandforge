@@ -278,9 +278,44 @@ describe('redactShortText', () => {
     ).toBe('Mme Lane');
   });
 
-  it('still takes a first name that is a common word for the record’s: which field a value came from is not known (Dean of Students)', () => {
-    // A known value does not say whether it was a first name, a last name or
-    // a company's: "Dean" and "Art" cannot be told from a name in the text.
+  it('looks for a first name only beside the record’s last name: "Dean of Students" stays as read', () => {
+    // A first name that is a common word, looked for alone, took "Dean of
+    // Students" for the record's and wrote "Jordan of Students".
+    const known: KnownValue[] = [
+      { original: 'Dean', masked: 'Jordan', field: 'FirstName' },
+      { original: 'Martinez', masked: 'Lane', field: 'LastName' },
+    ];
+    const redact = (text: string): string => redactShortText(text, { known, digest, length: 80 });
+    expect(redact('Dean of Students')).toBe('Dean of Students');
+    expect(redact('Dean Martinez')).toBe('Jordan Lane');
+    expect(redact('Dean Martinez, Dean of Students')).toBe('Jordan Lane, Dean of Students');
+    // Either order, a middle initial between them, any case.
+    expect(redact('MARTINEZ Dean')).toBe('Lane Jordan');
+    expect(redact('Dean J. Martinez')).toBe('Jordan J. Lane');
+    // After a comma, the word is a title as often: it stays.
+    expect(redact('Martinez, Dean of Students')).toBe('Lane, Dean of Students');
+    expect(redact('Martinez, Dean')).toBe('Lane, Dean');
+    // The last name is looked for alone, as before.
+    expect(redact('Ask Mr Martinez')).toBe('Ask Mr Lane');
+    // A rare first name alone is no longer taken: the rule cannot tell it
+    // from a word, and the verification looks for the full name.
+    const remi: KnownValue[] = [
+      { original: 'Rémi', masked: 'Avery', field: 'FirstName' },
+      { original: 'Quenneville', masked: 'Lane', field: 'LastName' },
+    ];
+    expect(redactShortText('Rémi a appelé', { known: remi, digest, length: 80 })).toBe(
+      'Rémi a appelé',
+    );
+    // A last name too short to be looked for still names the person beside a first name.
+    const wei: KnownValue[] = [
+      { original: 'Wei', masked: 'Avery', field: 'First_Name__c' },
+      { original: 'Li', masked: 'Lane', field: 'Last_Name__c' },
+    ];
+    expect(redactShortText('Wei Li', { known: wei, digest, length: 80 })).toBe('Avery Li');
+  });
+
+  it('still takes a value alone where it does not say which field it came from', () => {
+    // A value given without its field is looked for as before 1.91.0.
     const known: KnownValue[] = [
       { original: 'Dean', masked: 'Jordan' },
       { original: 'Art', masked: 'Frankie' },

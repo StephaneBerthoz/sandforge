@@ -417,6 +417,25 @@ describe('anonymizeSyncRow', () => {
     expect(changed).toBe(3);
   });
 
+  it('looks for the first name only beside the last name: a contact named Dean keeps "Dean of Students" as his title', () => {
+    const texts = [
+      { name: 'Title', treatment: 'redact' as const, length: 128 },
+      { name: 'Reference__c', treatment: 'redact' as const, length: 80 },
+    ];
+    const row: Record<string, unknown> = {
+      FirstName: 'Dean',
+      LastName: 'Martinez',
+      Title: 'Dean of Students',
+      Reference__c: 'MARTINEZ Dean',
+    };
+
+    anonymizeSyncRow(row, fields, pseudonyms, digest, texts);
+
+    expect(row.FirstName).not.toBe('Dean');
+    expect(row.Title).toBe('Dean of Students');
+    expect(row.Reference__c).toBe(`${String(row.LastName)} ${String(row.FirstName)}`);
+  });
+
   it('reads a short text for the name, the email and the phone the run wrote over, never for a part of the address', () => {
     const texts = [
       { name: 'Title', treatment: 'redact' as const, length: 128 },
