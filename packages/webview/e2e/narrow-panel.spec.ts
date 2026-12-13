@@ -29,8 +29,10 @@ import { PANEL_ROUTES, routesTheRouterMounts } from './helpers/panelRoutes';
  * measured as skeletons, their tables and lists not on the page: a list of
  * backups that ran past the panel would have stayed green. Each is answered
  * with what it asks as it opens (`PRIMED`), its lists holding something, and
- * measured once a mark of what it draws is on the page (`READY`). Monitor's
- * panels other than its health and its figures are read as they load.
+ * measured once a mark of what it draws is on the page (`READY`). DataOps
+ * opens on Masking: its Backup tab, where the backups are listed, is opened
+ * and measured on its own. Monitor's panels other than its health and its
+ * figures are read as they load.
  */
 
 /** A split editor on a laptop: the panel's narrow width. */
@@ -379,6 +381,23 @@ test.describe('every page in a 560-pixel panel, in German', () => {
       expect(narrowest).toBeGreaterThanOrEqual(MIN_TILE_WIDTH);
     });
   }
+});
+
+test.describe('a tab past the first screen, in a 560-pixel panel, in German', () => {
+  test.use({ locale: 'de-DE' });
+
+  test('DataOps keeps its Backup tab inside the panel, its backups listed', async ({ page }) => {
+    // The first screen is Masking: the list of backups, its object names the
+    // widest of the page, is drawn only once Backup is opened.
+    await openPanel(page, 'dataops');
+    await page.getByTestId('page-tab-backup').click();
+    await expect(page.getByTestId('backup-op-backup-1')).toBeVisible();
+    await expect(page.getByTestId('backup-objects-op-backup-1')).toContainText(
+      'Vertriebsgebietszuordnung__c',
+    );
+
+    await expect.poll(() => spills(page), { timeout: 5_000 }).toEqual([]);
+  });
 });
 
 /** Where a wizard's steps stand against the step it shows. */
