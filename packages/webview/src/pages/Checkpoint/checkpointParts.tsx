@@ -31,6 +31,7 @@ const LoadedReplayCheckpoint = lazy(() =>
   withEnglish(
     () => import('./ReplayCheckpoint'),
     [
+      'asCode',
       'checkpointNotes',
       'frozen',
       'orgAutomation',

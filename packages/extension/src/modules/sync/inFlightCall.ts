@@ -664,9 +664,7 @@ export async function settleCoveredCall(input: {
   // failure too, its objects whole: what it counts stands.
   if (
     sweep &&
-    (sweep.refusal !== undefined ||
-      sweep.status === 'refused' ||
-      sweep.status === 'cancelled')
+    (sweep.refusal !== undefined || sweep.status === 'refused' || sweep.status === 'cancelled')
   ) {
     return stays('the sweep did not go through');
   }

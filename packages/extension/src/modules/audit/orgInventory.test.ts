@@ -579,7 +579,7 @@ describe('readOrgInventory: Frozen loads, users, environments, mutes', () => {
   });
 
   it('lists a load taken back whole by the call it stopped during that nothing settled, and no more once settled', async () => {
-    // After H02, a load of the sas is refused while that call is open: left
+    // A load of the sas is refused while that call is open: left
     // out for leaving no record, the call went unsaid here while the refusal
     // named it.
     const call = { objectApiName: 'Contact', rows: 150, at: '2026-12-03T07:59:30.000Z' };

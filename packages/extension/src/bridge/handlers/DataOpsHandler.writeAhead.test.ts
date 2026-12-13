@@ -878,7 +878,7 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
     });
 
     /**
-     * Probe A of the review: 5,000 contacts, the rows 4,501 to 4,600 refused;
+     * A journal left on its disk: 5,000 contacts, the rows 4,501 to 4,600 refused;
      * from the third update of the first page on, the journal's folder takes
      * no new file — the head of the next page cannot be written, nor the
      * journal removed — and the run ends by itself, partial. With `clockBack`,
@@ -985,7 +985,7 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
       );
     });
 
-    // Probe M of the review: a folder that keeps what it holds but takes no new file.
+    // A note that does not read: a folder that keeps what it holds but takes no new file.
     it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       'refuses, touching neither, the resume of a run whose journal stops short and whose note does not read',
       async () => {
