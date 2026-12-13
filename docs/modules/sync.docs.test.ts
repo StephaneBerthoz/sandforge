@@ -407,7 +407,9 @@ describe('docs/modules/sync.md', () => {
     const REMOVAL = source('packages/extension/src/modules/sync/SyncRunRemoval.ts');
     const DATAOPS = source('packages/extension/src/bridge/handlers/DataOpsHandler.ts');
     expect(SYNC_HANDLER).toContain('calls: syncWriterCalls(creations, keeper)');
-    expect(SYNC_CLI).toContain('calls: syncWriterCalls(recorder, keeper),');
+    // The command's calls, each line a call awaits watched (`watchingCalls`).
+    expect(SYNC_CLI).toContain('watchingCalls(syncWriterCalls(recorder, keeper))');
+    expect(SYNC_CLI).toContain('calls: writerCalls,');
     expect(KEEPER).toContain("origin: 'sync',");
     expect(KEEPER).toContain('so none of them was ');
     expect(REMOVAL).toContain('...(beforeDeletes ? { sweep: beforeDeletes } : {}),');

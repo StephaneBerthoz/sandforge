@@ -70,7 +70,7 @@ import { BulkApiManager } from '../src/core/engine/BulkApiManager.js';
 import { RetryableOperation } from '../src/core/engine/RetryableOperation.js';
 import { seedInsert, type SeedInsertConnection } from '../src/modules/seed/seedInsert.js';
 import { seedInsertCalls } from '../src/modules/seed/seedRunCalls.js';
-import { runFileStopOf, seedSentNothing } from './runFileStop.js';
+import { runFileStopOf, seedWrites } from './runFileStop.js';
 import { splitAllowanceAnswerOf } from '../src/core/common/governorLimit.js';
 import { ACCOUNT, leftOutForAccountKind } from '../src/core/common/platformRecords.js';
 import { parseRecordTypeInfos } from '../src/core/metadata/recordTypeAvailability.js';
@@ -3024,7 +3024,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     unkept: await kept?.unwritten?.(),
     interrupted: stop.signal.aborted,
     callRefused: kept?.callRefused?.() === true,
-    sentNothing: seedSentNothing(result),
+    ...seedWrites(result, kept),
   });
   if (fileStop?.sentNothing) refuse(fileStop);
   if (fileStop) {

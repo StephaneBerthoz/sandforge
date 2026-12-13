@@ -86,11 +86,16 @@ afterEach(() => {
 });
 
 /**
- * A source of two accounts and an empty target, each create it is sent
- * handed to `onCreate` first; what either is sent that writes is named in
- * the play's writes.
+ * A source of two accounts and a target that holds `held` of them, by name;
+ * each create it is sent handed to `onCreate` first, which may answer it,
+ * each update to `onUpdate`; what either is sent that writes is named in the
+ * play's writes.
  */
-function orgs(onCreate: () => void = () => undefined): ArrangedOrgs {
+function orgs(
+  onCreate: () => unknown = () => undefined,
+  held: ReadonlyArray<{ Id: string; Name: string }> = [],
+  onUpdate: () => void = () => undefined,
+): ArrangedOrgs {
   const writes: string[] = [];
   const page = (records: unknown[]) => ({ records, totalSize: records.length, done: true });
   const described = {
@@ -110,24 +115,31 @@ function orgs(onCreate: () => void = () => undefined): ArrangedOrgs {
         ]);
       }
       if (/COUNT\(\)/.test(soql)) {
-        return { records: [], totalSize: side === 'source' ? 2 : 0, done: true };
+        return { records: [], totalSize: side === 'source' ? 2 : held.length, done: true };
       }
       if (soql.includes('FROM Account') && side === 'source') {
         return page(SOURCE_IDS.map((Id, n) => ({ Id, Name: `Account ${n + 1}` })));
       }
+      if (soql.includes('FROM Account')) return page(held.map((row) => ({ ...row })));
       return page([]);
     },
     queryMore: async () => page([]),
     sobject: () => ({
       describe: async () => described,
       create: async (records: unknown[]) => {
-        // What `onCreate` throws, the call throws, as one broken once out does.
-        onCreate();
+        // What `onCreate` throws, the call throws, as one broken once out
+        // does; what it answers, the org answers.
+        const answer = onCreate();
+        if (Array.isArray(answer)) return answer;
         return records.map(() => ({
           id: `001${String(++made + 10).padStart(12, '0')}AAA`,
           success: true,
           errors: [],
         }));
+      },
+      update: async (records: Array<{ Id: string }>) => {
+        onUpdate();
+        return records.map((record) => ({ id: record.Id, success: true, errors: [] }));
       },
     }),
     describe: async () => described,
@@ -289,5 +301,114 @@ describe('sandforge-sync, a run whose file refuses the line of a call', () => {
     // Its record may be in the org, and says so.
     expect(answer.result.objectResults[0]?.errors.join('\n')).toContain(MAY_HAVE_BEEN_WRITTEN);
     expect(ran.stderr).toContain("refused (RUN_FILE_UNWRITTEN): The run's file could not take");
+  });
+
+  /** A run of two accounts sent one a call, whose first call the org answered as `answer` says. */
+  async function stoppedAfterFirstCall(answer: () => unknown) {
+    const sent: number[] = [];
+    orgs(() => {
+      sent.push(sent.length + 1);
+      runFileRefused();
+      return answer();
+    });
+    const ran = await runInProcess(() =>
+      main([
+        'node',
+        'sandforge-sync.ts',
+        '--source',
+        'SRC',
+        '--target',
+        'TGT',
+        '--object',
+        'Account',
+        '--batch-size',
+        '1',
+        '--json',
+      ]),
+    );
+    return { sent, ran };
+  }
+
+  it('ends a failure, exit 1, once a call went that wrote nothing: the org refused its row', async () => {
+    const { sent, ran } = await stoppedAfterFirstCall(() => [
+      {
+        success: false,
+        errors: [{ statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message: 'no', fields: [] }],
+      },
+    ]);
+
+    expect(sent).toEqual([1]);
+    expect(ran.code).toBe(FAILED_EXIT);
+    const answer = JSON.parse(ran.stdout) as {
+      refused?: unknown;
+      result: { status: string; stopped?: { code: string } };
+    };
+    // Not a refusal before its first write: a call went, and its result is whole.
+    expect(answer.refused).toBeUndefined();
+    expect(answer.result).toMatchObject({
+      status: 'failure',
+      stopped: { code: 'RUN_FILE_UNWRITTEN' },
+    });
+  });
+
+  it('ends a failure, exit 1, once a call that never reached the org went', async () => {
+    const { sent, ran } = await stoppedAfterFirstCall(() => {
+      throw Object.assign(new Error('getaddrinfo ENOTFOUND example.invalid'), {
+        code: 'ENOTFOUND',
+        errno: 'ENOTFOUND',
+        syscall: 'getaddrinfo',
+      });
+    });
+
+    expect(sent).toEqual([1]);
+    expect(ran.code).toBe(FAILED_EXIT);
+    expect(JSON.parse(ran.stdout)).toMatchObject({
+      result: { status: 'failure', stopped: { code: 'RUN_FILE_UNWRITTEN' } },
+    });
+  });
+
+  it('is not said stopped when the line its last update is given once it answered is refused: no call was', async () => {
+    // Both accounts are in the target by name: the run updates them, one
+    // call, its line written; the disk fills while it is out.
+    const updated: number[] = [];
+    orgs(
+      () => undefined,
+      [
+        { Id: '001000000000021AAA', Name: 'Account 1' },
+        { Id: '001000000000022AAA', Name: 'Account 2' },
+      ],
+      () => {
+        updated.push(updated.length + 1);
+        runFileRefused();
+      },
+    );
+
+    const ran = await runInProcess(() =>
+      main([
+        'node',
+        'sandforge-sync.ts',
+        '--source',
+        'SRC',
+        '--target',
+        'TGT',
+        '--object',
+        'Account',
+        '--operation',
+        'update',
+        '--match',
+        'Account=Name',
+        '--json',
+      ]),
+    );
+
+    expect(updated).toEqual([1]);
+    const answer = JSON.parse(ran.stdout) as {
+      result: { status: string; stopped?: unknown; error?: string };
+    };
+    expect(answer.result.stopped).toBeUndefined();
+    expect(answer.result.status).toBe('success');
+    expect(ran.stderr).not.toContain('RUN_FILE_UNWRITTEN');
+    // What the file could not take is said all the same.
+    expect(ran.stderr).toContain('could not all be written to');
   });
 });

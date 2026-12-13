@@ -234,6 +234,8 @@ export interface SeedRunRecorder {
    * run that created nothing leaves no file, and its end says nothing.
    */
   unwritten?(): Promise<string | undefined>;
+  /** Whether a call broke once it was out: the org may hold its records. */
+  callBroke?(): boolean;
   /**
    * The call {@link sending} announced answered: what it created, none
    * included, written at once.
@@ -384,6 +386,7 @@ export class SeedRunCreations implements SyncRemovalStateStore {
         return line;
       },
       callRefused: () => refused,
+      callBroke: () => broke,
       unwritten: () => recorder.flush(),
       broken: (objectApiName, rows) => {
         broke = true;

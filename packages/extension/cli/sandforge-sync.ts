@@ -192,7 +192,7 @@ import {
   type PutBackKept,
 } from '../src/modules/dataops/backupRetention.js';
 import { loadOrg, makeConn } from './sfSession.js';
-import { bothRecorders, memoryCreations, syncSentNothing } from './syncRecorders.js';
+import { bothRecorders, memoryCreations, syncWrites, watchingCalls } from './syncRecorders.js';
 import { runFileStopOf, type RunFileStop } from './runFileStop.js';
 import {
   isProductionTarget,
@@ -709,7 +709,8 @@ Environment:
                          org opened it, and how it ended. Ids and dates only.
                          Each call that creates goes once its line is
                          written: a line the disk refuses stops the run
-                         before that call (RUN_FILE_UNWRITTEN), partial,
+                         before that call (RUN_FILE_UNWRITTEN), partial —
+                         a failure when nothing was written for certain —,
                          said under result.stopped with --json; refused
                          when no call had gone.
                          What a run writes over — an update, an upsert that
@@ -743,7 +744,8 @@ FILE_STORAGE_EXCEEDED, ...) — a dry run stopped by one, or by an error a
 read met, too; a run's file the disk would not take before any call went
 (RUN_FILE_UNWRITTEN), which a dry run, writing no file, never meets; for
 the removal, what the target runs as it writes,
-without --accept-automation — or the run produced only failures, or it
+without --accept-automation — or the run produced only failures, or its
+file stopped it before it wrote anything for certain (RUN_FILE_UNWRITTEN), or it
 stopped on an error (its file keeps what it created), or --verify could not
 read an org; 2 a bad command line, a --config-file that cannot be read or
 holds no configuration a run takes (its refusal names where: a match key beside
@@ -2493,6 +2495,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // Past its threshold, the writer sends an object as a Bulk API job: a
   // dry run tells by it which records of an upsert go in one call.
   const bulkExecutor = new BulkApiExecutor();
+  // The lines the writer awaits, each refusal noted: what says its file stopped the run.
+  const writerCalls = watchingCalls(syncWriterCalls(recorder, keeper));
   const writer = new BulkDataWriter({
     connection: targetConn,
     bulkExecutor,
@@ -2503,7 +2507,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     log,
     // Each call as it goes and as it answers, a Bulk API job with its id once the org opened it,
     // as the panel's run keeps them (`syncWriterCalls`), and what each call writes over kept first.
-    calls: syncWriterCalls(recorder, keeper),
+    calls: writerCalls,
     splitOnLimits: true,
   });
 
@@ -3184,8 +3188,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     fileStop = runFileStopOf(result, {
       unkept: await runFile?.flush(),
       interrupted: interrupted !== undefined,
-      callRefused: both.callRefused(),
-      sentNothing: syncSentNothing(result, kept),
+      callRefused: writerCalls.callRefused(),
+      ...syncWrites(result, kept),
     });
     if (fileStop?.sentNothing) throw new SyncRunRefused(fileStop.message, result, fileStop.code);
     if (fileStop) result = { ...fileStop.result, error: fileStop.message };

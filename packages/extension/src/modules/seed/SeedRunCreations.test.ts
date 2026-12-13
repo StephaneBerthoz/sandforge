@@ -98,6 +98,20 @@ describe('SeedRunCreations', () => {
 
     expect(recorder.callRefused?.()).toBe(true);
     expect(await recorder.unwritten?.()).toBe('ENOSPC: no space left on device, write');
+    // No call of it broke: nothing it sent may be in the org.
+    expect(recorder.callBroke?.()).toBe(false);
+  });
+
+  it('says a call broke once out, whose records the org may hold', async () => {
+    const recorder = nodeSeedRunCreations(dir).recorder({
+      runId: 'op-broke',
+      targetOrgId: fakeId('00D', 1),
+    });
+
+    expect(recorder.callBroke?.()).toBe(false);
+    recorder.broken?.('Contact', 2);
+
+    expect(recorder.callBroke?.()).toBe(true);
   });
 
   it('keeps what a run created on disk, where a store made after a reload reads it whole', async () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SyncCreationRecorder } from '../src/modules/sync/SyncRunCreations.js';
-import { bothRecorders, memoryCreations, syncSentNothing } from './syncRecorders.js';
+import { syncWriterCalls } from '../src/modules/sync/BulkDataWriter.js';
+import { bothRecorders, memoryCreations, syncWrites, watchingCalls } from './syncRecorders.js';
 
 /** A file's recorder whose lines of a call wait until the test lets them go. */
 function heldFile() {
@@ -49,27 +50,9 @@ describe('bothRecorders', () => {
     const kept = memoryCreations('run-1');
     const both = bothRecorders(kept, undefined);
 
+    expect(both).toBe(kept);
     expect(both.sending?.('Contact', 2)).toBeUndefined();
     expect(kept.firstWrittenAt()).toEqual(expect.any(String));
-    expect(both.callRefused()).toBe(false);
-  });
-
-  it('says a call was refused once the file refused the line of a call', async () => {
-    const refusing: SyncCreationRecorder = {
-      runId: 'run-1',
-      note: () => undefined,
-      sending: () => {
-        const line = Promise.reject(new Error('ENOSPC: no space left on device, write'));
-        line.catch(() => undefined);
-        return line;
-      },
-      flush: async () => 'ENOSPC: no space left on device, write',
-    };
-    const both = bothRecorders(memoryCreations('run-1'), refusing);
-
-    await expect(both.sending?.('Contact', 2)).rejects.toThrow('ENOSPC');
-
-    expect(both.callRefused()).toBe(true);
   });
 
   it('counts in the summary each call answered or broken once out, either of which may have written', () => {
@@ -87,19 +70,79 @@ describe('bothRecorders', () => {
   });
 });
 
-describe('syncSentNothing', () => {
+/** A run's file that takes no line, refusing each as a full disk does. */
+function refusingFile(): SyncCreationRecorder {
+  const refused = () => {
+    const line = Promise.reject(new Error('ENOSPC: no space left on device, write'));
+    line.catch(() => undefined);
+    return line;
+  };
+  return {
+    runId: 'run-1',
+    note: () => undefined,
+    sending: refused,
+    writing: refused,
+    flush: async () => 'ENOSPC: no space left on device, write',
+  };
+}
+
+describe('watchingCalls', () => {
+  it('says a call was refused once the line a call awaits was', async () => {
+    const calls = watchingCalls(
+      syncWriterCalls(bothRecorders(memoryCreations('run-1'), refusingFile())),
+    );
+
+    expect(calls.callRefused()).toBe(false);
+    await expect(calls.sending('Contact', 'insert', 2)).rejects.toThrow('ENOSPC');
+
+    expect(calls.callRefused()).toBe(true);
+  });
+
+  it('says none was refused for the line an update is given once it answered, which no call awaits', async () => {
+    const calls = watchingCalls(
+      syncWriterCalls(bothRecorders(memoryCreations('run-1'), refusingFile())),
+    );
+
+    // The run's last call, an update, answered: its line refused, nothing stopped.
+    calls.answered('Contact', 'update', [{ id: '003000000000001AAA', success: true, errors: [] }]);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(calls.callRefused()).toBe(false);
+  });
+});
+
+describe('syncWrites', () => {
   const totals = { totalSuccess: 0, totalFailed: 0 };
 
   it('says a run sent nothing that could have written only when no call settled, nothing was written, refused, created, deleted or written over', () => {
-    expect(syncSentNothing(totals, memoryCreations('run-1'))).toBe(true);
+    expect(syncWrites(totals, memoryCreations('run-1')).sentNothing).toBe(true);
 
     const broke = memoryCreations('run-1');
     broke.broken?.('Contact', 2);
-    expect(syncSentNothing(totals, broke)).toBe(false);
-    expect(syncSentNothing({ ...totals, totalFailed: 1 }, memoryCreations('run-1'))).toBe(false);
-    expect(syncSentNothing({ ...totals, totalSuccess: 1 }, memoryCreations('run-1'))).toBe(false);
+    expect(syncWrites(totals, broke).sentNothing).toBe(false);
+    expect(syncWrites({ ...totals, totalFailed: 1 }, memoryCreations('run-1')).sentNothing).toBe(
+      false,
+    );
+    expect(syncWrites({ ...totals, totalSuccess: 1 }, memoryCreations('run-1')).sentNothing).toBe(
+      false,
+    );
     const created = memoryCreations('run-1');
     created.note('Account', ['001000000000001AAA']);
-    expect(syncSentNothing(totals, created)).toBe(false);
+    expect(syncWrites(totals, created).sentNothing).toBe(false);
+  });
+
+  it('says a run may have written once a record was, or a call broke once out, never for a call the org answered refused', () => {
+    expect(syncWrites({ ...totals, totalFailed: 1 }, memoryCreations('run-1')).mayHaveWritten).toBe(
+      false,
+    );
+    expect(
+      syncWrites({ ...totals, totalSuccess: 1 }, memoryCreations('run-1')).mayHaveWritten,
+    ).toBe(true);
+    const broke = memoryCreations('run-1');
+    broke.broken?.('Contact', 2);
+    expect(syncWrites({ ...totals, totalFailed: 2 }, broke).mayHaveWritten).toBe(true);
+    const created = memoryCreations('run-1');
+    created.note('Account', ['001000000000001AAA']);
+    expect(syncWrites(totals, created).mayHaveWritten).toBe(true);
   });
 });

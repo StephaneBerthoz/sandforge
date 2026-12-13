@@ -4,6 +4,7 @@
  */
 
 import { bothLines, type CallLine } from '../src/core/engine/callLines.js';
+import type { WriterCalls } from '../src/modules/sync/BulkDataWriter.js';
 import type { SyncExecutionResult } from '@sandforge/shared';
 import {
   OverwritesRead,
@@ -40,6 +41,8 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
    * call that may have written, whatever its answer said.
    */
   callsSettled(): number;
+  /** How many of its calls broke once they were out: the org may hold their records. */
+  callsBroken(): number;
 } {
   const byObject = new Map<string, string[]>();
   const overwrites = new OverwritesRead();
@@ -51,6 +54,7 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
   let first: string | undefined;
   let lastWrite: string | undefined;
   let settled = 0;
+  let broke = 0;
   /** A call goes or answers: the first dates the run's first write, each its last. */
   const calling = (rows: number): void => {
     if (rows <= 0) return;
@@ -71,6 +75,7 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
     // A call that broke once out may have written: kept as one the org answered.
     broken: () => {
       settled++;
+      broke++;
     },
     note: (objectApiName, ids) => {
       if (ids.length === 0) return;
@@ -131,6 +136,7 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
         ids: [...ids.values()],
       })),
     callsSettled: () => settled,
+    callsBroken: () => broke,
   };
 }
 
@@ -146,21 +152,9 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
 export function bothRecorders(
   summary: SyncCreationRecorder,
   file: SyncCreationRecorder | undefined,
-): SyncCreationRecorder & {
-  /** Whether the line of a call was refused, the call not sent (`runFileStopOf`). */
-  callRefused(): boolean;
-} {
-  let refused = false;
-  /** `line`, its refusal noted as it comes. */
-  const watched = (line: CallLine): CallLine => {
-    line?.then(undefined, () => {
-      refused = true;
-    });
-    return line;
-  };
-  if (!file) return { ...summary, callRefused: () => refused };
+): SyncCreationRecorder {
+  if (!file) return summary;
   return {
-    callRefused: () => refused,
     runId: summary.runId,
     note: (objectApiName, ids, at) => {
       summary.note(objectApiName, ids, at);
@@ -174,11 +168,9 @@ export function bothRecorders(
     },
     // The call goes once both have its line: the summary's at once, the file's once on the disk.
     sending: (objectApiName, rows, call) =>
-      watched(
-        bothLines(
-          summary.sending?.(objectApiName, rows, call),
-          file.sending?.(objectApiName, rows, call),
-        ),
+      bothLines(
+        summary.sending?.(objectApiName, rows, call),
+        file.sending?.(objectApiName, rows, call),
       ),
     answered: (objectApiName, ids) => {
       summary.answered?.(objectApiName, ids);
@@ -190,9 +182,7 @@ export function bothRecorders(
       file.broken?.(objectApiName, rows);
     },
     writing: (objectApiName, rows) =>
-      watched(
-        bothLines(summary.writing?.(objectApiName, rows), file.writing?.(objectApiName, rows)),
-      ),
+      bothLines(summary.writing?.(objectApiName, rows), file.writing?.(objectApiName, rows)),
     touched: (objectApiName, rows) => {
       summary.touched?.(objectApiName, rows);
       file.touched?.(objectApiName, rows);
@@ -226,23 +216,60 @@ export function bothRecorders(
 }
 
 /**
- * Whether a Sync run sent nothing that could have written, as it returned:
- * no call answered, none that broke once out, no record written or refused,
- * none created, deleted or written over (`runFileStopOf`).
+ * The calls a writer awaits the lines of (`WriterCalls.sending`, `opened`),
+ * each refusal noted as it comes: what stopped a run before a call
+ * (`runFileStopOf`). The line an update or a delete is given once it answered
+ * (`syncWriterCalls`) is waited on by no call: refused, it stopped none, and
+ * a run that went to its end read as one its file stopped.
  */
-export function syncSentNothing(
+export function watchingCalls(calls: WriterCalls): WriterCalls & {
+  /** Whether the line of a call was refused, the call not sent. */
+  callRefused(): boolean;
+} {
+  let refused = false;
+  /** `line`, its refusal noted as it comes. */
+  const watched = (line: CallLine): CallLine => {
+    line?.then(undefined, () => {
+      refused = true;
+    });
+    return line;
+  };
+  return {
+    ...calls,
+    sending: (objectName, operation, rows) => watched(calls.sending(objectName, operation, rows)),
+    ...(calls.opened
+      ? {
+          opened: (objectName, operation, rows, jobId) =>
+            watched(calls.opened?.(objectName, operation, rows, jobId)),
+        }
+      : {}),
+    callRefused: () => refused,
+  };
+}
+
+/**
+ * What a Sync run wrote, as it returned, for the stop its file caused
+ * (`runFileStopOf`): whether it sent nothing that could have written — no
+ * call answered, none that broke once out, no record written or refused, none
+ * created, deleted or written over —, and whether it may have written: a
+ * record written, created, deleted or written over, or a call that broke
+ * once out.
+ */
+export function syncWrites(
   result: Pick<SyncExecutionResult, 'totalSuccess' | 'totalFailed'>,
   kept: Pick<
     ReturnType<typeof memoryCreations>,
-    'callsSettled' | 'created' | 'deletions' | 'overwritten'
+    'callsSettled' | 'callsBroken' | 'created' | 'deletions' | 'overwritten'
   >,
-): boolean {
-  return (
-    kept.callsSettled() === 0 &&
-    result.totalSuccess === 0 &&
-    result.totalFailed === 0 &&
-    kept.created().length === 0 &&
-    kept.deletions().length === 0 &&
-    kept.overwritten().length === 0
-  );
+): { sentNothing: boolean; mayHaveWritten: boolean } {
+  const recorded =
+    kept.created().length > 0 || kept.deletions().length > 0 || kept.overwritten().length > 0;
+  return {
+    sentNothing:
+      kept.callsSettled() === 0 &&
+      result.totalSuccess === 0 &&
+      result.totalFailed === 0 &&
+      !recorded,
+    mayHaveWritten: result.totalSuccess > 0 || kept.callsBroken() > 0 || recorded,
+  };
 }

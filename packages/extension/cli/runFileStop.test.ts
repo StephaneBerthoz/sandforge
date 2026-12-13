@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { runFileStopOf, seedSentNothing, type RunFileState } from './runFileStop.js';
+import { runFileStopOf, seedWrites, type RunFileState } from './runFileStop.js';
 
 const DISK = 'ENOSPC: no space left on device, write';
 /** A run its orchestrator returned stopped, as it returns a cancelled one. */
@@ -9,6 +9,7 @@ const STATE: RunFileState = {
   interrupted: false,
   callRefused: true,
   sentNothing: false,
+  mayHaveWritten: true,
 };
 
 describe('runFileStopOf', () => {
@@ -26,8 +27,11 @@ describe('runFileStopOf', () => {
     });
   });
 
-  it('says it partial whatever its calls answered: it left rows unsent', () => {
+  it('says it partial once it may have written, a failure when nothing was written for certain', () => {
     expect(runFileStopOf({ ...STOPPED, status: 'failure' }, STATE)?.result.status).toBe('partial');
+    expect(runFileStopOf(STOPPED, { ...STATE, mayHaveWritten: false })?.result.status).toBe(
+      'failure',
+    );
   });
 
   it('says a run sent nothing as it was told, which its command refuses', () => {
@@ -41,10 +45,23 @@ describe('runFileStopOf', () => {
   });
 });
 
-describe('seedSentNothing', () => {
+describe('seedWrites', () => {
   it('says a seed sent nothing only when it created none and had none refused, a call broken once out among them', () => {
-    expect(seedSentNothing({ totalRecordsCreated: 0, totalRecordsFailed: 0 })).toBe(true);
-    expect(seedSentNothing({ totalRecordsCreated: 0, totalRecordsFailed: 2 })).toBe(false);
-    expect(seedSentNothing({ totalRecordsCreated: 1, totalRecordsFailed: 0 })).toBe(false);
+    expect(
+      seedWrites({ totalRecordsCreated: 0, totalRecordsFailed: 0 }, undefined).sentNothing,
+    ).toBe(true);
+    expect(
+      seedWrites({ totalRecordsCreated: 0, totalRecordsFailed: 2 }, undefined).sentNothing,
+    ).toBe(false);
+    expect(
+      seedWrites({ totalRecordsCreated: 1, totalRecordsFailed: 0 }, undefined).sentNothing,
+    ).toBe(false);
+  });
+
+  it('says a seed may have written once it created a record, or a call broke once out', () => {
+    const none = { totalRecordsCreated: 0, totalRecordsFailed: 2 };
+    expect(seedWrites(none, { callBroke: () => false }).mayHaveWritten).toBe(false);
+    expect(seedWrites(none, { callBroke: () => true }).mayHaveWritten).toBe(true);
+    expect(seedWrites({ ...none, totalRecordsCreated: 1 }, undefined).mayHaveWritten).toBe(true);
   });
 });
