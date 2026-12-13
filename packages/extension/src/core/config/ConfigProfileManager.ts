@@ -106,7 +106,11 @@ const CATEGORY_PREFIXES: Record<ConfigCategory, string> = {
   syncMappings: 'sync:config:',
   forgePlans: 'forge:templates',
   pipelines: 'pipeline:saved:',
-  anonymizationTemplates: 'anonymization:',
+  // The templates alone: the checkpoints of masking runs, the marks of the
+  // runs writing and the last run that said where it got are kept under
+  // `anonymization:` too, with record Ids, and are this machine's: exported,
+  // an import put back where a run stopped long since.
+  anonymizationTemplates: 'anonymization:template:',
   // The templates the Seed gallery lists as the user's, one entry each
   // (`SeedTemplateStore`): a pipeline's Seed step names one by its id.
   seedTemplates: 'seed:template:',
