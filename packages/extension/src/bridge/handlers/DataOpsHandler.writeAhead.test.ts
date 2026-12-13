@@ -877,58 +877,75 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
       );
     });
 
+    /**
+     * Probe A of the review: 5,000 contacts, the rows 4,501 to 4,600 refused;
+     * from the third update of the first page on, the journal's folder takes
+     * no new file — the head of the next page cannot be written, nor the
+     * journal removed — and the run ends by itself, partial. With `clockBack`,
+     * the clock is set back ten minutes as the journal is given up: decided
+     * by dates, where the run said it got came before its journal began.
+     */
+    async function givenUpAndEnded(clockBack: boolean): Promise<void> {
+      saveContactPoints();
+      const org = contactsOrg(5000);
+      vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+      org.refuse((n) => n > 4500 && n <= 4600);
+      const dir = path.join(folder, 'masking-journal');
+      const inner = org.connection.sobject;
+      if (clockBack) vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
+      org.connection.sobject = () => ({
+        update: async (batch: Array<Record<string, unknown>>) => {
+          if (org.updates.length === 2) {
+            chmodSync(dir, 0o500);
+            if (clockBack) vi.setSystemTime(Date.now() - 10 * 60_000);
+          }
+          return inner().update(batch);
+        },
+      });
+      const first = processOver();
+      try {
+        await first.send('dataops:anonymize', POINTS, 'run-1');
+      } finally {
+        chmodSync(dir, 0o700);
+        vi.useRealTimers();
+      }
+      org.connection.sobject = inner;
+      expect(first.last('dataops:anonymize:response')?.payload).toMatchObject({
+        status: 'partial',
+        recordsNotMasked: 100,
+      });
+      // Given up at row 2,000, and left on the disk.
+      expect(journals()).toHaveLength(1);
+      org.refuse(() => false);
+
+      const next = processOver();
+      const offered = (await offeredBy(next, POINTS, 'coverage')) as
+        { id: string; objects: Array<Record<string, unknown>> } | undefined;
+      // Where the run said it got as it ended, not where its journal stopped.
+      expect(offered?.objects).toEqual([
+        { objectApiName: 'Contact', done: true, toReadBack: 0, toRetry: 100 },
+      ]);
+      expect(journals()).toEqual([]);
+      const updatesBefore = org.updates.length;
+      await next.send('dataops:anonymize', { ...POINTS, resumeFrom: offered?.id }, 'run-2');
+      expect(next.last('dataops:anonymize:response')?.payload).toMatchObject({
+        status: 'success',
+        recordsNotMasked: 0,
+      });
+      expect(org.updates.slice(updatesBefore).flat()).toEqual(
+        org.rows.slice(4500, 4600).map((row) => row.Id),
+      );
+    }
+
     // A folder that takes no new file but keeps what it holds: Windows has no such mode, and root ignores it.
     it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       'takes no journal its run gave up on an error and left, once that run ended by itself and said where it got',
-      async () => {
-        saveContactPoints();
-        const org = contactsOrg(5000);
-        vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
-        org.refuse((n) => n > 4500 && n <= 4600);
-        const dir = path.join(folder, 'masking-journal');
-        const inner = org.connection.sobject;
-        // From the third update of the first page on, the journal's folder
-        // takes no new file: the head of the next page cannot be written, nor
-        // the journal removed.
-        org.connection.sobject = () => ({
-          update: async (batch: Array<Record<string, unknown>>) => {
-            if (org.updates.length === 2) chmodSync(dir, 0o500);
-            return inner().update(batch);
-          },
-        });
-        const first = processOver();
-        try {
-          await first.send('dataops:anonymize', POINTS, 'run-1');
-        } finally {
-          chmodSync(dir, 0o700);
-        }
-        org.connection.sobject = inner;
-        expect(first.last('dataops:anonymize:response')?.payload).toMatchObject({
-          status: 'partial',
-          recordsNotMasked: 100,
-        });
-        // Given up at row 2,000, and left on the disk.
-        expect(journals()).toHaveLength(1);
-        org.refuse(() => false);
+      () => givenUpAndEnded(false),
+    );
 
-        const next = processOver();
-        const offered = (await offeredBy(next, POINTS, 'coverage')) as
-          { id: string; objects: Array<Record<string, unknown>> } | undefined;
-        // Where the run said it got as it ended, not where its journal stopped.
-        expect(offered?.objects).toEqual([
-          { objectApiName: 'Contact', done: true, toReadBack: 0, toRetry: 100 },
-        ]);
-        expect(journals()).toEqual([]);
-        const updatesBefore = org.updates.length;
-        await next.send('dataops:anonymize', { ...POINTS, resumeFrom: offered?.id }, 'run-2');
-        expect(next.last('dataops:anonymize:response')?.payload).toMatchObject({
-          status: 'success',
-          recordsNotMasked: 0,
-        });
-        expect(org.updates.slice(updatesBefore).flat()).toEqual(
-          org.rows.slice(4500, 4600).map((row) => row.Id),
-        );
-      },
+    it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+      'takes no such journal either when the clock was set back as the run went',
+      () => givenUpAndEnded(true),
     );
 
     it('takes no journal begun before a run that said where it got since, on a host that keeps none', async () => {
@@ -1008,7 +1025,7 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
       expect(
         next.last('dataops:anonymize:coverage:response')?.payload.resumeRefused,
       ).toBeUndefined();
-      expect(config.get('anonymization:writing:org-1:tpl-nulls')).toBeUndefined();
+      expect(config.getKeysByPrefix('anonymization:writing:org-1:tpl-nulls:')).toEqual([]);
     });
 
     it('says, as a resume fails once it read rows back, how many held what the call had sent, and counts them not as masked', async () => {

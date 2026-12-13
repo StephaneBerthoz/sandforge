@@ -112,6 +112,7 @@ import {
   type MaskingCheckpoint,
   type MaskingCheckpointStore,
   type MaskingProgress,
+  type MaskingWritingMark,
 } from './MaskingCheckpointStore.js';
 import { FirstWrite, resumeRefusals, type MaskedRun } from './maskingResume.js';
 
@@ -143,6 +144,12 @@ const headSchema = z.object({
   fingerprint: checkpointSchema.shape.fingerprint,
   writer: z.object({ pid: z.number().int(), hostStartedAt: z.string() }),
   startedAt: z.string(),
+  /**
+   * The last run of the template on the org that had said where it got as
+   * this journal began (`MaskingCheckpointStore.lastSettled`): a run that
+   * speaks since, while this one writes, does not take its place.
+   */
+  since: z.string().min(1).max(200).optional(),
   /** Set once the run has sent a call: what the head stands for includes what calls changed. */
   sent: z.literal(true).optional(),
   /** The records the org refused, past what a checkpoint keeps: the run is not resumed. */
@@ -410,6 +417,12 @@ export class MaskingJournals {
   /** The files this handler's runs are writing. */
   private readonly writing = new Set<string>();
 
+  /**
+   * The runs of this handler that noted they write and have not ended: alive
+   * whatever their process id says, which is this process's own.
+   */
+  private readonly runsHere = new Set<string>();
+
   constructor(private readonly deps: MaskingJournalsDeps) {}
 
   /** The folder the journals go in; none when the host keeps no backups on its disk. */
@@ -472,17 +485,28 @@ export class MaskingJournals {
     return { checkpoints, ...(refusal !== undefined ? { refusal } : {}) };
   }
 
-  /** Why a resume is refused for the mark of a run that began writing and said nothing since. */
-  private markRefusal(checkpoints: MaskingCheckpointStore, run: MaskedRun): string | undefined {
-    const mark = checkpoints.writingMark(run.orgId, run.templateId);
-    if (mark === undefined) return undefined;
-    if (mark === 'unread') return resumeRefusals.markUnread(run);
-    const alive = writtenElsewhere(
-      { writer: mark.writer, startedAt: mark.startedAt },
-      this.deps.self ?? THIS_HOST,
-      this.deps.checks,
+  /** Whether the run a mark is of writes no more: neither in this handler nor in a process alive. */
+  private died(mark: MaskingWritingMark): boolean {
+    return (
+      !this.runsHere.has(mark.runId) &&
+      !writtenElsewhere(
+        { writer: mark.writer, startedAt: mark.startedAt },
+        this.deps.self ?? THIS_HOST,
+        this.deps.checks,
+      )
     );
-    return alive ? resumeRefusals.markAlive(run, mark) : resumeRefusals.markStopped(run, mark);
+  }
+
+  /** Why a resume is refused for the marks of runs that began writing and said nothing since. */
+  private markRefusal(checkpoints: MaskingCheckpointStore, run: MaskedRun): string | undefined {
+    const { marks, unread } = checkpoints.writingMarks(run.orgId, run.templateId);
+    const here = marks.find((mark) => this.runsHere.has(mark.runId));
+    if (here) return resumeRefusals.writtenHere(run);
+    const alive = marks.find((mark) => !this.died(mark));
+    if (alive) return resumeRefusals.markAlive(run, alive);
+    if (unread) return resumeRefusals.markUnread(run);
+    const stopped = marks.at(-1);
+    return stopped ? resumeRefusals.markStopped(run, stopped) : undefined;
   }
 
   /**
@@ -495,7 +519,21 @@ export class MaskingJournals {
     run: { runId: string; carriesOn?: string; orgId: string; templateId: string },
     journal: MaskingWriteAhead | undefined,
   ): FirstWrite {
-    return new FirstWrite(this.deps.checkpoints(), run, this.deps.self ?? THIS_HOST, journal);
+    return new FirstWrite(this.deps.checkpoints(), run, this.deps.self ?? THIS_HOST, journal, () =>
+      this.runsHere.add(run.runId),
+    );
+  }
+
+  /**
+   * The store a run of this handler says where it got through, as it ends:
+   * the run writes no more here. Of a whole run (`whole`), what it says takes
+   * the place of the runs that died writing (`MaskingCheckpointStore`).
+   */
+  settling(runId: string, whole: boolean): MaskingCheckpointStore {
+    this.runsHere.delete(runId);
+    return this.deps
+      .checkpoints()
+      .of(runId, whole ? (marks) => marks.filter((mark) => this.died(mark)) : undefined);
   }
 
   private adopt(
@@ -544,25 +582,15 @@ export class MaskingJournals {
         refusal: resumeRefusals.writtenElsewhere(run, head.runId, head.writer.pid),
       };
     }
-    // Begun before a run said where it got — its own run ended, the journal
-    // given up and left; or a run before it whose journal stayed — it says no
-    // more where the org stands: the store holds what that run said.
+    // Of a last run that said where it got that cannot be read, no journal is
+    // told for where the org stands, nor removed: a read that failed is no answer.
     const settled = checkpoints.lastSettled(orgId, templateId);
-    if (
-      settled === 'unread' ||
-      (settled !== undefined && Date.parse(settled.at) > Date.parse(head.startedAt))
-    ) {
-      removeQuietly(file);
-      this.deps.log(
-        `[WARN] dataops:anonymize: ${file}, the journal of masking run ${head.runId}, was ` +
-          `begun before ${settled === 'unread' ? 'a run' : `run ${settled.runId}`} said where ` +
-          `it got: it is not taken for where the org stands${existsSync(file) ? ', and is left as it is' : ', and is removed'}.`,
-      );
-      return { state: 'none' };
+    if (settled === 'unread') {
+      return { state: 'unread', refusal: resumeRefusals.settledUnread(run, file) };
     }
     // Given up as the run went, and left on the disk: it stops short of where the run got.
-    const mark = checkpoints.writingMark(orgId, templateId);
-    if (typeof mark === 'object' && mark.runId === head.runId && mark.journal === 'none') {
+    const mark = checkpoints.markOf(orgId, templateId, head.runId);
+    if (mark?.journal === 'none') {
       this.deps.log(
         `[WARN] dataops:anonymize: ${file} was given up by masking run ${head.runId} as it ` +
           'went, stops short of where it got, and is left as it is.',
@@ -573,6 +601,37 @@ export class MaskingJournals {
       statSync(file, { throwIfNoEntry: false })?.mtime.toISOString() ?? new Date().toISOString();
     const made = checkpointOfJournal(head, lines, savedAt);
     const said = `[INFO] dataops:anonymize: masking run ${head.runId} of ${templateId} on ${orgId}`;
+    // Begun before the last run that said where it got had spoken, decided by
+    // name, never by date: of that run, or of one it took the place of, the
+    // journal says no more where the org stands, and goes; of any other run,
+    // one that wrote while that run spoke, a journal that sent calls is no
+    // answer either way, and stays, named.
+    if (settled !== undefined && head.since !== settled.runId) {
+      if (head.runId === settled.runId || settled.superseded.includes(head.runId)) {
+        removeQuietly(file);
+        const whose =
+          head.runId === settled.runId
+            ? 'a run that said where it got as it ended'
+            : `a run whose place run ${settled.runId} took as it said where it got`;
+        this.deps.log(
+          `[WARN] dataops:anonymize: ${file}, the journal of masking run ${head.runId}, is of ` +
+            `${whose}: it is not taken for where the org stands, and is ` +
+            `${existsSync(file) ? 'left as it is' : 'removed'}.`,
+        );
+        return { state: 'none' };
+      }
+      if (made.sent) {
+        this.deps.log(
+          `[WARN] dataops:anonymize: ${file}, the journal of masking run ${head.runId}, was ` +
+            `begun before run ${settled.runId} said where it got, which did not take its place, ` +
+            'and is left as it is.',
+        );
+        return {
+          state: 'unread',
+          refusal: resumeRefusals.journalOverlapped(run, file, head.runId, settled.runId),
+        };
+      }
+    }
     // Said past the bound before any call: nothing the store kept was overtaken.
     if (head.beyond !== undefined && made.sent) {
       checkpoints.clear(orgId, templateId);
@@ -668,6 +727,8 @@ export class MaskingJournals {
       return undefined;
     }
     const self = this.deps.self ?? THIS_HOST;
+    // The last run that had spoken as this one begins, by name: see `since`.
+    const settled = this.deps.checkpoints().lastSettled(run.orgId, run.templateId);
     const journal = new MaskingWriteAhead(
       file,
       {
@@ -679,6 +740,7 @@ export class MaskingJournals {
         fingerprint: run.fingerprint,
         writer: { pid: self.pid, hostStartedAt: self.startedAt },
         startedAt: new Date().toISOString(),
+        ...(typeof settled === 'object' ? { since: settled.runId } : {}),
         ...(run.rules ? { rules: run.rules } : {}),
       },
       () => ({ ...standing(), namesGiven: names.namesGiven() }),

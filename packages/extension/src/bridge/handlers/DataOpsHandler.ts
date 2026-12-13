@@ -6342,7 +6342,7 @@ export class DataOpsHandler implements DomainHandler {
       checkpointSettled = true;
       // A run of every record read to its end says where the org stands, whatever died before it.
       const whole = carriesOn === undefined && !sliceSet && tallies.every((t) => t.done);
-      const checkpoints = new MaskingCheckpointStore(this.deps.configStore, operationId, whole);
+      const checkpoints = this.journals.settling(operationId, whole);
       const { recordsNotMasked } = maskingTotals(tallies);
       // A call whose answer never came may have changed the org as well.
       const handled = tallies.reduce(

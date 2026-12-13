@@ -141,6 +141,16 @@ export const resumeRefusals = {
   journalCut: (run: MaskedRun, file: string, runId: string): string =>
     `${noResume(run)}: run ${runId} gave its journal up on an error as it went, and ${file} ` +
     `stops short of where it got, so where it stopped is not known. ${wholeAgain(run)}`,
+  /** Of the last run that said where it got, what this machine kept does not read. */
+  settledUnread: (run: MaskedRun, file: string): string =>
+    `${noResume(run)}: what this machine kept of the last run that said where it got does ` +
+    `not read, so its journal, ${file}, cannot be told for where the org stands, and is left ` +
+    `as it is. ${wholeAgain(run)}`,
+  /** A journal begun before another run spoke, by a run that run did not take the place of. */
+  journalOverlapped: (run: MaskedRun, file: string, runId: string, spoke: string): string =>
+    `${noResume(run)}: its journal, ${file}, is of run ${runId}, which was writing when run ` +
+    `${spoke} said where it got, so neither says where the org stands; the journal is left ` +
+    `as it is. ${wholeAgain(run)}`,
   /** The run is going on in this window, or on this command line. */
   writtenHere: (run: MaskedRun): string =>
     `${noResume(run)} while it goes on here: its end says where it stopped. The resume masked ` +
@@ -195,11 +205,16 @@ export class FirstWrite {
    * @param journal - The run's journal, if it writes one: given up as the
    *   run goes, the note says so, and a journal left of it is not adopted.
    */
+  /**
+   * @param registered - Told once the note is kept: the run writes, alive in
+   *   this handler whatever its process id says.
+   */
   constructor(
     private readonly store: MaskingCheckpointStore,
     private readonly run: { runId: string; carriesOn?: string; orgId: string; templateId: string },
     private readonly self: RunWriterHost,
     journal?: JournalOfRun,
+    private readonly registered: () => void = () => undefined,
   ) {
     this.journal = journal !== undefined && !journal.broken ? 'kept' : 'none';
     journal?.whenGivenUp(() => this.givenUp());
@@ -233,6 +248,7 @@ export class FirstWrite {
       );
     }
     this.mark = mark;
+    this.registered();
   }
 
   /** The run's journal was given up: the note says so, once it is taken. */

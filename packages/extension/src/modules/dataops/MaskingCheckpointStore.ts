@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import * as z from 'zod';
 import type { AnonymizationTemplateRule, MaskingResumeObject } from '@sandforge/shared';
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
-import { writtenElsewhere } from '../sync/runWriter.js';
 
 /** Key prefix for masking checkpoints in the config store. */
 const CHECKPOINT_PREFIX = 'anonymization:checkpoint:';
@@ -11,18 +10,32 @@ const CHECKPOINT_PREFIX = 'anonymization:checkpoint:';
 /** Config store category for masking checkpoints. */
 const CHECKPOINT_CATEGORY = 'anonymizationCheckpoints';
 
-/** Key prefix for the mark a masking run of whole objects leaves as it begins writing. */
+/**
+ * Key prefix for the mark a masking run of whole objects leaves as it begins
+ * writing, one per run: `<prefix><org>:<template>:<run>`.
+ */
 const WRITING_PREFIX = 'anonymization:writing:';
 
-/** Key prefix for when the last run of a template on an org said where it got. */
+/** Key prefix for the last run of a template on an org that said where it got. */
 const SETTLED_PREFIX = 'anonymization:settled:';
+
+/** The most runs a settled entry names as taken the place of: the latest kept. */
+const MAX_SUPERSEDED = 50;
 
 /**
  * The last run of a template on an org that said where it got, as it ended,
- * and when: a journal begun before then says no more where the org stands
- * (`maskingWriteAhead.ts`).
+ * by name, never by date: and the runs its word took the place of — the run
+ * before it that had spoken, those that run had taken the place of, and,
+ * of a whole run, the runs that died writing whose marks it took back. A
+ * journal of any of them says no more where the org stands; a journal begun
+ * since that run spoke names it (`maskingWriteAhead.ts`). Decided by dates, a
+ * clock set back during a run, or a run that spoke while another was
+ * writing, had a journal taken for where the org stood, or destroyed.
  */
-const settledSchema = z.object({ runId: z.string().min(1).max(200), at: z.string() });
+const settledSchema = z.object({
+  runId: z.string().min(1).max(200),
+  superseded: z.array(z.string().min(1).max(200)).max(MAX_SUPERSEDED),
+});
 
 /**
  * The most record ids the org refused that a checkpoint keeps, over all its
@@ -187,6 +200,16 @@ export type MaskingProgress = z.infer<typeof progressSchema>;
 /** The mark a masking run leaves as it begins writing: see {@link MaskingCheckpointStore.markWriting}. */
 export type MaskingWritingMark = z.infer<typeof writingMarkSchema>;
 
+/** The last run that said where it got: see {@link MaskingCheckpointStore.lastSettled}. */
+export type MaskingSettled = z.infer<typeof settledSchema>;
+
+/** The marks kept of a template on an org, and whether one does not read as a mark. */
+export interface MaskingWritingMarks {
+  marks: MaskingWritingMark[];
+  /** Kept entries that do not read as a mark: a read that fails is not taken for none. */
+  unread: boolean;
+}
+
 /** A row of an update whose answer never came back, as a checkpoint keeps it. */
 export type UnconfirmedRow = z.infer<typeof unconfirmedSchema>;
 
@@ -323,27 +346,43 @@ export function refusedCount(objects: readonly MaskingProgress[]): number {
  * pattern AnonymizationTemplateStore follows. One checkpoint per org and
  * template: the next run of the same template on the same org replaces it.
  *
- * It keeps beside it the mark of a run of whole objects that began writing
- * and has not yet said where it got ({@link markWriting}). A run killed with
- * no journal — on a host that keeps no backups, or once its journal was given
- * up on an error — left the checkpoint of the run before it, which a resume
- * took up: it masked again, over what the killed run had masked, the rows
- * that run had left.
+ * It keeps beside it the marks of the runs of whole objects that began
+ * writing and have not yet said where they got ({@link markWriting}), one
+ * per run. A run killed with no journal — on a host that keeps no backups,
+ * or once its journal was given up on an error — left the checkpoint of the
+ * run before it, which a resume took up: it masked again, over what the
+ * killed run had masked, the rows that run had left. One mark for all runs
+ * let a run that began while another wrote take the other's mark away.
  */
 export class MaskingCheckpointStore {
   /**
    * @param configStore - The configuration store backend.
    * @param by - The run whose checkpoint this store saves or clears: once it
-   *   has, the run said where it got, and its mark goes.
-   * @param whole - Of that run, whether it was a run of every record of its
-   *   objects, no resume and not in slices, read to its end: what it says
-   *   then takes the place of the mark a run that died left too.
+   *   has, the run said where it got ({@link said}).
+   * @param dead - Of that run, when it was a run of every record of its
+   *   objects, no resume and not in slices, read to its end: the marks of
+   *   the runs that died writing, which what it says takes the place of.
+   *   Absent for any other run.
    */
   constructor(
     private readonly configStore: ConfigStore,
     private readonly by?: string,
-    private readonly whole = false,
+    private readonly dead?: (marks: readonly MaskingWritingMark[]) => MaskingWritingMark[],
   ) {}
+
+  /**
+   * This store, as the store of the run `runId` saves or clears where it got
+   * through ({@link said}).
+   *
+   * @param dead - Of a whole run, of the marks of other runs, those of runs
+   *   that died writing.
+   */
+  of(
+    runId: string,
+    dead?: (marks: readonly MaskingWritingMark[]) => MaskingWritingMark[],
+  ): MaskingCheckpointStore {
+    return new MaskingCheckpointStore(this.configStore, runId, dead);
+  }
 
   /**
    * The checkpoint of a run of this template on this org, when its rules and
@@ -424,91 +463,113 @@ export class MaskingCheckpointStore {
 
   /**
    * The run this store is of saved or cleared where it got, in place of what
-   * the store held: its mark goes, and when it did is kept, so that no
-   * journal begun before it is taken for where the org stands. A journal
-   * given up on an error and left on the disk, its run's mark gone with the
-   * run's end, was adopted, and a resume masked again what the run had masked
-   * past where the journal stopped. Of a whole run, the mark of a run that
-   * died goes too, and one that does not read: the run read every record
-   * since, and the store holds its word alone. Nothing for a store of no run.
+   * the store held. First kept, by name: it spoke, and took the place of the
+   * run that spoke before it, of the runs that one took the place of, and,
+   * of a whole run, of the runs that died writing; no journal of any of them
+   * is taken for where the org stands any more. Then its own mark goes, and
+   * the marks of those dead runs. Kept in that order, a stop between the two
+   * leaves the mark, never neither. Nothing for a store of no run.
    */
   private said(orgId: string, templateId: string): void {
     if (this.by === undefined) return;
-    this.unmark(orgId, templateId);
+    const runId = this.by;
+    const { marks, unread } = this.writingMarks(orgId, templateId);
+    const dead = this.dead?.(marks.filter((mark) => mark.runId !== runId)) ?? [];
+    const before = this.lastSettled(orgId, templateId);
+    const took = [
+      ...dead.map((mark) => mark.runId),
+      ...(typeof before === 'object' ? [before.runId, ...before.superseded] : []),
+    ];
+    const superseded = [...new Set(took)].filter((id) => id !== runId).slice(0, MAX_SUPERSEDED);
     this.configStore.set(
       `${SETTLED_PREFIX}${orgId}:${templateId}`,
-      { runId: this.by, at: new Date().toISOString() },
+      { runId, superseded },
       CHECKPOINT_CATEGORY,
     );
-    const mark = this.whole ? this.writingMark(orgId, templateId) : undefined;
-    if (
-      mark === 'unread' ||
-      (mark !== undefined && !writtenElsewhere({ writer: mark.writer, startedAt: mark.startedAt }))
-    ) {
-      this.configStore.delete(this.markKey(orgId, templateId));
+    this.unmark(orgId, templateId, runId);
+    for (const mark of dead) this.unmark(orgId, templateId, mark.runId);
+    // A whole run read every record since: an entry that does not read as a mark says no more.
+    if (this.dead && unread) {
+      for (const key of this.markKeys(orgId, templateId)) {
+        if (!writingMarkSchema.safeParse(this.configStore.get(key)).success) {
+          this.configStore.delete(key);
+        }
+      }
     }
   }
 
   /**
-   * When the last run of the template on the org said where it got, and
-   * which; `unread` for an entry that does not read as one.
+   * The last run of the template on the org that said where it got, by name,
+   * and the runs it took the place of; `unread` for an entry that does not
+   * read as one.
    */
-  lastSettled(
-    orgId: string,
-    templateId: string,
-  ): { runId: string; at: string } | 'unread' | undefined {
+  lastSettled(orgId: string, templateId: string): MaskingSettled | 'unread' | undefined {
     const key = `${SETTLED_PREFIX}${orgId}:${templateId}`;
     if (!this.configStore.has(key)) return undefined;
     const parsed = settledSchema.safeParse(this.configStore.get(key));
-    return parsed.success && Number.isFinite(Date.parse(parsed.data.at)) ? parsed.data : 'unread';
+    return parsed.success ? parsed.data : 'unread';
   }
 
   /**
    * Note, before its first write, that a run of whole objects writes the org
-   * with the template: in place of the mark of a run before it.
+   * with the template: its own mark, beside those of other runs.
    *
    * @throws When the store cannot keep it: the run then writes nothing.
    */
   markWriting(mark: MaskingWritingMark): void {
     this.configStore.set(
-      this.markKey(mark.orgId, mark.templateId),
+      this.markKey(mark.orgId, mark.templateId, mark.runId),
       writingMarkSchema.parse(mark),
       CHECKPOINT_CATEGORY,
     );
   }
 
   /**
-   * The mark of the run of the template on the org that began writing and has
-   * not said where it got; `unread` when an entry is kept that does not read
-   * as one — a read that fails is not taken for none.
+   * The marks of the runs of the template on the org that began writing and
+   * have not said where they got, and whether an entry kept among them does
+   * not read as a mark.
    */
-  writingMark(orgId: string, templateId: string): MaskingWritingMark | 'unread' | undefined {
-    const key = this.markKey(orgId, templateId);
-    if (!this.configStore.has(key)) return undefined;
-    const parsed = writingMarkSchema.safeParse(this.configStore.get(key));
-    return parsed.success && parsed.data.orgId === orgId && parsed.data.templateId === templateId
-      ? parsed.data
-      : 'unread';
+  writingMarks(orgId: string, templateId: string): MaskingWritingMarks {
+    const marks: MaskingWritingMark[] = [];
+    let unread = false;
+    for (const key of this.markKeys(orgId, templateId)) {
+      const parsed = writingMarkSchema.safeParse(this.configStore.get(key));
+      if (!parsed.success) unread = true;
+      else if (parsed.data.orgId === orgId && parsed.data.templateId === templateId) {
+        marks.push(parsed.data);
+      }
+    }
+    return { marks, unread };
+  }
+
+  /** The mark of one run of the template on the org, if it reads as one. */
+  markOf(orgId: string, templateId: string, runId: string): MaskingWritingMark | undefined {
+    const parsed = writingMarkSchema.safeParse(
+      this.configStore.get(this.markKey(orgId, templateId, runId)),
+    );
+    return parsed.success && parsed.data.runId === runId ? parsed.data : undefined;
   }
 
   /**
    * Take back the mark of `runId` — by default the run this store is of —
-   * once that run said where it got, or wrote nothing. The mark of another
-   * run, which began writing since, stays.
+   * once that run said where it got, or wrote nothing. The marks of other
+   * runs stay.
    */
   unmark(orgId: string, templateId: string, runId: string | undefined = this.by): void {
     if (runId === undefined) return;
-    const mark = this.writingMark(orgId, templateId);
-    if (mark !== undefined && mark !== 'unread' && mark.runId === runId) {
-      this.configStore.delete(this.markKey(orgId, templateId));
-    }
+    this.configStore.delete(this.markKey(orgId, templateId, runId));
   }
 
   private key(orgId: string, templateId: string): string {
     return `${CHECKPOINT_PREFIX}${orgId}:${templateId}`;
   }
 
-  private markKey(orgId: string, templateId: string): string {
-    return `${WRITING_PREFIX}${orgId}:${templateId}`;
+  private markKey(orgId: string, templateId: string, runId: string): string {
+    return `${WRITING_PREFIX}${orgId}:${templateId}:${runId}`;
+  }
+
+  /** The keys of the marks of the template on the org. */
+  private markKeys(orgId: string, templateId: string): string[] {
+    return this.configStore.getKeysByPrefix(`${WRITING_PREFIX}${orgId}:${templateId}:`);
   }
 }

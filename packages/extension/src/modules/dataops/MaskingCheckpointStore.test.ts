@@ -361,7 +361,7 @@ describe('resumeSaidOf', () => {
   });
 });
 
-describe('the note a run of whole objects leaves as it begins writing', () => {
+describe('the notes the runs of whole objects leave as they begin writing, and the last run that said where it got', () => {
   let config: ConfigStore;
 
   beforeEach(() => {
@@ -369,7 +369,7 @@ describe('the note a run of whole objects leaves as it begins writing', () => {
     config.initialize();
   });
 
-  /** The note of run `runId` on org-1 with tpl-1. */
+  /** The note of run `runId` on org-1 with tpl-1, by a process long gone. */
   function mark(runId: string) {
     return {
       runId,
@@ -381,85 +381,89 @@ describe('the note a run of whole objects leaves as it begins writing', () => {
     };
   }
 
-  it('is read back as it was noted, and taken back by its own run alone', () => {
+  it('keeps one note per run, read back as noted, each taken back by its own run alone', () => {
     const store = new MaskingCheckpointStore(config);
+    store.markWriting(mark('run-1'));
     store.markWriting(mark('run-2'));
-    expect(store.writingMark('org-1', 'tpl-1')).toEqual(mark('run-2'));
-    expect(store.writingMark('org-1', 'tpl-2')).toBeUndefined();
+    expect(store.writingMarks('org-1', 'tpl-1')).toEqual({
+      marks: [mark('run-1'), mark('run-2')],
+      unread: false,
+    });
+    expect(store.writingMarks('org-1', 'tpl-2')).toEqual({ marks: [], unread: false });
+    expect(store.markOf('org-1', 'tpl-1', 'run-2')).toEqual(mark('run-2'));
 
     store.unmark('org-1', 'tpl-1', 'run-1');
-    expect(store.writingMark('org-1', 'tpl-1')).toEqual(mark('run-2'));
-    store.unmark('org-1', 'tpl-1', 'run-2');
-    expect(store.writingMark('org-1', 'tpl-1')).toBeUndefined();
+    expect(store.writingMarks('org-1', 'tpl-1').marks).toEqual([mark('run-2')]);
   });
 
-  it('is taken back once the run it is of saves or clears where it got, and no other run’s save takes it', () => {
+  it('keeps, by name, the run that said where it got and the run it took the place of, and takes back its own note after', () => {
+    new MaskingCheckpointStore(config).markWriting(mark('run-1'));
     new MaskingCheckpointStore(config).markWriting(mark('run-2'));
 
-    new MaskingCheckpointStore(config, 'run-1').save(checkpoint());
-    new MaskingCheckpointStore(config).save(checkpoint());
-    expect(new MaskingCheckpointStore(config).writingMark('org-1', 'tpl-1')).toEqual(mark('run-2'));
+    new MaskingCheckpointStore(config).of('run-1').save(checkpoint({ id: 'run-1' }));
+    expect(new MaskingCheckpointStore(config).lastSettled('org-1', 'tpl-1')).toEqual({
+      runId: 'run-1',
+      superseded: [],
+    });
+    new MaskingCheckpointStore(config).of('run-2').clear('org-1', 'tpl-1');
 
-    new MaskingCheckpointStore(config, 'run-2').save(checkpoint({ id: 'run-2' }));
-    expect(new MaskingCheckpointStore(config).writingMark('org-1', 'tpl-1')).toBeUndefined();
+    const store = new MaskingCheckpointStore(config);
+    expect(store.lastSettled('org-1', 'tpl-1')).toEqual({ runId: 'run-2', superseded: ['run-1'] });
+    expect(store.writingMarks('org-1', 'tpl-1').marks).toEqual([]);
+    // A store of no run keeps nothing of who spoke.
+    store.save(checkpoint());
+    expect(store.lastSettled('org-1', 'tpl-1')).toEqual({ runId: 'run-2', superseded: ['run-1'] });
+  });
 
-    new MaskingCheckpointStore(config).markWriting(mark('run-3'));
-    new MaskingCheckpointStore(config, 'run-3').clear('org-1', 'tpl-1');
-    expect(new MaskingCheckpointStore(config).writingMark('org-1', 'tpl-1')).toBeUndefined();
+  it('keeps who spoke before it takes back its note: a store that refuses between the two leaves the note', () => {
+    new MaskingCheckpointStore(config).markWriting(mark('run-2'));
+    const set = config.set.bind(config);
+    config.set = ((key: string, value: unknown, category?: string) => {
+      if (key.startsWith('anonymization:settled:')) throw new Error('disk full');
+      set(key, value, category);
+    }) as typeof config.set;
+
+    expect(() => new MaskingCheckpointStore(config).of('run-2').clear('org-1', 'tpl-1')).toThrow(
+      'disk full',
+    );
+    expect(new MaskingCheckpointStore(config).markOf('org-1', 'tpl-1', 'run-2')).toEqual(
+      mark('run-2'),
+    );
+  });
+
+  it('takes back, for a whole run, the notes of the runs it is told died writing, and names them', () => {
+    const store = new MaskingCheckpointStore(config);
+    store.markWriting(mark('run-1'));
+    store.markWriting(mark('run-3'));
+
+    store.of('run-2', (marks) => marks.filter((m) => m.runId === 'run-1')).clear('org-1', 'tpl-1');
+
+    expect(store.writingMarks('org-1', 'tpl-1').marks).toEqual([mark('run-3')]);
+    expect(store.lastSettled('org-1', 'tpl-1')).toEqual({ runId: 'run-2', superseded: ['run-1'] });
   });
 
   it('keeps the note of a run whose save failed: where it got was not kept', () => {
     new MaskingCheckpointStore(config).markWriting(mark('run-2'));
-    const bound = new MaskingCheckpointStore(config, 'run-2');
+    const bound = new MaskingCheckpointStore(config).of('run-2');
     const refused = Array.from({ length: MAX_CHECKPOINT_REFUSED + 1 }, (_, i) => recordId(i + 1));
 
     expect(() =>
       bound.save(checkpoint({ objects: [{ objectApiName: 'Contact', done: true, refused }] })),
     ).toThrow(/keeps at most/);
-    expect(bound.writingMark('org-1', 'tpl-1')).toEqual(mark('run-2'));
+    expect(bound.markOf('org-1', 'tpl-1', 'run-2')).toEqual(mark('run-2'));
+    expect(bound.lastSettled('org-1', 'tpl-1')).toBeUndefined();
   });
 
-  it('keeps when the run it is of said where it got, for no other store', () => {
-    const before = Date.now();
-    new MaskingCheckpointStore(config).save(checkpoint());
-    expect(new MaskingCheckpointStore(config).lastSettled('org-1', 'tpl-1')).toBeUndefined();
-
-    new MaskingCheckpointStore(config, 'run-2').clear('org-1', 'tpl-1');
-    const settled = new MaskingCheckpointStore(config).lastSettled('org-1', 'tpl-1');
-    expect(settled).toMatchObject({ runId: 'run-2' });
-    expect(Date.parse((settled as { at: string }).at)).toBeGreaterThanOrEqual(before);
-
+  it('reads a kept entry that is no note, or no settled run, as unread, never as none', () => {
+    config.set(
+      'anonymization:writing:org-1:tpl-1:run-2',
+      { runId: 'run-2' },
+      'anonymizationCheckpoints',
+    );
     config.set('anonymization:settled:org-1:tpl-1', { runId: 7 }, 'anonymizationCheckpoints');
-    expect(new MaskingCheckpointStore(config).lastSettled('org-1', 'tpl-1')).toBe('unread');
-  });
-
-  it('takes back, once a whole run saved or cleared where it got, the note of a run that died, not that of one alive', () => {
-    new MaskingCheckpointStore(config).markWriting(mark('run-1'));
-    new MaskingCheckpointStore(config, 'run-2').clear('org-1', 'tpl-1');
-    // A run that is no whole run leaves it.
-    expect(new MaskingCheckpointStore(config).writingMark('org-1', 'tpl-1')).toEqual(mark('run-1'));
-
-    new MaskingCheckpointStore(config, 'run-2', true).clear('org-1', 'tpl-1');
-    expect(new MaskingCheckpointStore(config).writingMark('org-1', 'tpl-1')).toBeUndefined();
-
-    // The process that started this test, alive, writing since a moment ago.
-    const alive = {
-      ...mark('run-3'),
-      startedAt: new Date().toISOString(),
-      writer: { pid: process.ppid, hostStartedAt: new Date().toISOString() },
-    };
-    new MaskingCheckpointStore(config).markWriting(alive);
-    new MaskingCheckpointStore(config, 'run-4', true).save(checkpoint({ id: 'run-4' }));
-    expect(new MaskingCheckpointStore(config).writingMark('org-1', 'tpl-1')).toEqual(alive);
-  });
-
-  it('reads a kept entry that is no note as unread, never as none', () => {
-    config.set('anonymization:writing:org-1:tpl-1', { runId: 'run-2' }, 'anonymizationCheckpoints');
     const store = new MaskingCheckpointStore(config);
-    expect(store.writingMark('org-1', 'tpl-1')).toBe('unread');
-    // Nor taken back as a run's own.
-    store.unmark('org-1', 'tpl-1', 'run-2');
-    expect(store.writingMark('org-1', 'tpl-1')).toBe('unread');
+    expect(store.writingMarks('org-1', 'tpl-1')).toEqual({ marks: [], unread: true });
+    expect(store.lastSettled('org-1', 'tpl-1')).toBe('unread');
   });
 
   it('refuses to note what does not read as a note', () => {
