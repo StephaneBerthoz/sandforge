@@ -380,7 +380,9 @@ describe('sandforge-autopilot — the matrix of five accounts and five opportuni
       await main(argv('--dry-run', '--json'));
 
       const printed = JSON.parse(out.join('')) as {
-        writeGate: { sourceRequestsRead?: { scan?: number; recordTypes?: number } };
+        writeGate: {
+          sourceRequestsRead?: { scan?: number; recordTypes?: number; lookups?: number };
+        };
       };
       // Both orgs' record types, a request of the source, then the five
       // opportunities copied, a page.
@@ -390,10 +392,85 @@ describe('sandforge-autopilot — the matrix of five accounts and five opportuni
       expect(read).toHaveLength(2);
       expect(printed.writeGate.sourceRequestsRead?.recordTypes).toBe(2);
       const scan = printed.writeGate.sourceRequestsRead?.scan ?? 0;
+      // And the five accounts copied, with their parent, and the five
+      // opportunities, with their account: a page each.
+      const lookups = printed.writeGate.sourceRequestsRead?.lookups ?? 0;
+      expect(lookups).toBe(2);
       expect(err.join('')).toContain(
-        `beside them, the scan and the read of the record types read ${scan + 2} request(s) of SRC ` +
-          'to make the plan',
+        'beside them, the scan, the read of the record types and the read of the lookups past a ' +
+          `cut read ${scan + 2 + lookups} request(s) of SRC to make the plan`,
       );
+    });
+
+    /** What the plan says of the five opportunities' accounts, past the five accounts copied. */
+    const ACCOUNT_PAST_THE_CUT = {
+      statusCode: 'PARENT_OUTSIDE_RUN',
+      fields: ['AccountId'],
+      count: 5,
+      message:
+        'the Account record its AccountId names is not among the first 5 Account records by Id ' +
+        'the run copies: written, this record keeps its AccountId empty; copy more of them per ' +
+        'object to take it in.',
+    };
+
+    it('announces the AccountId the cut of the accounts leaves empty, in --json and on its line', async () => {
+      // The plan said nothing of it, and the run wrote three opportunities
+      // without their account.
+      orgs();
+
+      await main(argv('--dry-run', '--json'));
+
+      const printed = JSON.parse(out.join('')) as { lookupsOutsideRun?: unknown };
+      expect(printed.lookupsOutsideRun).toEqual({ Opportunity: [ACCOUNT_PAST_THE_CUT] });
+      expect(err.join('')).toContain(
+        'lookups the run leaves empty, the record they name past the first records by Id it ' +
+          'copies of a table cut short (1 object(s)):\n' +
+          `  Opportunity  PARENT_OUTSIDE_RUN [AccountId] x5: ${ACCOUNT_PAST_THE_CUT.message}\n`,
+      );
+    });
+
+    it('reads the five opportunities it copies with their account, and counts that read', async () => {
+      const { held, sourceQueries } = orgs();
+
+      await main(argv('--dry-run', '--json'));
+
+      expect(sourceQueries).toContain('SELECT Id, AccountId FROM Opportunity ORDER BY Id');
+      const printed = JSON.parse(out.join('')) as {
+        writeGate: { sourceRequestsRead?: { lookups?: number } };
+      };
+      expect(printed.writeGate.sourceRequestsRead?.lookups).toBeGreaterThan(0);
+      expect(err.join('')).toContain('the read of the lookups past a cut read');
+      expect(held.size).toBe(0);
+    });
+
+    it('says what the run then meets: the same lookup left empty, on those of the five it writes', async () => {
+      orgs();
+      await main(argv('--dry-run', '--json'));
+      const plan = JSON.parse(out.join('')) as {
+        lookupsOutsideRun: Record<string, Array<{ statusCode: string; fields: string[] }>>;
+      };
+      out.length = 0;
+      orgs();
+
+      await main(argv('--json'));
+
+      const run = JSON.parse(out.join('')) as {
+        result: {
+          lookups: Record<
+            string,
+            { refusals: Array<{ statusCode: string; fields: string[]; count: number }> }
+          >;
+          objectOutcomes: Record<string, { failed: number }>;
+        };
+      };
+      const [planned] = plan.lookupsOutsideRun['Opportunity'] ?? [];
+      const [met] = run.result.lookups['Opportunity']?.refusals ?? [];
+      expect({ statusCode: met?.statusCode, fields: met?.fields }).toEqual({
+        statusCode: planned?.statusCode,
+        fields: planned?.fields,
+      });
+      // Five copied, two held back for their record type: three written without it.
+      expect(met?.count).toBe(5 - (run.result.objectOutcomes['Opportunity']?.failed ?? 0));
     });
 
     it('says what the run then meets: the same two held back, under the same words', async () => {

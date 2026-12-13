@@ -716,6 +716,21 @@ function outsideTheRunSaid(
   );
 }
 
+/**
+ * What a plan says, before the run, of a lookup the run will keep empty
+ * because the record it names is past the first `copied` records by Id it
+ * copies of `parent`, a selected object cut short: what the run then says
+ * under `PARENT_OUTSIDE_RUN` ({@link outsideTheRunSaid}), and what takes the
+ * record in. Nothing is copied yet: said of what the run copies.
+ */
+export function outsideTheCutForeseen(parent: string, field: string, copied: number): string {
+  return (
+    `the ${parent} record its ${field} names is not among the first ${copied} ${parent} ` +
+    `records by Id the run copies: written, this record keeps its ${field} empty; copy more ` +
+    'of them per object to take it in.'
+  );
+}
+
 /** Why the run did not write an object of its plan: what a record naming one is held back for. */
 type NotWrittenReason = 'skipped' | 'failed';
 

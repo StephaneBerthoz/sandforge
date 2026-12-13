@@ -61,7 +61,10 @@ import {
   DEFAULT_SCAN_OBJECTS,
   SchemaScanner,
 } from '../src/modules/autopilot/SchemaScanner.js';
-import type { AutopilotConnection } from '../src/modules/autopilot/SchemaScanner.js';
+import type {
+  AutopilotConnection,
+  LookupsPastTheCut,
+} from '../src/modules/autopilot/SchemaScanner.js';
 import { DependencyGraphBuilder } from '../src/modules/autopilot/DependencyGraphBuilder.js';
 import { ComplianceEngine } from '../src/modules/autopilot/ComplianceEngine.js';
 import { refusedFormsLines } from '../src/modules/forge/stages/contactPointForms.js';
@@ -72,6 +75,8 @@ import { RecordIdRemapper } from '../src/modules/autopilot/RecordIdRemapper.js';
 import {
   AutopilotExecutor,
   CUT_WITH_PARENT,
+  PARENT_OUTSIDE_RUN,
+  outsideTheCutForeseen,
   pageSoql,
   type AutopilotExecutorDeps,
   type ExecutionResult,
@@ -1152,8 +1157,24 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         };
       })()
     : undefined;
-  // And beside them, what the scan, the fit and that read took of it before any gate.
-  const sourceRequestsRead = sourceRequestsReadOf(scanRequests, fit?.report, recordTypesRead);
+  // And the lookups the run leaves empty, the record they name past the
+  // first records by Id it copies of a table cut short: a plan of five
+  // opportunities whose accounts were cut to the first five said nothing of
+  // the three the run then wrote without their account. Read as the run
+  // reads those tables, before the line below, which counts the requests.
+  const pastTheCut = args.planOnly
+    ? await new SchemaScanner().lookupsPastTheCut(
+        sourceConn as unknown as AutopilotConnection,
+        scan,
+      )
+    : undefined;
+  // And beside them, what the scan, the fit and those reads took of it before any gate.
+  const sourceRequestsRead = sourceRequestsReadOf(
+    scanRequests,
+    fit?.report,
+    recordTypesRead,
+    pastTheCut?.requests,
+  );
   if (sourceApi) log(sourceReadsLine(sourceApi, args.source, sourceRequestsRead));
   // The target's validation rules on the objects the plan writes records of,
   // read as Sync's simulation reads them and never evaluated: each that may
@@ -1253,6 +1274,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // such a type, said nothing of them, and the run wrote three.
     const heldBack = planRecordTypes?.heldBack ?? new Map<string, AutopilotRefusal[]>();
     for (const line of recordTypesHeldBackLines(heldBack)) log(line);
+    const outsideRun = lookupsOutsideRunOf(pastTheCut, scan.scope);
+    for (const line of lookupsOutsideRunLines(outsideRun, pastTheCut?.unread ?? [])) log(line);
     for (const refused of refusedFor) log(`  ${wouldBeRefusedLine(refused)}`);
     if (args.json) {
       process.stdout.write(
@@ -1286,6 +1309,13 @@ export async function main(argv: string[] = process.argv): Promise<void> {
             // The records a closed record type holds back, per object, as a
             // real run's objectOutcomes count them: absent when none.
             ...(heldBack.size > 0 ? { recordTypesHeldBack: Object.fromEntries(heldBack) } : {}),
+            // The lookups a table cut short leaves empty, per object, as a
+            // real run's lookups count them: absent when none. And the reads
+            // that failed, of which nothing is told: absent when none did.
+            ...(outsideRun.size > 0 ? { lookupsOutsideRun: Object.fromEntries(outsideRun) } : {}),
+            ...((pastTheCut?.unread.length ?? 0) > 0
+              ? { lookupsOutsideRunUnread: pastTheCut?.unread }
+              : {}),
             // What Change Data Capture publishes as it writes: absent when nothing applies.
             ...(changeEvents ? { changeEvents } : {}),
             // What a real run's mute would assign, silence, leave running
@@ -1565,6 +1595,63 @@ function recordTypesHeldBackLines(
 }
 
 /**
+ * The lookups a plan says the run leaves empty, the record they name past the
+ * first records by Id it copies of a table cut short: per object, one entry
+ * per lookup, under the code and in the shape a real run counts them by in
+ * its `lookups`, with how many of the records it copies name such a record.
+ */
+export function lookupsOutsideRunOf(
+  found: Pick<LookupsPastTheCut, 'lookups'> | undefined,
+  scope: Pick<AutopilotPlanScope, 'cutShort'>,
+): Map<string, AutopilotRefusal[]> {
+  const byObject = new Map<string, AutopilotRefusal[]>();
+  for (const lookup of found?.lookups ?? []) {
+    const copied = scope.cutShort?.find((c) => c.objectApiName === lookup.target)?.copied;
+    if (copied === undefined) continue;
+    const entries = byObject.get(lookup.objectApiName) ?? [];
+    entries.push({
+      statusCode: PARENT_OUTSIDE_RUN,
+      fields: [lookup.field],
+      count: lookup.records,
+      message: outsideTheCutForeseen(lookup.target, lookup.field, copied),
+    });
+    byObject.set(lookup.objectApiName, entries);
+  }
+  return byObject;
+}
+
+/**
+ * What a plan says of {@link lookupsOutsideRunOf}: per object, a line per
+ * lookup, then a line per read that failed, which tells nothing of the
+ * lookups it was for. Nothing when there is neither.
+ */
+export function lookupsOutsideRunLines(
+  outsideRun: ReadonlyMap<string, readonly AutopilotRefusal[]>,
+  unread: ReadonlyArray<{ objectApiName: string; why: string }>,
+): string[] {
+  if (outsideRun.size === 0 && unread.length === 0) return [];
+  const lines = [
+    'lookups the run leaves empty, the record they name past the first records by Id it ' +
+      `copies of a table cut short (${outsideRun.size} object(s)):`,
+  ];
+  for (const [objectApiName, refusals] of outsideRun) {
+    for (const refusal of refusals) {
+      lines.push(
+        `  ${objectApiName}  ${refusal.statusCode} [${refusal.fields.join(', ')}] ` +
+          `x${refusal.count}: ${refusal.message}`,
+      );
+    }
+  }
+  for (const { objectApiName, why } of unread) {
+    lines.push(
+      `  not told of the lookups that read ${objectApiName}: ${why}; the run says those it ` +
+        'leaves empty',
+    );
+  }
+  return lines;
+}
+
+/**
  * What the run did with the emails and phone numbers it wrote: how many it
  * neutralized, in which fields, or that it kept them as read. Exported so it
  * can be tested.
@@ -1831,40 +1918,44 @@ export function anonymizationLines(plan: ExecutionPlan): string[] {
 export function sourceReadsLine(
   api: ApiBudgetCheck,
   source: string,
-  readBefore: { scan?: number; fit?: number; recordTypes?: number } = {},
+  readBefore: { scan?: number; fit?: number; recordTypes?: number; lookups?: number } = {},
 ): string {
   const line = apiRequestsLine(api, source).replace(
     /^ {2}API requests:/,
     '  API requests read from the source:',
   );
-  const { scan = 0, fit = 0, recordTypes = 0 } = readBefore;
+  const { scan = 0, fit = 0, recordTypes = 0, lookups = 0 } = readBefore;
   const parts = [
     ...(scan > 0 ? ['the scan'] : []),
     ...(fit > 0 ? ['the fit'] : []),
     ...(recordTypes > 0 ? ['the read of the record types'] : []),
+    ...(lookups > 0 ? ['the read of the lookups past a cut'] : []),
   ];
   if (parts.length === 0) return line;
   const who = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
   return (
-    `${line}; beside them, ${who} read ${scan + fit + recordTypes} request(s) of ${source} ` +
-    'to make the plan'
+    `${line}; beside them, ${who} read ${scan + fit + recordTypes + lookups} request(s) of ` +
+    `${source} to make the plan`
   );
 }
 
 /**
- * The requests the scan, the fit and a dry run's read of the record types
- * took of the source to make a plan, as `--json` says them under
- * `writeGate.sourceRequestsRead`; absent when none were counted.
+ * The requests the scan, the fit and a dry run's reads of the record types
+ * and of the lookups past a cut took of the source to make a plan, as
+ * `--json` says them under `writeGate.sourceRequestsRead`; absent when none
+ * were counted.
  */
 export function sourceRequestsReadOf(
   scan: number | undefined,
   fit: Pick<AutopilotFitReport, 'requestsRead'> | undefined,
   recordTypes = 0,
-): { scan?: number; fit?: number; recordTypes?: number } | undefined {
+  lookups = 0,
+): { scan?: number; fit?: number; recordTypes?: number; lookups?: number } | undefined {
   const read = {
     ...(scan !== undefined && scan > 0 ? { scan } : {}),
     ...(fit !== undefined && fit.requestsRead > 0 ? { fit: fit.requestsRead } : {}),
     ...(recordTypes > 0 ? { recordTypes } : {}),
+    ...(lookups > 0 ? { lookups } : {}),
   };
   return Object.keys(read).length > 0 ? read : undefined;
 }

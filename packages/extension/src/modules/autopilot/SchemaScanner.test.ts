@@ -3,6 +3,7 @@ import { DEFAULT_SCAN_OBJECTS, SchemaScanner } from './SchemaScanner';
 import { countingConnection, fakeId, largeOrg, type LargeOrgField } from '../../test/largeOrg';
 import type {
   AutopilotConnection,
+  SchemaScanResult,
   ObjectDescribeResult,
   GlobalDescribeResult,
   GlobalSObjectDescribe,
@@ -1380,5 +1381,361 @@ describe('what a selection means, on an org of six hundred objects', () => {
     ]);
     // No record names an opportunity: none is in the plan.
     expect(result.objectDescribes.has('Opportunity')).toBe(false);
+  });
+});
+
+describe('the lookups a table cut to its first records by Id leaves empty, said by the plan', () => {
+  /** A fake id: the object's prefix, then a counter, in the order of the ids. */
+  const idOf = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+  const PREFIX: Record<string, string> = {
+    Account: '001',
+    Contact: '003',
+    Opportunity: '006',
+    Line__c: 'a05',
+  };
+
+  /**
+   * A source of eight accounts, the first two naming the seventh as their
+   * parent; ten opportunities, each of account `n % 8 + 1` and the first of
+   * contact 1; two contacts, read by id, of accounts 3 and 8; and two
+   * lines, each under an opportunity of its own, which they may not go
+   * without. Read in the order of the ids; every query is kept.
+   */
+  function cutSource(options: { queryMore?: boolean; failOn?: RegExp; pageOf?: number } = {}) {
+    const tables: Record<string, Array<Record<string, unknown>>> = {
+      Account: Array.from({ length: 8 }, (_, i) => ({
+        Id: idOf('001', i + 1),
+        ParentId: i < 2 ? idOf('001', 7) : null,
+      })),
+      Opportunity: Array.from({ length: 10 }, (_, i) => ({
+        Id: idOf('006', i + 1),
+        AccountId: idOf('001', (i % 8) + 1),
+        ContactId: i === 0 ? idOf('003', 1) : i === 1 ? idOf('003', 2) : null,
+      })),
+      Contact: [
+        { Id: idOf('003', 1), AccountId: idOf('001', 3) },
+        { Id: idOf('003', 2), AccountId: idOf('001', 8) },
+      ],
+      Line__c: [
+        { Id: idOf('a05', 1), Opportunity__c: idOf('006', 1) },
+        { Id: idOf('a05', 2), Opportunity__c: idOf('006', 9) },
+      ],
+    };
+    const describes: Record<string, ObjectDescribeResult> = {
+      Account: {
+        ...mockDescribe('Account', [
+          mockField({ name: 'Id', type: 'id' }),
+          lookupField('ParentId', ['Account']),
+        ]),
+        keyPrefix: '001',
+      },
+      Opportunity: {
+        ...mockDescribe('Opportunity', [
+          mockField({ name: 'Id', type: 'id' }),
+          lookupField('AccountId', ['Account']),
+          lookupField('ContactId', ['Contact']),
+        ]),
+        keyPrefix: '006',
+      },
+      Contact: {
+        ...mockDescribe('Contact', [
+          mockField({ name: 'Id', type: 'id' }),
+          lookupField('AccountId', ['Account']),
+        ]),
+        keyPrefix: '003',
+      },
+      Line__c: {
+        ...mockDescribe(
+          'Line__c',
+          [
+            mockField({ name: 'Id', type: 'id' }),
+            mockField({
+              name: 'Opportunity__c',
+              type: 'reference',
+              referenceTo: ['Opportunity'],
+              nillable: false,
+            }),
+          ],
+          true,
+        ),
+        keyPrefix: 'a05',
+      },
+    };
+    const queries: string[] = [];
+    const page = options.pageOf;
+    const answer = (records: Array<Record<string, unknown>>, done = true) => ({
+      totalSize: records.length,
+      done,
+      records,
+    });
+    const conn: AutopilotConnection & { queries: string[] } = {
+      queries,
+      describe: async (name: string) => describes[name] ?? mockDescribe(name),
+      describeGlobal: async () => ({
+        sobjects: Object.keys(PREFIX).map((name) =>
+          mockGlobalSObject(name, { keyPrefix: PREFIX[name], custom: name.endsWith('__c') }),
+        ),
+      }),
+      query: async (soql: string) => {
+        queries.push(soql);
+        if (options.failOn?.test(soql))
+          throw new Error('INVALID_TYPE: sObject type is not supported');
+        const count = /^SELECT COUNT\(\) FROM (\w+)$/.exec(soql);
+        if (count) return { totalSize: tables[count[1]]?.length ?? 0, done: true, records: [] };
+        const ordered = /^SELECT (.+) FROM (\w+) ORDER BY Id$/.exec(soql);
+        if (ordered) {
+          const fields = ordered[1].split(', ');
+          const rows = (tables[ordered[2]] ?? []).map((row) =>
+            Object.fromEntries(fields.map((field) => [field, row[field]])),
+          );
+          // A source that turns no page answers its first, and says there is more.
+          return page !== undefined ? answer(rows.slice(0, page), false) : answer(rows);
+        }
+        const byId = /^SELECT (.+) FROM (\w+) WHERE Id IN \((.*)\)$/.exec(soql);
+        if (byId) {
+          const asked = new Set([...byId[3].matchAll(/'([^']+)'/g)].map(([, v]) => v));
+          const fields = byId[1].split(', ');
+          return answer(
+            (tables[byId[2]] ?? [])
+              .filter((row) => asked.has(String(row['Id'])))
+              .map((row) => Object.fromEntries(fields.map((field) => [field, row[field]]))),
+          );
+        }
+        return answer([]);
+      },
+      ...(options.queryMore === false ? {} : { queryMore: async () => answer([]) }),
+    };
+    return conn;
+  }
+
+  const target = (): AutopilotConnection =>
+    mockConn({
+      globalSObjects: Object.keys(PREFIX).map((name) =>
+        mockGlobalSObject(name, { custom: name.endsWith('__c') }),
+      ),
+    });
+
+  /** A scan's plan with the accounts alone cut short: every opportunity copied. */
+  const accountsCutOnly = (scan: SchemaScanResult): SchemaScanResult => ({
+    ...scan,
+    recordCounts: new Map([...scan.recordCounts, ['Opportunity', 10]]),
+    scope: {
+      ...scan.scope,
+      cutShort: scan.scope.cutShort?.filter((cut) => cut.objectApiName === 'Account'),
+    },
+  });
+
+  /** The scan of Account, Opportunity and Line__c, cut to the first five records by Id. */
+  const scanCut = (source: AutopilotConnection) =>
+    new SchemaScanner().scan(source, target(), ['Account', 'Opportunity', 'Line__c'], true, {
+      maxRecordsPerObject: 5,
+    });
+
+  it('counts the lookups of the records the run copies that name a record past the first records of a cut table', async () => {
+    // A plan of opportunities whose accounts were cut to the first five said
+    // nothing of the three the run then wrote without their account.
+    const source = cutSource();
+    const scan = await scanCut(source);
+    expect(scan.scope.cutShort).toEqual([
+      { objectApiName: 'Opportunity', copied: 5, total: 10 },
+      { objectApiName: 'Account', copied: 5, total: 8 },
+    ]);
+
+    const found = await new SchemaScanner().lookupsPastTheCut(source, scan);
+
+    // Of the five opportunities copied, none names an account past the
+    // fifth; of the five accounts, two name the seventh as their parent; of
+    // the contacts read by id, one names the eighth account.
+    expect(found.lookups).toEqual([
+      { objectApiName: 'Account', field: 'ParentId', target: 'Account', records: 2 },
+      { objectApiName: 'Contact', field: 'AccountId', target: 'Account', records: 1 },
+    ]);
+    expect(found.unread).toEqual([]);
+  });
+
+  it('reads the records the run copies of each, in the order of the ids, and counts its requests', async () => {
+    const source = cutSource();
+    const scan = await scanCut(source);
+    const before = source.queries.length;
+
+    const found = await new SchemaScanner().lookupsPastTheCut(source, scan);
+
+    const reads = source.queries.slice(before);
+    expect(reads).toEqual([
+      'SELECT Id, ParentId FROM Account ORDER BY Id',
+      'SELECT Id, AccountId FROM Opportunity ORDER BY Id',
+    ]);
+    expect(found.requests).toBe(reads.length);
+  });
+
+  it('counts an opportunity whose account is past the cut when the accounts are cut and it is not', async () => {
+    const source = cutSource();
+    // Every opportunity copied: 10, the last three of accounts 6, 7 and 8.
+    const scan = await new SchemaScanner().scan(
+      source,
+      target(),
+      ['Account', 'Opportunity'],
+      true,
+      {
+        maxRecordsPerObject: 5,
+      },
+    );
+    const found = await new SchemaScanner().lookupsPastTheCut(source, accountsCutOnly(scan));
+
+    expect(found.lookups).toContainEqual({
+      objectApiName: 'Opportunity',
+      field: 'AccountId',
+      target: 'Account',
+      records: 3,
+    });
+  });
+
+  it('leaves out a lookup its record cannot be written without: the target refuses that record', async () => {
+    const source = cutSource();
+    const scan = await scanCut(source);
+
+    const found = await new SchemaScanner().lookupsPastTheCut(source, scan);
+
+    // Line 2 is under opportunity 9, past the five copied: refused, not left empty.
+    expect(found.lookups.some((lookup) => lookup.objectApiName === 'Line__c')).toBe(false);
+  });
+
+  it('tells nothing of the lookups at an object whose read failed, and says so', async () => {
+    // A read that failed is not a read that found none.
+    const source = cutSource();
+    const scan = await scanCut(source);
+
+    const found = await new SchemaScanner().lookupsPastTheCut(
+      cutSource({ failOn: /^SELECT Id, ParentId FROM Account ORDER BY Id$/ }),
+      scan,
+    );
+
+    expect(found.lookups).toEqual([]);
+    expect(found.unread).toEqual([
+      { objectApiName: 'Account', why: 'INVALID_TYPE: sObject type is not supported' },
+    ]);
+  });
+
+  it('tells nothing of the lookups of an object whose own read failed, and says so', async () => {
+    const source = cutSource();
+    const scan = await new SchemaScanner().scan(
+      source,
+      target(),
+      ['Account', 'Opportunity'],
+      true,
+      {
+        maxRecordsPerObject: 5,
+      },
+    );
+    const found = await new SchemaScanner().lookupsPastTheCut(
+      cutSource({ failOn: /FROM Opportunity ORDER BY Id$/ }),
+      accountsCutOnly(scan),
+    );
+
+    expect(found.lookups.some((lookup) => lookup.objectApiName === 'Opportunity')).toBe(false);
+    expect(found.unread).toEqual([
+      { objectApiName: 'Opportunity', why: 'INVALID_TYPE: sObject type is not supported' },
+    ]);
+  });
+
+  it('tells nothing of a read that stopped short of the records the run copies, and says so', async () => {
+    // Two rows of five, from a source that turns no page: a value outside
+    // the two read could be among the three unread.
+    const source = cutSource();
+    const scan = await scanCut(source);
+
+    const found = await new SchemaScanner().lookupsPastTheCut(
+      cutSource({ queryMore: false, pageOf: 2 }),
+      scan,
+    );
+
+    expect(found.lookups.filter((lookup) => lookup.target === 'Account')).toEqual([]);
+    expect(found.unread).toContainEqual({
+      objectApiName: 'Account',
+      why: 'the read stopped at 2 of the 5 records copied',
+    });
+  });
+
+  it('reads nothing when no table is cut, nor for a plan fitted to the storage', async () => {
+    const source = cutSource();
+    const whole = await new SchemaScanner().scan(
+      source,
+      target(),
+      ['Account', 'Opportunity'],
+      true,
+    );
+    const cut = await scanCut(source);
+    const before = source.queries.length;
+
+    const none = await new SchemaScanner().lookupsPastTheCut(source, whole);
+    const fitted = await new SchemaScanner().lookupsPastTheCut(source, {
+      ...cut,
+      scope: { ...cut.scope, fitted: {} as never },
+    });
+
+    expect(none).toEqual({ lookups: [], unread: [], requests: 0 });
+    expect(fitted).toEqual({ lookups: [], unread: [], requests: 0 });
+    expect(source.queries.length).toBe(before);
+  });
+
+  it('counts the lookups of a hundred thousand records copied against a hundred thousand ids kept', async () => {
+    // A read per record is tested at volume: a copy that went quadratic took
+    // minutes at two hundred thousand rows.
+    const N = 100_000;
+    const accounts = Array.from({ length: N + 10 }, (_, i) => ({ Id: idOf('001', i + 1) }));
+    const opportunities = Array.from({ length: N }, (_, i) => ({
+      Id: idOf('006', i + 1),
+      // Every tenth names one of the ten accounts past the cut.
+      AccountId: idOf('001', i % 10 === 0 ? N + 1 + ((i / 10) % 10) : i + 1),
+    }));
+    const pages = (rows: Array<Record<string, unknown>>, from: number) => ({
+      totalSize: rows.length,
+      done: from + 2_000 >= rows.length,
+      records: rows.slice(from, from + 2_000),
+      ...(from + 2_000 < rows.length ? { nextRecordsUrl: `/next/${from + 2_000}` } : {}),
+    });
+    let reading: Array<Record<string, unknown>> = [];
+    const source: AutopilotConnection = {
+      describe: async () => mockDescribe('x'),
+      describeGlobal: async () => ({ sobjects: [] }),
+      query: async (soql: string) => {
+        reading = soql.includes('FROM Account') ? accounts : opportunities;
+        return pages(reading, 0);
+      },
+      queryMore: async (url: string) => pages(reading, Number(/(\d+)$/.exec(url)?.[1])),
+    };
+    const scan = {
+      objectDescribes: new Map([
+        ['Account', { ...mockDescribe('Account'), keyPrefix: '001' }],
+        [
+          'Opportunity',
+          {
+            ...mockDescribe('Opportunity', [lookupField('AccountId', ['Account'])]),
+            keyPrefix: '006',
+          },
+        ],
+      ]),
+      recordCounts: new Map([
+        ['Account', N],
+        ['Opportunity', N],
+      ]),
+      scope: {
+        maxDepth: 5,
+        maxObjects: 10,
+        selected: ['Account', 'Opportunity'],
+        parents: [],
+        leftEmpty: [],
+        standardNeeded: [],
+        cutShort: [{ objectApiName: 'Account', copied: N, total: N + 10 }],
+      },
+    };
+
+    const started = Date.now();
+    const found = await new SchemaScanner().lookupsPastTheCut(source, scan);
+
+    expect(found.lookups).toEqual([
+      { objectApiName: 'Opportunity', field: 'AccountId', target: 'Account', records: N / 10 },
+    ]);
+    expect(Date.now() - started).toBeLessThan(10_000);
   });
 });

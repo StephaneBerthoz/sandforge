@@ -170,6 +170,42 @@ export interface SchemaScanResult {
    * result no scan made.
    */
   sourceRequests?: number;
+  /**
+   * Of the records read by id, the lookups that name a record of a selected
+   * object cut to its first records by Id ({@link AutopilotPlanScope.cutShort}),
+   * a record those first records may not hold: what
+   * {@link SchemaScanner.lookupsPastTheCut} counts them against. Absent when
+   * none does.
+   */
+  namingCutShort?: FitParentNaming[];
+}
+
+/**
+ * Lookups of the records a run copies that name a record past the first
+ * records by Id it copies of a selected object cut short: the run writes each
+ * such record with that lookup empty, and says it `PARENT_OUTSIDE_RUN`.
+ */
+export interface LookupPastTheCut {
+  /** The object holding the lookup. */
+  objectApiName: ApiName;
+  field: string;
+  /** The selected object cut short whose record it names. */
+  target: ApiName;
+  /** Records the run copies whose lookup names a record of `target` past those it copies. */
+  records: number;
+}
+
+/** What {@link SchemaScanner.lookupsPastTheCut} found, and what it could not read. */
+export interface LookupsPastTheCut {
+  lookups: LookupPastTheCut[];
+  /**
+   * The objects whose read failed, or stopped short of the records the run
+   * copies: of the lookups that depend on it, nothing is told — which is not
+   * that none is left empty.
+   */
+  unread: Array<{ objectApiName: ApiName; why: string }>;
+  /** The requests the reads sent the source. */
+  requests: number;
 }
 
 /**
@@ -554,7 +590,148 @@ export class SchemaScanner {
         ...(walk.cutShort.length > 0 ? { cutShort: walk.cutShort } : {}),
       },
       sourceRequests: source.requests(),
+      ...(walk.namingCut.length > 0 ? { namingCutShort: walk.namingCut } : {}),
     };
+  }
+
+  /**
+   * The lookups the run leaves empty because the record they name is past the
+   * first records by Id it copies of a selected object cut short: per object
+   * and lookup, how many of the records the run copies do so. A scan reads no
+   * lookup from one selected object to another — "a selected object is copied
+   * whole" — and a plan of five opportunities whose accounts were cut to the
+   * first five said nothing of the three the run then wrote without their
+   * account.
+   *
+   * Read as the run reads: of each cut object, its first records by Id, which
+   * are the run's; of each selected object holding such a lookup, the records
+   * it copies, in the order of the ids, with those lookups — ⌈records / 2 000⌉
+   * requests each, the cut object's Ids read with its lookups when it holds
+   * some. The records read by id are those the scan met
+   * ({@link SchemaScanResult.namingCutShort}). A lookup a record cannot be
+   * written without is not among them: the target refuses that record, and
+   * the run says that refusal. A plan fitted to the storage cuts no table to
+   * its first records: the fit names what it empties itself
+   * (`fitted.emptied`), and nothing is read.
+   *
+   * A read that fails or stops short of the records the run copies is said in
+   * `unread`, and the lookups that depend on it are left untold: a lookup is
+   * counted only against the whole of what the run copies.
+   */
+  async lookupsPastTheCut(
+    sourceConn: AutopilotConnection,
+    scan: Pick<SchemaScanResult, 'objectDescribes' | 'scope' | 'recordCounts' | 'namingCutShort'>,
+  ): Promise<LookupsPastTheCut> {
+    const cut = new Map((scan.scope.cutShort ?? []).map((c) => [c.objectApiName, c.copied]));
+    const found: LookupsPastTheCut = { lookups: [], unread: [], requests: 0 };
+    if (cut.size === 0 || scan.scope.fitted) return found;
+    const source = requestsCounted(sourceConn);
+    const keyPrefixes = new Map<string, ApiName>();
+    for (const [name, describe] of scan.objectDescribes) {
+      if (describe.keyPrefix) keyPrefixes.set(describe.keyPrefix, name);
+    }
+    // Of each selected object, its lookups that may name a record of a cut one.
+    const holding = new Map<ApiName, PlannedLookup[]>();
+    for (const name of scan.scope.selected) {
+      const describe = scan.objectDescribes.get(name);
+      if (!describe || (scan.recordCounts.get(name) ?? 0) === 0) continue;
+      const lookups = lookupsOf(name, describe).filter(
+        (lookup) => !lookup.required && lookup.targets.some((target) => cut.has(target)),
+      );
+      if (lookups.length > 0) holding.set(name, lookups);
+    }
+    const namings = (scan.namingCutShort ?? []).filter(
+      (naming) => !naming.required && cut.has(naming.target),
+    );
+    const needed = new Set<ApiName>(namings.map((naming) => naming.target));
+    for (const lookups of holding.values()) {
+      for (const lookup of lookups) for (const t of lookup.targets) if (cut.has(t)) needed.add(t);
+    }
+    if (needed.size === 0) return found;
+
+    const unread = new Map<ApiName, string>();
+    /** The first `bound` records of an object by Id, with `fields`; undefined when not all read. */
+    const readFirst = async (
+      name: ApiName,
+      fields: readonly string[],
+      bound: number,
+    ): Promise<Record<string, unknown>[] | undefined> => {
+      try {
+        const { records, truncated } = await this.readAll(
+          source.conn,
+          `SELECT ${['Id', ...fields].map(assertSoqlIdentifier).join(', ')} ` +
+            `FROM ${assertSoqlIdentifier(name)} ORDER BY Id`,
+          bound,
+        );
+        const rows = records.slice(0, bound);
+        if (truncated && rows.length < bound) {
+          unread.set(name, `the read stopped at ${rows.length} of the ${bound} records copied`);
+          return undefined;
+        }
+        return rows;
+      } catch (err) {
+        unread.set(name, extractErrorMessage(err));
+        return undefined;
+      }
+    };
+    /** Of each cut object, the ids of the records the run copies, by their first fifteen characters. */
+    const kept = new Map<ApiName, Set<string>>();
+    const keep = (name: ApiName, rows: readonly Record<string, unknown>[]): void => {
+      const ids = new Set<string>();
+      for (const row of rows) if (typeof row['Id'] === 'string') ids.add(idKey(row['Id']));
+      kept.set(name, ids);
+    };
+    const rowsOf = new Map<ApiName, Record<string, unknown>[]>();
+    for (const [name, lookups] of holding) {
+      const rows = await readFirst(
+        name,
+        [...new Set(lookups.map((lookup) => lookup.field))],
+        scan.recordCounts.get(name) ?? 0,
+      );
+      if (!rows) continue;
+      rowsOf.set(name, rows);
+      // A cut object's own read is of the records the run copies of it.
+      if (cut.has(name)) keep(name, rows);
+    }
+    for (const name of needed) {
+      if (kept.has(name) || unread.has(name)) continue;
+      const rows = await readFirst(name, [], cut.get(name) ?? 0);
+      if (rows) keep(name, rows);
+    }
+
+    const counts = new Map<string, LookupPastTheCut>();
+    const count = (objectApiName: ApiName, field: string, target: ApiName): void => {
+      const key = `${objectApiName}.${field}>${target}`;
+      const known = counts.get(key);
+      if (known) known.records++;
+      else counts.set(key, { objectApiName, field, target, records: 1 });
+    };
+    const pastTheCut = (target: ApiName, id: string): boolean =>
+      kept.get(target)?.has(idKey(id)) === false;
+    for (const [name, rows] of rowsOf) {
+      const lookups = (holding.get(name) ?? []).filter((lookup) =>
+        lookup.targets.every((target) => !cut.has(target) || kept.has(target)),
+      );
+      for (const row of rows) {
+        for (const lookup of lookups) {
+          const value = row[lookup.field];
+          if (typeof value !== 'string' || value === '') continue;
+          const target = ownerOf(value, lookup.targets, keyPrefixes);
+          if (target && cut.has(target) && pastTheCut(target, value)) {
+            count(name, lookup.field, target);
+          }
+        }
+      }
+    }
+    for (const naming of namings) {
+      if (pastTheCut(naming.target, naming.id)) {
+        count(naming.objectApiName, naming.field, naming.target);
+      }
+    }
+    found.lookups = [...counts.values()];
+    found.unread = [...unread].map(([objectApiName, why]) => ({ objectApiName, why }));
+    found.requests = source.requests();
+    return found;
   }
 
   /**
@@ -836,6 +1013,8 @@ export class SchemaScanner {
     personAccounts: Map<ApiName, number>;
     /** From `given` only: the records read by id that name a selected one. */
     namingSelected: FitParentNaming[];
+    /** Not from `given`: the records read by id that name a selected one cut short. */
+    namingCut: FitParentNaming[];
   }> {
     const planned = new Set<ApiName>(selected);
     const unreadable = new Set<ApiName>();
@@ -853,6 +1032,7 @@ export class SchemaScanner {
     const read = new Map<ApiName, Set<string>>();
     const personAccounts = new Map<ApiName, number>();
     const namingSelected: FitParentNaming[] = [];
+    const namingCut: FitParentNaming[] = [];
     /** The lookups of an object a copy writes, to objects a copy may write. */
     const lookups = (name: ApiName): PlannedLookup[] => {
       const describe = describes.get(name);
@@ -926,15 +1106,19 @@ export class SchemaScanner {
           if (!target) continue;
           if (selected.has(target)) {
             // A selected object is copied whole, its records there already;
-            // of a fitted one, the fit says what becomes of this record.
-            if (given && level > 0) {
-              namingSelected.push({
-                objectApiName,
-                field: lookup.field,
-                required: lookup.required,
-                target,
-                id: value,
-              });
+            // of a fitted one, the fit says what becomes of this record. Of
+            // one cut to its first records by Id, the record may be past
+            // them: the plan counts it (`lookupsPastTheCut`).
+            const naming = {
+              objectApiName,
+              field: lookup.field,
+              required: lookup.required,
+              target,
+              id: value,
+            };
+            if (given && level > 0) namingSelected.push(naming);
+            if (!given && level > 0 && cutShort.some((c) => c.objectApiName === target)) {
+              namingCut.push(naming);
             }
             continue;
           }
@@ -1148,6 +1332,7 @@ export class SchemaScanner {
       parentIds,
       personAccounts,
       namingSelected,
+      namingCut,
     };
   }
 
@@ -1330,6 +1515,11 @@ export class SchemaScanner {
     }
     return result;
   }
+}
+
+/** An id by its first fifteen characters: the case-sensitive id both forms share. */
+function idKey(id: string): string {
+  return id.slice(0, 15);
 }
 
 /** A positive whole number, or `fallback`. */
