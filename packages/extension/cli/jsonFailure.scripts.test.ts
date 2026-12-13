@@ -18,10 +18,20 @@ import { TOOLS } from './sandforge.js';
  */
 
 const EXTENSION = resolve(__dirname, '..');
-/** Long enough for tsx to start every script, three at a time, on a loaded Windows runner. */
-const ALL_WITHIN = 900_000;
-/** Long enough for tsx to start one script on a loaded Windows runner. */
-const STARTS_WITHIN = 120_000;
+/**
+ * How long a script has to answer and end: tsx starting it on a loaded
+ * Windows runner, where the whole file took 46 s on 13/12. Past it the script
+ * is killed and named with what it printed: one that hung the same day held
+ * the hook its 15 minutes, every test of the file skipped, and named nothing.
+ */
+const ANSWERS_WITHIN = 90_000;
+/**
+ * How long the output of a script killed, or ended, stays open before the test
+ * closes it: a process the script started may hold it after the script is gone.
+ */
+const CLOSES_WITHIN = 10_000;
+/** Long enough for a test that runs one script: its bound, then what the test reads. */
+const STARTS_WITHIN = ANSWERS_WITHIN + CLOSES_WITHIN + 20_000;
 /** How many scripts run at once. */
 const AT_ONCE = 3;
 
@@ -30,6 +40,11 @@ interface Ran {
   code: number | null;
   stdout: string;
   stderr: string;
+}
+
+/** The last `most` characters of a script's output, as a failure quotes it. */
+function tailOf(output: string, most = 4_000): string {
+  return JSON.stringify(output.length > most ? `…${output.slice(-most)}` : output);
 }
 
 let folder: string;
@@ -55,34 +70,98 @@ function envOf(bin: string): NodeJS.ProcessEnv {
   };
 }
 
-/** Run `sandforge-<tool>` with `args`, its streams read through pipes. */
-function run(tool: string, args: readonly string[], bin = noSf): Promise<Ran> {
+/** The bounds of one run: how long it has to end, then how long its output has to close. */
+interface Bounds {
+  answers: number;
+  closes: number;
+}
+
+/**
+ * Run `node <args>` in the test's environment, its streams read through
+ * pipes. A run still going past `bounds.answers` is killed; one whose output
+ * is still open `bounds.closes` later is closed by the test. Either fails,
+ * naming `name`, what befell it and what it printed.
+ */
+function runNode(
+  name: string,
+  args: readonly string[],
+  bin: string,
+  bounds: Bounds = { answers: ANSWERS_WITHIN, closes: CLOSES_WITHIN },
+): Promise<Ran> {
   return new Promise((done, failed) => {
-    const child = spawn(
-      process.execPath,
-      ['--import', 'tsx', join(__dirname, `sandforge-${tool}.ts`), ...args],
-      { cwd: EXTENSION, env: envOf(bin), stdio: ['ignore', 'pipe', 'pipe'] },
-    );
+    const child = spawn(process.execPath, [...args], {
+      cwd: EXTENSION,
+      env: envOf(bin),
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
     let stdout = '';
     let stderr = '';
+    let ended: string | undefined;
+    let late: string | undefined;
+    let closing: NodeJS.Timeout | undefined;
+    const named = (what: string): Error =>
+      new Error(`${name} ${what}. Its stdout: ${tailOf(stdout)}. Its stderr: ${tailOf(stderr)}.`);
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk));
     child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk));
-    child.once('error', failed);
-    child.once('close', (code) => done({ code, stdout, stderr }));
+    child.once('exit', (code, signal) => (ended = signal ?? `exit ${code}`));
+    const killing = setTimeout(() => {
+      if (ended === undefined) {
+        late = `gave no answer within ${bounds.answers / 1000} s, and was killed`;
+        child.kill('SIGKILL');
+      } else {
+        late =
+          `ended (${ended}), but its output was still open ${bounds.answers / 1000} s after it ` +
+          'started: a process it started holds it';
+      }
+      closing = setTimeout(() => {
+        child.stdout.destroy();
+        child.stderr.destroy();
+        failed(
+          named(`${late}; its output still open ${bounds.closes / 1000} s on, closed by the test`),
+        );
+      }, bounds.closes);
+    }, bounds.answers);
+    child.once('error', (error) => {
+      clearTimeout(killing);
+      clearTimeout(closing);
+      failed(error);
+    });
+    child.once('close', (code) => {
+      clearTimeout(killing);
+      clearTimeout(closing);
+      if (late === undefined) done({ code, stdout, stderr });
+      else failed(named(late));
+    });
   });
 }
 
-/** Run each line, {@link AT_ONCE} at a time, in their order. */
+/** Run `sandforge-<tool>` with `args` under tsx's loader, bounded as {@link runNode} says. */
+function run(tool: string, args: readonly string[], bin = noSf): Promise<Ran> {
+  return runNode(
+    `sandforge-${tool} ${args.join(' ')}`,
+    ['--import', 'tsx', join(__dirname, `sandforge-${tool}.ts`), ...args],
+    bin,
+  );
+}
+
+/**
+ * Run each line, {@link AT_ONCE} at a time, in their order: a line that
+ * failed to run is kept as its failure, which its own test says, and the
+ * others go on.
+ */
 async function runAll(
   lines: ReadonlyArray<{ tool: string; args: readonly string[] }>,
-): Promise<Ran[]> {
-  const ran: Ran[] = [];
+): Promise<Array<Ran | Error>> {
+  const ran: Array<Ran | Error> = [];
   let next = 0;
   const worker = async (): Promise<void> => {
     while (next < lines.length) {
       const at = next++;
       const line = lines[at];
-      if (line !== undefined) ran[at] = await run(line.tool, line.args);
+      if (line === undefined) continue;
+      ran[at] = await run(line.tool, line.args).catch((error: unknown) =>
+        error instanceof Error ? error : new Error(String(error)),
+      );
     }
   };
   await Promise.all(Array.from({ length: AT_ONCE }, worker));
@@ -104,7 +183,13 @@ const LINES = [
  */
 const EXIT: Readonly<Record<string, number>> = { 'audit --json': 0 };
 
-let table: Ran[] = [];
+/**
+ * Long enough for every line to run, three at a time, each to its bound: the
+ * hook ends once each script has answered or been named, never before.
+ */
+const ALL_WITHIN = Math.ceil(LINES.length / AT_ONCE) * (ANSWERS_WITHIN + CLOSES_WITHIN) + 60_000;
+
+let table: Array<Ran | Error> = [];
 
 beforeAll(async () => {
   folder = mkdtempSync(join(tmpdir(), 'sandforge-json-failure-'));
@@ -157,6 +242,7 @@ describe('every script run with --json', () => {
       const ran = table[at];
       expect(ran, name).toBeDefined();
       if (ran === undefined) return;
+      if (ran instanceof Error) throw ran;
       expect(ran.code, `${name}\n${ran.stderr}`).toBe(EXIT[name] ?? 2);
       const answer = JSON.parse(ran.stdout) as {
         tool?: unknown;
@@ -299,4 +385,79 @@ describe('a script that ends on a failure with --json', () => {
     },
     STARTS_WITHIN,
   );
+});
+
+describe('a script that gives no answer', () => {
+  /** Short bounds, past which the scripts below are bound to be. */
+  const SHORT: Bounds = { answers: 5_000, closes: 1_000 };
+
+  /** A script of the test's, written in its folder. */
+  function script(name: string, text: string): string {
+    const path = join(folder, name);
+    writeFileSync(path, text);
+    return path;
+  }
+
+  /** Whether process `pid` still runs. */
+  function runs(pid: number): boolean {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  it('is killed at its bound and named with what it printed, where it held the hook before', async () => {
+    const hangs = script(
+      'hangs.mjs',
+      "process.stdout.write(`started ${process.pid}\\n`);\nprocess.stderr.write('waiting\\n');\n" +
+        'setInterval(() => undefined, 1_000);\n',
+    );
+
+    const failure = await runNode('hangs.mjs --json', [hangs], noSf, SHORT).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+
+    expect(failure).toBeInstanceOf(Error);
+    const message = (failure as Error).message;
+    expect(message).toMatch(
+      /^hangs\.mjs --json gave no answer within 5 s, and was killed\. Its stdout: "started \d+\\n"\. Its stderr: "waiting\\n"\.$/,
+    );
+    const pid = Number(/started (\d+)/.exec(message)?.[1]);
+    expect(runs(pid)).toBe(false);
+  }, 30_000);
+
+  it('is named once the test closes its output, where it ended and a process it started held that output open', async () => {
+    const holds = script(
+      'holds.mjs',
+      // Detached: on Windows, Node's documentation says, only a process
+      // started so goes on running once the script that started it exits.
+      "import { spawn } from 'node:child_process';\n" +
+        "const holder = spawn(process.execPath, ['-e', 'setTimeout(() => undefined, 20_000)'], {\n" +
+        "  stdio: ['ignore', 'inherit', 'inherit'],\n" +
+        '  detached: true,\n' +
+        '  windowsHide: true,\n' +
+        '});\n' +
+        'process.stdout.write(`holder ${holder.pid}\\n`);\n' +
+        'holder.unref();\n',
+    );
+    let holder: number | undefined;
+    try {
+      const failure = await runNode('holds.mjs', [holds], noSf, SHORT).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+
+      expect(failure).toBeInstanceOf(Error);
+      const message = (failure as Error).message;
+      holder = Number(/holder (\d+)/.exec(message)?.[1]);
+      expect(message).toMatch(
+        /^holds\.mjs ended \(exit 0\), but its output was still open 5 s after it started: a process it started holds it; its output still open 1 s on, closed by the test\. Its stdout: "holder \d+\\n"\. Its stderr: ""\.$/,
+      );
+    } finally {
+      if (holder !== undefined && runs(holder)) process.kill(holder);
+    }
+  }, 30_000);
 });
