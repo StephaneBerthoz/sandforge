@@ -356,7 +356,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       expect(stderr).not.toContain('could not be read');
       expect(stderr).toMatch(
         new RegExp(
-          ` {2}the load of \\S+ stopped during a call of 3 Contact row\\(s\\), sent at ${CALL_AT.replace(/\./g, '\\.')}: `,
+          ` {2}the load of \\S+ stopped during a call of 3 Contact row\\(s\\), sent at ${CALL_AT.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: `,
         ),
       );
     });

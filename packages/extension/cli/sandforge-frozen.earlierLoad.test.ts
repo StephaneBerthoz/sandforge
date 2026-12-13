@@ -196,8 +196,8 @@ describe('sandforge-frozen load, after a load of the sas killed during a call', 
     const message = answer.refused?.message ?? '';
     expect(message).toMatch(
       new RegExp(
-        `^An earlier load of this sas into TGT stopped during a call: the load of ${callAt.replace(/\./g, '\\.')} ` +
-          `stopped during a call of 2 Contact row\\(s\\), sent at ${callAt.replace(/\./g, '\\.')}\\. `,
+        `^An earlier load of this sas into TGT stopped during a call: the load of ${callAt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} ` +
+          `stopped during a call of 2 Contact row\\(s\\), sent at ${callAt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\. `,
       ),
     );
     expect(message).toContain('Nothing was written.');
