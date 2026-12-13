@@ -705,6 +705,14 @@ function lacksWriterColumn(err: unknown): boolean {
   return /No such column 'LastModified(?:ById|Date)'/.test(message);
 }
 
+/**
+ * Whether a read bounded to `statements` per object (`createdRead`, `ends`)
+ * leaves lists of one unread: those between its first and its last.
+ */
+function listsSkipped(created: Created, statements: number | undefined): boolean {
+  return statements !== undefined && created.some(({ ids }) => idLists(ids).length > statements);
+}
+
 /** What a run's file keeps that a sweep of it is told beside its records. */
 export interface SeedSweepKept {
   /**
@@ -793,8 +801,13 @@ export async function seedSweepInput(
     ...(user ? { user } : {}),
     ...(told && 'refusal' in told ? { userRefusal: told.refusal } : {}),
     // Whether the read of the run's records went to its end: what found
-    // nothing then tells that nothing is left, a cut read nothing.
-    ...(read ? { createdReadWhole: read.complete } : {}),
+    // nothing then tells that nothing is left, a cut read nothing, nor one
+    // bounded to the first lists of an object and its last that skipped
+    // those between: told whole, it said the run's records gone while five
+    // of them were in the middle.
+    ...(read
+      ? { createdReadWhole: read.complete && !listsSkipped(created, datingStatements) }
+      : {}),
     ties: { ...kept.ties, ...(over.length > 0 ? { writtenOver: over } : {}) },
     ...(signal ? { signal } : {}),
   };

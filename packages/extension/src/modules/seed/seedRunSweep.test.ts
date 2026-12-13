@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ForgeTargetAutomation } from '@sandforge/shared';
 
 import type { RemovalOrg } from '../forge/ForgeRunRemoval';
+import type { SyncRunKept } from '../sync/SyncRunCreations';
+import { orgClock, sweepInputOfRun } from '../sync/inFlightCall';
 import {
   duplicateSetsOfRemoval,
   objectsRemovedWithSets,
@@ -499,6 +501,98 @@ describe('seedWrittenBetween', () => {
     );
     expect(whole.writtenBetween).toBeUndefined();
     expect(whole.createdReadWhole).toBe(true);
+  });
+
+  it('says a read bounded to its ends that skipped lists is not whole, nor the records it skipped gone', async () => {
+    // Bounded to the first statement and the last of an object, a read that
+    // found nothing there was said whole: the run's five records in the
+    // middle read as none left, and a call it dated was said unchecked.
+    const ids = Array.from({ length: 600 }, (_, i) => fakeId('003', i + 1));
+    const { org, statements } = orgDating(
+      Object.fromEntries(ids.slice(300, 305).map((id) => [id, '2026-10-18T09:00:00.000+0000'])),
+    );
+    const created = [{ objectApiName: 'Contact', ids }];
+
+    const input = await seedSweepInput(
+      org,
+      created,
+      { error: 'not read' },
+      undefined,
+      undefined,
+      [],
+      { ties: {} },
+      2,
+    );
+
+    expect(statements).toHaveLength(2);
+    expect(input.writtenBetween).toBeUndefined();
+    expect(input.createdReadWhole).toBe(false);
+    // Bounded, but with no list to skip: whole.
+    const few = await seedSweepInput(
+      orgDating({}).org,
+      [{ objectApiName: 'Contact', ids: ids.slice(0, 400) }],
+      { error: 'not read' },
+      undefined,
+      undefined,
+      [],
+      { ties: {} },
+      2,
+    );
+    expect(few.createdReadWhole).toBe(true);
+  });
+
+  it('tells a bounded read of 100,000 records skipped lists, reading two statements', async () => {
+    const ids = Array.from({ length: 100_000 }, (_, i) => fakeId('003', i + 1));
+    const { org, statements } = orgDating({});
+
+    const input = await seedSweepInput(
+      org,
+      [{ objectApiName: 'Contact', ids }],
+      { error: 'not read' },
+      undefined,
+      undefined,
+      [],
+      { ties: {} },
+      2,
+    );
+
+    expect(statements).toHaveLength(2);
+    expect(input.createdReadWhole).toBe(false);
+  });
+
+  it('leaves unread, never gone, a call dated by a bounded read that skipped lists, as the sweep is told', async () => {
+    // The two joined: told whole, the dating found nothing of the run and
+    // never read the middle, and said it gone.
+    const ids = Array.from({ length: 600 }, (_, i) => fakeId('003', i + 1));
+    const { org } = orgDating(
+      Object.fromEntries(ids.slice(300, 305).map((id) => [id, '2026-10-18T09:00:00.000+0000'])),
+    );
+    const created = [{ objectApiName: 'Contact', ids }];
+    const clock = orgClock();
+    const run = {
+      runId: 'run-1',
+      created,
+      inFlight: { objectApiName: 'Account', rows: 2, at: '2026-10-18T09:00:01.000Z' },
+    } as unknown as SyncRunKept;
+
+    await sweepInputOfRun(
+      run,
+      clock,
+      { ...org, serverTime: async () => '2026-10-18T09:30:00.000Z' },
+      () =>
+        seedSweepInput(
+          org,
+          created,
+          { error: 'not read' },
+          undefined,
+          undefined,
+          [],
+          { ties: {} },
+          2,
+        ),
+    );
+
+    expect(await clock.recordsDated()).toBeUndefined();
   });
 
   it('refuses an object name that is not one, before anything is read', async () => {
