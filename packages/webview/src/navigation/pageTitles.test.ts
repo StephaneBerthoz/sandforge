@@ -77,7 +77,7 @@ const PAGES: Partial<Record<ModuleRoute, ModulePage>> = {
     emptyState: 'pages/Seed/SeedPage.tsx',
   },
   frozen: { headings: ['pages/Frozen/FrozenPage.tsx'], emptyState: 'pages/Frozen/FrozenPage.tsx' },
-  forge: { headings: ['pages/Forge/ForgePage.tsx'] },
+  forge: { headings: ['pages/Forge/ForgePage.tsx'], emptyState: 'pages/Forge/ForgePage.tsx' },
   sync: { headings: ['pages/Sync/SyncPage.tsx'], emptyState: 'pages/Sync/SyncPage.tsx' },
   autopilot: {
     headings: [
@@ -117,8 +117,18 @@ const PHRASED: ReadonlySet<ModuleRoute> = new Set([
   'checkpoint',
   'dataops',
   'compare',
+  'reports',
   'automation',
 ]);
+
+/**
+ * Empty states titled with the module's name over a description of their own:
+ * Checkpoints opens, before any org is connected, on what a checkpoint is,
+ * the words Help's section opens on too (HelpPage.test.tsx).
+ */
+const TITLED_ONLY: Readonly<Partial<Record<ModuleRoute, string>>> = {
+  checkpoint: 'pages/Checkpoint/CheckpointPage.tsx',
+};
 
 /**
  * Headings of a view a page opens on top of itself, which name that view:
@@ -380,6 +390,26 @@ describe('the module pages say what the launcher says of their module', () => {
             );
           }
         }
+      }
+      expect(wrong).toEqual([]);
+    },
+  );
+
+  it.each(Object.keys(CATALOGUES))(
+    '%s: the empty state of a page that says what its module is, titled with the launcher’s name',
+    (language) => {
+      // Checkpoints titled it "Connect an org to take a checkpoint of it",
+      // Forge "Populate your sandbox from a real record", where the launcher
+      // and the page's heading say "Checkpoints" and "Forge".
+      const catalogue = CATALOGUES[language];
+      const wrong: string[] = [];
+      for (const [id, file] of Object.entries(TITLED_ONLY)) {
+        const name = textOf(catalogue, `nav.${id}`);
+        const titled = read(file).emptyStates.some((state) => {
+          const title = textsOf(catalogue, state.title);
+          return title.length === 1 && title[0] === name;
+        });
+        if (!titled) wrong.push(`${file}: no empty state titled nav.${id} (${name})`);
       }
       expect(wrong).toEqual([]);
     },

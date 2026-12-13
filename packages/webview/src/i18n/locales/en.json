@@ -4697,7 +4697,6 @@
     "quickStartTemplateHint": "Skip discovery and use the starter template's known object set. Record counts will be queried during execution.",
     "otherWaysToStart": "Other ways to start",
     "emptyState": {
-      "title": "Populate your sandbox from a real record",
       "step1Select": "Select a source org",
       "step2": "Paste a root record ID (e.g. an Account from UAT)",
       "step3": "Discover its relationship graph",

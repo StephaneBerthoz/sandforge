@@ -4697,7 +4697,6 @@
     "quickStartTemplateHint": "Ermittlung überspringen und den bekannten Objektsatz der Starter-Vorlage verwenden. Datensatzanzahlen werden während der Ausführung abgefragt.",
     "otherWaysToStart": "Weitere Startmöglichkeiten",
     "emptyState": {
-      "title": "Füllen Sie Ihre Sandbox aus einem echten Datensatz",
       "step1Select": "Quell-Org auswählen",
       "step2": "ID eines Stammdatensatzes einfügen (z. B. ein Account aus UAT)",
       "step3": "Beziehungsgraphen ermitteln",

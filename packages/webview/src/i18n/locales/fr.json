@@ -4697,7 +4697,6 @@
     "quickStartTemplateHint": "Saute la découverte et utilise les objets connus du modèle starter. Les nombres d'enregistrements seront calculés pendant l'exécution.",
     "otherWaysToStart": "Autres façons de lancer",
     "emptyState": {
-      "title": "Peuplez votre sandbox à partir d'un enregistrement réel",
       "step1Select": "Sélectionnez une org source",
       "step2": "Collez l'ID d'un enregistrement racine (ex. un Account de recette)",
       "step3": "Découvrez son graphe de relations",

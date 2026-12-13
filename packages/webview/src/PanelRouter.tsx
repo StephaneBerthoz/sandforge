@@ -136,6 +136,8 @@ const panelComponents: Record<string, React.LazyExoticComponent<React.FC>> = {
     'asCode',
     'errors',
     'howTo',
+    // The launcher's phrase, under the page's name.
+    'moduleSummary',
     'reports',
   ]),
   settings: page(() => import('./pages/Settings/SettingsPage'), 'SettingsPage', [

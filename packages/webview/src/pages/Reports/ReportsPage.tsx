@@ -310,7 +310,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
       initial="hidden"
       animate="visible"
     >
-      <PageHeader title={t('reports.title')} icon="graph" />
+      <PageHeader title={t('reports.title')} subtitle={t('moduleSummary.reports')} icon="graph" />
       <ModuleHowTo module="reports" />
 
       {/* KPI summary row — omitted entirely when nothing feeds it. */}

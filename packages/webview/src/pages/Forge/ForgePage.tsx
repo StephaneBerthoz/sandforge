@@ -123,7 +123,7 @@ export const ForgePage: React.FC = () => {
     return (
       <EmptyState
         module="forge"
-        title={t('forge.emptyState.title')}
+        title={t('nav.forge')}
         description={t('moduleSummary.forge')}
         steps={[
           noOrgs ? t('emptyState.connectViaSfdx') : t('forge.emptyState.step1Select'),

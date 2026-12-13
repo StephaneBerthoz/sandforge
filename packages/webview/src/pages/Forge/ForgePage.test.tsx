@@ -189,7 +189,11 @@ describe('ForgePage', () => {
   it('should show the record-scoped journey steps in the empty state', () => {
     mockOrgState = { orgs: [], selectedOrgId: null };
     render(<ForgePage />);
-    expect(screen.getByText('Populate your sandbox from a real record')).toBeDefined();
+    // Titled with the launcher's name, as every module's empty state is.
+    expect(screen.getByRole('heading', { level: 3 }).textContent).toBe('Forge');
+    expect(
+      screen.getByText('Copy a real record and everything around it into another org'),
+    ).toBeDefined();
     expect(screen.getByTestId('empty-steps')).toBeDefined();
     expect(screen.getByTestId('empty-step-0').textContent).toContain(
       'Connect an org: import it from the Salesforce CLI or log in with your browser',

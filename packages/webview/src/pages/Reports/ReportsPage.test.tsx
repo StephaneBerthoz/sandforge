@@ -123,6 +123,14 @@ describe('ReportsPage', () => {
     expect(within(header).getByRole('heading', { level: 1 }).textContent).toBe('Reports');
   });
 
+  it('says under its name what the launcher says of Reports', () => {
+    // The one module page with no phrase under its name.
+    render(<ReportsPage />);
+    expect(screen.getByTestId('page-header').textContent).toContain(
+      'Read past runs, the audit trail of every write and where records came from',
+    );
+  });
+
   it('names the page after its module in every language, as the launcher does', () => {
     for (const catalogue of [en, fr, de, es, ptBR, ja]) {
       expect(catalogue.reports.title).toBe(catalogue.nav.reports);

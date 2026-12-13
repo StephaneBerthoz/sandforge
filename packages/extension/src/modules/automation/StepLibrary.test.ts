@@ -137,6 +137,13 @@ describe('StepLibrary', () => {
       }
     });
 
+    it('names the Seed and Sync steps as the launcher and the list of steps name their modules', () => {
+      // "Seed Data" and "Sync Data", where the launcher, the module pages and
+      // the page's list of steps say Seed and Sync.
+      expect(library.getStepType('seed')?.label).toBe('Seed');
+      expect(library.getStepType('sync')?.label).toBe('Sync');
+    });
+
     it('sends the records a Seed step wrote back to Seed’s History, the title its list bears', () => {
       // It named "Seed’s Recent runs", a title the Seed page never showed.
       expect(library.getStepType('seed')?.description).toMatch(/taken back from Seed’s History$/);
@@ -149,7 +156,7 @@ describe('StepLibrary', () => {
 
       expect(info).toBeDefined();
       expect(info!.type).toBe('seed');
-      expect(info!.label).toBe('Seed Data');
+      expect(info!.label).toBe('Seed');
       expect(info!.category).toBe('data');
     });
 

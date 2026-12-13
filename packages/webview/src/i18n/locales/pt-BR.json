@@ -4697,7 +4697,6 @@
     "quickStartTemplateHint": "Pule a descoberta e use o conjunto de objetos conhecido do modelo inicial. As quantidades de registros serão consultadas durante a execução.",
     "otherWaysToStart": "Outras formas de começar",
     "emptyState": {
-      "title": "Preencha sua sandbox a partir de um registro real",
       "step1Select": "Selecione uma org de origem",
       "step2": "Cole o ID de um registro raiz (ex. uma Account de UAT)",
       "step3": "Descubra seu grafo de relacionamentos",

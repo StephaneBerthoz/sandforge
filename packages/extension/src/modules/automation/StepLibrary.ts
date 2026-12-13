@@ -23,7 +23,7 @@ export interface StepTypeInfo {
 const STEP_REGISTRY: StepTypeInfo[] = [
   {
     type: 'seed',
-    label: 'Seed Data',
+    label: 'Seed',
     description:
       'Seed an org with a template saved on the Seed page or shipped with SandForge, never a production org; its records are taken back from Seed’s History',
     category: 'data',
@@ -33,7 +33,7 @@ const STEP_REGISTRY: StepTypeInfo[] = [
   },
   {
     type: 'sync',
-    label: 'Sync Data',
+    label: 'Sync',
     description:
       'Run a Sync configuration saved on the Sync page; a target Production Guard asks about, a production org or a sandbox marked Staging, needs an Approval step before it',
     category: 'data',

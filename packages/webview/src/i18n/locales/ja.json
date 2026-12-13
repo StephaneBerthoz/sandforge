@@ -4420,7 +4420,6 @@
     "quickStartTemplateHint": "検出をスキップし、スターターテンプレートの既知のオブジェクトセットを使用します。レコード数は実行時に取得されます。",
     "otherWaysToStart": "その他の開始方法",
     "emptyState": {
-      "title": "実際のレコードから Sandbox を作成",
       "step1Select": "ソース組織を選択",
       "step2": "ルートレコードの ID を貼り付け（例：UAT の Account）",
       "step3": "関連グラフを検出",

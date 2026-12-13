@@ -152,8 +152,9 @@ export const CheckpointPage: React.FC = () => {
       <div className="p-(--sf-space-4)" data-testid="checkpoint-page">
         <EmptyState
           icon={<History className="h-8 w-8" aria-hidden="true" />}
-          title={t('checkpoint.noOrgs')}
+          title={t('nav.checkpoint')}
           description={t('checkpoint.concept')}
+          steps={[t('checkpoint.noOrgs')]}
           actionLabel={t('emptyState.connectOrg')}
           onAction={() => navigate('orgs')}
         />
