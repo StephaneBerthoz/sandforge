@@ -8,7 +8,7 @@
  * and ignored.
  */
 
-import type { BulkDataWriter } from '../sync/BulkDataWriter.js';
+import type { BulkDataWriter, WriterCalls } from '../sync/BulkDataWriter.js';
 import { answeredInOrder } from '../sync/callPlaces.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 import { WriteCancelledError } from '../sync/WriteCancelledError.js';
@@ -25,17 +25,35 @@ export function createBulkDmlWriter(
   return {
     insert: (_orgId, objectApiName, records, onAnswered, onSending) =>
       writtenBeforeTheCancel(
-        writer.insert(
-          objectApiName,
-          records,
-          batchSize,
-          onAnswered || onSending ? answeredInOrder(onAnswered, onSending) : undefined,
-        ),
+        writer.insert(objectApiName, records, batchSize, callsOf(onAnswered, onSending)),
       ),
     update: (_orgId, objectApiName, records) =>
       writtenBeforeTheCancel(writer.update(objectApiName, records, batchSize)),
     delete: (_orgId, objectApiName, recordIds) =>
       writtenBeforeTheCancel(writer.delete(objectApiName, recordIds, batchSize)),
+  };
+}
+
+/**
+ * The calls of an insert told to the load as {@link answeredInOrder} tells
+ * them, the hook told before each call goes handing back to the writer what it
+ * hands back: the promise of the call's line in the load's journal
+ * (`journalCallsOf`), which the writer waits on before the call goes. Dropped
+ * here, the call went while its line was still on its way to the disk, and a
+ * load killed then left a call no journal named. Undefined with neither hook.
+ */
+function callsOf(
+  onAnswered: Parameters<FrozenDmlWriter['insert']>[3],
+  onSending: Parameters<FrozenDmlWriter['insert']>[4],
+): WriterCalls | undefined {
+  if (!onAnswered && !onSending) return undefined;
+  const inOrder = answeredInOrder(onAnswered);
+  return {
+    ...inOrder,
+    sending: (objectName, operation, rows) => {
+      inOrder.sending(objectName, operation, rows);
+      return onSending?.(rows);
+    },
   };
 }
 

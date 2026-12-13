@@ -768,9 +768,14 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     let writes: Promise<void> = Promise.resolve();
     let failure: string | undefined;
     JOURNALS_WRITING.add(file);
-    const append = (line: unknown): void => {
-      writes = writes.then(async () => {
-        if (failure !== undefined || retired) return;
+    /**
+     * Put `line` in the queue; resolves once it is in the file, or to why it
+     * is not: an earlier write failed, this one did, or the journal went.
+     */
+    const append = (line: unknown): Promise<string | undefined> => {
+      const kept = writes.then(async (): Promise<string | undefined> => {
+        if (failure !== undefined) return failure;
+        if (retired) return "the load's mapping was written, and its journal let go";
         try {
           if (!begun) {
             begun = true;
@@ -785,10 +790,14 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
             await fs.appendFile(file, `${JSON.stringify(head)}\n`, SAS_FILE_WRITE);
           }
           await fs.appendFile(file, `${JSON.stringify(line)}\n`, SAS_FILE_WRITE);
+          return undefined;
         } catch (err: unknown) {
           failure = err instanceof Error ? err.message : String(err);
+          return failure;
         }
       });
+      writes = kept.then(() => undefined);
+      return kept;
     };
     const retire = async (): Promise<void> => {
       await writes;
@@ -801,9 +810,26 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
         if (RECORD_ID.test(userId)) runUserId = userId;
       },
       sending: (objectApiName, rows) => {
-        if (!OBJECT_NAME.test(objectApiName) || !Number.isInteger(rows) || rows <= 0) return;
+        if (!OBJECT_NAME.test(objectApiName) || !Number.isInteger(rows) || rows <= 0) {
+          return Promise.resolve();
+        }
         awaiting = true;
-        append({ at: this.now().toISOString(), object: objectApiName, sending: rows });
+        const line = append({
+          at: this.now().toISOString(),
+          object: objectApiName,
+          sending: rows,
+        }).then((notKept) => {
+          if (notKept !== undefined) {
+            throw new Error(
+              `The load's journal could not take the line of a call of ${rows} ` +
+                `${objectApiName} row(s): ${notKept}`,
+            );
+          }
+        });
+        // Waited on by the writer before the call goes; one that does not wait
+        // yet leaves it, and a rejection nobody waits on raises nothing.
+        line.catch(() => undefined);
+        return line;
       },
       created: (objectApiName, records) => {
         const valid = records.filter(([key, id]) => key !== '' && RECORD_ID.test(id));
@@ -813,13 +839,13 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
           // The call said before it answered, with nothing created: without
           // its line, it would be read as the call a killed load had under way.
           if (answering && OBJECT_NAME.test(objectApiName)) {
-            append({ at: this.now().toISOString(), object: objectApiName, created: [] });
+            void append({ at: this.now().toISOString(), object: objectApiName, created: [] });
           }
           return;
         }
         createdSome = true;
         for (let from = 0; from < valid.length; from += 10_000) {
-          append({
+          void append({
             at: this.now().toISOString(),
             object: objectApiName,
             created: valid.slice(from, from + 10_000),

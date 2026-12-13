@@ -366,11 +366,15 @@ export interface PreviousLoad {
  */
 export interface LoadJournal {
   /**
-   * A call of `rows` rows of `objectApiName` is about to go: appended at once,
-   * before it goes. Said again before a call is tried again, the last one
-   * stands. Never throws.
+   * A call of `rows` rows of `objectApiName` is about to go: put in the
+   * journal's queue at once, and the promise of its line handed back, for the
+   * writer to wait on before the call goes. It resolves once the line is in
+   * the journal's file, and rejects when the sas could not take it: the call
+   * then has no line that names it, and is not to go. Said again before a
+   * call is tried again, the last one stands. Never throws; a promise nobody
+   * waits on raises nothing.
    */
-  sending(objectApiName: string, rows: number): void;
+  sending(objectApiName: string, rows: number): Promise<void>;
   /**
    * The records a batch of the load created, each by its key with its id in
    * the target: appended at once. A call that answered and created nothing

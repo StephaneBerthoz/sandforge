@@ -7,7 +7,10 @@ function journalTold(): LoadJournal & { told: unknown[] } {
   const told: unknown[] = [];
   return {
     told,
-    sending: (objectApiName, rows) => told.push(['sending', objectApiName, rows]),
+    sending: (objectApiName, rows) => {
+      told.push(['sending', objectApiName, rows]);
+      return Promise.resolve();
+    },
     created: (objectApiName, records) => told.push(['created', objectApiName, records]),
     writtenAs: () => undefined,
     flush: async () => undefined,
@@ -22,7 +25,7 @@ describe('journalCallsOf', () => {
     const journal = journalTold();
     const [onAnswered, onSending] = journalCallsOf(journal, 'Contact', ROWS);
 
-    onSending(2);
+    void onSending(2);
     onAnswered(0, [
       { id: '003000000000001AAA', success: true, errors: [] },
       { success: false, errors: ['REQUIRED_FIELD_MISSING'] },
@@ -54,11 +57,29 @@ describe('journalCallsOf', () => {
     ]);
   });
 
+  it("hands back the journal's promise of the call's line, for the writer to wait on before the call goes", async () => {
+    // Put in the journal's queue and left there, the line of a call could
+    // still be on its way to the disk as the call went: a load killed then
+    // left a call no journal named.
+    let written!: () => void;
+    const line = new Promise<void>((resolve) => {
+      written = resolve;
+    });
+    const journal = { ...journalTold(), sending: () => line };
+    const [, onSending] = journalCallsOf(journal, 'Contact', ROWS);
+
+    const said = onSending(2);
+
+    expect(said).toBe(line);
+    written();
+    await expect(said).resolves.toBeUndefined();
+  });
+
   it('does nothing without a journal', () => {
     const [onAnswered, onSending] = journalCallsOf(undefined, 'Contact', ROWS);
 
     expect(() => {
-      onSending(2);
+      void onSending(2);
       onAnswered(0, []);
     }).not.toThrow();
   });

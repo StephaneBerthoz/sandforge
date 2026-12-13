@@ -12,10 +12,15 @@
 import type { OperationOutcome } from '../sync/DataSync.js';
 import type { LoadJournal } from './types.js';
 
-/** The two hooks of an insert (`FrozenDmlWriter.insert`), in the order it takes them. */
+/**
+ * The two hooks of an insert (`FrozenDmlWriter.insert`), in the order it
+ * takes them. The second hands back the promise of the call's line in the
+ * journal (`LoadJournal.sending`), which the writer waits on before the call
+ * goes; nothing without a journal.
+ */
 export type InsertJournalCalls = [
   onAnswered: (offset: number, outcomes: readonly OperationOutcome[]) => void,
-  onSending: (rows: number) => void,
+  onSending: (rows: number) => Promise<void> | undefined,
 ];
 
 /**

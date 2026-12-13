@@ -1506,9 +1506,9 @@ describe('SasReferenceIdMappingStore', () => {
       const store = storeOf(dir);
       const journal = store.journal(KILLED);
 
-      journal.sending('Account', 1);
+      void journal.sending('Account', 1);
       journal.created('Account', [['Account-000002', ACCOUNT]]);
-      journal.sending('Contact', 2);
+      void journal.sending('Contact', 2);
       journal.created('Contact', []);
       // Told again with nothing once answered: no call is under way, nothing to write.
       journal.created('Contact', []);
@@ -1534,11 +1534,45 @@ describe('SasReferenceIdMappingStore', () => {
       await journal.close();
     });
 
+    it("hands back, for each call said, the promise of its line, resolved once the line is in the journal's file", async () => {
+      // Put in the queue and left there, the line could still be on its way
+      // to the disk as the call went: a load killed then named no call.
+      const dir = makeTmpDir();
+      const journal = storeOf(dir).journal(KILLED);
+      const file = path.join(dir, `referenceid-mapping.org-dev.load-${KILLED.getTime()}.ndjson`);
+
+      await journal.sending('Contact', 2);
+
+      expect(loadOfJournal(fs.readFileSync(file, 'utf8'))).toBeUndefined();
+      expect(fs.readFileSync(file, 'utf8')).toContain(
+        `${JSON.stringify({ at: '2026-09-24T12:00:00.000Z', object: 'Contact', sending: 2 })}\n`,
+      );
+      journal.created('Contact', []);
+      await journal.close();
+    });
+
+    it('rejects the promise of a line the sas could not take, for the call not to go, and says why at the flush', async () => {
+      const dir = makeTmpDir();
+      // A folder where the journal's file should be: no line can be added to it.
+      fs.mkdirSync(path.join(dir, `referenceid-mapping.org-dev.load-${KILLED.getTime()}.ndjson`));
+      const journal = storeOf(dir).journal(KILLED);
+
+      // One nobody waits on raises nothing: a writer that does not wait yet
+      // ignores it.
+      void journal.sending('Account', 1);
+      await expect(journal.sending('Contact', 2)).rejects.toThrow(
+        /The load's journal could not take the line of a call of 2 Contact row\(s\): /,
+      );
+      await expect(journal.flush()).resolves.toMatch(/EISDIR|EPERM|EACCES/);
+      fs.rmdirSync(path.join(dir, `referenceid-mapping.org-dev.load-${KILLED.getTime()}.ndjson`));
+      await journal.close();
+    });
+
     it('leaves no journal of a load whose calls answered and created nothing', async () => {
       const dir = makeTmpDir();
       const journal = storeOf(dir).journal(KILLED);
 
-      journal.sending('Contact', 2);
+      void journal.sending('Contact', 2);
       journal.created('Contact', []);
       await journal.close();
 

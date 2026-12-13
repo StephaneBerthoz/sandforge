@@ -1,4 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Connection } from 'jsforce';
 import { BulkDataWriter, type WriterCalls } from '../sync/BulkDataWriter.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
@@ -6,6 +9,9 @@ import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import { duplicateRuleOrg } from '../../test/duplicateRuleOrg.js';
 import { WriteCancelledError } from '../sync/WriteCancelledError.js';
 import { createBulkDmlWriter, DEFAULT_FROZEN_LOAD_BATCH_SIZE } from './BulkDmlWriterAdapter.js';
+import { journalCallsOf } from './loadJournalCalls.js';
+import { SasPathGuard, findRepoRoot } from './SasPathGuard.js';
+import { SasReferenceIdMappingStore } from './SasReferenceIdMappingStore.js';
 
 /** A writer double whose three writes answer as given. */
 function writerAnswering(answer: () => Promise<unknown>): BulkDataWriter {
@@ -227,6 +233,76 @@ describe('createBulkDmlWriter', () => {
     expect(tries).toBe(2);
     expect(outcomes.every((outcome) => outcome.success)).toBe(true);
     expect(told).toEqual(['sending 2', 'sending 2', 'answered 0 2']);
+  });
+
+  it("hands the writer, before each call goes, the promise of that call's line, for it to wait on", async () => {
+    // Dropped by the adapter, the promise never reached the writer, which sent
+    // the call while its line was still on its way to the load's journal.
+    const handed: unknown[] = [];
+    const writer = {
+      insert: vi.fn(
+        async (_object: string, _records: unknown[], _batch: number, calls?: WriterCalls) => {
+          handed.push(calls?.sending('Contact', 'insert', 2));
+          calls?.answered('Contact', 'insert', [], []);
+          return [];
+        },
+      ),
+    } as unknown as BulkDataWriter;
+    const line = Promise.resolve();
+    const told: number[] = [];
+
+    await createBulkDmlWriter(writer).insert(
+      '00D-any',
+      'Contact',
+      [{ LastName: 'Doe' }, { LastName: 'Roe' }],
+      undefined,
+      (rows) => {
+        told.push(rows);
+        return line;
+      },
+    );
+
+    expect(told).toEqual([2]);
+    expect(handed).toEqual([line]);
+    expect(handed[0]).toBe(line);
+  });
+
+  it("hands the writer the line of the load's own journal, on the disk once the promise resolves", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sandforge-adapter-journal-'));
+    try {
+      const store = new SasReferenceIdMappingStore(dir, {
+        guard: new SasPathGuard(findRepoRoot(process.cwd())),
+        orgId: 'org-dev',
+      });
+      const journal = store.journal(new Date('2026-09-24T11:00:00.000Z'));
+      const handed: Array<Promise<void> | void> = [];
+      const writer = {
+        insert: vi.fn(
+          async (_object: string, _records: unknown[], _batch: number, calls?: WriterCalls) => {
+            handed.push(calls?.sending('Contact', 'insert', 2));
+            return [];
+          },
+        ),
+      } as unknown as BulkDataWriter;
+      const rows = [{ referenceId: 'Contact-000001' }, { referenceId: 'Contact-000002' }];
+
+      await createBulkDmlWriter(writer).insert(
+        '00D-any',
+        'Contact',
+        [{ LastName: 'Doe' }, { LastName: 'Roe' }],
+        ...journalCallsOf(journal, 'Contact', rows),
+      );
+      await handed[0];
+
+      const file = join(
+        dir,
+        `referenceid-mapping.org-dev.load-${Date.parse('2026-09-24T11:00:00.000Z')}.ndjson`,
+      );
+      expect(readFileSync(file, 'utf8')).toContain('"object":"Contact","sending":2}');
+      await journal.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('tells the loader once of a call answered with nothing, its rows sent out of their order', async () => {
