@@ -6980,7 +6980,14 @@
       "notRecorded": "Carregado antes de as cargas guardarem o que criam: seus registros não podem ser removidos daqui, nem substituídos por uma recarga, que excluiria o que alguém alterou desde então. Atualize a sandbox para recomeçar da cópia dela, ou encontre os registros que o usuário da carga criou naquele dia e exclua-os você mesmo.",
       "orgGone": "A org em que esta carga gravou não está mais registrada: seus registros não podem ser removidos daqui.",
       "nothingCreated": "Esta carga não criou nenhum registro: não há nada a remover.",
-      "keptByThePlatform": "Mantidos em {{org}} por qualquer remoção — a plataforma não exclui estes registros criados pela carga: {{objects}}"
+      "keptByThePlatform": "Mantidos em {{org}} por qualquer remoção — a plataforma não exclui estes registros criados pela carga: {{objects}}",
+      "callStopped_one": "A chamada de {{formatted}} linha de {{object}} durante a qual esta carga parou",
+      "callStopped_other": "A chamada de {{formatted}} linhas de {{object}} durante a qual esta carga parou",
+      "callNamed": "{{call}}: o que {{org}} recebeu dela não está em nenhum arquivo, e permanece. Toda carga dos mesmos dados em {{org}} é recusada enquanto a chamada continuar nomeada, recarga incluída.",
+      "callSweep": "Remova-a com “Varrer primeiro” marcado: a varredura leva o que o usuário da carga criou na janela da chamada, e resolve a chamada assim que nada dela restar.",
+      "callWord": "Nada do que a carga criou resta em {{org}} para situar a chamada em sua janela, e nenhuma varredura a resolve. Quando tiver certeza de que nada dela resta, a linha de comando a resolve sob sua palavra, sem excluir nada:",
+      "callSettled": "{{call}} está resolvida: a varredura não encontrou nada dela em sua janela, e nenhuma carga em {{org}} é mais recusada por ela.",
+      "callStillNamed": "{{call}} continua nomeada, e toda carga dos mesmos dados em {{org}} continua recusada por ela. A linha abaixo diz por quê, e o que a leva."
     },
     "reloadRefused": {
       "title": "Recarga recusada: nada foi gravado em {{org}}",
@@ -7264,6 +7271,8 @@
         "orgGone": "A org em que esta reprodução gravou não está mais conectada: conecte-a para remover a reprodução.",
         "nothingCreated": "Esta reprodução não criou nenhum registro: não há nada a remover.",
         "keptByThePlatform": "Mantidos em {{org}} por qualquer remoção — a plataforma não exclui estes registros criados pela reprodução: {{objects}}",
+        "callStopped_one": "A chamada de {{formatted}} linha de {{object}} durante a qual esta reprodução parou",
+        "callStopped_other": "A chamada de {{formatted}} linhas de {{object}} durante a qual esta reprodução parou",
         "automationTitle": "O que {{org}} executa quando esta reprodução é retirada",
         "automationLoading": "Lendo o que {{org}} executa quando esta reprodução é retirada…",
         "automationIntro": "Quando esta reprodução é retirada, {{org}} executa:",

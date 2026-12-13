@@ -1298,6 +1298,26 @@ export interface FrozenLoadRecordsInfo {
    * load created none.
    */
   keptByThePlatform?: Array<{ objectApiName: string; count: number }>;
+  /**
+   * The call the load was killed during that nothing settled yet: the target
+   * may hold up to `rows` records of it that no file names, and no load of
+   * the sas into the org writes while it stays open. `datable` while the
+   * load still names records it created, which date the call's window and
+   * the org's clock: a removal with its sweep then settles it once nothing of
+   * it is left there; otherwise only the person's word, on the command line,
+   * does. Absent when the load stopped during no call, or its call is settled.
+   */
+  inFlightCall?: FrozenLoadCallInfo;
+}
+
+/** A call a load was killed during, as the panel names it: see `FrozenLoadRecordsInfo.inFlightCall`. */
+export interface FrozenLoadCallInfo {
+  objectApiName: string;
+  rows: number;
+  /** When it went, by this machine's clock, ISO 8601: what the word that settles it names. */
+  at: string;
+  /** Whether records of the load are left to date its window: a sweep can settle it. */
+  datable: boolean;
 }
 
 /**
@@ -1340,6 +1360,15 @@ export interface FrozenRemovalResult {
   keptByThePlatform?: Array<{ objectApiName: string; count: number }>;
   /** What the removal muted of the target's automation, when it was asked to. */
   mutedAutomation?: MutedAutomation;
+  /**
+   * Of a load killed during a call nothing settled, what the removal's sweep
+   * made of the call: settled once it looked through the call's window on
+   * its object and nothing of it is left there, the org's clock set against
+   * the load's records; named still otherwise, `said` saying why and what
+   * takes it. Absent for a load that stopped during no call, or a removal
+   * asked without its sweep.
+   */
+  inFlightCall?: FrozenLoadCallInfo & { settled: boolean; said: string };
 }
 
 /**

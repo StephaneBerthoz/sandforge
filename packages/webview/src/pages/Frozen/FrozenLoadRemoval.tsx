@@ -20,8 +20,11 @@ import {
   removalStepsWrites,
   sweepTakenObjects,
   orgDisplayName,
+  aliasWordOf,
+  ALIAS_PLACEHOLDER,
 } from '@sandforge/shared';
-import { formatStoredDate } from '../../utils/formatters';
+import type { FrozenLoadCallInfo } from '@sandforge/shared';
+import { formatNumber, formatStoredDate } from '../../utils/formatters';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { Button } from '../../components/ui/Button';
@@ -120,6 +123,7 @@ interface RemovalRunWords {
   orgGone: string;
   nothingCreated: string;
   keptByThePlatform: string;
+  callStopped: string;
 }
 
 /** {@link RemovalRunWords}, by what the run is to the person: a load of a dataset, or a replay. */
@@ -142,6 +146,7 @@ const RUN_WORDS: Readonly<Record<FrozenRun, RemovalRunWords>> = {
     orgGone: 'frozen.removal.orgGone',
     nothingCreated: 'frozen.removal.nothingCreated',
     keptByThePlatform: 'frozen.removal.keptByThePlatform',
+    callStopped: 'frozen.removal.callStopped',
   },
   replay: {
     title: 'frozen.replay.removal.title',
@@ -161,6 +166,7 @@ const RUN_WORDS: Readonly<Record<FrozenRun, RemovalRunWords>> = {
     orgGone: 'frozen.replay.removal.orgGone',
     nothingCreated: 'frozen.replay.removal.nothingCreated',
     keptByThePlatform: 'frozen.replay.removal.keptByThePlatform',
+    callStopped: 'frozen.replay.removal.callStopped',
   },
 };
 
@@ -601,6 +607,66 @@ function reportOfTheLoad(
   return lastWrite >= started - REPORT_MARGIN_MS && lastWrite <= ended ? report : undefined;
 }
 
+/** Props for {@link FrozenRemovalCall}. */
+interface FrozenRemovalCallProps {
+  call: FrozenLoadCallInfo;
+  /** The call as the card names it: see `RemovalRunWords.callStopped`. */
+  named: string;
+  /** The org the load wrote to, as the user knows it. */
+  org: string;
+  /** How the command line names the org: its alias, or a placeholder. */
+  targetWord: string;
+  /** A replay's call: its removal is named by its option alone. */
+  replay: boolean;
+}
+
+/**
+ * The call the load was killed during that nothing settled, named on the
+ * card as Seed's and Sync's pages name theirs, and what settles it: while
+ * records of the load date its window, the removal with its sweep, which
+ * takes what the load's user created there and settles the call once nothing
+ * of it is left; once none is left to set the call in that window by, the
+ * person's word, on the command line. Until then every load of the same data
+ * into the org is refused for it, a reload's included. The card said nothing
+ * of it: the reload was refused, and nothing on the page settled the call.
+ */
+const FrozenRemovalCall: React.FC<FrozenRemovalCallProps> = ({
+  call,
+  named,
+  org,
+  targetWord,
+  replay,
+}) => {
+  const { t } = useTranslation();
+  const word = `--accept-unread-call ${call.objectApiName}@${call.at}`;
+  return (
+    <div className="flex flex-col gap-0.5" data-testid="frozen-removal-call">
+      <p className="text-[11px] text-status-warning">
+        {t('frozen.removal.callNamed', { call: named, org })}
+      </p>
+      {call.datable ? (
+        <p className="text-[11px] text-text-secondary" data-testid="frozen-removal-call-sweep">
+          {t('frozen.removal.callSweep', { org })}
+        </p>
+      ) : (
+        <>
+          <p className="text-[11px] text-text-secondary" data-testid="frozen-removal-call-word">
+            {t('frozen.removal.callWord', { org })}
+          </p>
+          <code className="text-[10px] font-mono text-text-primary wrap-break-word">
+            {replay
+              ? word
+              : `sandforge frozen remove --config <file>.sandforge-frozen.json --target ${targetWord} ${word}`}
+          </code>
+          {!replay && targetWord === ALIAS_PLACEHOLDER && (
+            <p className="text-[10px] text-text-secondary">{t('asCode.noAlias', { org })}</p>
+          )}
+        </>
+      )}
+    </div>
+  );
+};
+
 /** Props for {@link FrozenLoadRemoval}. */
 export interface FrozenLoadRemovalProps {
   /**
@@ -719,8 +785,18 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
 
   if (!records) return null;
 
-  const org = orgDisplayName(orgs.find((o) => o.id === records.orgId)) || undefined;
+  const targetOrg = orgs.find((o) => o.id === records.orgId);
+  const org = orgDisplayName(targetOrg) || undefined;
   const date = formatStoredDate(records.loadedAt, 'yyyy-MM-dd HH:mm') ?? t('common.dateUnknown');
+  /** The call the load was killed during, named as Seed's and Sync's pages name theirs. */
+  const callNamed = (call: { objectApiName: string; rows: number }): string =>
+    t(words.callStopped, {
+      count: call.rows,
+      formatted: formatNumber(call.rows),
+      object: call.objectApiName,
+    });
+  /** The call the result names: its own, once the removal's sweep is through. */
+  const resultCall = removal.data?.result.inFlightCall;
   const created = records.created.reduce((sum, object) => sum + object.count, 0);
   const rewound = report
     ? markOf({
@@ -751,7 +827,8 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
   /** Open the confirmation, with the records changed since included or not. */
   const askRemoval = (changedToo: boolean): void => {
     setIncludeChanged(changedToo);
-    setSweep(false);
+    // A call its sweep can settle: ticked, as Sync's page ticks it, and said why.
+    setSweep(records.inFlightCall?.datable === true);
     setMuteAutomation(false);
     setConfirming(true);
   };
@@ -865,6 +942,15 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
               {t(words.earlierNote, { org: org ?? records.orgId })}
             </p>
           )}
+          {records.inFlightCall && !resultCall && (
+            <FrozenRemovalCall
+              call={records.inFlightCall}
+              named={callNamed(records.inFlightCall)}
+              org={org ?? records.orgId}
+              targetWord={targetOrg ? aliasWordOf(targetOrg) : ALIAS_PLACEHOLDER}
+              replay={replay !== undefined}
+            />
+          )}
           {/* Above what the card offers: the removal it opens is that one. */}
           {reloadRefusal && (
             <FrozenReloadRefused
@@ -932,6 +1018,24 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
               code={removal.errorCode}
               data-testid="frozen-removal-error"
             />
+          )}
+          {resultCall && (
+            <div className="flex flex-col gap-0.5" data-testid="frozen-removal-call-result">
+              <p
+                className={`text-[11px] ${resultCall.settled ? 'text-text-secondary' : 'text-status-warning'}`}
+              >
+                {t(
+                  resultCall.settled
+                    ? 'frozen.removal.callSettled'
+                    : 'frozen.removal.callStillNamed',
+                  { call: callNamed(resultCall), org: org ?? records.orgId },
+                )}
+              </p>
+              {/* Why it stays named is the host's line: what is left, and what takes it. */}
+              {!resultCall.settled && resultCall.said !== '' && (
+                <p className="text-[10px] text-text-secondary wrap-break-word">{resultCall.said}</p>
+              )}
+            </div>
           )}
           {removal.data && (
             <ForgeRunRemovalResult

@@ -6980,7 +6980,14 @@
       "notRecorded": "Loaded before loads kept what they created: its records cannot be removed from here, nor replaced by a reload, which would delete what someone changed since. Refresh the sandbox to start again from its copy, or find the records the loading user created that day and delete them yourself.",
       "orgGone": "The org this load wrote to is no longer registered: its records cannot be removed from here.",
       "nothingCreated": "This load created no record: there is nothing to remove.",
-      "keptByThePlatform": "Kept in {{org}} by any removal — the platform does not delete these records the load created: {{objects}}"
+      "keptByThePlatform": "Kept in {{org}} by any removal — the platform does not delete these records the load created: {{objects}}",
+      "callStopped_one": "The call of {{formatted}} {{object}} row this load stopped during",
+      "callStopped_other": "The call of {{formatted}} {{object}} rows this load stopped during",
+      "callNamed": "{{call}}: what {{org}} took of it is in no file, and stays. Every load of the same data into {{org}} is refused while the call stays named, a reload included.",
+      "callSweep": "Remove it with “Sweep first” ticked: the sweep takes what the load’s user created in the call’s window, and settles the call once nothing of it is left there.",
+      "callWord": "Nothing the load created is left in {{org}} to set the call in its window by, and no sweep settles it. Once you are sure nothing of it is left, the command line settles it at your word, deleting nothing:",
+      "callSettled": "{{call}} is settled: the sweep found nothing of it left in its window, and no load into {{org}} is refused for it any more.",
+      "callStillNamed": "{{call}} stays named, and every load of the same data into {{org}} stays refused for it. The line below says why, and what takes it."
     },
     "reloadRefused": {
       "title": "Reload refused: nothing was written to {{org}}",
@@ -7264,6 +7271,8 @@
         "orgGone": "The org this replay wrote to is no longer connected: connect it to remove the replay.",
         "nothingCreated": "This replay created no record: there is nothing to remove.",
         "keptByThePlatform": "Kept in {{org}} by any removal — the platform does not delete these records the replay created: {{objects}}",
+        "callStopped_one": "The call of {{formatted}} {{object}} row this replay stopped during",
+        "callStopped_other": "The call of {{formatted}} {{object}} rows this replay stopped during",
         "automationTitle": "What {{org}} runs as this replay is taken back",
         "automationLoading": "Reading what {{org}} runs as this replay is taken back…",
         "automationIntro": "As this replay is taken back, {{org}} runs:",

@@ -6980,7 +6980,14 @@
       "notRecorded": "Cargado antes de que las cargas guardaran lo que crean: sus registros no se pueden eliminar desde aquí, ni reemplazar con una recarga, que eliminaría lo que alguien modificó desde entonces. Actualice el sandbox para empezar de nuevo desde su copia, o busque los registros que el usuario de la carga creó ese día y elimínelos usted mismo.",
       "orgGone": "La org en la que escribió esta carga ya no está registrada: sus registros no se pueden eliminar desde aquí.",
       "nothingCreated": "Esta carga no creó ningún registro: no hay nada que eliminar.",
-      "keptByThePlatform": "Conservados en {{org}} por cualquier eliminación — la plataforma no elimina estos registros que creó la carga: {{objects}}"
+      "keptByThePlatform": "Conservados en {{org}} por cualquier eliminación — la plataforma no elimina estos registros que creó la carga: {{objects}}",
+      "callStopped_one": "La llamada de {{formatted}} fila de {{object}} durante la que se detuvo esta carga",
+      "callStopped_other": "La llamada de {{formatted}} filas de {{object}} durante la que se detuvo esta carga",
+      "callNamed": "{{call}}: lo que {{org}} tomó de ella no está en ningún archivo, y se queda. Toda carga de los mismos datos en {{org}} se rechaza mientras la llamada siga nombrada, recarga incluida.",
+      "callSweep": "Elimínela con «Barrer primero» marcado: el barrido toma lo que el usuario de la carga creó en la ventana de la llamada, y resuelve la llamada en cuanto no queda nada de ella.",
+      "callWord": "No queda en {{org}} nada de lo que la carga creó para situar la llamada en su ventana, y ningún barrido la resuelve. Una vez seguro de que no queda nada de ella, la línea de comandos la resuelve bajo su palabra, sin eliminar nada:",
+      "callSettled": "{{call}} está resuelta: el barrido no encontró nada de ella en su ventana, y ya no se rechaza ninguna carga en {{org}} por ella.",
+      "callStillNamed": "{{call}} sigue nombrada, y toda carga de los mismos datos en {{org}} sigue rechazada por ella. La línea de abajo dice por qué, y qué la toma."
     },
     "reloadRefused": {
       "title": "Recarga rechazada: no se escribió nada en {{org}}",
@@ -7264,6 +7271,8 @@
         "orgGone": "La org donde escribió esta reproducción ya no está conectada: conéctela para quitar la reproducción.",
         "nothingCreated": "Esta reproducción no creó ningún registro: no hay nada que quitar.",
         "keptByThePlatform": "Conservados en {{org}} por cualquier eliminación — la plataforma no elimina estos registros que creó la reproducción: {{objects}}",
+        "callStopped_one": "La llamada de {{formatted}} fila de {{object}} durante la que se detuvo esta repetición",
+        "callStopped_other": "La llamada de {{formatted}} filas de {{object}} durante la que se detuvo esta repetición",
         "automationTitle": "Lo que {{org}} ejecuta cuando se retira esta reproducción",
         "automationLoading": "Leyendo lo que {{org}} ejecuta cuando se retira esta reproducción…",
         "automationIntro": "Cuando se retira esta reproducción, {{org}} ejecuta:",

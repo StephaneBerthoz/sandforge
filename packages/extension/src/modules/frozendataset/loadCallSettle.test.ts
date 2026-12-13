@@ -1,0 +1,166 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { ForgeSweepListing, ForgeSweepResult } from '@sandforge/shared';
+import {
+  loadCallInfoOf,
+  openCallOfLoad,
+  removalCallOf,
+  settleLoadCall,
+  type LoadCallToSettle,
+} from './loadCallSettle.js';
+import type { RecordedLoad, StoppedCall } from './SasReferenceIdMappingStore.js';
+
+/** A fake record id: the object's prefix, then a counter. */
+const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+
+const ACCOUNT = id('001', 1);
+const CALL = { objectApiName: 'Contact', rows: 3, at: '2026-10-01T10:00:10.000Z' };
+const STOPPED: StoppedCall = {
+  call: CALL,
+  startedAt: '2026-10-01T10:00:00.000Z',
+  loadedAt: CALL.at,
+  calls: { first: '2026-10-01T10:00:01.000Z', last: '2026-10-01T10:00:01.500Z' },
+  namesRecords: true,
+};
+const CREATED = [{ objectApiName: 'Account', ids: [ACCOUNT] }];
+
+/** What a sweep's listing says of a window that reaches a minute past the call, nothing found. */
+const COVERING: ForgeSweepListing = {
+  window: { from: '2026-10-01T10:00:00Z', to: '2026-10-01T10:01:10Z' },
+  looked: ['Account', 'Contact'],
+  found: [],
+  unread: [],
+  handWork: [],
+};
+const SWEPT: ForgeSweepResult = { status: 'success', objects: [], unread: [], handWork: [] };
+
+/** The org: its clock this machine's, the account dated a second into the load. */
+function orgOf() {
+  return {
+    serverTime: vi.fn(async () => new Date().toISOString()),
+    queryDeleted: vi.fn(async () => ({
+      records: [{ Id: ACCOUNT, CreatedDate: '2026-10-01T10:00:01.000+0000' }],
+    })),
+  };
+}
+
+function settling(over: Partial<LoadCallToSettle> = {}) {
+  const store = { settleCall: vi.fn(async () => true) };
+  return {
+    store,
+    settled: settleLoadCall({
+      store,
+      stopped: STOPPED,
+      created: CREATED,
+      removal: orgOf(),
+      listing: COVERING,
+      sweep: SWEPT,
+      by: 'sweep',
+      ...over,
+    }),
+  };
+}
+
+describe('settleLoadCall', () => {
+  it('settles the call a sweep looked through to a minute past, nothing of it left, the clock set against the load’s records', async () => {
+    const { store, settled } = settling();
+
+    await expect(settled).resolves.toMatchObject({ settled: true });
+    expect(store.settleCall).toHaveBeenCalledWith(CALL, CALL.at, 'sweep', expect.any(String));
+  });
+
+  it('settles nothing when the mapping that names the load’s records could not be read', async () => {
+    const { store, settled } = settling({ created: { unread: 'EBUSY' } });
+
+    await expect(settled).resolves.toMatchObject({ settled: false });
+    expect((await settled).line).toContain('could not be read from the sas (EBUSY)');
+    expect(store.settleCall).not.toHaveBeenCalled();
+  });
+
+  it('settles nothing by a sweep once the load names no record to set the clock against, and names the word', async () => {
+    // Taken back whole: a window kept, nothing of the load to check the
+    // org's clock by. Settled by a sweep, nothing checked where the call
+    // stood in that window.
+    const { store, settled } = settling({ created: [], removalLine: 'remove --target TGT' });
+
+    await expect(settled).resolves.toEqual({
+      settled: false,
+      unchecked: 'runGone',
+      line:
+        '  the call of 3 Contact row(s) the run stopped during stays named: nothing the load ' +
+        'created is named in the sas any more to set the call in its window by: remove --target ' +
+        `TGT --accept-unread-call Contact@${CALL.at} settles it at your word, deleting nothing`,
+    });
+    expect(store.settleCall).not.toHaveBeenCalled();
+  });
+
+  it('settles nothing when the org’s clock cannot be read', async () => {
+    const removal = orgOf();
+    removal.serverTime.mockRejectedValue(new Error('UNKNOWN_EXCEPTION'));
+    const { store, settled } = settling({ removal });
+
+    await expect(settled).resolves.toMatchObject({ settled: false });
+    expect(store.settleCall).not.toHaveBeenCalled();
+  });
+
+  it('settles nothing when the load’s records cannot be dated to set the clock against', async () => {
+    const removal = orgOf();
+    removal.queryDeleted.mockRejectedValue(new Error('INVALID_SESSION_ID'));
+    const { store, settled } = settling({ removal });
+
+    await expect(settled).resolves.toMatchObject({ settled: false });
+    expect((await settled).line).toContain("the run's records could not be dated");
+    expect(store.settleCall).not.toHaveBeenCalled();
+  });
+});
+
+describe('the call of a load, as the panel names it', () => {
+  const load: Pick<
+    RecordedLoad,
+    'endedAt' | 'startedAt' | 'inFlight' | 'calls' | 'created' | 'mapping'
+  > = {
+    endedAt: CALL.at,
+    startedAt: STOPPED.startedAt,
+    inFlight: CALL,
+    calls: STOPPED.calls!,
+    created: [{ objectApiName: 'Account', referenceIds: ['Account-000001'] }],
+    mapping: new Map([['Account-000001', ACCOUNT]]),
+  };
+
+  it('names the call open, datable while the load names records', () => {
+    expect(openCallOfLoad(load)).toEqual(STOPPED);
+    expect(loadCallInfoOf(load)).toEqual({ inFlightCall: { ...CALL, datable: true } });
+    expect(loadCallInfoOf({ ...load, created: [], mapping: new Map() })).toEqual({
+      inFlightCall: { ...CALL, datable: false },
+    });
+  });
+
+  it('names no call settled, nor one of a load that stopped between two calls', () => {
+    const settled = { ...CALL, settlement: { by: 'sweep' as const, settledAt: CALL.at } };
+
+    expect(openCallOfLoad({ ...load, inFlight: settled })).toBeUndefined();
+    expect(loadCallInfoOf({ ...load, inFlight: undefined })).toEqual({});
+  });
+
+  it('says nothing of the call after a removal asked without its sweep, which looked through no window', async () => {
+    const store = { settleCall: vi.fn(async () => true) };
+
+    await expect(
+      removalCallOf({ store, load, removal: orgOf(), sweeping: undefined, sweep: undefined }),
+    ).resolves.toBeUndefined();
+    expect(store.settleCall).not.toHaveBeenCalled();
+  });
+
+  it('says what the removal’s sweep made of the call', async () => {
+    const store = { settleCall: vi.fn(async () => true) };
+
+    await expect(
+      removalCallOf({
+        store,
+        load,
+        removal: orgOf(),
+        sweeping: { listing: COVERING },
+        sweep: SWEPT,
+      }),
+    ).resolves.toMatchObject({ ...CALL, datable: true, settled: true });
+  });
+});

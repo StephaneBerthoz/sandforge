@@ -6980,7 +6980,14 @@
       "notRecorded": "Chargé avant que les chargements gardent ce qu'ils créent : ses enregistrements ne peuvent pas être supprimés d'ici, ni remplacés par un rechargement, qui supprimerait ce que quelqu'un a modifié depuis. Rafraîchissez la sandbox pour repartir de sa copie, ou retrouvez les enregistrements créés ce jour-là par l'utilisateur du chargement et supprimez-les vous-même.",
       "orgGone": "L'org où ce chargement a écrit n'est plus enregistrée : ses enregistrements ne peuvent pas être supprimés d'ici.",
       "nothingCreated": "Ce chargement n'a créé aucun enregistrement : il n'y a rien à supprimer.",
-      "keptByThePlatform": "Conservés dans {{org}} par toute suppression — la plateforme ne supprime pas ces enregistrements créés par le chargement : {{objects}}"
+      "keptByThePlatform": "Conservés dans {{org}} par toute suppression — la plateforme ne supprime pas ces enregistrements créés par le chargement : {{objects}}",
+      "callStopped_one": "L’appel de {{formatted}} ligne {{object}} pendant lequel ce chargement s’est arrêté",
+      "callStopped_other": "L’appel de {{formatted}} lignes {{object}} pendant lequel ce chargement s’est arrêté",
+      "callNamed": "{{call}} : ce que {{org}} en a pris n’est dans aucun fichier, et reste. Tout chargement des mêmes données dans {{org}} est refusé tant que l’appel reste nommé, rechargement compris.",
+      "callSweep": "Supprimez-le avec « Balayer d’abord » coché : le balayage prend ce que l’utilisateur du chargement a créé dans la fenêtre de l’appel, et règle l’appel dès qu’il n’en reste rien.",
+      "callWord": "Plus rien de ce que le chargement a créé ne reste dans {{org}} pour situer l’appel dans sa fenêtre, et aucun balayage ne le règle. Une fois sûr qu’il n’en reste rien, la ligne de commande le règle sur votre parole, sans rien supprimer :",
+      "callSettled": "{{call}} est réglé : le balayage n’en a rien trouvé dans sa fenêtre, et plus aucun chargement dans {{org}} n’est refusé pour lui.",
+      "callStillNamed": "{{call}} reste nommé, et tout chargement des mêmes données dans {{org}} reste refusé pour lui. La ligne ci-dessous dit pourquoi, et ce qui le prend."
     },
     "reloadRefused": {
       "title": "Rechargement refusé : rien n'a été écrit dans {{org}}",
@@ -7264,6 +7271,8 @@
         "orgGone": "L'org où ce rejeu a écrit n'est plus connectée : connectez-la pour retirer le rejeu.",
         "nothingCreated": "Ce rejeu n'a créé aucun enregistrement : il n'y a rien à retirer.",
         "keptByThePlatform": "Conservés dans {{org}} par tout retrait — la plateforme ne supprime pas ces enregistrements créés par le rejeu : {{objects}}",
+        "callStopped_one": "L’appel de {{formatted}} ligne {{object}} pendant lequel ce rejeu s’est arrêté",
+        "callStopped_other": "L’appel de {{formatted}} lignes {{object}} pendant lequel ce rejeu s’est arrêté",
         "automationTitle": "Ce que {{org}} exécute quand ce rejeu est retiré",
         "automationLoading": "Lecture de ce que {{org}} exécute quand ce rejeu est retiré…",
         "automationIntro": "Quand ce rejeu est retiré, {{org}} exécute :",

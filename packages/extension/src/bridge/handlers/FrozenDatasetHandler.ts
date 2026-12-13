@@ -149,6 +149,7 @@ import {
   type BeforeRunOwn,
 } from '../../modules/checkpoint/beforeRunCheckpoint.js';
 import { loadWindowOf } from '../../modules/frozendataset/removalWindow.js';
+import { loadCallInfoOf, removalCallOf } from '../../modules/frozendataset/loadCallSettle.js';
 import {
   removalAuditObjects,
   removalAuditOutcome,
@@ -6941,6 +6942,15 @@ export class FrozenDatasetHandler implements DomainHandler {
       });
       // What the sweep did, in all its parts, recorded beside the removal.
       const sweepResult = await sweeping?.settle();
+      // The call the load was killed during, settled once that sweep left nothing of it there.
+      const removal = removalOrg(conn, 'frozen:remove');
+      const inFlightCall = await removalCallOf({
+        store,
+        load,
+        removal,
+        sweeping,
+        sweep: sweepResult,
+      });
       const otherLoadSweeps = await this.settleReloadSweeps(alongside);
       // A removal after one that marked the load takes what that one left:
       // the result and the audit trail say so, with when it ended.
@@ -6967,6 +6977,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         ...(otherLoadSweeps.length > 0 ? { otherLoadSweeps } : {}),
         ...(keptByThePlatform.length > 0 ? { keptByThePlatform } : {}),
         ...(mutedAutomation ? { mutedAutomation } : {}),
+        ...(inFlightCall ? { inFlightCall } : {}),
       };
 
       // A sweep alone removed none of the load's records: its own entry says what it did.
@@ -7646,7 +7657,7 @@ export class FrozenDatasetHandler implements DomainHandler {
           const load = loadToRemove(
             await new SasReferenceIdMappingStore(sas, { guard, orgId }).recordedLoads(),
           );
-          if (load) loadRecords.push(loadRecordsInfo(load));
+          if (load) loadRecords.push({ ...loadRecordsInfo(load), ...loadCallInfoOf(load) });
         } catch {
           // A mapping that cannot be read hides no other org's.
         }

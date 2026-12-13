@@ -6980,7 +6980,14 @@
       "notRecorded": "Geladen, bevor Ladevorgänge festhielten, was sie erstellen: Die Datensätze lassen sich hier weder entfernen noch durch ein Neuladen ersetzen, das löschen würde, was seitdem jemand geändert hat. Aktualisieren Sie die Sandbox, um von ihrer Kopie neu zu beginnen, oder suchen Sie die Datensätze, die der ladende Benutzer an diesem Tag erstellt hat, und löschen Sie sie selbst.",
       "orgGone": "Die Org, in die dieser Ladevorgang geschrieben hat, ist nicht mehr registriert: Die Datensätze lassen sich hier nicht entfernen.",
       "nothingCreated": "Dieser Ladevorgang hat keinen Datensatz erstellt: Es gibt nichts zu entfernen.",
-      "keptByThePlatform": "In {{org}} von jeder Entfernung behalten — die Plattform löscht diese vom Ladevorgang erstellten Datensätze nicht: {{objects}}"
+      "keptByThePlatform": "In {{org}} von jeder Entfernung behalten — die Plattform löscht diese vom Ladevorgang erstellten Datensätze nicht: {{objects}}",
+      "callStopped_one": "Der Aufruf mit {{formatted}} {{object}}-Zeile, während dessen dieser Ladevorgang anhielt",
+      "callStopped_other": "Der Aufruf mit {{formatted}} {{object}}-Zeilen, während dessen dieser Ladevorgang anhielt",
+      "callNamed": "{{call}}: Was {{org}} davon übernommen hat, steht in keiner Datei und bleibt. Jeder Ladevorgang derselben Daten in {{org}} wird abgelehnt, solange der Aufruf genannt bleibt, ein erneuter Ladevorgang eingeschlossen.",
+      "callSweep": "Entfernen Sie es mit angehaktem „Zuerst aufräumen“: Das Aufräumen nimmt, was der Benutzer des Ladevorgangs im Fenster des Aufrufs erstellt hat, und erledigt den Aufruf, sobald nichts mehr davon übrig ist.",
+      "callWord": "Nichts, was der Ladevorgang erstellt hat, ist in {{org}} übrig, um den Aufruf in seinem Fenster zu verorten, und kein Aufräumen erledigt ihn. Sobald Sie sicher sind, dass nichts davon übrig ist, erledigt ihn die Befehlszeile auf Ihr Wort, ohne etwas zu löschen:",
+      "callSettled": "{{call}} ist erledigt: Das Aufräumen hat in seinem Fenster nichts mehr davon gefunden, und kein Ladevorgang in {{org}} wird mehr seinetwegen abgelehnt.",
+      "callStillNamed": "{{call}} bleibt genannt, und jeder Ladevorgang derselben Daten in {{org}} bleibt seinetwegen abgelehnt. Die Zeile unten sagt, warum, und was ihn nimmt."
     },
     "reloadRefused": {
       "title": "Neuladen abgelehnt: In {{org}} wurde nichts geschrieben",
@@ -7264,6 +7271,8 @@
         "orgGone": "Die Org, in die diese Wiedergabe geschrieben hat, ist nicht mehr verbunden: Verbinden Sie sie, um die Wiedergabe zu entfernen.",
         "nothingCreated": "Diese Wiedergabe hat keinen Datensatz angelegt: Es gibt nichts zu entfernen.",
         "keptByThePlatform": "In {{org}} von jedem Entfernen behalten — die Plattform löscht diese von der Wiedergabe angelegten Datensätze nicht: {{objects}}",
+        "callStopped_one": "Der Aufruf mit {{formatted}} {{object}}-Zeile, während dessen diese Wiedergabe anhielt",
+        "callStopped_other": "Der Aufruf mit {{formatted}} {{object}}-Zeilen, während dessen diese Wiedergabe anhielt",
         "automationTitle": "Was {{org}} ausführt, wenn diese Wiedergabe zurückgenommen wird",
         "automationLoading": "Wird gelesen, was {{org}} ausführt, wenn diese Wiedergabe zurückgenommen wird…",
         "automationIntro": "Wenn diese Wiedergabe zurückgenommen wird, führt {{org}} aus:",

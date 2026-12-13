@@ -1866,7 +1866,12 @@ describe('SasReferenceIdMappingStore', () => {
         await expect(store.settleCall(CALL, undefined, 'sweep', SETTLED_AT)).resolves.toBe(false);
         expect(fs.readFileSync(file, 'utf8')).not.toContain('callSettled');
         await expect(store.settleCall(CALL, CALL.at, 'sweep', SETTLED_AT)).resolves.toBe(true);
-        await expect(store.settleCall(CALL, CALL.at, 'sweep', SETTLED_AT)).resolves.toBe(false);
+        // Settled already: said so the same way, refused another, written once.
+        await expect(store.settleCall(CALL, CALL.at, 'sweep', SETTLED_AT)).resolves.toBe(true);
+        await expect(store.settleCall(CALL, CALL.at, 'accepted', SETTLED_AT)).resolves.toBe(false);
+        await expect(store.settleCall(CALL, CALL.at, 'sweep-list', SETTLED_AT)).resolves.toBe(
+          false,
+        );
         expect(fs.readFileSync(file, 'utf8').match(/callSettled/g)).toHaveLength(1);
 
         const elsewhere = makeTmpDir();

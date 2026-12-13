@@ -1,0 +1,231 @@
+/**
+ * Settling the call a Frozen load was killed during, once the sweep of its
+ * removal, or that sweep's listing, looked through the call's window on its
+ * object and nothing of it is left there: as a Seed or Sync removal settles
+ * its own (`settleCoveredCall`), the mark written to the sas by its store,
+ * which writes it only for a call it holds open.
+ *
+ * Made by the command line after the removal it asked for, and by the
+ * panel's removal itself: settled on the command line alone, the panel's
+ * sweep took what the call left and the call stayed named, each load of the
+ * sas into the org refused for it, with nothing on the page that settled it.
+ */
+
+import type { ForgeSweepListing, ForgeSweepResult, FrozenLoadCallInfo } from '@sandforge/shared';
+import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
+import { createdRead } from '../seed/seedRunSweep.js';
+import {
+  ACCEPT_UNREAD_CALL,
+  callWord,
+  orgClock,
+  settleCoveredCall,
+  type CallSettled,
+} from '../sync/inFlightCall.js';
+import { loadCreatedRecords } from './loadRecords.js';
+import type {
+  RecordedLoad,
+  SasReferenceIdMappingStore,
+  StoppedCall,
+} from './SasReferenceIdMappingStore.js';
+
+/** The most statements the load's records are dated by, per object: its first ids and its last. */
+const RECORDS_DATING_STATEMENTS = 2;
+
+/** What settling the call a load stopped during reads, beside the sweep's listing. */
+export interface LoadCallToSettle {
+  /** The store of the sas into the target, which writes the mark (`settleCall`). */
+  store: Pick<SasReferenceIdMappingStore, 'settleCall'>;
+  /** The call, as the store named it open. */
+  stopped: StoppedCall;
+  /**
+   * The records the load created, by object, as the mapping named them
+   * before a removal took them: what the org's clock is checked against, and
+   * whether anything of the load is left to date the call's window. Or why
+   * the mapping could not be read, which settles nothing: read as none, a
+   * mapping that failed once let the mark go without the clock's check.
+   */
+  created: ReadonlyArray<{ objectApiName: string; ids: readonly string[] }> | { unread: string };
+  /** The org, to read its clock and how it dated those records. */
+  removal: Pick<RemovalOrg, 'serverTime' | 'queryDeleted'>;
+  /** What the sweep listed, or the listing that names what it was to take. */
+  listing: ForgeSweepListing | undefined;
+  /** What the sweep did, for one that ran: what it left, rather than what its listing found. */
+  sweep?: ForgeSweepResult;
+  by: 'sweep' | 'sweep-list';
+  /** The removal, as its line names it: the command line's own, `sandforge frozen remove …` unless given. */
+  removalLine?: string;
+  signal?: AbortSignal;
+  now?: () => Date;
+}
+
+/**
+ * Settle the call the load stopped during once the sweep of its removal, or
+ * that sweep's listing, looked through the call's window on its object and
+ * nothing of it is left there: its mark written to the sas by the store.
+ * Otherwise the line says why the call stays named, and nothing is written.
+ * The org's clock is read now, and set against how the org dated the load's
+ * records as it wrote them: the call's date is this machine's, the window
+ * the org's.
+ *
+ * Every read before the mark settles nothing when it fails, stops or is
+ * bounded: the listing refused, or that did not look at the call's object,
+ * or could not read it, or found more of it than a sweep takes; a sweep
+ * refused, cancelled, or that could not read it; the org's clock unread; the
+ * load's records undated. And a load that names no record it created any
+ * more — taken back whole — leaves nothing to set the org's clock against:
+ * its sweep, dated by the dates kept of its records (`removalWindow`), takes
+ * what it finds, and the call is settled at the person's word alone. Settled
+ * by a sweep there, nothing checked the call's place in the window.
+ */
+export async function settleLoadCall(input: LoadCallToSettle): Promise<CallSettled> {
+  const { stopped, removal, signal } = input;
+  const { rows, objectApiName } = stopped.call;
+  const named = `  the call of ${rows} ${objectApiName} row(s) the run stopped during stays named: `;
+  if ('unread' in input.created) {
+    return {
+      settled: false,
+      line:
+        `${named}the records the load created could not be read from the sas ` +
+        `(${input.created.unread}), and the org's clock is checked against them`,
+    };
+  }
+  const created = input.created;
+  const removalLine = input.removalLine ?? 'sandforge frozen remove …';
+  const accepting = (call: Pick<StoppedCall['call'], 'objectApiName' | 'at'>): string =>
+    `${removalLine} ${ACCEPT_UNREAD_CALL} ${callWord(call)} settles it at your word, deleting ` +
+    'nothing';
+  if (!created.some(({ ids }) => ids.length > 0)) {
+    return {
+      settled: false,
+      line:
+        `${named}nothing the load created is named in the sas any more to set the call in its ` +
+        `window by: ${accepting(stopped.call)}`,
+      unchecked: 'runGone',
+    };
+  }
+  const clock = orgClock();
+  await clock
+    .of(() => removal.serverTime())()
+    .catch(() => undefined);
+  clock.datesRecordsBy(async () => {
+    const read = (part: 'ends' | 'middle') =>
+      createdRead(removal, created, signal, RECORDS_DATING_STATEMENTS, part);
+    const ends = await read('ends');
+    if (ends.written || !ends.complete) return ends.written;
+    const middle = await read('middle');
+    return middle.written ?? (middle.complete ? null : undefined);
+  });
+  const loadedAt = stopped.loadedAt ?? stopped.startedAt;
+  return settleCoveredCall({
+    store: {
+      settleInFlight: (_load, call, by, settledAt) =>
+        input.store.settleCall(call, stopped.loadedAt, by, settledAt),
+    },
+    run: {
+      runId: loadedAt,
+      created: created.map(({ objectApiName: object, ids }) => ({
+        objectApiName: object,
+        ids: [...ids],
+      })),
+      // Its first call no later than its first write; its last answer no
+      // earlier than its last: kept with the load since its journal dated
+      // them, its start and its call otherwise.
+      firstWrittenAt: stopped.calls?.first ?? stopped.startedAt,
+      lastWrittenAt: stopped.calls?.last ?? loadedAt,
+    },
+    call: { objectApiName, rows, at: stopped.call.at },
+    listing: input.listing,
+    ...(input.sweep ? { sweep: input.sweep } : {}),
+    // A Frozen removal given the word settles the call and stops there: it
+    // takes nothing of the load back, as a Seed or Sync removal does.
+    acceptWords: accepting,
+    clock,
+    by: input.by,
+    ...(input.now ? { now: input.now } : {}),
+  });
+}
+
+/** What of a load its call is read from. */
+type LoadWithCall = Pick<
+  RecordedLoad,
+  'endedAt' | 'startedAt' | 'inFlight' | 'calls' | 'created' | 'mapping'
+>;
+
+/**
+ * The call a load was killed during that nothing settled, as the store names
+ * it open (`stoppedCalls`): undefined for a load that stopped during none, or
+ * whose call is settled.
+ */
+export function openCallOfLoad(load: LoadWithCall): StoppedCall | undefined {
+  const call = load.inFlight;
+  if (!call || call.settlement) return undefined;
+  return {
+    call: { objectApiName: call.objectApiName, rows: call.rows, at: call.at },
+    startedAt: load.startedAt ?? load.endedAt,
+    loadedAt: load.endedAt,
+    ...(load.calls ? { calls: load.calls } : {}),
+    ...(loadCreatedRecords(load).some(({ ids }) => ids.length > 0)
+      ? { namesRecords: true as const }
+      : {}),
+  };
+}
+
+/**
+ * The call of the load the panel's card shows (`FrozenLoadRecordsInfo`):
+ * nothing for a load that stopped during none, or whose call is settled.
+ */
+export function loadCallInfoOf(load: LoadWithCall): { inFlightCall?: FrozenLoadCallInfo } {
+  const open = openCallOfLoad(load);
+  return open
+    ? {
+        inFlightCall: {
+          objectApiName: open.call.objectApiName,
+          rows: open.call.rows,
+          at: open.call.at,
+          datable: open.namesRecords === true,
+        },
+      }
+    : {};
+}
+
+/**
+ * What the panel's removal of a load says of the call the load was killed
+ * during, once its sweep is through (`FrozenRemovalResult.inFlightCall`):
+ * settled by {@link settleLoadCall}, by the listing the sweep read before
+ * its first delete and what it left, the org's clock set against the
+ * records the load named before the removal took them; named still, with
+ * the line that says why, otherwise. Undefined for a load that stopped
+ * during no call, or one settled, and for a removal asked without its sweep,
+ * which looked through no window and settles nothing.
+ *
+ * @param load - The load as the removal read it, before it took its records.
+ */
+export async function removalCallOf(input: {
+  store: Pick<SasReferenceIdMappingStore, 'settleCall'>;
+  load: LoadWithCall;
+  removal: Pick<RemovalOrg, 'serverTime' | 'queryDeleted'>;
+  sweeping: { readonly listing: ForgeSweepListing | undefined } | undefined;
+  sweep: ForgeSweepResult | undefined;
+  signal?: AbortSignal;
+}): Promise<(FrozenLoadCallInfo & { settled: boolean; said: string }) | undefined> {
+  const stopped = openCallOfLoad(input.load);
+  if (!stopped || !input.sweeping || !input.sweep) return undefined;
+  const settled = await settleLoadCall({
+    store: input.store,
+    stopped,
+    created: loadCreatedRecords(input.load),
+    removal: input.removal,
+    listing: input.sweeping.listing,
+    sweep: input.sweep,
+    by: 'sweep',
+    ...(input.signal ? { signal: input.signal } : {}),
+  });
+  return {
+    objectApiName: stopped.call.objectApiName,
+    rows: stopped.call.rows,
+    at: stopped.call.at,
+    datable: stopped.namesRecords === true,
+    settled: settled.settled,
+    said: settled.line.trim(),
+  };
+}

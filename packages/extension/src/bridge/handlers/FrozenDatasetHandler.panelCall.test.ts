@@ -1,0 +1,326 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import type {
+  BaseMessage,
+  ForgeTargetAutomation,
+  FrozenProjectConfig,
+  FrozenRemovalResult,
+  FrozenStatusInfo,
+} from '@sandforge/shared';
+
+import { FrozenDatasetHandler } from './FrozenDatasetHandler.js';
+import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
+import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
+import { ConfigStore } from '../../core/storage/ConfigStore.js';
+import {
+  SasReferenceIdMappingStore,
+  referenceIdMappingFileName,
+} from '../../modules/frozendataset/SasReferenceIdMappingStore.js';
+import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+import { compositeOver } from '../../test/compositeOver.js';
+import { inboundRequest } from '../../test/mockFactories.js';
+import { tiedTargetOrg, type TiedRow, type TiedTargetOrg } from '../../test/tiedTargetOrg.js';
+
+vi.mock('../../logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+vi.mock('../../core/connection/ConnectionHelper.js', () => ({
+  getJsforceConnection: vi.fn(),
+}));
+vi.mock('../../core/common/sforceLimitParser.js', () => ({
+  checkApiLimits: vi.fn(),
+}));
+
+import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+
+/** A fake id: the object's prefix and a counter, the length of a real one. */
+const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+
+const TARGET_ORG = 'org-dev';
+const USER = fakeId('005', 1);
+const ACCOUNT = fakeId('001', 1);
+const CASE = fakeId('500', 1);
+const CONTACTS = [1, 2, 3].map((n) => fakeId('003', n));
+const STARTED = '2026-10-01T10:00:00.000Z';
+/** The call of the contacts, eight seconds after the case, by this machine's clock. */
+const CALL_AT = '2026-10-01T10:00:10.000Z';
+const CALL = { objectApiName: 'Contact', rows: 3, at: CALL_AT };
+/** A process that is not running: the window whose load was killed. */
+const GONE = 2_147_483_646;
+
+/** As the org writes a date, `seconds` into the load. */
+const orgDate = (seconds: number): string =>
+  `2026-10-01T10:00:${String(seconds).padStart(2, '0')}.000+0000`;
+
+const rec = (
+  id: string,
+  seconds: number,
+  lookups: Record<string, string> = {},
+  nameField = 'Name',
+): TiedRow => ({
+  Id: id,
+  [nameField]: `Record ${id.slice(-6)}`,
+  CreatedById: USER,
+  CreatedDate: orgDate(seconds),
+  LastModifiedDate: orgDate(seconds),
+  LastModifiedById: USER,
+  SystemModstamp: orgDate(seconds),
+  ...lookups,
+});
+
+function buildMsg(type: string, payload?: unknown): InboundRequest {
+  return inboundRequest({
+    id: `req-${type}`,
+    type,
+    timestamp: Date.now(),
+    ...(payload !== undefined ? { payload } : {}),
+  } as BaseMessage);
+}
+
+/**
+ * The call a Frozen load was killed during, settled by the panel's removal
+ * with its sweep, as Seed's and Sync's pages settle theirs: the handler, the
+ * store, the sweep and the sas are the real ones, on a fake org that refuses
+ * a column the real object lacks. Settled on the command line alone, the
+ * page's sweep took the call's contacts and the call stayed named, every
+ * load of the sas into the org refused for it.
+ */
+describe('the call of a Frozen load killed during one, on the panel', () => {
+  let sasDir: string;
+  let deps: HandlerDeps;
+  let handler: FrozenDatasetHandler;
+  let org: TiedTargetOrg;
+
+  const posted = <T extends BaseMessage>(type: string): T[] =>
+    vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map(([m]) => m as T)
+      .filter((m) => m.type === type);
+  const answer = (): FrozenRemovalResult | undefined =>
+    posted<BaseMessage & { payload: { result: FrozenRemovalResult } }>('frozen:remove:response')[0]
+      ?.payload.result;
+  const openCalls = () =>
+    new SasReferenceIdMappingStore(sasDir, { orgId: TARGET_ORG }).stoppedCalls();
+
+  /** The org once the load was killed: its account and case, and the call's three contacts. */
+  function targetOrg(): TiedTargetOrg {
+    const tied = tiedTargetOrg(USER, { describes: { mode: 'refuse' } });
+    tied.shape('Account', {
+      children: [
+        { childSObject: 'Case', field: 'AccountId', cascadeDelete: true },
+        { childSObject: 'Contact', field: 'AccountId' },
+      ],
+    });
+    tied.shape('Case', { references: { AccountId: ['Account'] } });
+    tied.shape('Contact', {
+      references: { AccountId: ['Account'] },
+      fields: [
+        'Id',
+        'LastName',
+        'CreatedById',
+        'CreatedDate',
+        'LastModifiedDate',
+        'LastModifiedById',
+        'SystemModstamp',
+      ],
+    });
+    tied.add('Account', rec(ACCOUNT, 1));
+    tied.add('Case', rec(CASE, 2, { AccountId: ACCOUNT }));
+    tied.add('Contact', ...CONTACTS.map((id) => rec(id, 12, { AccountId: ACCOUNT }, 'LastName')));
+    return tied;
+  }
+
+  /** The connection to the org, its read of `failing` failing, alone or in a composite request. */
+  function connecting(failing?: (soql: string) => boolean, clockFails = false): void {
+    const query = async (soql: string, options?: { scanAll?: boolean }) => {
+      if (failing?.(soql)) throw new Error('UNKNOWN_EXCEPTION: the read failed');
+      return org.conn.query(soql, options);
+    };
+    const conn = {
+      ...org.conn,
+      query,
+      request: compositeOver(query).request,
+      soap: {
+        ...org.conn.soap,
+        getServerTimestamp: async () => {
+          if (clockFails) throw new Error('the clock could not be read');
+          return { timestamp: new Date().toISOString() };
+        },
+      },
+    };
+    vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    sasDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sandforge-frozen-panel-call-'));
+    const config: FrozenProjectConfig = { rootObject: 'Account', axes: [], edgeCases: [], sasDir };
+    const store = new ConfigStore(new InMemoryConfigStoreBackend());
+    store.initialize();
+    store.set('frozen:config', config, 'frozen');
+    let n = 0;
+    deps = {
+      log: vi.fn(),
+      broker: { postToWebview: vi.fn() } as unknown as HandlerDeps['broker'],
+      stateSync: {} as HandlerDeps['stateSync'],
+      orgManager: {
+        getOrg: vi.fn().mockReturnValue({ orgType: 'Sandbox', alias: 'DEV' }),
+      } as unknown as HandlerDeps['orgManager'],
+      orgRegistry: {} as HandlerDeps['orgRegistry'],
+      configStore: store,
+      secretVault: {} as HandlerDeps['secretVault'],
+      authProvider: {} as HandlerDeps['authProvider'],
+      sfdxBridge: {} as HandlerDeps['sfdxBridge'],
+      infraServices: {
+        productionGuard: new ProductionGuard(),
+      } as unknown as HandlerDeps['infraServices'],
+      nextId: () => String(++n),
+    };
+    handler = new FrozenDatasetHandler(deps);
+    handler.setTargetAutomation({
+      read: async (_orgId, objects) =>
+        ({
+          objectsRead: [...objects],
+          objects: [],
+          bypassGrants: [],
+          unread: [],
+        }) as unknown as ForgeTargetAutomation,
+    });
+    org = targetOrg();
+    connecting();
+    killedJournal();
+  });
+
+  afterEach(() => {
+    fs.rmSync(sasDir, { recursive: true, force: true });
+  });
+
+  /** The journal a load killed during its call of the three contacts left in the sas. */
+  function killedJournal(): void {
+    const lines = [
+      { journal: { startedAt: STARTED, pid: GONE, runUserId: USER } },
+      { at: '2026-10-01T10:00:01.000Z', object: 'Account', sending: 1 },
+      { at: '2026-10-01T10:00:01.500Z', object: 'Account', created: [['Account-000001', ACCOUNT]] },
+      { at: '2026-10-01T10:00:02.000Z', object: 'Case', sending: 1 },
+      { at: '2026-10-01T10:00:02.500Z', object: 'Case', created: [['Case-000001', CASE]] },
+      { at: CALL_AT, object: 'Contact', sending: 3 },
+    ];
+    fs.writeFileSync(
+      path.join(
+        sasDir,
+        referenceIdMappingFileName(TARGET_ORG).replace(
+          /\.json$/,
+          `.load-${Date.parse(STARTED)}.ndjson`,
+        ),
+      ),
+      lines.map((line) => `${JSON.stringify(line)}\n`).join(''),
+    );
+  }
+
+  const remove = (payload: Record<string, unknown> = {}) =>
+    handler.handle(
+      buildMsg('frozen:remove', { targetOrgId: TARGET_ORG, loadedAt: CALL_AT, ...payload }),
+    );
+
+  it('shows the call on the card, which a sweep can settle while the load names records', async () => {
+    await handler.handle(buildMsg('frozen:status'));
+
+    const status = posted<BaseMessage & { payload: { status: FrozenStatusInfo } }>(
+      'frozen:status:response',
+    )[0]?.payload.status;
+    expect(status?.loadRecords?.[0]).toMatchObject({
+      loadedAt: CALL_AT,
+      inFlightCall: { ...CALL, datable: true },
+    });
+  });
+
+  it('settles the call once its sweep left nothing of it in its window, and says so', async () => {
+    await remove({ sweep: true });
+
+    expect(answer()?.inFlightCall).toMatchObject({ ...CALL, settled: true });
+    expect(answer()?.inFlightCall?.said).toContain('is settled: this sweep looked at Contact');
+    await expect(openCalls()).resolves.toEqual([]);
+    expect(org.deletes.flatMap(({ ids }) => ids)).toEqual(expect.arrayContaining(CONTACTS));
+  });
+
+  it('says nothing of the call, and settles nothing, without the sweep', async () => {
+    await remove();
+
+    expect(answer()).not.toHaveProperty('inFlightCall');
+    await expect(openCalls()).resolves.toHaveLength(1);
+  });
+
+  it('leaves it named while the sweep keeps what it found of it, saying what is left', async () => {
+    // One contact changed since by someone else: kept, as a removal keeps it.
+    Object.assign(org.row('Contact', CONTACTS[0]!)!, {
+      LastModifiedDate: '2026-10-05T08:00:00.000+0000',
+      SystemModstamp: '2026-10-05T08:00:00.000+0000',
+      LastModifiedById: fakeId('005', 9),
+    });
+
+    await remove({ sweep: true });
+
+    expect(answer()?.inFlightCall).toMatchObject({ ...CALL, settled: false });
+    expect(answer()?.inFlightCall?.said).toContain('stays named: ');
+    await expect(openCalls()).resolves.toHaveLength(1);
+  });
+
+  /**
+   * Each read the mark rests on, made to fail in turn: the sweep's read of
+   * the call's object; the dates of the load's records, read again to set the
+   * org's clock against them once the sweep, which read them first, is
+   * through. A read that fails is no read that found nothing: the call stays
+   * named, its window's contacts swept all the same.
+   */
+  it('settles nothing when the sweep’s read of the call’s object fails', async () => {
+    connecting((soql) => /\bFROM\s+Contact\b/i.test(soql));
+
+    await remove({ sweep: true });
+
+    expect(answer()?.inFlightCall).toMatchObject({ settled: false });
+    expect(answer()?.inFlightCall?.said).toContain('Contact');
+    await expect(openCalls()).resolves.toHaveLength(1);
+  });
+
+  it('settles nothing when the dates of the load’s records cannot be read once the sweep is through', async () => {
+    // The sweep reads them first, an object at a time, for its window.
+    let read = 0;
+    connecting(
+      (soql) => /^SELECT Id, CreatedDate FROM (Account|Case) WHERE Id IN/i.test(soql) && ++read > 2,
+    );
+
+    await remove({ sweep: true });
+
+    expect(answer()?.sweep?.status).toBe('success');
+    expect(org.deletes.flatMap(({ ids }) => ids)).toEqual(expect.arrayContaining(CONTACTS));
+    expect(answer()?.inFlightCall).toMatchObject({ settled: false });
+    expect(answer()?.inFlightCall?.said).toContain("the run's records could not be dated");
+    await expect(openCalls()).resolves.toHaveLength(1);
+  });
+
+  it('settles nothing when the org’s clock cannot be read', async () => {
+    connecting(undefined, true);
+
+    await remove({ sweep: true });
+
+    expect(answer()?.inFlightCall).toMatchObject({ settled: false });
+    await expect(openCalls()).resolves.toHaveLength(1);
+  });
+
+  it('settles nothing by a sweep once nothing of the load is left to set the call against the clock', async () => {
+    // Taken back without its sweep: its records gone, the call named.
+    await remove();
+    vi.mocked(deps.broker.postToWebview).mockClear();
+    org.rows.set('Contact', []);
+
+    await remove({ sweep: true });
+
+    expect(answer()?.inFlightCall).toMatchObject({ ...CALL, datable: false, settled: false });
+    expect(answer()?.inFlightCall?.said).toContain(
+      `--accept-unread-call Contact@${CALL_AT} settles it at your word, deleting nothing`,
+    );
+    await expect(openCalls()).resolves.toHaveLength(1);
+  });
+});

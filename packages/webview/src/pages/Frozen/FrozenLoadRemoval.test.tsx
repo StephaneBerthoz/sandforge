@@ -1708,3 +1708,141 @@ describe('FrozenLoadRemoval of a replay of a checkpoint', () => {
     );
   });
 });
+
+describe('FrozenLoadRemoval, of a load killed during a call', () => {
+  /** The load killed during its call of 150 contacts, its account still in the org. */
+  const CALL = { objectApiName: 'Contact', rows: 150, at: '2026-09-24T10:05:00.000Z' };
+  const CALLED: FrozenLoadRecordsInfo = { ...LOADED, inFlightCall: { ...CALL, datable: true } };
+  const TOOK_ALL: FrozenRemovalResult = {
+    status: 'success',
+    includeChanged: false,
+    finishedAt: '2026-09-24T11:00:00.000Z',
+    objects: [],
+  };
+
+  beforeEach(() => {
+    mockPostMessage.mockClear();
+    useOrgStore.setState({ orgs: [DEV] });
+  });
+
+  /** Open the removal, its sweep ticked; read what the sweep takes and what fires; confirm. */
+  function confirmWithItsSweep(): void {
+    fireEvent.click(screen.getByTestId('frozen-removal-remove'));
+    answer('frozen:remove:sweep', 'frozen:remove:sweep:response', {
+      loadedAt: LOADED.loadedAt,
+      listing: {
+        window: { from: '2026-09-24T10:00:00Z', to: '2026-09-24T10:06:00Z' },
+        looked: ['Contact', 'Account'],
+        found: [],
+        unread: [],
+        handWork: [],
+      },
+    });
+    answerWhatFires([]);
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+  }
+
+  it('names the call with the words of Seed and Sync, the loads it refuses, and the sweep that settles it', () => {
+    render(<FrozenLoadRemoval records={CALLED} onAnswered={vi.fn()} />);
+
+    const call = screen.getByTestId('frozen-removal-call');
+    expect(call.textContent).toContain(
+      'The call of 150 Contact rows this load stopped during: what DEV-SANDBOX took of it is in ' +
+        'no file, and stays. Every load of the same data into DEV-SANDBOX is refused while the ' +
+        'call stays named, a reload included.',
+    );
+    expect(screen.getByTestId('frozen-removal-call-sweep').textContent).toBe(
+      'Remove it with “Sweep first” ticked: the sweep takes what the load’s user created in the ' +
+        'call’s window, and settles the call once nothing of it is left there.',
+    );
+    expect(screen.queryByTestId('frozen-removal-call-word')).toBeNull();
+  });
+
+  it('opens the removal with its sweep ticked, and lists what the sweep takes', () => {
+    render(<FrozenLoadRemoval records={CALLED} onAnswered={vi.fn()} />);
+
+    fireEvent.click(screen.getByTestId('frozen-removal-remove'));
+
+    expect((screen.getByTestId('frozen-removal-sweep-toggle') as HTMLInputElement).checked).toBe(
+      true,
+    );
+    expect(sent('frozen:remove:sweep')?.payload).toEqual({
+      targetOrgId: 'org-dev',
+      loadedAt: LOADED.loadedAt,
+    });
+  });
+
+  it('names the word that settles it on the command line once nothing of the load dates its window', () => {
+    render(
+      <FrozenLoadRemoval
+        records={{ ...CALLED, created: [], inFlightCall: { ...CALL, datable: false } }}
+        onAnswered={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('frozen-removal-call-word').textContent).toContain(
+      'Nothing the load created is left in DEV-SANDBOX to set the call in its window by, and no ' +
+        'sweep settles it.',
+    );
+    expect(screen.getByTestId('frozen-removal-call').textContent).toContain(
+      'sandforge frozen remove --config <file>.sandforge-frozen.json --target DEV-SANDBOX ' +
+        `--accept-unread-call Contact@${CALL.at}`,
+    );
+    expect(screen.queryByTestId('frozen-removal-call-sweep')).toBeNull();
+  });
+
+  it('says the call settled once the removal’s sweep left nothing of it in its window', () => {
+    render(<FrozenLoadRemoval records={CALLED} onAnswered={vi.fn()} />);
+    confirmWithItsSweep();
+    expect(sent('frozen:remove')?.payload).toMatchObject({ sweep: true });
+
+    answerRemoval('frozen:remove:response', {
+      operationId: 'op-1',
+      result: {
+        ...TOOK_ALL,
+        inFlightCall: { ...CALL, datable: true, settled: true, said: 'the call … is settled' },
+      },
+    });
+
+    expect(screen.getByTestId('frozen-removal-call-result').textContent).toBe(
+      'The call of 150 Contact rows this load stopped during is settled: the sweep found nothing ' +
+        'of it left in its window, and no load into DEV-SANDBOX is refused for it any more.',
+    );
+    expect(screen.queryByTestId('frozen-removal-call')).toBeNull();
+  });
+
+  it('says why the call stays named, in the host’s words', () => {
+    render(<FrozenLoadRemoval records={CALLED} onAnswered={vi.fn()} />);
+    confirmWithItsSweep();
+    const why =
+      'the call of 150 Contact row(s) the run stopped during stays named: the org’s clock could ' +
+      'not be read';
+
+    answerRemoval('frozen:remove:response', {
+      operationId: 'op-1',
+      result: { ...TOOK_ALL, inFlightCall: { ...CALL, datable: true, settled: false, said: why } },
+    });
+
+    const result = screen.getByTestId('frozen-removal-call-result');
+    expect(result.textContent).toContain(
+      'The call of 150 Contact rows this load stopped during stays named, and every load of the ' +
+        'same data into DEV-SANDBOX stays refused for it.',
+    );
+    expect(result.textContent).toContain(why);
+  });
+
+  it('says a replay’s call as the replay’s', () => {
+    render(
+      <FrozenLoadRemoval
+        records={CALLED}
+        onAnswered={vi.fn()}
+        replay={{ organizationId: '00D000000000001AAA', checkpointId: 'cp-1' }}
+      />,
+    );
+
+    expect(screen.getByTestId('frozen-removal-call').textContent).toContain(
+      'The call of 150 Contact rows this replay stopped during',
+    );
+  });
+});

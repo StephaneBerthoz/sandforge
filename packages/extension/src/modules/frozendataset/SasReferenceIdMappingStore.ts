@@ -1110,12 +1110,16 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
    *
    * Written only for a call the store names open now ({@link stoppedCalls}):
    * never for one a load in another window has under way, nor one settled
-   * already, nor one no load of the store stopped during.
+   * already, nor one no load of the store stopped during. A call its load
+   * holds settled already the same way is said settled, and nothing is
+   * written again: the removal's sweep settles it in the handler, and the
+   * command line that asked for that removal settles it after.
    *
    * @param loadedAt - The load the call is of, as {@link stoppedCalls} names
    *   it; undefined for a load stopped before it named a record.
    * @param settledAt - When, on this machine's clock.
-   * @returns Whether the call was open, and its mark written.
+   * @returns Whether the call was open, and its mark written; or settled
+   *   already the same way.
    */
   async settleCall(
     call: Pick<JournalCall, 'objectApiName' | 'at'>,
@@ -1131,7 +1135,15 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       (stopped) =>
         isCall(stopped.call, call.objectApiName, call.at) && stopped.loadedAt === loadedAt,
     );
-    if (!open) return false;
+    if (!open) {
+      if (loadedAt === undefined) return false;
+      const held = (await this.recordedLoads()).find((load) => load.endedAt === loadedAt)?.inFlight;
+      return (
+        held !== undefined &&
+        isCall(held, call.objectApiName, call.at) &&
+        held.settlement?.by === by
+      );
+    }
     if (open.journal !== undefined) {
       // On a line of its own: the process killed may have cut its last one short.
       await fs.appendFile(
