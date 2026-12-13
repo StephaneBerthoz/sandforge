@@ -673,15 +673,21 @@ export class RealtimeHandler implements DomainHandler {
             events: (batch) => this.pushEvents(batch),
             conflict: (change) => this.pushConflict(change),
             status: (snapshot) => {
+              // Only the session the host holds speaks to the page: one stopped
+              // while its reconnection opened answered once the next ran, and
+              // the page took its target for the next session's.
+              const held = (): boolean => this.current?.session === session;
               if (snapshot.status !== 'error') {
-                this.pushStatus(snapshot, parsed.targetOrgId);
+                if (held()) this.pushStatus(snapshot, parsed.targetOrgId);
                 return;
               }
               // A session that gave up reconnecting ends its operation
               // failed, and what it wrote, before the page hears of it: the
               // tab lists it for removal as it hears.
               finish(snapshot.error);
-              void endRun().then(() => this.pushStatus(snapshot, parsed.targetOrgId));
+              void endRun().then(() => {
+                if (held()) this.pushStatus(snapshot, parsed.targetOrgId);
+              });
             },
           },
           log: (message) => this.deps.log(message),
