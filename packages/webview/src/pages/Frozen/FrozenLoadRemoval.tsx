@@ -1119,8 +1119,10 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
           />
           {t(words.includeChanged)}
         </label>
-        {/* Never ticked unasked: a sweep deletes records the load did not write.
-            Alone, it is what the confirmation is for. */}
+        {/* Ticked unasked only for a call its sweep can settle, as Sync's page
+            ticks it, and the confirmation waits for its list: otherwise never, a
+            sweep deleting records the load did not write. Alone, it is what the
+            confirmation is for. */}
         {created > 0 && (
           <label className="flex items-center gap-2 mt-1 cursor-pointer">
             <input
