@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ForgePlanGenerator } from './ForgePlanGenerator.js';
+import { ForgePlanGenerator, ordersOfTheRun } from './ForgePlanGenerator.js';
 import { contactRelationWriteEdgesOfTheGraph } from '../../core/common/platformRecords.js';
 import type { ForgeGraph, ForgeGraphNode, ForgeGraphEdge } from '@sandforge/shared';
 
@@ -671,6 +671,27 @@ describe('ForgePlanGenerator', () => {
             'filled in by the second pass.',
         },
       ]);
+    });
+
+    it('takes the orders of a run read page by page: the whole org, or whole tables with no file and no email', () => {
+      const run = (more: Partial<Parameters<typeof ordersOfTheRun>[1]>) =>
+        ordersOfTheRun(graph, { fromRecords: false, wholeOrg: false, files: false, ...more });
+      const withEmails = makeGraph(
+        [...graph.nodes, makeNode({ objectApiName: 'EmailMessage' })],
+        graph.edges,
+      );
+
+      expect(run({})).toEqual(contactRelationWriteEdgesOfTheGraph(graph));
+      expect(run({})).toHaveLength(1);
+      expect(run({ wholeOrg: true, files: true })).toHaveLength(1);
+      expect(run({ fromRecords: true })).toEqual([]);
+      expect(run({ files: true })).toEqual([]);
+      expect(
+        ordersOfTheRun(withEmails, { fromRecords: false, wholeOrg: false, files: false }),
+      ).toEqual([]);
+      expect(
+        ordersOfTheRun(withEmails, { fromRecords: false, wholeOrg: true, files: false }),
+      ).toHaveLength(1);
     });
 
     it('keeps the graph’s order for a run that sets none, a clone from records', () => {

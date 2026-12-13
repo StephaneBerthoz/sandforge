@@ -15,6 +15,7 @@ import type {
 import { ForgeBatchStrategy as BatchStrategy } from './ForgeBatchStrategy.js';
 import { resolveWriteBatching } from './stages/BatchWriter.js';
 import { ordersTheWrite, sortNodesForWriting } from './stages/ScopeResolver.js';
+import { contactRelationWriteEdgesOfTheGraph } from '../../core/common/platformRecords.js';
 
 /**
  * Generates execution plans from Forge dependency graphs.
@@ -381,4 +382,27 @@ function lookupOf(edge: ForgeGraphEdge): string {
 function listed(items: readonly string[]): string {
   if (items.length <= 1) return items.join('');
   return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
+/**
+ * The orders a run sets beside its graph's lookups, as its plan reads them
+ * ({@link ForgePlanGenerator.generate}): a run read page by page writes the
+ * accounts before the contacts of their relations
+ * (`contactRelationWriteEdgesOfTheGraph`). That is a clone of the whole org,
+ * whatever it holds, and one of whole tables that copies no file and writes
+ * no email, which read every row first (`streamsTheRun`). None for a clone
+ * from records, which reads every object before it writes one.
+ *
+ * @param run.fromRecords - Whether the run is a clone from records.
+ * @param run.wholeOrg - Whether it clones the whole org.
+ * @param run.files - Whether it copies the files of its records.
+ */
+export function ordersOfTheRun(
+  graph: ForgeGraph,
+  run: { fromRecords: boolean; wholeOrg: boolean; files: boolean },
+): ForgeGraphEdge[] {
+  if (run.fromRecords) return [];
+  const emails = graph.nodes.some((n) => n.included && n.objectApiName === 'EmailMessage');
+  if (!run.wholeOrg && (run.files || emails)) return [];
+  return contactRelationWriteEdgesOfTheGraph(graph);
 }
