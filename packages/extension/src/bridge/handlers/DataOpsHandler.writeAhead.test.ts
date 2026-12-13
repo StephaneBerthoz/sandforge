@@ -1011,6 +1011,36 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
       expect(config.get('anonymization:writing:org-1:tpl-nulls')).toBeUndefined();
     });
 
+    it('says, as a resume fails once it read rows back, how many held what the call had sent, and counts them not as masked', async () => {
+      const org = contactsOrg(600, 2);
+      vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+      void processOver().send('dataops:anonymize', MASK, 'run-1');
+      await org.hung;
+      org.answerAll();
+      const next = processOver();
+      const offered = await offeredBy(next, MASK, 'coverage');
+      const inner = org.connection.sobject;
+      org.connection.sobject = () => ({
+        update: async () => {
+          throw orgError('INVALID_SESSION_ID', 'Session expired or invalid');
+        },
+      });
+      const updatesBefore = org.updates.length;
+      await next.send('dataops:anonymize', { ...MASK, resumeFrom: offered?.id }, 'run-2');
+      org.connection.sobject = inner;
+
+      expect(org.updates.length).toBe(updatesBefore);
+      expect(next.last('dataops:error')?.payload).toMatchObject({
+        recordsProcessed: 200,
+        recordsNotMasked: 200,
+        alreadyMasked: 200,
+        message:
+          'INVALID_SESSION_ID: Session expired or invalid — 0 masked before it stopped; 200 ' +
+          'still hold their original values (Contact 200). 200 of the 200 record(s) read back ' +
+          'by Id already held what the call had sent, and were not written again.',
+      });
+    });
+
     it('leaves the run before resumable when the run after it sent no call', async () => {
       saveContactPoints();
       const org = contactsOrg(1000);

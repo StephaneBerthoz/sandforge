@@ -365,7 +365,8 @@ mask:
   pseudonym as on the objects masked once. The resume's result says how many
   of the records it read back already held what that write had sent, and
   were not written again (`alreadyMasked` in its `--json`, overall and per
-  object); they are counted among those processed. Apply still masks every record. A
+  object), a resume that fails or stops too; they are counted among those
+  processed, not among those it masked. Apply still masks every record. A
   run that leaves nothing unmasked forgets where the last one stopped; a
   template whose rules changed since cannot be resumed, nor can a run the org
   refused more than 2,000 records of -- Apply masks those. A run in slices

@@ -6294,8 +6294,10 @@ export class DataOpsHandler implements DomainHandler {
       // said as a finished run says it: a failure said nothing of the sets
       // they wrote.
       const duplicatesSaid = maskingDuplicatesSentence(duplicates, this.orgNameOf(payload.orgId));
+      // Rows read back that held what the call had sent are done, not masked by this run.
+      const readBack = resumes.alreadyMaskedOf(tallies);
       const extraPayload = {
-        ...(counted ? { ...totals, objects: maskingResultObjects(tallies) } : {}),
+        ...(counted ? { ...totals, ...readBack, objects: maskingResultObjects(tallies) } : {}),
         ...(snapshot ? { snapshot } : {}),
         ...(duplicates ? { duplicates } : {}),
         ...historySaid(),
@@ -6303,13 +6305,15 @@ export class DataOpsHandler implements DomainHandler {
           ? { slices: sliceSetResultOf(sliceSet, { requestsSpent: requestsSent }) }
           : {}),
       };
-      const told = left
-        ? `${reason} — ${totals.recordsProcessed} masked before it stopped; ` +
-          `${totals.recordsNotMasked} still hold their original values ` +
-          `(${leftByObject(tallies)}).`
-        : reason;
+      const masked = totals.recordsProcessed - (readBack.alreadyMasked ?? 0);
+      const told =
+        (left
+          ? `${reason} — ${masked} masked before it stopped; ` +
+            `${totals.recordsNotMasked} still hold their original values ` +
+            `(${leftByObject(tallies)}).`
+          : reason) + resumes.alreadyMaskedSentence(tallies);
       replies.refused(
-        left || duplicatesSaid
+        told !== reason || duplicatesSaid
           ? new Error(duplicatesSaid ? `${told} ${duplicatesSaid}` : told)
           : err,
         { code: guardRefusalCode(err), extraPayload },
@@ -7978,16 +7982,18 @@ export class DataOpsHandler implements DomainHandler {
       }
 
       const stillHeld = `${recordsNotMasked} still hold their original values (${left})`;
+      // What this run masked: not the rows read back that held what the call had sent.
+      const maskedNow = recordsProcessed - (resumes.alreadyMaskedOf(tallies).alreadyMasked ?? 0);
       const ranMessage = cancelled
-        ? `Anonymization cancelled: ${recordsProcessed} masked before the cancel — ${stillHeld}.`
+        ? `Anonymization cancelled: ${maskedNow} masked before the cancel — ${stillHeld}.`
         : limitHit
           ? `Anonymization stopped at ${limitHit.usagePercent}% of the org's daily API requests ` +
-            `(${limitHit.apiUsage} of ${limitHit.apiLimit}): ${recordsProcessed} masked — ` +
+            `(${limitHit.apiUsage} of ${limitHit.apiLimit}): ${maskedNow} masked — ` +
             `${stillHeld}. ${resumable ? 'Resume it' : 'Run it again'} once the org has ` +
             'requests to spare.'
           : recordsFailed === 0
             ? `Anonymization ${status === 'success' ? 'completed' : status}: ${recordsProcessed} records processed.`
-            : `Anonymization ${status}: ${recordsProcessed} masked, ${recordsFailed} rejected by the org` +
+            : `Anonymization ${status}: ${maskedNow} masked, ${recordsFailed} rejected by the org` +
               ' — those records still hold their original values.';
       // Said once the run left something a resume can mask, and not for a run
       // that left nothing.
