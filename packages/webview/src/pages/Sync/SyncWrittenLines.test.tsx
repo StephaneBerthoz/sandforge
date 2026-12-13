@@ -244,7 +244,7 @@ describe('SyncWrittenLines', () => {
 
   it('says what became of the lookups an earlier run left owed: set, left as found, still lacking with why and the target’s words', () => {
     const result = {
-      lookupsOwed: {
+      lookupsFromEarlierRuns: {
         set: 2,
         held: 1,
         kept: [
@@ -281,7 +281,9 @@ describe('SyncWrittenLines', () => {
   it('says nothing of the lookups owed when every one was set and none is left', () => {
     render(
       <SyncWrittenLines
-        result={{ lookupsOwed: { set: 1, held: 0, kept: [], fields: ['Primary_Contact__c'] } }}
+        result={{
+          lookupsFromEarlierRuns: { set: 1, held: 0, kept: [], fields: ['Primary_Contact__c'] },
+        }}
         testId="lines"
       />,
     );
@@ -300,7 +302,7 @@ describe('SyncWrittenLines', () => {
       <SyncWrittenLines
         result={{
           lookupsLeftOut: [{ records: 2, fields: ['OwnerId'], reason: 'notInTarget' }],
-          lookupsOwed: {
+          lookupsFromEarlierRuns: {
             set: 0,
             held: 0,
             kept: [{ records: 2, reason: 'notReached' }],

@@ -517,13 +517,13 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
       expect((await owedOnDisk()).size).toBe(0);
       // And says it, on the accounts' result.
       expect(second.status).toBe('success');
-      expect(second.objectResults[0].lookupsOwed).toEqual({
+      expect(second.objectResults[0].lookupsFromEarlierRuns).toEqual({
         set: 3,
         held: 0,
         kept: [],
         fields: [PRIMARY],
       });
-      expect(second.objectResults[1].lookupsOwed).toBeUndefined();
+      expect(second.objectResults[1].lookupsFromEarlierRuns).toBeUndefined();
       expect(second.objectResults[0].errors).toEqual([]);
     });
 
@@ -574,7 +574,7 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
         ['Account 3', 'Set by hand'],
       ]);
       expect(second.status).toBe('success');
-      expect(second.objectResults[0].lookupsOwed).toEqual({
+      expect(second.objectResults[0].lookupsFromEarlierRuns).toEqual({
         set: 2,
         held: 1,
         kept: [],
@@ -622,7 +622,7 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
       expect(await owedOnDisk()).toEqual(owedBefore);
       // Said, and the run did not finish what it owed.
       expect(second.status).toBe('partial');
-      expect(second.objectResults[0].lookupsOwed).toEqual({
+      expect(second.objectResults[0].lookupsFromEarlierRuns).toEqual({
         set: 0,
         held: 0,
         kept: [
@@ -658,7 +658,7 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
 
       expect(target.accounts().map(([, contact]) => contact)).toEqual([null, null, null]);
       expect(await owedOnDisk()).toEqual(owedBefore);
-      expect(second.objectResults[0].lookupsOwed?.kept).toEqual([
+      expect(second.objectResults[0].lookupsFromEarlierRuns?.kept).toEqual([
         { records: 3, reason: 'notReached' },
       ]);
     });
@@ -679,7 +679,7 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
         .catch((err: unknown) => err);
 
       expect(failed).toBeInstanceOf(SyncRunFailure);
-      expect((failed as SyncRunFailure).result.objectResults[0].lookupsOwed).toEqual({
+      expect((failed as SyncRunFailure).result.objectResults[0].lookupsFromEarlierRuns).toEqual({
         set: 0,
         held: 0,
         kept: [{ records: 3, reason: 'notReached' }],
@@ -710,7 +710,7 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
       ]);
       expect([...(await owedOnDisk())]).toEqual([['Account', [owedOf(target, 2)]]]);
       expect(second.status).toBe('partial');
-      expect(second.objectResults[0].lookupsOwed).toEqual({
+      expect(second.objectResults[0].lookupsFromEarlierRuns).toEqual({
         set: 2,
         held: 0,
         kept: [{ records: 1, reason: 'unread' }],
@@ -745,7 +745,7 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
         ['Account', [owedOf(target, 1), owedOf(target, 3)]],
       ]);
       expect(second.status).toBe('partial');
-      expect(second.objectResults[0].lookupsOwed).toEqual({
+      expect(second.objectResults[0].lookupsFromEarlierRuns).toEqual({
         set: 1,
         held: 0,
         kept: [
@@ -781,7 +781,7 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
       // Still owed on disk: the next run finds them set, and leaves them.
       expect((await owedOnDisk()).get('Account')).toHaveLength(3);
       const third = await runOf(target, 'run-3').execute(CONFIG);
-      expect(third.objectResults[0].lookupsOwed).toMatchObject({ set: 0, held: 3 });
+      expect(third.objectResults[0].lookupsFromEarlierRuns).toMatchObject({ set: 0, held: 3 });
       expect((await owedOnDisk()).size).toBe(0);
     });
 
@@ -832,7 +832,12 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
       const simulation = await runOf(target, 'run-2').simulate(CONFIG);
 
       const accounts = simulation.objects.find((o) => o.objectApiName === 'Account');
-      expect(accounts?.lookupsOwed).toEqual({ set: 2, held: 1, kept: [], fields: [PRIMARY] });
+      expect(accounts?.lookupsFromEarlierRuns).toEqual({
+        set: 2,
+        held: 1,
+        kept: [],
+        fields: [PRIMARY],
+      });
       expect(accounts?.notes).toEqual(
         expect.arrayContaining([
           `2 record(s) an earlier run of this configuration left without ${PRIMARY}: a run would set it.`,
@@ -856,7 +861,7 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
         .catch(() => undefined);
 
       const would = await runOf(target, 'run-2').simulate(CONFIG);
-      expect(would.objects[0].lookupsOwed).toEqual({
+      expect(would.objects[0].lookupsFromEarlierRuns).toEqual({
         set: 3,
         held: 0,
         kept: [],
@@ -867,7 +872,7 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
         throw new Error('REQUEST_LIMIT_EXCEEDED: TotalRequests Limit exceeded.');
       };
       const unread = await runOf(target, 'run-2').simulate(CONFIG);
-      expect(unread.objects[0].lookupsOwed?.kept).toEqual([
+      expect(unread.objects[0].lookupsFromEarlierRuns?.kept).toEqual([
         {
           records: 3,
           reason: 'unread',

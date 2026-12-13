@@ -34,8 +34,8 @@ import type { SyncIdMapStore, SyncLinkPair, SyncOwedLookup } from './SyncIdMap.j
 import type { SyncRunLinks } from './syncRowPreparation.js';
 import type {
   SyncConfig,
-  SyncLookupsOwed,
-  SyncLookupsOwedKept,
+  SyncLookupsFromEarlierRuns,
+  SyncLookupsFromEarlierRunsKept,
   SyncObjectConfig,
   SyncOperation,
 } from '@sandforge/shared';
@@ -43,17 +43,17 @@ import type {
 /** How many records one statement reading the owed lookups names. */
 export const OWED_IDS_PER_STATEMENT = 200;
 
-/** Why a record is still owed a lookup once a run tried to pay it: see `SyncLookupsOwedKept`. */
-export type OwedKeptReason = SyncLookupsOwedKept['reason'];
+/** Why a record is still owed a lookup once a run tried to pay it: see `SyncLookupsFromEarlierRunsKept`. */
+export type OwedKeptReason = SyncLookupsFromEarlierRunsKept['reason'];
 
 /** Records still owed a lookup, for one reason. */
-export type OwedKept = SyncLookupsOwedKept;
+export type OwedKept = SyncLookupsFromEarlierRunsKept;
 
 /**
  * What paying an object's owed lookups came to — or, in a simulation, would,
  * `set` those it would set.
  */
-export interface OwedLookupsPaid extends SyncLookupsOwed {
+export interface OwedLookupsPaid extends SyncLookupsFromEarlierRuns {
   objectApiName: string;
   /** Why the payments could not be kept in the configuration's pairs, when they could not. */
   unsettled?: string;
@@ -434,12 +434,15 @@ const KEPT_WORDS: Readonly<Record<OwedKeptReason, (refusal: string) => string>> 
 
 /**
  * What a command line, or a simulation's notes, say of an object's owed
- * lookups (`lookupsOwed`): a line for those set, those found holding a value
+ * lookups (`lookupsFromEarlierRuns`): a line for those set, those found holding a value
  * and each reason some are kept. None when none was owed.
  *
  * @param simulated - Whether a simulation found them: said as a run would do it.
  */
-export function owedLookupsLines(owed: SyncLookupsOwed | undefined, simulated = false): string[] {
+export function owedLookupsLines(
+  owed: SyncLookupsFromEarlierRuns | undefined,
+  simulated = false,
+): string[] {
   if (!owed) return [];
   const fields = owed.fields.join(', ');
   const left = (records: number): string =>
@@ -465,7 +468,7 @@ export function owedLookupsLines(owed: SyncLookupsOwed | undefined, simulated = 
 }
 
 /** Whether a run left owed a lookup it could not read or set: it did not finish what it owed. */
-export function owedFell(owed: SyncLookupsOwed | undefined): boolean {
+export function owedFell(owed: SyncLookupsFromEarlierRuns | undefined): boolean {
   return (owed?.kept ?? []).some((kept) => kept.reason === 'unread' || kept.reason === 'notSet');
 }
 

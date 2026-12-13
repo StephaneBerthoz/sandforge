@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type {
   ForgeFieldRefusal,
   MutedAutomationStillRunning,
-  SyncLookupsOwedKept,
+  SyncLookupsFromEarlierRunsKept,
   SyncObjectResult,
 } from '@sandforge/shared';
 import { RecordTypeGivenLine } from '../shared/RecordTypeGivenLine';
@@ -16,7 +16,7 @@ type WrittenResult = Pick<
   | 'writtenByThePlatform'
   | 'lookupsLeftOut'
   | 'lookupsSetAfter'
-  | 'lookupsOwed'
+  | 'lookupsFromEarlierRuns'
   | 'writtenWithoutFields'
   | 'encryptedLeftOut'
   | 'recordTypeGiven'
@@ -48,7 +48,7 @@ const REFUSED_BY_KEYS: Readonly<Record<ForgeFieldRefusal, string>> = {
 };
 
 /** Why records an earlier run left without a lookup still lack it, as the line says it. */
-const OWED_WHY_KEYS: Readonly<Record<SyncLookupsOwedKept['reason'], string>> = {
+const OWED_WHY_KEYS: Readonly<Record<SyncLookupsFromEarlierRunsKept['reason'], string>> = {
   parentNotCopied: 'sync.written.owedWhy.parentNotCopied',
   unread: 'sync.written.owedWhy.unread',
   notSet: 'sync.written.owedWhy.notSet',
@@ -62,7 +62,7 @@ export function hasWrittenLines(result: WrittenResult): boolean {
     result.writtenByThePlatform !== undefined ||
     (result.lookupsLeftOut?.length ?? 0) > 0 ||
     result.lookupsSetAfter !== undefined ||
-    result.lookupsOwed !== undefined ||
+    result.lookupsFromEarlierRuns !== undefined ||
     result.writtenWithoutFields !== undefined ||
     (result.encryptedLeftOut?.length ?? 0) > 0 ||
     (result.recordTypeGiven?.rows ?? 0) > 0 ||
@@ -105,7 +105,7 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
   const linked = result.linkedToExisting;
   const byThePlatform = result.writtenByThePlatform;
   const setAfter = result.lookupsSetAfter;
-  const owed = result.lookupsOwed;
+  const owed = result.lookupsFromEarlierRuns;
   const without = result.writtenWithoutFields;
   /** The target's words, after a line that names them. */
   const words = (refusal: string | undefined): React.ReactNode =>

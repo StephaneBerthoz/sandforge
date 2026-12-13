@@ -941,7 +941,7 @@ export interface SyncObjectResult {
    * set where they were still empty, left where they held a value, kept owed
    * otherwise, and why. Absent when none was owed.
    */
-  lookupsOwed?: SyncLookupsOwed;
+  lookupsFromEarlierRuns?: SyncLookupsFromEarlierRuns;
   /**
    * The classic encrypted fields (`encryptedstring`) of the object that the
    * user SandForge reads the source as reads masked, lacking View Encrypted
@@ -1018,14 +1018,14 @@ export interface SyncLookupsLeftOut {
   refusal?: string;
 }
 
-/** See {@link SyncObjectResult.lookupsOwed}. */
-export interface SyncLookupsOwed {
+/** See {@link SyncObjectResult.lookupsFromEarlierRuns}. */
+export interface SyncLookupsFromEarlierRuns {
   /** The records given the lookups they were owed. */
   set: number;
   /** The records whose owed lookup held a value when read: left as they were, owed no longer. */
   held: number;
   /** The records still owed, by why. */
-  kept: SyncLookupsOwedKept[];
+  kept: SyncLookupsFromEarlierRunsKept[];
   /** The lookups owed, by API name, sorted. */
   fields: string[];
 }
@@ -1037,7 +1037,7 @@ export interface SyncLookupsOwed {
  * - `notSet`: the target refused the update that set it, or the call failed;
  * - `notReached`: the run was stopped, or failed, before it got to it.
  */
-export interface SyncLookupsOwedKept {
+export interface SyncLookupsFromEarlierRunsKept {
   records: number;
   reason: 'parentNotCopied' | 'unread' | 'notSet' | 'notReached';
   /** For `unread` and `notSet`: the target's words, or why the call failed. */
@@ -1443,11 +1443,11 @@ export interface SyncObjectSimulation {
   /** Of an object matched on fields: what the read of its key found, as a run reads it. */
   matchKey?: SyncMatchKeyOutcome;
   /**
-   * See {@link SyncObjectResult.lookupsOwed}: what a run would do with the
+   * See {@link SyncObjectResult.lookupsFromEarlierRuns}: what a run would do with the
    * lookups owed, read in the target as it reads them, `set` those it would
    * set. Absent when none is owed.
    */
-  lookupsOwed?: SyncLookupsOwed;
+  lookupsFromEarlierRuns?: SyncLookupsFromEarlierRuns;
   /**
    * The record type the target's describe says it gives the records a run
    * would create of the object without one. Absent when there is nothing to

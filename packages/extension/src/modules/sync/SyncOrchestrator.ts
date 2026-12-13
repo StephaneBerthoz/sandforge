@@ -1846,7 +1846,10 @@ export class SyncOrchestrator {
       if (set === 0 && held === 0 && kept.length === 0) return;
       for (let at = objectResults.length - 1; at >= 0; at--) {
         if (objectResults[at].objectApiName !== objectApiName) continue;
-        objectResults[at] = { ...objectResults[at], lookupsOwed: { set, held, kept, fields } };
+        objectResults[at] = {
+          ...objectResults[at],
+          lookupsFromEarlierRuns: { set, held, kept, fields },
+        };
         if (unsettled !== undefined) {
           amendErrors(
             objectApiName,
@@ -3397,7 +3400,7 @@ export class SyncOrchestrator {
         const owed = { set, held, kept, fields };
         objects[at] = {
           ...objects[at],
-          lookupsOwed: owed,
+          lookupsFromEarlierRuns: owed,
           notes: [...objects[at].notes, ...owedLookupsLines(owed, true)],
         };
       }
@@ -4807,7 +4810,7 @@ function determineStatus(results: SyncObjectResult[]): 'success' | 'partial' | '
       r.failed > 0 ||
       deletionsFell(r.delta) ||
       (r.files?.failed ?? 0) > 0 ||
-      owedFell(r.lookupsOwed),
+      owedFell(r.lookupsFromEarlierRuns),
   );
   if (hasFailed) {
     return 'partial';
