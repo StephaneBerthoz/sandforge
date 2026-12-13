@@ -344,6 +344,34 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
     });
   });
 
+  it('settles nothing when its sweep fails once its listing was read, what the call wrote still in the org', async () => {
+    // Production Guard throws as the sweep asks it: the sweep ends in failure,
+    // none of its objects said, and read from them, nothing was left of the
+    // call, which was settled with its contact in the org.
+    const guard = (deps.infraServices as unknown as { productionGuard: ProductionGuard })
+      .productionGuard;
+    const check = guard.check.bind(guard);
+    vi.spyOn(guard, 'check').mockImplementation(
+      (...request: Parameters<ProductionGuard['check']>) => {
+        if (request[0].objectName?.includes('Contact') && request[0].recordCount === 1) {
+          throw new Error('the guard could not be consulted');
+        }
+        return check(...request);
+      },
+    );
+
+    await handler.handle(buildMsg('sync:remove', { runId: 'run-killed', sweep: true }));
+
+    expect(removed()?.sweep).toMatchObject({ status: 'failure' });
+    expect(org.rows.get('Contact')).toHaveLength(1);
+    expect(removed()?.inFlightCall).toMatchObject({ settled: false });
+    expect(removed()?.inFlightCall?.said).toContain('stays named: the sweep did not go through');
+    expect((await runs.get('run-killed'))?.inFlight).toBeDefined();
+    expect((await nextRun()).refusal).toContain(
+      'holds a call of 1 Contact row(s) it stopped during',
+    );
+  });
+
   it('answers partial, the call still named and why, when the rows of a first call tie to nothing of the run', async () => {
     // Killed during its first call: two accounts of it in the target, created
     // by the run's user and tied to nothing the run kept, which no sweep

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ForgeSweepListing } from '@sandforge/shared';
+import type { ForgeSweepListing, ForgeSweepResult } from '@sandforge/shared';
 import type { SweepInput } from '../forge/ForgeRunSweep.js';
 import type { SyncRunKept } from './SyncRunCreations.js';
 import { orgClock, settleCoveredCall, sweepInputOfRun } from './inFlightCall.js';
@@ -81,6 +81,47 @@ describe('settleCoveredCall, as the Sync page settles a call', () => {
 
     expect(settled.settled).toBe(true);
     expect(store.settleInFlight).toHaveBeenCalledWith('run-1', call, 'sweep', expect.any(String));
+  });
+
+  it('settles nothing by a sweep that failed, or that says why it did not go through', async () => {
+    // A part of the sweep that throws after its listing was read ends it in
+    // failure, its objects none: counted from them, nothing was left, and the
+    // call was settled with what the call wrote still in the org.
+    const store = { settleInFlight: vi.fn(async () => true) };
+    const swept: ForgeSweepResult[] = [
+      {
+        status: 'failure',
+        refusal: 'the guard could not be consulted',
+        objects: [],
+        unread: [],
+        handWork: [],
+      },
+      { status: 'failure', objects: [], unread: [], handWork: [] },
+      {
+        status: 'success',
+        refusal: 'refused, its status not said so',
+        objects: [],
+        unread: [],
+        handWork: [],
+      },
+    ];
+
+    for (const sweep of swept) {
+      const settled = await settleCoveredCall({
+        store,
+        run,
+        call,
+        listing: listing(0),
+        sweep,
+        clock: await clockReadNow(),
+        by: 'sweep',
+      });
+      expect(settled).toEqual({
+        settled: false,
+        line: '  the call of 2 Contact row(s) the run stopped during stays named: the sweep did not go through',
+      });
+    }
+    expect(store.settleInFlight).not.toHaveBeenCalled();
   });
 });
 

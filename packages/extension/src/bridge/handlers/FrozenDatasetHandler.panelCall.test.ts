@@ -300,6 +300,30 @@ describe('the call of a Frozen load killed during one, on the panel', () => {
     await expect(openCalls()).resolves.toHaveLength(1);
   });
 
+  it('settles nothing when its sweep fails once its listing was read, and nothing of the call went', async () => {
+    // Production Guard throws as the sweep asks it, the removal's own question
+    // answered: the sweep ends in failure, none of its objects said, and read
+    // from them, nothing was left.
+    const guard = (deps.infraServices as unknown as { productionGuard: ProductionGuard })
+      .productionGuard;
+    const check = guard.check.bind(guard);
+    let asked = 0;
+    vi.spyOn(guard, 'check').mockImplementation(
+      (...request: Parameters<ProductionGuard['check']>) => {
+        if (++asked > 1) throw new Error('the guard could not be consulted');
+        return check(...request);
+      },
+    );
+
+    await remove({ sweep: true });
+
+    expect(answer()?.sweep).toMatchObject({ status: 'failure', objects: [] });
+    expect(org.ids('Contact')).toEqual(CONTACTS);
+    expect(answer()?.inFlightCall).toMatchObject({ settled: false });
+    expect(answer()?.inFlightCall?.said).toContain('stays named: the sweep did not go through');
+    await expect(openCalls()).resolves.toHaveLength(1);
+  });
+
   it('settles nothing when the org’s clock cannot be read', async () => {
     connecting(undefined, true);
 
