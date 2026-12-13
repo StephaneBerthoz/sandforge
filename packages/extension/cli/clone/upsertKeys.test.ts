@@ -3,6 +3,7 @@ import {
   neutralizedUpsertKeys,
   upsertKeyLines,
   upsertKeysOf,
+  upsertsBySome,
   wouldBeWrittenLine,
 } from './upsertKeys.js';
 
@@ -103,6 +104,40 @@ describe('upsertKeysOf', () => {
     ]);
     // Neither is a key the run writes neutralized.
     expect(neutralizedUpsertKeys(keys)).toEqual([]);
+  });
+
+  it('takes as a key a name --map writes another field under, its own values left out or not, and says the other one apart only when that name is no key', async () => {
+    const twoKeys = async () => [field('Legacy_Id__c', 'string'), field('Other_Key__c', 'string')];
+    const keysWith = (excluded: string[], targetFields = twoKeys) =>
+      upsertKeysOf(['Contact'], {
+        sourceFields: twoKeys,
+        targetFields,
+        excluded: { Contact: excluded },
+        renamed: { Contact: { Legacy_Id__c: 'Other_Key__c' } },
+      });
+
+    for (const excluded of [['Other_Key__c'], []]) {
+      const keys = await keysWith(excluded);
+      expect(keys.keys).toEqual([
+        { objectApiName: 'Contact', field: 'Other_Key__c', mappedFrom: ['Legacy_Id__c'] },
+      ]);
+      expect(keys.setAside).toEqual([]);
+      expect(upsertKeyLines(keys, 'TGT', false)).toEqual([
+        HEAD,
+        '  Contact.Other_Key__c (where --map writes Legacy_Id__c)',
+      ]);
+      expect(upsertsBySome(keys)).toBe(true);
+    }
+    // The target holding neither: matched by under neither name, every record inserted.
+    const neither = await keysWith([], async () => []);
+    expect(upsertKeyLines(neither, 'TGT', false)).toEqual([
+      'upsert keys: none --upsert can match the records of TGT by: every record is inserted',
+      ASIDE,
+      '  Contact.Other_Key__c: TGT holds no such field the run may set',
+      '  Contact.Legacy_Id__c: written as Other_Key__c (--map), which the run matches by under ' +
+        'neither name',
+    ]);
+    expect(upsertsBySome(neither)).toBe(false);
   });
 
   it('keeps an object whose fields could not be read apart, with why, rather than as one with no key', async () => {

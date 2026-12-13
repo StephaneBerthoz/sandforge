@@ -2569,6 +2569,80 @@ describe('sandforge-clone describes', () => {
         },
       );
 
+      it('says every record inserted in a dry run’s summary when no key is left', async () => {
+        withFakeOrgs();
+        printed = [];
+
+        expect(
+          await run(
+            argv('--dry-run', '--skip-preflight', '--upsert', '--exclude', 'Contact.Legacy_Id__c'),
+          ),
+        ).toBeUndefined();
+
+        // It said "would be upserted" under a line that said every record inserted.
+        expect(printed).toContain('would be inserted: 2 (dry run, nothing written)');
+        expect(printed.some((line) => line.startsWith('would be upserted'))).toBe(false);
+      });
+
+      describe('and a second one --map writes the first under', () => {
+        /** The contact with a second external id, which --map can write the legacy id under. */
+        const twoKeys = object('Contact', '003', [
+          { name: 'LastName' },
+          { name: 'AccountId', type: 'reference', referenceTo: ['Account'] },
+          { name: 'Legacy_Id__c', externalId: true },
+          { name: 'Other_Key__c', externalId: true },
+        ]);
+        let one: DescribeSObjectResult;
+        beforeEach(() => {
+          one = DESCRIBES.Contact;
+          DESCRIBES.Contact = twoKeys;
+          ROWS.Contact[0].Other_Key__c = 'O-1';
+        });
+        afterEach(() => {
+          DESCRIBES.Contact = one;
+          delete ROWS.Contact[0].Other_Key__c;
+        });
+
+        it.each([
+          ['its own values left out', ['--exclude', 'Contact.Other_Key__c']],
+          ['its own values kept', []],
+        ])(
+          'names that name as the key the run matches by, never left out nor inserted: %s',
+          async (_case, extra) => {
+            // The line said every record inserted and the name left out, and
+            // the run upserted by it, the legacy id written under it.
+            const orgs = withFakeOrgs();
+            printed = [];
+
+            expect(
+              await run(
+                argv(
+                  '--skip-preflight',
+                  '--upsert',
+                  '--accept-automation',
+                  '--map',
+                  'Contact.Legacy_Id__c=Other_Key__c',
+                  ...extra,
+                ),
+              ),
+            ).toBeUndefined();
+
+            const at = printed.findIndex((line) => line.startsWith('upsert keys'));
+            expect(printed.slice(at, at + 2)).toEqual([
+              UPSERT_KEYS,
+              '  Contact.Other_Key__c (where --map writes Legacy_Id__c)',
+            ]);
+            const said = printed.join('\n');
+            expect(said).not.toContain('every record is inserted');
+            expect(said).not.toContain('left out of the records the run writes');
+            expect(said).not.toContain('under neither name');
+            expect(orgs.TGT.upserted).toEqual([
+              { name: 'Contact', field: 'Other_Key__c', rows: 1 },
+            ]);
+          },
+        );
+      });
+
       it('names before the run the key it takes as it is, object and field, a dry run as a run', async () => {
         // Only a key written neutralized was named: a run that upserted by
         // this one said nothing of what matched the target's records.

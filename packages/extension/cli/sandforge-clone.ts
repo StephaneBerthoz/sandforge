@@ -500,6 +500,7 @@ import {
   neutralizedUpsertKeys,
   upsertKeyLines,
   upsertKeysOf,
+  upsertsBySome,
   wouldBeWrittenLine,
 } from './clone/upsertKeys.js';
 import {
@@ -1959,8 +1960,9 @@ export function orphanParentsCappedLine(capped: ForgeOrphanParentsCapped): strin
  *   (`--max-records-per-object`), for the objects a read was cut at.
  * @param muteAssigns - Whether a real run's mute would assign permission
  *   sets, which may open record types a dry run's describe does not show.
- * @param upserts - Whether the run upserts (`--upsert`): what a dry run
- *   counts goes in inserted or written over.
+ * @param upserts - Whether the run may match a record by an external id
+ *   (`--upsert`, a key taken): what a dry run counts goes in inserted or
+ *   written over.
  */
 export function summaryLines(
   summary: ExecutionSummary,
@@ -8514,7 +8516,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         process.stdout.write(JSON.stringify(document, null, 2) + '\n');
       } else {
         console.log('');
-        for (const line of summaryLines(partial, args.dryRun, args.readCeiling, false, args.upsert))
+        const upserts = upsertsBySome(keysOfUpsert);
+        for (const line of summaryLines(partial, args.dryRun, args.readCeiling, false, upserts))
           console.log(line);
       }
       say(interruptedLine(args.summary));
@@ -8627,7 +8630,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       args.dryRun,
       args.readCeiling,
       muteAssigns,
-      args.upsert,
+      upsertsBySome(keysOfUpsert),
     )) {
       console.log(line);
     }

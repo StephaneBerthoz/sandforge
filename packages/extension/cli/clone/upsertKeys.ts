@@ -26,6 +26,8 @@ export interface UpsertKey {
   field: string;
   /** The contact point it holds, which the run writes neutralized unless `--keep-contact-points`. */
   kind?: ForgeContactPointKind;
+  /** The source fields `--map` writes under its name: the key may hold their values. */
+  mappedFrom?: string[];
 }
 
 /** A key that holds an email address or a phone number: what `neutralizedUpsertKeys` gives a CI job. */
@@ -120,6 +122,10 @@ export async function upsertKeysOf(
     if (named.length === 0) continue;
     const excluded = new Set(run.excluded[object] ?? []);
     const renamed = run.renamed[object] ?? {};
+    // A name `--map` writes another field under is written, its own values
+    // left out or not: the writer picks its key among the names the rows go
+    // under, and matched by it where the line said every record inserted.
+    const mappedTo = new Set(Object.values(renamed));
     const target = await fieldsRead(object, run.targetFields);
     if ('reason' in target)
       result.targetUnread.push({ objectApiName: object, reason: target.reason });
@@ -127,11 +133,16 @@ export async function upsertKeysOf(
       'reason' in target
         ? undefined
         : new Set(target.fields.filter((f) => f.createable === true).map((f) => f.name));
+    const keys: UpsertKey[] = [];
+    const renamedAway: UpsertKeyField[] = [];
     for (const field of named) {
-      const why: SetAsideWhy | undefined = excluded.has(field.name)
-        ? { excluded: true }
-        : renamed[field.name] !== undefined
-          ? { renamedTo: renamed[field.name] ?? '' }
+      if (renamed[field.name] !== undefined) {
+        renamedAway.push(field);
+        continue;
+      }
+      const why: SetAsideWhy | undefined =
+        excluded.has(field.name) && !mappedTo.has(field.name)
+          ? { excluded: true }
           : settable !== undefined && !settable.has(field.name)
             ? { notInTarget: true }
             : undefined;
@@ -140,8 +151,18 @@ export async function upsertKeysOf(
         continue;
       }
       const kind = contactPointOf(field.name, String(field.type).toLowerCase());
-      result.keys.push({ objectApiName: object, field: field.name, ...(kind ? { kind } : {}) });
+      keys.push({ objectApiName: object, field: field.name, ...(kind ? { kind } : {}) });
     }
+    // A field written under another name: a key under that name, when the
+    // run matches by it; set aside otherwise, matched by under neither.
+    for (const field of renamedAway) {
+      const to = renamed[field.name] ?? '';
+      const key = keys.find((each) => each.field === to);
+      if (key) key.mappedFrom = [...(key.mappedFrom ?? []), field.name];
+      else
+        result.setAside.push({ objectApiName: object, field: field.name, why: { renamedTo: to } });
+    }
+    result.keys.push(...keys);
   }
   return result;
 }
@@ -154,6 +175,15 @@ export function neutralizedUpsertKeys(keys: UpsertKeys): NeutralizedUpsertKey[] 
   return keys.keys.flatMap(({ objectApiName, field, kind }) =>
     kind ? [{ objectApiName, field, kind }] : [],
   );
+}
+
+/**
+ * Whether the run may match a record by an external id: a key it takes, or
+ * an object whose keys could not be read. With neither, every record it
+ * writes goes in inserted, and a dry run's summary says so.
+ */
+export function upsertsBySome(keys: UpsertKeys | undefined): boolean {
+  return keys !== undefined && (keys.keys.length > 0 || keys.unread.length > 0);
 }
 
 /** Why a key set aside is no key, on its line. */
@@ -192,11 +222,13 @@ export function upsertKeyLines(
       `upsert keys: --upsert matches the records of ${target} by these external ids, of each ` +
         'object one every row of a page holds a value of, each value once; a page none fits is ' +
         'inserted',
-      ...keys.keys.map(({ objectApiName, field, kind }) =>
-        kind && !keepContactPoints
-          ? `  ${objectApiName}.${field} (${kind}, written neutralized)`
-          : `  ${objectApiName}.${field}`,
-      ),
+      ...keys.keys.map(({ objectApiName, field, kind, mappedFrom }) => {
+        const said = [
+          ...(kind && !keepContactPoints ? [`${kind}, written neutralized`] : []),
+          ...(mappedFrom ? [`where --map writes ${mappedFrom.join(', ')}`] : []),
+        ];
+        return `  ${objectApiName}.${field}${said.length > 0 ? ` (${said.join('; ')})` : ''}`;
+      }),
     );
     if (neutralized.length > 0) {
       lines.push(
