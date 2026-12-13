@@ -60,6 +60,14 @@ export interface LoadCalls {
   ownStopped?: StoppedCall;
   /** Of loads stopped during a call before they named a record they created, the newest first. */
   unnamed: StoppedCall[];
+  /**
+   * The calls of the other loads of the sas into the target that stopped
+   * during one nothing settled, the newest first: said beside the load the
+   * step reads. Read by its own load alone, the call of a load killed after
+   * another one went unsaid once a removal took that load back, and the next
+   * removal read the one before it.
+   */
+  others?: StoppedCall[];
   /** Why the journals of the sas could not be read, when they could not. */
   unread?: string;
 }
@@ -87,6 +95,7 @@ export async function loadCallsOf(
     return { unnamed: [], unread: err instanceof Error ? err.message : String(err) };
   }
   const own = calls.find((stopped) => loadedAt !== undefined && stopped.loadedAt === loadedAt);
+  const others = calls.filter((stopped) => stopped.loadedAt !== undefined && stopped !== own);
   return {
     ...(own
       ? {
@@ -100,6 +109,7 @@ export async function loadCallsOf(
         }
       : {}),
     unnamed: calls.filter((stopped) => stopped.loadedAt === undefined),
+    ...(others.length > 0 ? { others } : {}),
   };
 }
 
@@ -211,6 +221,18 @@ export function loadCallLines(
       lines.push(...coverLines(listed, own, run));
     }
   }
+  for (const { call, loadedAt, namesRecords } of calls.others ?? []) {
+    lines.push(
+      `  the load of ${loadedAt ?? ''} stopped during a call of ${call.rows} ` +
+        `${call.objectApiName} row(s), sent at ${call.at}: those ${target} took are in no file, ` +
+        'and stay; ' +
+        (namesRecords === true
+          ? `a removal of that load names it, and its ${sweepOptionWords('--sweep-list')} or ` +
+            `${sweepOptionWords('--sweep')} settles it once nothing of it is left in its window`
+          : `nothing of that load is left to date the call's window: ${ACCEPT_UNREAD_CALL} ` +
+            `${callWord(call)} settles it at your word, deleting nothing`),
+    );
+  }
   for (const { call, journal } of calls.unnamed) {
     lines.push(
       `  a ${run} stopped during a call of ${call.rows} ${call.objectApiName} row(s), sent at ` +
@@ -241,8 +263,18 @@ export function loadCallLines(
 export function loadCallJson(
   calls: LoadCalls,
   readsALoad: boolean,
-): { inFlightCall?: InFlightCall; unrecordedCalls?: InFlightCall[] } {
+): {
+  inFlightCall?: InFlightCall;
+  unrecordedCalls?: InFlightCall[];
+  otherLoadCalls?: Array<InFlightCall & { loadedAt: string }>;
+} {
+  const others = (calls.others ?? []).flatMap(({ call, loadedAt }) =>
+    loadedAt !== undefined
+      ? [{ objectApiName: call.objectApiName, rows: call.rows, at: call.at, loadedAt }]
+      : [],
+  );
   return {
+    ...(others.length > 0 ? { otherLoadCalls: others } : {}),
     ...inFlightCallJson(calls.own ?? (readsALoad ? undefined : calls.unnamed[0]?.call)),
     ...(calls.unnamed.length > 0
       ? {

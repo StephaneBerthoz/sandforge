@@ -496,8 +496,10 @@ ${checkpointFirstHelp({
                          ("inFlightCall": {"objectApiName", "rows", "at"}), as its
                          line names it: the run stopped during a call of N <Object>
                          row(s) — with "settled": true and "by" once the step settled
-                         it —; and the calls of loads killed before they named a
-                         record, which no removal reads ("unrecordedCalls")
+                         it —; the calls of loads killed before they named a
+                         record, which no removal reads ("unrecordedCalls"); and
+                         the calls of the other loads of the sas the step does
+                         not read, each with its load ("otherLoadCalls")
   --draft                with rules: draft the rules file from the source org — a rule
                          for each field a load writes of the objects the selection's
                          graph reaches, from how the org classifies it (Compliance

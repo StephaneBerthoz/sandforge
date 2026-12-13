@@ -624,6 +624,83 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
   });
 
   /**
+   * Two loads of the sas killed during a call, one after the other. Run before
+   * the calls of the other loads were said, the removal of the last one wrote
+   * both into the mapping, and the next removal, reading the one before it,
+   * said its call alone: the last load's call, whose contacts no removal had
+   * taken, was said by no step again.
+   */
+  describe('two loads killed', () => {
+    const FIRST_STARTED = '2026-10-01T09:00:00.000Z';
+    const FIRST_ACCOUNT = fakeId('001', 3);
+    const FIRST_CALL = { objectApiName: 'Contact', rows: 2, at: '2026-10-01T09:00:03.000Z' };
+
+    beforeEach(() => {
+      org.add('Account', {
+        ...rec(FIRST_ACCOUNT, 1),
+        CreatedDate: '2026-10-01T09:00:01.000+0000',
+      });
+      killedJournal(
+        dir,
+        [
+          { at: '2026-10-01T09:00:01.000Z', object: 'Account', sending: 1 },
+          {
+            at: '2026-10-01T09:00:01.500Z',
+            object: 'Account',
+            created: [['Account-000001', FIRST_ACCOUNT]],
+          },
+          { at: FIRST_CALL.at, object: 'Contact', sending: 2 },
+        ],
+        FIRST_STARTED,
+      );
+      killedJournal(dir, [
+        ...WROTE_ACCOUNT_AND_CASE,
+        { at: CALL_AT, object: 'Contact', sending: 3 },
+      ]);
+    });
+
+    it('names the call of the other load beside the one it reads, and keeps both once it removed the last', async () => {
+      expect(await remove('--yes', '--json')).toBe(0);
+
+      // The last load's call, its own; the first's beside it.
+      expect(JSON.parse(stdout)).toMatchObject({
+        inFlightCall: CALL,
+        otherLoadCalls: [{ ...FIRST_CALL, loadedAt: FIRST_CALL.at }],
+      });
+      expect(stderr).toContain(
+        `  the load of ${FIRST_CALL.at} stopped during a call of 2 Contact row(s), sent at ` +
+          `${FIRST_CALL.at}: those TGT took are in no file, and stay; a removal of that load ` +
+          'names it, and its --sweep-list or --sweep settles it once nothing of it is left in its ' +
+          'window\n',
+      );
+
+      // The first load next: its call its own, and the last's, taken back
+      // whole, said beside it with the word that settles it.
+      expect(await remove('--preview', '--json')).toBe(0);
+
+      expect(JSON.parse(stdout)).toMatchObject({
+        inFlightCall: FIRST_CALL,
+        otherLoadCalls: [{ ...CALL, loadedAt: CALL_AT }],
+      });
+      expect(stderr).toContain(
+        `  the load of ${CALL_AT} stopped during a call of 3 Contact row(s), sent at ${CALL_AT}: ` +
+          "those TGT took are in no file, and stay; nothing of that load is left to date the call's " +
+          `window: --accept-unread-call Contact@${CALL_AT} settles it at your word, deleting nothing\n`,
+      );
+    });
+
+    it('settles at your word the call of the load taken back whole, the other load’s call still named', async () => {
+      await remove('--yes');
+
+      expect(await remove('--accept-unread-call', `Contact@${CALL_AT}`)).toBe(0);
+      expect(await remove('--preview', '--json')).toBe(0);
+
+      expect(JSON.parse(stdout)).toMatchObject({ inFlightCall: FIRST_CALL });
+      expect(JSON.parse(stdout)).not.toHaveProperty('otherLoadCalls');
+    });
+  });
+
+  /**
    * A sas holding a load before the one killed: the load killed is read from
    * its journal as the last one, and the one before it is kept under it. Run
    * for real, the load before had been killed too and a removal had taken it

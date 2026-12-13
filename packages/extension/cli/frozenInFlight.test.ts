@@ -57,11 +57,16 @@ describe('loadCallsOf', () => {
     });
   });
 
-  it('takes no call of another load as the load’s own', async () => {
-    await expect(
-      loadCallsOf(storeOf([{ ...OWN, loadedAt: '2026-09-30T08:00:00.000Z' }]), LOADED_AT),
-    ).resolves.toEqual({ unnamed: [] });
-    await expect(loadCallsOf(storeOf([OWN]), undefined)).resolves.toEqual({ unnamed: [] });
+  it('takes no call of another load as the load’s own, and keeps it apart', async () => {
+    const other = { ...OWN, loadedAt: '2026-09-30T08:00:00.000Z' };
+    await expect(loadCallsOf(storeOf([other]), LOADED_AT)).resolves.toEqual({
+      unnamed: [],
+      others: [other],
+    });
+    await expect(loadCallsOf(storeOf([OWN]), undefined)).resolves.toEqual({
+      unnamed: [],
+      others: [OWN],
+    });
   });
 
   it('says why the journals could not be read, rather than naming no call', async () => {
