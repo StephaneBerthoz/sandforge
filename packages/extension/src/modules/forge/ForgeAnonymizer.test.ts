@@ -844,6 +844,49 @@ describe('ForgeAnonymizer', () => {
       expect(row.Description).toBe('Card [CARD NUMBER], exp 12/27');
     });
 
+    it('looks for a name of several words alone whatever its field says: VornameName__c, Prenom_Patronyme__c', () => {
+      const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
+        objectApiName: 'Contact',
+        records: [
+          {
+            FirstName: 'Dean',
+            LastName: 'Martinez',
+            VornameName__c: 'Dean Martinez',
+            Prenom_Patronyme__c: 'Jane Roe',
+            Vorname_Achternaam__c: 'Ana Silva',
+            Reference__c: 'Akte Dean Martinez - Schaden 2024',
+            Label__c: 'Dossier Jane Roe',
+            Title: 'Dean of Students',
+            Department: 'File of Ana Silva',
+          },
+        ],
+        sourceIds: ['003000000000001AAA'],
+        fields: [
+          ...NAMES,
+          { name: 'VornameName__c', type: 'string' },
+          { name: 'Prenom_Patronyme__c', type: 'string' },
+          { name: 'Vorname_Achternaam__c', type: 'string' },
+        ],
+        methods: {},
+        everything: true,
+        texts: [
+          { name: 'Reference__c', type: 'string', length: 80 },
+          { name: 'Label__c', type: 'string', length: 80 },
+          { name: 'Title', type: 'string', length: 128 },
+          { name: 'Department', type: 'string', length: 80 },
+        ],
+      });
+
+      expect(row.VornameName__c).not.toBe('Dean Martinez');
+      expect(row.Label__c).toBe(`Dossier ${String(row.Prenom_Patronyme__c)}`);
+      expect(row.Department).toBe(`File of ${String(row.Vorname_Achternaam__c)}`);
+      // The whole name, by whichever of the record's values took it first.
+      expect(row.Reference__c).not.toContain('Dean');
+      expect(row.Reference__c).not.toContain('Martinez');
+      // A first name of one word keeps the rule: the title stays.
+      expect(row.Title).toBe('Dean of Students');
+    });
+
     it('looks for a whole name alone where its field says a prénom and a name: Nom_Prenom__c, Prenom_Nom__c', () => {
       const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
         objectApiName: 'Contact',

@@ -415,6 +415,36 @@ describe('redactShortText', () => {
     expect(redactShortText('Call Dean Martinez', { known: contact, digest, length: 80 })).toBe(
       'Call Avery Lane',
     );
+    // A name of several words is looked for alone whatever its field says:
+    // a list of the words of a name is never whole, and "Patronyme",
+    // "Achternaam" or "LN" left a whole name to the rule of a first name.
+    for (const field of [
+      'Prenom_Patronyme__c',
+      'Vorname_Achternaam__c',
+      'FirstName_LN__c',
+      'Prenom__c',
+    ]) {
+      const whole: KnownValue[] = [{ original: 'Dean Martinez', masked: 'Avery Lane', field }];
+      expect(
+        redactShortText('Dossier Dean Martinez - sinistre 2024', {
+          known: whole,
+          digest,
+          length: 80,
+        }),
+        field,
+      ).toBe('Dossier Avery Lane - sinistre 2024');
+    }
+    // A field whose name runs a Vorname into a Name is no first name: the
+    // plural of "Vornamen" took the N of "Name".
+    for (const field of ['VornameName__c', 'Kunde_VornameName__c']) {
+      expect(isFirstNameField(field), field).toBe(false);
+      const one: KnownValue[] = [{ original: 'Martinez', masked: 'Lane', field }];
+      expect(redactShortText('Ask Martinez', { known: one, digest, length: 80 }), field).toBe(
+        'Ask Lane',
+      );
+    }
+    expect(isFirstNameField('Vornamen__c')).toBe(true);
+    expect(isFirstNameField('Prenoms__c')).toBe(true);
     // A whole name in a field whose name says a prénom or a Vorname and a name
     // besides: read as a first name, it stayed whole in the text.
     for (const field of [

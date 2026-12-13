@@ -338,8 +338,10 @@ function isPlaceholder(original: string): boolean {
  * The words of a field's API name that say it holds a first name, as the
  * personal data detector reads a person's name: a first name, a given name, a
  * "prénom", a "Vorname" — `FirstName`, `First_Name__c`, `CustomerFirstName__c`.
+ * Without their plural's letter: "Vornamen" took the N of `VornameName__c`,
+ * and the field was read as a first name; what follows is read for a name.
  */
-const FIRST_NAME_WORDS = /first[\s_]?name|given[\s_]?name|pr[eé]noms?|vornamen?/gi;
+const FIRST_NAME_WORDS = /first[\s_]?name|given[\s_]?name|pr[eé]nom|vorname/gi;
 
 /**
  * The words that say a field holds another name than a first name, once the
@@ -368,9 +370,18 @@ export function isFirstNameField(apiName: string): boolean {
   return rest !== name && !OTHER_NAME_WORDS.test(rest);
 }
 
-/** Whether a value of the record is a first name, by the field it says it came from. */
+/**
+ * Whether a value of the record is a first name, by the field it says it
+ * came from, and of one word — "Jean-Pierre" is one. A value of several words
+ * is looked for alone whatever its field's name says, as before 1.91.0: no
+ * list of the words of a name is whole, and a field named with one it lacks,
+ * `Prenom_Patronyme__c`, `FirstName_LN__c`, left the whole name to the rule
+ * of a first name, which kept it in the text.
+ */
 function isFirstName(value: KnownValue): boolean {
-  return value.field !== undefined && isFirstNameField(value.field);
+  return (
+    value.field !== undefined && isFirstNameField(value.field) && !/\s/.test(value.original.trim())
+  );
 }
 
 /**

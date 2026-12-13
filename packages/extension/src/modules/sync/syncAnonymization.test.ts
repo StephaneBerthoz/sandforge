@@ -117,12 +117,12 @@ describe('syncTreatmentOf', () => {
   it('draws a first name for the fields a short text reads as a first name, and a last name for any other name', () => {
     // "first" alone drew a first name for a first applicant's last name, and a
     // last name for a prénom: one value took two pseudonyms by its field.
-    for (const name of ['Prenom__c', 'Vorname__c', 'First_Name__c']) {
+    for (const name of ['Prenom__c', 'Vorname__c', 'Vornamen__c', 'First_Name__c']) {
       expect(syncTreatmentOf('Contact', { name, type: 'string' }), name).toEqual({
         generator: 'firstName',
       });
     }
-    for (const name of ['First_Applicant_Last_Name__c', 'Nom_Prenom__c']) {
+    for (const name of ['First_Applicant_Last_Name__c', 'Nom_Prenom__c', 'VornameName__c']) {
       expect(syncTreatmentOf('Contact', { name, type: 'string' }), name).toEqual({
         generator: 'lastName',
       });
@@ -430,6 +430,31 @@ describe('anonymizeSyncRow', () => {
     expect(row.Department).toBe('[CARD NUMBER]');
     expect(row.Title).toBe('[CARD NUMBER] 12/27');
     expect(changed).toBe(3);
+  });
+
+  it('looks for a name of several words alone whatever its field says: VornameName__c, Prenom_Patronyme__c', () => {
+    const fieldsOf = ['VornameName__c', 'Prenom_Patronyme__c', 'Vorname_Achternaam__c'].map(
+      (name) => ({ name, treatment: syncTreatmentOf('Contact', { name, type: 'string' }) }),
+    );
+    const row: Record<string, unknown> = {
+      VornameName__c: 'Dean Martinez',
+      Prenom_Patronyme__c: 'Jane Roe',
+      Vorname_Achternaam__c: 'Ana Silva',
+      Reference__c: 'Akte Dean Martinez - Schaden 2024',
+      Label__c: 'Dossier Jane Roe',
+      Title: 'File of Ana Silva',
+    };
+
+    anonymizeSyncRow(row, fieldsOf, pseudonyms, digest, [
+      { name: 'Reference__c', treatment: 'redact', length: 80 },
+      { name: 'Label__c', treatment: 'redact', length: 80 },
+      { name: 'Title', treatment: 'redact', length: 80 },
+    ]);
+
+    expect(row.VornameName__c).not.toBe('Dean Martinez');
+    expect(row.Reference__c).toBe(`Akte ${String(row.VornameName__c)} - Schaden 2024`);
+    expect(row.Label__c).toBe(`Dossier ${String(row.Prenom_Patronyme__c)}`);
+    expect(row.Title).toBe(`File of ${String(row.Vorname_Achternaam__c)}`);
   });
 
   it('looks for a whole name alone where its field says a prénom and a name: Nom_Prenom__c, Prenom_Nom__c', () => {
