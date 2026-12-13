@@ -844,6 +844,32 @@ describe('ForgeAnonymizer', () => {
       expect(row.Description).toBe('Card [CARD NUMBER], exp 12/27');
     });
 
+    it('looks for a name of one word alone where its field says a word not known to say no name: Prenom_Patronyme__c, FirstName_Alias__c', () => {
+      // Each record's only name field.
+      const rows = new ForgeAnonymizer(undefined, 'run-key').anonymize({
+        objectApiName: 'Contact',
+        records: [
+          { Prenom_Patronyme__c: 'Martinez', Reference__c: 'Dossier Martinez - 2024' },
+          { Prenom_Patronyme__c: 'Martinez-Dean', Reference__c: 'Dossier Martinez-Dean - 2024' },
+          { FirstName_Alias__c: 'Garcia', Reference__c: 'Dossier Garcia - 2024' },
+        ],
+        sourceIds: ['003000000000001AAA', '003000000000002AAA', '003000000000003AAA'],
+        fields: [
+          { name: 'Prenom_Patronyme__c', type: 'string' },
+          { name: 'FirstName_Alias__c', type: 'string' },
+        ],
+        methods: {},
+        everything: true,
+        texts: [{ name: 'Reference__c', type: 'string', length: 80 }],
+      });
+
+      const [first, second, third] = rows;
+      expect(first.Prenom_Patronyme__c).not.toBe('Martinez');
+      expect(first.Reference__c).toBe(`Dossier ${String(first.Prenom_Patronyme__c)} - 2024`);
+      expect(second.Reference__c).toBe(`Dossier ${String(second.Prenom_Patronyme__c)} - 2024`);
+      expect(third.Reference__c).toBe(`Dossier ${String(third.FirstName_Alias__c)} - 2024`);
+    });
+
     it('looks for a name of several words alone whatever its field says: VornameName__c, Prenom_Patronyme__c', () => {
       const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
         objectApiName: 'Contact',

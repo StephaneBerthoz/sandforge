@@ -117,12 +117,24 @@ describe('syncTreatmentOf', () => {
   it('draws a first name for the fields a short text reads as a first name, and a last name for any other name', () => {
     // "first" alone drew a first name for a first applicant's last name, and a
     // last name for a prénom: one value took two pseudonyms by its field.
-    for (const name of ['Prenom__c', 'Vorname__c', 'Vornamen__c', 'First_Name__c']) {
+    for (const name of [
+      'Prenom__c',
+      'Vorname__c',
+      'Vornamen__c',
+      'First_Name__c',
+      'Customer_First_Name__c',
+    ]) {
       expect(syncTreatmentOf('Contact', { name, type: 'string' }), name).toEqual({
         generator: 'firstName',
       });
     }
-    for (const name of ['First_Applicant_Last_Name__c', 'Nom_Prenom__c', 'VornameName__c']) {
+    for (const name of [
+      'First_Applicant_Last_Name__c',
+      'Nom_Prenom__c',
+      'VornameName__c',
+      'Prenom_Patronyme__c',
+      'FirstName_Alias__c',
+    ]) {
       expect(syncTreatmentOf('Contact', { name, type: 'string' }), name).toEqual({
         generator: 'lastName',
       });
@@ -430,6 +442,30 @@ describe('anonymizeSyncRow', () => {
     expect(row.Department).toBe('[CARD NUMBER]');
     expect(row.Title).toBe('[CARD NUMBER] 12/27');
     expect(changed).toBe(3);
+  });
+
+  it('looks for a name of one word alone where its field says a word not known to say no name: Prenom_Patronyme__c, FirstName_Alias__c', () => {
+    for (const [field, value] of [
+      ['Prenom_Patronyme__c', 'Martinez'],
+      ['Prenom_Patronyme__c', 'Martinez-Dean'],
+      ['FirstName_Alias__c', 'Garcia'],
+    ]) {
+      const row: Record<string, unknown> = {
+        [field]: value,
+        Reference__c: `Dossier ${value} - 2024`,
+      };
+
+      anonymizeSyncRow(
+        row,
+        [{ name: field, treatment: syncTreatmentOf('Contact', { name: field, type: 'string' }) }],
+        pseudonyms,
+        digest,
+        [{ name: 'Reference__c', treatment: 'redact', length: 80 }],
+      );
+
+      expect(row[field], field).not.toBe(value);
+      expect(row.Reference__c, `${field} ${value}`).toBe(`Dossier ${String(row[field])} - 2024`);
+    }
   });
 
   it('looks for a name of several words alone whatever its field says: VornameName__c, Prenom_Patronyme__c', () => {

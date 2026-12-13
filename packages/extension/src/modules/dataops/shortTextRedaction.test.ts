@@ -434,6 +434,64 @@ describe('redactShortText', () => {
         field,
       ).toBe('Dossier Avery Lane - sinistre 2024');
     }
+    // A field is a first name only where what its name says besides the
+    // first name is known to say no name: a word no list knows, "Patronyme",
+    // "LN", "Alias", left a last name of one word to the rule of a first name.
+    for (const field of [
+      'Prenom_Patronyme__c',
+      'FirstName_LN__c',
+      'Vorname_Achternaam__c',
+      'Patronyme_Prenom__c',
+      'Prenom_NJF__c',
+      'Vorname_Familie__c',
+      'FirstName_Alias__c',
+    ]) {
+      expect(isFirstNameField(field), field).toBe(false);
+      for (const [text, value] of [
+        ['Dossier Martinez - 2024', 'Martinez'],
+        ['Dossier Martinez-Dean - 2024', 'Martinez-Dean'],
+        ["File of O'Brien - 2024", "O'Brien"],
+        ['档案 王小明 - 2024', '王小明'],
+      ]) {
+        const one: KnownValue[] = [{ original: value, masked: 'Lane', field }];
+        expect(redactShortText(text, { known: one, digest, length: 80 }), `${field} ${value}`).toBe(
+          text.replace(value, 'Lane'),
+        );
+      }
+    }
+    // The cost: a first name of such a field is looked for alone, as in 1.90.0.
+    expect(
+      redactShortText('Dean of Students', {
+        known: [{ original: 'Dean', masked: 'Jordan', field: 'FirstName_Alias__c' }],
+        digest,
+        length: 80,
+      }),
+    ).toBe('Jordan of Students');
+    // A role, an ordinal, a number, a namespace or a plural beside the first
+    // name says no name: the field is one, and "Dean of Students" stays.
+    for (const field of [
+      'FirstName',
+      'First_Name__c',
+      'Prenom__c',
+      'Customer_First_Name__c',
+      'CustomerFirstName__c',
+      'Kunde_Vorname__c',
+      'Prenom_Conjoint__c',
+      'First_Applicant_First_Name__c',
+      'Contact2_First_Name__c',
+      'acme__First_Name__c',
+      'Vornamen__c',
+      'Prenoms__c',
+    ]) {
+      expect(isFirstNameField(field), field).toBe(true);
+      const named: KnownValue[] = [
+        { original: 'Dean', masked: 'Jordan', field },
+        { original: 'Martinez', masked: 'Lane', field: 'LastName' },
+      ];
+      expect(redactShortText('Dean of Students', { known: named, digest, length: 80 }), field).toBe(
+        'Dean of Students',
+      );
+    }
     // A field whose name runs a Vorname into a Name is no first name: the
     // plural of "Vornamen" took the N of "Name".
     for (const field of ['VornameName__c', 'Kunde_VornameName__c']) {

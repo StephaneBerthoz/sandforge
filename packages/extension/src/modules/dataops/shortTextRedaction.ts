@@ -344,30 +344,52 @@ function isPlaceholder(original: string): boolean {
 const FIRST_NAME_WORDS = /first[\s_]?name|given[\s_]?name|pr[eé]nom|vorname/gi;
 
 /**
- * The words that say a field holds another name than a first name, once the
- * words of the first name are taken out of it: a last name, a family or a
- * full name, a "nom", a "Nachname", a "sobrenome". "First" alone took
- * `First_Applicant_Last_Name__c` for a first name; and `Nom_Prenom__c`, which
- * holds the whole name, read as a prénom, had the whole name looked for only
- * beside another one: it stayed in the text.
+ * The words a field's API name may say beside those of a first name and
+ * still hold one, in lower case: a role, an ordinal, a plural's letter —
+ * `Customer_First_Name__c`, `Kunde_Vorname__c`, `First_Applicant_First_Name__c`,
+ * `Prenoms__c`. Any other word may say a name: a list of the words that do
+ * is never whole, and "Patronyme", "LN" or "Alias" beside a prénom left a
+ * last name of one word to the rule of a first name, which kept it in the
+ * text. A number, a namespace and the suffix of a custom field say nothing.
  */
-const OTHER_NAME_WORDS =
-  /nom|name|family|full|complet|sobrenome|last|surname|maiden|nachname|apellido/i;
+const NO_NAME_WORDS: ReadonlySet<string> = new Set([
+  'customer',
+  'client',
+  'kunde',
+  'conjoint',
+  'contact',
+  'applicant',
+  'primary',
+  'secondary',
+  // An ordinal: what "first" said in "first name" is taken out with it.
+  'first',
+  'second',
+  // A plural's letter: "Prenoms", "Vornamen".
+  's',
+  'n',
+]);
 
 /**
  * Whether a field holds a first name, by its API name: one of the words of a
- * first name ({@link FIRST_NAME_WORDS}), and, those taken out, no word of
- * another name ({@link OTHER_NAME_WORDS}). In doubt, no: a value of such a
- * field is looked for alone in a short text, as before 1.91.0. Sync draws a
+ * first name ({@link FIRST_NAME_WORDS}), and, those taken out with the
+ * field's namespace and suffix, only words known to say no name
+ * ({@link NO_NAME_WORDS}). In doubt, no: a value of such a field is looked
+ * for alone in a short text, as in 1.90.0, and a first name of it that is a
+ * common word takes "Dean of Students" for the record's again. Sync draws a
  * first name for a person's name in a field that is one, a last name for any
  * other (`syncTreatmentOf`).
  *
  * @param apiName - The field's API name.
  */
 export function isFirstNameField(apiName: string): boolean {
-  const name = apiName.toLowerCase();
-  const rest = name.replace(FIRST_NAME_WORDS, ' ');
-  return rest !== name && !OTHER_NAME_WORDS.test(rest);
+  const bare = apiName.replace(/__(?:c|pc)$/i, '').replace(/^[A-Za-z0-9]+__/, '');
+  const rest = bare.replace(FIRST_NAME_WORDS, ' ');
+  if (rest === bare) return false;
+  return rest
+    .replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2')
+    .split(/[^\p{L}]+/u)
+    .filter((word) => word !== '')
+    .every((word) => NO_NAME_WORDS.has(word.toLowerCase()));
 }
 
 /**
