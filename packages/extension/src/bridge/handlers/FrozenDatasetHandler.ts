@@ -6950,6 +6950,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         removal,
         sweeping,
         sweep: sweepResult,
+        bulkThreshold: robustnessConfigOf(this.deps).bulk.threshold,
       });
       const otherLoadSweeps = await this.settleReloadSweeps(alongside);
       // A removal after one that marked the load takes what that one left:
@@ -7650,6 +7651,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     // each org the sas holds a mapping of. The page shows the one of the
     // target it has selected.
     const loadRecords: FrozenLoadRecordsInfo[] = [];
+    const threshold = robustnessConfigOf(this.deps).bulk.threshold;
     try {
       const guard = new SasPathGuard();
       const sas = guard.assertOutsideRepo(sasDir);
@@ -7658,7 +7660,7 @@ export class FrozenDatasetHandler implements DomainHandler {
           const load = loadToRemove(
             await new SasReferenceIdMappingStore(sas, { guard, orgId }).recordedLoads(),
           );
-          if (load) loadRecords.push({ ...loadRecordsInfo(load), ...callInfoOf(load) });
+          if (load) loadRecords.push({ ...loadRecordsInfo(load), ...callInfoOf(load, threshold) });
         } catch {
           // A mapping that cannot be read hides no other org's.
         }

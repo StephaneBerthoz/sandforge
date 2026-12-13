@@ -6986,6 +6986,7 @@
       "callNamed": "{{call}}: what {{org}} took of it is in no file, and stays. Every load of the same data into {{org}} is refused while the call stays named, a reload included.",
       "callSweep": "Remove it with “Sweep first” ticked: the sweep takes what the load’s user created in the call’s window, and settles the call once nothing of it is left there.",
       "callWord": "Nothing the load created is left in {{org}} to set the call in its window by, and no sweep settles it. Once you are sure nothing of it is left, the command line settles it at your word, deleting nothing:",
+      "callJob": "It may have gone as a Bulk API job, which {{org}} runs on to its end whatever stopped the load, and which nothing names by its id: no sweep settles it. Once you have dealt with what it left, take the load back whole, then the command line settles it at your word, deleting nothing:",
       "callSettled": "{{call}} is settled: the sweep found nothing of it left in its window, and no load into {{org}} is refused for it any more.",
       "callStillNamed": "{{call}} stays named, and every load of the same data into {{org}} stays refused for it. The line below says why, and what takes it."
     },

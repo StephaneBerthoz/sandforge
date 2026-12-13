@@ -3,6 +3,7 @@ import type { ForgeSweepListing, ForgeSweepResult } from '@sandforge/shared';
 import {
   callInfoOf,
   calledOf,
+  mayBeAJob,
   openCallOfLoad,
   removalCallOf,
   settleLoadCall,
@@ -94,6 +95,35 @@ describe('settleLoadCall', () => {
     expect(store.settleCall).not.toHaveBeenCalled();
   });
 
+  it('settles by no sweep a call that may have been a Bulk API job, and names the way out', async () => {
+    const { store, settled } = settling({
+      stopped: { ...STOPPED, call: { ...CALL, rows: 5_000 } },
+      removalLine: 'remove --target TGT',
+    });
+
+    await expect(settled).resolves.toEqual({
+      settled: false,
+      line:
+        '  the call of 5000 Contact row(s) the run stopped during stays named: 5000 row(s) may ' +
+        'have gone as a Bulk API job, which the org runs on to its end whatever stopped the ' +
+        'load, and which nothing names by its id: no sweep can tell what it wrote, nor that it ' +
+        'ended; once you have dealt with what it left, take the load back whole — remove ' +
+        '--target TGT --yes —, then remove --target TGT --accept-unread-call ' +
+        `Contact@${CALL.at} settles it at your word, deleting nothing`,
+    });
+    expect(store.settleCall).not.toHaveBeenCalled();
+  });
+
+  it('tells a call that may have gone as a job by its rows and the Bulk API threshold', () => {
+    expect(mayBeAJob({ rows: 200 })).toBe(false);
+    expect(mayBeAJob({ rows: 201 })).toBe(true);
+    // Lowered, the threshold sends one job of every insert past it.
+    expect(mayBeAJob({ rows: 3 }, 2)).toBe(true);
+    expect(mayBeAJob({ rows: 2 }, 2)).toBe(false);
+    // Raised, a REST call still carries no more than 200 rows.
+    expect(mayBeAJob({ rows: 201 }, 10_000)).toBe(true);
+  });
+
   it('settles nothing when the org’s clock cannot be read', async () => {
     const removal = orgOf();
     removal.serverTime.mockRejectedValue(new Error('UNKNOWN_EXCEPTION'));
@@ -132,6 +162,15 @@ describe('the call of a load, as the panel names it', () => {
     expect(callInfoOf(load)).toEqual({ inFlightCall: { ...CALL, datable: true } });
     expect(callInfoOf({ ...load, created: [], mapping: new Map() })).toEqual({
       inFlightCall: { ...CALL, datable: false },
+    });
+  });
+
+  it('names a call that may have been a job not datable, a job', () => {
+    expect(callInfoOf({ ...load, inFlight: { ...CALL, rows: 5_000 } })).toEqual({
+      inFlightCall: { ...CALL, rows: 5_000, datable: false, job: true },
+    });
+    expect(callInfoOf(load, 2)).toEqual({
+      inFlightCall: { ...CALL, datable: false, job: true },
     });
   });
 

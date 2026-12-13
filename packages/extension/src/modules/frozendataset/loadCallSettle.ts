@@ -11,6 +11,7 @@
  * sas into the org refused for it, with nothing on the page that settled it.
  */
 
+import { DEFAULT_ROBUSTNESS_CONFIG, SF_LIMITS } from '@sandforge/shared';
 import type { ForgeSweepListing, ForgeSweepResult, FrozenLoadCallInfo } from '@sandforge/shared';
 import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import { createdRead } from '../seed/seedRunSweep.js';
@@ -30,6 +31,26 @@ import type {
 
 /** The most statements the load's records are dated by, per object: its first ids and its last. */
 const RECORDS_DATING_STATEMENTS = 2;
+
+/**
+ * Whether a call a load stopped during may have been a Bulk API job rather
+ * than a REST call: more rows than a REST call carries (`REST_API_BATCH_SIZE`),
+ * or than the Bulk API threshold the writer sends one job of all its rows
+ * past. Its journal names it as a call, without the job's id, which the org
+ * runs on to its end whatever stopped the load: a sweep run before the job
+ * ended found nothing of it, and settled the call, the job's rows written
+ * after it in no file and no load refused for them. Such a call is settled at
+ * the person's word alone, as Sync's jobs are (`acceptUnreadJobs`).
+ *
+ * @param bulkThreshold - The threshold the writer goes by: the default one,
+ *   which the command line's loads go by, unless given.
+ */
+export function mayBeAJob(
+  call: { rows: number },
+  bulkThreshold: number = DEFAULT_ROBUSTNESS_CONFIG.bulk.threshold,
+): boolean {
+  return call.rows > Math.min(SF_LIMITS.REST_API_BATCH_SIZE, bulkThreshold);
+}
 
 /** What settling the call a load stopped during reads, beside the sweep's listing. */
 export interface LoadCallToSettle {
@@ -54,6 +75,8 @@ export interface LoadCallToSettle {
   by: 'sweep' | 'sweep-list';
   /** The removal, as its line names it: the command line's own, `sandforge frozen remove …` unless given. */
   removalLine?: string;
+  /** The Bulk API threshold the writer goes by: see {@link mayBeAJob}. */
+  bulkThreshold?: number;
   signal?: AbortSignal;
   now?: () => Date;
 }
@@ -94,6 +117,12 @@ export async function settleLoadCall(input: LoadCallToSettle): Promise<CallSettl
   const accepting = (call: Pick<StoppedCall['call'], 'objectApiName' | 'at'>): string =>
     `${removalLine} ${ACCEPT_UNREAD_CALL} ${callWord(call)} settles it at your word, deleting ` +
     'nothing';
+  if (mayBeAJob(stopped.call, input.bulkThreshold)) {
+    return {
+      settled: false,
+      line: `${named}${jobWords(stopped.call, removalLine)}`,
+    };
+  }
   if (!created.some(({ ids }) => ids.length > 0)) {
     return {
       settled: false,
@@ -145,6 +174,26 @@ export async function settleLoadCall(input: LoadCallToSettle): Promise<CallSettl
   });
 }
 
+/**
+ * Why a call that may have been a Bulk API job is settled by no sweep, and
+ * how it is: see {@link mayBeAJob}. The word is refused while the load's
+ * records date its window, hence the load taken back first.
+ *
+ * @param removal - The removal, as the command line types it.
+ */
+export function jobWords(
+  call: Pick<StoppedCall['call'], 'objectApiName' | 'at' | 'rows'>,
+  removal: string,
+): string {
+  return (
+    `${call.rows} row(s) may have gone as a Bulk API job, which the org runs on to its end ` +
+    'whatever stopped the load, and which nothing names by its id: no sweep can tell what it ' +
+    'wrote, nor that it ended; once you have dealt with what it left, take the load back ' +
+    `whole — ${removal} --yes —, then ${removal} ${ACCEPT_UNREAD_CALL} ${callWord(call)} ` +
+    'settles it at your word, deleting nothing'
+  );
+}
+
 /** What of a load its call is read from. */
 type LoadWithCall = Pick<
   RecordedLoad,
@@ -174,18 +223,24 @@ export function openCallOfLoad(load: LoadWithCall): StoppedCall | undefined {
  * The call of the load the panel's card shows (`FrozenLoadRecordsInfo`):
  * nothing for a load that stopped during none, or whose call is settled.
  */
-export function callInfoOf(load: LoadWithCall): { inFlightCall?: FrozenLoadCallInfo } {
+export function callInfoOf(
+  load: LoadWithCall,
+  bulkThreshold?: number,
+): { inFlightCall?: FrozenLoadCallInfo } {
   const open = openCallOfLoad(load);
-  return open
-    ? {
-        inFlightCall: {
-          objectApiName: open.call.objectApiName,
-          rows: open.call.rows,
-          at: open.call.at,
-          datable: open.namesRecords === true,
-        },
-      }
-    : {};
+  return open ? { inFlightCall: callInfo(open, bulkThreshold) } : {};
+}
+
+/** A call open as the panel names it: datable only while records date it and it went by REST. */
+function callInfo(open: StoppedCall, bulkThreshold: number | undefined): FrozenLoadCallInfo {
+  const job = mayBeAJob(open.call, bulkThreshold);
+  return {
+    objectApiName: open.call.objectApiName,
+    rows: open.call.rows,
+    at: open.call.at,
+    datable: open.namesRecords === true && !job,
+    ...(job ? { job: true as const } : {}),
+  };
 }
 
 /**
@@ -207,6 +262,8 @@ export async function removalCallOf(input: {
   sweeping: { readonly listing: ForgeSweepListing | undefined } | undefined;
   sweep: ForgeSweepResult | undefined;
   signal?: AbortSignal;
+  /** The Bulk API threshold the writer goes by: see {@link mayBeAJob}. */
+  bulkThreshold?: number;
 }): Promise<(FrozenLoadCallInfo & { settled: boolean; said: string }) | undefined> {
   const stopped = openCallOfLoad(input.load);
   if (!stopped || !input.sweeping || !input.sweep) return undefined;
@@ -223,6 +280,7 @@ export async function removalCallOf(input: {
       sweep,
       by: 'sweep',
       ...(input.signal ? { signal: input.signal } : {}),
+      ...(input.bulkThreshold !== undefined ? { bulkThreshold: input.bulkThreshold } : {}),
     }))().catch((err: unknown) => ({
     settled: false,
     line:
@@ -230,10 +288,7 @@ export async function removalCallOf(input: {
       `during stays named: ${err instanceof Error ? err.message : String(err)}`,
   }));
   return {
-    objectApiName: stopped.call.objectApiName,
-    rows: stopped.call.rows,
-    at: stopped.call.at,
-    datable: stopped.namesRecords === true,
+    ...callInfo(stopped, input.bulkThreshold),
     settled: settled.settled,
     said: settled.line.trim(),
   };

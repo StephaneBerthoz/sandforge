@@ -6986,6 +6986,7 @@
       "callNamed": "{{call}} : ce que {{org}} en a pris n’est dans aucun fichier, et reste. Tout chargement des mêmes données dans {{org}} est refusé tant que l’appel reste nommé, rechargement compris.",
       "callSweep": "Supprimez-le avec « Balayer d’abord » coché : le balayage prend ce que l’utilisateur du chargement a créé dans la fenêtre de l’appel, et règle l’appel dès qu’il n’en reste rien.",
       "callWord": "Plus rien de ce que le chargement a créé ne reste dans {{org}} pour situer l’appel dans sa fenêtre, et aucun balayage ne le règle. Une fois sûr qu’il n’en reste rien, la ligne de commande le règle sur votre parole, sans rien supprimer :",
+      "callJob": "Il a pu partir en job Bulk API, que {{org}} mène à son terme quoi qui ait arrêté le chargement, et que rien ne nomme par son Id : aucun balayage ne le règle. Une fois traité ce qu’il a laissé, retirez le chargement en entier, puis la ligne de commande le règle sur votre parole, sans rien supprimer :",
       "callSettled": "{{call}} est réglé : le balayage n’en a rien trouvé dans sa fenêtre, et plus aucun chargement dans {{org}} n’est refusé pour lui.",
       "callStillNamed": "{{call}} reste nommé, et tout chargement des mêmes données dans {{org}} reste refusé pour lui. La ligne ci-dessous dit pourquoi, et ce qui le prend."
     },

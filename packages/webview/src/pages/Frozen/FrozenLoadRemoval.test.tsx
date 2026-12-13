@@ -1792,6 +1792,28 @@ describe('FrozenLoadRemoval, of a load killed during a call', () => {
     expect(screen.queryByTestId('frozen-removal-call-sweep')).toBeNull();
   });
 
+  it('names the word, the load taken back first, for a call that may have gone as a Bulk API job', () => {
+    render(
+      <FrozenLoadRemoval
+        records={{ ...CALLED, inFlightCall: { ...CALL, rows: 5_000, datable: false, job: true } }}
+        onAnswered={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('frozen-removal-call-word').textContent).toBe(
+      'It may have gone as a Bulk API job, which DEV-SANDBOX runs on to its end whatever stopped ' +
+        'the load, and which nothing names by its id: no sweep settles it. Once you have dealt ' +
+        'with what it left, take the load back whole, then the command line settles it at your ' +
+        'word, deleting nothing:',
+    );
+    expect(screen.queryByTestId('frozen-removal-call-sweep')).toBeNull();
+    // Not ticked for it: no sweep settles it.
+    fireEvent.click(screen.getByTestId('frozen-removal-remove'));
+    expect((screen.getByTestId('frozen-removal-sweep-toggle') as HTMLInputElement).checked).toBe(
+      false,
+    );
+  });
+
   it('says the call settled once the removal’s sweep left nothing of it in its window', () => {
     render(<FrozenLoadRemoval records={CALLED} onAnswered={vi.fn()} />);
     confirmWithItsSweep();

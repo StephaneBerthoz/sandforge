@@ -6986,6 +6986,7 @@
       "callNamed": "{{call}}: o que {{org}} recebeu dela não está em nenhum arquivo, e permanece. Toda carga dos mesmos dados em {{org}} é recusada enquanto a chamada continuar nomeada, recarga incluída.",
       "callSweep": "Remova-a com “Varrer primeiro” marcado: a varredura leva o que o usuário da carga criou na janela da chamada, e resolve a chamada assim que nada dela restar.",
       "callWord": "Nada do que a carga criou resta em {{org}} para situar a chamada em sua janela, e nenhuma varredura a resolve. Quando tiver certeza de que nada dela resta, a linha de comando a resolve sob sua palavra, sem excluir nada:",
+      "callJob": "Pode ter ido como um job da Bulk API, que {{org}} leva até o fim seja o que for que parou a carga, e que nada nomeia pelo seu Id: nenhuma varredura a resolve. Depois de tratar o que ele deixou, remova a carga inteira; então a linha de comando a resolve sob sua palavra, sem excluir nada:",
       "callSettled": "{{call}} está resolvida: a varredura não encontrou nada dela em sua janela, e nenhuma carga em {{org}} é mais recusada por ela.",
       "callStillNamed": "{{call}} continua nomeada, e toda carga dos mesmos dados em {{org}} continua recusada por ela. A linha abaixo diz por quê, e o que a leva."
     },

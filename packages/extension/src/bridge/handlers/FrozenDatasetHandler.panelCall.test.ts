@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { DEFAULT_ROBUSTNESS_CONFIG } from '@sandforge/shared';
 import type {
   BaseMessage,
   ForgeTargetAutomation,
@@ -199,13 +200,18 @@ describe('the call of a Frozen load killed during one, on the panel', () => {
 
   /** The journal a load killed during its call of the three contacts left in the sas. */
   function killedJournal(): void {
+    killedJournalWith({ at: CALL_AT, object: 'Contact', sending: 3 });
+  }
+
+  /** The journal a load killed during `call`, its account and its case written, left in the sas. */
+  function killedJournalWith(call: { at: string; object: string; sending: number }): void {
     const lines = [
       { journal: { startedAt: STARTED, pid: GONE, runUserId: USER } },
       { at: '2026-10-01T10:00:01.000Z', object: 'Account', sending: 1 },
       { at: '2026-10-01T10:00:01.500Z', object: 'Account', created: [['Account-000001', ACCOUNT]] },
       { at: '2026-10-01T10:00:02.000Z', object: 'Case', sending: 1 },
       { at: '2026-10-01T10:00:02.500Z', object: 'Case', created: [['Case-000001', CASE]] },
-      { at: CALL_AT, object: 'Contact', sending: 3 },
+      call,
     ];
     fs.writeFileSync(
       path.join(
@@ -321,6 +327,55 @@ describe('the call of a Frozen load killed during one, on the panel', () => {
     expect(org.ids('Contact')).toEqual(CONTACTS);
     expect(answer()?.inFlightCall).toMatchObject({ settled: false });
     expect(answer()?.inFlightCall?.said).toContain('stays named: the sweep did not go through');
+    await expect(openCalls()).resolves.toHaveLength(1);
+  });
+
+  it('settles by no sweep a call that may have been a Bulk API job, which nothing names by its id', async () => {
+    // Five thousand contacts go as one job, which the org runs on to its end
+    // whatever stopped the load. Swept before the job wrote, the window held
+    // nothing of it, the call was settled, and the job's rows came after it,
+    // in no file, no load refused for them.
+    org.rows.set('Contact', []);
+    killedJournalWith({ at: CALL_AT, object: 'Contact', sending: 5_000 });
+    await handler.handle(buildMsg('frozen:status'));
+    const card = posted<BaseMessage & { payload: { status: FrozenStatusInfo } }>(
+      'frozen:status:response',
+    )[0]?.payload.status.loadRecords?.[0]?.inFlightCall;
+    expect(card).toEqual({ ...CALL, rows: 5_000, datable: false, job: true });
+
+    await remove({ sweep: true });
+
+    expect(answer()?.inFlightCall).toMatchObject({ settled: false, datable: false, job: true });
+    expect(answer()?.inFlightCall?.said).toContain(
+      '5000 row(s) may have gone as a Bulk API job, which the org runs on to its end',
+    );
+    expect(answer()?.inFlightCall?.said).toContain(
+      `--accept-unread-call Contact@${CALL_AT} settles it at your word, deleting nothing`,
+    );
+    await expect(openCalls()).resolves.toHaveLength(1);
+  });
+
+  it('settles by no sweep a call past the panel’s Bulk API threshold, which went as one job', async () => {
+    // The panel's writer goes by its Bulk API threshold: lowered to 2, an
+    // insert of 3 contacts went as one job of 3 rows.
+    deps.robustness = {
+      ...DEFAULT_ROBUSTNESS_CONFIG,
+      bulk: { ...DEFAULT_ROBUSTNESS_CONFIG.bulk, threshold: 2 },
+    };
+    handler = new FrozenDatasetHandler(deps);
+    handler.setTargetAutomation({
+      read: async (_orgId, objects) =>
+        ({
+          objectsRead: [...objects],
+          objects: [],
+          bypassGrants: [],
+          unread: [],
+        }) as unknown as ForgeTargetAutomation,
+    });
+
+    await remove({ sweep: true });
+
+    expect(answer()?.inFlightCall).toMatchObject({ settled: false, job: true });
     await expect(openCalls()).resolves.toHaveLength(1);
   });
 

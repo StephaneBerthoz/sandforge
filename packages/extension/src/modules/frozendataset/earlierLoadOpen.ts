@@ -26,6 +26,7 @@
  */
 
 import { ACCEPT_UNREAD_CALL, callWord } from '../sync/inFlightCall.js';
+import { jobWords, mayBeAJob } from './loadCallSettle.js';
 import type { LoadElsewhere, OpenCalls, StoppedCall } from './SasReferenceIdMappingStore.js';
 
 /** The code a load is refused with while an earlier load of its sas into its org holds a call open. */
@@ -70,12 +71,16 @@ export type EarlierLoadWayOut = (open: readonly StoppedCall[]) => string;
  * call whose load still names records that date its window; the word that
  * settles it, deleting nothing, for one whose load names none — taken back
  * whole, or stopped before it named a record —, which no sweep can set the
- * call against (`removalWindow`).
+ * call against (`removalWindow`), and for one that may have gone as a Bulk
+ * API job, which no sweep can tell has ended (`mayBeAJob`).
  */
 export const COMMAND_WAY_OUT: EarlierLoadWayOut = (open) =>
   [
     ...open
-      .filter((stopped) => stopped.namesRecords === true)
+      .filter((stopped) => mayBeAJob(stopped.call))
+      .map(({ call }) => jobWords(call, '`sandforge frozen remove …`')),
+    ...open
+      .filter((stopped) => stopped.namesRecords === true && !mayBeAJob(stopped.call))
       .map(
         ({ call }) =>
           'list what that load left with `sandforge frozen remove … --sweep-list`, then take it ' +
@@ -87,7 +92,7 @@ export const COMMAND_WAY_OUT: EarlierLoadWayOut = (open) =>
           `${ACCEPT_UNREAD_CALL} ${callWord(call)}\` settles it at your word, deleting nothing`,
       ),
     ...open
-      .filter((stopped) => stopped.namesRecords !== true)
+      .filter((stopped) => stopped.namesRecords !== true && !mayBeAJob(stopped.call))
       .map(
         ({ call }) =>
           `nothing of the load that stopped during the call of ${callWord(call)} is left in the ` +

@@ -45,6 +45,19 @@ describe('earlierLoadOpen', () => {
     );
   });
 
+  it('names the word, the load taken back first, for a call that may have gone as a Bulk API job', () => {
+    const job = { ...NAMED, call: { ...NAMED.call, rows: 5_000 } };
+
+    expect(COMMAND_WAY_OUT([job])).toBe(
+      '5000 row(s) may have gone as a Bulk API job, which the org runs on to its end whatever ' +
+        'stopped the load, and which nothing names by its id: no sweep can tell what it wrote, ' +
+        'nor that it ended; once you have dealt with what it left, take the load back whole — ' +
+        '`sandforge frozen remove …` --yes —, then `sandforge frozen remove …` ' +
+        '--accept-unread-call Contact@2026-12-13T10:00:09.000Z settles it at your word, ' +
+        'deleting nothing',
+    );
+  });
+
   it('names the sweep for a call whose load still dates its window, the word for one whose load does not', () => {
     const wayOut = COMMAND_WAY_OUT([NAMED, UNNAMED]);
 

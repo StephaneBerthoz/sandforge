@@ -1316,8 +1316,14 @@ export interface FrozenLoadCallInfo {
   rows: number;
   /** When it went, by this machine's clock, ISO 8601: what the word that settles it names. */
   at: string;
-  /** Whether records of the load are left to date its window: a sweep can settle it. */
+  /** Whether records of the load are left to date its window, and it went by REST: a sweep can settle it. */
   datable: boolean;
+  /**
+   * Set for a call of more rows than a REST call carries: it may have gone as
+   * a Bulk API job, which the org runs on to its end and nothing names by its
+   * id, and which no sweep settles.
+   */
+  job?: true;
 }
 
 /**

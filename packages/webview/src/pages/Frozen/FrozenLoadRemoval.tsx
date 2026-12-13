@@ -625,8 +625,9 @@ interface FrozenRemovalCallProps {
  * card as Seed's and Sync's pages name theirs, and what settles it: while
  * records of the load date its window, the removal with its sweep, which
  * takes what the load's user created there and settles the call once nothing
- * of it is left; once none is left to set the call in that window by, the
- * person's word, on the command line. Until then every load of the same data
+ * of it is left; once none is left to set the call in that window by, or
+ * for a call that may have gone as a Bulk API job, which nothing names by its
+ * id, the person's word, on the command line. Until then every load of the same data
  * into the org is refused for it, a reload's included. The card said nothing
  * of it: the reload was refused, and nothing on the page settled the call.
  */
@@ -651,7 +652,7 @@ const FrozenRemovalCall: React.FC<FrozenRemovalCallProps> = ({
       ) : (
         <>
           <p className="text-[11px] text-text-secondary" data-testid="frozen-removal-call-word">
-            {t('frozen.removal.callWord', { org })}
+            {t(call.job ? 'frozen.removal.callJob' : 'frozen.removal.callWord', { org })}
           </p>
           <code className="text-[10px] font-mono text-text-primary wrap-break-word">
             {replay

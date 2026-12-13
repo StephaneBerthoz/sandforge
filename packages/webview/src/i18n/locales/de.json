@@ -6986,6 +6986,7 @@
       "callNamed": "{{call}}: Was {{org}} davon übernommen hat, steht in keiner Datei und bleibt. Jeder Ladevorgang derselben Daten in {{org}} wird abgelehnt, solange der Aufruf genannt bleibt, ein erneuter Ladevorgang eingeschlossen.",
       "callSweep": "Entfernen Sie es mit angehaktem „Zuerst aufräumen“: Das Aufräumen nimmt, was der Benutzer des Ladevorgangs im Fenster des Aufrufs erstellt hat, und erledigt den Aufruf, sobald nichts mehr davon übrig ist.",
       "callWord": "Nichts, was der Ladevorgang erstellt hat, ist in {{org}} übrig, um den Aufruf in seinem Fenster zu verorten, und kein Aufräumen erledigt ihn. Sobald Sie sicher sind, dass nichts davon übrig ist, erledigt ihn die Befehlszeile auf Ihr Wort, ohne etwas zu löschen:",
+      "callJob": "Er kann als Bulk-API-Job gelaufen sein, den {{org}} bis zu seinem Ende ausführt, was auch immer den Ladevorgang angehalten hat, und den nichts mit seiner Id nennt: Kein Aufräumen erledigt ihn. Sobald Sie sich um das gekümmert haben, was er hinterlassen hat, entfernen Sie den Ladevorgang ganz; dann erledigt ihn die Befehlszeile auf Ihr Wort, ohne etwas zu löschen:",
       "callSettled": "{{call}} ist erledigt: Das Aufräumen hat in seinem Fenster nichts mehr davon gefunden, und kein Ladevorgang in {{org}} wird mehr seinetwegen abgelehnt.",
       "callStillNamed": "{{call}} bleibt genannt, und jeder Ladevorgang derselben Daten in {{org}} bleibt seinetwegen abgelehnt. Die Zeile unten sagt, warum, und was ihn nimmt."
     },

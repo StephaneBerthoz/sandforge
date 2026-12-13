@@ -6986,6 +6986,7 @@
       "callNamed": "{{call}}: lo que {{org}} tomó de ella no está en ningún archivo, y se queda. Toda carga de los mismos datos en {{org}} se rechaza mientras la llamada siga nombrada, recarga incluida.",
       "callSweep": "Elimínela con «Barrer primero» marcado: el barrido toma lo que el usuario de la carga creó en la ventana de la llamada, y resuelve la llamada en cuanto no queda nada de ella.",
       "callWord": "No queda en {{org}} nada de lo que la carga creó para situar la llamada en su ventana, y ningún barrido la resuelve. Una vez seguro de que no queda nada de ella, la línea de comandos la resuelve bajo su palabra, sin eliminar nada:",
+      "callJob": "Pudo ir como un trabajo de Bulk API, que {{org}} lleva hasta su fin sea lo que sea lo que detuvo la carga, y que nada nombra por su Id: ningún barrido la resuelve. Una vez tratado lo que dejó, retire la carga entera; luego la línea de comandos la resuelve bajo su palabra, sin eliminar nada:",
       "callSettled": "{{call}} está resuelta: el barrido no encontró nada de ella en su ventana, y ya no se rechaza ninguna carga en {{org}} por ella.",
       "callStillNamed": "{{call}} sigue nombrada, y toda carga de los mismos datos en {{org}} sigue rechazada por ella. La línea de abajo dice por qué, y qué la toma."
     },
