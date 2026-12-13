@@ -94,7 +94,7 @@ interface SweepAnswer {
     objectApiName: string;
     rows: number;
     settled: boolean;
-    unchecked?: { at: string; runFile: string };
+    unchecked?: { at: string; runFile: string; why?: 'runGone' | 'userUnknown' };
   };
 }
 
@@ -106,7 +106,7 @@ interface SweepAnswer {
  */
 const UncheckedCall: React.FC<{
   object: string;
-  unchecked: { at: string; runFile: string };
+  unchecked: { at: string; runFile: string; why?: 'runGone' | 'userUnknown' };
   targetWord: string;
   org: string;
 }> = ({ object, unchecked, targetWord, org }) => {
@@ -114,7 +114,12 @@ const UncheckedCall: React.FC<{
   return (
     <div className="flex flex-col gap-0.5" data-testid="sync-removal-call-unchecked">
       <p className="text-[11px] text-status-warning">
-        {t('runRemoval.sync.callUnchecked', { object, org })}
+        {t(
+          unchecked.why === 'userUnknown'
+            ? 'runRemoval.sync.callUncheckedUser'
+            : 'runRemoval.sync.callUnchecked',
+          { object, org },
+        )}
       </p>
       <code className="text-[10px] font-mono text-text-secondary wrap-break-word">
         {`sandforge sync --remove ${quotedPath(unchecked.runFile)} --target ${targetWord} --accept-unread-call ${object}@${unchecked.at}`}
@@ -778,7 +783,18 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
           data-testid="sync-removal-error"
         />
       )}
-      {result?.inFlightCall && (
+      {result?.inFlightCall?.unchecked && (
+        <div className="flex flex-col gap-0.5" data-testid="sync-removal-call">
+          {/* No sweep can check it: what the sweep or a deletion would do is not said. */}
+          <UncheckedCall
+            object={result.inFlightCall.objectApiName}
+            unchecked={result.inFlightCall.unchecked}
+            targetWord={targetWord}
+            org={org}
+          />
+        </div>
+      )}
+      {result?.inFlightCall && !result.inFlightCall.unchecked && (
         <div className="flex flex-col gap-0.5" data-testid="sync-removal-call">
           <p
             className={`text-[11px] ${
@@ -799,14 +815,6 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
               },
             )}
           </p>
-          {result.inFlightCall.unchecked && (
-            <UncheckedCall
-              object={result.inFlightCall.objectApiName}
-              unchecked={result.inFlightCall.unchecked}
-              targetWord={targetWord}
-              org={org}
-            />
-          )}
           {!result.inFlightCall.settled && result.inFlightCall.said !== '' && (
             <p className="text-[10px] text-text-secondary wrap-break-word">
               {result.inFlightCall.said}

@@ -656,7 +656,7 @@ export interface SyncRemovalResult {
      * `--accept-unread-call <Object>@<at>` of the removal of `runFile` does,
      * at the person's word.
      */
-    unchecked?: { at: string; runFile: string };
+    unchecked?: { at: string; runFile: string; why?: 'runGone' | 'userUnknown' };
   };
   /**
    * What the run muted of the target's automation, when it was asked to

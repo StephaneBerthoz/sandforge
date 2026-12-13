@@ -482,7 +482,7 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
       objectApiName: 'Contact',
       rows: 1,
       settled: false,
-      unchecked: { at: CALL_AT, runFile: runs.pathOf('run-killed') },
+      unchecked: { at: CALL_AT, runFile: runs.pathOf('run-killed'), why: 'runGone' },
     });
 
     await handler.handle(buildMsg('sync:remove', { runId: 'run-killed', sweep: true }));

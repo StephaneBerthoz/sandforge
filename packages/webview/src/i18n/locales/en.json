@@ -7816,6 +7816,7 @@
       "callUnswept_one": "The call of {{formatted}} {{object}} row the run stopped during stays named: no sweep looked through its window, and the next run of its configuration is refused for it. Remove this run again with “Sweep first” ticked.",
       "callUnswept_other": "The call of {{formatted}} {{object}} rows the run stopped during stays named: no sweep looked through its window, and the next run of its configuration is refused for it. Remove this run again with “Sweep first” ticked.",
       "callUnchecked": "Nothing the run created is left in {{org}} or its recycle bin to date the window of its call of {{object}}: no sweep can check it, and the next run of its configuration stays refused. Once you are sure nothing of it is left, the command line settles it at your word, deleting nothing:",
+      "callUncheckedUser": "The run created nothing in {{org}} to tell the user it wrote as, whom a sweep looks for: no sweep can check the window of its call of {{object}}, and the next run of its configuration stays refused. Once you are sure nothing of it is left, the command line settles it at your word, as that removal takes back the rest of the run:",
       "jobUnanswered_one": "Bulk API job {{job}} of {{formatted}} {{object}} row: no line of the run's file answers it. It is read back by its id as the run is listed; one the org can no longer be asked about is accepted from the command line:",
       "jobUnanswered_other": "Bulk API job {{job}} of {{formatted}} {{object}} rows: no line of the run's file answers it. It is read back by its id as the run is listed; one the org can no longer be asked about is accepted from the command line:",
       "jobRunning": "Bulk API job {{job}} of {{object}} is still running in {{org}}: wait for it to end. It is read back by its id as the run is listed again, and what it created is removed with the rest.",
@@ -8930,7 +8931,7 @@
     },
     "syncEarlierRunOpen": {
       "explanation": "The sync was refused before it wrote anything: an earlier run of this configuration into this org stopped part way — during a call, during a Bulk API job, or before it kept which source record each record it created came from — and this run would copy what it left there a second time.",
-      "action": "In History on the Sync page, remove the run the message names under “Runs that never ended”, with “Sweep first” ticked, then run this one again: a call it stopped during is settled once that sweep finds nothing of it left in the call's window."
+      "action": "In History on the Sync page, remove the run the message names under “Runs that never ended”, with “Sweep first” ticked, then run this one again: a call it stopped during is settled once that sweep finds nothing of it left in the call's window. When nothing the run created is left to date the call's window, or the user it wrote as cannot be told, no sweep can check it: the run's card names the command line that settles it at your word, which is the run's removal."
     },
     "checkpointRefused": {
       "explanation": "The run was refused before it wrote anything: the checkpoint it was to take first of the objects it writes was refused.",

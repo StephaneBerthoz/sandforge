@@ -1605,8 +1605,10 @@ export class SyncRemovalHandler implements DomainHandler {
 function uncheckedOf(
   call: InFlightCall,
   runFile: string | undefined,
-): { unchecked?: { at: string; runFile: string } } {
-  return call.unchecked && runFile !== undefined ? { unchecked: { at: call.at, runFile } } : {};
+): { unchecked?: { at: string; runFile: string; why: 'runGone' | 'userUnknown' } } {
+  return call.unchecked && runFile !== undefined
+    ? { unchecked: { at: call.at, runFile, why: call.unchecked } }
+    : {};
 }
 
 /**

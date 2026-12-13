@@ -417,6 +417,8 @@ describe('SyncRunRemoval', () => {
       },
     });
 
+    // One instruction: what a sweep, or a deletion by hand, would do is not said.
+    expect(screen.getByTestId('sync-removal-call').textContent).not.toContain('Sweep first');
     const unchecked = screen.getByTestId('sync-removal-call-unchecked').textContent ?? '';
     expect(unchecked).toContain(
       'Nothing the run created is left in DEV-SANDBOX or its recycle bin to date the window of ' +
@@ -426,6 +428,37 @@ describe('SyncRunRemoval', () => {
       'sandforge sync --remove /home/someone/storage/sync-runs/run-1.ndjson --target DEV-SANDBOX ' +
         '--accept-unread-call Contact@2026-10-14T08:00:06.000Z',
     );
+  });
+
+  it('says, of a run that created nothing whose user nothing tells, why no sweep checks its call', () => {
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', {
+      info: { ...KEPT, inFlight: { objectApiName: 'Contact', rows: 3 } },
+    });
+    confirmRemoval();
+    answer('sync:remove', 'sync:remove:response', {
+      result: {
+        ...DONE,
+        status: 'partial',
+        inFlightCall: {
+          objectApiName: 'Contact',
+          rows: 3,
+          settled: false,
+          said: 'stays named: the sweep was refused',
+          unchecked: {
+            at: '2026-10-14T08:00:06.000Z',
+            runFile: '/home/someone/storage/sync-runs/run-1.ndjson',
+            why: 'userUnknown',
+          },
+        },
+      },
+    });
+
+    const call = screen.getByTestId('sync-removal-call').textContent ?? '';
+    expect(call).toContain(
+      'The run created nothing in DEV-SANDBOX to tell the user it wrote as, whom a sweep looks for',
+    );
+    expect(call).not.toContain('stays named: the sweep was refused');
   });
 
   it('says the call the confirmation’s list settled, finding nothing of it', () => {
