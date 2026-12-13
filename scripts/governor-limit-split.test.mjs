@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
+import ts from 'typescript';
 
 /**
  * Every writer of records of Seed, Sync, Frozen and Autopilot sends its REST
@@ -37,6 +38,19 @@ import { join } from 'node:path';
  * it is written: a first gate read `splitOnLimits: true` in the call alone,
  * and let `{ …, splitOnLimits }`, `splitOnLimits: enabled`, `(true)` and deps
  * built before the `new` through.
+ *
+ * A listed file's constructions are read as TypeScript reads them: a
+ * parenthesis in a comment at the end of a line (`connection, // the org (as
+ * sf gives it`) carried the construction to the end of the file, and a `/*`
+ * in a string hid the code up to the next comment. A function or a constant
+ * a listed file exports that hands out a writer which splits, built there, is
+ * one the file it is imported into builds too: that file is named, as one
+ * naming `splitOnLimits` is. A method of a class is not followed.
+ *
+ * A file this gate names wrongly is the gate's mistake: write the code that
+ * misled it as a sample of the test of the same kind below, and narrow the
+ * rule until the sample passes and every other sample still does. Never list
+ * a file to quiet the gate.
  */
 
 const ROOT = join(import.meta.dirname, '..');
@@ -291,24 +305,175 @@ export function offendersOf(writers, files, read) {
 }
 
 /**
- * The constructions of a BulkDataWriter in `text`, comments apart: each from
- * `new BulkDataWriter(` to the parenthesis that closes it.
+ * `text` parsed, and its code with each comment and the inside of each
+ * string, template and regular expression blanked, newlines kept: what a
+ * construction says in code alone, at the same offsets.
+ */
+function readCode(text) {
+  const file = ts.createSourceFile('read.ts', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const chars = text.split('');
+  const blank = (from, to) => {
+    for (let at = from; at < to; at++)
+      if (chars[at] !== '\n' && chars[at] !== '\r') chars[at] = ' ';
+  };
+  const visit = (node) => {
+    // A comment on a line of its own leads the token after it; one at the end
+    // of a line trails the token before.
+    for (const range of [
+      ...(ts.getLeadingCommentRanges(text, node.pos) ?? []),
+      ...(ts.getTrailingCommentRanges(text, node.end) ?? []),
+    ]) {
+      blank(range.pos, range.end);
+    }
+    if (
+      ts.isStringLiteral(node) ||
+      ts.isNoSubstitutionTemplateLiteral(node) ||
+      ts.isRegularExpressionLiteral(node) ||
+      ts.isTemplateLiteralToken(node)
+    ) {
+      blank(node.getStart(file) + 1, node.end - 1);
+    }
+    for (const child of node.getChildren(file)) visit(child);
+  };
+  visit(file);
+  return { file, code: chars.join('') };
+}
+
+/** Whether `node` is a construction of a BulkDataWriter: `new BulkDataWriter(…)`. */
+function buildsWriter(node, file) {
+  return ts.isNewExpression(node) && node.expression.getText(file) === 'BulkDataWriter';
+}
+
+/**
+ * The constructions of a BulkDataWriter in `text`, as code: each from `new
+ * BulkDataWriter(` to the parenthesis that closes it, its comments and the
+ * inside of its strings blanked.
  */
 export function writerConstructions(text) {
-  const code = codeOf(text);
+  const { file, code } = readCode(text);
   const found = [];
-  const pattern = /\bnew\s+BulkDataWriter\s*\(/g;
-  let match;
-  while ((match = pattern.exec(code)) !== null) {
-    let depth = 0;
-    let end = match.index + match[0].length - 1;
-    for (; end < code.length; end++) {
-      if (code[end] === '(') depth++;
-      else if (code[end] === ')' && --depth === 0) break;
-    }
-    found.push(code.slice(match.index, end + 1));
-  }
+  const visit = (node) => {
+    if (buildsWriter(node, file)) found.push(code.slice(node.getStart(file), node.end));
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
   return found;
+}
+
+/**
+ * The names under which `text` exports a writer that splits on limits, built
+ * there: a function that returns one (built in its return, kept in a constant
+ * it returns, or got from another such function of the file), or a constant
+ * that holds one. A function that only runs with the writer it builds hands
+ * none out.
+ */
+export function splittingWriterExports(text) {
+  const { file, code } = readCode(text);
+  const splits = (node) =>
+    buildsWriter(node, file) && SPLITS_ON_LIMITS.test(code.slice(node.getStart(file), node.end));
+  /** Each top-level function or constant: its name, what it is given, whether exported. */
+  const declared = [];
+  const exportedAs = new Map();
+  const exported = (node) => (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Export) !== 0;
+  for (const statement of file.statements) {
+    if (ts.isFunctionDeclaration(statement) && statement.name) {
+      declared.push({ name: statement.name.text, value: statement });
+      if (exported(statement)) exportedAs.set(statement.name.text, [statement.name.text]);
+    } else if (ts.isVariableStatement(statement)) {
+      for (const declaration of statement.declarationList.declarations) {
+        if (!ts.isIdentifier(declaration.name) || !declaration.initializer) continue;
+        declared.push({ name: declaration.name.text, value: declaration.initializer });
+        if (exported(declaration)) exportedAs.set(declaration.name.text, [declaration.name.text]);
+      }
+    } else if (
+      ts.isExportDeclaration(statement) &&
+      !statement.moduleSpecifier &&
+      statement.exportClause &&
+      ts.isNamedExports(statement.exportClause)
+    ) {
+      for (const element of statement.exportClause.elements) {
+        const local = (element.propertyName ?? element.name).text;
+        exportedAs.set(local, [...(exportedAs.get(local) ?? []), element.name.text]);
+      }
+    }
+  }
+  const handsOut = new Set();
+  /** Whether `node` is a writer that splits: built there, or got from a function that hands one out. */
+  const isSplittingWriter = (node, kept) => {
+    const bare =
+      ts.isAwaitExpression(node) || ts.isParenthesizedExpression(node) ? node.expression : node;
+    if (splits(bare)) return true;
+    if (ts.isIdentifier(bare)) return kept.has(bare.text) || handsOut.has(bare.text);
+    return (
+      ts.isCallExpression(bare) &&
+      ts.isIdentifier(bare.expression) &&
+      handsOut.has(bare.expression.text)
+    );
+  };
+  /** Whether the function `fn` returns a writer that splits. */
+  const returnsOne = (fn) => {
+    if (fn.body === undefined) return false;
+    if (!ts.isBlock(fn.body)) return isSplittingWriter(fn.body, new Set());
+    const kept = new Set();
+    const returns = [];
+    const visit = (node) => {
+      if (node !== fn && ts.isFunctionLike(node)) return;
+      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+        if (isSplittingWriter(node.initializer, kept)) kept.add(node.name.text);
+      }
+      if (ts.isReturnStatement(node) && node.expression) returns.push(node.expression);
+      ts.forEachChild(node, visit);
+    };
+    ts.forEachChild(fn.body, visit);
+    return returns.some((value) => isSplittingWriter(value, kept));
+  };
+  let grown = true;
+  while (grown) {
+    grown = false;
+    for (const { name, value } of declared) {
+      if (handsOut.has(name)) continue;
+      const fn =
+        ts.isFunctionDeclaration(value) ||
+        ts.isArrowFunction(value) ||
+        ts.isFunctionExpression(value)
+          ? value
+          : undefined;
+      if (fn ? returnsOne(fn) : isSplittingWriter(value, new Set())) {
+        handsOut.add(name);
+        grown = true;
+      }
+    }
+  }
+  return [...handsOut].flatMap((name) => exportedAs.get(name) ?? []);
+}
+
+/**
+ * Where `text`, the file `file`, imports or re-exports one of `names` from
+ * the module `listed`: each import's line and the name it takes.
+ */
+function takenFrom(file, text, listed, names) {
+  const taken = [];
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  for (const statement of source.statements) {
+    const from = statement.moduleSpecifier;
+    if (!(ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement))) continue;
+    if (!from || !ts.isStringLiteral(from) || !from.text.startsWith('.')) continue;
+    const resolved = posix
+      .normalize(posix.join(posix.dirname(file), from.text))
+      .replace(/\.js$/, '.ts');
+    if (resolved !== listed && `${resolved}.ts` !== listed) continue;
+    const bindings = ts.isImportDeclaration(statement)
+      ? statement.importClause?.namedBindings
+      : statement.exportClause;
+    if (!bindings || !(ts.isNamedImports(bindings) || ts.isNamedExports(bindings))) continue;
+    for (const element of bindings.elements) {
+      const name = (element.propertyName ?? element.name).text;
+      if (!names.includes(name)) continue;
+      const line = source.getLineAndCharacterOfPosition(element.getStart(source)).line + 1;
+      taken.push({ line, name });
+    }
+  }
+  return taken;
 }
 
 /**
@@ -319,6 +484,10 @@ export function writerConstructions(text) {
  */
 export function splittingConstructorOffenders(listed, files, read) {
   const offenders = [];
+  const handedOut = listed.flatMap((file) => {
+    const text = read(file);
+    return text === undefined ? [] : [{ file, names: splittingWriterExports(text) }];
+  });
   for (const file of files) {
     const text = read(file) ?? '';
     if (listed.includes(file)) {
@@ -337,6 +506,16 @@ export function splittingConstructorOffenders(listed, files, read) {
             'limits: list it once its gate bounds the smaller calls and its result says them, ' +
             'with its tests',
         );
+      }
+      for (const { file: from, names } of handedOut) {
+        if (!names.some((name) => text.includes(name))) continue;
+        for (const { line, name } of takenFrom(file, text, from, names)) {
+          offenders.push(
+            `${file}:${line}: takes ${name}, a writer that splits on limits built in ${from}, ` +
+              'and is not among the writers that split on limits: list it once its gate bounds ' +
+              'the smaller calls and its result says them, with its tests',
+          );
+        }
       }
     }
   }
@@ -451,6 +630,71 @@ test('reads every way a file not listed builds a writer that splits on limits as
         'without `splitOnLimits: true`: set it, or take the file off the list',
       'variable.ts: listed among the writers that split on limits, but builds a BulkDataWriter ' +
         'without `splitOnLimits: true`: set it, or take the file off the list',
+    ],
+  );
+});
+
+test('reads a listed file’s constructions as code, whatever a comment or a string around them holds', () => {
+  // A parenthesis in a comment at the end of a line carried the first
+  // construction to the end of the file, over the second's `splitOnLimits:
+  // true`; a `/*` in a string hid the code up to the next comment.
+  const opened =
+    'const plain = new BulkDataWriter({\n  connection, // the org (as sf gives it\n});\n' +
+    'const writer = new BulkDataWriter({ connection, splitOnLimits: true });\n';
+  const glob =
+    "const FILES = 'data/*';\nconst plain = new BulkDataWriter({ connection });\n" +
+    "/** The run's writer. */\nconst writer = new BulkDataWriter({ connection, splitOnLimits: true });\n";
+  // A parenthesis that closes in a comment, or one in a string, cut the
+  // construction short of its `splitOnLimits: true`.
+  const closed =
+    'const writer = new BulkDataWriter({\n  connection, // what it sent :)\n' +
+    "  log: (line) => out(')' + line),\n  splitOnLimits: true,\n});\n";
+  const said =
+    '// splitOnLimits: true\nconst writer = new BulkDataWriter({\n  connection,\n  /* splitOnLimits: true */\n});\n';
+  const files = { 'opened.ts': opened, 'glob.ts': glob, 'closed.ts': closed, 'said.ts': said };
+  const read = (file) => files[file];
+
+  assert.equal(writerConstructions(opened).length, 2);
+  assert.match(writerConstructions(opened)[0], /^new BulkDataWriter\(\{\n {2}connection, +\n\}\)$/);
+  assert.equal(writerConstructions(glob).length, 2);
+  assert.deepEqual(
+    splittingConstructorOffenders(Object.keys(files), Object.keys(files), read).map(
+      (offender) => offender.split(': ')[0],
+    ),
+    ['opened.ts', 'glob.ts', 'said.ts'],
+  );
+});
+
+test('reads a file not listed that takes a writer which splits from a listed file’s function as wrong, and one that runs the listed run as right', () => {
+  const sync =
+    'export function splittingWriter(connection) {\n' +
+    '  return new BulkDataWriter({ connection, splitOnLimits: true });\n}\n' +
+    'export const writerOf = async (connection) => {\n' +
+    '  const writer = new BulkDataWriter({ connection, splitOnLimits: true });\n  return writer;\n};\n' +
+    'const viaHelper = () => splittingWriter(connection);\nexport { viaHelper as helped };\n' +
+    'export async function runSync(connection) {\n' +
+    '  const writer = splittingWriter(connection);\n  await writer.write(rows);\n  return writer.calls;\n}\n';
+  const files = {
+    'cli/sync.ts': sync,
+    'src/frozen.ts':
+      "import { splittingWriter } from '../cli/sync.js';\nconst writer = splittingWriter(connection);\n",
+    'src/csv.ts':
+      "import type { Rows } from './rows.js';\nimport {\n  runSync,\n  writerOf as make,\n} from '../cli/sync.js';\n",
+    'cli/again.ts': "export { helped } from './sync.js';\n",
+    'cli/pipeline.ts': "import { runSync } from './sync.js';\nawait runSync(connection);\n",
+    'cli/other.ts': "import { splittingWriter } from './elsewhere.js';\n",
+  };
+  const read = (file) => files[file];
+
+  assert.deepEqual(splittingWriterExports(sync).sort(), ['helped', 'splittingWriter', 'writerOf']);
+  assert.deepEqual(
+    splittingConstructorOffenders(['cli/sync.ts'], Object.keys(files), read).map(
+      (offender) => offender.split(', a writer')[0],
+    ),
+    [
+      'src/frozen.ts:1: takes splittingWriter',
+      'src/csv.ts:4: takes writerOf',
+      'cli/again.ts:1: takes helped',
     ],
   );
 });
