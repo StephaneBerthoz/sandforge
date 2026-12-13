@@ -398,6 +398,25 @@ describe('anonymizeSyncRow', () => {
     expect(before.Reference__c).toBe('FR76 3000 6000 0112 3456 7890 189 Jane Doe');
   });
 
+  it('replaces a card whose groups mix signs or that a date follows in a short text, and leaves the date', () => {
+    const texts = [
+      { name: 'Department', treatment: 'redact' as const, length: 80 },
+      { name: 'Title', treatment: 'redact' as const, length: 128 },
+    ];
+    const row: Record<string, unknown> = {
+      LastName: 'Doe',
+      Department: '4111-1111 1111.1111',
+      Title: '4111 1111 1111 1111 12/27',
+    };
+
+    const changed = anonymizeSyncRow(row, fields, pseudonyms, digest, texts);
+
+    // Left whole before 1.91.0.
+    expect(row.Department).toBe('[CARD NUMBER]');
+    expect(row.Title).toBe('[CARD NUMBER] 12/27');
+    expect(changed).toBe(3);
+  });
+
   it('reads a short text for the name, the email and the phone the run wrote over, never for a part of the address', () => {
     const texts = [
       { name: 'Title', treatment: 'redact' as const, length: 128 },

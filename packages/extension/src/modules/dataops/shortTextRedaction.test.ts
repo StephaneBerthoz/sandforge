@@ -110,16 +110,22 @@ describe('redactShortText', () => {
     expect(redact('555-123-4567')).toBe('555-123-4567');
   });
 
-  it('proves a card by its shape: digits run together, or card groups split by one same sign', () => {
+  it('proves a card by its shape: digits run together, or card groups split by a space, a dot or a dash', () => {
     const redact = (text: string): string =>
       redactShortText(text, { known: KNOWN, digest, length: 80 });
     // Two numbers side by side: the eighteen digits they make pass Luhn, as
     // one run in ten does, and "Lot 20241105 0001234509" became a card.
     expect(redact('Lot 20241105 0001234509')).toBe('Lot 20241105 0001234509');
     expect(redact('20241105-0001234509')).toBe('20241105-0001234509');
-    // Groups of a card, but split by two signs.
-    expect(redact('4111 1111-1111 1111')).toBe('4111 1111-1111 1111');
-    expect(redact('4111.1111 1111.1111')).toBe('4111.1111 1111.1111');
+    // A card's groups split by signs of more than one kind: typed so, the
+    // card was left whole in the text.
+    expect(redact('4111 1111-1111 1111')).toBe('[CARD NUMBER]');
+    expect(redact('4111.1111 1111.1111')).toBe('[CARD NUMBER]');
+    expect(redact('4111-1111 1111.1111')).toBe('[CARD NUMBER]');
+    expect(redact('Amex 3782-822463 10005')).toBe('Amex [CARD NUMBER]');
+    // The same groups whose digits fail Luhn, and an IMEI in its own groups, stay.
+    expect(redact('4111-1111 1111.1112')).toBe('4111-1111 1111.1112');
+    expect(redact('49-015420-323751-8')).toBe('49-015420-323751-8');
     // A card's groups split by dots, as 1.89.0 replaced them.
     expect(redact('Card 4111.1111.1111.1111')).toBe('Card [CARD NUMBER]');
     expect(redact('3782.822463.10005')).toBe('[CARD NUMBER]');
@@ -128,6 +134,38 @@ describe('redactShortText', () => {
     expect(redact('Amex 3782 822463 10005')).toBe('Amex [CARD NUMBER]');
     expect(redact('Amex 3782 8224 6310 005')).toBe('Amex [CARD NUMBER]');
     expect(redact('378282246310005')).toBe('[CARD NUMBER]');
+  });
+
+  it('replaces a card a date or a word follows, and leaves the date as written', () => {
+    const redact = (text: string): string =>
+      redactShortText(text, { known: KNOWN, digest, length: 80 });
+    // The date's digits, read with the card's as one number, made eighteen
+    // digits that fail Luhn: the card was left whole in the text.
+    expect(redact('4111 1111 1111 1111 12/27')).toBe('[CARD NUMBER] 12/27');
+    expect(redact('Card 4111 1111 1111 1111 12/27')).toBe('Card [CARD NUMBER] 12/27');
+    expect(redact('4111-1111 1111.1111 12/27')).toBe('[CARD NUMBER] 12/27');
+    expect(redact('4111111111111111 12/27')).toBe('[CARD NUMBER] 12/27');
+    expect(redact('4111 1111 1111 1111 12 27')).toBe('[CARD NUMBER] 12 27');
+    expect(redact('4111 1111 1111 1111 2027')).toBe('[CARD NUMBER] 2027');
+    expect(redact('3782 822463 10005 12/27')).toBe('[CARD NUMBER] 12/27');
+    // Or before it.
+    expect(redact('Exp 12/27 4111 1111 1111 1111')).toBe('Exp 12/27 [CARD NUMBER]');
+    // A year before the card whose digits pass Luhn with the card's first
+    // groups: both runs are taken, never the card's last group left alone.
+    expect(redact('2028 4111 1111 1111 1111')).toBe('[CARD NUMBER]');
+    expect(redact('2027 4111 1111 1111 1111')).toBe('2027 [CARD NUMBER]');
+    // A word after the card ends the number: it was replaced already.
+    expect(redact('4111 1111 1111 1111, exp 12/27')).toBe('[CARD NUMBER], exp 12/27');
+    expect(redact('4111 1111 1111 1111 exp 12/27')).toBe('[CARD NUMBER] exp 12/27');
+    // Digits that are no card's, a date beside them, stay as read: groups
+    // that fail Luhn, two numbers side by side, a SIRET.
+    for (const text of [
+      '4111 1111 1111 1112 12/27',
+      'Lot 20241105 0001234509 12/27',
+      'SIRET 732 829 320 00074 12/27',
+    ]) {
+      expect(redact(text), text).toBe(text);
+    }
   });
 
   it('writes the token of what proved the number: a card that passes Luhn is never read again as a social security number', () => {

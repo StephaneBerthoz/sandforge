@@ -15,7 +15,8 @@
  * - a French social security number of fifteen characters whose key holds, a
  *   US one as it is written;
  * - a card number of fifteen to nineteen digits that passes Luhn, written as
- *   a card is: run together, or in a card's groups split by one same sign;
+ *   a card is: run together, or in a card's groups split by a space, a dot or
+ *   a dash, a date written beside it read apart;
  * - a number written after its country code, of eight digits or more;
  * - a value the run writes over on the record — a name, an email, a phone —,
  *   a phone in any layout by its last eight digits.
@@ -82,12 +83,19 @@ const US_SSN = /^\d{3}-\d{2}-\d{4}$/;
 const CARD_RUN = /^\d{15,19}$/;
 
 /**
- * A card number in its groups, split by one same sign, a space, a dot or a
- * dash: four by four, the last group of one to four; or an Amex's four, six
- * and five. Two numbers side by side are no card: "Lot 20241105 0001234509"
- * made eighteen digits that pass Luhn, as one run in ten does.
+ * A card number in its groups, split by a space, a dot or a dash, one kind or
+ * several: four by four, the last group of one to four; or an Amex's four,
+ * six and five. Typed "4111-1111 1111.1111", a card was left whole in the
+ * text. Two numbers side by side are no card: "Lot 20241105 0001234509" made
+ * eighteen digits that pass Luhn, as one run in ten does.
  */
-const CARD_GROUPS = /^(?:\d{4}([ .-])(?:\d{4}\1){2,3}\d{1,4}|\d{4}([ .-])\d{6}\2\d{5})$/;
+const CARD_GROUPS = /^(?:\d{4}[ .-](?:\d{4}[ .-]){2,3}\d{1,4}|\d{4}[ .-]\d{6}[ .-]\d{5})$/;
+
+/** The most digits a card number has. */
+const CARD_MOST_DIGITS = 19;
+
+/** The fewest digits a card number has, as this module proves one. */
+const CARD_FEWEST_DIGITS = 15;
 
 /** A stretch of the text that proves to be personal data. */
 interface Span {
@@ -128,12 +136,59 @@ function numberProof(
   if (number.startsWith('+')) return digits.length >= 8 ? 'phone' : undefined;
   if (US_SSN.test(number)) return 'ssn';
   if (digits.length >= 8 && phones.has(digits.slice(-8))) return 'phone';
-  const card =
-    (CARD_RUN.test(number) || CARD_GROUPS.test(number)) &&
-    digits.length >= 15 &&
-    digits.length <= 19 &&
-    passesLuhn(digits);
-  return card ? 'card' : undefined;
+  return isCard(number) ? 'card' : undefined;
+}
+
+/** Whether a number proves a card: written as a card is, fifteen to nineteen digits, Luhn passed. */
+function isCard(written: string): boolean {
+  const digits = written.replace(/\D/g, '');
+  return (
+    (CARD_RUN.test(written) || CARD_GROUPS.test(written)) &&
+    digits.length >= CARD_FEWEST_DIGITS &&
+    digits.length <= CARD_MOST_DIGITS &&
+    passesLuhn(digits)
+  );
+}
+
+/**
+ * The cards a number holds among its groups, where the number as a whole
+ * proves nothing: a date written after a card, "4111 1111 1111 1111 12/27",
+ * or before it, is read with the card as one number of seventeen digits or
+ * more that fail Luhn, and the card was left whole in the text.
+ * Each card is a run of the number's groups written as a card is
+ * ({@link isCard}), the longest from each group it can start at, and runs
+ * that overlap are taken as one: a year before a card, "2028 4111 1111 1111
+ * 1111", passed Luhn with the card's first groups, and the card's last group
+ * was left. The groups around them stay as read, and two numbers side by
+ * side — "Lot 20241105 0001234509" — hold no card's groups.
+ *
+ * @returns Where each card starts and ends within the number, in order.
+ */
+function cardsWithin(number: string): Array<[number, number]> {
+  const groups = [...number.matchAll(/\d+/g)].map((group): [number, number] => [
+    group.index,
+    group.index + group[0].length,
+  ]);
+  const cards: Array<[number, number]> = [];
+  for (let first = 0; first < groups.length; first++) {
+    const [start, startEnd] = groups[first];
+    // A card starts with a group of four, or is one group run together.
+    const run = startEnd - start;
+    if (run !== 4 && (run < CARD_FEWEST_DIGITS || run > CARD_MOST_DIGITS)) continue;
+    let end: number | undefined;
+    let digits = 0;
+    for (let at = first; at < groups.length; at++) {
+      const [from, to] = groups[at];
+      digits += to - from;
+      if (digits > CARD_MOST_DIGITS) break;
+      if (digits >= CARD_FEWEST_DIGITS && isCard(number.slice(start, to))) end = to;
+    }
+    if (end === undefined) continue;
+    const previous = cards[cards.length - 1];
+    if (previous !== undefined && start < previous[1]) previous[1] = Math.max(previous[1], end);
+    else cards.push([start, end]);
+  }
+  return cards;
 }
 
 /** A value found as whole words whatever their case, any spacing between them. */
@@ -212,7 +267,12 @@ function provenSpans(text: string, known: readonly KnownValue[]): Span[] {
   }
   for (const match of text.matchAll(NUMBER)) {
     const proof = numberProof(match[0], phones);
-    if (proof === undefined) continue;
+    if (proof === undefined) {
+      for (const [start, end] of cardsWithin(match[0])) {
+        add(match.index + start, end - start, REDACTION_TOKENS.card);
+      }
+      continue;
+    }
     add(match.index, match[0].length, proof === 'phone' ? undefined : REDACTION_TOKENS[proof]);
   }
   for (const value of words) {

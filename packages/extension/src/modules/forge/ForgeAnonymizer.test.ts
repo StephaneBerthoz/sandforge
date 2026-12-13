@@ -820,6 +820,30 @@ describe('ForgeAnonymizer', () => {
       expect(row).not.toHaveProperty('Nickname__c');
     });
 
+    it('replaces a card whose groups mix signs or that a date follows, in a short text and in a long one', () => {
+      const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
+        objectApiName: 'Contact',
+        records: [
+          {
+            ...CONTACT,
+            Department: '4111-1111 1111.1111',
+            Title: 'Card 4111 1111 1111 1111 12/27',
+            Description: 'Card 4111-1111 1111.1111, exp 12/27',
+          },
+        ],
+        sourceIds: ['003000000000001AAA'],
+        fields: [...NAMES, { name: 'Description', type: 'textarea' }],
+        methods: {},
+        everything: true,
+        texts: [...TEXTS, { name: 'Department', type: 'string', length: 80 }],
+      });
+
+      // Left whole in the short texts before 1.91.0; the date stays as written.
+      expect(row.Department).toBe('[CARD NUMBER]');
+      expect(row.Title).toBe('Card [CARD NUMBER] 12/27');
+      expect(row.Description).toBe('Card [CARD NUMBER], exp 12/27');
+    });
+
     it('redacts the short texts it is given in a row with no other field to mask, within their length', () => {
       const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
         objectApiName: 'Order__c',

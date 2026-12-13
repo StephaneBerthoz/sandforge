@@ -94,6 +94,19 @@ describe('redactText', () => {
     );
   });
 
+  it('never leaves a card whose groups mix signs, or that a date or a word follows', () => {
+    // What a short text left whole before 1.91.0. A long text takes each: as a
+    // card, or, read with the date's digits as eighteen that fail Luhn, as an
+    // account number, the date's month with it.
+    expect(redactText('4111-1111 1111.1111', { digest })).toBe(REDACTION_TOKENS.card);
+    expect(redactText('Card 4111 1111 1111 1111, exp 12/27', { digest })).toBe(
+      `Card ${REDACTION_TOKENS.card}, exp 12/27`,
+    );
+    expect(redactText('Card 4111 1111 1111 1111 12/27', { digest })).toBe(
+      `Card ${REDACTION_TOKENS.account}/27`,
+    );
+  });
+
   it('leaves a part number shaped like an IBAN whose check fails, as a sample case’s subject holds one', () => {
     const text = 'Generator GC5060KW2B77810X4 overheating, see GC5060 manual.';
 
