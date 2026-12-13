@@ -25,6 +25,7 @@ import {
   writtenAgainBy,
   type SyncRunCreationsDeps,
   type SyncRunKept,
+  afterTheLines,
 } from './SyncRunCreations';
 
 /** A fake id: the object's prefix and a counter, the length of a real one. */
@@ -1637,5 +1638,55 @@ describe("the line of a call, as the run's file takes it", () => {
     } finally {
       process.off('unhandledRejection', note);
     }
+  });
+});
+
+describe('afterTheLines', () => {
+  it("keeps a pair once the lines the run's file was handed before it are on the disk", async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { files, deps } = memoryDisk({
+      appendFile: vi.fn(async (filePath: string, content: string) => {
+        if (content.includes('"created"')) await held;
+        files.set(filePath, (files.get(filePath) ?? '') + content);
+      }),
+    });
+    const recorder = new SyncRunCreations(deps).recorder(start('run-1'));
+    await recorder.sending?.('Contact', 1);
+    recorder.answered?.('Contact', [fakeId('003', 1)]);
+    const kept: string[] = [];
+
+    const pairing = afterTheLines(recorder)(async () => {
+      kept.push('pair');
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(kept).toEqual([]);
+    release();
+    await pairing;
+
+    expect(kept).toEqual(['pair']);
+    expect(files.get(path.join(DIR, 'run-1.ndjson'))).toContain('"created"');
+  });
+
+  it("keeps no pair once the run's file refused a line, and keeps one at once with no recorder", async () => {
+    const { deps } = memoryDisk({
+      appendFile: vi.fn(async () => {
+        throw new Error('ENOSPC: no space left on device, write');
+      }),
+    });
+    const recorder = new SyncRunCreations(deps).recorder(start('run-1'));
+    recorder.answered?.('Contact', [fakeId('003', 1)]);
+    const kept: string[] = [];
+
+    await afterTheLines(recorder)(async () => {
+      kept.push('refused');
+    });
+    await afterTheLines(undefined)(async () => {
+      kept.push('none');
+    });
+
+    expect(kept).toEqual(['none']);
   });
 });

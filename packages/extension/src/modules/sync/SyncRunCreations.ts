@@ -1590,6 +1590,31 @@ export interface SyncCreationRecorder {
   flush(): Promise<string | undefined>;
 }
 
+/**
+ * What a configuration's pairs of one write wait for: the lines the run's file
+ * was handed by then — the answer that names the records the call created,
+ * the copies that pair them — on the disk. The pairs went by a queue of their
+ * own, and one could be on the disk before the line naming its record: a run
+ * killed in between left a pair no line of its file named, its removal's
+ * sweep took the record, and the next run counted its source record copied,
+ * leaving the target without it. A line refused keeps the pair out too: no
+ * pair names a record the run's file does not.
+ *
+ * @param recorder - The run's: its lines so far are waited for as this is
+ *   called. None keeps no line, and nothing is waited for.
+ * @returns Runs `keep` once those lines are on the disk; nothing when the
+ *   file refused one.
+ */
+export function afterTheLines(
+  recorder: Pick<SyncCreationRecorder, 'flush'> | undefined,
+): (keep: () => Promise<unknown>) => Promise<void> {
+  const named = recorder?.flush();
+  return async (keep) => {
+    if ((await named) !== undefined) return;
+    await keep();
+  };
+}
+
 /** What a `sending` line says of its call beside its object and rows. */
 export interface SendingCall {
   /** The Bulk API job the call is, once the org opened it. */
