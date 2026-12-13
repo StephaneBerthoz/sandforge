@@ -462,6 +462,8 @@ export interface LoadCallToSettle {
   /** What the sweep did, for one that ran: what it left, rather than what its listing found. */
   sweep?: ForgeSweepResult;
   by: 'sweep' | 'sweep-list';
+  /** The removal, as its line names it (`removalLineOf`). */
+  removalLine?: string;
   signal?: AbortSignal;
   now?: () => Date;
 }
@@ -529,6 +531,11 @@ export async function settleLoadCall(input: LoadCallToSettle): Promise<CallSettl
     },
     listing: input.listing,
     ...(input.sweep ? { sweep: input.sweep } : {}),
+    // A Frozen removal given the word settles the call and stops there: it
+    // takes nothing of the load back, as a Seed or Sync removal does.
+    acceptWords: (call) =>
+      `${input.removalLine ?? 'remove'} ${ACCEPT_UNREAD_CALL} ${callWord(call)} settles it at ` +
+      'your word, deleting nothing',
     clock,
     by: input.by,
     ...(input.now ? { now: input.now } : {}),

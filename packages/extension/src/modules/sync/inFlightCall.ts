@@ -599,10 +599,20 @@ export async function settleCoveredCall(input: {
   clock: Pick<OrgClock, 'ahead' | 'recordsDated'>;
   /** How an option of a sweep is named in the line: as it is unless given. */
   optionWords?: OptionWords;
+  /**
+   * The word that settles a call no sweep can check, and what it does, as
+   * the line says it: the removal of the run's file unless given. A Frozen
+   * removal given it settles the call and stops there, taking nothing back.
+   */
+  acceptWords?: (call: InFlightCall) => string;
   by: CallSettledBy;
   now?: () => Date;
 }): Promise<CallSettled> {
   const { call, by, listing, sweep } = input;
+  const accepting =
+    input.acceptWords?.(call) ??
+    `${ACCEPT_UNREAD_CALL} ${callWord(call)} of the removal of the run's file settles it at ` +
+      `your word, ${ACCEPT_UNREAD_CALL_DOES}`;
   const named = call.broke
     ? `  the call of ${call.rows} ${call.objectApiName} row(s) that broke once it was out`
     : `  the call of ${call.rows} ${call.objectApiName} row(s) the run stopped during`;
@@ -622,8 +632,7 @@ export async function settleCoveredCall(input: {
     return {
       ...stays(
         "nothing the run created is left in the org or its recycle bin to date the call's " +
-          `window, which cannot be checked: ${ACCEPT_UNREAD_CALL} ${callWord(call)} of the ` +
-          `removal of the run's file settles it at your word, ${ACCEPT_UNREAD_CALL_DOES}`,
+          `window, which cannot be checked: ${accepting}`,
       ),
       unchecked: 'runGone',
     };
@@ -638,8 +647,7 @@ export async function settleCoveredCall(input: {
     return {
       ...stays(
         `the sweep was refused (${listing.refusal}), and the run created nothing to tell the ` +
-          `user it wrote as: ${ACCEPT_UNREAD_CALL} ${callWord(call)} of the removal of the ` +
-          `run's file settles it at your word, ${ACCEPT_UNREAD_CALL_DOES}`,
+          `user it wrote as: ${accepting}`,
       ),
       unchecked: 'userUnknown',
     };

@@ -3693,6 +3693,7 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
         removal,
         listing,
         by: 'sweep-list',
+        removalLine: removalLine(),
       });
       said = [settled.line, ...pastTheWindow(settled, calls.ownStopped)].join('\n');
       if (settled.settled) calls.own = { ...calls.own, settled: true, by: 'sweep-list' };
@@ -3895,6 +3896,7 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
       listing: before.listing,
       sweep,
       by: 'sweep',
+      removalLine: removalLine(),
     });
     log(settled.line);
     for (const line of pastTheWindow(settled, stopped)) log(line);
