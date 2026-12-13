@@ -17,7 +17,6 @@ import {
   ChevronUp,
   CircleSlash,
   CircleStop,
-  CircuitBoard,
   Clock,
   CloudDownload,
   CloudUpload,
@@ -59,7 +58,6 @@ import {
   Trophy,
   Undo2,
   Workflow,
-  Wrench,
   X,
   XCircle,
   Zap,
@@ -92,7 +90,6 @@ const ICONS = {
   'chevron-right': ChevronRight,
   'chevron-up': ChevronUp,
   'circle-slash': CircleSlash,
-  'circuit-board': CircuitBoard,
   clock: Clock,
   close: X,
   'cloud-download': CloudDownload,
@@ -145,7 +142,6 @@ const ICONS = {
   verified: BadgeCheck,
   // Not `tools`, the codicon's name: shipped code holds no member of that
   // name, which is how a request hands the model tools (docs/product-claims).
-  wrench: Wrench,
   zap: Zap,
 } as const satisfies Record<string, LucideIcon>;
 
