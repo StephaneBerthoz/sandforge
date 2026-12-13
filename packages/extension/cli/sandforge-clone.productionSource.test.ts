@@ -16,6 +16,7 @@ import { loadOrg, makeConn } from './sfSession.js';
 import { main } from './sandforge-clone';
 import { TOOLS, cloneRecordsLine } from './sandforge-mcp';
 import { convertResource, dryRunLineOf, applyLineOf } from './env/envKinds.js';
+import { forgeAnonymizes, realDataNotes, realDataRefusal } from './env/kinds/forge.js';
 import type { EnvFileResource } from './env/envFile.js';
 import { ROWS, rootsSource, sourceConn, targetConn } from './testing/cloneRootsWorld.js';
 
@@ -429,52 +430,63 @@ describe('the lines other callers hand the clone', () => {
   );
 });
 
-describe('a forge resource whose anonymize sets no method', () => {
-  it('has its records anonymized by the clone all the same, each category by its default method', async () => {
-    /** A forge resource of the account and its contacts, converted as env converts it, its line run. */
-    const written = async (resource: EnvForgeResource): Promise<string[]> => {
-      const converted = convertResource('demo', 'r', resource, journalDir, NOW);
-      if ('refusals' in converted) throw new Error(converted.refusals.map((r) => r.message).join());
-      const { run: forgeRun } = converted;
-      if (forgeRun.kind !== 'forge') throw new Error('not a forge run');
-      const { kind, ...rest } = forgeRun;
-      writeFileSync(join(journalDir, 'r.json'), JSON.stringify(rest.template));
-      const line = applyLineOf(
-        {
-          name: 'r',
-          kind,
-          dependsOn: [],
-          fingerprint: '',
-          run: rest,
-          source: { role: 'uat', alias: 'SRC' },
-        },
-        {
-          target: 'TGT',
-          templateFile: join(journalDir, 'r.json'),
-          runId: '',
-          summaryFile: join(journalDir, `${String(Date.now())}.summary.json`),
-          maxTotal: 50,
-        },
-      ).args;
-      const contacts: string[] = [];
-      stdout = [];
-      stderr = [];
-      withOrgs('production', (call) => {
-        if (call.name === 'Contact')
-          contacts.push(...call.rows.map((row) => String(row['LastName'])));
-      });
-      expect(await run([...line, '--accept-automation'])).toBeUndefined();
-      return contacts;
-    };
-    const base: EnvForgeResource = {
-      kind: 'forge',
-      source: 'uat',
-      record: { id: ROWS.energyOne },
-      accept: { realData: true },
-    };
+describe('a forge resource whose anonymize sets no method, or names the fields it anonymizes', () => {
+  /** A resource converted as env converts it: its run, as the plan reads it. */
+  const runOf = (resource: EnvForgeResource) => {
+    const converted = convertResource('demo', 'r', resource, journalDir, NOW);
+    if ('refusals' in converted) throw new Error(converted.refusals.map((r) => r.message).join());
+    const { run: forgeRun } = converted;
+    if (forgeRun.kind !== 'forge') throw new Error('not a forge run');
+    const { kind, ...rest } = forgeRun;
+    return { kind, rest };
+  };
+  /** The contacts' names the clone writes, the resource's own line run against a production source. */
+  const written = async (resource: EnvForgeResource): Promise<string[]> => {
+    const { kind, rest } = runOf(resource);
+    writeFileSync(join(journalDir, 'r.json'), JSON.stringify(rest.template));
+    const line = applyLineOf(
+      {
+        name: 'r',
+        kind,
+        dependsOn: [],
+        fingerprint: '',
+        run: rest,
+        source: { role: 'uat', alias: 'SRC' },
+      },
+      {
+        target: 'TGT',
+        templateFile: join(journalDir, 'r.json'),
+        runId: '',
+        summaryFile: join(journalDir, `${String(Date.now())}.summary.json`),
+        maxTotal: 50,
+      },
+    ).args;
+    const contacts: string[] = [];
+    stdout = [];
+    stderr = [];
+    withOrgs('production', (call) => {
+      if (call.name === 'Contact')
+        contacts.push(...call.rows.map((row) => String(row['LastName'])));
+    });
+    expect(await run([...line, '--accept-automation'])).toBeUndefined();
+    return contacts.sort();
+  };
+  const base: EnvForgeResource = {
+    kind: 'forge',
+    source: 'uat',
+    record: { id: ROWS.energyOne },
+    accept: { realData: true },
+  };
+  const PRODUCTION_ORG = {
+    id: '00D000000000001AAA',
+    sandbox: false,
+    edition: 'Enterprise Edition',
+  };
+  const READ = { organizationId: '00D000000000001AAA', production: true as const };
 
+  it('has its records anonymized by the clone all the same, each category by its default method', async () => {
     // Positive control: accepted as it is, the contacts go as the source holds them.
-    expect((await written(base)).sort()).toEqual(['One', 'One bis']);
+    expect(await written(base)).toEqual(['One', 'One bis']);
     expect(json().anonymize).toBe(false);
 
     const anonymized = await written({ ...base, anonymize: { rules: {} } });
@@ -485,6 +497,44 @@ describe('a forge resource whose anonymize sets no method', () => {
     expect(anonymized).not.toContain('One');
     expect(anonymized).not.toContain('One bis');
     expect(json().anonymize).toBe(true);
+  });
+
+  it.each([
+    ['sets no method', {}],
+    ['sets one', { name: 'fake' as const }],
+  ])(
+    'is refused from a production org when its fields leave an object’s personal fields as read, and said so once accepted: its anonymize %s',
+    async (_case, rules) => {
+      // Contact named with none of its fields: the clone anonymizes none of them.
+      const anonymize = { rules, fields: [{ objectApiName: 'Contact', fieldNames: [] }] };
+      const refused = runOf({ ...base, accept: undefined, anonymize }).rest;
+      const accepted = runOf({ ...base, anonymize }).rest;
+
+      // What the clone does with it, the resource's own line: the names as read.
+      expect(await written({ ...base, anonymize })).toEqual(['One', 'One bis']);
+      expect(json().anonymize).toBe(true);
+
+      // The plan passed it, and said every personal field was anonymized.
+      expect(forgeAnonymizes(refused)).toBe(false);
+      expect(realDataRefusal(refused, 'the uat org (SRC)', PRODUCTION_ORG)).toContain(
+        'its anonymize names the fields it anonymizes on Contact (fields): every other ' +
+          'personal field of it is written as read into an org built for tests. Leave out ' +
+          'fields, which anonymizes every personal field',
+      );
+      const [note] = realDataNotes(accepted, { role: 'uat', alias: 'SRC', read: READ });
+      expect(note).toContain(
+        'on Contact only the fields its fields name: the other personal fields of it are ' +
+          'written as read, as the file accepts (accept: { realData: true })',
+      );
+      expect(note).not.toContain('every personal field');
+    },
+  );
+
+  it('counts fields that name no object as no restriction: the clone anonymizes every personal field', async () => {
+    const anonymize = { rules: {}, fields: [] };
+
+    expect(await written({ ...base, anonymize })).not.toContain('One');
+    expect(forgeAnonymizes(runOf({ ...base, accept: undefined, anonymize }).rest)).toBe(true);
   });
 });
 

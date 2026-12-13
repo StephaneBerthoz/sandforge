@@ -389,17 +389,31 @@ export function forgeRootsPlanFileOf(
 /**
  * Whether what a forge resource clones is anonymized: its template
  * anonymizes, each category of personal field by the method its anonymize
- * sets, or by the category's default. The clone reads the switch, not the
+ * sets, or by the category's default, and names no field it keeps the
+ * anonymization of an object to. The clone reads the switch, not the
  * methods: its line says `--anonymize` ({@link forgeAnonymizeOf}), and an
  * anonymize that sets no method, `{ rules: {} }`, anonymizes every personal
  * field by its category's default method, as the whole org's does. Taken for
  * none, it was refused at the plan, the way out the refusal named being this
  * very key, and said "written as read" once the file accepted real data,
- * where the clone anonymized it.
+ * where the clone anonymized it. One whose `fields` names an object
+ * anonymizes there only the fields it lists (`withTemplateFields`), a list
+ * of none included: every other personal field of that object is written as
+ * read ({@link objectsOfItsFields}).
  */
 export function forgeAnonymizes(run: Pick<EnvForgeRun, 'template' | 'wholeOrg'>): boolean {
   if (run.wholeOrg) return run.wholeOrg.anonymize;
-  return run.template?.config.anonymizePII === true;
+  return run.template?.config.anonymizePII === true && objectsOfItsFields(run).length === 0;
+}
+
+/**
+ * The objects a forge resource's anonymize names fields of (`fields`): on
+ * each, the clone anonymizes those fields alone. None names no object, and
+ * keeps nothing as read: an object it does not name keeps every personal
+ * field the clone finds.
+ */
+function objectsOfItsFields(run: Pick<EnvForgeRun, 'template'>): string[] {
+  return [...new Set((run.template?.anonymization?.fields ?? []).map((f) => f.objectApiName))];
 }
 
 /** What a production org's Organization record said, as a refusal quotes it. */
@@ -420,6 +434,18 @@ export function realDataRefusal(
   typed: TypedTarget,
 ): string | undefined {
   if (run.acceptRealData || forgeAnonymizes(run)) return undefined;
+  const kept = objectsOfItsFields(run);
+  if (run.template?.config.anonymizePII === true && kept.length > 0) {
+    // It anonymizes: the way out is the key that keeps fields as read.
+    return (
+      `its source, ${what}, is a production org (${productionEvidence(typed)}): what it ` +
+      `clones is real people’s data, and its anonymize names the fields it anonymizes on ` +
+      `${kept.join(', ')} (fields): every other personal field of ${kept.length === 1 ? 'it' : 'them'} ` +
+      'is written as read into an org built for tests. Leave out fields, which anonymizes every ' +
+      'personal field, or, reviewed in the file, accept: { realData: true }. Emails and phone ' +
+      'numbers are neutralized either way, unless keepContactPoints: true'
+    );
+  }
   return (
     `its source, ${what}, is a production org (${productionEvidence(typed)}): what it clones ` +
     'is real people’s data, written as read into an org built for tests. Give the resource ' +
@@ -443,12 +469,24 @@ export function realDataNotes(
   const rules = Object.entries(run.template?.anonymization?.rules ?? {})
     .filter(([, method]) => method !== undefined)
     .map(([category, method]) => `${category} ${String(method)}`);
-  // An anonymize that sets no method anonymizes as the whole org's does.
-  const data = !forgeAnonymizes(run)
-    ? 'written as read, as the file accepts (accept: { realData: true })'
-    : run.wholeOrg || rules.length === 0
-      ? 'anonymized, every personal field by its category’s default method'
+  const kept = objectsOfItsFields(run);
+  const asItSays =
+    rules.length === 0
+      ? 'anonymized, each category by its default method'
       : `anonymized as its anonymize says (${rules.join(', ')})`;
+  // An anonymize that sets no method anonymizes as the whole org's does;
+  // one that names fields, those alone on the objects it names them of.
+  const data = run.wholeOrg?.anonymize
+    ? 'anonymized, every personal field by its category’s default method'
+    : run.template?.config.anonymizePII !== true || run.wholeOrg
+      ? 'written as read, as the file accepts (accept: { realData: true })'
+      : kept.length > 0
+        ? `${asItSays}, on ${kept.join(', ')} only the fields its fields name: the other ` +
+          `personal fields of ${kept.length === 1 ? 'it' : 'them'} are written as read, as the ` +
+          'file accepts (accept: { realData: true })'
+        : rules.length === 0
+          ? 'anonymized, every personal field by its category’s default method'
+          : asItSays;
   const keeps = run.wholeOrg
     ? run.wholeOrg.keepContactPoints
     : run.template?.config.keepContactPoints === true;

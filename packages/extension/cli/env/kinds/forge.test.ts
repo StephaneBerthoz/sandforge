@@ -439,6 +439,44 @@ describe('a forge resource whose source is a production org', () => {
     expect(anonymized.acceptRealData).toBe(false);
   });
 
+  it('takes an anonymization whose fields name objects for one that leaves their other personal fields as read, and says which', () => {
+    const production = { id: '00D000000000007AAA', sandbox: false, edition: 'Enterprise Edition' };
+    const read = { organizationId: '00D000000000007AAA', production: true as const };
+    const anonymize = {
+      rules: { email: 'fake' as const },
+      fields: [
+        { objectApiName: 'Contact', fieldNames: ['Email'] },
+        { objectApiName: 'Lead', fieldNames: [] },
+      ],
+    };
+    const refused = converted({ kind: 'forge', source: 'uat', record, anonymize });
+    const accepted = converted({
+      kind: 'forge',
+      source: 'uat',
+      record,
+      anonymize,
+      accept: { realData: true },
+    });
+
+    expect(forgeAnonymizes(refused)).toBe(false);
+    expect(realDataRefusal(refused, 'the uat org (PROD)', production)).toBe(
+      'its source, the uat org (PROD), is a production org (its Organization record says ' +
+        'IsSandbox false, edition Enterprise Edition): what it clones is real people’s data, ' +
+        'and its anonymize names the fields it anonymizes on Contact, Lead (fields): every ' +
+        'other personal field of them is written as read into an org built for tests. Leave ' +
+        'out fields, which anonymizes every personal field, or, reviewed in the file, accept: ' +
+        '{ realData: true }. Emails and phone numbers are neutralized either way, unless ' +
+        'keepContactPoints: true',
+    );
+    expect(realDataRefusal(accepted, 'the uat org (PROD)', production)).toBeUndefined();
+    expect(realDataNotes(accepted, { role: 'uat', alias: 'PROD', read })[0]).toBe(
+      'real data: its source, the uat org (PROD), is a production org; what it clones is ' +
+        'anonymized as its anonymize says (email fake), on Contact, Lead only the fields its ' +
+        'fields name: the other personal fields of them are written as read, as the file ' +
+        'accepts (accept: { realData: true })',
+    );
+  });
+
   it('takes an anonymization that sets no method for what the clone makes of it: every personal field anonymized by its category’s default method', () => {
     // The line says --anonymize, and the clone anonymizes by the defaults
     // (sandforge-clone.productionSource.test.ts): the plan refused it, its
