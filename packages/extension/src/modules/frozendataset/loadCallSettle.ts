@@ -210,16 +210,25 @@ export async function removalCallOf(input: {
 }): Promise<(FrozenLoadCallInfo & { settled: boolean; said: string }) | undefined> {
   const stopped = openCallOfLoad(input.load);
   if (!stopped || !input.sweeping || !input.sweep) return undefined;
-  const settled = await settleLoadCall({
-    store: input.store,
-    stopped,
-    created: loadCreatedRecords(input.load),
-    removal: input.removal,
-    listing: input.sweeping.listing,
-    sweep: input.sweep,
-    by: 'sweep',
-    ...(input.signal ? { signal: input.signal } : {}),
-  });
+  // Read before the removal keeps what it did in the mapping: whatever went
+  // wrong here leaves the call named, and the removal recorded all the same.
+  const { sweeping, sweep } = input;
+  const settled = await (async () =>
+    settleLoadCall({
+      store: input.store,
+      stopped,
+      created: loadCreatedRecords(input.load),
+      removal: input.removal,
+      listing: sweeping.listing,
+      sweep,
+      by: 'sweep',
+      ...(input.signal ? { signal: input.signal } : {}),
+    }))().catch((err: unknown) => ({
+    settled: false,
+    line:
+      `the call of ${stopped.call.rows} ${stopped.call.objectApiName} row(s) the run stopped ` +
+      `during stays named: ${err instanceof Error ? err.message : String(err)}`,
+  }));
   return {
     objectApiName: stopped.call.objectApiName,
     rows: stopped.call.rows,

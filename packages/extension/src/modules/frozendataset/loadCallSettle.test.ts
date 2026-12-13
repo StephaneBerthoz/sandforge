@@ -159,6 +159,23 @@ describe('the call of a load, as the panel names it', () => {
     expect(store.settleCall).not.toHaveBeenCalled();
   });
 
+  it('leaves the call named, and says why, when settling it throws', async () => {
+    const store = { settleCall: vi.fn(async () => true) };
+    const sweeping = {
+      get listing(): ForgeSweepListing {
+        throw new Error('the listing could not be read back');
+      },
+    };
+
+    await expect(
+      removalCallOf({ store, load, removal: orgOf(), sweeping, sweep: SWEPT }),
+    ).resolves.toMatchObject({
+      settled: false,
+      said: expect.stringContaining('stays named: the listing could not be read back'),
+    });
+    expect(store.settleCall).not.toHaveBeenCalled();
+  });
+
   it('says what the removal’s sweep made of the call', async () => {
     const store = { settleCall: vi.fn(async () => true) };
 
