@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BaseMessage, SeedRemovalResult, SeedRunRemovalInfo } from '@sandforge/shared';
@@ -22,6 +22,7 @@ import {
 import { nodeSeedRunsDropped } from '../../modules/seed/seedRunsDropped.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { MemoryRemovalOrg } from '../../test/memoryRemovalOrg.js';
+import { minuteOf } from '../../modules/sync/inFlightCall.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 
 vi.mock('../../logger.js', () => ({
@@ -703,6 +704,41 @@ describe('SeedRemovalHandler', () => {
       await remove();
 
       expect(errors()[0].payload.code).toBe('NOT_INITIALIZED');
+      expect(org.deletes).toEqual([]);
+    });
+
+    it('says, of a seed that created nothing, the call settled at the person’s word, as the command line does', async () => {
+      // Said "This run created nothing to remove.", the page hid a call that
+      // may have written in the org.
+      const recorder = runs.recorder({ runId: 'op-broke', targetOrgId: TARGET });
+      recorder.sending('Contact', 2);
+      recorder.broken?.('Contact', 2);
+      await recorder.end({
+        status: 'failure',
+        finishedAt: new Date().toISOString(),
+        objectResults: [],
+      });
+      const sent = (await runs.get('op-broke'))?.brokenCalls?.[0]?.at ?? '';
+      appendFileSync(
+        runs.pathOf('op-broke'),
+        `${JSON.stringify({
+          callSettled: {
+            object: 'Contact',
+            at: sent,
+            by: 'accepted',
+            settledAt: '2026-11-20T09:30:00.000Z',
+          },
+        })}\n`,
+      );
+
+      await handler.handle(buildMsg('seed:remove', { runId: 'op-broke' }));
+
+      expect(errors()[0]?.payload.code).toBe('NOTHING_TO_REMOVE');
+      expect(errors()[0]?.payload.message).toBe(
+        "This run's file names nothing it created to remove. A call of Contact, sent " +
+          `${minuteOf(sent)}, was settled as you accepted on 2026-11-20 09:30 UTC: what it ` +
+          'may have written is in the org, in no file.',
+      );
       expect(org.deletes).toEqual([]);
     });
 

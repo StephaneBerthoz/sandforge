@@ -88,6 +88,7 @@ import { withRestoreAudit, type BackupReader } from '../../modules/sync/SyncRunR
 import { answerJobsInFlight, jobAnsweredLines } from '../../modules/sync/inFlightJob.js';
 import {
   callAfterSweep,
+  callsAcceptedSaid,
   orgClock,
   restCallUnderWay,
   sweepInputOfRun,
@@ -868,8 +869,11 @@ export class SyncRemovalHandler implements DomainHandler {
         return;
       }
       const clock = orgClock();
-      // Stops what the list reads, the dating of the run's records it reads
-      // as it settles the call among it, once its time is up.
+      // Stops what the list reads once its time is up, or one of its reads
+      // failed: what the sweep is told, and what it lists. The dating of the
+      // run's records the call is settled by is read after, by
+      // `callAfterSweep`, once the list is in: no time bounds it, and this
+      // signal, raised only before then, stops none of it.
       const stop = new AbortController();
       const listing = await new TimeoutManager(SWEEP_LIST_TIMEOUT_MS)
         .withTimeout('sync:remove:sweep', async () => {
@@ -1187,7 +1191,14 @@ export class SyncRemovalHandler implements DomainHandler {
           'ALREADY_REMOVED',
         );
       } else {
-        this.refuse(msg, `This run created nothing to remove.${callStays}`, 'NOTHING_TO_REMOVE');
+        // A call settled at the person's word may have written: said, as the
+        // command line's removal says it (`nothingToRemoveLines`).
+        const accepted = callsAcceptedSaid(run);
+        this.refuse(
+          msg,
+          `${accepted ? "This run's file names nothing it created to remove." : 'This run created nothing to remove.'}${accepted}${callStays}`,
+          'NOTHING_TO_REMOVE',
+        );
       }
       return;
     }

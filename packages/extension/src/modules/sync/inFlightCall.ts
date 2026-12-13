@@ -245,11 +245,31 @@ export function nothingToRemoveLines(
     ...accepted.map(
       (one) =>
         `  ${'job' in one ? `Bulk API job ${one.job} (${one.objectApiName})` : `a call of ${one.objectApiName}`}` +
-        `, sent ${minuteOf(one.at)}, was settled as you accepted` +
-        `${one.settledAt !== undefined ? ` on ${minuteOf(one.settledAt)}` : ''}: ` +
-        `what it may have written is in ${target}, in no file`,
+        acceptedSaid(one, target),
     ),
   ];
+}
+
+/** When a job or call the person settled went, and when it was settled: what it may have left. */
+function acceptedSaid(one: { at: string; settledAt?: string }, target: string): string {
+  return (
+    `, sent ${minuteOf(one.at)}, was settled as you accepted` +
+    `${one.settledAt !== undefined ? ` on ${minuteOf(one.settledAt)}` : ''}: ` +
+    `what it may have written is in ${target}, in no file`
+  );
+}
+
+/**
+ * What a panel's removal says, after its refusal of a run it finds nothing
+ * of to remove, of the calls the person settled at a word
+ * (`SyncRunKept.callsAccepted`), as {@link nothingToRemoveLines} says them:
+ * settled so, the panel said "This run created nothing to remove." of a run
+ * a call of which may have written in the org. Empty when it names none.
+ */
+export function callsAcceptedSaid(run: Pick<SyncRunKept, 'callsAccepted'>): string {
+  return (run.callsAccepted ?? [])
+    .map((one) => ` A call of ${one.objectApiName}${acceptedSaid(one, 'the org')}.`)
+    .join('');
 }
 
 /** The org's clock, as a sweep read it, and its dates of the run's records: see {@link orgClock}. */

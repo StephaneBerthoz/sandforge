@@ -38,8 +38,14 @@ vi.mock('../../core/connection/ConnectionHelper.js', () => ({
 vi.mock('../../core/common/sforceLimitParser.js', () => ({
   checkApiLimits: vi.fn(),
 }));
+// As it is, its stop seen.
+vi.mock('../../modules/sync/inFlightCall.js', async (original) => {
+  const actual = await original<typeof import('../../modules/sync/inFlightCall.js')>();
+  return { ...actual, sweepInputOfRun: vi.fn(actual.sweepInputOfRun) };
+});
 
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { sweepInputOfRun } from '../../modules/sync/inFlightCall.js';
 
 const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
 
@@ -493,6 +499,60 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
     });
     expect((await runs.get('run-killed'))?.inFlight).toMatchObject({ objectApiName: 'Contact' });
     expect((await nextRun()).refusal).toContain('holds a call of 1 Contact row(s)');
+  });
+
+  it('gives the dating of the run’s records the list’s stop, and raises it once a read of the list failed', async () => {
+    // Given none, or never raised, the dating read on after the list was
+    // answered, its stop seen by nothing.
+    const query = org.conn.query.getMockImplementation();
+    org.conn.query.mockImplementation(async (soql: string, options?: { scanAll?: boolean }) => {
+      if (!query || soql.startsWith('SELECT Id, CreatedDate FROM Account')) {
+        throw new Error('request to the org failed, reason: ECONNRESET');
+      }
+      return query(soql, options);
+    });
+
+    await handler.handle(buildMsg('sync:remove:sweep', { runId: 'run-killed' }));
+
+    const stop = vi.mocked(sweepInputOfRun).mock.calls[0]?.[4];
+    expect(stop).toBeInstanceOf(AbortSignal);
+    expect(stop?.aborted).toBe(true);
+    expect(
+      vi
+        .mocked(deps.broker.postToWebview)
+        .mock.calls.map(([message]) => (message as BaseMessage).type),
+    ).toContain('sync:remove:sweep:error');
+  });
+
+  it('says, of a run its file names nothing created of, the call settled at the person’s word, as the command line does', async () => {
+    // Said "This run created nothing to remove.", the page hid a call that
+    // may have written in the org.
+    runFileOf(
+      { sending: { object: 'Contact', rows: 3, at: CALL_AT } },
+      { broken: { object: 'Contact', rows: 3, at: CALL_AT, brokeAt: CALL_AT } },
+      { end: { at: CALL_AT, status: 'failure' } },
+      {
+        callSettled: {
+          object: 'Contact',
+          at: CALL_AT,
+          by: 'accepted',
+          settledAt: '2026-09-20T11:30:00.000Z',
+        },
+      },
+    );
+
+    await handler.handle(buildMsg('sync:remove', { runId: 'run-killed' }));
+
+    const [refusal] = vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map(([message]) => message as BaseMessage & { payload: Record<string, unknown> })
+      .filter((message) => message.type === 'sync:remove:error');
+    expect(refusal?.payload).toMatchObject({ code: 'NOTHING_TO_REMOVE' });
+    expect(refusal?.payload.message).toBe(
+      "This run's file names nothing it created to remove. A call of Contact, sent " +
+        '2026-09-20 10:02 UTC, was settled as you accepted on 2026-09-20 11:30 UTC: what it ' +
+        'may have written is in the org, in no file.',
+    );
   });
 
   it('answers partial, and records it so, while a Bulk API job of the run no line answers stays', async () => {

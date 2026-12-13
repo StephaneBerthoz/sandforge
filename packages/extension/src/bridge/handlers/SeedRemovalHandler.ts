@@ -66,6 +66,7 @@ import {
 } from '../../modules/sync/SyncRunCreations.js';
 import { removeSyncRun } from '../../modules/sync/SyncRunRemoval.js';
 import { answerJobsInFlight, jobAnsweredLines } from '../../modules/sync/inFlightJob.js';
+import { callsAcceptedSaid } from '../../modules/sync/inFlightCall.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import { THIS_HOST, writtenElsewhere, type RunWriterHost } from '../../modules/sync/runWriter.js';
 import type { SeedRunCreations } from '../../modules/seed/SeedRunCreations.js';
@@ -969,7 +970,16 @@ export class SeedRemovalHandler implements DomainHandler {
           'ALREADY_REMOVED',
         );
       } else {
-        this.refuse(msg, 'This run created nothing to remove.', 'NOTHING_TO_REMOVE');
+        // A call settled at the person's word may have written: said, as the
+        // command line's removal says it (`nothingToRemoveLines`).
+        const accepted = callsAcceptedSaid(run);
+        this.refuse(
+          msg,
+          accepted
+            ? `This run's file names nothing it created to remove.${accepted}`
+            : 'This run created nothing to remove.',
+          'NOTHING_TO_REMOVE',
+        );
       }
       return;
     }

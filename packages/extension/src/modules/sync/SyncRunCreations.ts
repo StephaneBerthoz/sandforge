@@ -827,6 +827,13 @@ export interface SyncRunKept extends Omit<SyncRunHead, 'answersNameJobs'> {
    */
   brokenCalls?: SyncRunCall[];
   /**
+   * The REST calls the person settled at a word, no sweep able to check
+   * their window (`callSettled`, `by: "accepted"`): what they may have
+   * written is in the org and in no file, which a removal that finds nothing
+   * to remove says (`callsAcceptedSaid`).
+   */
+  callsAccepted?: Array<{ objectApiName: string; at: string; settledAt: string }>;
+  /**
    * Every Bulk API job the org opened for the run that no line answers,
    * whether the run ended or not: the job runs on to its end on the org's
    * side whatever becomes of the run. A run whose job failed while it was
@@ -965,6 +972,8 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
   const jobs = new Map<string, SyncRunCall>();
   /** The REST calls that broke once out, until a sweep settles each. */
   const brokenCalls: SyncRunCall[] = [];
+  /** The REST calls settled at the person's word. */
+  const callsAccepted: NonNullable<SyncRunKept['callsAccepted']> = [];
   /** Whether `call` is the call of `object` that went at `at`. */
   const isCall = (call: SyncRunCall, object: string, at: string): boolean =>
     call.job === undefined &&
@@ -1060,7 +1069,8 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
     }
     const callSettled = callSettledSchema.safeParse(value);
     if (callSettled.success) {
-      const { object, at } = callSettled.data.callSettled;
+      const { object, at, by, settledAt } = callSettled.data.callSettled;
+      if (by === 'accepted') callsAccepted.push({ objectApiName: object, at, settledAt });
       if (inFlight !== undefined && isCall(inFlight, object, at)) inFlight = undefined;
       const settledCall = brokenCalls.findIndex((call) => isCall(call, object, at));
       if (settledCall >= 0) brokenCalls.splice(settledCall, 1);
@@ -1147,6 +1157,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
     ...(lastOwnWriteAt !== undefined && lastOwnWriteAt !== lastWriteAt ? { lastOwnWriteAt } : {}),
     ...(!end && inFlight ? { inFlight } : {}),
     ...(brokenCalls.length > 0 ? { brokenCalls } : {}),
+    ...(callsAccepted.length > 0 ? { callsAccepted } : {}),
     ...(jobs.size > 0 ? { jobs: [...jobs.values()] } : {}),
     created: [...byObject].flatMap(([objectApiName, ids]) =>
       ids.length > 0 ? [{ objectApiName, ids }] : [],
