@@ -1,5 +1,7 @@
 import { spawn } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -14,8 +16,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
  *
  * The sf on the PATH is the test's own: it shows every alias as an org at a
  * port of this machine nothing listens on, so the first request the clone
- * sends, the read of the target's Organization record, is refused at once.
- * Its home and journals are the test's: nothing of the machine's is read.
+ * sends, the read of the target's Organization record, is refused at once;
+ * or as an org that answers every request with a page of HTML, as one
+ * deleted, refreshed or under maintenance does, which jsforce says in eight
+ * lines. Its home and journals are the test's: nothing of the machine's is
+ * read.
  */
 
 const EXTENSION = resolve(__dirname, '..');
@@ -30,27 +35,45 @@ interface Ran {
 }
 
 let folder: string;
+/** The org that answers HTML. */
+let html: Server;
 
-beforeAll(() => {
-  folder = mkdtempSync(join(tmpdir(), 'sandforge-clone-untyped-'));
-  const bin = join(folder, 'bin');
+/** A folder holding an sf that shows every alias as an org at `instanceUrl`. */
+function sfShowing(name: string, instanceUrl: string): string {
+  const bin = join(folder, name);
   mkdirSync(bin);
-  mkdirSync(join(folder, 'home'));
   writeFileSync(
     join(bin, 'sf'),
     '#!/bin/sh\nprintf \'%s\\n\' \'{"status":0,"result":{"id":"00D000000000001AAA",' +
-      '"instanceUrl":"https://127.0.0.1:9","username":"user@example.invalid",' +
+      `"instanceUrl":"${instanceUrl}","username":"user@example.invalid",` +
       '"accessToken":"not-a-session"}}\'\n',
   );
   chmodSync(join(bin, 'sf'), 0o755);
+  return bin;
+}
+
+let closedSf: string;
+let htmlSf: string;
+
+beforeAll(async () => {
+  folder = mkdtempSync(join(tmpdir(), 'sandforge-clone-untyped-'));
+  mkdirSync(join(folder, 'home'));
+  closedSf = sfShowing('closed', 'https://127.0.0.1:9');
+  html = createServer((_request, response) => {
+    response.writeHead(404, { 'Content-Type': 'text/html' });
+    response.end('<html><body>Not found</body></html>');
+  });
+  await new Promise<void>((done) => html.listen(0, '127.0.0.1', done));
+  htmlSf = sfShowing('html', `http://127.0.0.1:${(html.address() as AddressInfo).port}`);
 });
 
-afterAll(() => {
+afterAll(async () => {
+  await new Promise<void>((done) => html.close(() => done()));
   rmSync(folder, { recursive: true, force: true });
 });
 
 /** Run `sandforge-clone` with `args`, sf the test's own, in a process of its own. */
-function clone(args: readonly string[]): Promise<Ran> {
+function clone(args: readonly string[], bin = closedSf): Promise<Ran> {
   const env: NodeJS.ProcessEnv = {};
   for (const [name, value] of Object.entries(process.env)) {
     // Windows spells it Path: one of either case is kept, or the child reads two.
@@ -58,7 +81,7 @@ function clone(args: readonly string[]): Promise<Ran> {
   }
   const home = join(folder, 'home');
   Object.assign(env, {
-    PATH: join(folder, 'bin'),
+    PATH: bin,
     HOME: home,
     USERPROFILE: home,
     SANDFORGE_JOURNAL_DIR: join(home, '.sandforge'),
@@ -92,6 +115,10 @@ const LINE = [
 const REFUSED =
   /^refused \(ORG_UNTYPED\): DEV did not answer \(request to https:\/\/127\.0\.0\.1:9\/.*ECONNREFUSED.*\), and sandforge clone writes to no org it cannot tell from a production one\. Run the command again once it answers\. Nothing was written\.$/m;
 
+/** The refusal of an org that answered HTML, jsforce's eight lines said on one. */
+const HTML_REFUSED =
+  /^refused \(ORG_UNTYPED\): DEV did not say what org it is \(HTTP response contains html content\. Check that the org exists and can be reached\. HTTP status code: 404\. .* See `error\.data` for the full html response\.\), and sandforge clone writes to no org it cannot tell from a production one\. Nothing was written\.$/;
+
 // The test's sf is a shell script, which Windows does not run.
 describe.skipIf(process.platform === 'win32')(
   'a clone whose target will not say what org it is, in a process of its own',
@@ -118,6 +145,29 @@ describe.skipIf(process.platform === 'win32')(
           expect(answer.exitCode).toBe(1);
           expect(answer.refused.code).toBe('ORG_UNTYPED');
           expect(`refused (ORG_UNTYPED): ${answer.refused.message}`).toMatch(REFUSED);
+        }
+      },
+      STARTS_WITHIN,
+    );
+
+    it(
+      'is refused under ORG_UNTYPED on one line when the org answers a page of HTML, its reason in eight lines',
+      async () => {
+        const [dry, real] = await Promise.all([
+          clone([...LINE, '--dry-run', '--json'], htmlSf),
+          clone([...LINE, '--json'], htmlSf),
+        ]);
+
+        for (const ran of [dry, real]) {
+          expect(ran.code, ran.stderr).toBe(1);
+          // The refusal on one line: a reader of lines took the last of its
+          // eight for the reason, and answered FAILED.
+          const said = ran.stderr.split('\n').filter((line) => line.startsWith('refused ('));
+          expect(said).toEqual([expect.stringMatching(HTML_REFUSED)]);
+          expect(ran.stderr).not.toMatch(/FATAL|\n\s+at /);
+          const answer = JSON.parse(ran.stdout) as { refused: { code: string; message: string } };
+          expect(answer.refused.code).toBe('ORG_UNTYPED');
+          expect(`refused (ORG_UNTYPED): ${answer.refused.message}`).toMatch(HTML_REFUSED);
         }
       },
       STARTS_WITHIN,

@@ -189,6 +189,43 @@ describe('typeCloneTarget', () => {
     expect((await refusedBy(access)).stderr[0]).toContain('View Setup and Configuration');
   });
 
+  it('says a reason of several lines on one line, which the answer of its exit reads under ORG_UNTYPED', async () => {
+    // What jsforce says of an org that answers a page of HTML: deleted,
+    // refreshed or under maintenance (`HttpApi`, `http-api.js`).
+    const html = Object.assign(
+      new Error(
+        'HTTP response contains html content.\nCheck that the org exists and can be reached.\n\n' +
+          'HTTP status code: 404.\nREST API Status Codes and Error Responses:\n' +
+          'https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/errorcodes.htm' +
+          '\n\nSee `error.data` for the full html response.',
+      ),
+      { errorCode: 'ERROR_HTTP_404' },
+    );
+    const ended = await exitOf(() =>
+      typeCloneTarget(
+        {
+          query: async () => {
+            throw html;
+          },
+        } as unknown as Connection,
+        'TGT',
+      ),
+    );
+    const message =
+      'TGT did not say what org it is (HTTP response contains html content. Check that the org ' +
+      'exists and can be reached. HTTP status code: 404. REST API Status Codes and Error ' +
+      'Responses: https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/' +
+      'errorcodes.htm See `error.data` for the full html response.), and sandforge clone ' +
+      'writes to no org it cannot tell from a production one. Nothing was written.';
+
+    expect(ended).toEqual({ code: 1, stderr: [`refused (ORG_UNTYPED): ${message}\n`] });
+    // Read on eight lines, the last one taken for the reason, it was FAILED.
+    expect(
+      failureAnswer({ tool: 'sandforge-clone', exitCode: 1, stderr: ended.stderr.join('') })
+        .refused,
+    ).toEqual({ code: 'ORG_UNTYPED', message });
+  });
+
   it('gives the org as typeOrg types it, and says nothing', async () => {
     const ended = await exitOf(() => typeCloneTarget(orgSaying({ IsSandbox: true }), 'TGT'));
 
