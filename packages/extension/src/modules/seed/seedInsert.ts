@@ -82,6 +82,7 @@ import type {
 } from '../../core/engine/BulkApiExecutor.js';
 import type { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import { ChunkedBulkExecutor } from '../../core/engine/ChunkedBulkExecutor.js';
+import { closedOnceNamed, heldLine, type CallLine } from '../../core/engine/callLines.js';
 import {
   lockedRowsLine,
   refusedForALock,
@@ -237,8 +238,14 @@ export interface SeedInsertDeps {
 
 /** See {@link SeedInsertDeps.calls}. */
 export interface SeedInsertCalls {
-  /** A call of `rows` records of an object is about to go; `call.job` once the org opened its job. */
-  sending(objectApiName: string, rows: number, call?: { job?: string }): void;
+  /**
+   * A call of `rows` records of an object is about to go; `call.job` once the
+   * org opened its job.
+   *
+   * @returns The promise of its line in the run's file: the call goes, or the
+   *   job is closed, once it is written; nothing for a hook that keeps none.
+   */
+  sending(objectApiName: string, rows: number, call?: { job?: string }): CallLine;
   /** The call answered: the records it created, none included. */
   answered(objectApiName: string, ids: readonly string[]): void;
   /**
@@ -513,8 +520,11 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
         send: async (part) => {
           const batch = part.map((index) => records[index]);
           // Kept before it goes, each smaller call as its own: a run killed
-          // during one names that call and its records, none other.
-          deps.calls?.sending(objectApiName, batch.length);
+          // during one names that call and its records, none other. The
+          // call waits for its line to be on the disk: put in the file's
+          // queue and left, the line came after the call, and a run killed
+          // in between named nothing of it.
+          await deps.calls?.sending(objectApiName, batch.length);
           let tries = 0;
           const retryResult = await retry.execute(async () => {
             // Said again before each try after the first, once its wait is
@@ -522,7 +532,7 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
             // of a run killed during it looks a minute past that. Dated by
             // its first try alone, a call tried again after a wait wrote past
             // the window the sweep looked through, and was settled all the same.
-            if (tries++ > 0) deps.calls?.sending(objectApiName, batch.length);
+            if (tries++ > 0) await deps.calls?.sending(objectApiName, batch.length);
             // Seeded rows are invented and land in an org that may already
             // hold rows like them — a duplicate rule stops exactly that. Forge
             // learnt it in 1.25.3 and Sync in 1.28.0; a hundred seeded
@@ -788,15 +798,20 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
       // API path.
       if (signal.aborted) return { successIds: [], errors: [], stopped: true };
       const chunkedExecutor = new ChunkedBulkExecutor({ signal });
+      // The job is created once its line is written, and closed once the
+      // line naming it by its id is (`closedOnceNamed`).
+      let named: CallLine;
       const bulkDeps: BulkApiExecutorDeps = {
-        connection: conn,
+        connection: closedOnceNamed(conn, () => named),
         bulkManager,
         onProgress: (processed, total) => {
           deps.onProgress(processed, total, `Streaming insert ${objectApiName}`);
         },
-        onOpened: (job) => deps.calls?.sending(objectApiName, records.length, { job }),
+        onOpened: (job) => {
+          named = heldLine(deps.calls?.sending(objectApiName, records.length, { job }));
+        },
       };
-      deps.calls?.sending(objectApiName, records.length);
+      await deps.calls?.sending(objectApiName, records.length);
       const streamResult = await chunkedExecutor.executeChunked(
         bulkDeps,
         objectApiName,
@@ -844,16 +859,21 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
       // its upload, which wrote nothing but asked the org for a job, and
       // for its abort, for an insert that never started.
       if (signal.aborted) return { successIds: [], errors: [], stopped: true };
+      // The job is created once its line is written, and closed once the
+      // line naming it by its id is (`closedOnceNamed`).
+      let named: CallLine;
       const bulkDeps: BulkApiExecutorDeps = {
-        connection: conn,
+        connection: closedOnceNamed(conn, () => named),
         bulkManager,
         onProgress: (processed, total) => {
           deps.onProgress(processed, total, `Bulk insert ${objectApiName}`);
         },
         signal,
-        onOpened: (job) => deps.calls?.sending(objectApiName, records.length, { job }),
+        onOpened: (job) => {
+          named = heldLine(deps.calls?.sending(objectApiName, records.length, { job }));
+        },
       };
-      deps.calls?.sending(objectApiName, records.length);
+      await deps.calls?.sending(objectApiName, records.length);
       const bulkResult = await bulkExecutor.executeBulk(bulkDeps, objectApiName, 'insert', records);
       deps.calls?.answered(objectApiName, bulkResult.aborted ? [] : bulkResult.successIds);
       // Never sent again on a guess: a job the cancel aborted, or one whose

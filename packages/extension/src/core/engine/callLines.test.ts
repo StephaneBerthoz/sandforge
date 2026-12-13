@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+import type { BulkApiConnection } from './BulkApiExecutor.js';
+import { bothLines, closedOnceNamed, heldLine } from './callLines.js';
+
+/** A connection whose one job says each gesture it is sent, its id once opened. */
+function connectionTelling() {
+  const gestures: string[] = [];
+  const connection: BulkApiConnection = {
+    bulk2: {
+      createJob: () => {
+        let id: string | undefined;
+        return {
+          get id() {
+            return id;
+          },
+          open: async () => {
+            id = '750000000000001AAA';
+            gestures.push('open');
+          },
+          uploadData: async () => {
+            gestures.push('upload');
+          },
+          close: async () => {
+            gestures.push('close');
+          },
+          abort: async () => {
+            gestures.push('abort');
+          },
+          check: async () => ({ state: 'JobComplete' }),
+          getAllResults: async () => [],
+        };
+      },
+    },
+  };
+  return { connection, gestures };
+}
+
+/** A line the test settles when it says. */
+function lineHeld() {
+  let settle: (refusal?: Error) => void = () => undefined;
+  const line = new Promise<void>((resolve, reject) => {
+    settle = (refusal) => (refusal ? reject(refusal) : resolve());
+  });
+  return { line, settle };
+}
+
+const turns = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+describe('closedOnceNamed', () => {
+  it('closes a job only once the line naming it is written', async () => {
+    const { connection, gestures } = connectionTelling();
+    const { line, settle } = lineHeld();
+    const job = closedOnceNamed(connection, () => line).bulk2.createJob({
+      operation: 'insert',
+      object: 'Contact',
+    });
+    await job.open();
+    expect(job.id).toBe('750000000000001AAA');
+
+    const closing = job.close();
+    await turns();
+    expect(gestures).toEqual(['open']);
+    settle();
+    await closing;
+
+    expect(gestures).toEqual(['open', 'close']);
+  });
+
+  it('aborts the job, never closed, when its line could not be written, and says why', async () => {
+    const { connection, gestures } = connectionTelling();
+    const { line, settle } = lineHeld();
+    const job = closedOnceNamed(connection, () => line).bulk2.createJob({
+      operation: 'insert',
+      object: 'Contact',
+    });
+    await job.open();
+
+    const closing = job.close();
+    settle(new Error('ENOSPC: no space left on device'));
+
+    await expect(closing).rejects.toThrow('ENOSPC');
+    expect(gestures).toEqual(['open', 'abort']);
+  });
+
+  it('closes at once a job of a writer that keeps no line', async () => {
+    const { connection, gestures } = connectionTelling();
+    const job = closedOnceNamed(connection, () => undefined).bulk2.createJob({
+      operation: 'insert',
+      object: 'Contact',
+    });
+
+    await job.close();
+
+    expect(gestures).toEqual(['close']);
+  });
+});
+
+describe('the lines of a call', () => {
+  it('settles the lines of two hooks once both are written', async () => {
+    const first = lineHeld();
+    const second = lineHeld();
+    let settled = false;
+    void bothLines(first.line, second.line)?.then(() => (settled = true));
+
+    first.settle();
+    await turns();
+    expect(settled).toBe(false);
+    second.settle();
+    await turns();
+
+    expect(settled).toBe(true);
+  });
+
+  it('hands back the one line there is, and nothing when no hook keeps one', () => {
+    const { line } = lineHeld();
+
+    expect(bothLines(undefined, line)).toBe(line);
+    expect(bothLines(line, undefined)).toBe(line);
+    expect(bothLines(undefined, undefined)).toBeUndefined();
+    expect(heldLine(undefined)).toBeUndefined();
+  });
+
+  it('lets a refused line nobody waits for end no process, and still refuses whoever waits', async () => {
+    const unhandled: unknown[] = [];
+    const note = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', note);
+    try {
+      const { line, settle } = lineHeld();
+      const left = bothLines(line, Promise.resolve());
+      heldLine(line);
+      settle(new Error('EROFS: read-only file system'));
+      await turns();
+
+      expect(unhandled).toEqual([]);
+      await expect(left).rejects.toThrow('EROFS');
+    } finally {
+      process.off('unhandledRejection', note);
+    }
+  });
+});

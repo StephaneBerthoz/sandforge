@@ -1,0 +1,257 @@
+/**
+ * A seed's call goes once its line is on the disk.
+ *
+ * Its comment said "Kept before it goes" above a line put in the file's queue
+ * and left: the call went at once, and a run killed in between left a call no
+ * line named, which no removal listed. Here the insert waits for the line:
+ * each try of a REST call, the creation of a Bulk API job, and its close once
+ * the line naming it by its id is written.
+ *
+ * Killed for real: a process of its own (`cli/testing/writeAheadProbe.ts`)
+ * mounts the real store of the seeds and the real insert on an org that sends
+ * itself SIGKILL the moment the gesture is entered. Then a new store reads
+ * the folder, as `seed --remove … --sweep-list` reads the run's file: the
+ * call it names under way is the one its listing names (`inFlightCall`).
+ */
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path, { join, resolve } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
+import { RetryableOperation } from '../../core/engine/RetryableOperation.js';
+import { restCallsOpen } from '../sync/inFlightCall.js';
+import { SyncRunCreations, type SyncRunCreationsDeps } from '../sync/SyncRunCreations.js';
+import { seedInsert, type SeedInsertConnection } from './seedInsert.js';
+import { nodeSeedRunCreations, SEED_RUNS_DIR, SeedRunCreations } from './SeedRunCreations.js';
+import { seedInsertCalls } from './seedRunCalls.js';
+
+const PROBE = resolve(__dirname, '..', '..', '..', 'cli', 'testing', 'writeAheadProbe.ts');
+/** Long enough for tsx to start the probe on a loaded Windows runner. */
+const STARTS_WITHIN = 120_000;
+/** The run, target and job the probe writes, as it names them. */
+const RUN = 'write-ahead-run';
+const TARGET = '00D000000000002AAA';
+const JOB = '750000000000001AAA';
+
+let folder: string;
+
+beforeEach(() => {
+  folder = mkdtempSync(join(tmpdir(), 'seed-write-ahead-'));
+});
+
+afterEach(() => {
+  rmSync(folder, { recursive: true, force: true });
+});
+
+/** Run the probe's seed, which kills itself at `gesture`: how it ended. */
+function killedAt(gesture: 'call' | 'create' | 'close') {
+  const ran = spawnSync(process.execPath, ['--import', 'tsx', PROBE, 'seed', gesture, folder], {
+    cwd: resolve(__dirname, '..', '..', '..'),
+    encoding: 'utf8',
+    timeout: STARTS_WITHIN,
+  });
+  return { signal: ran.signal, stderr: ran.stderr };
+}
+
+/** The run as a new store reads it from the folder, as its removal reads it. */
+async function readBack() {
+  const run = await nodeSeedRunCreations(folder).get(RUN);
+  if (!run) throw new Error(`no run ${RUN} in ${folder}`);
+  return run;
+}
+
+describe('a seed killed the moment its insert sends', () => {
+  it('names the REST call it was killed in, every time: what its removal lists', async () => {
+    for (let time = 1; time <= 2; time++) {
+      rmSync(folder, { recursive: true, force: true });
+      const ended = killedAt('call');
+      expect(ended.signal, ended.stderr).toBe('SIGKILL');
+
+      const run = await readBack();
+      expect(run.created).toEqual([{ objectApiName: 'Contact', ids: expect.any(Array) }]);
+      expect(restCallsOpen(run)).toEqual([
+        { objectApiName: 'Contact', rows: 2, at: run.inFlight?.at },
+      ]);
+    }
+  });
+
+  it('names the Bulk API job it was killed creating', async () => {
+    const ended = killedAt('create');
+    expect(ended.signal, ended.stderr).toBe('SIGKILL');
+
+    const run = await readBack();
+    expect(restCallsOpen(run)).toEqual([
+      { objectApiName: 'Contact', rows: 3, at: run.inFlight?.at },
+    ]);
+  });
+
+  it('names by its id the Bulk API job it was killed closing, which its removal reads back', async () => {
+    const ended = killedAt('close');
+    expect(ended.signal, ended.stderr).toBe('SIGKILL');
+
+    const run = await readBack();
+    expect(run.jobs).toEqual([expect.objectContaining({ objectApiName: 'Contact', job: JOB })]);
+  });
+});
+
+/** A disk in memory whose writes of a line the test names wait until it lets them go. */
+function heldDisk(holds: (line: string) => boolean) {
+  const files = new Map<string, string>();
+  const held: Array<() => void> = [];
+  const deps: SyncRunCreationsDeps = {
+    storagePath: path.join(path.sep, 'storage'),
+    runsDir: SEED_RUNS_DIR,
+    readFile: async (filePath) => {
+      const text = files.get(filePath);
+      if (text === undefined) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+      return text;
+    },
+    writeFile: async (filePath, content) => {
+      files.set(filePath, content);
+    },
+    appendFile: async (filePath, content) => {
+      if (holds(content)) await new Promise<void>((resolve) => held.push(resolve));
+      files.set(filePath, (files.get(filePath) ?? '') + content);
+    },
+    rename: async () => undefined,
+    mkdir: async () => undefined,
+    rm: async () => undefined,
+    listFiles: async () => [],
+  };
+  /** Let the writes held so far go, and wait for the insert to come to what it does next. */
+  const release = async (): Promise<void> => {
+    for (const go of held.splice(0)) go();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  };
+  const lines = (): string[] => [...files.values()].join('').trim().split('\n');
+  return { deps, release, lines };
+}
+
+/** Let the insert come to its next gesture: a few turns of the loop. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+/** An org that answers each REST call, its first try refused for a lock when told. */
+function orgAnswering(lockedFirst = false) {
+  const gestures: string[] = [];
+  let made = 0;
+  let tries = 0;
+  const conn = {
+    sobject: () => ({
+      create: async (rows: unknown[]) => {
+        gestures.push(`create ${rows.length}`);
+        if (lockedFirst && tries++ === 0) {
+          throw Object.assign(new Error('unable to obtain exclusive access to this record'), {
+            errorCode: 'UNABLE_TO_LOCK_ROW',
+          });
+        }
+        return rows.map(() => ({
+          id: `003${String(++made).padStart(12, '0')}AAA`,
+          success: true,
+          errors: [],
+        }));
+      },
+    }),
+    // No duplicate rule watches the contacts.
+    query: async () => ({ records: [] }),
+    bulk2: {
+      createJob: () => {
+        gestures.push('createJob');
+        let id: string | undefined;
+        return {
+          get id() {
+            return id;
+          },
+          open: async () => {
+            id = JOB;
+            gestures.push('open');
+          },
+          uploadData: async () => {
+            gestures.push('upload');
+          },
+          close: async () => {
+            gestures.push('close');
+          },
+          abort: async () => {
+            gestures.push('abort');
+          },
+          check: async () => ({ state: 'JobComplete', numberRecordsProcessed: 3 }),
+          getAllResults: async () =>
+            [1, 2, 3].map((n) => ({ success: true, id: `003${String(n).padStart(12, '0')}AAA` })),
+        };
+      },
+    },
+  };
+  return { conn: conn as unknown as SeedInsertConnection, gestures };
+}
+
+function insertOver(
+  org: ReturnType<typeof orgAnswering>,
+  disk: ReturnType<typeof heldDisk>,
+  threshold = 10_000,
+) {
+  const recorder = new SeedRunCreations(new SyncRunCreations(disk.deps)).recorder({
+    runId: RUN,
+    targetOrgId: TARGET,
+  });
+  const stop = new AbortController();
+  return seedInsert({
+    conn: org.conn,
+    bulkThreshold: threshold,
+    bulkManager: new BulkApiManager(),
+    retry: new RetryableOperation({
+      retryConfig: { maxRetries: 1, initialDelay: 0, jitter: false },
+      signal: stop.signal,
+    }),
+    signal: stop.signal,
+    label: 'seed:execute op-1',
+    log: () => undefined,
+    onProgress: () => undefined,
+    calls: seedInsertCalls(recorder),
+  });
+}
+
+const contacts = (count: number) =>
+  Array.from({ length: count }, (_, n) => ({ LastName: `Contact ${n + 1}` }));
+
+describe("a seed's call waits for its line in the run's file", () => {
+  it('sends no REST call before its line is written, each call and each try', async () => {
+    const disk = heldDisk((line) => line.includes('"sending"'));
+    const org = orgAnswering(true);
+    const inserting = insertOver(org, disk)('org', 'Contact', contacts(3), 2);
+
+    await settle();
+    expect(org.gestures).toEqual([]);
+    await disk.release();
+    // The first try, refused for a lock; the second waits for its own line.
+    expect(org.gestures).toEqual(['create 2']);
+    await disk.release();
+    expect(org.gestures).toEqual(['create 2', 'create 2']);
+    await disk.release();
+    expect(org.gestures).toEqual(['create 2', 'create 2', 'create 1']);
+    const result = await inserting;
+
+    expect(result.successIds).toHaveLength(3);
+    expect(disk.lines().filter((line) => line.includes('"sending"'))).toHaveLength(3);
+  });
+
+  it('creates no Bulk API job before its line is written, and closes none before the line naming it by its id is', async () => {
+    const disk = heldDisk((line) => line.includes('"sending"'));
+    const org = orgAnswering();
+    const inserting = insertOver(org, disk, 2)('org', 'Contact', contacts(3), 200);
+
+    await settle();
+    expect(org.gestures).toEqual([]);
+    await disk.release();
+    expect(org.gestures).toEqual(['createJob', 'open', 'upload']);
+    expect(disk.lines().some((line) => line.includes(JOB))).toBe(false);
+    await disk.release();
+    expect(org.gestures).toEqual(['createJob', 'open', 'upload', 'close']);
+    await inserting;
+
+    expect(disk.lines().filter((line) => line.includes('"sending"'))).toEqual([
+      expect.not.stringContaining(JOB),
+      expect.stringContaining(`"job":"${JOB}"`),
+    ]);
+  });
+});

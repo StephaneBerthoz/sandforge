@@ -58,6 +58,7 @@ import {
 import { MADE_KEPT_PER_OBJECT } from '../forge/sweepTies.js';
 import { SyncIdMap, type SyncLinkPair } from './SyncIdMap.js';
 import { THIS_HOST, type RunWriterHost } from './runWriter.js';
+import type { CallLine } from '../../core/engine/callLines.js';
 
 /** The directory, under the extension's storage, that the runs' files go in. */
 export const SYNC_RUNS_DIR = 'sync-runs';
@@ -1472,8 +1473,13 @@ export interface SyncCreationRecorder {
    * so a run cut short while it is under way says so (`SyncRunKept.inFlight`).
    * Said again with `call.job` once the org has opened the Bulk API job the
    * call is, and with `call.upsert` for a call that upserts.
+   *
+   * @returns Settled once the file has the line: the writer waits for it
+   *   before the call goes, or before it closes the job. Put in a queue and
+   *   left, the line came after the call, and a run killed in between left a
+   *   call no line named, which the next run copied again.
    */
-  sending?(objectApiName: string, rows: number, call?: SendingCall): void;
+  sending?(objectApiName: string, rows: number, call?: SendingCall): CallLine;
   /**
    * The call {@link sending} announced answered: what it created, none
    * included, written at once, naming the Bulk API job the call is when the
@@ -1495,8 +1501,12 @@ export interface SyncCreationRecorder {
    * `SyncRunKept.lastWriteAt`), and never a call under way. Before anything
    * the run created, only the first is kept, and written with the file's
    * first line.
+   *
+   * @returns Settled once the file has the line, as {@link sending}'s; at
+   *   once for a line held for the file's first, which no call waits on: a
+   *   file never begins on it.
    */
-  writing?(objectApiName: string, rows: number): void;
+  writing?(objectApiName: string, rows: number): CallLine;
   /**
    * The run has just written again `rows` records of `objectApiName` it
    * created — the lookups it left out of them, set once the records they name
@@ -1663,7 +1673,12 @@ export class SyncRunCreations {
     let held: unknown;
     /** The checkpoint taken before the run's first write, until the file begins. */
     let checkpointHeld: unknown;
-    const append = (line: unknown): void => {
+    /**
+     * Put `line` in the file's queue, after every line before it: settled once
+     * the file has it, or once it could not take it, which {@link flush} says.
+     * A line no call waits for is left to the queue.
+     */
+    const append = (line: unknown): CallLine => {
       queued = true;
       const before = held;
       held = undefined;
@@ -1687,6 +1702,7 @@ export class SyncRunCreations {
           failure = err instanceof Error ? err.message : String(err);
         }
       });
+      return writes;
     };
     /** The ids the calls' answers wrote, until the write they belong to returned. */
     const answeredIds = new Set<string>();
@@ -1719,14 +1735,14 @@ export class SyncRunCreations {
           ids.filter((id) => !answeredIds.delete(id.slice(0, 15))),
         ),
       sending: (objectApiName, rows, call) => {
-        if (rows <= 0 || !objectSchema.safeParse(objectApiName).success) return;
+        if (rows <= 0 || !objectSchema.safeParse(objectApiName).success) return undefined;
         const job = call?.job !== undefined && idSchema.safeParse(call.job).success ? call.job : '';
         // A call goes, then is said again with its job once the org opened it.
         if (job !== '') jobOf.set(objectApiName, job);
         else jobOf.delete(objectApiName);
         const at = new Date().toISOString();
         sentAt.set(objectApiName, at);
-        append({
+        return append({
           sending: {
             object: objectApiName,
             rows,
@@ -1765,13 +1781,14 @@ export class SyncRunCreations {
         inLines(objectApiName, valid, at, IDS_PER_LINE);
       },
       writing: (objectApiName, rows) => {
-        if (rows <= 0 || !objectSchema.safeParse(objectApiName).success) return;
+        if (rows <= 0 || !objectSchema.safeParse(objectApiName).success) return undefined;
         const line = { writing: { object: objectApiName, rows, at: new Date().toISOString() } };
         // Written as it comes once the file is begun: the last of them is
         // when the run last wrote. Before it, only the first is held, and a
         // line that begins the file is later than any after it.
-        if (queued) append(line);
-        else held ??= line;
+        if (queued) return append(line);
+        held ??= line;
+        return undefined;
       },
       touched: (objectApiName, rows) => {
         if (rows <= 0 || !objectSchema.safeParse(objectApiName).success) return;

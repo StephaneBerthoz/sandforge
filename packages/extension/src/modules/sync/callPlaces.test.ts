@@ -52,7 +52,9 @@ describe('answeredInOrder', () => {
     const told: string[] = [];
     const calls = answeredInOrder(
       (offset, outcomes) => told.push(`answered ${offset} ${outcomes.length}`),
-      (rows) => told.push(`sending ${rows}`),
+      (rows) => {
+        told.push(`sending ${rows}`);
+      },
     );
 
     calls.sending('Contact', 'insert', 2);

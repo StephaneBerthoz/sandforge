@@ -18,6 +18,7 @@
  * calls had created, and copied them a second time.
  */
 
+import type { CallLine } from '../../core/engine/callLines.js';
 import type { WriterCalls } from './BulkDataWriter.js';
 import type { OperationOutcome } from './DataSync.js';
 
@@ -32,18 +33,20 @@ import type { OperationOutcome } from './DataSync.js';
  * each told at its own place (`at`): taken as the next ones, the records the
  * second try saved were journalled against rows past the end of the insert.
  * Such a call answered with none is told once, with none: told nothing, it
- * stayed under way in a Frozen load's journal.
+ * stayed under way in a Frozen load's journal. What `onSending` hands back —
+ * the promise of the line its journal keeps of the call — goes back to the
+ * writer, which sends the call once it is written.
  */
 export function answeredInOrder(
   onAnswered: ((offset: number, outcomes: readonly OperationOutcome[]) => void) | undefined,
-  onSending?: (rows: number) => void,
+  onSending?: (rows: number) => CallLine,
 ): WriterCalls {
   let offset = 0;
   let sent = 0;
   return {
     sending: (_objectName, _operation, rows) => {
       sent = rows;
-      onSending?.(rows);
+      return onSending?.(rows);
     },
     answered: (_objectName, _operation, outcomes, at) => {
       if (at && outcomes.length > 0) {

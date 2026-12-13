@@ -70,7 +70,9 @@ describe('a Sync run whose REST call broke once out', () => {
       Array.from({ length: 5 }, (_, n) => ({ LastName: `Contact ${n}` })),
       2,
       {
-        sending: (_object, _operation, rows) => told.push(`sending ${rows}`),
+        sending: (_object, _operation, rows) => {
+          told.push(`sending ${rows}`);
+        },
         broken: (_object, _operation, rows) => told.push(`broken ${rows}`),
         answered: (_object, _operation, answered) => told.push(`answered ${answered.length}`),
       },

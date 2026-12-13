@@ -33,17 +33,18 @@ export function seedWriterCalls(
   onCreated?: (count: number) => void,
 ): WriterCalls {
   return {
-    sending: (objectName, operation, rows) => {
-      if (!creates(operation)) return;
-      recorder.sending(objectName, rows, operation === 'upsert' ? { upsert: true } : undefined);
-    },
-    opened: (objectName, operation, rows, jobId) => {
-      if (!creates(operation)) return;
-      recorder.sending(objectName, rows, {
-        job: jobId,
-        ...(operation === 'upsert' ? { upsert: true } : {}),
-      });
-    },
+    // Each line handed back to the writer, which sends the call once it is written.
+    sending: (objectName, operation, rows) =>
+      creates(operation)
+        ? recorder.sending(objectName, rows, operation === 'upsert' ? { upsert: true } : undefined)
+        : undefined,
+    opened: (objectName, operation, rows, jobId) =>
+      creates(operation)
+        ? recorder.sending(objectName, rows, {
+            job: jobId,
+            ...(operation === 'upsert' ? { upsert: true } : {}),
+          })
+        : undefined,
     broken: (objectName, operation, rows) => {
       if (creates(operation)) recorder.broken?.(objectName, rows);
     },

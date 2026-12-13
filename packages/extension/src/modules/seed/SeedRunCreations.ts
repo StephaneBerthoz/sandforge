@@ -64,6 +64,7 @@ import {
   type SyncRunKept,
   type SyncRunRemovalState,
 } from '../sync/SyncRunCreations.js';
+import type { CallLine } from '../../core/engine/callLines.js';
 import type { SyncRemovalStateStore } from '../sync/SyncRunRemoval.js';
 import { nodeSeedRunsDropped, type SeedRunsDropped } from './seedRunsDropped.js';
 import type { SeedRunLink } from './seedRunLinks.js';
@@ -216,8 +217,12 @@ export interface SeedRunRecorder {
    * API job — and, once the org has opened the job, its id (`call.job`):
    * written at once, so a run cut short while the call is under way names it
    * (`SyncRunKept.inFlight`), and a job that ran on is read back by its id.
+   *
+   * @returns Settled once the file has the line, which the writer waits for
+   *   before the call goes, or before it closes the job
+   *   (`SyncCreationRecorder.sending`).
    */
-  sending(objectApiName: ApiName, rows: number, call?: SendingCall): void;
+  sending(objectApiName: ApiName, rows: number, call?: SendingCall): CallLine;
   /**
    * The call {@link sending} announced answered: what it created, none
    * included, written at once.
@@ -359,7 +364,7 @@ export class SeedRunCreations implements SyncRemovalStateStore {
       sending: (objectApiName, rows, call) => {
         if (call?.job !== undefined) unanswered.set(objectApiName, call.job);
         else unanswered.delete(objectApiName);
-        recorder.sending?.(objectApiName, rows, call);
+        return recorder.sending?.(objectApiName, rows, call);
       },
       broken: (objectApiName, rows) => {
         broke = true;

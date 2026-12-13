@@ -27,6 +27,12 @@ import type { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import { ChunkedBulkExecutor } from '../../core/engine/ChunkedBulkExecutor.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import {
+  bothLines,
+  closedOnceNamed,
+  heldLine,
+  type CallLine,
+} from '../../core/engine/callLines.js';
+import {
   lockedRowsLine,
   refusedForALock,
   sendLockedRowsAgain,
@@ -238,15 +244,24 @@ export interface WriterCalls {
     rows: ReadonlyArray<Record<string, unknown>>,
     externalIdField?: string,
   ): Promise<string | undefined>;
-  /** A call of `rows` rows of `objectName` is about to go. */
-  sending(objectName: string, operation: BulkOperation, rows: number): void;
+  /**
+   * A call of `rows` rows of `objectName` is about to go.
+   *
+   * @returns The promise of the line that names it in the run's file, which
+   *   the writer waits for before the call goes — each try of a REST call,
+   *   before a Bulk API job is created —; nothing for a hook that keeps none.
+   */
+  sending(objectName: string, operation: BulkOperation, rows: number): CallLine;
   /**
    * The call {@link sending} announced is a Bulk API job, which the org has
    * just opened under `jobId`, before anything of it is closed: the job runs
    * on to its end on the org's side whatever becomes of the window, and is
    * read back by this id (`readJobCreated`).
+   *
+   * @returns The promise of the line naming the job by its id, which the
+   *   writer waits for before it closes the job (`closedOnceNamed`).
    */
-  opened?(objectName: string, operation: BulkOperation, rows: number, jobId: string): void;
+  opened?(objectName: string, operation: BulkOperation, rows: number, jobId: string): CallLine;
   /**
    * The REST call {@link sending} announced broke once it was out
    * (`whatTheWriteLeft`): its answer never came back, and the org may hold
@@ -279,14 +294,17 @@ function bothCalls(
     before: async (objectName, operation, rows, externalIdField) =>
       (await own.before?.(objectName, operation, rows, externalIdField)) ??
       (await more.before?.(objectName, operation, rows, externalIdField)),
-    sending: (objectName, operation, rows) => {
-      own.sending(objectName, operation, rows);
-      more.sending(objectName, operation, rows);
-    },
-    opened: (objectName, operation, rows, jobId) => {
-      own.opened?.(objectName, operation, rows, jobId);
-      more.opened?.(objectName, operation, rows, jobId);
-    },
+    // The call goes once each hook's line is written.
+    sending: (objectName, operation, rows) =>
+      bothLines(
+        own.sending(objectName, operation, rows),
+        more.sending(objectName, operation, rows),
+      ),
+    opened: (objectName, operation, rows, jobId) =>
+      bothLines(
+        own.opened?.(objectName, operation, rows, jobId),
+        more.opened?.(objectName, operation, rows, jobId),
+      ),
     broken: (objectName, operation, rows) => {
       own.broken?.(objectName, operation, rows);
       more.broken?.(objectName, operation, rows);
@@ -334,20 +352,22 @@ export function syncWriterCalls(
             overwrites.before(objectName, operation, rows, externalIdField),
         }
       : {}),
-    sending: (objectName, operation, rows) => {
-      if (creates(operation)) {
-        recorder.sending?.(objectName, rows, operation === 'upsert' ? { upsert: true } : undefined);
-      } else {
-        recorder.writing?.(objectName, rows);
-      }
-    },
-    opened: (objectName, operation, rows, jobId) => {
-      if (!creates(operation)) return;
-      recorder.sending?.(objectName, rows, {
-        job: jobId,
-        ...(operation === 'upsert' ? { upsert: true } : {}),
-      });
-    },
+    // Each line handed back to the writer, which sends the call once it is written.
+    sending: (objectName, operation, rows) =>
+      creates(operation)
+        ? recorder.sending?.(
+            objectName,
+            rows,
+            operation === 'upsert' ? { upsert: true } : undefined,
+          )
+        : recorder.writing?.(objectName, rows),
+    opened: (objectName, operation, rows, jobId) =>
+      creates(operation)
+        ? recorder.sending?.(objectName, rows, {
+            job: jobId,
+            ...(operation === 'upsert' ? { upsert: true } : {}),
+          })
+        : undefined,
     broken: (objectName, operation, rows) => {
       if (creates(operation)) recorder.broken?.(objectName, rows);
     },
@@ -753,15 +773,20 @@ export class BulkDataWriter {
     );
     if (refused) return refused;
     const chunkedExecutor = new ChunkedBulkExecutor({ signal: this.deps.signal });
-    calls?.sending(objectName, operation, records.length);
+    // The job is created once its line is written, and closed once the line
+    // naming it by its id is: see `closedOnceNamed`.
+    let named: CallLine;
     const bulkDeps: BulkApiExecutorDeps = {
-      connection: jsforceBulk(this.deps.connection),
+      connection: closedOnceNamed(jsforceBulk(this.deps.connection), () => named),
       bulkManager: this.deps.bulkManager,
       onProgress: (processed, total) => {
         this.deps.onProgress(processed, total, `Streaming ${operation} ${objectName}`);
       },
-      onOpened: (jobId) => calls?.opened?.(objectName, operation, records.length, jobId),
+      onOpened: (jobId) => {
+        named = heldLine(calls?.opened?.(objectName, operation, records.length, jobId));
+      },
     };
+    await calls?.sending(objectName, operation, records.length);
     const streamResult = await chunkedExecutor.executeChunked(
       bulkDeps,
       objectName,
@@ -811,14 +836,19 @@ export class BulkDataWriter {
     // for a write that never started.
     if (this.deps.signal?.aborted) throw new WriteCancelledError(objectName);
 
+    // The job is created once its line is written, and closed once the line
+    // naming it by its id is: see `closedOnceNamed`.
+    let named: CallLine;
     const bulkDeps: BulkApiExecutorDeps = {
-      connection: jsforceBulk(this.deps.connection),
+      connection: closedOnceNamed(jsforceBulk(this.deps.connection), () => named),
       bulkManager: this.deps.bulkManager,
       onProgress: (processed, total) => {
         this.deps.onProgress(processed, total, `Bulk ${operation} ${objectName}`);
       },
       signal: this.deps.signal,
-      onOpened: (jobId) => calls?.opened?.(objectName, operation, records.length, jobId),
+      onOpened: (jobId) => {
+        named = heldLine(calls?.opened?.(objectName, operation, records.length, jobId));
+      },
     };
     const refused = await this.refusedBefore(
       calls,
@@ -828,7 +858,7 @@ export class BulkDataWriter {
       externalIdField,
     );
     if (refused) return refused;
-    calls?.sending(objectName, operation, records.length);
+    await calls?.sending(objectName, operation, records.length);
     const bulkResult = await this.deps.bulkExecutor.executeBulk(
       bulkDeps,
       objectName,
@@ -1196,9 +1226,11 @@ export class BulkDataWriter {
       // writes long after the date its first line gave it, and the sweep of
       // a run stopped during it looks from that date to a minute after. What
       // the call writes over was kept once, before the first: a try again
-      // sends the same rows.
-      const retryResult = await this.retryOp.execute(() => {
-        calls?.sending(objectName, operation, batch.length);
+      // sends the same rows. Each try goes once its line is on the disk: a
+      // run killed as the call went names it, and the next run of the
+      // configuration is refused rather than copying its rows again.
+      const retryResult = await this.retryOp.execute(async () => {
+        await calls?.sending(objectName, operation, batch.length);
         return call(batch);
       });
       // The call failed and the cancel came before it was tried again:

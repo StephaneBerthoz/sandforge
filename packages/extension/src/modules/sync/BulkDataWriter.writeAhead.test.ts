@@ -1,0 +1,295 @@
+/**
+ * A Sync call goes once its line is on the disk.
+ *
+ * The run's recorder put each line in its file's queue and the writer sent the
+ * call at once: a run killed in between left a call its file did not name,
+ * and the next run of the configuration, refused only for a call it named,
+ * copied its rows a second time. Here the writer waits for the line: each try
+ * of a REST call, the creation of a Bulk API job, and its close once the line
+ * naming it by its id is written.
+ *
+ * Killed for real: a process of its own (`cli/testing/writeAheadProbe.ts`)
+ * mounts the real store of the runs and the real writer on an org that sends
+ * itself SIGKILL the moment the gesture is entered, which runs no `finally`
+ * and lets no queued write go. Then a new store reads the folder, as the next
+ * run reads it.
+ */
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path, { join, resolve } from 'node:path';
+import type { Connection } from 'jsforce';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
+import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
+import { BulkDataWriter, syncWriterCalls } from './BulkDataWriter.js';
+import { answeredInOrder } from './callPlaces.js';
+import { earlierRunsOpen } from './earlierRunOpen.js';
+import { restCallsOpen } from './inFlightCall.js';
+import {
+  nodeSyncRunCreations,
+  SyncRunCreations,
+  type SyncRunCreationsDeps,
+} from './SyncRunCreations.js';
+
+const PROBE = resolve(__dirname, '..', '..', '..', 'cli', 'testing', 'writeAheadProbe.ts');
+/** Long enough for tsx to start the probe on a loaded Windows runner. */
+const STARTS_WITHIN = 120_000;
+/** The run, configuration, orgs and job the probe writes, as it names them. */
+const RUN = 'write-ahead-run';
+const CONFIGURATION = 'write-ahead';
+const SOURCE = '00D000000000001AAA';
+const TARGET = '00D000000000002AAA';
+const JOB = '750000000000001AAA';
+
+let folder: string;
+
+beforeEach(() => {
+  folder = mkdtempSync(join(tmpdir(), 'sync-write-ahead-'));
+});
+
+afterEach(() => {
+  rmSync(folder, { recursive: true, force: true });
+});
+
+/** Run the probe, which kills itself at `gesture`: how it ended. */
+function killedAt(writer: 'sync' | 'seed' | 'sync-line', gesture: 'call' | 'create' | 'close') {
+  const ran = spawnSync(process.execPath, ['--import', 'tsx', PROBE, writer, gesture, folder], {
+    cwd: resolve(__dirname, '..', '..', '..'),
+    encoding: 'utf8',
+    timeout: STARTS_WITHIN,
+  });
+  return { signal: ran.signal, status: ran.status, stderr: ran.stderr };
+}
+
+/** The run as a new store reads it from the folder: the next run's reading. */
+async function readBack() {
+  const run = await nodeSyncRunCreations(folder).get(RUN);
+  if (!run) throw new Error(`no run ${RUN} in ${folder}`);
+  return run;
+}
+
+/** What the next run of the configuration finds open in the run, of the contacts it inserts. */
+async function openForTheNextRun() {
+  const runs = nodeSyncRunCreations(folder);
+  return earlierRunsOpen({
+    runs: await runs.list(),
+    configId: CONFIGURATION,
+    sourceOrgId: SOURCE,
+    target: { targetOrgId: TARGET, targetOrganizationId: TARGET },
+    inserts: ['Contact'],
+    pairs: new Map(),
+    pathOf: (runId) => runs.pathOf(runId),
+  }).map(({ objectApiName, rows, why }) => ({ objectApiName, rows, why }));
+}
+
+describe('a Sync run killed the moment its writer sends', () => {
+  it('names the REST call it was killed in, every time, and the next run of the configuration finds it open', async () => {
+    for (let time = 1; time <= 2; time++) {
+      rmSync(folder, { recursive: true, force: true });
+      const ended = killedAt('sync', 'call');
+      expect(ended.signal, ended.stderr).toBe('SIGKILL');
+
+      const run = await readBack();
+      // The first call of two answered, the second named, under way.
+      expect(run.inFlight).toMatchObject({ objectApiName: 'Contact', rows: 2 });
+      expect(restCallsOpen(run)).toEqual([
+        { objectApiName: 'Contact', rows: 2, at: run.inFlight?.at },
+      ]);
+      expect(run.created).toEqual([{ objectApiName: 'Contact', ids: expect.any(Array) }]);
+      expect(await openForTheNextRun()).toEqual([
+        { objectApiName: 'Contact', rows: 2, why: 'call' },
+        { objectApiName: 'Contact', rows: 2, why: 'unpaired' },
+      ]);
+    }
+  });
+
+  it('names the Bulk API job it was killed creating', async () => {
+    const ended = killedAt('sync', 'create');
+    expect(ended.signal, ended.stderr).toBe('SIGKILL');
+
+    const run = await readBack();
+    expect(run.inFlight).toMatchObject({ objectApiName: 'Contact', rows: 3 });
+    expect(run.inFlight?.job).toBeUndefined();
+    expect(await openForTheNextRun()).toEqual([{ objectApiName: 'Contact', rows: 3, why: 'call' }]);
+  });
+
+  it('names by its id the Bulk API job it was killed closing, which the org then writes', async () => {
+    const ended = killedAt('sync', 'close');
+    expect(ended.signal, ended.stderr).toBe('SIGKILL');
+
+    const run = await readBack();
+    expect(run.jobs).toEqual([expect.objectContaining({ objectApiName: 'Contact', job: JOB })]);
+    expect(await openForTheNextRun()).toEqual([{ objectApiName: 'Contact', rows: 3, why: 'job' }]);
+  });
+});
+
+/** A disk in memory whose writes of a line the test names wait until it lets them go. */
+function heldDisk(holds: (line: string) => boolean) {
+  const files = new Map<string, string>();
+  const held: Array<() => void> = [];
+  const deps: SyncRunCreationsDeps = {
+    storagePath: path.join(path.sep, 'storage'),
+    readFile: async (filePath) => {
+      const text = files.get(filePath);
+      if (text === undefined) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+      return text;
+    },
+    writeFile: async (filePath, content) => {
+      files.set(filePath, content);
+    },
+    appendFile: async (filePath, content) => {
+      if (holds(content)) await new Promise<void>((resolve) => held.push(resolve));
+      files.set(filePath, (files.get(filePath) ?? '') + content);
+    },
+    rename: async () => undefined,
+    mkdir: async () => undefined,
+    rm: async () => undefined,
+    listFiles: async () => [],
+  };
+  /** Let the writes held so far go, and wait for the writer to come to what it does next. */
+  const release = async (): Promise<void> => {
+    for (const go of held.splice(0)) go();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  };
+  const lines = (): string[] => [...files.values()].join('').trim().split('\n');
+  return { deps, held, release, lines };
+}
+
+/** Let the writer come to its next gesture: a few turns of the loop. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+/** An org that answers each REST call, its first try refused for a lock when told, and keeps what it was sent. */
+function orgAnswering(lockedFirst = false) {
+  const gestures: string[] = [];
+  let made = 0;
+  let tries = 0;
+  const connection = {
+    sobject: () => ({
+      create: async (rows: unknown[]) => {
+        gestures.push(`create ${rows.length}`);
+        if (lockedFirst && tries++ === 0) {
+          throw Object.assign(new Error('unable to obtain exclusive access to this record'), {
+            errorCode: 'UNABLE_TO_LOCK_ROW',
+          });
+        }
+        return rows.map(() => ({
+          id: `003${String(++made).padStart(12, '0')}AAA`,
+          success: true,
+          errors: [],
+        }));
+      },
+    }),
+    bulk2: {
+      createJob: () => {
+        gestures.push('createJob');
+        let id: string | undefined;
+        return {
+          get id() {
+            return id;
+          },
+          open: async () => {
+            id = JOB;
+            gestures.push('open');
+          },
+          uploadData: async () => {
+            gestures.push('upload');
+          },
+          close: async () => {
+            gestures.push('close');
+          },
+          abort: async () => {
+            gestures.push('abort');
+          },
+          check: async () => ({ id: JOB, state: 'JobComplete', numberRecordsProcessed: 3 }),
+          getAllResults: async () => ({
+            successfulResults: [1, 2, 3].map((n) => ({
+              sf__Id: `003${String(n).padStart(12, '0')}AAA`,
+              sf__Created: 'true',
+              LastName: `Contact ${n}`,
+            })),
+            failedResults: [],
+            unprocessedRecords: [],
+          }),
+        };
+      },
+    },
+  };
+  return { connection: connection as unknown as Connection, gestures };
+}
+
+function writerOver(
+  org: ReturnType<typeof orgAnswering>,
+  disk: ReturnType<typeof heldDisk>,
+  threshold = 10_000,
+) {
+  const recorder = new SyncRunCreations(disk.deps).recorder({
+    runId: RUN,
+    configId: CONFIGURATION,
+    configName: 'Write ahead',
+    sourceOrgId: SOURCE,
+    targetOrgId: TARGET,
+  });
+  return new BulkDataWriter({
+    connection: org.connection,
+    bulkExecutor: new BulkApiExecutor(threshold),
+    bulkManager: new BulkApiManager(),
+    retryConfig: { maxRetries: 1, initialDelay: 0, jitter: false },
+    onProgress: () => undefined,
+    log: () => undefined,
+    calls: syncWriterCalls(recorder),
+  });
+}
+
+const contacts = (count: number) =>
+  Array.from({ length: count }, (_, n) => ({ LastName: `Contact ${n + 1}` }));
+
+describe("a Sync call waits for its line in the run's file", () => {
+  it('sends no REST call before its line is written, each call and each try', async () => {
+    const disk = heldDisk((line) => line.includes('"sending"'));
+    const org = orgAnswering(true);
+    // With the write's own hooks beside the run's, as a Sync write hands
+    // them (`callsAtPlaces`): the call waits for the run's line all the same.
+    const writing = writerOver(org, disk).insert(
+      'Contact',
+      contacts(3),
+      2,
+      answeredInOrder(() => undefined),
+    );
+
+    await settle();
+    expect(org.gestures).toEqual([]);
+    await disk.release();
+    // The first try, refused for a lock; the second waits for its own line.
+    expect(org.gestures).toEqual(['create 2']);
+    await disk.release();
+    expect(org.gestures).toEqual(['create 2', 'create 2']);
+    await disk.release();
+    expect(org.gestures).toEqual(['create 2', 'create 2', 'create 1']);
+    const outcomes = await writing;
+
+    expect(outcomes.every((outcome) => outcome.success)).toBe(true);
+    expect(disk.lines().filter((line) => line.includes('"sending"'))).toHaveLength(3);
+  });
+
+  it('creates no Bulk API job before its line is written, and closes none before the line naming it by its id is', async () => {
+    const disk = heldDisk((line) => line.includes('"sending"'));
+    const org = orgAnswering();
+    const writing = writerOver(org, disk, 2).insert('Contact', contacts(3), 200);
+
+    await settle();
+    expect(org.gestures).toEqual([]);
+    await disk.release();
+    // Opened and uploaded: nothing of it is written until it is closed.
+    expect(org.gestures).toEqual(['createJob', 'open', 'upload']);
+    expect(disk.lines().some((line) => line.includes(JOB))).toBe(false);
+    await disk.release();
+    expect(org.gestures).toEqual(['createJob', 'open', 'upload', 'close']);
+    await writing;
+
+    expect(disk.lines().filter((line) => line.includes('"sending"'))).toEqual([
+      expect.not.stringContaining(JOB),
+      expect.stringContaining(`"job":"${JOB}"`),
+    ]);
+  });
+});

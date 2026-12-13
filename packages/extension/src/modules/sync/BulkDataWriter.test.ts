@@ -613,7 +613,9 @@ describe('BulkDataWriter', () => {
       const writer = new BulkDataWriter({
         ...h.deps,
         calls: {
-          sending: (object, operation, rows) => told.push(`sending ${operation} ${object} ${rows}`),
+          sending: (object, operation, rows) => {
+            told.push(`sending ${operation} ${object} ${rows}`);
+          },
           answered: (object, operation, outcomes) =>
             told.push(`answered ${operation} ${object} ${outcomes.map((o) => o.id).join(',')}`),
         },
@@ -641,7 +643,9 @@ describe('BulkDataWriter', () => {
       const writer = new BulkDataWriter({
         ...h.deps,
         calls: {
-          sending: (object, operation, rows) => told.push(`sending ${operation} ${object} ${rows}`),
+          sending: (object, operation, rows) => {
+            told.push(`sending ${operation} ${object} ${rows}`);
+          },
           answered: (_object, _operation, outcomes) =>
             told.push(`answered ${outcomes.filter((o) => o.success).length}`),
         },
@@ -667,9 +671,12 @@ describe('BulkDataWriter', () => {
       const writer = new BulkDataWriter({
         ...h.deps,
         calls: {
-          sending: (object, operation, rows) => told.push(`sending ${operation} ${object} ${rows}`),
-          opened: (object, operation, rows, jobId) =>
-            told.push(`opened ${operation} ${object} ${rows} ${jobId}`),
+          sending: (object, operation, rows) => {
+            told.push(`sending ${operation} ${object} ${rows}`);
+          },
+          opened: (object, operation, rows, jobId) => {
+            told.push(`opened ${operation} ${object} ${rows} ${jobId}`);
+          },
           answered: () => told.push('answered'),
         },
       });
@@ -700,7 +707,9 @@ describe('BulkDataWriter', () => {
             told.push(`before ${operation} ${object} ${rows.length} ${key ?? '-'}`);
             return asked++ === 0 ? 'could not be kept' : undefined;
           },
-          sending: (object, operation, rows) => told.push(`sending ${operation} ${object} ${rows}`),
+          sending: (object, operation, rows) => {
+            told.push(`sending ${operation} ${object} ${rows}`);
+          },
           answered: (_object, _operation, outcomes) => told.push(`answered ${outcomes.length}`),
         },
       });
@@ -1311,13 +1320,16 @@ describe('syncWriterCalls', () => {
     return {
       said,
       recorder: {
-        sending: (object: string, rows: number, call?: { job?: string; upsert?: boolean }) =>
+        sending: (object: string, rows: number, call?: { job?: string; upsert?: boolean }) => {
           said.push(
             `sending ${object} ${rows}${call?.job ? ` job ${call.job}` : ''}${call?.upsert ? ' upsert' : ''}`,
-          ),
+          );
+        },
         answered: (object: string, ids: readonly string[]) =>
           said.push(`answered ${object} ${ids.join(',')}`),
-        writing: (object: string, rows: number) => said.push(`writing ${object} ${rows}`),
+        writing: (object: string, rows: number) => {
+          said.push(`writing ${object} ${rows}`);
+        },
       },
     };
   }
@@ -2200,7 +2212,9 @@ describe("a Sync run's write into a target whose trigger passes a Salesforce lim
     const told: string[] = [];
     const { writer } = limitWriter(org, {
       calls: syncWriterCalls({
-        sending: (object, rows) => told.push(`sending ${object} ${rows}`),
+        sending: (object, rows) => {
+          told.push(`sending ${object} ${rows}`);
+        },
         answered: (object, ids) => told.push(`answered ${object} ${ids.length}`),
         writing: () => {},
       }),
@@ -2229,7 +2243,9 @@ describe('the calls of an upsert, and of a call tried again', () => {
     const writer = new BulkDataWriter({
       ...h.deps,
       calls: {
-        sending: (_object, op, rows) => own.push(`sending ${op} ${rows}`),
+        sending: (_object, op, rows) => {
+          own.push(`sending ${op} ${rows}`);
+        },
         answered: (_object, op, outcomes) => own.push(`answered ${op} ${outcomes.length}`),
       },
     });
@@ -2239,7 +2255,9 @@ describe('the calls of an upsert, and of a call tried again', () => {
     ]);
 
     await writer.upsert('Account', 'Ext__c', makeRecords(2), 200, {
-      sending: (_object, op, rows) => given.push(`sending ${op} ${rows}`),
+      sending: (_object, op, rows) => {
+        given.push(`sending ${op} ${rows}`);
+      },
       answered: (_object, op, outcomes, at) =>
         given.push(
           `answered ${op} ${outcomes.map((o) => o.created).join(',')} ${at ?? 'in order'}`,
@@ -2262,7 +2280,9 @@ describe('the calls of an upsert, and of a call tried again', () => {
       retryConfig: { maxRetries: 1, initialDelay: 40, jitter: false },
       calls: syncWriterCalls(
         {
-          sending: () => said.push(Date.now()),
+          sending: () => {
+            said.push(Date.now());
+          },
           answered: () => undefined,
           writing: () => undefined,
         },

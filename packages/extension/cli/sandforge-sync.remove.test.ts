@@ -69,12 +69,11 @@ import { makeConn } from './sfSession.js';
 import { MuteRefusedError, muteForRun } from '../src/modules/forge/AutomationMuteLease.js';
 import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import { listSweep, sweepParts } from '../src/modules/forge/ForgeRunSweep.js';
+import { bothRecorders, memoryCreations } from './syncRecorders.js';
 import {
-  bothRecorders,
   cliAllowsDeletes,
   configurationToldLines,
   main,
-  memoryCreations,
   parseRemoveArgs,
   readRunSummary,
   removalRefusal,

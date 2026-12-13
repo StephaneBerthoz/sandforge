@@ -156,8 +156,9 @@ describe('the write path of a seed', () => {
       log: () => {},
       onProgress: () => {},
       calls: {
-        sending: (object, rows) =>
-          told.push(`sending ${object} ${rows} after ${org.restCalls.length}`),
+        sending: (object, rows) => {
+          told.push(`sending ${object} ${rows} after ${org.restCalls.length}`);
+        },
         answered: (object, ids) =>
           told.push(`answered ${object} ${ids.length} after ${org.restCalls.length}`),
       },
@@ -189,10 +190,11 @@ describe('the write path of a seed', () => {
       log: () => {},
       onProgress: () => {},
       calls: {
-        sending: (object, rows, call) =>
+        sending: (object, rows, call) => {
           told.push(
             `sending ${object} ${rows}${call?.job ? ` job ${call.job}` : ''} closed ${org.closed.length}`,
-          ),
+          );
+        },
         answered: (object, ids) => told.push(`answered ${object} ${ids.length}`),
       },
     });
@@ -223,7 +225,9 @@ describe('the write path of a seed', () => {
       log: () => {},
       onProgress: () => {},
       calls: {
-        sending: (object, rows) => told.push(`sending ${object} ${rows}`),
+        sending: (object, rows) => {
+          told.push(`sending ${object} ${rows}`);
+        },
         answered: (object, ids) => told.push(`answered ${object} ${ids.length}`),
       },
     });
@@ -1406,7 +1410,9 @@ describe('the write path of a seed, a REST call that threw', () => {
       log: () => {},
       onProgress: () => {},
       calls: {
-        sending: (object, rows) => told.push(`sending ${object} ${rows}`),
+        sending: (object, rows) => {
+          told.push(`sending ${object} ${rows}`);
+        },
         answered: (object, ids) => told.push(`answered ${object} ${ids.length}`),
       },
     });
