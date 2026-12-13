@@ -23,15 +23,17 @@
  * - a path is followed through the test file's own declarations (`const dir =
  *   mkdtempSync(…)`, `file: join(…)`), not through what it imports, and a
  *   name that says it holds one by a word of its own (`journal`, `datasetDir`,
- *   `RUN_FILE`, not `profile`) is taken at its word, unless the file gives it
- *   a bare file name such as `'case.json'`;
+ *   `RUN_FILE`, `lockfile`, not `profile`) is taken at its word, unless the
+ *   file gives it a bare file name such as `'case.json'`;
  * - a path after a flag counts as a line to type unless the sentence goes on
  *   to say something of it (`--plan <file> is not JSON`, `could not be
  *   read`), which a message prints as it is, or the line is split into words
  *   as the input of the test;
  * - a word in single quotes counts unless a column of help follows it;
  * - a mode compared whole (`.mode`, not `mode & 0o777`) counts when read from
- *   the file's status, not from the options a fake `fs` was handed;
+ *   the file's status, not from the options a fake `fs` was handed: a name
+ *   given a status (`const st = statSync(…)`) is one where that very name is
+ *   seen, not in another test that gives the same name something else;
  * - a folder counts only as an environment variable or a flag's value written
  *   in the assertion, handed to a function the test imports whose own body
  *   calls `resolve(…)`;
@@ -111,6 +113,17 @@ const PATH_CALLS = new Set([
  */
 const PATH_NAME =
   /(?:^|_)(?:dir|file|path|folder|store|journal)$|[a-z0-9](?:Dir|File|Path|Folder|Store|Journal)$|(?:^|_)(?:DIR|FILE|PATH|FOLDER|STORE|JOURNAL)$/;
+
+/**
+ * A name of one lowercase word made of two, the second a folder, a file or a
+ * path (`lockfile`, `writepath`, `subfolder`), whole or after `_`: bounded to
+ * the word, PATH_NAME read none of them. Not a store nor a journal, whose
+ * compounds hold no path in these tests (`restore`, `datastore`), nor the
+ * words that only end in the letters of one (`profile`) and Node's calls on a
+ * folder (`mkdir`, `readdir`).
+ */
+const COMPOUND_PATH_NAME =
+  /(?:^|_)(?!(?:pro|mk|read|rm|open)(?:file|dir)$)[a-z][a-z0-9]*(?:dir|file|path|folder)$/;
 
 /** A flag at the end of a line's text, its value to follow: `--store ` or `--store=`. */
 const FLAG_BEFORE = /(?:^|[\s(])--[a-z][\w-]*[ =]$/;
@@ -228,8 +241,11 @@ interface FileFacts {
   readonly declared: Map<string, ts.Node[]>;
   /** Functions that read a file's mode: `modeOf`. */
   readonly modeReaders: Set<string>;
-  /** Names given a file's status: `const st = statSync(file)`. */
-  readonly statNames: Set<string>;
+  /**
+   * Names given a file's status, each where it is declared or assigned:
+   * `const st = statSync(file)`.
+   */
+  readonly statNames: Map<string, ts.Node[]>;
   /** Each name imported, with the module it comes from and its name there. */
   readonly imports: Map<string, { readonly from: string; readonly name: string }>;
 }
@@ -254,7 +270,10 @@ function isPath(node: ts.Expression, facts: FileFacts): boolean {
     // A name that says it is a path is one, unless the file gives it a bare
     // file name, which a line prints as it is on every system.
     const bareName = (value: ts.Node): boolean => !/[\\/]/.test(stringText(value) ?? '/');
-    return PATH_NAME.test(name) && !(facts.declared.get(name) ?? []).some(bareName);
+    return (
+      (PATH_NAME.test(name) || COMPOUND_PATH_NAME.test(name)) &&
+      !(facts.declared.get(name) ?? []).some(bareName)
+    );
   }
   if (ts.isPropertyAccessExpression(expression)) return facts.pathKeys.has(expression.name.text);
   if (ts.isTemplateExpression(expression)) {
@@ -272,26 +291,29 @@ function factsOf(file: ts.SourceFile): FileFacts {
     pathKeys: new Set(),
     declared: new Map(),
     modeReaders: new Set(),
-    statNames: new Set(),
+    statNames: new Map(),
     imports: new Map(),
   };
-  /** Each name with what it is given: a declaration, an assignment, an object key. */
-  const given: Array<{ name: string; key: boolean; value: ts.Node }> = [];
+  /**
+   * Each name with what it is given, and the name where it is given: a
+   * declaration, an assignment, an object key.
+   */
+  const given: Array<{ name: string; key: boolean; value: ts.Node; at: ts.Node }> = [];
   const visit = (node: ts.Node): void => {
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
-      given.push({ name: node.name.text, key: false, value: node.initializer });
+      given.push({ name: node.name.text, key: false, value: node.initializer, at: node.name });
     } else if (ts.isFunctionDeclaration(node) && node.name) {
-      given.push({ name: node.name.text, key: false, value: node });
+      given.push({ name: node.name.text, key: false, value: node, at: node.name });
     } else if (
       ts.isBinaryExpression(node) &&
       node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
       ts.isIdentifier(node.left)
     ) {
-      given.push({ name: node.left.text, key: false, value: node.right });
+      given.push({ name: node.left.text, key: false, value: node.right, at: node.left });
     } else if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name)) {
-      given.push({ name: node.name.text, key: true, value: node.initializer });
+      given.push({ name: node.name.text, key: true, value: node.initializer, at: node.name });
     } else if (ts.isShorthandPropertyAssignment(node)) {
-      given.push({ name: node.name.text, key: true, value: node.name });
+      given.push({ name: node.name.text, key: true, value: node.name, at: node.name });
     } else if (
       ts.isImportDeclaration(node) &&
       ts.isStringLiteral(node.moduleSpecifier) &&
@@ -309,7 +331,7 @@ function factsOf(file: ts.SourceFile): FileFacts {
   };
   visit(file);
 
-  for (const { name, key, value } of given) {
+  for (const { name, key, value, at } of given) {
     if (key) continue;
     facts.declared.set(name, [...(facts.declared.get(name) ?? []), value]);
     const text = value.getText();
@@ -319,7 +341,9 @@ function factsOf(file: ts.SourceFile): FileFacts {
     if (returned(value) !== undefined && /\bmode\s*&\s*0o[0-7]+/.test(text)) {
       facts.modeReaders.add(name);
     }
-    if (returned(value) === undefined && STAT_CALL.test(text)) facts.statNames.add(name);
+    if (returned(value) === undefined && STAT_CALL.test(text)) {
+      facts.statNames.set(name, [...(facts.statNames.get(name) ?? []), at]);
+    }
   }
   let grown = true;
   while (grown) {
@@ -458,16 +482,73 @@ function holdsOnWindows(assertion: Assertion | undefined): boolean {
   return assertion.negated || /['"`](?:linux|darwin)['"`]/.test(assertion.actual.getText());
 }
 
+/** Whether a list of declarations declares `name`: `const name = …`, `let name`. */
+function listDeclares(list: ts.VariableDeclarationList, name: string): boolean {
+  return list.declarations.some((declaration) => namesIn(declaration.name).includes(name));
+}
+
+/** The names a binding declares: `st`, or each of `{ st, mode }` and `[st]`. */
+function namesIn(binding: ts.BindingName): string[] {
+  if (ts.isIdentifier(binding)) return [binding.text];
+  return binding.elements.flatMap((element) =>
+    ts.isOmittedExpression(element) ? [] : namesIn(element.name),
+  );
+}
+
+/** Whether `scope` itself declares `name`: in its statements, its parameters or its loop. */
+function declaresHere(scope: ts.Node, name: string): boolean {
+  if (ts.isSourceFile(scope) || ts.isBlock(scope) || ts.isModuleBlock(scope)) {
+    return scope.statements.some(
+      (statement) =>
+        (ts.isVariableStatement(statement) && listDeclares(statement.declarationList, name)) ||
+        ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) &&
+          statement.name?.text === name),
+    );
+  }
+  if (ts.isFunctionLike(scope)) {
+    return scope.parameters.some((parameter) => namesIn(parameter.name).includes(name));
+  }
+  if (ts.isForStatement(scope) || ts.isForOfStatement(scope) || ts.isForInStatement(scope)) {
+    const list = scope.initializer;
+    return list !== undefined && ts.isVariableDeclarationList(list) && listDeclares(list, name);
+  }
+  if (ts.isCatchClause(scope)) {
+    const declaration = scope.variableDeclaration;
+    return declaration !== undefined && namesIn(declaration.name).includes(name);
+  }
+  return false;
+}
+
+/**
+ * The scope whose declaration of `name` the identifier at `node` reads: the
+ * nearest that declares it, the file when none does.
+ */
+function scopeOf(node: ts.Identifier): ts.Node {
+  for (let scope = node.parent; scope !== undefined; scope = scope.parent) {
+    if (declaresHere(scope, node.text)) return scope;
+  }
+  return node.getSourceFile();
+}
+
+/** Whether the name at `node` is one the file gives a file's status, there: not a namesake elsewhere. */
+function namesStatus(node: ts.Identifier, facts: FileFacts): boolean {
+  const scope = scopeOf(node);
+  return (facts.statNames.get(node.text) ?? []).some(
+    (at) => ts.isIdentifier(at) && scopeOf(at) === scope,
+  );
+}
+
 /**
  * Whether `actual` reads `.mode` of a file's status: of a stat call, or of a
- * name the file gives one (`const st = statSync(file)`).
+ * name the file gives one (`const st = statSync(file)`) where that name is
+ * the one given it.
  */
 function modeOfStatus(actual: ts.Node, facts: FileFacts): boolean {
   let found = false;
   const visit = (node: ts.Node): void => {
     if (ts.isPropertyAccessExpression(node) && node.name.text === 'mode') {
       const of = bare(node.expression);
-      if (STAT_CALL.test(of.getText()) || (ts.isIdentifier(of) && facts.statNames.has(of.text))) {
+      if (STAT_CALL.test(of.getText()) || (ts.isIdentifier(of) && namesStatus(of, facts))) {
         found = true;
       }
     }
@@ -778,6 +859,16 @@ describe('tests that hold on Linux and fail on Windows', () => {
     expect(named(test(`${st}expect(statSync(dir).mode % 0o1000).toBe(0o700);`))).toEqual(['mode']);
     const opts = 'const opts = { mode: 0o600 };\nexpect(opts.mode).toBe(0o600);';
     expect(named(test(`const mode = statSync(dir).mode;\n${opts}`))).toEqual([]);
+    // A name given a status in one test, and options in another: the second
+    // reads the options; a status given in a hook is read in the test.
+    const twoTests =
+      `${header}it('stats', () => {\nconst st = statSync(dir);\nexpect(st.size).toBe(0);\n});\n` +
+      "it('asks', () => {\nconst st = { mode: 0o600 };\nexpect(st.mode).toBe(0o600);\n});\n";
+    expect(named(twoTests)).toEqual([]);
+    const hook =
+      `${header}let st;\nbeforeEach(() => {\nst = statSync(dir);\n});\n` +
+      "it('reads', () => {\nexpect(st.mode % 0o1000).toBe(0o700);\n});\n";
+    expect(named(hook)).toEqual(['mode']);
 
     // A path after a flag of a line to type, unquoted, then through typedWord;
     // a message that names the flag's value says something of it.
@@ -804,6 +895,14 @@ describe('tests that hold on Linux and fail on Windows', () => {
       expect(into(name), name).toEqual(['typedPath']);
     }
     for (const name of ['profile', 'restore', 'datastore', 'mockRestore']) {
+      expect(into(name), name).toEqual([]);
+    }
+    // Two words in one, lowercase: a folder's, a file's or a path's last;
+    // not a store's, nor Node's calls on a folder.
+    for (const name of ['lockfile', 'writepath', 'subfolder', 'run_lockfile']) {
+      expect(into(name), name).toEqual(['typedPath']);
+    }
+    for (const name of ['mkdir', 'readdir', 'run_profile']) {
       expect(into(name), name).toEqual([]);
     }
     const profile = 'expect(out).toContain(`--profile ${profile} --dry-run`);';
