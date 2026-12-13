@@ -1040,8 +1040,14 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     );
     // A call the file holds of an org a refresh replaced left nothing in the
     // org the target is now: no call of it is open there. One a journal
-    // holds says no org, and stays open.
-    const fileOfAnotherOrg = payload !== undefined && (await this.writtenToAnotherOrg(payload));
+    // holds says no org, and stays open. The target is asked which org it is
+    // only for a call the file holds: a load reads its calls before its entry
+    // guards, and a production org they refuse is read for nothing before.
+    const fileHoldsOne = recorded.some(
+      (load) => holdsACallOpen(load) && !journalOf.has(endedAtOf(load)),
+    );
+    const fileOfAnotherOrg =
+      payload !== undefined && fileHoldsOne && (await this.writtenToAnotherOrg(payload));
     const held = recorded.flatMap((load): StoppedCall[] => {
       if (!holdsACallOpen(load) || !load.inFlight) return [];
       const loadedAt = endedAtOf(load);

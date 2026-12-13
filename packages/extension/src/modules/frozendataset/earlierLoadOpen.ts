@@ -199,3 +199,37 @@ export async function refuseOnEarlierLoadOpen(
     throw new FrozenEarlierLoadOpenError(refusal, 'open' in read ? read.open : []);
   }
 }
+
+/** A load {@link earlierLoadOpenBefore} refused, as a caller answers a refusal of its own checks. */
+export interface EarlierLoadOpenRefused {
+  error: FrozenEarlierLoadOpenError;
+  code: typeof FROZEN_EARLIER_LOAD_OPEN;
+  retryable: false;
+}
+
+/**
+ * The refusal of a load asked before anything of it is read, taken or
+ * written — a reload's replace, the mute's lease —: {@link
+ * refuseOnEarlierLoadOpen}'s, or undefined when the load goes on. The store
+ * is made inside the check: one that cannot be made — a sas inside the
+ * repository, a folder no repository holds — refuses nothing here, and the
+ * load's own steps meet the same error next and answer it as they did. Made
+ * before the check, its error left the panel's handler, and the panel was
+ * answered nothing.
+ *
+ * @param storeOf - Makes the store of the sas into the target.
+ * @param target - The org, as the refusal names it.
+ */
+export async function earlierLoadOpenBefore(
+  storeOf: () => EarlierLoadCalls,
+  target: string,
+): Promise<EarlierLoadOpenRefused | undefined> {
+  try {
+    await refuseOnEarlierLoadOpen(storeOf(), target);
+    return undefined;
+  } catch (err: unknown) {
+    return err instanceof FrozenEarlierLoadOpenError
+      ? { error: err, code: FROZEN_EARLIER_LOAD_OPEN, retryable: false }
+      : undefined;
+  }
+}

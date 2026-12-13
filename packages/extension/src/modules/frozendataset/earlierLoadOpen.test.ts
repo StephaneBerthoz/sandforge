@@ -3,6 +3,7 @@ import {
   COMMAND_WAY_OUT,
   FROZEN_EARLIER_LOAD_OPEN,
   FrozenEarlierLoadOpenError,
+  earlierLoadOpenBefore,
   earlierLoadOpenRefusal,
   earlierLoadsOpen,
   refuseOnEarlierLoadOpen,
@@ -127,5 +128,43 @@ describe('earlierLoadOpen', () => {
     expect(unread).toBeInstanceOf(FrozenEarlierLoadOpenError);
     expect(unread).toMatchObject({ code: FROZEN_EARLIER_LOAD_OPEN, open: [] });
     expect((unread as Error).message).toContain('could not be read (Unexpected end of JSON input)');
+  });
+
+  describe('before anything of the load is read', () => {
+    it('gives the refusal of a call open, and of calls unread, as a refusal of its own checks', async () => {
+      const open = await earlierLoadOpenBefore(
+        () => ({ openCalls: async () => ({ stopped: [NAMED], elsewhere: [] }) }),
+        'TGT',
+      );
+      const unread = await earlierLoadOpenBefore(
+        () => ({
+          openCalls: async () => {
+            throw new Error('EBUSY: resource busy');
+          },
+        }),
+        'TGT',
+      );
+
+      expect(open).toMatchObject({ code: FROZEN_EARLIER_LOAD_OPEN, retryable: false });
+      expect(open?.error).toBeInstanceOf(FrozenEarlierLoadOpenError);
+      expect(open?.error.open).toEqual([NAMED]);
+      expect(unread?.error.message).toContain('could not be read (EBUSY: resource busy)');
+    });
+
+    it('lets the load go on to meet a store that cannot be made in its own steps', async () => {
+      // A sas inside the repository, or a folder no repository holds: thrown
+      // out of the check, the panel was answered nothing.
+      await expect(
+        earlierLoadOpenBefore(() => {
+          throw new Error('Refusing output path inside the repository: /repo/sas');
+        }, 'TGT'),
+      ).resolves.toBeUndefined();
+      await expect(
+        earlierLoadOpenBefore(
+          () => ({ openCalls: async () => ({ stopped: [], elsewhere: [] }) }),
+          'TGT',
+        ),
+      ).resolves.toBeUndefined();
+    });
   });
 });

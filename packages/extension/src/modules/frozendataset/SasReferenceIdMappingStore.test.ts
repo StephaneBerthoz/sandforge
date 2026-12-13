@@ -1,4 +1,4 @@
-import { describe, expect, it, afterEach } from 'vitest';
+import { describe, expect, it, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -1836,6 +1836,37 @@ describe('SasReferenceIdMappingStore', () => {
         await expect(refreshed.stoppedCalls()).resolves.toMatchObject([
           { call: { objectApiName: 'Account' }, journal: later },
         ]);
+      });
+
+      it('asks the target which org it is only when the file holds a call open', async () => {
+        // Read by a load before its entry guards, the calls asked the target
+        // its id for any sas that held a mapping: a production org the tier
+        // guard then refused had been read first.
+        const dir = makeTmpDir();
+        await firstLoad(dir);
+        const payload = JSON.parse(fs.readFileSync(storeOf(dir).filePath, 'utf8')) as Record<
+          string,
+          unknown
+        >;
+        fs.writeFileSync(
+          storeOf(dir).filePath,
+          JSON.stringify({ ...payload, organizationId: '00D000000000001AAA' }),
+        );
+        const asked = vi.fn(async () => '00D000000000001AAA');
+        const reading = (): SasReferenceIdMappingStore =>
+          new SasReferenceIdMappingStore(dir, {
+            guard: new SasPathGuard(repoRoot),
+            orgId: 'org-dev',
+            organizationId: asked,
+          });
+
+        await expect(reading().openCalls()).resolves.toEqual({ stopped: [], elsewhere: [] });
+        expect(asked).not.toHaveBeenCalled();
+
+        writeJournal(dir, LINES);
+        await storeOf(dir).recordRemoval(CALL.at, { gone: [], stamps: {} });
+        await expect(reading().stoppedCalls()).resolves.toHaveLength(1);
+        expect(asked).toHaveBeenCalledTimes(1);
       });
 
       it('fails the read of the calls when a journal cannot be read, rather than naming none', async () => {

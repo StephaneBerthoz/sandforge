@@ -327,6 +327,11 @@ import { loadAutomationOf } from '../../modules/frozendataset/loadAutomation.js'
 import { lockResentOfAStoppedLoad } from '../../modules/frozendataset/lockResentWrites.js';
 import { makeFolderOf } from '../../modules/frozendataset/sasFolder.js';
 import {
+  FROZEN_EARLIER_LOAD_OPEN,
+  FrozenEarlierLoadOpenError,
+  earlierLoadOpenBefore,
+} from '../../modules/frozendataset/earlierLoadOpen.js';
+import {
   frozenAsCodeOf,
   frozenConfigFileOf,
   frozenConfigFromFile,
@@ -2799,6 +2804,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     // Refused as a reload whose removal would leave records is, the way out
     // the same: take the load back first.
     if (err instanceof ReloadTakesAlongError) return REPLACE_LEAVES_RECORDS;
+    if (err instanceof FrozenEarlierLoadOpenError) return err.code;
     if (err instanceof TimeoutError) return 'TIMEOUT';
     if (err instanceof ReplayRefused) return err.code;
     // A replay's checkpoint or folder named by an id of another shape.
@@ -4347,24 +4353,32 @@ export class FrozenDatasetHandler implements DomainHandler {
     }
     // A reload takes the loads before it back whole, or does not start:
     // nothing purged, nothing inserted. Refused so, it is recorded as a load
-    // a check of its own stopped before it started.
-    const replaced = await this.replaceRefusal(parsed, source);
+    // a check of its own stopped before it started; so is any load while an
+    // earlier load of its sas into the org holds a call nothing settled,
+    // before the replace is read (`earlierLoadOpenBefore`).
+    const replaced =
+      (await earlierLoadOpenBefore(
+        () => source.mappingStore(new SasPathGuard()),
+        this.orgNameOf(parsed.targetOrgId),
+      )) ?? (await this.replaceRefusal(parsed, source));
     const notReplaced = replaced && 'error' in replaced ? replaced : undefined;
     /** What the purge takes along that came with the loads' records: said with it. */
     const purgeTakesAlong = replaced && 'cameAlong' in replaced ? replaced.cameAlong : undefined;
     if (notReplaced) {
-      if (notReplaced.code === REPLACE_LEAVES_RECORDS) {
+      const earlierOpen = notReplaced.code === FROZEN_EARLIER_LOAD_OPEN;
+      if (earlierOpen || notReplaced.code === REPLACE_LEAVES_RECORDS) {
         recordWriteRun(this.deps, {
           ...audited,
           operationId: msg.id,
           orgId: parsed.targetOrgId,
           outcome: 'stopped',
-          code: REPLACE_LEAVES_RECORDS,
+          code: notReplaced.code,
         });
       }
       sendHandlerError(this.deps, 'frozen:load', 'frozen:load:error', msg, notReplaced.error, {
         code: notReplaced.code,
         retryable: notReplaced.retryable,
+        ...(earlierOpen ? { extraPayload: { written: 0 } } : {}),
       });
       return;
     }
