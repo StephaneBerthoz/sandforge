@@ -200,6 +200,7 @@ describe('payOwedLookups', () => {
         pending: readonly PendingLookup[],
         _links: unknown,
         _asRead: boolean,
+        _options?: unknown,
       ): Promise<LookupsSet> => ({
         set: { records: pending.length, fields: [PRIMARY] },
         leftOut: [],
@@ -440,6 +441,50 @@ describe('payOwedLookups', () => {
     ]);
   });
 
+  it('says apart a slice the target’s automation refused for a limit, and a stop of the writer', async () => {
+    const limit =
+      'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: AccountTrigger: execution of AfterUpdate caused by: ' +
+      'System.LimitException: Too many SOQL queries: 101';
+    const refused = paymentOf(
+      [
+        [1, null],
+        [2, null],
+        [3, null],
+      ],
+      {
+        setLookups: async (_config, pending) => ({
+          leftOut: [{ records: 3, fields: [PRIMARY], reason: 'notSet', refusal: limit }],
+          unset: 3,
+          cancelled: false,
+          unsetLookups: [...pending],
+        }),
+      },
+    );
+    const [limited] = await payOwedLookups(refused.payment);
+    expect(limited.kept).toEqual([{ records: 3, reason: 'limit', refusal: limit }]);
+    expect(limited.stopped).toBeUndefined();
+    expect(owedFell(limited)).toBe(true);
+
+    const cut = paymentOf([[1, null]], {
+      setLookups: async (_config, pending) => ({
+        leftOut: [{ records: 3, fields: [PRIMARY], reason: 'notReached' }],
+        unset: 3,
+        cancelled: true,
+        unsetLookups: [...pending],
+      }),
+    });
+    const [stopped] = await payOwedLookups(cut.payment);
+    expect(stopped).toMatchObject({ stopped: true, kept: [{ records: 3, reason: 'notReached' }] });
+  });
+
+  it('asks the update to send each row once, and to take a record named in the recycle bin as gone', async () => {
+    const { payment, setLookups } = paymentOf([[1, null]]);
+
+    await payOwedLookups(payment);
+
+    expect(setLookups.mock.calls[0][4]).toEqual({ sendOnce: true, owed: true });
+  });
+
   it('pays nothing of an object the run did not write, and reads nothing without a way to', async () => {
     const elsewhere = paymentOf([[1, null]], {
       objects: [{ objectApiName: 'Contact', batchSize: 200 }],
@@ -533,6 +578,21 @@ describe('owedLookupsLines', () => {
       `1 record(s) an earlier run of this configuration left without ${PRIMARY} still lack it: the target refused it: the copy of the record it names is no longer there; a run that copies that record again sets it, or set it by hand and the next run leaves it as it is.`,
     ]);
     expect(owedFell(gone)).toBe(false);
+  });
+
+  it('names the way out of a slice refused for a limit: a smaller batch size', () => {
+    expect(
+      owedLookupsLines({
+        set: 0,
+        held: 0,
+        kept: [
+          { records: 2, reason: 'limit', refusal: 'System.LimitException: Too many SOQL queries' },
+        ],
+        fields: [PRIMARY],
+      }),
+    ).toEqual([
+      `2 record(s) an earlier run of this configuration left without ${PRIMARY} still lack it: the target's automation refused the update for one of its limits (System.LimitException: Too many SOQL queries); lower the object's batch size, and the next run sets it a smaller call at a time.`,
+    ]);
   });
 
   it('says apart the records gone from the target, owed no longer', () => {

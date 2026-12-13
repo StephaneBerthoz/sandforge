@@ -1809,8 +1809,14 @@ export class SyncOrchestrator {
         return;
       }
     };
-    /** Set every lookup waiting, now that the records they name are written. */
-    const settleCycle = async (): Promise<void> => {
+    /**
+     * Set every lookup waiting, now that the records they name are written.
+     * Answers whether a stop of the writer — a cancel, or a run file that
+     * took no line — cut the updates short: the run ends there (`stopHere`),
+     * the lookups still waiting said left out. Gone on, a run whose file had
+     * refused the line of its last call ended `success` without a word.
+     */
+    const settleCycle = async (): Promise<boolean> => {
       for (const [name, waiting] of [...pendingLookups]) {
         pendingLookups.delete(name);
         await this.deps.pauseGate?.whilePaused(this.deps.signal);
@@ -1819,6 +1825,7 @@ export class SyncOrchestrator {
               leftOut: notReachedOf(waiting.pending),
               unset: unsetOf(waiting.pending),
               unsetLookups: waiting.pending,
+              cancelled: true,
             }
           : await this.deps.dataSync.setLookups(waiting.objectConfig, waiting.pending, links, true);
         // Those it left unset, kept with the pairs of their records.
@@ -1841,7 +1848,14 @@ export class SyncOrchestrator {
         } else {
           amendDelta(name, outcome.unset);
         }
+        if (outcome.cancelled) {
+          for (const note of ('stopNotes' in outcome ? outcome.stopNotes : undefined) ?? []) {
+            amendErrors(name, note);
+          }
+          return true;
+        }
       }
+      return false;
     };
     /** Whether the payment of what earlier runs left owed has been said on the results. */
     let owedSaid = false;
@@ -2334,7 +2348,9 @@ export class SyncOrchestrator {
       await push(result);
       // The last object of a cycle is in: the lookups the objects before it
       // left out at its records, and theirs, are set.
-      if (lastInCycle.has(objectConfig.objectApiName)) await settleCycle();
+      if (lastInCycle.has(objectConfig.objectApiName) && (await settleCycle())) {
+        return stopHere(sortedObjects.slice(index + 1));
+      }
 
       if (grappeActive) {
         partitionIndex++;
@@ -2369,7 +2385,10 @@ export class SyncOrchestrator {
     owedSaid = true;
     // Stopped while it paid them: a run cancelled, never a success, its
     // results saying what was set and what stays owed.
-    if (owedPaid.length > 0 && this.deps.signal?.aborted) {
+    if (
+      owedPaid.length > 0 &&
+      (this.deps.signal?.aborted || owedPaid.some((paid) => paid.stopped === true))
+    ) {
       return stopHere(
         [],
         'Cancelled while the lookups earlier runs left owed were set: those not set stay owed.',

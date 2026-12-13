@@ -29,7 +29,8 @@
 
 import { idLists } from '../dataops/RecordRemoval.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
-import type { LookupsSet, PendingLookup, UpdateOptions } from './DataSync.js';
+import { limitCauseOf } from '@sandforge/shared';
+import type { LookupsSet, PendingLookup, SetLookupsOptions } from './DataSync.js';
 import type { SyncIdMapStore, SyncLinkPair, SyncOwedLookup } from './SyncIdMap.js';
 import type { SyncRunLinks } from './syncRowPreparation.js';
 import type {
@@ -57,6 +58,11 @@ export interface OwedLookupsPaid extends SyncLookupsFromEarlierRuns {
   objectApiName: string;
   /** Why the payments could not be kept in the configuration's pairs, when they could not. */
   unsettled?: string;
+  /**
+   * Set when a stop of the writer — a cancel, or a run file that took no
+   * line — ended the updates: the run ends there, stopped, never a success.
+   */
+  stopped?: true;
 }
 
 /** An id by its first fifteen characters: the case-sensitive id both forms share. */
@@ -328,7 +334,7 @@ export type OwedLookupsSetter = (
   pending: readonly PendingLookup[],
   links: SyncRunLinks,
   asRead: boolean,
-  options?: UpdateOptions,
+  options?: SetLookupsOptions,
 ) => Promise<LookupsSet>;
 
 /** What paying an object's owed lookups adds up to, slice after slice. */
@@ -342,6 +348,10 @@ class OwedTally {
   notReached = 0;
   notSet = 0;
   refusal: string | undefined;
+  /** The records the target's automation refused for one of its limits. */
+  limit = 0;
+  limitWords: string | undefined;
+  stopped = false;
   /** The records refused for naming a record the target no longer holds. */
   notInTarget = 0;
   notInTargetWords: string | undefined;
@@ -373,6 +383,11 @@ class OwedTally {
           ...(this.notInTargetWords !== undefined ? { refusal: this.notInTargetWords } : {}),
         },
         {
+          records: this.limit,
+          reason: 'limit',
+          ...(this.limitWords !== undefined ? { refusal: this.limitWords } : {}),
+        },
+        {
           records: this.notSet,
           reason: 'notSet',
           ...(this.refusal !== undefined ? { refusal: this.refusal } : {}),
@@ -381,6 +396,7 @@ class OwedTally {
       ]),
       fields: fieldsOf(this.owed),
       ...(this.unsettled !== undefined ? { unsettled: this.unsettled } : {}),
+      ...(this.stopped ? { stopped: true as const } : {}),
     };
   }
 }
@@ -438,6 +454,7 @@ export async function payOwedLookups(payment: OwedLookupsPayment): Promise<OwedL
       // Stopped once read: nothing of what it read is written.
       if ('stopped' in read || payment.signal?.aborted) {
         tally.notReached += recordsOf(rest());
+        tally.stopped = true;
         break;
       }
       if ('unread' in read) {
@@ -453,6 +470,7 @@ export async function payOwedLookups(payment: OwedLookupsPayment): Promise<OwedL
             // refused stays owed, and the next run reads it before it sets it.
             await payment.setLookups(object, updates.toSet, payment.links, false, {
               sendOnce: true,
+              owed: true,
             })
           : undefined;
       const unset = new Set(
@@ -473,6 +491,12 @@ export async function payOwedLookups(payment: OwedLookupsPayment): Promise<OwedL
           // update sets it until a run copies that record again.
           tally.notInTarget += entry.records;
           tally.notInTargetWords ??= entry.refusal;
+        } else if (entry.refusal !== undefined && limitCauseOf([entry.refusal]) !== undefined) {
+          // Refused at the size the slice went at, which the object's batch
+          // size sets: sent once, the slice is refused again by the next run
+          // until that size is lowered.
+          tally.limit += entry.records;
+          tally.limitWords ??= entry.refusal;
         } else {
           tally.notSet += entry.records;
           tally.refusal ??= entry.refusal;
@@ -495,6 +519,7 @@ export async function payOwedLookups(payment: OwedLookupsPayment): Promise<OwedL
       // above, and the slices after it stay owed.
       if (outcome?.cancelled === true) {
         tally.notReached += recordsOf(slices.slice(at + 1).flat());
+        tally.stopped = true;
         break;
       }
     }
@@ -552,6 +577,9 @@ const KEPT_WORDS: Readonly<Record<OwedKeptReason, (refusal: string) => string>> 
   unread: (refusal) =>
     `it could not be read in the target${refusal}, so nothing was set; it stays owed until ` +
     'a run can read it',
+  limit: (refusal) =>
+    `the target's automation refused the update for one of its limits${refusal}; lower the ` +
+    "object's batch size, and the next run sets it a smaller call at a time",
   notInTarget: (refusal) =>
     `the target refused it${refusal}: the copy of the record it names is no longer there; a run ` +
     'that copies that record again sets it, or set it by hand and the next run leaves it as it is',
@@ -602,7 +630,9 @@ export function owedLookupsLines(
 
 /** Whether a run left owed a lookup it could not read or set: it did not finish what it owed. */
 export function owedFell(owed: SyncLookupsFromEarlierRuns | undefined): boolean {
-  return (owed?.kept ?? []).some((kept) => kept.reason === 'unread' || kept.reason === 'notSet');
+  return (owed?.kept ?? []).some(
+    (kept) => kept.reason === 'unread' || kept.reason === 'notSet' || kept.reason === 'limit',
+  );
 }
 
 /**

@@ -103,6 +103,17 @@ export interface UpdateOptions {
   sendOnce?: boolean;
 }
 
+/** How {@link DataSync.setLookups} sets them: the update's options, and whose lookups they are. */
+export interface SetLookupsOptions extends UpdateOptions {
+  /**
+   * The lookups an earlier run left owed (`owedLookups`), on records the run
+   * read just before: a refusal for naming a record the target holds in its
+   * recycle bin (`ENTITY_IS_DELETED`, as the org answers a lookup at one) is
+   * one for a record it does not hold, and that refusal carries its words.
+   */
+  owed?: boolean;
+}
+
 /** Function to delete records by IDs */
 export type DeleteFn = (
   objectName: string,
@@ -185,6 +196,11 @@ export interface LookupsSet {
   unsetLookups?: PendingLookup[];
   /** Whether the run's cancel stopped the updates before they were all sent. */
   cancelled: boolean;
+  /**
+   * What the writer said of the stop, when one stopped the updates: a run
+   * file that took no line, which no cancel asked. Absent otherwise.
+   */
+  stopNotes?: string[];
 }
 
 /** What {@link DataSync.write} answers. */
@@ -808,8 +824,10 @@ export class DataSync {
     pending: readonly PendingLookup[],
     links: SyncRunLinks,
     asRead: boolean,
-    options?: UpdateOptions,
+    options?: SetLookupsOptions,
   ): Promise<LookupsSet> {
+    const { owed: forOwed = false, ...updateOptions } = options ?? {};
+    const update = Object.keys(updateOptions).length > 0 ? updateOptions : undefined;
     const name = config.objectApiName;
     /** The updates naming copies, and those naming records as read, by record. */
     const copies = new Map<string, Record<string, unknown>>();
@@ -836,6 +854,8 @@ export class DataSync {
     const notSet = new Tally();
     const notReached = new Tally();
     let cancelled = false;
+    /** What the writer said of a stop of the updates. */
+    const stopNotes: string[] = [];
     /** The lookups an update set, by record and field. */
     const given = new Set<string>();
     for (const sent of [[...copies.values()], [...read.values()]]) {
@@ -853,7 +873,7 @@ export class DataSync {
           config.batchSize,
           undefined,
           undefined,
-          options,
+          update,
         );
       } catch (err: unknown) {
         if (!(err instanceof WriteCancelledError)) {
@@ -863,6 +883,7 @@ export class DataSync {
         }
         answered = err.written;
         cancelled = true;
+        stopNotes.push(...err.notes);
       }
       sent.forEach((row, at) => {
         const outcome = answered[at];
@@ -872,8 +893,12 @@ export class DataSync {
           for (const field of Object.keys(row)) {
             if (field !== 'Id') given.add(`${String(row.Id)}|${field}`);
           }
-        } else if (outcome.errors.some((m) => isCrossReferenceFailure(m))) notInTarget.addRow(row);
-        else notSet.addRow(row, outcome.errors[0]);
+        } else if (
+          outcome.errors.some((m) => isCrossReferenceFailure(m)) ||
+          (forOwed && outcome.errors.some((m) => /^ENTITY_IS_DELETED\b/.test(m)))
+        ) {
+          notInTarget.addRow(row, forOwed ? outcome.errors[0] : undefined);
+        } else notSet.addRow(row, outcome.errors[0]);
       });
     }
     const left = [parentRefused, notInTarget, notSet, notReached];
@@ -888,6 +913,7 @@ export class DataSync {
       ].flatMap((entry) => (entry ? [entry] : [])),
       unset: new Set(left.flatMap((tally) => [...tally.recordIds])).size,
       cancelled,
+      ...(stopNotes.length > 0 ? { stopNotes } : {}),
     };
   }
 

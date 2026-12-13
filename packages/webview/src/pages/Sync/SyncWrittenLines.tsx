@@ -52,6 +52,7 @@ const OWED_WHY_KEYS: Readonly<Record<SyncLookupsFromEarlierRunsKept['reason'], s
   parentNotCopied: 'sync.written.owedWhy.parentNotCopied',
   unread: 'sync.written.owedWhy.unread',
   notInTarget: 'sync.written.owedWhy.notInTarget',
+  limit: 'sync.written.owedWhy.limit',
   notSet: 'sync.written.owedWhy.notSet',
   notReached: 'sync.written.owedWhy.notReached',
 };

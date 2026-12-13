@@ -1992,6 +1992,7 @@
         "parentNotCopied": "el registro que indica aún no tiene copia en la org de destino: una ejecución que lo copie lo rellena, o rellénelo a mano y la próxima ejecución lo deja como está",
         "unread": "no se pudo leer en la org de destino, así que no se rellenó nada; sigue pendiente hasta que una ejecución pueda leerlo",
         "notInTarget": "la copia del registro que indica ya no está en la org de destino: una ejecución que vuelva a copiar ese registro lo rellena, o rellénelo a mano y la próxima ejecución lo deja como está",
+        "limit": "la automatización de la org de destino rechazó la actualización por uno de sus límites; reduzca el tamaño de lote del objeto y la próxima ejecución lo rellena en llamadas más pequeñas",
         "notSet": "la org de destino rechazó rellenarlo; la próxima ejecución lo vuelve a intentar",
         "notReached": "la ejecución se detuvo antes de rellenarlo; la próxima ejecución lo rellena"
       },

@@ -1992,6 +1992,7 @@
         "parentNotCopied": "Der Datensatz, auf den es verweist, hat noch keine Kopie in der Ziel-Org: Ein Lauf, der ihn kopiert, setzt es, oder setzen Sie es von Hand, und der nächste Lauf lässt es unverändert",
         "unread": "Es konnte in der Ziel-Org nicht gelesen werden, daher wurde nichts gesetzt; es bleibt geschuldet, bis ein Lauf es lesen kann",
         "notInTarget": "Die Kopie des Datensatzes, auf den es verweist, ist nicht mehr in der Ziel-Org: Ein Lauf, der diesen Datensatz erneut kopiert, setzt es, oder setzen Sie es von Hand, und der nächste Lauf lässt es unverändert",
+        "limit": "Die Automatisierung der Ziel-Org hat die Aktualisierung wegen eines ihrer Limits abgelehnt; senken Sie die Batchgröße des Objekts, und der nächste Lauf setzt es in kleineren Aufrufen",
         "notSet": "Die Ziel-Org hat das Setzen abgelehnt; der nächste Lauf versucht es erneut",
         "notReached": "Der Lauf wurde angehalten, bevor es gesetzt wurde; der nächste Lauf setzt es"
       },

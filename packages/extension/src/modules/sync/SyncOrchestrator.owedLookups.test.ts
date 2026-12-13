@@ -34,6 +34,7 @@ import { removeSyncRun } from './SyncRunRemoval.js';
 import type { BackupReader } from './SyncRunRestore.js';
 import type { SyncRunRemovalState } from './SyncRunCreations.js';
 import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg.js';
+import { owedLookupsLines } from './owedLookups.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 
@@ -107,6 +108,13 @@ const CROSS_REFERENCE = {
 };
 
 /**
+ * The words it refuses a lookup at a record in its recycle bin with, and an
+ * update of such a record: not those of an id it does not hold (a lookup at
+ * an account in the bin, live, `runs/w44/probes/B.md` N6).
+ */
+const IN_THE_BIN = { statusCode: 'ENTITY_IS_DELETED', message: 'entity is deleted' };
+
+/**
  * The target, as a jsforce connection takes the writer's calls: each create
  * held, a lookup at a record it does not hold refused, an update of a record
  * it holds applied; and its rows, as a statement over it reads them, every
@@ -114,6 +122,8 @@ const CROSS_REFERENCE = {
  */
 function targetOrg() {
   const held = new Map<string, Record<string, unknown>>();
+  /** The records deleted, in the recycle bin: refused as the org refuses them. */
+  const bin = new Set<string>();
   /** Every record an update named, in order. */
   const updated: Array<Record<string, unknown>> = [];
   let next = 900;
@@ -125,16 +135,22 @@ function targetOrg() {
     /** The words an update of a record is refused with, when it is. */
     refuseUpdate?: (record: Record<string, unknown>) => string | undefined;
   } = {};
-  const refusesALookup = (record: Record<string, unknown>): boolean =>
-    ['AccountId', PRIMARY].some((field) => {
+  /** Why the org refuses the lookups a record carries, if it does. */
+  const lookupRefusal = (record: Record<string, unknown>): typeof CROSS_REFERENCE | undefined => {
+    for (const field of ['AccountId', PRIMARY]) {
       const value = record[field];
-      return typeof value === 'string' && !held.has(value);
-    });
+      if (typeof value !== 'string' || held.has(value)) continue;
+      return bin.has(value) ? IN_THE_BIN : CROSS_REFERENCE;
+    }
+    return undefined;
+  };
+  const refusesALookup = (record: Record<string, unknown>): boolean =>
+    lookupRefusal(record) !== undefined;
   const connection = {
     sobject: (object: string) => ({
       create: async (batch: Array<Record<string, unknown>>) => {
         const answered = batch.map((record) => {
-          if (refusesALookup(record)) return { success: false, errors: [CROSS_REFERENCE] };
+          if (refusesALookup(record)) return { success: false, errors: [lookupRefusal(record)] };
           const id = fakeId(object === 'Account' ? '001' : '003', next++);
           held.set(id, { ...record, object });
           return { id, success: true, errors: [] };
@@ -144,7 +160,7 @@ function targetOrg() {
       },
       upsert: async (batch: Array<Record<string, unknown>>, key: string) => {
         const answered = batch.map((record) => {
-          if (refusesALookup(record)) return { success: false, errors: [CROSS_REFERENCE] };
+          if (refusesALookup(record)) return { success: false, errors: [lookupRefusal(record)] };
           const found = [...held].find(
             ([, row]) => row.object === object && row[key] === record[key],
           );
@@ -165,12 +181,9 @@ function targetOrg() {
           const id = String(record.Id);
           const known = held.get(id);
           if (!known) {
-            return {
-              success: false,
-              errors: [{ statusCode: 'ENTITY_IS_DELETED', message: 'entity is deleted' }],
-            };
+            return { success: false, errors: [IN_THE_BIN] };
           }
-          if (refusesALookup(record)) return { success: false, errors: [CROSS_REFERENCE] };
+          if (refusesALookup(record)) return { success: false, errors: [lookupRefusal(record)] };
           const refused = state.refuseUpdate?.(known);
           if (refused !== undefined) {
             return {
@@ -228,7 +241,12 @@ function targetOrg() {
   /** The rows, as `state.query` answers them when set. */
   const rows = (soql: string): Promise<Array<Record<string, unknown>>> =>
     state.query ? state.query(soql) : readRows(soql);
-  return { held, updated, connection, find, rows, readRows, state, accounts };
+  /** Delete a record by hand: to the recycle bin, out of every read. */
+  const trash = (id: string): void => {
+    held.delete(id);
+    bin.add(id);
+  };
+  return { held, updated, connection, find, rows, readRows, state, accounts, trash };
 }
 
 function objectOf(
@@ -1135,14 +1153,96 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
 
       expect(sizes).toEqual([3]);
       expect(target.accounts().map(([, contact]) => contact)).toEqual([null, null, null]);
+      expect(second.status).toBe('partial');
       expect(second.objectResults[0].lookupsFromEarlierRuns?.kept).toEqual([
         {
           records: 3,
-          reason: 'notSet',
+          reason: 'limit',
           refusal: expect.stringContaining('System.LimitException: Too many SOQL queries'),
         },
       ]);
       expect((await owedOnDisk()).get('Account')).toHaveLength(3);
+    });
+
+    it('names the way out of a slice the target’s automation refuses at every run for a limit, and it works: a smaller batch size', async () => {
+      const target = targetOrg();
+      await stoppedAfterTheContacts(target);
+      // A trigger that takes one row a call, and refuses any call of more.
+      const limited = () => ({
+        success: false,
+        errors: [
+          {
+            statusCode: 'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY',
+            message:
+              'AccountTrigger: execution of AfterUpdate caused by: System.LimitException: ' +
+              'Too many SOQL queries: 101 Trigger.AccountTrigger: line 4, column 1',
+          },
+        ],
+      });
+      const sizes = refusingUpdates(target, (batch) =>
+        batch.length > 1 ? batch.map(limited) : undefined,
+      );
+
+      const second = await runOf(target, 'run-2').execute(CONFIG);
+      const third = await runOf(target, 'run-3').execute(CONFIG);
+
+      expect([second.status, third.status]).toEqual(['partial', 'partial']);
+      expect(third.objectResults[0].lookupsFromEarlierRuns?.kept).toEqual([
+        expect.objectContaining({ records: 3, reason: 'limit' }),
+      ]);
+      expect(owedLookupsLines(third.objectResults[0].lookupsFromEarlierRuns)).toEqual([
+        expect.stringContaining(
+          "lower the object's batch size, and the next run sets it a smaller call at a time",
+        ),
+      ]);
+
+      // Its way out: the accounts' batch size lowered, a record a call.
+      const smaller: SyncConfig = {
+        ...CONFIG,
+        objects: [{ ...objectOf('Account', 0), batchSize: 1 }, objectOf('Contact', 1)],
+      };
+      const fourth = await runOf(target, 'run-4', sourceOrg(), {}, smaller).execute(smaller);
+
+      expect(sizes).toEqual([3, 3, 1, 1, 1]);
+      expect(fourth.status).toBe('success');
+      expect(fourth.objectResults[0].lookupsFromEarlierRuns).toMatchObject({ set: 3, kept: [] });
+      expect(target.accounts().map(([, contact]) => contact)).toEqual([
+        'Contact 1',
+        'Contact 2',
+        'Contact 3',
+      ]);
+    });
+
+    it('says apart, with the org’s words, a lookup at a copy in the recycle bin, which the org refuses as deleted', async () => {
+      const target = targetOrg();
+      await stoppedAfterTheContacts(target);
+      // Contact 1's copy deleted by hand, to the recycle bin; contact 1 out of the source's read.
+      const contact = [...target.held].find(
+        ([, row]) => row.object === 'Contact' && row.LastName === 'Contact 1',
+      )![0];
+      target.trash(contact);
+      const source = sourceOrg();
+      source.Contact = source.Contact.slice(1);
+
+      const second = await runOf(target, 'run-2', source).execute(CONFIG);
+      const third = await runOf(target, 'run-3', source).execute(CONFIG);
+
+      for (const run of [second, third]) {
+        expect(run.status).toBe('success');
+        expect(run.objectResults[0].lookupsFromEarlierRuns?.kept).toEqual([
+          { records: 1, reason: 'notInTarget', refusal: 'ENTITY_IS_DELETED: entity is deleted' },
+        ]);
+      }
+
+      // Its way out: the lookup set by hand, left as it is and owed no longer.
+      const other = fakeId('003', 777);
+      target.held.set(other, { object: 'Contact', LastName: 'Set by hand' });
+      const account = copyOf(target, 'Account 1')!;
+      target.held.set(account, { ...target.held.get(account), [PRIMARY]: other });
+      const fourth = await runOf(target, 'run-4', source).execute(CONFIG);
+
+      expect(fourth.objectResults[0].lookupsFromEarlierRuns).toMatchObject({ held: 1, kept: [] });
+      expect((await owedOnDisk()).size).toBe(0);
     });
 
     it('says apart, not partial, a lookup at a copy gone from the target, and its way out: the copy made again, or set by hand', async () => {
@@ -1162,7 +1262,13 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
       expect(second.objectResults[0].lookupsFromEarlierRuns).toEqual({
         set: 2,
         held: 0,
-        kept: [{ records: 1, reason: 'notInTarget' }],
+        kept: [
+          {
+            records: 1,
+            reason: 'notInTarget',
+            refusal: 'INVALID_CROSS_REFERENCE_KEY: invalid cross reference id',
+          },
+        ],
         fields: [PRIMARY],
       });
       expect([...(await owedOnDisk())]).toEqual([['Account', [owedOf(target, 1)]]]);

@@ -1246,3 +1246,84 @@ describe('DataSync.setLookups — the lookups it leaves unset, each with its rec
     expect(outcome.unsetLookups).toEqual(pending);
   });
 });
+
+describe('DataSync.setLookups — the lookups an earlier run left owed', () => {
+  const fakeId = (prefix: string, n: number): string =>
+    `${prefix}${String(n).padStart(12, '0')}AAA`;
+  const links = () =>
+    new SyncRunLinks(new Map([[fakeId('003', 1).slice(0, 15), fakeId('003', 901)]]));
+  const pending = [{ id: fakeId('001', 1), field: 'Primary_Contact__c', parent: fakeId('003', 1) }];
+  /** The org's refusal of a lookup at a record in its recycle bin. */
+  const inTheBin = vi.fn(
+    async (
+      _object: string,
+      _records: Array<Record<string, unknown>>,
+      _size: number,
+      _options?: unknown,
+    ): Promise<OperationOutcome[]> => [
+      { success: false, errors: ['ENTITY_IS_DELETED: entity is deleted'] },
+    ],
+  );
+
+  it('takes a record named in the recycle bin as one the target does not hold, with its words, and hands the update its options alone', async () => {
+    const update = inTheBin;
+    const dataSync = new DataSync(createDeps({ update }));
+
+    const owed = await dataSync.setLookups(
+      { objectApiName: 'Account', batchSize: 200 },
+      pending,
+      links(),
+      false,
+      { sendOnce: true, owed: true },
+    );
+    const ordinary = await dataSync.setLookups(
+      { objectApiName: 'Account', batchSize: 200 },
+      pending,
+      links(),
+      false,
+    );
+
+    expect(update.mock.calls[0]).toEqual(['Account', expect.any(Array), 200, { sendOnce: true }]);
+    expect(owed.leftOut).toEqual([
+      {
+        records: 1,
+        fields: ['Primary_Contact__c'],
+        reason: 'notInTarget',
+        refusal: 'ENTITY_IS_DELETED: entity is deleted',
+      },
+    ]);
+    // The cycle's own pass reads it as any refusal, as before.
+    expect(ordinary.leftOut).toEqual([
+      expect.objectContaining({
+        reason: 'notSet',
+        refusal: 'ENTITY_IS_DELETED: entity is deleted',
+      }),
+    ]);
+  });
+
+  it('says what stopped the updates, when the writer stopped them', async () => {
+    const update = vi.fn(async () => {
+      throw new WriteCancelledError(
+        'Account',
+        [],
+        [
+          "The run's file could not take the line of a call (ENOSPC: no space left on device, write).",
+        ],
+      );
+    });
+    const dataSync = new DataSync(createDeps({ update }));
+
+    const outcome = await dataSync.setLookups(
+      { objectApiName: 'Account', batchSize: 200 },
+      pending,
+      links(),
+      false,
+    );
+
+    expect(outcome.cancelled).toBe(true);
+    expect(outcome.stopNotes).toEqual([
+      "The run's file could not take the line of a call (ENOSPC: no space left on device, write).",
+    ]);
+    expect(outcome.leftOut).toEqual([expect.objectContaining({ reason: 'notReached' })]);
+  });
+});
