@@ -1783,6 +1783,61 @@ describe('SasReferenceIdMappingStore', () => {
         expect(fs.readFileSync(underWay, 'utf8')).not.toContain('callSettled');
       });
 
+      it('tells a load another process writes, for a load not to go on beside it', async () => {
+        // The pid of a process still running: a load in another window, or a
+        // killed load whose id another process took since. Read as no load,
+        // its call was named nowhere, and the load went on.
+        const dir = makeTmpDir();
+        const file = writeJournal(dir, LINES, process.ppid);
+
+        await expect(storeOf(dir).openCalls()).resolves.toEqual({
+          stopped: [],
+          elsewhere: [{ journal: file, pid: process.ppid, startedAt: KILLED.toISOString() }],
+        });
+      });
+
+      it('names no call the file holds of an org a refresh replaced; one a journal holds stays open', async () => {
+        const dir = makeTmpDir();
+        writeJournal(dir, LINES);
+        await storeOf(dir).recordRemoval(CALL.at, { gone: [], stamps: {} });
+        const payload = JSON.parse(fs.readFileSync(storeOf(dir).filePath, 'utf8')) as Record<
+          string,
+          unknown
+        >;
+        fs.writeFileSync(
+          storeOf(dir).filePath,
+          JSON.stringify({ ...payload, organizationId: '00D000000000001AAA' }),
+        );
+        const refreshed = new SasReferenceIdMappingStore(dir, {
+          guard: new SasPathGuard(repoRoot),
+          orgId: 'org-dev',
+          organizationId: '00D000000000002AAA',
+        });
+        const same = new SasReferenceIdMappingStore(dir, {
+          guard: new SasPathGuard(repoRoot),
+          orgId: 'org-dev',
+          organizationId: '00D000000000001AAA',
+        });
+
+        await expect(refreshed.stoppedCalls()).resolves.toEqual([]);
+        await expect(same.stoppedCalls()).resolves.toHaveLength(1);
+
+        // A load killed since, read from its journal alone, names no org.
+        const later = path.join(dir, 'referenceid-mapping.org-dev.load-1790251200000.ndjson');
+        fs.writeFileSync(
+          later,
+          [
+            { journal: { startedAt: '2026-09-24T12:00:00.000Z', pid: GONE } },
+            { at: '2026-09-24T12:00:01.000Z', object: 'Account', sending: 1 },
+          ]
+            .map((line) => `${JSON.stringify(line)}\n`)
+            .join(''),
+        );
+        await expect(refreshed.stoppedCalls()).resolves.toMatchObject([
+          { call: { objectApiName: 'Account' }, journal: later },
+        ]);
+      });
+
       it('fails the read of the calls when a journal cannot be read, rather than naming none', async () => {
         const dir = makeTmpDir();
         // A folder under a journal's name: its read fails as an unreadable file's does.

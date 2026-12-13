@@ -252,7 +252,7 @@ describe('FrozenDatasetLoader — a load after one killed during a call', () => 
     const table: OrgTable = new Map();
     const sasDir = await killedLoad(table, 3);
     const store = await storeAfterTheKill(sasDir);
-    vi.spyOn(store, 'stoppedCalls').mockRejectedValue(new Error('EACCES: permission denied'));
+    vi.spyOn(store, 'openCalls').mockRejectedValue(new Error('EACCES: permission denied'));
     const writer = writerOver(table);
 
     const error: unknown = await new FrozenDatasetLoader(depsOf(writer, store))

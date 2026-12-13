@@ -30,7 +30,7 @@ import { referenceIdMappingFileName } from '../src/modules/frozendataset/SasRefe
 import { compositeOver } from '../src/test/compositeOver.js';
 import { tiedTargetOrg, type TiedRow, type TiedTargetOrg } from '../src/test/tiedTargetOrg.js';
 import { inFlightCallLine } from './inFlightCall.js';
-import { typedWord } from './invocation.js';
+import { commandOf, typedWord } from './invocation.js';
 import { main } from './sandforge-frozen.js';
 
 /**
@@ -556,6 +556,128 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       );
     });
 
+    it('settles nothing when the mapping that names the load’s records cannot be read, and says so', async () => {
+      // Read as none, a mapping that failed once let the mark go without the
+      // check of the org's clock: the call's three contacts were in the org.
+      killedJournal(dir, QUICK_LINES);
+      withoutTheCallsContacts();
+      const { SasReferenceIdMappingStore } =
+        await import('../src/modules/frozendataset/SasReferenceIdMappingStore.js');
+      const stopped = SasReferenceIdMappingStore.prototype.stoppedCalls;
+      const recorded = SasReferenceIdMappingStore.prototype.recordedLoads;
+      let armed = false;
+      const spyCalls = vi.spyOn(SasReferenceIdMappingStore.prototype, 'stoppedCalls');
+      spyCalls.mockImplementation(async function (
+        this: InstanceType<typeof SasReferenceIdMappingStore>,
+      ) {
+        const calls = await stopped.call(this);
+        armed = true;
+        return calls;
+      });
+      const spyLoads = vi.spyOn(SasReferenceIdMappingStore.prototype, 'recordedLoads');
+      spyLoads.mockImplementation(async function (
+        this: InstanceType<typeof SasReferenceIdMappingStore>,
+      ) {
+        if (armed) {
+          armed = false;
+          throw new Error('EBUSY: resource busy or locked');
+        }
+        return recorded.call(this);
+      });
+
+      expect(await remove('--sweep-list', '--json')).toBe(0);
+      spyCalls.mockRestore();
+      spyLoads.mockRestore();
+
+      expect(JSON.parse(stdout).inFlightCall).not.toHaveProperty('settled');
+      expect(stderr).toContain(
+        '  the call of 3 Contact row(s) the run stopped during stays named: the records the load ' +
+          'created could not be read from the sas (EBUSY: resource busy or locked), and the ' +
+          "org's clock is checked against them\n",
+      );
+      await expect(openCalls()).resolves.toHaveLength(1);
+    });
+
+    /**
+     * The call went eight seconds after the case: past the window a sweep
+     * looks through. The case was changed since the load, which a removal
+     * keeps. The way out, played as the lines name it: the word refused while
+     * the case dates the window, the load taken back whole, changes
+     * included, then the word.
+     */
+    it('names the way out of a call past the sweep’s window, and it settles the call', async () => {
+      killedJournal(dir, [
+        ...WROTE_ACCOUNT_AND_CASE,
+        { at: CALL_AT, object: 'Contact', sending: 3 },
+      ]);
+      org.rows.set('Case', [
+        {
+          ...rec(CASE, 2, { AccountId: ACCOUNT }),
+          LastModifiedDate: '2026-10-05T08:00:00.000+0000',
+          SystemModstamp: '2026-10-05T08:00:00.000+0000',
+          LastModifiedById: fakeId('005', 9),
+        },
+      ]);
+      const removal = `${commandOf('frozen')} remove --config ${typedWord(configPath)} --target TGT`;
+      const wayOut =
+        "a call that went later than a second after the load's last record is past the window " +
+        `a sweep looks through: take the load back whole — ${removal} --yes, with ` +
+        `--include-changed if it keeps records changed since —, then ${removal} ` +
+        `--accept-unread-call Contact@${CALL_AT} settles it at your word, deleting nothing`;
+
+      // The case kept, changed since: the removal ends partial.
+      expect(await remove('--sweep', '--yes')).toBe(3);
+      expect(stdout).toContain(
+        "stays named: the sweep's window does not reach a minute past the call\n" + `  ${wayOut}\n`,
+      );
+      expect(await remove('--accept-unread-call', `Contact@${CALL_AT}`, '--json')).toBe(1);
+      expect(JSON.parse(stdout).refused).toMatchObject({ code: 'UNREAD_CALL_READABLE' });
+      expect(JSON.parse(stdout).refused.message).toContain(wayOut);
+
+      // The way out it names.
+      expect(await remove('--yes', '--include-changed')).toBe(0);
+      expect(await remove('--accept-unread-call', `Contact@${CALL_AT}`)).toBe(0);
+
+      await expect(openCalls()).resolves.toEqual([]);
+    });
+
+    it('names no call held by the mapping of the org a refresh replaced, whose records left with it', async () => {
+      writeFileSync(
+        join(dir, referenceIdMappingFileName(ORG_ID)),
+        JSON.stringify({
+          version: 1,
+          orgId: ORG_ID,
+          // The org before its refresh.
+          organizationId: '00D000000000001AAA',
+          updatedAt: CALL_AT,
+          mapping: { 'Account-000001': ACCOUNT, 'Case-000001': CASE },
+          created: [
+            { objectApiName: 'Account', referenceIds: ['Account-000001'] },
+            { objectApiName: 'Case', referenceIds: ['Case-000001'] },
+          ],
+          load: { startedAt: STARTED, endedAt: CALL_AT },
+          runUserId: USER,
+          inFlight: { objectApiName: 'Contact', rows: 3, at: CALL_AT },
+        }),
+      );
+
+      expect(await remove('--preview', '--json')).toBe(0);
+
+      expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
+      expect(stderr).not.toContain('stopped during a call');
+      // A journal names no org: the call of a load killed since stays open,
+      // read as the command reads the sas, by the org's id now.
+      killedJournal(dir, QUICK_LINES, '2026-10-02T10:00:00.000Z');
+      const { SasReferenceIdMappingStore } =
+        await import('../src/modules/frozendataset/SasReferenceIdMappingStore.js');
+      await expect(
+        new SasReferenceIdMappingStore(dir, {
+          orgId: ORG_ID,
+          organizationId: ORG_ID,
+        }).stoppedCalls(),
+      ).resolves.toMatchObject([{ startedAt: '2026-10-02T10:00:00.000Z' }]);
+    });
+
     describe('at your word', () => {
       it('refuses the word while the load’s records date the call’s window, nothing written', async () => {
         killedJournal(dir, QUICK_LINES);
@@ -607,6 +729,46 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
         expect(org.deletes).toEqual([]);
       });
 
+      it('refuses the word, nothing written, when the calls or the loads of the sas cannot be read', async () => {
+        killedJournal(dir, [
+          ...WROTE_ACCOUNT_AND_CASE,
+          { at: CALL_AT, object: 'Contact', sending: 3 },
+        ]);
+        await remove('--yes');
+        const { SasReferenceIdMappingStore } =
+          await import('../src/modules/frozendataset/SasReferenceIdMappingStore.js');
+
+        for (const read of ['stoppedCalls', 'recordedLoads'] as const) {
+          const spy = vi
+            .spyOn(SasReferenceIdMappingStore.prototype, read)
+            .mockRejectedValueOnce(new Error('EBUSY: resource busy or locked'));
+          expect(await remove('--accept-unread-call', `Contact@${CALL_AT}`, '--json')).toBe(1);
+          expect(JSON.parse(stdout).refused).toEqual({
+            code: 'UNREAD_CALL_READABLE',
+            message:
+              '--accept-unread-call: the calls the loads of the sas stopped during could not be ' +
+              'read (EBUSY: resource busy or locked). Nothing was deleted.',
+          });
+          spy.mockRestore();
+        }
+        await expect(openCalls()).resolves.toHaveLength(1);
+      });
+
+      it('refuses the word, nothing written, when the read of what dates the window fails', async () => {
+        killedJournal(dir, QUICK_LINES);
+        failingOn(`SELECT Id, CreatedDate FROM Case WHERE Id IN ('${CASE}')`);
+
+        expect(await remove('--accept-unread-call', `Contact@${QUICK_AT}`, '--json')).toBe(1);
+
+        failingOn(undefined);
+        expect(JSON.parse(stdout).refused.code).toBe('UNREAD_CALL_READABLE');
+        expect(JSON.parse(stdout).refused.message).toContain(
+          `--accept-unread-call: whether a sweep can check the window of the call of Contact@${QUICK_AT} could not be read (`,
+        );
+        expect(org.deletes).toEqual([]);
+        await expect(openCalls()).resolves.toHaveLength(1);
+      });
+
       it('takes no word that names no call open, nor one beside a listing or with another step', async () => {
         killedJournal(dir, QUICK_LINES);
 
@@ -641,6 +803,8 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       org.add('Account', {
         ...rec(FIRST_ACCOUNT, 1),
         CreatedDate: '2026-10-01T09:00:01.000+0000',
+        LastModifiedDate: '2026-10-01T09:00:01.000+0000',
+        SystemModstamp: '2026-10-01T09:00:01.000+0000',
       });
       killedJournal(
         dir,
@@ -689,6 +853,38 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
           "those TGT took are in no file, and stay; nothing of that load is left to date the call's " +
           `window: --accept-unread-call Contact@${CALL_AT} settles it at your word, deleting nothing\n`,
       );
+    });
+
+    it('keeps both calls open once each load was taken back with its sweep, which settled neither', async () => {
+      // Both calls went seconds after their load's last record: no sweep
+      // looks through a minute past either. Run before, the removal of the
+      // first load, its records all gone, let its load go with the call.
+      const { SasReferenceIdMappingStore } =
+        await import('../src/modules/frozendataset/SasReferenceIdMappingStore.js');
+      const open = async () =>
+        (await new SasReferenceIdMappingStore(dir, { orgId: ORG_ID }).stoppedCalls())
+          .map(({ call }) => call.at)
+          .sort();
+
+      expect(await remove('--sweep', '--yes')).toBe(0);
+      expect(await remove('--sweep', '--yes', '--json')).toBe(0);
+
+      expect(stderr).toContain(
+        "  the call of 2 Contact row(s) the run stopped during stays named: the sweep's window " +
+          'does not reach a minute past the call',
+      );
+      expect(await open()).toEqual([FIRST_CALL.at, CALL_AT]);
+      // And a preview after them names both.
+      expect(await remove('--preview', '--json')).toBe(0);
+      const said = JSON.parse(stdout) as {
+        inFlightCall?: { at: string };
+        otherLoadCalls?: Array<{ at: string }>;
+      };
+      expect(
+        [said.inFlightCall?.at, ...(said.otherLoadCalls ?? []).map(({ at }) => at)]
+          .filter((at) => at !== undefined)
+          .sort(),
+      ).toEqual([FIRST_CALL.at, CALL_AT]);
     });
 
     it('settles at your word the call of the load taken back whole, the other load’s call still named', async () => {

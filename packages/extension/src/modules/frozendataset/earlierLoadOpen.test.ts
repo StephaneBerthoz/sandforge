@@ -50,24 +50,52 @@ describe('earlierLoadOpen', () => {
     expect(wayOut).toBe(
       'list what that load left with `sandforge frozen remove … --sweep-list`, then take it with ' +
         "`--sweep`: the call is settled once the sweep finds nothing of it left in the call's " +
-        'window; nothing of the load that stopped during the call of ' +
-        'Account@2026-12-12T09:00:01.000Z is left in the org to date its window, which no sweep ' +
-        'can check: `sandforge frozen remove … --accept-unread-call ' +
-        'Account@2026-12-12T09:00:01.000Z` settles it at your word, deleting nothing',
+        "window; a call that went later than a second after the load's last record is past " +
+        'that window: take the load back whole (`remove`, with `--include-changed` if it keeps ' +
+        'records changed since), then `sandforge frozen remove … --accept-unread-call ' +
+        'Contact@2026-12-13T10:00:09.000Z` settles it at your word, deleting nothing; nothing ' +
+        'of the load that stopped during the call of Account@2026-12-12T09:00:01.000Z is left ' +
+        'in the org to date its window, which no sweep can check: `sandforge frozen remove … ' +
+        '--accept-unread-call Account@2026-12-12T09:00:01.000Z` settles it at your word, ' +
+        'deleting nothing',
     );
     expect(COMMAND_WAY_OUT([UNNAMED])).not.toContain('--sweep-list');
+  });
+
+  it('refuses a load while another process writes a load of the sas, saying it may be one killed whose id was taken', () => {
+    const refusal = earlierLoadOpenRefusal(
+      {
+        open: [],
+        elsewhere: [
+          {
+            journal: '/sas/referenceid-mapping.org.load-1.ndjson',
+            pid: 4242,
+            startedAt: '2026-12-13T10:00:00.000Z',
+          },
+        ],
+      },
+      'TGT',
+    );
+
+    expect(refusal).toBe(
+      'A load of this sas into TGT is under way elsewhere, or its process ended and another ' +
+        'took its id: process 4242, its journal /sas/referenceid-mapping.org.load-1.ndjson, ' +
+        'begun at 2026-12-13T10:00:00.000Z. What it sends cannot be told while that process ' +
+        'runs. Nothing was written. Load again once that load has ended: once its process is ' +
+        'gone, a load it left part way is read as one that stopped, and named.',
+    );
   });
 
   it('lets a load go when no earlier load holds a call open', async () => {
     expect(earlierLoadOpenRefusal({ open: [] }, 'TGT')).toBeUndefined();
     await expect(
-      refuseOnEarlierLoadOpen({ stoppedCalls: async () => [] }, 'TGT'),
+      refuseOnEarlierLoadOpen({ openCalls: async () => ({ stopped: [], elsewhere: [] }) }, 'TGT'),
     ).resolves.toBeUndefined();
   });
 
   it('reads a read that failed as calls unread, never as none', async () => {
     const read = await earlierLoadsOpen({
-      stoppedCalls: async () => {
+      openCalls: async () => {
         throw new Error('EACCES: permission denied');
       },
     });
@@ -81,12 +109,13 @@ describe('earlierLoadOpen', () => {
   });
 
   it('refuses under its code, with the calls open, or none when they could not be read', async () => {
-    const open = await refuseOnEarlierLoadOpen({ stoppedCalls: async () => [NAMED] }, 'TGT').catch(
-      (err: unknown) => err,
-    );
+    const open = await refuseOnEarlierLoadOpen(
+      { openCalls: async () => ({ stopped: [NAMED], elsewhere: [] }) },
+      'TGT',
+    ).catch((err: unknown) => err);
     const unread = await refuseOnEarlierLoadOpen(
       {
-        stoppedCalls: async () => {
+        openCalls: async () => {
           throw new Error('Unexpected end of JSON input');
         },
       },

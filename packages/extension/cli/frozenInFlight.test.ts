@@ -11,6 +11,7 @@ import {
   loadCallJson,
   loadCallLines,
   loadCallsOf,
+  pastTheWindowWords,
   sasGuardOf,
   settleLoadCall,
 } from './frozenInFlight.js';
@@ -37,6 +38,11 @@ const UNNAMED: StoppedCall = {
 };
 
 const storeOf = (calls: StoppedCall[]) => () => ({ stoppedCalls: async () => calls });
+
+/** The store as a load reads it before it writes: the calls open, and no load under way elsewhere. */
+const openOf = (calls: StoppedCall[]) => () => ({
+  openCalls: async () => ({ stopped: calls, elsewhere: [] }),
+});
 
 /** A listing of a load's window, looking at `looked`. */
 const listingOf = (looked: string[], extra: Partial<ForgeSweepListing> = {}): ForgeSweepListing =>
@@ -203,6 +209,36 @@ describe('loadCallLines', () => {
   });
 });
 
+describe('loadCallLines, with the listing of --sweep-list', () => {
+  const own = { own: OWN.call, ownStopped: OWN, unnamed: [] };
+
+  it('says the listing does not cover the call when it could not read the call’s object', () => {
+    const lines = loadCallLines(own, 'TGT', 'load', {
+      listing: listingOf(['Account', 'Contact'], {
+        unread: [{ objectApiName: 'Contact', reason: 'INVALID_FIELD' }],
+      }),
+      ahead: 0,
+    });
+
+    expect(lines).toContain(
+      '  this listing does not cover the call of 150 Contact row(s): the sweep did not look at ' +
+        'Contact: what the call left there is to check by hand',
+    );
+  });
+
+  it('says it of an object past what it looks at, and of one it did not look at', () => {
+    for (const listing of [
+      listingOf(['Account', 'Contact'], { notLooked: ['Contact'] }),
+      listingOf(['Account']),
+    ]) {
+      expect(loadCallLines(own, 'TGT', 'load', { listing, ahead: 0 })).toContain(
+        '  this listing does not cover the call of 150 Contact row(s): the sweep did not look at ' +
+          'Contact: what the call left there is to check by hand',
+      );
+    }
+  });
+});
+
 describe('loadCallJson', () => {
   it('gives the load’s call under inFlightCall, and every call of a load that named no record under unrecordedCalls', () => {
     expect(loadCallJson({ own: OWN.call, unnamed: [UNNAMED] }, true)).toEqual({
@@ -224,7 +260,7 @@ describe('earlierLoadOpenOf', () => {
 
   it('refuses a load while an earlier one holds a call open, the removal named by its line', async () => {
     const refused = await earlierLoadOpenOf(
-      storeOf([OWN]),
+      openOf([OWN]),
       'TGT',
       earlierLoadWayOut(LINE, '`remove`'),
     );
@@ -237,7 +273,13 @@ describe('earlierLoadOpenOf', () => {
       `Run ${commandOf('frozen')} remove --config ${typedWord(LINE.configPath)} --target TGT ` +
         '--sweep-list: ',
     );
-    expect(refused?.message).not.toContain('--accept-unread-call');
+    // Past the window a sweep looks through, the way out of the call is the load taken back whole.
+    expect(refused?.message).toContain(
+      pastTheWindowWords(
+        OWN.call,
+        `${commandOf('frozen')} remove --config ${typedWord(LINE.configPath)} --target TGT`,
+      ),
+    );
   });
 
   it('names the sas the line gave, and a replay’s removal by its option', () => {
@@ -262,13 +304,13 @@ describe('earlierLoadOpenOf', () => {
   });
 
   it('lets a load go when no call is open', async () => {
-    await expect(earlierLoadOpenOf(storeOf([]), 'TGT', () => 'way')).resolves.toBeUndefined();
+    await expect(earlierLoadOpenOf(openOf([]), 'TGT', () => 'way')).resolves.toBeUndefined();
   });
 
   it('refuses a load whose sas could not be read, or whose store could not be made', async () => {
     const unread = await earlierLoadOpenOf(
       () => ({
-        stoppedCalls: async () => {
+        openCalls: async () => {
           throw new Error('EACCES: permission denied');
         },
       }),

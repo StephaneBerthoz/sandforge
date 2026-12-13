@@ -123,6 +123,8 @@ import {
   loadCallJson,
   loadCallLines,
   loadCallsOf,
+  pastTheWindowWords,
+  removalLineOf,
   sasStoreOf,
   settleLoadCall,
   type LoadCalls,
@@ -3692,7 +3694,7 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
         listing,
         by: 'sweep-list',
       });
-      said = settled.line;
+      said = [settled.line, ...pastTheWindow(settled, calls.ownStopped)].join('\n');
       if (settled.settled) calls.own = { ...calls.own, settled: true, by: 'sweep-list' };
     }
     const listed = listing ? { listing, ahead } : undefined;
@@ -3700,6 +3702,34 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
       log(line);
     }
     if (said !== undefined) log(said);
+  }
+
+  /** This command's removal of the sas's loads into the target, as a line the person types. */
+  function removalLine(): string {
+    return removalLineOf(
+      replay
+        ? undefined
+        : {
+            configPath: args.configPath ?? '',
+            ...(args.sasDir !== undefined ? { sasDir: args.sasDir } : {}),
+            target: args.target ?? '',
+          },
+      words.remove,
+    );
+  }
+
+  /**
+   * What settles a call its sweep did not, when the sweep's window stopped
+   * short of a minute past it: no sweep goes further, and the line that says
+   * so named no way out.
+   */
+  function pastTheWindow(
+    settled: { settled: boolean; line: string },
+    stopped: StoppedCall,
+  ): string[] {
+    return !settled.settled && settled.line.includes('does not reach a minute past the call')
+      ? [`  ${pastTheWindowWords(stopped.call, removalLine())}`]
+      : [];
   }
 
   /** The store of the sas into the target, as the command reads it itself. */
@@ -3713,13 +3743,20 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
   async function createdOfLoad(
     orgId: string,
     loadedAt: string | undefined,
-  ): Promise<ForgeRunObjectRecords[]> {
-    if (loadedAt === undefined) return [];
-    const loads = await storeOfTarget(orgId)
-      .recordedLoads()
-      .catch(() => []);
+  ): Promise<ForgeRunObjectRecords[] | { unread: string }> {
+    // A read that failed, or a load the sas no longer records, is no "none":
+    // the call settles on none, its window's clock unchecked.
+    if (loadedAt === undefined) return { unread: 'the call names no load' };
+    let loads: Awaited<ReturnType<SasReferenceIdMappingStore['recordedLoads']>>;
+    try {
+      loads = await storeOfTarget(orgId).recordedLoads();
+    } catch (err: unknown) {
+      return { unread: err instanceof Error ? err.message : String(err) };
+    }
     const load = loads.find((one) => one.endedAt === loadedAt);
-    return load ? loadCreatedRecords(load) : [];
+    return load
+      ? loadCreatedRecords(load)
+      : { unread: `the load of ${loadedAt} is no longer recorded in it` };
   }
 
   /**
@@ -3758,12 +3795,15 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
       accepted,
       open,
       createdOf: (stopped) => {
+        if (stopped.loadedAt === undefined) return [];
         const load = loads.find((one) => one.endedAt === stopped.loadedAt);
-        return load ? loadCreatedRecords(load) : [];
+        return load ? loadCreatedRecords(load) : undefined;
       },
+
       store,
       removal: removalOrg(targetConn, `sandforge frozen remove ${ACCEPT_UNREAD_CALL}`),
       target: args.target ?? 'the target',
+      removalLine: removalLine(),
       badLine: (why) => {
         process.stderr.write(`${why} Run with --help.\n`);
         return process.exit(2);
@@ -3837,7 +3877,10 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
   async function settleAfterTheSweep(
     orgId: string,
     stopped: StoppedCall,
-    before: { listing: ForgeSweepListing | undefined; created: ForgeRunObjectRecords[] },
+    before: {
+      listing: ForgeSweepListing | undefined;
+      created: ForgeRunObjectRecords[] | { unread: string };
+    },
   ): Promise<void> {
     const sweep = (
       posted.filter((m) => m.type === 'frozen:remove:response').at(-1)?.payload?.result as
@@ -3854,6 +3897,7 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
       by: 'sweep',
     });
     log(settled.line);
+    for (const line of pastTheWindow(settled, stopped)) log(line);
     const own = loadCalls?.calls.own;
     if (settled.settled && own) {
       loadCalls!.calls.own = { ...own, settled: true, by: 'sweep' };

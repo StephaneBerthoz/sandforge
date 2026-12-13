@@ -299,13 +299,49 @@ export interface RemovalLine {
 }
 
 /**
+ * The command line of the removal of the sas's loads into the target, as a
+ * line the person types: the script, its configuration, its sas when the
+ * line gave one, the target; of a replay, its removal by its option.
+ */
+export function removalLineOf(line: RemovalLine | undefined, remove: string): string {
+  return line !== undefined
+    ? `${commandOf('frozen')} remove --config ${typedWord(line.configPath)}` +
+        (line.sasDir !== undefined ? ` --sas-dir ${typedWord(line.sasDir)}` : '') +
+        ` --target ${typedWord(line.target)}`
+    : `the removal (${remove})`;
+}
+
+/**
+ * The way out of a call no sweep reaches: the sweep looks a minute past the
+ * load's last record, and a call that went later than a second after it is
+ * past what it looks through. Run for real, the call of 150 contacts went 2
+ * to 4 seconds after the case before it: the sweep took the contacts and
+ * named the call still. The load taken back whole, nothing of it dates the
+ * window any more, and the word settles the call.
+ *
+ * @param removal - The removal, as {@link removalLineOf} names it.
+ */
+export function pastTheWindowWords(
+  call: Pick<InFlightCall, 'objectApiName' | 'at'>,
+  removal: string,
+): string {
+  return (
+    "a call that went later than a second after the load's last record is past the window a " +
+    `sweep looks through: take the load back whole — ${removal} --yes, with --include-changed ` +
+    `if it keeps records changed since —, then ${removal} ${ACCEPT_UNREAD_CALL} ` +
+    `${callWord(call)} settles it at your word, deleting nothing`
+  );
+}
+
+/**
  * The way out of the calls earlier loads stopped during, as the command line
  * words it, call by call: of a load whose mapping still names records it
  * created, which date the call's window, the removal of that load, listing
  * what the load's user created in that window, then taking it, which settles
- * the call once nothing of it is left there; of a load taken back whole, or
- * stopped before it named a record, which nothing dates the window of, the
- * word that settles the call, deleting nothing.
+ * the call once nothing of it is left there — or, for a call past what a
+ * sweep looks through, the load taken back whole and the word; of a load
+ * taken back whole, or stopped before it named a record, which nothing dates
+ * the window of, the word that settles the call, deleting nothing.
  *
  * @param line - The command's own removal; undefined for a replay, which
  *   names its removal by its option (`remove`).
@@ -314,12 +350,7 @@ export function earlierLoadWayOut(
   line: RemovalLine | undefined,
   remove: string,
 ): (open: readonly StoppedCall[]) => string {
-  const removal =
-    line !== undefined
-      ? `${commandOf('frozen')} remove --config ${typedWord(line.configPath)}` +
-        (line.sasDir !== undefined ? ` --sas-dir ${typedWord(line.sasDir)}` : '') +
-        ` --target ${typedWord(line.target)}`
-      : `the removal (${remove})`;
+  const removal = removalLineOf(line, remove);
   const target = line?.target ?? 'the target';
   return (open) => {
     const dated = open.filter((stopped) => stopped.namesRecords === true);
@@ -329,7 +360,9 @@ export function earlierLoadWayOut(
         ? [
             `run ${removal} --sweep-list: it lists what the load's user created in its window; ` +
               'then with --sweep it takes it, and the call is settled once nothing of it is left ' +
-              "in the call's window",
+              `in the call's window; ${dated
+                .map(({ call }) => pastTheWindowWords(call, removal))
+                .join('; ')}`,
           ]
         : []),
       ...undated.map(
@@ -391,9 +424,18 @@ export function sasGuardOf(): SasPathGuard {
   }
 }
 
-/** The store of the loads of the sas into an org, as the command reads it itself ({@link sasGuardOf}). */
+/**
+ * The store of the loads of the sas into an org, as the command reads it
+ * itself ({@link sasGuardOf}). The command registers the org by the id its
+ * Organization record answers with now: what tells a mapping written before
+ * a refresh, whose calls left nothing in the org it is now.
+ */
 export function sasStoreOf(sasDir: string, orgId: string): SasReferenceIdMappingStore {
-  return new SasReferenceIdMappingStore(sasDir, { orgId, guard: sasGuardOf() });
+  return new SasReferenceIdMappingStore(sasDir, {
+    orgId,
+    guard: sasGuardOf(),
+    organizationId: orgId,
+  });
 }
 
 /** The most statements the load's records are dated by, per object: its first ids and its last. */
@@ -408,9 +450,11 @@ export interface LoadCallToSettle {
   /**
    * The records the load created, by object, as the mapping named them
    * before a removal took them: what the org's clock is checked against, and
-   * whether anything of the load is left to date the call's window.
+   * whether anything of the load is left to date the call's window. Or why
+   * the mapping could not be read, which settles nothing: read as none, a
+   * mapping that failed once let the mark go without the clock's check.
    */
-  created: ReadonlyArray<{ objectApiName: string; ids: readonly string[] }>;
+  created: ReadonlyArray<{ objectApiName: string; ids: readonly string[] }> | { unread: string };
   /** The org, to read its clock and how it dated those records. */
   removal: Pick<RemovalOrg, 'serverTime' | 'queryDeleted'>;
   /** What the sweep listed, or the listing that names what it was to take. */
@@ -439,7 +483,18 @@ export interface LoadCallToSettle {
  * load's records undated.
  */
 export async function settleLoadCall(input: LoadCallToSettle): Promise<CallSettled> {
-  const { stopped, created, removal, signal } = input;
+  const { stopped, removal, signal } = input;
+  if ('unread' in input.created) {
+    const { rows, objectApiName } = stopped.call;
+    return {
+      settled: false,
+      line:
+        `  the call of ${rows} ${objectApiName} row(s) the run stopped during stays named: the ` +
+        `records the load created could not be read from the sas (${input.created.unread}), ` +
+        "and the org's clock is checked against them",
+    };
+  }
+  const created = input.created;
   const clock = orgClock();
   await clock
     .of(() => removal.serverTime())()
@@ -518,12 +573,15 @@ export interface AcceptedLoadCalls {
 export async function acceptLoadCalls(input: {
   accepted: readonly string[];
   open: readonly StoppedCall[];
+  /** Undefined for a load the sas no longer records, which settles nothing. */
   createdOf: (
     stopped: StoppedCall,
-  ) => ReadonlyArray<{ objectApiName: string; ids: readonly string[] }>;
+  ) => ReadonlyArray<{ objectApiName: string; ids: readonly string[] }> | undefined;
   store: Pick<SasReferenceIdMappingStore, 'settleCall'>;
   removal: Pick<RemovalOrg, 'queryDeleted'>;
   target: string;
+  /** The removal, as its line names it (`removalLineOf`). */
+  removalLine?: string;
   badLine: (why: string) => never;
   now?: () => Date;
 }): Promise<AcceptedLoadCalls> {
@@ -543,6 +601,19 @@ export async function acceptLoadCalls(input: {
   for (const { stopped } of named) {
     if (stopped === undefined) continue;
     const created = input.createdOf(stopped);
+    if (created === undefined) {
+      return {
+        settled: [],
+        lines: [],
+        refused: {
+          code: UNREAD_CALL_READABLE,
+          message:
+            `${ACCEPT_UNREAD_CALL}: the load of ${stopped.loadedAt ?? stopped.startedAt} is no ` +
+            'longer recorded in the sas, and what dates the window of its call of ' +
+            `${callWord(stopped.call)} could not be read. Nothing was deleted.`,
+        },
+      };
+    }
     if (!created.some(({ ids }) => ids.length > 0)) continue;
     let dated: Awaited<ReturnType<typeof createdRead>>;
     try {
@@ -570,7 +641,8 @@ export async function acceptLoadCalls(input: {
             `${ACCEPT_UNREAD_CALL}: records the load of ${stopped.loadedAt ?? stopped.startedAt} ` +
             `created are still in ${target} or its recycle bin, and date the window of its call ` +
             `of ${callWord(stopped.call)}: ${sweepOptionWords('--sweep-list')} looks through it, ` +
-            'and settles the call once nothing of it is left there. Nothing was deleted.',
+            'and it or --sweep settles the call once nothing of it is left there; ' +
+            `${pastTheWindowWords(stopped.call, input.removalLine ?? 'remove')}. Nothing was deleted.`,
         },
       };
     }

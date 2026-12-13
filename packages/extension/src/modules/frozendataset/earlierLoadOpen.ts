@@ -20,31 +20,39 @@
  * settles the call once it finds nothing of it left in the call's window, or
  * at the person's word when nothing of the load is left in the org to date
  * that window. A call whose journal could not be read is no call settled: the
- * load is refused all the same.
+ * load is refused all the same; so is a load while another process writes a
+ * load of the sas into the org — under way elsewhere, or a load killed whose
+ * process id another process took since, which reads the same.
  */
 
 import { ACCEPT_UNREAD_CALL, callWord } from '../sync/inFlightCall.js';
-import type { StoppedCall } from './SasReferenceIdMappingStore.js';
+import type { LoadElsewhere, OpenCalls, StoppedCall } from './SasReferenceIdMappingStore.js';
 
 /** The code a load is refused with while an earlier load of its sas into its org holds a call open. */
 export const FROZEN_EARLIER_LOAD_OPEN = 'FROZEN_EARLIER_LOAD_OPEN';
 
-/** What the guard reads of the loads before a load: the calls they stopped during, none settled. */
+/**
+ * What the guard reads of the loads before a load: the calls they stopped
+ * during, none settled, and the loads another process writes now.
+ */
 export interface EarlierLoadCalls {
-  stoppedCalls(): Promise<StoppedCall[]>;
+  openCalls(): Promise<OpenCalls>;
 }
 
-/** The calls open, or why they could not be read. */
-export type EarlierLoadsRead = { open: StoppedCall[] } | { unread: string };
+/** The calls open and the loads under way elsewhere, or why they could not be read. */
+export type EarlierLoadsRead =
+  { open: StoppedCall[]; elsewhere?: LoadElsewhere[] } | { unread: string };
 
 /**
  * The calls the earlier loads of the store's sas into its org stopped
- * during that nothing settled, the newest first; or why they could not be
- * read. A read that fails is no read that found none.
+ * during that nothing settled, the newest first, and the loads of it another
+ * process writes now; or why they could not be read. A read that fails is no
+ * read that found none.
  */
 export async function earlierLoadsOpen(store: EarlierLoadCalls): Promise<EarlierLoadsRead> {
   try {
-    return { open: await store.stoppedCalls() };
+    const { stopped, elsewhere } = await store.openCalls();
+    return { open: stopped, elsewhere };
   } catch (err: unknown) {
     return { unread: err instanceof Error ? err.message : String(err) };
   }
@@ -65,13 +73,17 @@ export type EarlierLoadWayOut = (open: readonly StoppedCall[]) => string;
  */
 export const COMMAND_WAY_OUT: EarlierLoadWayOut = (open) =>
   [
-    ...(open.some((stopped) => stopped.namesRecords === true)
-      ? [
+    ...open
+      .filter((stopped) => stopped.namesRecords === true)
+      .map(
+        ({ call }) =>
           'list what that load left with `sandforge frozen remove … --sweep-list`, then take it ' +
-            'with `--sweep`: the call is settled once the sweep finds nothing of it left in the ' +
-            "call's window",
-        ]
-      : []),
+          'with `--sweep`: the call is settled once the sweep finds nothing of it left in the ' +
+          "call's window; a call that went later than a second after the load's last record is " +
+          'past that window: take the load back whole (`remove`, with `--include-changed` if it ' +
+          'keeps records changed since), then `sandforge frozen remove … ' +
+          `${ACCEPT_UNREAD_CALL} ${callWord(call)}\` settles it at your word, deleting nothing`,
+      ),
     ...open
       .filter((stopped) => stopped.namesRecords !== true)
       .map(
@@ -112,13 +124,38 @@ export function earlierLoadOpenRefusal(
       'written.'
     );
   }
-  if (read.open.length === 0) return undefined;
+  const elsewhere = read.elsewhere ?? [];
+  if (read.open.length === 0 && elsewhere.length === 0) return undefined;
   const calls = read.open.map(callWords).join('; ');
-  return (
-    `An earlier load of this sas into ${target} stopped during a call: ${calls}. ${target} may ` +
-    'hold records of it whose ids never came back, in no file: this load would write them a ' +
-    `second time. Nothing was written. ${capitalized(wayOut(read.open))}.`
-  );
+  const stopped =
+    read.open.length > 0
+      ? `An earlier load of this sas into ${target} stopped during a call: ${calls}. ${target} ` +
+        'may hold records of it whose ids never came back, in no file: this load would write ' +
+        'them a second time.'
+      : '';
+  const underWay =
+    elsewhere.length > 0
+      ? `A load of this sas into ${target} is under way elsewhere, or its process ended and ` +
+        `another took its id: ${elsewhere.map(elsewhereWords).join('; ')}. What it sends ` +
+        'cannot be told while that process runs.'
+      : '';
+  const way = [
+    ...(read.open.length > 0 ? [capitalized(wayOut(read.open))] : []),
+    ...(elsewhere.length > 0
+      ? [
+          'Load again once that load has ended: once its process is gone, a load it left part ' +
+            'way is read as one that stopped, and named',
+        ]
+      : []),
+  ];
+  return [stopped, underWay, 'Nothing was written.', ...way.map((words) => `${words}.`)]
+    .filter((part) => part !== '')
+    .join(' ');
+}
+
+/** A load another process writes, as the refusal names it: its process, its journal, its start. */
+function elsewhereWords(load: LoadElsewhere): string {
+  return `process ${load.pid}, its journal ${load.journal}, begun at ${load.startedAt}`;
 }
 
 function capitalized(words: string): string {

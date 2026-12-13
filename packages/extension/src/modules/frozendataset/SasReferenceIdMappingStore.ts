@@ -331,6 +331,24 @@ export interface StoppedCall {
   namesRecords?: true;
 }
 
+/**
+ * The journal of a load another process writes now: a load under way in
+ * another window, or a load killed whose process id another process has
+ * taken since, which reads the same.
+ */
+export interface LoadElsewhere {
+  journal: string;
+  pid: number;
+  /** When the load began, on that machine's clock. */
+  startedAt: string;
+}
+
+/** What a load reads of the loads of its sas into its org before it writes: see `openCalls`. */
+export interface OpenCalls {
+  stopped: StoppedCall[];
+  elsewhere: LoadElsewhere[];
+}
+
 /** File name of the mapping of the loads into one registered org, inside the sas directory. */
 export function referenceIdMappingFileName(orgId: string): string {
   return `referenceid-mapping.${orgFileKey(orgId)}.json`;
@@ -785,6 +803,16 @@ function stillNamesSome(load: LoadPayload): boolean {
 }
 
 /**
+ * Whether a load holds a call it stopped during that nothing settled: kept
+ * with it, whatever is left of its records, until a sweep or the person
+ * settles it. Let go with a load whose records all went, the call left the
+ * sas unsettled, and no load was refused for it any more.
+ */
+function holdsACallOpen(load: LoadPayload): boolean {
+  return load.inFlight !== undefined && load.inFlight.settlement === undefined;
+}
+
+/**
  * Reads and writes the referenceId→real-ID mapping in the sas.
  * `load()` tolerates a missing file (first load → empty mapping).
  */
@@ -966,22 +994,6 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
   }
 
   /**
-   * The journals of the store's loads that no process writes any more, each
-   * read back as the load it was writing (`loadOfJournal`): loads that
-   * stopped part way, their process killed before their mapping was written.
-   * A journal this process writes is left out, and so is one of a process
-   * still running — another window's load under way — and one whose load the
-   * file records already. One that names no record is no load (`readJournal`).
-   */
-  private async stoppedLoads(
-    recorded: readonly LoadPayload[],
-  ): Promise<Array<{ file: string; load: LoadPayload }>> {
-    return (await this.stoppedJournals(recorded)).flatMap(({ file, read }) =>
-      read.load ? [{ file, load: read.load }] : [],
-    );
-  }
-
-  /**
    * The calls the loads of the store had under way when their process
    * stopped, the newest first: each written down before it went, with no
    * answer after it. Of a load that names records, the call is its own
@@ -989,30 +1001,52 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
    * a removal of it, a load after it —, from the file. Of a load stopped
    * during the call that would have named its first record, the call is all
    * its journal says: no removal reads such a load, and no reload purges it.
-   * Read as the removal reads the loads, without asking the target which org
-   * it is.
+   * A call settled is none of them, nor one the file holds of an org the
+   * target no longer is (`writtenToAnotherOrg`: asked of the target only by a
+   * store told how to ask it). A journal that cannot be read fails the read:
+   * it may name a call.
    */
   async stoppedCalls(): Promise<StoppedCall[]> {
-    const { payload, journals } = await this.readWithJournals();
-    const loads = payload ? [loadPartsOf(payload), ...earlierOf(payload)] : [];
-    const recorded = loads.filter((load): load is LoadPayload => load !== undefined);
-    // The journals read as loads, for the call of each to name its journal.
-    // One that could not be read may name a call: no call is said settled
-    // on it, and the read fails.
+    return (await this.openCallsRead()).stopped;
+  }
+
+  /**
+   * What a load of the store reads before it writes ({@link stoppedCalls}),
+   * from one read of the sas: the calls the loads stopped during that
+   * nothing settled, and the loads another process writes now — under way
+   * elsewhere, or a load killed whose process id another process has taken
+   * since, which reads the same. A journal read once, and that read failing,
+   * fails the whole read: read twice, a journal that could not be read the
+   * first time was no load and no call, and the load went on.
+   */
+  async openCalls(): Promise<OpenCalls> {
+    return this.openCallsRead();
+  }
+
+  private async openCallsRead(): Promise<OpenCalls> {
     const unread: string[] = [];
-    const stopped = await this.stoppedJournals([], unread);
+    const elsewhere: LoadElsewhere[] = [];
+    const { payload, scanned } = await this.readWithJournals({ unread, elsewhere });
     if (unread.length > 0) {
       throw new Error(`The journal ${unread.join(', ')} of a load could not be read`);
     }
+    const loads = payload ? [loadPartsOf(payload), ...earlierOf(payload)] : [];
+    const recorded = loads.filter((load): load is LoadPayload => load !== undefined);
+    // The journals read as loads, for the call of each to name its journal.
     const journalOf = new Map(
-      stopped.flatMap(({ file, read }) =>
-        read.load && journals.includes(file) ? [[endedAtOf(read.load), file] as const] : [],
+      scanned.flatMap(({ file, read }) =>
+        read.load ? [[endedAtOf(read.load), file] as const] : [],
       ),
     );
+    // A call the file holds of an org a refresh replaced left nothing in the
+    // org the target is now: no call of it is open there. One a journal
+    // holds says no org, and stays open.
+    const fileOfAnotherOrg = payload !== undefined && (await this.writtenToAnotherOrg(payload));
     const held = recorded.flatMap((load): StoppedCall[] => {
-      if (!load.inFlight || load.inFlight.settlement) return [];
+      if (!holdsACallOpen(load) || !load.inFlight) return [];
       const loadedAt = endedAtOf(load);
       const journal = journalOf.get(loadedAt);
+      if (journal === undefined && fileOfAnotherOrg) return [];
       return [
         {
           call: load.inFlight,
@@ -1027,12 +1061,15 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
         },
       ];
     });
-    const unnamed = stopped.flatMap(({ file, read }): StoppedCall[] =>
+    const unnamed = scanned.flatMap(({ file, read }): StoppedCall[] =>
       read.inFlight && !read.inFlight.settlement && !read.load
         ? [{ call: read.inFlight, startedAt: read.startedAt, journal: file }]
         : [],
     );
-    return [...held, ...unnamed].sort((a, b) => Date.parse(b.call.at) - Date.parse(a.call.at));
+    return {
+      stopped: [...held, ...unnamed].sort((a, b) => Date.parse(b.call.at) - Date.parse(a.call.at)),
+      elsewhere,
+    };
   }
 
   /**
@@ -1095,11 +1132,22 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     return true;
   }
 
-  /** The journals no process writes any more, each read back: see {@link stoppedLoads}. */
+  /**
+   * The journals of the store's loads that no process writes any more, each
+   * read back as the load it was writing (`readJournal`). A journal this
+   * process writes is left out, and so is one whose load the file records
+   * already; one of a process still running — another window's load under
+   * way, or a process that took a killed load's id — is told apart
+   * (`elsewhere`), and one that could not be read too (`unread`).
+   */
   private async stoppedJournals(
     recorded: readonly LoadPayload[],
-    /** Told each journal that could not be read, with why. */
-    unread?: string[],
+    told: {
+      /** Told each journal that could not be read, with why. */
+      unread?: string[];
+      /** Told each journal of a load another process writes now. */
+      elsewhere?: LoadElsewhere[];
+    } = {},
   ): Promise<Array<{ file: string; read: JournalRead }>> {
     let names: string[];
     try {
@@ -1121,12 +1169,15 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       try {
         text = await fs.readFile(file, 'utf8');
       } catch (err: unknown) {
-        unread?.push(`${file} (${err instanceof Error ? err.message : String(err)})`);
+        told.unread?.push(`${file} (${err instanceof Error ? err.message : String(err)})`);
         continue;
       }
       const read = readJournal(text);
       if (!read || known.has(read.startedAt)) continue;
-      if (read.pid !== process.pid && processRunning(read.pid)) continue;
+      if (read.pid !== process.pid && processRunning(read.pid)) {
+        told.elsewhere?.push({ journal: file, pid: read.pid, startedAt: read.startedAt });
+        continue;
+      }
       stopped.push({ file, read });
     }
     return stopped;
@@ -1261,22 +1312,33 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
 
   /**
    * The file as written, with the loads that stopped part way before their
-   * mapping was written, read from their journals (`stoppedLoads`): each
+   * mapping was written, read from their journals (`stoppedJournals`): each
    * among the loads it records by when it wrote its last record, the newest
    * the last. Removed, purged and verified as a load that stopped part way,
    * as one cancelled is. `journals` names the journals read in: once a
    * mapping that holds them is written, they go.
    */
-  private async readWithJournals(): Promise<{
+  private async readWithJournals(
+    told: Parameters<SasReferenceIdMappingStore['stoppedJournals']>[1] = {},
+  ): Promise<{
     payload: MappingFilePayload | undefined;
     journals: string[];
+    /** Every journal no process writes any more, read once: loads, and calls of loads that named no record. */
+    scanned: Array<{ file: string; read: JournalRead }>;
   }> {
     const payload = await this.readFile();
     const recorded = payload ? [loadPartsOf(payload), ...earlierOf(payload)] : [];
-    const stopped = await this.stoppedLoads(
+    // Read back as the load each was writing (`loadOfJournal`): loads that
+    // stopped part way, their process killed before their mapping was
+    // written. One that names no record is no load (`readJournal`).
+    const scanned = await this.stoppedJournals(
       recorded.filter((load): load is LoadPayload => load !== undefined),
+      told,
     );
-    if (stopped.length === 0) return { payload, journals: [] };
+    const stopped = scanned.flatMap(({ file, read }) =>
+      read.load ? [{ file, load: read.load }] : [],
+    );
+    if (stopped.length === 0) return { payload, journals: [], scanned };
     const loads = [
       ...recorded.filter((load): load is LoadPayload => load !== undefined),
       ...stopped.map(({ load }) => load),
@@ -1293,6 +1355,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
         ...(earlier.length > 0 ? { earlier } : {}),
       },
       journals: stopped.map(({ file }) => file),
+      scanned,
     };
   }
 
@@ -1328,7 +1391,9 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
    * with none of their records, as a removal keeps the load it took back, so
    * that the next sweep of them still finds what it left. Dropped, a reload's
    * sweep refused by Production Guard, or that left tasks made late, named
-   * an option that took them, and nothing tied them to a load any more.
+   * an option that took them, and nothing tied them to a load any more. So is
+   * a load that holds a call it stopped during that nothing settled
+   * (`holdsACallOpen`): dropped, the call went with it.
    */
   private async keptLoads(
     payload: MappingFilePayload | undefined,
@@ -1342,7 +1407,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     const last = loadPartsOf(payload);
     return [...(last ? [last] : []), ...earlierOf(payload)]
       .map((load) => withoutRecords(load, keys))
-      .filter((load) => stillNamesSome(load) || owed.has(endedAtOf(load)));
+      .filter((load) => stillNamesSome(load) || owed.has(endedAtOf(load)) || holdsACallOpen(load));
   }
 
   /**
@@ -1518,7 +1583,8 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
    * among the loads it keeps, those whose sweep took all (`keptLoads`): kept
    * with none of their records for what their sweep left, they are swept
    * again by every removal asked to sweep until then. A load that still names
-   * records, the last load, and one no sweep took all of, stay.
+   * records, the last load, one no sweep took all of, and one that holds a
+   * call it stopped during that nothing settled, stay.
    *
    * @param swept - When each load whose sweep took all wrote its last record,
    *   as {@link recorded} named it.
@@ -1531,7 +1597,9 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     if (payload === undefined || last === undefined) return false;
     const took = new Set(swept);
     const earlier = earlierOf(payload);
-    const kept = earlier.filter((load) => stillNamesSome(load) || !took.has(endedAtOf(load)));
+    const kept = earlier.filter(
+      (load) => stillNamesSome(load) || !took.has(endedAtOf(load)) || holdsACallOpen(load),
+    );
     if (kept.length === earlier.length) return false;
     await this.write({
       version: 1,
