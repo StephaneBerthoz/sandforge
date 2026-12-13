@@ -14,6 +14,7 @@ const NAMED: StoppedCall = {
   call: { objectApiName: 'Contact', rows: 150, at: '2026-12-13T10:00:09.000Z' },
   startedAt: '2026-12-13T10:00:00.000Z',
   loadedAt: '2026-12-13T10:00:09.000Z',
+  namesRecords: true,
 };
 
 /** A load killed during its first call, which named no record. */
@@ -41,6 +42,20 @@ describe('earlierLoadOpen', () => {
     expect(earlierLoadOpenRefusal({ open: [NAMED] }, 'TGT')).toContain(
       `Nothing was written. L${COMMAND_WAY_OUT([NAMED]).slice(1)}.`,
     );
+  });
+
+  it('names the sweep for a call whose load still dates its window, the word for one whose load does not', () => {
+    const wayOut = COMMAND_WAY_OUT([NAMED, UNNAMED]);
+
+    expect(wayOut).toBe(
+      'list what that load left with `sandforge frozen remove … --sweep-list`, then take it with ' +
+        "`--sweep`: the call is settled once the sweep finds nothing of it left in the call's " +
+        'window; nothing of the load that stopped during the call of ' +
+        'Account@2026-12-12T09:00:01.000Z is left in the org to date its window, which no sweep ' +
+        'can check: `sandforge frozen remove … --accept-unread-call ' +
+        'Account@2026-12-12T09:00:01.000Z` settles it at your word, deleting nothing',
+    );
+    expect(COMMAND_WAY_OUT([UNNAMED])).not.toContain('--sweep-list');
   });
 
   it('lets a load go when no earlier load holds a call open', async () => {

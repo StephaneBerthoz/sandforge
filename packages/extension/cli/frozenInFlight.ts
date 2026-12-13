@@ -17,7 +17,7 @@
  */
 
 import { resolve } from 'node:path';
-import type { ForgeSweepListing } from '@sandforge/shared';
+import type { ForgeSweepListing, ForgeSweepResult } from '@sandforge/shared';
 import {
   FROZEN_EARLIER_LOAD_OPEN,
   earlierLoadOpenRefusal,
@@ -29,8 +29,19 @@ import {
   SasReferenceIdMappingStore,
   type StoppedCall,
 } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
-import { ACCEPT_UNREAD_CALL } from '../src/modules/sync/inFlightCall.js';
-import { inFlightCallJson, inFlightCallLine, type InFlightCall } from './inFlightCall.js';
+import type { RemovalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
+import { createdRead } from '../src/modules/seed/seedRunSweep.js';
+import {
+  ACCEPT_UNREAD_CALL,
+  callWord,
+  inFlightCallJson,
+  inFlightCallLine,
+  minuteOf,
+  orgClock,
+  settleCoveredCall,
+  type CallSettled,
+  type InFlightCall,
+} from './inFlightCall.js';
 import { commandOf, typedWord } from './invocation.js';
 import { sweepOptionWords } from './removal/sweepCli.js';
 import type { RunRefusal } from './runRefused.js';
@@ -45,6 +56,8 @@ export type OwnCall = InFlightCall & {
 export interface LoadCalls {
   /** The call the load the step reads stopped during. */
   own?: OwnCall;
+  /** That call, as the store named it open: what its sweep settles it by (`settleLoadCall`). */
+  ownStopped?: StoppedCall;
   /** Of loads stopped during a call before they named a record they created, the newest first. */
   unnamed: StoppedCall[];
   /** Why the journals of the sas could not be read, when they could not. */
@@ -78,9 +91,12 @@ export async function loadCallsOf(
     ...(own
       ? {
           own: {
-            ...own.call,
+            objectApiName: own.call.objectApiName,
+            rows: own.call.rows,
+            at: own.call.at,
             ...(own.removedAt !== undefined ? { removedAt: own.removedAt } : {}),
           },
+          ownStopped: own,
         }
       : {}),
     unnamed: calls.filter((stopped) => stopped.loadedAt === undefined),
@@ -110,12 +126,22 @@ function looksAt(listing: ForgeSweepListing, object: string): boolean {
  * the call's records — by its sweep, when it had one — is recorded nowhere,
  * and they are no longer said to stay.
  */
-function removedLoadCallLine(call: InFlightCall, removedAt: string, run: string): string {
+function removedLoadCallLine(
+  call: InFlightCall,
+  removedAt: string,
+  run: string,
+  undated: boolean,
+): string {
   return (
     `  the ${run} stopped during a call of ${call.rows} ${call.objectApiName} row(s), whose ` +
     `records no file names; a removal of it ran on ${removedAt}, and what it took of them is ` +
     `not recorded: ${sweepOptionWords('--sweep-list')} shows what is left of what the ` +
-    `${run}'s user created in its window`
+    `${run}'s user created in its window` +
+    // Taken back whole, nothing of it dates that window: no listing reads it.
+    (undated
+      ? `; nothing of the ${run} is left to date that window now: ${ACCEPT_UNREAD_CALL} ` +
+        `${callWord(call)} settles the call at your word, deleting nothing`
+      : '')
   );
 }
 
@@ -169,11 +195,17 @@ export function loadCallLines(
 ): string[] {
   const lines: string[] = [];
   const own = calls.own;
-  if (own) {
+  // Settled by this step: the line that settled it said it.
+  if (own && !own.settled) {
     lines.push(
       own.removedAt === undefined
         ? inFlightCallLine(own, target, sweepOptionWords('--sweep-list'))
-        : removedLoadCallLine(own, own.removedAt, run),
+        : removedLoadCallLine(
+            own,
+            own.removedAt,
+            run,
+            calls.ownStopped !== undefined && calls.ownStopped.namesRecords !== true,
+          ),
     );
     if (listed && listed.listing.refusal === undefined) {
       lines.push(...coverLines(listed, own, run));
@@ -236,27 +268,46 @@ export interface RemovalLine {
 
 /**
  * The way out of the calls earlier loads stopped during, as the command line
- * words it: the removal of the load, by its line, listing what the load's user
- * created in its window, then taking it, which settles the call once nothing
- * of it is left there; or, when nothing of the load is left in the org to date
- * that window, the word that settles it.
+ * words it, call by call: of a load whose mapping still names records it
+ * created, which date the call's window, the removal of that load, listing
+ * what the load's user created in that window, then taking it, which settles
+ * the call once nothing of it is left there; of a load taken back whole, or
+ * stopped before it named a record, which nothing dates the window of, the
+ * word that settles the call, deleting nothing.
  *
  * @param line - The command's own removal; undefined for a replay, which
  *   names its removal by its option (`remove`).
  */
-export function earlierLoadWayOut(line: RemovalLine | undefined, remove: string): string {
+export function earlierLoadWayOut(
+  line: RemovalLine | undefined,
+  remove: string,
+): (open: readonly StoppedCall[]) => string {
   const removal =
     line !== undefined
       ? `${commandOf('frozen')} remove --config ${typedWord(line.configPath)}` +
         (line.sasDir !== undefined ? ` --sas-dir ${typedWord(line.sasDir)}` : '') +
         ` --target ${typedWord(line.target)}`
       : `the removal (${remove})`;
-  return (
-    `run ${removal} --sweep-list: it lists what that load's user created in its window; then ` +
-    "with --sweep it takes it, and the call is settled once nothing of it is left in the call's " +
-    `window. When nothing of that load is left in ${line?.target ?? 'the target'} to date the ` +
-    `window, the line of its call names the ${ACCEPT_UNREAD_CALL} that settles it at your word`
-  );
+  const target = line?.target ?? 'the target';
+  return (open) => {
+    const dated = open.filter((stopped) => stopped.namesRecords === true);
+    const undated = open.filter((stopped) => stopped.namesRecords !== true);
+    return [
+      ...(dated.length > 0
+        ? [
+            `run ${removal} --sweep-list: it lists what the load's user created in its window; ` +
+              'then with --sweep it takes it, and the call is settled once nothing of it is left ' +
+              "in the call's window",
+          ]
+        : []),
+      ...undated.map(
+        ({ call }) =>
+          `nothing of the load that stopped during the call of ${callWord(call)} is left in ` +
+          `${target} to date its window, which no sweep can check: run ${removal} ` +
+          `${ACCEPT_UNREAD_CALL} ${callWord(call)} to settle it at your word, deleting nothing`,
+      ),
+    ].join('; ');
+  };
 }
 
 /**
@@ -274,7 +325,7 @@ export function earlierLoadWayOut(line: RemovalLine | undefined, remove: string)
 export async function earlierLoadOpenOf(
   storeOf: () => EarlierLoadCalls,
   target: string,
-  wayOut: string,
+  wayOut: (open: readonly StoppedCall[]) => string,
 ): Promise<RunRefusal | undefined> {
   let store: EarlierLoadCalls;
   try {
@@ -284,7 +335,7 @@ export async function earlierLoadOpenOf(
     const message = earlierLoadOpenRefusal({ unread }, target) ?? unread;
     return { code: FROZEN_EARLIER_LOAD_OPEN, message };
   }
-  const message = earlierLoadOpenRefusal(await earlierLoadsOpen(store), target, () => wayOut);
+  const message = earlierLoadOpenRefusal(await earlierLoadsOpen(store), target, wayOut);
   return message === undefined ? undefined : { code: FROZEN_EARLIER_LOAD_OPEN, message };
 }
 
@@ -311,4 +362,205 @@ export function sasGuardOf(): SasPathGuard {
 /** The store of the loads of the sas into an org, as the command reads it itself ({@link sasGuardOf}). */
 export function sasStoreOf(sasDir: string, orgId: string): SasReferenceIdMappingStore {
   return new SasReferenceIdMappingStore(sasDir, { orgId, guard: sasGuardOf() });
+}
+
+/** The most statements the load's records are dated by, per object: its first ids and its last. */
+const RECORDS_DATING_STATEMENTS = 2;
+
+/** What settling the call a load stopped during reads, beside the sweep's listing. */
+export interface LoadCallToSettle {
+  /** The store of the sas into the target, which writes the mark (`settleCall`). */
+  store: Pick<SasReferenceIdMappingStore, 'settleCall'>;
+  /** The call, as the store named it open. */
+  stopped: StoppedCall;
+  /**
+   * The records the load created, by object, as the mapping named them
+   * before a removal took them: what the org's clock is checked against, and
+   * whether anything of the load is left to date the call's window.
+   */
+  created: ReadonlyArray<{ objectApiName: string; ids: readonly string[] }>;
+  /** The org, to read its clock and how it dated those records. */
+  removal: Pick<RemovalOrg, 'serverTime' | 'queryDeleted'>;
+  /** What the sweep listed, or the listing that names what it was to take. */
+  listing: ForgeSweepListing | undefined;
+  /** What the sweep did, for one that ran: what it left, rather than what its listing found. */
+  sweep?: ForgeSweepResult;
+  by: 'sweep' | 'sweep-list';
+  signal?: AbortSignal;
+  now?: () => Date;
+}
+
+/**
+ * Settle the call the load stopped during once the sweep of its removal, or
+ * that sweep's listing, looked through the call's window on its object and
+ * nothing of it is left there, as a Seed or Sync removal settles its own
+ * (`settleCoveredCall`): its mark written to the sas by the store, which
+ * writes it only for a call it holds open. Otherwise the line says why the
+ * call stays named, and nothing is written. The org's clock is read now, and
+ * set against how the org dated the load's records as it wrote them: the
+ * call's date is this machine's, the window the org's.
+ *
+ * Every read before the mark settles nothing when it fails, stops or is
+ * bounded: the listing refused, or that did not look at the call's object,
+ * or could not read it, or found more of it than a sweep takes; a sweep
+ * refused, cancelled, or that could not read it; the org's clock unread; the
+ * load's records undated.
+ */
+export async function settleLoadCall(input: LoadCallToSettle): Promise<CallSettled> {
+  const { stopped, created, removal, signal } = input;
+  const clock = orgClock();
+  await clock
+    .of(() => removal.serverTime())()
+    .catch(() => undefined);
+  clock.datesRecordsBy(async () => {
+    const read = (part: 'ends' | 'middle') =>
+      createdRead(removal, created, signal, RECORDS_DATING_STATEMENTS, part);
+    const ends = await read('ends');
+    if (ends.written || !ends.complete) return ends.written;
+    const middle = await read('middle');
+    return middle.written ?? (middle.complete ? null : undefined);
+  });
+  const loadedAt = stopped.loadedAt ?? stopped.startedAt;
+  return settleCoveredCall({
+    store: {
+      settleInFlight: (_load, call, by, settledAt) =>
+        input.store.settleCall(call, stopped.loadedAt, by, settledAt),
+    },
+    run: {
+      runId: loadedAt,
+      created: created.map(({ objectApiName, ids }) => ({ objectApiName, ids: [...ids] })),
+      // Its first call no later than its first write; its last answer no
+      // earlier than its last: kept with the load since its journal dated
+      // them, its start and its call otherwise.
+      firstWrittenAt: stopped.calls?.first ?? stopped.startedAt,
+      lastWrittenAt: stopped.calls?.last ?? loadedAt,
+    },
+    call: {
+      objectApiName: stopped.call.objectApiName,
+      rows: stopped.call.rows,
+      at: stopped.call.at,
+    },
+    listing: input.listing,
+    ...(input.sweep ? { sweep: input.sweep } : {}),
+    clock,
+    by: input.by,
+    ...(input.now ? { now: input.now } : {}),
+  });
+}
+
+/** The code a call accepted at a word is refused with while the load's records still date its window. */
+export const UNREAD_CALL_READABLE = 'UNREAD_CALL_READABLE';
+
+/** A call as {@link ACCEPT_UNREAD_CALL} names it: an API name, `@`, an ISO date. */
+const CALL_WORD = /^([A-Za-z][A-Za-z0-9_]{0,79})@(\d{4}-\d{2}-\d{2}T[0-9:.]+Z)$/;
+
+/** Whether `word` names `call`: its object, and the same instant. */
+function namesCall(word: string, call: Pick<InFlightCall, 'objectApiName' | 'at'>): boolean {
+  const [, object, at] = CALL_WORD.exec(word) ?? [];
+  return object === call.objectApiName && Date.parse(at ?? '') === Date.parse(call.at);
+}
+
+/** What accepting calls at the person's word did: each settled, said, or why it was refused. */
+export interface AcceptedLoadCalls {
+  settled: InFlightCall[];
+  lines: string[];
+  /** Why the removal is refused before anything is deleted; undefined when it goes on. */
+  refused?: RunRefusal;
+}
+
+/**
+ * Settle, at the person's word (`--accept-unread-call <Object>@<date>`), the
+ * calls of the loads of the sas into the target whose window no sweep can
+ * check: of a load that names no record it created that is still in the org
+ * or its recycle bin — taken back whole, its window was no longer dated, and
+ * every sweep of it was refused —, or of a load stopped before it named a
+ * record, which no removal and no sweep reads. Each marked `by: "accepted"`,
+ * nothing deleted. Refused, nothing written (`UNREAD_CALL_READABLE`), while a
+ * record the load created is still there to date the window, which
+ * `--sweep-list` then looks through; or when that could not be read.
+ *
+ * @param open - The calls the store names open (`stoppedCalls`).
+ * @param createdOf - The records the load of a call created, by object, as its mapping names them.
+ * @param badLine - Ends the command on a word that names no call open (exit 2).
+ */
+export async function acceptLoadCalls(input: {
+  accepted: readonly string[];
+  open: readonly StoppedCall[];
+  createdOf: (
+    stopped: StoppedCall,
+  ) => ReadonlyArray<{ objectApiName: string; ids: readonly string[] }>;
+  store: Pick<SasReferenceIdMappingStore, 'settleCall'>;
+  removal: Pick<RemovalOrg, 'queryDeleted'>;
+  target: string;
+  badLine: (why: string) => never;
+  now?: () => Date;
+}): Promise<AcceptedLoadCalls> {
+  const { accepted, open, target } = input;
+  const named = accepted.map((word) => ({
+    word,
+    stopped: open.find((stopped) => namesCall(word, stopped.call)),
+  }));
+  const unknown = named.filter(({ stopped }) => stopped === undefined).map(({ word }) => word);
+  if (unknown.length > 0) {
+    input.badLine(
+      `${ACCEPT_UNREAD_CALL} ${unknown.join(', ')}: no load of this sas into ${target} stopped ` +
+        `during a call so that nothing settled (it names ` +
+        `${open.length > 0 ? open.map(({ call }) => callWord(call)).join(', ') : 'none'}).`,
+    );
+  }
+  for (const { stopped } of named) {
+    if (stopped === undefined) continue;
+    const created = input.createdOf(stopped);
+    if (!created.some(({ ids }) => ids.length > 0)) continue;
+    let dated: Awaited<ReturnType<typeof createdRead>>;
+    try {
+      dated = await createdRead(input.removal, created, undefined, undefined, 'ends');
+    } catch (err: unknown) {
+      return {
+        settled: [],
+        lines: [],
+        refused: {
+          code: UNREAD_CALL_READABLE,
+          message:
+            `${ACCEPT_UNREAD_CALL}: whether a sweep can check the window of the call of ` +
+            `${callWord(stopped.call)} could not be read ` +
+            `(${err instanceof Error ? err.message : String(err)}). Nothing was deleted.`,
+        },
+      };
+    }
+    if (dated.written !== undefined) {
+      return {
+        settled: [],
+        lines: [],
+        refused: {
+          code: UNREAD_CALL_READABLE,
+          message:
+            `${ACCEPT_UNREAD_CALL}: records the load of ${stopped.loadedAt ?? stopped.startedAt} ` +
+            `created are still in ${target} or its recycle bin, and date the window of its call ` +
+            `of ${callWord(stopped.call)}: ${sweepOptionWords('--sweep-list')} looks through it, ` +
+            'and settles the call once nothing of it is left there. Nothing was deleted.',
+        },
+      };
+    }
+  }
+  const settledAt = (input.now?.() ?? new Date()).toISOString();
+  const settled: InFlightCall[] = [];
+  const lines: string[] = [];
+  for (const { stopped } of named) {
+    if (stopped === undefined) continue;
+    const { objectApiName, rows, at } = stopped.call;
+    const kept = await input.store
+      .settleCall(stopped.call, stopped.loadedAt, 'accepted', settledAt)
+      .catch(() => false);
+    if (kept) settled.push({ objectApiName, rows, at, settled: true, by: 'accepted' });
+    lines.push(
+      kept
+        ? `  the call of ${rows} ${objectApiName} row(s), sent ${minuteOf(at)}, was settled as ` +
+            `you accepted: what it may have written is in ${target}, in no file; no step names ` +
+            'it again'
+        : `  the call of ${rows} ${objectApiName} row(s), sent ${minuteOf(at)}, could not take ` +
+            'its mark in the sas: it stays named, and loads stay refused for it',
+    );
+  }
+  return { settled, lines };
 }

@@ -23,6 +23,7 @@
  * load is refused all the same.
  */
 
+import { ACCEPT_UNREAD_CALL, callWord } from '../sync/inFlightCall.js';
 import type { StoppedCall } from './SasReferenceIdMappingStore.js';
 
 /** The code a load is refused with while an earlier load of its sas into its org holds a call open. */
@@ -57,14 +58,29 @@ export type EarlierLoadWayOut = (open: readonly StoppedCall[]) => string;
 
 /**
  * The way out as the command line words it when the caller says nothing of
- * it: the removal of `sandforge frozen`, its sweep, and the word that settles
- * a call no sweep can check.
+ * it, call by call: the removal of `sandforge frozen` and its sweep, for a
+ * call whose load still names records that date its window; the word that
+ * settles it, deleting nothing, for one whose load names none — taken back
+ * whole, or stopped before it named a record —, which no sweep can check.
  */
-export const COMMAND_WAY_OUT: EarlierLoadWayOut = () =>
-  'list what that load left with `sandforge frozen remove … --sweep-list`, then take it with ' +
-  "`--sweep`: the call is settled once the sweep finds nothing of it left in the call's " +
-  'window. When nothing of that load is left in the org to date the window, the line of its ' +
-  'call names the `--accept-unread-call` that settles it at your word';
+export const COMMAND_WAY_OUT: EarlierLoadWayOut = (open) =>
+  [
+    ...(open.some((stopped) => stopped.namesRecords === true)
+      ? [
+          'list what that load left with `sandforge frozen remove … --sweep-list`, then take it ' +
+            'with `--sweep`: the call is settled once the sweep finds nothing of it left in the ' +
+            "call's window",
+        ]
+      : []),
+    ...open
+      .filter((stopped) => stopped.namesRecords !== true)
+      .map(
+        ({ call }) =>
+          `nothing of the load that stopped during the call of ${callWord(call)} is left in the ` +
+          'org to date its window, which no sweep can check: `sandforge frozen remove … ' +
+          `${ACCEPT_UNREAD_CALL} ${callWord(call)}\` settles it at your word, deleting nothing`,
+      ),
+  ].join('; ');
 
 /** One call open, as the refusal names it: the load, the object, the rows, when it went. */
 function callWords(stopped: StoppedCall): string {

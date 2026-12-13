@@ -12,6 +12,7 @@ import {
   loadCallLines,
   loadCallsOf,
   sasGuardOf,
+  settleLoadCall,
 } from './frozenInFlight.js';
 import { inFlightCallLine } from './inFlightCall.js';
 import { commandOf, typedWord } from './invocation.js';
@@ -25,6 +26,7 @@ const OWN: StoppedCall = {
   startedAt: '2026-10-01T10:00:00.000Z',
   journal: JOURNAL,
   loadedAt: LOADED_AT,
+  namesRecords: true,
 };
 
 /** The call of a load killed before it named a record. */
@@ -50,6 +52,7 @@ describe('loadCallsOf', () => {
   it('takes the call of the load the step reads, and apart those of loads that named no record', async () => {
     await expect(loadCallsOf(storeOf([UNNAMED, OWN]), LOADED_AT)).resolves.toEqual({
       own: OWN.call,
+      ownStopped: OWN,
       unnamed: [UNNAMED],
     });
   });
@@ -95,6 +98,7 @@ describe('loadCallsOf', () => {
 
     await expect(loadCallsOf(storeOf([removed]), LOADED_AT)).resolves.toEqual({
       own: { ...OWN.call, removedAt: '2026-10-02T08:00:00.000Z' },
+      ownStopped: removed,
       unnamed: [],
     });
   });
@@ -155,6 +159,30 @@ describe('loadCallLines', () => {
     expect(lines.join('\n')).not.toContain('and stay');
   });
 
+  it('names the word that settles the call once the removal took the load back whole', () => {
+    const removed = { ...OWN, removedAt: '2026-10-02T08:00:00.000Z' };
+    // Taken back whole: its mapping names none of the records it created.
+    const whole = { ...removed, namesRecords: undefined };
+
+    expect(
+      loadCallLines(
+        { own: { ...OWN.call, removedAt: removed.removedAt }, ownStopped: whole, unnamed: [] },
+        'TGT',
+        'load',
+      ).join('\n'),
+    ).toContain(
+      '; nothing of the load is left to date that window now: --accept-unread-call ' +
+        `Contact@${LOADED_AT} settles the call at your word, deleting nothing`,
+    );
+    expect(
+      loadCallLines(
+        { own: { ...OWN.call, removedAt: removed.removedAt }, ownStopped: removed, unnamed: [] },
+        'TGT',
+        'load',
+      ).join('\n'),
+    ).not.toContain('--accept-unread-call');
+  });
+
   it('says the call of a load that named no record, where to look, and the journal that names it', () => {
     expect(loadCallLines({ unnamed: [UNNAMED] }, 'TGT', 'replay')).toEqual([
       '  a replay stopped during a call of 1 Account row(s), sent at 2026-10-02T09:00:01.000Z, ' +
@@ -204,22 +232,32 @@ describe('earlierLoadOpenOf', () => {
       `Run ${commandOf('frozen')} remove --config ${typedWord(LINE.configPath)} --target TGT ` +
         '--sweep-list: ',
     );
-    expect(refused?.message).toContain('the --accept-unread-call that settles it at your word.');
+    expect(refused?.message).not.toContain('--accept-unread-call');
   });
 
   it('names the sas the line gave, and a replay’s removal by its option', () => {
     const sasDir = join(tmpdir(), 'the sas');
 
-    expect(earlierLoadWayOut({ ...LINE, sasDir }, '`remove`')).toContain(
+    expect(earlierLoadWayOut({ ...LINE, sasDir }, '`remove`')([OWN])).toContain(
       ` --sas-dir ${typedWord(sasDir)} --target TGT --sweep-list`,
     );
-    expect(earlierLoadWayOut(undefined, '--remove')).toMatch(
+    expect(earlierLoadWayOut(undefined, '--remove')([OWN])).toMatch(
       /^run the removal \(--remove\) --sweep-list: /,
     );
   });
 
+  it('names the word that settles a call no sweep can check, with the call as its line names it', () => {
+    expect(earlierLoadWayOut(LINE, '`remove`')([UNNAMED])).toBe(
+      'nothing of the load that stopped during the call of Account@2026-10-02T09:00:01.000Z is ' +
+        'left in TGT to date its window, which no sweep can check: run ' +
+        `${commandOf('frozen')} remove --config ${typedWord(LINE.configPath)} --target TGT ` +
+        '--accept-unread-call Account@2026-10-02T09:00:01.000Z to settle it at your word, ' +
+        'deleting nothing',
+    );
+  });
+
   it('lets a load go when no call is open', async () => {
-    await expect(earlierLoadOpenOf(storeOf([]), 'TGT', 'way')).resolves.toBeUndefined();
+    await expect(earlierLoadOpenOf(storeOf([]), 'TGT', () => 'way')).resolves.toBeUndefined();
   });
 
   it('refuses a load whose sas could not be read, or whose store could not be made', async () => {
@@ -230,14 +268,14 @@ describe('earlierLoadOpenOf', () => {
         },
       }),
       'TGT',
-      'way',
+      () => 'way',
     );
     const unmade = await earlierLoadOpenOf(
       () => {
         throw new Error('Not an org id a file of the sas can be named after: ""');
       },
       'TGT',
-      'way',
+      () => 'way',
     );
 
     expect(unread).toMatchObject({ code: 'FROZEN_EARLIER_LOAD_OPEN' });
@@ -263,5 +301,114 @@ describe('sasGuardOf', () => {
 
   it('is the repository’s guard inside a checkout', () => {
     expect(sasGuardOf().repoRoot).toBe(findRepoRoot(process.cwd()));
+  });
+});
+
+describe('settleLoadCall', () => {
+  /** The call, gone right after the load's last answer, its window looked through a minute past it. */
+  const CALL_OPEN: StoppedCall = {
+    ...OWN,
+    calls: { first: '2026-10-01T10:00:00.500Z', last: '2026-10-01T10:00:02.900Z' },
+  };
+  const SWEPT = {
+    looked: ['Account', 'Contact'],
+    found: [],
+    unread: [],
+    handWork: [],
+    window: { from: '2026-10-01T10:00:01.000Z', to: '2026-10-01T10:01:04.000Z' },
+  } as unknown as ForgeSweepListing;
+  const CREATED = [{ objectApiName: 'Account', ids: ['001000000000001AAA'] }];
+
+  /** The org: its clock as this machine's, the load's account dated as it wrote it. */
+  const org = {
+    serverTime: async () => new Date().toISOString(),
+    queryDeleted: async () => ({
+      records: [{ Id: '001000000000001AAA', CreatedDate: '2026-10-01T10:00:02.000+0000' }],
+    }),
+  };
+
+  async function settle(over: Partial<Parameters<typeof settleLoadCall>[0]> = {}) {
+    const marks: unknown[] = [];
+    const settled = await settleLoadCall({
+      store: {
+        settleCall: async (...args) => {
+          marks.push(args);
+          return true;
+        },
+      },
+      stopped: CALL_OPEN,
+      created: CREATED,
+      removal: org,
+      listing: SWEPT,
+      by: 'sweep-list',
+      ...over,
+    });
+    return { settled, marks };
+  }
+
+  it('writes the mark once the listing looked through the call’s window and found nothing of it', async () => {
+    const { settled, marks } = await settle();
+
+    expect(settled.settled).toBe(true);
+    expect(marks).toEqual([[CALL_OPEN.call, LOADED_AT, 'sweep-list', expect.any(String)]]);
+  });
+
+  it.each([
+    ['the listing refused', { listing: { ...SWEPT, refusal: 'did not date' } }],
+    [
+      'the call’s object unread',
+      { listing: { ...SWEPT, unread: [{ objectApiName: 'Contact', reason: 'failed' }] } },
+    ],
+    [
+      'the call’s object past what a sweep takes',
+      {
+        listing: {
+          ...SWEPT,
+          found: [{ objectApiName: 'Contact', count: 2_001, overBound: true }],
+        },
+      },
+    ],
+    [
+      'a sweep stopped',
+      {
+        by: 'sweep' as const,
+        sweep: { status: 'cancelled', objects: [], unread: [], handWork: [] },
+      },
+    ],
+    [
+      'a sweep refused',
+      {
+        by: 'sweep' as const,
+        sweep: { status: 'refused', objects: [], unread: [], handWork: [] },
+      },
+    ],
+    [
+      'the org’s clock unread',
+      {
+        removal: {
+          ...org,
+          serverTime: async () => {
+            throw new Error('timed out');
+          },
+        },
+      },
+    ],
+    [
+      'the load’s records undated',
+      {
+        removal: {
+          ...org,
+          queryDeleted: async () => {
+            throw new Error('timed out');
+          },
+        },
+      },
+    ],
+  ])('writes no mark with %s', async (_name, over) => {
+    const { settled, marks } = await settle(over as Partial<Parameters<typeof settleLoadCall>[0]>);
+
+    expect(settled.settled).toBe(false);
+    expect(settled.line).toContain(' stays named: ');
+    expect(marks).toEqual([]);
   });
 });

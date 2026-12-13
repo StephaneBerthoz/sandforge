@@ -101,6 +101,30 @@ const journalSendingSchema = z.object({
   sending: z.number().int().positive().max(100_000_000),
 });
 
+/**
+ * What settled a call a load stopped during: a sweep, or its listing, that
+ * looked through the call's window on its object and found nothing of it
+ * there; or the person, who accepted it when nothing of the load was left in
+ * the org to date that window (`--accept-unread-call`).
+ */
+export type LoadCallSettledBy = 'sweep' | 'sweep-list' | 'accepted';
+
+/**
+ * A line a removal adds to the journal of a load that stopped during a call,
+ * once that call is settled ({@link LoadCallSettledBy}): the call stays in
+ * the journal, which dates the load by it, and no step names it again.
+ */
+const journalCallSettledSchema = z.object({
+  callSettled: z.object({
+    object: z.string().regex(OBJECT_NAME),
+    /** The date of the call it settles, as the call's own line gives it. */
+    at: z.string().min(1).max(40),
+    by: z.enum(['sweep', 'sweep-list', 'accepted']),
+    /** When, on this machine's clock. */
+    settledAt: z.string().min(1).max(40),
+  }),
+});
+
 /** The first line of a journal: the load and the process writing it. */
 const journalHeadSchema = z.object({
   journal: z.object({
@@ -120,6 +144,21 @@ export interface JournalCall {
   rows: number;
   /** When it went, on this machine's clock: a call tried again, the last time it was said. */
   at: string;
+  /**
+   * Once a sweep, its listing or the person settled it: what did, and when.
+   * A call settled is no call {@link SasReferenceIdMappingStore.stoppedCalls}
+   * names; it stays with its load, which it dates.
+   */
+  settlement?: { by: LoadCallSettledBy; settledAt: string };
+}
+
+/** Whether `call` is the call a line names: its object, and the same instant. */
+function isCall(
+  call: Pick<JournalCall, 'objectApiName' | 'at'>,
+  object: string,
+  at: string,
+): boolean {
+  return call.objectApiName === object && Date.parse(call.at) === Date.parse(at);
 }
 
 /** A journal read back: its load, and the call it names under way. */
@@ -129,6 +168,19 @@ interface JournalRead {
   /** Absent for a journal that names no record the load created. */
   load?: LoadPayload;
   inFlight?: JournalCall;
+}
+
+/**
+ * When a load's first call went and its last that created records answered,
+ * on this machine's clock, as its journal dates them: what a sweep sets the
+ * org's clock against before it settles the call the load stopped during
+ * (`settleCoveredCall`). Its span alone — from when it began, to when that
+ * call went — let a clock moved since by about the time between the call's
+ * last answer and the call pass the check.
+ */
+export interface LoadCallsSpan {
+  first: string;
+  last: string;
 }
 
 /** The later of two dates, either missing. */
@@ -147,6 +199,10 @@ function readJournal(text: string): JournalRead | undefined {
   const mapping: Record<string, string> = {};
   const byObject = new Map<string, string[]>();
   let last: string | undefined;
+  /** When the first call went, of a journal that said its first call before it went. */
+  let firstSent: string | undefined;
+  /** Whether a batch answered before any call was said: a journal written before calls were. */
+  let answeredUnsaid = false;
   let inFlight: JournalCall | undefined;
   for (const line of text.split('\n')) {
     if (line.trim() === '') continue;
@@ -166,10 +222,20 @@ function readJournal(text: string): JournalRead | undefined {
     if (sending.success) {
       const { object, sending: rows, at } = sending.data;
       inFlight = { objectApiName: object, rows, at };
+      if (!answeredUnsaid) firstSent ??= at;
+      continue;
+    }
+    // Settled since: the call stays, and dates the load, but is no longer under way.
+    const settled = journalCallSettledSchema.safeParse(value);
+    if (settled.success) {
+      const { object, at, by, settledAt } = settled.data.callSettled;
+      if (inFlight && isCall(inFlight, object, at))
+        inFlight = { ...inFlight, settlement: { by, settledAt } };
       continue;
     }
     const batch = journalBatchSchema.safeParse(value);
     if (!batch.success) continue;
+    if (firstSent === undefined) answeredUnsaid = true;
     // Answered: the call said before it is no longer under way.
     inFlight = undefined;
     if (batch.data.created.length === 0) continue;
@@ -200,6 +266,10 @@ function readJournal(text: string): JournalRead | undefined {
         .filter(([, keys]) => keys.length > 0)
         .map(([objectApiName, referenceIds]) => ({ objectApiName, referenceIds })),
       load: { startedAt: head.startedAt, endedAt },
+      // Its first write no later than its first call's line, or, of a journal
+      // that did not say it, than the load's start; its last no earlier than
+      // the answer of its last call that created records.
+      calls: { first: firstSent ?? head.startedAt, last },
       ...(head.runUserId ? { runUserId: head.runUserId } : {}),
       // Kept with the load once a mapping holds it: its journal then goes,
       // and the call with it, which a removal or a reload never named again.
@@ -246,6 +316,19 @@ export interface StoppedCall {
   loadedAt?: string;
   /** When a removal of the load last ran, once one did: what it took of the call is recorded nowhere. */
   removedAt?: string;
+  /**
+   * When the load's first call went and its last that created records
+   * answered ({@link LoadCallsSpan}); absent for a load that named no record,
+   * and for one kept in the file before loads kept it.
+   */
+  calls?: LoadCallsSpan;
+  /**
+   * Set while the load's mapping still names records it created: read in the
+   * org or its recycle bin, they date the call's window, which a sweep then
+   * looks through. Absent once a removal took them all back, and of a load
+   * stopped before it named one: nothing of the load dates that window.
+   */
+  namesRecords?: true;
 }
 
 /** File name of the mapping of the loads into one registered org, inside the sas directory. */
@@ -382,10 +465,13 @@ interface LoadPayload {
   lateEarlier?: string[];
   /**
    * The call the load had under way when its process stopped, read from its
-   * journal and kept once the mapping holds the load (`readJournal`). Absent
-   * for a load that ended, or stopped between two calls.
+   * journal and kept once the mapping holds the load (`readJournal`), with
+   * what settled it once something did. Absent for a load that ended, or
+   * stopped between two calls.
    */
   inFlight?: JournalCall;
+  /** Of a load read from its journal, when its calls went and answered ({@link LoadCallsSpan}). */
+  calls?: LoadCallsSpan;
 }
 
 /** On-disk shape of the persisted mapping: the last load, and the ones it kept. */
@@ -439,6 +525,16 @@ const journalCallSchema = z.object({
   objectApiName: z.string().regex(OBJECT_NAME),
   rows: z.number().int().positive(),
   at: z.string().min(1).max(40),
+  settlement: z
+    .object({
+      by: z.enum(['sweep', 'sweep-list', 'accepted']),
+      settledAt: z.string().min(1).max(40),
+    })
+    .optional(),
+});
+const callsSpanSchema = z.object({
+  first: z.string().min(1).max(40),
+  last: z.string().min(1).max(40),
 });
 
 /** The value a schema reads in `value`, or undefined when it reads none. */
@@ -474,6 +570,7 @@ function loadPartsOf(value: unknown): LoadPayload | undefined {
   const madeEarlier = readAs(z.array(recordIdSchema), raw.madeEarlier);
   const lateEarlier = readAs(z.array(recordIdSchema), raw.lateEarlier);
   const inFlight = readAs(journalCallSchema, raw.inFlight);
+  const calls = readAs(callsSpanSchema, raw.calls);
   return {
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : '',
     mapping,
@@ -489,6 +586,7 @@ function loadPartsOf(value: unknown): LoadPayload | undefined {
     ...(madeEarlier ? { madeEarlier } : {}),
     ...(lateEarlier ? { lateEarlier } : {}),
     ...(inFlight ? { inFlight } : {}),
+    ...(calls ? { calls } : {}),
   };
 }
 
@@ -899,14 +997,20 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     const loads = payload ? [loadPartsOf(payload), ...earlierOf(payload)] : [];
     const recorded = loads.filter((load): load is LoadPayload => load !== undefined);
     // The journals read as loads, for the call of each to name its journal.
-    const stopped = await this.stoppedJournals([]);
+    // One that could not be read may name a call: no call is said settled
+    // on it, and the read fails.
+    const unread: string[] = [];
+    const stopped = await this.stoppedJournals([], unread);
+    if (unread.length > 0) {
+      throw new Error(`The journal ${unread.join(', ')} of a load could not be read`);
+    }
     const journalOf = new Map(
       stopped.flatMap(({ file, read }) =>
         read.load && journals.includes(file) ? [[endedAtOf(read.load), file] as const] : [],
       ),
     );
     const held = recorded.flatMap((load): StoppedCall[] => {
-      if (!load.inFlight) return [];
+      if (!load.inFlight || load.inFlight.settlement) return [];
       const loadedAt = endedAtOf(load);
       const journal = journalOf.get(loadedAt);
       return [
@@ -916,20 +1020,86 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
           ...(journal !== undefined ? { journal } : {}),
           loadedAt,
           ...(load.removal ? { removedAt: load.removal.removedAt } : {}),
+          ...(load.calls ? { calls: load.calls } : {}),
+          ...(load.created?.some((object) => object.referenceIds.length > 0)
+            ? { namesRecords: true as const }
+            : {}),
         },
       ];
     });
     const unnamed = stopped.flatMap(({ file, read }): StoppedCall[] =>
-      read.inFlight && !read.load
+      read.inFlight && !read.inFlight.settlement && !read.load
         ? [{ call: read.inFlight, startedAt: read.startedAt, journal: file }]
         : [],
     );
     return [...held, ...unnamed].sort((a, b) => Date.parse(b.call.at) - Date.parse(a.call.at));
   }
 
+  /**
+   * Settle the call a load of the store stopped during, once a sweep, or its
+   * listing, looked through the call's window on its object and found nothing
+   * of it there — or at the person's word, when nothing of the load is left in
+   * the org to date that window: a line added to the journal that names it
+   * (`journalCallSettledSchema`), or, once the file holds the load, a mark
+   * kept with its call. The call stays with its load, which it dates; no step
+   * names it again, and no load is refused for it (`earlierLoadOpen`).
+   *
+   * Written only for a call the store names open now ({@link stoppedCalls}):
+   * never for one a load in another window has under way, nor one settled
+   * already, nor one no load of the store stopped during.
+   *
+   * @param loadedAt - The load the call is of, as {@link stoppedCalls} names
+   *   it; undefined for a load stopped before it named a record.
+   * @param settledAt - When, on this machine's clock.
+   * @returns Whether the call was open, and its mark written.
+   */
+  async settleCall(
+    call: Pick<JournalCall, 'objectApiName' | 'at'>,
+    loadedAt: string | undefined,
+    by: LoadCallSettledBy,
+    settledAt: string,
+  ): Promise<boolean> {
+    const line = journalCallSettledSchema.safeParse({
+      callSettled: { object: call.objectApiName, at: call.at, by, settledAt },
+    });
+    if (!line.success) return false;
+    const open = (await this.stoppedCalls()).find(
+      (stopped) =>
+        isCall(stopped.call, call.objectApiName, call.at) && stopped.loadedAt === loadedAt,
+    );
+    if (!open) return false;
+    if (open.journal !== undefined) {
+      // On a line of its own: the process killed may have cut its last one short.
+      await fs.appendFile(
+        this.guard.assertOutsideRepo(open.journal),
+        `\n${JSON.stringify(line.data)}\n`,
+        SAS_FILE_WRITE,
+      );
+      return true;
+    }
+    const payload = await this.readFile();
+    if (payload === undefined) return false;
+    const settlement = { by, settledAt };
+    const mark = (entry: unknown): boolean => {
+      const load = loadPartsOf(entry);
+      if (!load?.inFlight || load.inFlight.settlement || endedAtOf(load) !== open.loadedAt) {
+        return false;
+      }
+      if (!isCall(load.inFlight, call.objectApiName, call.at)) return false;
+      (entry as { inFlight: JournalCall }).inFlight = { ...load.inFlight, settlement };
+      return true;
+    };
+    const earlier: unknown[] = Array.isArray(payload.earlier) ? payload.earlier : [];
+    if (!mark(payload) && !earlier.some(mark)) return false;
+    await this.write(payload);
+    return true;
+  }
+
   /** The journals no process writes any more, each read back: see {@link stoppedLoads}. */
   private async stoppedJournals(
     recorded: readonly LoadPayload[],
+    /** Told each journal that could not be read, with why. */
+    unread?: string[],
   ): Promise<Array<{ file: string; read: JournalRead }>> {
     let names: string[];
     try {
@@ -950,7 +1120,8 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       let text: string;
       try {
         text = await fs.readFile(file, 'utf8');
-      } catch {
+      } catch (err: unknown) {
+        unread?.push(`${file} (${err instanceof Error ? err.message : String(err)})`);
         continue;
       }
       const read = readJournal(text);

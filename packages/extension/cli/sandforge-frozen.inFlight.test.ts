@@ -27,6 +27,7 @@ import { makeConn } from './sfSession.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import { TargetAutomationReader } from '../src/modules/forge/TargetAutomationReader.js';
 import { referenceIdMappingFileName } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
+import { compositeOver } from '../src/test/compositeOver.js';
 import { tiedTargetOrg, type TiedRow, type TiedTargetOrg } from '../src/test/tiedTargetOrg.js';
 import { inFlightCallLine } from './inFlightCall.js';
 import { typedWord } from './invocation.js';
@@ -371,6 +372,254 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       ended: true,
       inFlightCall: CALL,
       unrecordedCalls: [CALL],
+    });
+  });
+
+  /**
+   * The call settled: the sweep of the load's removal, or its listing, looked
+   * through the call's window on its object and found nothing of it left
+   * there. The call went a split second after the case's answer, within the
+   * window a minute past the case that the records date. Run before the mark,
+   * every preview after a sweep that took all the call's contacts said what
+   * it took of them was not recorded, and the next load of the sas was not
+   * refused for the call either.
+   */
+  describe('settled', () => {
+    /** The call of contacts, gone right after the case answered. */
+    const QUICK_AT = '2026-10-01T10:00:02.800Z';
+    const QUICK = { objectApiName: 'Contact', rows: 3, at: QUICK_AT };
+    const QUICK_LINES = [
+      ...WROTE_ACCOUNT_AND_CASE,
+      { at: QUICK_AT, object: 'Contact', sending: 3 },
+    ];
+
+    /** The calls the sas names open, read as a load of it reads them. */
+    async function openCalls(): Promise<unknown[]> {
+      const { SasReferenceIdMappingStore } =
+        await import('../src/modules/frozendataset/SasReferenceIdMappingStore.js');
+      return new SasReferenceIdMappingStore(dir, { orgId: ORG_ID }).stoppedCalls();
+    }
+
+    /**
+     * The connection to the org, its read of `soql` failing, alone or in a
+     * composite request, as the org fails one.
+     */
+    function failingOn(soql: string | undefined): void {
+      const query = async (asked: string, options?: { scanAll?: boolean }) => {
+        if (asked === soql) throw new Error('UNKNOWN_EXCEPTION: the read failed');
+        if (asked.startsWith('SELECT Id, IsSandbox')) {
+          return { records: [{ Id: ORG_ID, IsSandbox: true }] };
+        }
+        if (/\bFROM\s+Organization\b/i.test(asked)) return { records: [{ Id: ORG_ID }] };
+        return org.conn.query(asked, options);
+      };
+      const conn = { ...org.conn, query, request: compositeOver(query).request };
+      vi.mocked(makeConn).mockReturnValue(conn as unknown as Connection);
+      vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
+    }
+
+    /** The org once the call's contacts are gone: deleted by hand, out of its window. */
+    function withoutTheCallsContacts(): void {
+      org.rows.set('Contact', []);
+    }
+
+    beforeEach(() => {
+      // The call's contacts, created as the call went, a second into it.
+      org.rows.set(
+        'Contact',
+        CONTACTS.map((id) => rec(id, 3, { AccountId: ACCOUNT }, 'LastName')),
+      );
+    });
+
+    it('settles the call with --sweep-list once nothing of it is left in its window, and names it no more', async () => {
+      killedJournal(dir, QUICK_LINES);
+      withoutTheCallsContacts();
+
+      expect(await remove('--sweep-list', '--json')).toBe(0);
+
+      expect(JSON.parse(stdout)).toMatchObject({
+        inFlightCall: { ...QUICK, settled: true, by: 'sweep-list' },
+      });
+      expect(stderr).toContain(
+        '  the call of 3 Contact row(s) the run stopped during is settled: this listing looked ' +
+          "at Contact through the call's window, and found nothing of it there; the run's file " +
+          'names the call no more\n',
+      );
+      await expect(openCalls()).resolves.toEqual([]);
+      expect(org.deletes).toEqual([]);
+
+      expect(await remove('--preview', '--json')).toBe(0);
+      expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
+      expect(stderr).not.toContain('stopped during a call');
+    });
+
+    it('leaves the call named while the listing finds its contacts, and says what takes them', async () => {
+      killedJournal(dir, QUICK_LINES);
+
+      expect(await remove('--sweep-list', '--json')).toBe(0);
+
+      expect(JSON.parse(stdout)).toMatchObject({ inFlightCall: QUICK });
+      expect(JSON.parse(stdout).inFlightCall).not.toHaveProperty('settled');
+      expect(stderr).toContain(
+        '  the call of 3 Contact row(s) the run stopped during stays named: 3 Contact record(s) ' +
+          "the run's user created in its window are still in the org — 3 tied to the run, which " +
+          '--sweep takes; --sweep-list lists them\n',
+      );
+      await expect(openCalls()).resolves.toHaveLength(1);
+    });
+
+    it('settles the call once the removal’s sweep took what it left, and no preview after it says it is not recorded', async () => {
+      killedJournal(dir, QUICK_LINES);
+
+      expect(await remove('--sweep', '--yes', '--json')).toBe(0);
+
+      expect(JSON.parse(stdout)).toMatchObject({
+        inFlightCall: { ...QUICK, settled: true, by: 'sweep' },
+      });
+      expect(stderr).toContain(
+        '  the call of 3 Contact row(s) the run stopped during is settled: this sweep looked at ' +
+          "Contact through the call's window, and left nothing of it there; the run's file names " +
+          'the call no more\n',
+      );
+      expect(org.deletes.flatMap(({ ids }) => ids)).toEqual(
+        expect.arrayContaining([...CONTACTS, ACCOUNT, CASE]),
+      );
+
+      expect(await remove('--preview', '--json')).toBe(0);
+      expect(stderr).not.toContain('what it took of them is not recorded');
+      expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
+      await expect(openCalls()).resolves.toEqual([]);
+    });
+
+    it('settles nothing when the call went past a minute before the window ends', async () => {
+      // The window ends a minute past the case: a call that went eight
+      // seconds after it is not looked through to a minute past it.
+      killedJournal(dir, [
+        ...WROTE_ACCOUNT_AND_CASE,
+        { at: CALL_AT, object: 'Contact', sending: 3 },
+      ]);
+      withoutTheCallsContacts();
+
+      expect(await remove('--sweep-list', '--json')).toBe(0);
+
+      expect(stderr).toContain(
+        "  the call of 3 Contact row(s) the run stopped during stays named: the sweep's window " +
+          'does not reach a minute past the call\n',
+      );
+      await expect(openCalls()).resolves.toHaveLength(1);
+    });
+
+    /**
+     * Every read before the mark, made to fail in turn: the listing's reads
+     * of the org, its clock, the dates of the load's records. One that bears
+     * on the call — a read of its object, the clock, the dates — never lets
+     * it be settled; it stays named, and loads stay refused for it.
+     */
+    it('settles nothing when a read the mark rests on fails, each in turn', async () => {
+      killedJournal(dir, QUICK_LINES);
+      withoutTheCallsContacts();
+      // The reads of one --sweep-list that settles the call, in the order it makes them.
+      const before = org.queries.length;
+      await remove('--sweep-list');
+      await expect(openCalls()).resolves.toEqual([]);
+      const reads = [...new Set(org.queries.slice(before))];
+      // Those the mark rests on: the reads of the call's object, and those
+      // that date the load's records, in the org and its recycle bin.
+      const resting = reads.filter(
+        (soql) =>
+          /\bFROM\s+Contact\b/i.test(soql) ||
+          /^SELECT Id, CreatedDate FROM (Account|Case) WHERE Id IN/i.test(soql),
+      );
+      expect(resting.length).toBeGreaterThanOrEqual(3);
+      for (const soql of resting) {
+        // Written again, the journal names the call open.
+        killedJournal(dir, QUICK_LINES);
+        failingOn(soql);
+        await remove('--sweep-list');
+        expect({ soql, open: await openCalls() }).toEqual({ soql, open: [expect.anything()] });
+      }
+      failingOn(undefined);
+      // And the org's clock, unread.
+      killedJournal(dir, QUICK_LINES);
+      const clock = org.conn.soap.getServerTimestamp;
+      org.conn.soap.getServerTimestamp = async () => {
+        throw new Error('the clock could not be read');
+      };
+      await remove('--sweep-list').finally(() => {
+        org.conn.soap.getServerTimestamp = clock;
+      });
+      await expect(openCalls()).resolves.toHaveLength(1);
+      expect(stdout).toContain(
+        '  the call of 3 Contact row(s) the run stopped during stays named: ',
+      );
+    });
+
+    describe('at your word', () => {
+      it('refuses the word while the load’s records date the call’s window, nothing written', async () => {
+        killedJournal(dir, QUICK_LINES);
+
+        expect(await remove('--accept-unread-call', `Contact@${QUICK_AT}`, '--json')).toBe(1);
+
+        expect(JSON.parse(stdout)).toMatchObject({ refused: { code: 'UNREAD_CALL_READABLE' } });
+        expect(stderr).toContain(
+          'refused (UNREAD_CALL_READABLE): --accept-unread-call: records the load of ' +
+            `${QUICK_AT} created are still in TGT or its recycle bin, and date the window of its ` +
+            `call of Contact@${QUICK_AT}: --sweep-list looks through it`,
+        );
+        expect(org.deletes).toEqual([]);
+        await expect(openCalls()).resolves.toHaveLength(1);
+      });
+
+      it('settles the call of a load taken back whole, deleting nothing, and names it no more', async () => {
+        // The call went eight seconds after the case: no sweep looks through
+        // a minute past it. Taken back without a sweep, the load names no
+        // record that dates the call's window any more.
+        killedJournal(dir, [
+          ...WROTE_ACCOUNT_AND_CASE,
+          { at: CALL_AT, object: 'Contact', sending: 3 },
+        ]);
+        await remove('--yes');
+        const deleted = org.deletes.length;
+
+        expect(await remove('--accept-unread-call', `Contact@${CALL_AT}`, '--json')).toBe(0);
+
+        expect(JSON.parse(stdout)).toMatchObject({
+          inFlightCall: { ...CALL, settled: true, by: 'accepted' },
+        });
+        expect(stderr).toContain(
+          '  the call of 3 Contact row(s), sent 2026-10-01 10:00 UTC, was settled as you ' +
+            'accepted: what it may have written is in TGT, in no file; no step names it again\n',
+        );
+        expect(stderr).toContain('nothing deleted: ');
+        expect(org.deletes).toHaveLength(deleted);
+        await expect(openCalls()).resolves.toEqual([]);
+      });
+
+      it('settles the call of a load stopped before it named a record', async () => {
+        const first = { at: '2026-10-02T09:00:01.000Z', object: 'Account', sending: 1 };
+        killedJournal(dir, [first], '2026-10-02T09:00:00.000Z');
+
+        expect(await remove('--accept-unread-call', `Account@${first.at}`)).toBe(0);
+
+        await expect(openCalls()).resolves.toEqual([]);
+        expect(org.deletes).toEqual([]);
+      });
+
+      it('takes no word that names no call open, nor one beside a listing or with another step', async () => {
+        killedJournal(dir, QUICK_LINES);
+
+        await expect(
+          remove('--accept-unread-call', 'Contact@2026-10-01T10:00:09.000Z'),
+        ).rejects.toThrow('process.exit(2)');
+        expect(stderr).toContain(
+          `--accept-unread-call Contact@2026-10-01T10:00:09.000Z: no load of this sas into TGT ` +
+            `stopped during a call so that nothing settled (it names Contact@${QUICK_AT}).`,
+        );
+        await expect(
+          remove('--accept-unread-call', `Contact@${QUICK_AT}`, '--sweep-list'),
+        ).rejects.toThrow('process.exit(2)');
+        await expect(openCalls()).resolves.toHaveLength(1);
+      });
     });
   });
 

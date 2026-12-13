@@ -270,6 +270,36 @@ describe('FrozenDatasetLoader — a load after one killed during a call', () => 
     expect(writer.creates).toBe(0);
   });
 
+  it('loads again once the call is settled, the sweep having taken what the call left: the dataset in the org once', async () => {
+    const table: OrgTable = new Map();
+    const sasDir = await killedLoad(table, 3);
+    const store = await storeAfterTheKill(sasDir);
+    const [stopped] = await store.stoppedCalls();
+    if (stopped === undefined) throw new Error('the killed load names no call');
+    // What the removal's sweep took, the call's two contacts, and the mark it
+    // wrote once it found nothing of the call left in its window.
+    table.set(
+      'Contact',
+      (table.get('Contact') ?? []).filter(({ name }) => name !== 'Doe 3' && name !== 'Doe 4'),
+    );
+    await expect(
+      store.settleCall(stopped.call, stopped.loadedAt, 'sweep', new Date().toISOString()),
+    ).resolves.toBe(true);
+
+    const report = await new FrozenDatasetLoader(depsOf(writerOver(table), store)).load({
+      orgId: '00D-target',
+      orgTier: 'development',
+      dataset: dataset(),
+      sasDir,
+      reload: true,
+    });
+
+    expect(report.status).toBe('completed');
+    // The killed load's account and contacts purged, the dataset written once.
+    expect(namesOf(table, 'Account')).toEqual(['Anon Account']);
+    expect(namesOf(table, 'Contact')).toEqual(['Doe 1', 'Doe 2', 'Doe 3', 'Doe 4']);
+  });
+
   it('loads as before into a sas whose loads stopped during no call', async () => {
     const table: OrgTable = new Map();
     const sasDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sandforge-earlier-load-'));

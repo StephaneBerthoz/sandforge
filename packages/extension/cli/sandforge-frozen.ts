@@ -55,6 +55,7 @@ import type {
   ForgeAutomationWrite,
   ForgeRemovalSteps,
   ForgeSweepListing,
+  ForgeRunObjectRecords,
   ForgeSweepResult,
   ForgeTargetAutomation,
   FrozenDiscoveryOrigin,
@@ -115,15 +116,23 @@ import {
 } from './sandforge-clone.js';
 import { relayTakes, relayedBy } from './relayWords.js';
 import {
+  UNREAD_CALL_READABLE,
+  acceptLoadCalls,
   earlierLoadOpenOf,
   earlierLoadWayOut,
   loadCallJson,
   loadCallLines,
   loadCallsOf,
   sasStoreOf,
+  settleLoadCall,
   type LoadCalls,
 } from './frozenInFlight.js';
-import { orgClock } from './inFlightCall.js';
+import {
+  ACCEPT_UNREAD_CALL,
+  inFlightCallJson,
+  orgClock,
+  type InFlightCall,
+} from './inFlightCall.js';
 import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import type { OtherModuleRuns } from '../src/bridge/handlers/removalSweep.js';
 import { PRODUCTION_GUARD_MISSING } from '../src/bridge/handlers/HandlerTypes.js';
@@ -170,13 +179,18 @@ import {
   type FrozenReplayStores,
 } from '../src/bridge/handlers/FrozenDatasetHandler.js';
 import type { ReplayFolder } from '../src/modules/checkpoint/replay/replayStore.js';
-import { loadRecordsInfo, loadToRemove } from '../src/modules/frozendataset/loadRecords.js';
+import {
+  loadCreatedRecords,
+  loadRecordsInfo,
+  loadToRemove,
+} from '../src/modules/frozendataset/loadRecords.js';
 import { FROZEN_EARLIER_LOAD_OPEN } from '../src/modules/frozendataset/earlierLoadOpen.js';
 import { BackgroundOperationRegistry } from '../src/core/engine/BackgroundOperationRegistry.js';
 import { lockedRowsLine } from '../src/core/engine/lockedRows.js';
 import { readAsLine } from '../src/core/metadata/readAs.js';
 import { commandLineGuard } from './commandLineGuard.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
+import { acceptedCallArgsOf } from './unreadCalls.js';
 import { confirm, endQuestionLine, typed } from './prompt.js';
 import {
   refusedLine,
@@ -205,6 +219,7 @@ import {
 import {
   referenceIdMappingFileName,
   SasReferenceIdMappingStore,
+  type StoppedCall,
 } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
 import {
   indexLoad,
@@ -422,7 +437,19 @@ ${checkpointFirstHelp({
   --sweep-list           with remove: list what --sweep would delete, per object
                          with a few names and how many it ties to the load, and
                          for each other load it sweeps with it, and delete nothing;
-                         exit 3 when it says a sweep is refused, as --sweep would
+                         exit 3 when it says a sweep is refused, as --sweep would.
+                         It, or --sweep, settles the call a load was killed during
+                         once it looked through the call's window on its object
+                         and nothing of it is left there: no step names it again,
+                         and loads of the sas are no longer refused for it
+  --accept-unread-call <Object>@<date>
+                         with remove: settle at your word, deleting nothing, the
+                         call a load of the sas was killed during, named as its line
+                         names it, when nothing of that load is left in the target
+                         or its recycle bin to date the call's window — taken back
+                         whole, or killed before it named a record. Refused while
+                         its records still date it (UNREAD_CALL_READABLE, exit 1),
+                         --sweep-list then looking through it. The step ends there
   --preview              with remove: say what the removal would do, per object — the
                          records it would delete, those it would keep as changed since
                          the load and who changed them, those gone already, those it
@@ -468,7 +495,8 @@ ${checkpointFirstHelp({
                          during, whose records no file of the sas names
                          ("inFlightCall": {"objectApiName", "rows", "at"}), as its
                          line names it: the run stopped during a call of N <Object>
-                         row(s); and the calls of loads killed before they named a
+                         row(s) — with "settled": true and "by" once the step settled
+                         it —; and the calls of loads killed before they named a
                          record, which no removal reads ("unrecordedCalls")
   --draft                with rules: draft the rules file from the source org — a rule
                          for each field a load writes of the objects the selection's
@@ -585,6 +613,12 @@ interface CliArgs {
   sweepUntied?: true;
   /** With remove: say what the removal would do, and delete nothing. */
   preview: boolean;
+  /**
+   * With remove: the calls the loads of the sas stopped during whose window no
+   * sweep can check, settled at the person's word (`--accept-unread-call
+   * <Object>@<date>`), each named as its line names it. Absent unless given.
+   */
+  acceptUnreadCalls?: string[];
   /** With load: the most records it may insert. */
   maxTotal?: number;
   /**
@@ -633,6 +667,7 @@ const FLAGS: CommandFlags = {
     '--dataset',
     '--max-total',
     '--gone-first',
+    ACCEPT_UNREAD_CALL,
     ...CHECKPOINT_FIRST_FLAGS.values,
   ],
 };
@@ -810,6 +845,12 @@ export function parseArgs(argv: string[]): CliArgs {
     );
     process.exit(2);
   }
+  // Read, and refused beside --preview and --sweep-list, as Seed and Sync read it.
+  const acceptedCalls = acceptedCallArgsOf(args);
+  if (acceptedCalls.acceptUnreadCalls !== undefined && step !== 'remove') {
+    process.stderr.write(`${ACCEPT_UNREAD_CALL} goes with remove. Run with --help.\n`);
+    process.exit(2);
+  }
   const classes = sweepClassArgsOf(args);
   if ('refusal' in classes) {
     process.stderr.write(`${classes.refusal} Run with --help.\n`);
@@ -854,6 +895,7 @@ export function parseArgs(argv: string[]): CliArgs {
     sweepList: args.includes('--sweep-list'),
     ...classes,
     preview: args.includes('--preview'),
+    ...acceptedCalls,
     ...(maxTotal !== undefined ? { maxTotal } : {}),
     ...(goneFirst !== undefined ? { goneFirst } : {}),
     yes: args.includes('--yes'),
@@ -3154,6 +3196,19 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
   let notSwept: ForgeSweepListing | undefined;
   /** The calls the loads into the target had under way as they stopped, as `remove` said them. */
   let loadCalls: { calls: LoadCalls; readsALoad: boolean } | undefined;
+  /** The calls this step settled at the person's word, which no step names again. */
+  const settledNow: InFlightCall[] = [];
+  /**
+   * The calls under `inFlightCall` and `unrecordedCalls`, as `remove` said
+   * them; a call this step settled at your word, under `inFlightCall` with
+   * `settled` and `by`, when it names no other.
+   */
+  const callsJson = (): ReturnType<typeof loadCallJson> => {
+    const said = loadCalls ? loadCallJson(loadCalls.calls, loadCalls.readsALoad) : {};
+    return said.inFlightCall === undefined && settledNow.length > 0
+      ? { ...said, ...inFlightCallJson(settledNow[0]) }
+      : said;
+  };
   /**
    * What a step prints on stdout with --json: what the panel would have
    * received, and beside it what an environment reads of the step.
@@ -3186,7 +3241,7 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
             ...(targetOrgId ? { targetOrgId } : {}),
           }),
           ...(notSwept ? { notSwept } : {}),
-          ...(loadCalls ? loadCallJson(loadCalls.calls, loadCalls.readsALoad) : {}),
+          ...callsJson(),
         }
       : {
           ...answer,
@@ -3194,7 +3249,7 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
           // a dry run of a seed, a sync or a clone says them under.
           ...(args.step === 'load' && args.dryRun ? wouldBeRefusedJson(refusals) : {}),
           ...(notSwept ? { notSwept } : {}),
-          ...(loadCalls ? loadCallJson(loadCalls.calls, loadCalls.readsALoad) : {}),
+          ...callsJson(),
           ...(stepRefused ? { refused: stepRefused } : {}),
           ...(ended ? { ended } : {}),
         };
@@ -3604,18 +3659,110 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
     );
     loadCalls = { calls, readsALoad: loadedAt !== undefined };
     let ahead: number | undefined;
-    if (listing && calls.own && targetConn) {
+    /** What the listing made of the load's own call: settled, or why it stays named. */
+    let said: string | undefined;
+    if (listing && calls.own && calls.ownStopped && targetConn) {
       const clock = orgClock();
       const removal = removalOrg(targetConn, 'sandforge frozen remove --sweep-list');
       await clock
         .of(() => removal.serverTime())()
         .catch(() => undefined);
       ahead = clock.ahead();
+      const settled = await settleLoadCall({
+        store: storeOfTarget(orgId),
+        stopped: calls.ownStopped,
+        created: await createdOfLoad(orgId, calls.ownStopped.loadedAt),
+        removal,
+        listing,
+        by: 'sweep-list',
+      });
+      said = settled.line;
+      if (settled.settled) calls.own = { ...calls.own, settled: true, by: 'sweep-list' };
     }
     const listed = listing ? { listing, ahead } : undefined;
     for (const line of loadCallLines(calls, args.target ?? 'the target', words.run, listed)) {
       log(line);
     }
+    if (said !== undefined) log(said);
+  }
+
+  /** The store of the sas into the target, as the command reads it itself. */
+  function storeOfTarget(orgId: string): SasReferenceIdMappingStore {
+    return replay
+      ? replay.stores.replays.mappingStoreOf(replay.folder, orgId)
+      : sasStoreOf(sasDir, orgId);
+  }
+
+  /** The records the load of `loadedAt` created, by object, as the mapping names them now. */
+  async function createdOfLoad(
+    orgId: string,
+    loadedAt: string | undefined,
+  ): Promise<ForgeRunObjectRecords[]> {
+    if (loadedAt === undefined) return [];
+    const loads = await storeOfTarget(orgId)
+      .recordedLoads()
+      .catch(() => []);
+    const load = loads.find((one) => one.endedAt === loadedAt);
+    return load ? loadCreatedRecords(load) : [];
+  }
+
+  /**
+   * Settle, at the person's word, the calls `--accept-unread-call` names
+   * (`acceptLoadCalls`), before anything else is read or deleted: refused,
+   * nothing written, while the load's records still date their window. The
+   * step ends there, nothing deleted, whatever it came to.
+   *
+   * @returns Whether the removal goes on: never once a word was given.
+   */
+  async function acceptTheCalls(accepted: readonly string[]): Promise<boolean> {
+    if (targetOrgId === undefined || !targetConn) return false;
+    const orgId = targetOrgId;
+    const store = storeOfTarget(orgId);
+    const refuse = (refused: RunRefusal): false => {
+      stepRefused = refused;
+      removalRefusals.push(refused);
+      log(refusedLine(refused));
+      failed = true;
+      return false;
+    };
+    let open: StoppedCall[];
+    let loads: Awaited<ReturnType<SasReferenceIdMappingStore['recordedLoads']>>;
+    try {
+      open = await store.stoppedCalls();
+      loads = await store.recordedLoads();
+    } catch (err: unknown) {
+      return refuse({
+        code: UNREAD_CALL_READABLE,
+        message:
+          `${ACCEPT_UNREAD_CALL}: the calls the loads of the sas stopped during could not be ` +
+          `read (${err instanceof Error ? err.message : String(err)}). Nothing was deleted.`,
+      });
+    }
+    const result = await acceptLoadCalls({
+      accepted,
+      open,
+      createdOf: (stopped) => {
+        const load = loads.find((one) => one.endedAt === stopped.loadedAt);
+        return load ? loadCreatedRecords(load) : [];
+      },
+      store,
+      removal: removalOrg(targetConn, `sandforge frozen remove ${ACCEPT_UNREAD_CALL}`),
+      target: args.target ?? 'the target',
+      badLine: (why) => {
+        process.stderr.write(`${why} Run with --help.\n`);
+        return process.exit(2);
+      },
+    });
+    if (result.refused) return refuse(result.refused);
+    for (const line of result.lines) log(line);
+    settledNow.push(...result.settled);
+    // Settled, and nothing more: the load a removal reads next may be another
+    // one than the call's, which a removal run for a word would take.
+    log(
+      `nothing deleted: ${commandOf('frozen')} remove takes back what is left of the loads into ` +
+        `${args.target ?? 'the target'}`,
+    );
+    return false;
   }
 
   /**
@@ -3643,6 +3790,58 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
         words.remove,
       ),
     );
+  }
+
+  /**
+   * What a sweep of the load would take now, as --sweep-list reads it, read
+   * quietly: its messages stay out of the step's own, and its failure fails
+   * nothing. Undefined when it was not read.
+   */
+  async function sweepListingOf(loadedAt: string): Promise<ForgeSweepListing | undefined> {
+    const before = posted.length;
+    const failedBefore = failed;
+    quiet = true;
+    try {
+      await send('frozen:remove:sweep', { targetOrgId, loadedAt, ...sourceOf('removal') });
+    } finally {
+      quiet = false;
+    }
+    const answered = posted.splice(before);
+    failed = failedBefore;
+    return answered.find((m) => m.type === 'frozen:remove:sweep:response')?.payload?.listing as
+      ForgeSweepListing | undefined;
+  }
+
+  /**
+   * Settle the call the load stopped during once the removal's sweep ran
+   * (`settleLoadCall`): by what that sweep left, and by what it looked at as
+   * the listing read just before the removal says it. A removal that did not
+   * answer, or ran no sweep, settles nothing.
+   */
+  async function settleAfterTheSweep(
+    orgId: string,
+    stopped: StoppedCall,
+    before: { listing: ForgeSweepListing | undefined; created: ForgeRunObjectRecords[] },
+  ): Promise<void> {
+    const sweep = (
+      posted.filter((m) => m.type === 'frozen:remove:response').at(-1)?.payload?.result as
+        FrozenRemovalResult | undefined
+    )?.sweep;
+    if (!sweep || !targetConn) return;
+    const settled = await settleLoadCall({
+      store: storeOfTarget(orgId),
+      stopped,
+      created: before.created,
+      removal: removalOrg(targetConn, 'sandforge frozen remove --sweep'),
+      listing: before.listing,
+      sweep,
+      by: 'sweep',
+    });
+    log(settled.line);
+    const own = loadCalls?.calls.own;
+    if (settled.settled && own) {
+      loadCalls!.calls.own = { ...own, settled: true, by: 'sweep' };
+    }
   }
 
   /**
@@ -3970,6 +4169,11 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
         await send('frozen:verify', { targetOrgId, ...sourceOf('verify') });
         break;
       case 'remove': {
+        // The calls settled at your word first, before anything is read or
+        // deleted: refused while the load's records still date their window.
+        if (args.acceptUnreadCalls && !(await acceptTheCalls(args.acceptUnreadCalls))) {
+          return 'ended';
+        }
         // What the page reads before it offers the removal, read the same way:
         // the loads into the target, which a load into another org leaves named.
         const records = await targetRecords();
@@ -4049,6 +4253,17 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
         // said by the preview alone, a removal run without one ended SUCCESS
         // and named it nowhere.
         await sayLoadCalls(records.loadedAt);
+        // Its sweep settles it once nothing of it is left in its window: what
+        // that sweep looks at, and the load's records that date the window,
+        // read before the removal takes them.
+        const ownCall = args.sweep ? loadCalls?.calls.ownStopped : undefined;
+        const beforeTheSweep =
+          ownCall && targetOrgId !== undefined
+            ? {
+                listing: await sweepListingOf(records.loadedAt),
+                created: await createdOfLoad(targetOrgId, ownCall.loadedAt),
+              }
+            : undefined;
         // Asked by the removal once its sweep has read what it takes, before
         // the lease and before the first delete: what the target runs is read
         // on what both delete, and said before the name of the org is typed,
@@ -4081,6 +4296,9 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
           ...sourceOf('removal'),
         });
         if (declined) return 'ended';
+        if (ownCall && beforeTheSweep && targetConn && targetOrgId !== undefined) {
+          await settleAfterTheSweep(targetOrgId, ownCall, beforeTheSweep);
+        }
         // Refused before its first delete, with its code, as a refused
         // clone, seed or sync removal gives it: --json said it under
         // `posted` alone.

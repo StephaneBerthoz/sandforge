@@ -1601,7 +1601,15 @@ describe('SasReferenceIdMappingStore', () => {
         created: [{ objectApiName: 'Account', referenceIds: ['Account-000002'] }],
       });
       await expect(storeOf(dir).stoppedCalls()).resolves.toEqual([
-        { call, startedAt: KILLED.toISOString(), journal: file, loadedAt: call.at },
+        {
+          call,
+          startedAt: KILLED.toISOString(),
+          journal: file,
+          loadedAt: call.at,
+          // Its account answered before any call was said: dated from its start.
+          calls: { first: KILLED.toISOString(), last: ACCOUNT_CREATED.at },
+          namesRecords: true,
+        },
       ]);
     });
 
@@ -1637,6 +1645,7 @@ describe('SasReferenceIdMappingStore', () => {
           startedAt: KILLED.toISOString(),
           loadedAt: call.at,
           removedAt: '2026-09-24T12:00:00.000Z',
+          calls: { first: KILLED.toISOString(), last: ACCOUNT_CREATED.at },
         },
       ]);
     });
@@ -1677,6 +1686,114 @@ describe('SasReferenceIdMappingStore', () => {
       });
       expect(fs.existsSync(file)).toBe(true);
       await expect(storeOf(dir).stoppedCalls()).resolves.toHaveLength(1);
+    });
+
+    describe('a call settled', () => {
+      const CALL = { objectApiName: 'Contact', rows: 150, at: '2026-09-24T11:00:09.000Z' };
+      const LINES = [ACCOUNT_CREATED, { at: CALL.at, object: 'Contact', sending: 150 }];
+      const SETTLED_AT = '2026-09-24T12:30:00.000Z';
+
+      it('is named no more once a sweep settled it in its journal, its load still dated by it', async () => {
+        const dir = makeTmpDir();
+        const file = writeJournal(dir, LINES);
+        const store = storeOf(dir);
+
+        await expect(store.settleCall(CALL, CALL.at, 'sweep', SETTLED_AT)).resolves.toBe(true);
+
+        await expect(storeOf(dir).stoppedCalls()).resolves.toEqual([]);
+        expect(fs.readFileSync(file, 'utf8')).toContain(
+          `\n${JSON.stringify({ callSettled: { object: 'Contact', at: CALL.at, by: 'sweep', settledAt: SETTLED_AT } })}\n`,
+        );
+        // The load keeps its name: what a removal of it records is found again.
+        const [load] = await storeOf(dir).recordedLoads();
+        expect(load?.endedAt).toBe(CALL.at);
+      });
+
+      it('stays settled once a removal writes the load into the file, its journal gone', async () => {
+        const dir = makeTmpDir();
+        const file = writeJournal(dir, LINES);
+        await storeOf(dir).settleCall(CALL, CALL.at, 'sweep-list', SETTLED_AT);
+
+        await storeOf(dir).recordRemoval(CALL.at, { gone: [ACCOUNT], stamps: {} });
+
+        expect(fs.existsSync(file)).toBe(false);
+        await expect(storeOf(dir).stoppedCalls()).resolves.toEqual([]);
+        const payload = JSON.parse(fs.readFileSync(storeOf(dir).filePath, 'utf8')) as {
+          inFlight?: unknown;
+        };
+        expect(payload.inFlight).toEqual({
+          ...CALL,
+          settlement: { by: 'sweep-list', settledAt: SETTLED_AT },
+        });
+      });
+
+      it('settles a call the file holds, the mark kept with its load', async () => {
+        const dir = makeTmpDir();
+        await firstLoad(dir);
+        writeJournal(dir, LINES);
+        await storeOf(dir).recordRemoval(CALL.at, { gone: [ACCOUNT], stamps: {} });
+        await expect(storeOf(dir).stoppedCalls()).resolves.toHaveLength(1);
+
+        await expect(storeOf(dir).settleCall(CALL, CALL.at, 'accepted', SETTLED_AT)).resolves.toBe(
+          true,
+        );
+
+        await expect(storeOf(dir).stoppedCalls()).resolves.toEqual([]);
+        // The load before it untouched.
+        const loads = await storeOf(dir).recordedLoads();
+        expect(loads.map((load) => load.endedAt)).toEqual([CALL.at, '2026-09-24T10:02:00.000Z']);
+      });
+
+      it('settles the call of a load stopped before it named a record, in its journal', async () => {
+        const dir = makeTmpDir();
+        const first = { objectApiName: 'Account', rows: 1, at: '2026-09-24T11:00:02.000Z' };
+        writeJournal(dir, [{ at: first.at, object: 'Account', sending: 1 }]);
+
+        await expect(
+          storeOf(dir).settleCall(first, undefined, 'accepted', SETTLED_AT),
+        ).resolves.toBe(true);
+
+        await expect(storeOf(dir).stoppedCalls()).resolves.toEqual([]);
+      });
+
+      it('writes no mark of a call it does not hold open: another, one settled already, one under way', async () => {
+        const dir = makeTmpDir();
+        const file = writeJournal(dir, LINES);
+        const store = storeOf(dir);
+
+        await expect(
+          store.settleCall(
+            { ...CALL, at: '2026-09-24T11:00:10.000Z' },
+            CALL.at,
+            'sweep',
+            SETTLED_AT,
+          ),
+        ).resolves.toBe(false);
+        await expect(store.settleCall(CALL, undefined, 'sweep', SETTLED_AT)).resolves.toBe(false);
+        expect(fs.readFileSync(file, 'utf8')).not.toContain('callSettled');
+        await expect(store.settleCall(CALL, CALL.at, 'sweep', SETTLED_AT)).resolves.toBe(true);
+        await expect(store.settleCall(CALL, CALL.at, 'sweep', SETTLED_AT)).resolves.toBe(false);
+        expect(fs.readFileSync(file, 'utf8').match(/callSettled/g)).toHaveLength(1);
+
+        const elsewhere = makeTmpDir();
+        const underWay = writeJournal(elsewhere, LINES, process.ppid);
+        await expect(
+          storeOf(elsewhere).settleCall(CALL, CALL.at, 'sweep', SETTLED_AT),
+        ).resolves.toBe(false);
+        expect(fs.readFileSync(underWay, 'utf8')).not.toContain('callSettled');
+      });
+
+      it('fails the read of the calls when a journal cannot be read, rather than naming none', async () => {
+        const dir = makeTmpDir();
+        // A folder under a journal's name: its read fails as an unreadable file's does.
+        fs.mkdirSync(path.join(dir, `referenceid-mapping.org-dev.load-${KILLED.getTime()}.ndjson`));
+
+        await expect(storeOf(dir).stoppedCalls()).rejects.toThrow(
+          /The journal .*load-\d+\.ndjson \(EISDIR.*\) of a load could not be read/,
+        );
+        // What reads the loads alone reads past it, as before.
+        await expect(storeOf(dir).recordedLoads()).resolves.toEqual([]);
+      });
     });
 
     it('says no call of a load still under way, in another window', async () => {
