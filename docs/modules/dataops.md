@@ -1760,7 +1760,11 @@ its dry run under `wouldBeRefusedCodes`, beside their words under
 `wouldBeRefused`. A masking
 of a production org is refused by the command line before anything is read
 of it (`refused (PRODUCTION_TARGET)`, exit `1`), and its dry run, which only
-reads, says that refusal with the others. A pipeline's
+reads, says that refusal with the others. So is a `--restore` into one,
+before the store or the org is read, its code under `refused`: a restore
+takes no dry run, and `dataops verify` is what reads the org against a
+snapshot. It was the question of Production Guard, answered no on a command
+line and said as a cancel by the user, under no code. A pipeline's
 Anonymize step reads it before its first write too, and is refused the same
 way, nothing masked, unless the step's own settings accept it:
 `acceptAutomation`, `acceptEmails` and `muteAutomation`, each off by default,

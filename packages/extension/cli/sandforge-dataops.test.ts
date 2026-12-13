@@ -1571,9 +1571,32 @@ describe('sandforge-dataops', () => {
       const snapshotId = /snapshot (\S+): 3 record\(s\)/.exec(stdout)?.[1];
 
       orgIs('Enterprise Edition');
+      stdout = '';
+      stderr = '';
       const code = await run('anonymize', '--org', 'ORG', '--restore', snapshotId!, '--yes');
 
       expect(code).toBe(1);
+      expect(upsert).not.toHaveBeenCalled();
+      // Typed by the line, as a masking is, under its code: not a question
+      // answered no, said as the user's cancel.
+      expect(stderr).toContain(
+        'refused (PRODUCTION_TARGET): ORG is a production org (its Organization record says ' +
+          'IsSandbox false, edition Enterprise Edition): sandforge dataops writes to sandboxes and ' +
+          'Developer Edition orgs only. Nothing was written; sandforge dataops verify, which only ' +
+          'reads, runs against it.\n',
+      );
+      expect(`${stdout}${stderr}`).not.toContain('Operation cancelled by user');
+      expect(`${stdout}${stderr}`).not.toContain('is taken for a');
+
+      stdout = '';
+      expect(
+        await run('anonymize', '--org', 'ORG', '--restore', snapshotId!, '--yes', '--json'),
+      ).toBe(1);
+      expect(JSON.parse(stdout)).toMatchObject({
+        tool: 'sandforge-dataops',
+        command: 'restore',
+        refused: { code: 'PRODUCTION_TARGET' },
+      });
       expect(upsert).not.toHaveBeenCalled();
     });
 

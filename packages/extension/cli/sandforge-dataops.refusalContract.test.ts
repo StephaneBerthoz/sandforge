@@ -43,9 +43,15 @@ import { main } from './sandforge-dataops.js';
 import { EnvWorld, type EnvWorldOptions } from './testing/envWorld.js';
 import {
   BAD_LINE_EXIT,
+  asItExits,
+  breachesOf,
+  forgetNotedRefusals,
+  lineOf,
   playRefusal,
+  ranToItsExit,
   recordWrites,
   type ArrangedOrgs,
+  type PlayMode,
   type RefusalRow,
 } from './testing/refusalContract.js';
 
@@ -234,5 +240,59 @@ describe('sandforge-dataops anonymize, refused before its first write, the four 
     );
 
     expect(breaches).toEqual(row.known ?? []);
+  });
+});
+
+/**
+ * A restore takes no dry run (`--restore … --dry-run` is a line refused,
+ * exit 2): its refusal of a production org is played the two ways a real
+ * run is, against the same memory org. It was the guard's question answered
+ * no, said as the user's cancel, under no code.
+ */
+const RESTORE_INTO_PRODUCTION: RefusalRow = {
+  name: 'a restore into a production org',
+  code: 'PRODUCTION_TARGET',
+  line: ['anonymize', '--org', 'TGT', '--restore', 'snap-1', '--store', '<store>', '--yes'],
+  exit: FAILED_EXIT,
+  dryRun: { as: 'refused', exit: BAD_LINE_EXIT },
+  coded: true,
+};
+
+describe('sandforge-dataops anonymize --restore, refused before its first write, the two ways a pipeline runs it', () => {
+  it.each<PlayMode>(['real run', 'real run --json'])('a production org: %s', async (mode) => {
+    const store = join(dir, 'store');
+    const row = {
+      ...RESTORE_INTO_PRODUCTION,
+      line: RESTORE_INTO_PRODUCTION.line.map((word) => (word === '<store>' ? store : word)),
+    };
+    const orgs = maskedOrg({ world: { sandbox: false, edition: 'Enterprise Edition' } });
+    forgetNotedRefusals();
+    const argv = lineOf(row, mode);
+    const ran = await ranToItsExit(() => main(['node', 'sandforge-dataops.ts', ...argv]));
+
+    const breaches = breachesOf('sandforge-dataops', row, {
+      mode,
+      run: asItExits('sandforge-dataops', argv, ran),
+      writes: [...orgs.writes],
+    });
+
+    expect(breaches).toEqual([]);
+  });
+
+  it('takes no dry run: the line is refused, exit 2', async () => {
+    const ran = await ranToItsExit(() =>
+      main([
+        'node',
+        'sandforge-dataops.ts',
+        'anonymize',
+        '--org',
+        'TGT',
+        '--restore',
+        'snap-1',
+        '--dry-run',
+      ]),
+    );
+    expect(ran.code).toBe(BAD_LINE_EXIT);
+    expect(ran.stderr).toContain('--restore puts a snapshot back as it is: drop --dry-run.');
   });
 });

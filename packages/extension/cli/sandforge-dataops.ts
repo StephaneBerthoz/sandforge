@@ -306,7 +306,8 @@ copies are not counted.
 A run takes a snapshot of the records it masks, their masked fields as they are,
 before its first write, and writes nothing unless the snapshot holds every one of
 them. A production org is refused before anything is read (PRODUCTION_TARGET);
-a dry run reads it, and says a run would be refused there.
+a dry run reads it, and says a run would be refused there. A --restore into a
+production org is refused the same way, before the store is read.
 
 With --slices, each slice is backed up just before it is masked, and masked from
 that backup, so a record created since is never masked without one: a run says
@@ -1387,19 +1388,21 @@ function resumeWrites(
   }));
 }
 
-/** The modes that mask: a run, a resume and their dry run. */
-const MASKING_MODES: readonly Mode[] = ['run', 'resume', 'dry-run'];
+/** The modes that write: a run, a resume and their dry run, and a restore. */
+const WRITING_MODES: readonly Mode[] = ['run', 'resume', 'dry-run', 'restore'];
 
 /**
- * Of a masking, the refusal a production org meets, the org typed from what
- * its connection answered, as every command that writes types its target
- * (`targetKind.ts`). The handler's guard asked a question nobody answers on
- * a command line, and its no read as a cancel by the user, under no code a
- * pipeline could read.
+ * Of a masking or a restore, the refusal a production org meets, the org
+ * typed from what its connection answered, as every command that writes
+ * types its target (`targetKind.ts`). The handler's guard asked a question
+ * nobody answers on a command line, and its no read as a cancel by the user,
+ * under no code a pipeline could read. A restore takes no dry run: what
+ * reads the org against a snapshot is `verify`.
  */
 function productionMasking(
   alias: string,
   identity: { orgId: string; isSandbox: boolean; orgType?: string },
+  restore = false,
 ): RunRefusal | undefined {
   const typed: TypedTarget = identity.isSandbox
     ? { id: identity.orgId, sandbox: true }
@@ -1411,7 +1414,7 @@ function productionMasking(
   const message = productionTargetRefusal(alias, typed, {
     tool: 'sandforge dataops',
     action: 'write',
-    readOnly: '--dry-run',
+    readOnly: restore ? 'sandforge dataops verify' : '--dry-run',
   });
   return message === undefined ? undefined : { code: 'PRODUCTION_TARGET', message };
 }
@@ -1503,9 +1506,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     `sandforge dataops  ${args.org} (${identity.isSandbox ? 'sandbox' : identity.orgType || 'production'})` +
       `  store: ${args.storeDir}`,
   );
-  /** Of a masking on a production org, the refusal a run meets there, before the handler acts. */
-  const production = MASKING_MODES.includes(args.mode)
-    ? productionMasking(args.org, identity)
+  /** Of a masking or a restore on a production org, the refusal it meets there, before the handler acts. */
+  const production = WRITING_MODES.includes(args.mode)
+    ? productionMasking(args.org, identity, args.mode === 'restore')
     : undefined;
   const configStore = fileConfigStore(join(args.storeDir, 'snapshots.json'));
 
@@ -1675,6 +1678,12 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   };
 
   if (args.mode === 'restore') {
+    // Refused before anything is read of the store or the org, as a masking is.
+    if (production) {
+      emit('restore', refusedJson([production]));
+      fail(refusedLine(production));
+      return;
+    }
     const restoreId = args.restoreId!;
     // A snapshot, or a set of slices, the slices it puts back counted as the
     // restore chooses them.
