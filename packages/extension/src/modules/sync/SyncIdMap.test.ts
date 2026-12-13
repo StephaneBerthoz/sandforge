@@ -313,6 +313,25 @@ describe('SyncIdMap', () => {
       expect(Date.now() - started).toBeLessThan(10_000);
     });
 
+    it('writes a hundred thousand of them again whole, in linear time, once the file is past its size', async () => {
+      const count = 100_000;
+      // Past its size at once: the one write is compacted, with its debts.
+      const deps = memoryDeps({ compactBytes: 1024 });
+      const map = new SyncIdMap(deps);
+      const pairs = Array.from(
+        { length: count },
+        (_, n) => [fakeId('001', n), fakeId('001', 200_000 + n)] as const,
+      );
+      const owed = pairs.map(([, target], n) => ({ target, field: PRIMARY, parent: fakeId('003', n) }));
+      const started = Date.now();
+
+      await map.record('cfg-1', ORGS, 'Account', pairs, false, owed);
+
+      expect(deps.rename).toHaveBeenCalled();
+      expect((await map.owed('cfg-1', ORGS)).get('Account')).toHaveLength(count);
+      expect(Date.now() - started).toBeLessThan(10_000);
+    });
+
     it('is read by a version that knows nothing of them as the pairs it wrote', () => {
       // The pairs of a line with debts, as a schema without them reads it:
       // zod drops a key it does not know.

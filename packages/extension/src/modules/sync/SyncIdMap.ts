@@ -578,7 +578,11 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
         last.p.length < 50_000
       ) {
         last.p.push([pair.source, pair.target]);
-        if (owed.length > 0) last.d = [...(last.d ?? []), ...owed];
+        if (owed.length > 0) {
+          // Added in place: a copy of the line's debts per pair was quadratic.
+          last.d ??= [];
+          for (const debt of owed) last.d.push(debt);
+        }
         continue;
       }
       lines.push({
