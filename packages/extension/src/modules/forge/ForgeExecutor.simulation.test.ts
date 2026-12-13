@@ -24,6 +24,7 @@ import type {
 } from '../../core/metadata/recordTypePicklists.js';
 import type { RecordTypeAvailability } from '../../core/metadata/recordTypeAvailability.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
+import { parseSoql, selectFrom } from '../../test/memorySoql.js';
 import { writeAsTheOrg } from '../../test/realDescribes.js';
 import { CURRENCY_TYPES_SOQL } from '../../core/common/recordCurrencies.js';
 import { RECORD_TYPE_NAMES_SOQL } from '../../core/metadata/recordTypeNames.js';
@@ -1733,8 +1734,12 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
         async (_org: string, object: string) => FIELDS[object] ?? [field('Id')],
       ),
       queryRecords: vi.fn(async (org: string, soql: string) => {
-        // A table read whole: every row of it.
+        // A table read whole: every row of it; page by page, in the order of its ids.
         const whole = /^SELECT .+ FROM (\w+)$/.exec(soql);
+        if (org === 'src' && / ORDER BY /.test(soql)) {
+          const statement = parseSoql(soql);
+          return selectFrom(tables[statement.object] ?? [], statement);
+        }
         if (org === 'src') return whole ? [...(tables[whole[1]] ?? [])] : selectRows(tables, soql);
         return soql.includes(' WHERE ') ? selectRows(target, soql) : [];
       }),
@@ -1989,6 +1994,46 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
     expect(real.summary.failedCount).toBe(0);
     expect(real.sent['AccountContactRelation']).toHaveLength(1);
   });
+
+  it.each<[string, boolean, ExecuteOptions]>([
+    ['a clone from a record, the contact read for its relation', false, {}],
+    ['a clone of whole tables read whole', true, {}],
+    ['a clone of whole tables read page by page', true, { stream: {} }],
+  ])(
+    'says, in %s that upserts, that the contacts would be upserted on their key, never inserted',
+    async (_, wholeTables, more) => {
+      // Run for real against a target holding the contact under its key, the
+      // dry run said "Contact: 1 more record(s) would be inserted", and the
+      // run "0 succeeded, 1 updated through their external id".
+      const tables = source(false);
+      tables['Contact'] = [{ Id: FAR, LastName: 'Far', AccountId: ELSEWHERE, Ext__c: 'X-1' }];
+      const sandbox = (): Record<string, FakeRow[]> => ({
+        ...emptyTarget(),
+        Contact: [{ Id: id('003', 900), LastName: 'Far', Ext__c: 'X-1' }],
+      });
+
+      const dry = await cloneRoot(tables, true, wholeTables, sandbox(), {
+        upsertMode: 'auto',
+        ...more,
+      });
+
+      const said = dry.events
+        .filter((event) => event.objectName === 'Contact')
+        .map((event) => event.message ?? '');
+      const upserted =
+        '1 more record(s) would be upserted on Ext__c (inserted, or updated where the target holds the value)';
+      expect(
+        said.filter((line) => /[1-9]\d* (more )?record\(s\) would be inserted/.test(line)),
+      ).toEqual([]);
+      expect(
+        said.some((line) => line.includes(wholeTables ? upserted.replace('more ', '') : upserted)),
+      ).toBe(true);
+      expect(said.at(-1)).toBe(
+        'Simulated Contact: 1 would be upserted on Ext__c (inserted, or updated where the ' +
+          'target holds the value), 0 failed',
+      );
+    },
+  );
 
   it('holds back, in the dry run as in the run that upserts, the relation of a contact linked by a unique value to a target contact without an account', async () => {
     // Upserted by its External ID, which the target holds no contact under,

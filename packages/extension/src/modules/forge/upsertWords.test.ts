@@ -1,0 +1,117 @@
+import { describe, it, expect } from 'vitest';
+import {
+  INSERTED_OR_UPDATED,
+  upsertKeyAtTheRead,
+  wouldBeWritten,
+  wouldBeWrittenAtTheRead,
+} from './upsertWords.js';
+
+const UPSERTS = { upserts: true };
+const FIELDS = [
+  { name: 'Id', createable: false },
+  { name: 'LastName', createable: true },
+  { name: 'Ext__c', createable: true, externalId: true },
+  { name: 'Alt__c', createable: true, externalId: true },
+];
+const CREATABLE = new Set(['LastName', 'Ext__c', 'Alt__c']);
+
+describe('wouldBeWritten', () => {
+  it('says rows an upsert matches by a key would be upserted on it, inserted or updated, and other rows inserted', () => {
+    expect(wouldBeWritten('Ext__c')).toBe(
+      'would be upserted on Ext__c (inserted, or updated where the target holds the value)',
+    );
+    expect(wouldBeWritten(undefined)).toBe('would be inserted');
+    expect(wouldBeWritten([])).toBe('would be inserted');
+    expect(INSERTED_OR_UPDATED).toBe('(inserted, or updated where the target holds the value)');
+  });
+
+  it('names each key the pages of an object would match by, once', () => {
+    expect(wouldBeWritten(new Set(['Ext__c']))).toBe(wouldBeWritten('Ext__c'));
+    expect(wouldBeWritten(['Ext__c', 'Alt__c', 'Ext__c'])).toBe(
+      `would be upserted on Ext__c or Alt__c ${INSERTED_OR_UPDATED}`,
+    );
+  });
+});
+
+describe('upsertKeyAtTheRead', () => {
+  it('picks, as the writer does, the first external id by name whose value every row holds, none twice', () => {
+    const rows = [
+      { Ext__c: 'a', Alt__c: 'x' },
+      { Ext__c: 'b', Alt__c: 'y' },
+    ];
+    expect(upsertKeyAtTheRead(UPSERTS, FIELDS, CREATABLE, rows)).toBe('Alt__c');
+    expect(
+      upsertKeyAtTheRead(UPSERTS, FIELDS, CREATABLE, [
+        { Ext__c: 'a', Alt__c: 'x' },
+        { Ext__c: 'b', Alt__c: 'x' },
+      ]),
+    ).toBe('Ext__c');
+  });
+
+  it('gives no key when a value is missing or repeated on every candidate, so the rows are inserted', () => {
+    expect(
+      upsertKeyAtTheRead(UPSERTS, FIELDS, CREATABLE, [
+        { Ext__c: 'a', Alt__c: '' },
+        { Ext__c: 'a', Alt__c: 'y' },
+      ]),
+    ).toBeUndefined();
+  });
+
+  it('gives none of a run that does not upsert, of no row, nor by a field the run cannot set or renames', () => {
+    const rows = [{ Ext__c: 'a', Alt__c: 'x' }];
+    expect(upsertKeyAtTheRead({ upserts: false }, FIELDS, CREATABLE, rows)).toBeUndefined();
+    expect(upsertKeyAtTheRead(UPSERTS, FIELDS, CREATABLE, [])).toBeUndefined();
+    expect(upsertKeyAtTheRead(UPSERTS, FIELDS, new Set(['Ext__c']), rows)).toBe('Ext__c');
+    expect(
+      upsertKeyAtTheRead(
+        { upserts: true, renamed: { Alt__c: 'Other__c' } },
+        FIELDS,
+        CREATABLE,
+        rows,
+      ),
+    ).toBe('Ext__c');
+  });
+});
+
+describe('wouldBeWrittenAtTheRead', () => {
+  const run = (upsertMode: 'auto' | 'off', preread = new Map()) => ({
+    config: { upsertMode, fieldMappings: {} },
+    preread,
+  });
+
+  it('says the rows read would be upserted only of a run that upserts with a writer that can', () => {
+    const rows = [{ Ext__c: 'a' }];
+    const writer = { upsertRecords: () => undefined };
+    expect(wouldBeWrittenAtTheRead(run('auto'), writer, 'Contact', FIELDS, CREATABLE, rows)).toBe(
+      wouldBeWritten('Ext__c'),
+    );
+    expect(wouldBeWrittenAtTheRead(run('auto'), {}, 'Contact', FIELDS, CREATABLE, rows)).toBe(
+      'would be inserted',
+    );
+    expect(wouldBeWrittenAtTheRead(run('off'), writer, 'Contact', FIELDS, CREATABLE, rows)).toBe(
+      'would be inserted',
+    );
+  });
+
+  it('picks the key on every row read of the object, those read before with them', () => {
+    // Read again, a contact whose key repeats one read before: the write
+    // picks its key on all of them, and upserts by another.
+    const before = new Map([
+      [
+        'Contact',
+        {
+          records: [
+            { Ext__c: 'a', Alt__c: 'x' },
+            { Ext__c: 'b', Alt__c: 'x' },
+          ],
+        },
+      ],
+    ]);
+    const writer = { upsertRecords: () => undefined };
+    expect(
+      wouldBeWrittenAtTheRead(run('auto', before), writer, 'Contact', FIELDS, CREATABLE, [
+        { Ext__c: 'b', Alt__c: 'x' },
+      ]),
+    ).toBe(wouldBeWritten('Ext__c'));
+  });
+});

@@ -330,6 +330,7 @@ import {
   heldByTheirWhy,
 } from './privateContacts.js';
 import { AnonymizedAsWritten } from './anonymizedAsWritten.js';
+import { wouldBeWritten, wouldBeWrittenAtTheRead } from './upsertWords.js';
 import { maskedEncryptedFields, viewsEncryptedDataOnce } from '../sync/encryptedFields.js';
 import { checkpointKey, type ForgeRunStore, type StoredOwedLookup } from './ForgeRunStore.js';
 import {
@@ -2231,6 +2232,8 @@ interface PageCarry {
   rowsLeft: () => number;
   /** Rows held back before the write, per reason. */
   readonly held: Map<string, number>;
+  /** Of a simulation that upserts, the keys its pages would match by: see `wouldBeWritten`. */
+  readonly upsertKeys: Set<string>;
   /** Why a page held the object back whole, for a record type; the rows of every page are held then. */
   heldWhole?: string;
   heldWholeRows: number;
@@ -2297,6 +2300,7 @@ function emptyPageCarry(): PageCarry {
     withoutParentGroups: new Map(),
     rowsLeft: () => 0,
     held: new Map(),
+    upsertKeys: new Set(),
     heldWholeRows: 0,
     picklists: new PicklistChangeTally(),
     currencies: new CurrencyReplacementTally(),
@@ -4311,7 +4315,7 @@ function pagedCounts(
   held: readonly HeldBackReason[],
   outsideTheSample = 0,
 ): string {
-  const succeeded = config.dryRun ? 'would be inserted' : 'succeeded';
+  const succeeded = config.dryRun ? wouldBeWritten(carry.upsertKeys) : 'succeeded';
   const updated = carry.updated > 0 ? `, ${carry.updated} updated through their external id` : '';
   const linked = linkedNote(config, carry.linked, carry.linkedToCreated, {
     objectApiName,
@@ -13795,7 +13799,8 @@ export class ForgeExecutor {
         status: 'running',
         progress: 0,
         message:
-          `[dry-run] ${parent}: ${fresh.length - withTheirAccount} ${more}record(s) would be inserted` +
+          `[dry-run] ${parent}: ${fresh.length - withTheirAccount} ${more}record(s) ` +
+          wouldBeWrittenAtTheRead(state, this.deps, parent, fields, createableSet, fresh) +
           (withTheirAccount > 0
             ? `, ${withTheirAccount} ${more}would be written by the platform with ${writtenWithWords(parent)}`
             : '') +
@@ -14287,7 +14292,15 @@ export class ForgeExecutor {
           status: 'running',
           progress: 0,
           message:
-            `[dry-run] ${node.objectApiName}: ${inserted} record(s) would be inserted` +
+            `[dry-run] ${node.objectApiName}: ${inserted} record(s) ` +
+            wouldBeWrittenAtTheRead(
+              state,
+              this.deps,
+              node.objectApiName,
+              fieldInfos,
+              createableSet,
+              records,
+            ) +
             (withTheirAccount > 0
               ? `, ${withTheirAccount} would be written by the platform with ${writtenWithWords(node.objectApiName)}`
               : '') +
@@ -16879,7 +16892,15 @@ export class ForgeExecutor {
           status: 'running',
           progress: 0,
           message:
-            `[dry-run] ${objectApiName}: ${added - withTheirAccount} more record(s) would be inserted` +
+            `[dry-run] ${objectApiName}: ${added - withTheirAccount} more record(s) ` +
+            wouldBeWrittenAtTheRead(
+              state,
+              this.deps,
+              objectApiName,
+              fields,
+              createableSet,
+              records,
+            ) +
             (withTheirAccount > 0
               ? `, ${withTheirAccount} more would be written by the platform with ${writtenWithWords(objectApiName)}`
               : '') +
@@ -20005,6 +20026,7 @@ export class ForgeExecutor {
       // value: see `PrivateContacts`.
       const upsertKey =
         state.simulated && upsert.writerKey(fieldInfos, recordsToInsert, cleanedRecords);
+      if (page && upsertKey) page.upsertKeys.add(upsertKey);
       state.privateContacts.note(node, cleanedRecords, recordsToInsert, {
         linkedByTheirValue,
         ...(upsertKey ? { upsertKey } : {}),
@@ -20386,7 +20408,7 @@ export class ForgeExecutor {
       // does not hold into the run, or more of one it holds.
       const readById =
         afterTheirTask === undefined ? readAsParentsNote(state, node.objectApiName) : '';
-      const succeeded = config.dryRun ? 'would be inserted' : 'succeeded';
+      const succeeded = config.dryRun ? wouldBeWritten(upsertKey || undefined) : 'succeeded';
       // Counted with the rows created, as the run's records they are: how many
       // of them the platform's copies were.
       const takenFromTheSync =
