@@ -114,6 +114,21 @@ describe('syncTreatmentOf', () => {
     });
   });
 
+  it('draws a first name for the fields a short text reads as a first name, and a last name for any other name', () => {
+    // "first" alone drew a first name for a first applicant's last name, and a
+    // last name for a prénom: one value took two pseudonyms by its field.
+    for (const name of ['Prenom__c', 'Vorname__c', 'First_Name__c']) {
+      expect(syncTreatmentOf('Contact', { name, type: 'string' }), name).toEqual({
+        generator: 'firstName',
+      });
+    }
+    for (const name of ['First_Applicant_Last_Name__c', 'Nom_Prenom__c']) {
+      expect(syncTreatmentOf('Contact', { name, type: 'string' }), name).toEqual({
+        generator: 'lastName',
+      });
+    }
+  });
+
   it('generalizes a postal code, rounds coordinates, and empties the other parts of an address and a birthdate', () => {
     expect(syncTreatmentOf('Contact', { name: 'MailingPostalCode', type: 'string' })).toEqual({
       generator: 'postalCodeGeneralize',

@@ -77,7 +77,7 @@ import {
   personalFieldsOfMode,
   shortTextsOf,
 } from '../dataops/everyPersonalField.js';
-import { redactShortText } from '../dataops/shortTextRedaction.js';
+import { isFirstNameField, redactShortText } from '../dataops/shortTextRedaction.js';
 import { redactText, type KnownValue } from '../dataops/textRedaction.js';
 import { ForgeAnonymizer, LISTED_ADDRESS_PART } from '../forge/ForgeAnonymizer.js';
 import {
@@ -186,9 +186,6 @@ const POSTAL_CODE = /PostalCode$|(?:^|_)(?:zip|postal_?code|postcode)(?:_|$)/i;
 /** An address's coordinates. */
 const COORDINATE = /(?:Latitude|Longitude)$/i;
 
-/** A first name, by the field's name. */
-const FIRST = /first/i;
-
 /** What a part of an address becomes. */
 function addressTreatment(name: string, type: string): SyncFieldTreatment {
   if (COORDINATE.test(name) && NUMBER_TYPES.has(type)) return { generator: 'geoRound1' };
@@ -227,7 +224,10 @@ export function syncTreatmentOf(
   if (!TEXT_TYPES.has(type)) return 'empty';
   if (kind === 'company_name') return { generator: 'companyName' };
   if (kind === 'person_name' || category === 'name') {
-    return { generator: FIRST.test(field.name) ? 'firstName' : 'lastName' };
+    // A first name where a short text reads one, so that a value takes one
+    // pseudonym whatever its field: "first" alone drew a first name for a
+    // first applicant's last name, and a last name for a prénom.
+    return { generator: isFirstNameField(field.name) ? 'firstName' : 'lastName' };
   }
   if (category === 'email') return { generator: 'email' };
   if (category === 'phone') return { generator: 'phoneE164' };

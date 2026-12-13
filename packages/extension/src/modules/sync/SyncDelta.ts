@@ -211,7 +211,8 @@ export type ObjectReadPlan =
  * recorded by a run that copied them as read, that of SandForge 1.88.0,
  * names no rule; one of 1.89.0 or 1.90.0 names `texts`, whose short texts
  * kept a card in groups of mixed signs or beside a date, took "Inconnu" for
- * a name and a first name alone for the record's. The records a delta read
+ * a name and a first name alone for the record's, and whose runs drew a last
+ * name for a `Prenom__c`. The records a delta read
  * would pass over keep in the target what that run wrote: the object is read
  * whole once. Letters only, as a watermark reads it back.
  */

@@ -323,7 +323,9 @@ const OTHER_NAME_WORDS =
  * Whether a field holds a first name, by its API name: one of the words of a
  * first name ({@link FIRST_NAME_WORDS}), and, those taken out, no word of
  * another name ({@link OTHER_NAME_WORDS}). In doubt, no: a value of such a
- * field is looked for alone in a short text, as before 1.91.0.
+ * field is looked for alone in a short text, as before 1.91.0. Sync draws a
+ * first name for a person's name in a field that is one, a last name for any
+ * other (`syncTreatmentOf`).
  *
  * @param apiName - The field's API name.
  */
