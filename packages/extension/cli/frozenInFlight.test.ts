@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import type { ForgeSweepListing } from '@sandforge/shared';
 import type { StoppedCall } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
 import { findRepoRoot } from '../src/modules/frozendataset/SasPathGuard.js';
+import { jobWords } from '../src/modules/frozendataset/loadCallSettle.js';
 import {
   earlierLoadOpenOf,
   earlierLoadWayOut,
@@ -123,22 +124,41 @@ describe('loadCallLines', () => {
   });
 
   it('says up to when the listing looked, and that what the call created after then is not in it', () => {
-    // The window of a stopped load ends a minute past the last record its
-    // journal names, whatever its call: held to reach a minute past the call,
-    // a listing that showed the call's records said it did not cover it.
-    const own = { own: OWN.call, unnamed: [] };
+    // The window of a stopped load reaches a minute past its call while its
+    // records date it; dated otherwise, it ends a minute past the last record
+    // its journal names: held to reach a minute past the call, a listing that
+    // showed the call's records said it did not cover it.
+    const own = { own: OWN.call, ownStopped: { ...OWN, namesRecords: true as const }, unnamed: [] };
     const cover = (listing: ForgeSweepListing, ahead: number | undefined) =>
       loadCallLines(own, 'TGT', 'load', { listing, ahead }).slice(1);
-    const to = '2026-10-01T10:01:02.000Z';
+    const to = '2026-10-01T10:01:03.000Z';
     const window = { window: { from: '2026-10-01T10:00:00.000Z', to } };
 
     expect(cover(listingOf(['Contact'], window), 0)).toEqual([
+      `  this listing looked at Contact up to ${to} (the org's clock), a minute past the call`,
+    ]);
+    // A window kept once the load's records went is not moved to the call,
+    // whatever the org's clock now sets it at: never said to reach it.
+    expect(
+      loadCallLines(
+        { own: OWN.call, ownStopped: { ...OWN, namesRecords: undefined }, unnamed: [] },
+        'TGT',
+        'load',
+        { listing: listingOf(['Contact'], window), ahead: 0 },
+      ).slice(1),
+    ).toEqual([
+      `  this listing looked at Contact up to ${to} (the org's clock), a minute past the last ` +
+        'record the load named: what the call created after then is not in it',
+    ]);
+    // The org's clock five seconds ahead: the window, not moved to the call,
+    // ends before a minute past it.
+    expect(cover(listingOf(['Contact'], window), 5_000)).toEqual([
       `  this listing looked at Contact up to ${to} (the org's clock), a minute past the last ` +
         'record the load named: what the call created after then is not in it',
     ]);
     // Its clock unread, the call cannot be set against the window: the same words.
     expect(cover(listingOf(['Contact'], window), undefined)).toEqual(
-      cover(listingOf(['Contact'], window), 0),
+      cover(listingOf(['Contact'], window), 5_000),
     );
     // The org's clock two minutes ahead: the call went after the window ended.
     expect(cover(listingOf(['Contact'], window), 120_000)).toEqual([
@@ -182,8 +202,8 @@ describe('loadCallLines', () => {
         'load',
       ).join('\n'),
     ).toContain(
-      '; nothing of the load is left to date that window now: --accept-unread-call ' +
-        `Contact@${LOADED_AT} settles the call at your word, deleting nothing`,
+      '; nothing of the load is left to set the call in that window by now: ' +
+        `--accept-unread-call Contact@${LOADED_AT} settles the call at your word, deleting nothing`,
     );
     expect(
       loadCallLines(
@@ -293,10 +313,20 @@ describe('earlierLoadOpenOf', () => {
     );
   });
 
+  it('names the word, the load taken back first, for a call that may have gone as a Bulk API job', () => {
+    const job = { ...OWN, call: { ...OWN.call, rows: 5_000 }, namesRecords: true as const };
+    const removal = `${commandOf('frozen')} remove --config ${typedWord(LINE.configPath)} --target TGT`;
+
+    expect(earlierLoadWayOut(LINE, '`remove`')([job])).toBe(jobWords(job.call, removal));
+    expect(loadCallLines({ others: [job], unnamed: [] }, 'TGT', 'load').join('\n')).toContain(
+      jobWords(job.call, 'its removal'),
+    );
+  });
+
   it('names the word that settles a call no sweep can check, with the call as its line names it', () => {
     expect(earlierLoadWayOut(LINE, '`remove`')([UNNAMED])).toBe(
       'nothing of the load that stopped during the call of Account@2026-10-02T09:00:01.000Z is ' +
-        'left in TGT to date its window, which no sweep can check: run ' +
+        'left in TGT to set the call in its window by, and no sweep settles it: run ' +
         `${commandOf('frozen')} remove --config ${typedWord(LINE.configPath)} --target TGT ` +
         '--accept-unread-call Account@2026-10-02T09:00:01.000Z to settle it at your word, ' +
         'deleting nothing',

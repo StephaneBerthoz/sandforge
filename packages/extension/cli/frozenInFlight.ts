@@ -17,7 +17,7 @@
  */
 
 import { resolve } from 'node:path';
-import type { ForgeSweepListing, ForgeSweepResult } from '@sandforge/shared';
+import type { ForgeSweepListing } from '@sandforge/shared';
 import {
   FROZEN_EARLIER_LOAD_OPEN,
   earlierLoadOpenRefusal,
@@ -30,6 +30,8 @@ import {
   type StoppedCall,
 } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
 import type { RemovalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
+import { SWEEP_TRAIL_MS } from '../src/modules/forge/ForgeRunSweep.js';
+import { jobWords, mayBeAJob } from '../src/modules/frozendataset/loadCallSettle.js';
 import { createdRead } from '../src/modules/seed/seedRunSweep.js';
 import {
   ACCEPT_UNREAD_CALL,
@@ -37,9 +39,6 @@ import {
   inFlightCallJson,
   inFlightCallLine,
   minuteOf,
-  orgClock,
-  settleCoveredCall,
-  type CallSettled,
   type InFlightCall,
 } from './inFlightCall.js';
 import { commandOf, typedWord } from './invocation.js';
@@ -149,20 +148,22 @@ function removedLoadCallLine(
     `${run}'s user created in its window` +
     // Taken back whole, nothing of it dates that window: no listing reads it.
     (undated
-      ? `; nothing of the ${run} is left to date that window now: ${ACCEPT_UNREAD_CALL} ` +
-        `${callWord(call)} settles the call at your word, deleting nothing`
+      ? `; nothing of the ${run} is left to set the call in that window by now: ` +
+        `${ACCEPT_UNREAD_CALL} ${callWord(call)} settles the call at your word, deleting nothing`
       : '')
   );
 }
 
 /**
- * What a sweep's listing covers of the call, said as it is. The window of a
- * Frozen load is dated by the records its journal names, and ends a minute
- * past the last of them; the call does not move it. Held to reach a minute
- * past the call, as Seed's and Sync's windows do, a listing that showed the
- * call's 150 contacts said it did not cover the call.
+ * What a sweep's listing covers of the call, said as it is. While the
+ * records the load names date it, the window of a Frozen load reaches a
+ * minute past the call, as Seed's and Sync's do (`removalWindow`); dated
+ * without the org's clock, or by the dates kept once those records went, it
+ * ends a minute past the last of them, and the call does not move it. Said
+ * past the call's window then, a listing that showed the call's 150 contacts
+ * said it did not cover the call.
  */
-function coverLines(listed: CallListing, call: OwnCall, run: string): string[] {
+function coverLines(listed: CallListing, call: OwnCall, run: string, dated: boolean): string[] {
   const { listing, ahead } = listed;
   const object = call.objectApiName;
   // Its object first, in Seed's and Sync's words: a listing that did not look
@@ -180,6 +181,15 @@ function coverLines(listed: CallListing, call: OwnCall, run: string): string[] {
     return [
       `  the call went after this listing's window ended (${to}, the org's clock): nothing ` +
         `the ${run}'s call created is in it, and what it left in ${object} is to check by hand`,
+    ];
+  }
+  // Its last second, as the window is said: a second's leeway, as when the call is settled.
+  // Only of a window the load's records date, which reaches the call: a
+  // window kept once they went is not moved to it, and nothing sets the call
+  // in it, whatever the org's clock says now.
+  if (dated && Number.isFinite(went) && went + SWEEP_TRAIL_MS <= Date.parse(to) + 1_000) {
+    return [
+      `  this listing looked at ${object} up to ${to} (the org's clock), a minute past the call`,
     ];
   }
   return [
@@ -218,7 +228,7 @@ export function loadCallLines(
           ),
     );
     if (listed && listed.listing.refusal === undefined) {
-      lines.push(...coverLines(listed, own, run));
+      lines.push(...coverLines(listed, own, run, calls.ownStopped?.namesRecords === true));
     }
   }
   for (const { call, loadedAt, namesRecords } of calls.others ?? []) {
@@ -226,11 +236,13 @@ export function loadCallLines(
       `  the load of ${loadedAt ?? ''} stopped during a call of ${call.rows} ` +
         `${call.objectApiName} row(s), sent at ${call.at}: those ${target} took are in no file, ` +
         'and stay; ' +
-        (namesRecords === true
-          ? `a removal of that load names it, and its ${sweepOptionWords('--sweep-list')} or ` +
-            `${sweepOptionWords('--sweep')} settles it once nothing of it is left in its window`
-          : `nothing of that load is left to date the call's window: ${ACCEPT_UNREAD_CALL} ` +
-            `${callWord(call)} settles it at your word, deleting nothing`),
+        (mayBeAJob(call)
+          ? jobWords(call, 'its removal')
+          : namesRecords === true
+            ? `a removal of that load names it, and its ${sweepOptionWords('--sweep-list')} or ` +
+              `${sweepOptionWords('--sweep')} settles it once nothing of it is left in its window`
+            : `nothing of that load is left to set the call in its window by: ` +
+              `${ACCEPT_UNREAD_CALL} ${callWord(call)} settles it at your word, deleting nothing`),
     );
   }
   for (const { call, journal } of calls.unnamed) {
@@ -312,12 +324,13 @@ export function removalLineOf(line: RemovalLine | undefined, remove: string): st
 }
 
 /**
- * The way out of a call no sweep reaches: the sweep looks a minute past the
- * load's last record, and a call that went later than a second after it is
- * past what it looks through. Run for real, the call of 150 contacts went 2
- * to 4 seconds after the case before it: the sweep took the contacts and
- * named the call still. The load taken back whole, nothing of it dates the
- * window any more, and the word settles the call.
+ * The way out of a call no sweep reaches: the window of a sweep dated
+ * without the org's clock, or by the dates kept once the load's records went,
+ * ends a minute past the load's last record, and a call that went later than
+ * a second after it is past what it looks through (`removalWindow`). Run for
+ * real, the call of 150 contacts went 2 to 4 seconds after the case before
+ * it. The load taken back whole, nothing of it is left to set the call in the
+ * window by, and the word settles the call.
  *
  * @param removal - The removal, as {@link removalLineOf} names it.
  */
@@ -326,10 +339,11 @@ export function pastTheWindowWords(
   removal: string,
 ): string {
   return (
-    "a call that went later than a second after the load's last record is past the window a " +
-    `sweep looks through: take the load back whole — ${removal} --yes, with --include-changed ` +
-    `if it keeps records changed since —, then ${removal} ${ACCEPT_UNREAD_CALL} ` +
-    `${callWord(call)} settles it at your word, deleting nothing`
+    "a window the org's clock could not be read for, or kept once the load's records went, " +
+    "stops a minute past the load's last record, and the call went later: take the load back " +
+    `whole — ${removal} --yes, with --include-changed if it keeps records changed since —, ` +
+    `then ${removal} ${ACCEPT_UNREAD_CALL} ${callWord(call)} settles it at your word, deleting ` +
+    'nothing'
   );
 }
 
@@ -340,8 +354,9 @@ export function pastTheWindowWords(
  * what the load's user created in that window, then taking it, which settles
  * the call once nothing of it is left there — or, for a call past what a
  * sweep looks through, the load taken back whole and the word; of a load
- * taken back whole, or stopped before it named a record, which nothing dates
- * the window of, the word that settles the call, deleting nothing.
+ * taken back whole, or stopped before it named a record, which nothing is
+ * left to set the call in its window by, the word that settles the call,
+ * deleting nothing.
  *
  * @param line - The command's own removal; undefined for a replay, which
  *   names its removal by its option (`remove`).
@@ -353,9 +368,15 @@ export function earlierLoadWayOut(
   const removal = removalLineOf(line, remove);
   const target = line?.target ?? 'the target';
   return (open) => {
-    const dated = open.filter((stopped) => stopped.namesRecords === true);
-    const undated = open.filter((stopped) => stopped.namesRecords !== true);
+    const jobs = open.filter((stopped) => mayBeAJob(stopped.call));
+    const dated = open.filter(
+      (stopped) => stopped.namesRecords === true && !mayBeAJob(stopped.call),
+    );
+    const undated = open.filter(
+      (stopped) => stopped.namesRecords !== true && !mayBeAJob(stopped.call),
+    );
     return [
+      ...jobs.map(({ call }) => jobWords(call, removal)),
       ...(dated.length > 0
         ? [
             `run ${removal} --sweep-list: it lists what the load's user created in its window; ` +
@@ -368,7 +389,7 @@ export function earlierLoadWayOut(
       ...undated.map(
         ({ call }) =>
           `nothing of the load that stopped during the call of ${callWord(call)} is left in ` +
-          `${target} to date its window, which no sweep can check: run ${removal} ` +
+          `${target} to set the call in its window by, and no sweep settles it: run ${removal} ` +
           `${ACCEPT_UNREAD_CALL} ${callWord(call)} to settle it at your word, deleting nothing`,
       ),
     ].join('; ');
@@ -438,109 +459,17 @@ export function sasStoreOf(sasDir: string, orgId: string): SasReferenceIdMapping
   });
 }
 
-/** The most statements the load's records are dated by, per object: its first ids and its last. */
-const RECORDS_DATING_STATEMENTS = 2;
-
-/** What settling the call a load stopped during reads, beside the sweep's listing. */
-export interface LoadCallToSettle {
-  /** The store of the sas into the target, which writes the mark (`settleCall`). */
-  store: Pick<SasReferenceIdMappingStore, 'settleCall'>;
-  /** The call, as the store named it open. */
-  stopped: StoppedCall;
-  /**
-   * The records the load created, by object, as the mapping named them
-   * before a removal took them: what the org's clock is checked against, and
-   * whether anything of the load is left to date the call's window. Or why
-   * the mapping could not be read, which settles nothing: read as none, a
-   * mapping that failed once let the mark go without the clock's check.
-   */
-  created: ReadonlyArray<{ objectApiName: string; ids: readonly string[] }> | { unread: string };
-  /** The org, to read its clock and how it dated those records. */
-  removal: Pick<RemovalOrg, 'serverTime' | 'queryDeleted'>;
-  /** What the sweep listed, or the listing that names what it was to take. */
-  listing: ForgeSweepListing | undefined;
-  /** What the sweep did, for one that ran: what it left, rather than what its listing found. */
-  sweep?: ForgeSweepResult;
-  by: 'sweep' | 'sweep-list';
-  /** The removal, as its line names it (`removalLineOf`). */
-  removalLine?: string;
-  signal?: AbortSignal;
-  now?: () => Date;
-}
-
 /**
- * Settle the call the load stopped during once the sweep of its removal, or
- * that sweep's listing, looked through the call's window on its object and
- * nothing of it is left there, as a Seed or Sync removal settles its own
- * (`settleCoveredCall`): its mark written to the sas by the store, which
- * writes it only for a call it holds open. Otherwise the line says why the
- * call stays named, and nothing is written. The org's clock is read now, and
- * set against how the org dated the load's records as it wrote them: the
- * call's date is this machine's, the window the org's.
- *
- * Every read before the mark settles nothing when it fails, stops or is
- * bounded: the listing refused, or that did not look at the call's object,
- * or could not read it, or found more of it than a sweep takes; a sweep
- * refused, cancelled, or that could not read it; the org's clock unread; the
- * load's records undated.
+ * Settle the call a load stopped during once a sweep of its removal, or that
+ * sweep's listing, left nothing of it in the call's window: the panel's
+ * removal settles it by the same reads, and a load taken back whole, whose
+ * records no longer set the org's clock against the call, is settled at the
+ * person's word alone (`loadCallSettle`).
  */
-export async function settleLoadCall(input: LoadCallToSettle): Promise<CallSettled> {
-  const { stopped, removal, signal } = input;
-  if ('unread' in input.created) {
-    const { rows, objectApiName } = stopped.call;
-    return {
-      settled: false,
-      line:
-        `  the call of ${rows} ${objectApiName} row(s) the run stopped during stays named: the ` +
-        `records the load created could not be read from the sas (${input.created.unread}), ` +
-        "and the org's clock is checked against them",
-    };
-  }
-  const created = input.created;
-  const clock = orgClock();
-  await clock
-    .of(() => removal.serverTime())()
-    .catch(() => undefined);
-  clock.datesRecordsBy(async () => {
-    const read = (part: 'ends' | 'middle') =>
-      createdRead(removal, created, signal, RECORDS_DATING_STATEMENTS, part);
-    const ends = await read('ends');
-    if (ends.written || !ends.complete) return ends.written;
-    const middle = await read('middle');
-    return middle.written ?? (middle.complete ? null : undefined);
-  });
-  const loadedAt = stopped.loadedAt ?? stopped.startedAt;
-  return settleCoveredCall({
-    store: {
-      settleInFlight: (_load, call, by, settledAt) =>
-        input.store.settleCall(call, stopped.loadedAt, by, settledAt),
-    },
-    run: {
-      runId: loadedAt,
-      created: created.map(({ objectApiName, ids }) => ({ objectApiName, ids: [...ids] })),
-      // Its first call no later than its first write; its last answer no
-      // earlier than its last: kept with the load since its journal dated
-      // them, its start and its call otherwise.
-      firstWrittenAt: stopped.calls?.first ?? stopped.startedAt,
-      lastWrittenAt: stopped.calls?.last ?? loadedAt,
-    },
-    call: {
-      objectApiName: stopped.call.objectApiName,
-      rows: stopped.call.rows,
-      at: stopped.call.at,
-    },
-    listing: input.listing,
-    ...(input.sweep ? { sweep: input.sweep } : {}),
-    // A Frozen removal given the word settles the call and stops there: it
-    // takes nothing of the load back, as a Seed or Sync removal does.
-    acceptWords: (call) =>
-      `${input.removalLine ?? 'remove'} ${ACCEPT_UNREAD_CALL} ${callWord(call)} settles it at ` +
-      'your word, deleting nothing',
-    clock,
-    by: input.by,
-    ...(input.now ? { now: input.now } : {}),
-  });
-}
+export {
+  settleLoadCall,
+  type LoadCallToSettle,
+} from '../src/modules/frozendataset/loadCallSettle.js';
 
 /** The code a call accepted at a word is refused with while the load's records still date its window. */
 export const UNREAD_CALL_READABLE = 'UNREAD_CALL_READABLE';
@@ -647,9 +576,13 @@ export async function acceptLoadCalls(input: {
           message:
             `${ACCEPT_UNREAD_CALL}: records the load of ${stopped.loadedAt ?? stopped.startedAt} ` +
             `created are still in ${target} or its recycle bin, and date the window of its call ` +
-            `of ${callWord(stopped.call)}: ${sweepOptionWords('--sweep-list')} looks through it, ` +
-            'and it or --sweep settles the call once nothing of it is left there; ' +
-            `${pastTheWindowWords(stopped.call, input.removalLine ?? 'remove')}. Nothing was deleted.`,
+            `of ${callWord(stopped.call)}: ` +
+            (mayBeAJob(stopped.call)
+              ? jobWords(stopped.call, input.removalLine ?? 'remove')
+              : `${sweepOptionWords('--sweep-list')} looks through it, and it or --sweep ` +
+                'settles the call once nothing of it is left there; ' +
+                pastTheWindowWords(stopped.call, input.removalLine ?? 'remove')) +
+            '. Nothing was deleted.',
         },
       };
     }

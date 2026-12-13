@@ -68,6 +68,8 @@ const CALL_AT = '2026-10-01T10:00:10.000Z';
 const WINDOW_TO = '2026-10-01T10:01:02Z';
 /** A process that is not running: the window whose load was killed. */
 const GONE = 2_147_483_646;
+/** How far the org's clock stands ahead of this machine's, in milliseconds: none unless a case says. */
+let orgClockAhead = 0;
 
 /** As the org writes a date, `seconds` into the load. */
 const orgDate = (seconds: number): string =>
@@ -170,8 +172,15 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       JSON.stringify({ rootObject: 'Account', axes: [], edgeCases: [], sasDir: dir }),
     );
     org = targetOrg();
+    orgClockAhead = 0;
     const conn = {
       ...org.conn,
+      soap: {
+        ...org.conn.soap,
+        getServerTimestamp: async () => ({
+          timestamp: new Date(Date.now() + orgClockAhead).toISOString(),
+        }),
+      },
       query: async (soql: string, options?: { scanAll?: boolean }) => {
         if (soql.startsWith('SELECT Id, IsSandbox')) {
           return { records: [{ Id: ORG_ID, IsSandbox: true }] };
@@ -249,22 +258,40 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       answer.posted.find((m) => m.type === 'frozen:remove:sweep:response')?.payload.listing?.found,
     ).toContainEqual(expect.objectContaining({ objectApiName: 'Contact', count: 3 }));
     expect(stderr).toContain(`${CALL_LINE}\n`);
-    // Up to when it looked, its window a minute past the case: the call went
-    // seconds after the case, and the listing holds its three contacts.
-    expect(stderr).toContain(
-      `  this listing looked at Contact up to ${WINDOW_TO} (the org's clock), a minute past the ` +
-        'last record the load named: what the call created after then is not in it\n',
+    // Up to when it looked, a minute past the call, which went seconds after
+    // the case: the listing holds its three contacts.
+    expect(stderr).toMatch(
+      / {2}this listing looked at Contact up to 2026-10-01T10:01:(09|10|11)Z \(the org's clock\), a minute past the call\n/,
     );
     expect(stderr).not.toContain('does not cover the call');
     expect(stderr).not.toContain('the call went after');
     expect(org.deletes).toEqual([]);
   });
 
-  it('says when its window does not reach a minute past the call, which it then lists nothing of', async () => {
+  it('looks a minute past a call that went long after the load’s last record, its window moved to the call', async () => {
     // A call answered long after the load's last record — a job, a call tried
-    // again after a wait — falls past the window the records date.
+    // again after a wait — fell past the window the records date, and the
+    // listing held nothing of it.
     const late = { at: '2026-10-01T10:05:00.000Z', object: 'Contact', sending: 3 };
     killedJournal(dir, [...WROTE_ACCOUNT_AND_CASE, late]);
+
+    expect(await remove('--sweep-list')).toBe(0);
+
+    expect(stdout).toMatch(
+      / {2}this listing looked at Contact up to 2026-10-01T10:0(5:59|6:00|6:01)Z \(the org's clock\), a minute past the call\n/,
+    );
+    expect(stdout).not.toContain('the call went after');
+  });
+
+  it('says when its window, kept once the load was taken back, ends before the call, which it then lists nothing of', async () => {
+    // The org's clock two minutes ahead as the load was taken back: the
+    // sweep, its window moved to the call, left the call named, the clock
+    // apart from where it stood as the load wrote. Kept as its records dated
+    // it, the window is not moved to the call once they are gone.
+    orgClockAhead = 120_000;
+    const late = { at: '2026-10-01T10:05:00.000Z', object: 'Contact', sending: 3 };
+    killedJournal(dir, [...WROTE_ACCOUNT_AND_CASE, late]);
+    expect(await remove('--sweep', '--yes')).toBe(0);
 
     expect(await remove('--sweep-list')).toBe(0);
 
@@ -493,20 +520,28 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       await expect(openCalls()).resolves.toEqual([]);
     });
 
-    it('settles nothing when the call went past a minute before the window ends', async () => {
-      // The window ends a minute past the case: a call that went eight
-      // seconds after it is not looked through to a minute past it.
+    it('settles nothing by a listing once the load was taken back, nothing of it left to set the call in its window by, and names the word', async () => {
+      // Kept as the records dated it, the window ends a minute past the case,
+      // and is not moved to a call that went eight seconds after it: nothing
+      // of the load is left to set the call in it by. The org's clock stood
+      // two minutes ahead as the load was taken back, which left it named.
+      orgClockAhead = 120_000;
       killedJournal(dir, [
         ...WROTE_ACCOUNT_AND_CASE,
         { at: CALL_AT, object: 'Contact', sending: 3 },
       ]);
       withoutTheCallsContacts();
+      expect(await remove('--sweep', '--yes')).toBe(0);
+      expect(stdout).toContain("stays named: the org's clock stands ");
 
       expect(await remove('--sweep-list', '--json')).toBe(0);
 
+      const removal = `${commandOf('frozen')} remove --config ${typedWord(configPath)} --target TGT`;
       expect(stderr).toContain(
-        "  the call of 3 Contact row(s) the run stopped during stays named: the sweep's window " +
-          'does not reach a minute past the call\n',
+        '  the call of 3 Contact row(s) the run stopped during stays named: nothing the load ' +
+          'created is named in the sas any more to set the call in its window by: ' +
+          `${removal} --accept-unread-call Contact@${CALL_AT} settles it at your word, deleting ` +
+          'nothing\n',
       );
       await expect(openCalls()).resolves.toHaveLength(1);
     });
@@ -599,13 +634,14 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
     });
 
     /**
-     * The call went eight seconds after the case: past the window a sweep
-     * looks through. The case was changed since the load, which a removal
-     * keeps. The way out, played as the lines name it: the word refused while
-     * the case dates the window, the load taken back whole, changes
-     * included, then the word.
+     * The org's clock stood two minutes ahead as the load was taken back,
+     * from where it stood as the load wrote: no sweep settles the call. The
+     * case was changed since the load, which a removal keeps. The way out,
+     * played as the lines name it: the word refused while the case dates the
+     * window, the load taken back whole, changes included, then the word.
      */
-    it('names the way out of a call past the sweep’s window, and it settles the call', async () => {
+    it('names the way out of a call no sweep settles, and it settles the call', async () => {
+      orgClockAhead = 120_000;
       killedJournal(dir, [
         ...WROTE_ACCOUNT_AND_CASE,
         { at: CALL_AT, object: 'Contact', sending: 3 },
@@ -620,16 +656,15 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       ]);
       const removal = `${commandOf('frozen')} remove --config ${typedWord(configPath)} --target TGT`;
       const wayOut =
-        "a call that went later than a second after the load's last record is past the window " +
-        `a sweep looks through: take the load back whole — ${removal} --yes, with ` +
-        `--include-changed if it keeps records changed since —, then ${removal} ` +
-        `--accept-unread-call Contact@${CALL_AT} settles it at your word, deleting nothing`;
+        "a window the org's clock could not be read for, or kept once the load's records went, " +
+        "stops a minute past the load's last record, and the call went later: take the load " +
+        `back whole — ${removal} --yes, with --include-changed if it keeps records changed ` +
+        `since —, then ${removal} --accept-unread-call Contact@${CALL_AT} settles it at your ` +
+        'word, deleting nothing';
 
       // The case kept, changed since: the removal ends partial.
       expect(await remove('--sweep', '--yes')).toBe(3);
-      expect(stdout).toContain(
-        "stays named: the sweep's window does not reach a minute past the call\n" + `  ${wayOut}\n`,
-      );
+      expect(stdout).toContain("stays named: the org's clock stands ");
       expect(await remove('--accept-unread-call', `Contact@${CALL_AT}`, '--json')).toBe(1);
       expect(JSON.parse(stdout).refused).toMatchObject({ code: 'UNREAD_CALL_READABLE' });
       expect(JSON.parse(stdout).refused.message).toContain(wayOut);
@@ -850,15 +885,17 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       });
       expect(stderr).toContain(
         `  the load of ${CALL_AT} stopped during a call of 3 Contact row(s), sent at ${CALL_AT}: ` +
-          "those TGT took are in no file, and stay; nothing of that load is left to date the call's " +
-          `window: --accept-unread-call Contact@${CALL_AT} settles it at your word, deleting nothing\n`,
+          'those TGT took are in no file, and stay; nothing of that load is left to set the call ' +
+          `in its window by: --accept-unread-call Contact@${CALL_AT} settles it at your word, ` +
+          'deleting nothing\n',
       );
     });
 
     it('keeps both calls open once each load was taken back with its sweep, which settled neither', async () => {
-      // Both calls went seconds after their load's last record: no sweep
-      // looks through a minute past either. Run before, the removal of the
-      // first load, its records all gone, let its load go with the call.
+      // The org's clock two minutes from where it stood as the loads wrote:
+      // no sweep settles either call. Run before, the removal of the first
+      // load, its records all gone, let its load go with the call.
+      orgClockAhead = 120_000;
       const { SasReferenceIdMappingStore } =
         await import('../src/modules/frozendataset/SasReferenceIdMappingStore.js');
       const open = async () =>
@@ -870,8 +907,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       expect(await remove('--sweep', '--yes', '--json')).toBe(0);
 
       expect(stderr).toContain(
-        "  the call of 2 Contact row(s) the run stopped during stays named: the sweep's window " +
-          'does not reach a minute past the call',
+        "  the call of 2 Contact row(s) the run stopped during stays named: the org's clock stands ",
       );
       expect(await open()).toEqual([FIRST_CALL.at, CALL_AT]);
       // And a preview after them names both.

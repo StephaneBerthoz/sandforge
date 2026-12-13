@@ -452,8 +452,8 @@ ${checkpointFirstHelp({
                          with remove: settle at your word, deleting nothing, the
                          call a load of the sas was killed during, named as its line
                          names it, when nothing of that load is left in the target
-                         or its recycle bin to date the call's window — taken back
-                         whole, or killed before it named a record. Refused while
+                         or its recycle bin to set the call in its window by — taken
+                         back whole, or killed before it named a record. Refused while
                          its records still date it (UNREAD_CALL_READABLE, exit 1),
                          --sweep-list then looking through it. The step ends there
   --preview              with remove: say what the removal would do, per object — the
