@@ -155,8 +155,8 @@ A forge resource is cloned by [`sandforge clone`](forge-reference.md#the-command
 
 Every script reads a production org: only writing to one is refused. An org built for tests is often reached by more people, pipelines and integrations than the org it was filled from, so a forge resource whose source types as a production org -- by the rule every guard reads, its Organization record saying `IsSandbox` false and an edition other than Developer Edition -- is blocked, and the apply with it, unless it says what is done to the data:
 
-- **`anonymize`**, Forge's anonymization, a method for at least one category of personal field. One that sets no method does not count, the file saying nothing of what is done to the data, and is said so;
-- **or `accept: { realData: true }`**, reviewed in the file: what it clones is written as read.
+- **`anonymize`**, Forge's anonymization: each category of personal field by the method it sets, or by the category's default. One that sets no method, `{ rules: {} }`, anonymizes every personal field by its category's default method, as the clone of the whole org takes it, and the plan says so. One whose `fields` names an object does not count: the clone anonymizes there only the fields it lists, and would write any other personal field of that object as read. The refusal says to leave out `fields`; when they come from the entry of a templates file -- a template the panel exported from a run that anonymized names the fields of every object it wrote -- it names the template, and the way out is an `anonymize` of the resource's own, which takes the template's place: `anonymize: { rules: {} }` anonymizes every personal field;
+- **or `accept: { realData: true }`**, reviewed in the file: what it clones is written as read, but for what its `anonymize`, when it gives one, anonymizes, which the plan says.
 
 ```yaml
 orgs:

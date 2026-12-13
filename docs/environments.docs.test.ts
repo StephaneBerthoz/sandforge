@@ -2148,10 +2148,27 @@ describe('docs/environments.md: checkpoints, reset, destroy --rewind and real da
       '// Refused before a record of it is read: a query of a production org for',
     );
     expect(real).toContain('It is met before a record of the source is read');
+    // One that sets no method anonymizes by the defaults, as the clone does
+    // with it; one whose fields name an object does not count.
     expect(FORGE_KIND).toContain(
-      "? ' Its anonymize sets a method for no category of personal field, so it does not count.'",
+      'return run.template?.config.anonymizePII === true && objectsOfItsFields(run).length === 0;',
     );
-    expect(real).toContain('One that sets no method does not count');
+    expect(FORGE_KIND).toContain(
+      "'anonymized, every personal field by its category’s default method'",
+    );
+    expect(joined(FORGE_KIND)).toContain('Leave out fields, which anonymizes every personal field');
+    expect(real).toContain(
+      'One that sets no method, `{ rules: {} }`, anonymizes every personal field by its ' +
+        "category's default method",
+    );
+    expect(real).toContain('One whose `fields` names an object does not count');
+    // Of a template's fields: the template named, and the resource's own anonymize the way out.
+    expect(joined(FORGE_KIND)).toContain(
+      'Give the resource its own anonymize, which takes the place of the template’s',
+    );
+    expect(real).toContain(
+      "it names the template, and the way out is an `anonymize` of the resource's own",
+    );
     // The clone's own words for what it does to contact points.
     expect(CLONE).toContain(
       "'contact points: neutralized before writing (emails under .invalid, phone numbers in a fictional range)'",

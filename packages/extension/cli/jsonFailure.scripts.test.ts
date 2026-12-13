@@ -269,9 +269,11 @@ describe('a script that ends on a failure with --json', () => {
       ],
       // Its dry run types the target first, as its real run does: an org
       // that does not answer is one it cannot tell from a production one,
-      // as Seed and Sync say of theirs. The reason is the error's own words.
+      // refused in the words Seed and Sync refuse theirs in, the error's own
+      // within them, on its line and with no stack.
       'ORG_UNTYPED',
-      /^request to https:\/\/127\.0\.0\.1:9\/.*ECONNREFUSED/,
+      /^DEV did not answer \(request to https:\/\/127\.0\.0\.1:9\/.*ECONNREFUSED.*\), and sandforge clone writes to no org it cannot tell from a production one\./,
+      false,
     ],
     [
       'cleanup',
@@ -279,15 +281,17 @@ describe('a script that ends on a failure with --json', () => {
       ['--target', 'DEV', '--since', 'today', '--dry-run', '--json'],
       'FAILED',
       /^FATAL: TypeError: Only absolute URLs are supported$/,
+      true,
     ],
   ] as const)(
     'answers the reason %s gave for a fault, %s, never a frame of its stack nor a path of this machine',
-    async (tool, _org, args, code, reason) => {
+    async (tool, _org, args, code, reason, stack) => {
       const ran = await run(tool, args, tool === 'clone' ? closedSf : badUrlSf);
 
       expect(ran.code, ran.stderr).toBe(1);
-      // The stack is there, on stderr, as before.
-      expect(ran.stderr).toMatch(/\n\s+at /);
+      // The stack of a fault is there, on stderr, as before; a refusal says none.
+      if (stack) expect(ran.stderr).toMatch(/\n\s+at /);
+      else expect(ran.stderr).not.toMatch(/FATAL|\n\s+at /);
       const answer = JSON.parse(ran.stdout) as { refused: { code: string; message: string } };
       expect(answer.refused.code).toBe(code);
       expect(answer.refused.message).toMatch(reason);
