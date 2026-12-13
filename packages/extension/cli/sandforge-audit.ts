@@ -43,6 +43,7 @@ import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import { endWith, FAILED_EXIT, PARTIAL_EXIT } from './exitCodes.js';
 import { commandOf, typedWord } from './invocation.js';
+import { isUnrecordedLoadCall, unrecordedLoadCallWords } from './unrecordedLoadCall.js';
 import { journalDirOf } from './journalDir.js';
 import { ACCEPT_UNREAD_JOB } from './jobLines.js';
 import { maxRequestsOf } from './dataopsVerify.js';
@@ -416,15 +417,6 @@ function leftWords(row: Pick<InventoryRow, 'objects'>): string {
     .join(', ');
 }
 
-/**
- * Whether a row is a Frozen load killed during the call that would have
- * named its first record: listed by that call alone, with no end, where a
- * load that named a record ends when its last batch did (`orgInventory.ts`).
- */
-function unrecordedLoadCall(row: Pick<InventoryRow, 'module' | 'endedAt'>): boolean {
-  return row.module === 'frozen' && row.endedAt === undefined;
-}
-
 /** The lines of one row, an environment's runs under it. */
 function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
   const lines = [
@@ -448,17 +440,10 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
       `${pad}its last removal ended ${row.lastRemoval.status}, ${row.lastRemoval.kept} change(s) kept`,
     );
   }
-  if (row.inFlightCall && unrecordedLoadCall(row)) {
+  if (row.inFlightCall && isUnrecordedLoadCall(row)) {
     // No removal or sweep reads such a load: said with --sweep-list, the
     // line named a listing that shows nothing of the call.
-    const call = row.inFlightCall;
-    lines.push(
-      `${pad}stopped during a call of ${call.rows} ${call.objectApiName} row(s), ` +
-        `${minute(call.at)}, before it named a record it created: what the org took of it is ` +
-        'named nowhere, and no removal or sweep reads it; look for it among the ' +
-        `${call.objectApiName} records the load's user created from then, and once that is ` +
-        'done, delete the journal that names the call, which remove --preview names',
-    );
+    lines.push(`${pad}${unrecordedLoadCallWords(row.inFlightCall)}`);
   } else if (row.inFlightCall) {
     const call = row.inFlightCall;
     const what = call.broke
