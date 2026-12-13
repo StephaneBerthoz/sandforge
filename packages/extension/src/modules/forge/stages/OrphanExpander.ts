@@ -53,6 +53,7 @@ import {
 import type { IdRemapper } from '../IdRemapper.js';
 import type { RecordScopeCache } from '../RecordScopeCache.js';
 import {
+  namesMasterRecordType,
   warnUnmappedRecordType,
   type RecordTypeMapper,
   type RecordTypeMapping,
@@ -703,9 +704,13 @@ export class OrphanExpander {
         : cleaned;
     // A value the picklist stage replaced — the record type's default, another
     // currency and its converted amounts — or removed is the run's own. The
-    // record type the mapping gives the parent is the one it was read with.
+    // record type the mapping gives the parent is the one it was read with,
+    // and so is none, for a parent read on the master record type, which goes
+    // without one (`withoutMasterRecordType`): read by its id, it passed for a
+    // record type the run left out, and the parent was refused.
     const typed = mapped['RecordTypeId'];
     if (typeof typed === 'string' && typed !== '') asRead['RecordTypeId'] = typed;
+    else if (namesMasterRecordType(asRead['RecordTypeId'])) delete asRead['RecordTypeId'];
     const payload = anonymize ? anonymize(objectName, mapped, sourceRecordId, fields) : mapped;
     // Copied as read, an activated order or contract was refused — "choose
     // Draft" — and the child that needed it with it. It goes in as a draft,

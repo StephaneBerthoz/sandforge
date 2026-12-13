@@ -1359,6 +1359,158 @@ describe('OrphanExpander', () => {
       ]);
     });
 
+    describe('refused by a blocking duplicate rule, a value of it replaced or kept as read', () => {
+      /** The account of another person the rule matched. */
+      const ANOTHERS = '001Fk00000AbCdE';
+      const MASTER = '012000000000000AAA';
+      const CURRENCY_FIELDS: FieldInfo[] = [
+        {
+          name: 'CurrencyIsoCode',
+          queryable: true,
+          createable: true,
+          isReference: false,
+          type: 'picklist',
+          restrictedPicklist: true,
+          picklistValues: ['USD', 'EUR'],
+        },
+        {
+          name: 'AnnualRevenue',
+          queryable: true,
+          createable: true,
+          isReference: false,
+          type: 'currency',
+          precision: 18,
+          scale: 0,
+        },
+      ];
+
+      /**
+       * A target whose blocking rule refuses an account `matches` says it
+       * matches, naming the account of another person, as the REST API
+       * answers a duplicate rule; any other account is written.
+       */
+      const ruled = (matches: (row: Record<string, unknown>) => boolean) =>
+        vi.fn<ExpanderDeps['insertRecords']>(async (_org, object, rows) =>
+          toSaveOutcomes(
+            rows.map((row) =>
+              matches(row)
+                ? {
+                    success: false,
+                    errors: [
+                      {
+                        statusCode: 'DUPLICATES_DETECTED',
+                        message: 'Use one of these records?',
+                        fields: [],
+                        duplicateResult: {
+                          matchResults: [
+                            {
+                              entityType: 'Account',
+                              matchRecords: [
+                                { record: { attributes: { type: 'Account' }, Id: ANOTHERS } },
+                              ],
+                            },
+                          ],
+                        },
+                      },
+                    ],
+                  }
+                : { id: '001NEW', success: true, errors: [] },
+            ),
+            object,
+          ),
+        );
+
+      /** The run's reads of what Retail keeps of Tier__c, and its mapping of record types. */
+      const typed = () => ({
+        recordTypeMappings: MAPPINGS,
+        recordTypeMapper: new RecordTypeMapper(),
+        recordTypePicklists: new RecordTypePicklistReads(async () => RETAIL),
+      });
+
+      it('fails a parent whose restricted value the run replaced by its record type’s default, which the rule matched', async () => {
+        const deps = parentDeps(
+          ruled((row) => row['Name'] === 'Acme' && row['Tier__c'] === 'Silver'),
+        );
+        const { input } = makeInput(deps, typed());
+        const expander = new OrphanExpander(deps);
+
+        await expander.expandForNode(input);
+
+        expect(vi.mocked(deps.insertRecords).mock.calls[0][2]).toEqual([
+          { Name: 'Acme', Phone: '555-0100', RecordTypeId: TARGET_RETAIL, Tier__c: 'Silver' },
+        ]);
+        expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
+        expect(expander.buildErrorReport()?.samples[0].messages).toEqual([
+          'DUPLICATES_DETECTED: Use one of these records?',
+          unnamedRefusalNote('Account', ['Tier__c']),
+        ]);
+      });
+
+      it('fails a parent whose currency the run replaced and whose amount it converted, which the rule matched', async () => {
+        const deps = makeDeps({
+          describeFields: vi
+            .fn<ExpanderDeps['describeFields']>()
+            .mockResolvedValue([...PARENT_FIELDS, ...CURRENCY_FIELDS]),
+          queryRecords: vi
+            .fn<ExpanderDeps['queryRecords']>()
+            .mockResolvedValue([
+              { ...PARENT_ROW, Tier__c: 'Silver', CurrencyIsoCode: 'GBP', AnnualRevenue: 790 },
+            ]),
+          insertRecords: ruled((row) => row['Name'] === 'Acme' && row['CurrencyIsoCode'] === 'USD'),
+        });
+        const { input } = makeInput(deps, {
+          currencies: async () => ({
+            source: orgCurrenciesOf([
+              { IsoCode: 'USD', ConversionRate: 1, IsCorporate: true },
+              { IsoCode: 'GBP', ConversionRate: 0.79 },
+            ])!,
+            target: orgCurrenciesOf([
+              { IsoCode: 'USD', ConversionRate: 1, IsCorporate: true },
+              { IsoCode: 'EUR', ConversionRate: 0.9 },
+            ])!,
+          }),
+        });
+        const expander = new OrphanExpander(deps);
+
+        await expander.expandForNode(input);
+
+        expect(vi.mocked(deps.insertRecords).mock.calls[0][2][0]).toMatchObject({
+          CurrencyIsoCode: 'USD',
+          AnnualRevenue: 1000,
+        });
+        expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
+        expect(expander.buildErrorReport()?.samples[0].messages[1]).toBe(
+          unnamedRefusalNote('Account', ['CurrencyIsoCode', 'AnnualRevenue']),
+        );
+      });
+
+      it.each([
+        [
+          'its value one its record type keeps, the record type mapped to the target’s',
+          { Tier__c: 'Silver' },
+        ],
+        ['on the master record type, read by its id', { Tier__c: 'Silver', RecordTypeId: MASTER }],
+        ['on the master record type, read empty', { Tier__c: 'Silver', RecordTypeId: null }],
+      ])(
+        'links as before a parent sent as read, %s, which a rule on its name matched',
+        async (_case, read) => {
+          // Sent without the master's id, which the target gives its own
+          // default: the run wrote nothing of it, and it is linked.
+          const deps = parentDeps(
+            ruled((row) => row['Name'] === 'Acme'),
+            { ...PARENT_ROW, ...read },
+          );
+          const { input } = makeInput(deps, typed());
+          const expander = new OrphanExpander(deps);
+
+          await expander.expandForNode(input);
+
+          expect(input.remapper.get(ORPHAN_ID)).toBe(canonicalRecordId(ANOTHERS));
+          expect(expander.buildErrorReport()).toBeNull();
+        },
+      );
+    });
+
     describe('a person account', () => {
       const PERSON = '001AP00PERSON12';
       const PERSON_CONTACT = '003AP00PERSON12';
