@@ -118,7 +118,7 @@ import {
 } from '../../core/config/importedForgeTemplates.js';
 import type { ForgeOrchestrator, ForgeRunOptions } from '../../modules/forge/ForgeOrchestrator.js';
 import type { PendingStart } from '../../core/engine/BackgroundOperationRegistry.js';
-import type { ForgePlanGenerator } from '../../modules/forge/ForgePlanGenerator.js';
+import { ordersOfTheRun, type ForgePlanGenerator } from '../../modules/forge/ForgePlanGenerator.js';
 import type { ForgeComplianceService } from '../../modules/forge/ForgeComplianceService.js';
 import type { ForgeMetadataDiff } from '../../modules/forge/ForgeMetadataDiff.js';
 import { reviewComparison } from '../../modules/forge/reviewOrgReads.js';
@@ -9262,7 +9262,18 @@ export class ForgeHandler implements DomainHandler {
       logger.info('Forge plan generation started');
       const described = await this.readPersonalFields(graph, config);
       const plan = await new TimeoutManager(PLAN_TIMEOUT_MS).withTimeout('forge:plan', () =>
-        Promise.resolve(this.planGenerator!.generate(described)),
+        Promise.resolve(
+          // A clone read page by page writes the accounts before the contacts
+          // of their relations. Whether it copies files is asked as it starts.
+          this.planGenerator!.generate(
+            described,
+            ordersOfTheRun(described, {
+              fromRecords: isRecordScoped(config),
+              wholeOrg: config.inputMode === 'org',
+              files: false,
+            }),
+          ),
+        ),
       );
       // The graph goes back only when the read named a personal field the
       // page did not have; otherwise the page keeps the graph it holds.

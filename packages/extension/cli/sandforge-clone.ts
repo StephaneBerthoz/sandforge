@@ -134,7 +134,7 @@ import {
   personalUpsertKeysOf,
   upsertKeysAsReadLines,
 } from '../src/modules/forge/uniquePersonalFields.js';
-import { ForgePlanGenerator } from '../src/modules/forge/ForgePlanGenerator.js';
+import { ForgePlanGenerator, ordersOfTheRun } from '../src/modules/forge/ForgePlanGenerator.js';
 import { forgeExecuteOptions } from '../src/modules/forge/ForgeOrchestrator.js';
 import type { GlobalObject } from '../src/modules/checkpoint/checkpointScope.js';
 import {
@@ -6157,7 +6157,15 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     for (const line of upsertKeysAsReadLines(keys, args.target)) say(line);
   }
   if (args.anonymize && args.anonymizationMode === 'everything') say(SHORT_TEXTS_LINE);
-  const plan = new ForgePlanGenerator().generate(graph);
+  // A clone read page by page writes the accounts before the contacts of their relations.
+  const plan = new ForgePlanGenerator().generate(
+    graph,
+    ordersOfTheRun(graph, {
+      fromRecords: !wholeOrg && args.tables === undefined,
+      wholeOrg,
+      files: args.files !== undefined,
+    }),
+  );
   say(
     wholeOrg
       ? wholeOrgGraphLine(graph, plan, args.source)

@@ -4898,7 +4898,8 @@ describe('ForgeHandler', () => {
       const handled = await handler.handle(msg);
 
       expect(handled).toBe(true);
-      expect(planGenerator.generate).toHaveBeenCalledWith(graph);
+      // With the orders the run sets beside the graph's lookups: see `ordersOfTheRun`.
+      expect(planGenerator.generate).toHaveBeenCalledWith(graph, expect.any(Array));
 
       const postCalls = vi.mocked(deps.broker.postToWebview).mock.calls;
       const responseCalls = postCalls.filter(
