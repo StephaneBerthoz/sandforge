@@ -2,7 +2,8 @@ import { describe, it, expect, vi } from 'vitest';
 import type { ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
 import { forgeGapId } from '@sandforge/shared';
 import { ForgeExecutor } from './ForgeExecutor.js';
-import { afterTheRelationsReason } from './privateContacts.js';
+import { afterTheRelationsReason, outsideTheCloneReason } from './privateContacts.js';
+import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
 import type {
   ExecuteOptions,
   ExecutionSummary,
@@ -154,14 +155,18 @@ const PRIVATE_REFUSAL =
  * an account, and a relation a contact already has. A contact given its
  * account, at its insert or by an update, gets its direct relation from it.
  */
-function cycleOrgs(tables: Record<string, FakeRow[]>) {
-  const target: Record<string, FakeRow[]> = {
-    Account: [],
-    Contact: [],
-    AccountContactRelation: [],
-  };
+function cycleOrgs(
+  tables: Record<string, FakeRow[]>,
+  target: Record<string, FakeRow[]> = { Account: [], Contact: [], AccountContactRelation: [] },
+  options: {
+    /** Ids the target gave before these orgs: a part of a run taken up goes on from them. */
+    givenBefore?: number;
+    /** A read of the source that never answers: the process is killed as it waits. */
+    hangsOn?: (soql: string) => boolean;
+  } = {},
+) {
   const sent: Record<string, Array<Record<string, unknown>>> = {};
-  let next = 0;
+  let next = options.givenBefore ?? 0;
   const prefix: Record<string, string> = {
     Account: '001',
     Contact: '003',
@@ -184,6 +189,7 @@ function cycleOrgs(tables: Record<string, FakeRow[]>) {
   const deps = {
     describeFields: vi.fn(async (_org: string, object: string) => FIELDS[object] ?? [field('Id')]),
     queryRecords: vi.fn(async (org: string, soql: string) => {
+      if (org === 'src' && options.hangsOn?.(soql)) return new Promise<never>(() => {});
       const statement = parseSoql(soql);
       const refusal = asTheOrg(
         readRefusal(namedIn(statement)),
@@ -368,5 +374,99 @@ describe('ForgeExecutor, the relations of a contact in a cycle with its account'
       'Completed AccountContactRelation: 1 succeeded, 2 written by the platform with their ' +
         'contact, 0 failed',
     );
+  });
+
+  describe('of a run taken up', () => {
+    /**
+     * Two accounts, the clone holding the first by a filter: the second's
+     * contact goes in without its account, and its relation to the first is
+     * one the target refuses.
+     */
+    const TAKEN_UP: ForgeGraph = {
+      ...CYCLE,
+      nodes: [node('Account', 0), node('Contact', 1), node('AccountContactRelation', 2)],
+      edges: CYCLE.edges.filter((edge) => edge.relationshipName !== 'Primary_Accounts__r'),
+    };
+    const tables = (): Record<string, FakeRow[]> => ({
+      Account: [
+        { Id: FIRST, Name: 'First', [PRIMARY]: null },
+        { Id: SECOND, Name: 'Second', [PRIMARY]: null },
+      ],
+      Contact: [
+        { Id: KEY, LastName: 'Key', AccountId: FIRST },
+        { Id: OTHER, LastName: 'Other', AccountId: SECOND },
+      ],
+      AccountContactRelation: [
+        { Id: id('07k', 1), AccountId: FIRST, ContactId: KEY, IsDirect: true },
+        { Id: id('07k', 2), AccountId: FIRST, ContactId: OTHER, IsDirect: false },
+      ],
+    });
+    const OF_THE_FIRST: ExecuteOptions = { objectSoqlFilters: { Account: "Name = 'First'" } };
+
+    it('holds back the relation of a contact an earlier part sent without its account, as one part would, read again from the journal', async () => {
+      const whole = await (async () => {
+        const orgs = cycleOrgs(tables());
+        const events: ForgeProgressEvent[] = [];
+        const summary = await new ForgeExecutor(orgs.deps).execute(
+          TAKEN_UP,
+          'src',
+          'tgt',
+          (event) => events.push(event),
+          { ...OF_THE_FIRST, stream: { store: ForgeRunStore.open(memoryRunFile()) } },
+        );
+        return { summary, events };
+      })();
+
+      // The first part: killed once its contacts are in, as it waits for the
+      // read of the relations, which never answers.
+      const disk = memoryRunFile();
+      const target = { Account: [], Contact: [], AccountContactRelation: [] };
+      let waiting: () => void = () => {};
+      const killed = new Promise<void>((resolve) => (waiting = resolve));
+      const first = cycleOrgs(tables(), target, {
+        hangsOn: (soql) => {
+          const hangs = soql.includes('FROM AccountContactRelation');
+          if (hangs) waiting();
+          return hangs;
+        },
+      });
+      void new ForgeExecutor(first.deps).execute(TAKEN_UP, 'src', 'tgt', () => {}, {
+        ...OF_THE_FIRST,
+        stream: { store: ForgeRunStore.open(disk) },
+      });
+      await killed;
+      // What the part owed the contact sent without its account is on the disk.
+      await vi.waitFor(() => expect(disk.text()).toContain(`"${OTHER}","AccountId","${SECOND}"`));
+      expect(target.Contact).toHaveLength(2);
+
+      // Taken up by a new process, on what the disk holds.
+      const second = cycleOrgs(tables(), target, { givenBefore: 50 });
+      const events: ForgeProgressEvent[] = [];
+      const resumed = await new ForgeExecutor(second.deps).execute(
+        TAKEN_UP,
+        'src',
+        'tgt',
+        (event) => events.push(event),
+        { ...OF_THE_FIRST, stream: { store: ForgeRunStore.open(memoryRunFile(disk.text())) } },
+      );
+
+      expect(second.sent['Contact'] ?? []).toEqual([]);
+      // The relation of the other contact is held back, never sent for the target to refuse.
+      expect(second.sent['AccountContactRelation'] ?? []).toEqual([]);
+      expect(relationErrors(resumed)).toEqual(relationErrors(whole.summary));
+      expect(relationErrors(resumed)).toEqual([
+        expect.objectContaining({
+          stage: 'scope',
+          failedCount: 1,
+          samples: [
+            {
+              recordSummary: 'ContactId → Contact (1 record)',
+              messages: [`Not written: ${outsideTheCloneReason(new Set([SECOND]))}`],
+            },
+          ],
+        }),
+      ]);
+      expect(lineOf(events)).toBe(lineOf(whole.events));
+    });
   });
 });

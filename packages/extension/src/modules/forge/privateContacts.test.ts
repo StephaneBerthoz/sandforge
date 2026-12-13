@@ -3,6 +3,7 @@ import { forgeGapId } from '@sandforge/shared';
 import {
   OF_A_PRIVATE_CONTACT,
   PrivateContacts,
+  type RunWrites,
   afterTheRelationsReason,
   everyRecordHeldBack,
   everyRecordOfThePagesHeldBack,
@@ -12,6 +13,7 @@ import {
   outsideTheCloneReason,
 } from './privateContacts.js';
 import { IdRemapper } from './IdRemapper.js';
+import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
 import { SimulationGaps } from './stages/SimulationGaps.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 
@@ -672,6 +674,180 @@ describe('PrivateContacts', () => {
     expect((await leads.held('AccountContactRelation', [{ ContactId: FAR }], run)).size).toBe(0);
     expect((await kept.held('Case', [{ ContactId: FAR }], run)).size).toBe(0);
     expect((await kept.held('AccountContactRelation', [{ ContactId: FAR }], run)).size).toBe(1);
+  });
+});
+
+describe('PrivateContacts, of a run taken up', () => {
+  const COPY_OF_FAR = '003T00000000002AAA';
+  const COPY_OF_NEAR = '003T00000000003AAA';
+
+  /** What the run wrote: the contacts an earlier part created, and the records named. */
+  function takenUp(
+    earlier: Record<string, string>,
+    written: Record<string, string> = {},
+  ): RunWrites {
+    const all: Record<string, string | undefined> = { ...earlier, ...written };
+    return {
+      get: (sourceId: string) => all[sourceId],
+      isCreated: (sourceId: string) => sourceId in written,
+      wasCreated: (sourceId: string) => sourceId in all,
+    };
+  }
+
+  /** The journal of the earlier part: the lookups at their account its contacts were sent without. */
+  function journal(...owed: Array<{ contact: string; copy: string; account: string }>) {
+    const store = ForgeRunStore.open(memoryRunFile());
+    for (const { contact, copy, account } of owed) {
+      store.owe({
+        objectApiName: 'Contact',
+        newId: copy,
+        sourceId: contact,
+        fieldName: 'AccountId',
+        sourceRefId: account,
+      });
+    }
+    store.flush();
+    return store;
+  }
+
+  const ofARun = (remapper: RunWrites, store: ForgeRunStore, first = true) => ({
+    remapper,
+    idsRead: new Set<string>(),
+    simulated: null,
+    readsEverythingFirst: first,
+    gaps: null,
+    store,
+  });
+
+  it('holds back the relation of a contact an earlier part sent without an account outside the clone, as one part would', async () => {
+    // Stopped once its contacts were in and taken up, a run sent the
+    // relation of a contact written without its account, and the target
+    // refused it.
+    const kept = new PrivateContacts(WITH_RELATIONS, target(), 'tgt');
+    const store = journal({ contact: FAR, copy: COPY_OF_FAR, account: ACCOUNT_OUT });
+
+    const held = await kept.held(
+      'AccountContactRelation',
+      [{ AccountId: ACCOUNT_IN, ContactId: FAR }],
+      ofARun(takenUp({ [FAR]: COPY_OF_FAR }), store),
+    );
+
+    expect(held.get(0)?.reason).toBe(outsideTheCloneReason(one(ACCOUNT_OUT)));
+  });
+
+  it('lets go the relation once a part gave the contact its account, and holds nothing of a run without a journal', async () => {
+    const kept = new PrivateContacts(WITH_RELATIONS, target(), 'tgt');
+    const store = journal(
+      { contact: FAR, copy: COPY_OF_FAR, account: ACCOUNT_OUT },
+      { contact: NEAR, copy: COPY_OF_NEAR, account: ACCOUNT_OUT },
+    );
+    store.patched(COPY_OF_FAR, 'AccountId');
+    const remapper = takenUp({ [FAR]: COPY_OF_FAR, [NEAR]: COPY_OF_NEAR });
+
+    const held = await kept.held(
+      'AccountContactRelation',
+      [{ ContactId: FAR }, { ContactId: NEAR }],
+      ofARun(remapper, store),
+    );
+    const withoutJournal = await new PrivateContacts(WITH_RELATIONS, target(), 'tgt').held(
+      'AccountContactRelation',
+      [{ ContactId: NEAR }],
+      aRun(written({})),
+    );
+
+    expect([...held.keys()]).toEqual([1]);
+    expect(withoutJournal.size).toBe(0);
+  });
+
+  it('holds back, as one part would, the relation of an earlier contact whose account the run writes, in a run that gives it only after the relations', async () => {
+    const store = journal({ contact: FAR, copy: COPY_OF_FAR, account: ACCOUNT_OUT });
+    const remapper = takenUp({ [FAR]: COPY_OF_FAR }, { [ACCOUNT_OUT]: '001T9' });
+
+    const late = await new PrivateContacts(WITH_RELATIONS, target(), 'tgt').held(
+      'AccountContactRelation',
+      [{ ContactId: FAR }],
+      ofARun(remapper, store, false),
+    );
+    const first = await new PrivateContacts(WITH_RELATIONS, target(), 'tgt').held(
+      'AccountContactRelation',
+      [{ ContactId: FAR }],
+      ofARun(remapper, store, true),
+    );
+
+    expect(late.get(0)?.reason).toBe(afterTheRelationsReason(one(ACCOUNT_OUT)));
+    expect(first.size).toBe(0);
+  });
+
+  it('reads of the journal only what a contact owes at its account, once for the run', async () => {
+    const store = journal({ contact: FAR, copy: COPY_OF_FAR, account: ACCOUNT_OUT });
+    store.owe({
+      objectApiName: 'Contact',
+      newId: COPY_OF_NEAR,
+      sourceId: NEAR,
+      fieldName: 'ReportsToId',
+      sourceRefId: FAR,
+    });
+    store.owe(
+      {
+        objectApiName: 'Contact',
+        newId: COPY_OF_NEAR,
+        sourceId: NEAR,
+        fieldName: 'AccountId',
+        sourceRefId: ACCOUNT_OUT,
+      },
+      true,
+    );
+    store.flush();
+    const pages = vi.spyOn(store, 'owedPages');
+    const kept = new PrivateContacts(WITH_RELATIONS, target(), 'tgt');
+    const remapper = takenUp({ [FAR]: COPY_OF_FAR, [NEAR]: COPY_OF_NEAR });
+
+    const owed = await kept.held(
+      'AccountContactRelation',
+      [{ ContactId: FAR }],
+      ofARun(remapper, store),
+    );
+    const notOwed = await kept.held(
+      'AccountContactRelation',
+      [{ ContactId: NEAR }],
+      ofARun(remapper, store),
+    );
+
+    expect(owed.size).toBe(1);
+    expect(notOwed.size).toBe(0);
+    expect(pages).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads a journal of 100 000 owed lookups once, in pages', async () => {
+    // A run of a hundred thousand contacts each sent before its account: the
+    // journal is read a page at a time, and each line once.
+    const store = ForgeRunStore.open(memoryRunFile());
+    const contactAt = (n: number) => `003${String(n).padStart(12, '0')}AAA`;
+    for (let n = 0; n < 100_000; n++) {
+      store.owe({
+        objectApiName: 'Contact',
+        newId: `003T${String(n).padStart(11, '0')}AAA`,
+        sourceId: contactAt(n),
+        fieldName: 'AccountId',
+        sourceRefId: ACCOUNT_OUT,
+      });
+    }
+    store.flush();
+    const remapper: RunWrites = {
+      get: (sourceId: string) => (sourceId.startsWith('003') ? 'copy' : undefined),
+      isCreated: () => false,
+      wasCreated: () => true,
+    };
+    const rows = Array.from({ length: 2_000 }, (_, n) => ({ ContactId: contactAt(n * 50) }));
+    const kept = new PrivateContacts(WITH_RELATIONS, target(), 'tgt');
+
+    const started = performance.now();
+    const held = await kept.held('AccountContactRelation', rows, ofARun(remapper, store));
+    const again = await kept.held('AccountContactRelation', rows, ofARun(remapper, store));
+
+    expect(held.size).toBe(2_000);
+    expect(again.size).toBe(2_000);
+    expect(performance.now() - started).toBeLessThan(10_000);
   });
 });
 
