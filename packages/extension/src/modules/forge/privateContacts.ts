@@ -54,7 +54,12 @@
 import { FORGE_ROOTS_MAX, type ForgeGraphNode } from '@sandforge/shared';
 import type { FoundGap } from './stages/SimulationGaps.js';
 import type { CleanedRecord } from './stages/RecordCleaner.js';
-import { ACCOUNT, ACCOUNT_CONTACT_RELATION, CONTACT } from '../../core/common/platformRecords.js';
+import {
+  ACCOUNT,
+  ACCOUNT_CONTACT_RELATION,
+  CONTACT,
+  type LeftToThePlatform,
+} from '../../core/common/platformRecords.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { idLists } from '../dataops/RecordRemoval.js';
 import { uniqueValueKey } from './describeBounds.js';
@@ -140,15 +145,34 @@ export function afterTheRelationsReason(accounts: ReadonlySet<string>): string {
 }
 
 /**
- * What a line says of the direct relations of contacts sent before their
- * account, which the platform writes itself as the run gives the contact its
- * account: not sent, nor counted as failed.
+ * Why the direct relation of a contact sent before its account is left to
+ * the platform: the second pass gives the contact the account, and the
+ * platform writes the relation as it takes it. Counted with the rows the run
+ * leaves to the platform (`RowsLeftToThePlatform`), neither sent nor failed.
  */
-export function toThePlatformNote(rows: number): string {
-  return rows > 0
-    ? `, ${rows} to be written by the platform with their contact, as the run gives it its ` +
-        'account once every object is written'
-    : '';
+export const DIRECT_RELATION_LEFT: LeftToThePlatform = {
+  rows: {
+    field: 'IsDirect',
+    value: true,
+    noun: 'direct relation',
+    from: "the contact's AccountId, which the second pass fills in once every object is written",
+  },
+};
+
+/**
+ * The same, of contacts the run sends without their account and never gives
+ * it: no lookup at it is owed to the second pass — `AccountId` left out of
+ * the run, renamed, or one the target lets neither an insert nor an update
+ * set. Taken for given, the relation was left to the platform and said "to
+ * be written" of a contact that never got its account.
+ */
+export function neverGivenReason(accounts: ReadonlySet<string>): string {
+  return (
+    "its contact goes in without its account, and this run never gives it one: Contact's " +
+    'AccountId is not among the fields it writes, and the target refuses the relation of a ' +
+    `contact without an account (${PRIVATE_CONTACT_REFUSAL}). Let the run write Contact's ` +
+    `AccountId to write it: ${named(accounts)}.`
+  );
 }
 
 /**
@@ -211,8 +235,19 @@ export interface OwedInTheJournal {
  * whether its bound left some out, which the target is asked about.
  */
 interface EarlierParts {
-  readonly sent: ReadonlyMap<string, { contact: string; account: string }>;
+  readonly sent: ReadonlyMap<string, SentWithout>;
   readonly bounded: boolean;
+}
+
+/**
+ * A contact sent without the account its row named: the account, and whether
+ * the lookup at it is owed to the second pass, which gives it the account
+ * once the account is written (`CleanedRecord.nullifiedFks`).
+ */
+interface SentWithout {
+  readonly contact: string;
+  readonly account: string;
+  readonly owed: boolean;
 }
 
 /** A field of the target's describe, as much as a value of it is compared by. */
@@ -263,7 +298,12 @@ interface TargetContact {
 /** One for every relation of a contact without an account, held back. */
 export class PrivateContacts {
   /** By the contact's source id, it and the account its row named, which it was sent without. */
-  private readonly sentWithout = new Map<string, { contact: string; account: string }>();
+  private readonly sentWithout = new Map<string, SentWithout>();
+  /**
+   * By the contact's source id, the account it went in with, its row naming
+   * it: the platform writes its direct relation as it takes the contact.
+   */
+  private readonly sentWith = new Map<string, string>();
   /** Of a simulation, by the contact's source id, the unique value it linked the contact by. */
   private readonly linkedBy = new Map<string, AskedBy>();
   /** Of a simulation, by the contact's source id, the key and value the writer would upsert it by. */
@@ -273,7 +313,7 @@ export class PrivateContacts {
    * read when a relation names a contact the run linked, built once after
    * the contacts are noted.
    */
-  private copies: Map<string, { contact: string; account: string }> | undefined;
+  private copies: Map<string, SentWithout> | undefined;
   /**
    * Of a run taken up, by the contact's source id, those an earlier part sent
    * without the account its row named and none gave it since, and whether
@@ -287,7 +327,7 @@ export class PrivateContacts {
    * `withoutWhatThePlatformWrites`, and how many.
    */
   private readonly toThePlatform = new WeakSet<object>();
-  private leftToThePlatform = 0;
+  private leftToThePlatform = false;
   /** The accounts outside the clone, and the target's contacts without one, held for so far. */
   private readonly toAdd = new Set<string>();
   private readonly ofTheTarget = new Set<string>();
@@ -323,7 +363,9 @@ export class PrivateContacts {
    */
   note(
     node: Pick<ForgeGraphNode, 'objectApiName'>,
-    cleaned: readonly Pick<CleanedRecord, 'source'>[],
+    cleaned: ReadonlyArray<
+      Pick<CleanedRecord, 'source'> & Partial<Pick<CleanedRecord, 'nullifiedFks'>>
+    >,
     payloads: readonly Record<string, unknown>[],
     simulation?: SimulatedContacts,
   ): void {
@@ -346,7 +388,7 @@ export class PrivateContacts {
       const caseSensitive = compared.get(field)?.caseSensitive ?? unsaid;
       return { field, value, ...(caseSensitive !== undefined ? { caseSensitive } : {}) };
     };
-    cleaned.forEach(({ source }, index) => {
+    cleaned.forEach(({ source, nullifiedFks = [] }, index) => {
       const contact = source['Id'];
       if (typeof contact !== 'string') return;
       const payload = payloads[index] ?? {};
@@ -358,9 +400,15 @@ export class PrivateContacts {
       }
       const account = source[ACCOUNT_OF_A_CONTACT];
       if (typeof account !== 'string' || account === '') return;
-      if (hasAnAccount(payload)) this.sentWithout.delete(idKey(contact));
-      else if (this.sentWithout.size < REMEMBERED) {
-        this.sentWithout.set(idKey(contact), { contact, account });
+      if (hasAnAccount(payload)) {
+        this.sentWithout.delete(idKey(contact));
+        if (this.sentWith.size < REMEMBERED) this.sentWith.set(idKey(contact), account);
+      } else if (this.sentWithout.size < REMEMBERED) {
+        this.sentWith.delete(idKey(contact));
+        const owed = nullifiedFks.some(
+          (nf) => nf.field === ACCOUNT_OF_A_CONTACT && nf.insertOnly !== true,
+        );
+        this.sentWithout.set(idKey(contact), { contact, account, owed });
       }
     });
   }
@@ -406,23 +454,27 @@ export class PrivateContacts {
     const outside = new Map<number, string>();
     const unwritten = new Map<number, string>();
     const afterTheRelations = new Map<number, string>();
+    const neverGiven = new Map<number, string>();
     /** The rows whose contact the target is asked about, and the contact. */
     const asked = new Map<number, string>();
     /** Of the rows asked about, those whose contact the simulation counted created without one. */
-    const created = new Map<number, string>();
-    const ofItsAccount = (index: number, account: string): void => {
-      if (remapper.get(account) !== undefined) afterTheRelations.set(index, account);
-      else if (run.idsRead.has(account)) unwritten.set(index, account);
-      else outside.set(index, account);
+    const created = new Map<number, SentWithout>();
+    const ofItsAccount = (index: number, { account, owed }: SentWithout): void => {
+      if (remapper.get(account) === undefined) {
+        if (run.idsRead.has(account)) unwritten.set(index, account);
+        else outside.set(index, account);
+      } else if (owed) afterTheRelations.set(index, account);
+      else neverGiven.set(index, account);
     };
     /**
-     * Whether the contact sent without `account` has it before the relations:
-     * the run wrote it, and the update that follows its write gives it, in a
-     * run that reads every object before it writes one. One that writes each
-     * object as it reads it gives it once every object is written.
+     * Whether the contact sent without its account has it before the
+     * relations: the run wrote it, and the update the second pass owes the
+     * contact follows its write, in a run that reads every object before it
+     * writes one. One that writes each object as it reads it gives it once
+     * every object is written; one that owes none never gives it.
      */
-    const givenFirst = (account: string): boolean =>
-      run.readsEverythingFirst && remapper.get(account) !== undefined;
+    const givenFirst = ({ account, owed }: SentWithout): boolean =>
+      owed && run.readsEverythingFirst && remapper.get(account) !== undefined;
     rows.forEach((row, index) => {
       const contact = row[CONTACT_OF_A_RELATION];
       if (typeof contact !== 'string' || contact === '') return;
@@ -430,12 +482,12 @@ export class PrivateContacts {
       if (copy === undefined) return;
       if (remapper.isCreated(contact)) {
         const sent = this.sentWithout.get(idKey(contact));
-        if (sent === undefined || givenFirst(sent.account)) return;
+        if (sent === undefined || givenFirst(sent)) return;
         if (run.simulated && this.upsertedBy.has(idKey(contact))) {
           asked.set(index, contact);
-          created.set(index, sent.account);
+          created.set(index, sent);
         } else {
-          ofItsAccount(index, sent.account);
+          ofItsAccount(index, sent);
         }
         return;
       }
@@ -446,7 +498,7 @@ export class PrivateContacts {
         const earlier = run.store && this.sentByAnEarlierPart(run.store);
         const sent = earlier && earlier.sent.get(idKey(contact));
         if (sent) {
-          if (!givenFirst(sent.account)) ofItsAccount(index, sent.account);
+          if (!givenFirst(sent)) ofItsAccount(index, sent);
         } else if (earlier && earlier.bounded) {
           asked.set(index, contact);
         }
@@ -454,17 +506,17 @@ export class PrivateContacts {
       }
       const sent = this.copyOf(copy, remapper);
       if (sent === undefined) asked.set(index, contact);
-      else if (!givenFirst(sent.account)) ofItsAccount(index, sent.account);
+      else if (!givenFirst(sent)) ofItsAccount(index, sent);
     });
     /** The rows whose contact the target holds without an account, and that contact. */
     const withoutAccount = new Map<number, string>();
     const answered = await this.askTheTarget([...new Set(asked.values())], run);
     for (const [index, contact] of asked) {
       const found = answered.get(idKey(contact));
-      const account = created.get(index);
+      const sent = created.get(index);
       if (found === undefined) {
         // Upserted by a key the target holds no contact under: created, as counted.
-        if (account !== undefined) ofItsAccount(index, account);
+        if (sent !== undefined) ofItsAccount(index, sent);
       } else if (!found.withAccount) {
         withoutAccount.set(index, found.id);
       }
@@ -489,6 +541,7 @@ export class PrivateContacts {
       if (typeof account === 'string' && account !== '') ofTheRelations.add(account);
     }
     this.holdFor(held, afterTheRelations, () => afterTheRelationsReason(ofTheRelations));
+    this.holdFor(held, neverGiven, neverGivenReason);
     this.holdFor(held, withoutAccount, heldWithoutAccountReason);
     for (const account of outside.values()) this.remember(this.toAdd, account);
     for (const contact of withoutAccount.values()) this.remember(this.ofTheTarget, contact);
@@ -497,20 +550,52 @@ export class PrivateContacts {
   }
 
   /**
-   * `rows` without the direct relations `held` left to the platform, counted
-   * for the line that ends the object (`leftToThePlatformNote`).
+   * `rows` without the direct relations `held` left to the platform, each
+   * noted in `left` (`DIRECT_RELATION_LEFT`): the line that ends the object
+   * and the run's summary count them there, neither written nor failed.
    */
-  withoutWhatThePlatformWrites<T extends object>(rows: readonly T[]): T[] {
-    const kept = rows.filter((row) => !this.toThePlatform.has(row));
-    this.leftToThePlatform += rows.length - kept.length;
-    return kept;
+  withoutWhatThePlatformWrites<T extends Record<string, unknown>>(
+    rows: readonly T[],
+    left: { leaveOutAs(objectApiName: string, id: string, why: LeftToThePlatform): unknown },
+  ): T[] {
+    return rows.filter((row) => {
+      if (!this.toThePlatform.has(row)) return true;
+      this.leftToThePlatform = true;
+      left.leaveOutAs(ACCOUNT_CONTACT_RELATION, String(row['Id']), DIRECT_RELATION_LEFT);
+      return false;
+    });
   }
 
-  /** What the line that ends `objectApiName` says of the relations left to the platform. */
-  leftToThePlatformNote(objectApiName: string): string {
-    return objectApiName === ACCOUNT_CONTACT_RELATION
-      ? toThePlatformNote(this.leftToThePlatform)
-      : '';
+  /** Whether the run left a direct relation to the platform: see `withoutWhatThePlatformWrites`. */
+  leftAnyToThePlatform(): boolean {
+    return this.leftToThePlatform;
+  }
+
+  /**
+   * Of a simulation, whether `row` is the direct relation the platform writes
+   * with a contact the run sends with its account, or gives it before the
+   * relations: the run finds it in the target and links it, "written by the
+   * platform with their contact", where the dry run said "would be inserted".
+   */
+  writtenWithTheirContact(
+    row: Readonly<Record<string, unknown>>,
+    run: { remapper: RunWrites; readsEverythingFirst: boolean },
+  ): boolean {
+    const contact = row[CONTACT_OF_A_RELATION];
+    const account = row[ACCOUNT_OF_A_CONTACT];
+    if (typeof contact !== 'string' || typeof account !== 'string') return false;
+    if (!run.remapper.isCreated(contact)) return false;
+    const key = idKey(contact);
+    const sentWith = this.sentWith.get(key);
+    if (sentWith !== undefined) return idKey(sentWith) === idKey(account);
+    const sent = this.sentWithout.get(key);
+    return (
+      sent !== undefined &&
+      idKey(sent.account) === idKey(account) &&
+      sent.owed &&
+      run.readsEverythingFirst &&
+      run.remapper.get(sent.account) !== undefined
+    );
   }
 
   /** Hold back `rows`, one sentence for all, naming the Ids each row is held for. */
@@ -543,7 +628,7 @@ export class PrivateContacts {
    */
   private sentByAnEarlierPart(store: OwedInTheJournal): EarlierParts {
     if (this.earlier !== undefined) return this.earlier;
-    const sent = new Map<string, { contact: string; account: string }>();
+    const sent = new Map<string, SentWithout>();
     let bounded = false;
     read: for (const page of store.owedPages(OWED_PAGE)) {
       for (const { update, toRowWrittenBefore } of page) {
@@ -561,7 +646,7 @@ export class PrivateContacts {
           bounded = true;
           break read;
         }
-        sent.set(idKey(contact), { contact, account: update.sourceRefId });
+        sent.set(idKey(contact), { contact, account: update.sourceRefId, owed: true });
       }
     }
     this.earlier = { sent, bounded };
@@ -578,10 +663,7 @@ export class PrivateContacts {
    * when it created one: the index is built once after the contacts are
    * noted, and only when a relation names a contact the run linked.
    */
-  private copyOf(
-    copy: string,
-    remapper: RunWrites,
-  ): { contact: string; account: string } | undefined {
+  private copyOf(copy: string, remapper: RunWrites): SentWithout | undefined {
     if (this.copies === undefined) {
       this.copies = new Map();
       for (const sent of this.sentWithout.values()) {

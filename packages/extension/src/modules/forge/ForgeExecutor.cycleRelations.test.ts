@@ -2,7 +2,13 @@ import { describe, it, expect, vi } from 'vitest';
 import type { ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
 import { forgeGapId } from '@sandforge/shared';
 import { ForgeExecutor } from './ForgeExecutor.js';
-import { afterTheRelationsReason, outsideTheCloneReason } from './privateContacts.js';
+import {
+  DIRECT_RELATION_LEFT,
+  afterTheRelationsReason,
+  neverGivenReason,
+  outsideTheCloneReason,
+} from './privateContacts.js';
+import { leftToThePlatformReason } from '../../core/common/platformRecords.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
 import type {
   ExecuteOptions,
@@ -348,6 +354,14 @@ describe('ForgeExecutor, the relations of a contact in a cycle with its account'
         'AccountContactRelation',
       ]);
       expect([dry.summary.failedCount, real.summary.failedCount]).toEqual([0, 0]);
+      // The same counts, the dry run's in its own tense: the platform writes
+      // the direct relations with their contact, the run links them.
+      expect(lineOf(dry.events)).toBe(
+        'Simulated AccountContactRelation: 1 would be inserted, 2 would be written by the ' +
+          'platform with their contact, 0 failed',
+      );
+      expect(dry.summary.wouldInsertCount).toBe(real.summary.successCount);
+      expect(dry.summary.linkedCount).toBe(real.summary.linkedCount);
       expect(relationErrors(dry.summary)).toEqual([]);
       expect(relationErrors(real.summary)).toEqual([]);
       expect(privateGap(dry.summary)).toBeUndefined();
@@ -393,10 +407,21 @@ describe('ForgeExecutor, the relations of a contact in a cycle with its account'
               },
             ],
           }),
+          // Counted with what the run leaves to the platform, in its summary.
+          expect.objectContaining({
+            stage: 'scope',
+            failedCount: 0,
+            samples: [
+              {
+                recordSummary: 'IsDirect=true (2 records)',
+                messages: [leftToThePlatformReason(DIRECT_RELATION_LEFT)],
+              },
+            ],
+          }),
         ]);
         expect(lineOf(events)).toContain(
-          ', 2 to be written by the platform with their contact, as the run gives it its ' +
-            'account once every object is written',
+          ", 2 direct relations left out: the platform writes them itself, from the contact's " +
+            'AccountId, which the second pass fills in once every object is written',
         );
       }
       expect(relationErrors(real.summary)).toEqual(relationErrors(dry.summary));
@@ -440,6 +465,44 @@ describe('ForgeExecutor, the relations of a contact in a cycle with its account'
         'contact, 0 failed',
     );
   });
+
+  it.each<[string, ExecuteOptions]>([
+    ['left out of the run', { fieldExclusions: { Contact: ['AccountId'] } }],
+    ['written under another name', { fieldMappings: { Contact: { AccountId: 'Firm__c' } } }],
+  ])(
+    'holds back alike, never leaving to the platform, the relations of contacts whose AccountId is %s, which the run never gives them',
+    async (_, more) => {
+      // Taken for given, the relations were left to the platform and said "to
+      // be written" of contacts that never got their account; on master the
+      // target refused them, "private contact".
+      const dry = await clone(true, more);
+      const real = await clone(false, more);
+
+      expect(real.sent['Contact']?.some((row) => typeof row['AccountId'] === 'string')).toBe(false);
+      expect(real.sent['Contact update'] ?? []).toEqual([]);
+      expect(real.sent['AccountContactRelation'] ?? []).toEqual([]);
+      for (const { summary, events } of [dry, real]) {
+        expect(summary.failedCount).toBe(3);
+        expect(relationErrors(summary)).toEqual([
+          expect.objectContaining({
+            stage: 'scope',
+            failedCount: 3,
+            samples: [
+              {
+                recordSummary: 'ContactId → Contact (3 records)',
+                messages: [`Not written: ${neverGivenReason(new Set([FIRST, SECOND]))}`],
+              },
+            ],
+          }),
+        ]);
+        expect(lineOf(events)).toBe(
+          'Held back AccountContactRelation, nothing written, 3 failed: every record is a ' +
+            'relation of a contact without an account in the target, which refuses it. Objects ' +
+            'that cannot be written without it will be skipped.',
+        );
+      }
+    },
+  );
 
   describe('of a run taken up', () => {
     /**

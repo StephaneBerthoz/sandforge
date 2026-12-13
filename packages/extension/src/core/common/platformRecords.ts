@@ -235,6 +235,17 @@ export class RowsLeftToThePlatform {
     if (known) return known;
     const why = this.reasonFor(objectApiName, row, requiredLookups);
     if (!why) return undefined;
+    return this.leaveOutAs(objectApiName, id, why);
+  }
+
+  /**
+   * Note the row of `id` left to the platform for `why`, which the caller
+   * knows and no field of the row tells: a contact's direct relation, which
+   * the platform writes as the run gives the contact its account.
+   */
+  leaveOutAs(objectApiName: string, id: string, why: LeftToThePlatform): LeftToThePlatform {
+    const known = this.reasons.get(id);
+    if (known) return known;
     this.reasons.set(id, why);
     const groups = this.byObject.get(objectApiName) ?? new Map<string, LeftOutGroup>();
     const key = `${why.rows.field}=${why.rows.value}|${why.through ?? ''}`;

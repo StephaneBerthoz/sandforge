@@ -3845,9 +3845,7 @@ function leftToThePlatformNote(state: ExecutionState, objectApiName: string): st
     state.leftToThePlatform
       .counts(objectApiName)
       .map(({ why, count }) => `, ${leftOutNote(count, why)}`)
-      .join('') +
-    leftAsideNote(state, objectApiName) +
-    state.privateContacts.leftToThePlatformNote(objectApiName)
+      .join('') + leftAsideNote(state, objectApiName)
   );
 }
 
@@ -4289,7 +4287,7 @@ function linkedNote(
     (held > 0 ? `, ${held} linked to records already in the target` : '') +
     (own > 0 ? `, ${own} linked to records ${ofTheRun}` : '') +
     (byThePlatform && platform > 0
-      ? `, ${platform} written by the platform with ${writtenWithWords(byThePlatform.objectApiName)}`
+      ? `, ${platform} ${config.dryRun ? 'would be ' : ''}written by the platform with ${writtenWithWords(byThePlatform.objectApiName)}`
       : '')
   );
 }
@@ -10947,7 +10945,7 @@ export class ForgeExecutor {
       return;
     }
     // Every row held back, none left to the platform: see `PrivateContacts`.
-    const leftNone = state.privateContacts.leftToThePlatformNote(object) === '';
+    const leftNone = !state.privateContacts.leftAnyToThePlatform();
     if (
       settled === 0 &&
       carry.failed === 0 &&
@@ -18747,6 +18745,17 @@ export class ForgeExecutor {
       }
       const id = simulated.idFor(keyPrefix);
       const sourceId = typeof built.source['Id'] === 'string' ? built.source['Id'] : undefined;
+      // The direct relation the platform writes with the run's contact, which
+      // the run links: see `PrivateContacts.writtenWithTheirContact`.
+      if (
+        objectApiName === ACCOUNT_CONTACT_RELATION &&
+        state.privateContacts.writtenWithTheirContact(built.source, state)
+      ) {
+        tally.linkedExistingCount++;
+        tally.writtenByThePlatformCount = (tally.writtenByThePlatformCount ?? 0) + 1;
+        if (sourceId !== undefined) state.remapper.addExisting(sourceId, id, objectApiName);
+        continue;
+      }
       const linkedUnderField = linkedByTheirValue.get(payload);
       if (linkedUnderField !== undefined) {
         if (repeats.refused(payload, built, linkedUnderField, written)) continue;
@@ -19687,7 +19696,10 @@ export class ForgeExecutor {
         }
       }
       // And the direct relations the platform writes with their contact: see `PrivateContacts`.
-      toWrite = state.privateContacts.withoutWhatThePlatformWrites(toWrite);
+      toWrite = state.privateContacts.withoutWhatThePlatformWrites(
+        toWrite,
+        state.leftToThePlatform,
+      );
 
       // Single-hop orphan parent expansion. Runs before the
       // clean stage so expanded parents land in the remapper and children

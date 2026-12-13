@@ -1,8 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import { forgeGapId } from '@sandforge/shared';
 import {
+  DIRECT_RELATION_LEFT,
   OF_A_PRIVATE_CONTACT,
   PrivateContacts,
+  neverGivenReason,
   type RunWrites,
   afterTheRelationsReason,
   everyRecordHeldBack,
@@ -43,10 +45,19 @@ function target(contacts: FakeRow[] = []) {
 }
 
 /** The contacts of a node as the write sends them: each source row, and its payload. */
-function contacts(...rows: Array<{ id: string; account?: string; sent?: string }>) {
+/**
+ * The contacts of a node as the write sends them: each source row, and its
+ * payload. One sent without the account its row names owes the second pass
+ * its lookup at it, unless `owed` says it does not.
+ */
+function contacts(...rows: Array<{ id: string; account?: string; sent?: string; owed?: boolean }>) {
   return {
-    cleaned: rows.map(({ id, account }) => ({
+    cleaned: rows.map(({ id, account, sent, owed = true }) => ({
       source: { Id: id, ...(account !== undefined ? { AccountId: account } : {}) },
+      nullifiedFks:
+        account !== undefined && sent === undefined && owed
+          ? [{ field: 'AccountId', sourceRefId: account, targetObjects: ['Account'] }]
+          : [],
     })),
     payloads: rows.map(({ sent }) => (sent !== undefined ? { AccountId: sent } : {})),
   };
@@ -339,6 +350,72 @@ describe('PrivateContacts', () => {
 
     expect([...held.keys()]).toEqual([0]);
     expect(held.get(0)?.reason).toBe(afterTheRelationsReason(one(ACCOUNT_OUT)));
+  });
+
+  it.each([
+    ['a run that reads every object first', true],
+    ['a run that writes each object as it reads it', false],
+  ])(
+    'holds back, in %s, the relation of a contact whose lookup at its written account nothing owes, never leaving it to the platform',
+    async (_, first) => {
+      // AccountId left out, renamed, or one the target lets nothing set: no
+      // second pass gives the contact its account.
+      const kept = new PrivateContacts(WITH_RELATIONS, target(), 'tgt');
+      const { cleaned, payloads } = contacts({ id: FAR, account: ACCOUNT_OUT, owed: false });
+      kept.note(CONTACT, cleaned, payloads);
+      const rows = [{ AccountId: ACCOUNT_OUT, ContactId: FAR }];
+
+      const held = await kept.held('AccountContactRelation', rows, {
+        ...aRun(written({ [FAR]: '003T1', [ACCOUNT_OUT]: '001T9' })),
+        readsEverythingFirst: first,
+      });
+
+      expect(held.get(0)?.reason).toBe(neverGivenReason(one(ACCOUNT_OUT)));
+      expect(kept.withoutWhatThePlatformWrites(rows, { leaveOutAs: vi.fn() })).toEqual(rows);
+    },
+  );
+
+  it('leaves to the platform the direct relation of a contact the run gives its account after the relations, noted with what the run leaves to it', async () => {
+    const kept = new PrivateContacts(WITH_RELATIONS, target(), 'tgt');
+    const { cleaned, payloads } = contacts({ id: FAR, account: ACCOUNT_OUT });
+    kept.note(CONTACT, cleaned, payloads);
+    const rows = [
+      { Id: '07k000000000001AAA', AccountId: ACCOUNT_OUT, ContactId: FAR },
+      { Id: '07k000000000002AAA', AccountId: ACCOUNT_IN, ContactId: FAR },
+    ];
+    const left = { leaveOutAs: vi.fn() };
+
+    const held = await kept.held('AccountContactRelation', rows, {
+      ...aRun(written({ [FAR]: '003T1', [ACCOUNT_OUT]: '001T9' })),
+      readsEverythingFirst: false,
+    });
+    const toSend = kept.withoutWhatThePlatformWrites(rows, left);
+
+    expect([...held.keys()]).toEqual([1]);
+    expect(toSend).toEqual([rows[1]]);
+    expect(left.leaveOutAs).toHaveBeenCalledWith(
+      'AccountContactRelation',
+      '07k000000000001AAA',
+      DIRECT_RELATION_LEFT,
+    );
+    expect(kept.leftAnyToThePlatform()).toBe(true);
+  });
+
+  it('tells a simulation the direct relation the platform writes with a contact sent with its account, or given it before the relations', () => {
+    const kept = new PrivateContacts(WITH_RELATIONS, target(), 'tgt');
+    const { cleaned, payloads } = contacts(
+      { id: NEAR, account: ACCOUNT_IN, sent: '001T1' },
+      { id: FAR, account: ACCOUNT_OUT },
+    );
+    kept.note(CONTACT, cleaned, payloads);
+    const remapper = written({ [NEAR]: '003T1', [FAR]: '003T2', [ACCOUNT_OUT]: '001T9' });
+    const ofIt = (row: Record<string, unknown>, first: boolean) =>
+      kept.writtenWithTheirContact(row, { remapper, readsEverythingFirst: first });
+
+    expect(ofIt({ AccountId: ACCOUNT_IN, ContactId: NEAR }, false)).toBe(true);
+    expect(ofIt({ AccountId: ACCOUNT_OUT, ContactId: NEAR }, false)).toBe(false);
+    expect(ofIt({ AccountId: ACCOUNT_OUT, ContactId: FAR }, true)).toBe(true);
+    expect(ofIt({ AccountId: ACCOUNT_OUT, ContactId: FAR }, false)).toBe(false);
   });
 
   it('asks the target of a contact the run linked to its record, and holds back the relation of one it holds without an account', async () => {
