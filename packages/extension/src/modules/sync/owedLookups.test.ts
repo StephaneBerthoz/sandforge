@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import { LookupsOwedByRun } from './owedLookups.js';
-import type { SyncIdMapStore } from './SyncIdMap.js';
+import {
+  LookupsOwedByRun,
+  OWED_IDS_PER_STATEMENT,
+  owedUpdatesOf,
+  payOwedLookups,
+  type OwedLookupsPayment,
+} from './owedLookups.js';
+import type { LookupsSet, PendingLookup } from './DataSync.js';
+import type { SyncIdMapStore, SyncOwedLookup } from './SyncIdMap.js';
+import { SyncRunLinks } from './syncRowPreparation.js';
 
 /** A fake id: the object's prefix and a counter, the length of a real one. */
 const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
@@ -90,5 +98,319 @@ describe('LookupsOwedByRun', () => {
     expect(owing.storeOf(undefined)).toBeUndefined();
     const bare = owing.storeOf({ load: store.load, record: store.record });
     expect(Object.keys(bare).sort()).toEqual(['load', 'record']);
+  });
+});
+
+/** Account `n`'s copy, owed contact `n`. */
+const debtOf = (n: number): SyncOwedLookup => ({
+  target: fakeId('001', 900 + n),
+  field: PRIMARY,
+  parent: fakeId('003', n),
+  source: fakeId('001', n),
+});
+
+/** The copies of contacts `ns`, and of the accounts owed, as a run holds them. */
+function linksOf(
+  contacts: readonly number[],
+  accounts: readonly number[] = [1, 2, 3],
+): SyncRunLinks {
+  return new SyncRunLinks(
+    new Map([
+      ...contacts.map((n) => [fakeId('003', n).slice(0, 15), fakeId('003', 900 + n)] as const),
+      ...accounts.map((n) => [fakeId('001', n).slice(0, 15), fakeId('001', 900 + n)] as const),
+    ]),
+  );
+}
+
+/** The rows a read of the accounts' owed lookup returns, each with its value. */
+function rowsOf(values: ReadonlyArray<[number, unknown]>): Map<string, Record<string, unknown>> {
+  return new Map(
+    values.map(([n, value]) => [
+      fakeId('001', 900 + n).slice(0, 15),
+      { Id: fakeId('001', 900 + n), [PRIMARY]: value },
+    ]),
+  );
+}
+
+describe('owedUpdatesOf', () => {
+  it('sets an owed lookup read empty, to the copy of the record it names, and leaves one that holds a value', () => {
+    const updates = owedUpdatesOf(
+      [debtOf(1), debtOf(2), debtOf(3)],
+      rowsOf([
+        [1, null],
+        [2, ''],
+        [3, fakeId('003', 777)],
+      ]),
+      linksOf([1, 2, 3]),
+    );
+
+    expect(updates.toSet).toEqual([
+      { id: fakeId('001', 901), field: PRIMARY, parent: fakeId('003', 1) },
+      { id: fakeId('001', 902), field: PRIMARY, parent: fakeId('003', 2) },
+    ]);
+    expect(updates.held).toEqual([debtOf(3)]);
+    expect(updates.unread).toEqual([]);
+  });
+
+  it('sets nothing of a record the read did not return, nor of a field it did not, nor where the record named has no copy', () => {
+    const rows = rowsOf([[3, null]]);
+    // Returned without the field: not read, never taken for empty.
+    rows.set(fakeId('001', 902).slice(0, 15), { Id: fakeId('001', 902) });
+
+    const updates = owedUpdatesOf([debtOf(1), debtOf(2), debtOf(3)], rows, linksOf([1, 2]));
+
+    expect(updates.toSet).toEqual([]);
+    expect(updates.unread).toEqual([debtOf(1), debtOf(2)]);
+    expect(updates.parentNotCopied).toEqual([debtOf(3)]);
+  });
+
+  it('reads a field the org names in another case, and a record by its fifteen characters', () => {
+    const rows = new Map([
+      [fakeId('001', 901).slice(0, 15), { Id: fakeId('001', 901), [PRIMARY.toLowerCase()]: null }],
+    ]);
+
+    expect(owedUpdatesOf([debtOf(1)], rows, linksOf([1])).toSet).toHaveLength(1);
+  });
+
+  it('owes nothing of a record whose source record has another copy now', () => {
+    const links = linksOf([1]);
+    links.noteWritten(fakeId('001', 1), fakeId('001', 951));
+
+    const updates = owedUpdatesOf([debtOf(1)], rowsOf([[1, null]]), links);
+
+    expect(updates).toEqual({ toSet: [], held: [], unread: [], parentNotCopied: [] });
+  });
+});
+
+describe('payOwedLookups', () => {
+  /** A payment of accounts 1 to 3's debts, the target answering each statement with `values`. */
+  function paymentOf(
+    values: ReadonlyArray<[number, unknown]>,
+    over: Partial<OwedLookupsPayment> = {},
+  ) {
+    const statements: string[] = [];
+    const setLookups = vi.fn(
+      async (
+        _config: unknown,
+        pending: readonly PendingLookup[],
+        _links: unknown,
+        _asRead: boolean,
+      ): Promise<LookupsSet> => ({
+        set: { records: pending.length, fields: [PRIMARY] },
+        leftOut: [],
+        unset: 0,
+        cancelled: false,
+        unsetLookups: [],
+      }),
+    );
+    const settle = vi.fn(async (_name: string, _paid: readonly SyncOwedLookup[]) => undefined);
+    const payment: OwedLookupsPayment = {
+      owed: new Map([['Account', [debtOf(1), debtOf(2), debtOf(3)]]]),
+      objects: [{ objectApiName: 'Account', batchSize: 200 }],
+      links: linksOf([1, 2, 3]),
+      query: async (soql) => {
+        statements.push(soql);
+        return [...rowsOf(values).values()];
+      },
+      setLookups,
+      settle,
+      ...over,
+    };
+    return { payment, statements, setLookups, settle };
+  }
+
+  it('reads the owed fields of the records owed alone, sets the empty ones, and says paid those set and those found set', async () => {
+    const { payment, statements, setLookups, settle } = paymentOf([
+      [1, null],
+      [2, null],
+      [3, fakeId('003', 777)],
+    ]);
+
+    const paid = await payOwedLookups(payment);
+
+    expect(statements).toEqual([
+      `SELECT Id, ${PRIMARY} FROM Account WHERE Id IN ('${fakeId('001', 901)}', '${fakeId('001', 902)}', '${fakeId('001', 903)}')`,
+    ]);
+    expect(setLookups.mock.calls[0][1]).toEqual([
+      { id: fakeId('001', 901), field: PRIMARY, parent: fakeId('003', 1) },
+      { id: fakeId('001', 902), field: PRIMARY, parent: fakeId('003', 2) },
+    ]);
+    // Never as the source holds it: a lookup at a record with no copy stays owed.
+    expect(setLookups.mock.calls[0][3]).toBe(false);
+    expect(settle.mock.calls[0]).toEqual([
+      'Account',
+      [
+        debtOf(3),
+        { target: fakeId('001', 901), field: PRIMARY, parent: fakeId('003', 1) },
+        { target: fakeId('001', 902), field: PRIMARY, parent: fakeId('003', 2) },
+      ],
+    ]);
+    expect(paid).toEqual([
+      { objectApiName: 'Account', set: 2, held: 1, kept: [], fields: [PRIMARY] },
+    ]);
+  });
+
+  it('sets nothing and says every record kept when the read fails', async () => {
+    const { payment, setLookups, settle } = paymentOf([], {
+      query: async () => {
+        throw new Error('REQUEST_LIMIT_EXCEEDED: TotalRequests Limit exceeded.');
+      },
+    });
+
+    const paid = await payOwedLookups(payment);
+
+    expect(setLookups).not.toHaveBeenCalled();
+    expect(settle).not.toHaveBeenCalled();
+    expect(paid).toEqual([
+      {
+        objectApiName: 'Account',
+        set: 0,
+        held: 0,
+        kept: [
+          {
+            records: 3,
+            reason: 'unread',
+            refusal: 'REQUEST_LIMIT_EXCEEDED: TotalRequests Limit exceeded.',
+          },
+        ],
+        fields: [PRIMARY],
+      },
+    ]);
+  });
+
+  it('sets nothing of an object once one of its statements fails, the others read', async () => {
+    const owed = Array.from({ length: OWED_IDS_PER_STATEMENT + 1 }, (_, n) => debtOf(n + 1));
+    let statements = 0;
+    const { payment, setLookups } = paymentOf([], {
+      owed: new Map([['Account', owed]]),
+      links: linksOf(
+        owed.map((_, n) => n + 1),
+        owed.map((_, n) => n + 1),
+      ),
+      query: async () => {
+        statements++;
+        if (statements === 2) throw new Error('QUERY_TIMEOUT: too long');
+        return [];
+      },
+    });
+
+    const paid = await payOwedLookups(payment);
+
+    expect(statements).toBe(2);
+    expect(setLookups).not.toHaveBeenCalled();
+    expect(paid[0].kept).toEqual([
+      { records: OWED_IDS_PER_STATEMENT + 1, reason: 'unread', refusal: 'QUERY_TIMEOUT: too long' },
+    ]);
+  });
+
+  it('reads and sets nothing once stopped, before the read or once it is read', async () => {
+    const stop = new AbortController();
+    stop.abort();
+    const before = paymentOf([[1, null]], { signal: stop.signal });
+    expect(await payOwedLookups(before.payment)).toEqual([
+      expect.objectContaining({ set: 0, kept: [{ records: 3, reason: 'notReached' }] }),
+    ]);
+    expect(before.statements).toEqual([]);
+
+    const during = new AbortController();
+    const after = paymentOf([[1, null]], { signal: during.signal });
+    const query = after.payment.query!;
+    after.payment.query = async (soql) => {
+      const rows = await query(soql);
+      during.abort();
+      return rows;
+    };
+    expect(await payOwedLookups(after.payment)).toEqual([
+      expect.objectContaining({ set: 0, kept: [{ records: 3, reason: 'notReached' }] }),
+    ]);
+    expect(after.setLookups).not.toHaveBeenCalled();
+  });
+
+  it('says kept what the target refused to set, and why, and what could not be said paid', async () => {
+    const { payment } = paymentOf(
+      [
+        [1, null],
+        [2, null],
+        [3, null],
+      ],
+      {
+        links: linksOf([1, 2]),
+        setLookups: async (_config, pending) => ({
+          set: { records: 1, fields: [PRIMARY] },
+          leftOut: [{ records: 1, fields: [PRIMARY], reason: 'notSet', refusal: 'locked' }],
+          unset: 1,
+          cancelled: false,
+          unsetLookups: [pending[1]],
+        }),
+        settle: async () => {
+          throw new Error('EACCES: permission denied');
+        },
+      },
+    );
+
+    expect(await payOwedLookups(payment)).toEqual([
+      {
+        objectApiName: 'Account',
+        set: 1,
+        held: 0,
+        kept: [
+          { records: 1, reason: 'parentNotCopied' },
+          { records: 1, reason: 'notSet', refusal: 'locked' },
+        ],
+        fields: [PRIMARY],
+        unsettled: 'EACCES: permission denied',
+      },
+    ]);
+  });
+
+  it('pays nothing of an object the run did not write, and reads nothing without a way to', async () => {
+    const elsewhere = paymentOf([[1, null]], {
+      objects: [{ objectApiName: 'Contact', batchSize: 200 }],
+    });
+    expect(await payOwedLookups(elsewhere.payment)).toEqual([]);
+    expect(elsewhere.statements).toEqual([]);
+
+    const unread = paymentOf([[1, null]]);
+    delete unread.payment.query;
+    expect((await payOwedLookups(unread.payment))[0].kept).toEqual([
+      { records: 3, reason: 'unread', refusal: 'the target cannot be read by this run' },
+    ]);
+  });
+
+  it('pays a hundred thousand records owed in statements of a few hundred, in linear time', async () => {
+    const count = 100_000;
+    const owed = Array.from({ length: count }, (_, n) => ({
+      target: fakeId('001', 200_000 + n),
+      field: PRIMARY,
+      parent: fakeId('003', n),
+      source: fakeId('001', n),
+    }));
+    const links = new SyncRunLinks(
+      new Map([
+        ...owed.map(({ parent }, n) => [parent.slice(0, 15), fakeId('003', 300_000 + n)] as const),
+        ...owed.map(({ source, target }) => [source.slice(0, 15), target] as const),
+      ]),
+    );
+    let statements = 0;
+    const started = Date.now();
+    const { payment, setLookups, settle } = paymentOf([], {
+      owed: new Map([['Account', owed]]),
+      links,
+      query: async (soql) => {
+        statements++;
+        return [...soql.matchAll(/'([A-Za-z0-9]{18})'/g)].map(([, id]) => ({
+          Id: id,
+          [PRIMARY]: null,
+        }));
+      },
+    });
+
+    const paid = await payOwedLookups(payment);
+
+    expect(statements).toBe(count / OWED_IDS_PER_STATEMENT);
+    expect(setLookups.mock.calls[0][1]).toHaveLength(count);
+    expect(settle.mock.calls[0][1]).toHaveLength(count);
+    expect(paid[0]).toMatchObject({ set: count, held: 0, kept: [] });
+    expect(Date.now() - started).toBeLessThan(10_000);
   });
 });

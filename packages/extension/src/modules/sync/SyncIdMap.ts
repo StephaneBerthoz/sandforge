@@ -73,6 +73,11 @@ export interface SyncOwedLookup {
   field: string;
   /** The record it names, by its source id. */
   parent: string;
+  /**
+   * The source record of the record that lacks it, as its pair names it:
+   * given by {@link SyncIdMapStore.owed}, never kept with the debt.
+   */
+  source?: string;
 }
 
 /**
@@ -417,17 +422,19 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
     // A debt stands while its record is the copy a run created of its source
     // record: not once a removal forgot it, nor once another copy, or a link
     // to a record the target held, took its place.
-    const created = new Set<string>();
+    /** The source record of each record a run created, by the key of the record's id. */
+    const created = new Map<string, string>();
     for (const pair of pairs.values()) {
       if (!pair.linked && pair.s === orgs.sourceOrgId && pair.t === orgs.targetOrgId) {
-        created.add(idKey(pair.target));
+        created.set(idKey(pair.target), pair.source);
       }
     }
     const byObject = new Map<string, SyncOwedLookup[]>();
     for (const { s, t, o, target, field, parent } of owed.values()) {
-      if (s !== orgs.sourceOrgId || t !== orgs.targetOrgId || !created.has(idKey(target))) continue;
+      const source = created.get(idKey(target));
+      if (s !== orgs.sourceOrgId || t !== orgs.targetOrgId || source === undefined) continue;
       const list = byObject.get(o) ?? [];
-      list.push({ target, field, parent });
+      list.push({ target, field, parent, source });
       byObject.set(o, list);
     }
     return byObject;

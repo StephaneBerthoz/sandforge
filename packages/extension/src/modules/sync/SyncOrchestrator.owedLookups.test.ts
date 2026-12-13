@@ -27,6 +27,7 @@ import { nodeSyncIdMap, savedConfigIdMap } from './SyncIdMap.js';
 import type { SyncDeltaReads, SyncDeltaStore, SyncWatermark } from './SyncDelta.js';
 import { nodeSyncRunCreations, type SyncRunCreations } from './SyncRunCreations.js';
 import { simulationKey } from './SyncSimulation.js';
+import { syncOverwriteKeeper, type OverwriteBackup } from './syncOverwrites.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 
@@ -107,6 +108,8 @@ const CROSS_REFERENCE = {
  */
 function targetOrg() {
   const held = new Map<string, Record<string, unknown>>();
+  /** Every record an update named, in order. */
+  const updated: Array<Record<string, unknown>> = [];
   let next = 900;
   const state: {
     /** Told each create, once it is answered. */
@@ -152,6 +155,7 @@ function targetOrg() {
       },
       update: async (batch: Array<Record<string, unknown>>) =>
         batch.map((record) => {
+          updated.push(record);
           const id = String(record.Id);
           const known = held.get(id);
           if (!known) {
@@ -216,7 +220,7 @@ function targetOrg() {
     [...held.values()]
       .filter((record) => record.object === 'Account')
       .map((record) => [record.Name, held.get(record[PRIMARY] as string)?.LastName ?? null]);
-  return { held, connection, find, rows, state, accounts };
+  return { held, updated, connection, find, rows, state, accounts };
 }
 
 function objectOf(
@@ -272,6 +276,7 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
     source: Record<string, Array<Record<string, unknown>>> = sourceOrg(),
     over: Partial<ConstructorParameters<typeof SyncOrchestrator>[0]> = {},
     config: SyncConfig = CONFIG,
+    backup?: OverwriteBackup,
   ): SyncOrchestrator {
     const recorder = runs.recorder({
       runId,
@@ -287,7 +292,11 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
       retryConfig: { maxRetries: 0, initialDelay: 0, jitter: false },
       onProgress: () => undefined,
       log: () => undefined,
-      calls: syncWriterCalls(recorder),
+      // What it writes over kept first, as a command line given a backup store keeps it.
+      calls: syncWriterCalls(
+        recorder,
+        backup ? syncOverwriteKeeper({ query: target.rows, backup, recorder }) : undefined,
+      ),
       splitOnLimits: true,
     });
     const unused = async (): Promise<OperationOutcome[]> => [];
@@ -355,6 +364,7 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
     target: copyOf(target, `Account ${n}`),
     field: PRIMARY,
     parent: fakeId('003', n),
+    source: fakeId('001', n),
   });
 
   describe('the lookups left unset, kept with the pairs of their records', () => {
@@ -484,6 +494,219 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
 
       expect((await nodeSyncIdMap(dir).load(config.id, config)).size).toBe(6);
       expect((await owedOnDisk(config)).size).toBe(0);
+    });
+  });
+
+  describe('the next run of the configuration', () => {
+    it('gives the accounts a run stopped after the contacts left their contact, and owes them nothing more', async () => {
+      const target = targetOrg();
+      await stoppedAfterTheContacts(target);
+
+      const second = await runOf(target, 'run-2').execute(CONFIG);
+
+      expect(second.objectResults.map((o) => [o.objectApiName, o.alreadyCopied])).toEqual([
+        ['Account', 3],
+        ['Contact', 3],
+      ]);
+      expect(target.accounts()).toEqual([
+        ['Account 1', 'Contact 1'],
+        ['Account 2', 'Contact 2'],
+        ['Account 3', 'Contact 3'],
+      ]);
+      expect((await owedOnDisk()).size).toBe(0);
+    });
+
+    it('gives the accounts their contact once it copies the contacts a failed read left out', async () => {
+      const target = targetOrg();
+      const failing = {
+        ...sourceOrg(),
+        get Contact(): Array<Record<string, unknown>> {
+          throw new Error('QUERY_TIMEOUT: Your query request was running for too long.');
+        },
+      };
+      await runOf(target, 'run-1', failing)
+        .execute(CONFIG)
+        .catch(() => undefined);
+
+      const second = await runOf(target, 'run-2').execute(CONFIG);
+
+      expect(
+        second.objectResults.map((o) => [o.objectApiName, o.alreadyCopied, o.success]),
+      ).toEqual([
+        ['Account', 3, 0],
+        ['Contact', undefined, 3],
+      ]);
+      expect(target.accounts()).toEqual([
+        ['Account 1', 'Contact 1'],
+        ['Account 2', 'Contact 2'],
+        ['Account 3', 'Contact 3'],
+      ]);
+      expect((await owedOnDisk()).size).toBe(0);
+    });
+
+    it('leaves as it is a lookup set by hand between the two runs, and owes it no longer', async () => {
+      const target = targetOrg();
+      await stoppedAfterTheContacts(target);
+      const other = fakeId('003', 777);
+      target.held.set(other, { object: 'Contact', LastName: 'Set by hand' });
+      target.held.set(copyOf(target, 'Account 3')!, {
+        ...target.held.get(copyOf(target, 'Account 3')!),
+        [PRIMARY]: other,
+      });
+      target.updated.length = 0;
+
+      await runOf(target, 'run-2').execute(CONFIG);
+
+      expect(target.accounts()).toEqual([
+        ['Account 1', 'Contact 1'],
+        ['Account 2', 'Contact 2'],
+        ['Account 3', 'Set by hand'],
+      ]);
+      // The update named the two empty ones alone.
+      expect(target.updated.map((row) => row.Id)).toEqual([
+        copyOf(target, 'Account 1'),
+        copyOf(target, 'Account 2'),
+      ]);
+      expect((await owedOnDisk()).size).toBe(0);
+    });
+
+    it('keeps first the empty values it writes over, and names those records in its own file, for its removal to give them back', async () => {
+      const target = targetOrg();
+      await stoppedAfterTheContacts(target);
+      const kept: Array<Record<string, unknown>> = [];
+      const backup: OverwriteBackup = {
+        id: 'sync-run-2-backup',
+        keep: async (_object, records) => {
+          kept.push(...records);
+        },
+      };
+
+      await runOf(target, 'run-2', sourceOrg(), {}, CONFIG, backup).execute(CONFIG);
+
+      const accounts = [1, 2, 3].map((n) => copyOf(target, `Account ${n}`));
+      expect(kept).toEqual(accounts.map((Id) => ({ Id, [PRIMARY]: null })));
+      expect((await runs.get('run-2'))?.overwritten).toEqual([
+        { objectApiName: 'Account', backup: 'sync-run-2-backup', ids: accounts },
+      ]);
+    });
+
+    it('sets nothing and keeps every lookup owed when the target cannot be read', async () => {
+      const target = targetOrg();
+      await stoppedAfterTheContacts(target);
+      const owedBefore = await owedOnDisk();
+      target.state.query = async () => {
+        throw new Error('REQUEST_LIMIT_EXCEEDED: TotalRequests Limit exceeded.');
+      };
+
+      await runOf(target, 'run-2').execute(CONFIG);
+
+      expect(target.accounts().map(([, contact]) => contact)).toEqual([null, null, null]);
+      expect(await owedOnDisk()).toEqual(owedBefore);
+    });
+
+    it('sets nothing and keeps every lookup owed when the run is stopped during the read', async () => {
+      const target = targetOrg();
+      await stoppedAfterTheContacts(target);
+      const owedBefore = await owedOnDisk();
+      const stop = new AbortController();
+      const rows = target.rows;
+      target.state.query = async (soql) => {
+        // Answered, but the run was stopped meanwhile: what it read is not set.
+        const answered = await (async () => {
+          target.state.query = undefined;
+          return rows(soql);
+        })();
+        stop.abort();
+        return answered;
+      };
+
+      await runOf(target, 'run-2', sourceOrg(), { signal: stop.signal }).execute(CONFIG);
+
+      expect(target.accounts().map(([, contact]) => contact)).toEqual([null, null, null]);
+      expect(await owedOnDisk()).toEqual(owedBefore);
+    });
+
+    it('sets only the records the read returned, and keeps owed the one it did not', async () => {
+      const target = targetOrg();
+      await stoppedAfterTheContacts(target);
+      const unseen = copyOf(target, 'Account 2')!;
+      const rows = target.rows;
+      // A record the user the run reads as cannot see, or a read that came back short.
+      target.state.query = async (soql) => {
+        target.state.query = undefined;
+        const answered = await rows(soql);
+        target.state.query = async (again) => rows(again);
+        return answered.filter((row) => row.Id !== unseen);
+      };
+
+      await runOf(target, 'run-2').execute(CONFIG);
+
+      expect(target.accounts()).toEqual([
+        ['Account 1', 'Contact 1'],
+        ['Account 2', null],
+        ['Account 3', 'Contact 3'],
+      ]);
+      expect([...(await owedOnDisk())]).toEqual([['Account', [owedOf(target, 2)]]]);
+    });
+
+    it('keeps owed the lookup whose update the target refused, and the one whose contact it has no copy of', async () => {
+      const target = targetOrg();
+      const failing = {
+        ...sourceOrg(),
+        get Contact(): Array<Record<string, unknown>> {
+          throw new Error('QUERY_TIMEOUT: Your query request was running for too long.');
+        },
+      };
+      await runOf(target, 'run-1', failing)
+        .execute(CONFIG)
+        .catch(() => undefined);
+      target.state.refuseUpdate = (record) => (record.Name === 'Account 1' ? 'locked' : undefined);
+      // The source no longer reads contact 3: no run copies it.
+      const source = sourceOrg();
+      source.Contact = source.Contact.slice(0, 2);
+
+      await runOf(target, 'run-2', source).execute(CONFIG);
+
+      expect(target.accounts()).toEqual([
+        ['Account 1', null],
+        ['Account 2', 'Contact 2'],
+        ['Account 3', null],
+      ]);
+      expect([...(await owedOnDisk())]).toEqual([
+        ['Account', [owedOf(target, 1), owedOf(target, 3)]],
+      ]);
+    });
+
+    it('reads nothing of a copy deleted since, which the run copies again, and owes nothing of it', async () => {
+      const target = targetOrg();
+      await stoppedAfterTheContacts(target);
+      // Account 1's copy deleted in the target by hand: the next run copies it again.
+      const gone = copyOf(target, 'Account 1')!;
+      target.held.delete(gone);
+      const queries: string[] = [];
+      const rows = target.rows;
+      target.state.query = async (soql) => {
+        queries.push(soql);
+        target.state.query = undefined;
+        const answered = await rows(soql);
+        target.state.query = async (again) => {
+          queries.push(again);
+          return rows(again);
+        };
+        return answered;
+      };
+
+      const second = await runOf(target, 'run-2').execute(CONFIG);
+
+      expect(second.objectResults[0]).toMatchObject({ success: 1, alreadyCopied: 2 });
+      expect(target.accounts()).toEqual([
+        ['Account 2', 'Contact 2'],
+        ['Account 3', 'Contact 3'],
+        ['Account 1', 'Contact 1'],
+      ]);
+      expect(queries).toHaveLength(1);
+      expect(queries[0]).not.toContain(gone.slice(0, 15));
+      expect((await owedOnDisk()).size).toBe(0);
     });
   });
 

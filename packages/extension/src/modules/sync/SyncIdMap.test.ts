@@ -165,6 +165,8 @@ describe('SyncIdMap', () => {
       field: PRIMARY,
       parent: fakeId('003', n),
     });
+    /** The same, as the store gives it back: with the source record of the account. */
+    const readOf = (n: number) => ({ ...owedOf(n), source: fakeId('001', n) });
 
     it('keeps them in the line of the pair, and owes them until a run says them paid', async () => {
       const map = nodeSyncIdMap(dir);
@@ -193,7 +195,7 @@ describe('SyncIdMap', () => {
         ],
       });
       expect([...(await nodeSyncIdMap(dir).owed('cfg-1', ORGS))]).toEqual([
-        ['Account', [owedOf(1), owedOf(2)]],
+        ['Account', [readOf(1), readOf(2)]],
       ]);
       expect((await map.owed('cfg-1', OTHER_TARGET)).size).toBe(0);
 
@@ -203,7 +205,7 @@ describe('SyncIdMap', () => {
       ]);
 
       expect([...(await nodeSyncIdMap(dir).owed('cfg-1', ORGS))]).toEqual([
-        ['Account', [owedOf(2)]],
+        ['Account', [readOf(2)]],
       ]);
     });
 
@@ -266,7 +268,7 @@ describe('SyncIdMap', () => {
       // Each pair kept with its debt, the one paid but.
       const numbers = kept.map((target) => Number(target.slice(3, 15)) - 900);
       expect([...(await map.owed('cfg-1', ORGS))]).toEqual([
-        ['Account', numbers.filter((n) => n !== 5).map(owedOf)],
+        ['Account', numbers.filter((n) => n !== 5).map(readOf)],
       ]);
     });
 
@@ -286,7 +288,29 @@ describe('SyncIdMap', () => {
       writeFileSync(file, `${readFileSync(file, 'utf8')}${whole.slice(0, -3)}`);
 
       expect((await map.load('cfg-1', ORGS)).size).toBe(1);
-      expect([...(await map.owed('cfg-1', ORGS))]).toEqual([['Account', [owedOf(1)]]]);
+      expect([...(await map.owed('cfg-1', ORGS))]).toEqual([['Account', [readOf(1)]]]);
+    });
+
+    it('keeps, reads and pays a hundred thousand of them in linear time', async () => {
+      const count = 100_000;
+      const map = nodeSyncIdMap(dir);
+      const pairs = Array.from(
+        { length: count },
+        (_, n) => [fakeId('001', n), fakeId('001', 200_000 + n)] as const,
+      );
+      const owed = pairs.map(([, target], n) => ({
+        target,
+        field: PRIMARY,
+        parent: fakeId('003', n),
+      }));
+      const started = Date.now();
+
+      await map.record('cfg-1', ORGS, 'Account', pairs, false, owed);
+      expect((await map.owed('cfg-1', ORGS)).get('Account')).toHaveLength(count);
+      await map.settleOwed('cfg-1', ORGS, 'Account', owed);
+
+      expect((await map.owed('cfg-1', ORGS)).size).toBe(0);
+      expect(Date.now() - started).toBeLessThan(10_000);
     });
 
     it('is read by a version that knows nothing of them as the pairs it wrote', () => {
@@ -374,7 +398,9 @@ describe('savedConfigIdMap', () => {
       );
     }
 
-    expect([...((await saved.owed?.('saved', ORGS)) ?? [])]).toEqual([['Account', [owed]]]);
+    expect([...((await saved.owed?.('saved', ORGS)) ?? [])]).toEqual([
+      ['Account', [{ ...owed, source: fakeId('001', 1) }]],
+    ]);
     expect((await saved.owed?.('adhoc', ORGS))?.size).toBe(0);
     expect((await map.owed('adhoc', ORGS)).size).toBe(0);
     await saved.settleOwed?.('saved', ORGS, 'Account', [owed]);

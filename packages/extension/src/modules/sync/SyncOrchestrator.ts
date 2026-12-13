@@ -40,9 +40,9 @@ import {
   type PendingLookup,
 } from './DataSync.js';
 import { PairsNotedByCall } from './callPlaces.js';
-import { LookupsOwedByRun } from './owedLookups.js';
+import { LookupsOwedByRun, payOwedLookups, type OwedLookupsPaid } from './owedLookups.js';
 import { SYNC_EARLIER_RUN_OPEN, earlierRunOpenOf, type EarlierRuns } from './earlierRunOpen.js';
-import type { SyncIdMapStore, SyncLinkPair } from './SyncIdMap.js';
+import type { SyncIdMapStore, SyncLinkPair, SyncOwedLookup } from './SyncIdMap.js';
 import type { ConflictResolver } from './ConflictResolver';
 import type { FieldMappingService } from './FieldMapping';
 import type { TransformPipeline } from './TransformPipeline';
@@ -2265,6 +2265,15 @@ export class SyncOrchestrator {
       owing.owe(waiting.objectConfig.operation, waiting.pending);
       await keepHeld(name, waiting);
     }
+    // What earlier runs left owed on records they created, paid now that
+    // the records the lookups name are copied: see `owedLookups`.
+    await this.payOwed(
+      config,
+      earlier.owed,
+      sortedObjects.filter((object) => !leftOutOfRun.has(object.objectApiName)),
+      links,
+      idMap,
+    );
     // The last write is through: the bypass the gate's lease holds is held no
     // longer, and what follows only reads.
     await afterTheWrites();
@@ -2343,6 +2352,8 @@ export class SyncOrchestrator {
     links?: ReadonlyMap<string, string>;
     /** Of them, the source records linked to a record the target held: see `RunContext.earlierLinked`. */
     linked?: ReadonlySet<string>;
+    /** The lookups of a cycle records they created are owed, by object: see `owedLookups`. */
+    owed?: ReadonlyMap<string, readonly SyncOwedLookup[]>;
     unread?: string;
   }> {
     const idMap = this.deps.idMap;
@@ -2352,10 +2363,46 @@ export class SyncOrchestrator {
       const links = await idMap.load(config.id, orgs);
       if (!links) return {};
       const linked = await idMap.linked?.(config.id, orgs);
-      return { links, ...(linked !== undefined && linked.size > 0 ? { linked } : {}) };
+      const owed = await idMap.owed?.(config.id, orgs);
+      return {
+        links,
+        ...(linked !== undefined && linked.size > 0 ? { linked } : {}),
+        ...(owed !== undefined && owed.size > 0 ? { owed } : {}),
+      };
     } catch (err: unknown) {
       return { unread: err instanceof Error ? err.message : String(err) };
     }
+  }
+
+  /**
+   * Pay the lookups the records earlier runs of the configuration created
+   * are owed, once the run's writes are through (`payOwedLookups`): of the
+   * objects the run wrote, each lookup read in the target and set by an
+   * update where it is empty and the record it names has a copy, `links`.
+   * Paid, or found holding a value, it is owed no longer.
+   */
+  private async payOwed(
+    config: SyncConfig,
+    owed: ReadonlyMap<string, readonly SyncOwedLookup[]> | undefined,
+    objects: readonly SyncObjectConfig[],
+    links: SyncRunLinks,
+    idMap: SyncIdMapStore | undefined,
+  ): Promise<OwedLookupsPaid[]> {
+    if (!owed || owed.size === 0) return [];
+    const orgs = { sourceOrgId: config.sourceOrgId, targetOrgId: config.targetOrgId };
+    const settle = idMap?.settleOwed?.bind(idMap);
+    const query = this.deps.queryTargetRows;
+    return payOwedLookups({
+      owed,
+      objects,
+      links,
+      setLookups: (objectConfig, pending, runLinks, asRead) =>
+        this.deps.dataSync.setLookups(objectConfig, pending, runLinks, asRead),
+      ...(query ? { query } : {}),
+      ...(settle ? { settle: (name, paid) => settle(config.id, orgs, name, paid) } : {}),
+      ...(this.deps.signal ? { signal: this.deps.signal } : {}),
+      waitIfPaused: () => this.deps.pauseGate?.whilePaused(this.deps.signal) ?? Promise.resolve(),
+    });
   }
 
   /**
