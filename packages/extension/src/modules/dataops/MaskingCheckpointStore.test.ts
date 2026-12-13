@@ -376,7 +376,7 @@ describe('the note a run of whole objects leaves as it begins writing', () => {
       orgId: 'org-1',
       templateId: 'tpl-1',
       startedAt: '2026-12-13T10:00:00.000Z',
-      writer: { pid: 1717, hostStartedAt: '2026-12-13T09:00:00.000Z' },
+      writer: { pid: 1717, hostStartedAt: '2000-01-01T00:00:00.000Z' },
       journal: 'kept' as const,
     };
   }
@@ -417,6 +417,40 @@ describe('the note a run of whole objects leaves as it begins writing', () => {
       bound.save(checkpoint({ objects: [{ objectApiName: 'Contact', done: true, refused }] })),
     ).toThrow(/keeps at most/);
     expect(bound.writingMark('org-1', 'tpl-1')).toEqual(mark('run-2'));
+  });
+
+  it('keeps when the run it is of said where it got, for no other store', () => {
+    const before = Date.now();
+    new MaskingCheckpointStore(config).save(checkpoint());
+    expect(new MaskingCheckpointStore(config).lastSettled('org-1', 'tpl-1')).toBeUndefined();
+
+    new MaskingCheckpointStore(config, 'run-2').clear('org-1', 'tpl-1');
+    const settled = new MaskingCheckpointStore(config).lastSettled('org-1', 'tpl-1');
+    expect(settled).toMatchObject({ runId: 'run-2' });
+    expect(Date.parse((settled as { at: string }).at)).toBeGreaterThanOrEqual(before);
+
+    config.set('anonymization:settled:org-1:tpl-1', { runId: 7 }, 'anonymizationCheckpoints');
+    expect(new MaskingCheckpointStore(config).lastSettled('org-1', 'tpl-1')).toBe('unread');
+  });
+
+  it('takes back, once a whole run saved or cleared where it got, the note of a run that died, not that of one alive', () => {
+    new MaskingCheckpointStore(config).markWriting(mark('run-1'));
+    new MaskingCheckpointStore(config, 'run-2').clear('org-1', 'tpl-1');
+    // A run that is no whole run leaves it.
+    expect(new MaskingCheckpointStore(config).writingMark('org-1', 'tpl-1')).toEqual(mark('run-1'));
+
+    new MaskingCheckpointStore(config, 'run-2', true).clear('org-1', 'tpl-1');
+    expect(new MaskingCheckpointStore(config).writingMark('org-1', 'tpl-1')).toBeUndefined();
+
+    // The process that started this test, alive, writing since a moment ago.
+    const alive = {
+      ...mark('run-3'),
+      startedAt: new Date().toISOString(),
+      writer: { pid: process.ppid, hostStartedAt: new Date().toISOString() },
+    };
+    new MaskingCheckpointStore(config).markWriting(alive);
+    new MaskingCheckpointStore(config, 'run-4', true).save(checkpoint({ id: 'run-4' }));
+    expect(new MaskingCheckpointStore(config).writingMark('org-1', 'tpl-1')).toEqual(alive);
   });
 
   it('reads a kept entry that is no note as unread, never as none', () => {

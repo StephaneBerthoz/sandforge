@@ -426,7 +426,12 @@ mask:
   not read, was given up by its run as it went on, is still written by a
   process alive, or could not be kept as a checkpoint: such a journal is
   never taken for a run that wrote nothing, nor for one to start over, and
-  the refusal names it. A run that sent no write leaves where the run before
+  the refusal names it. A journal begun before a run said where it got --
+  its own run's, given up on an error and left on the disk, or one a host
+  that keeps no journal never read -- is never taken for where the org
+  stands, and is removed. A run of every record of its objects, no resume,
+  read to its end, takes back the note of a run that died, even when it had
+  nothing left to write. A run that sent no write leaves where the run before
   it stopped as it was. A note that cannot be kept stops the run before its
   first write, nothing masked. On the command line, `--resume` and its dry
   run say the same refusal, exit 1, and the same line without `--resume`

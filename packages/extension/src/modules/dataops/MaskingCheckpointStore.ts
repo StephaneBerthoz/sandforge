@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import * as z from 'zod';
 import type { AnonymizationTemplateRule, MaskingResumeObject } from '@sandforge/shared';
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { writtenElsewhere } from '../sync/runWriter.js';
 
 /** Key prefix for masking checkpoints in the config store. */
 const CHECKPOINT_PREFIX = 'anonymization:checkpoint:';
@@ -12,6 +13,16 @@ const CHECKPOINT_CATEGORY = 'anonymizationCheckpoints';
 
 /** Key prefix for the mark a masking run of whole objects leaves as it begins writing. */
 const WRITING_PREFIX = 'anonymization:writing:';
+
+/** Key prefix for when the last run of a template on an org said where it got. */
+const SETTLED_PREFIX = 'anonymization:settled:';
+
+/**
+ * The last run of a template on an org that said where it got, as it ended,
+ * and when: a journal begun before then says no more where the org stands
+ * (`maskingWriteAhead.ts`).
+ */
+const settledSchema = z.object({ runId: z.string().min(1).max(200), at: z.string() });
 
 /**
  * The most record ids the org refused that a checkpoint keeps, over all its
@@ -324,10 +335,14 @@ export class MaskingCheckpointStore {
    * @param configStore - The configuration store backend.
    * @param by - The run whose checkpoint this store saves or clears: once it
    *   has, the run said where it got, and its mark goes.
+   * @param whole - Of that run, whether it was a run of every record of its
+   *   objects, no resume and not in slices, read to its end: what it says
+   *   then takes the place of the mark a run that died left too.
    */
   constructor(
     private readonly configStore: ConfigStore,
     private readonly by?: string,
+    private readonly whole = false,
   ) {}
 
   /**
@@ -395,7 +410,7 @@ export class MaskingCheckpointStore {
       checkpoint,
       CHECKPOINT_CATEGORY,
     );
-    this.unmark(checkpoint.orgId, checkpoint.templateId);
+    this.said(checkpoint.orgId, checkpoint.templateId);
   }
 
   /**
@@ -404,7 +419,48 @@ export class MaskingCheckpointStore {
    */
   clear(orgId: string, templateId: string): void {
     this.configStore.delete(this.key(orgId, templateId));
+    this.said(orgId, templateId);
+  }
+
+  /**
+   * The run this store is of saved or cleared where it got, in place of what
+   * the store held: its mark goes, and when it did is kept, so that no
+   * journal begun before it is taken for where the org stands. A journal
+   * given up on an error and left on the disk, its run's mark gone with the
+   * run's end, was adopted, and a resume masked again what the run had masked
+   * past where the journal stopped. Of a whole run, the mark of a run that
+   * died goes too, and one that does not read: the run read every record
+   * since, and the store holds its word alone. Nothing for a store of no run.
+   */
+  private said(orgId: string, templateId: string): void {
+    if (this.by === undefined) return;
     this.unmark(orgId, templateId);
+    this.configStore.set(
+      `${SETTLED_PREFIX}${orgId}:${templateId}`,
+      { runId: this.by, at: new Date().toISOString() },
+      CHECKPOINT_CATEGORY,
+    );
+    const mark = this.whole ? this.writingMark(orgId, templateId) : undefined;
+    if (
+      mark === 'unread' ||
+      (mark !== undefined && !writtenElsewhere({ writer: mark.writer, startedAt: mark.startedAt }))
+    ) {
+      this.configStore.delete(this.markKey(orgId, templateId));
+    }
+  }
+
+  /**
+   * When the last run of the template on the org said where it got, and
+   * which; `unread` for an entry that does not read as one.
+   */
+  lastSettled(
+    orgId: string,
+    templateId: string,
+  ): { runId: string; at: string } | 'unread' | undefined {
+    const key = `${SETTLED_PREFIX}${orgId}:${templateId}`;
+    if (!this.configStore.has(key)) return undefined;
+    const parsed = settledSchema.safeParse(this.configStore.get(key));
+    return parsed.success && Number.isFinite(Date.parse(parsed.data.at)) ? parsed.data : 'unread';
   }
 
   /**

@@ -82,7 +82,15 @@
  */
 
 import { createHash } from 'node:crypto';
-import { appendFileSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import * as path from 'node:path';
 
 import * as z from 'zod';
@@ -535,6 +543,22 @@ export class MaskingJournals {
         state: 'writing',
         refusal: resumeRefusals.writtenElsewhere(run, head.runId, head.writer.pid),
       };
+    }
+    // Begun before a run said where it got — its own run ended, the journal
+    // given up and left; or a run before it whose journal stayed — it says no
+    // more where the org stands: the store holds what that run said.
+    const settled = checkpoints.lastSettled(orgId, templateId);
+    if (
+      settled === 'unread' ||
+      (settled !== undefined && Date.parse(settled.at) > Date.parse(head.startedAt))
+    ) {
+      removeQuietly(file);
+      this.deps.log(
+        `[WARN] dataops:anonymize: ${file}, the journal of masking run ${head.runId}, was ` +
+          `begun before ${settled === 'unread' ? 'a run' : `run ${settled.runId}`} said where ` +
+          `it got: it is not taken for where the org stands${existsSync(file) ? ', and is left as it is' : ', and is removed'}.`,
+      );
+      return { state: 'none' };
     }
     // Given up as the run went, and left on the disk: it stops short of where the run got.
     const mark = checkpoints.writingMark(orgId, templateId);
