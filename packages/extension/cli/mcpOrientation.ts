@@ -689,22 +689,49 @@ export function readTypedWord(
 
 /**
  * The removal a take-back line names: the file after `--remove`, the org
- * after `--target`, and the switches after them. Undefined for any other
- * line, or one that does not read back whole.
+ * after `--target`, the folder after `--store` — the saved configuration of
+ * a Sync run —, and the switches after them. Undefined for any other line,
+ * or one that does not read back whole. Read with switches alone, a line
+ * that named a store was read as no removal, and its run as one no tool of
+ * this server takes back.
  */
 export function removalOfLine(
   line: string,
   platform: NodeJS.Platform = process.platform,
-): { run: string; target: string; switches: string[] } | undefined {
+): { run: string; target: string; switches: string[]; store?: string } | undefined {
   const at = line.indexOf(' --remove ');
   if (at === -1) return undefined;
   const run = readTypedWord(line.slice(at + ' --remove '.length), platform);
   if (!run?.rest.startsWith(' --target ')) return undefined;
   const target = readTypedWord(run.rest.slice(' --target '.length), platform);
   if (!target) return undefined;
-  const switches = target.rest.split(' ').filter((word) => word !== '');
-  if (!switches.every((word) => /^--[a-z-]+$/.test(word))) return undefined;
-  return { run: run.word, target: target.word, switches };
+  const switches: string[] = [];
+  let store: string | undefined;
+  let rest = target.rest;
+  for (;;) {
+    const next = rest.replace(/^ +/, '');
+    if (next === '') break;
+    // A word not set apart from the one before it by a space.
+    if (next === rest) return undefined;
+    if (next.startsWith('--store ') && store === undefined) {
+      const folder = readTypedWord(next.slice('--store '.length), platform);
+      if (!folder) return undefined;
+      store = folder.word;
+      rest = folder.rest;
+      continue;
+    }
+    const space = next.indexOf(' ');
+    const word = space === -1 ? next : next.slice(0, space);
+    if (!/^--[a-z-]+$/.test(word)) return undefined;
+    switches.push(word);
+    rest = space === -1 ? '' : next.slice(space);
+  }
+  return {
+    run: run.word,
+    target: target.word,
+    switches,
+    ...(store !== undefined ? { store } : {}),
+  };
 }
 
 /** A call of a tool of this server, as `tools/call` takes it. */
@@ -911,7 +938,10 @@ export function rowTakeBack(
     removal === undefined ||
     removal.switches.includes('--sweep-list') ||
     !RUN_ARGUMENT.test(removal.run) ||
-    removal.run.length > 4096
+    removal.run.length > 4096 ||
+    // A store goes with a Sync run alone, one line, as `run_remove` takes it.
+    (removal.store !== undefined &&
+      (row.module !== 'sync' || !RUN_ARGUMENT.test(removal.store) || removal.store.length > 4096))
   ) {
     return {
       takeBack: { ...base, line },
@@ -923,6 +953,7 @@ export function rowTakeBack(
     };
   }
   const module = row.module;
+  const store = removal.store !== undefined ? { store: removal.store } : {};
   const named = { module, org, run: removal.run };
   const changed = removal.switches.includes('--include-changed');
   const preview: CallOffer | undefined =
@@ -932,8 +963,15 @@ export function rowTakeBack(
           name: 'run_remove',
           arguments: { ...named, preview: true, ...(changed ? { includeChanged: true } : {}) },
         };
-  const remove: CallOffer = { name: 'run_remove', arguments: { ...named, confirm: org } };
-  const said = `run_remove with module "${module}", org "${org}" and run "${removal.run}"`;
+  const remove: CallOffer = {
+    name: 'run_remove',
+    arguments: { ...named, ...store, confirm: org },
+  };
+  const said =
+    removal.store !== undefined
+      ? `run_remove with module "${module}", org "${org}", run "${removal.run}" and store ` +
+        `"${removal.store}"`
+      : `run_remove with module "${module}", org "${org}" and run "${removal.run}"`;
   const lines = [head, ...(callWords !== undefined ? [callWords] : [])];
   if (preview !== undefined) {
     lines.push(
