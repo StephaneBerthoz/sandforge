@@ -852,11 +852,24 @@ describe('ForgeAnonymizer', () => {
           { Prenom_Patronyme__c: 'Martinez', Reference__c: 'Dossier Martinez - 2024' },
           { Prenom_Patronyme__c: 'Martinez-Dean', Reference__c: 'Dossier Martinez-Dean - 2024' },
           { FirstName_Alias__c: 'Garcia', Reference__c: 'Dossier Garcia - 2024' },
+          { Prenom_N__c: 'Martinez', Reference__c: 'Dossier Martinez - 2024' },
+          { Vorname_N__c: 'Martinez', Reference__c: 'Dossier Martinez - 2024' },
+          { FirstName_S__c: 'Martinez', Reference__c: 'Dossier Martinez - 2024' },
         ],
-        sourceIds: ['003000000000001AAA', '003000000000002AAA', '003000000000003AAA'],
+        sourceIds: [
+          '003000000000001AAA',
+          '003000000000002AAA',
+          '003000000000003AAA',
+          '003000000000004AAA',
+          '003000000000005AAA',
+          '003000000000006AAA',
+        ],
         fields: [
           { name: 'Prenom_Patronyme__c', type: 'string' },
           { name: 'FirstName_Alias__c', type: 'string' },
+          { name: 'Prenom_N__c', type: 'string' },
+          { name: 'Vorname_N__c', type: 'string' },
+          { name: 'FirstName_S__c', type: 'string' },
         ],
         methods: {},
         everything: true,
@@ -868,6 +881,11 @@ describe('ForgeAnonymizer', () => {
       expect(first.Reference__c).toBe(`Dossier ${String(first.Prenom_Patronyme__c)} - 2024`);
       expect(second.Reference__c).toBe(`Dossier ${String(second.Prenom_Patronyme__c)} - 2024`);
       expect(third.Reference__c).toBe(`Dossier ${String(third.FirstName_Alias__c)} - 2024`);
+      // A letter alone beside the first name, N for nom, S for surname.
+      const [, , , n, nachname, surname] = rows;
+      expect(n.Reference__c).toBe(`Dossier ${String(n.Prenom_N__c)} - 2024`);
+      expect(nachname.Reference__c).toBe(`Dossier ${String(nachname.Vorname_N__c)} - 2024`);
+      expect(surname.Reference__c).toBe(`Dossier ${String(surname.FirstName_S__c)} - 2024`);
     });
 
     it('looks for a name of several words alone whatever its field says: VornameName__c, Prenom_Patronyme__c', () => {

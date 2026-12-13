@@ -449,6 +449,9 @@ describe('anonymizeSyncRow', () => {
       ['Prenom_Patronyme__c', 'Martinez'],
       ['Prenom_Patronyme__c', 'Martinez-Dean'],
       ['FirstName_Alias__c', 'Garcia'],
+      ['Prenom_N__c', 'Martinez'],
+      ['Vorname_N__c', 'Martinez'],
+      ['FirstName_S__c', 'Martinez'],
     ]) {
       const row: Record<string, unknown> = {
         [field]: value,

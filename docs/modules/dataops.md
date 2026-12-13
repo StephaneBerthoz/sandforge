@@ -519,9 +519,10 @@ mask:
   the case, the accents and the signs around it,
   `(unknown)` and `NON RENSEIGNE` among them --: typed in its department
   too, it stays there. The record's first name -- a value of one word, of a
-  field whose name says a first name, a given name, a prénom or a Vorname
-  and, besides, only a role, an ordinal or a number,
-  `Customer_First_Name__c`; any other value, a whole name or the value of a
+  field whose name says a first name, a given name, a prénom or a Vorname,
+  its plural's letter ending it, `Prenoms`, and, besides, only a role, an
+  ordinal or a number, `Customer_First_Name__c`, never a letter alone,
+  `Prenom_N__c`; any other value, a whole name or the value of a
   field whose name says another word, `Nom_Prenom__c` or
   `Prenom_Patronyme__c`, is looked for alone, and there a first name that is
   a common word takes "Dean of Students" for the record's, as in 1.90.0 --

@@ -445,6 +445,18 @@ describe('redactShortText', () => {
       'Prenom_NJF__c',
       'Vorname_Familie__c',
       'FirstName_Alias__c',
+      // A letter alone, N for nom or Nachname, S for surname: no plural.
+      'Prenom_N__c',
+      'N_Prenom__c',
+      'PrenomN__c',
+      'Prenom_N__pc',
+      'Vorname_N__c',
+      'VornameN__c',
+      'FirstName_S__c',
+      'First_Name_S__c',
+      'S_FirstName__c',
+      'FirstName_N__c',
+      'prenomsnom__c',
     ]) {
       expect(isFirstNameField(field), field).toBe(false);
       for (const [text, value] of [
@@ -482,6 +494,8 @@ describe('redactShortText', () => {
       'acme__First_Name__c',
       'Vornamen__c',
       'Prenoms__c',
+      'FirstNames__c',
+      'PRENOMS__c',
     ]) {
       expect(isFirstNameField(field), field).toBe(true);
       const named: KnownValue[] = [

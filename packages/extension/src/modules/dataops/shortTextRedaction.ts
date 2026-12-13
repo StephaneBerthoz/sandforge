@@ -338,16 +338,39 @@ function isPlaceholder(original: string): boolean {
  * The words of a field's API name that say it holds a first name, as the
  * personal data detector reads a person's name: a first name, a given name, a
  * "prénom", a "Vorname" — `FirstName`, `First_Name__c`, `CustomerFirstName__c`.
- * Without their plural's letter: "Vornamen" took the N of `VornameName__c`,
- * and the field was read as a first name; what follows is read for a name.
+ * Their plural's letter is taken with them only where it ends the word
+ * ({@link pluralOf}): "Vornamen" took the N of `VornameName__c`, and the
+ * field was read as a first name; what follows is read for a name.
  */
-const FIRST_NAME_WORDS = /first[\s_]?name|given[\s_]?name|pr[eé]nom|vorname/gi;
+const FIRST_NAME_WORDS = /(first[\s_]?name|given[\s_]?name|pr[eé]nom|vorname)([sn]?)/giu;
+
+/**
+ * Whether the letter after a word of a first name is its plural's — an S
+ * after a first name, a given name or a prénom, an N after a Vorname —:
+ * written in the word's case and ending it — `Prenoms`, `FirstNames`,
+ * `Vornamen`, `PRENOMS` —, never the first letter of another word —
+ * `VornameName__c`, `PrenomN__c` — nor a letter alone.
+ *
+ * @param word - The word of a first name, as written.
+ * @param letter - The letter after it, if any.
+ * @param after - What follows the letter.
+ */
+function pluralOf(word: string, letter: string, after: string): boolean {
+  if (letter === '') return false;
+  const expected = /^vorname$/i.test(word) ? 'n' : 's';
+  if (letter.toLowerCase() !== expected) return false;
+  const last = word.charAt(word.length - 1);
+  const inItsCase =
+    letter === letter.toLowerCase() ? last === last.toLowerCase() : word === word.toUpperCase();
+  return inItsCase && !/^\p{Ll}/u.test(after);
+}
 
 /**
  * The words a field's API name may say beside those of a first name and
- * still hold one, in lower case: a role, an ordinal, a plural's letter —
- * `Customer_First_Name__c`, `Kunde_Vorname__c`, `First_Applicant_First_Name__c`,
- * `Prenoms__c`. Any other word may say a name: a list of the words that do
+ * still hold one, in lower case: a role, an ordinal —
+ * `Customer_First_Name__c`, `Kunde_Vorname__c`, `First_Applicant_First_Name__c`.
+ * A letter alone is none: N says a nom or a Nachname, S a surname, and
+ * `Prenom_N__c` kept a last name in the text. Any other word may say a name: a list of the words that do
  * is never whole, and "Patronyme", "LN" or "Alias" beside a prénom left a
  * last name of one word to the rule of a first name, which kept it in the
  * text. A number, a namespace and the suffix of a custom field say nothing.
@@ -364,9 +387,6 @@ const NO_NAME_WORDS: ReadonlySet<string> = new Set([
   // An ordinal: what "first" said in "first name" is taken out with it.
   'first',
   'second',
-  // A plural's letter: "Prenoms", "Vornamen".
-  's',
-  'n',
 ]);
 
 /**
@@ -383,7 +403,11 @@ const NO_NAME_WORDS: ReadonlySet<string> = new Set([
  */
 export function isFirstNameField(apiName: string): boolean {
   const bare = apiName.replace(/__(?:c|pc)$/i, '').replace(/^[A-Za-z0-9]+__/, '');
-  const rest = bare.replace(FIRST_NAME_WORDS, ' ');
+  const rest = bare.replace(
+    FIRST_NAME_WORDS,
+    (all: string, word: string, letter: string, at: number) =>
+      pluralOf(word, letter, bare.slice(at + all.length)) ? ' ' : ` ${letter}`,
+  );
   if (rest === bare) return false;
   return rest
     .replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2')
