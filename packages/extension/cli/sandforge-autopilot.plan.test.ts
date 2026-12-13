@@ -16,6 +16,7 @@ import type { ForgeTargetAutomation } from '@sandforge/shared';
 import { loadOrg, makeConn } from './sfSession.js';
 import {
   autopilotInterruptedLine,
+  lookupsOutsideRunLines,
   main,
   parseArgs,
   sourceReadsLine,
@@ -676,5 +677,45 @@ describe('sandforge-autopilot — what the command line refuses, and how a run e
     expect(process.exitCode).toBe(143);
     expect(process.listenerCount('SIGTERM')).toBe(0);
     expect(process.listenerCount('SIGINT')).toBe(0);
+  });
+});
+
+describe('the lookups a plan says a table cut short leaves empty', () => {
+  const refusal = {
+    statusCode: 'PARENT_OUTSIDE_RUN',
+    fields: ['AccountId'],
+    count: 5,
+    message: 'the Account record its AccountId names is not among the first 5 …',
+  };
+
+  it('says up to how many records keep each lookup empty: those it writes, of those it copies', () => {
+    // The plan counts the records it copies; a record held back or refused
+    // keeps nothing empty, and the run said 3 where the plan said x5.
+    expect(lookupsOutsideRunLines(new Map([['Opportunity', [refusal]]]), [])).toEqual([
+      'lookups the run leaves empty, the record they name past the first records by Id it ' +
+        'copies of a table cut short (1 object(s)):',
+      `  Opportunity  PARENT_OUTSIDE_RUN [AccountId] up to 5: ${refusal.message}`,
+    ]);
+  });
+
+  it('says whose lookups a read that did not finish leaves untold: of the object, at its records, or both', () => {
+    const lines = lookupsOutsideRunLines(new Map(), [
+      { objectApiName: 'Opportunity', why: 'INVALID_TYPE', untold: 'ownLookups' },
+      { objectApiName: 'Account', why: 'INVALID_TYPE', untold: 'lookupsAtIt' },
+      {
+        objectApiName: 'Contact',
+        why: 'the read stopped at 2 of the 5 records copied',
+        untold: 'both',
+      },
+    ]);
+
+    expect(lines.slice(1)).toEqual([
+      '  not told: the lookups of Opportunity, whose read did not finish (INVALID_TYPE); the ' +
+        'run says those it leaves empty',
+      '  not told: the lookups at Account records, whose read did not finish (INVALID_TYPE); ' +
+        'the run says those it leaves empty',
+      '  not told: the lookups of Contact and those at its records, whose read did not finish ' +
+        '(the read stopped at 2 of the 5 records copied); the run says those it leaves empty',
+    ]);
   });
 });

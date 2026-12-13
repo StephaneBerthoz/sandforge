@@ -1612,7 +1612,12 @@ describe('the lookups a table cut to its first records by Id leaves empty, said 
 
     expect(found.lookups).toEqual([]);
     expect(found.unread).toEqual([
-      { objectApiName: 'Account', why: 'INVALID_TYPE: sObject type is not supported' },
+      {
+        objectApiName: 'Account',
+        why: 'INVALID_TYPE: sObject type is not supported',
+        // One read for both: the accounts' own parent, and the lookups at them.
+        untold: 'both',
+      },
     ]);
   });
 
@@ -1634,7 +1639,11 @@ describe('the lookups a table cut to its first records by Id leaves empty, said 
 
     expect(found.lookups.some((lookup) => lookup.objectApiName === 'Opportunity')).toBe(false);
     expect(found.unread).toEqual([
-      { objectApiName: 'Opportunity', why: 'INVALID_TYPE: sObject type is not supported' },
+      {
+        objectApiName: 'Opportunity',
+        why: 'INVALID_TYPE: sObject type is not supported',
+        untold: 'ownLookups',
+      },
     ]);
   });
 
@@ -1653,6 +1662,7 @@ describe('the lookups a table cut to its first records by Id leaves empty, said 
     expect(found.unread).toContainEqual({
       objectApiName: 'Account',
       why: 'the read stopped at 2 of the 5 records copied',
+      untold: 'both',
     });
   });
 

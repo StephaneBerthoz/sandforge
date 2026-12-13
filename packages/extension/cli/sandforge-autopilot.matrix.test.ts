@@ -425,7 +425,7 @@ describe('sandforge-autopilot — the matrix of five accounts and five opportuni
       expect(err.join('')).toContain(
         'lookups the run leaves empty, the record they name past the first records by Id it ' +
           'copies of a table cut short (1 object(s)):\n' +
-          `  Opportunity  PARENT_OUTSIDE_RUN [AccountId] x5: ${ACCOUNT_PAST_THE_CUT.message}\n`,
+          `  Opportunity  PARENT_OUTSIDE_RUN [AccountId] up to 5: ${ACCOUNT_PAST_THE_CUT.message}\n`,
       );
     });
 

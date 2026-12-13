@@ -201,9 +201,15 @@ export interface LookupsPastTheCut {
   /**
    * The objects whose read failed, or stopped short of the records the run
    * copies: of the lookups that depend on it, nothing is told — which is not
-   * that none is left empty.
+   * that none is left empty. `untold` says which: the object's own lookups
+   * (`ownLookups`), those at its records (`lookupsAtIt`), or both, when one
+   * read was for both.
    */
-  unread: Array<{ objectApiName: ApiName; why: string }>;
+  unread: Array<{
+    objectApiName: ApiName;
+    why: string;
+    untold: 'ownLookups' | 'lookupsAtIt' | 'both';
+  }>;
   /** The requests the reads sent the source. */
   requests: number;
 }
@@ -649,12 +655,16 @@ export class SchemaScanner {
     }
     if (needed.size === 0) return found;
 
-    const unread = new Map<ApiName, string>();
+    const unread = new Map<
+      ApiName,
+      { why: string; untold: LookupsPastTheCut['unread'][number]['untold'] }
+    >();
     /** The first `bound` records of an object by Id, with `fields`; undefined when not all read. */
     const readFirst = async (
       name: ApiName,
       fields: readonly string[],
       bound: number,
+      untold: LookupsPastTheCut['unread'][number]['untold'],
     ): Promise<Record<string, unknown>[] | undefined> => {
       try {
         const { records, truncated } = await this.readAll(
@@ -665,12 +675,15 @@ export class SchemaScanner {
         );
         const rows = records.slice(0, bound);
         if (truncated && rows.length < bound) {
-          unread.set(name, `the read stopped at ${rows.length} of the ${bound} records copied`);
+          unread.set(name, {
+            why: `the read stopped at ${rows.length} of the ${bound} records copied`,
+            untold,
+          });
           return undefined;
         }
         return rows;
       } catch (err) {
-        unread.set(name, extractErrorMessage(err));
+        unread.set(name, { why: extractErrorMessage(err), untold });
         return undefined;
       }
     };
@@ -687,6 +700,7 @@ export class SchemaScanner {
         name,
         [...new Set(lookups.map((lookup) => lookup.field))],
         scan.recordCounts.get(name) ?? 0,
+        cut.has(name) && needed.has(name) ? 'both' : 'ownLookups',
       );
       if (!rows) continue;
       rowsOf.set(name, rows);
@@ -695,7 +709,7 @@ export class SchemaScanner {
     }
     for (const name of needed) {
       if (kept.has(name) || unread.has(name)) continue;
-      const rows = await readFirst(name, [], cut.get(name) ?? 0);
+      const rows = await readFirst(name, [], cut.get(name) ?? 0, 'lookupsAtIt');
       if (rows) keep(name, rows);
     }
 
@@ -729,7 +743,11 @@ export class SchemaScanner {
       }
     }
     found.lookups = [...counts.values()];
-    found.unread = [...unread].map(([objectApiName, why]) => ({ objectApiName, why }));
+    found.unread = [...unread].map(([objectApiName, { why, untold }]) => ({
+      objectApiName,
+      why,
+      untold,
+    }));
     found.requests = source.requests();
     return found;
   }

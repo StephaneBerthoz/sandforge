@@ -1309,9 +1309,11 @@ export async function main(argv: string[] = process.argv): Promise<void> {
             // The records a closed record type holds back, per object, as a
             // real run's objectOutcomes count them: absent when none.
             ...(heldBack.size > 0 ? { recordTypesHeldBack: Object.fromEntries(heldBack) } : {}),
-            // The lookups a table cut short leaves empty, per object, as a
-            // real run's lookups count them: absent when none. And the reads
-            // that failed, of which nothing is told: absent when none did.
+            // The lookups a table cut short leaves empty, per object, in the
+            // shape of a real run's lookups, each `count` the records copied
+            // that name such a record — at most what the run says, which
+            // counts those it writes: absent when none. And the reads that
+            // did not finish, of which nothing is told: absent when none.
             ...(outsideRun.size > 0 ? { lookupsOutsideRun: Object.fromEntries(outsideRun) } : {}),
             ...((pastTheCut?.unread.length ?? 0) > 0
               ? { lookupsOutsideRunUnread: pastTheCut?.unread }
@@ -1597,8 +1599,12 @@ function recordTypesHeldBackLines(
 /**
  * The lookups a plan says the run leaves empty, the record they name past the
  * first records by Id it copies of a table cut short: per object, one entry
- * per lookup, under the code and in the shape a real run counts them by in
- * its `lookups`, with how many of the records it copies name such a record.
+ * per lookup, under the code and in the shape a real run gives them in its
+ * `lookups`. Its `count` is of the records the run copies that name such a
+ * record: at most what the run then says, which counts those it writes — a
+ * record held back for its record type or its parent, or refused, keeps none.
+ * On a matrix of five opportunities, two held back, the plan said 5 and the
+ * run 3.
  */
 export function lookupsOutsideRunOf(
   found: Pick<LookupsPastTheCut, 'lookups'> | undefined,
@@ -1622,12 +1628,13 @@ export function lookupsOutsideRunOf(
 
 /**
  * What a plan says of {@link lookupsOutsideRunOf}: per object, a line per
- * lookup, then a line per read that failed, which tells nothing of the
- * lookups it was for. Nothing when there is neither.
+ * lookup with up to how many records keep it empty, then a line per read that
+ * failed, which tells nothing of the lookups it was for — the object's own,
+ * those at its records, or both. Nothing when there is neither.
  */
 export function lookupsOutsideRunLines(
   outsideRun: ReadonlyMap<string, readonly AutopilotRefusal[]>,
-  unread: ReadonlyArray<{ objectApiName: string; why: string }>,
+  unread: LookupsPastTheCut['unread'],
 ): string[] {
   if (outsideRun.size === 0 && unread.length === 0) return [];
   const lines = [
@@ -1638,14 +1645,22 @@ export function lookupsOutsideRunLines(
     for (const refusal of refusals) {
       lines.push(
         `  ${objectApiName}  ${refusal.statusCode} [${refusal.fields.join(', ')}] ` +
-          `x${refusal.count}: ${refusal.message}`,
+          `up to ${refusal.count}: ${refusal.message}`,
       );
     }
   }
-  for (const { objectApiName, why } of unread) {
+  const untoldWords: Record<
+    LookupsPastTheCut['unread'][number]['untold'],
+    (name: string) => string
+  > = {
+    ownLookups: (name) => `the lookups of ${name}`,
+    lookupsAtIt: (name) => `the lookups at ${name} records`,
+    both: (name) => `the lookups of ${name} and those at its records`,
+  };
+  for (const { objectApiName, why, untold } of unread) {
     lines.push(
-      `  not told of the lookups that read ${objectApiName}: ${why}; the run says those it ` +
-        'leaves empty',
+      `  not told: ${untoldWords[untold](objectApiName)}, whose read did not finish (${why}); ` +
+        'the run says those it leaves empty',
     );
   }
   return lines;
