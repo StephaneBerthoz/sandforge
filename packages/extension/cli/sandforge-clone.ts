@@ -72,7 +72,6 @@ import type {
   ForgeAutomationWrite,
   ForgeBulkJobPastMute,
   ForgeConfig,
-  ForgeContactPointKind,
   ForgeContactPointsReport,
   ForgeDecisionApplied,
   ForgeDepth,
@@ -208,11 +207,7 @@ import {
   namespaceMismatches,
 } from '../src/modules/sync/RecordTypeMapper.js';
 import type { RecordTypeInfo, RecordTypeMapping } from '../src/modules/sync/RecordTypeMapper.js';
-import {
-  PIIDetector,
-  contactPointOf,
-  personalFieldsByApiName,
-} from '../src/core/precheck/PIIDetector.js';
+import { PIIDetector, personalFieldsByApiName } from '../src/core/precheck/PIIDetector.js';
 import {
   readOrgClassification,
   toolingReadOf,
@@ -500,6 +495,7 @@ import {
 } from './clone/productionSource.js';
 import { fieldsNotWrittenLines } from './clone/fieldsNotWritten.js';
 import { gapDetail } from './clone/gapDetail.js';
+import { neutralizedUpsertKeys, upsertKeyLines, upsertKeysOf } from './clone/upsertKeys.js';
 import {
   filesDryRunRefusals,
   notRolledBackJson,
@@ -2493,61 +2489,6 @@ export function contactPointLines(report: ForgeContactPointsReport, dryRun: bool
         ]
       : []),
     ...refusedFormsLines(report).map((line) => `  ${line}`),
-  ];
-}
-
-/** An external id `--upsert` may match the target's records by, written neutralized. */
-export interface NeutralizedUpsertKey {
-  objectApiName: string;
-  field: string;
-  kind: ForgeContactPointKind;
-}
-
-/**
- * The external ids `--upsert` may match the target's records by that hold an
- * email address or a phone number, which the run writes neutralized unless
- * `--keep-contact-points`: of each object the run writes, the createable
- * external ids the source describes, the fields the writer picks its key
- * among. Exported so it can be tested.
- *
- * @param objects - Per object, its fields as the source describes them.
- */
-export function neutralizedUpsertKeys(
-  objects: ReadonlyArray<{
-    objectApiName: string;
-    fields: ReadonlyArray<{
-      name: string;
-      type: string;
-      externalId?: boolean;
-      createable?: boolean;
-    }>;
-  }>,
-): NeutralizedUpsertKey[] {
-  return objects.flatMap(({ objectApiName, fields }) =>
-    fields.flatMap((field) => {
-      if (field.externalId !== true || field.createable === false) return [];
-      const kind = contactPointOf(field.name, String(field.type).toLowerCase());
-      return kind ? [{ objectApiName, field: field.name, kind }] : [];
-    }),
-  );
-}
-
-/**
- * What a run that upserts by a neutralized contact point is told before it
- * writes: the key it writes is not the address the target's own copy holds,
- * so that copy is not matched, and the run creates a record beside it. A copy
- * an earlier neutralized run wrote is matched: the key is written the same
- * from one run to the next. Exported so it can be tested.
- */
-export function upsertKeyLines(keys: readonly NeutralizedUpsertKey[], target: string): string[] {
-  if (keys.length === 0) return [];
-  return [
-    `upsert keys: --upsert matches the records of ${target} by these external ids, which the run ` +
-      'writes neutralized (emails under .invalid, phone numbers in a fictional range): a record ' +
-      `of ${target} holding the real address or number is not matched, and the run creates ` +
-      'another beside it; one an earlier run wrote neutralized is. --keep-contact-points matches ' +
-      'the real ones',
-    ...keys.map(({ objectApiName, field, kind }) => `  ${objectApiName}.${field} (${kind})`),
   ];
 }
 
@@ -6653,26 +6594,19 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   })) {
     say(line);
   }
-  // What --upsert matches the target's records by, when the run writes it
-  // neutralized: an email key went out as `x@y.com.invalid` and matched no
-  // copy holding the real address. Said before anything is written, and
-  // given to a CI job under `neutralizedUpsertKeys`.
+  // What --upsert matches the target's records by, each key named, said
+  // before anything is written; those the run writes neutralized given to a
+  // CI job under `neutralizedUpsertKeys`: an email key went out as
+  // `x@y.com.invalid` and matched no copy holding the real address.
+  const keysOfUpsert = args.upsert
+    ? await upsertKeysOf(
+        graph.nodes.filter((node) => node.included).map((node) => node.objectApiName),
+        async (objectApiName) => (await describe(args.source, objectApiName)).fields,
+      )
+    : undefined;
   const upsertKeys =
-    args.upsert && !args.keepContactPoints
-      ? neutralizedUpsertKeys(
-          await Promise.all(
-            graph.nodes
-              .filter((node) => node.included)
-              .map(async ({ objectApiName }) => ({
-                objectApiName,
-                fields: await describe(args.source, objectApiName)
-                  .then((described) => described.fields)
-                  .catch(() => []),
-              })),
-          ),
-        )
-      : [];
-  for (const line of upsertKeyLines(upsertKeys, args.target)) say(line);
+    keysOfUpsert && !args.keepContactPoints ? neutralizedUpsertKeys(keysOfUpsert) : [];
+  for (const line of upsertKeyLines(keysOfUpsert, args.target, args.keepContactPoints)) say(line);
   // What fires as the clone inserts its records is no longer only said: the
   // panel puts it to the user before it reads anything, and the command,
   // with no one to ask, writes nothing unless told to go on regardless. A

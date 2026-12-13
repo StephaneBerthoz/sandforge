@@ -2386,6 +2386,11 @@ describe('sandforge-clone describes', () => {
       expect(printed.join('\n')).toMatch(/Contact\s+1\s+depth 1\s+\(excluded\)/);
     });
 
+    /** The line that opens what --upsert matches the target's records by. */
+    const UPSERT_KEYS =
+      'upsert keys: --upsert matches the records of TGT by these external ids, of each object ' +
+      'one every row of a page holds a value of, each value once; a page none fits is inserted';
+
     describe('with --upsert by an email external id', () => {
       /** The contact's describe, with an email external id an upsert matches by. */
       const keyed = object('Contact', '003', [
@@ -2422,14 +2427,14 @@ describe('sandforge-clone describes', () => {
         expect(await run(argv('--dry-run', '--skip-preflight', '--upsert'))).toBeUndefined();
 
         const at = printed.findIndex((line) => line.startsWith('upsert keys: '));
-        expect(printed[at]).toBe(
-          'upsert keys: --upsert matches the records of TGT by these external ids, which the ' +
-            'run writes neutralized (emails under .invalid, phone numbers in a fictional range): ' +
-            'a record of TGT holding the real address or number is not matched, and the run ' +
-            'creates another beside it; one an earlier run wrote neutralized is. ' +
+        expect(printed.slice(at, at + 3)).toEqual([
+          UPSERT_KEYS,
+          '  Contact.Login_Email__c (email, written neutralized)',
+          '  a key written neutralized (emails under .invalid, phone numbers in a fictional ' +
+            'range) matches no record of TGT holding the real address or number, and the run ' +
+            'creates another beside it; one an earlier run wrote neutralized is matched. ' +
             '--keep-contact-points matches the real ones',
-        );
-        expect(printed[at + 1]).toBe('  Contact.Login_Email__c (email)');
+        ]);
         expect(at).toBeLessThan(printed.indexOf('record-type mapping…'));
       });
 
@@ -2451,14 +2456,66 @@ describe('sandforge-clone describes', () => {
         ]);
       });
 
-      it('says nothing of it with --keep-contact-points, or without --upsert', async () => {
-        for (const extra of [['--upsert', '--keep-contact-points'], []]) {
-          withFakeOrgs();
+      it('names the key as any other with --keep-contact-points, which writes it as read', async () => {
+        withFakeOrgs();
+
+        expect(
+          await run(argv('--dry-run', '--skip-preflight', '--upsert', '--keep-contact-points')),
+        ).toBeUndefined();
+
+        const at = printed.findIndex((line) => line.startsWith('upsert keys: '));
+        expect(printed.slice(at, at + 2)).toEqual([UPSERT_KEYS, '  Contact.Login_Email__c']);
+        expect(printed.some((line) => line.includes('written neutralized'))).toBe(false);
+      });
+
+      it('says nothing of it without --upsert', async () => {
+        withFakeOrgs();
+
+        expect(await run(argv('--dry-run', '--skip-preflight'))).toBeUndefined();
+
+        expect(printed.some((line) => line.startsWith('upsert keys: '))).toBe(false);
+      });
+    });
+
+    describe('with --upsert by an external id that holds no contact point', () => {
+      /** The contact's describe, with a legacy id an upsert matches by, written as read. */
+      const keyed = object('Contact', '003', [
+        { name: 'LastName' },
+        { name: 'AccountId', type: 'reference', referenceTo: ['Account'] },
+        { name: 'Legacy_Id__c', externalId: true },
+      ]);
+      let plain: DescribeSObjectResult;
+      beforeEach(() => {
+        plain = DESCRIBES.Contact;
+        DESCRIBES.Contact = keyed;
+        ROWS.Contact[0].Legacy_Id__c = 'L-1';
+      });
+      afterEach(() => {
+        DESCRIBES.Contact = plain;
+        delete ROWS.Contact[0].Legacy_Id__c;
+      });
+
+      it('names before the run the key it takes as it is, object and field, a dry run as a run', async () => {
+        // Only a key written neutralized was named: a run that upserted by
+        // this one said nothing of what matched the target's records.
+        for (const extra of [['--dry-run'], ['--accept-automation']]) {
+          const orgs = withFakeOrgs();
           printed = [];
 
-          expect(await run(argv('--dry-run', '--skip-preflight', ...extra))).toBeUndefined();
+          expect(await run(argv('--skip-preflight', '--upsert', ...extra))).toBeUndefined();
 
-          expect(printed.some((line) => line.startsWith('upsert keys: '))).toBe(false);
+          const at = printed.findIndex((line) => line.startsWith('upsert keys: '));
+          expect(printed.slice(at, at + 2), extra.join(' ')).toEqual([
+            UPSERT_KEYS,
+            '  Contact.Legacy_Id__c',
+          ]);
+          expect(printed[at + 2] ?? '').not.toMatch(/^ {2}\S/);
+          if (extra[0] === '--accept-automation') {
+            // The key the writer took, the one the line named.
+            expect(orgs.TGT.upserted).toEqual([
+              { name: 'Contact', field: 'Legacy_Id__c', rows: 1 },
+            ]);
+          }
         }
       });
     });
