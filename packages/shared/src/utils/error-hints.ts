@@ -581,6 +581,15 @@ const CATALOGUE: Readonly<Record<string, Entry>> = {
     own: true,
     keys: ['errors.syncEarlierRunOpen.explanation', 'errors.syncEarlierRunOpen.action'],
   },
+  // A Frozen load refused because an earlier load of its sas into the same
+  // org stopped during a call nothing settled, whose records the org may hold
+  // in no file: the panel says how that call is settled, under the host's
+  // message, which names the load, the call and the command that settles it.
+  FROZEN_EARLIER_LOAD_OPEN: {
+    severity: 'error',
+    own: true,
+    keys: ['errors.frozenEarlierLoadOpen.explanation', 'errors.frozenEarlierLoadOpen.action'],
+  },
   // A run refused for the checkpoint it was to take first, at its scope or at
   // its take: the panel says what refused it between the two, by the take's
   // code, which the error carries beside its own (`checkpointRefusal`).

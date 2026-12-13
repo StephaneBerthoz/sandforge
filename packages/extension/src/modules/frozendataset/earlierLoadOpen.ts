@@ -1,0 +1,148 @@
+/**
+ * The calls the earlier loads of a sas into an org stopped during, that no
+ * sweep and no word of the person settled: each may have left in the org
+ * records whose ids never came back, which no file names.
+ *
+ * A load writes each call down before it goes (`LoadJournal.sending`).
+ * Killed during one, it left up to that many records in the target that its
+ * journal does not name. A reload purged what the load's journal named and
+ * nothing of the call, then wrote the dataset again: the records the call had
+ * created were there twice. And the reload, keeping the loads before it with
+ * what they still have in the org, let the killed load go once its purge had
+ * taken what it named: its call went with it, and nothing named it again. A
+ * load that adds to the loads before it kept the call, but its removal reads
+ * its own load: the call was said by no step after.
+ *
+ * So no load of the sas into the org writes while such a call is open
+ * ({@link refuseOnEarlierLoadOpen}, before a reload's purge and before any
+ * load's first write), its refusal naming the load, the call's object and
+ * rows, and the way out: the removal of that load with its sweep, which
+ * settles the call once it finds nothing of it left in the call's window, or
+ * at the person's word when nothing of the load is left in the org to date
+ * that window. A call whose journal could not be read is no call settled: the
+ * load is refused all the same.
+ */
+
+import type { StoppedCall } from './SasReferenceIdMappingStore.js';
+
+/** The code a load is refused with while an earlier load of its sas into its org holds a call open. */
+export const FROZEN_EARLIER_LOAD_OPEN = 'FROZEN_EARLIER_LOAD_OPEN';
+
+/** What the guard reads of the loads before a load: the calls they stopped during, none settled. */
+export interface EarlierLoadCalls {
+  stoppedCalls(): Promise<StoppedCall[]>;
+}
+
+/** The calls open, or why they could not be read. */
+export type EarlierLoadsRead = { open: StoppedCall[] } | { unread: string };
+
+/**
+ * The calls the earlier loads of the store's sas into its org stopped
+ * during that nothing settled, the newest first; or why they could not be
+ * read. A read that fails is no read that found none.
+ */
+export async function earlierLoadsOpen(store: EarlierLoadCalls): Promise<EarlierLoadsRead> {
+  try {
+    return { open: await store.stoppedCalls() };
+  } catch (err: unknown) {
+    return { unread: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/**
+ * The way out of the calls open, as the caller words it: the command line by
+ * its removal's line, the panel by what it offers.
+ */
+export type EarlierLoadWayOut = (open: readonly StoppedCall[]) => string;
+
+/**
+ * The way out as the command line words it when the caller says nothing of
+ * it: the removal of `sandforge frozen`, its sweep, and the word that settles
+ * a call no sweep can check.
+ */
+export const COMMAND_WAY_OUT: EarlierLoadWayOut = () =>
+  'list what that load left with `sandforge frozen remove … --sweep-list`, then take it with ' +
+  "`--sweep`: the call is settled once the sweep finds nothing of it left in the call's " +
+  'window. When nothing of that load is left in the org to date the window, the line of its ' +
+  'call names the `--accept-unread-call` that settles it at your word';
+
+/** One call open, as the refusal names it: the load, the object, the rows, when it went. */
+function callWords(stopped: StoppedCall): string {
+  const { call } = stopped;
+  const load =
+    stopped.loadedAt !== undefined
+      ? `the load of ${stopped.loadedAt}`
+      : `a load begun at ${stopped.startedAt}, before it named a record it created,`;
+  return `${load} stopped during a call of ${call.rows} ${call.objectApiName} row(s), sent at ${call.at}`;
+}
+
+/**
+ * Why a load into `target` is refused before it writes: the earlier loads of
+ * its sas into that org that hold a call open, each named, and the way out —
+ * or why their calls could not be read. Undefined when none is open.
+ *
+ * @param target - The org, as the caller names it.
+ */
+export function earlierLoadOpenRefusal(
+  read: EarlierLoadsRead,
+  target: string,
+  wayOut: EarlierLoadWayOut = COMMAND_WAY_OUT,
+): string | undefined {
+  if ('unread' in read) {
+    return (
+      `The calls the earlier loads of this sas into ${target} were under way when they ` +
+      `stopped could not be read (${read.unread}): one of them may have left records in ` +
+      `${target} that no file names, which this load would write a second time. Nothing was ` +
+      'written.'
+    );
+  }
+  if (read.open.length === 0) return undefined;
+  const calls = read.open.map(callWords).join('; ');
+  return (
+    `An earlier load of this sas into ${target} stopped during a call: ${calls}. ${target} may ` +
+    'hold records of it whose ids never came back, in no file: this load would write them a ' +
+    `second time. Nothing was written. ${capitalized(wayOut(read.open))}.`
+  );
+}
+
+function capitalized(words: string): string {
+  return words.length > 0 ? `${words[0].toUpperCase()}${words.slice(1)}` : words;
+}
+
+/**
+ * Raised before a load's first write — before a reload's purge — while an
+ * earlier load of its sas into its org holds a call open, or their calls
+ * could not be read: see {@link refuseOnEarlierLoadOpen}.
+ */
+export class FrozenEarlierLoadOpenError extends Error {
+  readonly code = FROZEN_EARLIER_LOAD_OPEN;
+
+  constructor(
+    message: string,
+    /** The calls open; empty when they could not be read. */
+    readonly open: readonly StoppedCall[],
+  ) {
+    super(message);
+    this.name = 'FrozenEarlierLoadOpenError';
+  }
+}
+
+/**
+ * Refuse the load while an earlier load of its sas into its org holds a call
+ * no sweep and no word settled, or while their calls cannot be read: thrown,
+ * nothing written. Called by the load itself, before a reload's purge and its
+ * first write, whatever asked for it.
+ *
+ * @param target - The org, as the refusal names it.
+ */
+export async function refuseOnEarlierLoadOpen(
+  store: EarlierLoadCalls,
+  target: string,
+  wayOut?: EarlierLoadWayOut,
+): Promise<void> {
+  const read = await earlierLoadsOpen(store);
+  const refusal = earlierLoadOpenRefusal(read, target, wayOut);
+  if (refusal !== undefined) {
+    throw new FrozenEarlierLoadOpenError(refusal, 'open' in read ? read.open : []);
+  }
+}

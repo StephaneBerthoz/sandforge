@@ -16,11 +16,24 @@
  * is said apart, with where to look and how to stop it being named.
  */
 
+import { resolve } from 'node:path';
 import type { ForgeSweepListing } from '@sandforge/shared';
-import type { StoppedCall } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
+import {
+  FROZEN_EARLIER_LOAD_OPEN,
+  earlierLoadOpenRefusal,
+  earlierLoadsOpen,
+  type EarlierLoadCalls,
+} from '../src/modules/frozendataset/earlierLoadOpen.js';
+import { SasPathGuard } from '../src/modules/frozendataset/SasPathGuard.js';
+import {
+  SasReferenceIdMappingStore,
+  type StoppedCall,
+} from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
+import { ACCEPT_UNREAD_CALL } from '../src/modules/sync/inFlightCall.js';
 import { inFlightCallJson, inFlightCallLine, type InFlightCall } from './inFlightCall.js';
-import { typedWord } from './invocation.js';
+import { commandOf, typedWord } from './invocation.js';
 import { sweepOptionWords } from './removal/sweepCli.js';
+import type { RunRefusal } from './runRefused.js';
 
 /** The call the load a step reads stopped during, and when a removal of that load last ran. */
 export type OwnCall = InFlightCall & {
@@ -209,4 +222,93 @@ export function loadCallJson(
         }
       : {}),
   };
+}
+
+/** How the command line names the removal that settles an earlier load's call. */
+export interface RemovalLine {
+  /** The configuration the command was given (`--config`). */
+  configPath: string;
+  /** The sas the command was given (`--sas-dir`); absent when the configuration names it. */
+  sasDir?: string;
+  /** The target, as the command was given it. */
+  target: string;
+}
+
+/**
+ * The way out of the calls earlier loads stopped during, as the command line
+ * words it: the removal of the load, by its line, listing what the load's user
+ * created in its window, then taking it, which settles the call once nothing
+ * of it is left there; or, when nothing of the load is left in the org to date
+ * that window, the word that settles it.
+ *
+ * @param line - The command's own removal; undefined for a replay, which
+ *   names its removal by its option (`remove`).
+ */
+export function earlierLoadWayOut(line: RemovalLine | undefined, remove: string): string {
+  const removal =
+    line !== undefined
+      ? `${commandOf('frozen')} remove --config ${typedWord(line.configPath)}` +
+        (line.sasDir !== undefined ? ` --sas-dir ${typedWord(line.sasDir)}` : '') +
+        ` --target ${typedWord(line.target)}`
+      : `the removal (${remove})`;
+  return (
+    `run ${removal} --sweep-list: it lists what that load's user created in its window; then ` +
+    "with --sweep it takes it, and the call is settled once nothing of it is left in the call's " +
+    `window. When nothing of that load is left in ${line?.target ?? 'the target'} to date the ` +
+    `window, the line of its call names the ${ACCEPT_UNREAD_CALL} that settles it at your word`
+  );
+}
+
+/**
+ * Why a load of the sas into the target is refused before anything is asked
+ * or written, with its code: the calls the earlier loads of that sas into that
+ * org stopped during that nothing settled, each named, and the way out — or
+ * why those calls could not be read, which settles none. Undefined when none
+ * is open. Said by the command before the handler is asked anything, as its
+ * dry run lists it; the load refuses it itself all the same
+ * (`refuseOnEarlierLoadOpen`).
+ *
+ * @param storeOf - The store of the sas, made when asked: one that cannot be
+ *   made reads as calls unread.
+ */
+export async function earlierLoadOpenOf(
+  storeOf: () => EarlierLoadCalls,
+  target: string,
+  wayOut: string,
+): Promise<RunRefusal | undefined> {
+  let store: EarlierLoadCalls;
+  try {
+    store = storeOf();
+  } catch (err: unknown) {
+    const unread = err instanceof Error ? err.message : String(err);
+    const message = earlierLoadOpenRefusal({ unread }, target) ?? unread;
+    return { code: FROZEN_EARLIER_LOAD_OPEN, message };
+  }
+  const message = earlierLoadOpenRefusal(await earlierLoadsOpen(store), target, () => wayOut);
+  return message === undefined ? undefined : { code: FROZEN_EARLIER_LOAD_OPEN, message };
+}
+
+/**
+ * The guard of a sas the command reads itself: the repository's above the
+ * folder it runs from, or, with no repository there, one that finds no path
+ * inside one — there is none for the sas to be in, as the command's own
+ * refusal of a sas in the repository reads it (`sasInRepositoryRefusal`).
+ * Made with the repository's alone, a sas read outside a checkout was said
+ * unread, and the call a load stopped during named nowhere.
+ */
+export function sasGuardOf(): SasPathGuard {
+  try {
+    return new SasPathGuard();
+  } catch {
+    return {
+      repoRoot: '',
+      isInsideRepo: () => false,
+      assertOutsideRepo: (candidate: string) => resolve(candidate),
+    };
+  }
+}
+
+/** The store of the loads of the sas into an org, as the command reads it itself ({@link sasGuardOf}). */
+export function sasStoreOf(sasDir: string, orgId: string): SasReferenceIdMappingStore {
+  return new SasReferenceIdMappingStore(sasDir, { orgId, guard: sasGuardOf() });
 }

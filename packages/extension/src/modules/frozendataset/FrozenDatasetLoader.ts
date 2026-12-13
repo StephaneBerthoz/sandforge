@@ -169,6 +169,7 @@ import {
 } from './CountingContract.js';
 import type { FrozenManifest } from './manifest.js';
 import { journalCallsOf } from './loadJournalCalls.js';
+import { refuseOnEarlierLoadOpen } from './earlierLoadOpen.js';
 import type {
   FrozenDataset,
   FrozenRecord,
@@ -2330,6 +2331,7 @@ export class FrozenDatasetLoader {
       options.maxRecords,
     );
     if (tooMany) throw new LoadRecordsExceededError(tooMany);
+    await refuseOnEarlierLoadOpen(this.deps.mappingStore, options.orgName ?? orgId);
 
     // The user the load writes as, asked before its first write and kept with
     // what it creates: what a removal and its sweep hold what the target's

@@ -8594,6 +8594,10 @@
       "explanation": "La sincronización se rechazó antes de escribir nada: una ejecución anterior de esta configuración en esta org se detuvo a medias — durante una llamada, durante un trabajo de Bulk API, o antes de guardar de qué registro de origen viene cada registro que creó — y esta ejecución copiaría por segunda vez lo que dejó allí.",
       "action": "En el Historial de la página Sync, quite la ejecución que nombra el mensaje en «Ejecuciones que nunca terminaron», con «Barrer primero» marcado, y vuelva a ejecutar esta: una llamada durante la que se detuvo queda resuelta en cuanto ese barrido no encuentra nada de ella en la ventana de la llamada. Cuando no queda nada de lo que creó la ejecución para fechar la ventana de la llamada, o no se puede decir el usuario con el que escribió, ningún barrido puede comprobarla: la tarjeta de la ejecución nombra la línea de comandos que la cierra bajo su palabra, que es la eliminación de la ejecución."
     },
+    "frozenEarlierLoadOpen": {
+      "explanation": "La carga se rechazó antes de escribir nada: una carga anterior de este sas en esta org se detuvo durante una llamada que nada resolvió, cuyos registros la org puede tener sin que ningún archivo los nombre, y esta carga los escribiría por segunda vez.",
+      "action": "Resuelva la llamada con la eliminación que nombra el mensaje: su --sweep-list, luego --sweep, la resuelven en cuanto no queda nada de ella en su ventana; cuando no queda nada de esa carga para fechar la ventana, --accept-unread-call la resuelve bajo su palabra. Luego vuelva a cargar."
+    },
     "checkpointRefused": {
       "explanation": "La ejecución se rechazó antes de escribir nada: el punto de control que debía tomar primero de los objetos que escribe se rechazó.",
       "action": "No se escribió nada. Desmarque Primero un punto de control para lanzarla sin él, o corrija lo que lo rechaza.",

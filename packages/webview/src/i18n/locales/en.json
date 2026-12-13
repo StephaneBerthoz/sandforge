@@ -8594,6 +8594,10 @@
       "explanation": "The sync was refused before it wrote anything: an earlier run of this configuration into this org stopped part way — during a call, during a Bulk API job, or before it kept which source record each record it created came from — and this run would copy what it left there a second time.",
       "action": "In History on the Sync page, remove the run the message names under “Runs that never ended”, with “Sweep first” ticked, then run this one again: a call it stopped during is settled once that sweep finds nothing of it left in the call's window. When nothing the run created is left to date the call's window, or the user it wrote as cannot be told, no sweep can check it: the run's card names the command line that settles it at your word, which is the run's removal."
     },
+    "frozenEarlierLoadOpen": {
+      "explanation": "The load was refused before it wrote anything: an earlier load of this sas into this org stopped during a call nothing settled, whose records the org may hold in no file, and this load would write them a second time.",
+      "action": "Settle the call with the removal the message names: its --sweep-list, then --sweep, settle it once nothing of it is left in its window; when nothing of that load is left to date the window, --accept-unread-call settles it at your word. Then load again."
+    },
     "checkpointRefused": {
       "explanation": "The run was refused before it wrote anything: the checkpoint it was to take first of the objects it writes was refused.",
       "action": "Nothing was written. Untick Checkpoint first to run without it, or fix what refuses it.",

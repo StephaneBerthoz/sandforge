@@ -8594,6 +8594,10 @@
       "explanation": "La synchronisation a été refusée avant d'écrire quoi que ce soit : une exécution précédente de cette configuration dans cette org s'est arrêtée en cours de route — pendant un appel, pendant un job Bulk API, ou avant de garder de quel enregistrement source vient chaque enregistrement qu'elle a créé — et cette exécution copierait une seconde fois ce qu'elle y a laissé.",
       "action": "Dans l'Historique de la page Sync, retirez l'exécution que nomme le message sous « Exécutions jamais terminées », en cochant « Balayer d'abord », puis relancez celle-ci : un appel pendant lequel elle s'est arrêtée est tranché dès que ce balayage n'en trouve plus rien dans la fenêtre de l'appel. Quand rien de ce que l'exécution a créé ne reste pour dater la fenêtre de l'appel, ou que l'utilisateur sous lequel elle a écrit ne peut être dit, aucun balayage ne peut la vérifier : la carte de l'exécution nomme la ligne de commande qui le tranche sur votre parole, qui est le retrait de l'exécution."
     },
+    "frozenEarlierLoadOpen": {
+      "explanation": "Le chargement a été refusé avant d'écrire quoi que ce soit : un chargement précédent de ce sas dans cette org s'est arrêté pendant un appel que rien n'a tranché, dont l'org peut tenir les enregistrements sans qu'aucun fichier les nomme, et ce chargement les écrirait une seconde fois.",
+      "action": "Tranchez l'appel par le retrait que nomme le message : son --sweep-list, puis --sweep, le tranchent dès qu'il n'en reste rien dans sa fenêtre ; quand rien de ce chargement ne reste pour dater la fenêtre, --accept-unread-call le tranche sur votre parole. Puis relancez le chargement."
+    },
     "checkpointRefused": {
       "explanation": "L'exécution a été refusée avant d'écrire quoi que ce soit : le point de contrôle qu'elle devait prendre d'abord des objets qu'elle écrit a été refusé.",
       "action": "Rien n'a été écrit. Décochez Point de contrôle d'abord pour la lancer sans lui, ou corrigez ce qui le refuse.",

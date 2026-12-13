@@ -21,6 +21,7 @@ import type { ForgeWrittenBetween, FrozenExclusionCost } from '@sandforge/shared
 import type { GivenRecordType } from '../../core/metadata/recordTypeGiven.js';
 import type { RecordTypeNameParts } from '../../core/metadata/recordTypeNames.js';
 import type { RowsLeftOut } from '../../core/common/platformRecords.js';
+import type { StoppedCall } from './SasReferenceIdMappingStore.js';
 
 /** A raw record as extracted from the source org, keyed by referenceId. */
 export interface ExtractedRecord {
@@ -405,4 +406,10 @@ export interface LoadJournal {
  */
 export interface ReferenceIdMappingStore {
   persist(mapping: ReadonlyMap<string, string>, load?: PersistedLoad): Promise<void>;
+  /**
+   * The calls the loads it keeps stopped during that nothing settled: read by
+   * a load before its first write, which none of them lets write
+   * (`refuseOnEarlierLoadOpen`).
+   */
+  stoppedCalls(): Promise<StoppedCall[]>;
 }

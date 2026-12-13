@@ -114,7 +114,15 @@ import {
   type SweepClassArgs,
 } from './sandforge-clone.js';
 import { relayTakes, relayedBy } from './relayWords.js';
-import { loadCallJson, loadCallLines, loadCallsOf, type LoadCalls } from './frozenInFlight.js';
+import {
+  earlierLoadOpenOf,
+  earlierLoadWayOut,
+  loadCallJson,
+  loadCallLines,
+  loadCallsOf,
+  sasStoreOf,
+  type LoadCalls,
+} from './frozenInFlight.js';
 import { orgClock } from './inFlightCall.js';
 import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import type { OtherModuleRuns } from '../src/bridge/handlers/removalSweep.js';
@@ -163,6 +171,7 @@ import {
 } from '../src/bridge/handlers/FrozenDatasetHandler.js';
 import type { ReplayFolder } from '../src/modules/checkpoint/replay/replayStore.js';
 import { loadRecordsInfo, loadToRemove } from '../src/modules/frozendataset/loadRecords.js';
+import { FROZEN_EARLIER_LOAD_OPEN } from '../src/modules/frozendataset/earlierLoadOpen.js';
 import { BackgroundOperationRegistry } from '../src/core/engine/BackgroundOperationRegistry.js';
 import { lockedRowsLine } from '../src/core/engine/lockedRows.js';
 import { readAsLine } from '../src/core/metadata/readAs.js';
@@ -507,7 +516,9 @@ required field or a record type its configuration does not cover (LOAD_CONFIG), 
 what the target runs as it writes (AUTOMATION_NOT_ACCEPTED without
 --accept-automation), for its emails (EMAILS_NOT_ACCEPTED without --accept-emails,
 FROZEN_EMAILS_EXCEEDED) or for the data storage its records take past what the
-target has left (FROZEN_STORAGE_EXCEEDED: --pilot, or a smaller dataset), or a removal
+target has left (FROZEN_STORAGE_EXCEEDED: --pilot, or a smaller dataset), or while an
+earlier load of the sas into the target holds a call it stopped during that nothing
+settled (FROZEN_EARLIER_LOAD_OPEN: remove --sweep-list, then --sweep), or a removal
 stopped before its first delete at what the target runs, without
 --accept-automation; 2 a bad command line, or a question with
 no terminal to answer it (give --yes); 3 verify's verdict is PARTIAL, a load
@@ -1339,6 +1350,7 @@ const REFUSED_FIRST_CODES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   [
     'frozen:load:error',
     new Set([
+      FROZEN_EARLIER_LOAD_OPEN,
       'EMAILS_NOT_ACCEPTED',
       'FROZEN_EMAILS_EXCEEDED',
       API_BUDGET_EXCEEDED,
@@ -3607,6 +3619,33 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
   }
 
   /**
+   * Why a load into the target is refused for the calls the earlier loads of
+   * the sas into it stopped during, read from the sas (`earlierLoadOpenOf`):
+   * undefined when none is open, or no target is named.
+   */
+  async function earlierLoadOpenOfTarget(): Promise<RunRefusal | undefined> {
+    if (targetOrgId === undefined) return undefined;
+    const orgId = targetOrgId;
+    return earlierLoadOpenOf(
+      () =>
+        replay
+          ? replay.stores.replays.mappingStoreOf(replay.folder, orgId)
+          : sasStoreOf(sasDir, orgId),
+      args.target ?? 'the target',
+      earlierLoadWayOut(
+        replay
+          ? undefined
+          : {
+              configPath: args.configPath ?? '',
+              ...(args.sasDir !== undefined ? { sasDir: args.sasDir } : {}),
+              target: args.target ?? '',
+            },
+        words.remove,
+      ),
+    );
+  }
+
+  /**
    * What a sweep of the load would take now, read once a removal without one
    * took its records, as --sweep-list reads it; nothing it found, or a
    * listing refused or failed, says nothing more. Read only and quietly: its
@@ -3667,6 +3706,19 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
           return 'ended';
         }
         if (production) wouldRefuse(production);
+        // An earlier load of the sas into the target that stopped during a
+        // call nothing settled: the org may hold that call's records, which
+        // this load would write a second time. Refused before anything is
+        // asked or written, as the load refuses it; its dry run lists it.
+        const earlierOpen = await earlierLoadOpenOfTarget();
+        if (earlierOpen && !args.dryRun) {
+          stepRefused = earlierOpen;
+          refusals.push(earlierOpen);
+          log(refusedLine(earlierOpen));
+          failed = true;
+          return 'ended';
+        }
+        if (earlierOpen) wouldRefuse(earlierOpen);
         // A reload replaces the loads before it: refused before anything is
         // written when their removal would leave records.
         if (args.dryRun) {

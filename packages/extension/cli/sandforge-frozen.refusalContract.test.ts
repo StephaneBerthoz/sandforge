@@ -6,7 +6,7 @@
  * handler into the memory org of `testing/envWorld.ts`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
@@ -35,6 +35,7 @@ vi.mock('../src/core/connection/ConnectionHelper.js', async (original) => ({
 
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import { findRepoRoot } from '../src/modules/frozendataset/SasPathGuard.js';
+import { referenceIdMappingFileName } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { SfSessionError } from './sfFailure.js';
 import { DONE_EXIT, FAILED_EXIT } from './exitCodes.js';
@@ -88,6 +89,37 @@ interface FrozenOrg {
   session?: () => SfSessionError;
   /** What is changed of the dataset frozen for the play, in its folder. */
   dataset?: (datasetDir: string) => void;
+  /** What the sas holds before the play, in its folder. */
+  sas?: (sasDir: string) => void;
+}
+
+/**
+ * The journal of an earlier load of the sas into TGT, killed during its call
+ * of two contacts: its account's call answered, the contacts' never did, and
+ * the org may hold them, in no file.
+ */
+function killedDuringACall(sasDir: string): void {
+  mkdirSync(sasDir, { recursive: true });
+  const startedAt = '2026-10-01T10:00:00.000Z';
+  const file = join(
+    sasDir,
+    referenceIdMappingFileName(new EnvWorld().organizationId).replace(
+      /\.json$/,
+      `.load-${Date.parse(startedAt)}.ndjson`,
+    ),
+  );
+  const lines = [
+    // A process that is not running: the window whose load was killed.
+    { journal: { startedAt, pid: 2_147_483_646 } },
+    { at: '2026-10-01T10:00:01.000Z', object: 'Account', sending: 1 },
+    {
+      at: '2026-10-01T10:00:01.500Z',
+      object: 'Account',
+      created: [['Account-000001', '001000000000001AAA']],
+    },
+    { at: '2026-10-01T10:00:02.000Z', object: 'Contact', sending: 2 },
+  ];
+  writeFileSync(file, lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
 }
 
 /**
@@ -114,6 +146,7 @@ const SAS_IN_REPO = join(findRepoRoot(process.cwd()), `.contract-sas-${process.p
 function frozenOrg(over: FrozenOrg = {}): ArrangedOrgs {
   const writes: string[] = [];
   over.dataset?.(datasetDir);
+  over.sas?.(join(dir, 'sas'));
   const world = new EnvWorld(over.world);
   if (over.automation !== undefined) world.automation = over.automation;
   const made = vi.mocked(makeConn).getMockImplementation();
@@ -258,6 +291,18 @@ const ROWS: Array<RefusalRow & { org?: FrozenOrg }> = [
     ...loadOf(),
     org: { dataset: withoutAccountNames },
     exit: FAILED_EXIT,
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
+    coded: true,
+  },
+  {
+    name: 'a call an earlier load of the sas into the target stopped during, which nothing settled',
+    code: 'FROZEN_EARLIER_LOAD_OPEN',
+    refusalClass: 'FrozenEarlierLoadOpenError',
+    ...loadOf('--reload'),
+    org: { sas: killedDuringACall },
+    exit: FAILED_EXIT,
+    // Read from the sas before the handler is asked anything, and named after
+    // a production target, as the real run meets them.
     dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: true,
   },

@@ -984,6 +984,14 @@ describe('the connection errors a panel words by their code', () => {
       actionKey: 'errors.syncEarlierRunOpen.action',
     });
     expect(translateError('', { code: 'SYNC_EARLIER_RUN_OPEN' })?.docUrl).toBeUndefined();
+    // A Frozen load refused for an earlier load's call, the host's message
+    // naming the load and the command: said under it, never in its place.
+    expect(panelWordingOf('FROZEN_EARLIER_LOAD_OPEN')).toBeUndefined();
+    expect(bannerHintOf('… stopped during a call …', 'FROZEN_EARLIER_LOAD_OPEN')).toMatchObject({
+      explanationKey: 'errors.frozenEarlierLoadOpen.explanation',
+      actionKey: 'errors.frozenEarlierLoadOpen.action',
+    });
+    expect(translateError('', { code: 'FROZEN_EARLIER_LOAD_OPEN' })?.docUrl).toBeUndefined();
     // Its own codes: no search of Salesforce Help is linked for them.
     expect(translateError('', { code: 'SYNC_STORAGE_EXCEEDED' })?.docUrl).toBeUndefined();
   });

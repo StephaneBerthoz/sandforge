@@ -1,11 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { ForgeSweepListing } from '@sandforge/shared';
 import type { StoppedCall } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
-import { loadCallJson, loadCallLines, loadCallsOf } from './frozenInFlight.js';
+import { findRepoRoot } from '../src/modules/frozendataset/SasPathGuard.js';
+import {
+  earlierLoadOpenOf,
+  earlierLoadWayOut,
+  loadCallJson,
+  loadCallLines,
+  loadCallsOf,
+  sasGuardOf,
+} from './frozenInFlight.js';
 import { inFlightCallLine } from './inFlightCall.js';
-import { typedWord } from './invocation.js';
+import { commandOf, typedWord } from './invocation.js';
 
 const LOADED_AT = '2026-10-01T10:00:03.000Z';
 const JOURNAL = join(tmpdir(), 'sas', 'referenceid-mapping.org.load-1.ndjson');
@@ -174,5 +183,85 @@ describe('loadCallJson', () => {
     // Beside another load's removal, inFlightCall names no other load's call.
     expect(loadCallJson({ unnamed: [UNNAMED] }, true)).toEqual({ unrecordedCalls: [UNNAMED.call] });
     expect(loadCallJson({ own: OWN.call, unnamed: [] }, true)).toEqual({ inFlightCall: OWN.call });
+  });
+});
+
+describe('earlierLoadOpenOf', () => {
+  const LINE = { configPath: join(tmpdir(), 'my frozen.json'), target: 'TGT' };
+
+  it('refuses a load while an earlier one holds a call open, the removal named by its line', async () => {
+    const refused = await earlierLoadOpenOf(
+      storeOf([OWN]),
+      'TGT',
+      earlierLoadWayOut(LINE, '`remove`'),
+    );
+
+    expect(refused?.code).toBe('FROZEN_EARLIER_LOAD_OPEN');
+    expect(refused?.message).toContain(
+      `the load of ${LOADED_AT} stopped during a call of 150 Contact row(s), sent at ${LOADED_AT}.`,
+    );
+    expect(refused?.message).toContain(
+      `Run ${commandOf('frozen')} remove --config ${typedWord(LINE.configPath)} --target TGT ` +
+        '--sweep-list: ',
+    );
+    expect(refused?.message).toContain('the --accept-unread-call that settles it at your word.');
+  });
+
+  it('names the sas the line gave, and a replay’s removal by its option', () => {
+    const sasDir = join(tmpdir(), 'the sas');
+
+    expect(earlierLoadWayOut({ ...LINE, sasDir }, '`remove`')).toContain(
+      ` --sas-dir ${typedWord(sasDir)} --target TGT --sweep-list`,
+    );
+    expect(earlierLoadWayOut(undefined, '--remove')).toMatch(
+      /^run the removal \(--remove\) --sweep-list: /,
+    );
+  });
+
+  it('lets a load go when no call is open', async () => {
+    await expect(earlierLoadOpenOf(storeOf([]), 'TGT', 'way')).resolves.toBeUndefined();
+  });
+
+  it('refuses a load whose sas could not be read, or whose store could not be made', async () => {
+    const unread = await earlierLoadOpenOf(
+      () => ({
+        stoppedCalls: async () => {
+          throw new Error('EACCES: permission denied');
+        },
+      }),
+      'TGT',
+      'way',
+    );
+    const unmade = await earlierLoadOpenOf(
+      () => {
+        throw new Error('Not an org id a file of the sas can be named after: ""');
+      },
+      'TGT',
+      'way',
+    );
+
+    expect(unread).toMatchObject({ code: 'FROZEN_EARLIER_LOAD_OPEN' });
+    expect(unread?.message).toContain('could not be read (EACCES: permission denied)');
+    expect(unmade).toMatchObject({ code: 'FROZEN_EARLIER_LOAD_OPEN' });
+    expect(unmade?.message).toContain('could not be read (Not an org id');
+  });
+});
+
+describe('sasGuardOf', () => {
+  it('holds no path inside a repository when no repository holds the folder the command runs from', () => {
+    const outside = mkdtempSync(join(tmpdir(), 'sandforge-no-repo-'));
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(outside);
+    try {
+      const guard = sasGuardOf();
+      expect(guard.isInsideRepo(join(outside, 'sas'))).toBe(false);
+      expect(guard.assertOutsideRepo(join(outside, 'sas'))).toBe(resolve(outside, 'sas'));
+    } finally {
+      cwd.mockRestore();
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it('is the repository’s guard inside a checkout', () => {
+    expect(sasGuardOf().repoRoot).toBe(findRepoRoot(process.cwd()));
   });
 });

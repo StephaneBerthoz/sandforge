@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest';
+import {
+  COMMAND_WAY_OUT,
+  FROZEN_EARLIER_LOAD_OPEN,
+  FrozenEarlierLoadOpenError,
+  earlierLoadOpenRefusal,
+  earlierLoadsOpen,
+  refuseOnEarlierLoadOpen,
+} from './earlierLoadOpen.js';
+import type { StoppedCall } from './SasReferenceIdMappingStore.js';
+
+/** A load killed during its call of 150 contacts, its account named. */
+const NAMED: StoppedCall = {
+  call: { objectApiName: 'Contact', rows: 150, at: '2026-12-13T10:00:09.000Z' },
+  startedAt: '2026-12-13T10:00:00.000Z',
+  loadedAt: '2026-12-13T10:00:09.000Z',
+};
+
+/** A load killed during its first call, which named no record. */
+const UNNAMED: StoppedCall = {
+  call: { objectApiName: 'Account', rows: 1, at: '2026-12-12T09:00:01.000Z' },
+  startedAt: '2026-12-12T09:00:00.000Z',
+  journal: '/sas/referenceid-mapping.org.load-1.ndjson',
+};
+
+describe('earlierLoadOpen', () => {
+  it('names each load, the object and the rows of its call, when it went, and the way out', () => {
+    const refusal = earlierLoadOpenRefusal({ open: [NAMED, UNNAMED] }, 'TGT', () => 'do this');
+
+    expect(refusal).toBe(
+      'An earlier load of this sas into TGT stopped during a call: the load of ' +
+        '2026-12-13T10:00:09.000Z stopped during a call of 150 Contact row(s), sent at ' +
+        '2026-12-13T10:00:09.000Z; a load begun at 2026-12-12T09:00:00.000Z, before it named a ' +
+        'record it created, stopped during a call of 1 Account row(s), sent at ' +
+        '2026-12-12T09:00:01.000Z. TGT may hold records of it whose ids never came back, in no ' +
+        'file: this load would write them a second time. Nothing was written. Do this.',
+    );
+  });
+
+  it('names the command line’s removal when the caller words no way out', () => {
+    expect(earlierLoadOpenRefusal({ open: [NAMED] }, 'TGT')).toContain(
+      `Nothing was written. L${COMMAND_WAY_OUT([NAMED]).slice(1)}.`,
+    );
+  });
+
+  it('lets a load go when no earlier load holds a call open', async () => {
+    expect(earlierLoadOpenRefusal({ open: [] }, 'TGT')).toBeUndefined();
+    await expect(
+      refuseOnEarlierLoadOpen({ stoppedCalls: async () => [] }, 'TGT'),
+    ).resolves.toBeUndefined();
+  });
+
+  it('reads a read that failed as calls unread, never as none', async () => {
+    const read = await earlierLoadsOpen({
+      stoppedCalls: async () => {
+        throw new Error('EACCES: permission denied');
+      },
+    });
+
+    expect(read).toEqual({ unread: 'EACCES: permission denied' });
+    expect(earlierLoadOpenRefusal(read, 'TGT')).toBe(
+      'The calls the earlier loads of this sas into TGT were under way when they stopped could ' +
+        'not be read (EACCES: permission denied): one of them may have left records in TGT that ' +
+        'no file names, which this load would write a second time. Nothing was written.',
+    );
+  });
+
+  it('refuses under its code, with the calls open, or none when they could not be read', async () => {
+    const open = await refuseOnEarlierLoadOpen({ stoppedCalls: async () => [NAMED] }, 'TGT').catch(
+      (err: unknown) => err,
+    );
+    const unread = await refuseOnEarlierLoadOpen(
+      {
+        stoppedCalls: async () => {
+          throw new Error('Unexpected end of JSON input');
+        },
+      },
+      'TGT',
+    ).catch((err: unknown) => err);
+
+    expect(open).toBeInstanceOf(FrozenEarlierLoadOpenError);
+    expect(open).toMatchObject({ code: FROZEN_EARLIER_LOAD_OPEN, open: [NAMED] });
+    expect(unread).toBeInstanceOf(FrozenEarlierLoadOpenError);
+    expect(unread).toMatchObject({ code: FROZEN_EARLIER_LOAD_OPEN, open: [] });
+    expect((unread as Error).message).toContain('could not be read (Unexpected end of JSON input)');
+  });
+});
