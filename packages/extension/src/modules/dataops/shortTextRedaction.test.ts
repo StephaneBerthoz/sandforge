@@ -195,6 +195,28 @@ describe('redactShortText', () => {
     expect(redact('4111 1111 1111 1111 6855')).toBe('4111 1111 1111 1111 6855');
   });
 
+  it('takes a card beside an Amex cryptogram, beside another card, and beside an expiry and a cryptogram', () => {
+    const redact = (text: string): string =>
+      redactShortText(text, { known: KNOWN, digest, length: 80 });
+    // An Amex's cryptogram has four digits, whatever they read as.
+    expect(redact('3782 822463 10005 5678')).toBe('[CARD NUMBER] 5678');
+    expect(redact('378282246310005 5678')).toBe('[CARD NUMBER] 5678');
+    // Two cards one after the other: each is the other's neighbour.
+    expect(redact('4111 1111 1111 1111 5500 0000 0000 0004')).toBe('[CARD NUMBER] [CARD NUMBER]');
+    expect(redact('5500 0000 0000 0004 4111 1111 1111 1111 12/27')).toBe(
+      '[CARD NUMBER] [CARD NUMBER] 12/27',
+    );
+    // An expiry, then a cryptogram.
+    expect(redact('4111 1111 1111 1111 1227 123')).toBe('[CARD NUMBER] 1227 123');
+    expect(redact('4111 1111 1111 1111 12 2027 123')).toBe('[CARD NUMBER] 12 2027 123');
+    expect(redact('4111 1111 1111 1111 12-2027 123')).toBe('[CARD NUMBER] 12-2027 123');
+    // Four digits that read as no date beside a card that is no Amex, and
+    // two groups of four, stay as read.
+    for (const text of ['4111 1111 1111 1111 1330', '4111 1111 1111 1111 5678 1227']) {
+      expect(redact(text), text).toBe(text);
+    }
+  });
+
   it('writes the token of what proved the number: a card that passes Luhn is never read again as a social security number', () => {
     const redact = (text: string): string =>
       redactShortText(text, { known: KNOWN, digest, length: 80 });

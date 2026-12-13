@@ -171,7 +171,8 @@ function isCard(written: string): boolean {
  * side — "Lot 20241105 0001234509" — hold no card's groups.
  *
  * A card is looked for only where what stands beside it in the number is
- * written as a date or a cryptogram is ({@link besideADate}): sixteen digits
+ * written as a date, an expiry and a cryptogram are, or is another card
+ * ({@link besideADate}): sixteen digits
  * of a longer number by four pass Luhn one time in ten, and a reference of
  * twenty-four digits became "[CARD NUMBER] 7108 5706". A number of twenty
  * digits by four whose first or last four read as an expiry or a year is
@@ -185,27 +186,41 @@ function cardsWithin(number: string): Array<[number, number]> {
     group.index,
     group.index + group[0].length,
   ]);
-  const cards: Array<[number, number]> = [];
+  // Every run of groups written as a card that passes Luhn, by its first and
+  // last group, whatever stands beside it.
+  const runs: Array<[number, number]> = [];
   for (let first = 0; first < groups.length; first++) {
     const [start, startEnd] = groups[first];
     // A card starts with a group of four, or is one group run together.
     const run = startEnd - start;
     if (run !== 4 && (run < CARD_FEWEST_DIGITS || run > CARD_MOST_DIGITS)) continue;
-    let end: number | undefined;
     let digits = 0;
     for (let at = first; at < groups.length; at++) {
       const [from, to] = groups[at];
       digits += to - from;
       if (digits > CARD_MOST_DIGITS) break;
-      if (
-        digits >= CARD_FEWEST_DIGITS &&
-        besideADate(number, groups, first, at) &&
-        isCard(number.slice(start, to))
-      ) {
-        end = to;
-      }
+      if (digits >= CARD_FEWEST_DIGITS && isCard(number.slice(start, to))) runs.push([first, at]);
     }
-    if (end === undefined) continue;
+  }
+  // A group another card holds is no neighbour of a run it does not
+  // overlap: two cards one after the other. Per group, the latest start and
+  // the earliest end of the runs that hold it.
+  const latestStart = groups.map(() => -1);
+  const earliestEnd = groups.map(() => groups.length);
+  for (const [first, last] of runs) {
+    for (let at = first; at <= last; at++) {
+      latestStart[at] = Math.max(latestStart[at], first);
+      earliestEnd[at] = Math.min(earliestEnd[at], last);
+    }
+  }
+  const cards: Array<[number, number]> = [];
+  for (const [first, last] of runs) {
+    const ofAnotherCard = (at: number): boolean =>
+      at > last ? latestStart[at] > last : earliestEnd[at] < first;
+    const [start] = groups[first];
+    const [, end] = groups[last];
+    const amex = AMEX.test(number.slice(start, end).replace(/\D/g, ''));
+    if (!besideADate(number, groups, [first, last], ofAnotherCard, amex)) continue;
     const previous = cards[cards.length - 1];
     if (previous !== undefined && start < previous[1]) previous[1] = Math.max(previous[1], end);
     else cards.push([start, end]);
@@ -213,41 +228,59 @@ function cardsWithin(number: string): Array<[number, number]> {
   return cards;
 }
 
-/** The most digits a date or a cryptogram written beside a card holds: "12 27 123", "12 2027". */
-const BESIDE_A_CARD_DIGITS = 8;
+/**
+ * The most digits a date and a cryptogram written beside a card hold: "12 27
+ * 123", "12 2027", "12-2027 123".
+ */
+const BESIDE_A_CARD_DIGITS = 9;
 
 /** Four digits as a date writes them beside a card: an expiry run together, "1227", or a year, "2027". */
 const DATE_OF_FOUR = /^(?:(?:0[1-9]|1[0-2])\d{2}|(?:19|20)\d{2})$/;
 
+/** An Amex's number: fifteen digits from 34 or 37. Its cryptogram has four digits. */
+const AMEX = /^3[47]\d{13}$/;
+
 /**
  * Whether the groups of a number around a run of them are written as a date,
- * an expiry or a cryptogram beside a card is: eight digits at most, in groups
- * of two at most but for one of three — a cryptogram — or of four that reads
- * as an expiry or a year ({@link DATE_OF_FOUR}): "12/27", "12 2027", "1227",
- * "12 27 123", "2027". A reference holds other groups: one of twenty-four
- * digits by four became "[CARD NUMBER] 7108 5706", and a French account
- * number by four, "3000 6000 0112 3456 7890 189", ends with "7890 189".
+ * an expiry and a cryptogram beside a card are: nine digits at most, in
+ * groups of two at most but for one of four that reads as an expiry or a year
+ * ({@link DATE_OF_FOUR}) and one of three, a cryptogram — four beside an
+ * Amex, whatever they read as: "12/27", "12 2027", "1227 123", "12-2027
+ * 123", "2027", "3782 822463 10005 5678". The groups of another card are no
+ * neighbours: two cards one after the other. A reference holds other groups:
+ * one of twenty-four digits by four became "[CARD NUMBER] 7108 5706", and a
+ * French account number by four, "3000 6000 0112 3456 7890 189", ends with
+ * "7890 189", four digits that read as no date.
  *
- * @param first - The run's first group.
- * @param last - The run's last group.
+ * @param run - The run's first and last group.
+ * @param ofAnotherCard - Whether a group outside the run belongs to another card.
+ * @param amex - Whether the run is an Amex's number.
  */
 function besideADate(
   number: string,
   groups: ReadonlyArray<readonly [number, number]>,
-  first: number,
-  last: number,
+  [first, last]: readonly [number, number],
+  ofAnotherCard: (at: number) => boolean,
+  amex: boolean,
 ): boolean {
   let digits = 0;
-  let long = 0;
+  let dates = 0;
+  let cryptograms = 0;
   for (let at = 0; at < groups.length; at++) {
-    if (at >= first && at <= last) continue;
+    if ((at >= first && at <= last) || ofAnotherCard(at)) continue;
     const [from, to] = groups[at];
     const length = to - from;
-    if (length > 4 || (length === 4 && !DATE_OF_FOUR.test(number.slice(from, to)))) return false;
-    if (length > 2) long++;
     digits += length;
+    if (length > 4 || digits > BESIDE_A_CARD_DIGITS) return false;
+    if (length === 3) {
+      if (++cryptograms > 1) return false;
+    } else if (length === 4) {
+      if (dates === 0 && DATE_OF_FOUR.test(number.slice(from, to))) dates++;
+      else if (amex && cryptograms === 0) cryptograms++;
+      else return false;
+    }
   }
-  return digits <= BESIDE_A_CARD_DIGITS && long <= 1;
+  return true;
 }
 
 /** A value found as whole words whatever their case, any spacing between them. */

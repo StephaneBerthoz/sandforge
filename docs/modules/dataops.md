@@ -492,12 +492,17 @@ mask:
   it is written, a card number of fifteen to nineteen digits that passes
   Luhn, written as a card is -- run together, or in a card's groups split by
   spaces, dots or dashes, of one kind or several, `4111-1111 1111.1111`; a
-  date, an expiry or a cryptogram written beside it stays as read,
-  `[CARD NUMBER] 12/27` (a card is looked for in a longer number only
-  beside one of them: a reference of twenty-four digits stays as read, and
-  one of twenty digits by four whose last four read as an expiry or a year
-  has its first sixteen replaced where they pass Luhn, as a card and its
-  date are written so); two numbers side by side,
+  date, an expiry and a cryptogram written beside it stay as read,
+  `[CARD NUMBER] 12/27`, `[CARD NUMBER] 1227 123` (a card is looked for in
+  a longer number only beside them -- nine digits at most, in groups of two
+  but for four that read as an expiry or a year and three, or any four
+  beside an Amex -- or beside another card; a card beside anything else,
+  five digits or a phone number, stays as read. A reference of twenty-four
+  digits by four stays as read; one of twenty whose first or last four read
+  as an expiry or a year, or of twenty-three whose first four read so or
+  whose last seven read as an expiry and a cryptogram, has the rest
+  replaced where it passes Luhn, as a card and its date are written so);
+  two numbers side by side,
   `Lot 20241105 0001234509`, stay as read --, a number
   written after its country code (`+`), and the name, the
   email or the phone the run wrote over on the record -- a phone in any
