@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { referenceIdMappingFileName } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
 import { main } from './sandforge-audit.js';
+import { takenBackLoad } from '../src/modules/audit/orgInventory.fixtures.js';
 import { typedWord } from './invocation.js';
 
 /**
@@ -93,7 +94,7 @@ describe('--left: a Frozen load stopped during a call', () => {
     );
   });
 
-  it('names the call of a load killed during its first, which no removal or sweep reads, and leaves the exit at 1', async () => {
+  it('names the call of a load killed during its first, which no sweep can check, and leaves the exit at 1', async () => {
     // Its journal names the call alone. Left out, the inventory said nothing
     // was left in the org, exit 0, the call's 150 contacts there.
     killedLoad([{ at: '2026-12-01T10:02:00.000Z', object: 'Contact', sending: 150 }]);
@@ -107,15 +108,43 @@ describe('--left: a Frozen load stopped during a call', () => {
     expect(out).toContain('2026-12-01T10:00:00.000Z  2026-12-01 10:00  stopped as it wrote');
     expect(out).toContain(
       'stopped during a call of 150 Contact row(s), 2026-12-01 10:02, before it named a record ' +
-        'it created: what the org took of it is named nowhere, and no removal or sweep reads ' +
-        "it; look for it among the Contact records the load's user created from then, and " +
-        'once that is done, delete the journal that names the call, which remove --preview names',
+        'it created: what the org took of it is named nowhere, and nothing of the load dates ' +
+        "the call's window, which no sweep can check; look for it among the Contact records " +
+        "the load's user created from then, and once that is done, its removal with " +
+        '--accept-unread-call Contact@2026-12-01T10:02:00.000Z settles it at your word, deleting ' +
+        'nothing',
     );
     // Not the line of a call a removal's --sweep-list shows.
     expect(out).not.toContain('--sweep-list');
     expect(out).toContain(`--sas-dir ${typedWord(sas)} --target TGT --preview`);
     expect(out).toContain('Left: 1 run(s), 0 record(s).');
     expect(out).not.toContain('Nothing left in TGT');
+    expect(process.exitCode).toBe(1);
+  });
+
+  it('names the call of a load taken back whole that nothing settled, in the same words, where it named nothing', async () => {
+    // A load of the sas is refused while that call is open: left out for
+    // leaving no record, the call went unsaid here while the refusal named it.
+    takenBackLoad(sas, TARGET, {
+      objectApiName: 'Contact',
+      rows: 150,
+      at: '2026-12-03T07:59:30.000Z',
+    });
+
+    await main(['node', 'sandforge-audit.ts', '--org', 'TGT', '--left'], deps()).catch(
+      (err: unknown) => {
+        if (!(err instanceof Exited)) throw err;
+      },
+    );
+
+    expect(out).toContain('2026-12-03T08:00:00.000Z  2026-12-03 07:59 → 2026-12-03 08:00  ended');
+    expect(out).toContain(
+      'stopped during a call of 150 Contact row(s), 2026-12-03 07:59, and no record the load ' +
+        'named is left in the org since: what the org took of it is named nowhere',
+    );
+    expect(out).toContain('--accept-unread-call Contact@2026-12-03T07:59:30.000Z');
+    expect(out).not.toContain('--sweep-list');
+    expect(out).toContain('Left: 1 run(s), 0 record(s).');
     expect(process.exitCode).toBe(1);
   });
 

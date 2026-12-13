@@ -51,7 +51,7 @@ import {
   type WriteOrgs,
 } from './mcpWriteOrgs.js';
 import { sfIsMissing } from './sfFailure.js';
-import { isUnrecordedLoadCall, unrecordedLoadCallWords } from './unrecordedLoadCall.js';
+import { isUndatedLoadCall, undatedLoadCallWords } from './undatedLoadCall.js';
 
 // ─── orgs ────────────────────────────────────────────────────────────────────
 
@@ -910,12 +910,12 @@ export function rowTakeBack(
   }
   const removal = REMOVED_BY_RUN_REMOVE.has(row.module) ? removalOfLine(line, platform) : undefined;
   const call = row.inFlightCall;
-  // A Frozen load killed during its first call: no removal or sweep reads it,
-  // and the words of a call a sweep settles sent an agent to a --sweep-list
-  // that shows nothing of it.
+  // A Frozen load nothing of which dates its call's window, which no sweep
+  // can check: the words of a call a sweep settles sent an agent to a
+  // --sweep-list that shows nothing of it.
   const callWords =
-    call !== undefined && isUnrecordedLoadCall(row)
-      ? `  It ${unrecordedLoadCallWords(call)}.`
+    call !== undefined && isUndatedLoadCall(row)
+      ? `  It ${undatedLoadCallWords(call, row.endedAt !== undefined)}.`
       : call !== undefined
         ? `  It stopped during a call of ${call.rows} ${call.objectApiName} row(s), ` +
           `${minute(call.at)}: what the org took of it is in no file; --sweep-list of its removal ` +

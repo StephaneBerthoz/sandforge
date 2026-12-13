@@ -3,18 +3,18 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readOrgInventory } from '../src/modules/audit/orgInventory.js';
-import { killedLoadJournal } from '../src/modules/audit/orgInventory.fixtures.js';
+import { killedLoadJournal, takenBackLoad } from '../src/modules/audit/orgInventory.fixtures.js';
 import { SasPathGuard, findRepoRoot } from '../src/modules/frozendataset/SasPathGuard.js';
 import { runsLeftSettled } from './mcpOrientation.js';
 import { ANY_ORG } from './mcpWriteOrgs.js';
 import { leftExitCode, leftJson } from './sandforge-audit.js';
-import { unrecordedLoadCallWords } from './unrecordedLoadCall.js';
+import { undatedLoadCallWords } from './undatedLoadCall.js';
 
 /*
  * What `runs_left` says, from the real inventory and the real `--json` of
  * `audit --left`, of a Frozen load killed during its first call: it said a
- * --sweep-list settles its call, which no removal or sweep reads, once the
- * command line and the panel no longer did.
+ * --sweep-list settles its call, which no sweep can check, once the command
+ * line and the panel no longer did.
  */
 
 const ORG = '00D000000000001AAA';
@@ -66,8 +66,8 @@ async function runsLeft() {
   return settled;
 }
 
-describe('runs_left, a Frozen load killed during its first call', () => {
-  it('says what the audit says of its call, never a --sweep-list', async () => {
+describe('runs_left, a Frozen load nothing of which dates its call', () => {
+  it('says of the call of a load killed during its first what the audit says, never a --sweep-list', async () => {
     killedLoadJournal(sas, ORG, '2026-12-01T10:00:00.000Z', [
       { at: '2026-12-01T10:02:00.000Z', object: 'Contact', sending: 150 },
     ]);
@@ -76,12 +76,22 @@ describe('runs_left, a Frozen load killed during its first call', () => {
 
     const said = settled.added.join('\n');
     expect(said).toContain(
-      `  It ${unrecordedLoadCallWords({ rows: 150, objectApiName: 'Contact', at: '2026-12-01T10:02:00.000Z' })}.`,
+      `  It ${undatedLoadCallWords({ rows: 150, objectApiName: 'Contact', at: '2026-12-01T10:02:00.000Z' }, false)}.`,
     );
     expect(said).not.toContain('--sweep-list');
     expect(said).toContain('Left: 1 run(s), 0 record(s).');
     expect(settled.takeBack).toEqual([
       expect.objectContaining({ module: 'frozen', line: expect.stringContaining('--preview') }),
     ]);
+  });
+
+  it('says of the open call of a load taken back whole what the audit says, never a --sweep-list', async () => {
+    const call = { objectApiName: 'Contact', rows: 150, at: '2026-12-03T07:59:30.000Z' };
+    takenBackLoad(sas, ORG, call);
+
+    const said = (await runsLeft()).added.join('\n');
+
+    expect(said).toContain(`  It ${undatedLoadCallWords(call, true)}.`);
+    expect(said).not.toContain('--sweep-list');
   });
 });

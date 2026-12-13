@@ -6,10 +6,11 @@ import type { InventoryRow, OrgInventory } from '@sandforge/shared';
 import { InThisOrg } from './InThisOrg';
 
 /*
- * "In this org" of a Frozen load killed during its first call, before it
- * named a record it created: listed by that call alone, with no end. No
- * removal or sweep reads it; said with the words of a call a sweep settles,
- * the tab sent the user to a --sweep-list that shows nothing of it.
+ * "In this org" of a Frozen load nothing of which dates the window of the
+ * call it stopped during: killed during its first call, listed by that call
+ * alone, or taken back whole since, its call still open. No sweep can check
+ * that window; said with the words of a call a sweep settles, the tab sent
+ * the user to a --sweep-list that shows nothing of it.
  */
 
 const SAS = '/home/someone/.sandforge-sas';
@@ -65,19 +66,33 @@ const show = (rows: InventoryRow[]) =>
     />,
   );
 
-describe('InThisOrg, a Frozen load killed during its first call', () => {
-  it('names the call, and says no removal or sweep reads it and what ends its naming, never --sweep-list', () => {
-    show([loadOf({})]);
+describe('InThisOrg, a Frozen load nothing of which dates its call', () => {
+  it('names the call, says no sweep can check it, and gives the word that settles it, never --sweep-list', () => {
+    for (const row of [
+      loadOf({}),
+      // Taken back whole since, its call still open.
+      loadOf({ endedAt: '2026-12-04T10:05:00.000Z', state: 'ended' }),
+    ]) {
+      const { unmount } = show([row]);
 
-    const text = within(screen.getByTestId('in-this-org-kind-frozen')).getByTestId(
-      'in-this-org-row-frozen-in-flight',
-    ).textContent;
-    expect(text).toContain('Stopped during a call of Contact — rows: 150, sent 2026-12-04 10:01.');
-    expect(text).toContain(
-      'It stopped before it named a record it created: no removal or sweep reads the call.',
-    );
-    expect(text).not.toContain('--sweep-list');
-    expect(text).not.toContain('Nothing in the panel settles it');
+      const text = within(screen.getByTestId('in-this-org-kind-frozen')).getByTestId(
+        'in-this-org-row-frozen-in-flight',
+      ).textContent;
+      expect(text).toContain(
+        'Stopped during a call of Contact — rows: 150, sent 2026-12-04 10:01.',
+      );
+      expect(text).toContain(
+        "Nothing of its load is left in the org to date the call's window, and no sweep can " +
+          'check it.',
+      );
+      expect(text).toContain(
+        'its removal with --accept-unread-call Contact@2026-12-04T10:01:00.000Z settles it at ' +
+          'your word, deleting nothing.',
+      );
+      expect(text).not.toContain('--sweep-list');
+      expect(text).not.toContain('Nothing in the panel settles it');
+      unmount();
+    }
   });
 
   it('keeps for the call of a load that named records the words of a call its removal settles', () => {
@@ -93,6 +108,6 @@ describe('InThisOrg, a Frozen load killed during its first call', () => {
       'in-this-org-row-frozen-in-flight',
     ).textContent;
     expect(text).toContain("Its removal's --sweep-list shows what the run's user created then");
-    expect(text).not.toContain('before it named a record');
+    expect(text).not.toContain('--accept-unread-call');
   });
 });

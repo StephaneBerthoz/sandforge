@@ -31,6 +31,7 @@ import {
   frozenLoad,
   killedLoadJournal,
   muteJournal,
+  takenBackLoad,
   removedFromJournal,
   runFile,
   savedConfigFolder,
@@ -575,6 +576,49 @@ describe('readOrgInventory: Frozen loads, users, environments, mutes', () => {
     expect(rows[0]).toMatchObject({ state: 'beforeRefresh', takeBack: { none: 'beforeRefresh' } });
     expect(rows[0]).not.toHaveProperty('inFlightCall');
     expect(rows[0] && leavesSome(rows[0])).toBe(false);
+  });
+
+  it('lists a load taken back whole by the call it stopped during that nothing settled, and no more once settled', async () => {
+    // After H02, a load of the sas is refused while that call is open: left
+    // out for leaving no record, the call went unsaid here while the refusal
+    // named it.
+    const call = { objectApiName: 'Contact', rows: 150, at: '2026-12-03T07:59:30.000Z' };
+    takenBackLoad(sas, ORG, call);
+
+    const { rows } = await read();
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      kind: 'frozen',
+      runId: '2026-12-03T08:00:00.000Z',
+      endedAt: '2026-12-03T08:00:00.000Z',
+      state: 'ended',
+      objects: [],
+      inFlightCall: call,
+    });
+    expect(rows[0] && leavesSome(rows[0])).toBe(true);
+    expect(rows[0]?.takeBack.command?.words.at(-1)).toBe('--preview');
+
+    for (const by of ['sweep', 'accepted'] as const) {
+      takenBackLoad(sas, ORG, call, by);
+      expect((await read()).rows).toEqual([]);
+    }
+  });
+
+  it('lists the loads of a sas whose journal does not read, and says the sas unread, where it listed none of them', async () => {
+    // A journal that does not read fails the read of the calls: it may name
+    // one. Read with the loads, it took them out of the inventory too.
+    frozenLoad(sas, ORG, { 'ref-1': fakeId('001', 1) });
+    mkdirSync(join(sas, `referenceid-mapping.${ORG}.load-1764748800000.ndjson`));
+
+    const { rows, unread } = await read();
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      kind: 'frozen',
+      objects: [{ objectApiName: 'Account', left: 1 }],
+    });
+    expect(unread).toEqual([expect.objectContaining({ store: 'sas', folder: sas })]);
   });
 
   it('lists no call of a load killed before it sent one', async () => {

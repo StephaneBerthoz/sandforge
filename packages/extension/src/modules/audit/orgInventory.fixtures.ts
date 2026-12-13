@@ -165,6 +165,44 @@ export function frozenLoad(
 }
 
 /**
+ * A Frozen load into `key` whose every record a removal took back since,
+ * kept in the sas's mapping with the call it stopped during — open, or
+ * settled as a sweep or the person's word marks it.
+ */
+export function takenBackLoad(
+  sas: string,
+  key: string,
+  call: { objectApiName: string; rows: number; at: string },
+  settledBy?: 'sweep' | 'sweep-list' | 'accepted',
+): void {
+  mkdirSync(sas, { recursive: true });
+  writeFileSync(
+    join(sas, `referenceid-mapping.${key}.json`),
+    JSON.stringify({
+      version: 1,
+      orgId: key,
+      updatedAt: '2026-12-03T09:00:00.000Z',
+      mapping: {},
+      created: [],
+      load: { startedAt: '2026-12-03T07:59:00.000Z', endedAt: '2026-12-03T08:00:00.000Z' },
+      removal: {
+        removedAt: '2026-12-03T09:00:00.000Z',
+        deleted: 1,
+        alreadyGone: 0,
+        kept: 0,
+        refused: 0,
+      },
+      inFlight: {
+        ...call,
+        ...(settledBy !== undefined
+          ? { settlement: { by: settledBy, settledAt: '2026-12-03T09:30:00.000Z' } }
+          : {}),
+      },
+    }),
+  );
+}
+
+/**
  * The journal a Frozen load into `key` left in a sas when its process was
  * killed: its head, then `lines` as the load wrote them (`sending`, `created`).
  */

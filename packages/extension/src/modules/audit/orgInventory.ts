@@ -74,6 +74,7 @@ import {
 import {
   mappedOrgIds,
   SasReferenceIdMappingStore,
+  type StoppedCall,
 } from '../frozendataset/SasReferenceIdMappingStore.js';
 import { SasPathGuard } from '../frozendataset/SasPathGuard.js';
 import { SEED_RUNS_DIR } from '../seed/SeedRunCreations.js';
@@ -708,7 +709,16 @@ async function frozenRows(
       if (matched === undefined) continue;
       const store = new SasReferenceIdMappingStore(sasDir, { guard, orgId: key });
       const loads = await store.recordedLoads();
-      const stoppedCalls = await store.stoppedCalls();
+      // The calls the loads killed part way had under way that nothing settled.
+      // A journal that does not read fails the read, as it fails a load: it may
+      // name a call. Said unread, the loads of the sas are listed all the same;
+      // read with the rest, it took them out of the inventory too.
+      let stoppedCalls: StoppedCall[] = [];
+      try {
+        stoppedCalls = await store.stoppedCalls();
+      } catch (err: unknown) {
+        unread.push({ store: 'sas', folder: sasDir, reason: reasonOf(err) });
+      }
       // The call a load killed part way had under way, by the load: what the
       // org took of it is in no file, as of a Seed or a Sync run killed so.
       const calls = new Map(
@@ -748,9 +758,17 @@ async function frozenRows(
           ids: referenceIds.flatMap((reference) => load.mapping.get(reference) ?? []),
         }));
         const { objects, ids } = objectsOf(records);
-        if (objects.length === 0) continue;
         const state = matched === 'before' ? 'beforeRefresh' : 'ended';
-        const inFlightCall = state === 'ended' ? calls.get(load.endedAt) : undefined;
+        const call = state === 'ended' ? calls.get(load.endedAt) : undefined;
+        // A load whose every record named was taken back keeps the call it
+        // stopped during until something settles it, and a load of the sas
+        // is refused for it: left out for leaving no record, the call went
+        // unsaid here while the refusal named it.
+        if (objects.length === 0 && call === undefined) continue;
+        const inFlightCall =
+          call !== undefined
+            ? { objectApiName: call.objectApiName, rows: call.rows, at: call.at }
+            : undefined;
         rows.push({
           kind: 'frozen',
           module: 'frozen',
@@ -771,10 +789,10 @@ async function frozenRows(
       // no load a removal or a reload reads, its journal naming the call
       // alone. Left out, `audit --left` said nothing was left in the org, the
       // call's records there. Listed by the call, on the model of a load's,
-      // as stopped as it wrote, and with no end: no record of it was named,
-      // which is how `audit --left` tells it from a load that named some.
-      // Its removal's preview names the call too, where to look for what the
-      // org took of it, and the journal to delete once that is done.
+      // as stopped as it wrote, with no end and no record: nothing of the load
+      // dates the call's window, as of a load whose records all went, which is
+      // how `audit --left` tells both from a load whose sweep looks through it
+      // (`undatedLoadCall.ts`). Its removal's preview names the call too.
       for (const stopped of stoppedCalls) {
         if (stopped.loadedAt !== undefined) continue;
         const state = matched === 'before' ? 'beforeRefresh' : 'unfinished';

@@ -155,11 +155,14 @@ const RunRow: React.FC<{
           </span>
           {!under && (
             <span>
-              {/* A Frozen load killed during its first call, listed by that
-                  call alone, with no end: no removal or sweep reads it, and
-                  the words of a call a sweep settles were false of it. */}
-              {row.module === 'frozen' && row.endedAt === undefined
-                ? t('reports.inThisOrg.unrecordedCallLine')
+              {/* A Frozen load that leaves no record, killed during its first
+                  call or taken back whole since: nothing of it dates the
+                  call's window, no sweep can check it, and the words of a
+                  call a sweep settles were false of it. */}
+              {row.module === 'frozen' && row.objects.length === 0
+                ? t('reports.inThisOrg.undatedCallLine', {
+                    call: `${row.inFlightCall.objectApiName}@${row.inFlightCall.at}`,
+                  })
                 : take.page
                   ? row.module === 'sync'
                     ? t('reports.inThisOrg.inFlightCallPageSync')

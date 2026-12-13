@@ -43,7 +43,7 @@ import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import { endWith, FAILED_EXIT, PARTIAL_EXIT } from './exitCodes.js';
 import { commandOf, typedWord } from './invocation.js';
-import { isUnrecordedLoadCall, unrecordedLoadCallWords } from './unrecordedLoadCall.js';
+import { isUndatedLoadCall, undatedLoadCallWords } from './undatedLoadCall.js';
 import { journalDirOf } from './journalDir.js';
 import { ACCEPT_UNREAD_JOB } from './jobLines.js';
 import { maxRequestsOf } from './dataopsVerify.js';
@@ -150,9 +150,10 @@ call names the call, whose records no file names, with the listing its removal
 makes of what the run's user created then; each Bulk API job its file names
 that no line of it answers is named by its id and counted, its removal reading
 it back first. A Frozen load killed during its first call, before it named a
-record it created, is listed by that call, which no removal or sweep reads:
-the preview of its removal names the journal to delete once what the org took
-of it is dealt with. A lease whose run stopped as it assigned a set, or is
+record it created, or taken back whole since, is listed by the call nothing
+settled: nothing of the load dates its window, which no sweep can check; once
+what the org took of it is dealt with, the word of its removal settles it,
+deleting nothing. A lease whose run stopped as it assigned a set, or is
 assigning one that instant, and that names no assignment of it, is listed with
 its count unknown. It asks sf for the org's Organization Id, which those stores
 are filed under, and reads no record; a run the org cannot be told of is
@@ -440,10 +441,10 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
       `${pad}its last removal ended ${row.lastRemoval.status}, ${row.lastRemoval.kept} change(s) kept`,
     );
   }
-  if (row.inFlightCall && isUnrecordedLoadCall(row)) {
-    // No removal or sweep reads such a load: said with --sweep-list, the
-    // line named a listing that shows nothing of the call.
-    lines.push(`${pad}${unrecordedLoadCallWords(row.inFlightCall)}`);
+  if (row.inFlightCall && isUndatedLoadCall(row)) {
+    // Nothing of the load dates the call's window, which no sweep can check:
+    // said with --sweep-list, the line named a listing that shows nothing of it.
+    lines.push(`${pad}${undatedLoadCallWords(row.inFlightCall, row.endedAt !== undefined)}`);
   } else if (row.inFlightCall) {
     const call = row.inFlightCall;
     const what = call.broke

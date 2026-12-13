@@ -1,0 +1,56 @@
+/**
+ * The call of a Frozen load that nothing of the load dates any more, as
+ * `sandforge audit --left` and the `runs_left` tool of `sandforge mcp` say
+ * it: of a load killed during the call that would have named its first
+ * record, listed by that call alone, with no end; or of a load whose every
+ * record named was taken back since, its call still open (`orgInventory.ts`).
+ * No sweep can check its window: the person looks, then settles the call at
+ * their word with the removal's `--accept-unread-call`, which deletes
+ * nothing. Said in the words of a call a sweep settles, a line pointed at a
+ * `--sweep-list` that shows nothing of it.
+ */
+
+import { ACCEPT_UNREAD_CALL, callWord } from '../src/modules/sync/inFlightCall.js';
+
+/**
+ * Whether a row of the inventory is such a load: a Frozen row that leaves no
+ * record it named, with the call it stopped during. A load that names some
+ * dates its call's window, which its removal's sweep looks through.
+ */
+export function isUndatedLoadCall(row: {
+  module: string;
+  objects: readonly unknown[];
+  inFlightCall?: unknown;
+}): boolean {
+  return row.module === 'frozen' && row.objects.length === 0 && row.inFlightCall !== undefined;
+}
+
+/** A date to the minute, by this machine's clock, as the audit prints one. */
+function minute(at: string): string {
+  return at.slice(0, 16).replace('T', ' ');
+}
+
+/**
+ * What is said of the call of such a load, after the row's own line: what
+ * the org took of it, that no sweep can check it, where to look, and the
+ * word that settles it.
+ *
+ * @param named - Whether the load named records before they were all taken
+ *   back (a row with an end), or none (killed during its first call).
+ */
+export function undatedLoadCallWords(
+  call: { rows: number; objectApiName: string; at: string },
+  named: boolean,
+): string {
+  return (
+    `stopped during a call of ${call.rows} ${call.objectApiName} row(s), ${minute(call.at)}, ` +
+    (named
+      ? 'and no record the load named is left in the org since'
+      : 'before it named a record it created') +
+    ': what the org took of it is named nowhere, and nothing of the load dates the ' +
+    "call's window, which no sweep can check; look for it among the " +
+    `${call.objectApiName} records the load's user created from then, and once that is done, ` +
+    `its removal with ${ACCEPT_UNREAD_CALL} ${callWord(call)} settles it at your word, ` +
+    'deleting nothing'
+  );
+}
