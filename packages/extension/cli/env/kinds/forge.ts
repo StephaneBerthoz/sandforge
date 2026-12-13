@@ -48,8 +48,8 @@
  * by more people, pipelines and integrations than the source it was filled
  * from. A resource whose source types as a production org, by the live rule
  * every guard reads (`isProductionTarget`), is refused unless it anonymizes
- * what it clones (`anonymize`, a method for at least one category of
- * personal field) or the file accepts real data (`accept: { realData: true }`),
+ * what it clones (`anonymize`, each category of personal field by the method
+ * it sets or by its default) or the file accepts real data (`accept: { realData: true }`),
  * reviewed with it. The clone neutralizes emails and phone numbers by default
  * either way, and the plan says so.
  */
@@ -388,19 +388,18 @@ export function forgeRootsPlanFileOf(
 
 /**
  * Whether what a forge resource clones is anonymized: its template
- * anonymizes, with a method for at least one category of personal field. An
- * anonymization that names none does not count: a run would fall on Forge's
- * defaults, and the file would say nothing of what is done to the data.
+ * anonymizes, each category of personal field by the method its anonymize
+ * sets, or by the category's default. The clone reads the switch, not the
+ * methods: its line says `--anonymize` ({@link forgeAnonymizeOf}), and an
+ * anonymize that sets no method, `{ rules: {} }`, anonymizes every personal
+ * field by its category's default method, as the whole org's does. Taken for
+ * none, it was refused at the plan, the way out the refusal named being this
+ * very key, and said "written as read" once the file accepted real data,
+ * where the clone anonymized it.
  */
 export function forgeAnonymizes(run: Pick<EnvForgeRun, 'template' | 'wholeOrg'>): boolean {
-  // The whole org anonymizes every personal field by its category's default
-  // method: asked, it sets one for each.
   if (run.wholeOrg) return run.wholeOrg.anonymize;
-  const rules = run.template?.anonymization?.rules ?? {};
-  return (
-    run.template?.config.anonymizePII === true &&
-    Object.values(rules).some((method) => method !== undefined)
-  );
+  return run.template?.config.anonymizePII === true;
 }
 
 /** What a production org's Organization record said, as a refusal quotes it. */
@@ -421,16 +420,12 @@ export function realDataRefusal(
   typed: TypedTarget,
 ): string | undefined {
   if (run.acceptRealData || forgeAnonymizes(run)) return undefined;
-  const empty =
-    run.template?.config.anonymizePII === true
-      ? ' Its anonymize sets a method for no category of personal field, so it does not count.'
-      : '';
   return (
     `its source, ${what}, is a production org (${productionEvidence(typed)}): what it clones ` +
-    'is real people’s data, written as read into an org built for tests.' +
-    `${empty} Give the resource anonymize — Forge’s anonymization, a method for each category ` +
-    'of personal field — or, reviewed in the file, accept: { realData: true }. Emails and phone ' +
-    'numbers are neutralized either way, unless keepContactPoints: true'
+    'is real people’s data, written as read into an org built for tests. Give the resource ' +
+    'anonymize — Forge’s anonymization, a method for each category of personal field — or, ' +
+    'reviewed in the file, accept: { realData: true }. Emails and phone numbers are ' +
+    'neutralized either way, unless keepContactPoints: true'
   );
 }
 
@@ -448,9 +443,10 @@ export function realDataNotes(
   const rules = Object.entries(run.template?.anonymization?.rules ?? {})
     .filter(([, method]) => method !== undefined)
     .map(([category, method]) => `${category} ${String(method)}`);
+  // An anonymize that sets no method anonymizes as the whole org's does.
   const data = !forgeAnonymizes(run)
     ? 'written as read, as the file accepts (accept: { realData: true })'
-    : run.wholeOrg
+    : run.wholeOrg || rules.length === 0
       ? 'anonymized, every personal field by its category’s default method'
       : `anonymized as its anonymize says (${rules.join(', ')})`;
   const keeps = run.wholeOrg

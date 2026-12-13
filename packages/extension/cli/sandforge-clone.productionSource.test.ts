@@ -429,6 +429,65 @@ describe('the lines other callers hand the clone', () => {
   );
 });
 
+describe('a forge resource whose anonymize sets no method', () => {
+  it('has its records anonymized by the clone all the same, each category by its default method', async () => {
+    /** A forge resource of the account and its contacts, converted as env converts it, its line run. */
+    const written = async (resource: EnvForgeResource): Promise<string[]> => {
+      const converted = convertResource('demo', 'r', resource, journalDir, NOW);
+      if ('refusals' in converted) throw new Error(converted.refusals.map((r) => r.message).join());
+      const { run: forgeRun } = converted;
+      if (forgeRun.kind !== 'forge') throw new Error('not a forge run');
+      const { kind, ...rest } = forgeRun;
+      writeFileSync(join(journalDir, 'r.json'), JSON.stringify(rest.template));
+      const line = applyLineOf(
+        {
+          name: 'r',
+          kind,
+          dependsOn: [],
+          fingerprint: '',
+          run: rest,
+          source: { role: 'uat', alias: 'SRC' },
+        },
+        {
+          target: 'TGT',
+          templateFile: join(journalDir, 'r.json'),
+          runId: '',
+          summaryFile: join(journalDir, `${String(Date.now())}.summary.json`),
+          maxTotal: 50,
+        },
+      ).args;
+      const contacts: string[] = [];
+      stdout = [];
+      stderr = [];
+      withOrgs('production', (call) => {
+        if (call.name === 'Contact')
+          contacts.push(...call.rows.map((row) => String(row['LastName'])));
+      });
+      expect(await run([...line, '--accept-automation'])).toBeUndefined();
+      return contacts;
+    };
+    const base: EnvForgeResource = {
+      kind: 'forge',
+      source: 'uat',
+      record: { id: ROWS.energyOne },
+      accept: { realData: true },
+    };
+
+    // Positive control: accepted as it is, the contacts go as the source holds them.
+    expect((await written(base)).sort()).toEqual(['One', 'One bis']);
+    expect(json().anonymize).toBe(false);
+
+    const anonymized = await written({ ...base, anonymize: { rules: {} } });
+
+    expect(anonymized).toHaveLength(2);
+    // Drawn by the name's default method, never emptied.
+    for (const name of anonymized) expect(name).not.toMatch(/^(|undefined|null)$/);
+    expect(anonymized).not.toContain('One');
+    expect(anonymized).not.toContain('One bis');
+    expect(json().anonymize).toBe(true);
+  });
+});
+
 describe('a run taken up that copied a production source as it is', () => {
   it('is refused naming --no-anonymize, which takes it up', async () => {
     // Begun with --no-anonymize, as a run of a production source went before

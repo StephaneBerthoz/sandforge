@@ -439,24 +439,30 @@ describe('a forge resource whose source is a production org', () => {
     expect(anonymized.acceptRealData).toBe(false);
   });
 
-  it('takes an anonymization that sets no method for any category for none, and says so', () => {
-    const empty = converted({
-      kind: 'forge',
-      source: 'uat',
-      tables: [{ object: 'Case' }],
-      anonymize: { rules: {} },
-    });
+  it('takes an anonymization that sets no method for what the clone makes of it: every personal field anonymized by its category’s default method', () => {
+    // The line says --anonymize, and the clone anonymizes by the defaults
+    // (sandforge-clone.productionSource.test.ts): the plan refused it, its
+    // way out named this very key, and said "written as read" of it once the
+    // file accepted real data.
+    const production = { id: '00D000000000007AAA', sandbox: false, edition: 'Enterprise Edition' };
+    const read = { organizationId: '00D000000000007AAA', production: true as const };
+    for (const accept of [undefined, { realData: true }]) {
+      const empty = converted({
+        kind: 'forge',
+        source: 'uat',
+        tables: [{ object: 'Case' }],
+        anonymize: { rules: {} },
+        ...(accept ? { accept } : {}),
+      });
 
-    expect(forgeAnonymizes(empty)).toBe(false);
-    expect(
-      realDataRefusal(empty, 'the uat org (PROD)', {
-        id: '00D000000000007AAA',
-        sandbox: false,
-        edition: 'Enterprise Edition',
-      }),
-    ).toContain(
-      'Its anonymize sets a method for no category of personal field, so it does not count.',
-    );
+      expect(forgeAnonymizes(empty)).toBe(true);
+      expect(forgeAnonymizeOf(empty)).toEqual({ anonymize: true });
+      expect(realDataRefusal(empty, 'the uat org (PROD)', production)).toBeUndefined();
+      expect(realDataNotes(empty, { role: 'uat', alias: 'PROD', read })[0]).toBe(
+        'real data: its source, the uat org (PROD), is a production org; what it clones is ' +
+          'anonymized, every personal field by its category’s default method',
+      );
+    }
     // A template entry that anonymizes brings its anonymization with it.
     const fromEntry = converted({
       kind: 'forge',
