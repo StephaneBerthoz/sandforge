@@ -331,9 +331,9 @@ describe('anonymizedWithOf', () => {
 
   it('names beside the salt that the run reads its short texts, which a run of 1.88.0 copied as read', () => {
     const kept = anonymizedWithOf({ saltFingerprint: 'a1b2c3d4e5f6', saltSource: 'file' });
-    expect(kept).toBe('a1b2c3d4e5f6+texts');
+    expect(kept).toBe('a1b2c3d4e5f6+shorttexts');
     expect(anonymizedWithOf({ saltFingerprint: 'a1b2c3d4e5f6', saltSource: 'run' })).toBe(
-      'run+texts',
+      'run+shorttexts',
     );
     const stored = (anonymizedWith: string) => ({
       kind: 'stored' as const,
@@ -345,6 +345,32 @@ describe('anonymizedWithOf', () => {
       read: 'full',
       reason: 'anonymization_rule_changed',
     });
+    expect(planObjectRead(CONFIG, account(), stored(kept!), kept)).toMatchObject({ read: 'delta' });
+    expect(
+      readDeltaState({ version: 1, entries: [watermark({ anonymizedWith: kept })] }),
+    ).toMatchObject({ kind: 'stored' });
+  });
+
+  it('reads whole once a watermark of 1.89.0 or 1.90.0, whose short texts kept a card a date follows', () => {
+    // The rule of the short texts changed in 1.91.0: a card in mixed groups
+    // or beside a date, more placeholders, a first name beside the last name.
+    // A delta read would pass over the records those runs wrote, and the card
+    // would stay in the target.
+    const stored = (anonymizedWith: string) => ({
+      kind: 'stored' as const,
+      state: { version: 1 as const, entries: [watermark({ anonymizedWith })] },
+    });
+    const kept = anonymizedWithOf({ saltFingerprint: 'a1b2c3d4e5f6', saltSource: 'file' });
+    const own = anonymizedWithOf({ saltFingerprint: 'a1b2c3d4e5f6', saltSource: 'run' });
+    expect(planObjectRead(CONFIG, account(), stored('a1b2c3d4e5f6+texts'), kept)).toMatchObject({
+      read: 'full',
+      reason: 'anonymization_rule_changed',
+    });
+    expect(planObjectRead(CONFIG, account(), stored('run+texts'), own)).toMatchObject({
+      read: 'full',
+      reason: 'anonymization_rule_changed',
+    });
+    // Once read whole, the next run reads its delta.
     expect(planObjectRead(CONFIG, account(), stored(kept!), kept)).toMatchObject({ read: 'delta' });
     expect(
       readDeltaState({ version: 1, entries: [watermark({ anonymizedWith: kept })] }),
