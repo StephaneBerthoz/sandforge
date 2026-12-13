@@ -83,9 +83,43 @@ const CATEGORY_ICONS: Record<FeatureCategory, React.ReactNode> = {
  * languages, and the panel showed every release since the version last
  * opened: 97 cards for an upgrade from 1.70.0. It now shows one release, and
  * counts the others in a line that opens the changelog; a release older than
- * these six is read there.
+ * these six is read there. A release added here takes the oldest out, with
+ * its texts in the six catalogues, which hold no highlight the table does not
+ * name.
  */
 export const WHATS_NEW: Readonly<Record<string, readonly Feature[]>> = {
+  '1.90.0': [
+    {
+      category: 'feature',
+      titleKey: 'onboarding.whatsNew.prodAnonymized1900',
+      descKey: 'onboarding.whatsNew.prodAnonymized1900Desc',
+      navigateTo: 'forge',
+    },
+    {
+      category: 'feature',
+      titleKey: 'onboarding.whatsNew.stoppedSync1900',
+      descKey: 'onboarding.whatsNew.stoppedSync1900Desc',
+      navigateTo: 'sync',
+    },
+    {
+      category: 'feature',
+      titleKey: 'onboarding.whatsNew.leftBehind1900',
+      descKey: 'onboarding.whatsNew.leftBehind1900Desc',
+      navigateTo: 'reports',
+    },
+    {
+      category: 'improvement',
+      titleKey: 'onboarding.whatsNew.bulkLimits1900',
+      descKey: 'onboarding.whatsNew.bulkLimits1900Desc',
+      navigateTo: 'seed',
+    },
+    {
+      category: 'improvement',
+      titleKey: 'onboarding.whatsNew.privateContact1900',
+      descKey: 'onboarding.whatsNew.privateContact1900Desc',
+      navigateTo: 'forge',
+    },
+  ],
   '1.89.0': [
     {
       category: 'feature',
@@ -240,37 +274,6 @@ export const WHATS_NEW: Readonly<Record<string, readonly Feature[]>> = {
       category: 'improvement',
       titleKey: 'onboarding.whatsNew.mute1850',
       descKey: 'onboarding.whatsNew.mute1850Desc',
-    },
-  ],
-  '1.84.0': [
-    {
-      category: 'improvement',
-      titleKey: 'onboarding.whatsNew.open1840',
-      descKey: 'onboarding.whatsNew.open1840Desc',
-      navigateTo: 'home',
-    },
-    {
-      category: 'feature',
-      titleKey: 'onboarding.whatsNew.deploy1840',
-      descKey: 'onboarding.whatsNew.deploy1840Desc',
-      navigateTo: 'compare',
-    },
-    {
-      category: 'improvement',
-      titleKey: 'onboarding.whatsNew.adminCopy1840',
-      descKey: 'onboarding.whatsNew.adminCopy1840Desc',
-      navigateTo: 'seed',
-    },
-    {
-      category: 'fix',
-      titleKey: 'onboarding.whatsNew.gates1840',
-      descKey: 'onboarding.whatsNew.gates1840Desc',
-    },
-    {
-      category: 'fix',
-      titleKey: 'onboarding.whatsNew.rewind1840',
-      descKey: 'onboarding.whatsNew.rewind1840Desc',
-      navigateTo: 'checkpoint',
     },
   ],
 };
