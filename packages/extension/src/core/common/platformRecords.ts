@@ -18,7 +18,7 @@ import {
   isSettableField,
   leftOutForAccountKind,
 } from '@sandforge/shared';
-import type { AccountKind, ForgeGraphEdge } from '@sandforge/shared';
+import type { AccountKind, ForgeGraph, ForgeGraphEdge } from '@sandforge/shared';
 
 // The fields each kind of account takes are the shared package's, where the
 // Seed wizard reads them too: the step that sets an account's rules lists
@@ -761,6 +761,30 @@ export function contactRelationWriteEdges(
       required: true,
     },
   ];
+}
+
+/**
+ * {@link contactRelationWriteEdges} from the graph alone, as the plan says the
+ * order before any field is described: the account's lookups at Contact as
+ * its edges tell them — required, or set by an insert only — and its fields
+ * described no further. For the plan of a run that writes each object as it
+ * reads it; a clone from records sets no such order.
+ */
+export function contactRelationWriteEdgesOfTheGraph(
+  graph: Pick<ForgeGraph, 'nodes' | 'edges'>,
+): ForgeGraphEdge[] {
+  const objects = new Set(graph.nodes.filter((n) => n.included).map((n) => n.objectApiName));
+  const atItsContact = graph.edges
+    .filter((e) => e.sourceObject === CONTACT && e.targetObject === ACCOUNT)
+    .map((e): LookupOfAnAccount => ({
+      name: e.relationshipName,
+      isReference: true,
+      referenceTo: [CONTACT],
+      nillable: e.required !== true,
+      ...(e.settable === false ? { createable: false, updateable: false } : {}),
+      ...(e.insertOnly === true ? { createable: true, updateable: false } : {}),
+    }));
+  return contactRelationWriteEdges(objects, new Map([[ACCOUNT, atItsContact]]), graph.edges);
 }
 
 /** The query that reads, for each of the accounts `ids`, the contact the platform wrote with it. */

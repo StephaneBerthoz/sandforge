@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ForgePlanGenerator } from './ForgePlanGenerator.js';
+import { contactRelationWriteEdgesOfTheGraph } from '../../core/common/platformRecords.js';
 import type { ForgeGraph, ForgeGraphNode, ForgeGraphEdge } from '@sandforge/shared';
 
 function makeNode(overrides: Partial<ForgeGraphNode> & { objectApiName: string }): ForgeGraphNode {
@@ -615,6 +616,68 @@ describe('ForgePlanGenerator', () => {
         "Written in this order, with A's lookup to B left empty for good: only an insert sets it, " +
           'and no order writes B first.',
       );
+    });
+  });
+
+  describe('the cycle of accounts and the contacts of their relations', () => {
+    const graph = makeGraph(
+      [
+        makeNode({ objectApiName: 'Contact' }),
+        makeNode({ objectApiName: 'Account' }),
+        makeNode({ objectApiName: 'AccountContactRelation' }),
+      ],
+      [
+        {
+          sourceObject: 'Account',
+          targetObject: 'Contact',
+          relationshipName: 'Contacts',
+          type: 'lookup',
+        },
+        {
+          sourceObject: 'Contact',
+          targetObject: 'Account',
+          relationshipName: 'Primary_Accounts__r',
+          type: 'lookup',
+        },
+        {
+          sourceObject: 'Account',
+          targetObject: 'AccountContactRelation',
+          relationshipName: 'AccountContactRelations',
+          type: 'lookup',
+          required: true,
+        },
+        {
+          sourceObject: 'Contact',
+          targetObject: 'AccountContactRelation',
+          relationshipName: 'AccountContactRelations',
+          type: 'lookup',
+          required: true,
+        },
+      ],
+    );
+
+    it('names the lookup a clone of whole tables fills in: the account’s, the accounts written first', () => {
+      // Read from the graph alone, the plan said "Contact's lookup to Account
+      // left empty at insert", of a run that wrote the accounts first and
+      // filled in the account's lookup at its contact.
+      const plan = generator.generate(graph, contactRelationWriteEdgesOfTheGraph(graph));
+
+      expect(plan.cycleResolutions).toEqual([
+        {
+          objects: ['Account', 'Contact'],
+          strategy: 'nullable_lookup',
+          description:
+            "Written in this order, with Account's lookup to Contact left empty at insert and " +
+            'filled in by the second pass.',
+        },
+      ]);
+    });
+
+    it('keeps the graph’s order for a run that sets none, a clone from records', () => {
+      expect(generator.generate(graph).cycleResolutions[0]?.objects).toEqual([
+        'Contact',
+        'Account',
+      ]);
     });
   });
 });

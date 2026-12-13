@@ -33,9 +33,13 @@ export class ForgePlanGenerator {
    * Generate an execution plan from a Forge graph.
    *
    * @param graph - The dependency graph with nodes and edges.
+   * @param orders - The orders the run sets beside the graph's lookups, which
+   *   its cycles are written in: a clone of whole tables that writes the
+   *   relations of contacts writes the accounts first
+   *   (`contactRelationWriteEdgesOfTheGraph`). None for a clone from records.
    * @returns A plan with ordered waves, totals, and cycle resolutions.
    */
-  generate(graph: ForgeGraph): ForgePlan {
+  generate(graph: ForgeGraph, orders: readonly ForgeGraphEdge[] = []): ForgePlan {
     const includedNodes = graph.nodes.filter((n) => n.included);
     if (includedNodes.length === 0) {
       return {
@@ -97,7 +101,7 @@ export class ForgePlanGenerator {
       };
     });
 
-    const cycleResolutions = this.detectCycles(graph, edges, components);
+    const cycleResolutions = this.detectCycles(graph, edges, components, orders);
 
     const totalRecords = waves.reduce((s, w) => s + w.totalRecords, 0);
     const totalApiCalls = waves.reduce((s, w) => s + w.estimatedApiCalls, 0);
@@ -176,24 +180,29 @@ export class ForgePlanGenerator {
    * first pass with null references to a cycle of master-detail relationships
    * the platform refuses at the first insert.
    *
-   * The order is read from the graph: a run also learns, from the fields it
-   * describes, of required lookups discovery did not walk.
+   * The order is read from the graph and the orders the run sets beside it:
+   * a run also learns, from the fields it describes, of required lookups
+   * discovery did not walk. Read from the graph alone, the plan of a clone of
+   * whole tables said the contacts' lookup to their account was left empty
+   * at insert, where the run wrote the accounts first and filled in theirs.
    *
    * @param graph - The graph to analyze.
    * @param edges - The edges between two objects the run writes, none to itself.
    * @param components - The objects the run writes, grouped by cycle.
+   * @param orders - The orders the run sets: see {@link generate}.
    * @returns Cycle resolutions with strategy suggestions.
    */
   private detectCycles(
     graph: ForgeGraph,
     edges: readonly ForgeGraphEdge[],
     components: readonly (readonly string[])[],
+    orders: readonly ForgeGraphEdge[],
   ): ForgeCycleResolution[] {
     const sccs = components.filter((members) => members.length > 1);
     if (sccs.length === 0) return [];
 
     const position = new Map(
-      sortNodesForWriting(graph).map((node, index) => [node.objectApiName, index]),
+      sortNodesForWriting(graph, orders).map((node, index) => [node.objectApiName, index]),
     );
     const at = (name: string): number => position.get(name) ?? 0;
     return sccs.map((scc): ForgeCycleResolution => {
