@@ -847,9 +847,10 @@ describe('what a resume reads before it carries a run on', () => {
 
     expect(read.refusal).toBe(
       'No resume carries on the last masking run of tpl-1 on org-1: its journal, ' +
-        `${journalFile()}, is of run run-1, which was writing when run run-2 said where it got, ` +
-        'so neither says where the org stands; the journal is left as it is. The resume masked ' +
-        'nothing; Apply masks every record of its objects again.',
+        `${journalFile()}, is of run run-1, which began before run run-2 said where it got and ` +
+        'whose place run run-2 did not take, so neither says where the org stands; the journal ' +
+        'is left as it is. The resume masked nothing; Apply masks every record of its objects ' +
+        'again.',
     );
     expect(readFileSync(journalFile(), 'utf8')).toBe(kept);
     // Nor did run 2 take back the note of run 1, alive as it ended.
@@ -904,6 +905,96 @@ describe('what a resume reads before it carries a run on', () => {
         'nothing; Apply masks every record of its objects again.',
     );
     expect(readFileSync(journalFile(), 'utf8')).toBe(kept);
+  });
+
+  it('refuses, touching neither, a journal whose run left a note that does not read', () => {
+    const progress = contactProgress();
+    const journals = journalsOf();
+    const journal = begin(journals, progress);
+    journals.firstWrite({ runId: 'run-1', orgId: 'org-1', templateId: 'tpl-1' }, journal).before();
+    journal?.sent(progress, batchOf(1, 2));
+    // The note under its key, as another version could have written it.
+    const key = 'anonymization:writing:org-1:tpl-1:run-1';
+    config.set(key, { run: 'run-1', journal: 'none', v: 2 }, 'anonymizationCheckpoints');
+    const kept = readFileSync(journalFile(), 'utf8');
+
+    const read = journalsOf().reading('org-1', 'tpl-1');
+
+    expect(read.refusal).toBe(
+      'No resume carries on the last masking run of tpl-1 on org-1: what this machine noted as ' +
+        'a run of it began writing does not read, so where it stopped is not known. The resume ' +
+        'masked nothing; Apply masks every record of its objects again.',
+    );
+    expect(readFileSync(journalFile(), 'utf8')).toBe(kept);
+    expect(config.get(key)).toEqual({ run: 'run-1', journal: 'none', v: 2 });
+    expect(read.checkpoints.load('org-1', 'tpl-1', FINGERPRINT)).toBeUndefined();
+  });
+
+  it('takes, for a run of every record, the place of the runs already dead as it writes first, and of none alive', () => {
+    noted('run-0', { journal: 'none' });
+    noted('run-9', {
+      writer: { pid: 4242, hostStartedAt: SELF.startedAt },
+      startedAt: new Date().toISOString(),
+    });
+    const journals = journalsOf({ checks: { isAlive: (pid) => pid === 4242 } });
+    const progress = contactProgress();
+    const journal = begin(journals, progress);
+    journals.firstWrite({ runId: 'run-1', orgId: 'org-1', templateId: 'tpl-1' }, journal).before();
+    expect(checkpoints.markOf('org-1', 'tpl-1', 'run-1')).toMatchObject({ replaces: ['run-0'] });
+    journal?.sent(progress, batchOf(1, 2));
+
+    // Killed: its journal is adopted, and takes the place of the run already dead.
+    const read = journalsOf({ checks: { isAlive: (pid) => pid === 4242 } }).reading(
+      'org-1',
+      'tpl-1',
+    );
+
+    expect(read.checkpoints.load('org-1', 'tpl-1', FINGERPRINT)?.id).toBe('run-1');
+    expect(checkpoints.writingMarks('org-1', 'tpl-1').marks.map((m) => m.runId)).toEqual(['run-9']);
+  });
+
+  it('takes the place of the runs already dead once a run of every record said where it got, read to its end or not', () => {
+    noted('run-0', { journal: 'none' });
+    const journals = journalsOf();
+    journals
+      .firstWrite({ runId: 'run-1', orgId: 'org-1', templateId: 'tpl-1' }, undefined)
+      .before();
+
+    settles(journals, 'run-1');
+
+    expect(checkpoints.writingMarks('org-1', 'tpl-1').marks).toEqual([]);
+    expect(checkpoints.lastSettled('org-1', 'tpl-1')).toEqual({
+      runId: 'run-1',
+      superseded: ['run-0'],
+    });
+  });
+
+  it('takes the place of no run for a resume, nor for a run whose journal says it sent no call', () => {
+    noted('run-0', { journal: 'none' });
+    const journals = journalsOf();
+    journals
+      .firstWrite(
+        { runId: 'run-2', carriesOn: 'run-1', orgId: 'org-1', templateId: 'tpl-1' },
+        undefined,
+      )
+      .before();
+    expect(checkpoints.markOf('org-1', 'tpl-1', 'run-2')).not.toHaveProperty('replaces');
+
+    const journal = begin(journals, contactProgress());
+    journals.firstWrite({ runId: 'run-1', orgId: 'org-1', templateId: 'tpl-1' }, journal).before();
+    journalsOf().reading('org-1', 'tpl-1');
+
+    expect(checkpoints.markOf('org-1', 'tpl-1', 'run-0')).toMatchObject({ runId: 'run-0' });
+  });
+
+  it('says of a run that stopped without a word that no journal of it says where, when it kept one', () => {
+    noted('run-1', { journal: 'kept' });
+    expect(journalsOf().reading('org-1', 'tpl-1').refusal).toBe(
+      'No resume carries on the last masking run of tpl-1 on org-1: run run-1 began writing at ' +
+        '2026-12-13T10:00:00.000Z and stopped without saying where it got, and no journal of it ' +
+        'says where, and a resume of where a run before it stopped would mask again what it ' +
+        'masked. The resume masked nothing; Apply masks every record of its objects again.',
+    );
   });
 
   it('notes once, before the first write, whether the run keeps a journal', () => {

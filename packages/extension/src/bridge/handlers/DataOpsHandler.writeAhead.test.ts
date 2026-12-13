@@ -985,6 +985,90 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
       );
     });
 
+    // Probe M of the review: a folder that keeps what it holds but takes no new file.
+    it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+      'refuses, touching neither, the resume of a run whose journal stops short and whose note does not read',
+      async () => {
+        saveContactPoints();
+        const org = contactsOrg(5000);
+        vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+        const dir = path.join(folder, 'masking-journal');
+        const inner = org.connection.sobject;
+        org.connection.sobject = () => ({
+          update: async (batch: Array<Record<string, unknown>>) => {
+            if (org.updates.length === 2) chmodSync(dir, 0o500);
+            return inner().update(batch);
+          },
+        });
+        // Its journal given up at row 2,000, the run killed at row 3,000.
+        const hung = org.hangUpdate(15, true);
+        void processOver().send('dataops:anonymize', POINTS, 'run-1');
+        await hung;
+        chmodSync(dir, 0o700);
+        org.connection.sobject = inner;
+        org.answerAll();
+        // Its note, as another version could have kept it.
+        const key = 'anonymization:writing:org-1:tpl-contact-points:run-1';
+        expect(config.has(key)).toBe(true);
+        config.set(key, { run: 'run-1', journal: 'none', v: 2 }, 'anonymizationCheckpoints');
+        const killedAt = org.rows.map((row) => ({ ...row }));
+
+        const next = processOver();
+        await next.send('dataops:anonymize:coverage', POINTS, 'coverage');
+        const covered = next.last('dataops:anonymize:coverage:response')?.payload;
+        expect(covered?.checkpoint).toBeUndefined();
+        expect(covered?.resumeRefused).toMatch(/noted as a run of it began writing does not read/);
+        const updatesBefore = org.updates.length;
+        await next.send('dataops:anonymize', { ...POINTS, resumeFrom: 'run-1' }, 'run-2');
+
+        expect(next.last('dataops:error')?.payload.code).toBe('NOTHING_TO_RESUME');
+        expect(org.updates.slice(updatesBefore)).toEqual([]);
+        expect(org.rows).toEqual(killedAt);
+        expect(journals()).toHaveLength(1);
+        expect(config.get(key)).toEqual({ run: 'run-1', journal: 'none', v: 2 });
+      },
+    );
+
+    it('offers the resume of a run of every record that stopped short, once a run before it died with no journal', async () => {
+      saveContactPoints();
+      const org = contactsOrg(2000);
+      vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+      // Run 1, on a host that keeps no journal, killed on its second update.
+      const hung = org.hangUpdate(2, true);
+      void processOver({ store: false }).send('dataops:anonymize', POINTS, 'run-1');
+      await hung;
+      org.answerAll();
+      // Run 2, of every record, stopped by the org on its fifth update.
+      const inner = org.connection.sobject;
+      const from = org.updates.length;
+      org.connection.sobject = () => ({
+        update: async (batch: Array<Record<string, unknown>>) => {
+          if (org.updates.length === from + 4) {
+            throw orgError('REQUEST_LIMIT_EXCEEDED', 'TotalRequests Limit exceeded.');
+          }
+          return inner().update(batch);
+        },
+      });
+      await processOver().send('dataops:anonymize', POINTS, 'run-2');
+      org.connection.sobject = inner;
+      expect(unmasked(org.rows)).toBe(1200);
+
+      const next = processOver();
+      const offered = await offeredBy(next, POINTS, 'coverage');
+      expect(offered?.id).toBe('run-2');
+      const updatesBefore = org.updates.length;
+      await next.send('dataops:anonymize', { ...POINTS, resumeFrom: 'run-2' }, 'run-3');
+
+      expect(next.last('dataops:anonymize:response')?.payload).toMatchObject({
+        status: 'success',
+        recordsNotMasked: 0,
+      });
+      expect(org.updates.slice(updatesBefore).flat()).toEqual(
+        org.rows.slice(800).map((row) => row.Id),
+      );
+      expect(unmasked(org.rows)).toBe(0);
+    });
+
     it('takes back the note a dead run left once a run of every record read to its end, even one that wrote nothing', async () => {
       new AnonymizationTemplateStore(config).save({
         id: 'tpl-nulls',

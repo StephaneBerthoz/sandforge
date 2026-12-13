@@ -435,10 +435,13 @@ mask:
   stands, and is removed. The journal of a run that was writing while another
   said where it got is no answer either way: the resume is refused, naming
   it, and the journal is left; so is it when what this machine kept of the
-  last run that said where it got does not read. A run of every record of
-  its objects, no resume, read to its end, takes back the note of a run that
-  died, even when it had nothing left to write, never that of a run still
-  writing. A run that sent no write leaves where the run before
+  last run that said where it got does not read, or the note of the run of
+  the journal does not. A run of every record of its objects, no resume,
+  takes at its first write the place of the runs already dead: once it says
+  where it got, or its journal does, their notes go, whether it read to its
+  end or stopped short. Read to its end, it takes back the note of a run that
+  died even when it had nothing left to write. The note of a run still
+  writing stays. A run that sent no write leaves where the run before
   it stopped as it was. A note that cannot be kept stops the run before its
   first write, nothing masked. On the command line, `--resume` and its dry
   run say the same refusal, exit 1, and the same line without `--resume`

@@ -143,9 +143,10 @@ describe('two masking runs of one template on one org, from two processes', () =
       expect(JSON.parse(read.out)).toEqual({
         refusal:
           'No resume carries on the last masking run of tpl on org-1: its journal, ' +
-          `${file}, is of run run-A, which was writing when run run-B said where it got, so ` +
-          'neither says where the org stands; the journal is left as it is. The resume masked ' +
-          'nothing; Apply masks every record of its objects again.',
+          `${file}, is of run run-A, which began before run run-B said where it got and whose ` +
+          'place run run-B did not take, so neither says where the org stands; the journal is ' +
+          'left as it is. The resume masked nothing; Apply masks every record of its objects ' +
+          'again.',
         checkpoint: 'run-B',
         marks: ['run-A'],
         journals: 1,

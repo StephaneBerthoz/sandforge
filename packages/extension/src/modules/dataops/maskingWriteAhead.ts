@@ -519,8 +519,23 @@ export class MaskingJournals {
     run: { runId: string; carriesOn?: string; orgId: string; templateId: string },
     journal: MaskingWriteAhead | undefined,
   ): FirstWrite {
-    return new FirstWrite(this.deps.checkpoints(), run, this.deps.self ?? THIS_HOST, journal, () =>
-      this.runsHere.add(run.runId),
+    const checkpoints = this.deps.checkpoints();
+    // A run of every record takes, at its first write, the place of the runs already dead.
+    const replaced =
+      run.carriesOn === undefined
+        ? (): string[] =>
+            checkpoints
+              .writingMarks(run.orgId, run.templateId)
+              .marks.filter((mark) => mark.runId !== run.runId && this.died(mark))
+              .map((mark) => mark.runId)
+        : undefined;
+    return new FirstWrite(
+      checkpoints,
+      run,
+      this.deps.self ?? THIS_HOST,
+      journal,
+      () => this.runsHere.add(run.runId),
+      replaced,
     );
   }
 
@@ -588,8 +603,25 @@ export class MaskingJournals {
     if (settled === 'unread') {
       return { state: 'unread', refusal: resumeRefusals.settledUnread(run, file) };
     }
-    // Given up as the run went, and left on the disk: it stops short of where the run got.
+    // The note of the run of the journal, which does not read: no answer
+    // either way, and neither the journal nor the note is touched.
     const mark = checkpoints.markOf(orgId, templateId, head.runId);
+    if (mark === 'unread') {
+      this.deps.log(
+        `[WARN] dataops:anonymize: the note of masking run ${head.runId} does not read: ${file} ` +
+          'is left as it is.',
+      );
+      return { state: 'unread', refusal: resumeRefusals.markUnread(run) };
+    }
+    /**
+     * The run of the journal said where it got through it: its note goes, and
+     * those of the runs that had died writing as it wrote first (`replaces`).
+     */
+    const takeNotes = (): void => {
+      checkpoints.unmark(orgId, templateId, head.runId);
+      for (const id of mark?.replaces ?? []) checkpoints.unmark(orgId, templateId, id);
+    };
+    // Given up as the run went, and left on the disk: it stops short of where the run got.
     if (mark?.journal === 'none') {
       this.deps.log(
         `[WARN] dataops:anonymize: ${file} was given up by masking run ${head.runId} as it ` +
@@ -635,7 +667,7 @@ export class MaskingJournals {
     // Said past the bound before any call: nothing the store kept was overtaken.
     if (head.beyond !== undefined && made.sent) {
       checkpoints.clear(orgId, templateId);
-      checkpoints.unmark(orgId, templateId, head.runId);
+      takeNotes();
       rmSync(file, { force: true });
       this.deps.log(
         `[WARN] dataops:anonymize: masking run ${head.runId} stopped without ending, the org ` +
@@ -645,7 +677,8 @@ export class MaskingJournals {
       );
       return { state: 'cleared' };
     }
-    // No call went: the mark it may have left as its first call was about to go is taken back.
+    // No call went: the mark it may have left as its first call was about to go is taken
+    // back; the notes of the runs it would have taken the place of stay.
     if (!made.sent) {
       checkpoints.unmark(orgId, templateId, head.runId);
       rmSync(file, { force: true });
@@ -653,7 +686,7 @@ export class MaskingJournals {
     }
     if (!made.checkpoint) {
       checkpoints.clear(orgId, templateId);
-      checkpoints.unmark(orgId, templateId, head.runId);
+      takeNotes();
       rmSync(file, { force: true });
       this.deps.log(`${said} stopped without ending, its last call answered: nothing is left.`);
       return { state: 'cleared' };
@@ -661,7 +694,7 @@ export class MaskingJournals {
     const refused = refusedCount(made.checkpoint.objects);
     if (refused > MAX_CHECKPOINT_REFUSED || !checkpointSchema.safeParse(made.checkpoint).success) {
       checkpoints.clear(orgId, templateId);
-      checkpoints.unmark(orgId, templateId, head.runId);
+      takeNotes();
       rmSync(file, { force: true });
       this.deps.log(
         `[WARN] dataops:anonymize: masking run ${head.runId} stopped without ending, leaving ` +
@@ -680,7 +713,7 @@ export class MaskingJournals {
       );
       return { state: 'kept', refusal: resumeRefusals.notKept(run, head.runId, why) };
     }
-    checkpoints.unmark(orgId, templateId, head.runId);
+    takeNotes();
     rmSync(file, { force: true });
     this.deps.log(
       `${said} stopped without ending: where it got is kept from its journal, and a resume ` +

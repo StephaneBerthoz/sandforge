@@ -192,6 +192,12 @@ const writingMarkSchema = z.object({
    * on the disk then stops short of where it got.
    */
   journal: z.enum(['kept', 'none']),
+  /**
+   * Of a run of every record — no resume, not in slices — the runs that had
+   * died writing as it wrote first: from its first write on, it reads every
+   * record again, and what it says, or its journal, takes their place.
+   */
+  replaces: z.array(z.string().min(1).max(200)).max(50).optional(),
 });
 
 /** How far a masking run got through one object, as a checkpoint keeps it. */
@@ -474,10 +480,13 @@ export class MaskingCheckpointStore {
     if (this.by === undefined) return;
     const runId = this.by;
     const { marks, unread } = this.writingMarks(orgId, templateId);
-    const dead = this.dead?.(marks.filter((mark) => mark.runId !== runId)) ?? [];
+    const dead = [
+      ...(this.dead?.(marks.filter((mark) => mark.runId !== runId)).map((m) => m.runId) ?? []),
+      ...this.replacedBy(orgId, templateId, runId),
+    ];
     const before = this.lastSettled(orgId, templateId);
     const took = [
-      ...dead.map((mark) => mark.runId),
+      ...dead,
       ...(typeof before === 'object' ? [before.runId, ...before.superseded] : []),
     ];
     const superseded = [...new Set(took)].filter((id) => id !== runId).slice(0, MAX_SUPERSEDED);
@@ -487,7 +496,7 @@ export class MaskingCheckpointStore {
       CHECKPOINT_CATEGORY,
     );
     this.unmark(orgId, templateId, runId);
-    for (const mark of dead) this.unmark(orgId, templateId, mark.runId);
+    for (const id of dead) this.unmark(orgId, templateId, id);
     // A whole run read every record since: an entry that does not read as a mark says no more.
     if (this.dead && unread) {
       for (const key of this.markKeys(orgId, templateId)) {
@@ -542,12 +551,29 @@ export class MaskingCheckpointStore {
     return { marks, unread };
   }
 
-  /** The mark of one run of the template on the org, if it reads as one. */
-  markOf(orgId: string, templateId: string, runId: string): MaskingWritingMark | undefined {
-    const parsed = writingMarkSchema.safeParse(
-      this.configStore.get(this.markKey(orgId, templateId, runId)),
-    );
-    return parsed.success && parsed.data.runId === runId ? parsed.data : undefined;
+  /**
+   * The mark of one run of the template on the org; `unread` when an entry
+   * is kept under its key that does not read as its mark — a read that
+   * fails is not taken for none.
+   */
+  markOf(
+    orgId: string,
+    templateId: string,
+    runId: string,
+  ): MaskingWritingMark | 'unread' | undefined {
+    const key = this.markKey(orgId, templateId, runId);
+    if (!this.configStore.has(key)) return undefined;
+    const parsed = writingMarkSchema.safeParse(this.configStore.get(key));
+    return parsed.success && parsed.data.runId === runId ? parsed.data : 'unread';
+  }
+
+  /**
+   * The runs whose place run `runId` took at its first write, as its note
+   * says (`replaces`): none when its note says none, or does not read.
+   */
+  replacedBy(orgId: string, templateId: string, runId: string): string[] {
+    const mark = this.markOf(orgId, templateId, runId);
+    return typeof mark === 'object' ? (mark.replaces ?? []) : [];
   }
 
   /**

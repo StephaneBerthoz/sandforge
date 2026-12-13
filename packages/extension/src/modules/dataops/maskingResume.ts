@@ -148,9 +148,9 @@ export const resumeRefusals = {
     `as it is. ${wholeAgain(run)}`,
   /** A journal begun before another run spoke, by a run that run did not take the place of. */
   journalOverlapped: (run: MaskedRun, file: string, runId: string, spoke: string): string =>
-    `${noResume(run)}: its journal, ${file}, is of run ${runId}, which was writing when run ` +
-    `${spoke} said where it got, so neither says where the org stands; the journal is left ` +
-    `as it is. ${wholeAgain(run)}`,
+    `${noResume(run)}: its journal, ${file}, is of run ${runId}, which began before run ` +
+    `${spoke} said where it got and whose place run ${spoke} did not take, so neither says ` +
+    `where the org stands; the journal is left as it is. ${wholeAgain(run)}`,
   /** The run is going on in this window, or on this command line. */
   writtenHere: (run: MaskedRun): string =>
     `${noResume(run)} while it goes on here: its end says where it stopped. The resume masked ` +
@@ -177,8 +177,10 @@ export const resumeRefusals = {
   /** A run began writing, kept no journal, and stopped without saying where it got. */
   markStopped: (run: MaskedRun, mark: MaskingWritingMark): string =>
     `${noResume(run)}: run ${mark.runId} began writing at ${mark.startedAt} and stopped ` +
-    'without saying where it got, keeping no journal, and a resume of where a run before it ' +
-    `stopped would mask again what it masked. ${wholeAgain(run)}`,
+    'without saying where it got, ' +
+    (mark.journal === 'none' ? 'keeping no journal' : 'and no journal of it says where') +
+    `, and a resume of where a run before it stopped would mask again what it masked. ` +
+    wholeAgain(run),
 };
 
 /** What a journal tells of itself to the note of its run: that it was given up. */
@@ -208,6 +210,8 @@ export class FirstWrite {
   /**
    * @param registered - Told once the note is kept: the run writes, alive in
    *   this handler whatever its process id says.
+   * @param replaced - Of a run of every record, the runs already dead as it
+   *   writes first, whose place it takes (`MaskingWritingMark.replaces`).
    */
   constructor(
     private readonly store: MaskingCheckpointStore,
@@ -215,6 +219,7 @@ export class FirstWrite {
     private readonly self: RunWriterHost,
     journal?: JournalOfRun,
     private readonly registered: () => void = () => undefined,
+    private readonly replaced?: () => string[],
   ) {
     this.journal = journal !== undefined && !journal.broken ? 'kept' : 'none';
     journal?.whenGivenUp(() => this.givenUp());
@@ -237,6 +242,8 @@ export class FirstWrite {
       writer: { pid: this.self.pid, hostStartedAt: this.self.startedAt },
       journal: this.journal,
     };
+    const replaces = this.replaced?.().slice(0, 50) ?? [];
+    if (replaces.length > 0) mark.replaces = replaces;
     try {
       this.store.markWriting(mark);
     } catch (err: unknown) {
