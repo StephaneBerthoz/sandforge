@@ -55,6 +55,7 @@ import type { SyncCreationRecorder } from './SyncRunCreations.js';
 import type { SyncOverwriteKeeper } from './syncOverwrites.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
+import { mayHaveBeenWrittenWords } from '../../core/engine/brokenCall.js';
 
 /** Record count threshold above which the streaming pipeline is used. */
 const STREAMING_THRESHOLD = 10_000;
@@ -1340,13 +1341,15 @@ export class BulkDataWriter {
         // Answered failed all the same, the rows after it in their places,
         // but said first, so the run's file names the call until a sweep
         // settles it: answered alone, it read as a call that created nothing.
-        if (whatTheWriteLeft(retryResult.error) === 'may-have-written') {
-          calls?.broken?.(objectName, operation, batch.length);
-        }
+        // Each row says so, as a seed's does: its error alone read as a row
+        // the org refused, which nothing wrote.
+        const thrown = retryResult.error?.message ?? failureMessage;
+        const broke = whatTheWriteLeft(retryResult.error) === 'may-have-written';
+        if (broke) calls?.broken?.(objectName, operation, batch.length);
         answered.push(
           ...batch.map(() => ({
             success: false as const,
-            errors: [retryResult.error?.message ?? failureMessage],
+            errors: [broke ? mayHaveBeenWrittenWords(thrown) : thrown],
           })),
         );
       }

@@ -14,6 +14,7 @@ import { nodeSyncRunCreations } from './SyncRunCreations.js';
 import { restCallsOpen } from './inFlightCall.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
+import { MAY_HAVE_BEEN_WRITTEN } from '../../core/engine/brokenCall.js';
 
 /** A socket error as node-fetch hands it on, with the system error's code. */
 function fetchError(code: string): Error {
@@ -103,6 +104,11 @@ describe('a Sync run whose REST call broke once out', () => {
       'answered 1',
     ]);
     expect(outcomes.map((outcome) => outcome.success)).toEqual([false, false, true, true, true]);
+    // Each of its rows says it may have been written, as a seed's does.
+    expect(outcomes.slice(0, 2).map((outcome) => outcome.errors)).toEqual([
+      [`request to the org failed, reason: ECONNRESET — ${MAY_HAVE_BEEN_WRITTEN}`],
+      [`request to the org failed, reason: ECONNRESET — ${MAY_HAVE_BEEN_WRITTEN}`],
+    ]);
     expect(kept?.inFlight).toBeUndefined();
     expect(restCallsOpen(kept!)).toEqual([
       { objectApiName: 'Contact', rows: 2, at: expect.any(String), broke: true },
@@ -122,8 +128,8 @@ describe('a Sync run whose REST call broke once out', () => {
     ]);
   });
 
-  it('names no call the org refused whole, which wrote nothing', async () => {
-    const { told, kept } = await runOf(
+  it('names no call the org refused whole, which wrote nothing, nor says its rows may be there', async () => {
+    const { outcomes, told, kept } = await runOf(
       (call) => call === 1,
       () =>
         Object.assign(new Error('INVALID_SESSION_ID: Session expired or invalid'), {
@@ -134,5 +140,6 @@ describe('a Sync run whose REST call broke once out', () => {
 
     expect(told).not.toContain('broken 2');
     expect(restCallsOpen(kept!)).toEqual([]);
+    expect(outcomes[0]?.errors).toEqual(['INVALID_SESSION_ID: Session expired or invalid']);
   });
 });

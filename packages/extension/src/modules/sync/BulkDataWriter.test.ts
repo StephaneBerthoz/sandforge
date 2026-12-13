@@ -36,6 +36,7 @@ vi.mock('../../core/engine/ChunkedBulkExecutor.js', () => ({
 }));
 
 import { ChunkedBulkExecutor } from '../../core/engine/ChunkedBulkExecutor.js';
+import { mayHaveBeenWrittenWords } from '../../core/engine/brokenCall.js';
 import { PauseGate } from './PauseGate.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
 
@@ -2085,9 +2086,12 @@ describe("a Sync run's write into a target whose trigger passes a Salesforce lim
 
     expect(org.rest).toEqual([200, 1, 100, 99]);
     expect(outcomes.filter((outcome) => outcome.success)).toHaveLength(100);
-    expect(outcomes.slice(1, 101).every((outcome) => outcome.errors[0] === 'socket hang up')).toBe(
-      true,
-    );
+    // Each of its rows says the org may hold it, after what the call threw.
+    expect(
+      outcomes
+        .slice(1, 101)
+        .every((outcome) => outcome.errors[0] === mayHaveBeenWrittenWords('socket hang up')),
+    ).toBe(true);
 
     const words = limitOrg();
     words.hooks.throws = () => new Error(LIMIT_REFUSAL.message);

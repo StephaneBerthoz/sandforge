@@ -82,6 +82,7 @@ import type {
 } from '../../core/engine/BulkApiExecutor.js';
 import type { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import { ChunkedBulkExecutor } from '../../core/engine/ChunkedBulkExecutor.js';
+import { MAY_HAVE_BEEN_WRITTEN, mayHaveBeenWrittenWords } from '../../core/engine/brokenCall.js';
 import {
   closedOnceNamed,
   heldLine,
@@ -114,14 +115,10 @@ export const STREAMING_THRESHOLD = 10_000;
 
 /**
  * What a record of a REST call that threw where it may have written is told,
- * after what it threw (`whatTheWriteLeft`): a connection reset or a timeout
- * once the call was out, the edge saying the org failed it (502, 504).
+ * after what it threw (`whatTheWriteLeft`): the words Sync's writer gives one
+ * too, kept with them.
  */
-export const MAY_HAVE_BEEN_WRITTEN =
-  'The call was sent and its answer never came back: the org may hold this record, and whether ' +
-  'it does is unknown. Counted as failed and never sent again, it is not among the records the ' +
-  "run names as created, which its removal takes back; a sweep of the run's window shows what " +
-  'its user created.';
+export { MAY_HAVE_BEEN_WRITTEN } from '../../core/engine/brokenCall.js';
 
 /** The most records one REST call takes: the records refused for a lock go again so. */
 const REST_CALL_MAX = SF_LIMITS.REST_API_BATCH_SIZE;
@@ -603,7 +600,7 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
             deps.calls?.broken?.(objectApiName, batch.length);
             return {
               answers: batch.map((): InsertedRow => ({
-                error: `${failMsg} — ${MAY_HAVE_BEEN_WRITTEN}`,
+                error: mayHaveBeenWrittenWords(failMsg),
               })),
             };
           }
