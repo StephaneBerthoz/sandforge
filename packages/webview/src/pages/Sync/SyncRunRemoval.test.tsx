@@ -8,7 +8,8 @@ import type {
   SyncRemovalResult,
   SyncRunRemovalInfo,
 } from '@sandforge/shared';
-import '../../i18n';
+import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 
 const mockPostMessage = vi.fn();
 
@@ -202,7 +203,8 @@ describe('SyncRunRemoval', () => {
       ...KEPT,
       created: 0,
       left: [],
-      inFlight: { objectApiName: 'Invoice__c', rows: 2 },
+      // Its date, which the host always sends: the list is given all the same.
+      inFlight: { objectApiName: 'Invoice__c', rows: 2, at: '2026-10-14T08:00:06.000Z' },
       runFile: '/home/someone/storage/sync-runs/run-1.ndjson',
       refusal: {
         code: 'GUARD_BLOCKED',
@@ -224,6 +226,7 @@ describe('SyncRunRemoval', () => {
       'sandforge sync --remove /home/someone/storage/sync-runs/run-1.ndjson --target ' +
         'DEV-SANDBOX --sweep-list',
     );
+    expect(call).not.toContain('--accept-unread-call');
     // What it lists holds the user's work by hand too: to check before deleting.
     expect(call).toContain(
       "What it lists, that user's own work by hand among it, is yours to check, then to " +
@@ -232,6 +235,32 @@ describe('SyncRunRemoval', () => {
     expect(screen.queryByTestId('sync-removal-remove')).toBeNull();
     // Its file names nothing it created: "0 created" would read false of it.
     expect(screen.queryByTestId('sync-removal-created')).toBeNull();
+  });
+
+  it('says in French that what the list holds is to delete in the org itself if the call wrote it, never even if it did', async () => {
+    // "même si l'appel l'a écrit" read "even if the call wrote it": the
+    // opposite of what is asked.
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      render(<SyncRunRemoval runId="run-1" />);
+      answer('sync:removal:info', 'sync:removal:info:response', {
+        info: {
+          ...KEPT,
+          created: 0,
+          left: [],
+          inFlight: { objectApiName: 'Invoice__c', rows: 2, at: '2026-10-14T08:00:06.000Z' },
+          runFile: '/home/someone/storage/sync-runs/run-1.ndjson',
+          refusal: { code: 'GUARD_BLOCKED', message: 'Deleting records is not allowed.' },
+        },
+      });
+
+      const call = screen.getByTestId('sync-removal-call-production').textContent ?? '';
+      expect(call).toContain("puis à supprimer dans DEV-SANDBOX elle-même, si l'appel l'a écrit");
+      expect(call).not.toContain('même si');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('gives, for a run into a production org whose user nothing tells, the word that settles its call, never the list, which is refused for it', () => {
