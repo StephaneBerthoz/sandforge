@@ -10,6 +10,8 @@
  *   with the account.
  * - The post of a record's creation (`RECORD_CREATED_POST`), which the
  *   platform writes in the record's save when a feed tracks its object.
+ * - The posts it writes for a change the run made to a record it wrote over
+ *   ({@link CHANGE_POSTS}), as the run's user, in the second of the write.
  *
  * Counted against the bound, the contacts of two person accounts put an
  * object of 9 999 contacts a flow made past it, and the read after the run
@@ -17,12 +19,25 @@
  * they were said left by the part removed, which its own sweep never counts.
  */
 
+import { RECORD_CREATED_POST } from '../../core/common/platformRecords.js';
+import { SAME_SAVE_MS, TIE_LEAD_MS, type SweepAnchor } from './sweepTies.js';
+
+/**
+ * The feed items the platform writes as a record whose feed is tracked is
+ * updated, as the user who updates it, in the second of the write: a change
+ * of a tracked field, and a change of a case's status. Probed on a scratch
+ * org, an update of a case under the user a run writes as wrote one of each.
+ */
+export const CHANGE_POSTS: ReadonlySet<string> = new Set(['TrackedChange', 'ChangeStatusPost']);
+
 /** What tells a row a sweep read as one the platform wrote with a record. */
 export interface PlatformFlags {
   /** A person account's own contact. */
   personContact?: true;
   /** The platform's post of a record's creation. */
   recordCreatedPost?: true;
+  /** The platform's post of a change the run wrote ({@link CHANGE_POSTS}). */
+  runChangePost?: true;
 }
 
 /** A row a sweep read, as far as the rules here need it. */
@@ -39,7 +54,7 @@ function recordKey(id: string): string {
 
 /** Whether the platform wrote `row` with a record: a link of a tie, and nothing more. */
 export function platformWritten(row: PlatformFlags): boolean {
-  return row.personContact === true || row.recordCreatedPost === true;
+  return row.personContact === true || row.recordCreatedPost === true || row.runChangePost === true;
 }
 
 /**
@@ -74,4 +89,43 @@ export function platformLinksReached(
   }
   for (let link = next.pop(); link; link = next.pop()) reach(link);
   return reached;
+}
+
+/** The record a feed item is posted on, by key. */
+function postedOn(post: PlatformRow): string | undefined {
+  return post.references.find((one) => one.field === RECORD_CREATED_POST.parent)?.key;
+}
+
+/**
+ * Whether a post of {@link CHANGE_POSTS} records a write of the run's: posted
+ * on a record the run wrote over, by the run's user, in the span it wrote
+ * that record in and the second after — the span of its object's writes
+ * where the run dated them, the run's otherwise. What came later, or as the
+ * Automated Process user, is an automation's change, and stays in its class.
+ * Which fields the post names is not read: the change of a record the run
+ * wrote over, in the span the run wrote it in, is taken for that write's.
+ *
+ * Of a record the run created, such a post stays in its class: it goes with
+ * the record, and the removal reads it by its date — one dated the second
+ * after the run's last write, which the sweep did not take, held the case
+ * back — and reads below it as below what the sweep takes.
+ *
+ * @param anchors - The run's records, by key, as a sweep ties records to them.
+ * @param runSpan - The run's writes, first and last, epoch milliseconds on the org's clock.
+ * @param user - The run's user, by key.
+ */
+export function runsChangeOf(
+  anchors: ReadonlyMap<string, SweepAnchor>,
+  runSpan: { from: number; to: number },
+  user: string,
+): (post: PlatformRow & { creator: string; created: number }) => boolean {
+  return (post) => {
+    const parent = postedOn(post);
+    const anchor = parent !== undefined ? anchors.get(parent) : undefined;
+    if (anchor?.kind !== 'overwritten' || post.creator !== user) return false;
+    const dated = Number.isFinite(anchor.from + anchor.to);
+    const from = dated ? anchor.from : runSpan.from;
+    const to = dated ? anchor.to : runSpan.to;
+    return post.created >= from - TIE_LEAD_MS && post.created <= to + SAME_SAVE_MS;
+  };
 }

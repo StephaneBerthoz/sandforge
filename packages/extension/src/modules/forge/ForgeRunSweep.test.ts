@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { sweepTakenObjects } from '@sandforge/shared';
-import type { ForgeTargetAutomation, ForgeTargetFlow } from '@sandforge/shared';
+import type {
+  ForgeTargetAutomation,
+  ForgeTargetFlow,
+  ForgeWrittenBetween,
+} from '@sandforge/shared';
 
 import { sweepOrgOf } from '../../bridge/handlers/removalSweep.js';
 import { observeOrgReaction, orgReactionLines } from '../audit/orgReaction.js';
@@ -776,6 +780,213 @@ describe('listSweep: the feed post of a record’s creation', () => {
     expect(org.ids('AccountContactRelation')).toEqual([]);
     expect(org.deletes.map((call) => call.object)).toEqual(['Contact']);
   });
+});
+
+describe('listSweep: the posts the platform writes for a change the run made', () => {
+  const USER_ID = '005000000000001AAA';
+  const COLLEAGUE_ID = '005000000000002AAA';
+  const AUTOMATED_ID = '005000000000009AAA';
+  const CASE = '500000000000001AAA';
+  const OTHER_CASE = '500000000000002AAA';
+  const TRACKED = '0D5000000000001AAA';
+  const STATUS = '0D5000000000002AAA';
+  const FLOW_POST = '0D5000000000003AAA';
+  const LONG_BEFORE = '2026-12-01T10:00:00.000+0000';
+  const FIRST = '2026-12-13T11:21:30.000Z';
+  const LAST = '2026-12-13T11:21:38.000Z';
+  /** The second of a write of the run's, inside its span. */
+  const IN_THE_SAVE = '2026-12-13T11:21:34.000+0000';
+  /** Half a minute after the run's last write: an asynchronous path's change. */
+  const AFTER = '2026-12-13T11:22:08.000+0000';
+  const at = (when: string) => ({
+    CreatedDate: when,
+    LastModifiedDate: when,
+    SystemModstamp: when,
+  });
+  const post = (
+    recordId: string,
+    type: string,
+    parent: string,
+    when = IN_THE_SAVE,
+    by = USER_ID,
+  ) => ({
+    Id: recordId,
+    CreatedById: by,
+    ...at(when),
+    Type: type,
+    ParentId: parent,
+  });
+  // The columns the real objects keep (`src/test/describes`): a case and a
+  // feed item have no Name, and a feed item says not who last modified it.
+  const unnamed = TIED_DEFAULT_FIELDS.filter((field) => field !== 'Name');
+  /** An org whose feed tracks cases, two cases in it, made before the run. */
+  const trackedOrg = () => {
+    const org = tiedTargetOrg(USER_ID);
+    org.shape('Case', {
+      fields: unnamed,
+      children: [{ childSObject: 'FeedItem', field: 'ParentId', cascadeDelete: true }],
+    });
+    org.shape('FeedItem', {
+      fields: [...unnamed.filter((field) => field !== 'LastModifiedById'), 'Type'],
+      references: { ParentId: ['Case'] },
+    });
+    org.shape('User', { fields: ['Id', 'Name', 'UserType'] });
+    org.add('User', { Id: AUTOMATED_ID, Name: 'Automated Process', UserType: 'AutomatedProcess' });
+    for (const one of [CASE, OTHER_CASE]) {
+      org.add('Case', {
+        Id: one,
+        CreatedById: COLLEAGUE_ID,
+        ...at(LONG_BEFORE),
+        LastModifiedById: USER_ID,
+        LastModifiedDate: IN_THE_SAVE,
+      });
+    }
+    return org;
+  };
+  /** A Sync run that only wrote over the first case, its writes dated by the run's span. */
+  const overRun = (between?: ForgeWrittenBetween): SweepInput => ({
+    writtenBetween: { first: FIRST, last: LAST },
+    created: [],
+    remap: new Set([CASE.slice(0, 15)]),
+    automation: { creates: [] },
+    runUserId: USER_ID,
+    ties: {
+      writtenOver: [{ objectApiName: 'Case', ids: [CASE], ...(between ? { between } : {}) }],
+    },
+  });
+  const feedOf = (listing: { found: Array<{ objectApiName: string }> }) =>
+    listing.found.find((found) => found.objectApiName === 'FeedItem');
+
+  it('says neither the tracked change nor the status post of a case the run wrote over made by the automation, and --sweep deletes neither', async () => {
+    // Live, an update of a case under the run's user wrote, within the second
+    // of the write and as that user, a TrackedChange and a ChangeStatusPost on
+    // the case: both were listed as made by the target's automation, and a
+    // sweep would have deleted the case's history of the run's own change.
+    const org = trackedOrg();
+    org.add(
+      'FeedItem',
+      post(TRACKED, 'TrackedChange', CASE),
+      post(STATUS, 'ChangeStatusPost', CASE),
+      // A flow's post on the case, in the same save: the automation's.
+      post(FLOW_POST, 'TextPost', CASE),
+    );
+
+    const listing = await listSweep(sweepOrgOf(org.conn as never, 'test'), overRun());
+
+    expect(feedOf(listing)).toMatchObject({
+      count: 1,
+      classes: { made: 0, madeOver: 1, late: 0, untied: 0 },
+    });
+    expect(listing.unread).toEqual([]);
+
+    const result = await sweepRunRecords(
+      sweepOrgOf(org.conn as never, 'test'),
+      overRun(),
+      NO_SPANS,
+    );
+
+    expect(result.status).toBe('success');
+    expect(org.deletes).toEqual([{ object: 'FeedItem', ids: [FLOW_POST] }]);
+    expect(org.ids('FeedItem')).toEqual([TRACKED, STATUS]);
+  });
+
+  it('still lists a change posted after the run’s writes, by its Automated Process user, or on a record the run did not write', async () => {
+    const org = trackedOrg();
+    org.add(
+      'FeedItem',
+      // An asynchronous path's change, half a minute after the run's last write.
+      post('0D5000000000004AAA', 'TrackedChange', CASE, AFTER),
+      // A scheduled path's, as the Automated Process user, in the save.
+      post('0D5000000000005AAA', 'TrackedChange', CASE, IN_THE_SAVE, AUTOMATED_ID),
+      // A change of a case the run never wrote.
+      post('0D5000000000006AAA', 'ChangeStatusPost', OTHER_CASE),
+      // A colleague's: never read.
+      post('0D5000000000007AAA', 'TrackedChange', CASE, IN_THE_SAVE, COLLEAGUE_ID),
+    );
+
+    const listing = await listSweep(sweepOrgOf(org.conn as never, 'test'), overRun());
+
+    expect(feedOf(listing)).toMatchObject({
+      count: 3,
+      classes: { made: 0, madeOver: 1, late: 1, untied: 1 },
+    });
+  });
+
+  it('reads a change posted while the run wrote other objects as no write of the case, when the run dated those of the case', async () => {
+    const org = trackedOrg();
+    org.add('FeedItem', post(TRACKED, 'TrackedChange', CASE, '2026-12-13T11:21:37.000+0000'));
+
+    const listing = await listSweep(
+      sweepOrgOf(org.conn as never, 'test'),
+      overRun({ first: FIRST, last: '2026-12-13T11:21:31.000Z' }),
+    );
+
+    expect(feedOf(listing)).toMatchObject({ count: 1, classes: { madeOver: 1 } });
+  });
+
+  it.each([
+    ['within its span', IN_THE_SAVE],
+    ['the second after its last write', '2026-12-13T11:21:39.000+0000'],
+  ])(
+    'keeps in their class the posts of a change to a case the run created, %s, which go with the case its removal takes',
+    async (_, changed) => {
+      // The run creates the case, then writes a lookup it held back onto it:
+      // the platform posts that change on the case, as the run's user. Left out
+      // of every class, a post dated after the run's last write was read by the
+      // removal by its own date and held the case back: such a post stays
+      // what the sweep takes, which goes with the case.
+      const CREATED = '500000000000009AAA';
+      const MADE = '2026-12-13T11:21:31.000+0000';
+      const org = trackedOrg();
+      org.add('Case', {
+        Id: CREATED,
+        CreatedById: USER_ID,
+        ...at(MADE),
+        LastModifiedById: USER_ID,
+      });
+      org.add(
+        'FeedItem',
+        post('0D5000000000008AAA', 'CreateRecordEvent', CREATED, MADE),
+        post(TRACKED, 'TrackedChange', CREATED, changed),
+        post(STATUS, 'ChangeStatusPost', CREATED, changed),
+      );
+      const run: SweepInput = {
+        writtenBetween: { first: FIRST, last: LAST },
+        created: [{ objectApiName: 'Case', ids: [CREATED] }],
+        remap: new Set([CREATED.slice(0, 15)]),
+        automation: { creates: [] },
+        runUserId: USER_ID,
+        ties: {},
+      };
+
+      expect((await listSweep(sweepOrgOf(org.conn as never, 'test'), run)).found).toEqual([
+        expect.objectContaining({ objectApiName: 'FeedItem', count: 2 }),
+      ]);
+
+      const sweepOrg = sweepOrgOf(org.conn as never, 'test');
+      const parts = sweepParts(sweepOrg, run, NO_SPANS);
+      const outcome = await removeRunRecords(
+        sweepOrg,
+        [{ objectApiName: 'Case', ids: [CREATED] }],
+        {
+          runStartedAt: new Date(FIRST),
+          runEndedAt: new Date(LAST),
+          runUserId: USER_ID,
+          includeChanged: false,
+          sweep: (splitting) => parts.first(splitting),
+          automationMade: parts.automationMade,
+          afterRemoval: (splitting) => parts.afterRemoval(splitting),
+        },
+      );
+
+      expect(outcome.objects).toMatchObject([
+        { objectApiName: 'Case', deleted: 1, keptDependents: 0 },
+      ]);
+      expect(org.ids('Case')).toEqual([CASE, OTHER_CASE]);
+      expect(org.ids('FeedItem')).toEqual([]);
+      expect(parts.result().status).toBe('success');
+    },
+  );
 });
 
 /**

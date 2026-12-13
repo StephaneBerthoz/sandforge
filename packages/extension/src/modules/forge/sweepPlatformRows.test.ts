@@ -1,6 +1,21 @@
 import { describe, expect, it } from 'vitest';
 
-import { platformLinksReached, platformWritten, type PlatformRow } from './sweepPlatformRows.js';
+import {
+  CHANGE_POSTS,
+  platformLinksReached,
+  platformWritten,
+  runsChangeOf,
+  type PlatformRow,
+} from './sweepPlatformRows.js';
+import type { SweepAnchor } from './sweepTies.js';
+
+const USER = '005000000000001';
+const COLLEAGUE = '005000000000002';
+const CASE = '500000000000001';
+const CREATED_CASE = '500000000000002';
+const DATED_CASE = '500000000000003';
+const FIRST = Date.parse('2026-12-13T11:21:30.000Z');
+const LAST = Date.parse('2026-12-13T11:21:38.000Z');
 
 /** A row read, its lookups by key. */
 const row = (
@@ -14,10 +29,15 @@ const row = (
 });
 
 describe('platformWritten', () => {
-  it('tells a person account’s contact and the post of a creation from the rest', () => {
+  it('tells a person account’s contact, the post of a creation and the post of the run’s change from the rest', () => {
     expect(platformWritten({ personContact: true })).toBe(true);
     expect(platformWritten({ recordCreatedPost: true })).toBe(true);
+    expect(platformWritten({ runChangePost: true })).toBe(true);
     expect(platformWritten({})).toBe(false);
+  });
+
+  it('names the two posts the platform writes as an update goes in', () => {
+    expect([...CHANGE_POSTS].sort()).toEqual(['ChangeStatusPost', 'TrackedChange']);
   });
 });
 
@@ -48,14 +68,46 @@ describe('platformLinksReached', () => {
 
   it('reaches nothing when nothing of the platform’s was found, and ends on a cycle', () => {
     expect(platformLinksReached(new Map([['Task', [row('00T000000000001AAA')]]])).size).toBe(0);
-    const a = row('0D5000000000001AAA', [['ParentId', '0D5000000000002']], {
-      recordCreatedPost: true,
-    });
-    const b = row('0D5000000000002AAA', [['ParentId', '0D5000000000001']], {
-      recordCreatedPost: true,
-    });
+    const a = row('0D5000000000001AAA', [['ParentId', '0D5000000000002']], { runChangePost: true });
+    const b = row('0D5000000000002AAA', [['ParentId', '0D5000000000001']], { runChangePost: true });
     const task = row('00T000000000001AAA', [['WhatId', '0D5000000000001']]);
 
     expect(platformLinksReached(new Map([['X', [a, b, task]]])).size).toBe(2);
+  });
+});
+
+describe('runsChangeOf', () => {
+  const anchors = new Map<string, SweepAnchor>([
+    // Written over by a Sync run, whose writes are dated by the run's span.
+    [CASE, { kind: 'overwritten', from: Number.NaN, to: Number.NaN }],
+    [CREATED_CASE, { kind: 'created', from: FIRST + 1_000, to: FIRST + 1_000 }],
+    // Written over in the run's first two seconds, as its file dated them.
+    [DATED_CASE, { kind: 'overwritten', from: FIRST, to: FIRST + 2_000 }],
+  ]);
+  const runsChange = runsChangeOf(anchors, { from: FIRST, to: LAST }, USER);
+  const post = (parent: string, at: number, creator = USER) => ({
+    ...row('0D5000000000001AAA', [['ParentId', parent]]),
+    creator,
+    created: at,
+  });
+
+  it('takes for the run’s a change posted on a record it wrote over, by its user, from two seconds before its span to two after', () => {
+    expect(runsChange(post(CASE, FIRST - 2_000))).toBe(true);
+    expect(runsChange(post(CASE, LAST))).toBe(true);
+    expect(runsChange(post(CASE, LAST + 2_000))).toBe(true);
+    expect(runsChange(post(CASE, LAST + 2_001))).toBe(false);
+    expect(runsChange(post(CASE, FIRST - 2_001))).toBe(false);
+  });
+
+  it('reads the span of the record’s object where the run dated it', () => {
+    expect(runsChange(post(DATED_CASE, FIRST + 4_000))).toBe(true);
+    expect(runsChange(post(DATED_CASE, FIRST + 4_001))).toBe(false);
+  });
+
+  it('never takes a change of another user, of a record the run created, or of one it never wrote', () => {
+    expect(runsChange(post(CASE, LAST, COLLEAGUE))).toBe(false);
+    expect(runsChange(post(CREATED_CASE, FIRST + 1_000))).toBe(false);
+    expect(runsChange(post('500000000000009', LAST))).toBe(false);
+    expect(runsChange({ ...row('0D5000000000001AAA'), creator: USER, created: LAST })).toBe(false);
   });
 });

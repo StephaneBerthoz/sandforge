@@ -114,7 +114,13 @@ import {
   type SweepTie,
   type SweepTurn,
 } from './sweepTies.js';
-import { platformLinksReached, platformWritten, type PlatformFlags } from './sweepPlatformRows.js';
+import {
+  CHANGE_POSTS,
+  platformLinksReached,
+  platformWritten,
+  runsChangeOf,
+  type PlatformFlags,
+} from './sweepPlatformRows.js';
 
 /**
  * The objects the platform and the target's automation commonly fill beside
@@ -933,6 +939,7 @@ async function readTiedRows(
   span: Window,
   excluded: (key: string) => boolean,
   stopped: () => boolean,
+  runsChange: (post: TiedRow) => boolean = () => false,
 ): Promise<{ rows: TiedRow[]; overBound: boolean; stopped: boolean } | { reason: string }> {
   const name = assertSoqlIdentifier(object.name);
   const columns = [
@@ -1003,6 +1010,10 @@ async function readTiedRows(
           ? { recordCreatedPost: true as const }
           : {}),
       };
+      const type = object.postType ? row[RECORD_CREATED_POST.field] : undefined;
+      if (typeof type === 'string' && CHANGE_POSTS.has(type) && runsChange(tied)) {
+        tied.runChangePost = true;
+      }
       rows.push(tied);
       // Past the bound, what would be taken: the platform's rows are read on,
       // as the links they are, and counted nowhere.
@@ -1262,6 +1273,9 @@ function classify(
       // object, deleted with the record: live, a sync of 622 cases read
       // "FeedItem: 622" made by the target's automation, and --sweep-list
       // that it would delete them, as the removal found them gone with the cases.
+      // So are the posts it writes as the run's user in the save of a change
+      // the run wrote over a record (`CHANGE_POSTS`): the record's history of
+      // the run's own write, which no automation made.
       if (platformWritten(row)) continue;
       const tie = tied.get(recordKey(row.id));
       if (!tie) continue;
@@ -1422,6 +1436,9 @@ async function findTied(
   ]);
   const excluded = (key: string): boolean =>
     input.remap.has(key) || anchors.has(key) || excludedKeys.has(key);
+  // The post of a change on a record the run wrote over, by the run's user,
+  // in the span it wrote it in: the platform's record of the run's own write.
+  const runsChange = runsChangeOf(anchors, runSpan, recordKey(user));
 
   const ap = await automatedProcessUsers(org);
   const creators = new Map<string, string>([[recordKey(user), user]]);
@@ -1480,7 +1497,7 @@ async function findTied(
       listing.unread.push({ objectApiName, reason: count.reason });
       continue;
     }
-    const read = await readTiedRows(org, swept, creators, span, excluded, stopped);
+    const read = await readTiedRows(org, swept, creators, span, excluded, stopped, runsChange);
     if ('reason' in read) {
       listing.unread.push({ objectApiName, reason: read.reason });
       continue;
