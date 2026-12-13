@@ -330,6 +330,32 @@ describe('collisionGapOf', () => {
       linkedToTheRecordItNames: true,
     });
   });
+
+  it('will refuse the rows of a field the run writes itself, and decides nothing for the user', () => {
+    // The run refuses each of them, never linked, and the dry run counts them
+    // refused: a warning the run goes on through by default stood beside
+    // rows it lost, with their children.
+    const gap = collisionGapOf('Contact', 'W_C__c', { rows: 2, colliding: 1 }, new Set(['W_C__c']));
+
+    expect(gap.severity).toBe('blocking');
+    expect(gap.decisions).toEqual(['exclude_object', 'ignore']);
+    expect(gap).not.toHaveProperty('defaultDecision');
+  });
+
+  it('keeps a warning the run goes on through for the rows it links by a field written as read', () => {
+    const gap = collisionGapOf(
+      'Contact',
+      'Badge__c',
+      { rows: 1, colliding: 1 },
+      new Set(['W_C__c']),
+    );
+
+    expect(gap).toMatchObject({
+      severity: 'warning',
+      decisions: ['exclude_object', 'ignore'],
+      defaultDecision: 'ignore',
+    });
+  });
 });
 
 describe('writtenByTheRun', () => {

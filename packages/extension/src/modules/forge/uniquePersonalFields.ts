@@ -646,6 +646,11 @@ export function notLinkedNote(field: string): string {
  * the simulation counts it so. Said linked beside a count of refused rows, a
  * dry run's gap printed "a real run links each row to the record the target
  * holds" of rows it had just counted refused.
+ *
+ * Such a gap will refuse rows, and the run does not go on through it unasked:
+ * blocking, with no decision of its own, as every gap whose rows the target
+ * refuses. A warning the run went on through by default (`ignore`) said of
+ * rows it lost, and their children with them, that nothing changed.
  */
 export function collisionGapOf(
   objectApiName: string,
@@ -655,7 +660,15 @@ export function collisionGapOf(
 ): FoundGap {
   const gap = uniqueCollisionGapOf(objectApiName, field, found.rows, found.colliding);
   if (written?.has(field) !== true) return gap;
-  return { ...gap, detail: { colliding: found.colliding, notLinked: true } };
+  return {
+    kind: gap.kind,
+    severity: 'blocking',
+    objectApiName,
+    field,
+    rows: found.rows,
+    detail: { colliding: found.colliding, notLinked: true },
+    decisions: gap.decisions,
+  };
 }
 
 /**

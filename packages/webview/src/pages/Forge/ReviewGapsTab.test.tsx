@@ -715,6 +715,37 @@ describe('ReviewGapsTab', () => {
       act(() => useForgeStore.getState().toggleNodeIncluded('Case'));
       expect(result.current).toBe(0);
     });
+
+    it('asks about the unique values a run anonymizes that the target holds, whose rows it refuses', () => {
+      // As a dry run gives it (`collisionGapOf`): the rows are refused, never
+      // linked to the record holding the value, and the run takes no
+      // decision of its own. A warning the run went on through by default
+      // said nothing of the rows it lost.
+      const anonymized: ForgeGap = {
+        id: forgeGapId('unique_value_collision', 'Contact', 'Customer_SSN__c'),
+        kind: 'unique_value_collision',
+        severity: 'blocking',
+        source: 'simulation',
+        objectApiName: 'Contact',
+        field: 'Customer_SSN__c',
+        rows: 3,
+        detail: { colliding: 3, notLinked: true },
+        decisions: ['exclude_object', 'ignore'],
+      };
+      useForgeStore.getState().setGaps('simulation', [anonymized]);
+      const { result } = renderHook(() => useUndecidedBlockingGaps());
+      render(<ReviewGapsTab />);
+
+      expect(result.current).toBe(1);
+      const blocking = screen.getByTestId('gaps-severity-blocking');
+      expect(within(blocking).getByRole('heading', { level: 3 }).textContent).toBe(
+        'Will refuse rows (1)',
+      );
+      expect(
+        within(item(anonymized)).getByText('Unique value the target already holds'),
+      ).toBeTruthy();
+      expect(within(item(anonymized)).queryByTestId('gap-default')).toBeNull();
+    });
   });
 
   describe("the list for the target's admin", () => {

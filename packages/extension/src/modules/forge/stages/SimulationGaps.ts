@@ -599,7 +599,8 @@ export function currencyGapOf(
  * value, which it names, and the write links the row to that record — a
  * warning, as the rehearsal says the same refusal (`linkedGapOf`). Said
  * blocking, it stood beside a run that linked the row and lost nothing
- * under it.
+ * under it. Of a field the run writes itself, no row is linked and each is
+ * refused: that gap is blocking (`collisionGapOf`).
  *
  * @param colliding - How many distinct values the target already holds.
  */
