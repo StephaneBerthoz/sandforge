@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   LookupsOwedByRun,
   OWED_IDS_PER_STATEMENT,
+  owedFell,
+  owedLookupsLines,
   owedUpdatesOf,
   payOwedLookups,
   type OwedLookupsPayment,
@@ -412,5 +414,50 @@ describe('payOwedLookups', () => {
     expect(settle.mock.calls[0][1]).toHaveLength(count);
     expect(paid[0]).toMatchObject({ set: count, held: 0, kept: [] });
     expect(Date.now() - started).toBeLessThan(10_000);
+  });
+});
+
+describe('owedLookupsLines', () => {
+  const owed = {
+    set: 2,
+    held: 1,
+    kept: [
+      { records: 1, reason: 'parentNotCopied' as const },
+      { records: 3, reason: 'unread' as const, refusal: 'INVALID_FIELD: no such column' },
+      {
+        records: 1,
+        reason: 'notSet' as const,
+        refusal: 'FIELD_CUSTOM_VALIDATION_EXCEPTION: locked',
+      },
+      { records: 4, reason: 'notReached' as const },
+    ],
+    fields: [PRIMARY],
+  };
+
+  it('says what a run did with the lookups owed, each reason it kept some with its way out', () => {
+    expect(owedLookupsLines(owed)).toEqual([
+      `2 record(s) an earlier run of this configuration left without ${PRIMARY}: set now.`,
+      `1 record(s) an earlier run of this configuration left without ${PRIMARY} held a value by now: left as it was.`,
+      `1 record(s) an earlier run of this configuration left without ${PRIMARY} still lack it: the record it names has no copy in the target yet, and the run that copies it sets it.`,
+      `3 record(s) an earlier run of this configuration left without ${PRIMARY} still lack it: it could not be read in the target (INVALID_FIELD: no such column), so nothing was set; the next run reads it again.`,
+      `1 record(s) an earlier run of this configuration left without ${PRIMARY} still lack it: the target refused setting it (FIELD_CUSTOM_VALIDATION_EXCEPTION: locked); the next run tries again.`,
+      `4 record(s) an earlier run of this configuration left without ${PRIMARY} still lack it: the run was stopped before setting it; the next run sets it.`,
+    ]);
+  });
+
+  it('says it as a run would do it, for a simulation, and nothing when none was owed', () => {
+    expect(owedLookupsLines({ set: 1, held: 1, kept: [], fields: [PRIMARY] }, true)).toEqual([
+      `1 record(s) an earlier run of this configuration left without ${PRIMARY}: a run would set it.`,
+      `1 record(s) an earlier run of this configuration left without ${PRIMARY} hold a value by now: a run leaves it as it is.`,
+    ]);
+    expect(owedLookupsLines(undefined)).toEqual([]);
+  });
+
+  it('counts a run short of what it owed when it could not read or set a lookup, not when its record named has no copy', () => {
+    expect(owedFell(owed)).toBe(true);
+    expect(owedFell({ ...owed, kept: [{ records: 1, reason: 'notSet' }] })).toBe(true);
+    expect(owedFell({ ...owed, kept: [{ records: 1, reason: 'parentNotCopied' }] })).toBe(false);
+    expect(owedFell({ ...owed, kept: [{ records: 1, reason: 'notReached' }] })).toBe(false);
+    expect(owedFell(undefined)).toBe(false);
   });
 });

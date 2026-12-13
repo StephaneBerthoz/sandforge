@@ -32,39 +32,28 @@ import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import type { LookupsSet, PendingLookup } from './DataSync.js';
 import type { SyncIdMapStore, SyncLinkPair, SyncOwedLookup } from './SyncIdMap.js';
 import type { SyncRunLinks } from './syncRowPreparation.js';
-import type { SyncObjectConfig, SyncOperation } from '@sandforge/shared';
+import type {
+  SyncLookupsOwed,
+  SyncLookupsOwedKept,
+  SyncObjectConfig,
+  SyncOperation,
+} from '@sandforge/shared';
 
 /** How many records one statement reading the owed lookups names. */
 export const OWED_IDS_PER_STATEMENT = 200;
 
-/**
- * Why a record is still owed a lookup once a run tried to pay it:
- * - `parentNotCopied`: the record it names has no copy in the target yet;
- * - `unread`: its value could not be read in the target, so it was not set;
- * - `notSet`: the target refused the update that set it, or the call failed;
- * - `notReached`: the run was stopped, or failed, before it got to it.
- */
-export type OwedKeptReason = 'parentNotCopied' | 'unread' | 'notSet' | 'notReached';
+/** Why a record is still owed a lookup once a run tried to pay it: see `SyncLookupsOwedKept`. */
+export type OwedKeptReason = SyncLookupsOwedKept['reason'];
 
 /** Records still owed a lookup, for one reason. */
-export interface OwedKept {
-  records: number;
-  reason: OwedKeptReason;
-  /** For `unread` and `notSet`: the target's words, or why the call failed. */
-  refusal?: string;
-}
+export type OwedKept = SyncLookupsOwedKept;
 
-/** What paying an object's owed lookups came to — or, in a simulation, would. */
-export interface OwedLookupsPaid {
+/**
+ * What paying an object's owed lookups came to — or, in a simulation, would,
+ * `set` those it would set.
+ */
+export interface OwedLookupsPaid extends SyncLookupsOwed {
   objectApiName: string;
-  /** The records given the lookups they were owed: in a simulation, those that would be. */
-  set: number;
-  /** The records whose owed lookup held a value when read: left as found, owed no longer. */
-  held: number;
-  /** The records still owed, by why. */
-  kept: OwedKept[];
-  /** The lookups owed, by API name, sorted. */
-  fields: string[];
   /** Why the payments could not be kept in the configuration's pairs, when they could not. */
   unsettled?: string;
 }
@@ -391,4 +380,90 @@ export async function payOwedLookups(payment: OwedLookupsPayment): Promise<OwedL
     });
   }
   return paid;
+}
+
+/**
+ * What a run would make of the lookups owed, as a simulation finds it: read
+ * in the target as the run reads them, a lookup read empty counted set when
+ * the record it names has a copy, or would have one once the run's objects
+ * are written (`links`, the simulation's). Nothing is written.
+ */
+export async function simulateOwedLookups(
+  input: OwedLookupsRead & {
+    owed: ReadonlyMap<string, readonly SyncOwedLookup[]>;
+    objects: ReadonlyArray<Pick<SyncObjectConfig, 'objectApiName'>>;
+    links: { targetOf(sourceId: string): string | undefined };
+  },
+): Promise<OwedLookupsPaid[]> {
+  const would: OwedLookupsPaid[] = [];
+  for (const { objectApiName: name } of input.objects) {
+    const owed = owedStanding(input.owed.get(name) ?? [], input.links);
+    if (owed.length === 0) continue;
+    if (input.signal?.aborted) break;
+    const read = await readOwedValues(name, owed, input);
+    if ('stopped' in read) break;
+    if ('unread' in read) {
+      would.push(allKept(name, owed, 'unread', read.unread));
+      continue;
+    }
+    const updates = owedUpdatesOf(owed, read.rows, input.links);
+    would.push({
+      objectApiName: name,
+      set: recordsOf(updates.toSet),
+      held: recordsOf(updates.held),
+      kept: keptOf([
+        { records: recordsOf(updates.parentNotCopied), reason: 'parentNotCopied' },
+        { records: recordsOf(updates.unread), reason: 'unread' },
+      ]),
+      fields: fieldsOf(owed),
+    });
+  }
+  return would;
+}
+
+/** Why records are still owed a lookup, and what makes it set, as a line says it. */
+const KEPT_WORDS: Readonly<Record<OwedKeptReason, (refusal: string) => string>> = {
+  parentNotCopied: () =>
+    'the record it names has no copy in the target yet, and the run that copies it sets it',
+  unread: (refusal) =>
+    `it could not be read in the target${refusal}, so nothing was set; the next run reads it again`,
+  notSet: (refusal) => `the target refused setting it${refusal}; the next run tries again`,
+  notReached: () => 'the run was stopped before setting it; the next run sets it',
+};
+
+/**
+ * What a command line, or a simulation's notes, say of an object's owed
+ * lookups (`lookupsOwed`): a line for those set, those found holding a value
+ * and each reason some are kept. None when none was owed.
+ *
+ * @param simulated - Whether a simulation found them: said as a run would do it.
+ */
+export function owedLookupsLines(owed: SyncLookupsOwed | undefined, simulated = false): string[] {
+  if (!owed) return [];
+  const fields = owed.fields.join(', ');
+  const left = (records: number): string =>
+    `${records} record(s) an earlier run of this configuration left without ${fields}`;
+  const lines: string[] = [];
+  if (owed.set > 0) {
+    lines.push(`${left(owed.set)}: ${simulated ? 'a run would set it' : 'set now'}.`);
+  }
+  if (owed.held > 0) {
+    lines.push(
+      `${left(owed.held)} ${simulated ? 'hold' : 'held'} a value by now: ` +
+        `${simulated ? 'a run leaves it as it is' : 'left as it was'}.`,
+    );
+  }
+  for (const { records, reason, refusal } of owed.kept) {
+    const words = refusal !== undefined ? ` (${refusal})` : '';
+    lines.push(
+      `${left(records)} ${simulated ? 'would still lack it' : 'still lack it'}: ` +
+        `${KEPT_WORDS[reason](words)}.`,
+    );
+  }
+  return lines;
+}
+
+/** Whether a run left owed a lookup it could not read or set: it did not finish what it owed. */
+export function owedFell(owed: SyncLookupsOwed | undefined): boolean {
+  return (owed?.kept ?? []).some((kept) => kept.reason === 'unread' || kept.reason === 'notSet');
 }

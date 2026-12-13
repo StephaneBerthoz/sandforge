@@ -1980,6 +1980,18 @@
       "notReached_other": "{{count}} records written without {{fields}}: the run was stopped before setting it.",
       "setAfter_one": "{{count}} record given {{fields}} once the {{objects}} records were written: they name each other, so it went in first without it.",
       "setAfter_other": "{{count}} records given {{fields}} once the {{objects}} records were written: they name each other, so they went in first without it.",
+      "owedSet_one": "{{count}} record an earlier run left without {{fields}}: set now.",
+      "owedSet_other": "{{count}} records an earlier run left without {{fields}}: set now.",
+      "owedHeld_one": "{{count}} record an earlier run left without {{fields}} held a value by now: left as it was.",
+      "owedHeld_other": "{{count}} records an earlier run left without {{fields}} held a value by now: left as they were.",
+      "owedKept_one": "{{count}} record an earlier run left without {{fields}} still lacks it: {{why}}.",
+      "owedKept_other": "{{count}} records an earlier run left without {{fields}} still lack it: {{why}}.",
+      "owedWhy": {
+        "parentNotCopied": "the record it names has no copy in the target org yet, and the run that copies it sets it",
+        "unread": "it could not be read in the target org, so nothing was set; the next run reads it again",
+        "notSet": "the target org refused setting it; the next run tries again",
+        "notReached": "the run was stopped before setting it; the next run sets it"
+      },
       "withoutFields_one": "{{count}} record written again without the fields the target org refused it on:",
       "withoutFields_other": "{{count}} records written again without the fields the target org refused them on:",
       "withoutField_one": "{{field}}, left out of {{count}} record: {{refusedBy}}.",

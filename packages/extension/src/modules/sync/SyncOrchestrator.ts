@@ -40,7 +40,14 @@ import {
   type PendingLookup,
 } from './DataSync.js';
 import { PairsNotedByCall } from './callPlaces.js';
-import { LookupsOwedByRun, payOwedLookups, type OwedLookupsPaid } from './owedLookups.js';
+import {
+  LookupsOwedByRun,
+  owedFell,
+  owedLookupsLines,
+  payOwedLookups,
+  simulateOwedLookups,
+  type OwedLookupsPaid,
+} from './owedLookups.js';
 import { SYNC_EARLIER_RUN_OPEN, earlierRunOpenOf, type EarlierRuns } from './earlierRunOpen.js';
 import type { SyncIdMapStore, SyncLinkPair, SyncOwedLookup } from './SyncIdMap.js';
 import type { ConflictResolver } from './ConflictResolver';
@@ -1810,7 +1817,10 @@ export class SyncOrchestrator {
         if ('set' in outcome && outcome.set) recorder?.touched?.(name, outcome.set.records);
         amend(name, outcome);
         // Its watermark moves once every lookup it waited for is set; short
-        // of that, the next run reads its records again and sets them.
+        // of that, the next run sets them: a delta run reads the records
+        // again and writes them with their lookups, and an insert's, which
+        // leaves them as already copied, sets those kept owed with their
+        // pairs (`owedLookups`).
         const record = marksWaiting.get(name);
         marksWaiting.delete(name);
         if (outcome.unset === 0) {
@@ -1819,6 +1829,32 @@ export class SyncOrchestrator {
         } else {
           amendDelta(name, outcome.unset);
         }
+      }
+    };
+    /**
+     * An object's result, pushed already, with what became of the lookups
+     * its records were owed, and a word when their payment could not be kept.
+     */
+    const amendOwed = ({
+      objectApiName,
+      set,
+      held,
+      kept,
+      fields,
+      unsettled,
+    }: OwedLookupsPaid): void => {
+      if (set === 0 && held === 0 && kept.length === 0) return;
+      for (let at = objectResults.length - 1; at >= 0; at--) {
+        if (objectResults[at].objectApiName !== objectApiName) continue;
+        objectResults[at] = { ...objectResults[at], lookupsOwed: { set, held, kept, fields } };
+        if (unsettled !== undefined) {
+          amendErrors(
+            objectApiName,
+            `The lookups owed that this run set, or found set, could not all be kept as paid ` +
+              `(${unsettled}): the next run reads them again and leaves them as they are.`,
+          );
+        }
+        return;
       }
     };
     /**
@@ -1833,6 +1869,22 @@ export class SyncOrchestrator {
         marksWaiting.delete(name);
         amend(name, { leftOut: notReachedOf(waiting.pending) });
         amendDelta(name, unsetOf(waiting.pending));
+      }
+      // What earlier runs left owed is set once the writes are through: a run
+      // that ends short of that keeps it owed, and says so.
+      for (const [name, owed] of earlier.owed ?? []) {
+        amendOwed({
+          objectApiName: name,
+          set: 0,
+          held: 0,
+          kept: [
+            {
+              records: new Set(owed.map(({ target }) => target.slice(0, 15))).size,
+              reason: 'notReached',
+            },
+          ],
+          fields: [...new Set(owed.map(({ field }) => field))].sort(),
+        });
       }
     };
 
@@ -2266,14 +2318,15 @@ export class SyncOrchestrator {
       await keepHeld(name, waiting);
     }
     // What earlier runs left owed on records they created, paid now that
-    // the records the lookups name are copied: see `owedLookups`.
-    await this.payOwed(
+    // the records the lookups name are copied, and said: see `owedLookups`.
+    const owedPaid = await this.payOwed(
       config,
       earlier.owed,
       sortedObjects.filter((object) => !leftOutOfRun.has(object.objectApiName)),
       links,
       idMap,
     );
+    for (const paid of owedPaid) amendOwed(paid);
     // The last write is through: the bypass the gate's lease holds is held no
     // longer, and what follows only reads.
     await afterTheWrites();
@@ -3324,6 +3377,29 @@ export class SyncOrchestrator {
           error: err instanceof Error ? err.message : String(err),
           failedObject: objectConfig.objectApiName,
         });
+      }
+    }
+    // What earlier runs left owed on records they created, as a run would
+    // set it once its writes are through: read in the target, written never.
+    if (earlier.owed && earlier.owed.size > 0) {
+      const query = this.deps.queryTargetRows;
+      const would = await simulateOwedLookups({
+        owed: earlier.owed,
+        objects: ordered.filter((object) => !refused.has(object.objectApiName)),
+        links: run.links,
+        ...(query ? { query } : {}),
+        ...(this.deps.signal ? { signal: this.deps.signal } : {}),
+      });
+      if (this.deps.signal?.aborted) return answer({ cancelled: true });
+      for (const { objectApiName, set, held, kept, fields } of would) {
+        const at = objects.findIndex((object) => object.objectApiName === objectApiName);
+        if (at < 0) continue;
+        const owed = { set, held, kept, fields };
+        objects[at] = {
+          ...objects[at],
+          lookupsOwed: owed,
+          notes: [...objects[at].notes, ...owedLookupsLines(owed, true)],
+        };
       }
     }
     // A run's gate counts the source's rows before it reads one, so a
@@ -4725,8 +4801,13 @@ function determineStatus(results: SyncObjectResult[]): 'success' | 'partial' | '
   // A deletion the target refused, or a deletion pass that could not run, is
   // an object the run did not finish, however its records were written.
   // So is one whose files were not all copied: the target lacks them.
+  // So is one that could not read, or set, the lookups its records were owed.
   const hasFailed = results.some(
-    (r) => r.failed > 0 || deletionsFell(r.delta) || (r.files?.failed ?? 0) > 0,
+    (r) =>
+      r.failed > 0 ||
+      deletionsFell(r.delta) ||
+      (r.files?.failed ?? 0) > 0 ||
+      owedFell(r.lookupsOwed),
   );
   if (hasFailed) {
     return 'partial';

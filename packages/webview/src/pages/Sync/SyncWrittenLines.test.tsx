@@ -242,6 +242,54 @@ describe('SyncWrittenLines', () => {
     expect(screen.queryByTestId('lines-recordType')).toBeNull();
   });
 
+  it('says what became of the lookups an earlier run left owed: set, left as found, still lacking with why and the target’s words', () => {
+    const result = {
+      lookupsOwed: {
+        set: 2,
+        held: 1,
+        kept: [
+          { records: 1, reason: 'parentNotCopied' as const },
+          {
+            records: 3,
+            reason: 'unread' as const,
+            refusal: 'REQUEST_LIMIT_EXCEEDED: TotalRequests Limit exceeded.',
+          },
+        ],
+        fields: ['Primary_Contact__c'],
+      },
+    };
+    render(<SyncWrittenLines result={result} testId="lines" />);
+
+    expect(hasWrittenLines(result)).toBe(true);
+    expect(screen.getByTestId('lines-owedSet').textContent).toBe(
+      '2 records an earlier run left without Primary_Contact__c: set now.',
+    );
+    expect(screen.getByTestId('lines-owedHeld').textContent).toBe(
+      '1 record an earlier run left without Primary_Contact__c held a value by now: left as it was.',
+    );
+    expect(screen.getByTestId('lines-owed-parentNotCopied').textContent).toBe(
+      '1 record an earlier run left without Primary_Contact__c still lacks it: the record it ' +
+        'names has no copy in the target org yet, and the run that copies it sets it.',
+    );
+    expect(screen.getByTestId('lines-owed-unread').textContent).toBe(
+      '3 records an earlier run left without Primary_Contact__c still lack it: it could not be ' +
+        'read in the target org, so nothing was set; the next run reads it again. ' +
+        "The target's words: REQUEST_LIMIT_EXCEEDED: TotalRequests Limit exceeded.",
+    );
+  });
+
+  it('says nothing of the lookups owed when every one was set and none is left', () => {
+    render(
+      <SyncWrittenLines
+        result={{ lookupsOwed: { set: 1, held: 0, kept: [], fields: ['Primary_Contact__c'] } }}
+        testId="lines"
+      />,
+    );
+
+    expect(screen.queryByTestId('lines-owedHeld')).toBeNull();
+    expect(screen.queryByTestId('lines-owed-notSet')).toBeNull();
+  });
+
   it('says it in the language of the panel', async () => {
     i18n.addResourceBundle('fr', 'translation', fr, true, true);
     await act(async () => {
@@ -250,13 +298,27 @@ describe('SyncWrittenLines', () => {
 
     render(
       <SyncWrittenLines
-        result={{ lookupsLeftOut: [{ records: 2, fields: ['OwnerId'], reason: 'notInTarget' }] }}
+        result={{
+          lookupsLeftOut: [{ records: 2, fields: ['OwnerId'], reason: 'notInTarget' }],
+          lookupsOwed: {
+            set: 0,
+            held: 0,
+            kept: [{ records: 2, reason: 'notReached' }],
+            fields: ['Primary_Contact__c'],
+          },
+        }}
         testId="lines"
       />,
     );
 
     expect(screen.getByTestId('lines-notInTarget').textContent).toBe(
       fr.sync.written.notInTarget_other.replace('{{count}}', '2').replace('{{fields}}', 'OwnerId'),
+    );
+    expect(screen.getByTestId('lines-owed-notReached').textContent).toBe(
+      fr.sync.written.owedKept_other
+        .replace('{{count}}', '2')
+        .replace('{{fields}}', 'Primary_Contact__c')
+        .replace('{{why}}', fr.sync.written.owedWhy.notReached),
     );
   });
 });

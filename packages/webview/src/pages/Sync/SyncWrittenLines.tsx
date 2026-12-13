@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type {
   ForgeFieldRefusal,
   MutedAutomationStillRunning,
+  SyncLookupsOwedKept,
   SyncObjectResult,
 } from '@sandforge/shared';
 import { RecordTypeGivenLine } from '../shared/RecordTypeGivenLine';
@@ -15,6 +16,7 @@ type WrittenResult = Pick<
   | 'writtenByThePlatform'
   | 'lookupsLeftOut'
   | 'lookupsSetAfter'
+  | 'lookupsOwed'
   | 'writtenWithoutFields'
   | 'encryptedLeftOut'
   | 'recordTypeGiven'
@@ -45,6 +47,14 @@ const REFUSED_BY_KEYS: Readonly<Record<ForgeFieldRefusal, string>> = {
   'inactive-owner': 'runResults.writtenWithoutFields.byInactiveOwner',
 };
 
+/** Why records an earlier run left without a lookup still lack it, as the line says it. */
+const OWED_WHY_KEYS: Readonly<Record<SyncLookupsOwedKept['reason'], string>> = {
+  parentNotCopied: 'sync.written.owedWhy.parentNotCopied',
+  unread: 'sync.written.owedWhy.unread',
+  notSet: 'sync.written.owedWhy.notSet',
+  notReached: 'sync.written.owedWhy.notReached',
+};
+
 /** Whether an object's write did anything {@link SyncWrittenLines} says. */
 export function hasWrittenLines(result: WrittenResult): boolean {
   return (
@@ -52,6 +62,7 @@ export function hasWrittenLines(result: WrittenResult): boolean {
     result.writtenByThePlatform !== undefined ||
     (result.lookupsLeftOut?.length ?? 0) > 0 ||
     result.lookupsSetAfter !== undefined ||
+    result.lookupsOwed !== undefined ||
     result.writtenWithoutFields !== undefined ||
     (result.encryptedLeftOut?.length ?? 0) > 0 ||
     (result.recordTypeGiven?.rows ?? 0) > 0 ||
@@ -79,8 +90,9 @@ export function linkedOf(
  * object written after them, those written again without the fields the
  * target refused them on, the encrypted fields every record went without,
  * read masked from the source, the record type the target gave those it
- * created without one, and the records sent again for a lock, in the panel's
- * language.
+ * created without one, the records sent again for a lock, and what became
+ * of the lookups an earlier run left owed on records it created, in the
+ * panel's language.
  *
  * Each was a sentence among the object's errors, which the pages list as
  * refusals: "1 × LINKED_TO_EXISTING", "1 × 12 record(s) written without
@@ -93,6 +105,7 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
   const linked = result.linkedToExisting;
   const byThePlatform = result.writtenByThePlatform;
   const setAfter = result.lookupsSetAfter;
+  const owed = result.lookupsOwed;
   const without = result.writtenWithoutFields;
   /** The target's words, after a line that names them. */
   const words = (refusal: string | undefined): React.ReactNode =>
@@ -140,6 +153,26 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
           })}
         </li>
       )}
+      {owed && owed.set > 0 && (
+        <li data-testid={`${testId}-owedSet`}>
+          {t('sync.written.owedSet', { count: owed.set, fields: owed.fields.join(', ') })}
+        </li>
+      )}
+      {owed && owed.held > 0 && (
+        <li data-testid={`${testId}-owedHeld`}>
+          {t('sync.written.owedHeld', { count: owed.held, fields: owed.fields.join(', ') })}
+        </li>
+      )}
+      {(owed?.kept ?? []).map(({ records, reason, refusal }) => (
+        <li key={`owed:${reason}`} data-testid={`${testId}-owed-${reason}`}>
+          {t('sync.written.owedKept', {
+            count: records,
+            fields: owed?.fields.join(', '),
+            why: t(OWED_WHY_KEYS[reason]),
+          })}
+          {words(refusal)}
+        </li>
+      ))}
       {without && (
         <li data-testid={`${testId}-withoutFields`}>
           {t('sync.written.withoutFields', { count: without.rows })}

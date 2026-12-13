@@ -1980,6 +1980,18 @@
       "notReached_other": "{{count}} registros gravados sem {{fields}}: a execução foi interrompida antes de preenchê-lo.",
       "setAfter_one": "{{count}} registro recebeu {{fields}} depois que os registros de {{objects}} foram gravados: eles apontam um para o outro, então ele foi gravado primeiro sem esse campo.",
       "setAfter_other": "{{count}} registros receberam {{fields}} depois que os registros de {{objects}} foram gravados: eles apontam um para o outro, então foram gravados primeiro sem esse campo.",
+      "owedSet_one": "{{count}} registro que uma execução anterior deixou sem {{fields}}: preenchido agora.",
+      "owedSet_other": "{{count}} registros que uma execução anterior deixou sem {{fields}}: preenchidos agora.",
+      "owedHeld_one": "{{count}} registro que uma execução anterior deixou sem {{fields}} já tinha um valor: deixado como estava.",
+      "owedHeld_other": "{{count}} registros que uma execução anterior deixou sem {{fields}} já tinham um valor: deixados como estavam.",
+      "owedKept_one": "{{count}} registro que uma execução anterior deixou sem {{fields}} continua sem ele: {{why}}.",
+      "owedKept_other": "{{count}} registros que uma execução anterior deixou sem {{fields}} continuam sem ele: {{why}}.",
+      "owedWhy": {
+        "parentNotCopied": "o registro que ele indica ainda não tem cópia na org de destino, e a execução que o copiar vai preenchê-lo",
+        "unread": "não foi possível lê-lo na org de destino, então nada foi preenchido; a próxima execução o lê de novo",
+        "notSet": "a org de destino recusou preenchê-lo; a próxima execução tenta de novo",
+        "notReached": "a execução foi interrompida antes de preenchê-lo; a próxima execução o preenche"
+      },
       "withoutFields_one": "{{count}} registro gravado novamente sem os campos que a org de destino recusou:",
       "withoutFields_other": "{{count}} registros gravados novamente sem os campos que a org de destino recusou:",
       "withoutField_one": "{{field}}, omitido em {{count}} registro: {{refusedBy}}.",

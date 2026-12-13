@@ -1980,6 +1980,18 @@
       "notReached_other": "{{count}} registros escritos sin {{fields}}: la ejecución se detuvo antes de rellenarlo.",
       "setAfter_one": "{{count}} registro recibió {{fields}} una vez escritos los registros de {{objects}}: se apuntan entre sí, así que primero se escribió sin él.",
       "setAfter_other": "{{count}} registros recibieron {{fields}} una vez escritos los registros de {{objects}}: se apuntan entre sí, así que primero se escribieron sin él.",
+      "owedSet_one": "{{count}} registro que una ejecución anterior dejó sin {{fields}}: rellenado ahora.",
+      "owedSet_other": "{{count}} registros que una ejecución anterior dejó sin {{fields}}: rellenados ahora.",
+      "owedHeld_one": "{{count}} registro que una ejecución anterior dejó sin {{fields}} ya tenía un valor: se dejó como estaba.",
+      "owedHeld_other": "{{count}} registros que una ejecución anterior dejó sin {{fields}} ya tenían un valor: se dejaron como estaban.",
+      "owedKept_one": "{{count}} registro que una ejecución anterior dejó sin {{fields}} sigue sin él: {{why}}.",
+      "owedKept_other": "{{count}} registros que una ejecución anterior dejó sin {{fields}} siguen sin él: {{why}}.",
+      "owedWhy": {
+        "parentNotCopied": "el registro que indica aún no tiene copia en la org de destino, y la ejecución que lo copie lo rellenará",
+        "unread": "no se pudo leer en la org de destino, así que no se rellenó nada; la próxima ejecución lo vuelve a leer",
+        "notSet": "la org de destino rechazó rellenarlo; la próxima ejecución lo vuelve a intentar",
+        "notReached": "la ejecución se detuvo antes de rellenarlo; la próxima ejecución lo rellena"
+      },
       "withoutFields_one": "{{count}} registro escrito de nuevo sin los campos que la org de destino rechazó:",
       "withoutFields_other": "{{count}} registros escritos de nuevo sin los campos que la org de destino rechazó:",
       "withoutField_one": "{{field}}, omitido en {{count}} registro: {{refusedBy}}.",

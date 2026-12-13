@@ -1980,6 +1980,18 @@
       "notReached_other": "{{count}} Datensätze ohne {{fields}} geschrieben: Der Lauf wurde angehalten, bevor es gesetzt wurde.",
       "setAfter_one": "{{count}} Datensatz hat {{fields}} erhalten, sobald die {{objects}}-Datensätze geschrieben waren: Sie verweisen aufeinander, daher wurde er zunächst ohne geschrieben.",
       "setAfter_other": "{{count}} Datensätze haben {{fields}} erhalten, sobald die {{objects}}-Datensätze geschrieben waren: Sie verweisen aufeinander, daher wurden sie zunächst ohne geschrieben.",
+      "owedSet_one": "{{count}} Datensatz, den ein früherer Lauf ohne {{fields}} gelassen hat: jetzt gesetzt.",
+      "owedSet_other": "{{count}} Datensätze, die ein früherer Lauf ohne {{fields}} gelassen hat: jetzt gesetzt.",
+      "owedHeld_one": "{{count}} Datensatz, den ein früherer Lauf ohne {{fields}} gelassen hat, hatte inzwischen einen Wert: unverändert gelassen.",
+      "owedHeld_other": "{{count}} Datensätze, die ein früherer Lauf ohne {{fields}} gelassen hat, hatten inzwischen einen Wert: unverändert gelassen.",
+      "owedKept_one": "{{count}} Datensatz, den ein früherer Lauf ohne {{fields}} gelassen hat, hat es noch immer nicht: {{why}}.",
+      "owedKept_other": "{{count}} Datensätze, die ein früherer Lauf ohne {{fields}} gelassen hat, haben es noch immer nicht: {{why}}.",
+      "owedWhy": {
+        "parentNotCopied": "Der Datensatz, auf den es verweist, hat noch keine Kopie in der Ziel-Org; der Lauf, der ihn kopiert, setzt es",
+        "unread": "Es konnte in der Ziel-Org nicht gelesen werden, daher wurde nichts gesetzt; der nächste Lauf liest es erneut",
+        "notSet": "Die Ziel-Org hat das Setzen abgelehnt; der nächste Lauf versucht es erneut",
+        "notReached": "Der Lauf wurde angehalten, bevor es gesetzt wurde; der nächste Lauf setzt es"
+      },
       "withoutFields_one": "{{count}} Datensatz erneut ohne die Felder geschrieben, die die Ziel-Org abgelehnt hat:",
       "withoutFields_other": "{{count}} Datensätze erneut ohne die Felder geschrieben, die die Ziel-Org abgelehnt hat:",
       "withoutField_one": "{{field}}, bei {{count}} Datensatz weggelassen: {{refusedBy}}.",
