@@ -24,7 +24,11 @@
  *   mkdtempSync(…)`, `file: join(…)`), not through what it imports, and a
  *   name that says it holds one by a word of its own (`journal`, `datasetDir`,
  *   `RUN_FILE`, `lockfile`, not `profile`) is taken at its word, unless the
- *   file gives it a bare file name such as `'case.json'`;
+ *   file gives it a bare file name such as `'case.json'`. Two words in one are
+ *   read in lowercase, whole or after `_` (`lockfile`, `run_lockfile`), not in
+ *   camelCase nor in capitals (`runLockfile`, `RUN_LOCKFILE`), and a word that
+ *   only ends like one is read as a path too (`scaffolder`, `xpath`). No test
+ *   of the package declares a name of either kind today;
  * - a path after a flag counts as a line to type unless the sentence goes on
  *   to say something of it (`--plan <file> is not JSON`, `could not be
  *   read`), which a message prints as it is, or the line is split into words
@@ -33,7 +37,9 @@
  * - a mode compared whole (`.mode`, not `mode & 0o777`) counts when read from
  *   the file's status, not from the options a fake `fs` was handed: a name
  *   given a status (`const st = statSync(…)`) is one where that very name is
- *   seen, not in another test that gives the same name something else;
+ *   seen, not in another test that gives the same name something else, and a
+ *   status a helper of the test returns (`const st = statOf(dir)`) is not read
+ *   as one;
  * - a folder counts only as an environment variable or a flag's value written
  *   in the assertion, handed to a function the test imports whose own body
  *   calls `resolve(…)`;
