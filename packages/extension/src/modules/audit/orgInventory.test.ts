@@ -216,6 +216,41 @@ describe('readOrgInventory: Seed and Sync runs', () => {
     });
   });
 
+  it('gives a Sync run of a saved configuration the --store its file names, and none to a run of the line', async () => {
+    // Run for real, the line of a run made with --store had none: run as it
+    // was, its removal left the links of the records it deleted in the store.
+    const store = join(dir, 'kept elsewhere');
+    const saved = runFile(
+      journal,
+      'sync-runs',
+      'saved',
+      {
+        targetOrgId: ORG,
+        targetAlias: 'TGT',
+        targetOrganizationId: ORG,
+        configId: 'cfg-accounts',
+        configStore: store,
+      },
+      [['Account', [fakeId('001', 1)]]],
+    );
+    const line = runFile(
+      journal,
+      'sync-runs',
+      'line',
+      { targetOrgId: ORG, targetAlias: 'TGT', targetOrganizationId: ORG },
+      [['Account', [fakeId('001', 2)]]],
+    );
+
+    const { rows } = await read();
+
+    expect(rows.find((row) => row.runId === 'saved')?.takeBack).toEqual({
+      command: { tool: 'sync', words: ['--remove', saved, '--target', 'TGT', '--store', store] },
+    });
+    expect(rows.find((row) => row.runId === 'line')?.takeBack).toEqual({
+      command: { tool: 'sync', words: ['--remove', line, '--target', 'TGT'] },
+    });
+  });
+
   it('says a session of Real-Time as such', async () => {
     runFile(
       journal,

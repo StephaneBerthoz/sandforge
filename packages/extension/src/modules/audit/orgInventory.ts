@@ -388,11 +388,18 @@ function runFileRow(
                   // it ties to the run: once nothing of the call is left
                   // there, it is settled in the run's file, which names it
                   // no more.
+                  // A run of a saved configuration names the folder it was
+                  // kept in, given as --store, for the configuration to be
+                  // told what the removal took: without it, the line left
+                  // the links of the records it deleted in that store.
                   words: [
                     '--remove',
                     file,
                     '--target',
                     context.org.lineAlias,
+                    ...(module === 'sync' && run.configStore !== undefined
+                      ? ['--store', run.configStore]
+                      : []),
                     ...(callAlone ? ['--sweep-list'] : module === 'seed' ? ['--preview'] : []),
                   ],
                 },

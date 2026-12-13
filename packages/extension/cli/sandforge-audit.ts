@@ -142,10 +142,12 @@ the seeds and syncs by their run files, the clones by their journals, the
 Frozen loads in ~/.sandforge-sas, the runs of sandforge users, the environments
 not destroyed, with the runs they applied under them, and the permission set
 assignments a mute made that no release took back, which --release-mute takes
-back. A run of a seed or a sync stopped during a call names the call, whose
-records no file names, with the listing its removal makes of what the run's
-user created then; each Bulk API job its file names that no line of it
-answers is named by its id and counted, its removal reading it back first. A
+back. The removal of a sync of a saved configuration is given the store
+folder its file names, for the configuration to be told what it took. A run of
+a seed or a sync stopped during a call names the call, whose records no file
+names, with the listing its removal makes of what the run's user created then;
+each Bulk API job its file names that no line of it answers is named by its id
+and counted, its removal reading it back first. A
 lease whose run stopped as it assigned a set, or is assigning one that instant,
 and that names no assignment of it, is listed with its count unknown. It asks
 sf for the

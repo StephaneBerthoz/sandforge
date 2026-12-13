@@ -28,6 +28,9 @@ export interface RunHead {
   targetOrganizationId?: string;
   realtime?: true;
   writer?: { pid: number; hostStartedAt: string };
+  /** A saved configuration's id, and the folder `--store` kept it in. */
+  configId?: string;
+  configStore?: string;
 }
 
 /**
