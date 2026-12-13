@@ -43,6 +43,20 @@ export const ACCEPT_FLAGS = [ACCEPT_UNREAD_JOB, ACCEPT_UNREAD_CALL] as const;
 /** The code a call accepted while the run's records still date its window is refused under. */
 export const UNREAD_CALL_READABLE = 'UNREAD_CALL_READABLE';
 
+/**
+ * The way out the word's refusal names beside `--sweep-list`, for a run that
+ * created records: its listing is refused too when two users created them,
+ * whose records came with the run it cannot tell (`seedRunSweep`'s
+ * `creatorOf`, the sweep's `runUserOf`). Named alone, the listing sent the
+ * person back to the word, and the word to the listing, with no end. Nothing
+ * of the run left in the org or its recycle bin, no record dates the window,
+ * and the word settles the call, as for a run removed and purged.
+ */
+const TWO_CREATORS_WAY_OUT =
+  " Should --sweep-list be refused, two users having created the run's records, the run's " +
+  `removal without ${ACCEPT_UNREAD_CALL} takes them back, and once neither the org nor its ` +
+  `recycle bin holds any of them, ${ACCEPT_UNREAD_CALL} settles the call.`;
+
 /** A call as the flag takes it: an API name, `@`, an ISO date. */
 const CALL_WORD = /^([A-Za-z][A-Za-z0-9_]{0,79})@(\d{4}-\d{2}-\d{2}T[0-9:.]+Z)$/;
 
@@ -165,6 +179,8 @@ export async function acceptUnreadCalls(input: {
   const created = run.created.some(({ ids }) => ids.length > 0);
   /** Whether a sweep can check the call's window: why it can, or undefined when it cannot. */
   let checkable: string | undefined;
+  /** What ends the refusal when the listing it names is refused too. */
+  let wayOut = '';
   /** Why it cannot, said with the call settled. */
   let why: CallUnchecked;
   try {
@@ -173,6 +189,7 @@ export async function acceptUnreadCalls(input: {
       const dated = await seedWrittenBetween(input.removal, run.created);
       if (dated !== undefined) {
         checkable = 'records the run created are still in the org or its recycle bin, and date';
+        wayOut = TWO_CREATORS_WAY_OUT;
       }
       why = 'runGone';
     } else {
@@ -197,7 +214,7 @@ export async function acceptUnreadCalls(input: {
       code: UNREAD_CALL_READABLE,
       message:
         `${ACCEPT_UNREAD_CALL}: ${checkable} the call's window: --sweep-list looks through ` +
-        'it, and settles the call once nothing of it is left there. Nothing was deleted.',
+        `it, and settles the call once nothing of it is left there.${wayOut} Nothing was deleted.`,
     });
   }
   const unchecked =

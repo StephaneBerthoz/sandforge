@@ -1,0 +1,226 @@
+/**
+ * The word that settles a call no sweep can check (`--accept-unread-call`),
+ * refused while a record of the run still dates the call's window: its
+ * refusal names the way out that ends, played here to its end. Of a run whose
+ * records two users created, the listing it named first is refused too, and
+ * named alone, the two refusals sent the person from one to the other.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Connection } from 'jsforce';
+import type { ForgeTargetAutomation } from '@sandforge/shared';
+import { MEMORY_ORG_USER, MemoryRemovalOrg } from '../src/test/memoryRemovalOrg.js';
+import { SYNC_RUNS_DIR, nodeSyncRunCreations } from '../src/modules/sync/SyncRunCreations.js';
+import { earlierRunOpenOf } from '../src/modules/sync/earlierRunOpen.js';
+import { cliEarlierRuns } from './syncEarlierRuns.js';
+
+vi.mock('../src/logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+vi.mock('./sfSession.js', () => ({
+  loadOrg: vi.fn(async (alias: string) => ({ alias })),
+  makeConn: vi.fn(),
+}));
+vi.mock('../src/modules/forge/ForgeRunRemoval.js', async (original) => ({
+  ...(await original<typeof import('../src/modules/forge/ForgeRunRemoval.js')>()),
+  removalOrg: vi.fn(),
+}));
+vi.mock('./sandforge-clone.js', async (original) => ({
+  ...(await original<typeof import('./sandforge-clone.js')>()),
+  targetAutomationReader: vi.fn(() => ({
+    read: async (): Promise<ForgeTargetAutomation> => ({
+      objectsRead: [],
+      objects: [],
+      unread: [],
+      conditionsNotRead: 0,
+      conditionsBound: 25,
+      requests: 0,
+    }),
+  })),
+}));
+
+import { makeConn } from './sfSession.js';
+import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
+import { main } from './sandforge-sync.js';
+
+/** A fake id: the object's prefix and a counter, the length of a real one. */
+const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+
+const ORG_ID = '00D000000000001AAA';
+const A1 = fakeId('001', 1);
+const A2 = fakeId('001', 2);
+/** A user other than the one the run wrote as. */
+const OTHER_USER = fakeId('005', 42);
+
+describe('--accept-unread-call refused while a record of the run dates the call’s window', () => {
+  let dir: string;
+  let org: MemoryRemovalOrg;
+  let runFile: string;
+  let stdout: string;
+  let stderr: string;
+  /** When the run wrote, ten minutes ago, as the org dated its accounts. */
+  const at = new Date(Date.now() - 10 * 60_000).toISOString();
+  const plus = (ms: number): string => new Date(Date.parse(at) + ms).toISOString();
+  /** The call as the word names it. */
+  const word = `Contact@${at}`;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'sandforge-unread-calls-'));
+    vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(dir, 'journal'));
+    org = new MemoryRemovalOrg();
+    vi.mocked(removalOrg).mockReturnValue(org);
+    vi.mocked(makeConn).mockReturnValue({
+      version: org.version,
+      query: vi.fn(async (soql: string, options?: { scanAll?: boolean }) =>
+        soql.startsWith('SELECT Id, IsSandbox')
+          ? { records: [{ Id: ORG_ID, IsSandbox: false }] }
+          : soql.startsWith('SELECT OrganizationType')
+            ? { records: [{ OrganizationType: 'Developer Edition' }] }
+            : org.query(soql, options),
+      ),
+      queryMore: (url: string) => org.queryMore(url),
+      request: (request: Parameters<MemoryRemovalOrg['request']>[0]) => org.request(request),
+    } as unknown as Connection);
+    // A run of a saved configuration, its user kept nowhere: two accounts,
+    // then a call of contacts that broke once out, and its end.
+    const runs = join(dir, 'journal', SYNC_RUNS_DIR);
+    mkdirSync(runs, { recursive: true });
+    runFile = join(runs, 'sandforge-sync-two-creators.ndjson');
+    writeFileSync(
+      runFile,
+      [
+        {
+          run: {
+            runId: 'sandforge-sync-two-creators',
+            configId: 'cfg-1',
+            configName: 'cfg-1',
+            sourceOrgId: 'SRC',
+            targetOrgId: 'TGT',
+            targetOrganizationId: ORG_ID,
+            startedAt: at,
+            answersNameJobs: true,
+          },
+        },
+        { sending: { object: 'Account', rows: 2, at } },
+        { object: 'Account', created: [A1, A2], at },
+        { sending: { object: 'Contact', rows: 3, at } },
+        { broken: { object: 'Contact', rows: 3, at, brokeAt: plus(1_000) } },
+        { end: { at: plus(2_000), status: 'partial' } },
+      ]
+        .map((line) => JSON.stringify(line))
+        .join('\n') + '\n',
+    );
+    // Created by two users, as the org tells them.
+    org.add('Account', { Id: A1, CreatedById: MEMORY_ORG_USER }, at);
+    org.add('Account', { Id: A2, CreatedById: OTHER_USER }, at);
+    stdout = '';
+    stderr = '';
+    vi.spyOn(process.stdout, 'write').mockImplementation(((chunk: string) => {
+      stdout += chunk;
+      return true;
+    }) as never);
+    vi.spyOn(process.stderr, 'write').mockImplementation(((chunk: string) => {
+      stderr += chunk;
+      return true;
+    }) as never);
+    vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+      throw new Error(`exit ${code}`);
+    }) as never);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** `main`, its exit code: 0 when it returns. */
+  const exitOf = async (...args: string[]): Promise<number> => {
+    stdout = '';
+    stderr = '';
+    try {
+      await main(['node', 'sandforge-sync.ts', ...args]);
+      return 0;
+    } catch (err: unknown) {
+      return Number(/exit (\d+)/.exec(String(err))?.[1] ?? -1);
+    }
+  };
+  /** Why the next run of the configuration is refused, or undefined when it is not. */
+  const refused = async (): Promise<string | undefined> =>
+    (
+      await earlierRunOpenOf(
+        cliEarlierRuns(nodeSyncRunCreations(join(dir, 'journal')), { id: ORG_ID }, 'TGT'),
+        { id: 'cfg-1', sourceOrgId: 'SRC' },
+        [{ objectApiName: 'Contact' }],
+        new Map(),
+      )
+    ).refusal;
+
+  it('names, beside the listing, the way out of a run whose records two users created, and that way settles the call', async () => {
+    // The listing is refused: whose records came with the run cannot be told.
+    expect(await exitOf('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json')).toBe(3);
+    expect(JSON.parse(stdout).listing.refusal).toContain(
+      "The run's records were created by 2 different users",
+    );
+
+    // The word is refused while the accounts date the window, and says what ends it.
+    expect(
+      await exitOf('--remove', runFile, '--target', 'TGT', '--accept-unread-call', word, '--json'),
+    ).toBe(1);
+    expect(stderr + stdout).toContain('UNREAD_CALL_READABLE');
+    expect(stderr + stdout).toContain(
+      "Should --sweep-list be refused, two users having created the run's records, the run's " +
+        'removal without --accept-unread-call takes them back, and once neither the org nor its ' +
+        'recycle bin holds any of them, --accept-unread-call settles the call. Nothing was deleted.',
+    );
+    expect(org.deletes).toEqual([]);
+    expect(await refused()).toContain('that broke once it was out');
+
+    // As it says: the removal takes the accounts back, the call named still…
+    expect(await exitOf('--remove', runFile, '--target', 'TGT', '--json')).toBe(3);
+    expect(org.all('Account')).toEqual([]);
+    // …and once the recycle bin holds them no more, the word settles the call.
+    org.purge(A1);
+    org.purge(A2);
+    expect(
+      await exitOf('--remove', runFile, '--target', 'TGT', '--accept-unread-call', word, '--json'),
+    ).toBe(0);
+    expect(JSON.parse(stdout).inFlightCall).toMatchObject({ settled: true, by: 'accepted' });
+    expect(await refused()).toBeUndefined();
+  });
+
+  it('names no such way out of a run that created nothing, whose user its writes tell', async () => {
+    // Its window is dated by its writes: no record of it is there to take back.
+    writeFileSync(
+      runFile,
+      [
+        {
+          run: {
+            runId: 'sandforge-sync-two-creators',
+            configId: 'cfg-1',
+            configName: 'cfg-1',
+            sourceOrgId: 'SRC',
+            targetOrgId: 'TGT',
+            targetOrganizationId: ORG_ID,
+            startedAt: at,
+            answersNameJobs: true,
+            runUserId: MEMORY_ORG_USER,
+          },
+        },
+        { sending: { object: 'Contact', rows: 3, at } },
+        { broken: { object: 'Contact', rows: 3, at, brokeAt: plus(1_000) } },
+        { end: { at: plus(2_000), status: 'failure' } },
+      ]
+        .map((line) => JSON.stringify(line))
+        .join('\n') + '\n',
+    );
+
+    expect(
+      await exitOf('--remove', runFile, '--target', 'TGT', '--accept-unread-call', word, '--json'),
+    ).toBe(1);
+    expect(stderr + stdout).toContain('UNREAD_CALL_READABLE');
+    expect(stderr + stdout).not.toContain('two users');
+  });
+});
