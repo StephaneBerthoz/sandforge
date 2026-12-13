@@ -962,6 +962,18 @@ describe('CheckpointPage', () => {
       orgId: '00D000000000022EAA',
     });
 
+    /**
+     * Wait for the replay's own chunk, fetched the first time it opens, for
+     * however long it takes to load. Looked for within the one second a
+     * findBy… waits, the replay was not there yet under coverage on a loaded
+     * runner, whose import of the chunk took longer.
+     */
+    async function replayLoaded(): Promise<void> {
+      await act(async () => {
+        await import('./ReplayCheckpoint');
+      });
+    }
+
     it('opens the replay of a checkpoint of the sandbox before its refresh from its row, and comes back to the list read again', async () => {
       useOrgStore.setState({
         orgs: [developerOrg({ orgType: 'Sandbox' }), QA],
@@ -970,7 +982,7 @@ describe('CheckpointPage', () => {
       render(<CheckpointPage />);
       answerList([listEntry(readyCheckpoint(), { valid: false, why: 'refreshed' })]);
       fireEvent.click(screen.getByTestId(`checkpoint-replay-${ID}`));
-      // Its own chunk, fetched the first time it opens.
+      await replayLoaded();
       const heading = await screen.findByRole('heading', {
         name: 'Replay “Before UAT” into an org',
       });
@@ -992,6 +1004,7 @@ describe('CheckpointPage', () => {
       });
       render(<CheckpointPage />);
       answerList([listEntry(readyCheckpoint(), { valid: false, why: 'refreshed' })]);
+      await replayLoaded();
       expect(await screen.findByTestId('checkpoint-replay')).toBeInTheDocument();
     });
 
