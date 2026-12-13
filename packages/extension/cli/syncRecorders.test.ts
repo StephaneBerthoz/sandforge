@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { SyncExecutionResult } from '@sandforge/shared';
 import type { SyncCreationRecorder } from '../src/modules/sync/SyncRunCreations.js';
-import { bothRecorders, memoryCreations, runFileStopOf } from './syncRecorders.js';
+import { bothRecorders, memoryCreations, syncSentNothing } from './syncRecorders.js';
 
 /** A file's recorder whose lines of a call wait until the test lets them go. */
 function heldFile() {
@@ -48,55 +47,59 @@ describe('bothRecorders', () => {
 
   it('hands back the summary alone when the run keeps no file', () => {
     const kept = memoryCreations('run-1');
+    const both = bothRecorders(kept, undefined);
 
-    expect(bothRecorders(kept, undefined)).toBe(kept);
-    expect(kept.sending?.('Contact', 2)).toBeUndefined();
+    expect(both.sending?.('Contact', 2)).toBeUndefined();
+    expect(kept.firstWrittenAt()).toEqual(expect.any(String));
+    expect(both.callRefused()).toBe(false);
+  });
+
+  it('says a call was refused once the file refused the line of a call', async () => {
+    const refusing: SyncCreationRecorder = {
+      runId: 'run-1',
+      note: () => undefined,
+      sending: () => {
+        const line = Promise.reject(new Error('ENOSPC: no space left on device, write'));
+        line.catch(() => undefined);
+        return line;
+      },
+      flush: async () => 'ENOSPC: no space left on device, write',
+    };
+    const both = bothRecorders(memoryCreations('run-1'), refusing);
+
+    await expect(both.sending?.('Contact', 2)).rejects.toThrow('ENOSPC');
+
+    expect(both.callRefused()).toBe(true);
+  });
+
+  it('counts in the summary each call answered or broken once out, either of which may have written', () => {
+    const kept = memoryCreations('run-1');
+    const both = bothRecorders(kept, {
+      runId: 'run-1',
+      note: () => undefined,
+      flush: async () => undefined,
+    });
+
+    both.broken?.('Contact', 2);
+    both.answered?.('Contact', []);
+
+    expect(kept.callsSettled()).toBe(2);
   });
 });
 
-describe('runFileStopOf', () => {
-  const stopped: SyncExecutionResult = {
-    configId: 'cfg-1',
-    operationId: 'run-1',
-    status: 'partial',
-    objectResults: [],
-    totalProcessed: 1,
-    totalSuccess: 1,
-    totalFailed: 0,
-    totalSkipped: 0,
-    duration: 5,
-    timestamp: '2026-12-13T08:00:00.000Z',
-    cancelled: true,
-    error: 'Cancelled before Contact was synced.',
-  };
-  const DISK = 'ENOSPC: no space left on device, write';
+describe('syncSentNothing', () => {
+  const totals = { totalSuccess: 0, totalFailed: 0 };
 
-  it('says the stop its file caused, with no cancel nobody asked for, the run partial', () => {
-    const kept = memoryCreations('run-1');
-    kept.note('Account', ['001000000000001AAA']);
+  it('says a run sent nothing that could have written only when no call settled, nothing was written, refused, created, deleted or written over', () => {
+    expect(syncSentNothing(totals, memoryCreations('run-1'))).toBe(true);
 
-    const stop = runFileStopOf(stopped, DISK, false, kept);
-
-    expect(stop).toMatchObject({ code: 'RUN_FILE_UNWRITTEN', wroteNothing: false });
-    expect(stop?.message).toBe(
-      `The run's file could not take the line of a call (${DISK}): the call was not sent, nor ` +
-        'any after it, and the run stopped there.',
-    );
-    expect(stop?.result).not.toHaveProperty('cancelled');
-    expect(stop?.result).toMatchObject({ status: 'partial', error: stop?.message });
-  });
-
-  it('says it wrote nothing when nothing of the run went', () => {
-    const stop = runFileStopOf({ ...stopped, totalSuccess: 0 }, DISK, false, memoryCreations('r'));
-
-    expect(stop?.wroteNothing).toBe(true);
-  });
-
-  it('says nothing of a run a signal stopped, one that went to its end, or one whose file took every line', () => {
-    const kept = memoryCreations('run-1');
-
-    expect(runFileStopOf(stopped, DISK, true, kept)).toBeUndefined();
-    expect(runFileStopOf({ ...stopped, cancelled: undefined }, DISK, false, kept)).toBeUndefined();
-    expect(runFileStopOf(stopped, undefined, false, kept)).toBeUndefined();
+    const broke = memoryCreations('run-1');
+    broke.broken?.('Contact', 2);
+    expect(syncSentNothing(totals, broke)).toBe(false);
+    expect(syncSentNothing({ ...totals, totalFailed: 1 }, memoryCreations('run-1'))).toBe(false);
+    expect(syncSentNothing({ ...totals, totalSuccess: 1 }, memoryCreations('run-1'))).toBe(false);
+    const created = memoryCreations('run-1');
+    created.note('Account', ['001000000000001AAA']);
+    expect(syncSentNothing(totals, created)).toBe(false);
   });
 });

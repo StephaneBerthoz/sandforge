@@ -43,6 +43,7 @@ import { loadOrg, makeConn } from './sfSession.js';
 import { DONE_EXIT, FAILED_EXIT } from './exitCodes.js';
 import { main } from './sandforge-sync.js';
 import { runInProcess } from './testing/envWorld.js';
+import { MAY_HAVE_BEEN_WRITTEN } from '../src/core/engine/brokenCall.js';
 import { playRefusal, recordWrites, type ArrangedOrgs } from './testing/refusalContract.js';
 
 const SOURCE_IDS = ['001000000000001AAA', '001000000000002AAA'];
@@ -120,6 +121,7 @@ function orgs(onCreate: () => void = () => undefined): ArrangedOrgs {
     sobject: () => ({
       describe: async () => described,
       create: async (records: unknown[]) => {
+        // What `onCreate` throws, the call throws, as one broken once out does.
         onCreate();
         return records.map(() => ({
           id: `001${String(++made + 10).padStart(12, '0')}AAA`,
@@ -144,6 +146,25 @@ function orgs(onCreate: () => void = () => undefined): ArrangedOrgs {
     (session) => (session.alias === 'SRC' ? source : target) as unknown as Connection,
   );
   return { writes };
+}
+
+/** The run's file, gone, a folder in its place: no line of it is taken after. */
+function runFileRefused(): void {
+  const runs = join(dir, 'sync-runs');
+  for (const name of readdirSync(runs).filter((file) => file.endsWith('.ndjson'))) {
+    rmSync(join(runs, name));
+    mkdirSync(join(runs, name));
+  }
+}
+
+/** A socket error as node-fetch hands it on: the call was out, its answer never came back. */
+function connectionReset(): Error {
+  return Object.assign(new Error('request to the org failed, reason: ECONNRESET'), {
+    name: 'FetchError',
+    type: 'system',
+    code: 'ECONNRESET',
+    errno: 'ECONNRESET',
+  });
 }
 
 /** The folder of the runs, a file where the folder goes: no run's file can be begun in it. */
@@ -183,11 +204,7 @@ describe('sandforge-sync, a run whose file refuses the line of a call', () => {
     const sent: number[] = [];
     orgs(() => {
       sent.push(sent.length + 1);
-      const runs = join(dir, 'sync-runs');
-      for (const name of readdirSync(runs).filter((file) => file.endsWith('.ndjson'))) {
-        rmSync(join(runs, name));
-        mkdirSync(join(runs, name));
-      }
+      runFileRefused();
     });
 
     const ran = await runInProcess(() =>
@@ -227,6 +244,50 @@ describe('sandforge-sync, a run whose file refuses the line of a call', () => {
     expect(answer.created.objects).toEqual([
       { objectApiName: 'Account', ids: ['001000000000011AAA'] },
     ]);
+    expect(ran.stderr).toContain("refused (RUN_FILE_UNWRITTEN): The run's file could not take");
+  });
+
+  it('is not refused once a call went whose answer never came back: partial, the records it may have written said', async () => {
+    // The first call is out when its connection resets, the run's file
+    // refused meanwhile: the next call's line is refused, and it is not sent.
+    const sent: number[] = [];
+    orgs(() => {
+      sent.push(sent.length + 1);
+      runFileRefused();
+      throw connectionReset();
+    });
+
+    const ran = await runInProcess(() =>
+      main([
+        'node',
+        'sandforge-sync.ts',
+        '--source',
+        'SRC',
+        '--target',
+        'TGT',
+        '--object',
+        'Account',
+        '--batch-size',
+        '1',
+        '--json',
+      ]),
+    );
+
+    expect(sent).toEqual([1]);
+    expect(ran.code).toBe(DONE_EXIT);
+    const answer = JSON.parse(ran.stdout) as {
+      refused?: unknown;
+      result: {
+        status: string;
+        stopped?: { code: string };
+        objectResults: Array<{ errors: string[] }>;
+      };
+    };
+    expect(answer.refused).toBeUndefined();
+    expect(answer.result.status).toBe('partial');
+    expect(answer.result.stopped?.code).toBe('RUN_FILE_UNWRITTEN');
+    // Its record may be in the org, and says so.
+    expect(answer.result.objectResults[0]?.errors.join('\n')).toContain(MAY_HAVE_BEEN_WRITTEN);
     expect(ran.stderr).toContain("refused (RUN_FILE_UNWRITTEN): The run's file could not take");
   });
 });

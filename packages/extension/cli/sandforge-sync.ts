@@ -191,12 +191,8 @@ import {
   type PutBackKept,
 } from '../src/modules/dataops/backupRetention.js';
 import { loadOrg, makeConn } from './sfSession.js';
-import {
-  bothRecorders,
-  memoryCreations,
-  runFileStopOf,
-  type RunFileStop,
-} from './syncRecorders.js';
+import { bothRecorders, memoryCreations, syncSentNothing } from './syncRecorders.js';
+import { runFileStopOf, type RunFileStop } from './runFileStop.js';
 import {
   isProductionTarget,
   refuseProductionTarget,
@@ -710,10 +706,11 @@ Environment:
                          said as it begins: what it created, its calls as
                          they went and answered, a Bulk API job's id once the
                          org opened it, and how it ended. Ids and dates only.
-                         Each call goes once its line is written: a line the
-                         disk refuses stops the run before that call
-                         (RUN_FILE_UNWRITTEN), partial, said under
-                         result.stopped with --json.
+                         Each call that creates goes once its line is
+                         written: a line the disk refuses stops the run
+                         before that call (RUN_FILE_UNWRITTEN), partial,
+                         said under result.stopped with --json; refused
+                         when no call had gone.
                          What a run writes over — an update, an upsert that
                          finds the record — is read from the target first and
                          kept in <dir>/backups, readable by you alone, as
@@ -741,9 +738,10 @@ run, more data storage than the target has left, more emails or API requests
 than it has left today, emails it delivers without --accept-emails
 (EMAILS_NOT_ACCEPTED), a checkpoint asked first refused or not taken
 (CHECKPOINT_REFUSED), files it may not copy (FILES_NOT_ACCEPTED,
-FILE_STORAGE_EXCEEDED, ...), a run's file the disk would not take
-(RUN_FILE_UNWRITTEN) — a dry run stopped by one, or by an error a
-read met, too; for the removal, what the target runs as it writes,
+FILE_STORAGE_EXCEEDED, ...) — a dry run stopped by one, or by an error a
+read met, too; a run's file the disk would not take before any call went
+(RUN_FILE_UNWRITTEN), which a dry run, writing no file, never meets; for
+the removal, what the target runs as it writes,
 without --accept-automation — or the run produced only failures, or it
 stopped on an error (its file keeps what it created), or --verify could not
 read an org; 2 a bad command line, a --config-file that cannot be read or
@@ -3169,17 +3167,20 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     status: 'failure',
   };
   /** A line its file refused, which stopped the run before the call it named. */
-  let fileStop: RunFileStop | undefined;
+  let fileStop: RunFileStop<typeof result> | undefined;
   try {
     result = await orchestrator.execute(config).finally(async () => {
       mutedAutomation = await muting?.release();
     });
     if (mutedAutomation) result = { ...result, mutedAutomation };
-    fileStop = runFileStopOf(result, await runFile?.flush(), interrupted !== undefined, kept);
-    if (fileStop?.wroteNothing) {
-      throw new SyncRunRefused(fileStop.message, fileStop.result, fileStop.code);
-    }
-    result = fileStop?.result ?? result;
+    fileStop = runFileStopOf(result, {
+      unkept: await runFile?.flush(),
+      interrupted: interrupted !== undefined,
+      callRefused: both.callRefused(),
+      sentNothing: syncSentNothing(result, kept),
+    });
+    if (fileStop?.sentNothing) throw new SyncRunRefused(fileStop.message, result, fileStop.code);
+    if (fileStop) result = { ...fileStop.result, error: fileStop.message };
     // Partial when the bound cut a read, in its file as in its summary and
     // its exit code: the file ended on success for a run that copied part.
     ending = {
@@ -3325,8 +3326,6 @@ export async function main(argv: string[] = process.argv): Promise<void> {
             ...result,
             status: ended,
             ...(runUserSaid !== undefined ? { runUserId: runUserSaid } : {}),
-            // Why it stopped before a call, its code with it.
-            ...(fileStop ? { stopped: { code: fileStop.code, message: fileStop.message } } : {}),
           },
           // What the target's automation did after the run, as it ended.
           ...orgReactionJson(orgReaction),

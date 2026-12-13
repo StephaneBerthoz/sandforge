@@ -1,0 +1,70 @@
+/**
+ * A command line's run that its file stopped before a call: the disk refused
+ * the line of the call (`RunFileLineError`), and the writer sent neither it
+ * nor any after it, as after a cancel (`RUN_FILE_UNWRITTEN`).
+ *
+ * The run returns as a cancelled one: its orchestrator knows of no other
+ * stop. Said so, a run nobody stopped read as cancelled, the reason in an
+ * object's notes alone. Here it is said under its code: on its `refused (…)`
+ * line, under `result.stopped` of `--json`, its status partial whatever its
+ * calls answered — it left rows unsent, and exits as a partial run does — or
+ * refused, exit 1, its `--json` under `refused`, when it sent nothing that
+ * could have written: no call answered, none that broke once out, no record
+ * created, refused, deleted or written over. A run that sent a call whose
+ * answer never came back is not refused: its result, which says the org may
+ * hold those records (`MAY_HAVE_BEEN_WRITTEN`), is what its removal and its
+ * user read; refused, it was thrown away with those words.
+ */
+
+import { RUN_FILE_UNWRITTEN } from '../src/core/engine/callLines.js';
+
+/** What a command says of such a stop: its code and why. */
+export interface RunFileStopped {
+  code: typeof RUN_FILE_UNWRITTEN;
+  message: string;
+}
+
+/** A run its file stopped before a call, as the command says it. */
+export interface RunFileStop<R> extends RunFileStopped {
+  /** The run's result, partial, saying why it stopped (`stopped`), and no cancel it was not. */
+  result: Omit<R, 'cancelled' | 'status'> & { status: 'partial'; stopped: RunFileStopped };
+  /** Whether it sent nothing that could have written: refused, as a run its gate refused. */
+  sentNothing: boolean;
+}
+
+/** What the run said of its file and its calls, as it returned. */
+export interface RunFileState {
+  /** Why the run's file could not take a line (`flush`), if it could not. */
+  unkept: string | undefined;
+  /** Whether a stop signal stopped it: a stop the person asked for. */
+  interrupted: boolean;
+  /** Whether the line of a call was refused, the call not sent (`callRefused`). */
+  callRefused: boolean;
+  /** Whether it sent nothing that could have written. */
+  sentNothing: boolean;
+}
+
+/**
+ * Of a run that returned, the stop its file caused. Nothing for a run a
+ * signal stopped, one whose refused line named no call — a line refused after
+ * its last call stopped none —, or one whose file took every line.
+ */
+export function runFileStopOf<
+  R extends { cancelled?: boolean; status: 'success' | 'partial' | 'failure' },
+>(result: R, state: RunFileState): RunFileStop<R> | undefined {
+  if (state.unkept === undefined || state.interrupted || !state.callRefused) return undefined;
+  const stopped: RunFileStopped = {
+    code: RUN_FILE_UNWRITTEN,
+    message:
+      `The run's file could not take the line of a call (${state.unkept}): the call was not ` +
+      'sent, nor any after it, and the run stopped there.',
+  };
+  // No cancel stopped it: nobody asked for one.
+  const told: Omit<R, 'cancelled' | 'status'> & {
+    cancelled?: boolean;
+    status: 'partial';
+    stopped: RunFileStopped;
+  } = { ...result, status: 'partial', stopped };
+  delete told.cancelled;
+  return { ...stopped, result: told, sentNothing: state.sentNothing };
+}
