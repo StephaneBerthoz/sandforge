@@ -1,7 +1,7 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
 
 import { MockBridge } from './helpers';
-import { MOCK_ORGS } from './fixtures';
+import { DEV_SANDBOX, MOCK_ORGS, QA_SANDBOX } from './fixtures';
 import { sendExtensionMessage } from './mocks/vscode-api';
 
 /**
@@ -99,6 +99,17 @@ const ACCOUNT_C: ConflictPush = {
   sourceValues: { Name: 'Initech (source)', Phone: '+33 4 44 44 44 44' },
   targetValues: { Name: 'Initech (target)', Phone: '+33 5 55 55 55 55' },
   targetLastModified: '2026-09-10T08:10:00.000Z',
+};
+
+/** A record the source deleted while the target edited it. */
+const ACCOUNT_DELETED: ConflictPush = {
+  replayId: 4004,
+  objectApiName: 'Account',
+  recordIds: ['001D0000000DdddDDD'],
+  changeType: 'DELETE',
+  sourceValues: { Name: null },
+  targetValues: { Name: 'Umbrella (target)' },
+  targetLastModified: '2026-09-10T08:15:00.000Z',
 };
 
 /** The id `useCDCLiveStore` builds for a pushed conflict. */
@@ -452,9 +463,12 @@ test.describe('Sync conflicts — bulk resolution', () => {
     await selectConflict(page, ACCOUNT_A);
 
     await page.getByTestId('bulk-source-btn').click();
-    // The dialog states how many records it is about to overwrite.
+    // The dialog states how many records it is about to overwrite, and where:
+    // no target is picked on this page, so it says the target org.
     await expect(page.getByTestId('danger-title')).toHaveText('Apply source to all');
-    await expect(page.locator('body')).toContainText('This will resolve 2 conflicts');
+    await expect(page.getByRole('dialog')).toContainText(
+      "2 records of the target org are overwritten with the source's changes",
+    );
     await confirmDanger(page);
 
     await expect
@@ -474,6 +488,38 @@ test.describe('Sync conflicts — bulk resolution', () => {
     }
 
     await expect(tabBadge(page)).toHaveCount(0);
+  });
+
+  test('"apply source to all" over a deletion asks for the target org’s name before it sends', async ({
+    page,
+  }) => {
+    // Applying the source deletes in the target the record the source
+    // deleted: armed by the target's name, as every delete of the panel is.
+    await openSyncPanel(page);
+    await page.getByLabel('Source', { exact: true }).selectOption(DEV_SANDBOX.id);
+    await page.getByLabel('Target', { exact: true }).selectOption(QA_SANDBOX.id);
+    await pushConflict(page, ACCOUNT_DELETED);
+    await openConflictsTab(page);
+    await selectConflict(page, ACCOUNT_DELETED);
+
+    await page.getByTestId('bulk-source-btn').click();
+    await expect(page.getByRole('dialog')).toContainText(
+      `1 record of ${QA_SANDBOX.alias} is overwritten with the source's change, or deleted if the source deleted it.`,
+    );
+    const input = page.getByTestId('danger-input');
+    await expect(input).toBeFocused();
+    const confirm = page.getByTestId('danger-confirm-btn');
+    await input.fill('CONFIRM');
+    await expect(confirm).toBeDisabled();
+    await input.fill(QA_SANDBOX.alias);
+    await expect(confirm).toBeEnabled();
+    await confirm.click();
+
+    await expect
+      .poll(async () => (await resolutionsSent(page)).map((s) => s.resolution), {
+        timeout: 10_000,
+      })
+      .toEqual(['source_wins']);
   });
 
   test('"apply target to all" sends target_wins, not the source strategy', async ({ page }) => {

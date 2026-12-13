@@ -3,6 +3,9 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import '../../i18n';
 import { ConflictResolutionPanel } from './ConflictResolutionPanel';
 import { useConflictStore } from '../../stores/useConflictStore';
+import { useCDCLiveStore } from '../../stores/useCDCLiveStore';
+import { useOrgStore } from '../../stores/useOrgStore';
+import { developerOrg } from '../Checkpoint/testing/checkpointFixtures';
 import type { UIConflict } from '@sandforge/shared';
 
 const mockPostMessage = vi.fn();
@@ -44,8 +47,35 @@ describe('ConflictResolutionPanel', () => {
       filterObject: null,
       filterType: null,
     });
+    // The session writes to DEV-SB, the target picked on the page.
+    useOrgStore.setState({ orgs: [developerOrg({ id: 'org-tgt', alias: 'DEV-SB' })] });
+    useCDCLiveStore.setState({ targetOrgId: 'org-tgt' });
     mockPostMessage.mockClear();
   });
+
+  /** The resolutions the panel sent, unwrapped from the broker envelope. */
+  const resolutionsSent = (): string[] =>
+    mockPostMessage.mock.calls
+      .map(
+        ([envelope]) =>
+          (envelope as { payload: { type: string; payload: { resolution: string } } }).payload,
+      )
+      .filter((message) => message.type === 'realtime:resolve-conflict')
+      .map((message) => message.payload.resolution);
+
+  /** Three undecided conflicts and one decided, `deleted` of them a deletion by the source. */
+  const threeUndecided = (deleted = 0): void => {
+    useConflictStore.setState({
+      conflicts: [
+        makeMockConflict(),
+        makeMockConflict({ id: 'Account:002:1', recordId: '002' }),
+        makeMockConflict({ id: 'Account:003:1', recordId: '003' }),
+        makeMockConflict({ id: 'Account:004:1', recordId: '004', resolved: true }),
+      ].map((conflict, at) =>
+        at < deleted ? { ...conflict, conflictType: 'delete/edit' as const } : conflict,
+      ),
+    });
+  };
 
   it('should render per-field resolution controls', () => {
     render(<ConflictResolutionPanel conflict={makeMockConflict()} />);
@@ -111,24 +141,31 @@ describe('ConflictResolutionPanel', () => {
 
   // Both asked to type CONFIRM, in English in every language, for a choice
   // the button can say in words: which side wins, and in how many conflicts.
+  // Each says what the target receives.
   it.each([
-    ['bulk-source-btn', 'Apply source to all', 'Apply the source to 3 conflicts', 'source_wins'],
-    ['bulk-target-btn', 'Apply target to all', 'Apply the target to 3 conflicts', 'target_wins'],
+    [
+      'bulk-source-btn',
+      'Apply source to all',
+      "3 records of DEV-SB are overwritten with the source's changes, and deleted where the source deleted them.",
+      'Apply the source to 3 conflicts',
+      'source_wins',
+    ],
+    [
+      'bulk-target-btn',
+      'Apply target to all',
+      "Nothing is written to DEV-SB: the source's 3 changes are dropped.",
+      'Apply the target to 3 conflicts',
+      'target_wins',
+    ],
   ])(
-    '%s asks a question with no field to type, its button saying the side and the count',
-    (button, title, confirm, resolution) => {
-      useConflictStore.setState({
-        conflicts: [
-          makeMockConflict(),
-          makeMockConflict({ id: 'Account:002:1', recordId: '002' }),
-          makeMockConflict({ id: 'Account:003:1', recordId: '003' }),
-          makeMockConflict({ id: 'Account:004:1', recordId: '004', resolved: true }),
-        ],
-      });
+    '%s, with no deletion among the changes, asks a question saying what the target receives',
+    (button, title, description, confirm, resolution) => {
+      threeUndecided();
       render(<ConflictResolutionPanel conflict={makeMockConflict()} />);
       fireEvent.click(screen.getByTestId(button));
 
       expect(screen.getByTestId('danger-title').textContent).toBe(title);
+      expect(screen.getByText(description)).toBeDefined();
       expect(screen.queryByTestId('danger-input')).toBeNull();
       expect(screen.queryByText(/CONFIRM/)).toBeNull();
       const armed = screen.getByTestId('danger-confirm-btn');
@@ -136,21 +173,56 @@ describe('ConflictResolutionPanel', () => {
       expect(armed.hasAttribute('disabled')).toBe(false);
 
       fireEvent.click(armed);
-      // The store posts through the broker envelope: unwrap it.
-      const sent = mockPostMessage.mock.calls
-        .map(
-          ([envelope]) =>
-            (envelope as { payload: { type: string; payload: { resolution: string } } }).payload,
-        )
-        .filter((message) => message.type === 'realtime:resolve-conflict');
-      expect(sent.map((message) => message.payload.resolution)).toEqual([
-        resolution,
-        resolution,
-        resolution,
-      ]);
+      expect(resolutionsSent()).toEqual([resolution, resolution, resolution]);
       expect(screen.queryByTestId('danger-title')).toBeNull();
     },
   );
+
+  it('arms the source side by the target org’s name when a change it applies deletes a record', () => {
+    // Applying the source deletes in the target each record the source
+    // deleted: a delete, armed by the org's name as every delete of the panel.
+    threeUndecided(1);
+    render(<ConflictResolutionPanel conflict={makeMockConflict()} />);
+    fireEvent.click(screen.getByTestId('bulk-source-btn'));
+
+    const input = screen.getByTestId('danger-input');
+    const confirm = screen.getByTestId('danger-confirm-btn');
+    expect(confirm.textContent).toBe('Apply the source to 3 conflicts');
+    expect(confirm.hasAttribute('disabled')).toBe(true);
+    fireEvent.change(input, { target: { value: 'CONFIRM' } });
+    expect(confirm.hasAttribute('disabled')).toBe(true);
+    fireEvent.change(input, { target: { value: 'DEV-SB' } });
+    expect(confirm.hasAttribute('disabled')).toBe(false);
+
+    fireEvent.click(confirm);
+    expect(resolutionsSent()).toEqual(['source_wins', 'source_wins', 'source_wins']);
+  });
+
+  it('keeps the target side a question when a change is a deletion: keeping the target writes nothing', () => {
+    threeUndecided(1);
+    render(<ConflictResolutionPanel conflict={makeMockConflict()} />);
+    fireEvent.click(screen.getByTestId('bulk-target-btn'));
+
+    expect(screen.queryByTestId('danger-input')).toBeNull();
+    expect(screen.getByTestId('danger-confirm-btn').hasAttribute('disabled')).toBe(false);
+  });
+
+  it('holds the source side, a deletion among its changes, while the target org is not known', () => {
+    threeUndecided(1);
+    useCDCLiveStore.setState({ targetOrgId: null });
+    render(<ConflictResolutionPanel conflict={makeMockConflict()} />);
+    fireEvent.click(screen.getByTestId('bulk-source-btn'));
+
+    expect(
+      screen.getByText(
+        "3 records of the target org are overwritten with the source's changes, and deleted where the source deleted them.",
+      ),
+    ).toBeDefined();
+    expect(screen.getByTestId('danger-held').textContent).toContain(
+      'The org these changes go to is not known on this page',
+    );
+    expect(screen.getByTestId('danger-confirm-btn').hasAttribute('disabled')).toBe(true);
+  });
 
   it('names the one conflict it resolves in the singular', () => {
     render(<ConflictResolutionPanel conflict={makeMockConflict()} />);

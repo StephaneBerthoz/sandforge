@@ -1,7 +1,10 @@
 import React, { useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import { orgDisplayName } from '@sandforge/shared';
 import type { UIConflict, FieldResolution, ConflictType } from '@sandforge/shared';
 import { useConflictStore, unresolvedCount } from '../../stores/useConflictStore';
+import { useCDCLiveStore } from '../../stores/useCDCLiveStore';
+import { useOrgStore } from '../../stores/useOrgStore';
 import { ConflictDiffViewer } from './ConflictDiffViewer';
 import { Badge } from '../../components/ui/Badge';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
@@ -37,6 +40,19 @@ export const ConflictResolutionPanel: React.FC<ConflictResolutionPanelProps> = (
   const resolveAllTarget = useConflictStore((s) => s.resolveAllTarget);
   const allConflicts = useConflictStore((s) => s.conflicts);
   const unresolvedTotal = unresolvedCount(allConflicts);
+  // The org the session writes to: the target picked for it on the page.
+  const targetOrgId = useCDCLiveStore((s) => s.targetOrgId);
+  const targetOrg = useOrgStore((s) => s.orgs.find((org) => org.id === targetOrgId));
+  const targetName = orgDisplayName(targetOrg, targetOrgId ?? '');
+  const targetWord = targetName || t('sync.conflictResolution.theTarget');
+  /**
+   * Changes the source deleted, among those still undecided: applying the
+   * source to them deletes the target's records. The source's side is then
+   * armed by typing the target's name, as every delete of the panel is.
+   */
+  const deletions = allConflicts.filter(
+    (c) => !c.resolved && c.conflictType === 'delete/edit',
+  ).length;
 
   /** Per-field resolution state. */
   const [fieldResolutions, setFieldResolutions] = useState<Record<string, FieldResolution>>({});
@@ -266,25 +282,37 @@ export const ConflictResolutionPanel: React.FC<ConflictResolutionPanelProps> = (
         {t('sync.conflictResolution.applyResolution')}
       </button>
 
-      {/* The bulk decisions, as questions whose button says the side that
-          wins and in how many conflicts: both asked to type CONFIRM, in
-          English whatever the panel's language, as Disconnect and a Forge
-          template's Delete asked to type a word before. */}
+      {/* The bulk decisions, each saying what the target receives and its
+          button the side and the count. Both asked to type CONFIRM, in
+          English whatever the panel's language. Keeping the target writes
+          nothing: a question. Applying the source writes each record into the
+          target, and deletes those the source deleted: with a deletion among
+          them, it is armed by typing the target's name. */}
       <DangerConfirm
         open={showBulkSource}
         onClose={() => setShowBulkSource(false)}
         onConfirm={handleBulkSource}
         title={t('sync.conflictResolution.applySourceAll')}
-        description={t('sync.conflictResolution.confirmBulk', { count: unresolvedTotal })}
+        description={t('sync.conflictResolution.sourceAllDescription', {
+          count: unresolvedTotal,
+          org: targetWord,
+        })}
         confirmLabel={t('sync.conflictResolution.confirmSourceAll', { count: unresolvedTotal })}
-        variant="warning"
+        {...(deletions > 0 && targetName !== '' ? { confirmText: targetName } : {})}
+        {...(deletions > 0 && targetName === ''
+          ? { held: t('sync.conflictResolution.targetUnknown') }
+          : {})}
+        variant={deletions > 0 ? 'danger' : 'warning'}
       />
       <DangerConfirm
         open={showBulkTarget}
         onClose={() => setShowBulkTarget(false)}
         onConfirm={handleBulkTarget}
         title={t('sync.conflictResolution.applyTargetAll')}
-        description={t('sync.conflictResolution.confirmBulk', { count: unresolvedTotal })}
+        description={t('sync.conflictResolution.targetAllDescription', {
+          count: unresolvedTotal,
+          org: targetWord,
+        })}
         confirmLabel={t('sync.conflictResolution.confirmTargetAll', { count: unresolvedTotal })}
         variant="warning"
       />
