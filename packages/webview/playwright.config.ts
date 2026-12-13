@@ -51,9 +51,13 @@ if (!['', '0', '1'].includes(devServerValue)) {
 const devServer = devServerValue === '1';
 const viteConfig = '--config vite.config.e2e.ts';
 const listen = `--port ${port} --strictPort`;
+// Vite's own script, run by node: on a Windows runner (Node 24.23, 13/12/2026)
+// npx resolved the bin pnpm links under packages/ and stopped at
+// MODULE_NOT_FOUND, and pnpm exec refuses a node_modules that is a link.
+const vite = 'node node_modules/vite/bin/vite.js';
 const serve = devServer
-  ? `npx vite ${viteConfig} ${listen}`
-  : `npx vite build ${viteConfig} && npx vite preview ${viteConfig} ${listen}`;
+  ? `${vite} ${viteConfig} ${listen}`
+  : `${vite} build ${viteConfig} && ${vite} preview ${viteConfig} ${listen}`;
 
 /**
  * Whether the run may use a server already listening on the port instead of

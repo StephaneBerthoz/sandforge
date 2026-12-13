@@ -1480,8 +1480,8 @@ test('the E2E suite is served from a bundle built by the run, and from the dev s
   assert.deepEqual(
     bundle.config.command.split(/\s*&&\s*/),
     [
-      'npx vite build --config vite.config.e2e.ts',
-      'npx vite preview --config vite.config.e2e.ts --port 5271 --strictPort',
+      'node node_modules/vite/bin/vite.js build --config vite.config.e2e.ts',
+      'node node_modules/vite/bin/vite.js preview --config vite.config.e2e.ts --port 5271 --strictPort',
     ],
     'the E2E suite is not served from a bundle built at the start of its run',
   );
@@ -1491,7 +1491,7 @@ test('the E2E suite is served from a bundle built by the run, and from the dev s
   assert.equal(dev.status, 0, dev.stderr);
   assert.equal(
     dev.config.command,
-    'npx vite --config vite.config.e2e.ts --port 5271 --strictPort',
+    'node node_modules/vite/bin/vite.js --config vite.config.e2e.ts --port 5271 --strictPort',
     'E2E_DEV_SERVER=1 does not serve the sources from the dev server',
   );
   assert.equal(dev.config.metadata.e2eServer, 'dev');
