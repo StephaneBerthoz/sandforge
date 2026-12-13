@@ -5,6 +5,43 @@ All notable changes to SandForge will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.91.0] - 2026-12-14
+
+A killed run's call is named before it goes, a parent is never linked to another person's record, and Sync sets the lookups a stopped run left empty.
+
+### Added
+
+- **Sync**: results, History and the command line say per object the lookups an earlier run left empty that a run set or still owes, and why.
+- **Frozen Dataset**: the removal card names the call a killed load stopped during, ticks Sweep first to settle it, and says whether it did.
+- **Autopilot**: a dry run names the lookups a table cut to its first records will leave empty, and how many at most.
+- **DataOps**: a resumed masking says how many rows read back by Id already held what the stopped call sent; its dry run says the same.
+- **Command line and MCP**: `frozen remove --accept-unread-call`; `--json` keys `lookupsFromEarlierRuns`, `lookupsOutsideRun`, `writeGate.sourceRequestsRead.lookups`, `alreadyMasked`, `otherLoadCalls`, `result.stopped`, a Frozen removal's `inFlightCall.settled`; codes `RUN_FILE_UNWRITTEN`, `FROZEN_EARLIER_LOAD_OPEN`, `PARENT_WRITTEN_AFTER`; `audit --left` and `runs_left` pass a saved Sync run's `--store`.
+
+### Changed
+
+- **Seed, Sync**: a line the run's file cannot take stops the run before its call: `RUN_FILE_UNWRITTEN`, `partial` or `failure`; refused, exit 1, if no call went.
+- **Seed, Sync**: `--remove --accept-unread-call` alone settles a call in production, exit 0, or 3 if something is left, where `PRODUCTION_TARGET` exited 1.
+- **Sync, Autopilot**: a run that cannot set a lookup, one an earlier Sync run owed or one Autopilot emptied, ends `partial`: `--fail-on-partial` exits 3.
+- **Forge, Sync**: a short text replaces a first name only beside the last name or alone in its field; a pre-1.91.0 Sync delta reads each object whole once.
+- **Forge**: a parent refused as a duplicate on a value the run wrote, drawn phones included, fails, `partial`: `--exclude` or `--keep-contact-points` links it.
+- **Forge**: `clone` refuses one alias as `--source` and `--target`, exit 2, and a target it cannot type with `ORG_UNTYPED`, exit 1, not a stack trace.
+- **Frozen Dataset**: a load is refused, exit 1, `FROZEN_EARLIER_LOAD_OPEN`, while an earlier load of its sas holds a killed call: `remove --sweep` settles it.
+- **Seed**: how a limit made a seed cut its calls moves from `objectResults[].errors` to `objectResults[].notes` under `--json`.
+- **Reports**: `audit --left` lists the open call of a Frozen load killed at its first call or taken back whole and exits 1, where it exited 0.
+- **Environments**: a forge resource from production whose `anonymize` names `fields` is refused: leave them out; `anonymize: { rules: {} }` now passes.
+- **DataOps**: `anonymize --restore` into production is refused `PRODUCTION_TARGET`, exit 1; `--resume` after a newer run, `NOTHING_TO_RESUME`: run without it.
+
+### Fixed
+
+- **Seed, Sync**: a call that creates waits for its line on disk: a run killed mid-call names it, and no later Sync run copies it twice.
+- **Sync**: the next run sets the cycle lookups a stopped run left empty, never over a value; a Real-Time stop during a reconnect holds.
+- **Forge**: a whole-table clone writes accounts before their contacts' relations; its dry run and resume hold back what the run does.
+- **Forge, Sync**: a short text no longer keeps a card typed with mixed separators or before a date, and keeps more placeholders, such as N/C.
+- **Forge, Seed, Sync**: a sweep no longer deletes a run's own tracked changes as automation's, and a failed sweep settles no call.
+- **Frozen Dataset**: a sweep after a killed load's removal is no longer refused as undated, and it reaches a minute past the load's call.
+- **DataOps**: a resume carries on only the last run that wrote, and a run in slices resumes from the write it was killed during.
+- **Autopilot**: a run says each lookup it emptied, and a record type's reason no longer offers a mapping Autopilot does not have.
+
 ## [1.90.0] - 2026-12-13
 
 A stopped run is never copied twice nor forgotten, a clone from production anonymizes by default, and refusals answer with a code.
