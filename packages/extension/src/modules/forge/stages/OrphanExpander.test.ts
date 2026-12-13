@@ -11,7 +11,7 @@ import {
   toSaveOutcomes,
 } from '../../../core/common/existingRecordMatch.js';
 import { writeAsTheOrg } from '../../../test/realDescribes.js';
-import { notLinkedNote } from '../uniquePersonalFields.js';
+import { notLinkedNote, unnamedRefusalNote } from '../uniquePersonalFields.js';
 import type { RecordTypePicklists } from '../../../core/metadata/recordTypePicklists.js';
 import { RecordTypeMapper } from '../../sync/RecordTypeMapper.js';
 import { PicklistChangeTally, RecordTypePicklistReads } from './RecordTypePicklists.js';
@@ -1830,6 +1830,158 @@ describe('OrphanExpander', () => {
         notLinkedNote(UNIQUE),
         `Sent again without Phone after the first refusal: FIELD_CUSTOM_VALIDATION_EXCEPTION: ${RULE} [Phone]`,
       ]);
+    });
+  });
+
+  describe('a parent the target refuses without naming a field it was sent with', () => {
+    const UNIQUE = 'W_C__c';
+    /** The account of another person the target holds. */
+    const ANOTHERS = '001Fk00000AbCdE';
+    const PARENT_FIELDS: FieldInfo[] = [
+      { name: 'Id', queryable: true, createable: false, isReference: false },
+      { name: 'Name', queryable: true, createable: true, isReference: false, type: 'string' },
+      {
+        name: UNIQUE,
+        queryable: true,
+        createable: true,
+        isReference: false,
+        type: 'string',
+        length: 1,
+        unique: true,
+      },
+    ];
+
+    /**
+     * A blocking duplicate rule's refusal, as the REST API answers it: the
+     * record it matched in its `duplicateResult`, no field named.
+     */
+    const ruleRefusal = {
+      success: false,
+      errors: [
+        {
+          statusCode: 'DUPLICATES_DETECTED',
+          message: 'Use one of these records?',
+          fields: [],
+          duplicateResult: {
+            allowSave: false,
+            duplicateRule: 'Account_Name_Rule',
+            duplicateRuleEntityType: 'Account',
+            errorMessage: 'Use one of these records?',
+            matchResults: [
+              {
+                entityType: 'Account',
+                errors: [],
+                matchEngine: 'ExactMatchEngine',
+                matchRecords: [
+                  {
+                    additionalInformation: [],
+                    fieldDiffs: [],
+                    matchConfidence: 100,
+                    record: { attributes: { type: 'Account' }, Id: ANOTHERS },
+                  },
+                ],
+                rule: 'Account_Name_Match',
+                size: 1,
+                success: true,
+              },
+            ],
+          },
+        },
+      ],
+    };
+
+    /** A unique index's refusal, naming `field` in its message. */
+    const uniqueRefusal = (field: string) => ({
+      success: false,
+      errors: [
+        {
+          statusCode: 'DUPLICATE_VALUE',
+          message: `duplicate value found: ${field} duplicates value on record with id: ${ANOTHERS}`,
+          fields: [],
+        },
+      ],
+    });
+
+    /** The source holding the parent, and a target that answers `answer` to its insert, as the run's writers read it. */
+    const answering = (answer: unknown) => ({
+      ...makeDeps({
+        describeFields: vi.fn<ExpanderDeps['describeFields']>().mockResolvedValue(PARENT_FIELDS),
+        queryRecords: vi
+          .fn<ExpanderDeps['queryRecords']>()
+          .mockResolvedValue([{ Id: ORPHAN_ID, Name: 'Acme', [UNIQUE]: 'o' }]),
+        insertRecords: vi.fn<ExpanderDeps['insertRecords']>(async (_org, object, rows) =>
+          toSaveOutcomes(
+            rows.map(() => answer),
+            object,
+          ),
+        ),
+      }),
+      describeObject: vi.fn(async () => ({ keyPrefix: '001', recordTypes: [] })),
+    });
+
+    /** An anonymization of the parent's name and unique field. */
+    const anonymized = (_object: string, payload: Record<string, unknown>) => ({
+      ...payload,
+      Name: 'Redacted Name',
+      [UNIQUE]: 'q',
+    });
+
+    it.each([
+      ['a blocking duplicate rule', ruleRefusal, 'DUPLICATES_DETECTED: Use one of these records?'],
+      [
+        'a unique index naming a field the parent was not sent with',
+        uniqueRefusal('Dedup_Key__c'),
+        `DUPLICATE_VALUE: duplicate value found: Dedup_Key__c duplicates value on record with id: ${ANOTHERS}`,
+      ],
+      [
+        'a unique index naming <unknown>',
+        uniqueRefusal('<unknown>'),
+        `DUPLICATE_VALUE: duplicate value found: <unknown> duplicates value on record with id: ${ANOTHERS}`,
+      ],
+    ])(
+      'fails, never linked, a parent the run anonymized, refused by %s',
+      async (_case, answer, refusal) => {
+        const deps = answering(answer);
+        const { input } = makeInput(deps, {
+          anonymize: anonymized,
+          writtenByTheRun: () => new Set(['Name', UNIQUE]),
+        });
+        const expander = new OrphanExpander(deps);
+
+        await expander.expandForNode(input);
+
+        expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
+        expect(expander.buildErrorReport()?.samples[0].messages).toEqual([
+          refusal,
+          unnamedRefusalNote(['Name', UNIQUE]),
+        ]);
+      },
+    );
+
+    it('fails it without the fields the run writes, by the values it changed', async () => {
+      const deps = answering(ruleRefusal);
+      const { input } = makeInput(deps, { anonymize: anonymized });
+      const expander = new OrphanExpander(deps);
+
+      await expander.expandForNode(input);
+
+      expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
+      expect(expander.buildErrorReport()?.samples[0].messages[1]).toBe(
+        unnamedRefusalNote(['Name', UNIQUE]),
+      );
+    });
+
+    it('links as before a parent the run sent as read, whatever the refusal names', async () => {
+      // Nothing of it the run's own, the record the rule matched is its copy.
+      const deps = answering(ruleRefusal);
+      const { input } = makeInput(deps);
+      const expander = new OrphanExpander(deps);
+
+      await expander.expandForNode(input);
+
+      expect(input.remapper.get(ORPHAN_ID)).toBe(canonicalRecordId(ANOTHERS));
+      expect(input.remapper.isExisting(ORPHAN_ID)).toBe(true);
+      expect(expander.buildErrorReport()).toBeNull();
     });
   });
 

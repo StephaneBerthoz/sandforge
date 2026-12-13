@@ -795,8 +795,76 @@ export function refusedOnAValueWritten(
     const value = payload[field];
     if (typeof value !== 'string' && typeof value !== 'number') return false;
     if (value === '' || !writtenItself(field, value, read, written)) return false;
-    if (!API_NAME.test(field)) return false;
-    const named = new RegExp(`(?<![A-Za-z0-9_])${field}(?![A-Za-z0-9_])`, 'i');
-    return refusals.some((error) => named.test(error));
+    return names(refusals, field);
   });
+}
+
+/**
+ * Whether one of `refusals` names `field`: by the fields it lists, or by the
+ * API name its message quotes.
+ */
+function names(refusals: readonly string[], field: string): boolean {
+  if (!API_NAME.test(field)) return false;
+  const named = new RegExp(`(?<![A-Za-z0-9_])${field}(?![A-Za-z0-9_])`, 'i');
+  return refusals.some((error) => named.test(error));
+}
+
+/**
+ * The fields of a row whose value the run wrote itself — anonymized, cut or
+ * drawn (`written`), or not the value read —, when the target refused it as
+ * a duplicate without naming any field it was sent with: a duplicate rule,
+ * which says which record it matched and never on what, or a unique index
+ * whose message names a field the row did not hold, or `<unknown>`. The
+ * record named may hold one of those values by chance: another person's.
+ * Undefined when the refusal names a field the row was sent with — read by
+ * {@link refusedOnAValueWritten} —, or when the run wrote none: the row was
+ * sent as read, and the record named is its copy.
+ *
+ * A blocking rule matched a parent whose personal number the run had
+ * redacted on every row to the account of another person a clone before had
+ * redacted the same, and the child went under it.
+ *
+ * @param errors - The row's errors, as the writers format them: duplicates.
+ * @param payload - The row as last sent.
+ * @param read - The row as read and cleaned, before the run wrote its values.
+ * @param written - The fields the run writes itself, whatever value they hold.
+ */
+export function writtenUnderAnUnnamedRefusal(
+  errors: readonly string[],
+  payload: Readonly<Record<string, unknown>>,
+  read: Readonly<Record<string, unknown>>,
+  written?: ReadonlySet<string>,
+): string[] | undefined {
+  if (errors.length === 0) return undefined;
+  const unique = errors.filter((error) => error.includes(ALREADY_EXISTS_ERROR));
+  const named =
+    unique.length === errors.length && Object.keys(payload).some((field) => names(unique, field));
+  if (named) return undefined;
+  const mine = Object.keys(payload).filter((field) => {
+    const value = payload[field];
+    return (
+      value !== undefined &&
+      value !== null &&
+      value !== '' &&
+      writtenItself(field, value, read, written)
+    );
+  });
+  return mine.length > 0 ? mine : undefined;
+}
+
+/** The most fields {@link unnamedRefusalNote} names; the rest are counted. */
+const NAMED_FIELDS = 5;
+
+/**
+ * What a row the target refused as a duplicate without naming a field of it,
+ * and the writer did not link, says of it: the fields the run wrote itself.
+ */
+export function unnamedRefusalNote(fields: readonly string[]): string {
+  const more = fields.length - NAMED_FIELDS;
+  return (
+    'Not linked to the record the target names: the refusal names no field the row was sent ' +
+    `with, and the run wrote ${fields.slice(0, NAMED_FIELDS).join(', ')}` +
+    `${more > 0 ? ` and ${more} more` : ''} itself, which that record may hold by chance; a ` +
+    'row is linked only by a field written as read.'
+  );
 }

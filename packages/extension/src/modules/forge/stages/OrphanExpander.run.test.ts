@@ -3,7 +3,11 @@ import type { ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
 import { ForgeExecutor } from '../ForgeExecutor.js';
 import type { ExecuteOptions, FieldInfo, ForgeExecutorDeps } from '../ForgeExecutor.js';
 import { runAnonymization } from '../ForgeAnonymizer.js';
-import { notLinkedNote, personalFieldsWithKeys } from '../uniquePersonalFields.js';
+import {
+  notLinkedNote,
+  personalFieldsWithKeys,
+  unnamedRefusalNote,
+} from '../uniquePersonalFields.js';
 import { PIIDetector, personalFieldsByApiName } from '../../../core/precheck/PIIDetector.js';
 import { canonicalRecordId, toSaveOutcomes } from '../../../core/common/existingRecordMatch.js';
 import { writeAsTheOrg } from '../../../test/realDescribes.js';
@@ -38,6 +42,8 @@ const SSN = 'Customer_SSN__c';
 const BADGE = 'Badge__c';
 /** A text the target holds unique whose name gives it to a phone: the run neutralizes it by default. */
 const MOBILE = 'Mobile_Number__c';
+/** A personal number the target does not hold unique, which a duplicate rule matches on. */
+const NATIONAL = 'National_SSN__c';
 /** What a field of one character takes a pseudonym from. */
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
@@ -69,6 +75,7 @@ const FIELDS: Record<string, FieldInfo[]> = {
     field(SSN, { length: 1, unique: true }),
     field(BADGE, { length: 10, unique: true }),
     field(MOBILE, { length: 20, unique: true }),
+    field(NATIONAL, { length: 11 }),
   ],
 };
 
@@ -126,6 +133,47 @@ function duplicateOf(language: 'en' | 'fr', name: string, holder: string): strin
     : `valeur en double trouvée : ${name} duplique une valeur dans l'enregistrement ID : ${holder}`;
 }
 
+/**
+ * A blocking duplicate rule's refusal, as the REST API answers it: the record
+ * it matched in its `duplicateResult`, no field named.
+ */
+function ruleRefusal(matched: string) {
+  return {
+    success: false,
+    errors: [
+      {
+        statusCode: 'DUPLICATES_DETECTED',
+        message: 'Use one of these records?',
+        fields: [],
+        duplicateResult: {
+          allowSave: false,
+          duplicateRule: 'Account_Number_Rule',
+          duplicateRuleEntityType: 'Account',
+          errorMessage: 'Use one of these records?',
+          matchResults: [
+            {
+              entityType: 'Account',
+              errors: [],
+              matchEngine: 'ExactMatchEngine',
+              matchRecords: [
+                {
+                  additionalInformation: [],
+                  fieldDiffs: [],
+                  matchConfidence: 100,
+                  record: { attributes: { type: 'Account' }, Id: matched },
+                },
+              ],
+              rule: 'Account_Number_Match',
+              size: 1,
+              success: true,
+            },
+          ],
+        },
+      },
+    ],
+  };
+}
+
 /** The fields of an object the target requires at an insert, as `FIELDS` describes them. */
 function requiredOf(object: string): string[] {
   return (FIELDS[object] ?? [])
@@ -141,14 +189,19 @@ function requiredOf(object: string): string[] {
  * value of a unique field one of its records holds, case aside,
  * `DUPLICATE_VALUE` naming that record in the language of the user the run
  * writes as — of those `held` holds, and of those `heldBy` names the holder
- * of. Its answers go through `toSaveOutcomes`, as the run's writers read the
- * platform's.
+ * of. With `ruleOn`, a blocking duplicate rule matches an account on that
+ * field: `DUPLICATES_DETECTED`, naming the one account it matched in its
+ * `duplicateResult`, never the field. Its answers go through
+ * `toSaveOutcomes`, as the run's writers read the platform's.
  */
 function orgs(
   account: Row,
   held: Row[],
   language: 'en' | 'fr',
-  heldBy?: (field: string, value: string) => string | undefined,
+  {
+    heldBy,
+    ruleOn,
+  }: { heldBy?: (field: string, value: string) => string | undefined; ruleOn?: string } = {},
 ) {
   const records = new Map<string, Row>(
     held.map((row, i) => [idOf('001', 'TG', i + 1), { ...row }]),
@@ -206,6 +259,11 @@ function orgs(
               ],
             };
           }
+          const matched =
+            ruleOn !== undefined && object === 'Account' && typeof row[ruleOn] === 'string'
+              ? [...records].find(([, record]) => record[ruleOn] === row[ruleOn])?.[0]
+              : undefined;
+          if (matched !== undefined) return ruleRefusal(matched);
           const holder = holderOf(object, row);
           if (holder) {
             return {
@@ -346,7 +404,10 @@ describe('ForgeExecutor, a parent whose contact point the run drew, refused as a
       { Id: ACCOUNT, Name: 'Acme', [SSN]: null, [BADGE]: null, [MOBILE]: '0611111111' },
       [],
       'en',
-      (field, value) => (field === MOBILE && /^063998\d{4}$/.test(value) ? ANOTHERS : undefined),
+      {
+        heldBy: (field, value) =>
+          field === MOBILE && /^063998\d{4}$/.test(value) ? ANOTHERS : undefined,
+      },
     );
 
     const summary = await new ForgeExecutor(deps).execute(GRAPH, 'src', 'tgt', () => undefined, {
@@ -365,6 +426,57 @@ describe('ForgeExecutor, a parent whose contact point the run drew, refused as a
     ).toEqual([
       expect.stringMatching(new RegExp(`^DUPLICATE_VALUE: duplicate value found: ${MOBILE}`)),
       notLinkedNote(MOBILE, 'contact-point'),
+    ]);
+  });
+});
+
+describe('ForgeExecutor, a parent a blocking duplicate rule refuses', () => {
+  it('is refused, never linked, matched on a value the run redacted, as a clone before redacted another person’s', async () => {
+    const { deps, inserted } = orgs(
+      { Id: ACCOUNT, Name: 'Acme', [NATIONAL]: '900-00-0002' },
+      [{ Name: 'Another person', [NATIONAL]: '[REDACTED]' }],
+      'en',
+      { ruleOn: NATIONAL },
+    );
+    const anothers = idOf('001', 'TG', 1);
+
+    const summary = await new ForgeExecutor(deps).execute(
+      GRAPH,
+      'src',
+      'tgt',
+      () => undefined,
+      options(),
+    );
+
+    expect(inserted.filter(({ object }) => object === 'Account').flatMap((c) => c.rows)).toEqual([
+      { Name: 'Acme', [NATIONAL]: '[REDACTED]' },
+    ]);
+    expect(summary.remapTable[ACCOUNT]).toBeUndefined();
+    const assets = inserted.filter(({ object }) => object === 'Asset').flatMap((c) => c.rows);
+    expect(assets.filter((row) => row['AccountId'] === anothers)).toEqual([]);
+    expect(
+      summary.errors.find((e) => e.objectApiName === '__expandOrphanParents__')?.samples[0]
+        .messages,
+    ).toEqual(['DUPLICATES_DETECTED: Use one of these records?', unnamedRefusalNote([NATIONAL])]);
+  });
+
+  it('is linked as before when the run wrote none of its values', async () => {
+    // Read and sent as read, the parent the rule matches is its own copy.
+    const { deps, inserted } = orgs(
+      { Id: ACCOUNT, Name: 'Acme', [NATIONAL]: '900-00-0002' },
+      [{ Name: 'Acme', [NATIONAL]: '900-00-0002' }],
+      'en',
+      { ruleOn: NATIONAL },
+    );
+    const copy = idOf('001', 'TG', 1);
+
+    const summary = await new ForgeExecutor(deps).execute(GRAPH, 'src', 'tgt', () => undefined, {
+      expandOrphanParents: true,
+    });
+
+    expect(summary.remapTable[ACCOUNT]).toBe(copy);
+    expect(inserted.find(({ object }) => object === 'Asset')?.rows).toEqual([
+      { Name: 'Van', AccountId: copy },
     ]);
   });
 });

@@ -19,6 +19,8 @@ import {
   upsertKeyOfRows,
   writtenByTheRun,
   upsertKeysAsReadLines,
+  unnamedRefusalNote,
+  writtenUnderAnUnnamedRefusal,
   type KeyedField,
   type UpsertCandidate,
 } from './uniquePersonalFields.js';
@@ -309,6 +311,53 @@ describe('refusedOnAValueWritten', () => {
       'Not linked to the record the target names: Customer_SSN__c is a field the run anonymizes ' +
         'or cuts, and a row is linked only by a field written as read, whatever value the run ' +
         'wrote in it.',
+    );
+  });
+});
+
+describe('writtenUnderAnUnnamedRefusal', () => {
+  const read = { Name: 'Acme', Code__c: 'o', Region__c: 'EU' };
+  const sent = { Name: 'Redacted', Code__c: 'q', Region__c: 'EU' };
+  const rule = 'DUPLICATES_DETECTED: Use one of these records?';
+
+  it('names the fields the run wrote when the refusal names none the row was sent with', () => {
+    expect(writtenUnderAnUnnamedRefusal([rule], sent, read)).toEqual(['Name', 'Code__c']);
+    expect(
+      writtenUnderAnUnnamedRefusal(
+        ['DUPLICATE_VALUE: duplicate value found: <unknown> duplicates value on record with id: x'],
+        { ...sent, Name: 'Acme' },
+        read,
+        new Set(['Name']),
+      ),
+    ).toEqual(['Name', 'Code__c']);
+  });
+
+  it('leaves a refusal that names a field the row was sent with to the field, and a row sent as read alone', () => {
+    expect(
+      writtenUnderAnUnnamedRefusal(
+        ['DUPLICATE_VALUE: duplicate value found: Region__c duplicates value on record with id: x'],
+        sent,
+        read,
+      ),
+    ).toBeUndefined();
+    expect(writtenUnderAnUnnamedRefusal([rule], read, read)).toBeUndefined();
+  });
+
+  it('reads a rule beside a unique index as naming nothing', () => {
+    expect(
+      writtenUnderAnUnnamedRefusal(
+        [rule, 'DUPLICATE_VALUE: duplicate value found: Region__c duplicates value'],
+        sent,
+        read,
+      ),
+    ).toEqual(['Name', 'Code__c']);
+  });
+
+  it('says five of the fields, and counts the rest', () => {
+    expect(unnamedRefusalNote(['A', 'B', 'C', 'D', 'E', 'F', 'G'])).toBe(
+      'Not linked to the record the target names: the refusal names no field the row was sent ' +
+        'with, and the run wrote A, B, C, D, E and 2 more itself, which that record may hold by ' +
+        'chance; a row is linked only by a field written as read.',
     );
   });
 });

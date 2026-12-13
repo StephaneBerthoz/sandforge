@@ -78,6 +78,8 @@ import {
   contactPointsDrawn,
   notLinkedNote,
   refusedOnAValueWritten,
+  unnamedRefusalNote,
+  writtenUnderAnUnnamedRefusal,
 } from '../uniquePersonalFields.js';
 import type { ContactPointNeutralizer } from './ContactPointNeutralizer.js';
 import {
@@ -696,7 +698,12 @@ export class OrphanExpander {
     // Copied as read, an activated order or contract was refused — "choose
     // Draft" — and the child that needed it with it. It goes in as a draft,
     // as the run's own do, and gets its status back with theirs.
+    const beforeDraft = { ...payload };
     const owedStatus = startAsDraft ? await startAsDraft(objectName, payload) : undefined;
+    // The status a draft is given back once written names no one: as read.
+    for (const [field, value] of Object.entries(payload)) {
+      if (value !== beforeDraft[field]) asRead[field] = value;
+    }
     const first = await this.insertParent(input, objectName, sourceRecordId, payload);
     let written = first.written;
     let callId = first.callId;
@@ -756,7 +763,16 @@ export class OrphanExpander {
       existing.kind === 'linked'
         ? refusedOnAValueWritten(written.errors, sent, asRead, writtenItself)
         : undefined;
-    if (existing.kind === 'linked' && notLinked === undefined) {
+    // A refusal that names no field the parent was sent with — a duplicate
+    // rule, which never says on what it matched — leaves the run nothing to
+    // tell its own values from those it read by: refused, when it wrote any.
+    // A blocking rule matched a parent whose number the run redacted to the
+    // account of another person a clone before had redacted the same.
+    const unnamed =
+      existing.kind === 'linked' && notLinked === undefined
+        ? writtenUnderAnUnnamedRefusal(written.errors, sent, asRead, writtenItself)
+        : undefined;
+    if (existing.kind === 'linked' && notLinked === undefined && unnamed === undefined) {
       return { id: existing.id, existing: true, source: r };
     }
     const drawnAlone =
@@ -767,6 +783,7 @@ export class OrphanExpander {
         ...(notLinked !== undefined
           ? [notLinkedNote(notLinked, drawnAlone ? 'contact-point' : 'anonymized')]
           : []),
+        ...(unnamed !== undefined ? [unnamedRefusalNote(unnamed)] : []),
         ...(leftOut ? [sentAgainNote(leftOut, firstRefusal)] : []),
       ],
     };
