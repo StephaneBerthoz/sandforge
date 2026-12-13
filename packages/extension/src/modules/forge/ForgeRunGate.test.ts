@@ -2059,7 +2059,8 @@ describe('what fires as a removal takes a whole run back, step by step', () => {
       }),
     ).toEqual([
       'removal automation: what TGT runs as the removal takes the run back',
-      '  nothing fires on Task and DuplicateRecordSet, the objects it deletes records of',
+      '  nothing fires on Task, the object it deletes records of, nor on DuplicateRecordSet, ' +
+        'which it reads for sets of those records to delete',
     ]);
     expect(removalStepsAutomationLines(quiet, 'TGT', { setToDraft: [], delete: ['Task'] })).toEqual(
       [
@@ -2074,8 +2075,8 @@ describe('what fires as a removal takes a whole run back, step by step', () => {
       }),
     ).toEqual([
       'removal automation: what TGT runs as the removal takes the run back',
-      '  nothing fires on Contact, Account, DuplicateRecordSet and Case, the objects it deletes ' +
-        'records of',
+      '  nothing fires on Contact, Account and Case, the objects it deletes records of, nor on ' +
+        'DuplicateRecordSet, which it reads for sets of those records to delete',
     ]);
     // A Sync run that only wrote over records: no delete, its one step named.
     expect(removalStepsAutomationLines(quiet, 'TGT', { giveBack: ['Account', 'Account'] })).toEqual(

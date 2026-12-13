@@ -353,7 +353,8 @@ describe('sandforge-frozen remove, and what the target runs as the records go', 
     // The account, the case, and the duplicate record sets the target's rules
     // made of them, which the removal of a load that kept its user takes.
     expect(stdout).toContain(
-      'nothing fires on Case, Account and DuplicateRecordSet, the objects it deletes records of',
+      'nothing fires on Case and Account, the objects it deletes records of, nor on ' +
+        'DuplicateRecordSet, which it reads for sets of those records to delete',
     );
     expect(org.ids('Case')).toEqual([]);
     expect(org.ids('Account')).toEqual([]);
@@ -1205,7 +1206,7 @@ describe('sandforge-frozen remove, and what the target runs as the records go', 
   describe('at the question a removal asks without --yes', () => {
     it('asks for the name of the org last, once what fires is said', async () => {
       vi.mocked(typed).mockImplementation(async () => {
-        expect(stdout).toContain('nothing fires on Case, Account and DuplicateRecordSet');
+        expect(stdout).toContain('nothing fires on Case and Account, the objects it deletes');
         expect(steps).toEqual(['read Account Case DuplicateRecordSet']);
         return 'TGT';
       });
@@ -1240,7 +1241,7 @@ describe('sandforge-frozen remove, and what the target runs as the records go', 
 
       expect(process.exit).toHaveBeenCalledWith(2);
       expect(stderr).toContain('no terminal to answer: give --yes');
-      expect(stdout).toContain('nothing fires on Case, Account and DuplicateRecordSet');
+      expect(stdout).toContain('nothing fires on Case and Account, the objects it deletes');
       expect(org.deletes).toEqual([]);
     });
 
