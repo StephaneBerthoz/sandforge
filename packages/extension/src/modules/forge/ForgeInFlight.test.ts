@@ -1088,3 +1088,197 @@ describe('a job read back over the run’s connection', () => {
     expect(read?.state === 'unread' ? read.reason : '').toContain('not an ingest job');
   });
 });
+
+describe('what the platform writes with a record, beside a call under way', () => {
+  /** Born the second a call was sent, by the run's user, as the org dates them. */
+  const born = { CreatedById: USER, CreatedDate: '2026-10-20T10:00:01.000+0000' };
+
+  /**
+   * A target holding `records` per object, answering a read of the run's
+   * window as the org does: the object named, the run's user's records in the
+   * window, the columns asked — one the object does not have is refused.
+   */
+  function orgOf(
+    records: Record<string, Array<Record<string, unknown>>>,
+  ): InFlightTarget & { queries: string[] } {
+    const queries: string[] = [];
+    return {
+      queries,
+      queryPages: (soql: string) =>
+        (async function* page() {
+          queries.push(soql);
+          const read =
+            /^SELECT (.+) FROM (\w+) WHERE CreatedById = '(\w+)' AND CreatedDate >= (\S+) AND CreatedDate <= (\S+) ORDER BY Id$/.exec(
+              soql,
+            );
+          if (!read) throw new Error(`MALFORMED_QUERY: ${soql}`);
+          const [, columns, object, user, from, to] = read;
+          const rows = records[object];
+          if (!rows) throw new Error(`INVALID_TYPE: sObject type '${object}' is not supported.`);
+          const known = new Set(rows.flatMap((row) => Object.keys(row)));
+          const names = columns.split(', ');
+          const missing = names.find((name) => !known.has(name));
+          if (missing)
+            throw new Error(`INVALID_FIELD: No such column '${missing}' on entity '${object}'.`);
+          yield rows
+            .filter((row) => {
+              const at = Date.parse(String(row.CreatedDate));
+              return row.CreatedById === user && at >= Date.parse(from) && at <= Date.parse(to);
+            })
+            .map((row) => Object.fromEntries(names.map((name) => [name, row[name] ?? null])));
+        })(),
+      userId: vi.fn(async () => USER),
+    };
+  }
+
+  /** The journal of a run, through `write`, then flushed. */
+  function journal(write: (store: ForgeRunStore, sent: SentCall) => void): string {
+    const disk = memoryRunFile(HEAD);
+    const store = ForgeRunStore.open(disk);
+    store.beginPart(new Date(SENT_AT));
+    write(store, (objectApiName, rows) => {
+      const fields = fingerprintFields(rows.map(([, payload]) => payload));
+      return store.sent(
+        objectApiName,
+        fields,
+        rows.map(([sourceId, payload]) => ({
+          sourceId,
+          fingerprint: rowFingerprint(payload, fields),
+        })),
+        new Date(SENT_AT),
+      );
+    });
+    store.flush();
+    return disk.text();
+  }
+  type SentCall = (objectApiName: string, rows: Array<[string, Record<string, unknown>]>) => string;
+
+  /** A person account, as a call sends it and the target holds it. */
+  const person = (n: number): Record<string, unknown> => ({
+    LastName: `Person ${n}`,
+    PersonEmail: `person${n}@example.com.invalid`,
+  });
+  /** Its contact, which the platform writes with it: the same name and email. */
+  const itsContact = (n: number): Record<string, unknown> => ({
+    Id: idOf('003T', n),
+    ...born,
+    LastName: `Person ${n}`,
+    Email: `person${n}@example.com.invalid`,
+    AccountId: idOf('001T', n),
+    IsPersonAccount: true,
+  });
+
+  it('looks for a call of person accounts among accounts alone: the contacts the platform wrote with them are never read, matched, or left unexplained', async () => {
+    const text = journal((_, send) => {
+      send('Account', [
+        [idOf('001S', 1), person(1)],
+        [idOf('001S', 2), person(2)],
+      ]);
+    });
+    const file = memoryRunFile(text);
+    const org = orgOf({
+      Account: [1, 2].map((n) => ({ Id: idOf('001T', n), ...born, ...person(n) })),
+      Contact: [itsContact(1), itsContact(2)],
+    });
+
+    const outcome = await reconcileInFlight(file, org);
+
+    expect(outcome).toMatchObject({
+      calls: 1,
+      found: [{ objectApiName: 'Account', rows: 2 }],
+      notFound: [],
+      uncertain: [],
+      unread: [],
+    });
+    expect(org.queries.every((soql) => soql.includes(' FROM Account '))).toBe(true);
+    expect(added(text, file.text()).filter(([tag]) => tag === 'c')).toEqual([
+      ['c', idOf('001S', 1), idOf('001T', 1), 'Account', 'found-owed'],
+      ['c', idOf('001S', 2), idOf('001T', 2), 'Account', 'found-owed'],
+    ]);
+  });
+
+  it.each([
+    ['the call wrote none of its contacts', false],
+    ['the call wrote both', true],
+  ])(
+    'matches no contact the platform wrote with a person account to a row of a call of contacts that share its values, as the journal names it: %s',
+    async (_, written) => {
+      // The source holds each person twice: as a person account, and as a
+      // private contact of the same name and email. The account's contact,
+      // which the platform wrote, was mapped as the run links it once the
+      // account node had its turn (`mapContactsOfPersonAccounts`).
+      const privateContact = (n: number): Record<string, unknown> => ({
+        LastName: `Person ${n}`,
+        Email: `person${n}@example.com.invalid`,
+      });
+      const text = journal((store, send) => {
+        for (const n of [1, 2]) {
+          store.setMapping('created', idOf('001S', n), idOf('001T', n), 'Account');
+          store.setMapping('existing', idOf('003S', 100 + n), idOf('003T', n), 'Contact');
+        }
+        send('Contact', [
+          [idOf('003S', 1), privateContact(1)],
+          [idOf('003S', 2), privateContact(2)],
+        ]);
+      });
+      const file = memoryRunFile(text);
+      const org = orgOf({
+        Contact: [
+          itsContact(1),
+          itsContact(2),
+          ...(written
+            ? [1, 2].map((n) => ({ Id: idOf('003T', 10 + n), ...born, ...privateContact(n) }))
+            : []),
+        ],
+      });
+
+      const outcome = await reconcileInFlight(file, org);
+
+      expect(outcome).toMatchObject({
+        found: written ? [{ objectApiName: 'Contact', rows: 2 }] : [],
+        notFound: written ? [] : [{ objectApiName: 'Contact', rows: 2 }],
+        uncertain: [],
+      });
+      const found = added(text, file.text()).filter(([tag]) => tag === 'c');
+      expect(found.map(([, , targetId]) => targetId)).toEqual(
+        written ? [idOf('003T', 11), idOf('003T', 12)] : [],
+      );
+    },
+  );
+
+  it('matches no post of a record’s creation, which the platform wrote with a case of the run, to a row of a call of feed items', async () => {
+    const caseId = idOf('500T', 1);
+    const textPost = { ParentId: caseId, Type: 'TextPost', Body: 'Called the customer back' };
+    const text = journal((store, send) => {
+      store.setMapping('created', idOf('500S', 1), caseId, 'Case');
+      send('FeedItem', [[idOf('0D5S', 1), textPost]]);
+    });
+    const file = memoryRunFile(text);
+    const org = orgOf({
+      FeedItem: [
+        // The platform's, in the case's save, half a minute before the call.
+        {
+          Id: idOf('0D5T', 1),
+          CreatedById: USER,
+          CreatedDate: '2026-10-20T09:59:30.000+0000',
+          ParentId: caseId,
+          Type: 'CreateRecordEvent',
+          Body: null,
+        },
+        // The call's.
+        { Id: idOf('0D5T', 2), ...born, ...textPost },
+      ],
+    });
+
+    const outcome = await reconcileInFlight(file, org);
+
+    expect(outcome).toMatchObject({
+      found: [{ objectApiName: 'FeedItem', rows: 1 }],
+      notFound: [],
+      uncertain: [],
+    });
+    expect(added(text, file.text()).filter(([tag]) => tag === 'c')).toEqual([
+      ['c', idOf('0D5S', 1), idOf('0D5T', 2), 'FeedItem', 'found-owed'],
+    ]);
+  });
+});
