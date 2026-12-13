@@ -189,7 +189,13 @@ export interface OwedUpdates {
   toSet: PendingLookup[];
   /** The lookups that held a value when read: left as they are, owed no longer. */
   held: SyncOwedLookup[];
-  /** The lookups whose value the read did not return. */
+  /**
+   * The lookups of records a read that answered did not return: gone from
+   * the target since, or hidden from the user the run writes as. No later
+   * read returns them either: owed no longer.
+   */
+  gone: SyncOwedLookup[];
+  /** The lookups whose record the read returned without their field. */
   unread: SyncOwedLookup[];
   /** The lookups empty when read, whose record named has no copy yet. */
   parentNotCopied: SyncOwedLookup[];
@@ -211,10 +217,14 @@ export function owedUpdatesOf(
   rows: ReadonlyMap<string, Record<string, unknown>>,
   links: { targetOf(sourceId: string): string | undefined },
 ): OwedUpdates {
-  const updates: OwedUpdates = { toSet: [], held: [], unread: [], parentNotCopied: [] };
+  const updates: OwedUpdates = { toSet: [], held: [], gone: [], unread: [], parentNotCopied: [] };
   for (const debt of owedStanding(owed, links)) {
     const row = rows.get(idKey(debt.target));
-    const value = row === undefined ? undefined : valueOf(row, debt.field);
+    if (row === undefined) {
+      updates.gone.push(debt);
+      continue;
+    }
+    const value = valueOf(row, debt.field);
     if (value === undefined) {
       updates.unread.push(debt);
       continue;
@@ -293,10 +303,23 @@ export interface OwedLookupsPayment extends OwedLookupsRead {
   links: SyncRunLinks;
   /** The update that sets lookups (`DataSync.setLookups`), never as read. */
   setLookups: OwedLookupsSetter;
-  /** Say paid, in the configuration's pairs, the lookups set or found set. */
-  settle?: (objectApiName: string, paid: readonly SyncOwedLookup[]) => Promise<void>;
-  /** Waited on before each object: the run's pause. */
+  /**
+   * Say paid, in the configuration's pairs, the lookups set — `setByTheRun`,
+   * which a removal of the run that gives them back empty owes again — or
+   * owed no longer: found set, or their record gone.
+   */
+  settle?: (
+    objectApiName: string,
+    paid: readonly SyncOwedLookup[],
+    setByTheRun: boolean,
+  ) => Promise<void>;
+  /** Waited on before each read: the run's pause. */
   waitIfPaused?: () => Promise<void>;
+  /**
+   * Whether the run is asked to pause now: a slice read while it was is
+   * read again once it is resumed, before anything is written from it.
+   */
+  isPaused?: () => boolean;
 }
 
 /** `DataSync.setLookups`, as a run pays owed lookups with it. */
@@ -307,12 +330,76 @@ export type OwedLookupsSetter = (
   asRead: boolean,
 ) => Promise<LookupsSet>;
 
+/** What paying an object's owed lookups adds up to, slice after slice. */
+class OwedTally {
+  readonly set: SyncOwedLookup[] = [];
+  readonly held: SyncOwedLookup[] = [];
+  readonly gone: SyncOwedLookup[] = [];
+  readonly unread: SyncOwedLookup[] = [];
+  readonly parentNotCopied: SyncOwedLookup[] = [];
+  /** The records a stop kept from being read or sent. */
+  notReached = 0;
+  notSet = 0;
+  refusal: string | undefined;
+  unreadWords: string | undefined;
+  unsettled: string | undefined;
+
+  constructor(
+    private readonly objectApiName: string,
+    private readonly owed: readonly SyncOwedLookup[],
+  ) {}
+
+  paid(): OwedLookupsPaid {
+    const gone = recordsOf(this.gone);
+    return {
+      objectApiName: this.objectApiName,
+      set: recordsOf(this.set),
+      held: recordsOf(this.held),
+      ...(gone > 0 ? { gone } : {}),
+      kept: keptOf([
+        { records: recordsOf(this.parentNotCopied), reason: 'parentNotCopied' },
+        {
+          records: recordsOf(this.unread),
+          reason: 'unread',
+          ...(this.unreadWords !== undefined ? { refusal: this.unreadWords } : {}),
+        },
+        {
+          records: this.notSet,
+          reason: 'notSet',
+          ...(this.refusal !== undefined ? { refusal: this.refusal } : {}),
+        },
+        { records: this.notReached, reason: 'notReached' },
+      ]),
+      fields: fieldsOf(this.owed),
+      ...(this.unsettled !== undefined ? { unsettled: this.unsettled } : {}),
+    };
+  }
+}
+
+/** `owed`, by record, in slices of `size` records: each the update of one call. */
+function slicesOf(owed: readonly SyncOwedLookup[], size: number): SyncOwedLookup[][] {
+  const byRecord = new Map<string, SyncOwedLookup[]>();
+  for (const debt of owed) {
+    const list = byRecord.get(idKey(debt.target)) ?? [];
+    list.push(debt);
+    byRecord.set(idKey(debt.target), list);
+  }
+  const records = [...byRecord.values()];
+  const slices: SyncOwedLookup[][] = [];
+  for (let at = 0; at < records.length; at += size)
+    slices.push(records.slice(at, at + size).flat());
+  return slices;
+}
+
 /**
  * Pay the lookups the records earlier runs of the configuration created are
  * owed, object by object, once the run's writes are through: see the
- * module's comment. The read precedes each object's update; a read that
- * fails, or that a cancel stops, sets nothing of the object and keeps every
- * lookup owed. Never throws: a failure is said.
+ * module's comment. Slice by slice, each the records of one call of the
+ * update: the pause waited for, then the slice read, then — read again if a
+ * pause was asked meanwhile — written, so that nothing is written from a
+ * value read before the run was paused. A read that fails, or that a cancel
+ * stops, sets nothing of its slice, and the slices after it are not read:
+ * every lookup of them stays owed. Never throws: a failure is said.
  */
 export async function payOwedLookups(payment: OwedLookupsPayment): Promise<OwedLookupsPaid[]> {
   const paid: OwedLookupsPaid[] = [];
@@ -320,65 +407,80 @@ export async function payOwedLookups(payment: OwedLookupsPayment): Promise<OwedL
     const name = object.objectApiName;
     const owed = owedStanding(payment.owed.get(name) ?? [], payment.links);
     if (owed.length === 0) continue;
-    await payment.waitIfPaused?.();
-    if (payment.signal?.aborted) {
-      paid.push(allKept(name, owed, 'notReached'));
-      continue;
-    }
-    const read = await readOwedValues(name, owed, payment);
-    // Stopped once read: nothing of what it read is written.
-    if ('stopped' in read || payment.signal?.aborted) {
-      paid.push(allKept(name, owed, 'notReached'));
-      continue;
-    }
-    if ('unread' in read) {
-      paid.push(allKept(name, owed, 'unread', read.unread));
-      continue;
-    }
-    const updates = owedUpdatesOf(owed, read.rows, payment.links);
-    const outcome =
-      updates.toSet.length > 0
-        ? await payment.setLookups(object, updates.toSet, payment.links, false)
-        : undefined;
-    const unset = new Set(
-      (outcome?.unsetLookups ?? []).map(({ id, field }) => `${idKey(id)}|${field.toLowerCase()}`),
+    const tally = new OwedTally(name, owed);
+    const size = Math.min(
+      Math.max(1, Math.floor(object.batchSize) || OWED_IDS_PER_STATEMENT),
+      OWED_IDS_PER_STATEMENT,
     );
-    const set = updates.toSet.filter(
-      ({ id, field }) => !unset.has(`${idKey(id)}|${field.toLowerCase()}`),
-    );
-    const notReached = outcome?.leftOut.find((entry) => entry.reason === 'notReached');
-    const refused = (outcome?.leftOut ?? []).filter((entry) => entry.reason !== 'notReached');
-    let unsettled: string | undefined;
-    const settled = [
-      ...updates.held,
-      ...set.map(({ id, field, parent }) => ({ target: id, field, parent })),
-    ];
-    if (settled.length > 0 && payment.settle) {
-      try {
-        await payment.settle(name, settled);
-      } catch (err: unknown) {
-        unsettled = err instanceof Error ? err.message : String(err);
+    const slices = slicesOf(owed, size);
+    for (const [at, slice] of slices.entries()) {
+      const rest = (): SyncOwedLookup[] => slices.slice(at).flat();
+      let read: OwedValues;
+      for (;;) {
+        await payment.waitIfPaused?.();
+        read = payment.signal?.aborted
+          ? { stopped: true }
+          : await readOwedValues(name, slice, payment);
+        // Paused while it read: what it read may change before the run goes on.
+        if (!('stopped' in read) && !payment.signal?.aborted && payment.isPaused?.() === true) {
+          continue;
+        }
+        break;
+      }
+      // Stopped once read: nothing of what it read is written.
+      if ('stopped' in read || payment.signal?.aborted) {
+        tally.notReached += recordsOf(rest());
+        break;
+      }
+      if ('unread' in read) {
+        tally.unread.push(...rest());
+        tally.unreadWords = read.unread;
+        break;
+      }
+      const updates = owedUpdatesOf(slice, read.rows, payment.links);
+      const outcome =
+        updates.toSet.length > 0
+          ? await payment.setLookups(object, updates.toSet, payment.links, false)
+          : undefined;
+      const unset = new Set(
+        (outcome?.unsetLookups ?? []).map(({ id, field }) => `${idKey(id)}|${field.toLowerCase()}`),
+      );
+      const set = updates.toSet
+        .filter(({ id, field }) => !unset.has(`${idKey(id)}|${field.toLowerCase()}`))
+        .map(({ id, field, parent }) => ({ target: id, field, parent }));
+      tally.set.push(...set);
+      tally.held.push(...updates.held);
+      tally.gone.push(...updates.gone);
+      tally.unread.push(...updates.unread);
+      tally.parentNotCopied.push(...updates.parentNotCopied);
+      for (const entry of outcome?.leftOut ?? []) {
+        if (entry.reason === 'notReached') tally.notReached += entry.records;
+        else {
+          tally.notSet += entry.records;
+          tally.refusal ??= entry.refusal;
+        }
+      }
+      if (payment.settle) {
+        for (const [paidNow, setByTheRun] of [
+          [set, true],
+          [[...updates.held, ...updates.gone], false],
+        ] as const) {
+          if (paidNow.length === 0) continue;
+          try {
+            await payment.settle(name, paidNow, setByTheRun);
+          } catch (err: unknown) {
+            tally.unsettled ??= err instanceof Error ? err.message : String(err);
+          }
+        }
+      }
+      // The update stopped by a cancel: what it did not send, counted
+      // above, and the slices after it stay owed.
+      if (outcome?.cancelled === true) {
+        tally.notReached += recordsOf(slices.slice(at + 1).flat());
+        break;
       }
     }
-    paid.push({
-      objectApiName: name,
-      set: recordsOf(set),
-      held: recordsOf(updates.held),
-      kept: keptOf([
-        { records: recordsOf(updates.parentNotCopied), reason: 'parentNotCopied' },
-        { records: recordsOf(updates.unread), reason: 'unread' },
-        refused.length > 0
-          ? {
-              records: refused.reduce((sum, entry) => sum + entry.records, 0),
-              reason: 'notSet',
-              ...(refused[0].refusal !== undefined ? { refusal: refused[0].refusal } : {}),
-            }
-          : undefined,
-        notReached ? { records: notReached.records, reason: 'notReached' } : undefined,
-      ]),
-      fields: fieldsOf(owed),
-      ...(unsettled !== undefined ? { unsettled } : {}),
-    });
+    paid.push(tally.paid());
   }
   return paid;
 }
@@ -408,10 +510,12 @@ export async function simulateOwedLookups(
       continue;
     }
     const updates = owedUpdatesOf(owed, read.rows, input.links);
+    const gone = recordsOf(updates.gone);
     would.push({
       objectApiName: name,
       set: recordsOf(updates.toSet),
       held: recordsOf(updates.held),
+      ...(gone > 0 ? { gone } : {}),
       kept: keptOf([
         { records: recordsOf(updates.parentNotCopied), reason: 'parentNotCopied' },
         { records: recordsOf(updates.unread), reason: 'unread' },
@@ -425,9 +529,11 @@ export async function simulateOwedLookups(
 /** Why records are still owed a lookup, and what makes it set, as a line says it. */
 const KEPT_WORDS: Readonly<Record<OwedKeptReason, (refusal: string) => string>> = {
   parentNotCopied: () =>
-    'the record it names has no copy in the target yet, and the run that copies it sets it',
+    'the record it names has no copy in the target yet: a run that copies it sets it, ' +
+    'or set it by hand and the next run leaves it as it is',
   unread: (refusal) =>
-    `it could not be read in the target${refusal}, so nothing was set; the next run reads it again`,
+    `it could not be read in the target${refusal}, so nothing was set; it stays owed until ` +
+    'a run can read it',
   notSet: (refusal) => `the target refused setting it${refusal}; the next run tries again`,
   notReached: () => 'the run was stopped before setting it; the next run sets it',
 };
@@ -455,6 +561,12 @@ export function owedLookupsLines(
     lines.push(
       `${left(owed.held)} ${simulated ? 'hold' : 'held'} a value by now: ` +
         `${simulated ? 'a run leaves it as it is' : 'left as it was'}.`,
+    );
+  }
+  if ((owed.gone ?? 0) > 0) {
+    lines.push(
+      `${left(owed.gone ?? 0)} ${simulated ? 'are' : 'were'} no longer in the target, or hidden ` +
+        `from the user the run writes as: ${simulated ? 'a run owes it' : 'owed it'} no longer.`,
     );
   }
   for (const { records, reason, refusal } of owed.kept) {

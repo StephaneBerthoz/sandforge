@@ -573,6 +573,38 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
       );
     }
   }
+  // A lookup the run set that an earlier run of the configuration had left
+  // owed, given back empty, is owed again: the next run sets it. Given back
+  // without it, the next run left it empty as already copied, and said
+  // nothing.
+  const givenBack = restored
+    ? (() => {
+        const left = new Set(restored.left.map((id) => id.slice(0, 15)));
+        return back.flatMap(({ ids }) => ids.filter((id) => !left.has(id.slice(0, 15))));
+      })()
+    : [];
+  if (input.links?.reopenOwed && givenBack.length > 0) {
+    try {
+      const owedAgain = await input.links.reopenOwed(
+        run.configId,
+        { sourceOrgId: run.sourceOrgId, targetOrgId: configTargetOf(run) },
+        run.runId,
+        givenBack,
+      );
+      if (owedAgain > 0) {
+        notes.push(
+          `${owedAgain} lookup(s) the run had set, which an earlier run of the configuration ` +
+            'left owed, are given back empty and owed again: the next run sets them.',
+        );
+      }
+    } catch (err: unknown) {
+      notes.push(
+        `The lookups the run had set that this removal gave back empty could not be owed again ` +
+          `(${err instanceof Error ? err.message : String(err)}): the next run of the ` +
+          'configuration leaves them empty; set them by hand.',
+      );
+    }
+  }
   return {
     result,
     planned,

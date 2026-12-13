@@ -209,6 +209,51 @@ describe('SyncIdMap', () => {
       ]);
     });
 
+    it('owes again what a run set once a removal of that run gives it back, and nothing found set', async () => {
+      const map = nodeSyncIdMap(dir);
+      await map.record(
+        'cfg-1',
+        ORGS,
+        'Account',
+        [1, 2, 3].map((n) => [fakeId('001', n), fakeId('001', 900 + n)] as const),
+        false,
+        [owedOf(1), owedOf(2), owedOf(3)],
+      );
+      // Run 2 set the first two; the third held a value, set by hand.
+      await map.settleOwed('cfg-1', ORGS, 'Account', [owedOf(1), owedOf(2)], 'run-2');
+      await map.settleOwed('cfg-1', ORGS, 'Account', [owedOf(3)]);
+      expect((await map.owed('cfg-1', ORGS)).size).toBe(0);
+
+      // Another run's removal, or one that gave nothing of them back, owes nothing.
+      expect(await map.reopenOwed('cfg-1', ORGS, 'run-9', [fakeId('001', 901)])).toBe(0);
+      expect(await map.reopenOwed('cfg-1', OTHER_TARGET, 'run-2', [fakeId('001', 901)])).toBe(0);
+      // Run 2's removal gave back the first and the third.
+      expect(
+        await map.reopenOwed('cfg-1', ORGS, 'run-2', [fakeId('001', 901), fakeId('001', 903)]),
+      ).toBe(1);
+
+      expect([...(await nodeSyncIdMap(dir).owed('cfg-1', ORGS))]).toEqual([
+        ['Account', [readOf(1)]],
+      ]);
+    });
+
+    it('keeps through a compaction which run set a lookup, for its removal to owe it again', async () => {
+      const deps = memoryDeps({ compactBytes: 400 });
+      const map = new SyncIdMap(deps);
+      await map.record('cfg-1', ORGS, 'Account', [[fakeId('001', 1), fakeId('001', 901)]], false, [
+        owedOf(1),
+      ]);
+      await map.settleOwed('cfg-1', ORGS, 'Account', [owedOf(1)], 'run-2');
+      for (let n = 2; n <= 5; n++) {
+        await map.record('cfg-1', ORGS, 'Account', [[fakeId('001', n), fakeId('001', 900 + n)]]);
+      }
+      expect(deps.rename).toHaveBeenCalled();
+      expect((await map.owed('cfg-1', ORGS)).size).toBe(0);
+
+      expect(await map.reopenOwed('cfg-1', ORGS, 'run-2', [fakeId('001', 901)])).toBe(1);
+      expect([...(await map.owed('cfg-1', ORGS))]).toEqual([['Account', [readOf(1)]]]);
+    });
+
     it('keeps none of a link, nor of a record the line does not pair, nor one that is not of ids', async () => {
       const map = nodeSyncIdMap(dir);
       await map.record('cfg-1', ORGS, 'Account', [[fakeId('001', 1), fakeId('001', 901)]], true, [
@@ -322,7 +367,11 @@ describe('SyncIdMap', () => {
         { length: count },
         (_, n) => [fakeId('001', n), fakeId('001', 200_000 + n)] as const,
       );
-      const owed = pairs.map(([, target], n) => ({ target, field: PRIMARY, parent: fakeId('003', n) }));
+      const owed = pairs.map(([, target], n) => ({
+        target,
+        field: PRIMARY,
+        parent: fakeId('003', n),
+      }));
       const started = Date.now();
 
       await map.record('cfg-1', ORGS, 'Account', pairs, false, owed);

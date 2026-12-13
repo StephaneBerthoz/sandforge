@@ -247,6 +247,7 @@ describe('SyncWrittenLines', () => {
       lookupsFromEarlierRuns: {
         set: 2,
         held: 1,
+        gone: 1,
         kept: [
           { records: 1, reason: 'parentNotCopied' as const },
           {
@@ -267,13 +268,18 @@ describe('SyncWrittenLines', () => {
     expect(screen.getByTestId('lines-owedHeld').textContent).toBe(
       '1 record an earlier run left without Primary_Contact__c held a value by now: left as it was.',
     );
+    expect(screen.getByTestId('lines-owedGone').textContent).toBe(
+      '1 record an earlier run left without Primary_Contact__c is no longer in the target org, ' +
+        'or is hidden from the user the run writes as: owed no longer.',
+    );
     expect(screen.getByTestId('lines-owed-parentNotCopied').textContent).toBe(
       '1 record an earlier run left without Primary_Contact__c still lacks it: the record it ' +
-        'names has no copy in the target org yet, and the run that copies it sets it.',
+        'names has no copy in the target org yet: a run that copies it sets it, or set it by ' +
+        'hand and the next run leaves it as it is.',
     );
     expect(screen.getByTestId('lines-owed-unread').textContent).toBe(
       '3 records an earlier run left without Primary_Contact__c still lack it: it could not be ' +
-        'read in the target org, so nothing was set; the next run reads it again. ' +
+        'read in the target org, so nothing was set; it stays owed until a run can read it. ' +
         "The target's words: REQUEST_LIMIT_EXCEEDED: TotalRequests Limit exceeded.",
     );
   });

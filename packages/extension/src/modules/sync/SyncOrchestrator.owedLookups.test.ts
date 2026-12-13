@@ -29,6 +29,11 @@ import type { SyncDeltaReads, SyncDeltaStore, SyncWatermark } from './SyncDelta.
 import { nodeSyncRunCreations, type SyncRunCreations } from './SyncRunCreations.js';
 import { simulationKey } from './SyncSimulation.js';
 import { syncOverwriteKeeper, type OverwriteBackup } from './syncOverwrites.js';
+import { PauseGate } from './PauseGate.js';
+import { removeSyncRun } from './SyncRunRemoval.js';
+import type { BackupReader } from './SyncRunRestore.js';
+import type { SyncRunRemovalState } from './SyncRunCreations.js';
+import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 
@@ -291,6 +296,9 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
       bulkExecutor: new BulkApiExecutor(10_000),
       bulkManager: new BulkApiManager(),
       retryConfig: { maxRetries: 0, initialDelay: 0, jitter: false },
+      // The run's cancel and pause, as the command line and the panel give them.
+      ...(over.signal ? { signal: over.signal } : {}),
+      ...(over.pauseGate ? { pauseGate: over.pauseGate } : {}),
       onProgress: () => undefined,
       log: () => undefined,
       // What it writes over kept first, as a command line given a backup store keeps it.
@@ -377,6 +385,48 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
       expect([...(await owedOnDisk())]).toEqual([
         ['Account', [1, 2, 3].map((n) => owedOf(target, n))],
       ]);
+    });
+
+    it('keeps what the accounts a run wrote are owed as it is stopped between two calls of their write', async () => {
+      // More accounts than a call takes: the run is stopped once the first
+      // call answered, the others never sent, the contacts never written.
+      const target = targetOrg();
+      const config: SyncConfig = {
+        ...CONFIG,
+        objects: [{ ...objectOf('Account', 0), batchSize: 1 }, objectOf('Contact', 1)],
+      };
+      const stop = new AbortController();
+      target.state.created = (object) => {
+        if (object === 'Account') stop.abort();
+      };
+
+      const first = await runOf(
+        target,
+        'run-1',
+        sourceOrg(),
+        { signal: stop.signal },
+        config,
+      ).execute(config);
+      target.state.created = undefined;
+
+      expect(first.objectResults[0]).toMatchObject({ objectApiName: 'Account', success: 1 });
+      expect([...(await owedOnDisk(config))]).toEqual([['Account', [owedOf(target, 1)]]]);
+
+      const second = await runOf(target, 'run-2', sourceOrg(), {}, config).execute(config);
+
+      expect(second.objectResults[0]).toMatchObject({ alreadyCopied: 1, success: 2 });
+      expect(second.objectResults[0].lookupsFromEarlierRuns).toEqual({
+        set: 1,
+        held: 0,
+        kept: [],
+        fields: [PRIMARY],
+      });
+      expect(target.accounts()).toEqual([
+        ['Account 1', 'Contact 1'],
+        ['Account 2', 'Contact 2'],
+        ['Account 3', 'Contact 3'],
+      ]);
+      expect((await owedOnDisk(config)).size).toBe(0);
     });
 
     it('keeps it as a run stops before the contacts', async () => {
@@ -688,7 +738,7 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
       expect((await owedOnDisk()).get('Account')).toHaveLength(3);
     });
 
-    it('sets only the records the read returned, and keeps owed the one it did not', async () => {
+    it('says apart a record the read did not return, gone or hidden, and owes it no longer', async () => {
       const target = targetOrg();
       await stoppedAfterTheContacts(target);
       const unseen = copyOf(target, 'Account 2')!;
@@ -708,14 +758,34 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
         ['Account 2', null],
         ['Account 3', 'Contact 3'],
       ]);
-      expect([...(await owedOnDisk())]).toEqual([['Account', [owedOf(target, 2)]]]);
-      expect(second.status).toBe('partial');
+      // No read returns it: a run partial for it would be partial for good.
+      expect((await owedOnDisk()).size).toBe(0);
+      expect(second.status).toBe('success');
       expect(second.objectResults[0].lookupsFromEarlierRuns).toEqual({
         set: 2,
         held: 0,
-        kept: [{ records: 1, reason: 'unread' }],
+        gone: 1,
+        kept: [],
         fields: [PRIMARY],
       });
+    });
+
+    it('owes no longer the lookup of a copy gone from the target that the source no longer reads, and the run after says nothing of it', async () => {
+      const target = targetOrg();
+      await stoppedAfterTheContacts(target);
+      // Account 1's copy deleted by hand, and account 1 out of the source's read.
+      target.held.delete(copyOf(target, 'Account 1')!);
+      const source = sourceOrg();
+      source.Account = source.Account.slice(1);
+
+      const second = await runOf(target, 'run-2', source).execute(CONFIG);
+      const third = await runOf(target, 'run-3', source).execute(CONFIG);
+
+      expect(second.status).toBe('success');
+      expect(second.objectResults[0].lookupsFromEarlierRuns).toMatchObject({ set: 2, gone: 1 });
+      expect(third.status).toBe('success');
+      expect(third.objectResults[0].lookupsFromEarlierRuns).toBeUndefined();
+      expect((await owedOnDisk()).size).toBe(0);
     });
 
     it('keeps owed the lookup whose update the target refused, and the one whose contact it has no copy of', async () => {
@@ -754,6 +824,177 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
         ],
         fields: [PRIMARY],
       });
+
+      // The ways out its lines name: the rule lifted, and account 3's contact
+      // set by hand, which the next run leaves as it is and owes no longer.
+      target.state.refuseUpdate = undefined;
+      const other = fakeId('003', 777);
+      target.held.set(other, { object: 'Contact', LastName: 'Set by hand' });
+      target.held.set(copyOf(target, 'Account 3')!, {
+        ...target.held.get(copyOf(target, 'Account 3')!),
+        [PRIMARY]: other,
+      });
+      const third = await runOf(target, 'run-3', source).execute(CONFIG);
+
+      expect(third.status).toBe('success');
+      expect(third.objectResults[0].lookupsFromEarlierRuns).toEqual({
+        set: 1,
+        held: 1,
+        kept: [],
+        fields: [PRIMARY],
+      });
+      expect(target.accounts()).toEqual([
+        ['Account 1', 'Contact 1'],
+        ['Account 2', 'Contact 2'],
+        ['Account 3', 'Set by hand'],
+      ]);
+      expect((await owedOnDisk()).size).toBe(0);
+    });
+
+    it('writes nothing it read before a pause asked during its update, a value set by hand meanwhile kept', async () => {
+      // An update a record a call: the pause, asked as the first call
+      // answers, holds the next one; account 3's contact is set by hand.
+      const target = targetOrg();
+      const config: SyncConfig = {
+        ...CONFIG,
+        objects: [{ ...objectOf('Account', 0), batchSize: 1 }, objectOf('Contact', 1)],
+      };
+      const stop = new AbortController();
+      target.state.created = (object) => {
+        if (object === 'Contact') stop.abort();
+      };
+      await runOf(target, 'run-1', sourceOrg(), { signal: stop.signal }, config).execute(config);
+      target.state.created = undefined;
+      const pauseGate = new PauseGate();
+      const other = fakeId('003', 777);
+      target.held.set(other, { object: 'Contact', LastName: 'Set by hand' });
+      let asked = false;
+      target.state.refuseUpdate = (record) => {
+        if (record.Name !== 'Account 1' || asked) return undefined;
+        asked = true;
+        pauseGate.pause();
+        setTimeout(() => {
+          const third = copyOf(target, 'Account 3')!;
+          target.held.set(third, { ...target.held.get(third), [PRIMARY]: other });
+          pauseGate.resume();
+        }, 50);
+        return undefined;
+      };
+
+      const second = await runOf(target, 'run-2', sourceOrg(), { pauseGate }, config).execute(
+        config,
+      );
+
+      expect(asked).toBe(true);
+      expect(target.accounts()).toEqual([
+        ['Account 1', 'Contact 1'],
+        ['Account 2', 'Contact 2'],
+        ['Account 3', 'Set by hand'],
+      ]);
+      expect(second.objectResults[0].lookupsFromEarlierRuns).toMatchObject({ set: 2, held: 1 });
+    });
+
+    it('reads a slice again when a pause was asked while it read, and keeps a value set by hand meanwhile', async () => {
+      const target = targetOrg();
+      await stoppedAfterTheContacts(target);
+      const pauseGate = new PauseGate();
+      const other = fakeId('003', 777);
+      target.held.set(other, { object: 'Contact', LastName: 'Set by hand' });
+      const rows = target.rows;
+      target.state.query = async (soql) => {
+        target.state.query = undefined;
+        // Read as it stood, then paused, and account 2's contact set by hand.
+        const answered = await rows(soql);
+        pauseGate.pause();
+        setTimeout(() => {
+          const second = copyOf(target, 'Account 2')!;
+          target.held.set(second, { ...target.held.get(second), [PRIMARY]: other });
+          pauseGate.resume();
+        }, 50);
+        return answered;
+      };
+
+      const second = await runOf(target, 'run-2', sourceOrg(), { pauseGate }).execute(CONFIG);
+
+      expect(target.accounts()).toEqual([
+        ['Account 1', 'Contact 1'],
+        ['Account 2', 'Set by hand'],
+        ['Account 3', 'Contact 3'],
+      ]);
+      expect(second.objectResults[0].lookupsFromEarlierRuns).toMatchObject({ set: 2, held: 1 });
+    });
+
+    it('owes again the lookups it set once its removal gives them back empty, and the run after sets them again', async () => {
+      const target = targetOrg();
+      await stoppedAfterTheContacts(target);
+      const kept: Array<Record<string, unknown>> = [];
+      const backup: OverwriteBackup = {
+        id: 'sync-run-2-backup',
+        keep: async (_object, records) => {
+          kept.push(...records);
+        },
+      };
+      await runOf(target, 'run-2', sourceOrg(), {}, CONFIG, backup).execute(CONFIG);
+      expect((await owedOnDisk()).size).toBe(0);
+
+      // The target as run 2 left it, in the removal's org, and run 2's file.
+      const org = new MemoryRestoreOrg();
+      for (const [id, row] of target.held) {
+        if (row.object === 'Account') org.add('Account', { Id: id, [PRIMARY]: row[PRIMARY] });
+      }
+      const run2 = await runs.get('run-2');
+      expect(run2?.overwritten).toEqual([
+        { objectApiName: 'Account', backup: 'sync-run-2-backup', ids: expect.any(Array) },
+      ]);
+      const backups: BackupReader = {
+        batches: async (operationId, objectApiName) =>
+          operationId === 'sync-run-2-backup' && objectApiName === 'Account'
+            ? {
+                async *[Symbol.asyncIterator]() {
+                  yield kept;
+                },
+              }
+            : null,
+      };
+      let state: SyncRunRemovalState = {};
+      const { result, notes } = await removeSyncRun({
+        run: run2!,
+        org,
+        includeChanged: false,
+        store: {
+          updateRemoval: async (_runId, change) => {
+            state = change(state);
+          },
+        },
+        backups,
+        links: runs.idMap(),
+      });
+
+      expect(result.restored).toEqual([
+        expect.objectContaining({ objectApiName: 'Account', restored: 3 }),
+      ]);
+      expect(org.all('Account').map((row) => row[PRIMARY] ?? null)).toEqual([null, null, null]);
+      expect(notes).toContain(
+        '3 lookup(s) the run had set, which an earlier run of the configuration left owed, are ' +
+          'given back empty and owed again: the next run sets them.',
+      );
+      expect([...(await owedOnDisk())]).toEqual([
+        ['Account', [1, 2, 3].map((n) => owedOf(target, n))],
+      ]);
+
+      // The target as the removal left it: what the org holds now.
+      for (const row of org.all('Account')) {
+        const id = String(row.Id);
+        target.held.set(id, { ...target.held.get(id), [PRIMARY]: row[PRIMARY] ?? null });
+      }
+      const third = await runOf(target, 'run-3').execute(CONFIG);
+
+      expect(third.objectResults[0].lookupsFromEarlierRuns).toMatchObject({ set: 3, held: 0 });
+      expect(target.accounts().map(([, contact]) => contact)).toEqual([
+        'Contact 1',
+        'Contact 2',
+        'Contact 3',
+      ]);
     });
 
     it('says on the accounts’ result the payments its pairs would not keep', async () => {
@@ -775,8 +1016,9 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
         'Contact 3',
       ]);
       expect(second.objectResults[0].errors).toEqual([
-        'The lookups owed that this run set, or found set, could not all be kept as paid ' +
-          '(EACCES: permission denied): the next run reads them again and leaves them as they are.',
+        'The lookups owed that this run set, found set or found gone could not all be kept ' +
+          'as paid (EACCES: permission denied): the next run reads them again and leaves them ' +
+          'as they are.',
       ]);
       // Still owed on disk: the next run finds them set, and leaves them.
       expect((await owedOnDisk()).get('Account')).toHaveLength(3);
@@ -882,7 +1124,7 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
       expect(unread.objects[0].notes).toContain(
         `3 record(s) an earlier run of this configuration left without ${PRIMARY} would still ` +
           'lack it: it could not be read in the target (REQUEST_LIMIT_EXCEEDED: TotalRequests ' +
-          'Limit exceeded.), so nothing was set; the next run reads it again.',
+          'Limit exceeded.), so nothing was set; it stays owed until a run can read it.',
       );
     });
   });

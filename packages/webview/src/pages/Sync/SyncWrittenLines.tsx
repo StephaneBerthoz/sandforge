@@ -163,6 +163,11 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
           {t('sync.written.owedHeld', { count: owed.held, fields: owed.fields.join(', ') })}
         </li>
       )}
+      {owed && (owed.gone ?? 0) > 0 && (
+        <li data-testid={`${testId}-owedGone`}>
+          {t('sync.written.owedGone', { count: owed.gone, fields: owed.fields.join(', ') })}
+        </li>
+      )}
       {(owed?.kept ?? []).map(({ records, reason, refusal }) => (
         <li key={`owed:${reason}`} data-testid={`${testId}-owed-${reason}`}>
           {t('sync.written.owedKept', {

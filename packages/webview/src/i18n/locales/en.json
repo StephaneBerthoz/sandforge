@@ -1984,11 +1984,13 @@
       "owedSet_other": "{{count}} records an earlier run left without {{fields}}: set now.",
       "owedHeld_one": "{{count}} record an earlier run left without {{fields}} held a value by now: left as it was.",
       "owedHeld_other": "{{count}} records an earlier run left without {{fields}} held a value by now: left as they were.",
+      "owedGone_one": "{{count}} record an earlier run left without {{fields}} is no longer in the target org, or is hidden from the user the run writes as: owed no longer.",
+      "owedGone_other": "{{count}} records an earlier run left without {{fields}} are no longer in the target org, or are hidden from the user the run writes as: owed no longer.",
       "owedKept_one": "{{count}} record an earlier run left without {{fields}} still lacks it: {{why}}.",
       "owedKept_other": "{{count}} records an earlier run left without {{fields}} still lack it: {{why}}.",
       "owedWhy": {
-        "parentNotCopied": "the record it names has no copy in the target org yet, and the run that copies it sets it",
-        "unread": "it could not be read in the target org, so nothing was set; the next run reads it again",
+        "parentNotCopied": "the record it names has no copy in the target org yet: a run that copies it sets it, or set it by hand and the next run leaves it as it is",
+        "unread": "it could not be read in the target org, so nothing was set; it stays owed until a run can read it",
         "notSet": "the target org refused setting it; the next run tries again",
         "notReached": "the run was stopped before setting it; the next run sets it"
       },

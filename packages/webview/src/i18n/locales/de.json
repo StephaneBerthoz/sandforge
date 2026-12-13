@@ -1984,11 +1984,13 @@
       "owedSet_other": "{{count}} Datensätze, die ein früherer Lauf ohne {{fields}} gelassen hat: jetzt gesetzt.",
       "owedHeld_one": "{{count}} Datensatz, den ein früherer Lauf ohne {{fields}} gelassen hat, hatte inzwischen einen Wert: unverändert gelassen.",
       "owedHeld_other": "{{count}} Datensätze, die ein früherer Lauf ohne {{fields}} gelassen hat, hatten inzwischen einen Wert: unverändert gelassen.",
+      "owedGone_one": "{{count}} Datensatz, den ein früherer Lauf ohne {{fields}} gelassen hat, ist nicht mehr in der Ziel-Org oder für den Benutzer, als der der Lauf schreibt, verborgen: nicht mehr geschuldet.",
+      "owedGone_other": "{{count}} Datensätze, die ein früherer Lauf ohne {{fields}} gelassen hat, sind nicht mehr in der Ziel-Org oder für den Benutzer, als der der Lauf schreibt, verborgen: nicht mehr geschuldet.",
       "owedKept_one": "{{count}} Datensatz, den ein früherer Lauf ohne {{fields}} gelassen hat, hat es noch immer nicht: {{why}}.",
       "owedKept_other": "{{count}} Datensätze, die ein früherer Lauf ohne {{fields}} gelassen hat, haben es noch immer nicht: {{why}}.",
       "owedWhy": {
-        "parentNotCopied": "Der Datensatz, auf den es verweist, hat noch keine Kopie in der Ziel-Org; der Lauf, der ihn kopiert, setzt es",
-        "unread": "Es konnte in der Ziel-Org nicht gelesen werden, daher wurde nichts gesetzt; der nächste Lauf liest es erneut",
+        "parentNotCopied": "Der Datensatz, auf den es verweist, hat noch keine Kopie in der Ziel-Org: Ein Lauf, der ihn kopiert, setzt es, oder setzen Sie es von Hand, und der nächste Lauf lässt es unverändert",
+        "unread": "Es konnte in der Ziel-Org nicht gelesen werden, daher wurde nichts gesetzt; es bleibt geschuldet, bis ein Lauf es lesen kann",
         "notSet": "Die Ziel-Org hat das Setzen abgelehnt; der nächste Lauf versucht es erneut",
         "notReached": "Der Lauf wurde angehalten, bevor es gesetzt wurde; der nächste Lauf setzt es"
       },

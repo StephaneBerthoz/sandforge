@@ -512,6 +512,16 @@ interface RunContext {
     outcomes: readonly OperationOutcome[],
     sourceIds: ReadonlyArray<string | undefined>,
   ) => void;
+  /**
+   * Owe the lookups a write a cancel stopped left unset on records it wrote
+   * (`WriteCancelledError.lookupsToSet`), before their pairs are noted: kept
+   * with them, for the next run to set (`owedLookups`). Absent for a run that
+   * keeps no pairs, and for a simulation.
+   */
+  oweLookups?: (
+    operation: SyncObjectConfig['operation'],
+    pending: readonly PendingLookup[],
+  ) => void;
 }
 
 /**
@@ -1839,22 +1849,29 @@ export class SyncOrchestrator {
       objectApiName,
       set,
       held,
+      gone,
       kept,
       fields,
       unsettled,
     }: OwedLookupsPaid): void => {
-      if (set === 0 && held === 0 && kept.length === 0) return;
+      if (set === 0 && held === 0 && (gone ?? 0) === 0 && kept.length === 0) return;
       for (let at = objectResults.length - 1; at >= 0; at--) {
         if (objectResults[at].objectApiName !== objectApiName) continue;
         objectResults[at] = {
           ...objectResults[at],
-          lookupsFromEarlierRuns: { set, held, kept, fields },
+          lookupsFromEarlierRuns: {
+            set,
+            held,
+            ...(gone !== undefined && gone > 0 ? { gone } : {}),
+            kept,
+            fields,
+          },
         };
         if (unsettled !== undefined) {
           amendErrors(
             objectApiName,
-            `The lookups owed that this run set, or found set, could not all be kept as paid ` +
-              `(${unsettled}): the next run reads them again and leaves them as they are.`,
+            `The lookups owed that this run set, found set or found gone could not all be kept ` +
+              `as paid (${unsettled}): the next run reads them again and leaves them as they are.`,
           );
         }
         return;
@@ -2085,6 +2102,14 @@ export class SyncOrchestrator {
             ...(gateReads ? { gateReads } : {}),
             ...(matchKeys ? { matchKeys } : {}),
             ...(recorder || idMap ? { noteLinksOfCall: noteLinks } : {}),
+            ...(idMap
+              ? {
+                  oweLookups: (
+                    operation: SyncObjectConfig['operation'],
+                    pending: readonly PendingLookup[],
+                  ) => owing.owe(operation, pending),
+                }
+              : {}),
           },
           plan ? read : undefined,
           written,
@@ -2448,6 +2473,9 @@ export class SyncOrchestrator {
     const orgs = { sourceOrgId: config.sourceOrgId, targetOrgId: config.targetOrgId };
     const settle = idMap?.settleOwed?.bind(idMap);
     const query = this.deps.queryTargetRows;
+    // The run its file names, whose removal owes again what it set.
+    const runId = this.deps.creations?.runId;
+    const pauseGate = this.deps.pauseGate;
     return payOwedLookups({
       owed,
       objects,
@@ -2455,9 +2483,17 @@ export class SyncOrchestrator {
       setLookups: (objectConfig, pending, runLinks, asRead) =>
         this.deps.dataSync.setLookups(objectConfig, pending, runLinks, asRead),
       ...(query ? { query } : {}),
-      ...(settle ? { settle: (name, paid) => settle(config.id, orgs, name, paid) } : {}),
+      ...(settle
+        ? {
+            settle: (name, paid, setByTheRun) =>
+              setByTheRun && runId !== undefined
+                ? settle(config.id, orgs, name, paid, runId)
+                : settle(config.id, orgs, name, paid),
+          }
+        : {}),
       ...(this.deps.signal ? { signal: this.deps.signal } : {}),
-      waitIfPaused: () => this.deps.pauseGate?.whilePaused(this.deps.signal) ?? Promise.resolve(),
+      waitIfPaused: () => pauseGate?.whilePaused(this.deps.signal) ?? Promise.resolve(),
+      isPaused: () => pauseGate?.isPaused === true,
     });
   }
 
@@ -3394,10 +3430,10 @@ export class SyncOrchestrator {
         ...(this.deps.signal ? { signal: this.deps.signal } : {}),
       });
       if (this.deps.signal?.aborted) return answer({ cancelled: true });
-      for (const { objectApiName, set, held, kept, fields } of would) {
+      for (const { objectApiName, set, held, gone, kept, fields } of would) {
         const at = objects.findIndex((object) => object.objectApiName === objectApiName);
         if (at < 0) continue;
-        const owed = { set, held, kept, fields };
+        const owed = { set, held, ...(gone !== undefined ? { gone } : {}), kept, fields };
         objects[at] = {
           ...objects[at],
           lookupsFromEarlierRuns: owed,
@@ -4212,7 +4248,12 @@ export class SyncOrchestrator {
           ),
         );
       } catch (err: unknown) {
-        if (err instanceof WriteCancelledError) note(err.written);
+        if (err instanceof WriteCancelledError) {
+          // Owed before the pairs of the records it wrote are noted: the
+          // lookups they waited for are kept with them, in their line.
+          run.oweLookups?.(objectConfig.operation, err.lookupsToSet);
+          note(err.written);
+        }
         throw err;
       }
     }

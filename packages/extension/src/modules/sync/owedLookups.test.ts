@@ -163,7 +163,9 @@ describe('owedUpdatesOf', () => {
     const updates = owedUpdatesOf([debtOf(1), debtOf(2), debtOf(3)], rows, linksOf([1, 2]));
 
     expect(updates.toSet).toEqual([]);
-    expect(updates.unread).toEqual([debtOf(1), debtOf(2)]);
+    // Not returned by a read that answered: gone, or hidden from the run's user.
+    expect(updates.gone).toEqual([debtOf(1)]);
+    expect(updates.unread).toEqual([debtOf(2)]);
     expect(updates.parentNotCopied).toEqual([debtOf(3)]);
   });
 
@@ -181,7 +183,7 @@ describe('owedUpdatesOf', () => {
 
     const updates = owedUpdatesOf([debtOf(1)], rowsOf([[1, null]]), links);
 
-    expect(updates).toEqual({ toSet: [], held: [], unread: [], parentNotCopied: [] });
+    expect(updates).toEqual({ toSet: [], held: [], gone: [], unread: [], parentNotCopied: [] });
   });
 });
 
@@ -206,7 +208,9 @@ describe('payOwedLookups', () => {
         unsetLookups: [],
       }),
     );
-    const settle = vi.fn(async (_name: string, _paid: readonly SyncOwedLookup[]) => undefined);
+    const settle = vi.fn(
+      async (_name: string, _paid: readonly SyncOwedLookup[], _setByTheRun: boolean) => undefined,
+    );
     const payment: OwedLookupsPayment = {
       owed: new Map([['Account', [debtOf(1), debtOf(2), debtOf(3)]]]),
       objects: [{ objectApiName: 'Account', batchSize: 200 }],
@@ -240,13 +244,18 @@ describe('payOwedLookups', () => {
     ]);
     // Never as the source holds it: a lookup at a record with no copy stays owed.
     expect(setLookups.mock.calls[0][3]).toBe(false);
-    expect(settle.mock.calls[0]).toEqual([
-      'Account',
+    // Those set said paid by the run, whose removal owes them again; the one
+    // found set, owed no longer.
+    expect(settle.mock.calls).toEqual([
       [
-        debtOf(3),
-        { target: fakeId('001', 901), field: PRIMARY, parent: fakeId('003', 1) },
-        { target: fakeId('001', 902), field: PRIMARY, parent: fakeId('003', 2) },
+        'Account',
+        [
+          { target: fakeId('001', 901), field: PRIMARY, parent: fakeId('003', 1) },
+          { target: fakeId('001', 902), field: PRIMARY, parent: fakeId('003', 2) },
+        ],
+        true,
       ],
+      ['Account', [debtOf(3)], false],
     ]);
     expect(paid).toEqual([
       { objectApiName: 'Account', set: 2, held: 1, kept: [], fields: [PRIMARY] },
@@ -281,29 +290,92 @@ describe('payOwedLookups', () => {
     ]);
   });
 
-  it('sets nothing of an object once one of its statements fails, the others read', async () => {
-    const owed = Array.from({ length: OWED_IDS_PER_STATEMENT + 1 }, (_, n) => debtOf(n + 1));
+  it('reads and sets a slice of one call at a time, and keeps owed the slice whose read fails and those after it', async () => {
+    const owed = Array.from({ length: 5 }, (_, n) => debtOf(n + 1));
+    const order: string[] = [];
     let statements = 0;
     const { payment, setLookups } = paymentOf([], {
       owed: new Map([['Account', owed]]),
-      links: linksOf(
-        owed.map((_, n) => n + 1),
-        owed.map((_, n) => n + 1),
-      ),
-      query: async () => {
+      // Two records a call.
+      objects: [{ objectApiName: 'Account', batchSize: 2 }],
+      links: linksOf([1, 2, 3, 4, 5], [1, 2, 3, 4, 5]),
+      query: async (soql) => {
         statements++;
+        order.push(`read ${statements}`);
         if (statements === 2) throw new Error('QUERY_TIMEOUT: too long');
-        return [];
+        return [...soql.matchAll(/'([A-Za-z0-9]{18})'/g)].map(([, id]) => ({
+          Id: id,
+          [PRIMARY]: null,
+        }));
+      },
+    });
+    setLookups.mockImplementation(async (_config, pending) => {
+      order.push(`write ${pending.length}`);
+      return {
+        set: { records: pending.length, fields: [PRIMARY] },
+        leftOut: [],
+        unset: 0,
+        cancelled: false,
+        unsetLookups: [],
+      };
+    });
+
+    const paid = await payOwedLookups(payment);
+
+    // Each slice read just before it is written; none read once one failed.
+    expect(order).toEqual(['read 1', 'write 2', 'read 2']);
+    expect(paid[0]).toMatchObject({
+      set: 2,
+      kept: [{ records: 3, reason: 'unread', refusal: 'QUERY_TIMEOUT: too long' }],
+    });
+  });
+
+  it('reads a slice again when a pause was asked while it read, and writes what it read after it', async () => {
+    let paused = false;
+    let reads = 0;
+    const values: Array<[number, unknown]> = [
+      [1, null],
+      [2, null],
+      [3, null],
+    ];
+    const { payment, setLookups } = paymentOf(values, {
+      isPaused: () => paused,
+      waitIfPaused: async () => {
+        // Resumed: account 3 was given its contact by hand meanwhile.
+        if (paused) values[2] = [3, fakeId('003', 777)];
+        paused = false;
+      },
+      query: async () => {
+        reads++;
+        if (reads === 1) paused = true;
+        return [...rowsOf(values).values()];
       },
     });
 
     const paid = await payOwedLookups(payment);
 
-    expect(statements).toBe(2);
-    expect(setLookups).not.toHaveBeenCalled();
-    expect(paid[0].kept).toEqual([
-      { records: OWED_IDS_PER_STATEMENT + 1, reason: 'unread', refusal: 'QUERY_TIMEOUT: too long' },
+    expect(reads).toBe(2);
+    expect(setLookups.mock.calls[0][1]).toHaveLength(2);
+    expect(paid[0]).toMatchObject({ set: 2, held: 1, kept: [] });
+  });
+
+  it('owes no longer the lookups of records a read that answered did not return, and says them apart', async () => {
+    const { payment, settle } = paymentOf([
+      [1, null],
+      [3, null],
     ]);
+
+    const paid = await payOwedLookups(payment);
+
+    expect(paid[0]).toEqual({
+      objectApiName: 'Account',
+      set: 2,
+      held: 0,
+      gone: 1,
+      kept: [],
+      fields: [PRIMARY],
+    });
+    expect(settle.mock.calls[1]).toEqual(['Account', [debtOf(2)], false]);
   });
 
   it('reads and sets nothing once stopped, before the read or once it is read', async () => {
@@ -411,8 +483,9 @@ describe('payOwedLookups', () => {
     const paid = await payOwedLookups(payment);
 
     expect(statements).toBe(count / OWED_IDS_PER_STATEMENT);
-    expect(setLookups.mock.calls[0][1]).toHaveLength(count);
-    expect(settle.mock.calls[0][1]).toHaveLength(count);
+    expect(setLookups).toHaveBeenCalledTimes(count / OWED_IDS_PER_STATEMENT);
+    expect(setLookups.mock.calls.reduce((sum, call) => sum + call[1].length, 0)).toBe(count);
+    expect(settle.mock.calls.reduce((sum, call) => sum + call[1].length, 0)).toBe(count);
     expect(paid[0]).toMatchObject({ set: count, held: 0, kept: [] });
     expect(Date.now() - started).toBeLessThan(10_000);
   });
@@ -439,10 +512,16 @@ describe('owedLookupsLines', () => {
     expect(owedLookupsLines(owed)).toEqual([
       `2 record(s) an earlier run of this configuration left without ${PRIMARY}: set now.`,
       `1 record(s) an earlier run of this configuration left without ${PRIMARY} held a value by now: left as it was.`,
-      `1 record(s) an earlier run of this configuration left without ${PRIMARY} still lack it: the record it names has no copy in the target yet, and the run that copies it sets it.`,
-      `3 record(s) an earlier run of this configuration left without ${PRIMARY} still lack it: it could not be read in the target (INVALID_FIELD: no such column), so nothing was set; the next run reads it again.`,
+      `1 record(s) an earlier run of this configuration left without ${PRIMARY} still lack it: the record it names has no copy in the target yet: a run that copies it sets it, or set it by hand and the next run leaves it as it is.`,
+      `3 record(s) an earlier run of this configuration left without ${PRIMARY} still lack it: it could not be read in the target (INVALID_FIELD: no such column), so nothing was set; it stays owed until a run can read it.`,
       `1 record(s) an earlier run of this configuration left without ${PRIMARY} still lack it: the target refused setting it (FIELD_CUSTOM_VALIDATION_EXCEPTION: locked); the next run tries again.`,
       `4 record(s) an earlier run of this configuration left without ${PRIMARY} still lack it: the run was stopped before setting it; the next run sets it.`,
+    ]);
+  });
+
+  it('says apart the records gone from the target, owed no longer', () => {
+    expect(owedLookupsLines({ set: 0, held: 0, gone: 2, kept: [], fields: [PRIMARY] })).toEqual([
+      `2 record(s) an earlier run of this configuration left without ${PRIMARY} were no longer in the target, or hidden from the user the run writes as: owed it no longer.`,
     ]);
   });
 

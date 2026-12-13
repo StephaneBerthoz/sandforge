@@ -1984,11 +1984,13 @@
       "owedSet_other": "{{count}} enregistrements qu'une exécution précédente a laissés sans {{fields}} : renseignés maintenant.",
       "owedHeld_one": "{{count}} enregistrement qu'une exécution précédente a laissé sans {{fields}} avait une valeur entre-temps : laissé tel quel.",
       "owedHeld_other": "{{count}} enregistrements qu'une exécution précédente a laissés sans {{fields}} avaient une valeur entre-temps : laissés tels quels.",
+      "owedGone_one": "{{count}} enregistrement qu'une exécution précédente a laissé sans {{fields}} n'est plus dans l'org cible, ou est caché à l'utilisateur sous lequel l'exécution écrit : il n'est plus dû.",
+      "owedGone_other": "{{count}} enregistrements qu'une exécution précédente a laissés sans {{fields}} ne sont plus dans l'org cible, ou sont cachés à l'utilisateur sous lequel l'exécution écrit : ils ne sont plus dus.",
       "owedKept_one": "{{count}} enregistrement qu'une exécution précédente a laissé sans {{fields}} ne l'a toujours pas : {{why}}.",
       "owedKept_other": "{{count}} enregistrements qu'une exécution précédente a laissés sans {{fields}} ne l'ont toujours pas : {{why}}.",
       "owedWhy": {
-        "parentNotCopied": "l'enregistrement qu'il désigne n'a pas encore de copie dans l'org cible, et l'exécution qui le copie le renseigne",
-        "unread": "il n'a pas pu être lu dans l'org cible, donc rien n'a été renseigné ; la prochaine exécution le relit",
+        "parentNotCopied": "l'enregistrement qu'il désigne n'a pas encore de copie dans l'org cible : une exécution qui le copie le renseigne, ou renseignez-le à la main et la prochaine exécution le laisse tel quel",
+        "unread": "il n'a pas pu être lu dans l'org cible, donc rien n'a été renseigné ; il reste dû jusqu'à ce qu'une exécution puisse le lire",
         "notSet": "l'org cible a refusé de le renseigner ; la prochaine exécution réessaie",
         "notReached": "l'exécution a été arrêtée avant de le renseigner ; la prochaine exécution le renseigne"
       },

@@ -1984,11 +1984,13 @@
       "owedSet_other": "{{count}} registros que una ejecución anterior dejó sin {{fields}}: rellenados ahora.",
       "owedHeld_one": "{{count}} registro que una ejecución anterior dejó sin {{fields}} ya tenía un valor: se dejó como estaba.",
       "owedHeld_other": "{{count}} registros que una ejecución anterior dejó sin {{fields}} ya tenían un valor: se dejaron como estaban.",
+      "owedGone_one": "{{count}} registro que una ejecución anterior dejó sin {{fields}} ya no está en la org de destino, o está oculto para el usuario con el que escribe la ejecución: ya no se debe.",
+      "owedGone_other": "{{count}} registros que una ejecución anterior dejó sin {{fields}} ya no están en la org de destino, o están ocultos para el usuario con el que escribe la ejecución: ya no se deben.",
       "owedKept_one": "{{count}} registro que una ejecución anterior dejó sin {{fields}} sigue sin él: {{why}}.",
       "owedKept_other": "{{count}} registros que una ejecución anterior dejó sin {{fields}} siguen sin él: {{why}}.",
       "owedWhy": {
-        "parentNotCopied": "el registro que indica aún no tiene copia en la org de destino, y la ejecución que lo copie lo rellenará",
-        "unread": "no se pudo leer en la org de destino, así que no se rellenó nada; la próxima ejecución lo vuelve a leer",
+        "parentNotCopied": "el registro que indica aún no tiene copia en la org de destino: una ejecución que lo copie lo rellena, o rellénelo a mano y la próxima ejecución lo deja como está",
+        "unread": "no se pudo leer en la org de destino, así que no se rellenó nada; sigue pendiente hasta que una ejecución pueda leerlo",
         "notSet": "la org de destino rechazó rellenarlo; la próxima ejecución lo vuelve a intentar",
         "notReached": "la ejecución se detuvo antes de rellenarlo; la próxima ejecución lo rellena"
       },

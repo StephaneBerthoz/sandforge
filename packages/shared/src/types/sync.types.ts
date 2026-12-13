@@ -1024,6 +1024,12 @@ export interface SyncLookupsFromEarlierRuns {
   set: number;
   /** The records whose owed lookup held a value when read: left as they were, owed no longer. */
   held: number;
+  /**
+   * The records a read of the target that answered did not return: gone from
+   * it since, or hidden from the user the run writes as. Owed no longer: no
+   * later read returns them either. Absent when none.
+   */
+  gone?: number;
   /** The records still owed, by why. */
   kept: SyncLookupsFromEarlierRunsKept[];
   /** The lookups owed, by API name, sorted. */
@@ -1033,7 +1039,8 @@ export interface SyncLookupsFromEarlierRuns {
 /**
  * Records still owed a lookup once a run tried to set it, for one reason:
  * - `parentNotCopied`: the record it names has no copy in the target yet;
- * - `unread`: its value could not be read in the target, so nothing was set;
+ * - `unread`: the read of the target failed, or returned the record without
+ *   the field, so nothing was set;
  * - `notSet`: the target refused the update that set it, or the call failed;
  * - `notReached`: the run was stopped, or failed, before it got to it.
  */
