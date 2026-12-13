@@ -15,7 +15,7 @@
  * store is read by no other, and Reports listed none of its runs.
  */
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { ConfigStore } from '../src/core/storage/ConfigStore.js';
 import type { ConfigEntry, ConfigStoreBackend } from '../src/core/storage/ConfigStoreBackend.js';
 import { shareCommandLineRuns } from './auditTrail.js';
@@ -27,8 +27,15 @@ export function fileConfigStore(path: string): ConfigStore {
         ? (JSON.parse(readFileSync(path, 'utf8')) as Record<string, ConfigEntry>)
         : {},
     // Its owner's alone to read: a store can hold what a run kept of an org.
-    setData: (data) =>
-      writeFileSync(path, JSON.stringify(data, null, 2), { encoding: 'utf8', mode: 0o600 }),
+    // Written beside it, then put in its place, the file is the one before or
+    // the one after, never half of one: written in place, a process killed as
+    // it wrote — a run in slices keeps where it got after each write — left a
+    // store that no longer read, its sets and snapshots out of reach.
+    setData: (data) => {
+      const next = `${path}.next`;
+      writeFileSync(next, JSON.stringify(data, null, 2), { encoding: 'utf8', mode: 0o600 });
+      renameSync(next, path);
+    },
   };
   const store = new ConfigStore(backend);
   store.initialize();
