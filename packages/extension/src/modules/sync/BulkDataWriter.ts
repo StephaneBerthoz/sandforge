@@ -233,6 +233,22 @@ export interface BulkDataWriterDeps {
 }
 
 /** See {@link BulkDataWriterDeps.calls}. */
+/** How one update goes: see {@link BulkDataWriter.update}. */
+export interface UpdateOptions {
+  /**
+   * Each row sent once, through REST, in calls of the rows given — at most
+   * {@link REST_CALL_MAX} a call —, one after the other with no wait between,
+   * and never again: not after a lock, not smaller after a limit, not after
+   * a call that failed. A row refused, or the rows of a call that failed,
+   * keep the answer they got. What writes a value only while the one read
+   * just before is still the target's — the lookups a run owes
+   * (`owedLookups`) — reads it again before it writes it again: sent again
+   * after a wait, a pause or a lock, a lookup went over a value set by hand
+   * meanwhile.
+   */
+  sendOnce?: boolean;
+}
+
 export interface WriterCalls {
   /**
    * Before a call of `rows` of `objectName` that writes records — an insert,
@@ -446,6 +462,8 @@ export function syncWriterCalls(
  */
 export class BulkDataWriter {
   private readonly retryOp: RetryableOperation;
+  /** The same, tried once: see `UpdateOptions.sendOnce`. */
+  private readonly onceOp: RetryableOperation;
 
   /** Waits out the delay before rows refused for a lock go again: see `BulkDataWriterDeps.wait`. */
   private readonly wait: (ms: number) => Promise<void>;
@@ -476,6 +494,10 @@ export class BulkDataWriter {
           `[RETRY] sync attempt=${attempt} code=${classified.originalError.statusCode} delay=${delay}ms`,
         );
       },
+    });
+    this.onceOp = new RetryableOperation({
+      retryConfig: { ...deps.retryConfig, maxRetries: 0 },
+      signal: deps.signal,
     });
   }
 
@@ -740,16 +762,18 @@ export class BulkDataWriter {
    * @param objectName - Salesforce object API name.
    * @param records - Records to update.
    * @param batchSize - REST batch size (small-record path only).
+   * @param options - How it goes: each row once (`sendOnce`), or as any write.
    * @returns Per-record outcomes aligned with the input order.
    */
   async update(
     objectName: string,
     records: Record<string, unknown>[],
     batchSize: number,
+    options: UpdateOptions = {},
   ): Promise<OperationOutcome[]> {
     return this.loggingLimitCost(objectName, 'update', () =>
       this.stoppingOnARefusedLine(objectName, () =>
-        this.updateRows(objectName, records, batchSize),
+        this.updateRows(objectName, records, batchSize, options.sendOnce === true),
       ),
     );
   }
@@ -759,6 +783,7 @@ export class BulkDataWriter {
     objectName: string,
     records: Record<string, unknown>[],
     batchSize: number,
+    once = false,
   ): Promise<OperationOutcome[]> {
     const update = (batch: Record<string, unknown>[]) =>
       this.deps.connection
@@ -767,6 +792,21 @@ export class BulkDataWriter {
           headers: recordWriteHeaders(),
         }) as unknown as Promise<JsforceResult[]>;
     const failure = 'Update failed after retries';
+    if (once) {
+      return this.executeRestBatches(
+        'update',
+        objectName,
+        records,
+        REST_CALL_MAX,
+        update,
+        'Update failed',
+        this.deps.calls,
+        undefined,
+        undefined,
+        undefined,
+        true,
+      );
+    }
     const jobbed =
       (await this.tryStreaming('update', objectName, records)) ??
       (await this.tryBulk('update', objectName, records));
@@ -1247,6 +1287,7 @@ export class BulkDataWriter {
       readonly answers: readonly OperationOutcome[];
       readonly cause?: GovernorLimitCause;
     },
+    once = false,
   ): Promise<OperationOutcome[]> {
     if (items.length === 0) return [];
     // A cancel stops the write before each call, with what the calls before
@@ -1257,8 +1298,9 @@ export class BulkDataWriter {
     // meanwhile still sent a batch of up to two hundred records. A pause holds
     // the write here too, between two calls, and a cancel ends it: the calls
     // after the first are looked at by `beforeEachSend`, or between two
-    // batches.
-    await this.deps.pauseGate?.whilePaused(this.deps.signal);
+    // batches. A write each row of which goes once waits on nothing: its
+    // caller read what it sends just before, and a wait would send it stale.
+    if (!once) await this.deps.pauseGate?.whilePaused(this.deps.signal);
     if (this.deps.signal?.aborted) throw new WriteCancelledError(objectName, []);
     /** The limit each answer of a row the org refused for one names, read from its own errors. */
     const causes = new WeakMap<OperationOutcome, GovernorLimitCause>();
@@ -1308,7 +1350,7 @@ export class BulkDataWriter {
       // sends the same rows. Each try goes once its line is on the disk: a
       // run killed as the call went names it, and the next run of the
       // configuration is refused rather than copying its rows again.
-      const retryResult = await this.retryOp.execute(async () => {
+      const retryResult = await (once ? this.onceOp : this.retryOp).execute(async () => {
         await calls?.sending(objectName, operation, batch.length);
         return call(batch);
       });
@@ -1356,6 +1398,7 @@ export class BulkDataWriter {
       calls?.answered(objectName, operation, answered, placesOf(part));
       return { answers: answered };
     };
+    if (once) return this.sendOnce(objectName, items.length, send);
     if (this.deps.splitOnLimits !== true) {
       return this.sendInBatches(objectName, items.length, batchSize, send);
     }
@@ -1448,6 +1491,28 @@ export class BulkDataWriter {
         if (this.deps.signal?.aborted) throw new WriteCancelledError(objectName, outcomes);
       }
       const reply = await send(Array.from({ length: Math.min(size, count - i) }, (_, k) => i + k));
+      if (reply === 'stop') throw new WriteCancelledError(objectName, outcomes);
+      outcomes.push(...reply.answers);
+    }
+    return outcomes;
+  }
+
+  /**
+   * The calls of a write each row of which goes once (`UpdateOptions.sendOnce`):
+   * {@link REST_CALL_MAX} items a call, one after the other, nothing waited
+   * on between them but a cancel, which ends it with what the calls before
+   * it wrote.
+   */
+  private async sendOnce(
+    objectName: string,
+    count: number,
+    send: (part: readonly number[]) => Promise<{ answers: OperationOutcome[] } | 'stop'>,
+  ): Promise<OperationOutcome[]> {
+    const outcomes: OperationOutcome[] = [];
+    for (let i = 0; i < count; i += REST_CALL_MAX) {
+      if (i > 0 && this.deps.signal?.aborted) throw new WriteCancelledError(objectName, outcomes);
+      const part = Array.from({ length: Math.min(REST_CALL_MAX, count - i) }, (_, k) => i + k);
+      const reply = await send(part);
       if (reply === 'stop') throw new WriteCancelledError(objectName, outcomes);
       outcomes.push(...reply.answers);
     }
