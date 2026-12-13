@@ -114,6 +114,7 @@ import {
   type SweepTie,
   type SweepTurn,
 } from './sweepTies.js';
+import { platformLinksReached, platformWritten, type PlatformFlags } from './sweepPlatformRows.js';
 
 /**
  * The objects the platform and the target's automation commonly fill beside
@@ -865,15 +866,15 @@ function handWorkWords(counts: readonly ForgeRemovalLeftCount[]): string {
 
 // ─── What ties a record to the run ───────────────────────────────────────────
 
-/** A record a sweep found, before its class: with who created it and what it points at. */
-interface TiedRow extends Omit<SweepRow, 'class' | 'sameSave' | 'turn'> {
+/**
+ * A record a sweep found, before its class: with who created it and what it
+ * points at, and whether the platform wrote it with a record — a link of a
+ * tie, never in a class (`platformWritten`).
+ */
+interface TiedRow extends Omit<SweepRow, 'class' | 'sameSave' | 'turn'>, PlatformFlags {
   creator: string;
   /** Its lookups read, field by field, to a record id's key. */
   references: Array<{ field: string; key: string }>;
-  /** A person account's own contact: a link of a tie, never in a class (`classify`). */
-  personContact?: true;
-  /** The platform's post of a record's creation: a link of a tie, never in a class. */
-  recordCreatedPost?: true;
 }
 
 /** The answer of each `SELECT COUNT()` in its order, `undefined` for one a stop left unsent. */
@@ -956,6 +957,8 @@ async function readTiedRows(
       (record): record is Record<string, unknown> => typeof record === 'object' && record !== null,
     );
   const rows: TiedRow[] = [];
+  /** The rows read but those the platform wrote with a record: what the bound counts. */
+  let counted = 0;
   let after: string | undefined;
   for (;;) {
     if (stopped()) return { rows, overBound: false, stopped: true };
@@ -985,7 +988,7 @@ async function readTiedRows(
           references.push({ field, key: recordKey(value) });
         }
       }
-      rows.push({
+      const tied: TiedRow = {
         id: row.Id,
         modified: epochOf(row[object.modified]),
         created,
@@ -999,9 +1002,16 @@ async function readTiedRows(
         ...(object.postType && row[RECORD_CREATED_POST.field] === RECORD_CREATED_POST.value
           ? { recordCreatedPost: true as const }
           : {}),
-      });
-      if (rows.length > SWEEP_OBJECT_BOUND) {
-        return { rows: rows.slice(0, SWEEP_OBJECT_BOUND), overBound: true, stopped: false };
+      };
+      rows.push(tied);
+      // Past the bound, what would be taken: the platform's rows are read on,
+      // as the links they are, and counted nowhere.
+      if (!platformWritten(tied) && ++counted > SWEEP_OBJECT_BOUND) {
+        return {
+          rows: rows.filter((one) => !platformWritten(one)).slice(0, SWEEP_OBJECT_BOUND),
+          overBound: true,
+          stopped: false,
+        };
       }
     }
     if (page.length < PAGE) return { rows, overBound: false, stopped: false };
@@ -1252,7 +1262,7 @@ function classify(
       // object, deleted with the record: live, a sync of 622 cases read
       // "FeedItem: 622" made by the target's automation, and --sweep-list
       // that it would delete them, as the removal found them gone with the cases.
-      if (row.personContact || row.recordCreatedPost) continue;
+      if (platformWritten(row)) continue;
       const tie = tied.get(recordKey(row.id));
       if (!tie) continue;
       if (tie.class === 'untied' && handWorkKeys.has(objectApiName.toLowerCase())) {
@@ -1526,6 +1536,9 @@ async function findTied(
         ours.push(row);
         continue;
       }
+      // What the platform wrote with that part's record goes with it, and that
+      // part's own sweep counts it nowhere: neither does this one.
+      if (platformWritten(row)) continue;
       const counts = ofOtherParts.get(theirs) ?? [];
       const count = counts.find((counted) => counted.objectApiName === objectApiName);
       if (count) count.count++;
@@ -1540,6 +1553,8 @@ async function findTied(
   }
 
   // The lookups of the records found, to the run's records and to one another.
+  const reached = platformLinksReached(found);
+  const read = (row: TiedRow): boolean => !platformWritten(row) || reached.has(recordKey(row.id));
   const objectOf = new Map<string, string>();
   for (const [key, anchor] of anchors) objectOf.set(key, anchor.objectApiName);
   for (const [objectApiName, rows] of found) {
@@ -1553,7 +1568,7 @@ async function findTied(
       for (const reference of row.references) {
         const parent = objectOf.get(reference.key);
         if (!parent) continue;
-        if (anchors.has(reference.key)) linked.add(reference.key);
+        if (anchors.has(reference.key) && read(row)) linked.add(reference.key);
         const { cascade } = await describes.relation(parent, objectApiName, reference.field);
         references.push({ key: reference.key, cascade });
       }
@@ -1569,7 +1584,7 @@ async function findTied(
     org,
     anchorObjects,
     anchors,
-    found,
+    new Map([...found].map(([objectApiName, rows]) => [objectApiName, rows.filter(read)])),
     describes,
     listing,
     stopped,

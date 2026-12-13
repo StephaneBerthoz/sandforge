@@ -3,6 +3,7 @@ import { sweepTakenObjects } from '@sandforge/shared';
 import type { ForgeTargetAutomation, ForgeTargetFlow } from '@sandforge/shared';
 
 import { sweepOrgOf } from '../../bridge/handlers/removalSweep.js';
+import { observeOrgReaction, orgReactionLines } from '../audit/orgReaction.js';
 import { TIED_DEFAULT_FIELDS, tiedTargetOrg } from '../../test/tiedTargetOrg.js';
 import { compositeReader, type CompositeQueryConnection } from '../checkpoint/compositeQueries.js';
 import { writePathOrderDefects, type WritePathStep } from '../checkpoint/beforeRunCheckpoint.js';
@@ -530,7 +531,9 @@ describe('listSweep: the contact of a person account', () => {
     org.shape('Case', {});
     org.shape('Account', {
       fields: [...TIED_DEFAULT_FIELDS, 'IsPersonAccount'],
-      references: { SourceCaseId: ['Case'] },
+      // A custom lookup, as a flow that makes the account from the case sets:
+      // the real account has no lookup to a case of its own.
+      references: { Source_Case__c: ['Case'] },
       children: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: true }],
     });
     org.shape('Contact', {
@@ -539,7 +542,7 @@ describe('listSweep: the contact of a person account', () => {
     });
     org.add('Case', made(CASE));
     const late = { CreatedDate: LATER, LastModifiedDate: LATER, SystemModstamp: LATER };
-    org.add('Account', made(LATE_PERSON, { ...late, IsPersonAccount: true, SourceCaseId: CASE }));
+    org.add('Account', made(LATE_PERSON, { ...late, IsPersonAccount: true, Source_Case__c: CASE }));
     org.add(
       'Contact',
       made(LATE_CONTACT, {
@@ -772,6 +775,366 @@ describe('listSweep: the feed post of a record’s creation', () => {
     expect(org.ids('Contact')).toEqual([]);
     expect(org.ids('AccountContactRelation')).toEqual([]);
     expect(org.deletes.map((call) => call.object)).toEqual(['Contact']);
+  });
+});
+
+/**
+ * `sweep`, its pages after the first served from the records of `org` in the
+ * order of their ids, as the org serves them: the first page of each read
+ * goes through the fake org and its refusals, and a later page of the same
+ * read only picks the next records. A fake that filters and sorts every
+ * record for each page takes minutes over a hundred thousand of them.
+ */
+function pagedFast(
+  sweep: CountingOrg,
+  org: ReturnType<typeof tiedTargetOrg>,
+): CountingOrg & { statements: string[] } {
+  const statements: string[] = [];
+  const asked = new Set<string>();
+  const sorted = new Map<string, Array<Record<string, unknown> & { Id: string }>>();
+  const PAGED =
+    /^(SELECT (.+) FROM (\w+) WHERE CreatedById = '(\w+)' AND CreatedDate >= (\S+) AND CreatedDate <= (\S+))( AND Id > '(\w+)')? ORDER BY Id LIMIT (\d+)$/;
+  return {
+    ...sweep,
+    statements,
+    async queryDeleted(soql: string) {
+      statements.push(soql);
+      return sweep.queryDeleted(soql);
+    },
+    async query(soql: string) {
+      statements.push(soql);
+      const paged = PAGED.exec(soql);
+      if (!paged || paged[7] === undefined || !asked.has(paged[1])) {
+        if (paged) asked.add(paged[1]);
+        return sweep.query(soql);
+      }
+      const [, , columns, object, user, from, to, , after, limit] = paged;
+      let rows = sorted.get(object);
+      if (!rows) {
+        rows = [...(org.rows.get(object) ?? [])].sort((a, b) => (a.Id < b.Id ? -1 : 1));
+        sorted.set(object, rows);
+      }
+      let low = 0;
+      let high = rows.length;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (rows[middle].Id <= after) low = middle + 1;
+        else high = middle;
+      }
+      const page: Array<Record<string, unknown>> = [];
+      for (let at = low; at < rows.length && page.length < Number(limit); at++) {
+        const row = rows[at];
+        const created = Date.parse(String(row.CreatedDate));
+        if (row.CreatedById !== user || created < Date.parse(from) || created > Date.parse(to)) {
+          continue;
+        }
+        page.push(Object.fromEntries(columns.split(', ').map((name) => [name, row[name] ?? null])));
+      }
+      return { totalSize: page.length, records: page };
+    },
+  };
+}
+
+describe('listSweep: what the platform writes with a record counts against no bound, and in no other part', () => {
+  const USER_ID = '005000000000001AAA';
+  const FIRST = '2026-12-06T19:33:41.000Z';
+  const LAST = '2026-12-06T19:33:48.000Z';
+  const IN_THE_SAVE = '2026-12-06T19:33:46.000+0000';
+  const BUSINESS = '001000000000001AAA';
+  /** The `n`-th record of an object, by its key prefix. */
+  const nth = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+  const made = (recordId: string, more: Record<string, unknown> = {}) => ({
+    Id: recordId,
+    CreatedById: USER_ID,
+    CreatedDate: IN_THE_SAVE,
+    LastModifiedDate: IN_THE_SAVE,
+    LastModifiedById: USER_ID,
+    SystemModstamp: IN_THE_SAVE,
+    ...more,
+  });
+  // The columns the real objects keep (`src/test/describes`): a case and a
+  // feed item have no Name, and a feed item says not who last modified it.
+  const unnamed = TIED_DEFAULT_FIELDS.filter((field) => field !== 'Name');
+  const runOf = (created: SweepInput['created'], more: Partial<SweepInput> = {}): SweepInput => ({
+    writtenBetween: { first: FIRST, last: LAST },
+    created,
+    remap: new Set(created.flatMap(({ ids }) => ids.map((x) => x.slice(0, 15)))),
+    automation: { creates: [] },
+    runUserId: USER_ID,
+    ties: {},
+    ...more,
+  });
+  /** An org with person accounts, whose feed tracks cases. */
+  const platformOrg = () => {
+    const org = tiedTargetOrg(USER_ID);
+    org.shape('Account', {
+      fields: [...TIED_DEFAULT_FIELDS, 'IsPersonAccount'],
+      children: [
+        { childSObject: 'Contact', field: 'AccountId', cascadeDelete: true },
+        { childSObject: 'Task', field: 'WhatId', cascadeDelete: true },
+      ],
+    });
+    org.shape('Contact', {
+      fields: [...TIED_DEFAULT_FIELDS, 'IsPersonAccount'],
+      references: { AccountId: ['Account'] },
+    });
+    org.shape('Case', {
+      fields: unnamed,
+      children: [
+        { childSObject: 'FeedItem', field: 'ParentId', cascadeDelete: true },
+        { childSObject: 'Task', field: 'WhatId', cascadeDelete: true },
+      ],
+    });
+    org.shape('FeedItem', {
+      fields: [...unnamed.filter((field) => field !== 'LastModifiedById'), 'Type'],
+      references: { ParentId: ['Case'] },
+    });
+    org.shape('Task', { references: { WhatId: ['Account', 'Case'] } });
+    return org;
+  };
+  /** The lines the read after the run prints of `org`. */
+  const linesAfterRun = async (org: ReturnType<typeof platformOrg>, run: SweepInput) =>
+    orgReactionLines(
+      await observeOrgReaction(sweepOrgOf(org.conn as never, 'test'), async () => run, {
+        runUserId: USER_ID,
+        most: 1_000,
+      }),
+    ).join('\n');
+
+  it('counts no person account’s own contact against the bound: what a flow made beside them is listed, not said past it', async () => {
+    // Pushed with its flag, then counted against the bound, a person account's
+    // contact made an object of 9 999 contacts a flow made one past it: the
+    // read after the run said "could not look at 1 object(s): Contact", and
+    // --sweep-list that it would delete none of them.
+    const PERSONS = [nth('001', 2), nth('001', 3)];
+    const org = platformOrg();
+    org.add(
+      'Account',
+      made(BUSINESS, { IsPersonAccount: false }),
+      ...PERSONS.map((person) => made(person, { IsPersonAccount: true })),
+    );
+    org.add(
+      'Contact',
+      ...PERSONS.map((person, at) =>
+        made(nth('003', at + 1), { IsPersonAccount: true, AccountId: person }),
+      ),
+      ...Array.from({ length: SWEEP_OBJECT_BOUND - 1 }, (_, n) =>
+        made(nth('003', n + 100), { IsPersonAccount: false, AccountId: BUSINESS }),
+      ),
+    );
+    const run = runOf([{ objectApiName: 'Account', ids: [BUSINESS, ...PERSONS] }]);
+
+    const listing = await listSweep(sweepOrgOf(org.conn as never, 'test'), run);
+
+    expect(listing.found).toEqual([
+      expect.objectContaining({
+        objectApiName: 'Contact',
+        count: SWEEP_OBJECT_BOUND - 1,
+        classes: expect.objectContaining({ made: SWEEP_OBJECT_BOUND - 1 }),
+      }),
+    ]);
+    expect(listing.found[0].overBound).toBeUndefined();
+    const lines = await linesAfterRun(org, run);
+    expect(lines).toContain(`Contact: ${SWEEP_OBJECT_BOUND - 1}`);
+    expect(lines).not.toContain('could not look at');
+  });
+
+  it('counts no post of a record’s creation against the bound: the posts a flow wrote beside them are listed, not said past it', async () => {
+    const CASES = [nth('500', 1), nth('500', 2)];
+    const org = platformOrg();
+    org.add('Case', ...CASES.map((one) => made(one)));
+    org.add(
+      'FeedItem',
+      ...CASES.map((one, at) =>
+        made(nth('0D5', at + 1), { Type: 'CreateRecordEvent', ParentId: one }),
+      ),
+      ...Array.from({ length: SWEEP_OBJECT_BOUND - 1 }, (_, n) =>
+        made(nth('0D5', n + 100), { Type: 'TextPost', ParentId: CASES[0] }),
+      ),
+    );
+    const run = runOf([{ objectApiName: 'Case', ids: CASES }]);
+
+    const listing = await listSweep(sweepOrgOf(org.conn as never, 'test'), run);
+
+    expect(listing.found).toEqual([
+      expect.objectContaining({
+        objectApiName: 'FeedItem',
+        count: SWEEP_OBJECT_BOUND - 1,
+        classes: expect.objectContaining({ made: SWEEP_OBJECT_BOUND - 1 }),
+      }),
+    ]);
+    expect(listing.found[0].overBound).toBeUndefined();
+    expect(await linesAfterRun(org, run)).not.toContain('could not look at');
+  });
+
+  it('still says past the bound an object whose records it would take outnumber it, the platform’s left out of the count', async () => {
+    const org = platformOrg();
+    org.add('Account', made(BUSINESS, { IsPersonAccount: false }));
+    org.add('Account', made(nth('001', 2), { IsPersonAccount: true }));
+    org.add(
+      'Contact',
+      made(nth('003', 1), { IsPersonAccount: true, AccountId: nth('001', 2) }),
+      ...Array.from({ length: SWEEP_OBJECT_BOUND + 1 }, (_, n) =>
+        made(nth('003', n + 100), { IsPersonAccount: false, AccountId: BUSINESS }),
+      ),
+    );
+
+    const listing = await listSweep(
+      sweepOrgOf(org.conn as never, 'test'),
+      runOf([{ objectApiName: 'Account', ids: [BUSINESS, nth('001', 2)] }]),
+    );
+
+    expect(listing.found).toEqual([
+      { objectApiName: 'Contact', count: SWEEP_OBJECT_BOUND, names: [], overBound: true },
+    ]);
+  });
+
+  it('reads when the run’s records were made, and what points at the platform’s rows, only for those a record it may take hangs from', async () => {
+    // A flow's task under the contact of the first person account, 63 s after
+    // the account was made: late, by the account's own date, as ever. Nothing
+    // hangs under the second one's contact: neither its account's date nor
+    // what points at its contact is read.
+    const [FIRST_PERSON, SECOND_PERSON] = [nth('001', 2), nth('001', 3)];
+    const [FIRST_CONTACT, SECOND_CONTACT] = [nth('003', 2), nth('003', 3)];
+    const MADE = '2026-12-06T19:33:42.000+0000';
+    const TASK_AT = '2026-12-06T19:34:45.000+0000';
+    const org = platformOrg();
+    org.shape('Account', { references: { PersonContactId: ['Contact'] } });
+    org.shape('Contact', {
+      children: [{ childSObject: 'Task', field: 'WhoId', cascadeDelete: true }],
+    });
+    org.shape('Task', { references: { WhatId: ['Account', 'Case'], WhoId: ['Contact'] } });
+    const when = (at: string) => ({ CreatedDate: at, LastModifiedDate: at, SystemModstamp: at });
+    org.add(
+      'Account',
+      ...[FIRST_PERSON, SECOND_PERSON].map((person, at) =>
+        made(person, {
+          ...when(MADE),
+          IsPersonAccount: true,
+          PersonContactId: [FIRST_CONTACT, SECOND_CONTACT][at],
+        }),
+      ),
+    );
+    org.add(
+      'Contact',
+      made(FIRST_CONTACT, { ...when(MADE), IsPersonAccount: true, AccountId: FIRST_PERSON }),
+      made(SECOND_CONTACT, { ...when(MADE), IsPersonAccount: true, AccountId: SECOND_PERSON }),
+    );
+    org.add('Task', made(nth('00T', 1), { ...when(TASK_AT), WhoId: FIRST_CONTACT }));
+
+    const listing = await listSweep(
+      sweepOrgOf(org.conn as never, 'test'),
+      runOf([{ objectApiName: 'Account', ids: [FIRST_PERSON, SECOND_PERSON] }]),
+    );
+
+    expect(listing.found).toEqual([
+      expect.objectContaining({
+        objectApiName: 'Task',
+        count: 1,
+        classes: expect.objectContaining({ made: 0, late: 1 }),
+      }),
+    ]);
+    const read = (start: string) => org.queries.filter((soql) => soql.startsWith(start));
+    expect(read('SELECT Id, CreatedDate FROM Account WHERE')).toEqual([
+      `SELECT Id, CreatedDate FROM Account WHERE Id IN ('${FIRST_PERSON}')`,
+    ]);
+    expect(read('SELECT Id, PersonContactId FROM Account WHERE')).toEqual([
+      `SELECT Id, PersonContactId FROM Account WHERE PersonContactId IN ('${FIRST_CONTACT}')`,
+    ]);
+  });
+
+  it('reads the contacts of a hundred thousand person accounts in linear time, and sends no query per contact', async () => {
+    // Read on past the bound as the links they are, the contacts of a run of
+    // person accounts are what the sweep reads them for, and no more: a
+    // query of the accounts pointing at them and one of when the accounts
+    // were made, per 200 contacts, came to 1 000 queries for none it could take.
+    const SIZE = 100_000;
+    const org = platformOrg();
+    // The real account names its own contact.
+    org.shape('Account', { references: { PersonContactId: ['Contact'] } });
+    const persons = Array.from({ length: SIZE }, (_, n) => nth('001', n + 10));
+    org.add(
+      'Account',
+      made(BUSINESS, { IsPersonAccount: false }),
+      ...persons.map((person, n) =>
+        made(person, { IsPersonAccount: true, PersonContactId: nth('003', n + 10) }),
+      ),
+    );
+    org.add(
+      'Contact',
+      ...persons.map((person, n) =>
+        made(nth('003', n + 10), { IsPersonAccount: true, AccountId: person }),
+      ),
+      // A flow's, under the business account.
+      made(nth('003', 1), { IsPersonAccount: false, AccountId: BUSINESS }),
+    );
+    const sweepOrg = pagedFast(sweepOrgOf(org.conn as never, 'test'), org);
+
+    const started = performance.now();
+    const listing = await listSweep(
+      sweepOrg,
+      runOf([{ objectApiName: 'Account', ids: [BUSINESS, ...persons] }]),
+    );
+    const took = performance.now() - started;
+
+    expect(listing.found).toEqual([
+      expect.objectContaining({ objectApiName: 'Contact', count: 1, classes: expect.anything() }),
+    ]);
+    expect(listing.found[0].classes?.made).toBe(1);
+    // One of each, for the contact the flow made.
+    expect(sweepOrg.statements.filter((soql) => soql.includes('PersonContactId IN'))).toHaveLength(
+      1,
+    );
+    expect(
+      sweepOrg.statements.filter((soql) => soql.startsWith('SELECT Id, CreatedDate FROM Account')),
+    ).toHaveLength(1);
+    // A page of 2 000 of each object the run's user created in its window,
+    // the run's own accounts among them, and a few more.
+    expect(sweepOrg.statements.length).toBeLessThan(2 * (SIZE / 2_000 + 1) + 20);
+    // Nothing per record but the reading: a slow runner has ample room.
+    expect(took).toBeLessThan(20_000);
+  }, 60_000);
+
+  it('counts for another part of the run neither the contact of its person account nor the post of its case’s creation, and still what a flow hung under them', async () => {
+    // The loop that counts another part's records read neither flag: the
+    // removal of the part's summary was said to leave those records of that
+    // part, which its own sweep never counts, the platform deleting them with
+    // their account and their case.
+    const PERSON = nth('001', 2);
+    const CASE = nth('500', 1);
+    const org = platformOrg();
+    org.add(
+      'Account',
+      made(BUSINESS, { IsPersonAccount: false }),
+      made(PERSON, { IsPersonAccount: true }),
+    );
+    org.add('Contact', made(nth('003', 1), { IsPersonAccount: true, AccountId: PERSON }));
+    org.add('Case', made(CASE));
+    org.add('FeedItem', made(nth('0D5', 1), { Type: 'CreateRecordEvent', ParentId: CASE }));
+    // A flow's task under the other part's case: that part's.
+    org.add('Task', made(nth('00T', 1), { WhatId: CASE }));
+
+    const listing = await listSweep(
+      sweepOrgOf(org.conn as never, 'test'),
+      runOf([{ objectApiName: 'Account', ids: [BUSINESS] }], {
+        otherParts: [
+          {
+            part: 1,
+            created: [
+              { objectApiName: 'Account', ids: [PERSON] },
+              { objectApiName: 'Case', ids: [CASE] },
+            ],
+          },
+        ],
+        remap: new Set([BUSINESS, PERSON, CASE].map((x) => x.slice(0, 15))),
+      }),
+    );
+
+    expect(listing.otherParts).toEqual([
+      { part: 1, objects: [{ objectApiName: 'Task', count: 1 }] },
+    ]);
+    expect(listing.found).toEqual([]);
+    expect(listing.unread).toEqual([]);
   });
 });
 
