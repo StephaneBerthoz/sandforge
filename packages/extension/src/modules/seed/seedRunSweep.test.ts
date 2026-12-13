@@ -429,6 +429,26 @@ describe('seedWrittenBetween', () => {
     expect(statements).toHaveLength(5);
   });
 
+  it('reads a hundred thousand records of an object in linear time', async () => {
+    const ids = Array.from({ length: 100_000 }, (_, i) => fakeId('003', i + 1));
+    const { org, statements } = orgDating(
+      Object.fromEntries(ids.map((id) => [id, '2026-10-18T09:00:00.000+0000'])),
+    );
+
+    const started = performance.now();
+    const written = await seedWrittenBetween(org, [{ objectApiName: 'Contact', ids }]);
+    const took = performance.now() - started;
+
+    expect(statements).toHaveLength(500);
+    expect(written).toEqual({
+      first: '2026-10-18T09:00:00.000Z',
+      last: '2026-10-18T09:00:00.000Z',
+    });
+    // Copying the found ids at each record took 58 s at this count, 33 ms
+    // before; the bound leaves a slow runner ample room and fails the copy.
+    expect(took).toBeLessThan(10_000);
+  }, 30_000);
+
   it('dates nothing when none of the records could be read, and the sweep then sweeps nothing', async () => {
     const { org } = orgDating({});
 

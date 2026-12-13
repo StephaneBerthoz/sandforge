@@ -141,8 +141,10 @@ async function createdRead(
         if (!Number.isFinite(at)) continue;
         first = Math.min(first, at);
         last = Math.max(last, at);
-        if (typeof id === 'string')
-          found.set(objectApiName, [...(found.get(objectApiName) ?? []), id]);
+        if (typeof id !== 'string') continue;
+        const ids = found.get(objectApiName);
+        if (ids === undefined) found.set(objectApiName, [id]);
+        else ids.push(id);
       }
     }
   }
