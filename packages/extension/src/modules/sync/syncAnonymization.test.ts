@@ -417,6 +417,29 @@ describe('anonymizeSyncRow', () => {
     expect(changed).toBe(3);
   });
 
+  it('looks for a last name alone where its field says first too: the first applicant’s last name', () => {
+    const applicant = ['First_Applicant_First_Name__c', 'First_Applicant_Last_Name__c'].map(
+      (name) => ({ name, treatment: syncTreatmentOf('Loan__c', { name, type: 'string' }) }),
+    );
+    const row: Record<string, unknown> = {
+      First_Applicant_First_Name__c: 'Dean',
+      First_Applicant_Last_Name__c: 'Martinez',
+      Reference__c: 'Loan of Dean Martinez',
+      Label__c: 'Martinez',
+    };
+
+    anonymizeSyncRow(row, applicant, pseudonyms, digest, [
+      { name: 'Reference__c', treatment: 'redact', length: 80 },
+      { name: 'Label__c', treatment: 'redact', length: 80 },
+    ]);
+
+    const first = String(row.First_Applicant_First_Name__c);
+    const last = String(row.First_Applicant_Last_Name__c);
+    expect(last).not.toBe('Martinez');
+    expect(row.Reference__c).toBe(`Loan of ${first} ${last}`);
+    expect(row.Label__c).toBe(last);
+  });
+
   it('looks for the first name only beside the last name: a contact named Dean keeps "Dean of Students" as his title', () => {
     const texts = [
       { name: 'Title', treatment: 'redact' as const, length: 128 },

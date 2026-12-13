@@ -350,6 +350,45 @@ describe('redactShortText', () => {
     expect(redactShortText('Wei Li', { known: wei, digest, length: 80 })).toBe('Avery Li');
   });
 
+  it('takes a field for a first name by the words of its name, never one that names a last name too', () => {
+    // "First" alone named the last name of a first applicant a first name: it
+    // was looked for only beside one, and stayed whole in the text.
+    const known: KnownValue[] = [
+      { original: 'Dean', masked: 'Jordan', field: 'First_Applicant_First_Name__c' },
+      { original: 'Martinez', masked: 'Lane', field: 'First_Applicant_Last_Name__c' },
+      { original: 'Roe', masked: 'Hale', field: 'First_Borrower_Surname__c' },
+      { original: 'Kowalski', masked: 'Ash', field: 'FirstName_LastName__c' },
+    ];
+    const redact = (text: string): string => redactShortText(text, { known, digest, length: 80 });
+    expect(redact('Loan of Dean Martinez')).toBe('Loan of Jordan Lane');
+    expect(redact('Martinez')).toBe('Lane');
+    expect(redact('Borrower Roe')).toBe('Borrower Hale');
+    expect(redact('Kowalski')).toBe('Ash');
+    // A whole name in a field whose name says "first" and no first name: looked for alone.
+    const contact: KnownValue[] = [
+      { original: 'Dean Martinez', masked: 'Avery Lane', field: 'First_Contact_Name__c' },
+    ];
+    expect(redactShortText('Call Dean Martinez', { known: contact, digest, length: 80 })).toBe(
+      'Call Avery Lane',
+    );
+    // Its first name, a given name, a prénom or a Vorname is one.
+    for (const field of [
+      'FirstName',
+      'CustomerFirstName__c',
+      'Given_Name__c',
+      'Prenom__c',
+      'Vorname__c',
+    ]) {
+      const named: KnownValue[] = [
+        { original: 'Dean', masked: 'Jordan', field },
+        { original: 'Martinez', masked: 'Lane', field: 'LastName' },
+      ];
+      expect(redactShortText('Dean of Students', { known: named, digest, length: 80 }), field).toBe(
+        'Dean of Students',
+      );
+    }
+  });
+
   it('still takes a value alone where it does not say which field it came from', () => {
     // A value given without its field is looked for as before 1.91.0.
     const known: KnownValue[] = [

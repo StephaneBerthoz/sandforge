@@ -300,15 +300,26 @@ function isPlaceholder(original: string): boolean {
 }
 
 /**
- * A field that holds a first name, by its API name: one that says "first",
- * as Sync draws a first name for it — `FirstName`, `First_Name__c` —, a
- * given name, a "prénom", a "Vorname".
+ * The words of a field's API name that say it holds a first name, as the
+ * personal data detector reads a person's name: a first name, a given name, a
+ * "prénom", a "Vorname" — `FirstName`, `First_Name__c`, `CustomerFirstName__c`.
  */
-const FIRST_NAME_FIELD = /first|given|pr[eé]nom|vorname/i;
+const FIRST_NAME_FIELD = /first[\s_]?name|given[\s_]?name|pr[eé]noms?|vornamen?/i;
+
+/**
+ * The words that say a field holds a last name, whatever else its name says:
+ * "first" alone took `First_Applicant_Last_Name__c` for a first name, and the
+ * last name, looked for only beside one, stayed whole in the text.
+ */
+const LAST_NAME_FIELD = /last|surname|maiden|nachname|apellido/i;
 
 /** Whether a value of the record is a first name, by the field it says it came from. */
 function isFirstName(value: KnownValue): boolean {
-  return value.field !== undefined && FIRST_NAME_FIELD.test(value.field);
+  return (
+    value.field !== undefined &&
+    FIRST_NAME_FIELD.test(value.field) &&
+    !LAST_NAME_FIELD.test(value.field)
+  );
 }
 
 /**

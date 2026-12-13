@@ -844,6 +844,37 @@ describe('ForgeAnonymizer', () => {
       expect(row.Description).toBe('Card [CARD NUMBER], exp 12/27');
     });
 
+    it('looks for a last name alone where its field says first too: the first applicant’s last name', () => {
+      const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
+        objectApiName: 'Loan__c',
+        records: [
+          {
+            First_Applicant_First_Name__c: 'Dean',
+            First_Applicant_Last_Name__c: 'Martinez',
+            Reference__c: 'Loan of Dean Martinez',
+            Label__c: 'Martinez',
+          },
+        ],
+        sourceIds: ['a00000000000001AAA'],
+        fields: [
+          { name: 'First_Applicant_First_Name__c', type: 'string' },
+          { name: 'First_Applicant_Last_Name__c', type: 'string' },
+        ],
+        methods: {},
+        everything: true,
+        texts: [
+          { name: 'Reference__c', type: 'string', length: 80 },
+          { name: 'Label__c', type: 'string', length: 80 },
+        ],
+      });
+
+      const first = String(row.First_Applicant_First_Name__c);
+      const last = String(row.First_Applicant_Last_Name__c);
+      expect(last).not.toBe('Martinez');
+      expect(row.Reference__c).toBe(`Loan of ${first} ${last}`);
+      expect(row.Label__c).toBe(last);
+    });
+
     it('looks for the first name only beside the last name: a contact named Dean keeps "Dean of Students" as his title', () => {
       const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
         objectApiName: 'Contact',
