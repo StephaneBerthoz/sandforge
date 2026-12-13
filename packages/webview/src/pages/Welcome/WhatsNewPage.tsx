@@ -88,6 +88,38 @@ const CATEGORY_ICONS: Record<FeatureCategory, React.ReactNode> = {
  * name.
  */
 export const WHATS_NEW: Readonly<Record<string, readonly Feature[]>> = {
+  '1.91.0': [
+    {
+      category: 'fix',
+      titleKey: 'onboarding.whatsNew.stoppedCall1910',
+      descKey: 'onboarding.whatsNew.stoppedCall1910Desc',
+      navigateTo: 'sync',
+    },
+    {
+      category: 'fix',
+      titleKey: 'onboarding.whatsNew.parentKept1910',
+      descKey: 'onboarding.whatsNew.parentKept1910Desc',
+      navigateTo: 'forge',
+    },
+    {
+      category: 'feature',
+      titleKey: 'onboarding.whatsNew.cycleLookups1910',
+      descKey: 'onboarding.whatsNew.cycleLookups1910Desc',
+      navigateTo: 'sync',
+    },
+    {
+      category: 'improvement',
+      titleKey: 'onboarding.whatsNew.shortTexts1910',
+      descKey: 'onboarding.whatsNew.shortTexts1910Desc',
+      navigateTo: 'forge',
+    },
+    {
+      category: 'improvement',
+      titleKey: 'onboarding.whatsNew.dataopsResume1910',
+      descKey: 'onboarding.whatsNew.dataopsResume1910Desc',
+      navigateTo: 'dataops',
+    },
+  ],
   '1.90.0': [
     {
       category: 'feature',
@@ -245,35 +277,6 @@ export const WHATS_NEW: Readonly<Record<string, readonly Feature[]>> = {
       titleKey: 'onboarding.whatsNew.rules1860',
       descKey: 'onboarding.whatsNew.rules1860Desc',
       navigateTo: 'autopilot',
-    },
-  ],
-  '1.85.0': [
-    {
-      category: 'fix',
-      titleKey: 'onboarding.whatsNew.rewind1850',
-      descKey: 'onboarding.whatsNew.rewind1850Desc',
-      navigateTo: 'checkpoint',
-    },
-    {
-      category: 'fix',
-      titleKey: 'onboarding.whatsNew.storage1850',
-      descKey: 'onboarding.whatsNew.storage1850Desc',
-    },
-    {
-      category: 'fix',
-      titleKey: 'onboarding.whatsNew.lock1850',
-      descKey: 'onboarding.whatsNew.lock1850Desc',
-    },
-    {
-      category: 'improvement',
-      titleKey: 'onboarding.whatsNew.frozenLock1850',
-      descKey: 'onboarding.whatsNew.frozenLock1850Desc',
-      navigateTo: 'frozen',
-    },
-    {
-      category: 'improvement',
-      titleKey: 'onboarding.whatsNew.mute1850',
-      descKey: 'onboarding.whatsNew.mute1850Desc',
     },
   ],
 };
