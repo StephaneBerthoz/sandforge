@@ -142,6 +142,9 @@ function withoutAccountNames(datasetDir: string): void {
  */
 const SAS_IN_REPO = join(findRepoRoot(process.cwd()), `.contract-sas-${process.pid}`);
 
+/** A dataset folder inside this repository, which the command refuses before it reads it. */
+const DATASET_IN_REPO = join(findRepoRoot(process.cwd()), `.contract-dataset-${process.pid}`);
+
 /** The memory org, set up as `over` says, every write it is sent named. */
 function frozenOrg(over: FrozenOrg = {}): ArrangedOrgs {
   const writes: string[] = [];
@@ -199,6 +202,7 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
   // Never made by a run that holds the contract: taken away if one made it.
   rmSync(SAS_IN_REPO, { recursive: true, force: true });
+  rmSync(DATASET_IN_REPO, { recursive: true, force: true });
 });
 
 /** A load of the dataset into TGT, with `extra`; its dry run drops --yes. */
@@ -309,9 +313,6 @@ const ROWS: Array<RefusalRow & { org?: FrozenOrg }> = [
   {
     name: 'a sas inside the repository the command runs from',
     code: 'SAS_PATH_REFUSED',
-    // A --dataset inside the repository is refused by the handler under the
-    // same class, as the panel's error "! frozen:load:error … [SAS_PATH_REFUSED]",
-    // with no "refused" and no coded line: an open gap, not played here.
     refusalClass: 'InsideRepoPathError',
     line: ['load', '--config', '<config>', '--target', 'TGT', '--yes', '--sas-dir', SAS_IN_REPO],
     dryLine: [
@@ -326,6 +327,17 @@ const ROWS: Array<RefusalRow & { org?: FrozenOrg }> = [
     ],
     exit: FAILED_EXIT,
     // Refused before anything is read, as the real run is.
+    dryRun: { as: 'refused', exit: FAILED_EXIT },
+    coded: true,
+  },
+  {
+    // Refused by the handler alone, it ended as the panel's error
+    // "! frozen:load:error … [SAS_PATH_REFUSED]", with no "refused" and no
+    // coded line.
+    name: 'a dataset inside the repository the command runs from',
+    code: 'SAS_PATH_REFUSED',
+    ...loadOf('--dataset', DATASET_IN_REPO),
+    exit: FAILED_EXIT,
     dryRun: { as: 'refused', exit: FAILED_EXIT },
     coded: true,
   },
@@ -345,5 +357,6 @@ describe('sandforge-frozen load, refused before its first write, the four ways a
     expect(breaches).toEqual(row.known ?? []);
     // Nothing made inside the repository either.
     expect(existsSync(SAS_IN_REPO)).toBe(false);
+    expect(existsSync(DATASET_IN_REPO)).toBe(false);
   });
 });

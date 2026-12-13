@@ -191,7 +191,12 @@ async function frozenCreated(
   );
   if (orgId === undefined) return { refusal: 'its sas holds no mapping of a load into this org' };
   const load = await new SasReferenceIdMappingStore(sasDir, { orgId, guard }).recorded();
-  if (load?.created === undefined) {
+  // A sas whose only load stopped before it named a record holds its journal
+  // alone: listed as the org's, it holds no mapping of a load, which the
+  // refusal says; said as a load that does not say what it created, it
+  // pointed at a mapping that was never written.
+  if (load === undefined) return { refusal: 'its sas holds no mapping of a load into this org' };
+  if (load.created === undefined) {
     return { refusal: 'its sas holds no load that says which records it created' };
   }
   const objects = loadCreatedRecords(load);

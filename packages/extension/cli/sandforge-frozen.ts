@@ -198,7 +198,11 @@ import {
   wouldBeRefusedLine,
   type RunRefusal,
 } from './runRefused.js';
-import { loadProductionRefusal, sasInRepositoryRefusal } from './frozenRefusals.js';
+import {
+  datasetInRepositoryRefusal,
+  loadProductionRefusal,
+  sasInRepositoryRefusal,
+} from './frozenRefusals.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 import {
   DONE_EXIT,
@@ -538,8 +542,8 @@ target, its checkpoint settled, before the command ends.
 
 Exit codes: 0 the step finished — a removal with nothing to take included, and a
 removal's preview once said, its refusals included —, and verify's verdict is
-PASSED; 1 it failed or could not start — a sas inside the repository included
-(SAS_PATH_REFUSED), nothing made there —, verify's verdict is FAILED, a dry run says
+PASSED; 1 it failed or could not start — a sas, or a dataset, inside the repository
+included (SAS_PATH_REFUSED), nothing made there —, verify's verdict is FAILED, a dry run says
 the load would be refused, a load was refused before it wrote for its production
 target (PRODUCTION_TARGET), for more records than --max-total (MAX_RECORDS), for a
 required field or a record type its configuration does not cover (LOAD_CONFIG), for
@@ -2949,6 +2953,19 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
     process.stderr.write(`${refusedLine(sasRefused)}\n`);
     process.exit(FAILED_EXIT);
   }
+  // A dataset inside it too, under the same code, by the steps that read or
+  // write it: refused by the handler alone, it ended as the panel's error,
+  // with no `refused` and no line naming its code.
+  const datasetRefused =
+    !replay &&
+    (args.step === 'extract' || args.step === 'load' || args.step === 'verify') &&
+    typeof config.datasetDir === 'string'
+      ? datasetInRepositoryRefusal(config.datasetDir)
+      : undefined;
+  if (datasetRefused) {
+    process.stderr.write(`${refusedLine(datasetRefused)}\n`);
+    process.exit(FAILED_EXIT);
+  }
   // Its owner's alone when this run makes it (`sasFolder.ts`): a sas it is
   // given that is there keeps its mode, the default one is shut.
   if (!replay) makeSasFolderSync(sasDir);
@@ -3652,13 +3669,10 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
     if (targetOrgId === undefined) return;
     const orgId = targetOrgId;
     // Made in the read: outside a checkout its guard throws, said as unread.
-    const calls = await loadCallsOf(
-      () =>
-        replay
-          ? replay.stores.replays.mappingStoreOf(replay.folder, orgId)
-          : new SasReferenceIdMappingStore(sasDir, { orgId }),
-      loadedAt,
-    );
+    // Made in the read, by a guard that finds no repository where none is:
+    // made with the repository's alone, outside a checkout, the sas was said
+    // unread and the call named nowhere.
+    const calls = await loadCallsOf(() => storeOfTarget(orgId), loadedAt);
     loadCalls = { calls, readsALoad: loadedAt !== undefined };
     let ahead: number | undefined;
     /** What the listing made of the load's own call: settled, or why it stays named. */

@@ -259,6 +259,29 @@ describe('the records a resource created', () => {
     });
   });
 
+  it('says a sas whose only load stopped during its first call holds no mapping, rather than a load that does not say', async () => {
+    const sas = await store.prepareFolder(ORG_ID, ENV, 'frozen/claims');
+    // A process that is not running: the load killed during its first call.
+    writeFileSync(
+      join(sas, `referenceid-mapping.${ORG_ID}.load-${Date.parse(AT)}.ndjson`),
+      [
+        { journal: { startedAt: AT, pid: 2_147_483_646 } },
+        { at: AT, object: 'Account', sending: 2 },
+      ]
+        .map((line) => `${JSON.stringify(line)}\n`)
+        .join(''),
+    );
+    const state = stateWith('claims', {
+      kind: 'frozen',
+      status: 'applied',
+      run: { n: 1, script: 'sandforge-frozen', sas: 'frozen/claims', startedAt: AT, objects: [] },
+    });
+
+    expect(await createdByResource(state, 'claims', where, { store, journalDir })).toEqual({
+      refusal: 'claims: its sas holds no mapping of a load into this org',
+    });
+  });
+
   it('reads a replay’s from its mapping, kept with the replays in the store of checkpoints: what it created, never what it linked to', async () => {
     await replayed();
     const state = stateWith('test-data', {

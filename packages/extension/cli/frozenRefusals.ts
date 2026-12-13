@@ -1,6 +1,7 @@
 /**
  * What `sandforge-frozen` refuses itself, before the panel's handler is asked
- * anything: a load into a production org, and a sas inside the repository.
+ * anything: a load into a production org, and a sas or a dataset inside the
+ * repository.
  *
  * Both were the handler's to refuse. A production target went as the panel's
  * error, `GUARD_REFUSED` under `posted`, with no `refused` a pipeline reads
@@ -69,6 +70,32 @@ export function sasInRepositoryRefusal(
     message:
       `${new InsideRepoPathError(resolve(sasDir), repository.repoRoot).message} Nothing was created ` +
       'there: give --sas-dir, or the configuration’s sasDir, a folder outside it.',
+  };
+}
+
+/**
+ * Why the command will not read or write the dataset at `datasetDir`: it is
+ * inside the repository the command runs from, as {@link sasInRepositoryRefusal}
+ * refuses a sas there, under the same code. Refused by the panel's handler
+ * alone, it ended as its error, `! frozen:load:error … [SAS_PATH_REFUSED]`,
+ * with no `refused` a pipeline reads and no line naming the code. Undefined
+ * outside it, and when no repository holds the folder the command runs from.
+ *
+ * @param guard - The repository's guard; found above the folder the command
+ *   runs from unless given.
+ */
+export function datasetInRepositoryRefusal(
+  datasetDir: string,
+  guard?: SasPathGuard,
+): RunRefusal | undefined {
+  const repository = guard ?? repositoryGuard();
+  if (repository === undefined || !repository.isInsideRepo(datasetDir)) return undefined;
+  return {
+    code: SAS_PATH_REFUSED,
+    message:
+      `${new InsideRepoPathError(resolve(datasetDir), repository.repoRoot).message} Nothing was ` +
+      'read or written there: give --dataset, or the configuration’s datasetDir, a folder ' +
+      'outside it.',
   };
 }
 

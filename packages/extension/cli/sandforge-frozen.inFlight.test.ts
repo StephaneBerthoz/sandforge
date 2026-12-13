@@ -308,17 +308,16 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       vi.spyOn(process, 'cwd').mockReturnValue(dir);
     });
 
-    it('ends a removal with nothing recorded as done, where the store it made threw', async () => {
-      // The error thrown as the store was made ended the step on it, exit 1.
+    it('ends a removal with nothing recorded as done, the sas read all the same', async () => {
+      // The error thrown as the store was made ended the step on it, exit 1;
+      // then the sas was said unread.
       expect(await remove('--yes')).toBe(0);
 
       expect(stdout).toContain('No load into TGT is recorded in this sas: nothing to remove.');
-      expect(stdout).toContain(
-        '  warning: the journals of the sas could not be read (No repository root found above ',
-      );
+      expect(stdout).not.toContain('could not be read');
     });
 
-    it('answers a preview in JSON, the journals said unread, exit 0', async () => {
+    it('names the call of the load killed, where it said the journals could not be read', async () => {
       killedJournal(dir, [
         ...WROTE_ACCOUNT_AND_CASE,
         { at: CALL_AT, object: 'Contact', sending: 3 },
@@ -327,8 +326,11 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       expect(await remove('--preview', '--json')).toBe(0);
 
       expect(JSON.parse(stdout)).toMatchObject({ tool: 'sandforge-frozen', step: 'remove' });
-      expect(stderr).toContain(
-        '  warning: the journals of the sas could not be read (No repository root found above ',
+      expect(stderr).not.toContain('could not be read');
+      expect(stderr).toMatch(
+        new RegExp(
+          ` {2}the load of \\S+ stopped during a call of 3 Contact row\\(s\\), sent at ${CALL_AT.replace(/\./g, '\\.')}: `,
+        ),
       );
     });
   });

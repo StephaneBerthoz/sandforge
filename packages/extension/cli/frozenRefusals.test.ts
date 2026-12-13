@@ -3,7 +3,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SasPathGuard } from '../src/modules/frozendataset/SasPathGuard.js';
-import { loadProductionRefusal, sasInRepositoryRefusal } from './frozenRefusals.js';
+import {
+  datasetInRepositoryRefusal,
+  loadProductionRefusal,
+  sasInRepositoryRefusal,
+} from './frozenRefusals.js';
 import { productionTargetRefusal } from './targetKind.js';
 
 const ORG = '00D000000000009AAA';
@@ -42,6 +46,28 @@ describe('loadProductionRefusal', () => {
     expect(loadProductionRefusal('TGT', { id: ORG, orgType: 'Production' })?.code).toBe(
       'PRODUCTION_TARGET',
     );
+  });
+});
+
+describe('datasetInRepositoryRefusal', () => {
+  const root = join(tmpdir(), 'checkout');
+  const guard = new SasPathGuard(root);
+
+  it('refuses a dataset inside the repository under the code of a sas there', () => {
+    const refused = datasetInRepositoryRefusal(join(root, 'dataset'), guard);
+
+    expect(refused?.code).toBe('SAS_PATH_REFUSED');
+    expect(refused?.message).toContain(
+      `Refusing output path inside the repository: ${join(root, 'dataset')}`,
+    );
+    expect(refused?.message).toContain(
+      'Nothing was read or written there: give --dataset, or the configuration’s datasetDir, ' +
+        'a folder outside it.',
+    );
+  });
+
+  it('lets a dataset outside it through', () => {
+    expect(datasetInRepositoryRefusal(join(tmpdir(), 'dataset'), guard)).toBeUndefined();
   });
 });
 
