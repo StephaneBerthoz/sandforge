@@ -7,6 +7,9 @@ import {
   parseRecordTypeCountsWithMaster,
   partsOfRecordType,
   recordTypeBlockedMessage,
+  recordTypeBlockedMessageWithoutMapping,
+  recordTypeBlockedReason,
+  recordTypeBlockedReasonWithoutMapping,
   recordTypeCountSoql,
   recordTypesTheTargetLacks,
   unavailableRecordTypeUses,
@@ -207,6 +210,27 @@ describe('messages', () => {
         'the target org, or map it to an active one the running user has.',
     );
   });
+
+  it('offers no mapping to a module that has none, and gives the same fix otherwise', () => {
+    // Autopilot matches record types by API name, with no mapping on its page
+    // or its command line: "or map it to one they have" was a way it did not have.
+    expect(recordTypeBlockedMessageWithoutMapping(partner)).toBe(
+      'RECORD_TYPE_UNAVAILABLE: 2 Account records use record type Partner_Account (Partner Account), ' +
+        'which the running user cannot use in the target org. Give the running user access to ' +
+        'record type Partner_Account on Account.',
+    );
+    expect(recordTypeBlockedReasonWithoutMapping(legacy)).toBe(
+      '1 Account record uses record type Legacy_Account (Legacy Account), which is inactive in ' +
+        'the target org. Activate record type Legacy_Account on Account in the target org.',
+    );
+  });
+
+  it('keeps the mapping in the reason of the modules that offer one', () => {
+    expect(recordTypeBlockedReason(partner)).toMatch(/, or map it to one they have\.$/);
+    expect(recordTypeBlockedReason(legacy)).toMatch(
+      /, or map it to an active one the running user has\.$/,
+    );
+  });
 });
 
 describe('record type counts', () => {
@@ -353,6 +377,30 @@ describe('recordTypesTheTargetLacks', () => {
       'RECORD_TYPE_UNMAPPED: 2 Account records use record type Retired, which is inactive in ' +
         'the source org: no record type of the target org is mapped to it. Map it to one the ' +
         'running user has on Account.',
+    );
+  });
+
+  it('says what to do without a mapping, for a module that matches record types by API name', () => {
+    const [retired, sourceOnly] = recordTypesTheTargetLacks(
+      'Account',
+      new Map([
+        [SOURCE_ONLY, 1],
+        [RETIRED, 2],
+      ]),
+      target,
+      source,
+    );
+
+    expect(sourceOnly && recordTypeBlockedMessageWithoutMapping(sourceOnly)).toBe(
+      'RECORD_TYPE_UNMAPPED: 1 Account record uses record type Source_Only (Source only), which ' +
+        'has no active Account record type of that API name in the target org. Create or ' +
+        'activate record type Source_Only on Account in the target org.',
+    );
+    expect(retired && recordTypeBlockedMessageWithoutMapping(retired)).toBe(
+      'RECORD_TYPE_UNMAPPED: 2 Account records use record type Retired, which is inactive in ' +
+        'the source org: the run matches only the active record types of the two orgs, by API ' +
+        'name. Activate record type Retired on Account in the source org, with one of that API ' +
+        'name active in the target org.',
     );
   });
 });

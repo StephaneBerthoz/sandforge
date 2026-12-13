@@ -377,38 +377,70 @@ function titleOf(use: UnavailableRecordTypeUse): string {
  * no fallback for a record type and does not write the object at all.
  */
 export function recordTypeBlockedReason(use: UnavailableRecordTypeUse): string {
+  return blockedReason(use, true);
+}
+
+/**
+ * {@link recordTypeBlockedReason} for a module whose user maps no record type:
+ * Autopilot, which matches the two orgs' active types by API name and has no
+ * mapping to offer, on its page or its command line. Its reason ended on "or
+ * map it to one they have", a way through it did not have.
+ *
+ * A function apart rather than an option: the modules that map pass
+ * {@link recordTypeBlockedReason} to `map`, which hands it an index second.
+ */
+export function recordTypeBlockedReasonWithoutMapping(use: UnavailableRecordTypeUse): string {
+  return blockedReason(use, false);
+}
+
+/** {@link recordTypeBlockedReason}, with the mapping a module offers or not. */
+function blockedReason(use: UnavailableRecordTypeUse, mapping: boolean): string {
   const uses = use.recordCount === 1 ? 'uses' : 'use';
   if (use.unmapped && use.inactiveInSource) {
-    return (
-      `${countOf(use)} ${uses} record type ${titleOf(use)}, which is inactive in the source ` +
-      `org: no record type of the target org is mapped to it. Map it to one the running user ` +
-      `has on ${use.objectApiName}.`
-    );
+    return mapping
+      ? `${countOf(use)} ${uses} record type ${titleOf(use)}, which is inactive in the source ` +
+          `org: no record type of the target org is mapped to it. Map it to one the running user ` +
+          `has on ${use.objectApiName}.`
+      : `${countOf(use)} ${uses} record type ${titleOf(use)}, which is inactive in the source ` +
+          `org: the run matches only the active record types of the two orgs, by API name. ` +
+          `Activate record type ${use.developerName} on ${use.objectApiName} in the source org, ` +
+          `with one of that API name active in the target org.`;
   }
   if (use.unmapped) {
     return (
       `${countOf(use)} ${uses} record type ${titleOf(use)}, which has no active ` +
       `${use.objectApiName} record type of that API name in the target org. Create or activate ` +
-      `record type ${use.developerName} on ${use.objectApiName} in the target org, or map it to ` +
-      `one the running user has.`
+      `record type ${use.developerName} on ${use.objectApiName} in the target org` +
+      (mapping ? ', or map it to one the running user has.' : '.')
     );
   }
   if (use.inactive) {
     return (
       `${countOf(use)} ${uses} record type ${titleOf(use)}, which is inactive in the target ` +
       `org. Activate record type ${use.developerName} on ${use.objectApiName} in the target ` +
-      `org, or map it to an active one the running user has.`
+      `org` +
+      (mapping ? ', or map it to an active one the running user has.' : '.')
     );
   }
   return (
     `${countOf(use)} ${uses} record type ${titleOf(use)}, which the running user cannot use ` +
     `in the target org. Give the running user access to record type ${use.developerName} on ` +
-    `${use.objectApiName}, or map it to one they have.`
+    `${use.objectApiName}` +
+    (mapping ? ', or map it to one they have.' : '.')
   );
 }
 
 /** {@link recordTypeBlockedReason}, led by its code for a panel that translates errors by code. */
 export function recordTypeBlockedMessage(use: UnavailableRecordTypeUse): string {
-  const code = use.unmapped ? RECORD_TYPE_UNMAPPED : RECORD_TYPE_UNAVAILABLE;
-  return `${code}: ${recordTypeBlockedReason(use)}`;
+  return `${codeOf(use)}: ${recordTypeBlockedReason(use)}`;
+}
+
+/** {@link recordTypeBlockedReasonWithoutMapping}, led by its code as {@link recordTypeBlockedMessage}. */
+export function recordTypeBlockedMessageWithoutMapping(use: UnavailableRecordTypeUse): string {
+  return `${codeOf(use)}: ${recordTypeBlockedReasonWithoutMapping(use)}`;
+}
+
+/** The code a held-back record type's message starts with. */
+function codeOf(use: UnavailableRecordTypeUse): string {
+  return use.unmapped ? RECORD_TYPE_UNMAPPED : RECORD_TYPE_UNAVAILABLE;
 }

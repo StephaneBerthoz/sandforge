@@ -651,10 +651,10 @@ describe('sandforge-autopilot — the run summary', () => {
       `  ${'Opportunity'.padEnd(28)} written 1  linked 0  refused 2`,
       '      RECORD_TYPE_UNAVAILABLE [RecordTypeId] x1: 1 Opportunity record uses record type ' +
         'Hidden_Deal, which the running user cannot use in the target org. Give the running ' +
-        'user access to record type Hidden_Deal on Opportunity, or map it to one they have.',
+        'user access to record type Hidden_Deal on Opportunity.',
       '      RECORD_TYPE_UNAVAILABLE [RecordTypeId] x1: 1 Opportunity record uses record type ' +
         'Partner_Deal, which the running user cannot use in the target org. Give the running ' +
-        'user access to record type Partner_Deal on Opportunity, or map it to one they have.',
+        'user access to record type Partner_Deal on Opportunity.',
       // The one on Master went in without a type, and the target, whose
       // other types are closed to the user, keeps it on Master.
       'record types the target gave the records created without one (1 object(s)):',

@@ -721,7 +721,7 @@ describe('AutopilotExecutor.recordTypesHeldBackOf — what a plan says a closed 
     message:
       '2 Opportunity records use record type SFX_Hidden (SFX Hidden), which the running user ' +
       'cannot use in the target org. Give the running user access to record type SFX_Hidden ' +
-      'on Opportunity, or map it to one they have.',
+      'on Opportunity.',
   };
 
   it('announces, of a table cut to its first five, the two the run holds back, as the run then says them', async () => {

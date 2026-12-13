@@ -4893,8 +4893,7 @@ describe('AutopilotExecutor — a record on a record type the running user canno
   const closedTo = (count: number, developerName: string, name: string): string =>
     `${count} Opportunity record${count === 1 ? ' uses' : 's use'} record type ` +
     `${developerName} (${name}), which the running user cannot use in the target org. Give ` +
-    `the running user access to record type ${developerName} on Opportunity, or map it to ` +
-    `one they have.`;
+    `the running user access to record type ${developerName} on Opportunity.`;
 
   /** Every reason anything of the run was refused or held back for. */
   const codesOf = (result: ExecutionResult): string[] =>

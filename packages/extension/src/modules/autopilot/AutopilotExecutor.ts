@@ -109,8 +109,8 @@ import {
 import {
   RECORD_TYPE_UNAVAILABLE,
   parseRecordTypeCountsWithMaster,
-  recordTypeBlockedMessage,
-  recordTypeBlockedReason,
+  recordTypeBlockedMessageWithoutMapping,
+  recordTypeBlockedReasonWithoutMapping,
   unavailableRecordTypeUses,
   withRecordTypeNames,
   type RecordTypeAvailability,
@@ -877,7 +877,8 @@ function recordTypeRefusal(use: UnavailableRecordTypeUse): AutopilotRefusal {
     statusCode: RECORD_TYPE_UNAVAILABLE,
     fields: ['RecordTypeId'],
     count: use.recordCount,
-    message: recordTypeBlockedReason(use),
+    // Autopilot maps no record type: its reason offers no mapping.
+    message: recordTypeBlockedReasonWithoutMapping(use),
   };
 }
 
@@ -2312,7 +2313,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         success: state.written,
         linked: state.linked,
         failure: state.failed,
-        errors: [...held.map(recordTypeBlockedMessage), ...state.errors],
+        errors: [...held.map(recordTypeBlockedMessageWithoutMapping), ...state.errors],
         refusals: [...state.refusals.list(), ...held.map(recordTypeRefusal)].sort(
           (a, b) => b.count - a.count,
         ),

@@ -333,7 +333,7 @@ describe('sandforge-autopilot — the matrix of five accounts and five opportuni
       message:
         '2 Opportunity records use record type SFX_Hidden (SFX Hidden), which the running user ' +
         'cannot use in the target org. Give the running user access to record type SFX_Hidden ' +
-        'on Opportunity, or map it to one they have.',
+        'on Opportunity.',
     };
 
     it('announces the two opportunities a closed record type holds back, in --json and on its line', async () => {
