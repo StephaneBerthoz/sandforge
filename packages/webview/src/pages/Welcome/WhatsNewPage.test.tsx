@@ -339,6 +339,16 @@ describe('WhatsNewPage', () => {
     expect(featureReleasesBefore('1.89.0', '1.90.0')).toBe(0);
   });
 
+  it('leaves out of the count the feature release that was never published', () => {
+    // 1.48.0 was followed by 1.50.0: no tag, no changelog entry, no highlight
+    // for 1.49.0. From 1.48.0 the line said 40 releases where the changelog
+    // holds 39.
+    expect(featureReleasesBefore('1.89.0', '1.48.0')).toBe(39);
+    expect(featureReleasesBefore('1.89.0', '1.49.2')).toBe(39);
+    expect(featureReleasesBefore('1.50.0', '1.48.0')).toBe(0);
+    expect(featureReleasesBefore('1.51.0', '1.47.0')).toBe(2);
+  });
+
   it('shows the newest release listed before a patch release that lists nothing, as Help asks with no version last opened', () => {
     const patch = patchOf(LISTED);
     expect(WHATS_NEW[patch]).toBeUndefined();
@@ -377,7 +387,8 @@ describe('WhatsNewPage', () => {
     // As text, 1.100.0 sorts before 1.89.0 and 1.9.0 after it.
     const [major] = minorOf(LISTED);
     expect(releaseToShow(`${major}.100.0`, `${major}.9.0`)?.version).toBe(LISTED);
-    expect(featureReleasesBefore(`${major}.100.0`, `${major}.9.0`)).toBe(90);
+    // 1.10.0 to 1.99.0, but 1.49.0, which was never published.
+    expect(featureReleasesBefore('1.100.0', '1.9.0')).toBe(89);
   });
 });
 

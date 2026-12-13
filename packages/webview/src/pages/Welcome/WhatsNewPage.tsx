@@ -345,8 +345,15 @@ export function releaseToShow(
 }
 
 /**
+ * Feature releases whose number was skipped: 1.48.0 was followed by 1.50.0,
+ * and no tag, changelog entry or highlight exists for 1.49.0.
+ */
+const NEVER_PUBLISHED: ReadonlySet<string> = new Set(['1.49.0']);
+
+/**
  * The feature releases (x.y.0) after `since` and before `shown`: what the
- * changelog holds that the panel does not show. A patch release brings no
+ * changelog holds that the panel does not show, counted by their numbers,
+ * the numbers never published left out. A patch release brings no
  * highlights (the rule of `WHATS_NEW`), and is not counted. Zero when
  * `since` is not an earlier version of the same major: the releases a former
  * major had after it are not known here, and the changelog link stays below.
@@ -355,7 +362,12 @@ export function featureReleasesBefore(shown: string, since?: string): number {
   const to = SEMVER.exec(shown);
   const from = since === undefined ? null : SEMVER.exec(since);
   if (!to || !from || to[1] !== from[1]) return 0;
-  return Math.max(0, Number(to[2]) - Number(from[2]) - 1);
+  const [major, first, last] = [to[1], Number(from[2]) + 1, Number(to[2]) - 1];
+  let count = 0;
+  for (let minor = first; minor <= last; minor++) {
+    if (!NEVER_PUBLISHED.has(`${major}.${minor}.0`)) count++;
+  }
+  return count;
 }
 
 /** Props for WhatsNewPage component. */
