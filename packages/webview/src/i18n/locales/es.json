@@ -5303,6 +5303,8 @@
         "notReadPastTheMost": "no leído: más allá de las {{limit}} solicitudes que una comparación envía a FieldDefinition",
         "notReadWithin": "no leído en {{limit}} s",
         "morePages": "FieldDefinition respondió con más de una página",
+        "unnamedRows": "FieldDefinition respondió con filas sin nombre de campo",
+        "unanswered": "FieldDefinition no respondió a su consulta",
         "objectMissing": "{{object}} no está en el destino, o el usuario con el que escribe la clonación no puede verlo: Ejecutar lo omite. Despliéguelo (Comparación y luego Desplegar desde diff), haga que den acceso a ese usuario, o déjelo fuera de la clonación.",
         "unreadableSource": "{{object}} no se pudo comparar: la org de origen no lo describió ({{error}}). Vuelva a comparar cuando responda.",
         "unreadableTarget": "{{object}} no se pudo comparar: la org de destino no lo describió ({{error}}). Vuelva a comparar cuando responda.",

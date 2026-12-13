@@ -452,10 +452,15 @@ describe('fieldsGoneOf through a reader that sends the statements together', () 
       hidden: [],
       uncertain: { fields: ['Score__c'], reason: 'not read within 40 s' },
     });
+    // SandForge's own reason, by its code: the page says it in its language.
     expect(gone.get('Case')).toEqual({
       removed: [],
       hidden: [],
-      uncertain: { fields: ['Tier__c'], reason: 'FieldDefinition gave no answer to its statement' },
+      uncertain: {
+        fields: ['Tier__c'],
+        reason: 'FieldDefinition gave no answer to its statement',
+        unread: { code: 'UNANSWERED' },
+      },
     });
   });
 
@@ -540,7 +545,11 @@ describe('fieldsGoneOf through a reader that sends the statements together', () 
     expect(gone.get('Account')).toEqual({
       removed: [],
       hidden: [],
-      uncertain: { fields: ['Due__c'], reason: 'FieldDefinition answered rows with no field name' },
+      uncertain: {
+        fields: ['Due__c'],
+        reason: 'FieldDefinition answered rows with no field name',
+        unread: { code: 'UNNAMED_ROWS' },
+      },
     });
   });
 });

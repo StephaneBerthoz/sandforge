@@ -5303,6 +5303,8 @@
         "notReadPastTheMost": "nicht gelesen: über die {{limit}} Anfragen hinaus, die ein Vergleich an FieldDefinition sendet",
         "notReadWithin": "nicht innerhalb von {{limit}} s gelesen",
         "morePages": "FieldDefinition hat mit mehr als einer Seite geantwortet",
+        "unnamedRows": "FieldDefinition hat mit Zeilen ohne Feldnamen geantwortet",
+        "unanswered": "FieldDefinition hat auf seine Abfrage nicht geantwortet",
         "objectMissing": "{{object}} ist nicht im Ziel, oder der Benutzer, mit dem der Klon schreibt, sieht es nicht: Ausführen überspringt es. Stellen Sie es bereit (Vergleich, dann Aus Diff bereitstellen), lassen Sie diesem Benutzer Zugriff darauf geben, oder lassen Sie es aus dem Klon weg.",
         "unreadableSource": "{{object}} konnte nicht verglichen werden: Die Quell-Org hat es nicht beschrieben ({{error}}). Vergleichen Sie erneut, sobald sie antwortet.",
         "unreadableTarget": "{{object}} konnte nicht verglichen werden: Die Ziel-Org hat es nicht beschrieben ({{error}}). Vergleichen Sie erneut, sobald sie antwortet.",

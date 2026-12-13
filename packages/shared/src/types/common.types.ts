@@ -14,10 +14,19 @@ export type ISODateString = string;
  * - `NOT_READ_WITHIN`: not read within the seconds it may take, `limit`;
  * - `NO_ANSWER_WITHIN`: no answer within the seconds it waits, `limit`;
  * - `MORE_PAGES`: the answer had more than one page, which the read does not
- *   take for the whole.
+ *   take for the whole;
+ * - `UNNAMED_ROWS`: the answer's rows name no field;
+ * - `UNANSWERED`: the reader the statements were handed to answered it
+ *   neither way, its rows or a refusal.
  */
 export type UnreadCode =
-  'STOPPED' | 'PAST_THE_MOST' | 'NOT_READ_WITHIN' | 'NO_ANSWER_WITHIN' | 'MORE_PAGES';
+  | 'STOPPED'
+  | 'PAST_THE_MOST'
+  | 'NOT_READ_WITHIN'
+  | 'NO_ANSWER_WITHIN'
+  | 'MORE_PAGES'
+  | 'UNNAMED_ROWS'
+  | 'UNANSWERED';
 
 /** An {@link UnreadCode}, and the number its reason names. */
 export interface UnreadWhy {

@@ -72,6 +72,21 @@ const MORE_THAN_ONE_PAGE = 'FieldDefinition answered more than one page';
 /** {@link MORE_THAN_ONE_PAGE} by its code, for the page to say it. */
 const MORE_PAGES: UnreadWhy = { code: 'MORE_PAGES' };
 
+/** Why the fields of a statement are not told when its answer's rows name no field. */
+const ROWS_WITHOUT_NAME = 'FieldDefinition answered rows with no field name';
+
+/** {@link ROWS_WITHOUT_NAME} by its code, for the page to say it. */
+const UNNAMED_ROWS: UnreadWhy = { code: 'UNNAMED_ROWS' };
+
+/**
+ * Why the fields of a statement are not told when the reader it was handed
+ * to answered it neither way: no rows, no refusal.
+ */
+const NO_ANSWER = 'FieldDefinition gave no answer to its statement';
+
+/** {@link NO_ANSWER} by its code, for the page to say it. */
+const UNANSWERED: UnreadWhy = { code: 'UNANSWERED' };
+
 /** One page of a Tooling query, as far as the read of `FieldDefinition` needs it. */
 export interface DefinitionsPage {
   /** Whether no page follows. */
@@ -371,7 +386,7 @@ export async function fieldsGoneOf(
             take: (records, more) => {
               if (more === true) return refuse(MORE_THAN_ONE_PAGE, MORE_PAGES);
               const rows = fieldDefinitionsSchema.safeParse(records);
-              if (!rows.success) return refuse('FieldDefinition answered rows with no field name');
+              if (!rows.success) return refuse(ROWS_WITHOUT_NAME, UNNAMED_ROWS);
               answered.add(soql);
               for (const row of rows.data) listed.add(row.QualifiedApiName.toLowerCase());
             },
@@ -382,7 +397,7 @@ export async function fieldsGoneOf(
     requests = await reader.readAll(statements);
     for (const statement of statements) {
       if (!answered.has(statement.soql)) {
-        statement.refused('FieldDefinition gave no answer to its statement');
+        statement.refused(NO_ANSWER, UNANSWERED);
       }
     }
   } else {
@@ -393,7 +408,7 @@ export async function fieldsGoneOf(
           const page = await reader.tooling(statement.soql);
           if (!page.done) throw new Error(MORE_THAN_ONE_PAGE);
           const rows = fieldDefinitionsSchema.safeParse(page.records);
-          if (!rows.success) throw new Error('FieldDefinition answered rows with no field name');
+          if (!rows.success) throw new Error(ROWS_WITHOUT_NAME);
           for (const row of rows.data) listed.add(row.QualifiedApiName.toLowerCase());
         } catch (err: unknown) {
           if (options.stops?.(err) === true) throw err;

@@ -574,6 +574,56 @@ describe('ReviewMetadataTab', () => {
       }
     });
 
+    /*
+     * Rows that name no field and a statement left unanswered went into the
+     * page's sentence in English, "FieldDefinition gave no answer to its
+     * statement" inside the French, German or Japanese around it.
+     */
+    it('says an answer whose rows name no field, and a statement left unanswered, by their codes, in each of the six', async () => {
+      mockDiffs = [
+        entry('A__c', 'unclassified', {
+          orgError: 'FieldDefinition answered rows with no field name',
+          orgErrorCode: 'UNNAMED_ROWS',
+        }),
+        entry('B__c', 'unclassified', {
+          orgError: 'FieldDefinition gave no answer to its statement',
+          orgErrorCode: 'UNANSWERED',
+        }),
+      ];
+      const locales = { en, fr, de, es, 'pt-BR': ptBR, ja };
+      try {
+        for (const [lng, catalogue] of Object.entries(locales)) {
+          await act(async () => {
+            i18n.addResourceBundle(lng, 'translation', catalogue, true, true);
+            await i18n.changeLanguage(lng);
+          });
+          const words = catalogue.forgeRun.review.metadata;
+          const { unmount } = render(<ReviewMetadataTab />);
+          const rows = screen.getByTestId('diff-0').textContent ?? '';
+          const unanswered = screen.getByTestId('diff-1').textContent ?? '';
+          expect(rows, lng).toContain(
+            words.unclassifiedBecause
+              .replace('{{field}}', 'A__c')
+              .replace('{{error}}', words.unnamedRows),
+          );
+          expect(unanswered, lng).toContain(
+            words.unclassifiedBecause
+              .replace('{{field}}', 'B__c')
+              .replace('{{error}}', words.unanswered),
+          );
+          if (lng !== 'en') {
+            expect(rows, lng).not.toContain('answered rows with no field name');
+            expect(unanswered, lng).not.toContain('gave no answer to its statement');
+          }
+          unmount();
+        }
+      } finally {
+        await act(async () => {
+          await i18n.changeLanguage('en');
+        });
+      }
+    });
+
     it('says them in French and in Japanese', async () => {
       mockDiffs = [
         entry('Region__c', 'hidden'),

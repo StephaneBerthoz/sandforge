@@ -5303,6 +5303,8 @@
         "notReadPastTheMost": "not read: past the {{limit}} requests a comparison sends FieldDefinition",
         "notReadWithin": "not read within {{limit}} s",
         "morePages": "FieldDefinition answered more than one page",
+        "unnamedRows": "FieldDefinition answered rows with no field name",
+        "unanswered": "FieldDefinition gave no answer to its statement",
         "objectMissing": "{{object}} is not in the target, or the user the clone writes as cannot see it: Execute skips it. Deploy it (Compare Org, then Deploy from Diff), have that user given access to it, or leave it out of the clone.",
         "unreadableSource": "{{object}} could not be compared: the source org did not describe it ({{error}}). Compare again once it answers.",
         "unreadableTarget": "{{object}} could not be compared: the target org did not describe it ({{error}}). Compare again once it answers.",

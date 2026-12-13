@@ -41,19 +41,23 @@ const SEVERITY_KEYS: Readonly<Record<MetadataDiffEntry['severity'], string>> = {
 
 /**
  * A reason of SandForge's own that a field was not read, by its code: it went
- * into the page's sentence in English, "not read within 40 s" in French. A
- * code without a key here stays in the English the extension sent.
+ * into the page's sentence in English, "not read within 40 s" in French. Every
+ * code has its key, a new one too: the type asks for it. `NO_ANSWER_WITHIN` is
+ * the read of View All Data, which ReadAsNotice says, never a field's.
  */
-const UNREAD_KEYS: Readonly<Partial<Record<UnreadCode, string>>> = {
+const UNREAD_KEYS: Readonly<Record<Exclude<UnreadCode, 'NO_ANSWER_WITHIN'>, string>> = {
   STOPPED: 'forgeRun.review.metadata.notReadStopped',
   PAST_THE_MOST: 'forgeRun.review.metadata.notReadPastTheMost',
   NOT_READ_WITHIN: 'forgeRun.review.metadata.notReadWithin',
   MORE_PAGES: 'forgeRun.review.metadata.morePages',
+  UNNAMED_ROWS: 'forgeRun.review.metadata.unnamedRows',
+  UNANSWERED: 'forgeRun.review.metadata.unanswered',
 };
 
 /** Why a field was not classified: SandForge's reason in the page's language, the org's in its words. */
 function unclassifiedBecause(t: TFunction, diff: MetadataDiffEntry): string {
-  const key = diff.orgErrorCode !== undefined ? UNREAD_KEYS[diff.orgErrorCode] : undefined;
+  const code = diff.orgErrorCode;
+  const key = code !== undefined && code !== 'NO_ANSWER_WITHIN' ? UNREAD_KEYS[code] : undefined;
   return key !== undefined ? t(key, { limit: diff.orgErrorLimit }) : (diff.orgError ?? '');
 }
 

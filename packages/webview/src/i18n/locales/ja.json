@@ -4986,6 +4986,8 @@
         "notReadPastTheMost": "未読み取り: 比較が FieldDefinition に送信する {{limit}} 件のリクエストの上限を超えました",
         "notReadWithin": "{{limit}} 秒以内に読み取れませんでした",
         "morePages": "FieldDefinition が複数ページで応答しました",
+        "unnamedRows": "FieldDefinition の応答の行に項目名がありませんでした",
+        "unanswered": "FieldDefinition がクエリに応答しませんでした",
         "objectMissing": "{{object}} はターゲットにないか、クローンで書き込むユーザーが参照できません。実行ではスキップされます。デプロイする（組織比較 → 差分からデプロイ）か、そのユーザーにアクセス権を付与してもらうか、クローンから除外してください。",
         "unreadableSource": "{{object}} を比較できませんでした。ソース組織が説明を返しませんでした ({{error}})。応答するようになったら、もう一度比較してください。",
         "unreadableTarget": "{{object}} を比較できませんでした。ターゲット組織が説明を返しませんでした ({{error}})。応答するようになったら、もう一度比較してください。",
