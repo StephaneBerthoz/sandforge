@@ -202,18 +202,41 @@ function wordsPattern(original: string): RegExp {
 
 /**
  * What a record holds for a name it does not know, never looked for, in lower
- * case. The same placeholder is typed in its other fields: a contact whose
- * last name was "Unknown" had "Unknown" in its department rewritten to the
- * name the run drew for it, and "N/A" in every field that held it.
+ * case and without accents. The same placeholder is typed in its other
+ * fields: a contact whose last name was "Unknown" had "Unknown" in its
+ * department rewritten to the name the run drew for it, and "N/A" in every
+ * field that held it; one named "Inconnu" had "Client inconnu" become "Client
+ * Birchridge". French writes "Inconnu", "Non renseigné" and "NC" (non
+ * communiqué); a web form or a marketing tool, for a name or a company left
+ * blank, "[not provided]" or "[[Unknown]]".
  */
-const PLACEHOLDERS: ReadonlySet<string> = new Set(['unknown', 'n/a', 'tbd', 'none']);
+const PLACEHOLDERS: ReadonlySet<string> = new Set([
+  'unknown',
+  'n/a',
+  'tbd',
+  'none',
+  'inconnu',
+  'non renseigne',
+  'nc',
+  'not provided',
+]);
 
 /** The signs and spaces around a value: "Unknown." and "(unknown)" are the placeholder too. */
 const AROUND = /^[\p{P}\p{S}\s]+|[\p{P}\p{S}\s]+$/gu;
 
-/** Whether a value is a placeholder, whatever its case and the signs around it. */
+/**
+ * Whether a value is a placeholder, whatever its case, its accents — French
+ * drops them in capitals, "NON RENSEIGNE" —, the signs around it and the dots
+ * of an abbreviation, "N.C.".
+ */
 function isPlaceholder(original: string): boolean {
-  return PLACEHOLDERS.has(original.replace(AROUND, '').toLowerCase());
+  const bare = original
+    .replace(AROUND, '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+  return PLACEHOLDERS.has(bare) || PLACEHOLDERS.has(bare.replace(/\./g, ''));
 }
 
 /**

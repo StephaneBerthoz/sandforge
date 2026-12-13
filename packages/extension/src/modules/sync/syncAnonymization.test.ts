@@ -446,12 +446,20 @@ describe('anonymizeSyncRow', () => {
     );
   });
 
-  it('leaves a short text as read where it holds the placeholder the row holds for a name: Unknown, N/A', () => {
+  it('leaves a short text as read where it holds the placeholder the row holds for a name: Unknown, N/A, Inconnu, Non renseigné, [not provided]', () => {
     const texts = [
       { name: 'Department', treatment: 'redact' as const, length: 80 },
       { name: 'Title', treatment: 'redact' as const, length: 128 },
     ];
-    for (const placeholder of ['Unknown', 'N/A']) {
+    for (const placeholder of [
+      'Unknown',
+      'N/A',
+      'Inconnu',
+      'Non renseigné',
+      'NC.',
+      '[not provided]',
+      '[[Unknown]]',
+    ]) {
       const row: Record<string, unknown> = {
         LastName: placeholder,
         Department: placeholder,

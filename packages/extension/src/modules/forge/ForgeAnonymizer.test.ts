@@ -844,6 +844,32 @@ describe('ForgeAnonymizer', () => {
       expect(row.Description).toBe('Card [CARD NUMBER], exp 12/27');
     });
 
+    it('leaves a short text as read where it holds the placeholder the record holds for a name: Inconnu, [not provided]', () => {
+      for (const placeholder of ['Inconnu', 'Non renseigné', '[not provided]', '[[Unknown]]']) {
+        const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
+          objectApiName: 'Contact',
+          records: [
+            {
+              FirstName: 'Ottoline',
+              LastName: placeholder,
+              Department: placeholder,
+              Title: `Client ${placeholder.toLowerCase()}`,
+            },
+          ],
+          sourceIds: ['003000000000001AAA'],
+          fields: NAMES,
+          methods: {},
+          everything: true,
+          texts: [...TEXTS, { name: 'Department', type: 'string', length: 80 }],
+        });
+
+        // The name itself is made up; the other fields keep the placeholder.
+        expect(row.LastName, placeholder).not.toBe(placeholder);
+        expect(row.Department, placeholder).toBe(placeholder);
+        expect(row.Title, placeholder).toBe(`Client ${placeholder.toLowerCase()}`);
+      }
+    });
+
     it('redacts the short texts it is given in a row with no other field to mask, within their length', () => {
       const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
         objectApiName: 'Order__c',

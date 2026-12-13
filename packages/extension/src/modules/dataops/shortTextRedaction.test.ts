@@ -232,6 +232,52 @@ describe('redactShortText', () => {
     ).toBe('Unknown, ask Lane');
   });
 
+  it('looks for no placeholder in French nor of the platform: Inconnu, Non renseigné, NC, [not provided], [[Unknown]]', () => {
+    // Read as the record's name, "Inconnu" in "Client inconnu" became the
+    // name the run drew for the record: "Client Birchridge".
+    const known: KnownValue[] = [
+      { original: 'Inconnu', masked: 'Birchridge' },
+      { original: 'Non renseigné', masked: 'Ashwood' },
+      // Typed in capitals, French drops the accent.
+      { original: 'NON RENSEIGNE', masked: 'Ash' },
+      { original: 'NC.', masked: 'Hale' },
+      { original: '(N.C.)', masked: 'Fern' },
+      { original: '[not provided]', masked: 'Lane' },
+      { original: '[[Unknown]]', masked: 'Oak' },
+    ];
+    for (const text of [
+      'Inconnu',
+      'Client inconnu',
+      'Non renseigné',
+      'Service non renseigné',
+      'NON RENSEIGNE',
+      'NC.',
+      'Statut nc.',
+      'N.C.',
+      '[not provided]',
+      'Company not provided',
+      '[[Unknown]]',
+    ]) {
+      expect(redactShortText(text, { known, digest, length: 80 }), text).toBe(text);
+    }
+    // A name of the record beside them is still looked for.
+    expect(
+      redactShortText('Client inconnu, voir Martinez', {
+        known: [...known, ...KNOWN],
+        digest,
+        length: 80,
+      }),
+    ).toBe('Client inconnu, voir Lane');
+    // A word that holds one is no placeholder: a name "Inconnue-Fabre" is looked for.
+    expect(
+      redactShortText('Mme Inconnue-Fabre', {
+        known: [{ original: 'Inconnue-Fabre', masked: 'Lane' }],
+        digest,
+        length: 80,
+      }),
+    ).toBe('Mme Lane');
+  });
+
   it('still takes a first name that is a common word for the record’s: which field a value came from is not known (Dean of Students)', () => {
     // A known value does not say whether it was a first name, a last name or
     // a company's: "Dean" and "Art" cannot be told from a name in the text.
