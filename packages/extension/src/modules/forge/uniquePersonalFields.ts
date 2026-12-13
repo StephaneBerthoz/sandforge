@@ -811,9 +811,11 @@ function names(refusals: readonly string[], field: string): boolean {
 
 /**
  * The fields of a row whose value the run wrote itself — anonymized, cut or
- * drawn (`written`), or not the value read —, when the target refused it as
+ * drawn (`written`), or not the value read —, or left empty where it read
+ * one — emptied, or no longer sent —, when the target refused it as
  * a duplicate without naming any field it was sent with: a duplicate rule,
- * which says which record it matched and never on what, or a unique index
+ * which names the record it matched in a part the run reads, and the fields
+ * it matched on in one it does not read (`fieldDiffs`), or a unique index
  * whose message names a field the row did not hold, or `<unknown>`. The
  * record named may hold one of those values by chance: another person's.
  * Undefined when the refusal names a field the row was sent with — read by
@@ -840,16 +842,21 @@ export function writtenUnderAnUnnamedRefusal(
   const named =
     unique.length === errors.length && Object.keys(payload).some((field) => names(unique, field));
   if (named) return undefined;
-  const mine = Object.keys(payload).filter((field) => {
+  const fields = new Set([...Object.keys(read), ...Object.keys(payload)]);
+  const mine = [...fields].filter((field) => {
     const value = payload[field];
-    return (
-      value !== undefined &&
-      value !== null &&
-      value !== '' &&
-      writtenItself(field, value, read, written)
-    );
+    // Emptied by the run, or no longer sent — a method that empties it, a
+    // field the row went again without —: a rule that matches blank fields
+    // finds the record of another person who holds none.
+    if (isEmpty(value)) return !isEmpty(read[field]);
+    return writtenItself(field, value, read, written);
   });
   return mine.length > 0 ? mine : undefined;
+}
+
+/** Whether a row holds no value in a field: absent, null or an empty text. */
+function isEmpty(value: unknown): boolean {
+  return value === undefined || value === null || value === '';
 }
 
 /** The most fields {@link unnamedRefusalNote} names; the rest are counted. */
@@ -857,14 +864,34 @@ const NAMED_FIELDS = 5;
 
 /**
  * What a row the target refused as a duplicate without naming a field of it,
- * and the writer did not link, says of it: the fields the run wrote itself.
+ * and the writer did not link, says of it: the fields the run wrote itself,
+ * and the way to have it linked. Left out of the object, a field is neither
+ * read nor sent, and the row then holds nothing of the run's own. By default
+ * the run draws a number for every phone: refused, a parent a rule matched
+ * by its name said nothing of what would link it.
+ *
+ * @param drawn - The fields the contact point stage drew: kept as read
+ *   (`--keep-contact-points`), they are no longer the run's own either.
  */
-export function unnamedRefusalNote(fields: readonly string[]): string {
+export function unnamedRefusalNote(
+  objectApiName: string,
+  fields: readonly string[],
+  drawn: ReadonlySet<string> = new Set(),
+): string {
   const more = fields.length - NAMED_FIELDS;
+  const excluded =
+    more > 0
+      ? `--exclude ${objectApiName}.<Field> for each`
+      : fields.map((field) => `--exclude ${objectApiName}.${field}`).join(' ');
+  const keep = fields.every((field) => drawn.has(field))
+    ? ', or keep its contact points as read (--keep-contact-points)'
+    : '';
   return (
     'Not linked to the record the target names: the refusal names no field the row was sent ' +
     `with, and the run wrote ${fields.slice(0, NAMED_FIELDS).join(', ')}` +
-    `${more > 0 ? ` and ${more} more` : ''} itself, which that record may hold by chance; a ` +
-    'row is linked only by a field written as read.'
+    `${more > 0 ? ` and ${more} more` : ''} itself, a value of its own or none, which that ` +
+    'record may hold by chance; a row is linked only by a field written as read. To have it ' +
+    `linked, leave ${fields.length === 1 ? fields[0] : 'each of them'} out of ` +
+    `${objectApiName}'s fields (${excluded})${keep}.`
   );
 }

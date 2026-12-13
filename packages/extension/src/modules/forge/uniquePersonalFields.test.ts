@@ -353,11 +353,25 @@ describe('writtenUnderAnUnnamedRefusal', () => {
     ).toEqual(['Name', 'Code__c']);
   });
 
-  it('says five of the fields, and counts the rest', () => {
-    expect(unnamedRefusalNote(['A', 'B', 'C', 'D', 'E', 'F', 'G'])).toBe(
+  it('says five of the fields, and counts the rest, and the fields to leave out to have it linked', () => {
+    expect(unnamedRefusalNote('Account', ['A', 'B', 'C', 'D', 'E', 'F', 'G'])).toBe(
       'Not linked to the record the target names: the refusal names no field the row was sent ' +
-        'with, and the run wrote A, B, C, D, E and 2 more itself, which that record may hold by ' +
-        'chance; a row is linked only by a field written as read.',
+        'with, and the run wrote A, B, C, D, E and 2 more itself, a value of its own or none, ' +
+        'which that record may hold by chance; a row is linked only by a field written as read. ' +
+        "To have it linked, leave each of them out of Account's fields (--exclude " +
+        'Account.<Field> for each).',
+    );
+  });
+
+  it('offers to keep the contact points as read when they are all the run drew', () => {
+    expect(unnamedRefusalNote('Account', ['Phone', 'Fax'], new Set(['Phone', 'Fax']))).toMatch(
+      /To have it linked, leave each of them out of Account's fields \(--exclude Account\.Phone --exclude Account\.Fax\), or keep its contact points as read \(--keep-contact-points\)\.$/,
+    );
+    expect(unnamedRefusalNote('Account', ['Phone', 'Name'], new Set(['Phone']))).toMatch(
+      /leave each of them out of Account's fields \(--exclude Account\.Phone --exclude Account\.Name\)\.$/,
+    );
+    expect(unnamedRefusalNote('Account', ['Phone'], new Set(['Phone']))).toContain(
+      "leave Phone out of Account's fields (--exclude Account.Phone), or keep",
     );
   });
 });

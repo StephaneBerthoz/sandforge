@@ -764,8 +764,10 @@ export class OrphanExpander {
         ? refusedOnAValueWritten(written.errors, sent, asRead, writtenItself)
         : undefined;
     // A refusal that names no field the parent was sent with — a duplicate
-    // rule, which never says on what it matched — leaves the run nothing to
-    // tell its own values from those it read by: refused, when it wrote any.
+    // rule, whose matched fields the run does not read — leaves the run nothing to
+    // tell its own values from those it read by: refused, when it wrote any,
+    // emptied any, or drew a contact point — which it does by default —, the
+    // refusal naming the fields to leave out to have it linked.
     // A blocking rule matched a parent whose number the run redacted to the
     // account of another person a clone before had redacted the same.
     const unnamed =
@@ -783,7 +785,7 @@ export class OrphanExpander {
         ...(notLinked !== undefined
           ? [notLinkedNote(notLinked, drawnAlone ? 'contact-point' : 'anonymized')]
           : []),
-        ...(unnamed !== undefined ? [unnamedRefusalNote(unnamed)] : []),
+        ...(unnamed !== undefined ? [unnamedRefusalNote(objectName, unnamed, drawn)] : []),
         ...(leftOut ? [sentAgainNote(leftOut, firstRefusal)] : []),
       ],
     };

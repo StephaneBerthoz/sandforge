@@ -1953,7 +1953,37 @@ describe('OrphanExpander', () => {
         expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
         expect(expander.buildErrorReport()?.samples[0].messages).toEqual([
           refusal,
-          unnamedRefusalNote(['Name', UNIQUE]),
+          unnamedRefusalNote('Account', ['Name', UNIQUE]),
+        ]);
+      },
+    );
+
+    it.each([
+      [
+        'empties',
+        (_object: string, payload: Record<string, unknown>) => ({ ...payload, [UNIQUE]: null }),
+      ],
+      [
+        'no longer sends',
+        (_object: string, payload: Record<string, unknown>) =>
+          Object.fromEntries(Object.entries(payload).filter(([field]) => field !== UNIQUE)),
+      ],
+    ])(
+      'fails a parent whose one value the run %s, refused by a rule that matches blank fields',
+      async (_case, anonymize) => {
+        // Its name as read, the parent holds nothing else of the run's own:
+        // the rule matched the account of another person of that name, who
+        // holds no value in the field either.
+        const deps = answering(ruleRefusal);
+        const { input } = makeInput(deps, { anonymize });
+        const expander = new OrphanExpander(deps);
+
+        await expander.expandForNode(input);
+
+        expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
+        expect(expander.buildErrorReport()?.samples[0].messages).toEqual([
+          'DUPLICATES_DETECTED: Use one of these records?',
+          unnamedRefusalNote('Account', [UNIQUE]),
         ]);
       },
     );
@@ -1967,7 +1997,7 @@ describe('OrphanExpander', () => {
 
       expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
       expect(expander.buildErrorReport()?.samples[0].messages[1]).toBe(
-        unnamedRefusalNote(['Name', UNIQUE]),
+        unnamedRefusalNote('Account', ['Name', UNIQUE]),
       );
     });
 
@@ -2051,7 +2081,7 @@ describe('OrphanExpander', () => {
       expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
       expect(expander.buildErrorReport()?.samples[0].messages).toEqual([
         `DUPLICATE_VALUE: duplicate value found: Phone duplicates value on record with id: ${ANOTHERS}`,
-        unnamedRefusalNote(['Name']),
+        unnamedRefusalNote('Account', ['Name', 'Phone']),
         `Sent again without Phone after the first refusal: FIELD_CUSTOM_VALIDATION_EXCEPTION: ${rule} [Phone]`,
       ]);
     });
@@ -2203,6 +2233,83 @@ describe('OrphanExpander', () => {
       ]);
       expect(input.remapper.get(ORPHAN_ID)).toBe(canonicalRecordId(ANOTHERS));
       expect(expander.buildErrorReport()).toBeNull();
+    });
+
+    describe('refused by a blocking rule that matched its name, its phone one the run drew', () => {
+      const fields: FieldInfo[] = [
+        { name: 'Id', queryable: true, createable: false, isReference: false },
+        { name: 'Name', queryable: true, createable: true, isReference: false, type: 'string' },
+        { name: 'Phone', queryable: true, createable: true, isReference: false, type: 'phone' },
+      ];
+      /** The rule's refusal, naming the account's copy the target holds. */
+      const ruleRefusal = {
+        success: false,
+        errors: [
+          {
+            statusCode: 'DUPLICATES_DETECTED',
+            message: 'Use one of these records?',
+            fields: [],
+            duplicateResult: {
+              matchResults: [
+                {
+                  entityType: 'Account',
+                  matchRecords: [{ record: { attributes: { type: 'Account' }, Id: ANOTHERS } }],
+                },
+              ],
+            },
+          },
+        ],
+      };
+      /** A source that answers the fields a read selects, and a target whose rule refuses every account. */
+      const ruled = () => ({
+        ...makeDeps({
+          describeFields: vi.fn<ExpanderDeps['describeFields']>().mockResolvedValue(fields),
+          queryRecords: vi.fn<ExpanderDeps['queryRecords']>(async (_org, soql) => {
+            const read: Record<string, unknown> = {
+              Id: ORPHAN_ID,
+              Name: 'Acme',
+              Phone: '01 23 45 67 89',
+            };
+            const selected = /^SELECT (.*) FROM /.exec(soql)?.[1].split(', ') ?? [];
+            return [Object.fromEntries(selected.map((name) => [name, read[name]]))];
+          }),
+          insertRecords: vi.fn<ExpanderDeps['insertRecords']>(async (_org, object, rows) =>
+            toSaveOutcomes(
+              rows.map(() => ruleRefusal),
+              object,
+            ),
+          ),
+        }),
+        describeObject: vi.fn(async () => ({ keyPrefix: '001', recordTypes: [] })),
+      });
+
+      it('fails it by default, the refusal naming the field to leave out to have it linked', async () => {
+        const deps = ruled();
+        const { input } = makeInput(deps, { contactPoints: new ContactPointNeutralizer('salt') });
+        const expander = new OrphanExpander(deps);
+
+        await expander.expandForNode(input);
+
+        expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
+        expect(expander.buildErrorReport()?.samples[0].messages[1]).toBe(
+          unnamedRefusalNote('Account', ['Phone'], new Set(['Phone'])),
+        );
+      });
+
+      it('links it to the record the rule names once the phone is left out, as the refusal says', async () => {
+        const deps = ruled();
+        const { input } = makeInput(deps, {
+          contactPoints: new ContactPointNeutralizer('salt'),
+          fieldExclusions: { Account: ['Phone'] },
+        });
+        const expander = new OrphanExpander(deps);
+
+        await expander.expandForNode(input);
+
+        expect(vi.mocked(deps.insertRecords).mock.calls[0][2]).toEqual([{ Name: 'Acme' }]);
+        expect(input.remapper.get(ORPHAN_ID)).toBe(canonicalRecordId(ANOTHERS));
+        expect(expander.buildErrorReport()).toBeNull();
+      });
     });
   });
 

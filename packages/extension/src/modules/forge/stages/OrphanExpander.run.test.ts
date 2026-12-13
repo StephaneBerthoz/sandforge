@@ -44,6 +44,8 @@ const BADGE = 'Badge__c';
 const MOBILE = 'Mobile_Number__c';
 /** A personal number the target does not hold unique, which a duplicate rule matches on. */
 const NATIONAL = 'National_SSN__c';
+/** A date of birth the anonymization empties, which a rule may match blank. */
+const BIRTH = 'Date_of_Birth__c';
 /** What a field of one character takes a pseudonym from. */
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
@@ -76,6 +78,8 @@ const FIELDS: Record<string, FieldInfo[]> = {
     field(BADGE, { length: 10, unique: true }),
     field(MOBILE, { length: 20, unique: true }),
     field(NATIONAL, { length: 11 }),
+    field(BIRTH, { type: 'date', nillable: true }),
+    field('Phone', { type: 'phone', length: 40 }),
   ],
 };
 
@@ -189,8 +193,9 @@ function requiredOf(object: string): string[] {
  * value of a unique field one of its records holds, case aside,
  * `DUPLICATE_VALUE` naming that record in the language of the user the run
  * writes as — of those `held` holds, and of those `heldBy` names the holder
- * of. With `ruleOn`, a blocking duplicate rule matches an account on that
- * field: `DUPLICATES_DETECTED`, naming the one account it matched in its
+ * of. With `ruleOn`, a blocking duplicate rule matches an account on those
+ * fields, each equal or, for one `blanksMatch` names, empty on both sides:
+ * `DUPLICATES_DETECTED`, naming the one account it matched in its
  * `duplicateResult`, never the field. Its answers go through
  * `toSaveOutcomes`, as the run's writers read the platform's.
  */
@@ -201,8 +206,21 @@ function orgs(
   {
     heldBy,
     ruleOn,
-  }: { heldBy?: (field: string, value: string) => string | undefined; ruleOn?: string } = {},
+    blanksMatch = [],
+  }: {
+    heldBy?: (field: string, value: string) => string | undefined;
+    ruleOn?: string | readonly string[];
+    blanksMatch?: readonly string[];
+  } = {},
 ) {
+  const ruled = ruleOn === undefined ? [] : typeof ruleOn === 'string' ? [ruleOn] : ruleOn;
+  const blank = (value: unknown): boolean => value === undefined || value === null || value === '';
+  const ruleMatches = (row: Row, record: Row): boolean =>
+    ruled.every((name) =>
+      blank(row[name]) || blank(record[name])
+        ? blanksMatch.includes(name) && blank(row[name]) && blank(record[name])
+        : row[name] === record[name],
+    );
   const records = new Map<string, Row>(
     held.map((row, i) => [idOf('001', 'TG', i + 1), { ...row }]),
   );
@@ -260,8 +278,8 @@ function orgs(
             };
           }
           const matched =
-            ruleOn !== undefined && object === 'Account' && typeof row[ruleOn] === 'string'
-              ? [...records].find(([, record]) => record[ruleOn] === row[ruleOn])?.[0]
+            ruled.length > 0 && object === 'Account'
+              ? [...records].find(([, record]) => ruleMatches(row, record))?.[0]
               : undefined;
           if (matched !== undefined) return ruleRefusal(matched);
           const holder = holderOf(object, row);
@@ -457,7 +475,10 @@ describe('ForgeExecutor, a parent a blocking duplicate rule refuses', () => {
     expect(
       summary.errors.find((e) => e.objectApiName === '__expandOrphanParents__')?.samples[0]
         .messages,
-    ).toEqual(['DUPLICATES_DETECTED: Use one of these records?', unnamedRefusalNote([NATIONAL])]);
+    ).toEqual([
+      'DUPLICATES_DETECTED: Use one of these records?',
+      unnamedRefusalNote('Account', [NATIONAL]),
+    ]);
   });
 
   it('is linked as before when the run wrote none of its values', async () => {
@@ -478,5 +499,90 @@ describe('ForgeExecutor, a parent a blocking duplicate rule refuses', () => {
     expect(inserted.find(({ object }) => object === 'Asset')?.rows).toEqual([
       { Name: 'Van', AccountId: copy },
     ]);
+  });
+});
+
+describe('ForgeExecutor, a parent a rule matching blank fields refuses, a value of it emptied by the run', () => {
+  it('is refused, never linked, its date of birth emptied by the anonymization', async () => {
+    // The rule matches the name and the date of birth, two blank dates
+    // matching: the account of another person of the same name, who has none.
+    const { deps, inserted } = orgs(
+      { Id: ACCOUNT, Name: 'Acme', [BIRTH]: '1970-01-01' },
+      [{ Name: 'Acme' }],
+      'en',
+      { ruleOn: ['Name', BIRTH], blanksMatch: [BIRTH] },
+    );
+    const anothers = idOf('001', 'TG', 1);
+
+    const summary = await new ForgeExecutor(deps).execute(
+      GRAPH,
+      'src',
+      'tgt',
+      () => undefined,
+      options(),
+    );
+
+    const sent = inserted.filter(({ object }) => object === 'Account').flatMap((c) => c.rows);
+    expect(sent).toHaveLength(1);
+    expect(sent[0][BIRTH] ?? null).toBeNull();
+    expect(summary.remapTable[ACCOUNT]).toBeUndefined();
+    const assets = inserted.filter(({ object }) => object === 'Asset').flatMap((c) => c.rows);
+    expect(assets.filter((row) => row['AccountId'] === anothers)).toEqual([]);
+    expect(
+      summary.errors.find((e) => e.objectApiName === '__expandOrphanParents__')?.samples[0]
+        .messages,
+    ).toEqual([
+      'DUPLICATES_DETECTED: Use one of these records?',
+      unnamedRefusalNote('Account', [BIRTH]),
+    ]);
+  });
+});
+
+describe('ForgeExecutor, a parent with a phone a blocking rule matches by its name, nothing anonymized', () => {
+  /** The account as the source holds it, and the copy of it the target holds, without its phone. */
+  const READ = { Id: ACCOUNT, Name: 'Acme', Phone: '01 23 45 67 89' };
+  const copy = idOf('001', 'TG', 1);
+  const clone = async (more: Partial<ExecuteOptions>) => {
+    const { deps, inserted } = orgs(READ, [{ Name: 'Acme' }], 'en', { ruleOn: 'Name' });
+    const summary = await new ForgeExecutor(deps).execute(GRAPH, 'src', 'tgt', () => undefined, {
+      expandOrphanParents: true,
+      ...more,
+    });
+    return { summary, inserted };
+  };
+
+  it('is refused by default, its number one the run drew, the refusal naming how to have it linked', async () => {
+    const { summary, inserted } = await clone({});
+
+    expect(inserted.filter(({ object }) => object === 'Account').flatMap((c) => c.rows)).toEqual([
+      { Name: 'Acme', Phone: expect.stringMatching(/^06 39 98 \d{2} \d{2}$/) },
+    ]);
+    expect(summary.remapTable[ACCOUNT]).toBeUndefined();
+    expect(
+      summary.errors.find((e) => e.objectApiName === '__expandOrphanParents__')?.samples[0]
+        .messages,
+    ).toEqual([
+      'DUPLICATES_DETECTED: Use one of these records?',
+      unnamedRefusalNote('Account', ['Phone'], new Set(['Phone'])),
+    ]);
+    expect(summary.failedCount).toBe(1);
+  });
+
+  it('is linked to its copy once the phone is left out of the account, as the refusal says', async () => {
+    const { summary, inserted } = await clone({ fieldExclusions: { Account: ['Phone'] } });
+
+    expect(inserted.filter(({ object }) => object === 'Account').flatMap((c) => c.rows)).toEqual([
+      { Name: 'Acme' },
+    ]);
+    expect(summary.remapTable[ACCOUNT]).toBe(copy);
+    expect(inserted.find(({ object }) => object === 'Asset')?.rows).toEqual([
+      { Name: 'Van', AccountId: copy },
+    ]);
+  });
+
+  it('is linked to its copy with its contact points kept as read, as the refusal says', async () => {
+    const { summary } = await clone({ keepContactPoints: true });
+
+    expect(summary.remapTable[ACCOUNT]).toBe(copy);
   });
 });
