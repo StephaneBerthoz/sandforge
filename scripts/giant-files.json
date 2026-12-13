@@ -8,7 +8,7 @@
     "packages/extension/src/modules/forge/ForgeExecutor.ts": 20563,
     "packages/extension/src/bridge/handlers/ForgeHandler.ts": 10364,
     "packages/extension/src/bridge/handlers/DataOpsHandler.ts": 8733,
-    "packages/extension/src/bridge/handlers/FrozenDatasetHandler.ts": 7660,
+    "packages/extension/src/bridge/handlers/FrozenDatasetHandler.ts": 7674,
     "packages/extension/src/modules/frozendataset/FrozenDatasetLoader.ts": 7204,
     "packages/extension/src/modules/checkpoint/rewindOrg.ts": 5115
   }
