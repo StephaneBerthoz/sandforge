@@ -591,16 +591,14 @@ export class DataSync {
       const owners = ownersLeftOutOf(ownerLeftOut, err.written);
       const sent = aligned(err.written);
       noteCreatedWithoutRecordType(config, prepared.withoutRecordType, sent, target, run);
+      const waited = pendingOf([...prepared.deferred, ...prepared.deferredAcross], sent);
       throw new WriteCancelledError(
         config.objectApiName,
         sent,
         [...prepared.notes, ...err.notes, ...limitCost()],
-        [
-          ...(owners ? [owners] : []),
-          ...err.lookupsLeftOut,
-          ...notReachedOf(pendingOf([...prepared.deferred, ...prepared.deferredAcross], sent)),
-        ],
+        [...(owners ? [owners] : []), ...err.lookupsLeftOut, ...notReachedOf(waited)],
         err.writtenWithoutFields,
+        waited,
       );
     }
 
@@ -641,12 +639,14 @@ export class DataSync {
     // tried again before the cancel: the run is told all of it, what was
     // dropped to write it, and that it was cancelled.
     if (retried.cancelled) {
+      const waited = [...pendingOf(prepared.deferred, all), ...across];
       throw new WriteCancelledError(
         config.objectApiName,
         all,
         [...notes, ...limitCost()],
-        [...lookupsLeftOut, ...notReachedOf([...pendingOf(prepared.deferred, all), ...across])],
+        [...lookupsLeftOut, ...notReachedOf(waited)],
         writtenWithoutFields,
+        waited,
       );
     }
     if (run) {
@@ -668,6 +668,7 @@ export class DataSync {
           [...notes, ...limitCost()],
           [...lookupsLeftOut, ...notReachedOf(across)],
           writtenWithoutFields,
+          [...(within.unsetLookups ?? []), ...across],
         );
       }
     }

@@ -1,5 +1,5 @@
 import type { SyncLookupsLeftOut, SyncWrittenWithoutFields } from '@sandforge/shared';
-import type { OperationOutcome } from './DataSync.js';
+import type { OperationOutcome, PendingLookup } from './DataSync.js';
 
 /**
  * A write the run's cancel stopped before it was done. Either a write the
@@ -20,7 +20,11 @@ import type { OperationOutcome } from './DataSync.js';
  * went without a word of what they were written without. `lookupsLeftOut`
  * says the records it wrote without lookups they held, as a result does, and
  * `writtenWithoutFields` those written again without the fields the target
- * refused them on.
+ * refused them on. `lookupsToSet` names, of the records it wrote, the
+ * lookups each was to be given once the records they name were written —
+ * at a row of the same write, or of an object a cycle writes after it —:
+ * an insert's run keeps them owed with the pairs of those records
+ * (`owedLookups`), or the next run left them unset for good.
  *
  * It lives in a module of its own, importing nothing at run time, for the
  * reason `SyncRunFailure` does: the writer that throws it and the
@@ -33,6 +37,7 @@ export class WriteCancelledError extends Error {
     readonly notes: string[] = [],
     readonly lookupsLeftOut: SyncLookupsLeftOut[] = [],
     readonly writtenWithoutFields?: SyncWrittenWithoutFields,
+    readonly lookupsToSet: PendingLookup[] = [],
   ) {
     super(
       written.length === 0

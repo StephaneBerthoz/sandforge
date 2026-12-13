@@ -476,6 +476,31 @@ describe('DataSync — rows of one write that name each other', () => {
     expect(cancelled.lookupsLeftOut).toEqual([
       { records: 1, fields: ['ParentId'], reason: 'notReached' },
     ]);
+    // Each with its record and the source id it names: what the run keeps owed.
+    expect(cancelled.lookupsToSet).toEqual([{ id: copyOf(2), field: 'ParentId', parent: PARENT }]);
+  });
+
+  it('names the lookups of the rows a cancel let in before the second pass was sent', async () => {
+    // A REST write stopped after its first call: the parent and the child in.
+    const insert = vi.fn(async () => {
+      throw new WriteCancelledError('Account', [
+        { id: copyOf(1), success: true, errors: [] },
+        { id: copyOf(2), success: true, errors: [] },
+      ]);
+    });
+    const update = vi.fn();
+
+    const failure = await write(accountDeps(insert, update), [
+      { Id: PARENT, Name: 'Parent', ParentId: null },
+      { Id: CHILD, Name: 'Child', ParentId: PARENT },
+      { Id: GRANDCHILD, Name: 'Grandchild', ParentId: CHILD },
+    ]).catch((err: unknown) => err);
+
+    expect(update).not.toHaveBeenCalled();
+    const cancelled = failure as WriteCancelledError;
+    expect(cancelled.written.map((o) => o.id)).toEqual([copyOf(1), copyOf(2)]);
+    // The grandchild was never sent: nothing of it is owed.
+    expect(cancelled.lookupsToSet).toEqual([{ id: copyOf(2), field: 'ParentId', parent: PARENT }]);
   });
 });
 
