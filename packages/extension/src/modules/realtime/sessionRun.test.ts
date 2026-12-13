@@ -394,7 +394,8 @@ describe('openSessionRun — what a Real-Time session writes, kept as a Sync run
   });
 
   it('says why what it wrote could not all be kept', async () => {
-    // A disk that takes no line: the session goes on, and says it once it ends.
+    // A disk that takes no line: the call it would name is not sent, its
+    // change refused with why, and the session says it once it ends.
     const store = new SyncRunCreations({
       storagePath: STORAGE,
       readFile: async () => '',
@@ -416,10 +417,13 @@ describe('openSessionRun — what a Real-Time session writes, kept as a Sync run
       target: target([]),
       log: vi.fn(),
     });
-    const { write } = writerOver(run.calls);
+    const { write, sent } = writerOver(run.calls);
 
-    await run.write(write)(LEAD, [{ Ext__c: 'K2', Title: 'New' }]);
+    await expect(run.write(write)(LEAD, [{ Ext__c: 'K2', Title: 'New' }])).rejects.toThrow(
+      "The run's file could not take the line of a call of Lead (ENOSPC: no space left on device)",
+    );
 
+    expect(sent).toEqual([]);
     expect(await run.end({ status: 'success' })).toBe('ENOSPC: no space left on device');
   });
 });

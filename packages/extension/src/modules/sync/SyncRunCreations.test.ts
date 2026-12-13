@@ -1588,3 +1588,54 @@ describe('readRemovalState — what the sweeps found made for the run', () => {
     expect(read([MADE])).toEqual({ ...rest, madeEarlier: [MADE] });
   });
 });
+
+describe("the line of a call, as the run's file takes it", () => {
+  it('is settled once the file has it, and refused, with every line after it, once the disk refused one', async () => {
+    let refuse = false;
+    const { files, deps } = memoryDisk({
+      appendFile: vi.fn(async (filePath: string, content: string) => {
+        if (refuse) throw new Error('ENOSPC: no space left on device, write');
+        files.set(filePath, (files.get(filePath) ?? '') + content);
+      }),
+    });
+    const recorder = new SyncRunCreations(deps).recorder(start('run-1'));
+
+    await expect(recorder.sending?.('Contact', 2)).resolves.toBeUndefined();
+    expect(files.get(path.join(DIR, 'run-1.ndjson'))).toContain('"sending"');
+    refuse = true;
+    recorder.answered?.('Contact', []);
+    expect(await recorder.flush()).toBe('ENOSPC: no space left on device, write');
+    refuse = false;
+
+    // The disk took nothing more once it refused a line: a call's line after it is refused too.
+    await expect(recorder.sending?.('Contact', 2)).rejects.toMatchObject({
+      name: 'RunFileLineError',
+      code: 'RUN_FILE_UNWRITTEN',
+      why: 'ENOSPC: no space left on device, write',
+    });
+    expect(await recorder.flush()).toBe('ENOSPC: no space left on device, write');
+  });
+
+  it('ends no process when a caller leaves a refused line it does not wait for', async () => {
+    const unhandled: unknown[] = [];
+    const note = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', note);
+    try {
+      const { deps } = memoryDisk({
+        appendFile: vi.fn(async () => {
+          throw new Error('EROFS: read-only file system');
+        }),
+      });
+      const recorder = new SyncRunCreations(deps).recorder(start('run-1'));
+
+      void recorder.sending?.('Contact', 2);
+      recorder.writing?.('Contact', 1);
+      await recorder.flush();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', note);
+    }
+  });
+});

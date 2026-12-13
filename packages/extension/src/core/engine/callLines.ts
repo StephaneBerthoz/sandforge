@@ -20,6 +20,42 @@ import type { BulkApiConnection, BulkJobHandle } from './BulkApiExecutor.js';
 import { abortOpenJob } from './BulkApiExecutor.js';
 
 /**
+ * The code of a run stopped because its file refused the line of a call: the
+ * disk full, the folder no longer the user's to write in. A command says it
+ * on its `refused (…)` line and in its `--json`, the run partial when it wrote
+ * before, refused when it wrote nothing.
+ */
+export const RUN_FILE_UNWRITTEN = 'RUN_FILE_UNWRITTEN';
+
+/**
+ * The line of a call the run's file could not take, or any line after one it
+ * could not: the call it names is not sent, nor any after it, and the run
+ * stops there, as on a cancel. Sent all the same, as before, the calls after
+ * the disk failed wrote records no line named, and the run said so only once
+ * it had ended.
+ */
+export class RunFileLineError extends Error {
+  readonly code = RUN_FILE_UNWRITTEN;
+
+  /** @param why - What the disk said, as the file's writes threw it. */
+  constructor(readonly why: string) {
+    super(`The run's file could not take the line of a call (${why}): the call was not sent.`);
+    this.name = 'RunFileLineError';
+  }
+}
+
+/**
+ * What an object's result says of the call its file refused: that it was not
+ * sent, nor any after it, and why.
+ */
+export function lineRefusedNote(objectApiName: string, refused: RunFileLineError): string {
+  return (
+    `The run's file could not take the line of a call of ${objectApiName} (${refused.why}): ` +
+    'the call was not sent, nor any after it, and the run stopped there.'
+  );
+}
+
+/**
  * What a hook told of a call hands back: the promise of its line, or nothing
  * to wait for. A promise its caller may leave (see {@link heldLine}): a test
  * that writes a run's file through a recorder, or the date of a call's answer,

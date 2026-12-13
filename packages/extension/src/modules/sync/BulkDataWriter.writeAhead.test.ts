@@ -31,6 +31,7 @@ import {
   SyncRunCreations,
   type SyncRunCreationsDeps,
 } from './SyncRunCreations.js';
+import { WriteCancelledError } from './WriteCancelledError.js';
 
 const PROBE = resolve(__dirname, '..', '..', '..', 'cli', 'testing', 'writeAheadProbe.ts');
 /** Long enough for tsx to start the probe on a loaded Windows runner. */
@@ -291,5 +292,70 @@ describe("a Sync call waits for its line in the run's file", () => {
       expect.not.stringContaining(JOB),
       expect.stringContaining(`"job":"${JOB}"`),
     ]);
+  });
+});
+
+/** A disk in memory that refuses, as a full one does, each write `refuses` names, counted from 1. */
+function refusingDisk(refuses: (line: string, write: number) => boolean) {
+  const disk = heldDisk(() => false);
+  let writes = 0;
+  const append = disk.deps.appendFile;
+  disk.deps.appendFile = async (filePath, content) => {
+    if (refuses(content, ++writes)) {
+      throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+    }
+    await append(filePath, content);
+  };
+  return disk;
+}
+
+/** The second call's line, the run's file begun: what a disk filled during the run refuses. */
+const secondSending = () => {
+  let sendings = 0;
+  return (line: string) => line.includes('"sending"') && ++sendings === 2;
+};
+
+describe('a Sync run whose file refuses the line of a call', () => {
+  it('sends neither that call nor any after it, its write stopped with what it wrote before and why', async () => {
+    const disk = refusingDisk(secondSending());
+    const org = orgAnswering();
+    const writer = writerOver(org, disk);
+
+    const stopped = await writer.insert('Contact', contacts(5), 2).catch((err: unknown) => err);
+
+    expect(org.gestures).toEqual(['create 2']);
+    expect(stopped).toBeInstanceOf(WriteCancelledError);
+    const cut = stopped as WriteCancelledError;
+    expect(cut.written.map((outcome) => outcome.success)).toEqual([true, true]);
+    expect(cut.notes).toEqual([
+      "The run's file could not take the line of a call of Contact (ENOSPC: no space left on " +
+        'device, write): the call was not sent, nor any after it, and the run stopped there.',
+    ]);
+    // The next object's write sends nothing either.
+    await expect(writer.insert('Account', contacts(1), 2)).rejects.toThrow(WriteCancelledError);
+    expect(org.gestures).toEqual(['create 2']);
+  });
+
+  it('creates no Bulk API job whose line the disk refused', async () => {
+    const disk = refusingDisk((line) => line.includes('"sending"'));
+    const org = orgAnswering();
+
+    await expect(writerOver(org, disk, 2).insert('Contact', contacts(3), 200)).rejects.toThrow(
+      WriteCancelledError,
+    );
+
+    expect(org.gestures).toEqual([]);
+  });
+
+  it('aborts, never closed, a Bulk API job whose line naming it by its id the disk refused', async () => {
+    const disk = refusingDisk((line) => line.includes(JOB));
+    const org = orgAnswering();
+
+    const stopped = await writerOver(org, disk, 2)
+      .insert('Contact', contacts(3), 200)
+      .catch((err: unknown) => err);
+
+    expect(org.gestures).toEqual(['createJob', 'open', 'upload', 'abort']);
+    expect((stopped as WriteCancelledError).written).toEqual([]);
   });
 });

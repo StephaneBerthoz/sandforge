@@ -255,3 +255,61 @@ describe("a seed's call waits for its line in the run's file", () => {
     ]);
   });
 });
+
+/** A disk in memory that refuses, as a full one does, each write `refuses` names. */
+function refusingDisk(refuses: (line: string) => boolean) {
+  const disk = heldDisk(() => false);
+  const append = disk.deps.appendFile;
+  disk.deps.appendFile = async (filePath, content) => {
+    if (refuses(content)) {
+      throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+    }
+    await append(filePath, content);
+  };
+  return disk;
+}
+
+const NOTE =
+  "The run's file could not take the line of a call of Contact (ENOSPC: no space left on " +
+  'device, write): the call was not sent, nor any after it, and the run stopped there.';
+
+describe('a seed whose file refuses the line of a call', () => {
+  it('sends neither that call nor any after it, stopped with what it wrote before and why', async () => {
+    let sendings = 0;
+    const disk = refusingDisk((line) => line.includes('"sending"') && ++sendings === 2);
+    const org = orgAnswering();
+    const insert = insertOver(org, disk);
+
+    const result = await insert('org', 'Contact', contacts(5), 2);
+
+    expect(org.gestures).toEqual(['create 2']);
+    expect(result).toMatchObject({ stopped: true, notes: [NOTE] });
+    expect(result.successIds).toHaveLength(2);
+    // The next insert sends nothing either.
+    expect(await insert('org', 'Contact', contacts(1), 2)).toMatchObject({
+      successIds: [],
+      stopped: true,
+    });
+    expect(org.gestures).toEqual(['create 2']);
+  });
+
+  it('creates no Bulk API job whose line the disk refused', async () => {
+    const disk = refusingDisk((line) => line.includes('"sending"'));
+    const org = orgAnswering();
+
+    const result = await insertOver(org, disk, 2)('org', 'Contact', contacts(3), 200);
+
+    expect(org.gestures).toEqual([]);
+    expect(result).toMatchObject({ successIds: [], stopped: true, notes: [NOTE] });
+  });
+
+  it('aborts, never closed, a Bulk API job whose line naming it by its id the disk refused', async () => {
+    const disk = refusingDisk((line) => line.includes(JOB));
+    const org = orgAnswering();
+
+    const result = await insertOver(org, disk, 2)('org', 'Contact', contacts(3), 200);
+
+    expect(org.gestures).toEqual(['createJob', 'open', 'upload', 'abort']);
+    expect(result).toMatchObject({ successIds: [], stopped: true, notes: [NOTE] });
+  });
+});

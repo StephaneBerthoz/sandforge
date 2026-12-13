@@ -3,7 +3,8 @@
  * summary, and what it writes to its file as it goes.
  */
 
-import { bothLines } from '../src/core/engine/callLines.js';
+import type { SyncExecutionResult } from '@sandforge/shared';
+import { bothLines, RUN_FILE_UNWRITTEN } from '../src/core/engine/callLines.js';
 import {
   OverwritesRead,
   type SyncCreationRecorder,
@@ -190,5 +191,50 @@ export function bothRecorders(
     },
     overwrittenCount: () => summary.overwrittenCount?.() ?? file.overwrittenCount?.() ?? 0,
     flush: async () => (await summary.flush()) ?? (await file.flush()),
+  };
+}
+
+/** A run its file stopped before a call, as the command says it. */
+export interface RunFileStop {
+  code: typeof RUN_FILE_UNWRITTEN;
+  message: string;
+  /** The run's result, with why it stopped, and no cancel it was not. */
+  result: SyncExecutionResult;
+  /** Whether it sent nothing that wrote: refused, as a run its gate refused. */
+  wroteNothing: boolean;
+}
+
+/**
+ * Of a run that returned stopped, the stop its file caused: a line of a call
+ * the disk refused (`RunFileLineError`), after which the writer sent nothing,
+ * as after a cancel. Nothing for a run a signal stopped, one that went to its
+ * end — a line refused after its last call stopped no call —, or one whose
+ * file took every line.
+ *
+ * @param unkept - Why the run's file could not take a line (`flush`), if it could not.
+ * @param kept - What the run wrote, in memory, whatever its file took.
+ */
+export function runFileStopOf(
+  result: SyncExecutionResult,
+  unkept: string | undefined,
+  interrupted: boolean,
+  kept: Pick<ReturnType<typeof memoryCreations>, 'created' | 'deletions' | 'overwritten'>,
+): RunFileStop | undefined {
+  if (unkept === undefined || interrupted || result.cancelled !== true) return undefined;
+  const message =
+    `The run's file could not take the line of a call (${unkept}): the call was not sent, ` +
+    'nor any after it, and the run stopped there.';
+  // No cancel stopped it: nobody asked for one.
+  const stopped: SyncExecutionResult = { ...result, error: message };
+  delete stopped.cancelled;
+  return {
+    code: RUN_FILE_UNWRITTEN,
+    message,
+    result: stopped,
+    wroteNothing:
+      result.totalSuccess === 0 &&
+      kept.created().length === 0 &&
+      kept.deletions().length === 0 &&
+      kept.overwritten().length === 0,
   };
 }

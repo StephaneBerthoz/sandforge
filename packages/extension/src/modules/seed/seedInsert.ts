@@ -82,7 +82,13 @@ import type {
 } from '../../core/engine/BulkApiExecutor.js';
 import type { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import { ChunkedBulkExecutor } from '../../core/engine/ChunkedBulkExecutor.js';
-import { closedOnceNamed, heldLine, type CallLine } from '../../core/engine/callLines.js';
+import {
+  closedOnceNamed,
+  heldLine,
+  lineRefusedNote,
+  RunFileLineError,
+  type CallLine,
+} from '../../core/engine/callLines.js';
 import {
   lockedRowsLine,
   refusedForALock,
@@ -451,6 +457,12 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
   const splitting = limitSplitting(deps.splitAllowance);
 
   /**
+   * The line of a call the run's file refused, once one was
+   * (`RunFileLineError`): no call goes after it, as after a cancel.
+   */
+  let lineRefused: RunFileLineError | undefined;
+
+  /**
    * Insert `records` through REST, in calls of `batchSize` records — or of
    * the size a limit of the target's automation called for on the object
    * (`sendSplittingOnLimits`) — each tried again on what a retry can cure,
@@ -516,7 +528,7 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
               },
             }
           : {}),
-        beforeEachSend: () => (signal.aborted ? 'stop' : undefined),
+        beforeEachSend: () => (signal.aborted || lineRefused ? 'stop' : undefined),
         send: async (part) => {
           const batch = part.map((index) => records[index]);
           // Kept before it goes, each smaller call as its own: a run killed
@@ -524,7 +536,14 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
           // call waits for its line to be on the disk: put in the file's
           // queue and left, the line came after the call, and a run killed
           // in between named nothing of it.
-          await deps.calls?.sending(objectApiName, batch.length);
+          try {
+            await deps.calls?.sending(objectApiName, batch.length);
+          } catch (err: unknown) {
+            // Its line refused, the call is not sent, nor any after it.
+            if (!(err instanceof RunFileLineError)) throw err;
+            lineRefused ??= err;
+            return 'stop';
+          }
           let tries = 0;
           const retryResult = await retry.execute(async () => {
             // Said again before each try after the first, once its wait is
@@ -544,6 +563,11 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
               Array<{ success: boolean; id?: string; errors?: Array<{ message: string }> }>
             >;
           });
+          // The line of a try after the first refused: that try was not sent.
+          if (retryResult.error instanceof RunFileLineError) {
+            lineRefused ??= retryResult.error;
+            return 'stop';
+          }
           // The call failed and the cancel came before it was tried again:
           // none of it was created, and nothing after it is sent.
           if (retryResult.cancelled) {
@@ -767,7 +791,7 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
         ).rows,
       note: stillLocked,
       wait,
-      stopped: () => signal.aborted,
+      stopped: () => signal.aborted || lineRefused !== undefined,
     });
     const line = lockedRowsLine('record(s)', again);
     return {
@@ -925,6 +949,37 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
     };
   };
 
+  /**
+   * An insert stopped as a cancel stops it once the run's file refused the
+   * line of a call: what it wrote before, `stopped`, and why in its notes. A
+   * job whose line was refused before it was created, or before it was
+   * closed, was aborted open: nothing of it was written. An insert after it
+   * sends nothing.
+   */
+  const stoppingOnARefusedLine: SeedInsert = async (orgId, objectApiName, records, batchSize) => {
+    const stopped = (answer: InsertResult): InsertResult => ({
+      ...answer,
+      stopped: true,
+      notes: [
+        ...(answer.notes ?? []),
+        lineRefusedNote(objectApiName, lineRefused as RunFileLineError),
+      ],
+    });
+    if (lineRefused) return stopped({ successIds: [], errors: [] });
+    let answer: InsertResult;
+    try {
+      answer = await insertObject(orgId, objectApiName, records, batchSize);
+    } catch (err: unknown) {
+      if (!(err instanceof RunFileLineError)) throw err;
+      lineRefused ??= err;
+      return stopped({ successIds: [], errors: [] });
+    }
+    return lineRefused ? stopped(answer) : answer;
+  };
+
   return async (orgId, objectApiName, records, batchSize) =>
-    withLimitNotes(objectApiName, await insertObject(orgId, objectApiName, records, batchSize));
+    withLimitNotes(
+      objectApiName,
+      await stoppingOnARefusedLine(orgId, objectApiName, records, batchSize),
+    );
 }

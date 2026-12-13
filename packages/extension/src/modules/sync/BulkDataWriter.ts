@@ -30,6 +30,8 @@ import {
   bothLines,
   closedOnceNamed,
   heldLine,
+  lineRefusedNote,
+  RunFileLineError,
   type CallLine,
 } from '../../core/engine/callLines.js';
 import {
@@ -284,6 +286,30 @@ export interface WriterCalls {
   ): void;
 }
 
+/**
+ * A write stopped because the run's file refused the line of a call: a stop
+ * as a cancel's is (`WriteCancelledError`), what it wrote before held, which
+ * says why rather than a cancel nobody asked for — a Realtime session reports
+ * each change it could not write with these words.
+ */
+class StoppedOnARefusedLine extends WriteCancelledError {
+  constructor(
+    objectApiName: string,
+    written: OperationOutcome[],
+    why: string,
+    cut?: WriteCancelledError,
+  ) {
+    super(
+      objectApiName,
+      written,
+      [...(cut?.notes ?? []), why],
+      cut?.lookupsLeftOut,
+      cut?.writtenWithoutFields,
+    );
+    this.message = why;
+  }
+}
+
 /** Both hooks told of each call, either missing: the writer's own, then one call's. */
 function bothCalls(
   own: WriterCalls | undefined,
@@ -430,6 +456,13 @@ export class BulkDataWriter {
    */
   private readonly splitting: LimitSplitting;
 
+  /**
+   * The line of a call the run's file refused, once one was
+   * (`RunFileLineError`): no call goes after it, as after a cancel, and each
+   * write after it stops before its first.
+   */
+  private lineRefused?: RunFileLineError;
+
   /** @param deps - Injected writer dependencies. */
   constructor(private readonly deps: BulkDataWriterDeps) {
     this.splitting = limitSplitting(deps.splitAllowance);
@@ -511,6 +544,43 @@ export class BulkDataWriter {
   }
 
   /**
+   * `write`, stopped as a cancel stops it once the run's file refused the line
+   * of a call (`RunFileLineError`): the call was not sent, nor is any after
+   * it, and the write throws what it wrote before (`WriteCancelledError`),
+   * saying why in its notes. A write after it sends nothing.
+   */
+  private async stoppingOnARefusedLine(
+    objectName: string,
+    write: () => Promise<OperationOutcome[]>,
+  ): Promise<OperationOutcome[]> {
+    const stopped = (written: OperationOutcome[], cut?: WriteCancelledError) =>
+      new StoppedOnARefusedLine(
+        objectName,
+        written,
+        lineRefusedNote(objectName, this.lineRefused as RunFileLineError),
+        cut,
+      );
+    if (this.lineRefused) throw stopped([]);
+    let outcomes: OperationOutcome[];
+    try {
+      outcomes = await write();
+    } catch (err: unknown) {
+      // A job whose line was refused before it was created, or before it
+      // was closed: aborted open, nothing of it written.
+      if (err instanceof RunFileLineError) {
+        this.lineRefused ??= err;
+        throw stopped([]);
+      }
+      if (this.lineRefused && err instanceof WriteCancelledError) throw stopped(err.written, err);
+      throw err;
+    }
+    // Its records answered, those sent again after it keeping their first
+    // answer: stopped all the same, nothing after it sent.
+    if (this.lineRefused) throw stopped(outcomes);
+    return outcomes;
+  }
+
+  /**
    * Insert records into the target org.
    *
    * @param objectName - Salesforce object API name.
@@ -529,7 +599,9 @@ export class BulkDataWriter {
     calls?: WriterCalls,
   ): Promise<OperationOutcome[]> {
     return this.loggingLimitCost(objectName, 'insert', () =>
-      this.insertRows(objectName, records, batchSize, calls),
+      this.stoppingOnARefusedLine(objectName, () =>
+        this.insertRows(objectName, records, batchSize, calls),
+      ),
     );
   }
 
@@ -591,7 +663,9 @@ export class BulkDataWriter {
     calls?: WriterCalls,
   ): Promise<OperationOutcome[]> {
     return this.loggingLimitCost(objectName, 'upsert', () =>
-      this.upsertRows(objectName, externalIdField, records, batchSize, calls),
+      this.stoppingOnARefusedLine(objectName, () =>
+        this.upsertRows(objectName, externalIdField, records, batchSize, calls),
+      ),
     );
   }
 
@@ -673,7 +747,9 @@ export class BulkDataWriter {
     batchSize: number,
   ): Promise<OperationOutcome[]> {
     return this.loggingLimitCost(objectName, 'update', () =>
-      this.updateRows(objectName, records, batchSize),
+      this.stoppingOnARefusedLine(objectName, () =>
+        this.updateRows(objectName, records, batchSize),
+      ),
     );
   }
 
@@ -723,7 +799,9 @@ export class BulkDataWriter {
     batchSize: number,
   ): Promise<OperationOutcome[]> {
     return this.loggingLimitCost(objectName, 'delete', () =>
-      this.deleteRows(objectName, recordIds, batchSize),
+      this.stoppingOnARefusedLine(objectName, () =>
+        this.deleteRows(objectName, recordIds, batchSize),
+      ),
     );
   }
 
@@ -1097,7 +1175,7 @@ export class BulkDataWriter {
       },
       note: stillLocked,
       wait: (ms) => this.wait(ms),
-      stopped: () => this.deps.signal?.aborted === true,
+      stopped: () => this.deps.signal?.aborted === true || this.lineRefused !== undefined,
     });
     // A delete's rows the target took are gone, not written: the log of a
     // Frozen reload's purge said "written" of the records it deleted.
@@ -1233,6 +1311,11 @@ export class BulkDataWriter {
         await calls?.sending(objectName, operation, batch.length);
         return call(batch);
       });
+      // Its line refused, the try was not sent: no call goes after it.
+      if (retryResult.error instanceof RunFileLineError) {
+        this.lineRefused ??= retryResult.error;
+        return 'stop';
+      }
       // The call failed and the cancel came before it was tried again:
       // none of it was written, and nothing after it is sent.
       if (retryResult.cancelled) {
@@ -1294,7 +1377,7 @@ export class BulkDataWriter {
           : {}),
         beforeEachSend: async () => {
           await this.deps.pauseGate?.whilePaused(this.deps.signal);
-          return this.deps.signal?.aborted ? 'stop' : undefined;
+          return this.deps.signal?.aborted || this.lineRefused ? 'stop' : undefined;
         },
         send,
         limited: (answer, index) => {

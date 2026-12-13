@@ -58,7 +58,7 @@ import {
 import { MADE_KEPT_PER_OBJECT } from '../forge/sweepTies.js';
 import { SyncIdMap, type SyncLinkPair } from './SyncIdMap.js';
 import { THIS_HOST, type RunWriterHost } from './runWriter.js';
-import type { CallLine } from '../../core/engine/callLines.js';
+import { RunFileLineError, type CallLine } from '../../core/engine/callLines.js';
 
 /** The directory, under the extension's storage, that the runs' files go in. */
 export const SYNC_RUNS_DIR = 'sync-runs';
@@ -1488,7 +1488,9 @@ export interface SyncCreationRecorder {
    * @returns Settled once the file has the line: the writer waits for it
    *   before the call goes, or before it closes the job. Put in a queue and
    *   left, the line came after the call, and a run killed in between left a
-   *   call no line named, which the next run copied again.
+   *   call no line named, which the next run copied again. Refused
+   *   (`RunFileLineError`) when the file could not take it, or a line before
+   *   it: the call is not sent, and the run stops there.
    */
   sending?(objectApiName: string, rows: number, call?: SendingCall): CallLine;
   /**
@@ -1686,8 +1688,9 @@ export class SyncRunCreations {
     let checkpointHeld: unknown;
     /**
      * Put `line` in the file's queue, after every line before it: settled once
-     * the file has it, or once it could not take it, which {@link flush} says.
-     * A line no call waits for is left to the queue.
+     * the file has it, refused (`RunFileLineError`) once it could not take it
+     * or a line before it, which {@link flush} says too. A line no call waits
+     * for is left to the queue: refused, it ends no process (`heldLine`).
      */
     const append = (line: unknown): CallLine => {
       queued = true;
@@ -1695,8 +1698,13 @@ export class SyncRunCreations {
       held = undefined;
       const taken = checkpointHeld;
       checkpointHeld = undefined;
+      /** Why the file did not take this line, once it did not. */
+      let refused: string | undefined;
       writes = writes.then(async () => {
-        if (failure !== undefined) return;
+        if (failure !== undefined) {
+          refused = failure;
+          return;
+        }
         try {
           if (!begun) {
             begun = true;
@@ -1711,9 +1719,14 @@ export class SyncRunCreations {
           await this.deps.appendFile(file, `${JSON.stringify(line)}\n`);
         } catch (err: unknown) {
           failure = err instanceof Error ? err.message : String(err);
+          refused = failure;
         }
       });
-      return writes;
+      const written = writes.then(() => {
+        if (refused !== undefined) throw new RunFileLineError(refused);
+      });
+      written.catch(() => undefined);
+      return written;
     };
     /** The ids the calls' answers wrote, until the write they belong to returned. */
     const answeredIds = new Set<string>();
