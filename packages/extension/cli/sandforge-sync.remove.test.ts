@@ -1507,6 +1507,10 @@ describe('sandforge-sync --remove', () => {
           by: 'accepted',
           unchecked: 'runGone',
         });
+        // Settled, the call is named no more by the line of an open call.
+        expect(exit.stderr().split('is settled as you accepted').at(-1)).not.toContain(
+          'broke once it was out, its answer never back',
+        );
         expect(lastLine()).toMatchObject({
           callSettled: { object: 'Contact', at, by: 'accepted' },
         });
@@ -1524,6 +1528,74 @@ describe('sandforge-sync --remove', () => {
         expect(exit.stderr()).toContain('stays named: nothing the run created is left in the org');
         expect(await refused()).toContain('that broke once it was out');
 
+        // The word settles the call, and the removal it is goes on: the
+        // account it names is gone, which it cannot take back (3).
+        expect(
+          await exitOf(
+            '--remove',
+            runFile,
+            '--target',
+            'TGT',
+            '--accept-unread-call',
+            word(),
+            '--json',
+          ),
+        ).toBe(3);
+
+        expect(lastLine()).toMatchObject({
+          callSettled: { object: 'Contact', at, by: 'accepted' },
+        });
+        expect(await refused()).toBeUndefined();
+      });
+
+      it('reads whole, before saying nothing of the run is left, the records its bounded read did not find', async () => {
+        // Its first ids and its last read alone, the run was said gone while
+        // records of the middle were in the org: the word was refused for
+        // them, and the listing named the word.
+        const ids = Array.from({ length: 600 }, (_, n) => fakeId('001', 1000 + n));
+        cut(
+          { sending: { object: 'Account', rows: 600, at } },
+          { object: 'Account', created: ids, at },
+          { sending: { object: 'Contact', rows: 3, at } },
+          { broken: { object: 'Contact', rows: 3, at, brokeAt: plus(1_000) } },
+          { end: { at: plus(2_000), status: 'partial' } },
+        );
+        for (const id of ids.slice(300, 305)) org.add('Account', { Id: id }, at);
+        const exit = stubExit();
+
+        await exitOf('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json');
+
+        expect(exit.stderr()).not.toContain('nothing the run created is left in the org');
+        expect(JSON.parse(stdout).inFlightCall ?? {}).not.toHaveProperty('unchecked');
+      });
+
+      /** A run that created nothing, its first call of contacts broke once out, then its end. */
+      const nothingCreated = (user: boolean): void => {
+        cut(
+          { sending: { object: 'Contact', rows: 3, at } },
+          { broken: { object: 'Contact', rows: 3, at, brokeAt: plus(1_000) } },
+          { end: { at: plus(2_000), status: 'failure' } },
+        );
+        const lines = readFileSync(runFile, 'utf8').trim().split('\n');
+        const head = JSON.parse(lines[0]) as { run: Record<string, unknown> };
+        head.run.configId = 'cfg-1';
+        head.run.configName = 'cfg-1';
+        if (!user) delete head.run.runUserId;
+        writeFileSync(runFile, [JSON.stringify(head), ...lines.slice(1)].join('\n') + '\n');
+      };
+
+      it('settles at the word the call of a run that created nothing whose user nothing tells, its sweep refused', async () => {
+        // Sent from the word to a listing itself refused, and back.
+        nothingCreated(false);
+        const exit = stubExit();
+
+        await exitOf('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json');
+        expect(exit.stderr()).toContain(
+          `and the run created nothing to tell the user it wrote as: --accept-unread-call ${word()}`,
+        );
+        expect(JSON.parse(stdout).inFlightCall).toMatchObject({ unchecked: 'userUnknown' });
+
+        const before = exit.stderr().length;
         await exitOf(
           '--remove',
           runFile,
@@ -1534,10 +1606,149 @@ describe('sandforge-sync --remove', () => {
           '--json',
         );
 
+        expect(exit.stderr().slice(before)).not.toContain('UNREAD_CALL_READABLE');
+        expect(exit.stderr().slice(before)).toContain(
+          'the run created nothing, and the user it wrote as cannot be told',
+        );
         expect(lastLine()).toMatchObject({
           callSettled: { object: 'Contact', at, by: 'accepted' },
         });
         expect(await refused()).toBeUndefined();
+      });
+
+      it('refuses the word for a run that created nothing whose user is kept, whose listing looks', async () => {
+        nothingCreated(true);
+        const exit = stubExit();
+        const before = readFileSync(runFile, 'utf8');
+
+        expect(
+          await exitOf(
+            '--remove',
+            runFile,
+            '--target',
+            'TGT',
+            '--accept-unread-call',
+            word(),
+            '--json',
+          ),
+        ).toBe(1);
+
+        expect(exit.stderr()).toContain(
+          'the run created nothing, and its writes, with the user it wrote as, date the call',
+        );
+        expect(readFileSync(runFile, 'utf8')).toBe(before);
+      });
+
+      it('refuses the word when whether a record of the run is left cannot be read, writing nothing', async () => {
+        // Read as nothing left, an error of the network settled the call.
+        ended();
+        org.trash('Account', A2);
+        org.purge(A2);
+        vi.spyOn(org, 'queryDeleted').mockRejectedValue(new Error('INVALID_SESSION_ID: expired'));
+        const exit = stubExit();
+        const before = readFileSync(runFile, 'utf8');
+
+        expect(
+          await exitOf(
+            '--remove',
+            runFile,
+            '--target',
+            'TGT',
+            '--accept-unread-call',
+            word(),
+            '--json',
+          ),
+        ).toBe(1);
+
+        expect(exit.stderr()).toContain('could not be read (INVALID_SESSION_ID: expired)');
+        expect(readFileSync(runFile, 'utf8')).toBe(before);
+        expect(await refused()).toContain('that broke once it was out');
+      });
+
+      it('settles the call it names alone, another of another object left named', async () => {
+        const second = plus(500);
+        cut(
+          { sending: { object: 'Account', rows: 1, at } },
+          { object: 'Account', created: [A2], at },
+          { sending: { object: 'Contact', rows: 3, at } },
+          { broken: { object: 'Contact', rows: 3, at, brokeAt: plus(1_000) } },
+          { sending: { object: 'Account', rows: 2, at: second } },
+          { broken: { object: 'Account', rows: 2, at: second, brokeAt: plus(1_500) } },
+          { end: { at: plus(2_000), status: 'partial' } },
+        );
+        org.trash('Account', A2);
+        org.purge(A2);
+        stubExit();
+
+        await exitOf(
+          '--remove',
+          runFile,
+          '--target',
+          'TGT',
+          '--accept-unread-call',
+          word(),
+          '--json',
+        );
+
+        const kept = await nodeSyncRunCreations(join(dir, 'journal')).get(runId);
+        expect(kept?.brokenCalls).toEqual([{ objectApiName: 'Account', rows: 2, at: second }]);
+      });
+
+      it('settles the call of the date it names alone, another of the same object left named', async () => {
+        const second = plus(500);
+        cut(
+          { sending: { object: 'Account', rows: 1, at } },
+          { object: 'Account', created: [A2], at },
+          { sending: { object: 'Contact', rows: 3, at } },
+          { broken: { object: 'Contact', rows: 3, at, brokeAt: plus(1_000) } },
+          { sending: { object: 'Contact', rows: 2, at: second } },
+          { broken: { object: 'Contact', rows: 2, at: second, brokeAt: plus(1_500) } },
+          { end: { at: plus(2_000), status: 'partial' } },
+        );
+        org.trash('Account', A2);
+        org.purge(A2);
+        stubExit();
+
+        await exitOf(
+          '--remove',
+          runFile,
+          '--target',
+          'TGT',
+          '--accept-unread-call',
+          word(),
+          '--json',
+        );
+
+        const kept = await nodeSyncRunCreations(join(dir, 'journal')).get(runId);
+        expect(kept?.brokenCalls).toEqual([{ objectApiName: 'Contact', rows: 2, at: second }]);
+      });
+
+      it('refuses the word given to a removal from the run’s summary, before any org', async () => {
+        ended('sandforge-sync', true);
+        const printed = join(dir, 'printed.json');
+        writeFileSync(
+          printed,
+          JSON.stringify(
+            summary({
+              result: { status: 'partial', objectResults: [] },
+              created: {
+                runId,
+                runFile,
+                lastWrittenAt: at,
+                objects: [{ objectApiName: 'Account', ids: [A2] }],
+              },
+            }),
+          ),
+        );
+        const exit = stubExit();
+        vi.mocked(makeConn).mockClear();
+
+        expect(
+          await exitOf('--remove', printed, '--target', 'TGT', '--accept-unread-call', word()),
+        ).toBe(2);
+
+        expect(exit.stderr()).toContain("settles a call of a run's file");
+        expect(makeConn).not.toHaveBeenCalled();
       });
 
       it('refuses the word while a record of the run is in the org, whose listing checks the window, writing nothing', async () => {

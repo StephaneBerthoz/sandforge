@@ -321,7 +321,8 @@ export function panelWayOut(
   // can: the card names the command that settles it at your word.
   const gone =
     "; when nothing the run created is left in the org to date it, the run's card names the " +
-    'command that settles the call at your word';
+    "command that settles the call at your word: the run's removal, which takes back the " +
+    'rest of the run';
   if (whys.has('broken')) {
     const which = whys.has('call')
       ? 'a call it stopped during, or that broke once it was out,'

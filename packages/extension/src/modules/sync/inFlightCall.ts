@@ -63,12 +63,25 @@ export interface InFlightCall {
    */
   broke?: true;
   /**
-   * Set when its window cannot be checked: the run created records, and
-   * none of them is left in the org or its recycle bin to date that window.
-   * No sweep settles it then; the person does, {@link ACCEPT_UNREAD_CALL}.
+   * Set when its window cannot be checked, and why: the run created
+   * records, and none of them is left in the org or its recycle bin to date
+   * that window (`runGone`); or it created none, and the user it wrote as
+   * cannot be told, which a sweep looks for (`userUnknown`). No sweep
+   * settles it then; the person does, {@link ACCEPT_UNREAD_CALL}.
    */
-  unchecked?: 'runGone';
+  unchecked?: CallUnchecked;
 }
+
+/** Why a call's window cannot be checked: see {@link InFlightCall.unchecked}. */
+export type CallUnchecked = 'runGone' | 'userUnknown';
+
+/**
+ * What a removal does beside settling a call at a word, as its line says it:
+ * the command is the run's removal, and takes back the rest of the run.
+ */
+export const ACCEPT_UNREAD_CALL_DOES =
+  'deleting nothing of the call, as that removal takes back the rest of the run: what it ' +
+  'wrote over given back, what it deleted brought back';
 
 /**
  * The flag of a seed's or a sync's removal that settles, at the person's
@@ -329,14 +342,22 @@ export async function sweepInputOfRun(
   ];
   if (objects.length === 0) return input;
   if (calls.length > 0) {
-    // Read, and none of them left: `null`, the sweep dated by the run's writes.
+    // Read, and none of them left: `null`, nothing of the org's to date the
+    // window by. Bounded, the read looks at the first ids of each object and
+    // its last; finding nothing there, it reads them all before it says so:
+    // a removal that kept records changed since, then a purged recycle bin,
+    // leave some only in the middle, and read as gone the call's window was
+    // said unchecked while the records still dated it.
     clock.datesRecordsBy(async () => {
-      const dated = await seedWrittenBetween(
+      const bounded = await seedWrittenBetween(
         removal,
         run.created,
         signal,
         RECORDS_DATING_STATEMENTS,
       );
+      const dated =
+        bounded ??
+        (signal?.aborted ? undefined : await seedWrittenBetween(removal, run.created, signal));
       return dated ?? (signal?.aborted ? undefined : null);
     });
   }
@@ -509,8 +530,8 @@ function callLeftWords(
 export interface CallSettled {
   settled: boolean;
   line: string;
-  /** Set when its window cannot be checked, nothing of the run left in the org ({@link InFlightCall.unchecked}). */
-  unchecked?: 'runGone';
+  /** Set when its window cannot be checked, and why ({@link InFlightCall.unchecked}). */
+  unchecked?: CallUnchecked;
 }
 
 /**
@@ -525,7 +546,7 @@ export interface CallSettled {
  */
 export async function settleCoveredCall(input: {
   store: Pick<SyncRunCreations, 'settleInFlight'>;
-  run: Pick<SyncRunKept, 'runId' | 'created' | 'firstWrittenAt' | 'lastWrittenAt'>;
+  run: Pick<SyncRunKept, 'runId' | 'created' | 'firstWrittenAt' | 'lastWrittenAt' | 'runUserId'>;
   call: InFlightCall;
   listing: ForgeSweepListing | undefined;
   sweep?: ForgeSweepResult;
@@ -556,9 +577,26 @@ export async function settleCoveredCall(input: {
       ...stays(
         "nothing the run created is left in the org or its recycle bin to date the call's " +
           `window, which cannot be checked: ${ACCEPT_UNREAD_CALL} ${callWord(call)} of the ` +
-          "removal of the run's file settles it at your word, and deletes nothing",
+          `removal of the run's file settles it at your word, ${ACCEPT_UNREAD_CALL_DOES}`,
       ),
       unchecked: 'runGone',
+    };
+  }
+  // A run that created nothing, whose user is kept nowhere: the sweep, which
+  // looks for what that user created, is refused, and nothing else settles
+  // the call. Named as stays the sweep was refused, it had no way out.
+  if (
+    !input.run.created.some((object) => object.ids.length > 0) &&
+    input.run.runUserId === undefined &&
+    listing?.refusal !== undefined
+  ) {
+    return {
+      ...stays(
+        `the sweep was refused (${listing.refusal}), and the run created nothing to tell the ` +
+          `user it wrote as: ${ACCEPT_UNREAD_CALL} ${callWord(call)} of the removal of the ` +
+          `run's file settles it at your word, ${ACCEPT_UNREAD_CALL_DOES}`,
+      ),
+      unchecked: 'userUnknown',
     };
   }
   const ahead = input.clock.ahead();
@@ -637,7 +675,14 @@ export async function callAfterSweep(input: {
   store: Pick<SyncRunCreations, 'settleInFlight'> | undefined;
   run: Pick<
     SyncRunKept,
-    'runId' | 'created' | 'firstWrittenAt' | 'lastWrittenAt' | 'end' | 'inFlight' | 'brokenCalls'
+    | 'runId'
+    | 'created'
+    | 'firstWrittenAt'
+    | 'lastWrittenAt'
+    | 'end'
+    | 'inFlight'
+    | 'brokenCalls'
+    | 'runUserId'
   >;
   call: InFlightCall | undefined;
   listing: ForgeSweepListing | undefined;

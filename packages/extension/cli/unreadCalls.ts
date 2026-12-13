@@ -22,12 +22,14 @@
  */
 
 import { removalOrg, type RemovalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
-import { seedWrittenBetween } from '../src/modules/seed/seedRunSweep.js';
+import { seedWrittenBetween, writerOf, writesWindow } from '../src/modules/seed/seedRunSweep.js';
 import {
   ACCEPT_UNREAD_CALL,
   callWord,
   restCallUnderWay,
   restCallsOpen,
+  runWrites,
+  type CallUnchecked,
   type InFlightCall,
 } from '../src/modules/sync/inFlightCall.js';
 import type { SyncRunCreations, SyncRunKept } from '../src/modules/sync/SyncRunCreations.js';
@@ -153,7 +155,7 @@ export async function acceptUnreadCalls(input: {
   accepted: readonly string[] | undefined;
   run: SyncRunKept;
   runs: Pick<SyncRunCreations, 'settleInFlight' | 'get'>;
-  removal: Pick<RemovalOrg, 'queryDeleted'>;
+  removal: Pick<RemovalOrg, 'queryDeleted' | 'query' | 'serverTime'>;
   say: (line: string) => void;
   refuse: (refused: RunRefusal) => never;
   now?: () => Date;
@@ -161,30 +163,47 @@ export async function acceptUnreadCalls(input: {
   const { accepted, run, say, refuse } = input;
   if (!accepted?.length) return { run, settled: [] };
   const created = run.created.some(({ ids }) => ids.length > 0);
-  let dated: Awaited<ReturnType<typeof seedWrittenBetween>>;
+  /** Whether a sweep can check the call's window: why it can, or undefined when it cannot. */
+  let checkable: string | undefined;
+  /** Why it cannot, said with the call settled. */
+  let why: CallUnchecked;
   try {
-    dated = created ? await seedWrittenBetween(input.removal, run.created) : undefined;
+    if (created) {
+      // Read whole: a record of the run anywhere in it dates the window.
+      const dated = await seedWrittenBetween(input.removal, run.created);
+      if (dated !== undefined) {
+        checkable = 'records the run created are still in the org or its recycle bin, and date';
+      }
+      why = 'runGone';
+    } else {
+      // A run that created nothing is dated by its writes: its sweep looks
+      // for what its user created then, the user kept, or told by the
+      // records it wrote over. Without either, no sweep looks.
+      if ((await userOfRun(run, input.removal)) !== undefined) {
+        checkable = 'the run created nothing, and its writes, with the user it wrote as, date';
+      }
+      why = 'userUnknown';
+    }
   } catch (err: unknown) {
     refuse({
       code: UNREAD_CALL_READABLE,
       message:
-        `${ACCEPT_UNREAD_CALL}: whether a record of the run is left in the org could not be ` +
+        `${ACCEPT_UNREAD_CALL}: whether a sweep can check the call's window could not be ` +
         `read (${err instanceof Error ? err.message : String(err)}). Nothing was deleted.`,
     });
   }
-  if (!created || dated !== undefined) {
+  if (checkable !== undefined) {
     refuse({
       code: UNREAD_CALL_READABLE,
       message:
-        `${ACCEPT_UNREAD_CALL}: ` +
-        (created
-          ? 'records the run created are still in the org or its recycle bin, and date the ' +
-            "call's window"
-          : "the run created nothing, and its writes date the call's window") +
-        ': --sweep-list looks through it, and settles the call once nothing of it is left ' +
-        'there. Nothing was deleted.',
+        `${ACCEPT_UNREAD_CALL}: ${checkable} the call's window: --sweep-list looks through ` +
+        'it, and settles the call once nothing of it is left there. Nothing was deleted.',
     });
   }
+  const unchecked =
+    why === 'runGone'
+      ? 'nothing the run created being left in the org or its recycle bin'
+      : 'the run created nothing, and the user it wrote as cannot be told';
   const settledAt = (input.now?.() ?? new Date()).toISOString();
   const settled: InFlightCall[] = [];
   for (const call of restCallsOpen(run)) {
@@ -196,12 +215,28 @@ export async function acceptUnreadCalls(input: {
     }
     say(
       `${named} is settled as you accepted (${ACCEPT_UNREAD_CALL}): its window could not be ` +
-        'checked, nothing the run created being left in the org or its recycle bin; what it may ' +
-        'have written stays in the org, in no file, and no removal names it again',
+        `checked, ${unchecked}; what it may have written stays in the org, in no file, and no ` +
+        'removal names it again',
     );
-    settled.push({ ...call, settled: true, by: 'accepted', unchecked: 'runGone' });
+    settled.push({ ...call, settled: true, by: 'accepted', unchecked: why });
   }
   return { run: (await input.runs.get(run.runId)) ?? run, settled };
+}
+
+/**
+ * The user a run that created nothing wrote as, as its sweep reads it: the
+ * one its file keeps, or the one the records it wrote over were last
+ * modified by in its window (`writerOf`); undefined when neither tells it.
+ */
+async function userOfRun(
+  run: SyncRunKept,
+  org: Pick<RemovalOrg, 'query' | 'serverTime'>,
+): Promise<string | undefined> {
+  if (run.runUserId !== undefined) return run.runUserId;
+  const over = (run.overwritten ?? []).filter(({ ids }) => ids.length > 0);
+  if (over.length === 0) return undefined;
+  const window = await writesWindow(runWrites(run, () => org.serverTime()));
+  return window ? writerOf(org, over, window) : undefined;
 }
 
 /**

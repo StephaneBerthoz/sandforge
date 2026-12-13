@@ -366,7 +366,8 @@ describe('panelWayOut', () => {
         'first" ticked: a call it stopped during, or that broke once it was out, is settled once ' +
         "that sweep finds nothing of it left in the call's window, or its list does, deleting " +
         "nothing; when nothing the run created is left in the org to date it, the run's card " +
-        'names the command that settles the call at your word',
+        "names the command that settles the call at your word: the run's removal, which takes " +
+        'back the rest of the run',
     );
     expect(panelWayOut('/runs/r.ndjson', new Set(['broken']))).toContain(
       'under "Runs that never ended"',

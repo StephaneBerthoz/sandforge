@@ -10,6 +10,8 @@
 import {
   settleCoveredCall as settleCoveredCallOf,
   callAfterSweep as callAfterSweepOf,
+  inFlightCallLine as inFlightCallLineOf,
+  type InFlightCall,
 } from '../src/modules/sync/inFlightCall.js';
 import { sweepOptionWords } from './removal/sweepCli.js';
 
@@ -27,4 +29,16 @@ export function callAfterSweep(
   input: Parameters<typeof callAfterSweepOf>[0],
 ): ReturnType<typeof callAfterSweepOf> {
   return callAfterSweepOf({ optionWords: sweepOptionWords, ...input });
+}
+
+/**
+ * {@link inFlightCallLineOf}, the listing named as this script's removal
+ * names it unless given.
+ */
+export function inFlightCallLine(
+  call: InFlightCall,
+  target: string,
+  listingWords: string = sweepOptionWords('--sweep-list'),
+): string {
+  return inFlightCallLineOf(call, target, listingWords);
 }

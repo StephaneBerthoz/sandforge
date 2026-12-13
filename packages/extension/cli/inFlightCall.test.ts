@@ -284,6 +284,28 @@ describe('what a sweep of a run that stopped during a call is told', () => {
     expect(named.line).not.toContain('--accept-unread-call');
   });
 
+  it('settles nothing again, and says nothing, of a call already settled at the word', async () => {
+    // Taken up again by the sweep the word came with, the call was said once
+    // more and marked a second time.
+    const settleInFlight = vi.fn(async () => true);
+    const say = vi.fn();
+    const settled: InFlightCall = { ...CALL, settled: true, by: 'accepted', unchecked: 'runGone' };
+
+    const after = await callAfterSweep({
+      store: { settleInFlight },
+      run: { runId: 'run-cut', created, inFlight: { ...CALL } } as never,
+      call: settled,
+      listing: undefined,
+      clock: orgClock(),
+      by: 'sweep',
+      say,
+    });
+
+    expect(after).toBe(settled);
+    expect(settleInFlight).not.toHaveBeenCalled();
+    expect(say).not.toHaveBeenCalled();
+  });
+
   it('is what was built, of a run that stopped during no call', async () => {
     const clock = orgClock();
     const input = await sweepInputOfRun(

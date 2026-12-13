@@ -4425,7 +4425,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   ({ run, call } = await acceptCalls(subject, run, call, conn, args, say, refuseTheRemoval));
   // A call the run had under way when it stopped that no job id names: a
   // REST call, whose records the org gave no id of before the run stopped.
-  if (call) say(inFlightCallLine(call, args.target, sweepOptionWords('--sweep-list')));
+  if (call && !call.settled) say(inFlightCallLine(call, args.target));
   const plan = syncRemovalPlan(run);
   /**
    * What a sweep is told: the records the run created read back for its
