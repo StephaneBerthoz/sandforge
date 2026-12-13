@@ -29,6 +29,7 @@ import {
   opportunityTeamWriteEdges,
   accountsOfPersonContactsSoql,
   personAccountWriteEdges,
+  contactRelationWriteEdges,
   personContactsOfAccounts,
   personContactsSoql,
   recordsByNaturalKey,
@@ -385,6 +386,92 @@ describe('person accounts', () => {
       expect(heldToAccountKind('person', 'person')).toBe(true);
       expect(heldToAccountKind('person', 'personAsBusiness')).toBe(false);
       expect(heldToAccountKind('person', 'business')).toBe(false);
+    });
+  });
+
+  describe('contactRelationWriteEdges', () => {
+    const run = new Set(['Account', 'Contact', 'AccountContactRelation']);
+    const primary = (more: Record<string, unknown> = {}) => ({
+      name: 'Primary_Contact__c',
+      isReference: true,
+      referenceTo: ['Contact'],
+      nillable: true,
+      createable: true,
+      updateable: true,
+      ...more,
+    });
+    const ofTheAccount = (...fields: Array<{ name: string }>) =>
+      new Map([['Account', [{ name: 'Id' }, ...fields]]]);
+
+    it('writes the accounts before the contacts of a run that writes the relations between them', () => {
+      expect(contactRelationWriteEdges(run, ofTheAccount(primary()), [])).toEqual([
+        {
+          sourceObject: 'Account',
+          targetObject: 'Contact',
+          relationshipName: 'AccountBeforeContactOfTheirRelations',
+          type: 'lookup',
+          required: true,
+        },
+      ]);
+    });
+
+    it('orders nothing of a run that writes no relation, nor Account or Contact, nor of an account it has not described', () => {
+      expect(
+        contactRelationWriteEdges(new Set(['Account', 'Contact']), ofTheAccount(primary()), []),
+      ).toEqual([]);
+      expect(
+        contactRelationWriteEdges(
+          new Set(['Contact', 'AccountContactRelation']),
+          ofTheAccount(primary()),
+          [],
+        ),
+      ).toEqual([]);
+      expect(contactRelationWriteEdges(run, new Map(), [])).toEqual([]);
+    });
+
+    it('orders nothing where the account cannot go first: a lookup at Contact it may not leave empty, or that only an insert sets', () => {
+      // Written first, the account would be refused, or go without a lookup
+      // the second pass could never fill in.
+      expect(
+        contactRelationWriteEdges(run, ofTheAccount(primary({ nillable: false })), []),
+      ).toEqual([]);
+      expect(
+        contactRelationWriteEdges(run, ofTheAccount(primary({ updateable: false })), []),
+      ).toEqual([]);
+      // A lookup no write can set orders nothing, and stops nothing.
+      expect(
+        contactRelationWriteEdges(
+          run,
+          ofTheAccount(primary({ nillable: false, createable: false, updateable: false })),
+          [],
+        ),
+      ).toHaveLength(1);
+    });
+
+    it('orders nothing where lookups no row may leave empty lead from Contact to Account', () => {
+      // Contact before Case, Case before Account: the edge would close a cycle
+      // of required lookups, which no order satisfies.
+      const objects = new Set([...run, 'Case']);
+      const chain = [
+        {
+          sourceObject: 'Contact',
+          targetObject: 'Case',
+          relationshipName: 'Cases',
+          type: 'lookup' as const,
+          required: true,
+        },
+      ];
+      const accountNeedsCase = new Map([
+        [
+          'Account',
+          [
+            { name: 'Id' },
+            { name: 'Case__c', isReference: true, referenceTo: ['Case'], nillable: false },
+          ],
+        ],
+      ]);
+      expect(contactRelationWriteEdges(objects, accountNeedsCase, chain)).toEqual([]);
+      expect(contactRelationWriteEdges(objects, accountNeedsCase, [])).toHaveLength(1);
     });
   });
 

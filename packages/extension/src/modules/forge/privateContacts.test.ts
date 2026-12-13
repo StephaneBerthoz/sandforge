@@ -277,7 +277,7 @@ describe('PrivateContacts', () => {
         ],
       ]);
       expect(afterTheRelationsReason(both)).toMatch(
-        new RegExp(`before its relations: ${ACCOUNT_IN}, ${ACCOUNT_OUT}\\.$`),
+        new RegExp(`at most a run: ${ACCOUNT_IN}, ${ACCOUNT_OUT}\\.$`),
       );
       // Adding the account to the clone is no way: the clone has it.
       expect(gaps.list(new Set())[0]).toMatchObject({ kind: 'private_contact', rows: 1 });

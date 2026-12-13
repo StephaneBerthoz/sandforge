@@ -51,7 +51,7 @@
  * - The run writes no relation: nothing is kept.
  */
 
-import type { ForgeGraphNode } from '@sandforge/shared';
+import { FORGE_ROOTS_MAX, type ForgeGraphNode } from '@sandforge/shared';
 import type { FoundGap } from './stages/SimulationGaps.js';
 import type { CleanedRecord } from './stages/RecordCleaner.js';
 import { ACCOUNT, ACCOUNT_CONTACT_RELATION, CONTACT } from '../../core/common/platformRecords.js';
@@ -118,11 +118,13 @@ export function notWrittenReason(accounts: ReadonlySet<string>): string {
 
 /**
  * The same, of contacts sent before an account this run writes, in a run that
- * writes each object as it reads it: the update that gives each contact its
+ * writes each object as it reads it and could not write the accounts first
+ * (`contactRelationWriteEdges`): the update that gives each contact its
  * account comes once every object is written, after the relations. A clone
  * from records reads every object before it writes one, and gives each
  * contact its account before its relations: one of the accounts of the
- * relations and of their contacts reads them all.
+ * relations and of their contacts reads them all, as many a run as it takes
+ * roots, and once what this run wrote is removed, or it writes them twice.
  *
  * @param accounts - The accounts the rows name, and those of their contacts.
  */
@@ -130,10 +132,23 @@ export function afterTheRelationsReason(accounts: ReadonlySet<string>): string {
   return (
     'its contact goes in before its account, which this run gives it only once every object ' +
     'is written, after the relations, and the target refuses the relation of a contact ' +
-    `without an account (${PRIVATE_CONTACT_REFUSAL}). Clone from their records the accounts ` +
-    'of the relations and of their contacts instead, which gives each contact its account ' +
-    `before its relations: ${named(accounts)}.`
+    `without an account (${PRIVATE_CONTACT_REFUSAL}). A clone from records gives each contact ` +
+    'its account before its relations: remove what this run wrote, if it ran, then clone from ' +
+    'their records the accounts of the relations and of their contacts, ' +
+    `${FORGE_ROOTS_MAX.toLocaleString('en-US')} at most a run: ${named(accounts)}.`
   );
+}
+
+/**
+ * What a line says of the direct relations of contacts sent before their
+ * account, which the platform writes itself as the run gives the contact its
+ * account: not sent, nor counted as failed.
+ */
+export function toThePlatformNote(rows: number): string {
+  return rows > 0
+    ? `, ${rows} to be written by the platform with their contact, as the run gives it its ` +
+        'account once every object is written'
+    : '';
 }
 
 /**
@@ -266,6 +281,13 @@ export class PrivateContacts {
    * names such a contact, and kept once the read went through.
    */
   private earlier: EarlierParts | undefined;
+  /**
+   * The direct relations of contacts given their account after the relations,
+   * which the platform writes with the contact: left out of the write by
+   * `withoutWhatThePlatformWrites`, and how many.
+   */
+  private readonly toThePlatform = new WeakSet<object>();
+  private leftToThePlatform = 0;
   /** The accounts outside the clone, and the target's contacts without one, held for so far. */
   private readonly toAdd = new Set<string>();
   private readonly ofTheTarget = new Set<string>();
@@ -449,12 +471,21 @@ export class PrivateContacts {
     }
     this.holdFor(held, outside, outsideTheCloneReason);
     this.holdFor(held, unwritten, notWrittenReason);
-    // Named with the accounts the relations name: a clone from records of
-    // the contacts' accounts alone never reads the relation of a contact to
-    // another account.
-    const ofTheRelations = new Set(afterTheRelations.values());
-    for (const index of afterTheRelations.keys()) {
-      const account = rows[index]?.[ACCOUNT_OF_A_CONTACT];
+    // The direct relation of such a contact, to the account it is given, the
+    // platform writes as the run gives it: left to it, never counted failed.
+    // The others are named with the accounts they name: a clone from records
+    // of the contacts' accounts alone never reads the relation of a contact
+    // to another account.
+    const ofTheRelations = new Set<string>();
+    for (const [index, given] of [...afterTheRelations]) {
+      const row = rows[index];
+      const account = row?.[ACCOUNT_OF_A_CONTACT];
+      if (row && typeof account === 'string' && idKey(account) === idKey(given)) {
+        this.toThePlatform.add(row);
+        afterTheRelations.delete(index);
+        continue;
+      }
+      ofTheRelations.add(given);
       if (typeof account === 'string' && account !== '') ofTheRelations.add(account);
     }
     this.holdFor(held, afterTheRelations, () => afterTheRelationsReason(ofTheRelations));
@@ -463,6 +494,23 @@ export class PrivateContacts {
     for (const contact of withoutAccount.values()) this.remember(this.ofTheTarget, contact);
     if (held.size > 0) run.gaps?.add(this.gapOf(objectApiName, held.size));
     return held;
+  }
+
+  /**
+   * `rows` without the direct relations `held` left to the platform, counted
+   * for the line that ends the object (`leftToThePlatformNote`).
+   */
+  withoutWhatThePlatformWrites<T extends object>(rows: readonly T[]): T[] {
+    const kept = rows.filter((row) => !this.toThePlatform.has(row));
+    this.leftToThePlatform += rows.length - kept.length;
+    return kept;
+  }
+
+  /** What the line that ends `objectApiName` says of the relations left to the platform. */
+  leftToThePlatformNote(objectApiName: string): string {
+    return objectApiName === ACCOUNT_CONTACT_RELATION
+      ? toThePlatformNote(this.leftToThePlatform)
+      : '';
   }
 
   /** Hold back `rows`, one sentence for all, naming the Ids each row is held for. */

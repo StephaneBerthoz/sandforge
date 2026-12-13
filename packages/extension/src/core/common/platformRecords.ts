@@ -12,7 +12,10 @@
 import {
   SELLING_MODEL_OPTION_OBJECT,
   accountKindRequiring,
+  isInsertOnlyField,
   isPersonAccountField,
+  isRequiredLookup,
+  isSettableField,
   leftOutForAccountKind,
 } from '@sandforge/shared';
 import type { AccountKind, ForgeGraphEdge } from '@sandforge/shared';
@@ -651,6 +654,98 @@ export function personAccountWriteEdges(
       sourceObject: ACCOUNT,
       targetObject: CONTACT,
       relationshipName: `${ACCOUNT}Before${CONTACT}`,
+      type: 'lookup',
+      required: true,
+    },
+  ];
+}
+
+/** A field of a describe, as much as {@link contactRelationWriteEdges} reads of it. */
+export interface LookupOfAnAccount {
+  readonly name: string;
+  readonly isReference?: boolean;
+  readonly referenceTo?: readonly string[];
+  readonly nillable?: boolean;
+  readonly createable?: boolean;
+  readonly updateable?: boolean;
+}
+
+/**
+ * The order accounts and contacts are written in, as an edge between the
+ * objects a run writes, when it writes the relations between them too and
+ * writes each object as it reads it: the accounts first.
+ *
+ * A contact without an account is private, and the target takes no relation
+ * of it ("You can't associate a private contact with an account"). A run that
+ * writes each object as it reads it gives a contact the account it went
+ * without only once every object is written, after the relations. An account
+ * pointing at one of its contacts puts the two in a cycle, which the graph's
+ * order of its nodes broke: a clone of whole tables named from Contact wrote
+ * the contacts first, without their account, and the target refused every
+ * relation. Written after the accounts, each contact goes in with its
+ * account, the platform writes its direct relation as it takes it, and the
+ * account's lookup at its contact is the one the second pass fills in: run
+ * for real, the same clone from records wrote its accounts first, its
+ * contacts with their account, and "2 written by the platform with their
+ * contact".
+ *
+ * None when the account cannot go first: a lookup of it at Contact it may not
+ * leave empty, or that only an insert sets, which the second pass could not
+ * fill in; a chain of lookups no row may leave empty from Contact to Account;
+ * or the account's fields unread, which leaves both unknown.
+ *
+ * @param objects - The objects the run writes.
+ * @param fieldsOf - The source fields of the objects the run has described.
+ * @param edges - The graph's edges: those no row may go without order the write.
+ */
+export function contactRelationWriteEdges(
+  objects: ReadonlySet<string>,
+  fieldsOf: ReadonlyMap<string, readonly LookupOfAnAccount[]>,
+  edges: readonly ForgeGraphEdge[],
+): ForgeGraphEdge[] {
+  if (![ACCOUNT, CONTACT, ACCOUNT_CONTACT_RELATION].every((object) => objects.has(object))) {
+    return [];
+  }
+  const ofTheAccount = fieldsOf.get(ACCOUNT);
+  if (!ofTheAccount) return [];
+  const atItsContact = ofTheAccount.filter(
+    (f) => f.isReference === true && (f.referenceTo ?? []).includes(CONTACT) && isSettableField(f),
+  );
+  if (
+    atItsContact.some((f) => isRequiredLookup(ACCOUNT, f.name, f.nillable) || isInsertOnlyField(f))
+  ) {
+    return [];
+  }
+  // The lookups no row may go without, by parent: Contact must not reach Account through them.
+  const children = new Map<string, Set<string>>();
+  const needs = (parent: string, child: string): void => {
+    if (parent === child || !objects.has(parent) || !objects.has(child)) return;
+    children.set(parent, (children.get(parent) ?? new Set()).add(child));
+  };
+  for (const edge of edges) {
+    if (edge.required === true && edge.settable !== false)
+      needs(edge.sourceObject, edge.targetObject);
+  }
+  for (const [child, fields] of fieldsOf) {
+    for (const f of fields) {
+      if (
+        f.isReference !== true ||
+        !isSettableField(f) ||
+        !isRequiredLookup(child, f.name, f.nillable)
+      ) {
+        continue;
+      }
+      for (const parent of f.referenceTo ?? []) needs(parent, child);
+    }
+  }
+  const reached = new Set<string>([CONTACT]);
+  for (const object of reached) for (const child of children.get(object) ?? []) reached.add(child);
+  if (reached.has(ACCOUNT)) return [];
+  return [
+    {
+      sourceObject: ACCOUNT,
+      targetObject: CONTACT,
+      relationshipName: `${ACCOUNT}Before${CONTACT}OfTheirRelations`,
       type: 'lookup',
       required: true,
     },

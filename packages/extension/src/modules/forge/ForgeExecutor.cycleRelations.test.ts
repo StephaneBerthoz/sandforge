@@ -163,6 +163,8 @@ function cycleOrgs(
     givenBefore?: number;
     /** A read of the source that never answers: the process is killed as it waits. */
     hangsOn?: (soql: string) => boolean;
+    /** The describes of both orgs, when not `FIELDS`. */
+    fields?: Record<string, FieldInfo[]>;
   } = {},
 ) {
   const sent: Record<string, Array<Record<string, unknown>>> = {};
@@ -187,7 +189,9 @@ function cycleOrgs(
     errors: [`${statusCode}: ${message}`],
   });
   const deps = {
-    describeFields: vi.fn(async (_org: string, object: string) => FIELDS[object] ?? [field('Id')]),
+    describeFields: vi.fn(
+      async (_org: string, object: string) => (options.fields ?? FIELDS)[object] ?? [field('Id')],
+    ),
     queryRecords: vi.fn(async (org: string, soql: string) => {
       if (org === 'src' && options.hangsOn?.(soql)) return new Promise<never>(() => {});
       const statement = parseSoql(soql);
@@ -271,8 +275,12 @@ function cycleOrgs(
 }
 
 /** A clone of the three accounts and what they reach: of whole tables, or from their records. */
-async function clone(dryRun: boolean, more: ExecuteOptions = {}) {
-  const orgs = cycleOrgs(source());
+async function clone(
+  dryRun: boolean,
+  more: ExecuteOptions = {},
+  orgsOf: () => ReturnType<typeof cycleOrgs> = () => cycleOrgs(source()),
+) {
+  const orgs = orgsOf();
   const events: ForgeProgressEvent[] = [];
   const summary = await new ForgeExecutor(orgs.deps).execute(
     CYCLE,
@@ -289,9 +297,6 @@ const relationErrors = (summary: ExecutionSummary) =>
 const lineOf = (events: readonly ForgeProgressEvent[]) =>
   events.filter((event) => event.objectName === 'AccountContactRelation').at(-1)?.message;
 
-/** The words the dry run and the run hold back such a relation with. */
-const AFTER_THEM = [`Not written: ${afterTheRelationsReason(new Set([FIRST, SECOND, THIRD]))}`];
-
 /** The gap a simulation counts for relations of contacts without an account. */
 const privateGap = (summary: ExecutionSummary) =>
   summary.gaps?.find(
@@ -304,74 +309,134 @@ const WHOLE_TABLES: Array<[string, ExecuteOptions]> = [
   ['read page by page', { stream: {} }],
 ];
 
+/**
+ * The account's lookup at its contact made one it may not leave empty: the
+ * account cannot go before the contacts, and every account names one.
+ */
+const REQUIRED_PRIMARY: Record<string, FieldInfo[]> = {
+  ...FIELDS,
+  Account: FIELDS['Account'].map((f) => (f.name === PRIMARY ? { ...f, nillable: false } : f)),
+};
+const allNamingOne = (): Record<string, FakeRow[]> => {
+  const tables = source();
+  tables['Account'] = [
+    { Id: FIRST, Name: 'First', [PRIMARY]: KEY },
+    { Id: SECOND, Name: 'Second', [PRIMARY]: OTHER },
+    { Id: THIRD, Name: 'Third', [PRIMARY]: KEY },
+  ];
+  return tables;
+};
+const accountsAfter = () => cycleOrgs(allNamingOne(), undefined, { fields: REQUIRED_PRIMARY });
+
 describe('ForgeExecutor, the relations of a contact in a cycle with its account', () => {
   it.each(WHOLE_TABLES)(
-    'holds back, in the dry run as in a clone of whole tables %s, the relations of contacts it gives their account only after them',
+    'writes, as its dry run says, the relations of a clone of whole tables %s named from Contact: the accounts first, each contact with its account',
     async (_, wholeTables) => {
       // A clone of whole tables writes each object as it reads it, the
-      // contacts first here, and gives a contact the account it went without
-      // once every object is written. Its dry run said "3 would be inserted,
-      // 0 failed"; its run had every relation refused, the contacts still
-      // private, "INVALID_CROSS_REFERENCE_KEY: You can't associate a private
-      // contact with an account".
+      // contacts first in the graph's order, and gives a contact the account
+      // it went without once every object is written. Its dry run said "3
+      // would be inserted, 0 failed"; its run had every relation refused,
+      // "INVALID_CROSS_REFERENCE_KEY: You can't associate a private contact
+      // with an account". Run for real, the accounts first, the same rows
+      // went in: "2 written by the platform with their contact".
       const dry = await clone(true, wholeTables);
       const real = await clone(false, wholeTables);
 
-      // The same count of failed, the dry run's and the run's.
-      expect([dry.summary.failedCount, real.summary.failedCount]).toEqual([3, 3]);
+      expect(real.deps.insertRecords.mock.calls.map(([, object]) => object)).toEqual([
+        'Account',
+        'Contact',
+        'AccountContactRelation',
+      ]);
+      expect([dry.summary.failedCount, real.summary.failedCount]).toEqual([0, 0]);
+      expect(relationErrors(dry.summary)).toEqual([]);
+      expect(relationErrors(real.summary)).toEqual([]);
+      expect(privateGap(dry.summary)).toBeUndefined();
+      // Each contact went in with its account; the account's lookup at its
+      // contact is the one the second pass filled in.
+      expect(real.sent['Contact']?.every((row) => typeof row['AccountId'] === 'string')).toBe(true);
+      expect(real.sent['Contact update'] ?? []).toEqual([]);
+      expect(real.sent['Account update']).toHaveLength(1);
+      expect(real.sent['AccountContactRelation']).toHaveLength(1);
+      expect(real.target['AccountContactRelation']).toHaveLength(3);
+      expect(lineOf(real.events)).toBe(
+        'Completed AccountContactRelation: 1 succeeded, 2 written by the platform with their ' +
+          'contact, 0 failed',
+      );
+    },
+  );
+
+  it.each(WHOLE_TABLES)(
+    'holds back alike, where the account cannot go first, in a clone of whole tables %s, only the relation of a contact to another account, and leaves the direct ones to the platform',
+    async (_, wholeTables) => {
+      // The account may not go without its contact: the contacts go first,
+      // without their account, which the run gives them once every object is
+      // written. The platform writes the direct relation as it takes the
+      // account; the other relation goes nowhere.
+      const dry = await clone(true, wholeTables, accountsAfter);
+      const real = await clone(false, wholeTables, accountsAfter);
+
       expect(real.deps.insertRecords.mock.calls.map(([, object]) => object)).toEqual([
         'Contact',
         'Account',
       ]);
-      expect(real.sent['AccountContactRelation'] ?? []).toEqual([]);
+      expect([dry.summary.failedCount, real.summary.failedCount]).toEqual([1, 1]);
       for (const { summary, events } of [dry, real]) {
-        expect(summary.failedCount).toBe(3);
         expect(relationErrors(summary)).toEqual([
           expect.objectContaining({
             stage: 'scope',
-            failedCount: 3,
+            failedCount: 1,
             attemptedCount: 0,
-            samples: [{ recordSummary: 'ContactId → Contact (3 records)', messages: AFTER_THEM }],
+            samples: [
+              {
+                recordSummary: 'ContactId → Contact (1 record)',
+                messages: [`Not written: ${afterTheRelationsReason(new Set([FIRST, THIRD]))}`],
+              },
+            ],
           }),
         ]);
-        expect(lineOf(events)).toBe(
-          'Held back AccountContactRelation, nothing written, 3 failed: every record is a ' +
-            'relation of a contact without an account in the target, which refuses it. ' +
-            'Objects that cannot be written without it will be skipped.',
+        expect(lineOf(events)).toContain(
+          ', 2 to be written by the platform with their contact, as the run gives it its ' +
+            'account once every object is written',
         );
       }
-      // The same rows, with the same words: no refusal of the target's among the run's.
       expect(relationErrors(real.summary)).toEqual(relationErrors(dry.summary));
-      expect(lineOf(real.events)).toBe(lineOf(dry.events));
-      expect(privateGap(dry.summary)).toMatchObject({ severity: 'blocking', rows: 3 });
-      expect(privateGap(dry.summary)).not.toHaveProperty('detail');
-      // The contacts still get their account, once every object is written.
-      expect(real.target['Contact'].map((contact) => typeof contact['AccountId'])).toEqual([
-        'string',
-        'string',
-      ]);
+      expect(lineOf(real.events)?.replace(/^\w+/, '')).toBe(
+        lineOf(dry.events)?.replace(/^\w+/, '').replace('would be inserted', 'succeeded'),
+      );
+      expect(privateGap(dry.summary)).toMatchObject({ severity: 'blocking', rows: 1 });
+      expect(real.sent['AccountContactRelation'] ?? []).toEqual([]);
+      // The second pass gave each contact its account, and the platform its direct relation.
+      expect(real.sent['Contact update']).toHaveLength(2);
+      expect(real.target['AccountContactRelation'].map((relation) => relation['IsDirect'])).toEqual(
+        [true, true],
+      );
+      expect(afterTheRelationsReason(new Set([FIRST]))).toContain(
+        'remove what this run wrote, if it ran, then clone from their records the accounts of ' +
+          'the relations and of their contacts, 2,000 at most a run',
+      );
     },
   );
 
-  it('writes them as its dry run says in a clone of the accounts the words name, from their records', async () => {
+  it('writes them, as its dry run says, in a clone from the records of the accounts the words name', async () => {
     // The way the words give: read whole before it writes, the clone gives
     // each contact its account once the account is written, before the
     // relations, which go.
     const fromRecords: ExecuteOptions = {
-      roots: { objectApiName: 'Account', ids: [FIRST, SECOND, THIRD], cap: 10 },
+      roots: { objectApiName: 'Account', ids: [FIRST, THIRD], cap: 10 },
     };
-    const dry = await clone(true, fromRecords);
-    const real = await clone(false, fromRecords);
+    const dry = await clone(true, fromRecords, accountsAfter);
+    const real = await clone(false, fromRecords, accountsAfter);
 
     for (const { summary } of [dry, real]) {
       expect(summary.failedCount).toBe(0);
       expect(relationErrors(summary)).toEqual([]);
     }
     expect(privateGap(dry.summary)).toBeUndefined();
-    expect(real.sent['Contact update']).toHaveLength(2);
-    expect(real.target['AccountContactRelation']).toHaveLength(3);
+    expect(real.sent['AccountContactRelation']).toEqual([
+      expect.objectContaining({ ContactId: expect.any(String) }),
+    ]);
     expect(lineOf(real.events)).toBe(
-      'Completed AccountContactRelation: 1 succeeded, 2 written by the platform with their ' +
+      'Completed AccountContactRelation: 1 succeeded, 1 written by the platform with their ' +
         'contact, 0 failed',
     );
   });

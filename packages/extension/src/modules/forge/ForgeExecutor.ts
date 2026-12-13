@@ -229,6 +229,7 @@ import {
   opportunityTeamOf,
   opportunityTeamWriteEdges,
   personAccountWriteEdges,
+  contactRelationWriteEdges,
   personContactsOfAccounts,
   platformRolesOf,
   rolesMadeAlikeWords,
@@ -3844,7 +3845,9 @@ function leftToThePlatformNote(state: ExecutionState, objectApiName: string): st
     state.leftToThePlatform
       .counts(objectApiName)
       .map(({ why, count }) => `, ${leftOutNote(count, why)}`)
-      .join('') + leftAsideNote(state, objectApiName)
+      .join('') +
+    leftAsideNote(state, objectApiName) +
+    state.privateContacts.leftToThePlatformNote(objectApiName)
   );
 }
 
@@ -10943,7 +10946,15 @@ export class ForgeExecutor {
       );
       return;
     }
-    if (settled === 0 && carry.failed === 0 && carry.sent === 0 && carry.withoutParent > 0) {
+    // Every row held back, none left to the platform: see `PrivateContacts`.
+    const leftNone = state.privateContacts.leftToThePlatformNote(object) === '';
+    if (
+      settled === 0 &&
+      carry.failed === 0 &&
+      carry.sent === 0 &&
+      carry.withoutParent > 0 &&
+      leftNone
+    ) {
       fail(
         `${heldBackWhole(object, carry.withoutParent, excluded)}: ${everyRecordOfThePagesHeldBack(carry.held.keys())} ` +
           'Objects that cannot be written without it will be skipped.',
@@ -11847,10 +11858,12 @@ export class ForgeExecutor {
    * (`readParentsOutsideTheGraph`).
    *
    * @param fieldsByObject - The source fields of each object the run writes.
+   * @param orders - Orders a run read page by page adds: see `contactRelationWriteEdges`.
    */
   private orderByFields(
     state: ExecutionState,
     fieldsByObject: ReadonlyMap<string, readonly FieldInfo[]>,
+    orders: readonly ForgeGraphEdge[] = [],
   ): ForgeGraphNode[] {
     const graph: ForgeGraph =
       state.parentsOutside.size > 0
@@ -11894,6 +11907,7 @@ export class ForgeExecutor {
       ...personAccountWriteEdges(objects, fieldsByObject),
       ...syncedQuoteWriteEdges(objects, fieldsByObject),
       ...opportunityTeamWriteEdges(objects),
+      ...orders,
     ]);
   }
 
@@ -11922,7 +11936,9 @@ export class ForgeExecutor {
    * the describes of the two tell — asked only of a run that writes both, and
    * answered from the describes its reads hold: see `personAccountWriteEdges`.
    * And an opportunity's team members before its splits:
-   * see `opportunityTeamWriteEdges`.
+   * see `opportunityTeamWriteEdges`. And the accounts before the contacts
+   * when the run writes the relations between them: see
+   * `contactRelationWriteEdges`.
    */
   private async singlePassOrder(state: ExecutionState): Promise<ForgeGraphNode[]> {
     const included = state.graph.nodes.filter((n) => n.included);
@@ -11940,6 +11956,7 @@ export class ForgeExecutor {
       return sortNodesForWriting(withWhatTheFieldsSayOfEdges(state.graph, people), [
         ...emailWriteEdges(objects),
         ...personAccountWriteEdges(objects, people),
+        ...contactRelationWriteEdges(objects, people, state.graph.edges),
         ...opportunityTeamWriteEdges(objects),
       ]);
     }
@@ -11956,7 +11973,15 @@ export class ForgeExecutor {
         }
       });
     }
-    return this.orderByFields(state, fieldsByObject);
+    return this.orderByFields(
+      state,
+      fieldsByObject,
+      contactRelationWriteEdges(
+        new Set(included.map((n) => n.objectApiName)),
+        fieldsByObject,
+        state.graph.edges,
+      ),
+    );
   }
 
   /**
@@ -19661,6 +19686,8 @@ export class ForgeExecutor {
           return;
         }
       }
+      // And the direct relations the platform writes with their contact: see `PrivateContacts`.
+      toWrite = state.privateContacts.withoutWhatThePlatformWrites(toWrite);
 
       // Single-hop orphan parent expansion. Runs before the
       // clean stage so expanded parents land in the remapper and children
