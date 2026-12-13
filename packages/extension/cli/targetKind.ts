@@ -40,7 +40,7 @@ export type TargetAction = 'write' | 'delete';
 export interface RefusingCommand {
   tool: string;
   action: TargetAction;
-  /** `--dry-run`, or Autopilot's `--plan-only`. */
+  /** The flag that only reads: `--dry-run`, Autopilot's included. */
   readOnly: string;
 }
 

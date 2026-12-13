@@ -491,6 +491,32 @@ describe('sandforge-autopilot — the matrix of five accounts and five opportuni
     });
   });
 
+  describe('the dry run of tables copied whole', () => {
+    it('counts its read of the record types of a table copied whole, a count per record type, among the requests it read', async () => {
+      // Ten opportunities and eight accounts, under the bound: the record
+      // types of the opportunities are counted by one GROUP BY of the table,
+      // a request the line said nothing of when only the cut tables counted.
+      const { sourceQueries } = orgs();
+
+      await main(
+        argv('--dry-run', '--json').map((word, at, words) =>
+          words[at - 1] === '--max-records-per-object' ? '20' : word,
+        ),
+      );
+
+      const counted = sourceQueries.filter((soql) => / GROUP BY RecordTypeId$/.test(soql));
+      expect(counted).toEqual([
+        'SELECT RecordTypeId, COUNT(Id) n FROM Opportunity GROUP BY RecordTypeId',
+      ]);
+      const printed = JSON.parse(out.join('')) as {
+        writeGate: { sourceRequestsRead?: { scan?: number; recordTypes?: number } };
+      };
+      // The record types of the source, a request, and the count of the table, another.
+      expect(printed.writeGate.sourceRequestsRead?.recordTypes).toBe(2);
+      expect(sourceQueries.filter((soql) => soql.startsWith(RECORD_TYPES_SOQL))).toHaveLength(1);
+    });
+  });
+
   describe('a real run', () => {
     it('writes three opportunities of five and says the three AccountId it left empty, why and what to do, in --json', async () => {
       const { held } = orgs();
