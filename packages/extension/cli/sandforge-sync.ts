@@ -111,12 +111,13 @@ import {
   refusedFormsLines,
 } from '../src/modules/forge/stages/contactPointForms.js';
 import { nodeSyncIdMap, savedConfigIdMap } from '../src/modules/sync/SyncIdMap.js';
+import { owedLookupsLines, owesLookups } from '../src/modules/sync/owedLookups.js';
 import { cliEarlierRuns } from './syncEarlierRuns.js';
 import { typeDryRunTarget } from './dryRunTarget.js';
 import { removalStatusLeavingRunOpen } from './syncRemovalOpen.js';
 import { withBrokenCallsOfRunFile } from './summaryBrokenCalls.js';
 import { fileConfigStore } from './fileConfigStore.js';
-import type { InsertFn, OperationOutcome } from '../src/modules/sync/DataSync.js';
+import type { InsertFn, OperationOutcome, UpdateOptions } from '../src/modules/sync/DataSync.js';
 import { removalOrg, setBackToDraftOf } from '../src/modules/forge/ForgeRunRemoval.js';
 import {
   removalAuditObjects,
@@ -2040,6 +2041,7 @@ export function objectWrittenLines(
     | 'writtenByThePlatform'
     | 'lookupsLeftOut'
     | 'lookupsSetAfter'
+    | 'lookupsFromEarlierRuns'
     | 'writtenWithoutFields'
     | 'encryptedLeftOut'
     | 'matchKey'
@@ -2083,6 +2085,7 @@ export function objectWrittenLines(
         'the objects name each other, and no order writes both first.',
     );
   }
+  lines.push(...owedLookupsLines(result.lookupsFromEarlierRuns));
   const without = result.writtenWithoutFields;
   if (without) {
     lines.push(
@@ -2442,9 +2445,12 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // What it writes over, read from the target first and kept in the backup
   // store DataOps' command lines keep their snapshots in, its owner's alone:
   // what --remove gives back. A run that only inserts keeps none.
-  const writesOver = config.objects.some(
-    (object) => object.operation === 'update' || object.operation === 'upsert',
-  );
+  const writesOver =
+    config.objects.some(
+      (object) => object.operation === 'update' || object.operation === 'upsert',
+    ) ||
+    // And an insert that sets the lookups an earlier run of it left owed.
+    (await owesLookups(saved && args.store ? nodeSyncIdMap(args.store) : undefined, config));
   const backupDir = defaultBackupStoreOf();
   let overwrites: ReturnType<typeof storeOverwriteBackup> | undefined;
   if (!args.dryRun && writesOver) {
@@ -2521,6 +2527,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     batchSize: number,
     calls?: Parameters<InsertFn>[3],
     externalIdField?: string,
+    options?: UpdateOptions,
   ): Promise<OperationOutcome[]> => {
     if (args.dryRun) throw new Error(`A dry run writes nothing: ${kind} ${objectName} refused.`);
     sayRunFile();
@@ -2531,7 +2538,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       return writer.upsert(objectName, externalIdField ?? 'Id', rows, batchSize, calls);
     }
     if (kind === 'update') {
-      return writer.update(objectName, records as Record<string, unknown>[], batchSize);
+      return writer.update(objectName, records as Record<string, unknown>[], batchSize, options);
     }
     return writer.insert(objectName, records as Record<string, unknown>[], batchSize, calls);
   };
@@ -2938,7 +2945,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       : {}),
     dataSync: new DataSync({
       insert: (object, records, size, calls) => write('insert', object, records, size, calls),
-      update: (objectName, records, batchSize) => write('update', objectName, records, batchSize),
+      update: (objectName, records, batchSize, options) =>
+        write('update', objectName, records, batchSize, undefined, undefined, options),
       upsert: (objectName, externalIdField, records, batchSize, calls) =>
         write('upsert', objectName, records, batchSize, calls, externalIdField),
       delete: (objectName, recordIds, batchSize) =>

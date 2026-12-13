@@ -2827,9 +2827,10 @@ export class SyncOpsHandler implements DomainHandler {
           sending(records);
           return writer.insert(objectName, records, batchSize, calls);
         },
-        update: (objectName, records, batchSize) => {
+        // Each row once, when the run asks it of the lookups it owes.
+        update: (objectName, records, batchSize, options) => {
           sending(records);
-          return writer.update(objectName, records, batchSize);
+          return writer.update(objectName, records, batchSize, options);
         },
         delete: (objectName, recordIds, batchSize) => {
           sending(recordIds);
