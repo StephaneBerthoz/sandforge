@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ForgeSweepListing } from '@sandforge/shared';
-import { orgClock, settleCoveredCall } from './inFlightCall.js';
+import type { SweepInput } from '../forge/ForgeRunSweep.js';
+import type { SyncRunKept } from './SyncRunCreations.js';
+import { orgClock, settleCoveredCall, sweepInputOfRun } from './inFlightCall.js';
 
 const AT = '2026-09-20T10:02:05.000Z';
 
@@ -79,5 +81,102 @@ describe('settleCoveredCall, as the Sync page settles a call', () => {
 
     expect(settled.settled).toBe(true);
     expect(store.settleInFlight).toHaveBeenCalledWith('run-1', call, 'sweep', expect.any(String));
+  });
+});
+
+describe('the dating of a run’s records a call is settled by, read past its ends', () => {
+  /** A fake id: the object's prefix and a counter, the length of a real one. */
+  const fakeId = (prefix: string, n: number): string =>
+    `${prefix}${String(n).padStart(12, '0')}AAA`;
+  /** 600 accounts: three statements of 200, its first and its last read first, the middle after. */
+  const ids = Array.from({ length: 600 }, (_, n) => fakeId('001', 1000 + n));
+  /** A run killed during its call of contacts, its accounts created first. */
+  const run = {
+    runId: 'run-1',
+    created: [{ objectApiName: 'Account', ids }],
+    inFlight: { objectApiName: 'Contact', rows: 3, at: AT },
+    firstWrittenAt: '2026-09-20T10:02:00.000Z',
+    lastWrittenAt: '2026-09-20T10:02:04.000Z',
+  } as unknown as SyncRunKept;
+  /** What the sweep was told: the run's records found in the org, its window dated by them. */
+  const told = (signal: AbortSignal): SweepInput =>
+    ({
+      writtenBetween: { first: '2026-09-20T10:02:00.000Z', last: '2026-09-20T10:02:04.000Z' },
+      created: run.created,
+      createdReadWhole: true,
+      signal,
+    }) as unknown as SweepInput;
+
+  /**
+   * The org holding, of the run's accounts, `kept` alone, its middle
+   * statement answered by `middle` when given.
+   */
+  function orgHolding(kept: readonly string[], middle?: () => void) {
+    return {
+      serverTime: async () => '2026-09-20T12:00:00.000Z',
+      queryDeleted: vi.fn(async (soql: string) => {
+        if (soql.includes(`'${ids[200]}'`)) middle?.();
+        return {
+          records: kept
+            .filter((id) => soql.includes(`'${id}'`))
+            .map((Id) => ({ Id, CreatedDate: '2026-09-20T10:02:02.000Z' })),
+        };
+      }),
+    };
+  }
+
+  /** The call settled, or not, by a listing that found nothing, the records dated by `org`. */
+  async function settledBy(org: ReturnType<typeof orgHolding>, stop: AbortController) {
+    const clock = orgClock(() => Date.parse('2026-09-20T12:00:00.000Z'));
+    await clock.of(async () => '2026-09-20T12:00:00.000Z')();
+    await sweepInputOfRun(run, clock, org, async () => told(stop.signal), stop.signal);
+    const store = { settleInFlight: vi.fn(async () => true) };
+    const said = await settleCoveredCall({
+      store,
+      run,
+      call: { objectApiName: 'Contact', rows: 3, at: AT },
+      listing: listing(0),
+      clock,
+      by: 'sweep-list',
+    });
+    return { dated: await clock.recordsDated(), said, store };
+  }
+
+  it('reads as unread, never as gone, a run whose records its middle statement was reading when the stop came', async () => {
+    // Read as gone, the call was said unchecked, nothing of the run left in
+    // the org, and the word that settles it at your word named, while the
+    // middle statement had not answered whole.
+    const stop = new AbortController();
+    const org = orgHolding([], () => stop.abort());
+
+    const { dated, said, store } = await settledBy(org, stop);
+
+    expect(org.queryDeleted).toHaveBeenCalledTimes(3);
+    expect(dated).toBeUndefined();
+    expect(said.settled).toBe(false);
+    expect(said.unchecked).toBeUndefined();
+    expect(said.line).not.toContain('--accept-unread-call');
+    expect(said.line).toContain("the run's records could not be dated");
+    expect(store.settleInFlight).not.toHaveBeenCalled();
+  });
+
+  it('reads as gone a run none of whose records its three statements found, read whole', async () => {
+    const stop = new AbortController();
+
+    const { dated, said } = await settledBy(orgHolding([]), stop);
+
+    expect(dated).toBeNull();
+    expect(said.unchecked).toBe('runGone');
+  });
+
+  it('dates the run by the records its middle statement found, its ends holding none', async () => {
+    const stop = new AbortController();
+
+    const { dated } = await settledBy(orgHolding(ids.slice(300, 305)), stop);
+
+    expect(dated).toEqual({
+      first: '2026-09-20T10:02:02.000Z',
+      last: '2026-09-20T10:02:02.000Z',
+    });
   });
 });
