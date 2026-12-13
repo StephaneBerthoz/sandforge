@@ -220,8 +220,9 @@ describe('typeCloneTarget', () => {
 
     expect(ended).toEqual({ code: 1, stderr: [`refused (ORG_UNTYPED): ${message}\n`] });
     // Read on eight lines, the last one taken for the reason, it was FAILED.
+    // The line alone says it: no refusal noted is read.
     expect(
-      failureAnswer({ tool: 'sandforge-clone', exitCode: 1, stderr: ended.stderr.join('') })
+      failureAnswer({ tool: 'sandforge-clone', exitCode: 1, stderr: ended.stderr.join('') }, [])
         .refused,
     ).toEqual({ code: 'ORG_UNTYPED', message });
   });

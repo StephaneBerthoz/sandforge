@@ -14,7 +14,7 @@
 import type { Connection } from 'jsforce';
 import { productionRefusal, typeOrg, type TypedOrg } from './remove.js';
 import { refusedLine, wouldBeRefusedLine, type RunRefusal } from '../runRefused.js';
-import { noteRefusal, ORG_UNTYPED } from '../jsonFailure.js';
+import { ORG_UNTYPED } from '../jsonFailure.js';
 import { REFUSED_EXIT, untypedTargetRefusal } from '../targetKind.js';
 import { storageShortfall } from '../../src/modules/forge/stages/FileCopier.js';
 import type { ExecutionSummary } from '../../src/modules/forge/ForgeExecutor.js';
@@ -36,7 +36,7 @@ const CLONE_WRITES = { tool: 'sandforge clone', action: 'write', readOnly: '--dr
  * they cannot tell from a production one: their words (`untypedTargetRefusal`),
  * which say what lifts it, on a `refused (ORG_UNTYPED): …` line, exit
  * {@link REFUSED_EXIT}; under `--json`, the answer of its exit reads the code
- * on that line, and in the refusal noted, as Seed's and Sync's. What
+ * on that line, the last the clone says: no note of the refusal is needed. What
  * `typeOrg` threw went on out of the clone's `main`, which ended on "FATAL:"
  * and the error's stack, read as a crash.
  */
@@ -47,7 +47,6 @@ export async function typeCloneTarget(conn: Connection, alias: string): Promise<
     // On one line: jsforce says an org that answers a page of HTML in eight,
     // and the answer of the exit took the last of them for the reason, FAILED.
     const message = untypedTargetRefusal(alias, err, CLONE_WRITES).replace(/\s*\n\s*/g, ' ');
-    noteRefusal(ORG_UNTYPED, message);
     process.stderr.write(`${refusedLine({ code: ORG_UNTYPED, message })}\n`);
     return process.exit(REFUSED_EXIT);
   }
