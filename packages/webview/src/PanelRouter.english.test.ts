@@ -654,6 +654,32 @@ describe('the English a panel loads', () => {
     );
   });
 
+  /*
+   * Sync parsed 955.7 kB of the 960 kB a page may before it painted, Quick
+   * Sync's flow among them: its three steps and their preview, 24 kB of script
+   * for a flow the page never opens on (its card opens it, SyncPage's
+   * `quickSyncActive` starts false). The flow is a chunk of its own, fetched
+   * when the card opens it, as the tabs past Sync are.
+   */
+  it('parses before Sync paints none of the parts it never opens on', () => {
+    const sync = parts.find((part) => label(part.file) === 'pages/Sync/SyncPage.tsx');
+    const beforePaint = sorted([...reach(sync!.file, false).files].map(label));
+    const drawnLater = [
+      'pages/Sync/QuickSync/QuickSyncFlow.tsx',
+      'pages/Sync/QuickSync/QuickSyncObjectStep.tsx',
+      'pages/Sync/QuickSync/QuickSyncPreviewStep.tsx',
+      'pages/Sync/QuickSync/useQuickSyncFlow.ts',
+      'pages/Sync/SyncHistoryPanel.tsx',
+      'pages/Sync/SyncSchedulePanel.tsx',
+      'pages/Sync/RealTimeSyncPanel.tsx',
+    ];
+    expect(drawnLater.filter((file) => beforePaint.includes(file))).toEqual([]);
+    // Positive control: the card that opens the flow is drawn on the first
+    // screen, and the flow is still a part the page reaches.
+    expect(beforePaint).toContain('pages/Sync/QuickSync/QuickSyncCard.tsx');
+    expect(reach(sync!.file, true).files.has(join(WEBVIEW_SRC, drawnLater[0]))).toBe(true);
+  });
+
   it('loads the namespaces of the keys the extension sends with the part that renders them', () => {
     for (const { key, renderedBy } of HOST_SENT_KEYS) {
       expect(namesAnEntry(key)).toBe(true);

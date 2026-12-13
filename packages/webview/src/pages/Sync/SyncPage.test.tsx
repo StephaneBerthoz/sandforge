@@ -177,8 +177,9 @@ const assignRightAnswer = vi.hoisted(() => ({
 }));
 
 /*
- * The tabs past Sync come in chunks of their own (syncPanels.test.tsx); here
- * they are drawn at once, as the page draws them once loaded.
+ * The tabs past Sync and Quick Sync's flow come in chunks of their own
+ * (syncPanels.test.tsx); here they are drawn at once, as the page draws them
+ * once loaded.
  */
 const schedulesUnreadable = vi.hoisted(() => ({ value: false }));
 vi.mock('./syncPanels', async () => {
@@ -187,7 +188,9 @@ vi.mock('./syncPanels', async () => {
   const { RealTimeSyncPanel } = await import('./RealTimeSyncPanel');
   const { ConflictListPanel } = await import('./ConflictListPanel');
   const { ConflictResolutionPanel } = await import('./ConflictResolutionPanel');
+  const { QuickSyncFlow } = await import('./QuickSync/QuickSyncFlow');
   return {
+    QuickSyncFlow,
     SyncHistoryPanel,
     RealTimeSyncPanel,
     ConflictListPanel,

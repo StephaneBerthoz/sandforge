@@ -36,11 +36,11 @@ import { useGrappeStore } from '../../stores/useGrappeStore';
 import type { BadgeVariant } from '../../components/ui/Badge';
 import { useSyncPageData, OFFERED_CONFLICT_STRATEGIES, SYNC_STEP } from './useSyncPageData';
 import { QuickSyncCard } from './QuickSync/QuickSyncCard';
-import { QuickSyncFlow } from './QuickSync/QuickSyncFlow';
 import { useSyncHistoryMessages } from './useSyncHistoryMessages';
 import {
   ConflictListPanel,
   ConflictResolutionPanel,
+  QuickSyncFlow,
   RealTimeSyncPanel,
   SyncHistoryPanel,
   SyncSchedulePanel,
@@ -554,23 +554,27 @@ export const SyncPage: React.FC = () => {
         )}
 
         {activeTab === 'sync' && quickSyncActive && (
-          <QuickSyncFlow
-            onBack={() => setQuickSyncActive(false)}
-            onPairChange={(source, target) =>
-              setQuickSyncPair({ sourceOrgId: source, targetOrgId: target })
-            }
-            // What it picked, onto the wizard's first step, where each object
-            // takes a filter: Back to wizard leaves them behind.
-            onOpenInWizard={(pick) => {
-              handleTakeQuickSync(pick);
-              setQuickSyncActive(false);
-            }}
-            // The run's entry on the History tab: what it wrote, and its removal.
-            onOpenHistory={(operationId) => {
-              useSyncHistoryStore.getState().openRun(operationId);
-              setActiveTab('history');
-            }}
-          />
+          <PartBoundary data-testid="sync-quick-failed">
+            <Suspense fallback={<Skeleton variant="rect" height="140px" />}>
+              <QuickSyncFlow
+                onBack={() => setQuickSyncActive(false)}
+                onPairChange={(source, target) =>
+                  setQuickSyncPair({ sourceOrgId: source, targetOrgId: target })
+                }
+                // What it picked, onto the wizard's first step, where each object
+                // takes a filter: Back to wizard leaves them behind.
+                onOpenInWizard={(pick) => {
+                  handleTakeQuickSync(pick);
+                  setQuickSyncActive(false);
+                }}
+                // The run's entry on the History tab: what it wrote, and its removal.
+                onOpenHistory={(operationId) => {
+                  useSyncHistoryStore.getState().openRun(operationId);
+                  setActiveTab('history');
+                }}
+              />
+            </Suspense>
+          </PartBoundary>
         )}
 
         {activeTab === 'sync' && !quickSyncActive && (

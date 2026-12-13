@@ -3,10 +3,11 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
 /**
- * When the Sync page loads its tabs past Sync. The stand-ins note when their
- * module is evaluated: the page imported them up front, so every panel showing
- * Sync parsed the cron builder, the History, Conflicts and Real-Time tables and
- * the virtual list under them before its Sync tab.
+ * When the Sync page loads its tabs past Sync, and Quick Sync's flow. The
+ * stand-ins note when their module is evaluated: the page imported them up
+ * front, so every panel showing Sync parsed the cron builder, the History,
+ * Conflicts and Real-Time tables and the virtual list under them before its
+ * Sync tab, and Quick Sync's three steps for a flow its card opens.
  */
 const evaluated = vi.hoisted(() => new Set<string>());
 
@@ -26,6 +27,10 @@ vi.mock('./ConflictListPanel', () => {
   evaluated.add('ConflictListPanel');
   return { ConflictListPanel: () => <div data-testid="conflicts">conflicts</div> };
 });
+vi.mock('./QuickSync/QuickSyncFlow', () => {
+  evaluated.add('QuickSyncFlow');
+  return { QuickSyncFlow: () => <div data-testid="quick-sync">quick sync</div> };
+});
 vi.mock('./ConflictResolutionPanel', () => {
   evaluated.add('ConflictResolutionPanel');
   return { ConflictResolutionPanel: () => <div data-testid="conflict">conflict</div> };
@@ -34,6 +39,7 @@ vi.mock('./ConflictResolutionPanel', () => {
 import {
   ConflictListPanel,
   ConflictResolutionPanel,
+  QuickSyncFlow,
   RealTimeSyncPanel,
   SyncHistoryPanel,
   SyncSchedulePanel,
@@ -76,5 +82,24 @@ describe('syncPanels', () => {
     // A conflict's decision is drawn once one is picked in the list.
     expect(evaluated.has('ConflictResolutionPanel')).toBe(false);
     expect(ConflictResolutionPanel).toBeDefined();
+  });
+
+  it('loads Quick Sync’s flow only once its card opens it', async () => {
+    expect(evaluated.has('QuickSyncFlow')).toBe(false);
+
+    render(
+      <Suspense fallback={<div data-testid="loading" />}>
+        <QuickSyncFlow
+          onBack={() => undefined}
+          onPairChange={() => undefined}
+          onOpenInWizard={() => undefined}
+          onOpenHistory={() => undefined}
+        />
+      </Suspense>,
+    );
+
+    expect(screen.getByTestId('loading')).toBeDefined();
+    expect(await screen.findByTestId('quick-sync')).toBeDefined();
+    expect(evaluated.has('QuickSyncFlow')).toBe(true);
   });
 });
