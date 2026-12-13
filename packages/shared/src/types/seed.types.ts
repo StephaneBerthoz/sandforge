@@ -310,6 +310,14 @@ export interface SeedObjectResult {
   createdIds: string[];
   errors: string[];
   /**
+   * What the run says of how it wrote the object, which is no error: how it
+   * cut its calls once a limit of the target's automation refused one, and
+   * what that cost. Absent when it says nothing. Kept among `errors`, the
+   * note of a seed that wrote every record was counted as an error by
+   * whoever counted them.
+   */
+  notes?: string[];
+  /**
    * Set on the result posted to the webview when createdIds or errors hold
    * only their first entries. recordsCreated and recordsFailed stay whole.
    */

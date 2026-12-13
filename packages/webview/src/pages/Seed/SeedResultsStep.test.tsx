@@ -605,6 +605,26 @@ describe('SeedResultsStep', () => {
     expect(roles).toEqual(['OpportunityContactRole', '3', '0', '0', '', '0', '3']);
   });
 
+  it('says how a limit made the run cut its calls as a note of the card, never as a refusal', () => {
+    // Run for real, the note of a seed that wrote every record was kept among
+    // its errors: an agent counting them counted one.
+    const note =
+      'Contact: Ledger_Trigger hit Too many SOQL queries on a call of 150: sent 75 at a time, ' +
+      '3 calls more.';
+    render(
+      <SeedResultsStep
+        orgName="dev1"
+        executionResult={executionResult([objectResult({ notes: [note] })])}
+        onSeedAgain={vi.fn()}
+        template={seedTemplate()}
+      />,
+    );
+
+    expect(screen.getByTestId('seed-result-notes-Contact').textContent).toBe(note);
+    expect(screen.queryByTestId('seed-result-error-group-Contact-0')).toBeNull();
+    expect(screen.getByText('10/10')).toBeTruthy();
+  });
+
   it('says on the card of a role object whose roles were all linked that they were linked, not 0/0', () => {
     render(
       <SeedResultsStep

@@ -273,7 +273,12 @@ describe('an object whose calls a limit of the target refused, as its result say
     const [contact] = result.objectResults;
     expect(contact.recordsCreated).toBe(200);
     expect(contact.recordsFailed).toBe(0);
-    expect(limitLines(contact.errors)).toEqual([
+    // Every record written: how a limit cut the calls is a note, and no
+    // error. Among the errors, an agent counting them saw one. The fields
+    // the rows went in without are said there still.
+    expect(result.status).toBe('success');
+    expect(limitLines(contact.errors)).toEqual([]);
+    expect(limitLines(contact.notes ?? [])).toEqual([
       'Contact: Ledger_Trigger hit Too many SOQL queries on a call of 150: sent 75 at a time, ' +
         '3 calls more.',
     ]);
@@ -295,7 +300,7 @@ describe('an object whose calls a limit of the target refused, as its result say
     expect(org.written()).toBe(1_200);
     const [contact] = result.objectResults;
     expect(contact.recordsCreated).toBe(1_200);
-    expect(limitLines(contact.errors)).toEqual([
+    expect(limitLines(contact.notes ?? [])).toEqual([
       'Contact: Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 100 at a time, ' +
         '8 calls more.',
     ]);
@@ -326,8 +331,9 @@ describe('an object whose calls a limit of the target refused, as its result say
     expect(result.status).toBe('success');
     expect(contact.recordsCreated).toBe(500);
     expect(contact.recordsFailed).toBe(0);
-    expect(jobLines(contact.errors)).toEqual([jobLine('400 written')]);
-    expect(limitLines(contact.errors)).toEqual([
+    expect(contact.errors).toEqual([]);
+    expect(jobLines(contact.notes ?? [])).toEqual([jobLine('400 written')]);
+    expect(limitLines(contact.notes ?? [])).toEqual([
       'Contact: Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a time, ' +
         '11 calls more.',
     ]);
@@ -350,7 +356,7 @@ describe('an object whose calls a limit of the target refused, as its result say
     const [contact] = result.objectResults;
     expect(contact.recordsCreated).toBe(250);
     expect(contact.recordsFailed).toBe(0);
-    expect(jobLines(contact.errors)).toEqual([jobLine('50 written')]);
+    expect(jobLines(contact.notes ?? [])).toEqual([jobLine('50 written')]);
   });
 
   it('counts each record once when the pass without the field sends again as a job what the first job and its calls refused', async () => {
@@ -368,6 +374,6 @@ describe('an object whose calls a limit of the target refused, as its result say
     expect(contact.recordsFailed).toBe(0);
     // The 400 the second job was refused for the limit, written by REST; the
     // first job's, refused their title there, counted no more.
-    expect(jobLines(contact.errors)).toEqual([jobLine('400 written')]);
+    expect(jobLines(contact.notes ?? [])).toEqual([jobLine('400 written')]);
   });
 });

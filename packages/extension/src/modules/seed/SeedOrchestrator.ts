@@ -1388,17 +1388,16 @@ function recordWrite(
   if (obj.recordCount > 0 && held.length === 0) {
     run.wroteNothing.add(obj.objectApiName);
   }
+  // How a limit made it cut its calls is no error: among the errors, a seed
+  // that wrote every record had one, which an agent counting them saw.
+  const limitNotes = run.limitNotes.get(obj.objectApiName) ?? [];
   run.objectResults.push({
     objectApiName: obj.objectApiName,
     recordsCreated: written.successIds.length,
     recordsFailed: written.errors.length,
     createdIds: written.successIds,
-    errors: [
-      ...written.errors,
-      ...notes,
-      ...(run.limitNotes.get(obj.objectApiName) ?? []),
-      ...platform.notes,
-    ],
+    errors: [...written.errors, ...notes, ...platform.notes],
+    ...(limitNotes.length > 0 ? { notes: [...limitNotes] } : {}),
     ...fallback,
     ...(platform.writtenByThePlatform
       ? { writtenByThePlatform: platform.writtenByThePlatform }

@@ -17,6 +17,7 @@ import { PartBoundary } from '../../components/ui/PartBoundary';
 import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
 import { SeedOpenRecord } from './SeedOpenRecord';
 import { SeedObjectBadge, SeedWrittenByThePlatformLine } from './SeedObjectBadge';
+import { hasNotes, SeedObjectNotes } from './SeedObjectNotes';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
 import { TakeCheckpointNow } from '../../components/ui/TakeCheckpointNow';
 import type { ObjectLabels } from '../../utils/objectLabels';
@@ -221,7 +222,10 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
           {executionResult.objectResults.map((obj) => (
             <Card key={obj.objectApiName}>
               <CardHeader title={obj.objectApiName} action={<SeedObjectBadge result={obj} />} />
-              {(obj.errors.length > 0 || obj.aiFallback || obj.writtenByThePlatform) && (
+              {(obj.errors.length > 0 ||
+                obj.aiFallback ||
+                obj.writtenByThePlatform ||
+                hasNotes(obj)) && (
                 <CardBody>
                   <div className="flex flex-col gap-1">
                     {/* The contact roles linked to the one the platform wrote
@@ -244,6 +248,12 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
                             })}
                       </p>
                     )}
+                    {/* How a limit made the run cut its calls, and what that
+                        cost: no error, said apart from the refusals. */}
+                    <SeedObjectNotes
+                      result={obj}
+                      testId={`seed-result-notes-${obj.objectApiName}`}
+                    />
                     <RecordErrorGroups
                       objectApiName={obj.objectApiName}
                       errors={obj.errors}
