@@ -289,6 +289,13 @@ export class RealtimeSession {
       if (this.stopped) return;
       try {
         const outcome = await this.open(this.watched);
+        if (this.stopped) {
+          // Stopped while it opened: what it opened is closed, and it says
+          // nothing more. Its status, pushed once the next session ran, went
+          // for that session's.
+          this.closeSubscription();
+          return;
+        }
         if (outcome.subscribed.length > 0) {
           this.watched = outcome.subscribed;
           this.notes = [...this.notes, ...outcome.notes];

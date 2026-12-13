@@ -326,6 +326,37 @@ describe('RealtimeSession', () => {
     expect(out.statuses[1].error).toBeUndefined();
   });
 
+  it('stopped while its reconnection opens, closes what it opened and says nothing more', async () => {
+    // It subscribed again once stopped and said it was syncing: the page,
+    // running the next session by then, took that status for the session it
+    // held.
+    const { subject, transport, out, openTransport } = session();
+    await subject.start();
+    const reopened = fakeTransport();
+    let answer: () => void = () => {};
+    openTransport.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      return reopened.transport;
+    });
+
+    transport.goDown('connection lost');
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(openTransport).toHaveBeenCalledTimes(2);
+    await subject.stop();
+    answer();
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(out.statuses.map((status) => status.status)).toEqual(['connecting']);
+    expect(subject.snapshot().status).toBe('disconnected');
+    expect(reopened.transport.disconnect).toHaveBeenCalledTimes(1);
+    expect(openTransport).toHaveBeenCalledTimes(2);
+    reopened.send('/data/LeadChangeEvent', wire(5));
+    await vi.advanceTimersByTimeAsync(150);
+    expect(out.batches).toEqual([]);
+  });
+
   it('gives up after its reconnection attempts, in error, saying why', async () => {
     const { subject, transport, out, openTransport } = session();
     await subject.start();
