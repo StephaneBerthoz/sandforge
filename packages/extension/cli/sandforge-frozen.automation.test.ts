@@ -352,7 +352,9 @@ describe('sandforge-frozen remove, and what the target runs as the records go', 
 
     // The account, the case, and the duplicate record sets the target's rules
     // made of them, which the removal of a load that kept its user takes.
-    expect(stdout).toContain('nothing fires on the 3 object(s) it writes records of');
+    expect(stdout).toContain(
+      'nothing fires on Case, Account and DuplicateRecordSet, the objects it deletes records of',
+    );
     expect(org.ids('Case')).toEqual([]);
     expect(org.ids('Account')).toEqual([]);
   });
@@ -1203,7 +1205,7 @@ describe('sandforge-frozen remove, and what the target runs as the records go', 
   describe('at the question a removal asks without --yes', () => {
     it('asks for the name of the org last, once what fires is said', async () => {
       vi.mocked(typed).mockImplementation(async () => {
-        expect(stdout).toContain('nothing fires on the 3 object(s)');
+        expect(stdout).toContain('nothing fires on Case, Account and DuplicateRecordSet');
         expect(steps).toEqual(['read Account Case DuplicateRecordSet']);
         return 'TGT';
       });
@@ -1238,7 +1240,7 @@ describe('sandforge-frozen remove, and what the target runs as the records go', 
 
       expect(process.exit).toHaveBeenCalledWith(2);
       expect(stderr).toContain('no terminal to answer: give --yes');
-      expect(stdout).toContain('nothing fires on the 3 object(s)');
+      expect(stdout).toContain('nothing fires on Case, Account and DuplicateRecordSet');
       expect(org.deletes).toEqual([]);
     });
 
@@ -1500,7 +1502,7 @@ describe('the words of what a removal runs into', () => {
       'replay automation: what TGT runs as the replay purges what earlier replays created',
       '  Asset: before delete: flow "Asset guard"',
       "replay automation: what TGT runs as the replay's sweep deletes what the target's automation made for the replays it replaces",
-      '  nothing fires on the 1 object(s) it deletes records of',
+      '  nothing fires on Case, the object it deletes records of',
     ]);
     expect(fires.refusal).toBe(
       `TGT runs automation on the records this replay's purge deletes: Asset: flow "Asset guard" (before delete). ` +
@@ -1517,7 +1519,7 @@ describe('the words of what a removal runs into', () => {
     );
     expect(sweepAlone.lines).toEqual([
       "replay automation: what TGT runs as the replay's sweep deletes what the target's automation made for the replays it replaces",
-      '  nothing fires on the 1 object(s) it deletes records of',
+      '  nothing fires on Task, the object it deletes records of',
     ]);
     const said = [fires, unread, sweepAlone].flatMap(({ lines, refusal }) => [
       ...lines,
@@ -1581,13 +1583,13 @@ describe('the words of what a removal runs into', () => {
 
     expect(quiet.lines).toEqual([
       'reload automation: what TGT runs as the reload purges what earlier loads created',
-      '  nothing fires on the 1 object(s) it writes records of',
+      '  nothing fires on Contact, the object it deletes records of',
       "reload automation: what TGT runs as the reload's sweep deletes what the target's automation made for the loads it replaces",
-      '  nothing fires on the 1 object(s) it deletes records of',
+      '  nothing fires on Task, the object it deletes records of',
     ]);
     expect(sweepAlone.lines).toEqual([
       "reload automation: what TGT runs as the reload's sweep deletes what the target's automation made for the loads it replaces",
-      '  nothing fires on the 1 object(s) it deletes records of',
+      '  nothing fires on Task, the object it deletes records of',
     ]);
   });
 });

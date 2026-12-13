@@ -105,6 +105,7 @@ import { ordersTheWrite } from './stages/ScopeResolver.js';
 import { NO_ASSIGN_RIGHT } from './AutomationMuteLease.js';
 import { AUTOMATION_READ_MOST, objectsTheRunWrites } from './TargetAutomationReader.js';
 import { changeEventsBeside, changeEventsLines } from './changeEventsRead.js';
+import { quietStepsWords, REMOVAL_STEP_WORDS } from './removalStepsQuiet.js';
 import type { SampleRefusalCode } from './sample/sampleDrawing.js';
 import { noteStorageSaid, uncountedWritesOf } from './storageWritten.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
@@ -4625,14 +4626,6 @@ export function removalAutomationLines(
   return lines;
 }
 
-/** What a step of a removal that takes a whole run back does to the record it fires on, as the command line says it. */
-const REMOVAL_STEP_WORDS: Readonly<Record<Exclude<ForgeRemovalStep, 'delete'>, string>> = {
-  bringBack: 'brought back from the recycle bin',
-  recreate: 'made again with a new Id',
-  giveBack: 'given back its values from before the run',
-  setToDraft: 'set back to Draft before its delete',
-};
-
 /**
  * What the command line says, before a removal that takes a whole run back
  * writes anything, of what the target runs as it does, step by step as it
@@ -4663,12 +4656,8 @@ export function removalStepsAutomationLines(
       );
     }
     if (lines.length === 1 && unread.length === 0) {
-      const objects = new Set(Object.values(written).flat()).size;
-      // A sweep only deletes: said to write, its line read as the purge's.
-      const writes = SWEEPS.has(writer) ? 'deletes' : 'writes';
       lines.push(
-        `  nothing fires on the ${objects} object(s) it ${writes} records of` +
-          changeEventsBeside(automation.changeEvents),
+        `  ${quietStepsWords(written, SWEEPS.has(writer))}${changeEventsBeside(automation.changeEvents)}`,
       );
     }
     return lines;

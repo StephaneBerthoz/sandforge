@@ -710,7 +710,9 @@ describe('sandforge-sync --remove', () => {
     it('says nothing fires, and asks for nothing, when nothing does', async () => {
       await main(argv('--remove', file, '--target', 'TGT'));
 
-      expect(stdout).toContain('  nothing fires on the 2 object(s) it writes records of');
+      expect(stdout).toContain(
+        '  nothing fires on Contact and Account, the objects it deletes records of',
+      );
       expect(org.all('Account')).toEqual([]);
     });
 
@@ -1242,7 +1244,7 @@ describe('sandforge-sync --remove', () => {
     it('says the set on one line, without a line of it already gone', async () => {
       await main(argv('--remove', file, '--target', 'TGT'));
 
-      const sets = stdout.split('\n').filter((line) => line.includes('DuplicateRecordSet'));
+      const sets = stdout.split('\n').filter((line) => line.includes('DuplicateRecordSet:'));
       expect(sets).toEqual([
         "  DuplicateRecordSet: 1 deleted of 1 (1 the target's duplicate rules made of the run's records)",
       ]);

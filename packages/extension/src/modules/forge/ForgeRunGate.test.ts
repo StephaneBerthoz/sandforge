@@ -1998,7 +1998,9 @@ describe('what fires as a removal takes a whole run back, step by step', () => {
     ]);
     expect(removalStepsAutomationLines({ ...automation, objects: [] }, 'TGT', steps)).toEqual([
       'removal automation: what TGT runs as the removal takes the run back',
-      '  nothing fires on the 3 object(s) it writes records of',
+      '  nothing fires on Order and Account, the objects it deletes records of; nor on Contact, ' +
+        'brought back from the recycle bin; nor on Account, given back its values from before ' +
+        'the run; nor on Order, set back to Draft before its delete',
     ]);
     expect(
       removalStepsAutomationLines(
@@ -2030,8 +2032,10 @@ describe('what fires as a removal takes a whole run back, step by step', () => {
     };
     expect(removalStepsAutomationLines(publishing, 'TGT', steps)).toEqual([
       'removal automation: what TGT runs as the removal takes the run back',
-      '  nothing fires on the 3 object(s) it writes records of, but their change events start ' +
-        'what is named below',
+      '  nothing fires on Order and Account, the objects it deletes records of; nor on Contact, ' +
+        'brought back from the recycle bin; nor on Account, given back its values from before ' +
+        'the run; nor on Order, set back to Draft before its delete, but their change events ' +
+        'start what is named below',
       '  change data capture: TGT publishes a change event as a record of Contact is created, ' +
         'updated, deleted or undeleted, whoever writes it: what subscribes to them outside TGT ' +
         'may receive this run’s, and no permission set keeps them in',
@@ -2040,6 +2044,50 @@ describe('what fires as a removal takes a whole run back, step by step', () => {
         'user, which the mute does not reach',
     ]);
     expect(removalStepsAutomationRefusal(publishing, 'TGT', { steps })).toBeUndefined();
+  });
+
+  it('names the objects nothing fires on, each step apart, where it counted every object of every step', () => {
+    // Run for real, the removal of a seed of tasks said "nothing fires on
+    // the 2 object(s) it writes records of" and named one object to remove:
+    // the duplicate record sets of a run that kept its user are among its
+    // deletes, and were read with the tasks.
+    const quiet = { objects: [], unread: [] };
+    expect(
+      removalStepsAutomationLines(quiet, 'TGT', {
+        setToDraft: [],
+        delete: ['Task', 'DuplicateRecordSet'],
+      }),
+    ).toEqual([
+      'removal automation: what TGT runs as the removal takes the run back',
+      '  nothing fires on Task and DuplicateRecordSet, the objects it deletes records of',
+    ]);
+    expect(removalStepsAutomationLines(quiet, 'TGT', { setToDraft: [], delete: ['Task'] })).toEqual(
+      [
+        'removal automation: what TGT runs as the removal takes the run back',
+        '  nothing fires on Task, the object it deletes records of',
+      ],
+    );
+    // Contact and Account, their sets, and the cases a sweep takes beside them.
+    expect(
+      removalStepsAutomationLines(quiet, 'TGT', {
+        delete: ['Contact', 'Account', 'DuplicateRecordSet', 'Case'],
+      }),
+    ).toEqual([
+      'removal automation: what TGT runs as the removal takes the run back',
+      '  nothing fires on Contact, Account, DuplicateRecordSet and Case, the objects it deletes ' +
+        'records of',
+    ]);
+    // A Sync run that only wrote over records: no delete, its one step named.
+    expect(removalStepsAutomationLines(quiet, 'TGT', { giveBack: ['Account', 'Account'] })).toEqual(
+      [
+        'removal automation: what TGT runs as the removal takes the run back',
+        '  nothing fires on Account, given back its values from before the run',
+      ],
+    );
+    expect(removalStepsAutomationLines(quiet, 'TGT', { setToDraft: [], delete: [] })).toEqual([
+      'removal automation: what TGT runs as the removal takes the run back',
+      '  nothing fires: it writes no record',
+    ]);
   });
 
   it('names what each step fires, and asks for --accept-automation', () => {
