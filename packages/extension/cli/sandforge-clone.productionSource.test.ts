@@ -517,18 +517,66 @@ describe('a forge resource whose anonymize sets no method, or names the fields i
       // The plan passed it, and said every personal field was anonymized.
       expect(forgeAnonymizes(refused)).toBe(false);
       expect(realDataRefusal(refused, 'the uat org (SRC)', PRODUCTION_ORG)).toContain(
-        'its anonymize names the fields it anonymizes on Contact (fields): every other ' +
-          'personal field of it is written as read into an org built for tests. Leave out ' +
-          'fields, which anonymizes every personal field',
+        'its anonymize names the fields it anonymizes on Contact (fields): any other personal ' +
+          'field of it would be written as read into an org built for tests. Leave out ' +
+          'fields, which anonymizes every personal field, or, reviewed in the file',
       );
       const [note] = realDataNotes(accepted, { role: 'uat', alias: 'SRC', read: READ });
       expect(note).toContain(
-        'on Contact only the fields its fields name: the other personal fields of it are ' +
+        'on Contact only the fields named under fields: any other personal field of it is ' +
           'written as read, as the file accepts (accept: { realData: true })',
       );
       expect(note).not.toContain('every personal field');
     },
   );
+
+  it('names the template a resource takes its fields from, and the way out the file has: an anonymize of its own', async () => {
+    // A template the panel exported from a run that anonymized: its
+    // anonymization names the fields of each object it wrote.
+    const exported = {
+      ...runOf({ ...base, anonymize: { rules: { name: 'fake' } } }).rest.template,
+      id: 'tpl-cases',
+      anonymization: {
+        rules: { name: 'fake' },
+        fields: [{ objectApiName: 'Contact', fieldNames: ['LastName'] }],
+      },
+    };
+    writeFileSync(join(journalDir, 'forge-templates.json'), JSON.stringify([exported]));
+    const byTemplate: EnvForgeResource = {
+      kind: 'forge',
+      source: 'uat',
+      record: { id: ROWS.energyOne },
+      template: { file: 'forge-templates.json', id: 'tpl-cases' },
+    };
+
+    const refusal = realDataRefusal(runOf(byTemplate).rest, 'the uat org (SRC)', PRODUCTION_ORG);
+
+    expect(refusal).toContain(
+      'and the template tpl-cases of forge-templates.json names the fields it anonymizes on ' +
+        'Contact (fields): any other personal field of it would be written as read into an org ' +
+        'built for tests. Give the resource its own anonymize, which takes the place of the ' +
+        'template’s — anonymize: { rules: {} } anonymizes every personal field — or, reviewed ' +
+        'in the file, accept: { realData: true }.',
+    );
+    // Accepted as it is, the note names the template too.
+    const [note] = realDataNotes(runOf({ ...byTemplate, accept: { realData: true } }).rest, {
+      role: 'uat',
+      alias: 'SRC',
+      read: READ,
+    });
+    expect(note).toContain(
+      'anonymized as the template tpl-cases of forge-templates.json says (name fake), on Contact',
+    );
+
+    // The way out it names, taken: no longer refused, and every name anonymized.
+    const own = { ...byTemplate, anonymize: { rules: {} } };
+    expect(forgeAnonymizes(runOf(own).rest)).toBe(true);
+    expect(realDataRefusal(runOf(own).rest, 'the uat org (SRC)', PRODUCTION_ORG)).toBeUndefined();
+    const names = await written({ ...own, accept: { realData: true } });
+    expect(names).toHaveLength(2);
+    expect(names).not.toContain('One');
+    expect(names).not.toContain('One bis');
+  });
 
   it('counts fields that name no object as no restriction: the clone anonymizes every personal field', async () => {
     const anonymize = { rules: {}, fields: [] };

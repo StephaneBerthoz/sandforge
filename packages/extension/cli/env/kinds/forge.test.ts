@@ -462,18 +462,34 @@ describe('a forge resource whose source is a production org', () => {
     expect(realDataRefusal(refused, 'the uat org (PROD)', production)).toBe(
       'its source, the uat org (PROD), is a production org (its Organization record says ' +
         'IsSandbox false, edition Enterprise Edition): what it clones is real people’s data, ' +
-        'and its anonymize names the fields it anonymizes on Contact, Lead (fields): every ' +
-        'other personal field of them is written as read into an org built for tests. Leave ' +
-        'out fields, which anonymizes every personal field, or, reviewed in the file, accept: ' +
-        '{ realData: true }. Emails and phone numbers are neutralized either way, unless ' +
-        'keepContactPoints: true',
+        'and its anonymize names the fields it anonymizes on Contact, Lead (fields): any ' +
+        'other personal field of them would be written as read into an org built for tests. ' +
+        'Leave out fields, which anonymizes every personal field, or, reviewed in the file, ' +
+        'accept: { realData: true }. Emails and phone numbers are neutralized either way, ' +
+        'unless keepContactPoints: true',
     );
     expect(realDataRefusal(accepted, 'the uat org (PROD)', production)).toBeUndefined();
     expect(realDataNotes(accepted, { role: 'uat', alias: 'PROD', read })[0]).toBe(
       'real data: its source, the uat org (PROD), is a production org; what it clones is ' +
-        'anonymized as its anonymize says (email fake), on Contact, Lead only the fields its ' +
-        'fields name: the other personal fields of them are written as read, as the file ' +
+        'anonymized as its anonymize says (email fake), on Contact, Lead only the fields ' +
+        'named under fields: any other personal field of them is written as read, as the file ' +
         'accepts (accept: { realData: true })',
+    );
+    // Past a few objects, how many more: the file may name 2 000.
+    const many = converted({
+      kind: 'forge',
+      source: 'uat',
+      record,
+      anonymize: {
+        rules: {},
+        fields: ['A__c', 'B__c', 'C__c', 'D__c', 'E__c', 'F__c', 'G__c'].map((objectApiName) => ({
+          objectApiName,
+          fieldNames: [],
+        })),
+      },
+    });
+    expect(realDataRefusal(many, 'the uat org (PROD)', production)).toContain(
+      'names the fields it anonymizes on A__c, B__c, C__c, D__c, E__c and 2 more (fields)',
     );
   });
 

@@ -197,7 +197,7 @@ export function forgeRunOfResource(
   resource: EnvForgeResource,
   folder: string,
   now: Date,
-): { run: EnvForgeRun; warnings: EnvFileRefusal[] } | { refusals: EnvFileRefusal[] } {
+): { run: EnvForgeRunOfFile; warnings: EnvFileRefusal[] } | { refusals: EnvFileRefusal[] } {
   const base: EnvDocumentPath = ['resources', name];
   const warnings: EnvFileRefusal[] = [];
   // The whole org takes no template (refused by the file's schema): its
@@ -310,6 +310,15 @@ export function forgeRunOfResource(
     run: {
       source: resource.source,
       template: checked.data,
+      // Said by a refusal of its fields: the resource's own anonymize
+      // replaces it, which the file then says.
+      ...(resource.anonymize === undefined &&
+      entry?.anonymization !== undefined &&
+      resource.template !== undefined
+        ? {
+            anonymizationOfTemplate: { file: resource.template.file, id: resource.template.id },
+          }
+        : {}),
       ...(resource.record !== undefined ? { record: { ...resource.record } } : {}),
       ...(resource.records !== undefined ? { records: { ...resource.records } } : {}),
       ...(resource.tables !== undefined
@@ -398,8 +407,9 @@ export function forgeRootsPlanFileOf(
  * very key, and said "written as read" once the file accepted real data,
  * where the clone anonymized it. One whose `fields` names an object
  * anonymizes there only the fields it lists (`withTemplateFields`), a list
- * of none included: every other personal field of that object is written as
- * read ({@link objectsOfItsFields}).
+ * of none included: any other personal field of that object is written as
+ * read ({@link objectsOfItsFields}). A template the panel exported from a run
+ * that anonymized names them so for every object it wrote.
  */
 export function forgeAnonymizes(run: Pick<EnvForgeRun, 'template' | 'wholeOrg'>): boolean {
   if (run.wholeOrg) return run.wholeOrg.anonymize;
@@ -416,6 +426,31 @@ function objectsOfItsFields(run: Pick<EnvForgeRun, 'template'>): string[] {
   return [...new Set((run.template?.anonymization?.fields ?? []).map((f) => f.objectApiName))];
 }
 
+/**
+ * A forge resource's run, as converted from the file: where its
+ * anonymization came from when the resource gives none of its own, the entry
+ * of a templates file — a template the panel exported from a run that
+ * anonymized names the fields of each object (`fields`).
+ */
+export type EnvForgeRunOfFile = EnvForgeRun & {
+  anonymizationOfTemplate?: { file: string; id: string };
+};
+
+/** The most objects of `fields` a refusal or a note names: the file may list 2 000. */
+const OBJECTS_NAMED = 5;
+
+/** The objects of `fields`, as a refusal or a note names them: the first few, then how many more. */
+function objectsWords(objects: readonly string[]): string {
+  if (objects.length <= OBJECTS_NAMED) return objects.join(', ');
+  return `${objects.slice(0, OBJECTS_NAMED).join(', ')} and ${objects.length - OBJECTS_NAMED} more`;
+}
+
+/** The anonymization of a run, as its words name it: its own, or the template's it took. */
+function whoseAnonymization(run: Pick<EnvForgeRunOfFile, 'anonymizationOfTemplate'>): string {
+  const from = run.anonymizationOfTemplate;
+  return from === undefined ? 'its anonymize' : `the template ${from.id} of ${from.file}`;
+}
+
 /** What a production org's Organization record said, as a refusal quotes it. */
 function productionEvidence(typed: TypedTarget): string {
   return typed.edition
@@ -429,20 +464,30 @@ function productionEvidence(typed: TypedTarget): string {
  * data. The refusal names both ways out.
  */
 export function realDataRefusal(
-  run: Pick<EnvForgeRun, 'template' | 'wholeOrg' | 'acceptRealData'>,
+  run: Pick<
+    EnvForgeRunOfFile,
+    'template' | 'wholeOrg' | 'acceptRealData' | 'anonymizationOfTemplate'
+  >,
   what: string,
   typed: TypedTarget,
 ): string | undefined {
   if (run.acceptRealData || forgeAnonymizes(run)) return undefined;
   const kept = objectsOfItsFields(run);
   if (run.template?.config.anonymizePII === true && kept.length > 0) {
-    // It anonymizes: the way out is the key that keeps fields as read.
-    return (
+    // It anonymizes, the fields it names alone on those objects: which of
+    // their personal fields it names none of is not known here.
+    const head =
       `its source, ${what}, is a production org (${productionEvidence(typed)}): what it ` +
-      `clones is real people’s data, and its anonymize names the fields it anonymizes on ` +
-      `${kept.join(', ')} (fields): every other personal field of ${kept.length === 1 ? 'it' : 'them'} ` +
-      'is written as read into an org built for tests. Leave out fields, which anonymizes every ' +
-      'personal field, or, reviewed in the file, accept: { realData: true }. Emails and phone ' +
+      `clones is real people’s data, and ${whoseAnonymization(run)} names the fields it ` +
+      `anonymizes on ${objectsWords(kept)} (fields): any other personal field of ` +
+      `${kept.length === 1 ? 'it' : 'them'} would be written as read into an org built for tests.`;
+    const wayOut =
+      run.anonymizationOfTemplate === undefined
+        ? 'Leave out fields, which anonymizes every personal field,'
+        : 'Give the resource its own anonymize, which takes the place of the template’s — ' +
+          'anonymize: { rules: {} } anonymizes every personal field —';
+    return (
+      `${head} ${wayOut} or, reviewed in the file, accept: { realData: true }. Emails and phone ` +
       'numbers are neutralized either way, unless keepContactPoints: true'
     );
   }
@@ -461,7 +506,10 @@ export function realDataRefusal(
  * emails and phone numbers — neutralized unless the resource keeps them.
  */
 export function realDataNotes(
-  run: Pick<EnvForgeRun, 'template' | 'wholeOrg' | 'acceptRealData'>,
+  run: Pick<
+    EnvForgeRunOfFile,
+    'template' | 'wholeOrg' | 'acceptRealData' | 'anonymizationOfTemplate'
+  >,
   source: { role: string; alias: string; read?: EnvSourceRead },
 ): string[] {
   const read = source.read;
@@ -473,7 +521,7 @@ export function realDataNotes(
   const asItSays =
     rules.length === 0
       ? 'anonymized, each category by its default method'
-      : `anonymized as its anonymize says (${rules.join(', ')})`;
+      : `anonymized as ${whoseAnonymization(run)} says (${rules.join(', ')})`;
   // An anonymize that sets no method anonymizes as the whole org's does;
   // one that names fields, those alone on the objects it names them of.
   const data = run.wholeOrg?.anonymize
@@ -481,9 +529,9 @@ export function realDataNotes(
     : run.template?.config.anonymizePII !== true || run.wholeOrg
       ? 'written as read, as the file accepts (accept: { realData: true })'
       : kept.length > 0
-        ? `${asItSays}, on ${kept.join(', ')} only the fields its fields name: the other ` +
-          `personal fields of ${kept.length === 1 ? 'it' : 'them'} are written as read, as the ` +
-          'file accepts (accept: { realData: true })'
+        ? `${asItSays}, on ${objectsWords(kept)} only the fields named under fields: any ` +
+          `other personal field of ${kept.length === 1 ? 'it' : 'them'} is written as read, as ` +
+          'the file accepts (accept: { realData: true })'
         : rules.length === 0
           ? 'anonymized, every personal field by its category’s default method'
           : asItSays;
