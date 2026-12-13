@@ -123,7 +123,9 @@ describe('WhatsNewPage', () => {
   });
 
   it('keys every highlight list by a feature release', () => {
-    // A patch release adds no highlights (.claude/rules/whats-new-minor-only.md).
+    // A patch release adds no highlights: the extension opens What's New on
+    // every version change, and an entry per patch showed the panel twice in
+    // a day. The release check refuses a feature release without its entry.
     for (const version of Object.keys(WHATS_NEW)) {
       expect(version).toMatch(/^\d+\.\d+\.0$/);
     }
