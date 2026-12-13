@@ -36,6 +36,8 @@ const ASSET = idOf('02i', 'SR', 1);
 const ACCOUNT = idOf('001', 'SR', 1);
 const SSN = 'Customer_SSN__c';
 const BADGE = 'Badge__c';
+/** A text the target holds unique whose name gives it to a phone: the run neutralizes it by default. */
+const MOBILE = 'Mobile_Number__c';
 /** What a field of one character takes a pseudonym from. */
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
@@ -66,6 +68,7 @@ const FIELDS: Record<string, FieldInfo[]> = {
     field('Name'),
     field(SSN, { length: 1, unique: true }),
     field(BADGE, { length: 10, unique: true }),
+    field(MOBILE, { length: 20, unique: true }),
   ],
 };
 
@@ -137,10 +140,16 @@ function requiredOf(object: string): string[] {
  * requires, `REQUIRED_FIELD_MISSING` — an asset without its account; and a
  * value of a unique field one of its records holds, case aside,
  * `DUPLICATE_VALUE` naming that record in the language of the user the run
- * writes as. Its answers go through `toSaveOutcomes`, as the run's writers
- * read the platform's.
+ * writes as — of those `held` holds, and of those `heldBy` names the holder
+ * of. Its answers go through `toSaveOutcomes`, as the run's writers read the
+ * platform's.
  */
-function orgs(account: Row, held: Row[], language: 'en' | 'fr') {
+function orgs(
+  account: Row,
+  held: Row[],
+  language: 'en' | 'fr',
+  heldBy?: (field: string, value: string) => string | undefined,
+) {
   const records = new Map<string, Row>(
     held.map((row, i) => [idOf('001', 'TG', i + 1), { ...row }]),
   );
@@ -150,6 +159,8 @@ function orgs(account: Row, held: Row[], language: 'en' | 'fr') {
     for (const unique of (FIELDS[object] ?? []).filter((f) => f.unique === true)) {
       const value = row[unique.name];
       if (typeof value !== 'string' || value === '') continue;
+      const holder = heldBy?.(unique.name, value);
+      if (holder !== undefined) return { name: unique.name, id: holder };
       for (const [id, record] of records) {
         if (String(record[unique.name] ?? '').toLowerCase() === value.toLowerCase()) {
           return { name: unique.name, id };
@@ -320,5 +331,40 @@ describe('ForgeExecutor, a parent copied from outside the graph that the target 
     expect(
       summary.errors.find((e) => e.objectApiName === '__expandOrphanParents__'),
     ).toBeUndefined();
+  });
+});
+
+describe('ForgeExecutor, a parent whose contact point the run drew, refused as a duplicate', () => {
+  /** The account of another person a clone before gave the same fictional number. */
+  const ANOTHERS = idOf('001', 'TG', 900);
+
+  it('is refused, never linked, on the fictional number of a text key, no anonymization asked', async () => {
+    // By default the clone neutralizes contact points, anonymizing or not:
+    // the number became one of the range kept for fiction, which the target
+    // held under the account of another person.
+    const { deps, inserted } = orgs(
+      { Id: ACCOUNT, Name: 'Acme', [SSN]: null, [BADGE]: null, [MOBILE]: '0611111111' },
+      [],
+      'en',
+      (field, value) => (field === MOBILE && /^063998\d{4}$/.test(value) ? ANOTHERS : undefined),
+    );
+
+    const summary = await new ForgeExecutor(deps).execute(GRAPH, 'src', 'tgt', () => undefined, {
+      expandOrphanParents: true,
+    });
+
+    expect(inserted.filter(({ object }) => object === 'Account').flatMap((c) => c.rows)).toEqual([
+      { Name: 'Acme', [MOBILE]: expect.stringMatching(/^063998\d{4}$/) },
+    ]);
+    expect(summary.remapTable[ACCOUNT]).toBeUndefined();
+    const assets = inserted.filter(({ object }) => object === 'Asset').flatMap((c) => c.rows);
+    expect(assets.filter((row) => row['AccountId'] === ANOTHERS)).toEqual([]);
+    expect(
+      summary.errors.find((e) => e.objectApiName === '__expandOrphanParents__')?.samples[0]
+        .messages,
+    ).toEqual([
+      expect.stringMatching(new RegExp(`^DUPLICATE_VALUE: duplicate value found: ${MOBILE}`)),
+      notLinkedNote(MOBILE, 'contact-point'),
+    ]);
   });
 });

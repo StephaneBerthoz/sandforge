@@ -1833,6 +1833,155 @@ describe('OrphanExpander', () => {
     });
   });
 
+  describe('a parent whose contact point the run drew, refused as a duplicate', () => {
+    /** The account of another person the target holds, a clone before having drawn the same. */
+    const ANOTHERS = '001Fk00000AbCdE';
+    /** A text the target holds unique whose name gives it to a phone, and an email field it holds unique. */
+    const MOBILE = 'Mobile_Number__c';
+    const BILLING = 'Billing_Email__c';
+    const PARENT_FIELDS: FieldInfo[] = [
+      { name: 'Id', queryable: true, createable: false, isReference: false },
+      { name: 'Name', queryable: true, createable: true, isReference: false, type: 'string' },
+      {
+        name: MOBILE,
+        queryable: true,
+        createable: true,
+        isReference: false,
+        type: 'string',
+        length: 20,
+        unique: true,
+      },
+      {
+        name: BILLING,
+        queryable: true,
+        createable: true,
+        isReference: false,
+        type: 'email',
+        length: 40,
+        unique: true,
+      },
+    ];
+
+    /**
+     * A target that refuses, as the org does, a value of a unique field one of
+     * its records holds — `holderOf` says which —, `DUPLICATE_VALUE` naming
+     * that record in the words a real target refused a copy with; and a field
+     * the catalogue of real describes says no user sets.
+     */
+    function heldTarget(holderOf: (field: string, value: string) => string | undefined) {
+      return vi.fn<ExpanderDeps['insertRecords']>(async (_org, object, rows) =>
+        toSaveOutcomes(
+          rows.map((row) => {
+            const refused = writeAsTheOrg(
+              object,
+              'create',
+              row,
+              { mode: 'refuse' },
+              { fake: 'heldTarget' },
+            );
+            if (refused) return { success: false, errors: [refused] };
+            for (const field of [MOBILE, BILLING]) {
+              const value = row[field];
+              const holder = typeof value === 'string' ? holderOf(field, value) : undefined;
+              if (holder === undefined) continue;
+              return {
+                success: false,
+                errors: [
+                  {
+                    statusCode: 'DUPLICATE_VALUE',
+                    message: `duplicate value found: ${field} duplicates value on record with id: ${holder}`,
+                    fields: [],
+                  },
+                ],
+              };
+            }
+            return { id: '001AP0000000NEWAAA', success: true, errors: [] };
+          }),
+          object,
+        ),
+      );
+    }
+
+    const pointDeps = (
+      insertRecords: ExpanderDeps['insertRecords'],
+      read: Record<string, unknown>,
+    ) => ({
+      ...makeDeps({
+        describeFields: vi.fn<ExpanderDeps['describeFields']>().mockResolvedValue(PARENT_FIELDS),
+        queryRecords: vi
+          .fn<ExpanderDeps['queryRecords']>()
+          .mockResolvedValue([{ Id: ORPHAN_ID, Name: 'Acme', ...read }]),
+        insertRecords,
+      }),
+      describeObject: vi.fn(async () => ({ keyPrefix: '001', recordTypes: [] })),
+    });
+
+    it('fails, never linked, a parent whose fictional number the target holds, no anonymization asked', async () => {
+      // Run without anonymization, the clone neutralizes contact points by
+      // default: the number of a text key became a fictional one, which a
+      // clone before had given another person's account.
+      const deps = pointDeps(
+        heldTarget((field, value) =>
+          field === MOBILE && /^063998\d{4}$/.test(value) ? ANOTHERS : undefined,
+        ),
+        { [MOBILE]: '0611111111' },
+      );
+      const { input } = makeInput(deps, { contactPoints: new ContactPointNeutralizer('salt') });
+      const expander = new OrphanExpander(deps);
+
+      await expander.expandForNode(input);
+
+      expect(vi.mocked(deps.insertRecords).mock.calls[0][2]).toEqual([
+        { Name: 'Acme', [MOBILE]: expect.stringMatching(/^063998\d{4}$/) },
+      ]);
+      expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
+      expect(expander.buildErrorReport()?.samples[0].messages).toEqual([
+        expect.stringMatching(new RegExp(`^DUPLICATE_VALUE: duplicate value found: ${MOBILE}`)),
+        notLinkedNote(MOBILE, 'contact-point'),
+      ]);
+    });
+
+    it('fails a parent whose short address the target holds, the field too short for its own under .invalid', async () => {
+      const deps = pointDeps(
+        heldTarget((field, value) =>
+          field === BILLING && value.endsWith('@example.invalid') ? ANOTHERS : undefined,
+        ),
+        { [BILLING]: 'accounts-payable@acme-industries.com' },
+      );
+      const { input } = makeInput(deps, { contactPoints: new ContactPointNeutralizer('salt') });
+      const expander = new OrphanExpander(deps);
+
+      await expander.expandForNode(input);
+
+      expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
+      expect(expander.buildErrorReport()?.samples[0].messages[1]).toBe(
+        notLinkedNote(BILLING, 'contact-point'),
+      );
+    });
+
+    it('links as before a parent whose address the target holds under .invalid, the same address as read', async () => {
+      // `.invalid` after the address leaves two addresses two: the record
+      // holding it is the copy a clone before wrote of this one, which a
+      // second clone finds its parent by.
+      const deps = pointDeps(
+        heldTarget((field, value) =>
+          field === BILLING && value === 'billing@acme.com.invalid' ? ANOTHERS : undefined,
+        ),
+        { [BILLING]: 'billing@acme.com' },
+      );
+      const { input } = makeInput(deps, { contactPoints: new ContactPointNeutralizer('salt') });
+      const expander = new OrphanExpander(deps);
+
+      await expander.expandForNode(input);
+
+      expect(vi.mocked(deps.insertRecords).mock.calls[0][2]).toEqual([
+        { Name: 'Acme', [BILLING]: 'billing@acme.com.invalid' },
+      ]);
+      expect(input.remapper.get(ORPHAN_ID)).toBe(canonicalRecordId(ANOTHERS));
+      expect(expander.buildErrorReport()).toBeNull();
+    });
+  });
+
   describe("in a run's journal", () => {
     /** The parent's id in the target, as the org gives one. */
     const PARENT = '001000000000NEWAAA';

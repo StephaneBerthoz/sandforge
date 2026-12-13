@@ -74,7 +74,11 @@ import {
   type WrittenWithoutFields,
 } from './BatchWriter.js';
 import { whatTheWriteLeft } from '../../../core/common/thrownWrite.js';
-import { notLinkedNote, refusedOnAValueWritten } from '../uniquePersonalFields.js';
+import {
+  contactPointsDrawn,
+  notLinkedNote,
+  refusedOnAValueWritten,
+} from '../uniquePersonalFields.js';
 import type { ContactPointNeutralizer } from './ContactPointNeutralizer.js';
 import {
   CURRENCY_FIELD,
@@ -134,7 +138,8 @@ export interface OrphanExpansionInput {
    * child to no record (`refusedOnAValueWritten`): a pseudonym, or a method
    * that left the value as read, names another person's copy. Absent, a
    * field goes by its value alone, one the anonymization changed being one
-   * the run wrote.
+   * the run wrote. A number or an address the contact point stage drew is
+   * one the run wrote either way (`contactPointsDrawn`).
    */
   writtenByTheRun?: (objectApiName: string) => ReadonlySet<string>;
   /**
@@ -665,7 +670,11 @@ export class OrphanExpander {
       if (leftOutForAccountKind(objectName, key, kind)) continue;
       cleaned[key] = value;
     }
+    // What the contact point stage drew itself — a fictional number, a short
+    // address —, which a duplicate refusal names by chance: see `contactPointsDrawn`.
+    const beforeContactPoints = { ...cleaned };
     input.contactPoints?.forObject(objectName, fields, rename)?.(cleaned);
+    const drawn = contactPointsDrawn(beforeContactPoints, cleaned);
     // Checked while `RecordTypeId` is still the source's, as the run's rows
     // are: what the record types allow is read by it.
     if (targetSets) {
@@ -739,17 +748,25 @@ export class OrphanExpander {
     // named holds it by chance, another person's, and the parent is refused.
     // Linked, a second anonymized clone of a field of one character put the
     // child under the copy of whoever the first had given that value.
+    // So is a number or an address the contact point stage drew, with
+    // anonymization asked or not.
+    const anonymized = existing.kind === 'linked' ? input.writtenByTheRun?.(objectName) : undefined;
+    const writtenItself = new Set([...(anonymized ?? []), ...drawn]);
     const notLinked =
       existing.kind === 'linked'
-        ? refusedOnAValueWritten(written.errors, sent, asRead, input.writtenByTheRun?.(objectName))
+        ? refusedOnAValueWritten(written.errors, sent, asRead, writtenItself)
         : undefined;
     if (existing.kind === 'linked' && notLinked === undefined) {
       return { id: existing.id, existing: true, source: r };
     }
+    const drawnAlone =
+      notLinked !== undefined && drawn.has(notLinked) && !anonymized?.has(notLinked);
     return {
       refused: [
         ...written.errors,
-        ...(notLinked !== undefined ? [notLinkedNote(notLinked)] : []),
+        ...(notLinked !== undefined
+          ? [notLinkedNote(notLinked, drawnAlone ? 'contact-point' : 'anonymized')]
+          : []),
         ...(leftOut ? [sentAgainNote(leftOut, firstRefusal)] : []),
       ],
     };

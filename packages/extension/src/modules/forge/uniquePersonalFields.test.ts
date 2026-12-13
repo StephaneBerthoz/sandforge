@@ -5,6 +5,7 @@ import {
   KeysAsRead,
   anonymizedRepeat,
   collisionGapOf,
+  contactPointsDrawn,
   graphWithoutUpsertKeys,
   heldUnique,
   keyedFieldOf,
@@ -309,6 +310,30 @@ describe('refusedOnAValueWritten', () => {
         'or cuts, and a row is linked only by a field written as read, whatever value the run ' +
         'wrote in it.',
     );
+  });
+});
+
+describe('contactPointsDrawn', () => {
+  it('holds the numbers and addresses the run drew, not an address read given .invalid or .test after it', () => {
+    const before = {
+      Name: 'Acme',
+      Phone: '01 23 45 67 89',
+      Email: 'jane@acme.com',
+      Billing__c: 'billing@acme.com ',
+      Payable__c: 'accounts-payable@acme-industries.com',
+      Gone__c: '0611111111',
+      Kept__c: 'ops@acme.com.invalid',
+    };
+    const after = {
+      Name: 'Acme',
+      Phone: '06 39 98 12 34',
+      Email: 'jane@acme.com.invalid',
+      Billing__c: 'billing@acme.com.test',
+      Payable__c: 'user-1a2b3c4d@example.invalid',
+      Kept__c: 'ops@acme.com.invalid',
+    };
+
+    expect([...contactPointsDrawn(before, after)]).toEqual(['Phone', 'Payable__c']);
   });
 });
 

@@ -630,12 +630,50 @@ const API_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
  * writer did not link, says of it: true whatever the value, a pseudonym that
  * fell on the value read, or a text the cut left whole, included.
  */
-export function notLinkedNote(field: string): string {
+export function notLinkedNote(
+  field: string,
+  wrote: 'anonymized' | 'contact-point' = 'anonymized',
+): string {
+  const what =
+    wrote === 'contact-point'
+      ? `${field} holds a contact point the run replaced with one of its own, which reaches no one`
+      : `${field} is a field the run anonymizes or cuts`;
   return (
-    `Not linked to the record the target names: ${field} is a field the run anonymizes or ` +
-    'cuts, and a row is linked only by a field written as read, whatever value the run wrote ' +
-    'in it.'
+    `Not linked to the record the target names: ${what}, and a row is linked only by a field ` +
+    'written as read, whatever value the run wrote in it.'
   );
+}
+
+/** What the contact point stage writes after an address read, the address itself untouched. */
+const UNREACHABLE_SUFFIXES: readonly string[] = ['.invalid', '.test'];
+
+/**
+ * The fields of a row whose value the contact point stage drew itself, from
+ * the row before it and after it: a fictional number, a short address under
+ * `example.invalid`, a number or an address within a text. A refusal as a
+ * duplicate on one of them names, by chance, the record a run before gave the
+ * same draw: run by default, without anonymization, a clone linked a parent
+ * by the fictional number of a text key to the account of another person.
+ *
+ * An address given `.invalid` or `.test` after it, as read before the suffix,
+ * is not one: the suffix is the same for every address and leaves two
+ * addresses two, so the record the target holds under it is the copy of the
+ * same address, which a second clone links its parent to.
+ */
+export function contactPointsDrawn(
+  before: Readonly<Record<string, unknown>>,
+  after: Readonly<Record<string, unknown>>,
+): Set<string> {
+  const drawn = new Set<string>();
+  for (const [field, value] of Object.entries(after)) {
+    const read = before[field];
+    if (typeof value !== 'string' || value === read) continue;
+    const suffixed =
+      typeof read === 'string' &&
+      UNREACHABLE_SUFFIXES.some((suffix) => value === `${read.trim()}${suffix}`);
+    if (!suffixed) drawn.add(field);
+  }
+  return drawn;
 }
 
 /**
