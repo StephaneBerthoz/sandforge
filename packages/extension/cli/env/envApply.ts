@@ -185,6 +185,7 @@ import {
   SEED_SCRIPT,
   readSeedRun,
   readSeedVerify,
+  seedNoteLines,
   seedRunCount,
   seedVerificationShortOf,
   seedVerifyLine,
@@ -2299,6 +2300,11 @@ export function runResultLines(
     if (step.reason !== undefined) lines.push(`      ${step.resource}: ${step.reason}`);
     for (const object of step.objects) {
       if (object.reason !== undefined) lines.push(`      ${object.object}: ${object.reason}`);
+    }
+    // How a limit made a seed cut its calls: no error, kept in its answer
+    // apart from what the org refused, and said under it.
+    if (step.script === 'sandforge-seed' && step.phase === 'run') {
+      lines.push(...seedNoteLines(step.answer));
     }
   }
   for (const skip of result.skipped ?? []) lines.push(`  ${skip.resource}: not run, ${skip.why}`);

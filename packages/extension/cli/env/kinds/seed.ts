@@ -697,6 +697,12 @@ const seedObjectResultSchema = (ids: z.ZodType<string>) =>
     recordsFailed: countSchema,
     createdIds: z.array(ids),
     errors: z.array(z.string()),
+    /**
+     * How a limit of the target's automation made the seed cut its calls,
+     * and what that cost: no error, said apart since 1.91.0. Read without
+     * it, an apply said nothing of the cut, which it said as an error before.
+     */
+    notes: z.array(z.string()).optional(),
     truncated: z.boolean().optional(),
     writtenByThePlatform: writtenByThePlatformSchema.optional(),
   });
@@ -1050,6 +1056,30 @@ function linkedToThePlatformNote(objectApiName: string, records: number): string
     `${objectApiName}: ${records} record(s) linked to the contact role the platform writes ` +
     'with their opportunity, for its contact, not written: given the fields the seed ' +
     `generates for ${records === 1 ? 'it' : 'them'}`
+  );
+}
+
+/** What a step keeps of a seed's answer that its notes are read from. */
+const seedNotesSchema = z.object({
+  result: z.object({
+    objectResults: z.array(
+      z.object({ objectApiName: z.string(), notes: z.array(z.string()).optional() }),
+    ),
+  }),
+});
+
+/**
+ * The lines a step of a seed's run says under its objects, of how a limit
+ * made the seed cut its calls (`notes`), each as the seed said it, which
+ * names its object first; none for an answer that does not read as a
+ * seed's. Kept apart from the reason of an object, which says what the org
+ * refused: once out of the errors, the note was said nowhere by an apply.
+ */
+export function seedNoteLines(answer: unknown): string[] {
+  const read = seedNotesSchema.safeParse(answer);
+  if (!read.success) return [];
+  return read.data.result.objectResults.flatMap((object) =>
+    (object.notes ?? []).map((note) => `      ${note}`),
   );
 }
 
