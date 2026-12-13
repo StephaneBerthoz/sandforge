@@ -2235,6 +2235,74 @@ describe('OrphanExpander', () => {
       expect(expander.buildErrorReport()).toBeNull();
     });
 
+    it('links as before a parent by the short address of its key, drawn from the address alone in every run', async () => {
+      // An upsert's key too long for `.invalid` after it gets an address of
+      // its own, unsalted: the run before gave the same account the same one,
+      // and the record holding it is that copy.
+      const KEY = 'Billing_Key__c';
+      const fields: FieldInfo[] = [
+        { name: 'Id', queryable: true, createable: false, isReference: false },
+        { name: 'Name', queryable: true, createable: true, isReference: false, type: 'string' },
+        {
+          name: KEY,
+          queryable: true,
+          createable: true,
+          isReference: false,
+          type: 'email',
+          length: 80,
+          externalId: true,
+          unique: true,
+        },
+      ];
+      const address = `${'a'.repeat(60)}@example-company.com`;
+      const before = { [KEY]: address };
+      new ContactPointNeutralizer('the key of the run before', { upsertKeys: true }).forObject(
+        'Account',
+        fields,
+      )?.(before);
+      const deps = {
+        ...makeDeps({
+          describeFields: vi.fn<ExpanderDeps['describeFields']>().mockResolvedValue(fields),
+          queryRecords: vi
+            .fn<ExpanderDeps['queryRecords']>()
+            .mockResolvedValue([{ Id: ORPHAN_ID, Name: 'Acme', [KEY]: address }]),
+        }),
+        insertRecords: vi.fn<ExpanderDeps['insertRecords']>(async (_org, object, rows) =>
+          toSaveOutcomes(
+            rows.map((row) =>
+              row[KEY] === before[KEY]
+                ? {
+                    success: false,
+                    errors: [
+                      {
+                        statusCode: 'DUPLICATE_VALUE',
+                        message: `duplicate value found: ${KEY} duplicates value on record with id: ${ANOTHERS}`,
+                        fields: [],
+                      },
+                    ],
+                  }
+                : { id: '001AP0000000NEWAAA', success: true, errors: [] },
+            ),
+            object,
+          ),
+        ),
+        describeObject: vi.fn(async () => ({ keyPrefix: '001', recordTypes: [] })),
+      };
+      const { input } = makeInput(deps, {
+        contactPoints: new ContactPointNeutralizer('the key of this run', { upsertKeys: true }),
+      });
+      const expander = new OrphanExpander(deps);
+
+      await expander.expandForNode(input);
+
+      expect(vi.mocked(deps.insertRecords).mock.calls[0][2]).toEqual([
+        { Name: 'Acme', [KEY]: before[KEY] },
+      ]);
+      expect(before[KEY]).toMatch(/^user-[0-9a-f]{16}@example\.invalid$/);
+      expect(input.remapper.get(ORPHAN_ID)).toBe(canonicalRecordId(ANOTHERS));
+      expect(expander.buildErrorReport()).toBeNull();
+    });
+
     describe('refused by a blocking rule that matched its name, its phone one the run drew', () => {
       const fields: FieldInfo[] = [
         { name: 'Id', queryable: true, createable: false, isReference: false },
