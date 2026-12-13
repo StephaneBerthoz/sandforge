@@ -1,0 +1,56 @@
+/**
+ * What a gap's detail says on its line in a clone's dry run
+ * (`simulationGapLines`).
+ *
+ * In a module of its own so that the clone only calls it.
+ */
+import type { ForgeGap } from '@sandforge/shared';
+import { notLinkedNote } from '../../src/modules/forge/uniquePersonalFields.js';
+
+/**
+ * Why a real run links none of the rows of a gap whose value the run writes
+ * itself, in the words of the refusal the writer leaves each of them with
+ * (`notLinkedNote`): the dry run said "N value(s) already in the target" and
+ * no more, and the rows went refused. Nothing for a gap without a field.
+ */
+function notLinkedClause(field: string | undefined): string | undefined {
+  if (field === undefined) return undefined;
+  const note = notLinkedNote(field);
+  return `${note.charAt(0).toLowerCase()}${note.slice(1).replace(/\.$/, '')}`;
+}
+
+/**
+ * What a gap's detail says on its line: a length, digits, the value written
+ * instead, the values the target holds already and whether a real run links
+ * the rows holding them, where to map.
+ */
+export function gapDetail(gap: ForgeGap): string {
+  const detail = gap.detail ?? {};
+  const parts: string[] = [];
+  if (typeof detail['longest'] === 'number' && typeof detail['length'] === 'number') {
+    parts.push(`longest ${detail['longest']} of ${detail['length']} characters`);
+  }
+  if (typeof detail['precision'] === 'number') {
+    parts.push(`precision ${detail['precision']}, scale ${String(detail['scale'] ?? 0)}`);
+  }
+  if (typeof detail['replacement'] === 'string')
+    parts.push(`written as "${detail['replacement']}"`);
+  const converted = detail['amountsConverted'];
+  if (Array.isArray(converted) && converted.length > 0) {
+    parts.push(`amounts converted into it: ${converted.join(', ')}`);
+  }
+  if (detail['amountsAsRead'] === true)
+    parts.push('amounts written as read, no rate converts them');
+  if (typeof detail['colliding'] === 'number') {
+    parts.push(`${detail['colliding']} value(s) already in the target`);
+  }
+  if (detail['linkedToTheRecordItNames'] === true) {
+    parts.push('a real run links each row to the record the target holds');
+  }
+  const notLinked = detail['notLinked'] === true ? notLinkedClause(gap.field) : undefined;
+  if (notLinked !== undefined) parts.push(notLinked);
+  const mapTo = detail['mapTo'];
+  if (Array.isArray(mapTo) && mapTo.length > 0) parts.push(`may map to ${mapTo.join(', ')}`);
+  if (detail['ignored'] === true) parts.push('ignored');
+  return parts.length > 0 ? ` (${parts.join('; ')})` : '';
+}

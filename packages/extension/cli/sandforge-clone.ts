@@ -499,6 +499,7 @@ import {
   typedOnce,
 } from './clone/productionSource.js';
 import { fieldsNotWrittenLines } from './clone/fieldsNotWritten.js';
+import { gapDetail } from './clone/gapDetail.js';
 import {
   filesDryRunRefusals,
   notRolledBackJson,
@@ -2307,36 +2308,6 @@ function originLine(entry: ForgeReadRecords): string[] {
   const sum =
     parts.length > 1 ? `${entry.read} = ${parts.join(' + ')}` : (parts[0] ?? `${entry.read}`);
   return [`  ${entry.objectApiName}: ${sum}${under}`];
-}
-
-/** What a gap's detail says on its line: a length, digits, the value written instead, where to map. */
-function gapDetail(gap: ForgeGap): string {
-  const detail = gap.detail ?? {};
-  const parts: string[] = [];
-  if (typeof detail['longest'] === 'number' && typeof detail['length'] === 'number') {
-    parts.push(`longest ${detail['longest']} of ${detail['length']} characters`);
-  }
-  if (typeof detail['precision'] === 'number') {
-    parts.push(`precision ${detail['precision']}, scale ${String(detail['scale'] ?? 0)}`);
-  }
-  if (typeof detail['replacement'] === 'string')
-    parts.push(`written as "${detail['replacement']}"`);
-  const converted = detail['amountsConverted'];
-  if (Array.isArray(converted) && converted.length > 0) {
-    parts.push(`amounts converted into it: ${converted.join(', ')}`);
-  }
-  if (detail['amountsAsRead'] === true)
-    parts.push('amounts written as read, no rate converts them');
-  if (typeof detail['colliding'] === 'number') {
-    parts.push(`${detail['colliding']} value(s) already in the target`);
-  }
-  if (detail['linkedToTheRecordItNames'] === true) {
-    parts.push('a real run links each row to the record the target holds');
-  }
-  const mapTo = detail['mapTo'];
-  if (Array.isArray(mapTo) && mapTo.length > 0) parts.push(`may map to ${mapTo.join(', ')}`);
-  if (detail['ignored'] === true) parts.push('ignored');
-  return parts.length > 0 ? ` (${parts.join('; ')})` : '';
 }
 
 /**

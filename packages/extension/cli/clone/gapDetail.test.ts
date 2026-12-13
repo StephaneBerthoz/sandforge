@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest';
+import type { ForgeGap } from '@sandforge/shared';
+import { gapDetail } from './gapDetail.js';
+import { simulationGapLines } from '../sandforge-clone.js';
+import { collisionGapOf, notLinkedNote } from '../../src/modules/forge/uniquePersonalFields.js';
+
+/** A gap as a simulation finds it, its id and source as the run gives them. */
+function found(gap: Omit<ForgeGap, 'id' | 'source'>): ForgeGap {
+  return {
+    ...gap,
+    id: `${gap.kind}|${gap.objectApiName}|${gap.field ?? ''}||`,
+    source: 'simulation',
+  };
+}
+
+/** What `notLinkedNote` says of `field`, as a clause of the gap's line. */
+function asAClause(field: string): string {
+  const note = notLinkedNote(field);
+  return `${note.charAt(0).toLowerCase()}${note.slice(1).replace(/\.$/, '')}`;
+}
+
+describe('gapDetail', () => {
+  it('says why a real run links none of the rows a value it writes itself collides on, in the words of the refusal it leaves them with', () => {
+    // A field the run anonymizes, its value already held by the target.
+    const gap = found(
+      collisionGapOf('Contact', 'Email__c', { rows: 3, colliding: 2 }, new Set(['Email__c'])),
+    );
+
+    expect(gapDetail(gap)).toBe(` (2 value(s) already in the target; ${asAClause('Email__c')})`);
+    expect(gapDetail(gap)).toContain(
+      'not linked to the record the target names: Email__c is a field the run anonymizes or cuts',
+    );
+    // Linked is said of a field written as read alone.
+    expect(gapDetail(gap)).not.toContain('a real run links each row');
+  });
+
+  it('says a value written as read is linked, as before', () => {
+    const gap = found(collisionGapOf('Account', 'Ext_Id__c', { rows: 1, colliding: 1 }));
+
+    expect(gapDetail(gap)).toBe(
+      ' (1 value(s) already in the target; a real run links each row to the record the target holds)',
+    );
+  });
+
+  it('says what the rest of a detail says, and nothing for a gap without one', () => {
+    expect(
+      gapDetail(
+        found({
+          kind: 'value_too_long',
+          severity: 'blocking',
+          objectApiName: 'Case',
+          field: 'Subject',
+          rows: 2,
+          detail: { length: 80, longest: 112 },
+          decisions: ['truncate'],
+        }),
+      ),
+    ).toBe(' (longest 112 of 80 characters)');
+    expect(
+      gapDetail(
+        found({
+          kind: 'required_field_missing',
+          severity: 'blocking',
+          objectApiName: 'Case',
+          rows: 1,
+          decisions: ['ignore'],
+        }),
+      ),
+    ).toBe('');
+  });
+});
+
+describe('the line of a dry run that says the gap', () => {
+  it('names the rows a real run will not link, and why', () => {
+    const gap = found(
+      collisionGapOf('Contact', 'Email__c', { rows: 3, colliding: 2 }, new Set(['Email__c'])),
+    );
+
+    const [, line] = simulationGapLines([gap]);
+
+    expect(line).toBe(
+      `  [${gap.severity}] Contact.Email__c  unique_value_collision: 3 record(s) ` +
+        `(2 value(s) already in the target; ${asAClause('Email__c')})`,
+    );
+  });
+});
