@@ -495,6 +495,7 @@ import {
 } from './clone/productionSource.js';
 import { fieldsNotWrittenLines } from './clone/fieldsNotWritten.js';
 import { gapDetail } from './clone/gapDetail.js';
+import { refuseOneOrgBothWays } from './clone/sameAlias.js';
 import { neutralizedUpsertKeys, upsertKeyLines, upsertKeysOf } from './clone/upsertKeys.js';
 import {
   filesDryRunRefusals,
@@ -5646,6 +5647,7 @@ async function rootsPlanOf(args: CliArgs, t0: number): Promise<RootPlan | undefi
 async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<void> {
   const t0 = Date.now();
   let args = parseArgs(argv);
+  refuseOneOrgBothWays(args);
   /** A clone of the whole org (`--depth all`): no record, no table, every object the target can take. */
   const wholeOrg = args.depth === 'all';
   // In --json mode stdout carries the summary alone, for a parser to read: a

@@ -210,6 +210,16 @@ const TABLE: Array<RefusalRow & { orgs?: CloneOrgs }> = [
     coded: true,
   },
   {
+    // Refused before any org is reached: the target's connection took the
+    // source's place, and the clone read and wrote the one org.
+    name: 'one alias given as the source and the target',
+    code: 'USAGE',
+    line: ['--query', ENERGY, '--source', 'TGT', '--target', 'TGT', '--skip-preflight'],
+    exit: BAD_LINE_EXIT,
+    dryRun: { as: 'refused', exit: BAD_LINE_EXIT },
+    coded: false,
+  },
+  {
     name: 'a target sf does not know',
     code: 'ORG_UNKNOWN',
     line: lineOf(ENERGY),
@@ -407,6 +417,27 @@ describe('sandforge-clone, a target that will not say what org it is', () => {
           'tell from a production one. Reading it takes the View Setup and Configuration ' +
           'permission: give it to the user the alias signs in as, or name an alias of a user ' +
           'who has it. Nothing was written.\n',
+      );
+    }
+  });
+});
+
+describe('sandforge-clone, one alias given as the source and the target', () => {
+  it('is refused before any org is reached, its dry run as its real run, the way out named', async () => {
+    const row = TABLE.find((each) => each.name === 'one alias given as the source and the target')!;
+    vi.mocked(loadOrg).mockClear();
+
+    const plays = await playRow(
+      { tool: 'sandforge-clone', run, arrange: () => cloneOrgs(row.orgs ?? {}) },
+      row,
+    );
+
+    expect(vi.mocked(loadOrg)).not.toHaveBeenCalled();
+    for (const { mode, run: ran } of plays) {
+      expect(ran.stderr, mode).toContain(
+        '--source and --target both name TGT: a clone reads its records in one org and writes ' +
+          'copies of them in another. Give --target the alias of the org to copy into. Nothing ' +
+          'was read or written.\n',
       );
     }
   });
