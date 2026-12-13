@@ -36,8 +36,8 @@
  * characters: found as a word, a state or a country code — "IT", "DE", "IN" —
  * took "Head of IT" and "Directeur de la communication" for the record's. Nor
  * is a placeholder a record holds for a name — "Unknown", "N/A", "TBD",
- * "None", "Inconnu", "Non renseigné", "NC", "[not provided]" —, whatever the
- * case, the accents and the signs around it. A first name, where the value
+ * "None", "Inconnu", "Non renseigné", "Non communiqué", "NC", "N/C",
+ * "[not provided]" —, whatever the case, the accents and the signs around it. A first name, where the value
  * says the field it came from, is looked for only beside the record's other
  * name — "Dean Martinez", "MARTINEZ Dean" —: alone, a common word, "Dean"
  * took "Dean of Students" for the record's. A first name alone stays as
@@ -263,9 +263,9 @@ function wordsPattern(original: string): RegExp {
  * fields: a contact whose last name was "Unknown" had "Unknown" in its
  * department rewritten to the name the run drew for it, and "N/A" in every
  * field that held it; one named "Inconnu" had "Client inconnu" become "Client
- * Birchridge". French writes "Inconnu", "Non renseigné" and "NC" (non
- * communiqué); a web form or a marketing tool, for a name or a company left
- * blank, "[not provided]" or "[[Unknown]]".
+ * Birchridge". French writes "Inconnu" or "Inconnue", "Non renseigné", "Non
+ * communiqué", "NC" or "N/C"; a web form or a marketing tool, for a name or a
+ * company left blank, "[not provided]" or "[[Unknown]]".
  */
 const PLACEHOLDERS: ReadonlySet<string> = new Set([
   'unknown',
@@ -273,8 +273,11 @@ const PLACEHOLDERS: ReadonlySet<string> = new Set([
   'tbd',
   'none',
   'inconnu',
+  'inconnue',
   'non renseigne',
+  'non communique',
   'nc',
+  'n/c',
   'not provided',
 ]);
 

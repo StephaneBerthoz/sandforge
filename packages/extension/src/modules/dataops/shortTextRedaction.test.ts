@@ -271,8 +271,17 @@ describe('redactShortText', () => {
       { original: '(N.C.)', masked: 'Fern' },
       { original: '[not provided]', masked: 'Lane' },
       { original: '[[Unknown]]', masked: 'Oak' },
+      // Its feminine, and two more ways French says it was not given.
+      { original: 'Inconnue', masked: 'Ashby' },
+      { original: 'N/C', masked: 'Rowan' },
+      { original: 'Non communiqué', masked: 'Thorne' },
     ];
     for (const text of [
+      'Cliente inconnue',
+      'N/C',
+      'Statut n/c',
+      'Non communiqué',
+      'NON COMMUNIQUE',
       'Inconnu',
       'Client inconnu',
       'Non renseigné',

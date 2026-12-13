@@ -509,8 +509,9 @@ mask:
   the record's address, a value the run empties and one of fewer than three
   characters: a country code `IT` took "Head of IT" for the record's. A
   placeholder the record holds for a name is never looked for -- `Unknown`,
-  `N/A`, `TBD`, `None`, `Inconnu`, `Non renseigné`, `NC`, `[not provided]`,
-  `[[Unknown]]`, whatever the case, the accents and the signs around it,
+  `N/A`, `TBD`, `None`, `Inconnu`, `Inconnue`, `Non renseigné`,
+  `Non communiqué`, `NC`, `N/C`, `[not provided]`, `[[Unknown]]`, whatever
+  the case, the accents and the signs around it,
   `(unknown)` and `NON RENSEIGNE` among them --: typed in its department
   too, it stays there. The record's first name is looked for only beside
   its last name, `Dean Martinez` or `MARTINEZ Dean`: a contact named Dean
