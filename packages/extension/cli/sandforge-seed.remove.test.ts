@@ -2300,6 +2300,10 @@ describe('sandforge-seed --remove', () => {
       { ...kept, runId: 'sandforge-seed-big', startedAt: '2026-11-02T10:00:00.000Z' },
       '2026-11-18T09:00:00.000Z',
     );
+    // The connection's double keeps its calls from test to test (the
+    // beforeEach gives it an answer, never a clean slate): only the calls of
+    // this run are counted.
+    vi.mocked(makeConn).mockClear();
     const exit = stubExit();
 
     await expect(main(argv('--remove', 'sandforge-seed-big', '--target', 'TGT'))).rejects.toThrow(
