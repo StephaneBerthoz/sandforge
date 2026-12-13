@@ -45,7 +45,19 @@ import ts from 'typescript';
  * in a string hid the code up to the next comment. A function or a constant
  * a listed file exports that hands out a writer which splits, built there, is
  * one the file it is imported into builds too: that file is named, as one
- * naming `splitOnLimits` is. A method of a class is not followed.
+ * naming `splitOnLimits` is.
+ *
+ * That rule reads a named import or re-export (`import { f } from`, `export {
+ * f } from`) of a function that returns the writer it builds, keeps in a
+ * constant or gets from another such function of the file. It does not follow,
+ * and a file not listed still builds a writer that splits through them:
+ * - a method of a class;
+ * - `import * as`, an `export *` handed on to a third file, `await import(…)`;
+ * - a default export, or a function held in an exported object;
+ * - a writer handed back in an object, through `?:`, under `as`, or assigned
+ *   to a name after its declaration and then returned.
+ * None of these is in the two listed files today: they export no function
+ * that hands a writer out.
  *
  * A file this gate names wrongly is the gate's mistake: write the code that
  * misled it as a sample of the test of the same kind below, and narrow the
