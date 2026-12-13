@@ -575,14 +575,19 @@ describe('AutopilotExecutor — a lookup the second pass cannot set', () => {
             message:
               'the Contact record its ContactId names had no copy in the target yet when this ' +
               'record went in, and the target lets the user the run writes as set ContactId on ' +
-              'a new record only: this record keeps its ContactId empty.',
+              'a new record only: this record keeps its ContactId empty; delete it in the ' +
+              'target and copy it again once its Contact is there, or leave its ContactId empty.',
           },
         ],
         leftEmpty: 1,
       },
     });
-    // No update the org would refuse is sent for it.
+    // No update the org would refuse is sent for it: the way through the
+    // message gives is no update either.
     expect(deps.update).not.toHaveBeenCalled();
+    expect(result.lookups?.['Opportunity']?.refusals[0]?.message).not.toMatch(
+      /set (it|the lookup|ContactId) in the target/,
+    );
     expect(autopilotRunStatus(result)).toBe('partial');
   });
 
@@ -610,7 +615,8 @@ describe('AutopilotExecutor — a lookup the second pass cannot set', () => {
         message:
           'the Contact record its ContactId names had no copy in the target yet when this ' +
           'record went in, and this run sets no lookup once a record is in: this record keeps ' +
-          'its ContactId empty.',
+          'its ContactId empty; delete it in the target and copy it again once its Contact is ' +
+          'there, or leave its ContactId empty.',
       },
     ]);
     expect(result.lookups?.['Opportunity']?.leftEmpty).toBe(1);
@@ -669,4 +675,81 @@ describe('AutopilotExecutor — a lookup the second pass cannot set', () => {
       expect.objectContaining({ statusCode: PARENT_WRITTEN_AFTER, count: 1 }),
     ]);
   });
+
+  it('says it, not as the stop’s, when the stop kept the record it names from the target', async () => {
+    // Stopped once the opportunities were in, the contacts never read: no
+    // second pass would have set a lookup set on a new record only, and the
+    // summary said "the stop came before the second pass filled it".
+    const deps = depsAsTheOrg();
+    const stop = new AbortController();
+    const insert = deps.insert;
+    deps.insert = vi.fn<InsertFn>(async (objectApiName, records) => {
+      const outcomes = await insert(objectApiName, records);
+      if (objectApiName === 'Opportunity') stop.abort();
+      return outcomes;
+    });
+
+    const result = await new AutopilotExecutor(deps).execute(
+      contactsAfter(),
+      [CONTACT_EDGE],
+      [],
+      new Map([
+        ['Opportunity', 2],
+        ['Contact', 1],
+      ]),
+      stop.signal,
+    );
+
+    expect(result.stopped).toBe(true);
+    expect(result.stoppedObjects).toContain('Contact');
+    expect(result.objectOutcomes?.['Opportunity']).not.toHaveProperty('lookupsLeftEmpty');
+    expect(result.lookups?.['Opportunity']?.refusals).toEqual([
+      expect.objectContaining({
+        statusCode: PARENT_WRITTEN_AFTER,
+        fields: ['ContactId'],
+        count: 1,
+      }),
+    ]);
+    expect(JSON.stringify(result.lookups)).not.toContain(PARENT_OUTSIDE_RUN);
+  });
+
+  it('keeps two hundred thousand of them owed from wave to wave, and says them all', async () => {
+    // Each kept owed was handed back in one call's arguments: past some
+    // 125 000, the run threw RangeError once its first wave was written.
+    const N = 200_000;
+    const many = {
+      Opportunity: Array.from({ length: N }, (_, i) => ({
+        Id: id('006', i + 1),
+        Name: 'O',
+        ContactId: id('003', 1),
+      })),
+      Contact: [{ Id: id('003', 1), LastName: 'C1' }],
+    };
+    const at = new Map(many.Opportunity.map((row, i) => [row.Id, i]));
+    const deps: AutopilotExecutorDeps = {
+      ...depsAsTheOrg(),
+      // Read after the last id, as the org reads a page: in one step per page.
+      query: async (objectApiName, afterId, limit) => {
+        const list: Record<string, unknown>[] = many[objectApiName as keyof typeof many] ?? [];
+        const start = afterId === undefined ? 0 : (at.get(afterId) ?? -1) + 1;
+        return list.slice(start, start + limit).map((row) => ({ ...row }));
+      },
+    };
+
+    const result = await new AutopilotExecutor(deps).execute(
+      contactsAfter(),
+      [CONTACT_EDGE],
+      [],
+      new Map([
+        ['Opportunity', N],
+        ['Contact', 1],
+      ]),
+    );
+
+    expect(result.totalSuccess).toBe(N + 1);
+    expect(result.lookups?.['Opportunity']?.refusals).toEqual([
+      expect.objectContaining({ statusCode: PARENT_WRITTEN_AFTER, count: N }),
+    ]);
+    expect(result.lookups?.['Opportunity']?.leftEmpty).toBe(N);
+  }, 120_000);
 });

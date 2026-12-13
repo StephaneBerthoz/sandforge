@@ -8404,7 +8404,7 @@
     },
     "parentWrittenAfter": {
       "explanation": "Der Datensatz, auf den diese Verknüpfung zeigt, kam nach diesem in das Ziel, und die Verknüpfung lässt sich an einem vorhandenen Datensatz nicht setzen: Das Ziel lässt den Benutzer, als der der Lauf schreibt, sie nur an einem neuen Datensatz setzen. Dieser hier behält die Verknüpfung leer.",
-      "action": "Setzen Sie die Verknüpfung in der Ziel-Org: Der Datensatz, auf den sie zeigt, ist jetzt dort."
+      "action": "Die Verknüpfung lässt sich nur beim Anlegen eines Datensatzes setzen: Löschen Sie diesen Datensatz in der Ziel-Org und kopieren Sie ihn erneut, sobald der Datensatz, auf den sie zeigt, dort ist, oder lassen Sie die Verknüpfung leer."
     },
     "personAccountNotWritten": {
       "explanation": "Das Personenkonto dieses Kontakts ist nicht in der Ziel-Org, und Salesforce schreibt den Kontakt eines Personenkontos mit seinem Konto.",

@@ -8404,7 +8404,7 @@
     },
     "parentWrittenAfter": {
       "explanation": "L'enregistrement que ce lien désigne est arrivé dans la cible après celui-ci, et le lien ne peut pas être renseigné sur un enregistrement déjà là : la cible ne laisse l'utilisateur sous lequel l'exécution écrit le renseigner qu'à la création. Celui-ci garde le lien vide.",
-      "action": "Renseignez le lien dans l'org cible : l'enregistrement qu'il désigne y est maintenant."
+      "action": "Le lien ne se renseigne qu'à la création : supprimez cet enregistrement dans l'org cible et recopiez-le une fois là l'enregistrement qu'il désigne, ou laissez le lien vide."
     },
     "personAccountNotWritten": {
       "explanation": "Le compte personnel de ce contact n'est pas dans l'org cible, et Salesforce écrit le contact d'un compte personnel avec son compte.",

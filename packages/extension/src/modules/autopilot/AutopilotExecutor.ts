@@ -1070,6 +1070,8 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   private parentIds: ReadonlyMap<string, readonly string[]> = new Map();
   /** Lookups written empty, filled at the end of their wave. */
   private readonly owedLookups: OwedLookup[] = [];
+  /** The objects a stop cut short or kept from the target: see `countWhatTheStopLeft`. */
+  private stoppedBefore: ReadonlySet<string> = new Set();
   /** Source record types the target has no match for, reported once each. */
   private readonly unmappedRecordTypes = new Set<string>();
   /** The records read and left to the platform, kept for the run: what hangs from them goes too. */
@@ -2109,9 +2111,14 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   private async fillOwedLookups(outcomes: Record<string, LookupOutcome>): Promise<void> {
     const owed = this.owedLookups.splice(0, this.owedLookups.length);
     const { update } = this.deps;
-    // One no update can set stays owed, for the end of the run to say.
-    const settable = owed.filter((lookup) => !lookup.unsettable);
-    this.owedLookups.push(...owed.filter((lookup) => lookup.unsettable));
+    // One no update can set stays owed, for the end of the run to say. One
+    // at a time: a spread of the lot overflowed the stack past some 125 000
+    // of them, after the wave was written.
+    const settable: OwedLookup[] = [];
+    for (const lookup of owed) {
+      if (lookup.unsettable) this.owedLookups.push(lookup);
+      else settable.push(lookup);
+    }
     if (!update || settable.length === 0) return;
     const patches = new LookupPatchSet();
     for (const lookup of settable) {
@@ -2280,19 +2287,26 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
           `keeps its ${fieldApiName} empty.`,
       };
     }
-    // In the target since, and a lookup the second pass cannot set.
+    // In the target since, or of an object the stop kept from it, and a
+    // lookup the second pass cannot set: had the run gone on, the record
+    // would have come after this one all the same.
     const writtenAfter = lookup.unsettable
       ? lookup.parents.find(
-          (parent) => this.deps.remapper.getTargetId(parent, sourceId) !== undefined,
+          (parent) =>
+            this.deps.remapper.getTargetId(parent, sourceId) !== undefined ||
+            this.stoppedBefore.has(parent),
         )
       : undefined;
     if (writtenAfter && lookup.unsettable) {
+      // No later write sets it: the way through is a copy made once the
+      // record it names is there, or the lookup left empty.
       return {
         statusCode: PARENT_WRITTEN_AFTER,
         message:
           `the ${writtenAfter} record its ${fieldApiName} names had no copy in the target yet ` +
           `when this record went in, and ${UNSETTABLE_SAID[lookup.unsettable](fieldApiName)}: ` +
-          `this record keeps its ${fieldApiName} empty.`,
+          `this record keeps its ${fieldApiName} empty; delete it in the target and copy it ` +
+          `again once its ${writtenAfter} is there, or leave its ${fieldApiName} empty.`,
       };
     }
     // Read, and left to the platform: no record the run set out to write.
@@ -4063,22 +4077,27 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
    * in an object the stop cut short or kept from the target: the stop is what
    * left it empty. One whose record the run refused or did not write would
    * have stayed empty all the same: it stays owed, for `sayLookupsLeftOwed`
-   * to say as it says it of a run that was not stopped.
+   * to say as it says it of a run that was not stopped. So does one no
+   * update can set (`unsettable`): no second pass would have filled it.
    */
   private countWhatTheStopLeft(
     stoppedObjects: readonly string[],
     outcomes: Record<string, ObjectOutcome>,
   ): void {
     const cutShort = new Set(stoppedObjects);
+    this.stoppedBefore = cutShort;
     for (const lookup of this.owedLookups.splice(0, this.owedLookups.length)) {
-      // One no update could set stayed empty whatever the stop did, once
-      // its record was in: said as a run that ends says it.
-      const keptByTheStop = lookup.parents.some(
-        (parent) =>
-          cutShort.has(parent) ||
-          (!lookup.unsettable &&
-            this.deps.remapper.getTargetId(parent, lookup.sourceId) !== undefined),
-      );
+      // One no update could set stayed empty whatever the stop did: no
+      // second pass would have filled it, whether its record came after it or
+      // the stop kept it out. Said as a run that ends says it
+      // (`PARENT_WRITTEN_AFTER`), not counted as the stop's.
+      const keptByTheStop =
+        !lookup.unsettable &&
+        lookup.parents.some(
+          (parent) =>
+            cutShort.has(parent) ||
+            this.deps.remapper.getTargetId(parent, lookup.sourceId) !== undefined,
+        );
       if (keptByTheStop) this.noteLeftByStop(lookup.objectApiName, 'lookups', [lookup.recordId]);
       else this.owedLookups.push(lookup);
     }

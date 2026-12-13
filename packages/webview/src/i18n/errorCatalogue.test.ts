@@ -127,6 +127,15 @@ const keys = [
 ].sort();
 
 describe('the error catalogue’s keys', () => {
+  it('tells a lookup set only when a record is created to copy the record again, not to set the lookup', () => {
+    // Its explanation says the target lets the field be set on a new record
+    // only; the action said to set it in the target org, which the org refuses.
+    const action = lookup(en, 'errors.parentWrittenAfter.action');
+    expect(action).toMatch(/only when a record is created/);
+    expect(action).toMatch(/copy it again/);
+    expect(action).not.toMatch(/^Set the lookup/);
+  });
+
   it('samples every key the catalogue writes', () => {
     const written = new Set(
       [...catalogueSource().matchAll(/'(errors\.[\w.]+\.(?:explanation|action))'/g)].map(
