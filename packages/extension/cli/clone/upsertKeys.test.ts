@@ -27,19 +27,43 @@ const SOURCE: Record<string, ReturnType<typeof field>[] | 'unread'> = {
   Lead: 'unread',
 };
 
-const fieldsOf = async (objectApiName: string) => {
-  const fields = SOURCE[objectApiName];
-  if (fields === 'unread') throw new Error('INVALID_SESSION_ID: Session expired or invalid');
-  return fields ?? [];
+/** The fields of each object the target holds; `unread` for one it will not say. */
+const TARGET: Record<string, ReturnType<typeof field>[] | 'unread'> = {
+  Account: [field('Legacy_Id__c', 'string')],
+  Contact: [field('Login_Email__c', 'email'), field('Badge__c', 'string')],
+  Opportunity: 'unread',
 };
+
+const reading =
+  (org: Record<string, ReturnType<typeof field>[] | 'unread'>) => async (objectApiName: string) => {
+    const fields = org[objectApiName];
+    if (fields === 'unread') throw new Error('INVALID_SESSION_ID: Session expired or invalid');
+    return fields ?? [];
+  };
+
+/** The keys of `objects`, as a run that excludes and maps as `over` says reads them. */
+const keysOf = (
+  objects: string[],
+  over: {
+    excluded?: Record<string, string[]>;
+    renamed?: Record<string, Record<string, string>>;
+  } = {},
+) =>
+  upsertKeysOf(objects, {
+    sourceFields: reading(SOURCE),
+    targetFields: reading({ ...TARGET, Case: [], Lead: [] }),
+    excluded: over.excluded ?? {},
+    renamed: over.renamed ?? {},
+  });
 
 const HEAD =
   'upsert keys: --upsert matches the records of TGT by these external ids, of each object one ' +
   'every row of a page holds a value of, each value once; a page none fits is inserted';
+const ASIDE = 'upsert keys set aside, by which no record of TGT is matched:';
 
 describe('upsertKeysOf', () => {
   it('names every external id the run may set of each object it writes, those it neutralizes with their kind, in the order the writer takes them', async () => {
-    const keys = await upsertKeysOf(['Account', 'Contact', 'Case'], fieldsOf);
+    const keys = await keysOf(['Account', 'Contact', 'Case']);
 
     expect(keys).toEqual({
       keys: [
@@ -47,34 +71,74 @@ describe('upsertKeysOf', () => {
         { objectApiName: 'Contact', field: 'Badge__c' },
         { objectApiName: 'Contact', field: 'Login_Email__c', kind: 'email' },
       ],
+      setAside: [],
       unread: [],
+      targetUnread: [],
     });
     expect(neutralizedUpsertKeys(keys)).toEqual([
       { objectApiName: 'Contact', field: 'Login_Email__c', kind: 'email' },
     ]);
   });
 
+  it('sets aside a key the run leaves out, one it writes under another name, and one the target holds no field of, each with why', async () => {
+    const keys = await keysOf(['Account', 'Contact'], {
+      excluded: { Contact: ['Badge__c'] },
+      renamed: { Contact: { Login_Email__c: 'Email' } },
+    });
+    const bare = await upsertKeysOf(['Account'], {
+      sourceFields: reading(SOURCE),
+      targetFields: async () => [field('Name', 'string', { externalId: false })],
+      excluded: {},
+      renamed: {},
+    });
+
+    expect(keys.keys).toEqual([{ objectApiName: 'Account', field: 'Legacy_Id__c' }]);
+    expect(keys.setAside).toEqual([
+      { objectApiName: 'Contact', field: 'Badge__c', why: { excluded: true } },
+      { objectApiName: 'Contact', field: 'Login_Email__c', why: { renamedTo: 'Email' } },
+    ]);
+    // A field the target holds but does not let the run set is none either.
+    expect(bare.setAside).toEqual([
+      { objectApiName: 'Account', field: 'Legacy_Id__c', why: { notInTarget: true } },
+    ]);
+    // Neither is a key the run writes neutralized.
+    expect(neutralizedUpsertKeys(keys)).toEqual([]);
+  });
+
   it('keeps an object whose fields could not be read apart, with why, rather than as one with no key', async () => {
-    const keys = await upsertKeysOf(['Lead', 'Account'], fieldsOf);
+    const keys = await keysOf(['Lead', 'Account']);
 
     expect(keys.unread).toEqual([
       { objectApiName: 'Lead', reason: 'INVALID_SESSION_ID: Session expired or invalid' },
     ]);
     expect(keys.keys).toEqual([{ objectApiName: 'Account', field: 'Legacy_Id__c' }]);
   });
+
+  it('names the keys as the source describes them when the target will not say its fields, as the writer then takes them', async () => {
+    const keys = await upsertKeysOf(['Opportunity'], {
+      sourceFields: async () => [field('Deal_Key__c', 'string')],
+      targetFields: reading(TARGET),
+      excluded: {},
+      renamed: {},
+    });
+
+    expect(keys.keys).toEqual([{ objectApiName: 'Opportunity', field: 'Deal_Key__c' }]);
+    expect(keys.targetUnread).toEqual([
+      { objectApiName: 'Opportunity', reason: 'INVALID_SESSION_ID: Session expired or invalid' },
+    ]);
+  });
 });
 
 describe('upsertKeyLines', () => {
   it('names the key taken as it is, object and field, and nothing more when none is neutralized', async () => {
-    const keys = await upsertKeysOf(['Account'], fieldsOf);
-
-    expect(upsertKeyLines(keys, 'TGT', false)).toEqual([HEAD, '  Account.Legacy_Id__c']);
+    expect(upsertKeyLines(await keysOf(['Account']), 'TGT', false)).toEqual([
+      HEAD,
+      '  Account.Legacy_Id__c',
+    ]);
   });
 
   it('says apart the keys written neutralized, and what an upsert by them misses', async () => {
-    const keys = await upsertKeysOf(['Account', 'Contact'], fieldsOf);
-
-    expect(upsertKeyLines(keys, 'TGT', false)).toEqual([
+    expect(upsertKeyLines(await keysOf(['Account', 'Contact']), 'TGT', false)).toEqual([
       HEAD,
       '  Account.Legacy_Id__c',
       '  Contact.Badge__c',
@@ -87,28 +151,67 @@ describe('upsertKeyLines', () => {
   });
 
   it('names a contact point as any other key under --keep-contact-points, which writes it as read', async () => {
-    const keys = await upsertKeysOf(['Contact'], fieldsOf);
-
-    expect(upsertKeyLines(keys, 'TGT', true)).toEqual([
+    expect(upsertKeyLines(await keysOf(['Contact']), 'TGT', true)).toEqual([
       HEAD,
       '  Contact.Badge__c',
       '  Contact.Login_Email__c',
     ]);
   });
 
-  it('says an object whose keys could not be named, and why', async () => {
-    const keys = await upsertKeysOf(['Lead', 'Case'], fieldsOf);
+  it('names under the keys only those the run takes, and the others apart with why', async () => {
+    const keys = await keysOf(['Account', 'Contact'], {
+      excluded: { Contact: ['Badge__c'] },
+      renamed: { Contact: { Login_Email__c: 'Email' } },
+    });
 
     expect(upsertKeyLines(keys, 'TGT', false)).toEqual([
       HEAD,
-      '  Lead: its fields could not be read (INVALID_SESSION_ID: Session expired or invalid), so ' +
-        'the keys it may be matched by are not named',
+      '  Account.Legacy_Id__c',
+      ASIDE,
+      '  Contact.Badge__c: left out of the records the run writes',
+      '  Contact.Login_Email__c: written as Email (--map), which the run matches by under neither name',
+    ]);
+  });
+
+  it('says every record goes in inserted when no key is left, and why each was set aside', async () => {
+    const keys = await upsertKeysOf(['Account'], {
+      sourceFields: reading(SOURCE),
+      targetFields: async () => [],
+      excluded: {},
+      renamed: {},
+    });
+
+    expect(upsertKeyLines(keys, 'TGT', false)).toEqual([
+      'upsert keys: none --upsert can match the records of TGT by: every record is inserted',
+      ASIDE,
+      '  Account.Legacy_Id__c: TGT holds no such field the run may set',
+    ]);
+  });
+
+  it('says an object whose keys could not be named, and one whose keys are named from the source alone, and why', async () => {
+    const unread = await keysOf(['Lead', 'Case']);
+    const targetUnread = await upsertKeysOf(['Opportunity'], {
+      sourceFields: async () => [field('Deal_Key__c', 'string')],
+      targetFields: reading(TARGET),
+      excluded: {},
+      renamed: {},
+    });
+
+    expect(upsertKeyLines(unread, 'TGT', false)).toEqual([
+      'upsert keys of Lead: not named, its fields could not be read (INVALID_SESSION_ID: ' +
+        'Session expired or invalid)',
+    ]);
+    expect(upsertKeyLines(targetUnread, 'TGT', false)).toEqual([
+      HEAD,
+      '  Opportunity.Deal_Key__c',
+      'upsert keys of Opportunity: named as the source describes them, TGT’s fields could not ' +
+        'be read (INVALID_SESSION_ID: Session expired or invalid), as the run then takes them',
     ]);
   });
 
   it('says nothing of a run that does not upsert, or writes no object with an external id', async () => {
     expect(upsertKeyLines(undefined, 'TGT', false)).toEqual([]);
-    expect(upsertKeyLines(await upsertKeysOf(['Case'], fieldsOf), 'TGT', false)).toEqual([]);
+    expect(upsertKeyLines(await keysOf(['Case']), 'TGT', false)).toEqual([]);
   });
 });
 

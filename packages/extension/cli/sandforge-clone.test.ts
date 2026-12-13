@@ -2508,6 +2508,67 @@ describe('sandforge-clone describes', () => {
         delete ROWS.Contact[0].Legacy_Id__c;
       });
 
+      it.each([
+        [
+          'the run leaves it out',
+          ['--exclude', 'Contact.Legacy_Id__c'],
+          false,
+          '  Contact.Legacy_Id__c: left out of the records the run writes',
+        ],
+        [
+          'the run writes it under another name',
+          ['--map', 'Contact.Legacy_Id__c=Other_Key__c'],
+          false,
+          '  Contact.Legacy_Id__c: written as Other_Key__c (--map), which the run matches by ' +
+            'under neither name',
+        ],
+        [
+          'the target holds no such field',
+          [],
+          true,
+          '  Contact.Legacy_Id__c: TGT holds no such field the run may set',
+        ],
+      ])(
+        'names no key the run will not take, and says why: %s',
+        async (_case, extra, targetLacksIt, why) => {
+          // It was said "--upsert matches the records of TGT by" it, and the
+          // run inserted the contact beside the one the target held.
+          const orgs = withFakeOrgs();
+          if (targetLacksIt) {
+            const bare = {
+              ...keyed,
+              fields: keyed.fields.filter((field) => field.name !== 'Legacy_Id__c'),
+            };
+            const target = orgs.TGT.conn as unknown as {
+              sobject: (name: string) => Record<string, unknown>;
+              describe$: (name: string) => Promise<unknown>;
+            };
+            const sobject = target.sobject;
+            target.sobject = (name: string) => ({
+              ...sobject(name),
+              describe: async () => (name === 'Contact' ? bare : DESCRIBES[name]),
+            });
+            target.describe$ = async (name: string) =>
+              name === 'Contact' ? bare : DESCRIBES[name];
+          }
+          printed = [];
+
+          expect(
+            await run(argv('--skip-preflight', '--upsert', '--accept-automation', ...extra)),
+          ).toBeUndefined();
+
+          const at = printed.findIndex((line) => line.startsWith('upsert keys'));
+          expect(printed.slice(at, at + 3)).toEqual([
+            'upsert keys: none --upsert can match the records of TGT by: every record is inserted',
+            'upsert keys set aside, by which no record of TGT is matched:',
+            why,
+          ]);
+          expect(printed).not.toContain(UPSERT_KEYS);
+          // Positive control of the words: the writer took no key, and inserted.
+          expect(orgs.TGT.upserted).toEqual([]);
+        },
+      );
+
       it('names before the run the key it takes as it is, object and field, a dry run as a run', async () => {
         // Only a key written neutralized was named: a run that upserted by
         // this one said nothing of what matched the target's records.

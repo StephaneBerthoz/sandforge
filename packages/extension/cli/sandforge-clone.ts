@@ -6604,14 +6604,21 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   })) {
     say(line);
   }
-  // What --upsert matches the target's records by, each key named, said
-  // before anything is written; those the run writes neutralized given to a
-  // CI job under `neutralizedUpsertKeys`: an email key went out as
-  // `x@y.com.invalid` and matched no copy holding the real address.
+  // What --upsert matches the target's records by, each key named and those
+  // the writer sets aside said apart, before anything is written; those the
+  // run writes neutralized given to a CI job under `neutralizedUpsertKeys`: an
+  // email key went out as `x@y.com.invalid` and matched no real address.
   const keysOfUpsert = args.upsert
     ? await upsertKeysOf(
         graph.nodes.filter((node) => node.included).map((node) => node.objectApiName),
-        async (objectApiName) => (await describe(args.source, objectApiName)).fields,
+        {
+          sourceFields: async (objectApiName) =>
+            (await describe(args.source, objectApiName)).fields,
+          targetFields: async (objectApiName) =>
+            (await describe(args.target, objectApiName)).fields,
+          excluded: args.fieldExclusions,
+          renamed: args.fieldMappings,
+        },
       )
     : undefined;
   const upsertKeys =

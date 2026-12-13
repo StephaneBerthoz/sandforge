@@ -35,63 +35,120 @@ export interface NeutralizedUpsertKey {
   kind: ForgeContactPointKind;
 }
 
-/** The keys of the objects a run writes, and the objects whose fields could not be read. */
+/**
+ * Why an external id of the source is no key the run matches by: the run
+ * leaves it out of the records it writes (`--exclude`, or the file of its
+ * choices), writes it under another name (`--map`), or the target holds no
+ * field of that name the run may set. The writer sets each of them aside
+ * (`BatchWriter.pickUpsertField`, `ForgeExecutor.keysOfTheTable`), and
+ * inserts what it would have matched by it.
+ */
+export type SetAsideWhy = { excluded: true } | { renamedTo: string } | { notInTarget: true };
+
+/** The keys of the objects a run writes, those set aside, and the objects whose fields could not be read. */
 export interface UpsertKeys {
   keys: UpsertKey[];
-  /** An object whose fields could not be read, with why: its keys are not known, not none. */
+  /** An external id the run does not match by, with why. */
+  setAside: Array<{ objectApiName: string; field: string; why: SetAsideWhy }>;
+  /** An object whose fields the source would not say, with why: its keys are not known, not none. */
   unread: Array<{ objectApiName: string; reason: string }>;
+  /**
+   * An object of keys whose fields the target would not say, with why: its
+   * keys named as the source describes them, as the writer then takes them.
+   */
+  targetUnread: Array<{ objectApiName: string; reason: string }>;
 }
 
-/** The fields of one object as the source described them, or why it would not. */
+/** What the keys of a run are read from, and what of the records it changes. */
+export interface UpsertKeysRun {
+  /** An object's fields, as the source describes them. */
+  sourceFields: (objectApiName: string) => Promise<readonly UpsertKeyField[]>;
+  /** An object's fields, as the target describes them: read for an object with a key alone. */
+  targetFields: (objectApiName: string) => Promise<readonly UpsertKeyField[]>;
+  /** Per object, the fields the run leaves out (`fieldExclusions`). */
+  excluded: Readonly<Record<string, readonly string[]>>;
+  /** Per object, source to target field names (`fieldMappings`). */
+  renamed: Readonly<Record<string, Readonly<Record<string, string>>>>;
+}
+
+/** The fields of one object as an org described them, or why it would not. */
 type ObjectFields =
   | { objectApiName: string; fields: readonly UpsertKeyField[] }
   | { objectApiName: string; reason: string };
+
+/** The fields of `objectApiName` as `fieldsOf` reads them, or why it would not. */
+async function fieldsRead(
+  objectApiName: string,
+  fieldsOf: (objectApiName: string) => Promise<readonly UpsertKeyField[]>,
+): Promise<ObjectFields> {
+  try {
+    return { objectApiName, fields: await fieldsOf(objectApiName) };
+  } catch (err: unknown) {
+    return { objectApiName, reason: extractErrorMessage(err) };
+  }
+}
 
 /**
  * The external ids `--upsert` may match the target's records by: of each
  * object the run writes, in its order, the createable external ids the source
  * describes, the fields the writer picks its key among, in the order it tries
  * them (the alphabet's); those that hold an email address or a phone number
- * with their kind.
- *
- * @param fieldsOf - An object's fields, as the source describes them.
+ * with their kind. One the run leaves out, writes under another name, or that
+ * the target holds no field of the run may set is set aside, with why: it was
+ * said a key the run matched by, and the writer inserted what it would have
+ * matched. The target's fields are read for an object that has a key; read
+ * in vain, the keys are named as the source describes them, as the writer,
+ * which then writes by the source's describe, takes them.
  */
 export async function upsertKeysOf(
   objects: readonly string[],
-  fieldsOf: (objectApiName: string) => Promise<readonly UpsertKeyField[]>,
+  run: UpsertKeysRun,
 ): Promise<UpsertKeys> {
   const read = await Promise.all(
-    objects.map(async (objectApiName): Promise<ObjectFields> => {
-      try {
-        return { objectApiName, fields: await fieldsOf(objectApiName) };
-      } catch (err: unknown) {
-        return { objectApiName, reason: extractErrorMessage(err) };
-      }
-    }),
+    objects.map((objectApiName) => fieldsRead(objectApiName, run.sourceFields)),
   );
-  const keys: UpsertKey[] = [];
-  const unread: UpsertKeys['unread'] = [];
+  const result: UpsertKeys = { keys: [], setAside: [], unread: [], targetUnread: [] };
   for (const each of read) {
     if ('reason' in each) {
-      unread.push({ objectApiName: each.objectApiName, reason: each.reason });
+      result.unread.push({ objectApiName: each.objectApiName, reason: each.reason });
       continue;
     }
+    const object = each.objectApiName;
     const named = each.fields
       .filter((field) => field.externalId === true && field.createable !== false)
-      .map((field) => field.name)
-      .sort((a, b) => a.localeCompare(b));
-    for (const name of named) {
-      const field = each.fields.find((one) => one.name === name);
-      const kind = contactPointOf(name, String(field?.type ?? '').toLowerCase());
-      keys.push({ objectApiName: each.objectApiName, field: name, ...(kind ? { kind } : {}) });
+      .sort((a, b) => a.name.localeCompare(b.name));
+    if (named.length === 0) continue;
+    const excluded = new Set(run.excluded[object] ?? []);
+    const renamed = run.renamed[object] ?? {};
+    const target = await fieldsRead(object, run.targetFields);
+    if ('reason' in target)
+      result.targetUnread.push({ objectApiName: object, reason: target.reason });
+    const settable =
+      'reason' in target
+        ? undefined
+        : new Set(target.fields.filter((f) => f.createable === true).map((f) => f.name));
+    for (const field of named) {
+      const why: SetAsideWhy | undefined = excluded.has(field.name)
+        ? { excluded: true }
+        : renamed[field.name] !== undefined
+          ? { renamedTo: renamed[field.name] ?? '' }
+          : settable !== undefined && !settable.has(field.name)
+            ? { notInTarget: true }
+            : undefined;
+      if (why) {
+        result.setAside.push({ objectApiName: object, field: field.name, why });
+        continue;
+      }
+      const kind = contactPointOf(field.name, String(field.type).toLowerCase());
+      result.keys.push({ objectApiName: object, field: field.name, ...(kind ? { kind } : {}) });
     }
   }
-  return { keys, unread };
+  return result;
 }
 
 /**
- * Of the keys, those that hold an email address or a phone number, which the
- * run writes neutralized unless `--keep-contact-points`.
+ * Of the keys the run matches by, those that hold an email address or a
+ * phone number, which it writes neutralized unless `--keep-contact-points`.
  */
 export function neutralizedUpsertKeys(keys: UpsertKeys): NeutralizedUpsertKey[] {
   return keys.keys.flatMap(({ objectApiName, field, kind }) =>
@@ -99,14 +156,26 @@ export function neutralizedUpsertKeys(keys: UpsertKeys): NeutralizedUpsertKey[] 
   );
 }
 
+/** Why a key set aside is no key, on its line. */
+function setAsideWords(why: SetAsideWhy, target: string): string {
+  if ('excluded' in why) return 'left out of the records the run writes';
+  if ('renamedTo' in why) {
+    return `written as ${why.renamedTo} (--map), which the run matches by under neither name`;
+  }
+  return `${target} holds no such field the run may set`;
+}
+
 /**
- * What a run that upserts is told before it writes: each external id it may
- * match the target's records by, object and field, those written neutralized
- * marked, and what an upsert by one of those misses — the key it writes is not
- * the address the target's own copy holds, so that copy is not matched, and
- * the run creates a record beside it; a copy an earlier neutralized run wrote
- * is matched, the key written the same from one run to the next. Nothing for
- * a run that does not upsert, or writes no object with an external id.
+ * What a run that upserts is told before it writes: each external id it
+ * matches the target's records by, object and field, those written
+ * neutralized marked, and what an upsert by one of those misses — the key it
+ * writes is not the address the target's own copy holds, so that copy is not
+ * matched, and the run creates a record beside it; a copy an earlier
+ * neutralized run wrote is matched, the key written the same from one run to
+ * the next. Then those set aside, each with why, and none of them under the
+ * line that says what the run matches by; and the objects whose keys could
+ * not be read. Nothing for a run that does not upsert, or writes no object
+ * with an external id.
  *
  * @param keepContactPoints - `--keep-contact-points`: every key written as read.
  */
@@ -115,31 +184,54 @@ export function upsertKeyLines(
   target: string,
   keepContactPoints: boolean,
 ): string[] {
-  if (keys === undefined || (keys.keys.length === 0 && keys.unread.length === 0)) return [];
+  if (keys === undefined) return [];
   const neutralized = keepContactPoints ? [] : neutralizedUpsertKeys(keys);
-  return [
-    `upsert keys: --upsert matches the records of ${target} by these external ids, of each ` +
-      'object one every row of a page holds a value of, each value once; a page none fits is ' +
-      'inserted',
-    ...keys.keys.map(({ objectApiName, field, kind }) =>
-      kind && !keepContactPoints
-        ? `  ${objectApiName}.${field} (${kind}, written neutralized)`
-        : `  ${objectApiName}.${field}`,
-    ),
-    ...keys.unread.map(
-      ({ objectApiName, reason }) =>
-        `  ${objectApiName}: its fields could not be read (${reason}), so the keys it may be ` +
-        'matched by are not named',
-    ),
-    ...(neutralized.length > 0
-      ? [
-          '  a key written neutralized (emails under .invalid, phone numbers in a fictional ' +
-            `range) matches no record of ${target} holding the real address or number, and the ` +
-            'run creates another beside it; one an earlier run wrote neutralized is matched. ' +
-            '--keep-contact-points matches the real ones',
-        ]
-      : []),
-  ];
+  const lines: string[] = [];
+  if (keys.keys.length > 0) {
+    lines.push(
+      `upsert keys: --upsert matches the records of ${target} by these external ids, of each ` +
+        'object one every row of a page holds a value of, each value once; a page none fits is ' +
+        'inserted',
+      ...keys.keys.map(({ objectApiName, field, kind }) =>
+        kind && !keepContactPoints
+          ? `  ${objectApiName}.${field} (${kind}, written neutralized)`
+          : `  ${objectApiName}.${field}`,
+      ),
+    );
+    if (neutralized.length > 0) {
+      lines.push(
+        '  a key written neutralized (emails under .invalid, phone numbers in a fictional ' +
+          `range) matches no record of ${target} holding the real address or number, and the ` +
+          'run creates another beside it; one an earlier run wrote neutralized is matched. ' +
+          '--keep-contact-points matches the real ones',
+      );
+    }
+  } else if (keys.setAside.length > 0) {
+    lines.push(
+      `upsert keys: none --upsert can match the records of ${target} by: every record is inserted`,
+    );
+  }
+  if (keys.setAside.length > 0) {
+    lines.push(
+      `upsert keys set aside, by which no record of ${target} is matched:`,
+      ...keys.setAside.map(
+        ({ objectApiName, field, why }) =>
+          `  ${objectApiName}.${field}: ${setAsideWords(why, target)}`,
+      ),
+    );
+  }
+  for (const { objectApiName, reason } of keys.unread) {
+    lines.push(
+      `upsert keys of ${objectApiName}: not named, its fields could not be read (${reason})`,
+    );
+  }
+  for (const { objectApiName, reason } of keys.targetUnread) {
+    lines.push(
+      `upsert keys of ${objectApiName}: named as the source describes them, ${target}’s fields ` +
+        `could not be read (${reason}), as the run then takes them`,
+    );
+  }
+  return lines;
 }
 
 /**
