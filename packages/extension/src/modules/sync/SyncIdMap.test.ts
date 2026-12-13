@@ -157,6 +157,162 @@ describe('SyncIdMap', () => {
     );
   });
 
+  describe('the lookups a record a run created is owed', () => {
+    const PRIMARY = 'Primary_Contact__c';
+    /** Account `n`'s pair, and the lookup at contact `n` it is owed. */
+    const owedOf = (n: number) => ({
+      target: fakeId('001', 900 + n),
+      field: PRIMARY,
+      parent: fakeId('003', n),
+    });
+
+    it('keeps them in the line of the pair, and owes them until a run says them paid', async () => {
+      const map = nodeSyncIdMap(dir);
+      await map.record(
+        'cfg-1',
+        ORGS,
+        'Account',
+        [
+          [fakeId('001', 1), fakeId('001', 901)],
+          [fakeId('001', 2), fakeId('001', 902)],
+        ],
+        false,
+        [owedOf(1), owedOf(2)],
+      );
+
+      // One line: a window closed after it keeps both, or neither.
+      const lines = readFileSync(join(dir, SYNC_LINKS_DIR, 'cfg-1.ndjson'), 'utf8')
+        .trim()
+        .split('\n');
+      expect(lines).toHaveLength(1);
+      expect(JSON.parse(lines[0])).toMatchObject({
+        o: 'Account',
+        d: [
+          [fakeId('001', 901), PRIMARY, fakeId('003', 1)],
+          [fakeId('001', 902), PRIMARY, fakeId('003', 2)],
+        ],
+      });
+      expect([...(await nodeSyncIdMap(dir).owed('cfg-1', ORGS))]).toEqual([
+        ['Account', [owedOf(1), owedOf(2)]],
+      ]);
+      expect((await map.owed('cfg-1', OTHER_TARGET)).size).toBe(0);
+
+      // Named by its fifteen characters and its field in another case, as the org may name them.
+      await map.settleOwed('cfg-1', ORGS, 'Account', [
+        { target: fakeId('001', 901).slice(0, 15), field: PRIMARY.toLowerCase() },
+      ]);
+
+      expect([...(await nodeSyncIdMap(dir).owed('cfg-1', ORGS))]).toEqual([
+        ['Account', [owedOf(2)]],
+      ]);
+    });
+
+    it('keeps none of a link, nor of a record the line does not pair, nor one that is not of ids', async () => {
+      const map = nodeSyncIdMap(dir);
+      await map.record('cfg-1', ORGS, 'Account', [[fakeId('001', 1), fakeId('001', 901)]], true, [
+        owedOf(1),
+      ]);
+      await map.record('cfg-1', ORGS, 'Account', [[fakeId('001', 2), fakeId('001', 902)]], false, [
+        owedOf(3),
+        { ...owedOf(2), field: 'not a field' },
+        { ...owedOf(2), parent: 'not an id' },
+      ]);
+
+      expect((await map.owed('cfg-1', ORGS)).size).toBe(0);
+      expect(readFileSync(join(dir, SYNC_LINKS_DIR, 'cfg-1.ndjson'), 'utf8')).not.toContain('"d"');
+    });
+
+    it('owes nothing of a record a removal took, or whose source record has another copy since', async () => {
+      const map = nodeSyncIdMap(dir);
+      await map.record(
+        'cfg-1',
+        ORGS,
+        'Account',
+        [1, 2, 3].map((n) => [fakeId('001', n), fakeId('001', 900 + n)] as const),
+        false,
+        [owedOf(1), owedOf(2), owedOf(3)],
+      );
+
+      await map.forget('cfg-1', ORGS, [fakeId('001', 901)]);
+      // Copied again by a later run, or linked to a record the target held.
+      await map.record('cfg-1', ORGS, 'Account', [[fakeId('001', 2), fakeId('001', 912)]]);
+      await map.record('cfg-1', ORGS, 'Account', [[fakeId('001', 3), fakeId('001', 903)]], true);
+
+      expect((await map.owed('cfg-1', ORGS)).size).toBe(0);
+    });
+
+    it('keeps what is owed through a compaction, the debts of the oldest pairs gone with them', async () => {
+      const deps = memoryDeps({ maxPairs: 3, compactBytes: 700 });
+      const map = new SyncIdMap(deps);
+      for (let n = 1; n <= 6; n++) {
+        await map.record(
+          'cfg-1',
+          ORGS,
+          'Account',
+          [[fakeId('001', n), fakeId('001', 900 + n)]],
+          false,
+          [owedOf(n)],
+        );
+      }
+      await map.settleOwed('cfg-1', ORGS, 'Account', [
+        { target: fakeId('001', 905), field: PRIMARY },
+      ]);
+
+      // Written again whole once or more: the oldest pairs gone, the newest kept.
+      expect(deps.rename).toHaveBeenCalled();
+      const kept = [...(await map.load('cfg-1', ORGS)).values()];
+      expect(kept.length).toBeLessThan(6);
+      expect(kept.slice(-3)).toEqual([fakeId('001', 904), fakeId('001', 905), fakeId('001', 906)]);
+      // Each pair kept with its debt, the one paid but.
+      const numbers = kept.map((target) => Number(target.slice(3, 15)) - 900);
+      expect([...(await map.owed('cfg-1', ORGS))]).toEqual([
+        ['Account', numbers.filter((n) => n !== 5).map(owedOf)],
+      ]);
+    });
+
+    it('loses the pair and its debt together with a line a closed window cut short', async () => {
+      const map = nodeSyncIdMap(dir);
+      await map.record('cfg-1', ORGS, 'Account', [[fakeId('001', 1), fakeId('001', 901)]], false, [
+        owedOf(1),
+      ]);
+      const file = join(dir, SYNC_LINKS_DIR, 'cfg-1.ndjson');
+      const whole = JSON.stringify({
+        s: 'src-org',
+        t: 'tgt-org',
+        o: 'Account',
+        p: [[fakeId('001', 2), fakeId('001', 902)]],
+        d: [[fakeId('001', 902), PRIMARY, fakeId('003', 2)]],
+      });
+      writeFileSync(file, `${readFileSync(file, 'utf8')}${whole.slice(0, -3)}`);
+
+      expect((await map.load('cfg-1', ORGS)).size).toBe(1);
+      expect([...(await map.owed('cfg-1', ORGS))]).toEqual([['Account', [owedOf(1)]]]);
+    });
+
+    it('is read by a version that knows nothing of them as the pairs it wrote', () => {
+      // The pairs of a line with debts, as a schema without them reads it:
+      // zod drops a key it does not know.
+      const map = nodeSyncIdMap(dir);
+      return map
+        .record('cfg-1', ORGS, 'Account', [[fakeId('001', 1), fakeId('001', 901)]], false, [
+          owedOf(1),
+        ])
+        .then(async () => {
+          await map.settleOwed('cfg-1', ORGS, 'Account', [
+            { target: fakeId('001', 901), field: PRIMARY },
+          ]);
+          const lines = readFileSync(join(dir, SYNC_LINKS_DIR, 'cfg-1.ndjson'), 'utf8')
+            .trim()
+            .split('\n')
+            .map((line) => JSON.parse(line) as Record<string, unknown>);
+          // The pairs' line keeps its keys; the payment's carries neither `p` nor `f`.
+          expect(Object.keys(lines[0]).sort()).toEqual(['d', 'o', 'p', 's', 't']);
+          expect(lines[1]).not.toHaveProperty('p');
+          expect(lines[1]).not.toHaveProperty('f');
+        });
+    });
+  });
+
   it('forgets everything of a configuration that is deleted', async () => {
     const map = nodeSyncIdMap(dir);
     await map.record('cfg-1', ORGS, 'Account', [[fakeId('001', 1), fakeId('001', 901)]]);
@@ -196,6 +352,33 @@ describe('savedConfigIdMap', () => {
     expect((await saved.load('saved', ORGS))?.size).toBe(1);
     expect(await saved.load('adhoc', ORGS)).toBeNull();
     expect((await map.load('adhoc', ORGS)).size).toBe(0);
+  });
+
+  it('keeps, reads and pays the lookups owed of a saved configuration alone', async () => {
+    const map = new SyncIdMap(memoryDeps());
+    const saved = savedConfigIdMap(map, (configId) => configId === 'saved');
+    const owed = {
+      target: fakeId('001', 901),
+      field: 'Primary_Contact__c',
+      parent: fakeId('003', 1),
+    };
+
+    for (const configId of ['saved', 'adhoc']) {
+      await saved.record(
+        configId,
+        ORGS,
+        'Account',
+        [[fakeId('001', 1), fakeId('001', 901)]],
+        false,
+        [owed],
+      );
+    }
+
+    expect([...((await saved.owed?.('saved', ORGS)) ?? [])]).toEqual([['Account', [owed]]]);
+    expect((await saved.owed?.('adhoc', ORGS))?.size).toBe(0);
+    expect((await map.owed('adhoc', ORGS)).size).toBe(0);
+    await saved.settleOwed?.('saved', ORGS, 'Account', [owed]);
+    expect((await map.owed('saved', ORGS)).size).toBe(0);
   });
 });
 

@@ -167,6 +167,12 @@ export interface LookupsSet {
    * a delta run reads again, its watermark kept short of them.
    */
   unset: number;
+  /**
+   * The lookups `leftOut` counts, each with its record and the source id it
+   * names: what an insert's records are owed by the next run
+   * (`owedLookups`). Absent from a pass never made.
+   */
+  unsetLookups?: PendingLookup[];
   /** Whether the run's cancel stopped the updates before they were all sent. */
   cancelled: boolean;
 }
@@ -818,6 +824,8 @@ export class DataSync {
     const notSet = new Tally();
     const notReached = new Tally();
     let cancelled = false;
+    /** The lookups an update set, by record and field. */
+    const given = new Set<string>();
     for (const sent of [[...copies.values()], [...read.values()]]) {
       if (sent.length === 0) continue;
       if (cancelled) {
@@ -839,14 +847,19 @@ export class DataSync {
       sent.forEach((row, at) => {
         const outcome = answered[at];
         if (outcome === undefined) notReached.addRow(row);
-        else if (outcome.success) set.addRow(row);
-        else if (outcome.errors.some((m) => isCrossReferenceFailure(m))) notInTarget.addRow(row);
+        else if (outcome.success) {
+          set.addRow(row);
+          for (const field of Object.keys(row)) {
+            if (field !== 'Id') given.add(`${String(row.Id)}|${field}`);
+          }
+        } else if (outcome.errors.some((m) => isCrossReferenceFailure(m))) notInTarget.addRow(row);
         else notSet.addRow(row, outcome.errors[0]);
       });
     }
     const left = [parentRefused, notInTarget, notSet, notReached];
     return {
       ...(set.records > 0 ? { set: { records: set.records, fields: set.fields() } } : {}),
+      unsetLookups: pending.filter(({ id, field }) => !given.has(`${id}|${field}`)),
       leftOut: [
         parentRefused.leftOut('parentRefused'),
         notInTarget.leftOut('notInTarget'),

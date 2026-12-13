@@ -1169,3 +1169,80 @@ describe('DataSync.write — a row the target refuses for its owner being inacti
     expect(result.failed).toBe(1);
   });
 });
+
+describe('DataSync.setLookups — the lookups it leaves unset, each with its record', () => {
+  /** A fake id: the object's prefix and a counter, the length of a real one. */
+  const fakeId = (prefix: string, n: number): string =>
+    `${prefix}${String(n).padStart(12, '0')}AAA`;
+
+  it('names every lookup not set, whatever kept it from being set, and none it set', async () => {
+    // Account 1 and 2 are given contact 1 and 2, whose copies the run
+    // holds; the target refuses Account 2's update. Account 1's second
+    // lookup names a contact with no copy, left alone as asked.
+    const links = new SyncRunLinks(
+      new Map([
+        [fakeId('003', 1).slice(0, 15), fakeId('003', 901)],
+        [fakeId('003', 2).slice(0, 15), fakeId('003', 902)],
+      ]),
+    );
+    const update = vi.fn(async (_object: string, rows: Array<Record<string, unknown>>) =>
+      rows.map((row): OperationOutcome =>
+        row.Id === fakeId('001', 2)
+          ? { success: false, errors: ['FIELD_CUSTOM_VALIDATION_EXCEPTION: locked'] }
+          : { id: String(row.Id), success: true, errors: [] },
+      ),
+    );
+    const dataSync = new DataSync(createDeps({ update }));
+
+    const outcome = await dataSync.setLookups(
+      { objectApiName: 'Account', batchSize: 200 },
+      [
+        { id: fakeId('001', 1), field: 'Primary_Contact__c', parent: fakeId('003', 1) },
+        { id: fakeId('001', 1), field: 'Billing_Contact__c', parent: fakeId('003', 3) },
+        { id: fakeId('001', 2), field: 'Primary_Contact__c', parent: fakeId('003', 2) },
+      ],
+      links,
+      false,
+    );
+
+    expect(update.mock.calls[0][1]).toEqual([
+      { Id: fakeId('001', 1), Primary_Contact__c: fakeId('003', 901) },
+      { Id: fakeId('001', 2), Primary_Contact__c: fakeId('003', 902) },
+    ]);
+    expect(outcome.set).toEqual({ records: 1, fields: ['Primary_Contact__c'] });
+    expect(outcome.unset).toBe(2);
+    expect(outcome.unsetLookups).toEqual([
+      { id: fakeId('001', 1), field: 'Billing_Contact__c', parent: fakeId('003', 3) },
+      { id: fakeId('001', 2), field: 'Primary_Contact__c', parent: fakeId('003', 2) },
+    ]);
+  });
+
+  it('names every lookup of an update whose call failed, said and never thrown', async () => {
+    const links = new SyncRunLinks(new Map([[fakeId('003', 1).slice(0, 15), fakeId('003', 901)]]));
+    const update = vi.fn(async () => {
+      throw new Error('REQUEST_LIMIT_EXCEEDED: TotalRequests Limit exceeded.');
+    });
+    const dataSync = new DataSync(createDeps({ update }));
+    const pending = [
+      { id: fakeId('001', 1), field: 'Primary_Contact__c', parent: fakeId('003', 1) },
+    ];
+
+    const outcome = await dataSync.setLookups(
+      { objectApiName: 'Account', batchSize: 200 },
+      pending,
+      links,
+      false,
+    );
+
+    expect(outcome.set).toBeUndefined();
+    expect(outcome.leftOut).toEqual([
+      {
+        records: 1,
+        fields: ['Primary_Contact__c'],
+        reason: 'notSet',
+        refusal: 'REQUEST_LIMIT_EXCEEDED: TotalRequests Limit exceeded.',
+      },
+    ]);
+    expect(outcome.unsetLookups).toEqual(pending);
+  });
+});

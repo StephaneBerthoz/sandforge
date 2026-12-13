@@ -20,9 +20,18 @@
  * what it wrote so far, and a line cut short by it is left out when the file
  * is read. Ids alone, never a value of a record.
  *
+ * A record a run created whose lookup at an object written after it, in a
+ * cycle, the run left unset — stopped, or failed, before its pass of the
+ * cycle, or refused there — is kept with the lookups it is owed, in the very
+ * line of its pair: the next run of an insert leaves the record as already
+ * copied, and sets them (`owedLookups`). Kept apart, a window closed between
+ * the two lines left the pair without the debt, and the lookup unset for good;
+ * in one line, a line cut short loses both, and the next run is refused for a
+ * record no pair names. A line says the debts paid.
+ *
  * Bounded: past {@link SYNC_LINKS_COMPACT_BYTES} the file is written again
  * whole with what it still says, and past {@link SYNC_LINKS_MAX_PAIRS} pairs the
- * oldest go first.
+ * oldest go first, with what they were owed.
  */
 
 import { appendFile, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -54,6 +63,19 @@ export interface SyncLinkOrgs {
 export type SyncLinkPair = readonly [sourceId: string, targetId: string];
 
 /**
+ * A lookup a record a run created went without, owed by the next run of its
+ * configuration: see the module's comment.
+ */
+export interface SyncOwedLookup {
+  /** The record that lacks it, by its id in the target. */
+  target: string;
+  /** The lookup, by API name. */
+  field: string;
+  /** The record it names, by its source id. */
+  parent: string;
+}
+
+/**
  * What a run reads and adds to of the records earlier runs of its
  * configuration wrote: see the module's comment.
  */
@@ -73,6 +95,23 @@ export interface SyncIdMapStore {
     objectApiName: string,
     pairs: readonly SyncLinkPair[],
     linked?: boolean,
+    owed?: readonly SyncOwedLookup[],
+  ): Promise<void>;
+  /**
+   * The lookups records of earlier runs between these orgs are owed, by
+   * object: of records a run created, whose pair is still kept, each until a
+   * run says it paid. Absent from a store that keeps none.
+   */
+  owed?(configId: string, orgs: SyncLinkOrgs): Promise<ReadonlyMap<string, SyncOwedLookup[]>>;
+  /**
+   * Say paid the lookups of `objectApiName` named: set by a run, or found
+   * holding a value it left as it was. Absent from a store that keeps none.
+   */
+  settleOwed?(
+    configId: string,
+    orgs: SyncLinkOrgs,
+    objectApiName: string,
+    paid: ReadonlyArray<Pick<SyncOwedLookup, 'target' | 'field'>>,
   ): Promise<void>;
   /**
    * Of the records earlier runs wrote between these orgs, those whose pair is
@@ -128,15 +167,30 @@ export interface SyncIdMapDeps {
 /** A Salesforce id, as every id kept is. */
 const idSchema = z.string().regex(/^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/);
 const orgSchema = z.string().min(1).max(200);
+/** An object's or a field's API name. */
+const nameSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,79}$/);
 
 /** A line per write: the pairs of one object, between two orgs. */
 const pairsSchema = z.object({
   s: orgSchema,
   t: orgSchema,
-  o: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,79}$/),
+  o: nameSchema,
   p: z.array(z.tuple([idSchema, idSchema])).max(50_000),
   /** Links to records the target held, which the run did not create; absent on a line it wrote. */
   l: z.literal(true).optional(),
+  /** The lookups records of the line are owed, each its record, its field and the source id named. */
+  d: z
+    .array(z.tuple([idSchema, nameSchema, idSchema]))
+    .max(1_000_000)
+    .optional(),
+});
+
+/** A line per payment: the owed lookups of one object a run set, or found set. */
+const settledSchema = z.object({
+  s: orgSchema,
+  t: orgSchema,
+  o: nameSchema,
+  x: z.array(z.tuple([idSchema, nameSchema])).max(1_000_000),
 });
 
 /** A line per removal: the records in the target it took. */
@@ -175,19 +229,40 @@ interface KeptPair {
   linked?: true;
 }
 
+/** One owed lookup as a file holds it once read: its orgs, its object, and itself. */
+interface KeptOwed extends SyncOwedLookup {
+  s: string;
+  t: string;
+  o: string;
+}
+
+/** What a file says once read: see {@link readPairs}. */
+interface FileRead {
+  pairs: Map<string, KeptPair & { source: string }>;
+  /** The lookups owed and not paid, by orgs, record and field. */
+  owed: Map<string, KeptOwed>;
+}
+
+/** An owed lookup's key: its orgs, its record, its field, a field named in any case. */
+function owedKey(s: string, t: string, target: string, field: string): string {
+  return `${s}|${t}|${idKey(target)}|${field.toLowerCase()}`;
+}
+
 /**
  * What a file says, every org pair's: each source record's last record in the
- * target, by its orgs and source id, oldest first. Forgotten records are left
- * out; a line that does not read is skipped.
+ * target, by its orgs and source id, oldest first, and the lookups owed and
+ * not paid. Forgotten records are left out, with what they were owed; a line
+ * that does not read is skipped.
  */
-function readPairs(text: string): Map<string, KeptPair & { source: string }> {
+function readPairs(text: string): FileRead {
   const kept = new Map<string, KeptPair & { source: string }>();
+  const owed = new Map<string, KeptOwed>();
   for (const line of text.split('\n')) {
     if (line.trim() === '') continue;
     const value = parseLine(line);
     const pairs = pairsSchema.safeParse(value);
     if (pairs.success) {
-      const { s, t, o, p, l } = pairs.data;
+      const { s, t, o, p, l, d } = pairs.data;
       for (const [source, target] of p) {
         const key = `${s}|${t}|${idKey(source)}`;
         // Taken out and put back: the order is the order last written.
@@ -201,6 +276,15 @@ function readPairs(text: string): Map<string, KeptPair & { source: string }> {
           ...(l === true ? { linked: true as const } : {}),
         });
       }
+      for (const [target, field, parent] of d ?? []) {
+        owed.set(owedKey(s, t, target, field), { s, t, o, target, field, parent });
+      }
+      continue;
+    }
+    const settled = settledSchema.safeParse(value);
+    if (settled.success) {
+      const { s, t, x } = settled.data;
+      for (const [target, field] of x) owed.delete(owedKey(s, t, target, field));
       continue;
     }
     const forget = forgetSchema.safeParse(value);
@@ -210,8 +294,11 @@ function readPairs(text: string): Map<string, KeptPair & { source: string }> {
     for (const [key, pair] of kept) {
       if (pair.s === s && pair.t === t && gone.has(idKey(pair.target))) kept.delete(key);
     }
+    for (const [key, debt] of owed) {
+      if (debt.s === s && debt.t === t && gone.has(idKey(debt.target))) owed.delete(key);
+    }
   }
-  return kept;
+  return { pairs: kept, owed };
 }
 
 /**
@@ -286,12 +373,14 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
    * @throws When the file is there and cannot be read: taken for empty, a
    *   run would send its lookups with the source's ids and say nothing.
    */
-  private async read(configId: string): Promise<Map<string, KeptPair & { source: string }>> {
+  private async read(configId: string): Promise<FileRead> {
     let text: string;
     try {
       text = await this.deps.readFile(this.fileOf(configId));
     } catch (err: unknown) {
-      if ((err as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') return new Map();
+      if ((err as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
+        return { pairs: new Map(), owed: new Map() };
+      }
       throw err;
     }
     return readPairs(text);
@@ -301,7 +390,7 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
   async load(configId: string, orgs: SyncLinkOrgs): Promise<ReadonlyMap<string, string>> {
     await this.queue;
     const map = new Map<string, string>();
-    for (const pair of (await this.read(configId)).values()) {
+    for (const pair of (await this.read(configId)).pairs.values()) {
       if (pair.s === orgs.sourceOrgId && pair.t === orgs.targetOrgId) {
         map.set(idKey(pair.source), pair.target);
       }
@@ -313,7 +402,7 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
   async linked(configId: string, orgs: SyncLinkOrgs): Promise<ReadonlySet<string>> {
     await this.queue;
     const keys = new Set<string>();
-    for (const pair of (await this.read(configId)).values()) {
+    for (const pair of (await this.read(configId)).pairs.values()) {
       if (pair.linked && pair.s === orgs.sourceOrgId && pair.t === orgs.targetOrgId) {
         keys.add(idKey(pair.source));
       }
@@ -321,29 +410,98 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
     return keys;
   }
 
-  /** See {@link SyncIdMapStore.record}. A pair whose ids do not read as ids is left out. */
+  /** See {@link SyncIdMapStore.owed}. */
+  async owed(configId: string, orgs: SyncLinkOrgs): Promise<ReadonlyMap<string, SyncOwedLookup[]>> {
+    await this.queue;
+    const { pairs, owed } = await this.read(configId);
+    // A debt stands while its record is the copy a run created of its source
+    // record: not once a removal forgot it, nor once another copy, or a link
+    // to a record the target held, took its place.
+    const created = new Set<string>();
+    for (const pair of pairs.values()) {
+      if (!pair.linked && pair.s === orgs.sourceOrgId && pair.t === orgs.targetOrgId) {
+        created.add(idKey(pair.target));
+      }
+    }
+    const byObject = new Map<string, SyncOwedLookup[]>();
+    for (const { s, t, o, target, field, parent } of owed.values()) {
+      if (s !== orgs.sourceOrgId || t !== orgs.targetOrgId || !created.has(idKey(target))) continue;
+      const list = byObject.get(o) ?? [];
+      list.push({ target, field, parent });
+      byObject.set(o, list);
+    }
+    return byObject;
+  }
+
+  /**
+   * See {@link SyncIdMapStore.record}. A pair whose ids do not read as ids is
+   * left out, and so is a debt that is not of a record the line pairs, as the
+   * run created it: a link is owed nothing.
+   */
   record(
     configId: string,
     orgs: SyncLinkOrgs,
     objectApiName: string,
     pairs: readonly SyncLinkPair[],
     linked = false,
+    owed: readonly SyncOwedLookup[] = [],
   ): Promise<void> {
     const valid = pairs.filter(
       ([source, target]) =>
         idSchema.safeParse(source).success && idSchema.safeParse(target).success,
     );
     if (valid.length === 0) return Promise.resolve();
+    /** The debts of each record paired, by its id's key. */
+    const debts = new Map<string, Array<[string, string, string]>>();
+    for (const { target, field, parent } of linked ? [] : owed) {
+      if (!idSchema.safeParse(target).success || !idSchema.safeParse(parent).success) continue;
+      if (!nameSchema.safeParse(field).success) continue;
+      const list = debts.get(idKey(target)) ?? [];
+      list.push([target, field, parent]);
+      debts.set(idKey(target), list);
+    }
     return this.inTurn(async () => {
       await this.deps.mkdir(this.dir);
       const file = this.fileOf(configId);
       for (let at = 0; at < valid.length; at += 50_000) {
+        const p = valid.slice(at, at + 50_000);
+        const d = p.flatMap(([, target]) => debts.get(idKey(target)) ?? []);
         const line = {
           s: orgs.sourceOrgId,
           t: orgs.targetOrgId,
           o: objectApiName,
-          p: valid.slice(at, at + 50_000),
+          p,
           ...(linked ? { l: true as const } : {}),
+          ...(d.length > 0 ? { d } : {}),
+        };
+        await this.deps.appendFile(file, `${JSON.stringify(line)}\n`);
+      }
+      await this.keepWithinBounds(configId);
+    });
+  }
+
+  /** See {@link SyncIdMapStore.settleOwed}. Nothing is written when none of them reads. */
+  settleOwed(
+    configId: string,
+    orgs: SyncLinkOrgs,
+    objectApiName: string,
+    paid: ReadonlyArray<Pick<SyncOwedLookup, 'target' | 'field'>>,
+  ): Promise<void> {
+    const x = paid.flatMap(({ target, field }): Array<[string, string]> =>
+      idSchema.safeParse(target).success && nameSchema.safeParse(field).success
+        ? [[target, field]]
+        : [],
+    );
+    if (x.length === 0 || !nameSchema.safeParse(objectApiName).success) return Promise.resolve();
+    return this.inTurn(async () => {
+      await this.deps.mkdir(this.dir);
+      const file = this.fileOf(configId);
+      for (let at = 0; at < x.length; at += 50_000) {
+        const line = {
+          s: orgs.sourceOrgId,
+          t: orgs.targetOrgId,
+          o: objectApiName,
+          x: x.slice(at, at + 50_000),
         };
         await this.deps.appendFile(file, `${JSON.stringify(line)}\n`);
       }
@@ -358,7 +516,7 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
     return this.inTurn(async () => {
       let forgotten = 0;
       const named: string[] = [];
-      for (const pair of (await this.read(configId)).values()) {
+      for (const pair of (await this.read(configId)).pairs.values()) {
         if (pair.s !== orgs.sourceOrgId || pair.t !== orgs.targetOrgId) continue;
         if (!gone.has(idKey(pair.target))) continue;
         forgotten++;
@@ -379,19 +537,31 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
 
   /**
    * Write a configuration's file again whole, with what it still says, once
-   * it is past its size: the oldest pairs past the most it keeps go. Written
-   * beside it and renamed over it, so a window that stops mid-write leaves
-   * the file as it was.
+   * it is past its size: the oldest pairs past the most it keeps go, with
+   * what they were owed. Written beside it and renamed over it, so a window
+   * that stops mid-write leaves the file as it was.
    */
   private async keepWithinBounds(configId: string): Promise<void> {
     const file = this.fileOf(configId);
     const name = path.basename(file);
     const size = (await this.deps.listFiles(this.dir)).find((f) => f.name === name)?.size ?? 0;
     if (size <= this.compactBytes) return;
-    const kept = [...(await this.read(configId)).values()].slice(-this.maxPairs);
+    const read = await this.read(configId);
+    const kept = [...read.pairs.values()].slice(-this.maxPairs);
+    /** The debts not paid, by the orgs and record of each, which go in the line of its pair. */
+    const debts = new Map<string, Array<[string, string, string]>>();
+    for (const { s, t, target, field, parent } of read.owed.values()) {
+      const key = `${s}|${t}|${idKey(target)}`;
+      const list = debts.get(key) ?? [];
+      list.push([target, field, parent]);
+      debts.set(key, list);
+    }
     // One line per run of pairs of the same orgs and object, in their order.
     const lines: Array<z.infer<typeof pairsSchema>> = [];
     for (const pair of kept) {
+      const owed = debts.get(`${pair.s}|${pair.t}|${idKey(pair.target)}`) ?? [];
+      // Written once, with the pair that names the record last.
+      debts.delete(`${pair.s}|${pair.t}|${idKey(pair.target)}`);
       const last = lines[lines.length - 1];
       if (
         last?.s === pair.s &&
@@ -401,6 +571,7 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
         last.p.length < 50_000
       ) {
         last.p.push([pair.source, pair.target]);
+        if (owed.length > 0) last.d = [...(last.d ?? []), ...owed];
         continue;
       }
       lines.push({
@@ -409,6 +580,7 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
         o: pair.o,
         p: [[pair.source, pair.target]],
         ...(pair.linked ? { l: true as const } : {}),
+        ...(owed.length > 0 ? { d: owed } : {}),
       });
     }
     const written = `${file}.${process.pid}.tmp`;
@@ -431,8 +603,15 @@ export function savedConfigIdMap(
 ): SyncIdMapStore {
   return {
     load: async (configId, orgs) => (isSaved(configId) ? map.load(configId, orgs) : null),
-    record: async (configId, orgs, objectApiName, pairs, linked) => {
-      if (isSaved(configId)) await map.record(configId, orgs, objectApiName, pairs, linked);
+    record: async (configId, orgs, objectApiName, pairs, linked, owed) => {
+      if (isSaved(configId)) await map.record(configId, orgs, objectApiName, pairs, linked, owed);
+    },
+    owed: async (configId, orgs) =>
+      isSaved(configId) && map.owed ? map.owed(configId, orgs) : new Map(),
+    settleOwed: async (configId, orgs, objectApiName, paid) => {
+      if (isSaved(configId) && map.settleOwed) {
+        await map.settleOwed(configId, orgs, objectApiName, paid);
+      }
     },
     linked: async (configId, orgs) =>
       isSaved(configId) && map.linked ? map.linked(configId, orgs) : new Set<string>(),

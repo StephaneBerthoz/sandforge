@@ -40,6 +40,7 @@ import {
   type PendingLookup,
 } from './DataSync.js';
 import { PairsNotedByCall } from './callPlaces.js';
+import { LookupsOwedByRun } from './owedLookups.js';
 import { SYNC_EARLIER_RUN_OPEN, earlierRunOpenOf, type EarlierRuns } from './earlierRunOpen.js';
 import type { SyncIdMapStore, SyncLinkPair } from './SyncIdMap.js';
 import type { ConflictResolver } from './ConflictResolver';
@@ -1581,8 +1582,10 @@ export class SyncOrchestrator {
     const matchKeys = this.matchKeysOfRun();
 
     // What each write wrote or linked, added to the configuration's pairs as
-    // it answers: see `idMap`.
-    const idMap = this.deps.idMap;
+    // it answers: see `idMap`. A record the run created that it leaves
+    // without a lookup of a cycle goes in with what it is owed (`owedLookups`).
+    const owing = new LookupsOwedByRun();
+    const idMap = owing.storeOf(this.deps.idMap);
     const orgs = { sourceOrgId: config.sourceOrgId, targetOrgId: config.targetOrgId };
     let linksKept: Promise<void> = Promise.resolve();
     let linksUnkept: string | undefined;
@@ -1793,8 +1796,14 @@ export class SyncOrchestrator {
         pendingLookups.delete(name);
         await this.deps.pauseGate?.whilePaused(this.deps.signal);
         const outcome = this.deps.signal?.aborted
-          ? { leftOut: notReachedOf(waiting.pending), unset: unsetOf(waiting.pending) }
+          ? {
+              leftOut: notReachedOf(waiting.pending),
+              unset: unsetOf(waiting.pending),
+              unsetLookups: waiting.pending,
+            }
           : await this.deps.dataSync.setLookups(waiting.objectConfig, waiting.pending, links, true);
+        // Those it left unset, kept with the pairs of their records.
+        owing.owe(waiting.objectConfig.operation, outcome.unsetLookups ?? waiting.pending);
         await keepHeld(name, waiting);
         // Written again after the run's last creation, they are no change
         // since the run to its removal.
@@ -1819,6 +1828,7 @@ export class SyncOrchestrator {
     const leaveUnset = async (): Promise<void> => {
       for (const [name, waiting] of [...pendingLookups]) {
         pendingLookups.delete(name);
+        owing.owe(waiting.objectConfig.operation, waiting.pending);
         await keepHeld(name, waiting);
         marksWaiting.delete(name);
         amend(name, { leftOut: notReachedOf(waiting.pending) });
@@ -2249,8 +2259,12 @@ export class SyncOrchestrator {
     }
 
     // A cycle whose last object was never written: its lookups stay as the
-    // results say them, and the pairs of the records that waited are kept.
-    for (const [name, waiting] of pendingLookups) await keepHeld(name, waiting);
+    // results say them, and the pairs of the records that waited are kept,
+    // with what they are owed.
+    for (const [name, waiting] of pendingLookups) {
+      owing.owe(waiting.objectConfig.operation, waiting.pending);
+      await keepHeld(name, waiting);
+    }
     // The last write is through: the bypass the gate's lease holds is held no
     // longer, and what follows only reads.
     await afterTheWrites();
