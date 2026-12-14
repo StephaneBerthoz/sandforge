@@ -60,7 +60,8 @@ async function runsLeft() {
     leftExitCode(inventory),
     leftJson(inventory, 'TGT'),
     ANY_ORG,
-    'linux',
+    // The inventory writes its lines as the machine it runs on types a word.
+    process.platform,
   );
   if (!settled) throw new Error('runs_left read no inventory');
   return settled;
