@@ -1686,7 +1686,11 @@ describe('docs/environments.md', () => {
     expect(source(`${CLI_DIR}/sfSession.ts`)).toContain(
       "import { SF_ALIAS_RE } from './commandLine.js';",
     );
+    // The pattern lives in shared, where the panel reads it too; the command line re-exports it.
     expect(source(`${CLI_DIR}/commandLine.ts`)).toContain(
+      "export { SF_ALIAS_RE } from '@sandforge/shared';",
+    );
+    expect(source('packages/shared/src/utils/command-line.ts')).toContain(
       'export const SF_ALIAS_RE = /^[A-Za-z0-9_][A-Za-z0-9_.@+-]{0,254}$/;',
     );
     expect(source(`${CLI_DIR}/sfFailure.ts`)).toContain('`sf does not know ${alias}: ');
