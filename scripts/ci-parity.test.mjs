@@ -278,33 +278,55 @@ test('every `check:*` / `audit:*` gate is reachable from something that runs', (
 });
 
 /**
- * What a package leaves out of its coverage run, each with the words a script
- * has to say to run it: vitest takes the start of a path as a filter, so a
- * pattern is run by what comes before its first `*`.
+ * What a package leaves out of its unit test runs, plain and with coverage,
+ * each with the words a script has to say to run it: vitest takes the start of
+ * a path as a filter, so a pattern is run by what comes before its first `*`.
  */
-const leftOutOfCoverage = (scripts) =>
-  [...(scripts['test:coverage'] ?? '').matchAll(/--exclude\s+(\S+)/g)].map(([, quoted]) => {
-    const glob = quoted.replaceAll('"', '');
+const leftOut = (scripts, runs = ['test', 'test:coverage']) => {
+  const globs = runs.flatMap((run) =>
+    [...(scripts[run] ?? '').matchAll(/--exclude\s+(\S+)/g)].map(([, quoted]) =>
+      quoted.replaceAll('"', ''),
+    ),
+  );
+  return [...new Set(globs)].map((glob) => {
     const named = glob.split('*')[0];
     assert.ok(named.length > 'src/'.length, `${glob} names no file a script could run`);
     return { glob, named };
   });
+};
 
-test('a test left out of a coverage run still runs in `validate`', () => {
-  // `validate` runs `test:coverage`, not `test`. A file a package excludes from
-  // its coverage run therefore stops running locally at all — unless a script
-  // `validate` invokes runs it by name. The correlation gate is excluded
-  // because V8 coverage slows its synchronous type-checking pass enough to
-  // starve vitest's worker RPC on a two-core runner.
+test('the plain unit test run and the coverage run leave out the same tests', () => {
+  // The correlation gate type-checks the whole extension: it reads the same
+  // tree on every system, so it runs once, on ubuntu. It ran on macOS and
+  // Windows too, where a slow runner went past its three minutes and turned
+  // pull requests that touched nothing of it red.
+  for (const dir of ['shared', 'extension', 'webview']) {
+    const { scripts } = JSON.parse(
+      readFileSync(join(root, 'packages', dir, 'package.json'), 'utf8'),
+    );
+    const globs = (run) => leftOut(scripts, [run]).map(({ glob }) => glob);
+    assert.deepEqual(globs('test'), globs('test:coverage'), dir);
+  }
+});
+
+test('a test left out of the unit test runs still runs in `validate`', () => {
+  // `validate` runs `test:coverage`. A file a package excludes from it
+  // therefore stops running locally at all — unless a script `validate`
+  // invokes runs it by name. The correlation gate is excluded because V8
+  // coverage slows its synchronous type-checking pass enough to starve
+  // vitest's worker RPC on a two-core runner.
   const validateGates = pnpmTargets(pkg.scripts.validate);
   const dropped = [];
   for (const dir of ['shared', 'extension', 'webview']) {
     const scripts =
       JSON.parse(readFileSync(join(root, 'packages', dir, 'package.json'), 'utf8')).scripts ?? {};
-    for (const { glob, named } of leftOutOfCoverage(scripts)) {
+    for (const { glob, named } of leftOut(scripts)) {
       const rerun = Object.entries(scripts).some(
         ([name, body]) =>
-          name !== 'test:coverage' && validateGates.has(name) && body.includes(named),
+          name !== 'test' &&
+          !name.startsWith('test:coverage') &&
+          validateGates.has(name) &&
+          body.includes(named),
       );
       if (!rerun) dropped.push(`${dir}: ${glob}`);
     }
@@ -312,7 +334,7 @@ test('a test left out of a coverage run still runs in `validate`', () => {
   assert.deepEqual(
     dropped,
     [],
-    `excluded from a coverage run and run by nothing \`validate\` invokes: ${dropped.join(', ')}`,
+    `excluded from a unit test run and run by nothing \`validate\` invokes: ${dropped.join(', ')}`,
   );
 });
 
@@ -1525,12 +1547,12 @@ test('the unit tests run once per system: with coverage on ubuntu, whose parts a
 });
 
 /**
- * The bodies of the scripts the ubuntu jobs run, the coverage run's own left
+ * The bodies of the scripts the ubuntu jobs run, the unit test runs' own left
  * out, with the package scripts a `pnpm -r` hands down to.
  */
 const ubuntuScriptBodies = (packages) =>
   ubuntuCalls()
-    .filter((name) => !name.startsWith('test:coverage'))
+    .filter((name) => name !== 'test' && !name.startsWith('test:coverage'))
     .flatMap((name) => {
       const body = pkg.scripts[name] ?? '';
       const handedDown = /\bpnpm\s+-r\s+/.test(body)
@@ -1539,9 +1561,8 @@ const ubuntuScriptBodies = (packages) =>
       return [body, ...handedDown];
     });
 
-test('a test the coverage run leaves out runs by name on ubuntu', () => {
-  // On ubuntu `pnpm test` is not run, and it was what ran the files a
-  // package's coverage run excludes. Each has to be run by a script one of the
+test('a test the unit test runs leave out runs by name on ubuntu', () => {
+  // No other system runs it. Each has to be run by a script one of the ubuntu
   // jobs invokes, or a package script that one hands down to with `pnpm -r`.
   const packages = ['shared', 'extension', 'webview'].map(
     (dir) =>
@@ -1550,14 +1571,14 @@ test('a test the coverage run leaves out runs by name on ubuntu', () => {
   const bodies = ubuntuScriptBodies(packages);
   const dropped = [];
   for (const scripts of packages) {
-    for (const { glob, named } of leftOutOfCoverage(scripts)) {
+    for (const { glob, named } of leftOut(scripts)) {
       if (!bodies.some((body) => body.includes(named))) dropped.push(glob);
     }
   }
   assert.deepEqual(
     dropped,
     [],
-    `left out of the coverage run and run by nothing on ubuntu: ${dropped.join(', ')}`,
+    `left out of the unit test runs and run by nothing on ubuntu: ${dropped.join(', ')}`,
   );
 });
 

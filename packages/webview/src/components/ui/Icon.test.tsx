@@ -190,6 +190,7 @@ describe('Icon', () => {
     expect(container.innerHTML).toBe('');
   });
 
+  // Reads every source file of the panel, which took up to 9 s on a CI runner.
   it('draws every icon name the panel’s sources hand over', () => {
     const uses = iconNamesInUse();
     const known = new Set<string>(ICON_NAMES);
@@ -201,12 +202,12 @@ describe('Icon', () => {
     // The buttons that hold nothing but an icon are among what it read.
     for (const name of ['edit', 'trash', 'refresh', 'close'])
       expect(uses.has(name), name).toBe(true);
-  });
+  }, 60_000);
 
   it('holds no icon that nothing draws', () => {
     const uses = iconNamesInUse();
     expect(ICON_NAMES.filter((name) => !uses.has(name))).toEqual([]);
-  });
+  }, 60_000);
 
   it('is the only way the panel draws an icon, but for the files still on the codicon font', () => {
     const onTheFont = sourceFiles(SRC_ROOT)

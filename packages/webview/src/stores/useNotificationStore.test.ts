@@ -74,6 +74,7 @@ describe('the delay an error toast is given', () => {
     ).toEqual(['x.ts:1']);
   });
 
+  // Reads every source file of the panel, which took up to 9 s on a CI runner.
   it('is given by no error the panel raises', () => {
     const src = join(__dirname, '..');
     const files = sourceFiles(src);
@@ -82,7 +83,7 @@ describe('the delay an error toast is given', () => {
       errorsGivenADelay(relative(src, file), readFileSync(file, 'utf8')),
     );
     expect(found).toEqual([]);
-  });
+  }, 60_000);
 });
 
 function createInput(overrides: Partial<NotificationInput> = {}): NotificationInput {

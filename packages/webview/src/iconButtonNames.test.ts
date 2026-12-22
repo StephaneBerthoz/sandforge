@@ -135,6 +135,7 @@ describe('button names', () => {
     ).toEqual(['x.tsx:1 <Button>', 'x.tsx:2 <button>', 'x.tsx:5 <div>']);
   });
 
+  // Reads every source file of the panel, which took up to 9 s on a CI runner.
   it('gives every button of the panel a name', () => {
     const files = componentFiles(SRC);
     expect(files.length).toBeGreaterThan(100);
@@ -142,5 +143,5 @@ describe('button names', () => {
       unnamedButtons(relative(SRC, file), readFileSync(file, 'utf8')),
     );
     expect(unnamed).toEqual([]);
-  });
+  }, 60_000);
 });

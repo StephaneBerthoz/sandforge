@@ -307,11 +307,12 @@ describe('a count and its noun', () => {
     ]);
   });
 
+  // Reads every source file of the panel, which took up to 9 s on a CI runner.
   it('writes no count beside its noun, anywhere in the panel', () => {
     const src = join(__dirname, '..');
     const found = sourceFiles(src).flatMap((file) =>
       countsBesideNouns(relative(src, file), readFileSync(file, 'utf8')),
     );
     expect(found).toEqual([]);
-  });
+  }, 60_000);
 });

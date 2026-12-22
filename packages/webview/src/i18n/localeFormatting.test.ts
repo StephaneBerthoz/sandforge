@@ -124,6 +124,7 @@ describe('locale of dates and numbers', () => {
     }
   });
 
+  // Reads every source file of the panel, which took up to 9 s on a CI runner.
   it('formats nothing in the webview in the host locale', () => {
     const files = sourceFiles(SRC);
     // Guards the guard: a broken walk would make the assertion below vacuous.
@@ -133,5 +134,5 @@ describe('locale of dates and numbers', () => {
       hostLocaleCalls(relative(SRC, file), readFileSync(file, 'utf8')),
     );
     expect(found).toEqual([]);
-  });
+  }, 60_000);
 });

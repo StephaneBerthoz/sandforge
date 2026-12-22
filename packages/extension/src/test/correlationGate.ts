@@ -25,12 +25,13 @@ import { describe, expect, it } from 'vitest';
  * trusted green on the real tree.
  */
 
-// `bridge/handlerErrorChannels*.test.ts` run this gate in `pnpm test` (CI,
-// every OS) and in `test:correlation` (`validate`), but not in the extension's
-// coverage run. It executes no production code, so it adds nothing there, while
-// V8 coverage slows its synchronous type-checking pass (about 2.5x locally)
-// enough to starve vitest's worker RPC on a two-core runner: "Timeout
-// calling onTaskUpdate" failed the ubuntu coverage step.
+// `bridge/handlerErrorChannels*.test.ts` run this gate in `test:correlation`
+// (`validate`, and CI on ubuntu), not in the extension's unit test runs. It
+// reads the same tree on every system, and the macOS runner went past its
+// three minutes. It executes no production code, so it adds nothing to the
+// coverage run, while V8 coverage slows its synchronous type-checking pass
+// (about 2.5x locally) enough to starve vitest's worker RPC on a two-core
+// runner: "Timeout calling onTaskUpdate" failed the ubuntu coverage step.
 const EXT_ROOT = join(__dirname, '..', '..');
 const SRC_ROOT = join(EXT_ROOT, 'src');
 

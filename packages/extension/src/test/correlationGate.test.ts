@@ -5,7 +5,7 @@ import { HANDLER_TYPES, PROBE, toTsPath, unique } from './correlationGate.js';
 /*
  * What the gate needs no TypeScript program for. Its rules are proven on
  * probes, and the real tree walked, by `src/bridge/handlerErrorChannels*.test.ts`,
- * apart from the coverage run.
+ * apart from the unit test runs.
  */
 describe('correlationGate', () => {
   it('compares paths the way TypeScript writes them, on every platform', () => {

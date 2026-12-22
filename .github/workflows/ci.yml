@@ -124,7 +124,8 @@ jobs:
       - name: Build shared
         run: pnpm build:shared
 
-      # The files the extension leaves out of its coverage run, by name.
+      # The files the extension leaves out of its unit test runs, by name: they
+      # type-check the same tree on every system, so they run once, here.
       - name: Correlation gate
         env:
           NODE_OPTIONS: --max-old-space-size=4096
@@ -240,6 +241,8 @@ jobs:
           echo 'TEMP=D:\tmp' >> "$GITHUB_ENV"
           echo 'TMP=D:\tmp' >> "$GITHUB_ENV"
 
+      # Without the tests a package leaves out (its `test` script): the gate
+      # that type-checks the whole extension runs once, in the lint job.
       - name: Unit tests
         env:
           NODE_OPTIONS: --max-old-space-size=4096

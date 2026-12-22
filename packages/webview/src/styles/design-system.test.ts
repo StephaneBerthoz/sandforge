@@ -515,16 +515,17 @@ describe('fixed colour gate', () => {
     expect(offenders).toEqual([]);
   });
 
+  // Reads every source file of the panel, which took up to 9 s on a CI runner.
   it('writes a hex colour only as a var() fallback, outside the allowlisted files', () => {
     const allowed = new Set(Object.keys(HEX_ALLOWLIST));
     const outside = rawHexColours().filter((hit) => !allowed.has(hit.slice(0, hit.indexOf(':'))));
     expect(outside).toEqual([]);
-  });
+  }, 60_000);
 
   it('allowlists only files that still write a hex colour', () => {
     const writing = new Set(rawHexColours().map((hit) => hit.slice(0, hit.indexOf(':'))));
     expect(Object.keys(HEX_ALLOWLIST).filter((file) => !writing.has(file))).toEqual([]);
-  });
+  }, 60_000);
 
   it('writes the description colour through --sf-text-secondary, never with a fallback of its own', () => {
     // The shared components wrote `--vscode-descriptionForeground` with a
