@@ -170,7 +170,11 @@ import {
 import type { FrozenManifest } from './manifest.js';
 import { journalCallsOf } from './loadJournalCalls.js';
 import { refuseOnEarlierLoadOpen } from './earlierLoadOpen.js';
-import { findByKeys as findRecordsByKeys, type KeyedRecord } from './keyedLookup.js';
+import {
+  findByKeys as findRecordsByKeys,
+  uncomparableKey,
+  type KeyedRecord,
+} from './keyedLookup.js';
 import {
   ReloadTakesAlongError,
   foundUnderThePurge as readUnderThePurge,
@@ -1851,7 +1855,7 @@ export class FrozenDatasetLoader {
       // why. See `running.endOpenLine`.
       running.endOpenLine = (stoppedBy) =>
         emit(endOfACheck('reload', 10, 'Reference data not reused', stoppedBy));
-      await this.reuseByIdentityKeys(options, loading, mapping, reused, previousLoads);
+      await this.reuseByIdentityKeys(options, loading, mapping, reused, previousLoads, groupOrder);
       for (const key of reused) reusedByKeys.add(key);
       // Ended here, with what it reused, before the catalog is looked up; the
       // purge has a line of its own once the required fields are checked.
@@ -3589,7 +3593,8 @@ export class FrozenDatasetLoader {
    * Reuse existing target records matched by configured identity keys, by the
    * values the dataset holds. A record leaving a key field empty is asked
    * about once the alignment says what the load writes there:
-   * see {@link reuseByKeysAsWritten}.
+   * see {@link reuseByKeysAsWritten}. Parents first, in the load's `order`: a
+   * key that is a lookup names the record found for its parent.
    */
   private async reuseByIdentityKeys(
     options: FrozenLoadOptions,
@@ -3597,9 +3602,15 @@ export class FrozenDatasetLoader {
     mapping: Map<string, string>,
     reused: Set<string>,
     earlier: readonly PreviousLoad[],
+    order: readonly string[],
   ): Promise<void> {
     const wrote = new Map(earlier.flatMap((previous) => [...previous.mapping]));
-    for (const [objectApiName, keyFields] of Object.entries(this.config.identityKeys ?? {})) {
+    const rank = (objectApiName: string): number =>
+      order.includes(objectApiName) ? order.indexOf(objectApiName) : order.length;
+    const keyed = Object.entries(this.config.identityKeys ?? {}).sort(
+      ([a], [b]) => rank(a) - rank(b),
+    );
+    for (const [objectApiName, keyFields] of keyed) {
       const records = working.objects.find((o) => o.objectApiName === objectApiName)?.records ?? [];
       for (const [referenceId, realId] of await this.findByKeys(
         options.orgId,
@@ -3615,8 +3626,14 @@ export class FrozenDatasetLoader {
     }
   }
 
-  /** What the target holds of `records` under `keyFields`: see {@link findRecordsByKeys}. */
-  private findByKeys(
+  /**
+   * What the target holds of `records` under `keyFields`, each value written
+   * as its describe types the field: see {@link findRecordsByKeys}.
+   *
+   * @throws LoadConfigError before the object is read, for a key field of a
+   *   type no statement compares ({@link uncomparableKey}).
+   */
+  private async findByKeys(
     orgId: string,
     objectApiName: string,
     keyFields: readonly string[],
@@ -3624,8 +3641,13 @@ export class FrozenDatasetLoader {
     mapping: ReadonlyMap<string, string>,
     earlier?: ReadonlyMap<string, string>,
   ): Promise<Map<string, string>> {
-    const reads = { query: (soql: string) => this.deps.orgAccess.query(orgId, soql) };
-    return findRecordsByKeys(reads, objectApiName, keyFields, records, mapping, earlier);
+    if (records.length === 0) return new Map();
+    const access = this.deps.orgAccess;
+    const described = await access.describe(orgId, objectApiName).catch(() => undefined);
+    const refused = uncomparableKey(objectApiName, keyFields, described);
+    if (refused !== undefined) throw new LoadConfigError(refused);
+    const reads = { query: (soql: string) => access.query(orgId, soql) };
+    return findRecordsByKeys(reads, described, objectApiName, keyFields, records, mapping, earlier);
   }
 
   /**

@@ -9,6 +9,7 @@ import { SasReferenceIdMappingStore } from './SasReferenceIdMappingStore.js';
 import { loadRecordsLeft } from './loadRecords.js';
 import {
   FrozenDatasetLoader,
+  LoadConfigError,
   ReloadTakesAlongError,
   type FrozenDatasetLoaderDeps,
 } from './FrozenDatasetLoader.js';
@@ -62,6 +63,7 @@ const DESCRIBES: Record<string, TargetObjectDescribe> = {
     fields: [
       field({ name: 'LastName', nillable: false }),
       field({ name: 'Birthdate', type: 'date' }),
+      field({ name: 'LastSeen__c', type: 'datetime' }),
       field({ name: 'AccountId', type: 'reference', referenceTo: ['Account'] }),
     ],
   },
@@ -343,3 +345,84 @@ describe('a Frozen reload of records that share an identity key', () => {
   });
 });
 
+describe('a Frozen reload keyed on a lookup or a date', () => {
+  const perrin = ds({
+    Account: { 'Account-000001': { Name: 'Atlas' } },
+    Contact: {
+      'Contact-000001': {
+        LastName: 'Perrin',
+        Birthdate: '1980-03-01',
+        LastSeen__c: '2026-01-02T10:00:00.000+0000',
+        AccountId: 'Account-000001',
+      },
+    },
+  });
+
+  it.each([[['AccountId', 'LastName']], [['LastName', 'Birthdate']]])(
+    'finds the record again by %j, asking the org what it reads',
+    async (keys) => {
+      // Asked `AccountId = 'Account-000001'` and `Birthdate = '1980-03-01'`,
+      // the org refused the read, and the reload stopped before its purge.
+      const { org, deps, options } = await loadedOnce(
+        { identityKeys: { Contact: keys, Account: ['Name'] } },
+        perrin,
+      );
+      const [contact] = org.rows('Contact');
+      org.asked.length = 0;
+
+      const report = await new FrozenDatasetLoader(deps).load({ ...options, reload: true });
+
+      const sent = org.asked.filter((soql) => soql.includes('FROM Contact WHERE (')).join('\n');
+      expect(sent).not.toContain("'Account-000001'");
+      expect(sent).not.toContain("Birthdate = '");
+      expect(report.status).toBe('completed');
+      expect(org.rows('Contact').map((row) => row.Id)).toEqual([contact.Id]);
+      expect(report.perObject.find((o) => o.objectApiName === 'Contact')).toMatchObject({
+        inserted: 0,
+        reused: 1,
+      });
+    },
+  );
+
+  it('inserts a record whose lookup key names a parent it does not find, asking nothing of it', async () => {
+    const { org, deps, options } = await loadedOnce(
+      { identityKeys: { Contact: ['AccountId', 'LastName'] } },
+      perrin,
+    );
+    org.asked.length = 0;
+
+    const report = await new FrozenDatasetLoader(deps).load({ ...options, reload: true });
+
+    expect(report.status).toBe('completed');
+    expect(org.asked.filter((soql) => soql.includes('FROM Contact WHERE ('))).toEqual([]);
+    expect(org.rows('Contact')).toHaveLength(1);
+    expect(org.rows('Contact')[0].AccountId).toBe(org.rows('Account')[0].Id);
+  });
+
+  it('refuses, before it reads the object or writes anything, a key no statement compares', async () => {
+    const { org, deps, options } = await loadedOnce({}, perrin);
+    const before = org.writes();
+    org.asked.length = 0;
+    const keyed = org.deps({ identityKeys: { Account: ['Name'], Contact: ['LastSeen__c'] } });
+
+    const outcome = await new FrozenDatasetLoader({ ...keyed, mappingStore: deps.mappingStore })
+      .load({ ...options, reload: true })
+      .then((report) => report.status, (err: unknown) => err);
+
+    expect(outcome).toBeInstanceOf(LoadConfigError);
+    expect((outcome as Error).message).toBe(
+      'Contact.LastSeen__c cannot be an identity key: the target types it datetime, which a ' +
+        'reload cannot look a record up by. Nothing was written. Key Contact on an external id ' +
+        'or on text fields in identityKeys of the configuration, then load again.',
+    );
+    expect(org.asked.filter((soql) => soql.includes('FROM Contact WHERE ('))).toEqual([]);
+    expect(org.writes()).toBe(before);
+
+    // The way out it names: keyed on text, the reload goes through.
+    const onText = org.deps({ identityKeys: { Account: ['Name'], Contact: ['LastName'] } });
+    const report = await new FrozenDatasetLoader({ ...onText, mappingStore: deps.mappingStore }).load(
+      { ...options, reload: true },
+    );
+    expect(report.status).toBe('completed');
+  });
+});

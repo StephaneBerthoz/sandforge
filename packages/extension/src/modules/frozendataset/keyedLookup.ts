@@ -4,6 +4,7 @@
  */
 
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
+import type { TargetObjectDescribe } from './loadTypes.js';
 
 /** What {@link findByKeys} reads of the target. */
 export interface KeyedLookupReads {
@@ -16,19 +17,73 @@ export interface KeyedRecord {
   fields: Record<string, unknown>;
 }
 
+/** Field types whose value no statement compares as the dataset writes it. */
+const UNCOMPARABLE: ReadonlySet<string> = new Set([
+  'datetime',
+  'time',
+  'base64',
+  'location',
+  'address',
+]);
+
+/**
+ * Why `keyFields` cannot be the identity keys of the object, as the target
+ * describes it: the first of them of a type no statement compares a value to
+ * as the dataset holds it. Undefined when each can be.
+ */
+export function uncomparableKey(
+  objectApiName: string,
+  keyFields: readonly string[],
+  described: TargetObjectDescribe | undefined,
+): string | undefined {
+  for (const name of keyFields) {
+    const type = described?.fields.find((f) => f.name === name)?.type;
+    if (type === undefined || !UNCOMPARABLE.has(type)) continue;
+    return (
+      `${objectApiName}.${name} cannot be an identity key: the target types it ${type}, which a ` +
+      `reload cannot look a record up by. Nothing was written. Key ${objectApiName} on an ` +
+      'external id or on text fields in identityKeys of the configuration, then load again.'
+    );
+  }
+  return undefined;
+}
+
 /** Records one statement names at most. */
 const CLAUSES_PER_STATEMENT = 100;
 
-/** Quote a scalar dataset value for SOQL. */
-function literalOf(value: unknown): string {
+/** A record id, 15 or 18 letters and digits. */
+const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
+
+/**
+ * The literal of a key value as the target types its field, as
+ * `CleanupScanner.soqlLiteral` writes one: a date unquoted, a number or a
+ * boolean bare, text quoted. Of a lookup, the id of the record the dataset
+ * names, which `mapping` gives once the load matched it, `null` until then:
+ * no target record can hold it yet. Untyped — the describe does not name the
+ * field —, by the value's own type.
+ */
+function literalOf(
+  type: string | undefined,
+  value: unknown,
+  mapping: ReadonlyMap<string, string>,
+): string | null {
+  if (type === 'reference') {
+    const id = mapping.get(String(value)) ?? (RECORD_ID.test(String(value)) ? String(value) : '');
+    return id === '' ? null : `'${sanitizeSoqlValue(id)}'`;
+  }
+  if (type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(String(value))) return String(value);
   if (typeof value === 'number') return String(value);
   if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
   return `'${sanitizeSoqlValue(String(value))}'`;
 }
 
-/** A tuple of key values as one string. */
-function tupleOf(values: readonly unknown[]): string {
-  return JSON.stringify(values.map((v) => (v === undefined ? null : v)));
+/** A tuple of key values as one string: an id by its first fifteen characters, as the org compares it. */
+function tupleOf(values: readonly unknown[], types: ReadonlyArray<string | undefined>): string {
+  return JSON.stringify(
+    values.map((v, i) =>
+      v === undefined ? null : types[i] === 'reference' ? String(v).slice(0, 15) : v,
+    ),
+  );
 }
 
 /** Whether a field of a record holds no value. */
@@ -38,7 +93,14 @@ function leftEmpty(value: unknown): boolean {
 
 /**
  * The target record each of `records` matches on every one of `keyFields`,
- * by referenceId; a record leaving a key field empty is not looked up.
+ * by referenceId; a record leaving a key field empty is not looked up, nor one
+ * whose lookup names a record the load has not matched (`mapping`): it goes
+ * in as written.
+ *
+ * Each value is written as the target's describe types its field: a lookup by
+ * the id of the record it names, a date unquoted. Written as the dataset held
+ * them, `AccountId = 'Account-000001'` and `Birthdate = '1980-03-01'`, the org
+ * refused the reload's read.
  *
  * Each target record goes to one dataset record at most, and never to one
  * when `mapping` gives it to a record already: two records of the dataset
@@ -47,9 +109,14 @@ function leftEmpty(value: unknown): boolean {
  * referenceId and Id order; those the target holds fewer of go in. Matched
  * on one, the second account was purged, both their contacts went under the
  * first, and the one kept was no longer named as the load's.
+ *
+ * @param described - The target's describe of the object; without it, or
+ *   where it does not name a field, a value is written by its own type, and
+ *   the read says what the target refuses. See {@link uncomparableKey}.
  */
 export async function findByKeys(
   reads: KeyedLookupReads,
+  described: TargetObjectDescribe | undefined,
   objectApiName: string,
   keyFields: readonly string[],
   records: readonly KeyedRecord[],
@@ -57,8 +124,13 @@ export async function findByKeys(
   earlier: ReadonlyMap<string, string> = new Map(),
 ): Promise<Map<string, string>> {
   const found = new Map<string, string>();
-  const keyed = records.filter((r) => keyFields.every((f) => !leftEmpty(r.fields[f])));
-  if (keyed.length === 0) return found;
+  const candidates = records.filter((r) => keyFields.every((f) => !leftEmpty(r.fields[f])));
+  if (candidates.length === 0) return found;
+  const types = keyFields.map((f) => described?.fields.find((d) => d.name === f)?.type);
+  const keyed = candidates.flatMap((record) => {
+    const literals = keyFields.map((f, i) => literalOf(types[i], record.fields[f], mapping));
+    return literals.every((l): l is string => l !== null) ? [{ record, literals }] : [];
+  });
   const select =
     `SELECT ${['Id', ...keyFields].map(assertSoqlIdentifier).join(', ')} ` +
     `FROM ${assertSoqlIdentifier(objectApiName)} WHERE `;
@@ -68,19 +140,25 @@ export async function findByKeys(
     const where = keyed
       .slice(i, i + CLAUSES_PER_STATEMENT)
       .map(
-        (r) =>
-          `(${keyFields.map((f) => `${assertSoqlIdentifier(f)} = ${literalOf(r.fields[f])}`).join(' AND ')})`,
+        ({ literals }) =>
+          `(${keyFields.map((f, at) => `${assertSoqlIdentifier(f)} = ${literals[at]}`).join(' AND ')})`,
       )
       .join(' OR ');
     for (const row of await reads.query(`${select}${where}`)) {
       if (typeof row.Id !== 'string' || taken.has(row.Id.slice(0, 15))) continue;
-      const tuple = tupleOf(keyFields.map((f) => row[f]));
+      const tuple = tupleOf(
+        keyFields.map((f) => row[f]),
+        types,
+      );
       rowsByTuple.set(tuple, [...(rowsByTuple.get(tuple) ?? []), row.Id]);
     }
   }
   const recordsByTuple = new Map<string, KeyedRecord[]>();
-  for (const record of keyed) {
-    const tuple = tupleOf(keyFields.map((f) => record.fields[f]));
+  for (const { record } of keyed) {
+    const values = keyFields.map((f, i) =>
+      types[i] === 'reference' ? (mapping.get(String(record.fields[f])) ?? record.fields[f]) : record.fields[f],
+    );
+    const tuple = tupleOf(values, types);
     recordsByTuple.set(tuple, [...(recordsByTuple.get(tuple) ?? []), record]);
   }
   for (const [tuple, sharing] of recordsByTuple) {

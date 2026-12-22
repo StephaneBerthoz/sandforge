@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
-import { findByKeys, type KeyedLookupReads } from './keyedLookup.js';
+import { findByKeys, uncomparableKey, type KeyedLookupReads } from './keyedLookup.js';
+import type { TargetObjectDescribe } from './loadTypes.js';
 
 type Row = Record<string, unknown>;
 
@@ -32,6 +33,7 @@ describe('findByKeys', () => {
 
     const found = await findByKeys(
       target,
+      undefined,
       'Account',
       ['Name'],
       [atlas('Account-000002'), atlas('Account-000001'), atlas('Account-000003')],
@@ -50,6 +52,7 @@ describe('findByKeys', () => {
         { Id: ATLAS_1, Name: 'Atlas' },
         { Id: ATLAS_2, Name: 'Atlas' },
       ]),
+      undefined,
       'Account',
       ['Name'],
       [atlas('Account-000001'), atlas('Account-000002')],
@@ -66,6 +69,7 @@ describe('findByKeys', () => {
 
     const found = await findByKeys(
       target,
+      undefined,
       'Account',
       ['Name'],
       [atlas('Account-000002'), { referenceId: 'Account-000003', fields: { Name: '' } }],
@@ -74,5 +78,77 @@ describe('findByKeys', () => {
 
     expect(found.size).toBe(0);
     expect(target.asked).toEqual(["SELECT Id, Name FROM Account WHERE (Name = 'Atlas')"]);
+  });
+});
+
+const CONTACT: TargetObjectDescribe = {
+  name: 'Contact',
+  fields: [
+    { name: 'LastName', type: 'string', createable: true, nillable: false, defaultedOnCreate: false },
+    { name: 'Birthdate', type: 'date', createable: true, nillable: true, defaultedOnCreate: false },
+    { name: 'LastSeen__c', type: 'datetime', createable: true, nillable: true, defaultedOnCreate: false },
+    {
+      name: 'AccountId',
+      type: 'reference',
+      referenceTo: ['Account'],
+      createable: true,
+      nillable: true,
+      defaultedOnCreate: false,
+    },
+  ],
+};
+
+describe('findByKeys, as the target types its fields', () => {
+  const contact = { Id: '003000000000001AAA', LastName: 'Perrin', Birthdate: '1980-03-01', AccountId: ATLAS_1 };
+  const perrin = (fields: Record<string, unknown>) => [{ referenceId: 'Contact-000001', fields }];
+
+  it('names a lookup by the id of the record it names, and a date unquoted', async () => {
+    const target = holding([contact]);
+
+    const found = await findByKeys(
+      target,
+      CONTACT,
+      'Contact',
+      ['AccountId', 'LastName', 'Birthdate'],
+      perrin({ AccountId: 'Account-000001', LastName: 'Perrin', Birthdate: '1980-03-01' }),
+      new Map([['Account-000001', ATLAS_1.slice(0, 15)]]),
+    );
+
+    expect(target.asked).toEqual([
+      'SELECT Id, AccountId, LastName, Birthdate FROM Contact WHERE ' +
+        `(AccountId = '${ATLAS_1.slice(0, 15)}' AND LastName = 'Perrin' AND Birthdate = 1980-03-01)`,
+    ]);
+    expect(found.get('Contact-000001')).toBe(contact.Id);
+  });
+
+  it('asks nothing of a record whose lookup names a record the load has not matched', async () => {
+    const target = holding([contact]);
+
+    const found = await findByKeys(
+      target,
+      CONTACT,
+      'Contact',
+      ['AccountId', 'LastName'],
+      perrin({ AccountId: 'Account-000001', LastName: 'Perrin' }),
+      new Map(),
+    );
+
+    expect(found.size).toBe(0);
+    expect(target.asked).toEqual([]);
+  });
+});
+
+describe('uncomparableKey', () => {
+  it('names the first key field of a type no statement compares, and the way out', () => {
+    expect(uncomparableKey('Contact', ['LastName', 'LastSeen__c'], CONTACT)).toBe(
+      'Contact.LastSeen__c cannot be an identity key: the target types it datetime, which a ' +
+        'reload cannot look a record up by. Nothing was written. Key Contact on an external id ' +
+        'or on text fields in identityKeys of the configuration, then load again.',
+    );
+  });
+
+  it('lets text, dates, lookups and fields the describe does not name be keys', () => {
+    expect(uncomparableKey('Contact', ['LastName', 'Birthdate', 'AccountId', 'Gone__c'], CONTACT)).toBeUndefined();
+    expect(uncomparableKey('Contact', ['LastSeen__c'], undefined)).toBeUndefined();
   });
 });
