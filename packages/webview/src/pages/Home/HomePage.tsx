@@ -42,6 +42,7 @@ import { OrgHealthCard } from './OrgHealthCard';
 import { AllModulesTile } from './AllModulesTile';
 import { EnvFileTile } from './EnvFileTile';
 import { AgentTile } from './AgentTile';
+import { FreeDeveloperEditionLink } from '../../components/org/FreeDeveloperEditionLink';
 
 /** Payload from org:list bridge query. */
 interface OrgListPayload {
@@ -341,6 +342,8 @@ export const HomePage: React.FC = () => {
   const runsHint = selectedAlias
     ? t('home.runsFromThisMachine', { org: orgDisplayName(selectedAlias) })
     : t('home.runsFromThisMachineAll');
+  /** Whether a run of the org selected is on record: the week's count says something only then. */
+  const runRecorded = (runs.recent?.length ?? 0) > 0;
 
   // Counted only for the heroes that say it: filling one org, or Forge.
   const smartAction = useSmartAction(hero.kind === 'seed' || hero.kind === 'forge');
@@ -420,6 +423,41 @@ export const HomePage: React.FC = () => {
     </div>
   );
 
+  /*
+   * No org registered: the card that connects one, alone. The page drew a
+   * counter of nothing, an empty orgs tile with a third connect button,
+   * recent runs, the agent tile and every module, none of which runs without
+   * an org: nineteen controls for the one thing that could be done. The
+   * launcher beside it lists the modules.
+   */
+  if (hero.kind === 'firstOrg') {
+    return (
+      <m.div
+        className="flex flex-col gap-6 p-4"
+        data-testid="home-page"
+        variants={staggerContainer}
+        initial="hidden"
+        animate="visible"
+      >
+        <BentoGrid columns={3}>
+          <BentoTile colSpan={2}>
+            <div className="flex flex-col h-full" data-testid="getting-started-card">
+              <h1 tabIndex={-1} className="text-lg font-semibold text-text-primary mb-2">
+                {t('home.gettingStarted')}
+              </h1>
+              <p className="text-sm text-text-secondary">{t('home.gettingStartedDesc')}</p>
+              {connectButtons('home-import-cli-btn', 'home-login-web-btn')}
+              <FreeDeveloperEditionLink testId="home-free-org" className="mt-3" />
+              <p className="mt-4 text-sm text-text-primary" data-testid="home-getting-started-next">
+                {t('home.gettingStartedNext')}
+              </p>
+            </div>
+          </BentoTile>
+        </BentoGrid>
+      </m.div>
+    );
+  }
+
   return (
     <m.div
       className="flex flex-col gap-6 p-4"
@@ -428,61 +466,6 @@ export const HomePage: React.FC = () => {
       initial="hidden"
       animate="visible"
     >
-      {/* KPI row: the runs of the week and the selected org's health. The
-          orgs connected are listed beside the hero, and the active jobs
-          counted only the runs this panel had seen. */}
-      <AnimatePresence mode="wait">
-        {orgsLoading ? (
-          <m.div
-            key="kpi-skeleton"
-            className="flex flex-wrap gap-4"
-            data-testid="home-loading"
-            variants={fadeIn}
-            initial="hidden"
-            animate="visible"
-            exit="hidden"
-          >
-            <div className="flex-1 min-w-[140px]">
-              <Skeleton variant="rect" height="88px" />
-            </div>
-            <div className="flex-[2] min-w-[280px]">
-              <Skeleton variant="rect" height="88px" />
-            </div>
-          </m.div>
-        ) : (
-          <m.div
-            key="kpi-content"
-            className="flex flex-wrap gap-4"
-            data-testid="home-kpi-row"
-            variants={fadeIn}
-            initial="hidden"
-            animate="visible"
-            exit="hidden"
-          >
-            {/* The cards are not slid in one by one: the org health comes
-                with the orgs, and slid up beside a card already in place, one
-                sat lower than the other for a moment. The KPI card slides
-                within its place. */}
-            <div className="flex-1 min-w-[140px]">
-              <KPICard
-                icon="history"
-                label={t('home.opsLast7d')}
-                // A dash while the trail is read, or when it could not be:
-                // never a zero that measured nothing.
-                value={typeof runs.lastWeek === 'number' ? runs.lastWeek : '—'}
-                hint={runsHint}
-                accentClassName="text-hue-forge"
-              />
-            </div>
-            {hasOrgs && (
-              <div className="flex-[2] min-w-[280px]">
-                <OrgHealthCard health={health} />
-              </div>
-            )}
-          </m.div>
-        )}
-      </AnimatePresence>
-
       {/* Bento Grid */}
       <BentoGrid columns={3}>
         {/* Hero: the launcher's rule, heroFor */}
@@ -490,21 +473,6 @@ export const HomePage: React.FC = () => {
           {hero.kind === 'none' && (
             <div data-testid="home-hero-loading">
               <Skeleton variant="rect" height="140px" />
-            </div>
-          )}
-          {hero.kind === 'firstOrg' && (
-            <div className="flex flex-col h-full" data-testid="getting-started-card">
-              <h1 tabIndex={-1} className="text-lg font-semibold text-text-primary mb-2">
-                {t('home.gettingStarted')}
-              </h1>
-              <p className="text-sm text-text-secondary mb-4">{t('home.gettingStartedDesc')}</p>
-              <ol className="list-decimal list-inside space-y-2 text-sm text-text-primary">
-                <li>{t('home.step1')}</li>
-                <li>{t('home.step2')}</li>
-                <li>{t('home.step3')}</li>
-                <li>{t('home.step4')}</li>
-              </ol>
-              {connectButtons('home-import-cli-btn', 'home-login-web-btn')}
             </div>
           )}
           {hero.kind === 'afterRefresh' && (
@@ -760,6 +728,67 @@ export const HomePage: React.FC = () => {
         {/* How an AI agent the user already has reaches SandForge. */}
         <AgentTile />
       </BentoGrid>
+
+      {/* KPI row, under the hero and its tiles: the runs of the week, once a
+          run of the org is on record, and the selected org's health. It led
+          the page and counted nothing for someone who had run nothing. The
+          orgs connected are listed beside the hero, and the active jobs
+          counted only the runs this panel had seen. */}
+      <AnimatePresence mode="wait">
+        {orgsLoading ? (
+          <m.div
+            key="kpi-skeleton"
+            className="flex flex-wrap gap-4"
+            data-testid="home-loading"
+            variants={fadeIn}
+            initial="hidden"
+            animate="visible"
+            exit="hidden"
+          >
+            <div className="flex-1 min-w-[140px]">
+              <Skeleton variant="rect" height="88px" />
+            </div>
+            <div className="flex-[2] min-w-[280px]">
+              <Skeleton variant="rect" height="88px" />
+            </div>
+          </m.div>
+        ) : (
+          (runRecorded || hasOrgs) && (
+            <m.div
+              key="kpi-content"
+              className="flex flex-wrap gap-4"
+              data-testid="home-kpi-row"
+              variants={fadeIn}
+              initial="hidden"
+              animate="visible"
+              exit="hidden"
+            >
+              {/* The cards are not slid in one by one: the org health comes
+                with the orgs, and slid up beside a card already in place, one
+                sat lower than the other for a moment. The KPI card slides
+                within its place. */}
+              {runRecorded && (
+                <div className="flex-1 min-w-[140px]">
+                  <KPICard
+                    icon="history"
+                    label={t('home.opsLast7d')}
+                    // A dash while the week is read, or when it could not be:
+                    // never a zero that measured nothing.
+                    value={typeof runs.lastWeek === 'number' ? runs.lastWeek : '—'}
+                    hint={runsHint}
+                    accentClassName="text-hue-forge"
+                  />
+                </div>
+              )}
+              {hasOrgs && (
+                <div className="flex-[2] min-w-[280px]">
+                  <OrgHealthCard health={health} />
+                </div>
+              )}
+            </m.div>
+          )
+        )}
+      </AnimatePresence>
 
       <AllModulesTile
         sandboxRegistered={(registered ?? []).some((org) => org.orgType === 'Sandbox')}

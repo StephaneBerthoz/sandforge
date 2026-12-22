@@ -386,6 +386,9 @@ test.describe('Home page', () => {
     await expect(card.getByRole('heading', { level: 1 })).toHaveText('Getting started');
     await expect(card.getByTestId('home-import-cli-btn')).toHaveText('Import from Salesforce CLI');
     await expect(card.getByTestId('home-login-web-btn')).toHaveText('Log in with your browser');
+    // Alone: nothing on the page runs without an org.
+    await expect(page.getByTestId('home-page').getByRole('button')).toHaveCount(2);
+    await expect(page.getByTestId('quick-actions-tile')).toHaveCount(0);
 
     // BridgeProvider fills the org store from any `org:list:response`, so a
     // second answer carrying connected orgs is the real path out of the

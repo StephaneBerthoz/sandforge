@@ -2242,9 +2242,8 @@ for (const theme of SCANNED_THEMES) {
       const hero = page.getByTestId('getting-started-card');
       await expect(hero.getByRole('heading', { level: 1 })).toHaveText('Getting started');
       await expect(hero.getByTestId('home-import-cli-btn')).toBeVisible();
-      await expect(
-        page.getByTestId('health-tile').getByRole('button', { name: 'Connect an org' }),
-      ).toBeVisible();
+      await expect(hero.getByTestId('home-free-org-link')).toBeVisible();
+      await expect(page.getByTestId('health-tile')).toHaveCount(0);
 
       expectNoViolations(await checkAccessibility(page));
     });

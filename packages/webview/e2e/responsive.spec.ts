@@ -114,13 +114,33 @@ async function openHomeAt(page: Page, viewport: { width: number; height: number 
       async () => {
         await respondToAll(page, 'org:list', 'org:list:response', { orgs: MOCK_ORGS }, answered);
         await respondToAll(page, 'monitor:refresh', 'monitor:data', MOCK_HEALTH, answered);
-        return page.getByTestId('home-kpi-row').isVisible();
+        // A run on record: the runs of the week show beside the org health.
+        await respondToAll(page, 'reports:audit', 'reports:audit:response', ONE_RUN, answered);
+        return page.getByTestId('home-kpi-row').locator(':scope > *').count();
       },
       { timeout: 20_000 },
     )
-    .toBe(true);
+    .toBe(2);
   await page.waitForSelector('[data-testid="forge-hero-card"]');
 }
+
+/** The audit trail's answer: one seed of the first org, a minute ago. */
+const ONE_RUN = {
+  entries: [
+    {
+      id: 'e-1',
+      action: 'seed_execute',
+      module: 'seed',
+      orgId: 'org-src-1',
+      outcome: 'success',
+      details: {},
+      timestamp: new Date(Date.now() - 60_000).toISOString(),
+    },
+  ],
+  total: 1,
+  offset: 0,
+  facets: { modules: [], orgs: [] },
+};
 
 /** Widths of the scrolling panel and of the content it holds. */
 interface OverflowMetrics {

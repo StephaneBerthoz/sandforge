@@ -60,10 +60,10 @@ Home opens:
 
 It shows:
 
-- **The hero**, its first tile, by [the rule above](#the-hero). While no org is registered, it is **Getting started**, with **Import from Salesforce CLI** and **Log in with your browser**.
+- **The hero**, its first tile, by [the rule above](#the-hero). While no org is registered, it is **Getting started**, alone on the page: **Import from Salesforce CLI**, **Log in with your browser**, **Get a free Developer Edition**, and a line on what comes next. Nothing below it shows until an org is registered.
 - The reason, under **Fill \<alias\> with demo data**, and under Forge when the source holds data to clone, with what was counted in each org, its own custom objects among it. The fill is said to a sandbox, scratch org or Developer Edition org holding fewer than 50 accounts, contacts, opportunities, cases and leads each, and fewer than 50 records of each of its own custom objects -- a new Developer Edition and its sample data --, or to one some of whose own custom objects hold no record at all.
-- **The runs of the week** that wrote to the selected org, as this machine recorded them, from the panel, the command line, an MCP tool or a pipeline. A verification, a take of a checkpoint or a run stopped before it wrote is none, and a sandbox refreshed since it was registered keeps its runs from before and after.
-- **Org health**, which opens Monitor.
+- **The runs of the week** that wrote to the selected org, under the tiles, once a run of it is on record, as this machine recorded them, from the panel, the command line, an MCP tool or a pipeline. A verification, a take of a checkpoint or a run stopped before it wrote is none, and a sandbox refreshed since it was registered keeps its runs from before and after.
+- **Org health**, beside them, which opens Monitor.
 - **Connected orgs**.
 - **Recent operations**, the runs in flight in this window said apart from the org's. A click on one opens its module.
 - **Checkpoints**: the org's last checkpoint with **Rewind…**, or a word to take one, unless the hero says it already.

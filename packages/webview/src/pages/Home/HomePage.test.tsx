@@ -294,9 +294,41 @@ describe('HomePage', () => {
 
     const hero = screen.getByTestId('getting-started-card');
     expect(within(hero).getByRole('heading', { level: 1 }).textContent).toBe('Getting started');
-    expect(screen.getByText('Connect your first Salesforce org')).toBeDefined();
+    expect(screen.getByTestId('home-getting-started-next').textContent).toBe(
+      'Then fill it with demo data from a Seed template, or clone a real record from another org with Forge.',
+    );
     expect(screen.queryByTestId('forge-hero-card')).toBeNull();
     expect(hero.parentElement?.className).toContain('col-span-2');
+  });
+
+  it('draws, with no org, the card that connects one and nothing else', () => {
+    // A counter of nothing, an empty orgs tile with a third connect button,
+    // recent runs, the agent tile and every module: nineteen controls for the
+    // one thing that could be done.
+    render(<HomePage />);
+
+    for (const part of [
+      'home-kpi-row',
+      'home-loading',
+      'health-tile',
+      'recent-ops-tile',
+      'home-agent-tile',
+      'quick-actions-tile',
+      'env-file-tile',
+    ]) {
+      expect(screen.queryByTestId(part), part).toBeNull();
+    }
+    const page = screen.getByTestId('home-page');
+    expect(
+      within(page)
+        .getAllByRole('button')
+        .map((b) => b.getAttribute('data-testid')),
+    ).toEqual(['home-import-cli-btn', 'home-login-web-btn']);
+    expect(
+      within(page)
+        .getByRole('link', { name: /free Developer Edition/ })
+        .getAttribute('href'),
+    ).toBe('https://developer.salesforce.com/signup');
   });
 
   it('offers the two ways to connect by the names Organizations gives them, each starting there', () => {
@@ -533,6 +565,7 @@ describe('HomePage', () => {
   });
 
   it('names the org tile for what it lists, not a health it does not measure', () => {
+    useOrgStore.setState({ orgs: [createMockOrg()] });
     render(<HomePage />);
     const tile = screen.getByTestId('health-tile');
     expect(within(tile).getAllByRole('heading', { level: 3 })[0].textContent).toBe(
@@ -541,7 +574,8 @@ describe('HomePage', () => {
     expect(screen.queryByText('Sandbox Health')).toBeNull();
   });
 
-  it('gives the empty org tile a way to connect one', () => {
+  it('gives the org tile a way to connect one when every org registered has lost its session', () => {
+    useOrgStore.setState({ orgs: [createMockOrg({ status: 'expired' })] });
     render(<HomePage />);
     const tile = screen.getByTestId('health-tile');
     const action = within(tile).getByRole('button', { name: 'Connect an org' });
@@ -554,6 +588,7 @@ describe('HomePage', () => {
     // page, under a "Health summary" that said nothing, apart from the limit
     // warnings at its head; none of them led to the Monitor.
     useOrgStore.setState({ orgs: [createMockOrg()], selectedOrgId: 'org-1' });
+    mockRecentRunsState = auditAnswer([auditEntry()]);
     render(<HomePage />);
     const row = screen.getByTestId('home-kpi-row');
     expect(row.children).toHaveLength(2);
@@ -575,9 +610,30 @@ describe('HomePage', () => {
   });
 
   it('shows no org health while no org is connected, nothing being there to measure', () => {
+    useOrgStore.setState({ orgs: [createMockOrg({ status: 'expired' })] });
+    mockRecentRunsState = auditAnswer([auditEntry()]);
     render(<HomePage />);
     expect(screen.getByTestId('home-kpi-row').children).toHaveLength(1);
     expect(screen.queryByTestId('home-org-health')).toBeNull();
+  });
+
+  it('counts the runs of the week only once a run of the org is on record, under the hero', () => {
+    // It led the page with a dash or a zero for someone who had run nothing.
+    useOrgStore.setState({ orgs: [createMockOrg()], selectedOrgId: 'org-1' });
+    const { unmount } = render(<HomePage />);
+    const row = screen.getByTestId('home-kpi-row');
+    expect(within(row).queryByText('Ops (7 days)')).toBeNull();
+    expect(within(row).getByTestId('home-org-health')).toBeDefined();
+    // Under the hero and its tiles.
+    expect(
+      screen.getByTestId('health-tile').compareDocumentPosition(row) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    unmount();
+
+    mockRecentRunsState = auditAnswer([auditEntry()]);
+    render(<HomePage />);
+    expect(within(screen.getByTestId('home-kpi-row')).getByText('Ops (7 days)')).toBeDefined();
   });
 
   it('should not show getting started when orgs are connected', () => {
@@ -613,10 +669,10 @@ describe('HomePage', () => {
     expect(screen.queryByTestId('open-recovery-btn')).toBeNull();
   });
 
-  it('says how an AI agent reaches SandForge, in a tile of its own, with or without an org', () => {
+  it('says how an AI agent reaches SandForge, in a tile of its own, once an org is registered', () => {
     // The MCP server's tools were reachable only by a person who found its
     // guide, while the panel offered a chat that sees no org.
-    for (const orgs of [[], [createMockOrg()]]) {
+    for (const orgs of [[createMockOrg()], [createMockOrg({ status: 'expired' })]]) {
       useOrgStore.setState({ orgs });
       const { unmount } = render(<HomePage />);
       const tile = screen.getByTestId('home-agent-tile');
@@ -660,16 +716,20 @@ describe('HomePage', () => {
   /* ---------------------------------------------------------------- */
 
   it('should render recent operations section', () => {
+    // The runs are listed once an org is registered: with none, Home connects one.
+    useOrgStore.setState({ orgs: [createMockOrg()] });
     render(<HomePage />);
     expect(screen.getByTestId('recent-ops-card')).toBeDefined();
   });
 
   it('should show empty state for recent operations when none exist', () => {
+    useOrgStore.setState({ orgs: [createMockOrg()] });
     render(<HomePage />);
     expect(screen.getByText('No recent operations')).toBeDefined();
   });
 
   it('says an operation whose time is not a number happened at an unknown time', () => {
+    useOrgStore.setState({ orgs: [createMockOrg()] });
     // Every sum on it was NaN: the row read "NaN h ago".
     useRecentOpsStore.setState({
       ops: [
@@ -690,6 +750,7 @@ describe('HomePage', () => {
   });
 
   it('opens the page of the module that ran an operation when its row is clicked', () => {
+    useOrgStore.setState({ orgs: [createMockOrg()] });
     // A "Failed — Sync Contacts" row led nowhere: it was a plain line.
     mockRecentRunsState = auditAnswer([
       auditEntry({ action: 'sync_execute', module: 'sync', outcome: 'failure' }),
@@ -706,6 +767,7 @@ describe('HomePage', () => {
   });
 
   it('names a run by its module and its status in the panel’s language, not by the extension’s English', async () => {
+    useOrgStore.setState({ orgs: [createMockOrg()] });
     // "Succeeded · Executing forge operation": the extension's phrase, in
     // English and in the present, for a run that had ended.
     mockRecentRunsState = auditAnswer([auditEntry({ action: 'forge_execute', module: 'forge' })]);
@@ -735,6 +797,7 @@ describe('HomePage', () => {
   /* ---------------------------------------------------------------- */
 
   it('should render the KPI row', () => {
+    useOrgStore.setState({ orgs: [createMockOrg()] });
     render(<HomePage />);
     expect(screen.getByTestId('home-kpi-row')).toBeDefined();
   });
@@ -762,16 +825,19 @@ describe('HomePage', () => {
   });
 
   it('should render the health tile', () => {
+    useOrgStore.setState({ orgs: [createMockOrg()] });
     render(<HomePage />);
     expect(screen.getByTestId('health-tile')).toBeDefined();
   });
 
   it('should render the recent ops tile', () => {
+    useOrgStore.setState({ orgs: [createMockOrg()] });
     render(<HomePage />);
     expect(screen.getByTestId('recent-ops-tile')).toBeDefined();
   });
 
   it('should render the all modules tile', () => {
+    useOrgStore.setState({ orgs: [createMockOrg()] });
     render(<HomePage />);
     expect(screen.getByTestId('quick-actions-tile')).toBeDefined();
   });
@@ -932,6 +998,7 @@ describe('HomePage', () => {
   });
 
   it('leads with the runs in flight in this window, which no entry holds yet', () => {
+    useOrgStore.setState({ orgs: [createMockOrg()] });
     useRecentOpsStore.setState({
       ops: [
         { id: 'op-2', type: 'sync', label: 'Sync', status: 'running', timestamp: Date.now() },
@@ -976,6 +1043,7 @@ describe('HomePage', () => {
   });
 
   it('says the recorded runs could not be read while a run is in flight', () => {
+    useOrgStore.setState({ orgs: [createMockOrg()] });
     useRecentOpsStore.setState({
       ops: [{ id: 'op-2', type: 'sync', label: 'Sync', status: 'running', timestamp: Date.now() }],
     });
@@ -989,6 +1057,7 @@ describe('HomePage', () => {
   });
 
   it('names a run of a module no page goes by as recorded, and opens Reports on it', () => {
+    useOrgStore.setState({ orgs: [createMockOrg()] });
     mockRecentRunsState = auditAnswer([
       auditEntry({ module: 'realtime', action: 'realtime_sync' }),
     ]);
@@ -1001,17 +1070,26 @@ describe('HomePage', () => {
   });
 
   it('says the runs could not be read when the trail did not answer, and no zero in the KPI', () => {
+    useOrgStore.setState({ orgs: [createMockOrg()], selectedOrgId: 'org-1' });
     mockRecentRunsState = { data: null, loading: false, error: 'boom', refetch: mockRefetch };
     mockWeekRunsState = { data: null, loading: false, error: 'boom', refetch: mockRefetch };
-    render(<HomePage />);
+    const { unmount } = render(<HomePage />);
 
     expect(screen.getByText(/could not be read/)).toBeDefined();
     expect(screen.queryByText('No recent operations')).toBeNull();
-    expect(within(screen.getByTestId('home-kpi-row')).getAllByText('—').length).toBeGreaterThan(0);
+    // No run known: no count of the week, rather than a zero.
+    expect(within(screen.getByTestId('home-kpi-row')).queryByText('Ops (7 days)')).toBeNull();
+    unmount();
+
+    // A run on record, the week not read: a dash.
+    mockRecentRunsState = auditAnswer([auditEntry()]);
+    render(<HomePage />);
+    expect(within(screen.getByTestId('kpi-card')).getAllByText('—').length).toBeGreaterThan(0);
   });
 
   it('counts in its KPI the runs that wrote to the org over seven days, as the trail counts them', () => {
     useOrgStore.setState({ orgs: [createMockOrg()], selectedOrgId: 'org-1' });
+    mockRecentRunsState = auditAnswer([auditEntry()]);
     mockWeekRunsState = auditAnswer([auditEntry()], 12);
     render(<HomePage />);
 
@@ -1030,6 +1108,7 @@ describe('HomePage', () => {
   });
 
   it('says a partial run was partial, and not a success', () => {
+    useOrgStore.setState({ orgs: [createMockOrg()] });
     mockRecentRunsState = auditAnswer([auditEntry({ outcome: 'partial' })]);
 
     render(<HomePage />);
@@ -1039,6 +1118,7 @@ describe('HomePage', () => {
   });
 
   it('says a run stopped before it wrote was stopped, as Reports says it', () => {
+    useOrgStore.setState({ orgs: [createMockOrg()] });
     mockRecentRunsState = auditAnswer([auditEntry({ outcome: 'stopped' })]);
 
     render(<HomePage />);
@@ -1048,6 +1128,7 @@ describe('HomePage', () => {
   });
 
   it('says a cancelled run was cancelled, in the panel’s language and not as a success', async () => {
+    useOrgStore.setState({ orgs: [createMockOrg()] });
     // A cancelled backup or Forge discovery used to read as a success here,
     // and every status was printed as stored, in English.
     mockRecentRunsState = auditAnswer([
