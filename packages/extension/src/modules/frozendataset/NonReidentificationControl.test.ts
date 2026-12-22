@@ -438,6 +438,80 @@ describe('NonReidentificationControl — what a record keeps on purpose', () => 
   });
 });
 
+describe('NonReidentificationControl — a value its generalizing rule writes as it was', () => {
+  const general = parsePseudonymRules({
+    rulesVersion: '1.0.0',
+    rules: {
+      'Account.Birthdate__c': { generator: 'dateMonthStart' },
+      'Account.BillingPostalCode': { generator: 'postalCodeGeneralize' },
+      'Account.ShippingPostalCode': { generator: 'postalCodeGeneralize' },
+      'Account.Latitude__c': { generator: 'geoRound1' },
+      'Account.Mileage__c': { generator: 'kmRound10' },
+      'Account.Code__c': { generator: 'contractNumber' },
+    },
+  });
+
+  /** The control's violations on one account of these fields, once anonymized. */
+  function violationsOf(fields: Record<string, unknown>) {
+    const extracted = makeExtracted();
+    extracted.objects[0].records[0].fields = { Id: SRC_ACCOUNT, ...fields };
+    const frozen = new FrozenDatasetAnonymizer().anonymize({
+      extracted,
+      rules: general,
+      pseudonymizer,
+      datasetVersion: '1.0.0',
+    });
+    return control.run(extracted, frozen, general).checks.flatMap((c) => c.violations);
+  }
+
+  it.each([
+    { Birthdate__c: '1985-06-01' },
+    { BillingPostalCode: '75000' },
+    { BillingPostalCode: '69' },
+    { Latitude__c: 48.9 },
+    { Mileage__c: 120 },
+    { Mileage__c: 0 },
+  ])('passes %j, already as general as the rule makes it', (fields) => {
+    // One contact in thirty is born on the 1st: each refused the whole extraction.
+    expect(violationsOf(fields)).toEqual([]);
+  });
+
+  it('passes a postal code that becomes the one another address of the record holds', () => {
+    expect(violationsOf({ BillingPostalCode: '13008', ShippingPostalCode: '13000' })).toEqual([]);
+  });
+
+  it('still fails a value the rule makes more general, left as it was', () => {
+    const extracted = makeExtracted();
+    const exact = { Birthdate__c: '1985-06-12', BillingPostalCode: '75012', Latitude__c: 48.87 };
+    extracted.objects[0].records[0].fields = { Id: SRC_ACCOUNT, ...exact };
+
+    const report = control.run(extracted, frozenWith(exact), general);
+
+    expect(checkByName(report, 'substitution').violations.map((v) => v.field)).toEqual([
+      'Birthdate__c',
+      'BillingPostalCode',
+      'Latitude__c',
+    ]);
+  });
+
+  it('still fails a general value copied into a field whose own rule did not write it', () => {
+    const extracted = makeExtracted();
+    extracted.objects[0].records[0].fields = {
+      Id: SRC_ACCOUNT,
+      BillingPostalCode: '75000',
+      Code__c: 'C-12',
+    };
+
+    const report = control.run(
+      extracted,
+      frozenWith({ BillingPostalCode: '75000', Code__c: '75000' }),
+      general,
+    );
+
+    expect(checkByName(report, 'substitution').violations.map((v) => v.field)).toEqual(['Code__c']);
+  });
+});
+
 describe('NonReidentificationControl — absence vs emptiness semantics', () => {
   it('absent and null clear-fields are NOT confounded with non-empty residue', () => {
     const extracted = makeExtracted();

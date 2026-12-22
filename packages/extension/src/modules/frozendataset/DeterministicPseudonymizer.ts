@@ -213,6 +213,55 @@ function instantOf(value: string): number {
 const MS_PER_DAY = 86_400_000;
 
 /**
+ * First two characters kept, the rest zeroed AT LENGTH: '75012' → '75000',
+ * and foreign 4-digit codes too: '8011' → '8000' (4-digit foreign postcodes
+ * must not slip through a 5-digit-oriented generalization). Any other code is
+ * masked by its shape past its first two characters, in every script: 'SW1A
+ * 1AA' → 'SW0X 0XX'.
+ */
+function generalizedPostalCode(value: string): string {
+  const s = value.trim();
+  return s.slice(0, 2) + s.slice(2).replace(/\p{N}/gu, '0').replace(/\p{L}/gu, 'X');
+}
+
+/** Birthdate generalization: keep year and month, snap the day to the 1st. */
+function monthStart(value: string): string {
+  const match = DATE_ONLY_REGEX.exec(value) ?? ISO_DATETIME_REGEX.exec(value);
+  // Unparseable date under a date rule: never leak — clear.
+  return match ? `${match[1]}-${match[2]}-01` : '';
+}
+
+/** Round a number with `round`, a number written as text staying text; what is no number is cleared. */
+function roundedNumber(value: unknown, round: (num: number) => number): unknown {
+  const num = typeof value === 'number' ? value : Number(String(value).trim());
+  if (!Number.isFinite(num)) {
+    return '';
+  }
+  const rounded = round(num);
+  return typeof value === 'number' ? rounded : String(rounded);
+}
+
+/**
+ * The generators that keep what is general of a value and drop the rest. They
+ * take no salt, so the control reads here what each writes: a value already in
+ * its general form — a birthdate on the 1st, the postal code 75000 — is
+ * written as it was, and is no leak.
+ */
+const GENERALIZERS: Partial<Record<PseudonymGenerator, (value: unknown) => unknown>> = {
+  postalCodeGeneralize: (value) => generalizedPostalCode(String(value)),
+  dateMonthStart: (value) => monthStart(String(value)),
+  // One decimal place: a grid of about 11 km.
+  geoRound1: (value) => roundedNumber(value, (num) => Math.round(num * 10) / 10),
+  // A counter, such as a vehicle's mileage, to the nearest ten.
+  kmRound10: (value) => roundedNumber(value, (num) => Math.round(num / 10) * 10),
+};
+
+/** What a generalizing generator writes of a value; `undefined` for any other generator. */
+export function generalizedValue(generator: PseudonymGenerator, value: unknown): unknown {
+  return GENERALIZERS[generator]?.(value);
+}
+
+/**
  * HMAC-based deterministic pseudonymizer. One instance per freeze run, built
  * with the salt its keeper gives (`FrozenSaltKeeper.forExtraction`), so the
  * salt never appears in the repository.
@@ -280,15 +329,12 @@ export class DeterministicPseudonymizer {
       case 'contractNumber':
         return this.contractNumber(String(value));
       case 'postalCodeGeneralize':
-        return this.postalCodeGeneralize(String(value));
       case 'dateMonthStart':
-        return this.dateMonthStart(String(value));
+      case 'geoRound1':
+      case 'kmRound10':
+        return generalizedValue(generator, value);
       case 'dateShift':
         return this.dateShift(value);
-      case 'geoRound1':
-        return this.roundNumber(value, 1);
-      case 'kmRound10':
-        return this.roundTo(value, 10);
       case 'redact':
         return this.redact(value);
     }
@@ -395,43 +441,6 @@ export class DeterministicPseudonymizer {
   }
 
   /**
-   * First two digits kept, the rest zeroed AT LENGTH: '75012' → '75000',
-   * and foreign 4-digit codes too: '8011' → '8000' (4-digit foreign
-   * postcodes must not slip through a 5-digit-oriented generalization). Non-numeric foreign postcodes keep their first two
-   * characters and are shape-masked beyond that.
-   */
-  private postalCodeGeneralize(value: string): string {
-    const s = value.trim();
-    if (s.length <= 2) {
-      return s;
-    }
-    if (/^\d+$/.test(s)) {
-      return s.slice(0, 2) + '0'.repeat(s.length - 2);
-    }
-    let out = s.slice(0, 2);
-    for (const ch of s.slice(2)) {
-      if (ch >= '0' && ch <= '9') {
-        out += '0';
-      } else if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z')) {
-        out += 'X';
-      } else {
-        out += ch;
-      }
-    }
-    return out;
-  }
-
-  /** Birthdate generalization: keep year and month, snap the day to the 1st. */
-  private dateMonthStart(value: string): string {
-    const match = DATE_ONLY_REGEX.exec(value) ?? ISO_DATETIME_REGEX.exec(value);
-    if (!match) {
-      // Unparseable date under a date rule: never leak — clear.
-      return '';
-    }
-    return `${match[1]}-${match[2]}-01`;
-  }
-
-  /**
    * Uniform shift of the whole dataset by `dateShiftDays` BACKWARD.
    * Date-only values stay date-only; ISO datetimes shift as instants
    * (time-of-day preserved), whatever offset the org wrote them with, and are
@@ -450,26 +459,5 @@ export class DeterministicPseudonymizer {
     }
     // Unparseable date under a date rule: never leak — clear.
     return '';
-  }
-
-  /** Round a coordinate to 1 decimal place (~11 km grid). */
-  private roundNumber(value: unknown, decimals: number): unknown {
-    const num = typeof value === 'number' ? value : Number(String(value).trim());
-    if (!Number.isFinite(num)) {
-      return '';
-    }
-    const factor = 10 ** decimals;
-    const rounded = Math.round(num * factor) / factor;
-    return typeof value === 'number' ? rounded : String(rounded);
-  }
-
-  /** Round a counter (e.g. vehicle mileage) to the nearest `step`. */
-  private roundTo(value: unknown, step: number): unknown {
-    const num = typeof value === 'number' ? value : Number(String(value).trim());
-    if (!Number.isFinite(num)) {
-      return '';
-    }
-    const rounded = Math.round(num / step) * step;
-    return typeof value === 'number' ? rounded : String(rounded);
   }
 }

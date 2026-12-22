@@ -134,6 +134,15 @@ describe('DeterministicPseudonymizer — formats', () => {
     expect(pA.pseudonymize('postalCodeGeneralize', '69003')).toBe('69000');
   });
 
+  it('postalCodeGeneralize masks any other code by its shape, in every script', () => {
+    expect(pA.pseudonymize('postalCodeGeneralize', 'SW1A 1AA')).toBe('SW0X 0XX');
+    expect(pA.pseudonymize('postalCodeGeneralize', '94043-1351')).toBe('94000-0000');
+    // Full-width digits, as a Japanese form keeps them, went out whole.
+    expect(
+      pA.pseudonymize('postalCodeGeneralize', '\uff11\uff10\uff12\u2212\uff10\uff10\uff17\uff12'),
+    ).toBe('\uff11\uff100\u22120000');
+  });
+
   it('dateMonthStart snaps to the first of the month', () => {
     expect(pA.pseudonymize('dateMonthStart', '1985-06-23')).toBe('1985-06-01');
     expect(pA.pseudonymize('dateMonthStart', '1985-06-23T10:30:00Z')).toBe('1985-06-01');

@@ -25,7 +25,7 @@
  * refuses to write anything on FAIL.
  */
 
-import type { PseudonymGenerator } from './DeterministicPseudonymizer.js';
+import { generalizedValue, type PseudonymGenerator } from './DeterministicPseudonymizer.js';
 import { knownValuesOf } from './FrozenDatasetAnonymizer.js';
 import { knownValuesLeftIn } from '../dataops/textRedaction.js';
 import { resolveGenerator, type PseudonymRulesFile } from './rulesFile.js';
@@ -221,7 +221,7 @@ export class NonReidentificationControl {
         continue;
       }
       const anonymized = frozen.fields[field];
-      if (valuesEqual(anonymized, original)) {
+      if (valuesEqual(anonymized, original) && !writtenFrom(generator, original, anonymized)) {
         violations.push({
           check: 'substitution',
           objectApiName,
@@ -248,6 +248,9 @@ export class NonReidentificationControl {
           // carries in `RecordTypeId` by design. Run against a real org, three
           // such fields made fifty "leaks" and refused the extraction.
           if (otherField === 'RecordTypeId' && recordTypeNames.has(otherValue)) {
+            continue;
+          }
+          if (writtenFrom(otherGenerator, source.fields[otherField], otherValue)) {
             continue;
           }
           violations.push({
@@ -411,6 +414,18 @@ export class NonReidentificationControl {
       }
     }
   }
+}
+
+/**
+ * Whether a value is the general form of the field's own original: a birthdate
+ * on the 1st under `dateMonthStart` is written as it was, and the postal code
+ * 13008 becomes the 13000 another address of the record holds. Neither says
+ * more than the rule lets the dataset say.
+ */
+function writtenFrom(generator: PseudonymGenerator, original: unknown, written: unknown): boolean {
+  return (
+    original !== null && original !== undefined && generalizedValue(generator, original) === written
+  );
 }
 
 /** Loose equality for substitution comparison (string/number/boolean). */
