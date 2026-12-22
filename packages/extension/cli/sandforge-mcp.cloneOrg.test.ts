@@ -880,6 +880,73 @@ describe('clone_org', () => {
   });
 });
 
+describe('the run of a plan taken up by resume, refused by its script', () => {
+  /** A plan whose run stopped part way, then whose resume its script refuses with `code`. */
+  async function refusedResume(code: string) {
+    const { ran, run } = cloneScript((args) =>
+      args.includes('--resume')
+        ? { code: 1, stdout: JSON.stringify({ refused: { code, message: '…' } }) }
+        : args.includes('--dry-run') || args[0] === '--verify'
+          ? {}
+          : { code: 130, stdout: JSON.stringify(wroteAnswer({ interrupted: true })) },
+    );
+    const c = client(run);
+    const { id } = await planned(c);
+    await c.call('clone_org', { plan: id, confirm: 'TGT' });
+    const refused = await c.call('clone_org', { plan: id, confirm: 'TGT', resume: true });
+    return { c, id, ran, refused, journal: journalOnDisk() };
+  }
+
+  it.each(['STORAGE_EXCEEDED', 'MAX_TOTAL_EXCEEDED', 'AUTOMATION_NOT_ACCEPTED'])(
+    'says on %s that the part written before is still in the target, and takes it back before a new plan',
+    async (code) => {
+      const { c, id, ran, refused, journal } = await refusedResume(code);
+      const text = textOf(refused);
+
+      expect(refused.isError).toBe(true);
+      expect(text).toContain(`The run was not taken up (${code}), and this call wrote nothing.`);
+      expect(text).toContain(`still in TGT: its journal is ${journal}`);
+      const removal = text.indexOf(
+        `run_remove with module "forge", org "TGT" and run "${journal}" takes that part back`,
+      );
+      expect(removal).toBeGreaterThan(0);
+      expect(text.indexOf('clone_org_plan again with the same parameters')).toBeGreaterThan(
+        removal,
+      );
+      expect(text).not.toContain('Nothing was written.');
+
+      // The way out it names works, as it is given.
+      const preview = await c.call('run_remove', {
+        module: 'forge',
+        org: 'TGT',
+        run: journal,
+        preview: true,
+      });
+      expect(preview.structuredContent.refusal).toBeUndefined();
+      expect(ran.at(-1)?.args).toEqual(expect.arrayContaining(['--remove', journal, '--preview']));
+      // And the run can still be taken up, what refused it put right.
+      expect(await openClonePlan(journalDir, id, clock)).toMatchObject({
+        state: 'written',
+        journal,
+      });
+      expect(text.includes(`clone_org with plan "${id}", resume: true and confirm "TGT"`)).toBe(
+        code !== 'MAX_TOTAL_EXCEEDED',
+      );
+      await c.close();
+    },
+  );
+
+  it('sends back to resume, never to the plan alone, once the day’s requests are spent', async () => {
+    const { c, id, refused } = await refusedResume('API_BUDGET_EXCEEDED');
+
+    expect(textOf(refused)).toContain(
+      `clone_org with plan "${id}", resume: true and confirm "TGT" again once the org has the requests`,
+    );
+    expect(textOf(refused)).not.toContain('still holds until');
+    await c.close();
+  });
+});
+
 describe('a call still running after its hold', () => {
   /**
    * A hold long enough for what ends at once — a dry run stood in for, a run

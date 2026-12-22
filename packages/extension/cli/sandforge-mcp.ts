@@ -113,6 +113,7 @@ import {
   type RunOnDisk,
   type RunSummaryRead,
 } from './mcpRuns.js';
+import { refusedRunWords, takeBackWords } from './mcpClonePlanRuns.js';
 import {
   PLAN_ID,
   addClonePlanRun,
@@ -1695,20 +1696,6 @@ const FIT_WITHIN_MOST_MB = 1_000_000;
 const CLONE_ORG_ARGS: readonly string[] = ['plan', 'confirm', 'resume'];
 
 /**
- * The refusals of a run of a plan that only a new plan answers: its copy
- * changed or gone, a source that grew past its count, a target with less
- * room or more automation than it was planned with. Its receipt is marked
- * dead, and `clone_org` refuses it after.
- */
-const PLAN_NO_LONGER_HOLDS: ReadonlySet<string> = new Set([
-  'SAMPLE_PLAN_MISMATCH',
-  'SAMPLE_PLAN_GONE',
-  'MAX_TOTAL_EXCEEDED',
-  'STORAGE_EXCEEDED',
-  'AUTOMATION_NOT_ACCEPTED',
-]);
-
-/**
  * The window of dates a sample draws its roots in, as `fitWindow` takes it:
  * the field, then its bounds — a date or an instant in UTC, either left out —
  * or its last days.
@@ -2319,7 +2306,8 @@ async function settleCloneOrg(prepared: PlanToWrite, settling: Settling): Promis
   const { ran, launch, parts, context } = settling;
   const { receipt } = prepared;
   const answer = objectOf(parts.answer);
-  const journal = journalOfAnswer(answer) ?? (await readRunSummary(launch.summary))?.journal;
+  const journal =
+    journalOfAnswer(answer) ?? (await readRunSummary(launch.summary))?.journal ?? prepared.journal;
   await endClonePlanRun(context.journalDir, receipt.id, launch.handle, {
     code: ran.code,
     ...(journal !== undefined ? { journal } : {}),
@@ -2327,11 +2315,7 @@ async function settleCloneOrg(prepared: PlanToWrite, settling: Settling): Promis
   const head: string[] = [];
   const added = [...parts.added];
   let structured = parts.structured;
-  const takeBack =
-    journal !== undefined
-      ? `run_remove with module "forge", org "${receipt.target}" and run "${journal}" takes it ` +
-        'back: preview: true first says what it would delete.'
-      : undefined;
+  const takeBack = journal !== undefined ? takeBackWords(receipt.target, journal) : undefined;
   const refusal = objectOf(answer.refused);
   const code = stringOf(refusal.code);
   if (ANSWERED.has(ran.code)) {
@@ -2366,28 +2350,14 @@ async function settleCloneOrg(prepared: PlanToWrite, settling: Settling): Promis
             `${receipt.expiresAt}, and clone_org with it writes it.`,
     );
     added.push(...rewindHint(answer));
-  } else if (code !== undefined && PLAN_NO_LONGER_HOLDS.has(code)) {
-    await markClonePlanDead(context.journalDir, receipt.id, code, context.now());
-    added.push(
-      `The plan no longer holds (${code}): what it was drawn or counted from changed since. ` +
-        'clone_org_plan again with the same parameters says what a clone would write now; show ' +
-        'the person its question, then clone_org with its plan. Nothing was written.',
-    );
-  } else if (code === 'API_BUDGET_EXCEEDED') {
-    added.push(
-      `Plan "${receipt.id}" still holds until ${receipt.expiresAt}: clone_org with it again ` +
-        'once the org has the requests it takes, within its day, or clone_org_plan again. ' +
-        'Nothing was written.',
-    );
-  } else if (code === 'RESUME_UNCERTAIN') {
+  } else if (code !== undefined) {
     const retryAt = stringOf(refusal.retryAt);
-    added.push(
-      retryAt !== undefined
-        ? `clone_org with plan "${receipt.id}", resume: true and confirm "${receipt.target}" ` +
-            `again from ${retryAt}, once the calls the run left under way have ended. Nothing ` +
-            'was written.'
-        : `${takeBack ?? 'run_remove takes back what it wrote'} Nothing was written.`,
-    );
+    const said = refusedRunWords(receipt, prepared.journal, {
+      code,
+      ...(retryAt !== undefined ? { retryAt } : {}),
+    });
+    if (said.dead) await markClonePlanDead(context.journalDir, receipt.id, code, context.now());
+    added.push(...said.words);
   }
   return { ...parts, head, added, structured };
 }
