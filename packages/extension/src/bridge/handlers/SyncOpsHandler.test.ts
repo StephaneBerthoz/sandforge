@@ -1381,6 +1381,29 @@ describe('SyncOpsHandler', () => {
       expect((queue[0].payload.config as { id: string }).id).toBe('cfg-1');
     });
 
+    it('does not queue a run asked to mute the automation, which a replay would run unmuted', async () => {
+      const offlineManager = wireOfflineManager();
+      mockGetConn.mockRejectedValue(
+        Object.assign(new Error('getaddrinfo ENOTFOUND login.salesforce.com'), {
+          code: 'ENOTFOUND',
+        }),
+      );
+
+      await handler.handle(
+        inboundRequest({
+          id: 'sync-offline-muted',
+          type: 'sync:execute',
+          timestamp: Date.now(),
+          payload: { config: validSyncConfig(), muteAutomation: true },
+        }),
+      );
+
+      expect(offlineManager.getQueueSize()).toBe(0);
+      const postToWebview = deps.broker.postToWebview as ReturnType<typeof vi.fn>;
+      const types = postToWebview.mock.calls.map((c) => (c[0] as BaseMessage).type);
+      expect(types).toContain('operation:failed');
+    });
+
     it('does NOT enqueue when the failure is a Salesforce API error', async () => {
       const offlineManager = wireOfflineManager();
 

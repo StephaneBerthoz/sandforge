@@ -3195,11 +3195,12 @@ export class SyncOpsHandler implements DomainHandler {
       // surfaces through the normal operation:failed channel and that's it.
       // A run asked to take a checkpoint first is not queued either: replayed
       // from its configuration alone, it would write with no checkpoint to
-      // rewind it to, which the person had asked for. Nor is one that had
+      // rewind it to, which the person had asked for. Nor is one asked to mute
+      // the target's automation, which a replay ran unmuted, or one that had
       // written: replayed whole, it inserted its first objects twice.
       const replayable =
         isNetworkError(err) && triggeredBy !== 'rerun' && checkpointFirst === undefined;
-      if (replayable && !wrote && this.deps.infraServices?.offlineManager) {
+      if (replayable && !wrote && !muteAutomation && this.deps.infraServices?.offlineManager) {
         const queued = this.deps.infraServices.offlineManager.enqueue({
           id: operationId,
           type: 'sync',
@@ -3215,7 +3216,7 @@ export class SyncOpsHandler implements DomainHandler {
         );
       } else if (replayable) {
         this.deps.log(
-          `[OFFLINE] sync not queued for replay (it wrote before the cut): ${operationId}`,
+          `[OFFLINE] sync not queued for replay (${wrote ? 'it wrote before the cut' : 'it mutes the automation'}): ${operationId}`,
         );
       }
       // Dual channel, single display (see startExecution): operation:failed
