@@ -8,7 +8,7 @@ Called Migration until 1.83.0: the page moves no data, and the panel's command p
 
 1. Press Browse… and pick your SFDMU export.json, or paste its absolute path in File path.
 2. Press Import: SandForge reads the file and writes nothing to any org.
-3. Under Object Set, check each object's operation, what it is matched on (External ID or fields), batch size and WHERE clause.
+3. Under Object Set, check each object's operation, match (External ID or fields) and WHERE clause.
 4. Pick the Source org and the Target org, name it, and press Save as a Sync configuration.
 5. Press Open in Sync: Simulate checks it there, and Run the sync writes it.
 

@@ -4379,7 +4379,7 @@
     "migration": {
       "step1": "Klicken Sie auf Durchsuchen… und wählen Sie Ihre SFDMU-export.json, oder fügen Sie ihren absoluten Pfad unter Dateipfad ein.",
       "step2": "Klicken Sie auf Importieren: SandForge liest die Datei und schreibt in keine Org.",
-      "step3": "Prüfen Sie unter Objektgruppe für jedes Objekt die Operation, worüber es abgeglichen wird (Externe ID oder Felder), die Stapelgröße und die WHERE-Klausel.",
+      "step3": "Prüfen Sie unter Objektgruppe für jedes Objekt die Operation, worüber es abgeglichen wird (Externe ID oder Felder) und die WHERE-Klausel.",
       "step4": "Wählen Sie die Quell-Org und die Ziel-Org, benennen Sie sie und klicken Sie auf Als Sync-Konfiguration speichern.",
       "step5": "Klicken Sie auf In Sync öffnen: Simulieren prüft sie dort, Synchronisierung starten schreibt sie.",
       "tip": "Eine CSV-Datei mit Datensätzen gehört in den CSV-Upload von Seed, der ihre Zeilen lädt. Nur Sync schreibt, nachdem Production Guard den Lauf beurteilt hat."

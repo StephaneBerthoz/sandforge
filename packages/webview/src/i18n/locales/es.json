@@ -4379,7 +4379,7 @@
     "migration": {
       "step1": "Pulse Examinar… y elija su export.json de SFDMU, o pegue su ruta absoluta en Ruta del archivo.",
       "step2": "Pulse Importar: SandForge lee el archivo y no escribe en ninguna org.",
-      "step3": "En Conjunto de objetos, revise la operación de cada objeto, por qué se empareja (ID externo o campos), el tamaño de lote y la Cláusula WHERE.",
+      "step3": "En Conjunto de objetos, revise la operación de cada objeto, por qué se empareja (ID externo o campos) y la Cláusula WHERE.",
       "step4": "Elija la Org de origen y la Org de destino, póngale un nombre y pulse Guardar como configuración de Sync.",
       "step5": "Pulse Abrir en Sync: Simular la comprueba allí y Ejecutar la sincronización la escribe.",
       "tip": "Un archivo CSV de registros va a Subir CSV de Seed, que carga sus filas. Solo Sync escribe, después de que Production Guard juzgue la ejecución."

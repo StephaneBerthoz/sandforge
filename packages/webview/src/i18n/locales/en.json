@@ -4379,7 +4379,7 @@
     "migration": {
       "step1": "Press Browse… and pick your SFDMU export.json, or paste its absolute path in File path.",
       "step2": "Press Import: SandForge reads the file and writes nothing to any org.",
-      "step3": "Under Object Set, check each object's operation, what it is matched on (External ID or fields), batch size and WHERE clause.",
+      "step3": "Under Object Set, check each object's operation, match (External ID or fields) and WHERE clause.",
       "step4": "Pick the Source org and the Target org, name it, and press Save as a Sync configuration.",
       "step5": "Press Open in Sync: Simulate checks it there, and Run the sync writes it.",
       "tip": "A CSV file of records goes to Seed's CSV Upload, which loads its rows. Only Sync writes, once Production Guard has judged the run."
