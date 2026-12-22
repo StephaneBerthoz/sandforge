@@ -17,7 +17,7 @@ import { resetSfReading } from './sfRun';
 import { connectionCheckRequests } from './connectionChecks';
 import type { OrgRegistry } from './OrgRegistry';
 import type { OrgManager } from './OrgManager';
-import type { SalesforceOrg, ConnectionConfig } from '@sandforge/shared';
+import type { SalesforceOrg, ConnectionConfig, UUID } from '@sandforge/shared';
 import { OrgSafetyTier } from '@sandforge/shared';
 
 const mockIdentity = vi.fn();
@@ -665,6 +665,114 @@ describe('ConnectionHelper', () => {
       );
       // Persist happens only AFTER the new token is validated.
       expect(orgRegistry.saveOrg).not.toHaveBeenCalled();
+    });
+
+    describe('an org disconnected while it is being connected to', () => {
+      /** The two stores a disconnect empties, and the disconnect as the panel does it. */
+      function connectedStores(): {
+        orgManager: OrgManager;
+        orgRegistry: OrgRegistry;
+        kept: () => { listed: boolean; token: string | undefined; pooled: boolean };
+        disconnect: () => Promise<void>;
+      } {
+        let listed: SalesforceOrg | undefined = makeOrg();
+        let stored: ConnectionConfig | undefined = makeCreds();
+        const orgManager = {
+          ...createMockOrgManager(),
+          getOrg: () => listed,
+        } as unknown as OrgManager;
+        const removeOrg = vi.fn(async () => {
+          stored = undefined;
+          await Promise.resolve();
+          listed = undefined;
+        });
+        const orgRegistry = {
+          ...createMockOrgRegistry(),
+          getCredentials: () => Promise.resolve(stored),
+          saveOrg: vi.fn(async (org: SalesforceOrg, creds: ConnectionConfig) => {
+            listed = org;
+            await Promise.resolve();
+            stored = creds;
+          }),
+          removeOrg,
+        } as unknown as OrgRegistry;
+        return {
+          orgManager,
+          orgRegistry,
+          kept: () => ({
+            listed: listed !== undefined,
+            token: stored?.accessToken,
+            pooled: getConnectionPool().get('org-1' as UUID) !== undefined,
+          }),
+          disconnect: async () => {
+            getConnectionPool().remove('org-1' as UUID);
+            await removeOrg();
+          },
+        };
+      }
+
+      const NOTHING = { listed: false, token: undefined, pooled: false };
+
+      it('stays disconnected when its session was being renewed', async () => {
+        const { orgManager, orgRegistry, kept, disconnect } = connectedStores();
+        mockIdentity
+          .mockRejectedValueOnce(new Error('INVALID_SESSION_ID'))
+          .mockImplementationOnce(async () => {
+            await disconnect();
+            return { user_id: 'u1' };
+          });
+        mockCliInvoker
+          .mockResolvedValueOnce({ stdout: '{"result":{}}', stderr: '' } as never)
+          .mockResolvedValueOnce({
+            stdout: JSON.stringify({ result: { accessToken: 'fresh-token' } }),
+            stderr: '',
+          } as never);
+
+        await expect(getJsforceConnection('org-1', orgRegistry, orgManager)).rejects.toThrow(
+          '"test-org" was disconnected while SandForge was connecting to it.',
+        );
+
+        expect(kept()).toEqual(NOTHING);
+        expect(getCircuitBreaker('org-1').getState()).toBe('closed');
+        expect(orgManager.updateStatus).not.toHaveBeenCalled();
+      });
+
+      it('stays disconnected when the renewed token was being stored', async () => {
+        const { orgManager, orgRegistry, kept, disconnect } = connectedStores();
+        const save = orgRegistry.saveOrg.bind(orgRegistry);
+        orgRegistry.saveOrg = async (org, creds) => {
+          const saving = save(org, creds);
+          await disconnect();
+          await saving;
+        };
+        mockIdentity
+          .mockRejectedValueOnce(new Error('INVALID_SESSION_ID'))
+          .mockResolvedValueOnce({ user_id: 'u1' });
+        mockCliInvoker
+          .mockResolvedValueOnce({ stdout: '{"result":{}}', stderr: '' } as never)
+          .mockResolvedValueOnce({
+            stdout: JSON.stringify({ result: { accessToken: 'fresh-token' } }),
+            stderr: '',
+          } as never);
+
+        await expect(getJsforceConnection('org-1', orgRegistry, orgManager)).rejects.toThrow(
+          /was disconnected while/,
+        );
+        expect(kept()).toEqual(NOTHING);
+      });
+
+      it('leaves no session in the pool when its check was still running', async () => {
+        const { orgManager, orgRegistry, kept, disconnect } = connectedStores();
+        mockIdentity.mockImplementationOnce(async () => {
+          await disconnect();
+          return { user_id: 'u1' };
+        });
+
+        await expect(getJsforceConnection('org-1', orgRegistry, orgManager)).rejects.toThrow(
+          /was disconnected while/,
+        );
+        expect(kept()).toEqual(NOTHING);
+      });
     });
 
     it('should adopt the CLI instanceUrl when it moved (sandbox refresh / My Domain change)', async () => {

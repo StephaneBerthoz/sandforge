@@ -364,6 +364,21 @@ export async function sessionConnection(session: {
 }
 
 /**
+ * The org was disconnected while {@link getJsforceConnection} was checking or
+ * renewing its session. Nothing failed: neither the circuit breaker nor the
+ * org's status hears of it.
+ */
+class DisconnectedMeanwhileError extends Error {
+  constructor(alias: string) {
+    super(
+      `"${alias}" was disconnected while SandForge was connecting to it. ` +
+        'Connect it again to use it.',
+    );
+    this.name = 'DisconnectedMeanwhileError';
+  }
+}
+
+/**
  * Create a jsforce Connection for a given org.
  *
  * 1. Reads credentials from OrgRegistry (SecretVault)
@@ -499,6 +514,11 @@ async function checkedConnection(
 
   // Validate with a lightweight call, wrapped by the circuit breaker
   const start = Date.now();
+  // Asked again before a session is kept: a renewal takes seconds, and one that
+  // ended after a disconnect put the org and its token back.
+  const refuseIfDisconnected = (): void => {
+    if (!orgManager.getOrg(orgId)) throw new DisconnectedMeanwhileError(org.alias);
+  };
   const identityTimeoutMessage = `identity check did not answer within ${IDENTITY_TIMEOUT_MS / 1000} s`;
   try {
     const identity = await connectionCheck(conn, () =>
@@ -506,6 +526,7 @@ async function checkedConnection(
     );
     const latency = Date.now() - start;
     circuitBreaker.recordSuccess();
+    refuseIfDisconnected();
     connectionPool.acquire(uid, credentials.instanceUrl, credentials.accessToken);
     connectionPool.recordLatency(uid, latency);
     lastValidatedAt.set(orgId, Date.now());
@@ -515,6 +536,7 @@ async function checkedConnection(
     const latency = Date.now() - start;
     connectionPool.remove(uid);
     lastValidatedAt.delete(orgId);
+    if (err instanceof DisconnectedMeanwhileError) throw err;
 
     // Authentication failure (expired/revoked token): attempt ONE token
     // refresh via the SF CLI, then re-validate the rebuilt connection ONCE.
@@ -551,6 +573,8 @@ async function checkedConnection(
           withDeadline(refreshedConn.identity(), IDENTITY_TIMEOUT_MS, identityTimeoutMessage),
         );
 
+        refuseIfDisconnected();
+
         // Persist only AFTER the new credentials have been validated — a CLI
         // token rejected by identity() must never reach the vault.
         await orgRegistry.saveOrg(org, {
@@ -558,6 +582,11 @@ async function checkedConnection(
           accessToken: fresh.accessToken,
           instanceUrl,
         });
+        if (!orgManager.getOrg(orgId)) {
+          // Disconnected as the token was being stored: it goes again.
+          await orgRegistry.removeOrg(orgId);
+          refuseIfDisconnected();
+        }
 
         // Recovered: an expired token is not an infrastructure failure, so
         // it must not count towards the circuit breaker threshold.
@@ -570,6 +599,7 @@ async function checkedConnection(
         reportIdentity(orgId, refreshedIdentity);
         return refreshedConn;
       } catch (recoveryErr: unknown) {
+        if (recoveryErr instanceof DisconnectedMeanwhileError) throw recoveryErr;
         // Refresh failed or the new token was rejected too: this DOES count
         // as a breaker failure, and the user gets an actionable message.
         circuitBreaker.recordFailure();
