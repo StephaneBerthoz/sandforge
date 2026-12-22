@@ -70,6 +70,7 @@ describe('org:connect answers on every branch', () => {
   it('answers when the SF CLI is missing', async () => {
     deps.sfdxBridge = {
       isCliAvailable: vi.fn().mockResolvedValue(false),
+      cliTimedOut: () => false,
     } as unknown as HandlerDeps['sfdxBridge'];
 
     await new OrgHandler(deps).handle(connectMsg({ authMethod: 'sfdx_import' }));
@@ -88,6 +89,7 @@ describe('org:connect answers on every branch', () => {
     // nobody could click, on the first screen a new user sees.
     deps.sfdxBridge = {
       isCliAvailable: vi.fn().mockResolvedValue(false),
+      cliTimedOut: () => false,
     } as unknown as HandlerDeps['sfdxBridge'];
 
     await new OrgHandler(deps).handle(connectMsg({ authMethod, ...extra }));
@@ -169,7 +171,7 @@ describe('org:connect answers on every branch', () => {
       expect.objectContaining({
         type: 'org:cli-status:response',
         correlationId: 'req-cli',
-        payload: { available: true, orgCount: 3 },
+        payload: { available: true, cli: 'found', orgCount: 3 },
       }),
     ]);
   });
@@ -177,6 +179,7 @@ describe('org:connect answers on every branch', () => {
   it('says the CLI is missing rather than failing when it cannot be run', async () => {
     deps.sfdxBridge = {
       isCliAvailable: vi.fn().mockRejectedValue(new Error('spawn sf ENOENT')),
+      cliTimedOut: () => false,
     } as unknown as HandlerDeps['sfdxBridge'];
 
     await new OrgHandler(deps, { countCliOrgs: () => Promise.reject(new Error('EACCES')) }).handle({
@@ -188,7 +191,46 @@ describe('org:connect answers on every branch', () => {
     const reply = (deps.broker.postToWebview as ReturnType<typeof vi.fn>).mock.calls[0][0] as {
       payload: Record<string, unknown>;
     };
-    expect(reply.payload).toEqual({ available: false, orgCount: 0 });
+    expect(reply.payload).toEqual({ available: false, cli: 'missing', orgCount: 0 });
+  });
+
+  describe('a CLI that is there and does not answer in time', () => {
+    beforeEach(() => {
+      deps.sfdxBridge = {
+        isCliAvailable: vi.fn().mockResolvedValue(false),
+        cliTimedOut: () => true,
+      } as unknown as HandlerDeps['sfdxBridge'];
+    });
+
+    it('is said to be slow when the page asks, not missing', async () => {
+      await new OrgHandler(deps, { countCliOrgs: () => Promise.resolve(1) }).handle({
+        id: 'req-cli',
+        type: 'org:cli-status',
+        timestamp: Date.now(),
+      } as never);
+
+      const reply = (deps.broker.postToWebview as ReturnType<typeof vi.fn>).mock.calls[0][0] as {
+        payload: Record<string, unknown>;
+      };
+      expect(reply.payload).toEqual({ available: false, cli: 'timedOut', orgCount: 1 });
+    });
+
+    it.each(['sfdx_import', 'oauth_web'])(
+      'refuses a connection by a code of its own, with nothing to install (%s)',
+      async (authMethod) => {
+        await new OrgHandler(deps, { listCliOrgs: async () => [] }).handle(
+          connectMsg({ authMethod }),
+        );
+
+        const posted = (deps.broker.postToWebview as ReturnType<typeof vi.fn>).mock.calls.map(
+          (c) => c[0] as { type: string; payload: Record<string, unknown> },
+        );
+        expect(posted.find((m) => m.type === 'org:error')?.payload.code).toBe('SF_CLI_TIMED_OUT');
+        const toast = posted.find((m) => m.type === 'notification');
+        expect(toast?.payload.message).toContain('did not answer within 30 seconds');
+        expect(toast?.payload).not.toHaveProperty('actions');
+      },
+    );
   });
 
   it('answers on a successful SF CLI import', async () => {

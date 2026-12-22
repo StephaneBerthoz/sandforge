@@ -565,14 +565,20 @@ describe('OrgManagerPage', () => {
   });
 
   it('links to the CLI install page when the connect failed on a missing CLI', () => {
-    // The toast with the install link dismisses; the banner is what stays on
-    // screen, and it named the problem without saying where to fix it.
-    mockConnectState = { ...mockConnectState, loading: false, error: SF_CLI_MISSING_MESSAGE };
+    // The toast with the install link dismisses; the notice is what stays on
+    // screen, and says it once, not under a red error in English too.
+    mockConnectState = {
+      ...mockConnectState,
+      loading: false,
+      error: SF_CLI_MISSING_MESSAGE,
+      errorCode: 'SF_CLI_NOT_FOUND',
+    };
     render(<OrgManagerPage />);
 
-    const link = screen.getByTestId('org-connect-error-cli-install') as HTMLAnchorElement;
+    const link = screen.getByTestId('org-cli-install') as HTMLAnchorElement;
     expect(link.getAttribute('href')).toBe(SF_CLI_INSTALL_URL);
     expect(link.textContent).toBe('Install the Salesforce CLI');
+    expect(screen.queryByTestId('org-connect-error')).toBeNull();
   });
 
   it('offers no install link for a connect failure that is not about the CLI', () => {
@@ -580,7 +586,7 @@ describe('OrgManagerPage', () => {
     render(<OrgManagerPage />);
 
     expect(screen.getByTestId('org-connect-error')).toBeDefined();
-    expect(screen.queryByTestId('org-connect-error-cli-install')).toBeNull();
+    expect(screen.queryByTestId('org-cli-install')).toBeNull();
   });
 
   it('should collapse the inline form when the connect succeeds', () => {

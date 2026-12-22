@@ -138,6 +138,20 @@ describe('SfdxBridge', () => {
       const result = await bridge.isCliAvailable();
 
       expect(result).toBe(false);
+      expect(bridge.cliTimedOut()).toBe(false);
+    });
+
+    it('tells a CLI that ran out of its time from one that is not there, until it answers', async () => {
+      mockExec.mockRejectedValueOnce(
+        Object.assign(new Error('Command failed: sf --version'), { killed: true }) as never,
+      );
+
+      expect(await bridge.isCliAvailable()).toBe(false);
+      expect(bridge.cliTimedOut()).toBe(true);
+
+      mockExec.mockResolvedValueOnce({ stdout: 'sf 2.x', stderr: '' } as never);
+      expect(await bridge.isCliAvailable()).toBe(true);
+      expect(bridge.cliTimedOut()).toBe(false);
     });
 
     it('starts sf once for all who ask at once, and keeps a yes', async () => {

@@ -1,6 +1,6 @@
 ## Connectez votre première org
 
-SandForge s'appuie sur vos orgs Salesforce déjà authentifiées. Les deux chemins ci-dessous nécessitent la [Salesforce CLI](https://developer.salesforce.com/tools/salesforcecli) (`sf`) installée et présente dans votre PATH : la connexion par navigateur est elle aussi exécutée par la CLI.
+SandForge s'appuie sur vos orgs Salesforce déjà authentifiées. Les deux chemins ci-dessous nécessitent la [Salesforce CLI](https://developer.salesforce.com/tools/salesforcecli) (`sf`) installée et présente dans votre PATH : la connexion par navigateur est elle aussi exécutée par la CLI. Vous venez de l'installer ? Quittez complètement VS Code et rouvrez-le : cette fenêtre a démarré avant l'installation.
 
 1. Cliquez sur **Importer depuis la Salesforce CLI** pour récupérer toutes les orgs déjà authentifiées dans la Salesforce CLI — le chemin le plus rapide.
 2. Ou cliquez sur **Se connecter dans le navigateur** pour connecter une org depuis la page de connexion de Salesforce.

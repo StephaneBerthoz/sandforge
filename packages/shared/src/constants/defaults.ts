@@ -168,14 +168,15 @@ export const DEFAULT_SOQL_LIMITS = {
   singleRecord: 1,
 } as const;
 
-/**
- * What the host says when `sf` is not on PATH, and where to get it.
- *
- * Shared rather than written twice: the connect error the webview receives is
- * a message string, not a code, and the OrgManager banner offers the install
- * link only when it recognises this exact sentence.
- */
+/** What the host says when `sf` is not on PATH, under the code `SF_CLI_NOT_FOUND`. */
 export const SF_CLI_MISSING_MESSAGE = 'Salesforce CLI (sf) not found on PATH.';
+
+/**
+ * What the host says when `sf` is there and took too long to say its version,
+ * under the code `SF_CLI_TIMED_OUT`: nothing is to install, it is to ask again.
+ */
+export const SF_CLI_TIMED_OUT_MESSAGE =
+  'The Salesforce CLI (sf) did not answer within 30 seconds. Try again: its first start can be slow.';
 
 /** Salesforce's own install page for the `sf` CLI. */
 export const SF_CLI_INSTALL_URL = 'https://developer.salesforce.com/tools/salesforcecli';

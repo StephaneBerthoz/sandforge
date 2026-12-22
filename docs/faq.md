@@ -295,11 +295,12 @@ Yes. SandForge uses Salesforce CLI (`sf`) for authentication and supports all or
 
 **Solutions:**
 
-1. Verify your Salesforce CLI is authenticated: `sf org list` should show your org
-2. Re-authenticate if needed: `sf org login web --alias my-sandbox`
-3. For **Import from Salesforce CLI**: make sure the CLI session is not expired. Run `sf org open --target-org my-sandbox` to refresh.
-4. For Username/Password auth: verify your security token is correct (check your email for the token from Salesforce)
-5. Check that your org is accessible (not locked or deactivated)
+1. The page says the Salesforce CLI does not answer, and you have just installed it: click **Check again**. If it is still missing, quit VS Code completely and open it again: this window started before the install, and keeps the PATH it had then. In a WSL, SSH or container window, install the CLI there
+2. Verify your Salesforce CLI is authenticated: `sf org list` should show your org
+3. Re-authenticate if needed: `sf org login web --alias my-sandbox`
+4. For **Import from Salesforce CLI**: make sure the CLI session is not expired. Run `sf org open --target-org my-sandbox` to refresh.
+5. For Username/Password auth: verify your security token is correct (check your email for the token from Salesforce)
+6. Check that your org is accessible (not locked or deactivated)
 
 ### Bulk operations failing
 

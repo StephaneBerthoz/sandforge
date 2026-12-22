@@ -20,8 +20,6 @@ import type {
   OrgDeviceCode,
 } from '@sandforge/shared';
 import {
-  SF_CLI_INSTALL_URL,
-  SF_CLI_MISSING_MESSAGE,
   SF_DEVICE_CODE_LIFETIME_MS,
   bannerHintOf,
   holdsProductionCopy,
@@ -45,6 +43,8 @@ import { OrgCard } from './OrgCard';
 import { OrgEditDialog } from './OrgEditDialog';
 import type { OrgEditPayload } from './OrgEditDialog';
 import { DeviceCodePanel } from './DeviceCodePanel';
+import { CliStatusNotice } from './CliStatusNotice';
+import { useCliStatus } from './useCliStatus';
 import { DisconnectBackups, DisconnectCheckpoints, useKeptListing } from './DisconnectBackups';
 import { canFill, orgToFill } from '../../utils/orgToFill';
 import { fillIntentOf } from '../../navigation/heroFor';
@@ -86,6 +86,12 @@ function readDeviceCode(payload: unknown): OrgDeviceCode | null {
   return { userCode, verificationUri, expiresAt };
 }
 
+/** What the CLI did, by the code of the connection it stopped. */
+const CLI_REFUSALS: Readonly<Record<string, 'missing' | 'timedOut' | undefined>> = {
+  SF_CLI_NOT_FOUND: 'missing',
+  SF_CLI_TIMED_OUT: 'timedOut',
+};
+
 /** Payload shape returned by org:list:response. */
 interface OrgListPayload {
   orgs: SalesforceOrg[];
@@ -95,12 +101,6 @@ interface OrgListPayload {
 interface OrgStatusPayload {
   orgId: string;
   status: string;
-}
-
-/** What the host answers to `org:cli-status`: whether `sf` answers, and how many orgs it holds. */
-interface CliStatusPayload {
-  available: boolean;
-  orgCount: number;
 }
 
 /** What the host answers to `org:open-in-browser`: what the browser did. */
@@ -419,13 +419,6 @@ export const OrgManagerPage: React.FC = () => {
   // Fetch org list on mount via bridge
   const orgListQuery = useBridgeQuery<OrgListPayload>('org:list');
 
-  // Whether the CLI answers, asked as the page opens: two of the ways to
-  // connect run on it, and its absence was found only after a click.
-  const cliStatusQuery = useBridgeQuery<CliStatusPayload>('org:cli-status');
-  const cliMissing = cliStatusQuery.data?.available === false;
-  const cliHoldsNoOrg =
-    cliStatusQuery.data?.available === true && cliStatusQuery.data.orgCount === 0;
-
   useEffect(() => {
     if (orgListQuery.data) {
       useOrgStore.getState().setOrgs(orgListQuery.data.orgs);
@@ -475,7 +468,20 @@ export const OrgManagerPage: React.FC = () => {
   const [openingOrg, setOpeningOrg] = useState<SalesforceOrg | null>(null);
 
   const isConnecting = connectMutation.loading || deviceMutation.loading;
-  const connectError = connectMutation.error ?? deviceMutation.error;
+  // A connection the CLI did not answer for: the notice on the CLI says it,
+  // with what to do, in place of a red error above it.
+  const cliRefusal = CLI_REFUSALS[connectMutation.errorCode ?? deviceMutation.errorCode ?? ''];
+  // Whether the CLI answers, asked as the page opens: two of the ways to
+  // connect run on it, and its absence was found only after a click.
+  const cli = useCliStatus(cliRefusal !== undefined, () => {
+    if (cliRefusal === undefined) return;
+    connectMutation.reset();
+    deviceMutation.reset();
+  });
+  const cliTrouble = cliRefusal ?? (cli.state === 'found' ? undefined : cli.state);
+  const cliHoldsNoOrg = cli.state === 'found' && cli.orgCount === 0;
+  const connectError =
+    cliRefusal === undefined ? (connectMutation.error ?? deviceMutation.error) : null;
   const connectHint = connectError
     ? bannerHintOf(
         connectError,
@@ -933,21 +939,13 @@ export const OrgManagerPage: React.FC = () => {
           </button>
         </div>
 
-        {cliMissing && (
-          <div
-            className="border-t border-(--sf-border) bg-(--sf-bg-secondary) px-4 py-2 text-xs text-status-warning"
-            data-testid="org-cli-missing"
-          >
-            {t('org.cliMissing')}{' '}
-            <a
-              href={SF_CLI_INSTALL_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="underline text-(--sf-text-link)"
-            >
-              {t('org.installCli')}
-            </a>
-          </div>
+        {cliTrouble && (
+          <CliStatusNotice
+            state={cliTrouble}
+            checking={cli.checking}
+            stillMissing={cli.checkedAgain || cliRefusal !== undefined}
+            onCheck={cli.check}
+          />
         )}
         {/* A CLI holding no org is how a first run starts, not a failure:
             said as information, before a click when the CLI already said
@@ -992,23 +990,6 @@ export const OrgManagerPage: React.FC = () => {
             data-testid="org-connect-error"
           >
             <span className="font-semibold">{t('common.orgStatus_error')}</span> — {connectError}
-            {/* The banner is the only place this failure survives once the
-                toast is gone, and the CLI is what two of the three working
-                auth methods run on. VS Code opens the link in the browser. */}
-            {connectError.includes(SF_CLI_MISSING_MESSAGE) && (
-              <>
-                {' '}
-                <a
-                  href={SF_CLI_INSTALL_URL}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="underline text-(--sf-text-link)"
-                  data-testid="org-connect-error-cli-install"
-                >
-                  {t('org.installCli')}
-                </a>
-              </>
-            )}
             {/* An org whose edition has no API, or a user without API
                 Enabled, is refused as soon as SandForge calls it: said by
                 the error catalogue, with what to do. */}

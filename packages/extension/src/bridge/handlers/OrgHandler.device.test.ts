@@ -115,6 +115,7 @@ function createDeps(): HandlerDeps {
     authProvider: {} as HandlerDeps['authProvider'],
     sfdxBridge: {
       isCliAvailable: vi.fn().mockResolvedValue(true),
+      cliTimedOut: () => false,
       loginWithRefreshToken: vi.fn().mockResolvedValue({
         username: 'jane@example.com',
         orgId: '00D000000000001AAA',

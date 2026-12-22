@@ -658,19 +658,33 @@ export class SfdxBridge {
     return this.cliCheck;
   }
 
+  /** Whether the last `sf --version` ran out of its time, where a missing `sf` fails at once. */
+  private versionTimedOut = false;
+
   /**
    * Verify that sf CLI is available on PATH. Given 30 s: on a managed laptop,
    * `sf --version` took 13 s started by the editor, and a CLI that answered
    * past 10 s was said to be missing.
    */
   private async cliStarts(): Promise<boolean> {
+    this.versionTimedOut = false;
     try {
       const { stdout } = await execAsync('sf --version', { timeout: CLI_VERSION_TIMEOUT_MS });
       this.versionAnswer = quoted(stdout) ?? '';
       return true;
-    } catch {
+    } catch (err: unknown) {
+      this.versionTimedOut = (err as SfFailure | undefined)?.killed === true;
       return false;
     }
+  }
+
+  /**
+   * Whether the CLI the last {@link isCliAvailable} did not reach is there but
+   * slow: its run reached its limit. Told apart from a CLI that is not found,
+   * which the person has to install.
+   */
+  cliTimedOut(): boolean {
+    return this.versionTimedOut;
   }
 
   /**

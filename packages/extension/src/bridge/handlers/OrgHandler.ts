@@ -1,8 +1,15 @@
 import * as z from 'zod';
-import type { CliOrgChoice, SalesforceOrg, OrgConnectRequest, UUID } from '@sandforge/shared';
+import type {
+  CliOrgChoice,
+  SalesforceOrg,
+  OrgConnectRequest,
+  SfCliState,
+  UUID,
+} from '@sandforge/shared';
 import {
   SF_CLI_INSTALL_URL,
   SF_CLI_MISSING_MESSAGE,
+  SF_CLI_TIMED_OUT_MESSAGE,
   SF_LIMITS,
   orgDisplayName,
   orgRegistrationOf,
@@ -244,8 +251,9 @@ export class OrgHandler implements DomainHandler {
 
   /**
    * Whether the Salesforce CLI answers, and how many orgs it holds, asked by
-   * the Organizations page as it opens: the CLI's absence was found only after
-   * a click on one of the two ways to connect that run on it.
+   * the Organizations page as it opens and again by its Check again: the CLI's
+   * absence was found only after a click on one of the two ways to connect
+   * that run on it.
    */
   private async handleCliStatus(msg: InboundRequest): Promise<void> {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
@@ -253,8 +261,14 @@ export class OrgHandler implements DomainHandler {
       this.deps.sfdxBridge.isCliAvailable().catch(() => false),
       this.countCliOrgs().catch(() => 0),
     ]);
+    const cli: SfCliState = available
+      ? 'found'
+      : this.deps.sfdxBridge.cliTimedOut()
+        ? 'timedOut'
+        : 'missing';
     const response = buildResponse(this.deps, msg, 'org:cli-status:response', {
       available,
+      cli,
       orgCount,
     });
     this.deps.broker.postToWebview(response);
@@ -363,11 +377,15 @@ export class OrgHandler implements DomainHandler {
    * A missing `sf` is the first-run blocker: two of the three working auth
    * methods go through it. The toast used to dismiss itself after five
    * seconds with an install URL nobody could click: it carries the link as an
-   * action.
+   * action. A CLI that is there and slow is said so, with nothing to install.
    *
    * @param why - What the CLI was needed for, appended to the message.
    */
   private notifyCliMissing(why: string): void {
+    if (this.deps.sfdxBridge.cliTimedOut()) {
+      sendNotification(this.deps, 'error', 'Salesforce CLI', `${SF_CLI_TIMED_OUT_MESSAGE} ${why}`);
+      return;
+    }
     sendNotification(this.deps, 'error', 'Salesforce CLI', `${SF_CLI_MISSING_MESSAGE} ${why}`, {
       actions: [{ label: 'Install the CLI', command: 'sf-cli-install', url: SF_CLI_INSTALL_URL }],
     });
@@ -415,12 +433,7 @@ export class OrgHandler implements DomainHandler {
         return;
       }
 
-      const available = await this.deps.sfdxBridge.isCliAvailable();
-      if (!available) {
-        this.notifyCliMissing('Importing orgs from the CLI needs it.');
-        this.failConnect(msg, SF_CLI_MISSING_MESSAGE, 'SF_CLI_NOT_FOUND');
-        return;
-      }
+      if (!(await this.requireCli(msg, 'Importing orgs from the CLI needs it.'))) return;
 
       const unreadable: SfdxUnreadableOrg[] = [];
       const leftOut = (org: SfdxUnreadableOrg): void => {
@@ -518,7 +531,13 @@ export class OrgHandler implements DomainHandler {
     const parsed = importUsernamesSchema.safeParse([username]);
     if (!parsed.success) return { error: `Not a username: "${username}".` };
     try {
-      if (!(await this.deps.sfdxBridge.isCliAvailable())) return { error: SF_CLI_MISSING_MESSAGE };
+      if (!(await this.deps.sfdxBridge.isCliAvailable())) {
+        return {
+          error: this.deps.sfdxBridge.cliTimedOut()
+            ? SF_CLI_TIMED_OUT_MESSAGE
+            : SF_CLI_MISSING_MESSAGE,
+        };
+      }
       const onFile = await this.listCliOrgs().catch((): CliOrgOnFile[] => []);
       const unreadable: SfdxUnreadableOrg[] = [];
       const [found] = await withDeadline(
@@ -829,12 +848,7 @@ export class OrgHandler implements DomainHandler {
     if (!loginUrl) return;
 
     try {
-      const available = await this.deps.sfdxBridge.isCliAvailable();
-      if (!available) {
-        this.notifyCliMissing('OAuth web login runs through it.');
-        this.failConnect(msg, SF_CLI_MISSING_MESSAGE, 'SF_CLI_NOT_FOUND');
-        return;
-      }
+      if (!(await this.requireCli(msg, 'OAuth web login runs through it.'))) return;
 
       const alias = payload.alias ?? '';
       const login = await this.deps.sfdxBridge.loginWeb(alias, loginUrl);
@@ -970,15 +984,17 @@ export class OrgHandler implements DomainHandler {
   }
 
   /**
-   * Whether the CLI is on PATH. When it is not, says so — with the install
-   * link — and answers the request.
+   * Whether the CLI answers. When it does not, says why — not found, with the
+   * install link, or out of time — and answers the request.
    *
    * @param why - What the CLI is needed for, appended to the message.
    */
   private async requireCli(msg: InboundRequest, why: string): Promise<boolean> {
     if (await this.deps.sfdxBridge.isCliAvailable()) return true;
     this.notifyCliMissing(why);
-    this.failConnect(msg, SF_CLI_MISSING_MESSAGE, 'SF_CLI_NOT_FOUND');
+    if (this.deps.sfdxBridge.cliTimedOut())
+      this.failConnect(msg, SF_CLI_TIMED_OUT_MESSAGE, 'SF_CLI_TIMED_OUT');
+    else this.failConnect(msg, SF_CLI_MISSING_MESSAGE, 'SF_CLI_NOT_FOUND');
     return false;
   }
 

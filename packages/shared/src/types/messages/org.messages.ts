@@ -169,10 +169,17 @@ export interface OrgCliStatusRequest extends BaseMessage {
   type: 'org:cli-status';
 }
 
+/**
+ * What asking `sf` its version came to: it answered, no `sf` was found, or one
+ * that was did not answer in its time. The last two used to read the same, and
+ * told a person whose CLI was slow to install the one they had.
+ */
+export type SfCliState = 'found' | 'missing' | 'timedOut';
+
 /** Whether `sf` answers, and how many orgs an import from it would bring in. */
 export interface OrgCliStatusResponse extends BaseMessage {
   type: 'org:cli-status:response';
-  payload: { available: boolean; orgCount: number };
+  payload: { available: boolean; cli: SfCliState; orgCount: number };
 }
 
 /**

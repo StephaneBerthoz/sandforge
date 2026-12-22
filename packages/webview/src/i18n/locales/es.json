@@ -248,6 +248,9 @@
     "openFailed": "El navegador no abrió {{alias}}: {{reason}}",
     "moreMethods": "Más métodos",
     "cliMissing": "La Salesforce CLI (sf) no responde en este equipo. Importar desde la Salesforce CLI e Iniciar sesión en el navegador funcionan con ella.",
+    "cliTimedOut": "La Salesforce CLI (sf) tardó más de 30 segundos en responder. Compruebe de nuevo: su primer arranque puede ser lento.",
+    "cliRestart": "¿Acaba de instalarla? Cierre VS Code por completo y vuelva a abrirlo: esta ventana se inició antes de la instalación.",
+    "cliCheckAgain": "Comprobar de nuevo",
     "aliasOptionalHint": "Opcional: sin alias, la org se nombra por su propio nombre o su ID de organización, nunca por su nombre de usuario.",
     "connectedNext": {
       "title": "{{alias}} está conectada",

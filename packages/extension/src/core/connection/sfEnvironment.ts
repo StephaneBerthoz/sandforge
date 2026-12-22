@@ -1,5 +1,6 @@
 import { homedir, userInfo } from 'node:os';
 import { withoutSecrets } from '../common/withoutSecrets.js';
+import { withInstalledSf } from './sfInstallFolder.js';
 
 /**
  * Variables VS Code keeps out of a terminal it opens, by the rules of its own
@@ -44,7 +45,8 @@ export function isHostOnlyVariable(name: string): boolean {
 /**
  * The environment every `sf` run of the extension starts with: the host's,
  * less what a terminal of the window would not have, with colours off so a
- * `--json` document holds no escape codes.
+ * `--json` document holds no escape codes, and on Windows with the folder of
+ * an `sf` installed since VS Code started ({@link withInstalledSf}).
  *
  * @param hostEnv - The extension host's environment.
  */
@@ -57,7 +59,7 @@ export function sfChildEnv(hostEnv: NodeJS.ProcessEnv = process.env): NodeJS.Pro
   // before the PATH: a cloned repository could hold an sf.cmd at its root.
   if (process.platform === 'win32') env.NoDefaultCurrentDirectoryInExePath = '1';
   env.NO_COLOR = '1';
-  return env;
+  return withInstalledSf(env);
 }
 
 /**

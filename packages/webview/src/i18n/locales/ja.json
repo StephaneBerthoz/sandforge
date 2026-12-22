@@ -237,6 +237,9 @@
     "openFailed": "ブラウザで {{alias}} を開けませんでした: {{reason}}",
     "moreMethods": "その他の方法",
     "cliMissing": "このマシンで Salesforce CLI（sf）が応答しません。「Salesforce CLI からインポート」と「ブラウザでログイン」は CLI を使います。",
+    "cliTimedOut": "Salesforce CLI（sf）の応答に 30 秒以上かかりました。初回の起動は遅いことがあります。もう一度確認してください。",
+    "cliRestart": "インストールしたばかりですか？VS Code を完全に終了してから開き直してください。このウィンドウはインストール前に起動しています。",
+    "cliCheckAgain": "もう一度確認",
     "aliasOptionalHint": "任意です。指定しない場合、組織は組織名または組織 ID で表示され、ユーザー名では表示されません。",
     "connectedNext": {
       "title": "{{alias}} が接続されました",

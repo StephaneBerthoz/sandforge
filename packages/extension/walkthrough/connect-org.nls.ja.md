@@ -1,6 +1,6 @@
 ## 最初の組織に接続
 
-SandForge は、認証済みの Salesforce 組織の上で動作します。以下のどちらの方法でも、[Salesforce CLI](https://developer.salesforce.com/tools/salesforcecli)（`sf`）がインストールされ、PATH に含まれている必要があります。ブラウザでのログインも CLI が実行します。
+SandForge は、認証済みの Salesforce 組織の上で動作します。以下のどちらの方法でも、[Salesforce CLI](https://developer.salesforce.com/tools/salesforcecli)（`sf`）がインストールされ、PATH に含まれている必要があります。ブラウザでのログインも CLI が実行します。インストールしたばかりの場合は、VS Code を完全に終了してから開き直してください。このウィンドウはインストール前に起動しています。
 
 1. **Salesforce CLI からインポート** をクリックすると、Salesforce CLI で認証済みの組織をまとめて取り込めます — 最も速い方法です。
 2. または **ブラウザでログイン** をクリックし、Salesforce のログインページから組織に接続します。

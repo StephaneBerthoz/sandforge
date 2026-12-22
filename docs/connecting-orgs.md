@@ -5,7 +5,7 @@ Every SandForge panel works on the orgs registered on its Organizations page. [G
 ## The Organizations page
 
 1. Open **Organizations** from the tools at the foot of the launcher, or pick **New organization...** at the bottom of the org switcher
-2. The Organizations page shows a connection banner with its two ways to connect, Username/Password, JWT and Device Flow folded under **More methods** (JWT and Device Flow need a connected app of your own). As the page opens it says whether the Salesforce CLI answers on this machine, which Import from Salesforce CLI and Log in with your browser both run on:
+2. The Organizations page shows a connection banner with its two ways to connect, Username/Password, JWT and Device Flow folded under **More methods** (JWT and Device Flow need a connected app of your own). As the page opens it says when the Salesforce CLI does not answer on this machine, which Import from Salesforce CLI and Log in with your browser both run on ([below](#when-the-salesforce-cli-does-not-answer)):
    - **Import from Salesforce CLI** -- Imports orgs already authenticated via Salesforce CLI, listed to tick when it holds more than one (fastest option)
    - **Log in with your browser** -- Opens a browser window for the standard OAuth web flow. The alias is optional: without one, the org is named by its own name, or its Organization Id, never by your username
    - **Username/Password** -- Direct login with username, password, and security token
@@ -16,6 +16,12 @@ Every SandForge panel works on the orgs registered on its Organizations page. [G
 5. Once connected, your org appears as a card with its alias, type badge, and status dot; the card of the current org, the one every panel works on, reads **Current org**, and a sandbox whose refresh SandForge noticed offers **Bring back into service**, which opens Back into service on it. The badge reads PROD, SCRATCH or DEVELOPER (a Developer Edition org), STAGING (a sandbox you marked **Staging** in its **Edit** dialog, where Production Guard asks before every delete), the kind of a sandbox (DEV, DEV PRO, PARTIAL or FULL, or SANDBOX when the kind is not known; read as the sandbox connects and as the first SandForge view of a window checks it, from the list of sandboxes of its production org when that org is connected too, else deduced from its data storage, which the card then says), or, for a sandbox or a Developer Edition org, an environment tag you gave it such as UAT or QA
 
 > **Tip:** Forge refuses to write to a Production org, or to any org it cannot tell is a sandbox, a scratch org or a Developer Edition org; so do a Frozen Dataset load and Checkpoints. The writes of Seed, Sync, Autopilot and DataOps go through Production Guard, which asks for your confirmation before any write to a Production org and blocks DELETE there.
+
+## When the Salesforce CLI does not answer
+
+The page says which of the two it is: no `sf` was found, with a link to Salesforce's installer, or the `sf` found took more than 30 seconds to say its version, which its first start can.
+
+**Check again** asks once more, and the page asks by itself when you come back to it. Just installed the CLI and it is still missing? Quit VS Code completely and open it again: this window started before the install, and keeps the PATH it had then. On Windows, SandForge also looks where Salesforce's installer puts `sf`, so the restart is often not needed.
 
 ## Login URL and My Domain
 

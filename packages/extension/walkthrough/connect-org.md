@@ -1,6 +1,6 @@
 ## Connect your first org
 
-SandForge works on top of your authenticated Salesforce orgs. Both paths below need the [Salesforce CLI](https://developer.salesforce.com/tools/salesforcecli) (`sf`) installed and on your PATH: the browser login is run by the CLI too.
+SandForge works on top of your authenticated Salesforce orgs. Both paths below need the [Salesforce CLI](https://developer.salesforce.com/tools/salesforcecli) (`sf`) installed and on your PATH: the browser login is run by the CLI too. Just installed it? Quit VS Code completely and open it again: this window started before the install.
 
 1. Click **Import from Salesforce CLI** to pull in every org already authenticated in the Salesforce CLI — the fastest path.
 2. Or click **Log in with your browser** to connect an org through Salesforce's own login page.

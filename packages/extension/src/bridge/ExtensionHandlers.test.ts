@@ -61,6 +61,7 @@ function createMockSecretStorage(): SecretStorageAdapter {
 function createMockSfdxBridge(overrides: Partial<SfdxBridge> = {}): SfdxBridge {
   return {
     isCliAvailable: vi.fn().mockResolvedValue(true),
+    cliTimedOut: () => false,
     listOrgs: vi.fn().mockResolvedValue([]),
     loginWeb: vi.fn().mockResolvedValue(undefined),
     ...overrides,

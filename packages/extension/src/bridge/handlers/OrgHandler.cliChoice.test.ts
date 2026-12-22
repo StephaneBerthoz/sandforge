@@ -86,6 +86,7 @@ function harness(byUser: Record<string, SfdxImportResult> = {}): Harness {
   const orgRegistry = new OrgRegistry(configStore, secretVault, orgManager);
   const bridge = {
     isCliAvailable: vi.fn().mockResolvedValue(true),
+    cliTimedOut: () => false,
     listOrgs: vi.fn().mockResolvedValue(Object.values(byUser)),
     findOrgs: vi.fn(async (usernames: string[], onUnreadable?: (org: SfdxUnreadableOrg) => void) =>
       usernames.flatMap((username) => {
