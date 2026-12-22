@@ -508,6 +508,57 @@ describe('sandforge doctor', () => {
       for (const secret of PRIVATE) expect(answered.join('')).not.toContain(secret);
     });
 
+    it('hides the host of an org it could not reach under --json, as Node and sf name it bare', async () => {
+      const host = new URL(UAT.instanceUrl).host;
+      const failures: ReadonlyArray<[Error, string]> = [
+        [
+          Object.assign(
+            new Error(
+              `request to ${UAT.instanceUrl}/services/data/v66.0/query?q=SELECT+Id failed, ` +
+                `reason: getaddrinfo ENOTFOUND ${host}`,
+            ),
+            { code: 'ENOTFOUND' },
+          ),
+          'request to <url> failed, reason: getaddrinfo ENOTFOUND <host>',
+        ],
+        [
+          Object.assign(new Error(`connect ETIMEDOUT ${host}:443`), { code: 'ETIMEDOUT' }),
+          'connect ETIMEDOUT <host>:443',
+        ],
+        [
+          new SfSessionError(
+            UAT.alias,
+            `sf could not show ${UAT.alias}: Error authenticating with the refresh token due ` +
+              `to: getaddrinfo ENOTFOUND ${host}`,
+            SESSION_REFUSED,
+          ),
+          'sf could not show <alias>: Error authenticating with the refresh token due to: ' +
+            'getaddrinfo ENOTFOUND <host> Nothing was read from <alias>.',
+        ],
+        [
+          Object.assign(new Error('connect ECONNREFUSED proxy.acme-corp.example:8080'), {
+            code: 'ECONNREFUSED',
+          }),
+          'connect ECONNREFUSED <host>:8080',
+        ],
+      ];
+      for (const [failure, words] of failures) {
+        said = [];
+        answered = [];
+        await runDoctor(
+          { json: true, org: UAT.alias },
+          deps({
+            readOrg: async () => {
+              throw failure;
+            },
+          }),
+        );
+        expect(answer().checks.find((line) => line.check === 'org')?.said).toBe(words);
+        const printed = `${answered.join('')}\n${said.join('\n')}`;
+        for (const secret of [...PRIVATE, 'acme-corp']) expect(printed).not.toContain(secret);
+      }
+    });
+
     it('names the alias sf does not know on a terminal, with the line that adds it', async () => {
       await runDoctor(
         { json: false, org: 'acme-qa' },
@@ -596,6 +647,23 @@ describe('what a pasted line holds of what sf said', () => {
         ['acme-dev'],
       ),
     ).toBe('<alias> (<username>, <org id>) at <url>: acme-dev2 stays');
+  });
+
+  it('hides a bare host of an org, and one a network error names, keeping the hosts every org signs in at', () => {
+    expect(
+      fitToPaste(
+        'getaddrinfo ENOTFOUND acme--uat.sandbox.my.salesforce.com; connect ETIMEDOUT ' +
+          'acme.lightning.force.com:443; acme.my.site.com, acme--c.visualforce.com, ' +
+          'acme.my.salesforce-setup.com. connect ECONNREFUSED proxy.acme-corp.example:8080; ' +
+          'connect ECONNREFUSED 127.0.0.1:8080; getaddrinfo ENOTFOUND login.salesforce.com, ' +
+          'test.salesforce.com',
+        ['acme'],
+      ),
+    ).toBe(
+      'getaddrinfo ENOTFOUND <host>; connect ETIMEDOUT <host>:443; <host>, <host>, <host>. ' +
+        'connect ECONNREFUSED <host>:8080; connect ECONNREFUSED 127.0.0.1:8080; getaddrinfo ' +
+        'ENOTFOUND login.salesforce.com, test.salesforce.com',
+    );
   });
 });
 

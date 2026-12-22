@@ -196,14 +196,51 @@ function escaped(value: string): string {
 }
 
 /**
+ * A host under a domain of Salesforce's, as an org's own hosts are named:
+ * `acme--uat.sandbox.my.salesforce.com`, `acme.lightning.force.com`,
+ * `acme.my.site.com`…
+ */
+const SALESFORCE_HOST =
+  /(?<![\w.-])(?:[a-z0-9-]+\.)+(?:(?:salesforce|force|visualforce|salesforce-setup|salesforce-sites|cloudforce|documentforce)\.com|my\.site\.com)(?![\w-])/gi;
+
+/** The hosts every org signs in at, which name nobody. */
+const PUBLIC_HOSTS: ReadonlySet<string> = new Set(['login.salesforce.com', 'test.salesforce.com']);
+
+/**
+ * The host or address Node names after the call that failed, its port apart:
+ * `getaddrinfo ENOTFOUND <host>`, `connect ETIMEDOUT <host>:443`. Behind a
+ * proxy it is the proxy's, which may name the company.
+ */
+const FAILED_CALL_HOST =
+  /\b(getaddrinfo|connect) (E[A-Z_]+) ([\w.:%-]+?)(:\d+)?(?=[.,;!?]*(?:[\s)'"]|$))/g;
+
+/** Whether `word` is an IP address, which names no company: a host name may. */
+function isAddress(word: string): boolean {
+  return (
+    /^\d{1,3}(?:\.\d{1,3}){3}$/.test(word) || (word.includes(':') && /^[\da-f:.]+$/i.test(word))
+  );
+}
+
+/**
  * Text read from outside — what `sf` said, a path — fit to paste where others
- * read it: the home folder and the user's name hidden, a username, a URL and
- * an Organization Id replaced, and each of `aliases` as `<alias>`.
+ * read it: the home folder and the user's name hidden, a username, a URL, the
+ * host of an org or of the proxy a failed call named, and an Organization Id
+ * replaced, and each of `aliases` as `<alias>`. Node names a host bare, without
+ * its URL, when it cannot reach it: what a machine behind a proxy or a VPN
+ * prints.
  */
 export function fitToPaste(text: string, aliases: readonly string[] = []): string {
   let out = withoutPersonalDetails(text)
     // The punctuation a sentence puts after a URL stays the sentence's.
     .replace(/\bhttps?:\/\/[^\s"'`<>)]+/g, (url) => `<url>${/[.,;:!?]+$/.exec(url)?.[0] ?? ''}`)
+    .replace(SALESFORCE_HOST, (host) => (PUBLIC_HOSTS.has(host.toLowerCase()) ? host : '<host>'))
+    .replace(
+      FAILED_CALL_HOST,
+      (call: string, syscall: string, code: string, host: string, port?: string) =>
+        PUBLIC_HOSTS.has(host.toLowerCase()) || isAddress(host)
+          ? call
+          : `${syscall} ${code} <host>${port ?? ''}`,
+    )
     .replace(/\b00D[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?\b/g, '<org id>');
   for (const alias of aliases) {
     if (alias === '') continue;
