@@ -286,6 +286,23 @@ test('the FAQ answers the person account, currency and empty-org questions', () 
   );
 });
 
+test("the FAQ's empty-org answer opens the fill on CRM Starter's confirmation, as Seed does", () => {
+  // Fill opens the confirmation of the template the gallery marks, on the
+  // org (SeedPage's templateToOpen); the answer still sent a newcomer to the
+  // gallery first.
+  const body = section(read('docs', 'faq.md'), '### I have one empty org. Where do I start?');
+  assert.doesNotMatch(body, /Seed opens on its template gallery/);
+  assert.match(body, new RegExp(`opens \\*\\*${firstTemplate()}\\*\\*'s confirmation`));
+  for (const key of [
+    'seed.quickSeed.otherTemplates',
+    'seed.gallery.useThis',
+    'seed.quickSeed.changeCounts',
+    'seed.quickSeed.startSeeding',
+  ]) {
+    assert.ok(body.includes(`**${label(key)}**`), `the empty-org answer does not name ${key}`);
+  }
+});
+
 test('no paragraph of the FAQ runs past 1,500 characters', () => {
   const faq = read('docs', 'faq.md').split('\n');
   // Positive control: the answers are read as the long lines they are.
