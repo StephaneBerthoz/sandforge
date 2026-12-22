@@ -52,7 +52,8 @@ describe('earlierLoadOpen', () => {
       '5000 row(s) may have gone as a Bulk API job, which the org runs on to its end whatever ' +
         'stopped the load, and which nothing names by its id: no sweep can tell what it wrote, ' +
         'nor that it ended; once you have dealt with what it left, take the load back whole — ' +
-        '`sandforge frozen remove …` --yes —, then `sandforge frozen remove …` ' +
+        '`sandforge frozen remove …` --yes, with --include-changed if a record changed since ' +
+        '—, then `sandforge frozen remove …` ' +
         '--accept-unread-call Contact@2026-12-13T10:00:09.000Z settles it at your word, ' +
         'deleting nothing',
     );

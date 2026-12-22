@@ -108,7 +108,8 @@ describe('settleLoadCall', () => {
         'have gone as a Bulk API job, which the org runs on to its end whatever stopped the ' +
         'load, and which nothing names by its id: no sweep can tell what it wrote, nor that it ' +
         'ended; once you have dealt with what it left, take the load back whole — remove ' +
-        '--target TGT --yes —, then remove --target TGT --accept-unread-call ' +
+        '--target TGT --yes, with --include-changed if a record changed since —, then remove ' +
+        '--target TGT --accept-unread-call ' +
         `Contact@${CALL.at} settles it at your word, deleting nothing`,
     });
     expect(store.settleCall).not.toHaveBeenCalled();

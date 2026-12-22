@@ -177,7 +177,8 @@ export async function settleLoadCall(input: LoadCallToSettle): Promise<CallSettl
 /**
  * Why a call that may have been a Bulk API job is settled by no sweep, and
  * how it is: see {@link mayBeAJob}. The word is refused while the load's
- * records date its window, hence the load taken back first.
+ * records date its window, hence the load taken back first — whole, a record
+ * changed since included, which `--yes` alone keeps.
  *
  * @param removal - The removal, as the command line types it.
  */
@@ -189,7 +190,8 @@ export function jobWords(
     `${call.rows} row(s) may have gone as a Bulk API job, which the org runs on to its end ` +
     'whatever stopped the load, and which nothing names by its id: no sweep can tell what it ' +
     'wrote, nor that it ended; once you have dealt with what it left, take the load back ' +
-    `whole — ${removal} --yes —, then ${removal} ${ACCEPT_UNREAD_CALL} ${callWord(call)} ` +
+    `whole — ${removal} --yes, with --include-changed if a record changed since —, then ` +
+    `${removal} ${ACCEPT_UNREAD_CALL} ${callWord(call)} ` +
     'settles it at your word, deleting nothing'
   );
 }
