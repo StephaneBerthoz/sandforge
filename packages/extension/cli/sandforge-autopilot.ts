@@ -390,6 +390,9 @@ interface CliArgs {
 /** SObject API name — letter-prefixed, alphanumeric and underscore. */
 const API_NAME_RE = /^[A-Za-z][A-Za-z0-9_]{0,79}$/;
 
+/** Why one org given as source and target is refused, wherever it is told. */
+const COPIES_BETWEEN_TWO_ORGS = 'Autopilot copies records from one org to another';
+
 /**
  * The codes a run of the command is refused under that the panel never
  * meets, beside those it shares with it (`AUTOPILOT_GATE_CODES`,
@@ -473,6 +476,9 @@ export function parseArgs(
     process.stderr.write('Missing --source, --target or --object. Run with --help.\n');
     process.exit(2);
   }
+  // Copied into itself, every selected record was written again beside it:
+  // one alias twice is refused before sf is started.
+  refuseOneOrgTwice({ alias: source }, { alias: target }, COPIES_BETWEEN_TWO_ORGS);
   for (const name of objects) {
     if (!API_NAME_RE.test(name)) {
       process.stderr.write(`Not an SObject API name: "${name}"\n`);
@@ -617,11 +623,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   log(`objects: ${args.objects.join(', ')}`);
 
   const [sourceSession, targetSession] = await loadOrgPair(args.source, args.target);
-  refuseOneOrgTwice(
-    sourceSession,
-    targetSession,
-    'Autopilot copies records from one org to another',
-  );
+  refuseOneOrgTwice(sourceSession, targetSession, COPIES_BETWEEN_TWO_ORGS);
   const sourceConn = makeConn(sourceSession);
   const targetConn = makeConn(targetSession);
   // Refused before the scan on a production org, or one that will not say
@@ -634,6 +636,15 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         readOnly: '--dry-run',
       })
     : undefined;
+  // A target sf showed no id for is told by its Organization record: a run
+  // has no removal, and it copied every selected record again beside itself.
+  if (typedTarget !== undefined) {
+    refuseOneOrgTwice(
+      sourceSession,
+      { alias: args.target, orgId: typedTarget.id },
+      COPIES_BETWEEN_TWO_ORGS,
+    );
+  }
   // The checkpoint the run takes of what it writes before its first write:
   // scoped once the plan and its mute are known, taken once the gate lets the
   // run through and before the mute's lease, kept or deleted as the run ends.

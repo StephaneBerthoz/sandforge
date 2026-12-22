@@ -625,6 +625,65 @@ describe('sandforge-autopilot — what the command line refuses, and how a run e
     vi.restoreAllMocks();
   });
 
+  it('refuses one alias given as source and target, exit 2, before either org is reached', async () => {
+    orgs(150);
+    vi.mocked(loadOrg).mockClear();
+
+    await expect(
+      main([
+        'node',
+        'sandforge-autopilot.ts',
+        '--source',
+        'DEV',
+        '--target',
+        'DEV',
+        '--object',
+        'Lead',
+      ]),
+    ).rejects.toThrow('exit 2');
+
+    expect(err.join('')).toContain(
+      '--source and --target both name DEV: Autopilot copies records from one org to another. ' +
+        'Give --target the alias of another org.',
+    );
+    expect(loadOrg).not.toHaveBeenCalled();
+  });
+
+  it('refuses two aliases of one org, by its Organization Id, before the scan reads it, and writes nothing', async () => {
+    const { source, create } = orgs(150);
+    // Both sign in to the org whose Organization record the target answers
+    // with, one of them by its 15-character id.
+    vi.mocked(loadOrg).mockImplementation(async (alias) => ({
+      alias,
+      username: `${alias}@example.invalid`,
+      accessToken: 'token',
+      instanceUrl: 'https://example.invalid',
+      orgId: alias === 'SRC' ? '00D000000000001' : '00D000000000001AAA',
+    }));
+
+    await expect(main(argv('--object', 'Lead'))).rejects.toThrow('exit 2');
+    await expect(main(argv('--object', 'Lead', '--dry-run'))).rejects.toThrow('exit 2');
+    // sf showed no id for the target: the id its Organization record answers
+    // with tells it, before the scan.
+    vi.mocked(loadOrg).mockImplementation(async (alias) => ({
+      alias,
+      username: `${alias}@example.invalid`,
+      accessToken: 'token',
+      instanceUrl: 'https://example.invalid',
+      ...(alias === 'SRC' ? { orgId: '00D000000000001' } : {}),
+    }));
+    await expect(main(argv('--object', 'Lead'))).rejects.toThrow('exit 2');
+
+    expect(create).not.toHaveBeenCalled();
+    expect(source.total()).toBe(0);
+    expect(err.join('').split('are the same org, by the Organization Id of each')).toHaveLength(4);
+    expect(err.join('')).toContain(
+      '--source SRC and --target TGT are the same org, by the Organization Id of each: ' +
+        'Autopilot copies records from one org to another. Give --target the alias of another ' +
+        'org. Nothing was read or written.',
+    );
+  });
+
   it('writes nothing to a production org, refused before the scan reads either org, and exits 1', async () => {
     // Nothing keeps what an Autopilot run creates, and its gate held it to
     // volumes alone: a CI alias left on a production org took the run.
