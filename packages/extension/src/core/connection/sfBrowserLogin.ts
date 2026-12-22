@@ -1,5 +1,6 @@
 import { execFile, spawn } from 'child_process';
 import type { ChildProcess } from 'child_process';
+import { win32 } from 'path';
 import { sfChildEnv } from './sfEnvironment.js';
 
 /** What the run printed, and why it failed when it did. */
@@ -29,8 +30,15 @@ function endTree(child: ChildProcess): void {
   const { pid } = child;
   if (pid === undefined) return;
   if (process.platform === 'win32') {
-    // One that ended meanwhile has nothing left to end: its error is no news.
-    execFile('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true }, () => undefined);
+    // Windows' own, by its full path: by its name alone, the folder this runs
+    // in is searched for one first. A tree that ended meanwhile has nothing
+    // left to end: its error is no news.
+    const taskkill = win32.join(
+      process.env.SystemRoot || 'C:\\Windows',
+      'System32',
+      'taskkill.exe',
+    );
+    execFile(taskkill, ['/pid', String(pid), '/T', '/F'], { windowsHide: true }, () => undefined);
     return;
   }
   const signalGroup = (name: NodeJS.Signals): void => {
