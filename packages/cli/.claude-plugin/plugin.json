@@ -10,10 +10,18 @@
   "repository": "https://github.com/StephaneBerthoz/sandforge",
   "license": "MIT",
   "keywords": ["salesforce", "sandbox", "test data", "data masking", "mcp"],
+  "userConfig": {
+    "write_orgs": {
+      "type": "string",
+      "title": "Orgs the agent may write to",
+      "description": "The sf aliases of the sandboxes the agent may write to, separated by commas, or none",
+      "required": true
+    }
+  },
   "mcpServers": {
     "sandforge": {
       "command": "npx",
-      "args": ["-y", "sandforge", "mcp"]
+      "args": ["-y", "sandforge", "mcp", "--write-orgs", "${user_config.write_orgs}"]
     }
   }
 }

@@ -1,9 +1,13 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import {
   ANY_ORG,
   barredOfferOf,
   mayWriteTo,
+  NO_ORG_WORD,
   READ_ONLY_FLAG,
   READ_ONLY_VARIABLE,
   WRITE_ORGS_FLAG,
@@ -72,6 +76,71 @@ describe('writeOrgsOf: what the server is started with', () => {
       setBy: [READ_ONLY_FLAG],
       why: 'readOnly',
     });
+  });
+
+  it('writes to no org when a list names none alone, as read-only, a list beside it not applied', () => {
+    const line = read([WRITE_ORGS_FLAG, 'none']);
+    const variable = read([], { [WRITE_ORGS_VARIABLE]: ' None ' });
+    const both = read([WRITE_ORGS_FLAG, 'none'], { [WRITE_ORGS_VARIABLE]: 'DEV' });
+
+    expect(line.writeOrgs).toEqual({
+      kind: 'none',
+      setBy: [`${WRITE_ORGS_FLAG} none`],
+      why: 'readOnly',
+    });
+    expect(variable.writeOrgs).toEqual({
+      kind: 'none',
+      setBy: [`${WRITE_ORGS_VARIABLE}=none`],
+      why: 'readOnly',
+    });
+    expect(both).toEqual({
+      writeOrgs: { kind: 'none', setBy: [`${WRITE_ORGS_FLAG} none`], why: 'readOnly' },
+      overridden: [WRITE_ORGS_VARIABLE],
+    });
+    expect(writeOrgsLog(line)).toEqual([
+      'sandforge mcp: writes to no org (--write-orgs none on its line)',
+    ]);
+    const refusal = writeRefusalOf(line.writeOrgs, SEED, 'DEV');
+    expect(refusal?.code).toBe('READ_ONLY');
+    expect(refusal?.message).toContain(
+      'This server writes to no org, as --write-orgs none on its line sets it',
+    );
+    expect(refusal?.message).toContain(
+      'takes off --write-orgs none where their MCP client starts this server',
+    );
+  });
+
+  it('refuses none beside other orgs, which would read as an org of that alias', () => {
+    expect(refusalOf([WRITE_ORGS_FLAG, 'DEV,none'])).toBe(
+      `${WRITE_ORGS_FLAG} names none beside other orgs: none alone has the server write to no ` +
+        'org, or name the aliases alone. The server did not start.',
+    );
+    expect(refusalOf([], { [WRITE_ORGS_VARIABLE]: 'none, SB' })).toContain(
+      `${WRITE_ORGS_VARIABLE} names none beside other orgs`,
+    );
+  });
+
+  it("starts the Claude Code plugin's server on the orgs its person names, none included", () => {
+    const plugin = JSON.parse(
+      readFileSync(join(__dirname, '..', '..', 'cli', '.claude-plugin', 'plugin.json'), 'utf8'),
+    ) as {
+      userConfig?: Record<string, Record<string, unknown>>;
+      mcpServers: Record<string, { args: string[] }>;
+    };
+    const args = plugin.mcpServers.sandforge?.args ?? [];
+    const line = (answer: string) =>
+      args
+        .slice(args.indexOf('mcp') + 1)
+        .map((arg) => arg.replace('${user_config.write_orgs}', answer));
+
+    expect(plugin.userConfig?.write_orgs).toMatchObject({ type: 'string', required: true });
+    expect(String(plugin.userConfig?.write_orgs?.description)).toContain(`or ${NO_ORG_WORD}`);
+    expect(args).toContain('${user_config.write_orgs}');
+    expect(read(line('DEV, SCRATCH')).writeOrgs).toMatchObject({
+      kind: 'listed',
+      orgs: ['DEV', 'SCRATCH'],
+    });
+    expect(read(line('none')).writeOrgs).toMatchObject({ kind: 'none', why: 'readOnly' });
   });
 
   it('reads the variables as it reads the flags', () => {

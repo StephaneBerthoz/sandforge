@@ -19,7 +19,7 @@
       "environmentVariables": [
         {
           "name": "SANDFORGE_MCP_WRITE_ORGS",
-          "description": "The sf aliases of the orgs a call may write to, separated by commas; a write to another is refused",
+          "description": "The sf aliases of the orgs a call may write to, separated by commas, or none; a write to another is refused",
           "isRequired": false
         },
         {

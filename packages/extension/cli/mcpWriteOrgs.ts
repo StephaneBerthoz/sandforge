@@ -13,8 +13,10 @@
  * a dry run, a preview, a plan and a read run as before. Set nowhere, the
  * server writes to any org a call confirms, as it always did.
  *
- * Every setting is read, and the strictest wins: read-only, on the line or in
- * the environment, over any list; a list on the line and one in the
+ * A list may name `none` alone, the word a plugin's setting asks for when the
+ * person wants no org written to: it is read as read-only. Every setting is
+ * read, and the strictest wins: read-only, on the line or in the environment,
+ * over any list; a list on the line and one in the
  * environment, the orgs both name. A variable exported in a shell is as much
  * the person's as the line a project's file gives: when the line won,
  * `--write-orgs DEV` wrote to DEV under `SANDFORGE_MCP_READ_ONLY=1`.
@@ -49,12 +51,20 @@ export const WRITE_ORGS_HELP = `The orgs it writes to, set where the client star
 /** The codes of its refusals: a write to an org it does not list, a write of a server that writes to none. */
 export const WRITE_REFUSAL_CODES = { notListed: 'ORG_NOT_ALLOWED', readOnly: 'READ_ONLY' } as const;
 
-/** A setting the server reads: a flag of its line, or a variable of its environment. */
+/** The word a list of orgs names for no org at all, alone. */
+export const NO_ORG_WORD = 'none';
+
+/**
+ * A setting the server reads: a flag of its line, or a variable of its
+ * environment; a list that names no org but `none` counts as read-only.
+ */
 export type WriteSetting =
   | typeof WRITE_ORGS_FLAG
   | typeof READ_ONLY_FLAG
   | typeof WRITE_ORGS_VARIABLE
-  | typeof READ_ONLY_VARIABLE;
+  | typeof READ_ONLY_VARIABLE
+  | `${typeof WRITE_ORGS_FLAG} ${typeof NO_ORG_WORD}`
+  | `${typeof WRITE_ORGS_VARIABLE}=${typeof NO_ORG_WORD}`;
 
 /**
  * The orgs a server writes to: any a call confirms; those listed, by the
@@ -94,12 +104,24 @@ function setByWords(setBy: readonly WriteSetting[]): { words: string; verb: stri
   return { words: listed(setBy.map(settingWords)), verb: setBy.length > 1 ? 'set' : 'sets' };
 }
 
+/** Whether a list names `none` alone, any case. */
+function namesNoOrg(list: string): boolean {
+  return list.trim().toLowerCase() === NO_ORG_WORD;
+}
+
 /** The orgs a list names, each once, in its order: or why it is refused. */
 function orgsOf(lists: readonly string[], named: string): { orgs: string[] } | { refusal: string } {
   const orgs: string[] = [];
   for (const word of lists.flatMap((list) => list.split(','))) {
     const org = word.trim();
     if (org === '') continue;
+    if (namesNoOrg(org)) {
+      return {
+        refusal:
+          `${named} names ${NO_ORG_WORD} beside other orgs: ${NO_ORG_WORD} alone has the server ` +
+          `write to no org, or name the aliases alone. ${NOT_STARTED}`,
+      };
+    }
     if (!SF_ALIAS_RE.test(org)) {
       return {
         refusal:
@@ -149,21 +171,25 @@ export function writeOrgsOf(
   const readOnlyEnv = readOnlyOf(env[READ_ONLY_VARIABLE]);
   if (typeof readOnlyEnv !== 'boolean') return readOnlyEnv;
   const lists: Array<{ setBy: WriteSetting; orgs: string[] }> = [];
-  const lineLists = args.flatMap((arg, i) =>
+  const readOnly: WriteSetting[] = [];
+  const allLineLists = args.flatMap((arg, i) =>
     arg === WRITE_ORGS_FLAG && i + 1 < args.length ? [args[i + 1] ?? ''] : [],
   );
+  const lineLists = allLineLists.filter((list) => !namesNoOrg(list));
+  if (lineLists.length < allLineLists.length) readOnly.push(`${WRITE_ORGS_FLAG} ${NO_ORG_WORD}`);
   if (lineLists.length > 0) {
     const read = orgsOf(lineLists, WRITE_ORGS_FLAG);
     if ('refusal' in read) return read;
     lists.push({ setBy: WRITE_ORGS_FLAG, orgs: read.orgs });
   }
   const envList = env[WRITE_ORGS_VARIABLE];
-  if (envList !== undefined) {
+  if (envList !== undefined && namesNoOrg(envList)) {
+    readOnly.push(`${WRITE_ORGS_VARIABLE}=${NO_ORG_WORD}`);
+  } else if (envList !== undefined) {
     const read = orgsOf([envList], WRITE_ORGS_VARIABLE);
     if ('refusal' in read) return read;
     lists.push({ setBy: WRITE_ORGS_VARIABLE, orgs: read.orgs });
   }
-  const readOnly: WriteSetting[] = [];
   if (args.includes(READ_ONLY_FLAG)) readOnly.push(READ_ONLY_FLAG);
   if (readOnlyEnv) readOnly.push(READ_ONLY_VARIABLE);
   const listedBy = lists.map((list) => list.setBy);
