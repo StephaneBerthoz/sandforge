@@ -42,7 +42,10 @@ Metadata API. What differs between any two orgs by nature is set aside first --
 line endings, the order of keys and of entries that state their own order,
 ids, the user a dashboard runs as, the date inside a zip archive, and profile
 or permission set entries that grant nothing. The component is modified (~)
-only when what is left differs, and unchanged (=) when it does not.
+only when what is left differs, and unchanged (=) when it does not. Both orgs
+are listed and read at one Metadata API version, the lower of the two
+SandForge keeps for them, and a validation packs the source at it: what a
+later version adds to a component is no difference.
 
 A run reads at most 500 components from each org and starts no read after 90
 seconds, those whose listings differ first, shared evenly across the chosen

@@ -150,6 +150,34 @@ describe('compare:execute content', () => {
     expect(result.summary).toMatchObject({ modified: 1, unchanged: 1, notCompared: 1 });
   });
 
+  it('lists and reads both orgs at the lower of their two API versions, where each was read at the version stored when it was imported', async () => {
+    // Read at 67.0, the source listed and held what 66.0 does not have, and
+    // the same class read as modified.
+    const versions: string[] = [];
+    const atVersion = (org: ReturnType<typeof orgWith>, version: string) => {
+      const conn = { ...org, version };
+      const list = org.metadata.list;
+      conn.metadata = {
+        ...org.metadata,
+        list: vi.fn((...given: unknown[]) => {
+          versions.push(conn.version);
+          return (list as (...a: unknown[]) => ReturnType<typeof list>)(...given);
+        }),
+      };
+      return conn;
+    };
+    const source = atVersion(orgWith('S', [{ fullName: 'Invoicing', body: 'a' }]), '67.0');
+    const target = atVersion(orgWith('T', [{ fullName: 'Invoicing', body: 'a' }]), '66.0');
+    mockGetConn.mockImplementation((orgId: string) =>
+      Promise.resolve((orgId === 'src' ? source : target) as never),
+    );
+
+    await compare(['ApexClass']);
+
+    expect(versions).toEqual(['66.0', '66.0']);
+    expect([source.version, target.version]).toEqual(['66.0', '66.0']);
+  });
+
   it('says in the result how many components were compared by content and how many were not', async () => {
     const source = orgWith('S', [
       { fullName: 'Invoicing', body: 'a' },

@@ -26,6 +26,7 @@ import { ABORTED_BEFORE_START, recordWriteRun } from '../../modules/audit/auditT
 import type { DeployProgress, Waiting } from '../../modules/compare/MetadataDeployer.js';
 import type { WriteRun } from '../../modules/audit/auditTrail.js';
 import { readBudgetOf } from '../../modules/compare/readBudget.js';
+import { readAtCommonVersion } from '../../modules/compare/commonVersion.js';
 import { compareData, dataCompareOrgOf } from '../../modules/compare/DataCompare.js';
 
 /**
@@ -192,6 +193,8 @@ export class CompareHandler implements DomainHandler {
         this.deps.orgRegistry,
         this.deps.orgManager,
       );
+      // Packed at the version the target reads, never at a later one of the source.
+      readAtCommonVersion(sourceConn, targetConn);
       const deployer = await import('../../modules/compare/MetadataDeployer.js');
       const waiting = this.options.waiting ?? deployer.DEFAULT_WAITING;
       const onProgress = this.progressTo(msg);
@@ -614,6 +617,8 @@ export class CompareHandler implements DomainHandler {
       this.deps.orgRegistry,
       this.deps.orgManager,
     );
+    // Listed and read at one version: what a later one adds is no difference.
+    readAtCommonVersion(sourceConn, targetConn);
 
     const { DiffEngine } = await import('../../modules/compare/DiffEngine.js');
     const { MetadataCompare } = await import('../../modules/compare/MetadataCompare.js');

@@ -196,6 +196,21 @@ describe('CompareHandler deployments', () => {
       });
     });
 
+    it('packs the components in the source at the lower API version of the two orgs, the one the target reads', async () => {
+      // Packed at the source's 67.0, the package named a version the target,
+      // stored at 66.0, would not take.
+      connect({ ...orgApi(), version: '67.0' }, orgApi());
+
+      await handler.handle(validateRequest());
+
+      const [request] = source.metadata.retrieve.mock.calls[0] as unknown as [
+        { apiVersion: number; unpackaged: { version: string } },
+      ];
+      expect(request.apiVersion).toBe(66);
+      expect(request.unpackaged.version).toBe('66.0');
+      expect([source.version, target.version]).toEqual(['66.0', '66.0']);
+    });
+
     it('runs the named tests when asked for them, and only then names them', async () => {
       await handler.handle(
         validateRequest({ testLevel: 'RunSpecifiedTests', runTests: ['InvoicingTest'] }),
