@@ -149,10 +149,14 @@ function statusWords(step: EnvStepResult): string {
   }
 }
 
-/** The Access section: per user, what was done; the addresses awaiting their owner apart. */
+/**
+ * The Access section: per user, what was done; the addresses awaiting their
+ * owner apart, each link dated from the apply that sent it: this one's, or
+ * an earlier one's, which the note does not date.
+ */
 function accessLines(input: HandoffInput): string[] {
   const lines: string[] = ['## Access', ''];
-  const awaiting: string[] = [];
+  const awaiting: Array<{ username: string; sentNow: boolean }> = [];
   const due = new Date(Date.parse(input.at) + ADDRESS_LINK_HOURS * 3_600_000).toISOString();
   const actions = input.run.plan.actions.filter((action) => action.kind === 'users');
   if (actions.length === 0) {
@@ -164,6 +168,10 @@ function accessLines(input: HandoffInput): string[] {
       lines.push(
         `- ${code(action.resource)}: ${action.action === 'keep' ? 'kept, as the last apply left its users' : 'not run'}.`,
       );
+      // Its plan read each address: one still awaiting its owner is said all the same.
+      for (const user of action.action === 'keep' ? (action.users ?? []) : []) {
+        if (user.address === 'awaiting') awaiting.push({ username: user.username, sentNow: false });
+      }
       continue;
     }
     const users = usersOf(step);
@@ -185,15 +193,22 @@ function accessLines(input: HandoffInput): string[] {
       lines.push(
         `- ${code(user.username)}: ${words.length > 0 ? words.join('; ') : 'as the file says already'}.`,
       );
-      if (user.address === 'awaiting') awaiting.push(user.username);
+      if (user.address === 'awaiting') {
+        awaiting.push({
+          username: user.username,
+          sentNow: user.done.some((change) => change.what === 'email'),
+        });
+      }
     }
   }
   if (awaiting.length > 0) {
     lines.push('', '### Addresses awaiting their owner', '');
-    for (const username of awaiting) {
+    for (const { username, sentNow } of awaiting) {
       lines.push(
         `- ${code(username)}: the address stays under \`.invalid\` until its owner follows the link ` +
-          `Salesforce sent to it, by about ${secondOf(due)} (${ADDRESS_LINK_HOURS} hours).`,
+          (sentNow
+            ? `Salesforce sent to it, by about ${secondOf(due)} (${ADDRESS_LINK_HOURS} hours).`
+            : `Salesforce sent to it by an earlier apply, within ${ADDRESS_LINK_HOURS} hours of it.`),
       );
     }
   }

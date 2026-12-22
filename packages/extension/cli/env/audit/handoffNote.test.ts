@@ -371,6 +371,57 @@ describe('the handoff note', () => {
     );
   });
 
+  it('dates a link from the apply that sent it alone, and names who still awaits under a users resource kept', () => {
+    const [jane] = USERS.users;
+    if (jane === undefined) throw new Error('no jane');
+    // Sent by an earlier apply: this one gave her a permission set alone.
+    const later: UsersApplyAnswer = {
+      ...USERS,
+      run: 2,
+      users: [{ ...jane, done: [{ what: 'permissionSet', name: 'QA_Tools', to: 'added' }] }],
+    };
+    const base = apply();
+    const step = base.steps[0];
+    if (step === undefined) throw new Error('no step');
+    const resent = handoffNoteOf(
+      input({ run: { ...base, steps: [{ ...step, answer: later }, ...base.steps.slice(1)] } }),
+    );
+    expect(resent).toContain(
+      '- `jane.qa@acme.com.uat`: the address stays under `.invalid` until its owner follows the ' +
+        'link Salesforce sent to it by an earlier apply, within 72 hours of it.',
+    );
+    expect(resent).not.toContain('by about 2026-11-23T08:14:00Z');
+
+    const kept = handoffNoteOf(
+      input({
+        run: {
+          ...base,
+          plan: {
+            ...base.plan,
+            actions: [
+              action('testers', 'users', {
+                action: 'keep',
+                users: [
+                  { username: 'jane.qa@acme.com.uat', address: 'awaiting', changes: [] },
+                  { username: 'paul.qa@acme.com.uat', changes: [] },
+                ],
+              }),
+              ...base.plan.actions.slice(1),
+            ],
+          },
+          steps: base.steps.slice(1),
+        },
+      }),
+    );
+    expect(kept).toContain('- `testers`: kept, as the last apply left its users.');
+    expect(kept).toContain(
+      '### Addresses awaiting their owner\n\n- `jane.qa@acme.com.uat`: the address stays under ' +
+        '`.invalid` until its owner follows the link Salesforce sent to it by an earlier apply, ' +
+        'within 72 hours of it.',
+    );
+    expect(kept).not.toContain('paul.qa@acme.com.uat`: the address');
+  });
+
   it('says what each data resource did by counts alone, the fields masked and the snapshot taken first', () => {
     const note = handoffNoteOf(input());
     expect(note).toContain(
