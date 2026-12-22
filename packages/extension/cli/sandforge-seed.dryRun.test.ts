@@ -15,7 +15,7 @@ vi.mock('./sandforge-clone.js', async (original) => ({
   })),
 }));
 
-import { makeConn } from './sfSession.js';
+import { loadOrg, makeConn } from './sfSession.js';
 import { main, parseArgs } from './sandforge-seed.js';
 import { commandOf } from './invocation.js';
 
@@ -323,5 +323,31 @@ describe('what a seed’s dry run ends on', () => {
 
     expect(stdout).not.toContain('Dry run: nothing was written');
     expect(stdout).toContain('done in');
+  });
+});
+
+describe('a template id that names no built-in template', () => {
+  it('is refused before any org is reached, exit 2, with the ids there are', async () => {
+    let stderr = '';
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      stderr += String(chunk);
+      return true;
+    });
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+      throw new Error(`exit ${code}`);
+    }) as never);
+    vi.mocked(loadOrg).mockClear();
+
+    try {
+      await expect(
+        main(['node', 'sandforge-seed.ts', '--target', 'TGT', '--template', 'nope', '--dry-run']),
+      ).rejects.toThrow('exit 2');
+    } finally {
+      vi.restoreAllMocks();
+    }
+
+    expect(loadOrg).not.toHaveBeenCalled();
+    expect(stderr).toMatch(/^No template "nope"\. There is: .*\bprebuilt-minimal-demo\b/m);
   });
 });

@@ -1986,6 +1986,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       process.exit(2);
     }
   }
+  // So is a built-in template's id: one that names none was refused once the org was reached.
+  const prebuilt = prebuiltTemplate(args.templateId);
   const takenRunId =
     args.runId !== undefined ? runIdRefusal(args.runId, journalDirOf()) : undefined;
   if (takenRunId !== undefined) {
@@ -2052,7 +2054,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   log(`locale: ${locale}${args.locale ? '' : "  (the org's; --locale draws in another)"}`);
 
   const now = new Date().toISOString();
-  let template = fileTemplate ?? prebuiltTemplate(args.templateId);
+  let template = fileTemplate ?? prebuilt;
   /** The scenario compiled for the target, once read of it. */
   let scenario:
     Extract<Awaited<ReturnType<typeof scenarioForTarget>>, { compiled: unknown }> | undefined;
