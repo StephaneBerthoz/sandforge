@@ -150,7 +150,8 @@ const REASON_WORDS: Readonly<Record<RecoveryStep['reason'], string>> = {
   ranAfterRefresh: 'ran on the sandbox since its refresh',
   maskedVerified: 'masked and verified',
   maskedValuesLeft: 'masked, and its verification found values left',
-  replayedUnmasked: 'masked, then a checkpoint that may hold real data was replayed without masking',
+  replayedUnmasked:
+    'masked, then a checkpoint that may hold real data was replayed without masking',
   markedDone: 'checked and marked done',
   ready: 'kept',
   toDo: 'to do',

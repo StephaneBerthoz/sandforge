@@ -33,7 +33,11 @@ import {
   type RecoveryStepId,
   type RecoveryStepStatus,
 } from '@sandforge/shared';
-import { keptForNextRefresh, testersStartOf, type RecoveryCheckpoint } from './recoveryCheckpoints.js';
+import {
+  keptForNextRefresh,
+  testersStartOf,
+  type RecoveryCheckpoint,
+} from './recoveryCheckpoints.js';
 
 /** What SandForge keeps of a sandbox, read on this machine: what the steps are deduced from. */
 export interface RecoveryFacts {

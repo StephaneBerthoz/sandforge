@@ -98,9 +98,7 @@ export const RecoveryBeforeNext: React.FC<RecoveryBeforeNextProps> = ({
               <Badge variant={item.status === 'done' ? 'success' : 'default'} className="shrink-0">
                 {t(item.status === 'done' ? 'recovery.status.done' : 'recovery.status.todo')}
               </Badge>
-              <span className="min-w-0 text-xs text-text-primary">
-                {t(...lineOf(item, alias))}
-              </span>
+              <span className="min-w-0 text-xs text-text-primary">{t(...lineOf(item, alias))}</span>
             </span>
             <Button
               size="sm"

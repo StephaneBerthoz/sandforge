@@ -2703,7 +2703,9 @@ describe('rewindLines, undoLines and resultJson', () => {
     });
 
     const lines = rewindLines('DEV-SB', checkpoint, result);
-    expect(lines).toContain('  made again 2 record(s) the recycle bin no longer held, with new Ids');
+    expect(lines).toContain(
+      '  made again 2 record(s) the recycle bin no longer held, with new Ids',
+    );
     expect(lines).toContain(
       '  made again without Contact.Email: not compared, or masked since, and so not written',
     );

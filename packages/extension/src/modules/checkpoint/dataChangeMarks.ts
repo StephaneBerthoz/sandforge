@@ -225,7 +225,8 @@ export function changedSince(
     // price too, which is the one a rewind would write back.
     for (const [other, field] of spokenForFields(object.objectApiName, object.fields)) {
       const named = compared.get(`${object.objectApiName}.${field}`.toLowerCase());
-      if (named !== undefined) compared.set(`${object.objectApiName}.${other}`.toLowerCase(), named);
+      if (named !== undefined)
+        compared.set(`${object.objectApiName}.${other}`.toLowerCase(), named);
     }
   }
   const masked = new Set<string>();
