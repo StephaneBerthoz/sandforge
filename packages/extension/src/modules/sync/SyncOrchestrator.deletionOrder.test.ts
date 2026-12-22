@@ -1,0 +1,305 @@
+import { describe, expect, it } from 'vitest';
+import type { SyncConfig, SyncObjectConfig } from '@sandforge/shared';
+import { fakeId } from '../../test/sampleSource.js';
+import { ConflictResolver } from './ConflictResolver.js';
+import { DataSync, type OperationOutcome } from './DataSync.js';
+import { FieldMappingService } from './FieldMapping.js';
+import {
+  scopeFingerprint,
+  type SyncDeltaLoad,
+  type SyncDeltaReads,
+  type SyncWatermark,
+} from './SyncDelta.js';
+import { SyncOrchestrator } from './SyncOrchestrator.js';
+import { targetWriteFieldsOf } from './targetWriteFields.js';
+import { TransformPipeline } from './TransformPipeline.js';
+import { WriteCancelledError } from './WriteCancelledError.js';
+
+/*
+ * A delta run whose source moved a contact from one account to another, then
+ * deleted the first, as a merge of accounts leaves it. The fake target deletes
+ * an account's contacts with it, as the platform does.
+ */
+
+type Row = Record<string, unknown>;
+
+const field = (name: string, type = 'string', more: object = {}) => ({
+  name,
+  type,
+  createable: name !== 'Id',
+  updateable: name !== 'Id',
+  ...more,
+});
+const KEY = field('Ext_Id__c', 'string', { externalId: true, idLookup: true });
+const DESCRIBES = {
+  Account: targetWriteFieldsOf({
+    name: 'Account',
+    createable: true,
+    updateable: true,
+    fields: [field('Id', 'id'), KEY, field('Name')],
+  }),
+  Contact: targetWriteFieldsOf({
+    name: 'Contact',
+    createable: true,
+    updateable: true,
+    fields: [
+      field('Id', 'id'),
+      KEY,
+      field('LastName'),
+      field('AccountId', 'reference', { referenceTo: ['Account'] }),
+    ],
+  }),
+};
+type Name = keyof typeof DESCRIBES;
+
+const [A, B, C] = [fakeId('001', 1), fakeId('001', 2), fakeId('003', 1)];
+const [AT, BT, CT] = [fakeId('001', 901), fakeId('001', 902), fakeId('003', 901)];
+const FIRST = '2026-10-13T09:00:00.000Z';
+const LATEST = '2026-10-13T12:00:00.000Z';
+
+const object = (objectApiName: Name, insertOrder: number): SyncObjectConfig => ({
+  objectApiName,
+  operation: 'upsert',
+  externalIdField: 'Ext_Id__c',
+  fieldMappings: [],
+  transformRules: [],
+  excludedFields: [],
+  addOnFields: [],
+  batchSize: 200,
+  insertOrder,
+});
+
+const config = (): SyncConfig => ({
+  id: 'cfg-deletes',
+  name: 'Accounts and contacts',
+  description: '',
+  sourceOrgId: 'src-org',
+  targetOrgId: 'tgt-org',
+  direction: 'source_to_target',
+  mode: 'delta',
+  propagateDeletes: true,
+  objects: [object('Account', 0), object('Contact', 1)],
+  conflictStrategy: 'source_wins',
+  enableRollback: false,
+  createdAt: '2026-10-01T00:00:00.000Z',
+  updatedAt: '2026-10-01T00:00:00.000Z',
+});
+
+/** The two orgs once the source moved the contact and deleted its first account, a run before. */
+function orgs(
+  given: { refuse?: Name; cut?: Name; cancelDeletes?: boolean; describes?: boolean } = {},
+) {
+  const source: Record<Name, Row[]> = {
+    Account: [{ Id: B, Ext_Id__c: 'B', Name: 'B' }],
+    Contact: [{ Id: C, Ext_Id__c: 'C', LastName: 'C', AccountId: B }],
+  };
+  const deleted: Record<Name, Row[]> = {
+    Account: [{ Id: A, Ext_Id__c: 'A', Name: 'A' }],
+    Contact: [],
+  };
+  const target = new Map<string, Row & { type: Name }>([
+    [AT, { Id: AT, Ext_Id__c: 'A', Name: 'A', type: 'Account' }],
+    [BT, { Id: BT, Ext_Id__c: 'B', Name: 'B', type: 'Account' }],
+    [
+      CT,
+      { Id: CT, Ext_Id__c: 'C', LastName: 'C', AccountId: AT, Kept__c: 'by hand', type: 'Contact' },
+    ],
+  ]);
+  const calls: string[] = [];
+  const stop = new AbortController();
+  /** Each object's watermark, as the run before recorded it. */
+  const marks = new Map<string, SyncWatermark>(
+    config().objects.map((one) => [
+      one.objectApiName,
+      {
+        sourceOrgId: 'src-org',
+        targetOrgId: 'tgt-org',
+        objectApiName: one.objectApiName,
+        watermark: FIRST,
+        fingerprint: scopeFingerprint(config(), one),
+        recordedAt: FIRST,
+      },
+    ]),
+  );
+  const held = (name: Name, key: string, value: unknown) =>
+    [...target.values()].filter((row) => row.type === name && row[key] === value);
+
+  const deltaReads: SyncDeltaReads = {
+    latestModstamp: async () => LATEST,
+    deletedRows: async (name) => ({ records: deleted[name as Name], truncated: false }),
+    heldInSource: async (name, key, values) =>
+      new Set(
+        source[name as Name]
+          .map((row) => String(row[key]).toLowerCase())
+          .filter((value) => values.map((v) => String(v).toLowerCase()).includes(value)),
+      ),
+    targetIdsByKey: async (name, key, keys) =>
+      new Map(
+        keys.map((value) => [
+          String(value).toLowerCase(),
+          held(name as Name, key, value).map((row) => String(row.Id)),
+        ]),
+      ),
+  };
+  const describeTargetFields = async (name: string) => DESCRIBES[name as Name];
+  const dataSync = new DataSync({
+    insert: async () => {
+      throw new Error('a delta configuration never inserts');
+    },
+    update: async () => {
+      throw new Error('not used');
+    },
+    upsert: async (name, key, rows) => {
+      calls.push(`upsert ${name}`);
+      return rows.map((row): OperationOutcome => {
+        if (given.refuse === name) {
+          return { success: false, errors: ['FIELD_CUSTOM_VALIDATION_EXCEPTION: No'] };
+        }
+        const [found] = held(name as Name, key, row[key]);
+        if (found) {
+          Object.assign(found, row);
+          return { id: String(found.Id), success: true, errors: [], created: false };
+        }
+        const id = fakeId(name === 'Account' ? '001' : '003', 950 + target.size);
+        target.set(id, { ...row, Id: id, type: name as Name });
+        return { id, success: true, errors: [], created: true };
+      });
+    },
+    delete: async (name, ids) => {
+      calls.push(`delete ${name}`);
+      if (given.cancelDeletes) {
+        stop.abort();
+        throw new WriteCancelledError(name, []);
+      }
+      return ids.map((id) => {
+        target.delete(id);
+        // The platform deletes an account's contacts with it.
+        for (const [child, row] of target) if (row.AccountId === id) target.delete(child);
+        return { id, success: true, errors: [] };
+      });
+    },
+    describeTargetFields,
+  });
+  const run = async () => {
+    calls.length = 0;
+    return new SyncOrchestrator({
+      dataSync,
+      conflictResolver: new ConflictResolver(),
+      fieldMapping: new FieldMappingService(),
+      transformPipeline: new TransformPipeline(),
+      querySource: async (_org, { objectApiName }, asked) => {
+        if (given.cut === objectApiName) {
+          asked?.onBoundReached?.();
+          return [];
+        }
+        return source[objectApiName as Name].map((row) => ({ ...row }));
+      },
+      queryTarget: async () => [],
+      ...(given.describes === false ? {} : { describeTargetFields }),
+      signal: stop.signal,
+      deltaReads,
+      deltaStore: {
+        load: (): SyncDeltaLoad => ({
+          kind: 'stored',
+          state: { version: 1, entries: [...marks.values()] },
+        }),
+        record: (_id, mark) => void marks.set(mark.objectApiName, mark),
+      },
+    }).execute(config());
+  };
+  return { source, deleted, target, calls, marks, run };
+}
+
+describe('the deletions of a delta run', () => {
+  it('go once every object is written: a contact moved to another account outlives the first', async () => {
+    const pair = orgs();
+
+    const result = await pair.run();
+
+    // The account went first: the target deleted the contact with it, and the
+    // contact came back under another id, without what was typed in the target.
+    expect(pair.calls).toEqual(['upsert Account', 'upsert Contact', 'delete Account']);
+    expect(pair.target.has(AT)).toBe(false);
+    expect(pair.target.get(CT)).toMatchObject({ AccountId: BT, Kept__c: 'by hand' });
+    expect(result.status).toBe('success');
+    expect(result.objectResults.map((r) => r.delta)).toEqual([
+      expect.objectContaining({ deletionsChecked: true, deleted: 1, recorded: LATEST }),
+      expect.objectContaining({ deletionsChecked: true, deleted: 0, recorded: LATEST }),
+    ]);
+  });
+
+  it('take a record before the one it hangs from', async () => {
+    const pair = orgs();
+    pair.source.Contact = [];
+    pair.deleted.Contact = [{ Id: C, Ext_Id__c: 'C' }];
+
+    const result = await pair.run();
+
+    expect(pair.calls).toEqual(['upsert Account', 'delete Contact', 'delete Account']);
+    expect(result.objectResults.map((r) => r.delta?.deleted)).toEqual([1, 1]);
+  });
+
+  it.each([true, false])(
+    'keep an account some contact of which was refused, which would go with it (target described: %s)',
+    async (describes) => {
+      const given: Parameters<typeof orgs>[0] = { refuse: 'Contact', describes };
+      const pair = orgs(given);
+
+      const result = await pair.run();
+
+      expect(pair.calls).not.toContain('delete Account');
+      expect(pair.target.get(CT)).toMatchObject({ AccountId: AT });
+      expect(result.status).toBe('partial');
+      const [accounts] = result.objectResults;
+      expect(accounts.delta?.deletionError).toMatch(
+        /^1 record\(s\) of Account the source deleted were kept in the target: records of Contact were not all written/,
+      );
+      // Looked for again from the same point.
+      expect(accounts.delta?.recorded).toBeUndefined();
+      expect(pair.marks.get('Account')?.watermark).toBe(FIRST);
+
+      // The contacts accepted, the next run carries them.
+      given.refuse = undefined;
+      await pair.run();
+      expect(pair.target.has(AT)).toBe(false);
+      expect(pair.target.get(CT)).toMatchObject({ AccountId: BT, Kept__c: 'by hand' });
+    },
+  );
+
+  it('keep an account while the read of the contacts stopped at its bound', async () => {
+    const pair = orgs({ cut: 'Contact' });
+
+    const result = await pair.run();
+
+    expect(pair.calls).not.toContain('delete Account');
+    expect(pair.target.has(CT)).toBe(true);
+    expect(result.status).toBe('partial');
+    expect(pair.marks.get('Account')?.watermark).toBe(FIRST);
+  });
+
+  it('go on under an object that names none of them: a refused account holds no contact back', async () => {
+    const pair = orgs({ refuse: 'Account' });
+    pair.deleted.Account = [];
+    pair.source.Contact = [];
+    pair.deleted.Contact = [{ Id: C, Ext_Id__c: 'C' }];
+
+    const result = await pair.run();
+
+    expect(pair.target.has(CT)).toBe(false);
+    expect(result.objectResults[1].delta).toMatchObject({ deleted: 1, recorded: LATEST });
+  });
+
+  it('stopped by a cancel leave the watermark where it was, and the run says so', async () => {
+    const pair = orgs({ cancelDeletes: true });
+
+    const result = await pair.run();
+
+    expect(result.cancelled).toBe(true);
+    expect(result.error).toBe(
+      'Cancelled while the records the source deleted were deleted in the target: the next run ' +
+        'looks for those left.',
+    );
+    expect(pair.marks.get('Account')?.watermark).toBe(FIRST);
+    expect(pair.target.has(AT)).toBe(true);
+  });
+});

@@ -712,6 +712,16 @@ interface CarriedDeletions {
   complete: boolean;
 }
 
+/** The source's deletions of an object, waiting for the run's last write. */
+interface WaitingDeletions {
+  objectConfig: SyncObjectConfig;
+  plan: ObjectReadPlan;
+  /** The point they are looked for from. */
+  changedSince: string;
+  /** The rows the object's read returned. */
+  changed: number;
+}
+
 /**
  * The records of the target a delete answered for as deleted: each outcome
  * that succeeded, by the id it was sent with.
@@ -1783,11 +1793,12 @@ export class SyncOrchestrator {
     };
     /**
      * The watermarks of the objects of a delta configuration whose records
-     * wait for lookups at an object written after them, in a cycle: recorded
-     * once the lookups are all set, never before. Recorded as the object was
-     * written, a lookup the cycle's pass then failed to set stayed unset for
-     * good: the next run read only what the source changed since, and the
-     * record had not changed.
+     * wait for lookups at an object written after them, in a cycle, or whose
+     * source's deletions wait for the last write: recorded once the lookups
+     * are all set and the deletions carried, never before. Recorded as the
+     * object was written, a lookup the cycle's pass then failed to set stayed
+     * unset for good: the next run read only what the source changed since,
+     * and the record had not changed.
      */
     const marksWaiting = new Map<string, () => string | undefined>();
     /** An object's result, pushed already, with one more thing said of it. */
@@ -1815,6 +1826,99 @@ export class SyncOrchestrator {
         };
         return;
       }
+    };
+    /** Record the watermark `name` waited to, if it still does, and say it on its result. */
+    const recordWaitingMark = (name: string): void => {
+      const recorded = marksWaiting.get(name)?.();
+      marksWaiting.delete(name);
+      if (recorded !== undefined) amendDelta(name, 0, recorded);
+    };
+    /**
+     * The source's deletions of each object read as a delta, carried once the
+     * run's last write is through (`carryWaitingDeletions`). Carried as soon
+     * as the object was written, an account the source had deleted went
+     * before the contact moved to another account was written: the target
+     * deletes an account's contacts with it, and the contact, still under the
+     * account there, went too, with what only the target held of it.
+     */
+    const deletionsWaiting = new Map<string, WaitingDeletions>();
+    /** The objects whose read stopped at its bound, or that the write gate left out. */
+    const notReadWhole = new Set(leftOutOfRun.keys());
+    /** An object's result, pushed already, with what became of the source's deletions. */
+    const amendDeletions = (
+      objectApiName: string,
+      waiting: WaitingDeletions,
+      deletions: CarriedDeletions,
+    ): void => {
+      for (let at = objectResults.length - 1; at >= 0; at--) {
+        const result = objectResults[at];
+        if (result.objectApiName !== objectApiName) continue;
+        objectResults[at] = {
+          ...result,
+          errors: [...result.errors, ...deletions.notes],
+          delta: deltaOutcomeOf(
+            waiting.plan,
+            waiting.changed,
+            deletions,
+            undefined,
+            result.delta?.lookupsOwed,
+          ),
+        };
+        return;
+      }
+    };
+    /**
+     * Carry the deletions waiting, the objects written last first: a record
+     * under another goes before the one it hangs from. Answers whether a
+     * cancel cut them short: the run ends there (`stopHere`).
+     */
+    const carryWaitingDeletions = async (): Promise<boolean> => {
+      for (const [name, waiting] of [...deletionsWaiting].reverse()) {
+        await this.deps.pauseGate?.whilePaused(this.deps.signal);
+        if (this.deps.signal?.aborted) return true;
+        let deletions: CarriedDeletions;
+        let stopped = false;
+        try {
+          deletions = await this.carryDeletions(
+            waiting.objectConfig,
+            waiting.changedSince,
+            (ids) => noteDeleted(name, ids),
+            await this.leftHangingUnder(name, objectResults, notReadWhole),
+          );
+        } catch (err: unknown) {
+          if (err instanceof WriteCancelledError) {
+            // Stopped between two batches of deletes: those sent are done, the
+            // rest are read again by the next run, from the same watermark.
+            const sent = buildObjectResult(name, 'delete', err.written);
+            deletions = {
+              deleted: sent.success,
+              deleteFailed: sent.failed,
+              notes: [...sent.errors, ...err.notes],
+              complete: false,
+            };
+            stopped = true;
+          } else {
+            const said =
+              `The deletion of what the source deleted of ${name} failed, some of it maybe ` +
+              `done: ${err instanceof Error ? err.message : String(err)}. The next run looks ` +
+              'for what is left.';
+            deletions = {
+              deleted: 0,
+              deleteFailed: 0,
+              error: said,
+              notes: [said],
+              complete: false,
+            };
+          }
+        }
+        deletionsWaiting.delete(name);
+        amendDeletions(name, waiting, deletions);
+        if (stopped) return true;
+        if (deletions.complete && deletions.deleteFailed === 0 && deletions.error === undefined) {
+          recordWaitingMark(name);
+        }
+      }
+      return false;
     };
     /**
      * Set every lookup waiting, now that the records they name are written.
@@ -1847,13 +1951,11 @@ export class SyncOrchestrator {
         // again and writes them with their lookups, and an insert's, which
         // leaves them as already copied, sets those kept owed with their
         // pairs (`owedLookups`).
-        const record = marksWaiting.get(name);
-        marksWaiting.delete(name);
-        if (outcome.unset === 0) {
-          const recorded = record?.();
-          if (recorded !== undefined) amendDelta(name, 0, recorded);
-        } else {
+        if (outcome.unset > 0) {
+          marksWaiting.delete(name);
           amendDelta(name, outcome.unset);
+        } else if (!deletionsWaiting.has(name)) {
+          recordWaitingMark(name);
         }
         if (outcome.cancelled) {
           for (const note of ('stopNotes' in outcome ? outcome.stopNotes : undefined) ?? []) {
@@ -2108,8 +2210,8 @@ export class SyncOrchestrator {
         rows: 0,
         cut: false,
       };
-      const withPlan = (r: SyncObjectResult, deletions?: CarriedDeletions): SyncObjectResult =>
-        plan ? { ...r, delta: deltaOutcomeOf(plan, read.rows, deletions) } : r;
+      const withPlan = (r: SyncObjectResult): SyncObjectResult =>
+        plan ? { ...r, delta: deltaOutcomeOf(plan, read.rows) } : r;
       // On a configuration that copies files: the records the write took, by source id.
       const plannedFiles = filePlan?.objects.get(objectConfig.objectApiName);
       const written = plannedFiles ? new Map<string, string>() : undefined;
@@ -2257,49 +2359,26 @@ export class SyncOrchestrator {
         }
       }
 
-      // The source's deletions, after its changes: only on a delta read, which
-      // knows since when to look. A full read has no point to start from, and
-      // reading the whole recycle bin would delete what earlier runs never
-      // copied.
-      let deletions: CarriedDeletions | undefined;
+      // The source's deletions wait until every object is written: see
+      // `deletionsWaiting`. Only on a delta read, which knows since when to
+      // look. A full read has no point to start from, and reading the whole
+      // recycle bin would delete what earlier runs never copied.
       if (plan?.read === 'delta' && config.propagateDeletes === true && read.changedSince) {
-        await this.deps.pauseGate?.whilePaused(this.deps.signal);
-        if (this.deps.signal?.aborted) {
-          await push(withPlan(result));
-          return stopHere(sortedObjects.slice(index));
-        }
-        try {
-          deletions = await this.carryDeletions(objectConfig, read.changedSince, (ids) =>
-            noteDeleted(objectConfig.objectApiName, ids),
-          );
-        } catch (err: unknown) {
-          if (!(err instanceof WriteCancelledError)) throw err;
-          // Stopped between two batches of deletes: those sent are done, the
-          // rest are read again by the next run, from the same watermark.
-          const sent = buildObjectResult(objectConfig.objectApiName, 'delete', err.written);
-          await push(
-            withPlan(
-              { ...result, errors: [...result.errors, ...sent.errors, ...err.notes] },
-              { deleted: sent.success, deleteFailed: sent.failed, notes: [], complete: false },
-            ),
-          );
-          return stopHere(sortedObjects.slice(index));
-        }
-        result = { ...result, errors: [...result.errors, ...deletions.notes] };
+        deletionsWaiting.set(objectConfig.objectApiName, {
+          objectConfig,
+          plan,
+          changedSince: read.changedSince,
+          changed: read.rows,
+        });
       }
 
       // The watermark moves only past an object the run finished cleanly:
       // every record written, every lookup it was to set set, every deletion
       // carried, nothing left past a read bound. Anything else reads again
       // from the same point next time.
+      if (read.cut) notReadWhole.add(objectConfig.objectApiName);
       const lookupsOwed = read.lookupsUnset ?? 0;
-      const clean =
-        result.failed === 0 &&
-        filesComplete &&
-        !read.cut &&
-        lookupsOwed === 0 &&
-        (deletions === undefined ||
-          (deletions.deleteFailed === 0 && deletions.error === undefined && deletions.complete));
+      const clean = result.failed === 0 && filesComplete && !read.cut && lookupsOwed === 0;
       /** The object's watermark, recorded: its value, or nothing when it could not be saved. */
       const recordMark = (
         watermark: string,
@@ -2333,10 +2412,11 @@ export class SyncOrchestrator {
       let recorded: string | undefined;
       if (plan && mark !== null && clean) {
         // Its records wait for lookups at an object written after it, in a
-        // cycle: the watermark waits with them (`settleCycle`).
+        // cycle, or for the source's deletions: the watermark waits with them
+        // (`settleCycle`, `carryWaitingDeletions`).
         const { fingerprint } = plan;
         const name = objectConfig.objectApiName;
-        if (pendingLookups.has(name)) {
+        if (pendingLookups.has(name) || deletionsWaiting.has(name)) {
           marksWaiting.set(name, () =>
             recordMark(mark, fingerprint, (said) => amendErrors(name, said)),
           );
@@ -2349,7 +2429,7 @@ export class SyncOrchestrator {
       if (plan) {
         result = {
           ...result,
-          delta: deltaOutcomeOf(plan, read.rows, deletions, recorded, lookupsOwed),
+          delta: deltaOutcomeOf(plan, read.rows, undefined, recorded, lookupsOwed),
         };
       }
       await push(result);
@@ -2378,6 +2458,7 @@ export class SyncOrchestrator {
     for (const [name, waiting] of pendingLookups) {
       owing.owe(waiting.objectConfig.operation, waiting.pending);
       await keepHeld(name, waiting);
+      marksWaiting.delete(name);
     }
     // What earlier runs left owed on records they created, paid now that
     // the records the lookups name are copied, and said: see `owedLookups`.
@@ -2399,6 +2480,15 @@ export class SyncOrchestrator {
       return stopHere(
         [],
         'Cancelled while the lookups earlier runs left owed were set: those not set stay owed.',
+      );
+    }
+    // Everything the source still holds is written, under the records it hangs
+    // from there: what the source deleted goes now.
+    if (await carryWaitingDeletions()) {
+      return stopHere(
+        [],
+        'Cancelled while the records the source deleted were deleted in the target: the next ' +
+          'run looks for those left.',
       );
     }
     // The last write is through: the bypass the gate's lease holds is held no
@@ -2779,11 +2869,16 @@ export class SyncOrchestrator {
    * key of a record the source no longer holds is deleted — never one the run
    * cannot tie to a deleted source record. The deletes go through the run's
    * writer, its cancel and its pause.
+   *
+   * @param hanging - The objects some records of which the run did not write
+   *   as the source holds them, that may still hang from one of these in the
+   *   target ({@link leftHangingUnder}): none is then deleted, and said.
    */
   private async carryDeletions(
     objectConfig: SyncObjectConfig,
     changedSince: string,
     onDeleted: (targetIds: readonly string[]) => void,
+    hanging: readonly string[],
   ): Promise<CarriedDeletions> {
     const tallied = await this.tallyObjectDeletions(objectConfig, changedSince);
     if ('error' in tallied) {
@@ -2798,6 +2893,15 @@ export class SyncOrchestrator {
     const { tally, notes } = tallied;
     if (tally.ids.length === 0) {
       return { deleted: 0, deleteFailed: 0, notes, complete: !tally.truncated };
+    }
+    if (hanging.length > 0) {
+      const name = objectConfig.objectApiName;
+      const error =
+        `${tally.ids.length} record(s) of ${name} the source deleted were kept in the target: ` +
+        `records of ${hanging.join(', ')} were not all written, and one that still hangs from ` +
+        `them there would be deleted with them. Fix what refused those records and run again: ` +
+        `the deletions are looked for again.`;
+      return { deleted: 0, deleteFailed: 0, error, notes: [error, ...notes], complete: false };
     }
     const deleteConfig: SyncObjectConfig = {
       ...objectConfig,
@@ -2830,6 +2934,37 @@ export class SyncOrchestrator {
       notes: [...written.errors, ...notes],
       complete: !tally.truncated,
     };
+  }
+
+  /**
+   * The objects of the run some records of which it did not write as the
+   * source holds them, and whose lookups name `objectApiName`: refused, past
+   * the read's bound, or written without that lookup, a record the source
+   * moved to another parent still hangs from the old one in the target, which
+   * deletes it with that parent. An object the target would not describe is
+   * taken as one.
+   */
+  private async leftHangingUnder(
+    objectApiName: string,
+    results: readonly SyncObjectResult[],
+    notReadWhole: ReadonlySet<string>,
+  ): Promise<string[]> {
+    const hanging = new Set<string>();
+    for (const result of results) {
+      const name = result.objectApiName;
+      const without = new Set((result.lookupsLeftOut ?? []).flatMap(({ fields }) => fields));
+      const refused =
+        result.failed > 0 || notReadWhole.has(name) || (result.delta?.lookupsOwed ?? 0) > 0;
+      if (name === objectApiName || (!refused && without.size === 0)) continue;
+      const described = await this.deps.describeTargetFields?.(name).catch(() => undefined);
+      const lookups = described?.fields?.filter((field) =>
+        field.referenceTo?.includes(objectApiName),
+      );
+      if (lookups === undefined ? refused : lookups.some((f) => refused || without.has(f.name))) {
+        hanging.add(name);
+      }
+    }
+    return [...hanging];
   }
 
   /**
