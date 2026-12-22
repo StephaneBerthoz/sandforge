@@ -7076,7 +7076,7 @@
       "truncatedRaised": "Die Erkennung endete bei {{objects}} Objekten mit einer Grenze von {{maxNodes}} (angehoben für die übergeordneten Objekte, ohne die ihre Datensätze nicht geschrieben werden können): Objekte weiter von der Wurzel entfernt wurden nicht gelesen, dieses Dataset kann also unvollständig sein. Erhöhen Sie maxNodes in der erweiterten Konfiguration und starten Sie erneut.",
       "rootsNotRead": "{{missing}} der {{of}} ausgewählten Wurzeldatensätze konnten nicht gelesen werden — seither gelöscht oder für diesen Benutzer nicht mehr sichtbar: Dieses Dataset enthält sie nicht. Starten Sie die Auswahl erneut, um sie zu ersetzen.",
       "unbounded": "Ohne Datumsgrenze gelesen, da kein CreatedDate vorhanden: {{objects}}",
-      "filesLeftOut": "Ausgelassen — ihre Dateien lassen sich ohne genehmigte keep-Regel nicht pseudonymisieren: {{objects}}",
+      "filesLeftOut": "Ausgelassen — diese Objekte enthalten Dateien, und eine Extraktion liest den Inhalt einer Datei nicht: {{objects}}",
       "leftToThePlatform": "Ausgelassen — diese Datensätze oder das, wovon sie abhängen, schreibt die Plattform selbst: {{objects}}",
       "exclusionCosts": "Lassen sich nicht unverändert laden — sie brauchen ein Objekt, das excludedObjects auslässt: {{objects}}",
       "requiredLeftEmpty": "In der Quelle Pflicht und von den Regeln leer gelassen — ein Ladevorgang verlangt für jedes einen Wert: {{fields}}. Geben Sie jedem eine Regel, die es pseudonymisiert statt es zu leeren, und extrahieren Sie erneut, oder deklarieren Sie seinen Wert in requiredFieldDefaults der Konfiguration."

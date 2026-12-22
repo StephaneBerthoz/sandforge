@@ -641,7 +641,7 @@ describe('NonReidentificationControl — absence vs emptiness semantics', () => 
 
 describe('NonReidentificationControl — objects left out on purpose', () => {
   it('does not report an object the anonymizer left out as a missing record', () => {
-    // Files the rules do not keep leave their object out of the dataset; the
+    // An object that holds files is left out of the dataset; the
     // control read their absence as a record lost, and failed every
     // extraction that reached a quote document.
     const extracted = makeExtracted();

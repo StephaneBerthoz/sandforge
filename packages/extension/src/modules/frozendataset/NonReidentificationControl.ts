@@ -140,7 +140,7 @@ export class NonReidentificationControl {
       extracted.recordTypeMap.map((entry) => [entry.id, [entry.name, entry.developerName]]),
     );
 
-    // Objects the anonymizer left out whole — files the rules do not keep —
+    // Objects the anonymizer left out whole — those that hold files —
     // are absent on purpose: the manifest names them, and nothing of theirs
     // reached the dataset for the other checks to examine.
     const leftOut = new Set(frozen.filesLeftOut ?? []);

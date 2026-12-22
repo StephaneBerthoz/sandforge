@@ -7076,7 +7076,7 @@
       "truncatedRaised": "A descoberta parou em {{objects}} objetos com um limite de {{maxNodes}} (elevado para os pais sem os quais seus registros não podem ser gravados): objetos mais distantes da raiz não foram lidos, então este dataset pode não tê-los. Aumente maxNodes na configuração avançada e execute novamente.",
       "rootsNotRead": "{{missing}} dos {{of}} registros raiz selecionados não puderam ser lidos — excluídos desde então, ou não mais visíveis para este usuário: este dataset fica sem eles. Execute a seleção de novo para substituí-los.",
       "unbounded": "Lidos sem o limite de data, por não terem CreatedDate: {{objects}}",
-      "filesLeftOut": "Deixados de fora — seus arquivos não podem ser pseudonimizados sem uma regra keep aprovada: {{objects}}",
+      "filesLeftOut": "Deixados de fora — esses objetos contêm arquivos, e uma extração não lê o conteúdo de um arquivo: {{objects}}",
       "leftToThePlatform": "Deixados de fora — a própria plataforma grava estes registros, ou aquilo de que dependem: {{objects}}",
       "exclusionCosts": "Não podem ser carregados como estão — precisam de um objeto que excludedObjects deixa de fora: {{objects}}",
       "requiredLeftEmpty": "Obrigatórios na origem e deixados vazios pelas regras — um carregamento pedirá um valor para cada um: {{fields}}. Dê a cada um uma regra que o pseudonimize em vez de esvaziá-lo e extraia de novo, ou declare o valor dele em requiredFieldDefaults da configuração."

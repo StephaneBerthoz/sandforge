@@ -2595,6 +2595,31 @@ describe('messageLines', () => {
     );
   });
 
+  it('names the objects an extraction left out for the files they hold', () => {
+    const lines = messageLines({
+      type: 'frozen:extract:response',
+      payload: {
+        recordCount: 1,
+        datasetDir: '/sas/dataset',
+        manifest: {
+          version: '1.0.0',
+          volumetry: { measured: { Quote: 1 } },
+          coverage: {
+            objects: 2,
+            truncated: false,
+            maxNodes: 50,
+            unboundedObjects: [],
+            filesLeftOut: ['QuoteDocument'],
+          },
+        },
+      },
+    });
+
+    expect(lines).toContain(
+      'left out, holding files whose content an extraction does not read: QuoteDocument',
+    );
+  });
+
   it('says the cap was raised when discovery reached more objects than it', () => {
     // Twice the cap: the parents their records cannot be written without took
     // discovery past it, and the bare count read as the cap not holding.

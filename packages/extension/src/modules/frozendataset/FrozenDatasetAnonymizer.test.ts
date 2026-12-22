@@ -421,23 +421,47 @@ describe('FrozenDatasetAnonymizer — records the platform owns, and files', () 
     expect(contact?.fields.LastDocument__c).toBe('');
   });
 
-  it('keeps a file a person approved keeping', () => {
-    const approving = parsePseudonymRules({
-      rulesVersion: '1.0.0',
-      rules: { 'QuoteDocument.Document': { generator: 'keep', approved: true } },
-    });
+  /** Rules in which a person approved keeping the document of a quote. */
+  const approving = parsePseudonymRules({
+    rulesVersion: '1.0.0',
+    rules: { 'QuoteDocument.Document': { generator: 'keep', approved: true } },
+  });
+
+  it('leaves out a file a person approved keeping: a query gives its address, not its content', () => {
+    // Kept, the dataset held the path to the file in the source org, with the
+    // record's own id in it, and called it the file.
+    const extracted = withQuoteDocument();
+    const document = extracted.objects.find((o) => o.objectApiName === 'QuoteDocument');
+    if (document) {
+      document.records[0].fields.Document = `/services/data/v66.0/sobjects/QuoteDocument/${DOCUMENT_ID}/Document`;
+    }
 
     const frozen = anonymizer.anonymize({
-      extracted: withQuoteDocument(),
+      extracted,
+      rules: approving,
+      pseudonymizer,
+      datasetVersion: '1.0.0',
+    });
+
+    expect(frozen.filesLeftOut).toEqual(['QuoteDocument']);
+    expect(frozen.objects.map((o) => o.objectApiName)).not.toContain('QuoteDocument');
+    expect(JSON.stringify(frozen)).not.toContain('/services/data/');
+  });
+
+  it('keeps an object whose approved file field holds nothing', () => {
+    const extracted = withQuoteDocument();
+    const document = extracted.objects.find((o) => o.objectApiName === 'QuoteDocument');
+    if (document) document.records[0].fields.Document = null;
+
+    const frozen = anonymizer.anonymize({
+      extracted,
       rules: approving,
       pseudonymizer,
       datasetVersion: '1.0.0',
     });
 
     expect(frozen.filesLeftOut).toBeUndefined();
-    const document = frozen.objects.find((o) => o.objectApiName === 'QuoteDocument')?.records[0];
-    expect(document?.fields.Document).toBe('JVBERi0xLjQK');
-    expect(document?.fields.QuoteId).toBe('Quote-000001');
+    expect(frozen.objects.map((o) => o.objectApiName)).toContain('QuoteDocument');
   });
 });
 

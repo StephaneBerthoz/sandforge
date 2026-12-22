@@ -83,19 +83,23 @@ export class FrozenDatasetAnonymizer {
   anonymize(options: AnonymizeOptions): FrozenDataset {
     const { rules, pseudonymizer } = options;
 
-    // A file the rules do not keep cannot be pseudonymized, and its record
-    // is useless without it: the object is left out, before any link to it
-    // is rewritten, so nothing points at a record that is not there.
+    // A query answers a file field with the address of its bytes in the source
+    // org, and nothing reads the bytes: an approved `keep` wrote that address
+    // into the dataset as if it were the file. So an object holding a file
+    // goes, whatever its rule, as does one whose rule would empty the field:
+    // its record is useless without it. Before any link to it is rewritten,
+    // so nothing points at a record that is not there.
     const filesLeftOut = Object.entries(options.extracted.fileFields ?? {})
-      .filter(([objectApiName, fields]) =>
-        fields.some((field) => resolveGenerator(rules, objectApiName, field) !== 'keep'),
-      )
+      .filter(([objectApiName, fields]) => {
+        const records =
+          options.extracted.objects.find((o) => o.objectApiName === objectApiName)?.records ?? [];
+        return fields.some(
+          (field) =>
+            records.some((record) => (record.fields[field] ?? '') !== '') ||
+            (records.length > 0 && resolveGenerator(rules, objectApiName, field) !== 'keep'),
+        );
+      })
       .map(([objectApiName]) => objectApiName)
-      .filter((objectApiName) =>
-        options.extracted.objects.some(
-          (o) => o.objectApiName === objectApiName && o.records.length > 0,
-        ),
-      )
       .sort();
     const extracted: ExtractedDataset = {
       ...options.extracted,

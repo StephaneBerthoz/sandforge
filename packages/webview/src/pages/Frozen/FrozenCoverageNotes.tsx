@@ -15,7 +15,7 @@ export interface FrozenCoverageNotesProps {
   rootsNotRead?: FrozenRootsNotRead;
   /** Objects read without the `CreatedDate <= asOf` bound. */
   unboundedObjects?: readonly string[];
-  /** Objects left out because they carry files the rules do not keep. */
+  /** Objects left out because they carry files, whose bytes an extraction does not read. */
   filesLeftOut?: readonly string[];
   /** Records left out because the platform writes them, or what they depend on, itself. */
   leftToThePlatform?: readonly FrozenLeftToThePlatform[];

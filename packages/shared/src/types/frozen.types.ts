@@ -375,7 +375,7 @@ export interface FrozenManifestCoverage extends FrozenGraphCoverage {
   rootsNotRead?: FrozenRootsNotRead;
   /** Objects read without `CreatedDate <= asOf`, having no such field. */
   unboundedObjects: string[];
-  /** Objects left out because they carry files the rules do not keep. */
+  /** Objects left out because they carry files, whose bytes an extraction does not read. */
   filesLeftOut: string[];
   /**
    * Records left out because the platform writes them, or what they depend

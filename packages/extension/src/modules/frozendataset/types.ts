@@ -81,9 +81,9 @@ export interface ExtractedDataset {
    */
   unboundedObjects: string[];
   /**
-   * Per object, the fields holding a file's bytes (`base64`). The rules
-   * cannot pseudonymize what they cannot read: a file with no approved
-   * `keep` rule leaves its object out of the frozen dataset.
+   * Per object, the fields holding a file's bytes (`base64`). A query gives
+   * the address of the bytes and no bytes: an object that holds a file is
+   * left out of the frozen dataset.
    */
   fileFields: Record<string, string[]>;
   /** The source org's standard price book, when the dataset carries prices. */
@@ -182,9 +182,9 @@ export interface FrozenDataset {
    */
   standardPricebook?: string;
   /**
-   * Objects left out because they carry files the rules do not keep: bytes
-   * cannot be pseudonymized, and a record emptied of its file cannot be
-   * loaded — run for real, a quote document came back as an Apex exception.
+   * Objects left out because they carry files, whose bytes the extraction
+   * does not read: a record emptied of its file cannot be loaded — run for
+   * real, a quote document came back as an Apex exception.
    * Set by the anonymizer, for the manifest; not written with the data.
    */
   filesLeftOut?: string[];

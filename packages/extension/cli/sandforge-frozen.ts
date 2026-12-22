@@ -1880,6 +1880,7 @@ export function messageLines(
           maxNodes: number;
           rootsNotRead?: { missing: number; of: number };
           unboundedObjects: string[];
+          filesLeftOut?: string[];
           leftToThePlatform?: Array<{ objectApiName: string; note: string }>;
           exclusionCosts?: Array<{ objectApiName: string; note: string }>;
           requiredLeftEmpty?: string[];
@@ -1905,6 +1906,12 @@ export function messageLines(
           : []),
         ...(m.coverage && m.coverage.unboundedObjects.length > 0
           ? [`read without the time bound: ${m.coverage.unboundedObjects.join(', ')}`]
+          : []),
+        ...((m.coverage?.filesLeftOut ?? []).length > 0
+          ? [
+              'left out, holding files whose content an extraction does not read: ' +
+                (m.coverage?.filesLeftOut ?? []).join(', '),
+            ]
           : []),
         // Not in the dataset: no load could write them.
         ...(m.coverage?.leftToThePlatform ?? []).map(

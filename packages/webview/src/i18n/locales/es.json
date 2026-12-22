@@ -7076,7 +7076,7 @@
       "truncatedRaised": "El descubrimiento se detuvo en {{objects}} objetos con un límite de {{maxNodes}} (elevado para los padres sin los que sus registros no se pueden escribir): los objetos más alejados de la raíz no se leyeron, así que a este dataset pueden faltarle algunos. Aumente maxNodes en la configuración avanzada y vuelva a ejecutarlo.",
       "rootsNotRead": "No se pudieron leer {{missing}} de los {{of}} registros raíz seleccionados — eliminados desde entonces, o ya no visibles para este usuario: este dataset no los incluye. Ejecute de nuevo la selección para reemplazarlos.",
       "unbounded": "Leídos sin el límite de fecha, por no tener CreatedDate: {{objects}}",
-      "filesLeftOut": "Excluidos — sus archivos no se pueden seudonimizar sin una regla keep aprobada: {{objects}}",
+      "filesLeftOut": "Excluidos — estos objetos contienen archivos, y una extracción no lee el contenido de un archivo: {{objects}}",
       "leftToThePlatform": "Excluidos — la plataforma escribe ella misma estos registros, o aquello de lo que dependen: {{objects}}",
       "exclusionCosts": "No se pueden cargar tal cual — necesitan un objeto que excludedObjects deja fuera: {{objects}}",
       "requiredLeftEmpty": "Obligatorios en el origen y dejados vacíos por las reglas — una carga pedirá un valor para cada uno: {{fields}}. Dé a cada uno una regla que lo seudonimice en lugar de vaciarlo y extraiga de nuevo, o declare su valor en requiredFieldDefaults de la configuración."

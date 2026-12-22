@@ -7076,7 +7076,7 @@
       "truncatedRaised": "La découverte s'est arrêtée à {{objects}} objets pour un plafond de {{maxNodes}} (relevé pour les parents sans lesquels leurs enregistrements ne peuvent pas être écrits) : les objets plus éloignés de la racine n'ont pas été lus, ce jeu de données peut donc en manquer. Augmentez maxNodes dans la configuration avancée, puis relancez.",
       "rootsNotRead": "{{missing}} des {{of}} enregistrements racines sélectionnés n'ont pas pu être lus — supprimés depuis, ou devenus invisibles pour cet utilisateur : ce jeu de données s'en passe. Relancez la sélection pour les remplacer.",
       "unbounded": "Lus sans la borne de date, faute de CreatedDate : {{objects}}",
-      "filesLeftOut": "Laissés de côté — leurs fichiers ne peuvent pas être pseudonymisés sans règle keep approuvée : {{objects}}",
+      "filesLeftOut": "Laissés de côté — ces objets contiennent des fichiers, et une extraction ne lit pas le contenu d'un fichier : {{objects}}",
       "leftToThePlatform": "Laissés de côté — la plateforme écrit elle-même ces enregistrements, ou ce dont ils dépendent : {{objects}}",
       "exclusionCosts": "Ne peuvent pas être chargés tels quels — il leur faut un objet qu'excludedObjects laisse de côté : {{objects}}",
       "requiredLeftEmpty": "Obligatoires dans la source et laissés vides par les règles — un chargement demandera une valeur pour chacun : {{fields}}. Donnez à chacun une règle qui le pseudonymise au lieu de le vider, puis extrayez à nouveau, ou déclarez sa valeur dans requiredFieldDefaults de la configuration."
