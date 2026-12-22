@@ -38,7 +38,7 @@ import { keepBesideItsJournal } from './clone/remove.js';
 import { ForgeRunStore, memoryRunFile } from '../src/modules/forge/ForgeRunStore.js';
 import { ForgeStops } from '../src/modules/forge/ForgeStops.js';
 import { nodeRunJournal } from '../src/modules/forge/ForgeRunJournal.js';
-import { typedWord } from './invocation.js';
+import { commandOf, typedWord } from './invocation.js';
 import { bulkJobSeconds } from '../src/core/engine/bulkJobCost.js';
 import type { InFlightJobUnderway } from '../src/modules/forge/ForgeInFlight.js';
 
@@ -1697,6 +1697,78 @@ describe('sandforge-clone --summary', () => {
       });
       // The org first: the recycle bin only once it dates nothing.
       expect(asked.map(({ scanAll }) => scanAll)).toEqual([false, false, true, true]);
+    });
+  });
+
+  describe('what a dry run ends on', () => {
+    /** The words of the line the verdict gives to run, after its command. */
+    const lineToRun = (): string[] => {
+      const line = printed.at(-1) ?? '';
+      expect(line.startsWith(`  ${commandOf('clone')} `)).toBe(true);
+      return line.slice(commandOf('clone').length + 3).split(' ');
+    };
+
+    it('says nothing was written, what a real run would write, and the line that runs it', async () => {
+      withOrgs();
+
+      expect(await run(argv('--dry-run'))).toBeUndefined();
+
+      expect(printed.slice(-4)).toEqual([
+        'Dry run: nothing was written to TGT.',
+        'Would write 2 records in 2 objects (Account 1, Contact 1).',
+        'A real run would go. To run it:',
+        `  ${commandOf('clone')} --record ${ACCOUNT} --source SRC --target TGT --skip-preflight`,
+      ]);
+      // The line reads as the dry run's, but for the dry run itself.
+      expect(parseArgs(['node', 'sandforge-clone.ts', ...lineToRun()])).toEqual({
+        ...parseArgs(argv('--dry-run')),
+        dryRun: false,
+      });
+      expect(orgs.TGT.written).toEqual([]);
+    });
+
+    it('says it last on stderr under --json, stdout holding the summary alone', async () => {
+      withOrgs();
+
+      expect(await run(argv('--dry-run', '--json'))).toBeUndefined();
+
+      expect(JSON.parse(stdout)).toMatchObject({ dryRun: true });
+      expect(lineToRun()).toEqual(argv('--json').slice(2));
+    });
+
+    it('leaves the summary its dry run wrote out of the line, which a run would refuse to write over', async () => {
+      withOrgs();
+      const path = join(dir, 'dry.json');
+
+      expect(await run(argv('--dry-run', '--summary', path))).toBeUndefined();
+
+      expect(existsSync(path)).toBe(true);
+      expect(printed.at(-2)).toBe(
+        `  ${commandOf('clone')} --record ${ACCOUNT} --source SRC --target TGT --skip-preflight`,
+      );
+      expect(printed.at(-1)).toMatch(/^ {2}--summary left out: this dry run wrote its file/);
+    });
+
+    it('gives no line to run when a real run would be refused, but each reason under its code', async () => {
+      const target = fakeOrg();
+      const conn = target.conn as unknown as { query: (soql: string) => Promise<unknown> };
+      const query = conn.query;
+      // A production org, which a dry run reads and a real run is refused.
+      conn.query = async (soql) =>
+        soql === 'SELECT Id, IsSandbox FROM Organization LIMIT 1'
+          ? { totalSize: 1, done: true, records: [{ Id: TARGET_ORG, IsSandbox: false }] }
+          : query(soql);
+      withOrgs(target);
+
+      await run(argv('--dry-run'));
+
+      const at = printed.indexOf('Dry run: nothing was written to TGT.');
+      expect(at).toBeGreaterThan(-1);
+      expect(printed.slice(at + 2)).toEqual([
+        'A real run would be refused, 1 reason:',
+        expect.stringMatching(/^ {2}PRODUCTION_TARGET: /),
+      ]);
+      expect(printed.join('\n')).not.toContain('To run it');
     });
   });
 });

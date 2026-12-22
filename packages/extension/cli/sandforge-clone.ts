@@ -518,6 +518,9 @@ import {
   typeCloneTarget,
   typeDryRunCloneTarget,
 } from './clone/dryRunRefusals.js';
+import { cloneDryRunVerdict } from './clone/verdict.js';
+import { zeroObjectsFold } from './clone/zeroObjects.js';
+import { sayDryRunVerdict } from './dryRunVerdict.js';
 import { noteRefusal, PRODUCTION_TARGET } from './jsonFailure.js';
 
 // The reading of the command line, the removal and what every removal says of
@@ -6783,6 +6786,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   runAudit().emailsRead(emails?.gate.audit);
   if (emails?.gate.verdict === 'asks' && args.acceptEmails) runAudit().confirm('emails');
   const emailsStop = emails?.gate.stop;
+  /** Of a dry run, what its verdict names: the org it would write to, and the words of its line. */
+  const verdictAt = { target: args.target, words: argv.slice(2) };
   /**
    * What a dry run says a real run would be refused for, each in its own
    * words and with the code a real run is refused with: given with --json
@@ -7639,6 +7644,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     runAudit().confirm('volume');
   };
   const beforeWrite = async (boundary: ForgeWriteBoundary): Promise<void> => {
+    for (const line of zeros.flush()) say(line);
     if (wholeOrg) return wholeOrgGate(boundary);
     const plan = writePlanOf(boundary.objects);
     let storage: DataStorage | { unread: string };
@@ -8278,6 +8284,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
 
   let summary: ExecutionSummary;
   const outcomeLine = objectOutcomePrinter(graph);
+  const zeros = zeroObjectsFold(args.dryRun);
   const executor = new ForgeExecutor(executorDeps);
   // The summary file follows the run object after object: a process killed
   // part way leaves what the run had created by the last object it ended,
@@ -8399,7 +8406,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         args.target,
         (event) => {
           const line = outcomeLine(event);
-          if (line) say(line);
+          if (line && !zeros.holds(line)) say(line);
           if (args.summary && OBJECT_ENDS.has(event.status)) keepSoFar();
         },
         withTheJournal(
@@ -8440,6 +8447,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         }
       });
     summary = withRecordTypeCalls(executed);
+    for (const line of zeros.flush()) say(line);
     if (args.dryRun) dryRunRefusals.push(...filesDryRunRefusals(summary, say));
     await settleCheckpoint(summary);
     // The diagnostic says what went through the cursor, as the paged read it shows.
@@ -8458,6 +8466,9 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       const document = wholeOrgDryRunDocument(err.dryRun);
       if (args.json) process.stdout.write(`${JSON.stringify(document, null, 2)}\n`);
       else console.log(`\ndone in ${document.elapsedMs}ms`);
+      const samplePlan = err.dryRun.sample?.plan;
+      const verdictOf = { plan: dryRunWritePlan, refusals: dryRunRefusals, samplePlan };
+      sayDryRunVerdict(cloneDryRunVerdict({ ...verdictOf, ...verdictAt }), say);
       if (dryRunRefusals.length > 0) process.exit(1);
       return;
     }
@@ -8690,6 +8701,14 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       console.log(line);
     }
     console.log(`\ndone in ${elapsed}ms`);
+  }
+  if (args.dryRun) {
+    const verdictOf = {
+      plan: dryRunWritePlan,
+      failed: summary.failedCount,
+      refusals: dryRunRefusals,
+    };
+    sayDryRunVerdict(cloneDryRunVerdict({ ...verdictOf, ...verdictAt }), say);
   }
   if (remapRefused !== undefined) {
     process.stderr.write(`${remapRefused}: the summary names what the run created.\n`);

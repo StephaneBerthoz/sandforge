@@ -34,6 +34,8 @@ export interface DryRunVerdict {
   refusals: readonly RunRefusal[];
   /** The words of the real run's line after the command: {@link realRunWords}. */
   realRun: { tool: Tool; words: readonly string[] };
+  /** What the line leaves out of the dry run's, and why, said under it. */
+  notes?: readonly string[];
 }
 
 /** The objects a count names one by one; the rest are counted. */
@@ -118,7 +120,11 @@ export function dryRunVerdictLines(verdict: DryRunVerdict): string[] {
   if (verdict.writes) lines.push(wouldWriteLine(verdict.writes));
   const { refusals } = verdict;
   if (refusals.length === 0) {
-    lines.push('A real run would go. To run it:', `  ${realRunLine(verdict.realRun)}`);
+    lines.push(
+      'A real run would go. To run it:',
+      `  ${realRunLine(verdict.realRun)}`,
+      ...(verdict.notes ?? []),
+    );
     return lines;
   }
   lines.push(
