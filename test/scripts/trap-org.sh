@@ -731,9 +731,11 @@ emails_left() {
 
 # A contact with an email fires trap 9's flow, which sends one in the
 # transaction: inserted in a rolled-back composite call, beside one message
-# the Send Email action sends for good. /limits counts a send a minute or
-# two late, so the count is read once it has taken the control's, and again
-# half a minute on. Run after probe 16's wait, which lets the sends of the
+# the Send Email action sends for good. /limits counts a send late, by a
+# minute or two as a rule and by more than four and a half on 2026-12-21, so
+# the count is read once it has taken the control's, and again half a minute
+# on. A control still not counted after ten minutes leaves nothing to judge
+# by: that is said, and is no answer from the org. Run after probe 16's wait, which lets the sends of the
 # probes before settle.
 emails_after_rollback() {
   local org=$1 before after waited=0
@@ -749,11 +751,15 @@ emails_after_rollback() {
     '{"inputs":[{"emailAddresses":"trap.probe.control@example.invalid","emailSubject":"Trap probe","emailBody":"A synthetic message from the SandForge trap org, the control of probe 17."}]}'
   report target 17b 'Send Email action, one message (control)' 200 "$RESPONSE"
   after=$before
-  while ((waited < 240)) && [[ $after == "$before" ]]; do
-    sleep 30
-    waited=$((waited + 30))
+  while ((waited < 600)) && [[ $after == "$before" || $after == unread ]]; do
+    sleep 15
+    waited=$((waited + 15))
     after=$(emails_left "$org")
   done
+  if [[ $after == "$before" || $after == unread ]]; then
+    note target 17c 'single emails taken: the control alone' "not judged: the control not counted after ${waited} s"
+    return 0
+  fi
   sleep 30
   after=$(emails_left "$org")
   expect_note target 17c 'single emails taken: the control alone' 1 "$((before - after))"

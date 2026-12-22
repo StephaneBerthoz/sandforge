@@ -46,8 +46,16 @@ function leavesLocaleToHost(arg: ts.Expression | undefined): boolean {
   return arg === undefined || (ts.isIdentifier(arg) && arg.text === 'undefined');
 }
 
+/**
+ * What a file has to spell for {@link hostLocaleCalls} to find anything in it.
+ * Parsing every page and catalogue took more than the 15 s a test has on a
+ * busy runner, for the few dozen files that format anything.
+ */
+const NAMES_A_FORMATTER = /\bIntl\b|\btoLocale(?:Date|Time)?String\b/;
+
 /** `name:line — code` for every call in `text` that formats in the host's locale. */
 function hostLocaleCalls(name: string, text: string): string[] {
+  if (!NAMES_A_FORMATTER.test(text)) return [];
   const source = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const found: string[] = [];
   const report = (node: ts.Node): void => {
@@ -105,6 +113,15 @@ describe('locale of dates and numbers', () => {
       'probe.tsx:4',
       'probe.tsx:5',
     ]);
+    // Each shape alone too: a file is parsed only when it names a formatter.
+    for (const alone of [
+      'const b = new Intl.NumberFormat();',
+      'const c = total.toLocaleString();',
+      'const d = when.toLocaleDateString();',
+      'const e = when.toLocaleTimeString();',
+    ]) {
+      expect(hostLocaleCalls('alone.tsx', alone)).toHaveLength(1);
+    }
   });
 
   it('formats nothing in the webview in the host locale', () => {
