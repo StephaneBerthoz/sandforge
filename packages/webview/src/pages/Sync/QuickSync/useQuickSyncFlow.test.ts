@@ -568,6 +568,48 @@ describe('useQuickSyncFlow', () => {
     expect(persistedValues['quickSyncStep']).toBe('preview');
   });
 
+  it('offers the checkpoint of a stopped run for the target it ran into alone', () => {
+    persistedValues = { quickSyncDraft: filledDraft, quickSyncStep: 'preview' };
+    const { result, rerender } = renderHook(() => useQuickSyncFlow());
+    act(() => result.current.execute());
+    Object.assign(mockSyncState, { requestId: 'run-1' });
+    rerender();
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: {
+            id: 'ext-1',
+            type: 'sync:error',
+            timestamp: Date.now(),
+            correlationId: 'run-1',
+            payload: {
+              message: 'stopped',
+              checkpoint: {
+                state: 'taken',
+                checkpointId: 'ck-1',
+                name: 'Before Sync run',
+                takenAt: '2026-11-01T10:15:00.000Z',
+                expiresAt: '2026-11-08T10:15:00.000Z',
+                objects: ['Account'],
+                records: 38,
+                bytes: 2_200_000,
+                requests: 68,
+                added: [],
+                notHeld: [],
+              },
+            },
+          },
+        }),
+      );
+    });
+    expect(result.current.state.stoppedCheckpoint).toBeDefined();
+
+    act(() => result.current.setTargetOrg('org-3'));
+    rerender();
+
+    expect(result.current.state.stoppedCheckpoint).toBeUndefined();
+  });
+
   it('keeps the code a refusal came with, which the flow words it by', () => {
     // Shown as raw text, a refusal of the run's gate offered filters Quick
     // Sync does not have, and no hint was drawn under any other.

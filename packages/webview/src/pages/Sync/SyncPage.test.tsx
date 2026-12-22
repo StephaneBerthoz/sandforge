@@ -2640,6 +2640,19 @@ describe('SyncPage simulation, pause and cancel', () => {
     expect(screen.queryByTestId('sync-simulate')).toBeNull();
   });
 
+  it('keeps the run’s own configuration on screen while it writes: Back waits for it', () => {
+    mockExecuteMutationState = { ...idleExecute, loading: true, requestId: 'sync-run-1' } as never;
+    render(<SyncPage />);
+
+    const back = screen.getByTestId('sync-wizard-back');
+    expect(back.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(back);
+    expect(screen.getByTestId('sync-run-controls')).toBeDefined();
+    expect(
+      screen.getAllByTestId('sync-step-execute').some((element) => element.tagName === 'DIV'),
+    ).toBe(true);
+  });
+
   it('offers only a stop while a simulation reads', () => {
     mockSimulateMutationState = { ...idleSimulate, loading: true, requestId: 'sync-sim-1' };
 

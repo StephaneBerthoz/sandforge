@@ -45,6 +45,7 @@ const openedRead = vi.hoisted(() => ({ data: null as Record<string, unknown> | n
 const execution = vi.hoisted(() => ({
   loading: false,
   requestId: null as string | null,
+  data: null as Record<string, unknown> | null,
   mutate: vi.fn(),
 }));
 
@@ -118,7 +119,12 @@ vi.mock('../../hooks/useBridgeMutation', () => ({
           : requestType === 'sync:describe-fields'
             ? (payload?: Record<string, unknown>) => describeFields.mutate(payload)
             : vi.fn(),
-      data: requestType === 'sync:describe-fields' ? describeFields.data : null,
+      data:
+        requestType === 'sync:describe-fields'
+          ? describeFields.data
+          : requestType === 'sync:execute'
+            ? execution.data
+            : null,
       loading: requestType === 'sync:execute' ? execution.loading : false,
       error: null,
       reset: vi.fn(),
@@ -150,6 +156,7 @@ describe('useSyncPageData', () => {
     draftWrites.length = 0;
     execution.loading = false;
     execution.requestId = null;
+    execution.data = null;
     execution.mutate.mockClear();
     simulation.loading = false;
     simulation.requestId = null;
@@ -193,6 +200,9 @@ describe('useSyncPageData', () => {
   });
 
   describe('what the page says of a configuration changed since', () => {
+    /** What `sync:execute` answers a run that wrote its 200 records. */
+    const RAN = { configId: 'c', operationId: 'op', status: 'success', totalSuccess: 200 };
+
     /** The two orgs and the objects picked, on the first step. */
     function picked(...objects: string[]) {
       const hook = renderHook(() => useSyncPageData());
@@ -234,6 +244,77 @@ describe('useSyncPageData', () => {
       act(() => result.current.handleRemoveMapping(0));
 
       expect(result.current.configSaved).toBe(true);
+    });
+
+    it('shows no result of a run for the target it did not write to', () => {
+      const { result, rerender } = picked('Account');
+      act(() => result.current.handleExecute());
+      execution.data = RAN;
+      rerender();
+      expect(result.current.currentStep).toBe(SYNC_STEP.results);
+      expect(result.current.result).toBe(RAN);
+
+      act(() => result.current.setCurrentStep(SYNC_STEP.select));
+      act(() => result.current.handleTargetOrgChange('org-dev2'));
+      act(() => result.current.setCurrentStep(SYNC_STEP.execute));
+
+      expect(result.current.result).toBeUndefined();
+      // Next has nothing to show until this configuration ran or was simulated.
+      expect(result.current.canGoNext()).toBe(false);
+    });
+
+    it('finds the result again on the configuration it is of, without leaving the step on screen', () => {
+      const { result, rerender } = picked('Account');
+      act(() => result.current.handleExecute());
+      execution.data = RAN;
+      rerender();
+
+      act(() => result.current.setCurrentStep(SYNC_STEP.select));
+      act(() => result.current.handleTargetOrgChange('org-dev2'));
+      act(() => result.current.handleTargetOrgChange('org-dev1'));
+
+      expect(result.current.result).toBe(RAN);
+      expect(result.current.currentStep).toBe(SYNC_STEP.select);
+    });
+
+    it('offers no rewind of a stopped run’s checkpoint under another target', () => {
+      const { result, rerender } = picked('Account');
+      act(() => result.current.handleExecute());
+      execution.requestId = 'run-1';
+      rerender();
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: {
+              id: 'ext-1',
+              type: 'sync:error',
+              timestamp: Date.now(),
+              correlationId: 'run-1',
+              payload: {
+                message: 'stopped',
+                checkpoint: {
+                  state: 'taken',
+                  checkpointId: 'ck-1',
+                  name: 'Before Sync run',
+                  takenAt: '2026-11-01T10:15:00.000Z',
+                  expiresAt: '2026-11-08T10:15:00.000Z',
+                  objects: ['Account'],
+                  records: 38,
+                  bytes: 2_200_000,
+                  requests: 68,
+                  added: [],
+                  notHeld: [],
+                },
+              },
+            },
+          }),
+        );
+      });
+      expect(result.current.stoppedCheckpoint).toBeDefined();
+
+      act(() => result.current.handleTargetOrgChange('org-dev2'));
+
+      expect(result.current.stoppedCheckpoint).toBeUndefined();
     });
   });
 

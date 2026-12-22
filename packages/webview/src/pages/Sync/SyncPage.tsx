@@ -616,6 +616,7 @@ export const SyncPage: React.FC = () => {
             onStepChange={setCurrentStep}
             canGoNext={canGoNext()}
             isFinished={isFinished}
+            canGoBack={!busy}
             canRevisitSteps={!busy}
           >
             {/* Step 0: Select orgs + Configure objects (merged) */}

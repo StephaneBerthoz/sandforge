@@ -184,6 +184,8 @@ export function useQuickSyncFlow(): QuickSyncFlowActions {
     timeoutMs: WRITE_RUN_TIMEOUT_MS,
   });
   const stoppedCheckpoint = useStoppedRunCheckpoint('sync:error', syncMutation.requestId);
+  /** The target the last run was sent for: another one picked since has no checkpoint of it. */
+  const [ranInto, setRanInto] = useState<string | null>(null);
 
   // Sync preview mutation response into state (handler wraps it in { preview })
   useEffect(() => {
@@ -343,6 +345,7 @@ export function useQuickSyncFlow(): QuickSyncFlowActions {
     checkpointAsked.current = checkpointFirst;
     setIsExecuting(true);
     setLeftRunning(false);
+    setRanInto(draft.targetOrgId);
     setError(null);
     setStep('executing');
     prepareMutation.mutate({
@@ -395,7 +398,8 @@ export function useQuickSyncFlow(): QuickSyncFlowActions {
     errorCode,
     muteAutomation,
     checkpointFirst,
-    stoppedCheckpoint,
+    stoppedCheckpoint:
+      ranInto === null || ranInto === draft.targetOrgId ? stoppedCheckpoint : undefined,
   };
 
   return {

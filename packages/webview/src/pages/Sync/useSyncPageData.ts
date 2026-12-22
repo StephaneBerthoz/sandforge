@@ -917,8 +917,6 @@ export function useSyncPageData(): SyncPageData {
   const sourceFields = fieldsMutation.data?.sourceFields ?? [];
   const targetFields = fieldsMutation.data?.targetFields ?? [];
 
-  // Derive execution result and running state from bridge mutation
-  const result = executeMutation.data;
   const isRunning = executeMutation.loading;
   // A simulation stands for the configuration it was run on and no other:
   // once the orgs, objects, mappings, transforms or strategy change, its
@@ -937,11 +935,17 @@ export function useSyncPageData(): SyncPageData {
     anonymize,
     conflictStrategy: sentStrategy,
     objectEntries,
-    mappingsByObject,
+    mappings: sentMappings,
     transforms,
   });
   const [simulatedFor, setSimulatedFor] = useState<string | null>(null);
   const simulation = simulatedFor === simulatedConfig ? simulateMutation.data : null;
+  // So does a run: with the target or the objects changed since, Next on the
+  // execute step showed the last run's totals as this configuration's, under
+  // an org it never wrote to. Null until a run is sent.
+  const [ranFor, setRanFor] = useState<string | null>(null);
+  const ranThisConfig = ranFor === null || ranFor === simulatedConfig;
+  const result = ranThisConfig ? executeMutation.data : null;
   const isSimulating = simulateMutation.loading;
   // Reading a saved configuration back is the start of its run: nothing else
   // starts meanwhile.
@@ -991,19 +995,17 @@ export function useSyncPageData(): SyncPageData {
     t,
   ]);
 
-  // Navigate to results step when execution completes
-  useEffect(() => {
-    if (result && !isRunning) {
+  // Navigate to the results step when a run or a simulation answers. The
+  // answer is the trigger: a configuration changed and changed back finds its
+  // outcome again, and is not taken off the step it is being edited on.
+  const showOutcome = useLatestRef(() => {
+    if ((result && !isRunning) || (simulation && !isSimulating)) {
       setCurrentStep(SYNC_STEP.results);
     }
-  }, [result, isRunning]);
-
-  // And when a simulation answers: the results step shows what it found.
+  });
   useEffect(() => {
-    if (simulation && !isSimulating) {
-      setCurrentStep(SYNC_STEP.results);
-    }
-  }, [simulation, isSimulating]);
+    showOutcome.current();
+  }, [executeMutation.data, isRunning, simulateMutation.data, isSimulating, showOutcome]);
 
   // Trigger PII scan when entering the review step. The step is the trigger:
   // re-scanning on every object-list identity change would fire a scan per
@@ -1375,6 +1377,7 @@ export function useSyncPageData(): SyncPageData {
     // not left standing under a run that has started writing.
     simulateMutation.reset();
     setSavedRunLabel(null);
+    setRanFor(simulatedConfig);
     setSyncStartedAt(Date.now());
     setCurrentStep(SYNC_STEP.execute);
     executeMutation.mutate({
@@ -1450,6 +1453,7 @@ export function useSyncPageData(): SyncPageData {
       simulateMutation.mutate({ config: loaded.config, ...checkpoint });
       return;
     }
+    setRanFor(simulatedConfig);
     executeMutation.mutate({
       config: loaded.config,
       ...(asked.muteAutomation ? { muteAutomation: true } : {}),
@@ -1614,7 +1618,8 @@ export function useSyncPageData(): SyncPageData {
     setMuteAutomation,
     checkpointFirst,
     setCheckpointFirst,
-    stoppedCheckpoint,
+    // Rewound from the step that names this configuration's target.
+    stoppedCheckpoint: ranThisConfig ? stoppedCheckpoint : undefined,
     wroteBeforeCut,
     handleExecute,
     handleSimulate,
