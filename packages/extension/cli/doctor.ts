@@ -136,6 +136,11 @@ const INSTALL_SF = 'npm install -g @salesforce/cli';
 /** The line that signs in to a first org, when `sf` holds none SandForge writes to. */
 const FIRST_LOGIN = 'sf org login web --alias DEV';
 
+/** What the line above signs in to, and how a sandbox signs in instead. */
+const SIGN_IN =
+  'Sign in to a Developer Edition org, free at https://developer.salesforce.com/signup; a ' +
+  'sandbox signs in with --instance-url https://test.salesforce.com added.';
+
 /** How wide the status word is, with the space after it. */
 const STATUS_WIDTH = 6;
 
@@ -229,81 +234,47 @@ function foldersOf(paths: readonly string[]): string[] {
   return [...new Set(paths.map((path) => path.replace(/[\\/][^\\/]*$/, '')))];
 }
 
+/** An `sf` that gave no answer to read: its line to fix, and no list of orgs to ask. */
+function sfBlocked(said: string, fix: string): SfRead {
+  return { answers: false, lines: [{ check: 'sf', status: 'fix', said, fix }] };
+}
+
 /** What `sf --version` said of the CLI, where it is, and whether it answers as it should. */
 function sfLines(run: VersionRun, location: SfLocation, timeoutMs: number): SfRead {
   const where = location.runs !== undefined ? ` (${fitToPaste(location.runs)})` : '';
+  const reinstall = `${INSTALL_SF}, to install it again`;
   if ('error' in run) {
     const { error } = run;
-    if (error instanceof SfNoAnswerError && error.why === 'missing') {
-      return {
-        answers: false,
-        lines: [
-          {
-            check: 'sf',
-            status: 'fix',
-            said:
-              'The Salesforce CLI (sf) is not installed, or not on the PATH: SandForge reaches ' +
-              `every org through it (${SF_CLI_INSTALL_URL}).`,
-            fix: INSTALL_SF,
-          },
-        ],
-      };
+    if (!(error instanceof SfNoAnswerError)) {
+      const why = error instanceof Error ? error.message : String(error);
+      return sfBlocked(
+        `sf could not be run: ${fitToPaste(firstLineOf(why) ?? why).slice(0, 200)}`,
+        INSTALL_SF,
+      );
     }
-    if (error instanceof SfNoAnswerError && error.why === 'timeout') {
-      return {
-        answers: false,
-        lines: [
-          {
-            check: 'sf',
-            status: 'fix',
-            said: `sf${where} did not say its version within ${Math.round(timeoutMs / 1000)} s.`,
-            fix:
-              'Run "sf --version" in a terminal: if it takes as long there, look at the proxy ' +
-              'it goes through and at what "sf plugins" loads.',
-          },
-        ],
-      };
+    if (error.why === 'missing') {
+      return sfBlocked(
+        'The Salesforce CLI (sf) is not installed, or not on the PATH: SandForge reaches every ' +
+          `org through it (${SF_CLI_INSTALL_URL}).`,
+        INSTALL_SF,
+      );
     }
-    if (error instanceof SfNoAnswerError) {
-      return {
-        answers: false,
-        lines: [
-          {
-            check: 'sf',
-            status: 'fix',
-            said: `sf${where} ended without an error and printed nothing, through a pipe or to a file.`,
-            fix: `${INSTALL_SF}, to install it again`,
-          },
-        ],
-      };
+    if (error.why === 'timeout') {
+      return sfBlocked(
+        `sf${where} did not say its version within ${Math.round(timeoutMs / 1000)} s.`,
+        'Run "sf --version" in a terminal: if it takes as long there, look at the proxy it goes ' +
+          'through and at what "sf plugins" loads.',
+      );
     }
-    const why = error instanceof Error ? error.message : String(error);
-    return {
-      answers: false,
-      lines: [
-        {
-          check: 'sf',
-          status: 'fix',
-          said: `sf could not be run: ${fitToPaste(firstLineOf(why) ?? why).slice(0, 200)}`,
-          fix: INSTALL_SF,
-        },
-      ],
-    };
+    return sfBlocked(
+      `sf${where} ended without an error and printed nothing, through a pipe or to a file.`,
+      reinstall,
+    );
   }
   const { answer, ms } = run;
   if (answer.failure !== undefined) {
     const said = quoted(answer.stderr) ?? quoted(answer.failure.message) ?? 'no reason given';
-    return {
-      answers: false,
-      lines: [
-        {
-          check: 'sf',
-          status: 'fix',
-          said: `"sf --version" failed${where}: ${fitToPaste(said)}`,
-          fix: `${INSTALL_SF}, to install it again`,
-        },
-      ],
-    };
+    return sfBlocked(`"sf --version" failed${where}: ${fitToPaste(said)}`, reinstall);
   }
   const version = fitToPaste(firstLineOf(answer.stdout) ?? '').slice(0, 120);
   const slow = ms > SLOW_SF_MS;
@@ -380,69 +351,54 @@ async function journalLine(env: NodeJS.ProcessEnv, named: boolean): Promise<Doct
     named || (env[JOURNAL_DIR_VARIABLE] ?? '').trim() === ''
       ? fitToPaste(dir)
       : `the folder ${JOURNAL_DIR_VARIABLE} names`;
-  const fix = `Give your user write access to it, or set ${JOURNAL_DIR_VARIABLE} to a folder it can write to.`;
+  const ok = (said: string): DoctorLine => ({ check: 'journal', status: 'ok', said });
+  const fix = (said: string, how?: string): DoctorLine => ({
+    check: 'journal',
+    status: 'fix',
+    said,
+    fix:
+      how ??
+      `Give your user write access to it, or set ${JOURNAL_DIR_VARIABLE} to a folder it can write to.`,
+  });
   try {
-    const found = await stat(dir);
-    if (!found.isDirectory()) {
-      return {
-        check: 'journal',
-        status: 'fix',
-        said: `${shown} is a file: SandForge keeps its run files in a folder of that name.`,
-        fix: `Move the file, or set ${JOURNAL_DIR_VARIABLE} to another folder.`,
-      };
+    if (!(await stat(dir)).isDirectory()) {
+      return fix(
+        `${shown} is a file: SandForge keeps its run files in a folder of that name.`,
+        `Move the file, or set ${JOURNAL_DIR_VARIABLE} to another folder.`,
+      );
     }
   } catch (err: unknown) {
     if (codeOf(err) !== 'ENOENT') {
-      return {
-        check: 'journal',
-        status: 'fix',
-        said: `${shown}, where SandForge keeps its run files, cannot be read (${codeOf(err)}).`,
-        fix,
-      };
+      return fix(`${shown}, where SandForge keeps its run files, cannot be read (${codeOf(err)}).`);
     }
     let above = dirname(dir);
-    for (;;) {
-      try {
-        await stat(above);
-        break;
-      } catch {
-        const up = dirname(above);
-        if (up === above) break;
-        above = up;
-      }
+    while (
+      dirname(above) !== above &&
+      !(await stat(above).then(
+        () => true,
+        () => false,
+      ))
+    ) {
+      above = dirname(above);
     }
     try {
       await access(above, fsConstants.W_OK);
-      return {
-        check: 'journal',
-        status: 'ok',
-        said: `SandForge keeps its run files in ${shown}, made by its first run that writes.`,
-      };
+      return ok(`SandForge keeps its run files in ${shown}, made by its first run that writes.`);
     } catch (denied: unknown) {
-      return {
-        check: 'journal',
-        status: 'fix',
-        said: `SandForge cannot make ${shown}, where it keeps its run files (${codeOf(denied)}).`,
-        fix,
-      };
+      return fix(
+        `SandForge cannot make ${shown}, where it keeps its run files (${codeOf(denied)}).`,
+      );
     }
   }
   const probe = join(dir, `.doctor-${process.pid}-${Date.now()}`);
   try {
     await writeFile(probe, '', { flag: 'wx', mode: 0o600 });
     await unlink(probe);
-    return {
-      check: 'journal',
-      status: 'ok',
-      said: `SandForge keeps its run files in ${shown}, and can write there.`,
-    };
+    return ok(`SandForge keeps its run files in ${shown}, and can write there.`);
   } catch (err: unknown) {
-    return {
-      check: 'journal',
-      status: 'fix',
-      said: `SandForge cannot write to ${shown}, where it keeps its run files (${codeOf(err)}).`,
-      fix,
-    };
+    return fix(
+      `SandForge cannot write to ${shown}, where it keeps its run files (${codeOf(err)}).`,
+    );
   }
 }
 
@@ -589,11 +545,7 @@ function orgsRead(run: OrgListRun, shown: boolean): OrgsRead {
       line: {
         check: 'orgs',
         status: 'fix',
-        said:
-          'sf holds no org a command can name.' +
-          noAlias +
-          ' Sign in to a sandbox, a scratch org or a Developer Edition org, free at ' +
-          'https://developer.salesforce.com/signup.',
+        said: `sf holds no org a command can name.${noAlias} ${SIGN_IN}`,
         fix: FIRST_LOGIN,
       },
       under: [],
@@ -627,7 +579,7 @@ function orgsRead(run: OrgListRun, shown: boolean): OrgsRead {
         status: 'fix',
         said:
           `${held} SandForge writes to none of them: only to a sandbox, a scratch org or a ` +
-          'Developer Edition org, free at https://developer.salesforce.com/signup.',
+          `Developer Edition org. ${SIGN_IN}`,
         fix: FIRST_LOGIN,
       },
       under,
@@ -785,14 +737,15 @@ async function readOrgKind(alias: string): Promise<OrgKind> {
     await import('../src/core/precheck/orgKindLive.js');
   const org = await loadOrg(alias);
   const conn = makeConn(org);
-  let typed: Awaited<ReturnType<typeof typeTarget>>;
+  // One query proves the session: an org that refuses its record to the user still took it.
+  let typed: Awaited<ReturnType<typeof typeTarget>> | undefined;
   try {
     typed = await typeTarget(conn);
   } catch (err: unknown) {
-    if (organizationRefused(err)) return 'unknown';
-    throw err;
+    if (!organizationRefused(err)) throw err;
   }
   if (org.scratch === true) return 'scratch';
+  if (typed === undefined) return 'unknown';
   if (typed.sandbox) return 'sandbox';
   return isProductionTarget(typed) ? 'production' : 'developerEdition';
 }
@@ -887,7 +840,13 @@ export async function runDoctor(
   }
 
   let read: { alias: string; kind?: OrgKind } | undefined;
-  if (asked.org !== undefined) {
+  if (asked.org !== undefined && !sf.answers) {
+    report({
+      check: 'org',
+      status: 'warn',
+      said: 'The org --org names was not read: sf did not answer.',
+    });
+  } else if (asked.org !== undefined) {
     const { line, kind } = await orgLine(asked.org, deps.readOrg, shown);
     read = { alias: asked.org, ...(kind !== undefined ? { kind } : {}) };
     report(line);

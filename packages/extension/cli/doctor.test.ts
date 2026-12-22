@@ -552,6 +552,24 @@ describe('sandforge doctor', () => {
       expect(lineOf('next')).toContain('--target acme-uat ');
     });
 
+    it('reads no org where sf does not answer', async () => {
+      let read = false;
+      await runDoctor(
+        { json: false, org: DE.alias },
+        deps({
+          ask: async () => {
+            throw new SfNoAnswerError('timeout', 'sf did not answer within 30 s');
+          },
+          readOrg: async () => {
+            read = true;
+            return 'developerEdition';
+          },
+        }),
+      );
+      expect(read).toBe(false);
+      expect(said).toContain('warn  The org --org names was not read: sf did not answer.');
+    });
+
     it('says a production org it names as one SandForge writes nothing to, and leaves it out of the next line', async () => {
       const code = await runDoctor(
         { json: false, org: PROD.alias },
