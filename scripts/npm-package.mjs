@@ -2104,7 +2104,7 @@ export const CHECKS = [
         if (
           unknown.code !== 1 ||
           !unknown.stderr.includes(
-            `sf does not know ${alias}: "sf org list" names the orgs it knows`,
+            `sf does not know ${alias}: "sf alias list" names the aliases it knows`,
           ) ||
           /Command failed/.test(unknown.stderr)
         ) {

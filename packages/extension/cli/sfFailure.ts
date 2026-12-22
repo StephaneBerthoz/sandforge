@@ -121,7 +121,7 @@ export function sfDisplayFailure(
     return new SfSessionError(
       alias,
       withDoctor(
-        `sf does not know ${alias}: "sf org list" names the orgs it knows; ` +
+        `sf does not know ${alias}: "sf alias list" names the aliases it knows; ` +
           `"sf org login web --alias ${alias}" adds it (in a CI job, "sf org login jwt" or ` +
           '"sf org login sfdx-url").',
       ),

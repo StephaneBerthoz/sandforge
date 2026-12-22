@@ -708,7 +708,7 @@ describe('asking before it writes', () => {
     expect(envRefusalAnswerSchema.parse(answer).refusal).toEqual({
       code: 'NOT_CONNECTED',
       message:
-        'sf does not know admin@example.com: "sf org list" names the orgs it knows; "sf org ' +
+        'sf does not know admin@example.com: "sf alias list" names the aliases it knows; "sf org ' +
         'login web --alias admin@example.com" adds it (in a CI job, "sf org login jwt" or "sf ' +
         'org login sfdx-url"). "pnpm exec tsx packages/extension/cli/sandforge.ts doctor" ' +
         'checks the Salesforce CLI and lists the orgs it holds. Nothing was read from ' +

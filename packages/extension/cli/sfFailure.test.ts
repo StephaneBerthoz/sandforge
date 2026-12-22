@@ -44,7 +44,7 @@ describe('what sf said when it could not show an org', () => {
     // What a command that prints a fault's stack prints of it: its words alone.
     expect(refusal.stack).toBe(refusal.message);
     expect(refusal.message).toBe(
-      'sf does not know DEV: "sf org list" names the orgs it knows; "sf org login web --alias ' +
+      'sf does not know DEV: "sf alias list" names the aliases it knows; "sf org login web --alias ' +
         `DEV" adds it (in a CI job, "sf org login jwt" or "sf org login sfdx-url"). ${DOCTOR} ` +
         'Nothing was read from DEV.',
     );

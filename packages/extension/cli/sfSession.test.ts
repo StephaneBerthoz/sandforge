@@ -232,7 +232,7 @@ describe('loadOrg', () => {
 
     await expect(refusal).rejects.toBeInstanceOf(SfSessionError);
     await expect(refusal).rejects.toThrow(
-      'sf does not know NOPE: "sf org list" names the orgs it knows; "sf org login web --alias ' +
+      'sf does not know NOPE: "sf alias list" names the aliases it knows; "sf org login web --alias ' +
         'NOPE" adds it',
     );
     await expect(refusal).rejects.not.toThrow(/Command failed/);

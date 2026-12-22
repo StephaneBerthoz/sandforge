@@ -382,7 +382,7 @@ describe('the org', () => {
 
   it('says why sf gave no session, exit 1', async () => {
     vi.mocked(loadOrg).mockRejectedValue(
-      new Error('sf does not know uat: "sf org list" names the orgs it knows'),
+      new Error('sf does not know uat: "sf alias list" names the aliases it knows'),
     );
 
     expect(await run('plan', '--org', 'uat', '--config', configFile())).toBe(1);
