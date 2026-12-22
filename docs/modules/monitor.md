@@ -20,7 +20,9 @@ Track your Salesforce org health, read when the dashboard opens, on each refresh
 
 1. Navigate to **Monitor** from the sidebar
 2. Click the card of a connected org in the empty state; once an org is shown,
-   the org picker in the header switches to another one
+   the org picker in the header switches to another one, whose figures are read
+   before any is shown: none of the last org's stays on screen under its name,
+   and an org that cannot be read says so with a Retry
 3. The dashboard loads with KPIs, trends, jobs, and governor limits; the header
    says how long ago the data was read, in the interface language, and past two
    minutes a badge says it again with Refresh now

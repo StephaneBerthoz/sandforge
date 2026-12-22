@@ -201,7 +201,8 @@ export function useMonitorPageData(): MonitorPageData {
   const monitorQuery = useBridgeQuery<MonitorData>(
     'monitor:refresh',
     selectedOrgId ? { orgId: selectedOrgId } : undefined,
-    { responseType: 'monitor:data', skip: !selectedOrgId },
+    // Another org's figures never stand under this one's name.
+    { responseType: 'monitor:data', skip: !selectedOrgId, dropOnChange: true },
   );
 
   const openApexJobsMutation = useBridgeMutation<OpenApexJobsOutcome>('monitor:open-apex-jobs', {
@@ -426,14 +427,17 @@ export function useMonitorPageData(): MonitorPageData {
     if (selectedOrgId) openApexJobsMutate({ orgId: selectedOrgId });
   }, [selectedOrgId, openApexJobsMutate]);
   // An open error names the org whose page did not open, and says nothing
-  // about the next one. The ref fires the reset on a real change only — never
-  // at mount, and never because `reset` came back as a new function.
+  // about the next one; nor do the refreshes that failed. The ref fires the
+  // reset on a real change only — never at mount, and never because `reset`
+  // came back as a new function.
   const openApexJobsReset = openApexJobsMutation.reset;
   const lastOpenApexJobsOrgRef = useRef(selectedOrgId);
   useEffect(() => {
     if (lastOpenApexJobsOrgRef.current === selectedOrgId) return;
     lastOpenApexJobsOrgRef.current = selectedOrgId;
     openApexJobsReset();
+    setConsecutiveFailures(0);
+    setSectionErrors({});
   }, [selectedOrgId, openApexJobsReset]);
   const openApexJobsOutcome = openApexJobsMutation.data;
   // Two failures, one reading: a refusal answers on `monitor:error` (the

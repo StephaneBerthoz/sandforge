@@ -193,8 +193,14 @@ export const MonitorPage: React.FC = () => {
     orgHealthStatus,
   } = useMonitorPageData();
   // What failed stays said while Retry reads the dashboard again, and Retry
-  // with it: the banner went as it was pressed, and the keyboard with it.
-  const shownError = useHeldFailure(error, loading);
+  // with it: the banner went as it was pressed, and the keyboard with it. Of
+  // the org shown alone: another one picked reads its own.
+  const failure = useMemo(
+    () => (error ? { orgId: selectedOrgId, message: error } : null),
+    [error, selectedOrgId],
+  );
+  const heldFailure = useHeldFailure(failure, loading);
+  const shownError = heldFailure?.orgId === selectedOrgId ? heldFailure.message : null;
   const errorHint = useMemo(
     () => (shownError ? bannerHintOf(shownError, null) : null),
     [shownError],
@@ -235,7 +241,11 @@ export const MonitorPage: React.FC = () => {
   const sandboxRefreshQuery = useBridgeQuery<SandboxRefreshData>(
     'monitor:sandbox-refresh',
     selectedOrgId ? { orgId: selectedOrgId } : undefined,
-    { responseType: 'monitor:sandbox-refresh:response', skip: !selectedOrgId },
+    {
+      responseType: 'monitor:sandbox-refresh:response',
+      skip: !selectedOrgId,
+      dropOnChange: true,
+    },
   );
   const recentRefresh = recentRefreshOf(sandboxRefreshQuery.data?.detected ?? []);
   /*
@@ -359,6 +369,15 @@ export const MonitorPage: React.FC = () => {
     liveOpsReadFor.current = lastUpdated;
   }, [lastUpdated, refetchLiveOps]);
 
+  // An anomaly scan is of the org it read: another one picked has none yet.
+  const resetScan = anomalyScan.reset;
+  const scannedOrgRef = useRef(selectedOrgId);
+  useEffect(() => {
+    if (scannedOrgRef.current === selectedOrgId) return;
+    scannedOrgRef.current = selectedOrgId;
+    resetScan();
+  }, [selectedOrgId, resetScan]);
+
   const navigate = useAppStore((s) => s.navigate);
   const connectedOrgs = orgs.filter((o) => o.status === 'connected');
 
@@ -421,16 +440,98 @@ export const MonitorPage: React.FC = () => {
     );
   }
 
+  // ─── Header ────────────────────────────────────────────────────────────
+  // Of the skeleton and of the dashboard alike, in the same place: the picker
+  // stays under the keyboard while the org it picked is read, and the page has
+  // its heading before the first read answers.
+  const header = (
+    <div className="flex items-center gap-3 flex-wrap">
+      {/* Org identity */}
+      <div className="flex items-center gap-2 flex-1 min-w-32">
+        {currentOrg ? (
+          <>
+            <span className="h-2.5 w-2.5 rounded-full bg-status-success shrink-0 animate-pulse" />
+            {/* The org under observation is what this dashboard is about, so it carries the page's only h1. */}
+            <h1 tabIndex={-1} className="text-base font-semibold text-text-primary truncate">
+              {orgDisplayName(currentOrg)}
+            </h1>
+            <span
+              className={cn(
+                'text-[9px] font-bold px-1.5 py-0.5 rounded-sm border shrink-0',
+                orgBadgeStyle(currentOrg),
+              )}
+              data-testid="monitor-org-type"
+            >
+              {orgTypeLabel(currentOrg, t)}
+            </span>
+          </>
+        ) : (
+          <h1 tabIndex={-1} className="text-base font-semibold text-text-primary truncate">
+            {t('nav.monitor')}
+          </h1>
+        )}
+        {orgInfo && (
+          <span className="text-xs text-text-secondary hidden sm:inline">
+            {orgInfo.edition} &middot; {orgInfo.instanceName} &middot; API v{orgInfo.apiVersion}
+          </span>
+        )}
+      </div>
+
+      {/* Actions. They wrap under the org's name in a narrow panel: the
+          picker alone takes most of the width of a side column. */}
+      <div className="flex flex-wrap items-center gap-2">
+        {/* Another org is picked here, as on DataOps and Checkpoints: the
+            list of orgs showed only while none was selected, and watching
+            another meant going through the launcher. */}
+        <OrgDropdown
+          value={selectedOrgId}
+          onChange={selectOrg}
+          orgs={orgs}
+          ariaLabel={t('monitor.orgPicker')}
+          testId="monitor-org"
+          className="min-w-48"
+        />
+        {/* No countdown to a reset here: it counted down to midnight
+            Pacific beside the API calls, which Salesforce counts over a
+            rolling 24 hours, and nothing resets at that moment. */}
+        {lastUpdatedStr && (
+          <span className="text-xs text-text-secondary" data-testid="monitor-read-age">
+            {t('monitor.staleData', { age: lastUpdatedStr })}
+          </span>
+        )}
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={handleRefresh}
+          disabled={loading}
+          // Taking `disabled` under the Enter that pressed it, it handed the
+          // focus to <body>: it stays focusable, and ignores a press while
+          // the read it started runs.
+          focusableWhenDisabled
+          aria-label={t('monitor.refresh')}
+          data-testid="refresh-btn"
+        >
+          <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} />
+        </Button>
+        <Button
+          variant={autoRefresh ? 'primary' : 'ghost'}
+          size="sm"
+          onClick={() => setAutoRefresh(!autoRefresh)}
+          aria-label={t('monitor.autoRefresh')}
+          aria-pressed={autoRefresh}
+          data-testid="auto-refresh-toggle"
+        >
+          <Clock className="w-3.5 h-3.5" />
+        </Button>
+      </div>
+    </div>
+  );
+
   // ─── Loading skeleton ──────────────────────────────────────────────────
-  if (loading && !lastUpdated) {
+  if (loading && !lastUpdated && !shownError) {
     return (
       <div className="flex flex-col gap-4 p-6 w-full" data-testid="monitor-loading">
-        {/* The dashboard's heading, drawn before its first read: the page had
-            none until the read answered, and the focus a page change hands
-            its heading waited on the main landmark meanwhile. */}
-        <h1 tabIndex={-1} className="text-base font-semibold text-text-primary truncate">
-          {currentOrg ? orgDisplayName(currentOrg) : t('nav.monitor')}
-        </h1>
+        {header}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           {Array.from({ length: 5 }, (_, i) => (
             <Skeleton key={i} variant="rect" height="110px" />
@@ -446,85 +547,12 @@ export const MonitorPage: React.FC = () => {
   }
 
   // ─── Dashboard ─────────────────────────────────────────────────────────
+  // A read that failed with nothing held is no figure at all: drawn, the
+  // limits and the jobs said 0 of an org that never answered.
+  const nothingRead = lastUpdated === null && shownError !== null;
   return (
     <div className="flex flex-col gap-4 p-6 w-full" data-testid="monitor-page">
-      {/* ── Header ── */}
-      <div className="flex items-center gap-3 flex-wrap">
-        {/* Org identity */}
-        <div className="flex items-center gap-2 flex-1 min-w-32">
-          {currentOrg && (
-            <>
-              <span className="h-2.5 w-2.5 rounded-full bg-status-success shrink-0 animate-pulse" />
-              {/* The org under observation is what this dashboard is about, so it carries the page's only h1. */}
-              <h1 tabIndex={-1} className="text-base font-semibold text-text-primary truncate">
-                {orgDisplayName(currentOrg)}
-              </h1>
-              <span
-                className={cn(
-                  'text-[9px] font-bold px-1.5 py-0.5 rounded-sm border shrink-0',
-                  orgBadgeStyle(currentOrg),
-                )}
-                data-testid="monitor-org-type"
-              >
-                {orgTypeLabel(currentOrg, t)}
-              </span>
-            </>
-          )}
-          {orgInfo && (
-            <span className="text-xs text-text-secondary hidden sm:inline">
-              {orgInfo.edition} &middot; {orgInfo.instanceName} &middot; API v{orgInfo.apiVersion}
-            </span>
-          )}
-        </div>
-
-        {/* Actions. They wrap under the org's name in a narrow panel: the
-            picker alone takes most of the width of a side column. */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Another org is picked here, as on DataOps and Checkpoints: the
-              list of orgs showed only while none was selected, and watching
-              another meant going through the launcher. */}
-          <OrgDropdown
-            value={selectedOrgId}
-            onChange={selectOrg}
-            orgs={orgs}
-            ariaLabel={t('monitor.orgPicker')}
-            testId="monitor-org"
-            className="min-w-48"
-          />
-          {/* No countdown to a reset here: it counted down to midnight
-              Pacific beside the API calls, which Salesforce counts over a
-              rolling 24 hours, and nothing resets at that moment. */}
-          {lastUpdatedStr && (
-            <span className="text-xs text-text-secondary" data-testid="monitor-read-age">
-              {t('monitor.staleData', { age: lastUpdatedStr })}
-            </span>
-          )}
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={handleRefresh}
-            disabled={loading}
-            // Taking `disabled` under the Enter that pressed it, it handed the
-            // focus to <body>: it stays focusable, and ignores a press while
-            // the read it started runs.
-            focusableWhenDisabled
-            aria-label={t('monitor.refresh')}
-            data-testid="refresh-btn"
-          >
-            <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} />
-          </Button>
-          <Button
-            variant={autoRefresh ? 'primary' : 'ghost'}
-            size="sm"
-            onClick={() => setAutoRefresh(!autoRefresh)}
-            aria-label={t('monitor.autoRefresh')}
-            aria-pressed={autoRefresh}
-            data-testid="auto-refresh-toggle"
-          >
-            <Clock className="w-3.5 h-3.5" />
-          </Button>
-        </div>
-      </div>
+      {header}
 
       {/* A sandbox refreshed this week leads the dashboard with the way back
           into service: its data is gone, and every figure below is the new
@@ -743,15 +771,17 @@ export const MonitorPage: React.FC = () => {
           className="flex flex-col gap-4 min-w-0"
         >
           {/* ── KPI Row ── */}
-          <MonitorKpiRow
-            orgHealthStatus={orgHealthStatus}
-            apiLimit={apiLimit}
-            storageLimit={storageLimit}
-            fileStorageLimit={fileStorageLimit}
-            trends={trends}
-            activeAlertsCount={activeAlertsCount}
-            isRefreshing={isRefreshing}
-          />
+          {!nothingRead && (
+            <MonitorKpiRow
+              orgHealthStatus={orgHealthStatus}
+              apiLimit={apiLimit}
+              storageLimit={storageLimit}
+              fileStorageLimit={fileStorageLimit}
+              trends={trends}
+              activeAlertsCount={activeAlertsCount}
+              isRefreshing={isRefreshing}
+            />
+          )}
 
           {/* ── Live Operations ── */}
           {liveOperations.length > 0 && (
@@ -786,24 +816,28 @@ export const MonitorPage: React.FC = () => {
           <StorageBreakdownPanel />
 
           {/* ── Two-column: Trends + Jobs ── */}
-          <MonitorTrendsJobsRow
-            sortedLimits={sortedLimits}
-            trends={trends}
-            trendChartData={trendChartData}
-            trendSeries={trendSeries}
-            jobs={jobs}
-            jobsTruncated={jobsTruncated}
-            jobsLoading={loading}
-            isRefreshing={isRefreshing}
-          />
+          {!nothingRead && (
+            <MonitorTrendsJobsRow
+              sortedLimits={sortedLimits}
+              trends={trends}
+              trendChartData={trendChartData}
+              trendSeries={trendSeries}
+              jobs={jobs}
+              jobsTruncated={jobsTruncated}
+              jobsLoading={loading}
+              isRefreshing={isRefreshing}
+            />
+          )}
 
           {/* ── Governor Limits ── */}
-          <MonitorLimitsSection
-            sortedLimits={sortedLimits}
-            criticalLimits={criticalLimits}
-            isRefreshing={isRefreshing}
-            anomalyScan={anomalyScan}
-          />
+          {!nothingRead && (
+            <MonitorLimitsSection
+              sortedLimits={sortedLimits}
+              criticalLimits={criticalLimits}
+              isRefreshing={isRefreshing}
+              anomalyScan={anomalyScan}
+            />
+          )}
 
           {/* ── API Usage Breakdown ── */}
           <ApiUsagePanel />
@@ -820,7 +854,7 @@ export const MonitorPage: React.FC = () => {
             <ErrorLogsPanel />
             <RefreshPanel data={sandboxRefreshQuery.data} loading={sandboxRefreshQuery.loading} />
           </div>
-          <HealthCheckPanel orgHealthStatus={orgHealthStatus} />
+          {!nothingRead && <HealthCheckPanel orgHealthStatus={orgHealthStatus} />}
 
           {/* ── Bottom row: Predictions + Alerts ── */}
           {(predictions.length > 0 || activeAlertsCount > 0) && (
