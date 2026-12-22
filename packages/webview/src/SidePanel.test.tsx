@@ -588,6 +588,16 @@ describe('SidePanel', () => {
       });
     });
 
+    it('says a free Developer Edition exists while no org is registered, and no longer once one is', () => {
+      render(<SidePanel />);
+      deliverOrgs([]);
+      const link = within(screen.getByTestId('sidepanel-first-org-free')).getByRole('link');
+      expect(link).toHaveAttribute('href', 'https://developer.salesforce.com/signup');
+
+      deliverOrgs([mockOrg], 'org-1');
+      expect(screen.queryByTestId('sidepanel-first-org-free')).toBeNull();
+    });
+
     it('is not shown while orgs are registered, even when none is connected', () => {
       render(<SidePanel />);
       deliverOrgs([{ ...mockOrg, status: 'expired' }]);

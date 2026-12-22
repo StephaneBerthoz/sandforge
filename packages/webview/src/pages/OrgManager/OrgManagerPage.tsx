@@ -38,6 +38,7 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { FreeDeveloperEditionLink } from '../../components/org/FreeDeveloperEditionLink';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { OrgCard } from './OrgCard';
 import { OrgEditDialog } from './OrgEditDialog';
@@ -1337,6 +1338,7 @@ export const OrgManagerPage: React.FC = () => {
             description={t('org.bannerEmpty')}
             actionLabel={t('auth.oauthWeb')}
             onAction={() => setActiveMethod('oauth_web')}
+            action={<FreeDeveloperEditionLink testId="org-empty-free" />}
           />
         ) : (
           <EmptyState
@@ -1344,6 +1346,7 @@ export const OrgManagerPage: React.FC = () => {
             description={t('org.bannerEmpty')}
             actionLabel={t('auth.sfdxImport')}
             onAction={() => handleConnect({ alias: '', authMethod: 'sfdx_import', loginUrl: '' })}
+            action={<FreeDeveloperEditionLink testId="org-empty-free" />}
           />
         )
       ) : (

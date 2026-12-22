@@ -1,5 +1,7 @@
 ## Preencha uma org vazia com dados de demonstração
 
+![A galeria de modelos do Seed, Kit inicial de CRM primeiro, marcado Comece aqui](seed-gallery.png)
+
 Uma Developer Edition recém-criada, um playground do Trailhead ou uma sandbox nova contém, no máximo, alguns registros de exemplo. O Seed a preenche a partir de um modelo, com registros realistas e ligados entre si: sem chave de IA e sem regra de campo para escrever.
 
 1. Abra o **Seed**: ele abre na galeria de modelos, com o **Kit inicial de CRM**, marcado _Comece aqui_, em primeiro lugar. Ele é dimensionado para os 5 MB de uma Developer Edition.

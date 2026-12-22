@@ -585,7 +585,9 @@ test('every Get Started step offers a command button, in six languages', () => {
   const offenders = [];
   for (const step of walkthrough.steps) {
     for (const [locale, text] of Object.entries(resolveNls(step.description))) {
-      const links = [...text.matchAll(/\]\(command:([\w.]+)\)/g)].map((mm) => mm[1]);
+      // A link may carry its arguments, `command:<id>?<encoded JSON array>`: the
+      // command it runs is what comes before them.
+      const links = [...text.matchAll(/\]\(command:([\w.]+)(?:\?[^)\s]*)?\)/g)].map((mm) => mm[1]);
       if (links.length === 0) {
         offenders.push(`${locale} ${step.id}: no command: link, so VS Code renders no button`);
         continue;

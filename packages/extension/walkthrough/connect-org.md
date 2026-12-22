@@ -2,7 +2,7 @@
 
 SandForge works on top of your authenticated Salesforce orgs. Both paths below need the [Salesforce CLI](https://developer.salesforce.com/tools/salesforcecli) (`sf`) installed and on your PATH: the browser login is run by the CLI too. Just installed it? Quit VS Code completely and open it again: this window started before the install.
 
-1. Click **Import from Salesforce CLI** to pull in every org already authenticated in the Salesforce CLI — the fastest path.
+1. Click **Import from Salesforce CLI**, the fastest path: a CLI that holds one org imports it, one that holds several lists them to tick, production orgs unticked. A scratch org or a Developer Edition in the CLI? The launcher's **Import and fill** imports it alone and opens Seed on it.
 2. Or click **Log in with your browser** to connect an org through Salesforce's own login page.
 
 Once connected, each org shows up as a card with its alias, type badge (PROD, DEVELOPER for a Developer Edition, SCRATCH, or a sandbox's kind: DEV, DEV PRO, PARTIAL, FULL), and status.

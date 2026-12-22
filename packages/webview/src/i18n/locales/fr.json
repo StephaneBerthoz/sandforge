@@ -184,6 +184,10 @@
     "runOutcome": {
       "detail": "Ce que l'exécution a fait, en détail",
       "nextSteps": "Étapes suivantes"
+    },
+    "freeDeveloperEdition": {
+      "question": "Pas encore d'org ?",
+      "link": "Obtenir une Developer Edition gratuite"
     }
   },
   "status": {

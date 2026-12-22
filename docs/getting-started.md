@@ -6,7 +6,7 @@ Install SandForge, connect an org, fill it with demo data and take it back: ten 
 
 - **Visual Studio Code** 1.95 or later
 - **The Salesforce CLI** (`sf`), which the import and the browser login run on
-- **A sandbox, a scratch org or a Developer Edition org**
+- **A sandbox, a scratch org or a Developer Edition org**: none yet? [A Developer Edition is free](https://developer.salesforce.com/signup)
 
 ## Installation
 

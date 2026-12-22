@@ -184,6 +184,10 @@
     "runOutcome": {
       "detail": "What the run did, in detail",
       "nextSteps": "Next steps"
+    },
+    "freeDeveloperEdition": {
+      "question": "No org yet?",
+      "link": "Get a free Developer Edition"
     }
   },
   "status": {

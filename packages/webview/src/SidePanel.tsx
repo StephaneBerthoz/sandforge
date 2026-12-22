@@ -23,6 +23,7 @@ import {
 import { BrandMark } from './components/ui/BrandMark';
 import { NewCliOrgLine } from './components/org/NewCliOrgLine';
 import { FirstOrgFillButton } from './components/org/FirstOrgFillButton';
+import { FreeDeveloperEditionLink } from './components/org/FreeDeveloperEditionLink';
 import { firstOrgToFill, useNewCliOrgImport } from './components/org/useNewCliOrgImport';
 import { MODULE_ITEMS, NAV_GROUPS, TOOL_ITEMS, isNavItemShown } from './navigation/navGroups';
 import type { NavItem } from './navigation/navGroups';
@@ -1150,6 +1151,7 @@ export const SidePanel: React.FC = () => {
                 />
               </>
             )}
+            <FreeDeveloperEditionLink testId="sidepanel-first-org-free" />
           </section>
         </div>
       )}

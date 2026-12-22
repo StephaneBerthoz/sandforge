@@ -1,5 +1,53 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { intentMessageFor, isPageMountedMessage, moduleIntentSchema } from './moduleIntent';
+import { MODULE_COMMANDS } from './moduleCommands';
+
+/** The extension's folder, which holds its manifest bundles and walkthrough bodies. */
+const EXTENSION_DIR = resolve(__dirname, '..', '..');
+
+/**
+ * Every `command:` link of the walkthrough's texts that carries an argument —
+ * its steps' descriptions in the six manifest bundles, and its bodies — with
+ * the file it is in.
+ */
+function walkthroughCommandLinks(): Array<{ file: string; command: string; query: string }> {
+  const files = [
+    ...readdirSync(EXTENSION_DIR)
+      .filter((name) => /^package\.nls(\.[\w-]+)?\.json$/.test(name))
+      .map((name) => join(EXTENSION_DIR, name)),
+    ...readdirSync(join(EXTENSION_DIR, 'walkthrough'))
+      .filter((name) => name.endsWith('.md'))
+      .map((name) => join(EXTENSION_DIR, 'walkthrough', name)),
+  ];
+  return files.flatMap((file) =>
+    [...readFileSync(file, 'utf8').matchAll(/\]\(command:([\w.]+)\?([^)\s"]+)\)/g)].map(
+      ([, command, query]) => ({ file, command, query }),
+    ),
+  );
+}
+
+describe("the walkthrough's buttons that start something", () => {
+  it('hand their page an intent the schema takes, through a command that opens a page', () => {
+    // VS Code runs a walkthrough's link as executeCommand(path, ...JSON.parse(decoded
+    // query)): an argument the schema refused opened the page on nothing.
+    const links = walkthroughCommandLinks();
+    const opened = new Set(MODULE_COMMANDS.map((entry) => entry.command));
+    expect(links.length).toBeGreaterThanOrEqual(12);
+    for (const { file, command, query } of links) {
+      const args: unknown = JSON.parse(decodeURIComponent(query));
+      expect(Array.isArray(args), `${file}: ${query}`).toBe(true);
+      const [intent] = args as unknown[];
+      expect(opened.has(command), `${file}: ${command}`).toBe(true);
+      expect(moduleIntentSchema.safeParse(intent).success, `${file}: ${query}`).toBe(true);
+    }
+    const intents = links.map(({ query }) => decodeURIComponent(query));
+    expect(new Set(intents)).toEqual(
+      new Set(['[{"orgAction":"import-cli"}]', '[{"orgAction":"login-web"}]']),
+    );
+  });
+});
 
 describe('isPageMountedMessage', () => {
   it("takes the page's enveloped route for its mounting, and nothing else", () => {

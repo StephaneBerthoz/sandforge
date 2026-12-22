@@ -30,7 +30,7 @@
   "walkthrough.gettingStarted.title": "Erste Schritte mit SandForge",
   "walkthrough.gettingStarted.description": "Verbinden Sie eine Org, füllen Sie sie mit Demodaten, behalten Sie einen Prüfpunkt als Weg zurück und führen Sie dieselbe Befüllung in einem Terminal aus.",
   "walkthrough.step.connectOrg.title": "Verbinden Sie Ihre erste Org",
-  "walkthrough.step.connectOrg.description": "Beide Wege setzen die Salesforce CLI (sf) in Ihrem PATH voraus: Aus der Salesforce CLI importieren übernimmt die dort authentifizierten Orgs, Im Browser anmelden verbindet eine neue.\n[Organisationen öffnen](command:sandforge.openOrgs)",
+  "walkthrough.step.connectOrg.description": "Beide setzen die Salesforce CLI (sf) in Ihrem PATH voraus.\n[Aus der Salesforce CLI importieren](command:sandforge.openOrgs?%5B%7B%22orgAction%22%3A%22import-cli%22%7D%5D)\n[Im Browser anmelden](command:sandforge.openOrgs?%5B%7B%22orgAction%22%3A%22login-web%22%7D%5D)\nNoch keine Org? [Kostenlose Developer Edition holen](https://developer.salesforce.com/signup).",
   "walkthrough.step.fillOrg.title": "Füllen Sie eine leere Org mit Demodaten",
   "walkthrough.step.fillOrg.description": "Seed öffnet sich auf seiner Vorlagengalerie: Wählen Sie eine Vorlage, prüfen Sie die Org und starten Sie. Kein KI-Schlüssel nötig.\n[Seed öffnen](command:sandforge.openSeed)",
   "walkthrough.step.checkpoint.title": "Behalten Sie mit einem Prüfpunkt einen Weg zurück",

@@ -173,6 +173,10 @@
     "runOutcome": {
       "detail": "実行の詳細",
       "nextSteps": "次のステップ"
+    },
+    "freeDeveloperEdition": {
+      "question": "組織がまだありませんか？",
+      "link": "無料の Developer Edition を入手"
     }
   },
   "status": {

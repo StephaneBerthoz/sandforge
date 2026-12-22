@@ -1,5 +1,7 @@
 ## Rellene una org vacía con datos de demostración
 
+![La galería de plantillas de Seed, Kit inicial de CRM primero, marcada Empiece aquí](seed-gallery.png)
+
 Una Developer Edition recién creada, un playground de Trailhead o un sandbox nuevo contiene, como mucho, unos pocos registros de ejemplo. Seed lo rellena a partir de una plantilla con registros realistas, vinculados entre sí: sin clave de IA ni reglas de campo que escribir.
 
 1. Abra **Seed**: se abre en su galería de plantillas, con el **Kit inicial de CRM**, marcado _Empiece aquí_, en primer lugar. Está dimensionado para los 5 MB de una Developer Edition.

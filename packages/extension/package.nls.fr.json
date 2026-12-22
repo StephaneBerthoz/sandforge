@@ -30,7 +30,7 @@
   "walkthrough.gettingStarted.title": "Bien démarrer avec SandForge",
   "walkthrough.gettingStarted.description": "Connectez une org, remplissez-la de données de démonstration, gardez un point de contrôle où revenir et relancez le même remplissage depuis un terminal.",
   "walkthrough.step.connectOrg.title": "Connectez votre première org",
-  "walkthrough.step.connectOrg.description": "Les deux chemins nécessitent la Salesforce CLI (sf) dans votre PATH : Importer depuis la Salesforce CLI récupère les orgs qu'elle a authentifiées, Se connecter dans le navigateur en connecte une nouvelle.\n[Ouvrir les organisations](command:sandforge.openOrgs)",
+  "walkthrough.step.connectOrg.description": "Les deux nécessitent la Salesforce CLI (sf) dans votre PATH.\n[Importer depuis la Salesforce CLI](command:sandforge.openOrgs?%5B%7B%22orgAction%22%3A%22import-cli%22%7D%5D)\n[Se connecter dans le navigateur](command:sandforge.openOrgs?%5B%7B%22orgAction%22%3A%22login-web%22%7D%5D)\nPas encore d'org ? [Obtenir une Developer Edition gratuite](https://developer.salesforce.com/signup).",
   "walkthrough.step.fillOrg.title": "Remplissez une org vide avec des données de démonstration",
   "walkthrough.step.fillOrg.description": "Seed s'ouvre sur sa galerie de modèles : choisissez un modèle, vérifiez l'org et lancez. Aucune clé d'IA nécessaire.\n[Ouvrir Seed](command:sandforge.openSeed)",
   "walkthrough.step.checkpoint.title": "Créez un point de contrôle pour pouvoir revenir en arrière",

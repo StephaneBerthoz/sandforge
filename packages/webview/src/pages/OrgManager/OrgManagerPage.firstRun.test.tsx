@@ -101,6 +101,25 @@ describe('the Salesforce CLI, said before a click', () => {
     expect(screen.getByTestId('org-web-choice').textContent).toContain('Sandbox or scratch org');
   });
 
+  it.each([
+    ['holds no org', { available: true, orgCount: 0 }],
+    ['holds orgs', { available: true, orgCount: 3 }],
+  ])(
+    'says, with no org registered and a CLI that %s, that a free Developer Edition exists',
+    (_what, status) => {
+      cliStatus = status;
+      const { rerender } = render(<OrgManagerPage />);
+
+      const link = within(screen.getByTestId('org-empty-free')).getByRole('link');
+      expect(link.textContent).toBe('Get a free Developer Edition');
+      expect(link.getAttribute('href')).toBe('https://developer.salesforce.com/signup');
+
+      act(() => useOrgStore.setState({ orgs: [devEdition], selectedOrgId: 'org-de' }));
+      rerender(<OrgManagerPage />);
+      expect(screen.queryByTestId('org-empty-free')).toBeNull();
+    },
+  );
+
   it('says nothing about the CLI while it answers and holds orgs', () => {
     cliStatus = { available: true, orgCount: 3 };
     render(<OrgManagerPage />);

@@ -1,5 +1,7 @@
 ## Füllen Sie eine leere Org mit Demodaten
 
+![Die Vorlagengalerie von Seed, CRM-Starter zuerst, markiert mit Hier beginnen](seed-gallery.png)
+
 Eine neue Developer Edition, ein Trailhead-Playground oder eine frische Sandbox enthält höchstens ein paar Beispieldatensätze. Seed füllt sie aus einer Vorlage mit realistischen, miteinander verknüpften Datensätzen: kein KI-Schlüssel, keine Feldregel zu schreiben.
 
 1. Öffnen Sie **Seed**: Es öffnet sich auf seiner Vorlagengalerie, mit **CRM-Starter**, markiert mit _Hier beginnen_, an erster Stelle. Diese Vorlage ist für die 5 MB einer Developer Edition bemessen.

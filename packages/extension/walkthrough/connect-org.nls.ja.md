@@ -2,7 +2,7 @@
 
 SandForge は、認証済みの Salesforce 組織の上で動作します。以下のどちらの方法でも、[Salesforce CLI](https://developer.salesforce.com/tools/salesforcecli)（`sf`）がインストールされ、PATH に含まれている必要があります。ブラウザでのログインも CLI が実行します。インストールしたばかりの場合は、VS Code を完全に終了してから開き直してください。このウィンドウはインストール前に起動しています。
 
-1. **Salesforce CLI からインポート** をクリックすると、Salesforce CLI で認証済みの組織をまとめて取り込めます — 最も速い方法です。
+1. **Salesforce CLI からインポート** をクリックします（最も速い方法）。CLI の組織が 1 つならそのまま取り込み、複数なら一覧からチェックして選びます。本番組織は最初はチェックされません。CLI に scratch 組織か Developer Edition があれば、ランチャーの **インポートして満たす** でその組織だけを取り込み、Seed を開きます。
 2. または **ブラウザでログイン** をクリックし、Salesforce のログインページから組織に接続します。
 
 接続すると、各組織は別名・種別バッジ（PROD、Developer Edition なら DEVELOPER、SCRATCH、または Sandbox の種類 DEV・DEV PRO・PARTIAL・FULL）・状態を備えたカードとして表示されます。

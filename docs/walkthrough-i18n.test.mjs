@@ -48,7 +48,7 @@
  *   node --test docs/walkthrough-i18n.test.mjs
  */
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -88,7 +88,8 @@ const localizedPath = (relativePath, locale) => relativePath.replace(/\.md$/, `.
 
 const read = (relativePath) => readFileSync(join(extensionDir, relativePath), 'utf8');
 
-const commandLinks = (text) => [...text.matchAll(/\]\(command:([\w.]+)\)/g)].map((m) => m[1]);
+const commandLinks = (text) =>
+  [...text.matchAll(/\]\(command:([\w.]+)(?:\?[^)\s]*)?\)/g)].map((m) => m[1]);
 
 const listItems = (text) =>
   text.split('\n').filter((line) => /^\s*(?:[-*]|\d+\.)\s+\S/.test(line)).length;
@@ -285,4 +286,41 @@ test('the French walkthrough is written with its accents', () => {
     [],
     'French written without its accents:\n  ' + offenders.join('\n  '),
   );
+});
+
+/**
+ * The fill step was a wall of text, on the first screen VS Code opens after
+ * the install. It opens on a still of the gallery its button opens, a file
+ * of the extension's own — a walkthrough reads its images from the VSIX, and
+ * fetching one would be a request to a host nobody asked for —, described in
+ * the body's language.
+ */
+test('the fill step opens on a still the extension carries, described in every language', () => {
+  const offenders = [];
+  for (const locale of ['en', ...claimedLocales()]) {
+    const candidate =
+      locale === 'en'
+        ? 'walkthrough/fill-org.md'
+        : localizedPath('walkthrough/fill-org.md', locale);
+    const firstImage = /!\[([^\]]+)\]\(([^)\s]+)\)/.exec(read(candidate));
+    if (!firstImage) {
+      offenders.push(`${candidate}: no image`);
+      continue;
+    }
+    const [, alt, src] = firstImage;
+    if (/^[a-z]+:/i.test(src))
+      offenders.push(`${candidate}: ${src} is not a file of the extension`);
+    else {
+      const file = join(extensionDir, 'walkthrough', src);
+      if (!existsSync(file)) offenders.push(`${candidate}: ${src} does not exist`);
+      else if (statSync(file).size > 200 * 1024)
+        offenders.push(`${candidate}: ${src} is past 200 KB`);
+    }
+    if (alt.trim().length < 20) offenders.push(`${candidate}: its image is not described`);
+  }
+  const ignored = readFileSync(join(extensionDir, '.vscodeignore'), 'utf8');
+  if (/^(walkthrough\/|\*\*\/\*\.png|\*\.png)/m.test(ignored)) {
+    offenders.push('.vscodeignore leaves the still out of the VSIX');
+  }
+  assert.deepEqual(offenders, [], offenders.join('\n'));
 });
