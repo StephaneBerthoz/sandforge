@@ -333,7 +333,12 @@ import {
   heldByTheirWhy,
 } from './privateContacts.js';
 import { AnonymizedAsWritten } from './anonymizedAsWritten.js';
-import { wouldBeWritten, wouldBeWrittenAtTheRead, wouldBeWrittenRows } from './upsertWords.js';
+import {
+  updatedNote,
+  wouldBeWritten,
+  wouldBeWrittenAtTheRead,
+  wouldBeWrittenRows,
+} from './upsertWords.js';
 import { maskedEncryptedFields, viewsEncryptedDataOnce } from '../sync/encryptedFields.js';
 import { checkpointKey, type ForgeRunStore, type StoredOwedLookup } from './ForgeRunStore.js';
 import {
@@ -4318,7 +4323,7 @@ function pagedCounts(
   held: readonly HeldBackReason[],
   outsideTheSample = 0,
 ): string {
-  const updated = carry.updated > 0 ? `, ${carry.updated} updated through their external id` : '';
+  const updated = updatedNote(carry.updated);
   const linked = linkedNote(config, carry.linked, carry.linkedToCreated, {
     objectApiName,
     rows: carry.linkedByThePlatform,
@@ -20401,7 +20406,7 @@ export class ForgeExecutor {
         objectApiName: node.objectApiName,
         rows: writeResult.writtenByThePlatformCount ?? 0,
       });
-      const updated = nodeUpdated > 0 ? `, ${nodeUpdated} updated through their external id` : '';
+      const updated = updatedNote(nodeUpdated);
       const unidentified =
         nodeUnidentified > 0
           ? ` (${nodeUnidentified} already in the target without Salesforce naming the record — their children lose the link)`

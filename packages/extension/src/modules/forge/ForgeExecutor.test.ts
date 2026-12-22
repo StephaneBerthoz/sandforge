@@ -12421,7 +12421,8 @@ describe('ForgeExecutor', () => {
       expect(summary.createdByObject).toEqual([]);
       const done = progressEvents.find((e) => e.objectName === 'Case' && e.status === 'done');
       expect(done?.message).toBe(
-        'Completed Case: 0 succeeded, 1 updated through their external id, 0 failed',
+        'Completed Case: 0 succeeded, 1 updated through their external id (a field empty in ' +
+          "the source, or that only an insert sets, keeps the target's value), 0 failed",
       );
     });
 

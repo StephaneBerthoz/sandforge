@@ -32,6 +32,21 @@ import { upsertKeyOfRows, type UpsertCandidate } from './uniquePersonalFields.js
 export const INSERTED_OR_UPDATED = '(inserted, or updated where the target holds the value)';
 
 /**
+ * What a run says, on the line of an object, of the rows an upsert wrote over
+ * records the target held. A field empty in the source is not sent, so as not
+ * to erase what someone typed in the target; one only an insert sets cannot
+ * be. Counted as updated and nothing more, a record read as made equal to the
+ * source's.
+ */
+export function updatedNote(rows: number): string {
+  if (rows === 0) return '';
+  return (
+    `, ${rows} updated through their external id (a field empty in the source, ` +
+    "or that only an insert sets, keeps the target's value)"
+  );
+}
+
+/**
  * What a dry run says the rows it counts would be: upserted on the keys the
  * writer would match them by, or inserted when it would match them by none.
  *

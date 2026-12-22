@@ -329,6 +329,30 @@ describe('ForgeExecutor, run again with --upsert, over records that hold a field
       "SELECT Id, Ext__c FROM Lot__c WHERE Ext__c IN ('L-1', 'L-2')",
     ]);
   });
+
+  it('says, where it counts the rows it wrote over, which values they keep', async () => {
+    const tables = {
+      Account: [{ Id: idOf('Account', 'S', 1), Name: 'Acme', Ext__c: 'A-1', Note__c: 'old' }],
+    } as Record<string, Row[]>;
+    const { clone, held } = twoOrgs(
+      { Account: [idField, text('Name'), key(), text('Note__c')] },
+      tables,
+    );
+    const accounts = graphOf([node('Account')]);
+    await clone(accounts);
+    tables['Account'][0]['Note__c'] = null;
+
+    const whole = await clone(accounts);
+    const paged = await clone(accounts, { stream: { pageSize: 1 } });
+
+    // Emptied in the source since: a person may have typed it in the target.
+    expect(held('Account')[0]['Note__c']).toBe('old');
+    const said =
+      'Completed Account: 0 succeeded, 1 updated through their external id (a field empty in ' +
+      "the source, or that only an insert sets, keeps the target's value), 0 failed";
+    expect(whole.lines).toContain(said);
+    expect(paged.lines.some((line) => line.startsWith(said))).toBe(true);
+  });
 });
 
 describe('ForgeExecutor, run again with --upsert, over an activated contract', () => {

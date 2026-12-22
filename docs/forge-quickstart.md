@@ -32,7 +32,7 @@ What it handles for you ([in full](forge-reference.md#what-forge-handles-for-you
 - **Fields the target does not take**: a record a validation rule of the target refuses on a field it names is written again without that field; a field the target lacks, or hides from the user the run writes as by field-level security, is left out, and Review's **Metadata** row tells the two apart (deploy it, a standard field coming with a feature; or give that user Edit on it). The results say which field and why. Review and the clone's command line also say when the user the source is read as has no View All Data: what that user cannot see is neither counted nor copied
 - **Cycle FKs** (Account ↔ Contact): 2-pass insert + UPDATE
 - **Required parents outside the graph**: read by id, with what they cannot be written without; "Auto-fetch parents" copies what that leaves
-- **Upsert via External Id** (command line only, `--upsert`): re-runs patch existing rows instead of failing on `DUPLICATE_VALUE`; the wizard always inserts
+- **Upsert via External Id** (command line only, `--upsert`): re-runs patch existing rows instead of failing on `DUPLICATE_VALUE`, and a field empty in the source keeps the target's value; the wizard always inserts
 - **Emails and phone numbers, neutralized by default**: addresses under `.invalid` and fictional phone numbers, so that what the target's automation sends to them reaches no one ([how](forge-reference.md#emails-and-phone-numbers)); a run also reads [whether the target delivers its emails at all](forge-reference.md#whether-the-emails-go-out), and asks first when it does
 - **GDPR / PHI presets**: one-click anonymization for Email, Phone, Address, Birthdate (4 starter presets)
 

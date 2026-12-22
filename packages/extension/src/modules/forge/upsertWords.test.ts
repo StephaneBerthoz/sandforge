@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   INSERTED_OR_UPDATED,
+  updatedNote,
   upsertKeyAtTheRead,
   wouldBeWritten,
   wouldBeWrittenAtTheRead,
@@ -31,6 +32,16 @@ describe('wouldBeWritten', () => {
     expect(wouldBeWritten(['Ext__c', 'Alt__c', 'Ext__c'])).toBe(
       `would be upserted on Ext__c or Alt__c ${INSERTED_OR_UPDATED}`,
     );
+  });
+});
+
+describe('updatedNote', () => {
+  it('counts the rows written over and says which values their records keep, and nothing of none', () => {
+    expect(updatedNote(3)).toBe(
+      ', 3 updated through their external id (a field empty in the source, or that only an ' +
+        "insert sets, keeps the target's value)",
+    );
+    expect(updatedNote(0)).toBe('');
   });
 });
 
