@@ -59,7 +59,7 @@ const plural = (count: number, word: string): string => `${count} ${word}${count
 
 /**
  * What a real run would write, in one sentence: `Would create 30 records in
- * 1 object (Task 30).` An object of none is not named. Exported so it can be
+ * 1 object (Contact 30).` An object of none is not named. Exported so it can be
  * tested.
  */
 export function wouldWriteLine({

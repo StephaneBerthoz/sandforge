@@ -15,7 +15,7 @@ afterEach(() => {
 
 const verdict = (over: Partial<DryRunVerdict> = {}): DryRunVerdict => ({
   target: 'DEV',
-  writes: { verb: 'create', objects: [{ objectApiName: 'Task', count: 30 }] },
+  writes: { verb: 'create', objects: [{ objectApiName: 'Contact', count: 30 }] },
   refusals: [],
   realRun: { tool: 'seed', words: ['--target', 'DEV', '--seed', '7'] },
   ...over,
@@ -26,7 +26,7 @@ describe('the block a dry run ends on', () => {
     expect(dryRunVerdictLines(verdict())).toEqual([
       '',
       'Dry run: nothing was written to DEV.',
-      'Would create 30 records in 1 object (Task 30).',
+      'Would create 30 records in 1 object (Contact 30).',
       'A real run would go. To run it:',
       `  ${commandOf('seed')} --target DEV --seed 7`,
     ]);
@@ -113,18 +113,22 @@ describe('what a real run would write, in one sentence', () => {
   });
 
   it('says one record in one object, and none when every object is at 0', () => {
-    expect(wouldWriteLine({ verb: 'create', objects: [{ objectApiName: 'Task', count: 1 }] })).toBe(
-      'Would create 1 record in 1 object (Task 1).',
-    );
-    expect(wouldWriteLine({ verb: 'create', objects: [{ objectApiName: 'Task', count: 0 }] })).toBe(
-      'Would create no record.',
-    );
+    expect(
+      wouldWriteLine({ verb: 'create', objects: [{ objectApiName: 'Contact', count: 1 }] }),
+    ).toBe('Would create 1 record in 1 object (Contact 1).');
+    expect(
+      wouldWriteLine({ verb: 'create', objects: [{ objectApiName: 'Contact', count: 0 }] }),
+    ).toBe('Would create no record.');
   });
 
   it('says how many records would fail', () => {
     expect(
-      wouldWriteLine({ verb: 'create', objects: [{ objectApiName: 'Task', count: 8 }], failed: 2 }),
-    ).toBe('Would create 8 records in 1 object (Task 8). 2 records would fail, as said above.');
+      wouldWriteLine({
+        verb: 'create',
+        objects: [{ objectApiName: 'Contact', count: 8 }],
+        failed: 2,
+      }),
+    ).toBe('Would create 8 records in 1 object (Contact 8). 2 records would fail, as said above.');
   });
 });
 
