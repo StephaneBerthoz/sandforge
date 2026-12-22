@@ -1885,6 +1885,10 @@
       "deleteFailed_one": "{{count}} deletion refused by the target",
       "deleteFailed_other": "{{count}} deletions refused by the target",
       "deletionsNotCarried": "Deletions were not carried this time: the notes below say why.",
+      "deletionsNotLooked": {
+        "noPoint": "Deletions were not looked for: no earlier run of this object says since when. A record the source deleted before this run stays in the target.",
+        "notReached": "The run ended before it looked for the records the source deleted: the next run looks for them."
+      },
       "recorded": "The next run reads the changes since {{time}}.",
       "kept": "Watermark kept: the next run reads from the same point.",
       "notRecorded": "No watermark recorded: the next run reads everything again.",
@@ -1902,7 +1906,7 @@
         "anonymization_rule_changed": "Full read (anonymization rules updated by SandForge)"
       },
       "toggleDetails": "Each object reads the records its source changed since its last successful run, starting five minutes earlier to catch saves that landed during a read. The first run, a run after its filter, fields, key or mapping changed, its files or its anonymization were turned on or off, or its salt changed, and a run after \"Run full next time\" read everything. What a delta run reads twice it writes twice, so every object must be written by upsert on an External ID, or by update. A watermark is kept for a saved configuration only: save it, then run it from here, from the saved configurations or on a schedule.",
-      "deletesDetails": "Off unless ticked. A delta run reads the source's recycle bin for the records deleted since its last good run, within the object's filter, and deletes the one target record each is tied to by the key the write matches on. A target record it cannot tie to exactly one deleted record, or whose key a source record still holds, is kept. Records emptied from the recycle bin are not seen. Production Guard judges the run as a delete. Removing the run brings them back from the target's recycle bin while they are there.",
+      "deletesDetails": "Off unless ticked. A delta run reads the source's recycle bin for the records deleted since its last good run, within the object's filter, and deletes the one target record each is tied to by the key the write matches on. A target record it cannot tie to exactly one deleted record, or whose key a source record still holds, is kept. An object read whole because its filter, its fields or its anonymization changed looks for them too; a first run, and one after \"Run full next time\", cannot say since when and look for none. They go once every record is written. Records emptied from the recycle bin are not seen. Production Guard judges the run as a delete. Removing the run brings them back from the target's recycle bin while they are there.",
       "toggleHint": "Reads only the records changed since this saved configuration's last good run.",
       "deletesHint": "Also deletes in the target the records deleted in the source since that run."
     },

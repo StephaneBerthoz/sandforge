@@ -1885,6 +1885,10 @@
       "deleteFailed_one": "{{count}} exclusão recusada pelo destino",
       "deleteFailed_other": "{{count}} exclusões recusadas pelo destino",
       "deletionsNotCarried": "Desta vez as exclusões não foram aplicadas: as notas abaixo dizem por quê.",
+      "deletionsNotLooked": {
+        "noPoint": "As exclusões não foram procuradas: nenhuma execução anterior deste objeto diz desde quando. Um registro que a origem excluiu antes desta execução permanece no destino.",
+        "notReached": "A execução terminou antes de procurar os registros excluídos na origem: a próxima os procura."
+      },
       "recorded": "A próxima execução lê as alterações desde {{time}}.",
       "kept": "Marca mantida: a próxima execução lê a partir do mesmo ponto.",
       "notRecorded": "Nenhuma marca gravada: a próxima execução lê tudo de novo.",
@@ -1902,7 +1906,7 @@
         "anonymization_rule_changed": "Leitura completa (regras de anonimização atualizadas pelo SandForge)"
       },
       "toggleDetails": "Cada objeto lê os registros que sua origem alterou desde sua última execução bem-sucedida, começando cinco minutos antes para pegar gravações confirmadas durante uma leitura. A primeira execução, uma execução após mudar seu filtro, seus campos, sua chave ou seu mapeamento, após ligar ou desligar seus arquivos ou a anonimização, ou após trocar o salt, e uma execução após \"Executar completo na próxima vez\" leem tudo. O que uma execução delta lê duas vezes ela grava duas vezes, então cada objeto deve ser gravado por upsert em um External ID, ou por atualização. Uma marca só é guardada para uma configuração salva: salve-a e execute-a daqui, das configurações salvas ou por um agendamento.",
-      "deletesDetails": "Desativado, a menos que marcado. Uma execução delta lê a lixeira da origem em busca dos registros excluídos desde sua última execução bem-sucedida, dentro do filtro do objeto, e exclui o único registro de destino ao qual cada um está ligado pela chave com que a gravação faz a correspondência. Um registro de destino que ela não consiga ligar a exatamente um registro excluído, ou cuja chave um registro da origem ainda tenha, é mantido. Registros esvaziados da lixeira não são vistos. O Production Guard julga a execução como uma exclusão. Remover a execução os recupera da lixeira do destino enquanto estiverem lá.",
+      "deletesDetails": "Desativado, a menos que marcado. Uma execução delta lê a lixeira da origem em busca dos registros excluídos desde sua última execução bem-sucedida, dentro do filtro do objeto, e exclui o único registro de destino ao qual cada um está ligado pela chave com que a gravação faz a correspondência. Um registro de destino que ela não consiga ligar a exatamente um registro excluído, ou cuja chave um registro da origem ainda tenha, é mantido. Um objeto lido por inteiro porque seu filtro, seus campos ou sua anonimização mudaram também os procura; uma primeira execução, e a que segue \"Executar completo na próxima vez\", não sabem desde quando e não procuram nenhum. Eles são excluídos depois que todos os registros são gravados. Registros esvaziados da lixeira não são vistos. O Production Guard julga a execução como uma exclusão. Remover a execução os recupera da lixeira do destino enquanto estiverem lá.",
       "toggleHint": "Lê só os registros alterados desde a última execução bem-sucedida desta configuração salva.",
       "deletesHint": "Também exclui no destino os registros excluídos na origem desde essa execução."
     },

@@ -561,7 +561,40 @@ describe('SyncOrchestrator — delta runs', () => {
       expect(storedWatermark()).toBe('2026-10-13T09:00:00.000Z');
     });
 
-    it('are not looked for on a full read, which has no point to start from', async () => {
+    it('made before a full read a changed scope asked for are carried by that run', async () => {
+      await orchestrator().execute(deltaConfig({ propagateDeletes: true }));
+      orgs.stamp('001S1', '2026-10-13T11:00:00.000Z', { IsDeleted: true });
+      orgs.stamp('001S3', '2026-10-13T12:00:00.000Z');
+      const changed = deltaConfig({
+        propagateDeletes: true,
+        objects: [accountObject({ excludedFields: ['Type'] })],
+      });
+      store.save(changed);
+      const simulated = await orchestrator({ findInTarget: async () => new Map() }).simulate(
+        changed,
+      );
+
+      // Looked for on delta reads alone, a deletion made before the watermark
+      // this whole read records was looked for by no run, then or later.
+      const result = await orchestrator().execute(changed);
+
+      expect(simulated.objects[0]).toMatchObject({
+        delete: 1,
+        delta: { read: 'full', reason: 'scope_changed', deletionsChecked: true, deleted: 1 },
+      });
+      expect(orgs.targetByKey('K-1')).toEqual([]);
+      expect(orgs.target.size).toBe(2);
+      expect(result.objectResults[0].delta).toMatchObject({
+        read: 'full',
+        reason: 'scope_changed',
+        deletionsChecked: true,
+        deleted: 1,
+        recorded: '2026-10-13T12:00:00.000Z',
+      });
+      expect(result.objectResults[0].delta).not.toHaveProperty('deletionsNotLooked');
+    });
+
+    it('are not looked for on a first run, which has no point to start from, and it says so', async () => {
       orgs.source[1].IsDeleted = true;
 
       const result = await orchestrator().execute(deltaConfig({ propagateDeletes: true }));
@@ -570,6 +603,7 @@ describe('SyncOrchestrator — delta runs', () => {
       expect(result.objectResults[0].delta).toMatchObject({
         read: 'full',
         deletionsChecked: false,
+        deletionsNotLooked: 'noPoint',
       });
     });
   });

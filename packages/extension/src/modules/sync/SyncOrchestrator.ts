@@ -140,6 +140,7 @@ import {
   changedSinceLiteral,
   deletionKeyOf,
   deletionNotes,
+  deletionsFrom,
   deltaOutcomeOf,
   planObjectRead,
   sourceReadWhere,
@@ -2211,7 +2212,19 @@ export class SyncOrchestrator {
         cut: false,
       };
       const withPlan = (r: SyncObjectResult): SyncObjectResult =>
-        plan ? { ...r, delta: deltaOutcomeOf(plan, read.rows) } : r;
+        plan
+          ? {
+              ...r,
+              delta: deltaOutcomeOf(
+                plan,
+                read.rows,
+                undefined,
+                undefined,
+                0,
+                config.propagateDeletes === true,
+              ),
+            }
+          : r;
       // On a configuration that copies files: the records the write took, by source id.
       const plannedFiles = filePlan?.objects.get(objectConfig.objectApiName);
       const written = plannedFiles ? new Map<string, string>() : undefined;
@@ -2360,14 +2373,18 @@ export class SyncOrchestrator {
       }
 
       // The source's deletions wait until every object is written: see
-      // `deletionsWaiting`. Only on a delta read, which knows since when to
-      // look. A full read has no point to start from, and reading the whole
-      // recycle bin would delete what earlier runs never copied.
-      if (plan?.read === 'delta' && config.propagateDeletes === true && read.changedSince) {
+      // `deletionsWaiting`. From the watermark the object had, whether it was
+      // read from there or whole, its scope changed: the one recorded now is
+      // past them, and no later run would look for them. A first run has no
+      // point to start from, and reading the whole recycle bin would delete
+      // what no run copied.
+      const deletedSince =
+        plan && config.propagateDeletes === true ? deletionsFrom(plan) : undefined;
+      if (plan && deletedSince !== undefined) {
         deletionsWaiting.set(objectConfig.objectApiName, {
           objectConfig,
           plan,
-          changedSince: read.changedSince,
+          changedSince: deletedSince,
           changed: read.rows,
         });
       }
@@ -2429,7 +2446,14 @@ export class SyncOrchestrator {
       if (plan) {
         result = {
           ...result,
-          delta: deltaOutcomeOf(plan, read.rows, undefined, recorded, lookupsOwed),
+          delta: deltaOutcomeOf(
+            plan,
+            read.rows,
+            undefined,
+            recorded,
+            lookupsOwed,
+            config.propagateDeletes === true,
+          ),
         };
       }
       await push(result);
@@ -4113,8 +4137,10 @@ export class SyncOrchestrator {
     if (!plan) return withHeld;
 
     // The deletions a run would carry: tied as a run ties them, deleted by none.
-    if (plan.read === 'delta' && config.propagateDeletes === true && read.changedSince) {
-      const tallied = await this.tallyObjectDeletions(objectConfig, read.changedSince);
+    const propagates = config.propagateDeletes === true;
+    const deletedSince = propagates ? deletionsFrom(plan) : undefined;
+    if (deletedSince !== undefined) {
+      const tallied = await this.tallyObjectDeletions(objectConfig, deletedSince);
       if ('error' in tallied) {
         return {
           ...withHeld,
@@ -4134,7 +4160,10 @@ export class SyncOrchestrator {
         delta: deltaOutcomeOf(plan, read.rows, { deleted: wouldDelete, deleteFailed: 0 }),
       };
     }
-    return { ...withHeld, delta: deltaOutcomeOf(plan, read.rows) };
+    return {
+      ...withHeld,
+      delta: deltaOutcomeOf(plan, read.rows, undefined, undefined, 0, propagates),
+    };
   }
 
   /**

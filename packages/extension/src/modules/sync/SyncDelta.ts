@@ -202,7 +202,17 @@ export function scopeFingerprint(
 /** How a run reads one object of a delta configuration. */
 export type ObjectReadPlan =
   | { read: 'delta'; since: string; fingerprint: string; filesSeen?: string; readAt?: string }
-  | { read: 'full'; reason: SyncFullReadReason; fingerprint: string };
+  | {
+      read: 'full';
+      reason: SyncFullReadReason;
+      fingerprint: string;
+      /**
+       * The watermark the object had, where it is read whole for another
+       * reason than having none, and the org's time it was read at: what the
+       * source deleted since is looked for from there ({@link deletionsFrom}).
+       */
+      had?: { watermark: string; readAt?: string };
+    };
 
 /**
  * What a run anonymizes besides its fields, recorded beside its salt: the
@@ -247,7 +257,10 @@ function saltOf(anonymizedWith: string): string {
  * same salt by the same rule, or whole, with the reason. Under the same kept
  * salt, or a salt drawn for each run both times, by another rule, the reason
  * says the rule changed: the first run after an update said "anonymization
- * turned on or off, or another salt", and neither had happened.
+ * turned on or off, or another salt", and neither had happened. A whole read
+ * of an object that has a watermark keeps it at hand (`had`): the new one is
+ * recorded past what the source deleted since the last, which no later run
+ * looked for.
  *
  * @param load - What the store holds, or `null` when the configuration is not saved.
  * @param anonymizedWith - What the run anonymizes with ({@link anonymizedWithOf}).
@@ -274,20 +287,27 @@ export function planObjectRead(
   if (!entry) {
     return { read: 'full', reason: load.state.resetAt ? 'reset' : 'first_run', fingerprint };
   }
-  if (entry.fingerprint !== fingerprint) {
-    return { read: 'full', reason: 'scope_changed', fingerprint };
-  }
+  const whole = (reason: SyncFullReadReason): ObjectReadPlan => ({
+    read: 'full',
+    reason,
+    fingerprint,
+    had: {
+      watermark: entry.watermark,
+      ...(entry.readAt !== undefined ? { readAt: entry.readAt } : {}),
+    },
+  });
+  if (entry.fingerprint !== fingerprint) return whole('scope_changed');
   if (entry.anonymizedWith !== anonymizedWith) {
     if (
       entry.anonymizedWith !== undefined &&
       anonymizedWith !== undefined &&
       saltOf(entry.anonymizedWith) === saltOf(anonymizedWith)
     ) {
-      return { read: 'full', reason: 'anonymization_rule_changed', fingerprint };
+      return whole('anonymization_rule_changed');
     }
-    return { read: 'full', reason: 'anonymization_changed', fingerprint };
+    return whole('anonymization_changed');
   }
-  if (entry.removedAt !== undefined) return { read: 'full', reason: 'removed', fingerprint };
+  if (entry.removedAt !== undefined) return whole('removed');
   return {
     read: 'delta',
     since: entry.watermark,
@@ -320,6 +340,18 @@ export function changedSinceLiteral(watermark: string, readAt?: string): string 
     ? Math.min(at, read - DELTA_OVERLAP_MS)
     : at - DELTA_OVERLAP_MS;
   return new Date(Math.floor(from / 1000) * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
+/**
+ * The point the source's deletions are looked for from, as a SOQL literal: the
+ * one a delta read starts from, or, for an object read whole that had a
+ * watermark, the one its next delta read would have. `undefined` where no
+ * earlier run says since when: the whole recycle bin would name records no run
+ * copied.
+ */
+export function deletionsFrom(plan: ObjectReadPlan): string | undefined {
+  if (plan.read === 'delta') return changedSinceLiteral(plan.since, plan.readAt);
+  return plan.had ? changedSinceLiteral(plan.had.watermark, plan.had.readAt) : undefined;
 }
 
 /**
@@ -714,7 +746,12 @@ export function deletionNotes(tally: DeletionTally, keyField: string): string[] 
   return notes;
 }
 
-/** The outcome an object of a delta configuration reports, from what its run did. */
+/**
+ * The outcome an object of a delta configuration reports, from what its run did.
+ *
+ * @param propagates - Whether the configuration carries deletions: an outcome
+ *   that looked for none then says why (`deletionsNotLooked`).
+ */
 export function deltaOutcomeOf(
   plan: ObjectReadPlan,
   changed: number,
@@ -725,6 +762,7 @@ export function deltaOutcomeOf(
   },
   recorded?: string,
   lookupsOwed = 0,
+  propagates = false,
 ): SyncDeltaOutcome {
   return {
     read: plan.read,
@@ -735,6 +773,9 @@ export function deltaOutcomeOf(
       : { reason: plan.reason }),
     changed,
     deletionsChecked: deletions !== undefined,
+    ...(propagates && deletions === undefined
+      ? { deletionsNotLooked: deletionsFrom(plan) === undefined ? 'noPoint' : 'notReached' }
+      : {}),
     deleted: deletions?.deleted ?? 0,
     deleteFailed: deletions?.deleteFailed ?? 0,
     ...(deletions?.error !== undefined ? { deletionError: deletions.error } : {}),

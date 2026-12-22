@@ -2220,7 +2220,11 @@ export function deltaLine(delta: SyncDeltaOutcome, simulated = false): string {
   const deletions = delta.deletionsChecked
     ? `, ${delta.deleted} ${simulated ? 'would be deleted' : 'deleted'} as the source deleted them` +
       (delta.deleteFailed > 0 ? `, ${delta.deleteFailed} refused` : '')
-    : '';
+    : delta.deletionsNotLooked === 'noPoint'
+      ? ", the source's deletions not looked for: no earlier run says since when"
+      : delta.deletionsNotLooked === 'notReached'
+        ? ", the source's deletions not looked for: the run ended first"
+        : '';
   const mark = simulated
     ? '; a dry run records no watermark'
     : delta.recorded !== undefined

@@ -285,8 +285,18 @@ export interface SyncDeltaOutcome {
   reason?: SyncFullReadReason;
   /** Rows the source read returned: on a delta read, the records changed since `since`. */
   changed: number;
-  /** Whether deletions were looked for: on a delta read of a configuration that propagates them. */
+  /**
+   * Whether deletions were looked for, on a configuration that propagates
+   * them: from the point a delta read starts at, or, for an object read whole
+   * that had a watermark, from that watermark.
+   */
   deletionsChecked: boolean;
+  /**
+   * On a configuration that propagates deletions, why they were not looked
+   * for: no earlier run of the object says since when (`noPoint`), or the run
+   * ended before it did (`notReached`). Absent when they were.
+   */
+  deletionsNotLooked?: 'noPoint' | 'notReached';
   /**
    * Target records deleted because the source deleted the record they were
    * matched to; in a simulation, the records a run would delete.

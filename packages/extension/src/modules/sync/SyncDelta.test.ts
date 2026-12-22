@@ -5,6 +5,7 @@ import {
   changedSinceLiteral,
   deletionKeyOf,
   deletionNotes,
+  deletionsFrom,
   deltaOutcomeOf,
   orgDateTime,
   orgDeltaReads,
@@ -15,6 +16,7 @@ import {
   soqlDateTimeOf,
   sourceReadWhere,
   tallyDeletions,
+  type ObjectReadPlan,
   type SyncDeltaReads,
   type SyncWatermark,
 } from './SyncDelta.js';
@@ -209,6 +211,42 @@ describe('planObjectRead', () => {
     });
 
     expect(plan).toMatchObject({ read: 'full', reason: 'removed' });
+  });
+
+  it('keeps at hand the watermark of an object read whole for another reason, to look for deletions from', () => {
+    const known = {
+      kind: 'stored' as const,
+      state: { version: 1 as const, entries: [watermark()] },
+    };
+    const delta = planObjectRead(CONFIG, account(), known);
+    const whole = planObjectRead(CONFIG, account({ where: "Type = 'B'" }), known);
+
+    expect(whole).toMatchObject({ read: 'full', reason: 'scope_changed' });
+    // From where the delta read it replaces would have started.
+    expect(deletionsFrom(delta)).toBeDefined();
+    expect(deletionsFrom(whole)).toBe(deletionsFrom(delta));
+    expect(
+      deletionsFrom(
+        planObjectRead(CONFIG, account(), { kind: 'stored', state: { version: 1, entries: [] } }),
+      ),
+    ).toBeUndefined();
+  });
+
+  it('says why the deletions of a configuration that carries them were not looked for', () => {
+    const known = {
+      kind: 'stored' as const,
+      state: { version: 1 as const, entries: [watermark()] },
+    };
+    const first = planObjectRead(CONFIG, account(), {
+      kind: 'stored',
+      state: { version: 1, entries: [] },
+    });
+    const said = (plan: ObjectReadPlan, propagates: boolean) =>
+      deltaOutcomeOf(plan, 1, undefined, undefined, 0, propagates).deletionsNotLooked;
+
+    expect(said(first, true)).toBe('noPoint');
+    expect(said(planObjectRead(CONFIG, account(), known), true)).toBe('notReached');
+    expect(said(first, false)).toBeUndefined();
   });
 
   it('carries the newest file stamp the last run looked at, for the lookups to look past', () => {

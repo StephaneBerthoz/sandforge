@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, cleanup } from '@testing-library/react';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
 import type { SyncDeltaOutcome } from '@sandforge/shared';
@@ -46,6 +46,21 @@ describe('SyncDeltaLine', () => {
 
   it('leaves deletions unsaid when the configuration does not carry them', () => {
     expect(lineText(outcome())).not.toContain('deleted');
+  });
+
+  it('says so when deletions the configuration carries were not looked for', () => {
+    expect(
+      lineText(outcome({ read: 'full', reason: 'first_run', deletionsNotLooked: 'noPoint' })),
+    ).toContain('Deletions were not looked for: no earlier run of this object says since when.');
+    cleanup();
+    expect(lineText(outcome({ deletionsNotLooked: 'notReached' }))).toContain(
+      'The run ended before it looked for the records the source deleted: the next run looks for them.',
+    );
+    cleanup();
+    // A simulation carries none: only what the run itself would not look for is said.
+    expect(lineText(outcome({ deletionsNotLooked: 'notReached' }), true)).not.toContain(
+      'the source deleted',
+    );
   });
 
   it('says a full read with its reason', () => {

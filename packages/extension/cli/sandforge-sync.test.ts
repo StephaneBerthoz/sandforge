@@ -601,6 +601,24 @@ describe('a saved configuration on the command line', () => {
     );
   });
 
+  it('says so when the deletions a configuration carries were not looked for', () => {
+    const read = {
+      read: 'full' as const,
+      reason: 'first_run' as const,
+      changed: 5,
+      deletionsChecked: false,
+      deleted: 0,
+      deleteFailed: 0,
+    };
+    expect(deltaLine({ ...read, deletionsNotLooked: 'noPoint' }, true)).toBe(
+      "delta: read whole (first_run), 5 record(s), the source's deletions not looked for: no " +
+        'earlier run says since when; a dry run records no watermark',
+    );
+    expect(deltaLine({ ...read, deletionsNotLooked: 'notReached' })).toContain(
+      "the source's deletions not looked for: the run ended first; watermark kept",
+    );
+  });
+
   it('says the point a delta read started from, and the watermark it is earlier than', () => {
     const read = {
       read: 'delta' as const,

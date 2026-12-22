@@ -1885,6 +1885,10 @@
       "deleteFailed_one": "{{count}} suppression refusée par la cible",
       "deleteFailed_other": "{{count}} suppressions refusées par la cible",
       "deletionsNotCarried": "Les suppressions n'ont pas été reportées cette fois : les notes ci-dessous disent pourquoi.",
+      "deletionsNotLooked": {
+        "noPoint": "Les suppressions n'ont pas été recherchées : aucune exécution précédente de cet objet ne dit depuis quand. Un enregistrement supprimé dans la source avant cette exécution reste dans la cible.",
+        "notReached": "L'exécution s'est terminée avant de rechercher les enregistrements supprimés dans la source : la suivante les recherche."
+      },
       "recorded": "La prochaine exécution lit les modifications depuis le {{time}}.",
       "kept": "Repère conservé : la prochaine exécution relit depuis le même point.",
       "notRecorded": "Aucun repère enregistré : la prochaine exécution relit tout.",
@@ -1902,7 +1906,7 @@
         "anonymization_rule_changed": "Lecture complète (règles d'anonymisation mises à jour par SandForge)"
       },
       "toggleDetails": "Chaque objet lit les enregistrements que sa source a modifiés depuis sa dernière exécution réussie, en commençant cinq minutes plus tôt pour rattraper les enregistrements validés pendant une lecture. La première exécution, une exécution après un changement de son filtre, de ses champs, de sa clé ou de son mappage, après l'activation ou la désactivation de ses fichiers ou de l'anonymisation, ou après un changement de sel, et une exécution après « Tout relire la prochaine fois » lisent tout. Ce qu'une exécution delta lit deux fois, elle l'écrit deux fois : chaque objet doit donc être écrit par upsert sur un External ID, ou par mise à jour. Un repère n'est conservé que pour une configuration enregistrée : enregistrez-la, puis lancez-la d'ici, depuis les configurations enregistrées ou par une planification.",
-      "deletesDetails": "Désactivé sauf si coché. Une exécution delta lit la corbeille de la source pour les enregistrements supprimés depuis sa dernière exécution réussie, dans le filtre de l'objet, et supprime le seul enregistrement cible auquel chacun est relié par la clé sur laquelle l'écriture fait correspondre. Un enregistrement cible qu'elle ne peut relier à exactement un enregistrement supprimé, ou dont un enregistrement source porte encore la clé, est conservé. Les enregistrements vidés de la corbeille ne sont pas vus. Production Guard juge l'exécution comme une suppression. Retirer l'exécution les rétablit depuis la corbeille de la cible tant qu'ils y sont.",
+      "deletesDetails": "Désactivé sauf si coché. Une exécution delta lit la corbeille de la source pour les enregistrements supprimés depuis sa dernière exécution réussie, dans le filtre de l'objet, et supprime le seul enregistrement cible auquel chacun est relié par la clé sur laquelle l'écriture fait correspondre. Un enregistrement cible qu'elle ne peut relier à exactement un enregistrement supprimé, ou dont un enregistrement source porte encore la clé, est conservé. Un objet lu en entier parce que son filtre, ses champs ou son anonymisation ont changé les recherche aussi ; une première exécution, et celle qui suit « Tout relire la prochaine fois », ne peuvent dire depuis quand et n'en recherchent aucune. Ils sont supprimés une fois tous les enregistrements écrits. Les enregistrements vidés de la corbeille ne sont pas vus. Production Guard juge l'exécution comme une suppression. Retirer l'exécution les rétablit depuis la corbeille de la cible tant qu'ils y sont.",
       "toggleHint": "Ne lit que les enregistrements modifiés depuis la dernière exécution réussie de cette configuration enregistrée.",
       "deletesHint": "Supprime aussi dans la cible les enregistrements supprimés dans la source depuis cette exécution."
     },

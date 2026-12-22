@@ -59,6 +59,17 @@ export const SyncDeltaLine: React.FC<SyncDeltaLineProps> = ({ delta, simulated, 
           {t('sync.delta.deleteFailed', { count: delta.deleteFailed })}
         </p>
       )}
+      {/* A run asked to carry deletions that looked for none says so: the
+          line said nothing, as if the source had deleted no record. */}
+      {delta.deletionsNotLooked !== undefined &&
+        (!simulated || delta.deletionsNotLooked === 'noPoint') && (
+          <p
+            className="text-text-secondary"
+            data-testid={testId ? `${testId}-deletions` : undefined}
+          >
+            {t(`sync.delta.deletionsNotLooked.${delta.deletionsNotLooked}`)}
+          </p>
+        )}
       {delta.deletionError !== undefined && (
         <p className="text-status-error">{t('sync.delta.deletionsNotCarried')}</p>
       )}
