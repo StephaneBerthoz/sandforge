@@ -1828,6 +1828,8 @@
       "unread": "No se pudieron contar los registros por escribir ({{reason}}): una ejecución se rechaza mientras no se puedan contar.",
       "overwrites_one": "De ellos, {{count}} puede sobrescribir un registro que la org de destino contiene: lo que contiene se lee y se conserva antes, y eliminar la ejecución lo restablece.",
       "overwrites_other": "De ellos, hasta {{count}} pueden sobrescribir registros que la org de destino contiene: lo que contienen se lee y se conserva antes, y eliminar la ejecución lo restablece.",
+      "owedLookups_one": "De ellos, {{count}} es una referencia que dejó una ejecución anterior: un registro que creó sin su referencia, que la ejecución actualiza para rellenarla.",
+      "owedLookups_other": "De ellos, hasta {{count}} son referencias que dejaron ejecuciones anteriores: registros que crearon sin su referencia, que la ejecución actualiza para rellenarla.",
       "rolesByThePlatform_one": "De ellos, {{count}} puede ser un rol de contacto que la plataforma escribe por sí misma con una oportunidad que la ejecución crea, para su contacto: la ejecución lo vincula y no lo envía.",
       "rolesByThePlatform_other": "De ellos, hasta {{count}} pueden ser roles de contacto que la plataforma escribe por sí misma con las oportunidades que la ejecución crea, para su contacto: la ejecución vincula cada uno y no lo envía.",
       "rolesLinked_one": "No contado: {{count}} rol de contacto que la plataforma escribe por sí misma con una oportunidad que crea la ejecución, para su contacto: la ejecución lo vincula y no lo envía.",

@@ -1828,6 +1828,8 @@
       "unread": "Não foi possível contar os registros a gravar ({{reason}}): uma execução é recusada enquanto não puderem ser contados.",
       "overwrites_one": "Deles, {{count}} pode sobrescrever um registro que a org de destino contém: o que ele contém é lido e guardado antes, e remover a execução o restaura.",
       "overwrites_other": "Deles, até {{count}} podem sobrescrever registros que a org de destino contém: o que eles contêm é lido e guardado antes, e remover a execução o restaura.",
+      "owedLookups_one": "Deles, {{count}} é uma referência deixada por uma execução anterior: um registro que ela criou sem a referência, que a execução atualiza para preenchê-la.",
+      "owedLookups_other": "Deles, até {{count}} são referências deixadas por execuções anteriores: registros que elas criaram sem a referência, que a execução atualiza para preenchê-la.",
       "rolesByThePlatform_one": "Deles, {{count}} pode ser um papel de contato que a plataforma grava sozinha com uma oportunidade que a execução cria, para o seu contato: a execução o vincula e não o envia.",
       "rolesByThePlatform_other": "Deles, até {{count}} podem ser papéis de contato que a plataforma grava sozinha com as oportunidades que a execução cria, para o seu contato: a execução vincula cada um e não o envia.",
       "rolesLinked_one": "Não contado: {{count}} papel de contato que a plataforma grava sozinha com uma oportunidade que a execução cria, para seu contato: a execução o vincula e não o envia.",

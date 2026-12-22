@@ -1659,6 +1659,12 @@ export function writeCheckLines(check: SyncWriteCheck, target: string, source?: 
         `${target} holds: their values are kept first, and --remove puts them back`,
     );
   }
+  if ((check.owedLookups ?? 0) > 0) {
+    lines.push(
+      `  of them, up to ${check.owedLookups} are lookups left by earlier runs: records they ` +
+        'created without one, which the run updates to set it',
+    );
+  }
   // Told from the rows the run writes, the role the platform writes with an
   // opportunity is out of what the run writes: on a scratch org the gate
   // counted it, and the run linked it.

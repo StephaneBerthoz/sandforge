@@ -569,6 +569,42 @@ export async function simulateOwedLookups(
   return would;
 }
 
+/**
+ * How many records a run may update to set the lookups earlier runs left
+ * owed, by object: what its write gate counts beside what the run copies.
+ * Read in the target as {@link simulateOwedLookups} reads them, before the
+ * run wrote anything: those empty whose record named has a copy, or is of an
+ * object the run creates records of (`mayCome`). At most, so: one the run
+ * turns out not to copy leaves its lookup owed. Those that cannot be read are
+ * counted whole, rather than taken for none.
+ */
+export async function owedAtTheGate(
+  input: OwedLookupsRead & {
+    owed: ReadonlyMap<string, readonly SyncOwedLookup[]>;
+    objects: ReadonlyArray<Pick<SyncObjectConfig, 'objectApiName'>>;
+    links: { targetOf(sourceId: string): string | undefined };
+    /** Whether the run creates records of an object that `field` of `objectApiName` names. */
+    mayCome: (objectApiName: string, field: string) => boolean;
+  },
+): Promise<Map<string, number>> {
+  const counted = new Map<string, number>();
+  for (const { objectApiName: name } of input.objects) {
+    const owed = owedStanding(input.owed.get(name) ?? [], input.links);
+    if (owed.length === 0) continue;
+    const read = await readOwedValues(name, owed, input);
+    if ('stopped' in read) break;
+    if ('unread' in read) {
+      counted.set(name, recordsOf(owed));
+      continue;
+    }
+    const { toSet, parentNotCopied } = owedUpdatesOf(owed, read.rows, input.links);
+    const coming = parentNotCopied.filter(({ field }) => input.mayCome(name, field));
+    const records = recordsOf([...toSet, ...coming]);
+    if (records > 0) counted.set(name, records);
+  }
+  return counted;
+}
+
 /** Why records are still owed a lookup, and what makes it set, as a line says it. */
 const KEPT_WORDS: Readonly<Record<OwedKeptReason, (refusal: string) => string>> = {
   parentNotCopied: () =>

@@ -126,6 +126,7 @@
   "Not counted: {0} records an earlier run of this configuration linked to records the target held, which the sync leaves as they are.": "Not counted: {0} records an earlier run of this configuration linked to records the target held, which the sync leaves as they are.",
   "Not counted: {0} contact roles the platform writes itself with the opportunities the sync creates, for their contact, which the sync links to and does not send.": "Not counted: {0} contact roles the platform writes itself with the opportunities the sync creates, for their contact, which the sync links to and does not send.",
   "Of them, up to {0} are written by an update or an upsert over records {1} holds: the values those hold are read and kept on this machine first, and removing the run puts them back.": "Of them, up to {0} are written by an update or an upsert over records {1} holds: the values those hold are read and kept on this machine first, and removing the run puts them back.",
+  "Of them, up to {0} are lookups left by earlier runs: records they created without one, which the sync updates to set it.": "Of them, up to {0} are lookups left by earlier runs: records they created without one, which the sync updates to set it.",
   "a lookup filled in once its record exists": "a lookup filled in once its record exists",
   "an order or a contract given back its status after it went in as a draft": "an order or a contract given back its status after it went in as a draft",
   "an invitee of an event given its answer": "an invitee of an event given its answer",

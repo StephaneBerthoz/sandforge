@@ -211,6 +211,13 @@ export interface SyncCountedWrite {
    * type besides Master. Absent when none.
    */
   describedAgain?: number;
+  /**
+   * The records earlier runs of the configuration created without a lookup
+   * they are owed, which the run updates to set it once its own writes are
+   * through, by object and at most (`owedAtTheGate`): not in `objects`, and
+   * measured with them. Absent when none.
+   */
+  owedLookups?: Array<{ objectApiName: string; rows: number; batchSize?: number }>;
 }
 
 /** Whether an object's write creates records: an insert, or an upsert that may. */
@@ -377,6 +384,9 @@ function writeCallsOf(
  *   contact, the roles the platform wrote with them, read 200 opportunities a
  *   statement, and updated with the fields the run's rows hold, calls of the
  *   object's batch size, each read first as any update;
+ * - of each object whose records earlier runs left without a lookup
+ *   (`owedLookups`), a read of them before each call of the update that sets
+ *   it, the call itself, and what the keeper reads before it;
  * - once the mute's lease assigned a permission set, a describe of each
  *   object whose record types the run reads again (`describedAgain`);
  * - of each object matched on fields, the reads of its key before its write
@@ -393,7 +403,7 @@ function writeCallsOf(
  *   the target's records ({@link comparedObjectsOf}).
  */
 export function syncRequestsPastTheGate(
-  counted: Pick<SyncCountedWrite, 'objects' | 'describedAgain' | 'rolesLinked'>,
+  counted: Pick<SyncCountedWrite, 'objects' | 'describedAgain' | 'rolesLinked' | 'owedLookups'>,
   path: {
     bulkThreshold?: number;
     duplicateRules?: ReadonlyMap<string, boolean>;
@@ -431,6 +441,14 @@ export function syncRequestsPastTheGate(
       [...writeCallsOf(object, path), ...SENT_AGAIN_FLOOR],
       object.overwriteKey ?? UNKNOWN_KEY[object.operation],
     );
+  }
+  for (const { rows, batchSize } of counted.owedLookups ?? []) {
+    // Two hundred records at most a call, each sent once: see `payOwedLookups`.
+    const most = SF_LIMITS.REST_API_BATCH_SIZE;
+    const calls = callsOf(rows, Math.min(batchSize || most, most));
+    if (calls.length === 0) continue;
+    overwritten = true;
+    requests += 2 * calls.length + overwriteReadsOf(calls, LOOKUPS_KEY);
   }
   const creating = (name: string): SyncCountedObject | undefined =>
     counted.objects.find(
@@ -602,13 +620,18 @@ export interface MeasuredSyncWrite {
  * What a run's writes fire, object by object, as its operations make them:
  * an insert, an update, both for an upsert, a delete as a mirror deletes.
  * An object it only updates fires nothing that runs on an insert of it, and
- * what that would create is no part of what a rewind takes back.
+ * what that would create is no part of what a rewind takes back. A lookup
+ * earlier runs left owed is set by an update.
  */
 export function syncWritesOf(
-  counted: Pick<SyncCountedWrite, 'objects'>,
+  counted: Pick<SyncCountedWrite, 'objects' | 'owedLookups'>,
 ): (objectApiName: string, write: ForgeAutomationWrite) => boolean {
   const writes = new Map<string, Set<ForgeAutomationWrite>>();
-  for (const { objectApiName, operation } of counted.objects) {
+  const owed = (counted.owedLookups ?? []).map(({ objectApiName }) => ({
+    objectApiName,
+    operation: 'update' as const,
+  }));
+  for (const { objectApiName, operation } of [...counted.objects, ...owed]) {
     const of = writes.get(objectApiName) ?? new Set<ForgeAutomationWrite>();
     if (operation === 'insert' || operation === 'upsert') of.add('insert');
     if (operation === 'update' || operation === 'upsert') of.add('update');
@@ -709,16 +732,22 @@ export async function measureSyncWrite(
   // Read for a run that writes nothing too: a user who sees none of the
   // source's records counts none to write.
   const readAs = measures.readAs ? await readAsSaid(measures.readAs) : undefined;
-  const objects = counted.objects
-    .filter((object) => object.rows > 0)
-    .map(({ objectApiName, rows }) => ({ objectApiName, rows }))
+  // The lookups earlier runs left owed are set by updates of the run: left out
+  // of its count, it asked about 0 records and updated accounts all the same.
+  const owedLookups = (counted.owedLookups ?? []).reduce((sum, { rows }) => sum + rows, 0);
+  const rowsOf = new Map<string, number>();
+  for (const { objectApiName, rows } of [...counted.objects, ...(counted.owedLookups ?? [])]) {
+    if (rows > 0) rowsOf.set(objectApiName, (rowsOf.get(objectApiName) ?? 0) + rows);
+  }
+  const objects = [...rowsOf]
+    .map(([objectApiName, rows]) => ({ objectApiName, rows }))
     .sort((a, b) => b.rows - a.rows || a.objectApiName.localeCompare(b.objectApiName));
   const total = objects.reduce((sum, object) => sum + object.rows, 0);
   // Of them, what may write over a record the target holds: counted with the
   // rest against the setting's volume, and said apart, its values kept first.
   const overwrites = counted.objects
     .filter((object) => writesOver(object.operation))
-    .reduce((sum, object) => sum + object.rows, 0);
+    .reduce((sum, object) => sum + object.rows, owedLookups);
   let storage: StorageCheck = storageCheckOf(plan, { maxMB: 0, remainingMB: 0 });
   let emails: EmailCheck[] = [];
   let emailsUnread: string | undefined;
@@ -734,9 +763,7 @@ export async function measureSyncWrite(
   const writes = syncWritesOf(counted);
   let read: RunEmailsInput['read'] | undefined;
   if (total > 0) {
-    const written = counted.objects
-      .filter((object) => object.rows > 0)
-      .map((object) => object.objectApiName);
+    const written = [...rowsOf.keys()];
     read = await readAutomation(written).catch((err: unknown) => ({
       unread: err instanceof Error ? err.message : String(err),
     }));
@@ -906,6 +933,7 @@ export async function measureSyncWrite(
     alreadyCopied: counted.alreadyCopied,
     ...((counted.alreadyLinked ?? 0) > 0 ? { alreadyLinked: counted.alreadyLinked } : {}),
     ...(overwrites > 0 ? { overwrites } : {}),
+    ...(owedLookups > 0 ? { owedLookups } : {}),
     ...((counted.rolesByThePlatform ?? 0) > 0
       ? { rolesByThePlatform: counted.rolesByThePlatform }
       : {}),
@@ -1165,6 +1193,7 @@ export async function gateSyncWrite(
         storage: confirmationStorageOf(storage),
         counted: true,
         ...(check.overwrites !== undefined ? { overwrites: check.overwrites } : {}),
+        ...(check.owedLookups !== undefined ? { owedLookups: check.owedLookups } : {}),
         ...(overEmails.length > 0 ? { emails: overEmails } : {}),
         ...(unreadEmails.length > 0 ? { emailsUnread: unreadEmails } : {}),
         ...(check.emailsUnread !== undefined ? { emailsUncounted: check.emailsUnread } : {}),

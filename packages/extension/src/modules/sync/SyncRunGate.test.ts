@@ -20,6 +20,7 @@ import {
   syncRunWrites,
   syncWriteGate,
   syncWritePlan,
+  syncWritesOf,
   type SyncCountedWrite,
   type SyncWriteMeasures,
 } from './SyncRunGate.js';
@@ -147,6 +148,7 @@ describe('measureSyncWrite', () => {
     );
     expect(roles.check).toMatchObject({ total: 0, rolesLinked: 1 });
     expect(roles.check).not.toHaveProperty('rolesByThePlatform');
+    expect(roles.check).not.toHaveProperty('owedLookups');
     expect(readStorage).not.toHaveBeenCalled();
     expect(readApiBudget).not.toHaveBeenCalled();
     expect(readAutomation).not.toHaveBeenCalled();
@@ -666,6 +668,39 @@ describe('what a run sends its target from its gate on, beside its writes', () =
         {},
       ),
     ).toBe(SENT_AGAIN);
+  });
+
+  it('measures the lookups earlier runs left owed with what the run writes, as updates that fire', async () => {
+    const readAutomation = vi.fn(async () => QUIET);
+    const owing: SyncCountedWrite = {
+      ...counted([
+        { objectApiName: 'Account', operation: 'insert', rows: 0, batchSize: 200 },
+        { objectApiName: 'Contact', operation: 'insert', rows: 2 },
+      ]),
+      owedLookups: [{ objectApiName: 'Account', rows: 250, batchSize: 200 }],
+    };
+
+    const { check } = await measureSyncWrite(owing, measures({ readAutomation }));
+
+    expect(check).toMatchObject({
+      objects: [
+        { objectApiName: 'Account', rows: 250 },
+        { objectApiName: 'Contact', rows: 2 },
+      ],
+      total: 252,
+      overwrites: 250,
+      owedLookups: 250,
+    });
+    expect(readAutomation.mock.calls[0]).toEqual([expect.arrayContaining(['Account', 'Contact'])]);
+    expect(syncWritesOf(owing)('Account', 'update')).toBe(true);
+    // Two calls of two hundred at most, each read first by the run; the
+    // keeper's reads of what they write over, 181 ids a statement, once more
+    // without the stamps; and whether its user reads encrypted fields.
+    const { owedLookups, ...without } = owing;
+    expect(owedLookups).toHaveLength(1);
+    expect(syncRequestsPastTheGate(owing, {}) - syncRequestsPastTheGate(without, {})).toBe(
+      2 * 2 + (2 + 1 + 1) + 1,
+    );
   });
 
   it('prices the roles the platform wrote with the opportunities created with a contact: read, then given the rows’ fields', () => {

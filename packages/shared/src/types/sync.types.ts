@@ -1192,6 +1192,13 @@ export interface SyncWriteCheck {
    */
   overwrites?: number;
   /**
+   * Of `total`, and of `overwrites`, the records earlier runs of the
+   * configuration created without a lookup, which the run updates to set it
+   * once its own writes are through (`SyncObjectResult.lookupsFromEarlierRuns`):
+   * at most, as counted before a record is written. Absent when none.
+   */
+  owedLookups?: number;
+  /**
    * Of `total`, the contact roles the platform may write itself as it takes
    * the opportunities the run creates, for the contact each goes in with,
    * which the run links to and does not send: at most, as a count of the

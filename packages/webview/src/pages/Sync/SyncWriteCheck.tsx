@@ -153,6 +153,11 @@ export const SyncWriteCheckCard: React.FC<SyncWriteCheckCardProps> = ({
                   {t('sync.writeCheck.overwrites', { count: check.overwrites ?? 0 })}
                 </p>
               )}
+              {(check.owedLookups ?? 0) > 0 && (
+                <p className="text-text-secondary" data-testid="sync-write-check-owed-lookups">
+                  {t('sync.writeCheck.owedLookups', { count: check.owedLookups ?? 0 })}
+                </p>
+              )}
               {/* Out of the records to write: the role the platform writes
                   with an opportunity, which the run links and sends not. */}
               {(check.rolesLinked ?? 0) > 0 && (

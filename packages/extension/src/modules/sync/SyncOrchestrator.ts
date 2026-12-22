@@ -44,6 +44,7 @@ import {
   LookupsOwedByRun,
   owedFell,
   owedLookupsLines,
+  owedAtTheGate,
   payOwedLookups,
   simulateOwedLookups,
   type OwedLookupsPaid,
@@ -1580,31 +1581,35 @@ export class SyncOrchestrator {
           err,
         );
       }
-      const measured = countedWriteOf(
-        sortedObjects,
-        counts.counted,
-        copied,
-        unwritable,
-        readsBack,
-        apart.heldBack,
-        apart.matched,
-        earlier.linked,
-        await this.rolesLinkedAtTheGate(
-          config,
+      const measured = await this.withOwedLookups(
+        countedWriteOf(
           sortedObjects,
-          unwritable,
-          apart.heldBack,
+          counts.counted,
           copied,
-          earlier.links,
-          gateReads,
+          unwritable,
+          readsBack,
+          apart.heldBack,
+          apart.matched,
+          earlier.linked,
+          await this.rolesLinkedAtTheGate(
+            config,
+            sortedObjects,
+            unwritable,
+            apart.heldBack,
+            copied,
+            earlier.links,
+            gateReads,
+          ),
+          {
+            keys,
+            ...(this.deps.describeTargetFieldsAgain ? { typed } : {}),
+            lookups,
+            later,
+            dates: ownWrites !== undefined,
+          },
         ),
-        {
-          keys,
-          ...(this.deps.describeTargetFieldsAgain ? { typed } : {}),
-          lookups,
-          later,
-          dates: ownWrites !== undefined,
-        },
+        earlier,
+        lookups,
       );
       const { answer } = await this.deps.writeGate.hold(measured);
       if (!answer.go) throw refuse(answer.message, answer.code);
@@ -2679,6 +2684,50 @@ export class SyncOrchestrator {
   }
 
   /**
+   * `measured`, with the records the run updates to set the lookups earlier
+   * runs left owed on them (`owedAtTheGate`), of the objects it writes.
+   */
+  private async withOwedLookups(
+    measured: GateInput,
+    earlier: {
+      links?: ReadonlyMap<string, string>;
+      owed?: ReadonlyMap<string, readonly SyncOwedLookup[]>;
+    },
+    lookups: ReadonlyMap<string, readonly WriteLookup[]>,
+  ): Promise<GateInput> {
+    if (!earlier.owed || earlier.owed.size === 0) return measured;
+    const creating = new Set(
+      measured.objects
+        .filter((object) => object.rows > 0 && createsRecords(object.operation))
+        .map((object) => object.objectApiName.toLowerCase()),
+    );
+    const query = this.deps.queryTargetRows;
+    const counted = await owedAtTheGate({
+      owed: earlier.owed,
+      objects: measured.objects,
+      links: new SyncRunLinks(earlier.links),
+      mayCome: (name, field) => {
+        const lookup = lookups
+          .get(name)
+          ?.find((one) => one.field.toLowerCase() === field.toLowerCase());
+        // A lookup the target's describe did not tell may name any of them.
+        return lookup === undefined
+          ? creating.size > 0
+          : lookup.referenceTo.some((parent) => creating.has(parent.toLowerCase()));
+      },
+      ...(query ? { query } : {}),
+      ...(this.deps.signal ? { signal: this.deps.signal } : {}),
+    });
+    const owedLookups = measured.objects.flatMap(({ objectApiName, batchSize }) => {
+      const rows = counted.get(objectApiName) ?? 0;
+      return rows > 0
+        ? [{ objectApiName, rows, ...(batchSize !== undefined ? { batchSize } : {}) }]
+        : [];
+    });
+    return owedLookups.length > 0 ? { ...measured, owedLookups } : measured;
+  }
+
+  /**
    * Pay the lookups the records earlier runs of the configuration created
    * are owed, once the run's writes are through (`payOwedLookups`): of the
    * objects the run wrote, each lookup read in the target and set by an
@@ -3614,37 +3663,41 @@ export class SyncOrchestrator {
           gateReads,
         );
         writeCheck = await gate.measure(
-          countedWriteOf(
-            ordered,
-            counts.counted,
-            copied,
-            refused,
-            this.deps.queryTargetRows ? typed : new Set<string>(),
-            apart.heldBack,
-            apart.matched,
-            earlier.linked,
-            await this.rolesLinkedAtTheGate(
-              config,
+          await this.withOwedLookups(
+            countedWriteOf(
               ordered,
-              refused,
-              apart.heldBack,
+              counts.counted,
               copied,
-              earlier.links,
-              gateReads,
+              refused,
+              this.deps.queryTargetRows ? typed : new Set<string>(),
+              apart.heldBack,
+              apart.matched,
+              earlier.linked,
+              await this.rolesLinkedAtTheGate(
+                config,
+                ordered,
+                refused,
+                apart.heldBack,
+                copied,
+                earlier.links,
+                gateReads,
+              ),
+              // What the run would send past its gate, which a dry run prices
+              // as the run: the describes read again under a lease are its
+              // own, whether or not the simulation was given a way to; and the
+              // updates that set the lookups its rows wait for.
+              {
+                keys,
+                typed,
+                lookups,
+                later: laterInCycles(writeOrder),
+                dates:
+                  OwnWritesOfRun.of(config, this.deps.ownWrites, this.deps.queryTargetRows) !==
+                  undefined,
+              },
             ),
-            // What the run would send past its gate, which a dry run prices
-            // as the run: the describes read again under a lease are its
-            // own, whether or not the simulation was given a way to; and the
-            // updates that set the lookups its rows wait for.
-            {
-              keys,
-              typed,
-              lookups,
-              later: laterInCycles(writeOrder),
-              dates:
-                OwnWritesOfRun.of(config, this.deps.ownWrites, this.deps.queryTargetRows) !==
-                undefined,
-            },
+            earlier,
+            lookups,
           ),
         );
       } catch (err: unknown) {
@@ -3741,7 +3794,10 @@ export class SyncOrchestrator {
         .filter((object) => measured.has(object.objectApiName))
         .reduce(
           (sum, object) =>
-            sum + (object.operation === 'delete' ? object.delete : object.insert + object.update),
+            sum +
+            (object.operation === 'delete' ? object.delete : object.insert + object.update) +
+            // Set by the run too, and in the gate's count.
+            (writeCheck?.owedLookups !== undefined ? (object.lookupsFromEarlierRuns?.set ?? 0) : 0),
           0,
         );
       // The roles the platform writes with the opportunities, as the reading

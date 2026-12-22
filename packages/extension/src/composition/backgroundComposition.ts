@@ -1765,6 +1765,14 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
       ),
     );
   }
+  if (question.owedLookups !== undefined && question.owedLookups > 0) {
+    lines.push(
+      vscode.l10n.t(
+        'Of them, up to {0} are lookups left by earlier runs: records they created without one, which the sync updates to set it.',
+        question.owedLookups,
+      ),
+    );
+  }
   if (question.aboveRecords !== undefined) {
     lines.push(
       vscode.l10n.t(

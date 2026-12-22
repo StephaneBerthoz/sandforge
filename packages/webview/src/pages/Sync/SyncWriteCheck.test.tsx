@@ -527,6 +527,15 @@ describe('SyncAlreadyCopiedLine', () => {
     );
   });
 
+  it('says of the records to write those that are lookups earlier runs left', () => {
+    const { rerender } = render(<SyncWriteCheckCard check={{ ...PAST_EMAILS, owedLookups: 3 }} />);
+    expect(screen.getByTestId('sync-write-check-owed-lookups').textContent).toBe(
+      'Of them, up to 3 are lookups left by earlier runs: records they created without one, which the run updates to set it.',
+    );
+    rerender(<SyncWriteCheckCard check={PAST_EMAILS} />);
+    expect(screen.queryByTestId('sync-write-check-owed-lookups')).toBeNull();
+  });
+
   it('says linked, not copied, what an earlier run linked to records the target held', () => {
     // A second run said "already copied" of an account the first had linked
     // to one the target held: no run copied it.

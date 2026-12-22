@@ -1562,6 +1562,27 @@ describe('what a run says before its first write', () => {
     );
   });
 
+  it('says of the records to write those that are lookups earlier runs left', () => {
+    const lines = writeCheckLines(
+      {
+        objects: [{ objectApiName: 'Account', rows: 3 }],
+        total: 3,
+        overwrites: 3,
+        owedLookups: 3,
+        alreadyCopied: 6,
+        storage: { verdict: 'fits', estimateMB: 0 },
+        emails: [],
+        verdict: 'writes',
+      },
+      'TGT',
+    );
+
+    expect(lines).toContain(
+      '  of them, up to 3 are lookups left by earlier runs: records they created without one, ' +
+        'which the run updates to set it',
+    );
+  });
+
   it('says of a simulation that would write none of what it counts the count it would not write', () => {
     // 34 prices whose product and book name nothing the target holds: the
     // check says nothing to write, total 0, and what it counted.

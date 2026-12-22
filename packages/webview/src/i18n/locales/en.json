@@ -1828,6 +1828,8 @@
       "unread": "The records to write could not be counted ({{reason}}): a run is refused until they can be.",
       "overwrites_one": "Of them, {{count}} may write over a record the target org holds: what it holds is read and kept first, and removing the run puts it back.",
       "overwrites_other": "Of them, up to {{count}} may write over records the target org holds: what they hold is read and kept first, and removing the run puts it back.",
+      "owedLookups_one": "Of them, {{count}} is a lookup left by an earlier run: a record it created without one, which the run updates to set it.",
+      "owedLookups_other": "Of them, up to {{count}} are lookups left by earlier runs: records they created without one, which the run updates to set it.",
       "rolesByThePlatform_one": "Of them, {{count}} may be a contact role the platform writes itself with an opportunity the run creates, for its contact: the run links it and does not send it.",
       "rolesByThePlatform_other": "Of them, up to {{count}} may be contact roles the platform writes itself with the opportunities the run creates, for their contact: the run links each and does not send it.",
       "rolesLinked_one": "Not counted: {{count}} contact role the platform writes itself with an opportunity the run creates, for its contact: the run links it and does not send it.",

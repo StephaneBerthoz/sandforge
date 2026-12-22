@@ -1828,6 +1828,8 @@
       "unread": "Die zu schreibenden Datensätze konnten nicht gezählt werden ({{reason}}): Ein Lauf wird abgelehnt, bis sie gezählt werden können.",
       "overwrites_one": "Davon kann {{count}} einen Datensatz überschreiben, den die Ziel-Org enthält: Sein Inhalt wird zuerst gelesen und aufbewahrt, und das Entfernen des Laufs stellt ihn wieder her.",
       "overwrites_other": "Davon können bis zu {{count}} Datensätze überschreiben, die die Ziel-Org enthält: Ihr Inhalt wird zuerst gelesen und aufbewahrt, und das Entfernen des Laufs stellt ihn wieder her.",
+      "owedLookups_one": "Davon ist {{count}} ein Verweis, den ein früherer Lauf offen gelassen hat: ein Datensatz, den er ohne seinen Verweis angelegt hat und den der Lauf aktualisiert, um ihn zu setzen.",
+      "owedLookups_other": "Davon sind bis zu {{count}} Verweise, die frühere Läufe offen gelassen haben: Datensätze, die sie ohne ihren Verweis angelegt haben und die der Lauf aktualisiert, um ihn zu setzen.",
       "rolesByThePlatform_one": "Davon kann {{count}} eine Kontaktrolle sein, die die Plattform selbst mit einer Opportunity schreibt, die der Lauf anlegt, für deren Kontakt: Der Lauf verknüpft sie und sendet sie nicht.",
       "rolesByThePlatform_other": "Davon können bis zu {{count}} Kontaktrollen sein, die die Plattform selbst mit den Opportunities schreibt, die der Lauf anlegt, für deren Kontakt: Der Lauf verknüpft jede und sendet sie nicht.",
       "rolesLinked_one": "Nicht gezählt: {{count}} Kontaktrolle, die die Plattform selbst mit einer vom Lauf angelegten Opportunity für deren Kontakt schreibt: Der Lauf verknüpft sie und sendet sie nicht.",

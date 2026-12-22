@@ -35,6 +35,7 @@ import type { BackupReader } from './SyncRunRestore.js';
 import type { SyncRunRemovalState } from './SyncRunCreations.js';
 import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg.js';
 import { owedLookupsLines } from './owedLookups.js';
+import { syncWriteGate, type SyncWriteMeasures } from './SyncRunGate.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 
@@ -1386,6 +1387,100 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
       expect(queries).toHaveLength(1);
       expect(queries[0]).not.toContain(gone.slice(0, 15));
       expect((await owedOnDisk()).size).toBe(0);
+    });
+  });
+
+  describe('what the write gate of the next run counts', () => {
+    const measures: SyncWriteMeasures = {
+      readStorage: async () => ({ maxMB: 500, remainingMB: 500 }),
+      readApiBudget: async () => ({ max: 15_000, remaining: 14_000 }),
+      readAutomation: async () => ({
+        objectsRead: [],
+        objects: [],
+        unread: [],
+        conditionsNotRead: 0,
+        conditionsBound: 25,
+        requests: 1,
+      }),
+      readLimits: async () => ({}),
+      readDeliverability: async () => ({ reading: { level: 'withheld' }, requests: 2 }),
+      emails: { target: 'TARGET', accepted: false },
+      confirmAboveRecords: 2,
+    };
+    /** A run held to a gate that asks past two records, `confirm` answering its question. */
+    const gated = (confirm = vi.fn(async (_question: unknown) => 'declined' as const)) => ({
+      confirm,
+      deps: {
+        countSource: async () => 3,
+        writeGate: syncWriteGate(measures, {
+          policy: 'ask',
+          org: 'TARGET',
+          orgTier: 'development',
+          confirm,
+        }),
+      },
+    });
+
+    it('asks about the lookups it sets of earlier runs, where it said 0 records and updated 3', async () => {
+      const target = targetOrg();
+      await stoppedAfterTheContacts(target);
+      target.updated.length = 0;
+      const { confirm, deps } = gated();
+
+      const run = runOf(target, 'run-2', sourceOrg(), deps).execute(CONFIG);
+
+      await expect(run).rejects.toMatchObject({ code: 'SYNC_WRITE_DECLINED' });
+      expect(confirm).toHaveBeenCalledWith(
+        expect.objectContaining({
+          objects: [{ objectApiName: 'Account', rows: 3 }],
+          total: 3,
+          owedLookups: 3,
+          alreadyCopied: 6,
+        }),
+      );
+      expect(target.updated).toEqual([]);
+    });
+
+    it('counts those whose contact the run is about to copy, and none that hold a value by now', async () => {
+      const target = targetOrg();
+      const failing = {
+        ...sourceOrg(),
+        get Contact(): Array<Record<string, unknown>> {
+          throw new Error('QUERY_TIMEOUT: Your query request was running for too long.');
+        },
+      };
+      await runOf(target, 'run-1', failing)
+        .execute(CONFIG)
+        .catch(() => undefined);
+      target.held.set(fakeId('003', 777), { object: 'Contact', LastName: 'Set by hand' });
+      const byHand = copyOf(target, 'Account 3')!;
+      target.held.set(byHand, { ...target.held.get(byHand)!, [PRIMARY]: fakeId('003', 777) });
+      const { confirm, deps } = gated();
+
+      const { writeCheck } = await runOf(target, 'run-2', sourceOrg(), deps).simulate(CONFIG);
+      await runOf(target, 'run-2', sourceOrg(), deps)
+        .execute(CONFIG)
+        .catch(() => undefined);
+
+      // Three contacts to create, and two of the three accounts to give theirs.
+      const said = { total: 5, owedLookups: 2, alreadyCopied: 3 };
+      expect(writeCheck).toMatchObject(said);
+      expect(writeCheck).not.toHaveProperty('notWritten');
+      expect(confirm).toHaveBeenCalledWith(expect.objectContaining(said));
+    });
+
+    it('counts whole those it could not read, rather than none', async () => {
+      const target = targetOrg();
+      await stoppedAfterTheContacts(target);
+      target.state.query = async () => {
+        throw new Error('REQUEST_LIMIT_EXCEEDED: TotalRequests Limit exceeded.');
+      };
+
+      const { writeCheck } = await runOf(target, 'run-2', sourceOrg(), gated().deps).simulate(
+        CONFIG,
+      );
+
+      expect(writeCheck).toMatchObject({ owedLookups: 3, notWritten: 3 });
     });
   });
 

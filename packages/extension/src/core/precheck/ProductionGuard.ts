@@ -280,6 +280,12 @@ export interface WriteConfirmation {
    * first, and removing the run puts them back. Absent when none.
    */
   overwrites?: number;
+  /**
+   * Of a Sync run of a saved configuration: of `total`, the records earlier
+   * runs of it created without a lookup, which this one updates to set it.
+   * Absent when none.
+   */
+  owedLookups?: number;
   /** The org the run writes to, as the user knows it. */
   org: string;
   orgTier: SafetyTier;

@@ -775,6 +775,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       alreadyCopied: 40,
       alreadyLinked: 2,
       rolesLinked: 3,
+      owedLookups: 4,
     };
     expect(runQuestionDetail(sync).split('\n')).toEqual([
       'This sync is about to write 2401 records to DEV:',
@@ -785,6 +786,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       // Counted among the records to write, on a scratch org the role was
       // linked by the run that the question said it wrote.
       'Not counted: 3 contact roles the platform writes itself with the opportunities the sync creates, for their contact, which the sync links to and does not send.',
+      'Of them, up to 4 are lookups left by earlier runs: records they created without one, which the sync updates to set it.',
       'That is more than 2000 records, past which the sandforge.safety.confirmAboveRecords setting asks.',
       'They take about 4.69 MB of data storage; DEV has 150 MB left of 200 MB.',
       'The records have been counted, and nothing has been read or written yet.',
