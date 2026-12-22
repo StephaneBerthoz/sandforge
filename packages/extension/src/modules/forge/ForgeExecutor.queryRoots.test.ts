@@ -15,6 +15,7 @@ import { forgeExecuteOptions, type ForgeRunOptions } from './ForgeOrchestrator.j
 import { GraphDiscoveryService } from './GraphDiscoveryService.js';
 import { isForgeRunGateError } from './ForgeRunGate.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
+import { finishedRunStatus } from './runResult.js';
 import { keepRootPlan, openRootPlan } from './roots/rootPlanStore.js';
 import { rootsSha256 } from './stages/QueryRoots.js';
 
@@ -747,6 +748,96 @@ async function cloned(config: ForgeConfig, org = energyOrg()): Promise<Record<st
     ]),
   );
 }
+
+/** What a run said of `object` among its notes, one sentence each. */
+const notesOf = (summary: ExecutionSummary | undefined, object: string): string[] =>
+  (summary?.errors ?? [])
+    .filter((e) => e.objectApiName === object && e.failedCount === 0)
+    .flatMap((e) => e.samples.flatMap((s) => s.messages));
+
+describe('the records under a record of their own object', () => {
+  /** The energy accounts as a tree: A2 under A3, and A1 under A2. */
+  function tree(): QueryRootsOrg {
+    const org = energyOrg();
+    const parentOf: Record<string, string> = { A1: account(2), A2: account(3) };
+    under(org, 'Account', (row) => ({ ParentId: parentOf[String(row['Name'])] ?? null }));
+    return org;
+  }
+  /** Change rows of `object` in the source. */
+  function under(
+    org: QueryRootsOrg,
+    object: string,
+    change: (row: Readonly<Record<string, unknown>>) => Record<string, unknown>,
+  ): void {
+    const rows = org.source.rows.get(object) ?? [];
+    org.source.rows.set(
+      object,
+      rows.map((row) => ({ ...row, ...change(row) })),
+    );
+  }
+  const graphOf = (org: QueryRootsOrg): ForgeGraph =>
+    queryRootsGraph(org, 'Account', ['Account', 'Contact', 'Case']);
+
+  it('says how many accounts under the one cloned stay out, and how to have them', async () => {
+    const org = tree();
+    const { summary } = await run(
+      org,
+      graphOf(org),
+      recordsConfig("SELECT Id FROM Account WHERE Name = 'A3'"),
+    );
+
+    expect(org.inserted.get('Account')?.map((r) => r['Name'])).toEqual(['A3']);
+    expect(notesOf(summary, 'Account')).toEqual([
+      '1 Account record under those cloned was left out: it names one of them in ParentId, and a ' +
+        'clone does not go down a lookup of an object at itself. A query that chooses that ' +
+        'Account record as well brings it, under its parent.',
+    ]);
+    expect(finishedRunStatus(summary as ExecutionSummary)).toBe('success');
+  });
+
+  it('brings them, each under its parent, once the query chooses them too', async () => {
+    const org = tree();
+    const { summary } = await run(
+      org,
+      graphOf(org),
+      recordsConfig("SELECT Id FROM Account WHERE Name IN ('A1', 'A2', 'A3')"),
+    );
+
+    expect(org.inserted.get('Account')).toHaveLength(3);
+    expect(notesOf(summary, 'Account')).toEqual([]);
+  });
+
+  it('counts within the filter on the object, and says so in a dry run as well', async () => {
+    const org = tree();
+    const config = (objectSoqlFilters: Record<string, string>): ForgeConfig =>
+      recordsConfig("SELECT Id FROM Account WHERE Name IN ('A2', 'A3')", {
+        objectSoqlFilters,
+        dryRun: true,
+      });
+    // A2, under A3, is in Energy: the filter keeps it out, not the clone.
+    const filtered = await run(org, graphOf(org), config({ Account: "Industry = 'Retail'" }));
+    expect(notesOf(filtered.summary, 'Account')).toEqual([]);
+
+    const whole = await run(org, graphOf(org), config({}));
+    expect(notesOf(whole.summary, 'Account')).toHaveLength(1);
+  });
+
+  it('says it of a contact whose manager is cloned, a contact of another account', async () => {
+    const org = energyOrg();
+    under(org, 'Contact', (row) => (row['LastName'] === 'C2' ? { ReportsToId: contact(1) } : {}));
+    const { summary } = await run(
+      org,
+      graphOf(org),
+      recordsConfig("SELECT Id FROM Account WHERE Name = 'A1'"),
+    );
+
+    expect(notesOf(summary, 'Contact')).toEqual([
+      '1 Contact record under those cloned was left out: it names one of them in ReportsToId, ' +
+        'and a clone does not go down a lookup of an object at itself. A clone that starts from ' +
+        'that Contact record brings it.',
+    ]);
+  });
+});
 
 describe('a query whose object is typed in lower case', () => {
   it.each([

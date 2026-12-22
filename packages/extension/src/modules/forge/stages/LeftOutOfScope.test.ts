@@ -1,6 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { LeftOutRows } from '../ScopedSoqlBuilder.js';
-import { leftOutForAParent, type LeftOutInput } from './LeftOutOfScope.js';
+import {
+  leftOutForAParent,
+  leftOutUnderItself,
+  type LeftOutInput,
+  type UnderItselfInput,
+} from './LeftOutOfScope.js';
 
 const warn = vi.hoisted(() => vi.fn());
 vi.mock('../../../logger.js', () => ({
@@ -93,5 +98,65 @@ describe('leftOutForAParent', () => {
     expect(count).not.toHaveBeenCalled();
     expect(await note({ count })).toBeUndefined();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('QUERY_TIMEOUT'));
+  });
+});
+
+describe('leftOutUnderItself', () => {
+  const said = async (overrides: Partial<UnderItselfInput> = {}) =>
+    leftOutUnderItself({
+      objectApiName: 'Case',
+      field: 'ParentId',
+      records: [{ Id: '500A' }, { Id: '500B', ParentId: '500A' }],
+      count: async () => 3,
+      isRoot: true,
+      ...overrides,
+    });
+
+  it('counts the records under those cloned, but the ones the clone holds', async () => {
+    const asked: string[] = [];
+    const note = await said({
+      filter: 'IsClosed = false',
+      count: async (soql) => {
+        asked.push(soql);
+        return 3;
+      },
+    });
+
+    expect(asked).toEqual([
+      "SELECT COUNT() FROM Case WHERE (ParentId IN ('500A', '500B')) AND (IsClosed = false)",
+    ]);
+    expect(note?.samples).toEqual([
+      {
+        recordSummary: 'Case: 2 left out under ParentId',
+        messages: [
+          '2 Case records under those cloned were left out: each names one of them in ParentId, ' +
+            'and a clone does not go down a lookup of an object at itself. A query that chooses ' +
+            'those Case records as well brings them, each under its parent.',
+        ],
+      },
+    ]);
+  });
+
+  it('says nothing when none is left out, when none was cloned, or when the org refuses the count', async () => {
+    const refused = vi.fn(async () => {
+      throw new Error('QUERY_TIMEOUT');
+    });
+
+    expect(await said({ count: async () => 1 })).toBeUndefined();
+    expect(await said({ records: [] })).toBeUndefined();
+    expect(await said({ count: refused })).toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('(ParentId) could not be counted'));
+  });
+
+  it('asks ten counts at most, and says "at least" past them', async () => {
+    const records = Array.from({ length: 8000 }, (_, i) => ({
+      Id: `500${String(i).padStart(15, '0')}`,
+    }));
+    const count = vi.fn(async () => 1);
+
+    const note = await said({ records, count });
+
+    expect(count).toHaveBeenCalledTimes(10);
+    expect(note?.samples[0].recordSummary).toBe('Case: at least 10 left out under ParentId');
   });
 });

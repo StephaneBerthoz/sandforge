@@ -210,6 +210,8 @@ export class QueryRootsOrg {
   requests = 0;
   /** Every statement the source was sent, in order. */
   readonly statements: string[] = [];
+  /** Every `SELECT COUNT()` a run sent the source, in order. */
+  readonly counted: string[] = [];
   private created = 0;
 
   constructor() {
@@ -283,6 +285,11 @@ export class QueryRootsOrg {
         if (org === 'src') return gather(soql);
         this.requests++;
         return [];
+      },
+      countRecords: async (_org, soql) => {
+        this.requests++;
+        this.counted.push(soql);
+        return (await source.query(soql)).totalSize;
       },
       insertRecords: async (_org, object, rows) => {
         this.requests++;

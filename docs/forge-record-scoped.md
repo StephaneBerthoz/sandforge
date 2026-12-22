@@ -18,7 +18,18 @@ built around one Case, the scoped plan read under 1 000 records where the
 unscoped one read about 262 000. That is one measurement on one dataset, not
 a guaranteed ratio: the reduction depends on how wide the root's graph is.
 
-The catalog is the exception to "children through reverse-lookup". A price
+Two kinds of children stay out. The records under a record of their own object
+— an account's child accounts, a case's child cases, the contacts who report to
+one — are not read: followed level by level, one account of a group would bring
+the group. The run counts them, one level down and within the object's filter,
+and says it among its notes: `2 Account records under those cloned were left
+out: each names one of them in ParentId, and a clone does not go down a lookup
+of an object at itself. A query that chooses those Account records as well
+brings them, each under its parent.` Records the clone reads another way — the
+child cases of a case, when both are the account's — are cloned, and their
+lookup is set.
+
+The catalog is the other exception to "children through reverse-lookup". A price
 book, a product, a selling model, a price, or a category products are
 assigned to and the catalog that holds it, that the clone only reaches
 through a lookup (an opportunity's price book, a line item's price, the

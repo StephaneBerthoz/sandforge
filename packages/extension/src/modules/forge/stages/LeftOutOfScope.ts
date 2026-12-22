@@ -4,15 +4,16 @@
  *
  * A record under one the clone holds can name, in a lookup it may not leave
  * empty, a record outside the clone: the relation of a contact to another
- * account. It could not be written, so it is not read — and the run said
- * nothing of it.
+ * account. It could not be written, so it is not read. And a clone does not
+ * go down a lookup of an object at itself: an account's child accounts stay
+ * out. The run said nothing of either.
  */
 
-import type { ForgeGraph } from '@sandforge/shared';
+import { isSettableField, type ForgeGraph } from '@sandforge/shared';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import { logger } from '../../../logger.js';
 import type { ExecutionObjectError, FieldInfo, ForgeExecutorDeps } from '../ForgeExecutor.js';
-import { leftOutStatements, type LeftOutRows } from '../ScopedSoqlBuilder.js';
+import { leftOutStatements, type InClause, type LeftOutRows } from '../ScopedSoqlBuilder.js';
 import type { ForgeStageConfig } from './ForgeStageConfig.js';
 import { scopeOfTheRun, type ScopeOfARun } from './ParentsBrought.js';
 import { CATALOG_OBJECTS, buildNodeQuery } from './ScopeResolver.js';
@@ -28,6 +29,28 @@ export interface LeftOutInput {
   filter?: string;
   /** Counts the rows a `SELECT COUNT()` statement selects in the source. */
   count: (soql: string) => Promise<number>;
+}
+
+/** Most `SELECT COUNT()` one lookup of an object at itself is asked: past it, what they count is "at least". */
+const MAX_COUNTS = 10;
+
+/** A note of the run on `objectApiName`, which fails no record: `summary` in a list, then its sentence. */
+function noteOf(objectApiName: string, summary: string, sentence: string): ExecutionObjectError {
+  return {
+    objectApiName,
+    stage: 'scope',
+    failedCount: 0,
+    attemptedCount: 0,
+    samples: [{ recordSummary: `${objectApiName}: ${summary}`, messages: [sentence] }],
+  };
+}
+
+/** Whether a row holds, in the lookup of `term`, one of its ids. */
+function holds(term: InClause): (row: Readonly<Record<string, unknown>>) => boolean {
+  return (row) => {
+    const id = row[term.field];
+    return typeof id === 'string' && term.ids.has(id);
+  };
 }
 
 /** The run's note of the rows left out for a parent outside the clone, or nothing when there is none. */
@@ -52,12 +75,6 @@ export async function leftOutForAParent(
     );
     return undefined;
   }
-  const holds = (term: { field: string; ids: ReadonlySet<string> }) => {
-    return (row: Record<string, unknown>): boolean => {
-      const id = row[term.field];
-      return typeof id === 'string' && term.ids.has(id);
-    };
-  };
   const under = leftOut.under.map(holds);
   const inside = leftOut.held.map(holds);
   left -= records.filter(
@@ -67,24 +84,71 @@ export async function leftOutForAParent(
   const one = left === 1;
   const fields = leftOut.held.map((term) => term.field).join(' or ');
   const objects = [...new Set(leftOut.held.flatMap((term) => term.objects))].join(' or ');
-  return {
+  return noteOf(
     objectApiName,
-    stage: 'scope',
-    failedCount: 0,
-    attemptedCount: 0,
-    samples: [
-      {
-        recordSummary: `${objectApiName}: ${exact ? '' : 'at least '}${left} left out`,
-        messages: [
-          `${exact ? '' : 'At least '}${left} ${objectApiName} ${one ? 'record' : 'records'} ` +
-            `under the records cloned ${one ? 'was' : 'were'} left out: ` +
-            `${one ? 'it' : 'each'} names, in ${fields}, a record outside the clone, which it ` +
-            `cannot be written without. A clone that starts from ` +
-            `${one ? 'that' : 'those'} ${objects} ${one ? 'record brings it' : 'records brings them'}.`,
-        ],
-      },
-    ],
-  };
+    `${exact ? '' : 'at least '}${left} left out`,
+    `${exact ? '' : 'At least '}${left} ${objectApiName} ${one ? 'record' : 'records'} under the ` +
+      `records cloned ${one ? 'was' : 'were'} left out: ${one ? 'it' : 'each'} names, in ` +
+      `${fields}, a record outside the clone, which it cannot be written without. A clone that ` +
+      `starts from ${one ? 'that' : 'those'} ${objects} ` +
+      `${one ? 'record brings it' : 'records brings them'}.`,
+  );
+}
+
+/** What {@link leftOutUnderItself} reads of an object. */
+export interface UnderItselfInput extends Pick<
+  LeftOutInput,
+  'objectApiName' | 'records' | 'filter' | 'count'
+> {
+  /** The object's lookup at itself. */
+  field: string;
+  /** Whether the clone starts from records of the object: the way to have more of them is its query. */
+  isRoot: boolean;
+}
+
+/**
+ * The run's note of the rows of an object one of the rows cloned is the
+ * parent of — an account's child accounts, a case's child cases — or nothing
+ * when there is none. A clone does not go down a hierarchy: read level by
+ * level, one account of a group would bring the group.
+ */
+export async function leftOutUnderItself(
+  input: UnderItselfInput,
+): Promise<ExecutionObjectError | undefined> {
+  const { objectApiName, field, records, filter, count, isRoot } = input;
+  const ids = new Set(records.flatMap((r) => (typeof r['Id'] === 'string' ? [r['Id']] : [])));
+  if (ids.size === 0) return undefined;
+  const under = { field, ids };
+  let left = 0;
+  let exact = true;
+  try {
+    const statements = leftOutStatements(
+      objectApiName,
+      { under: [under], held: [], catalog: [] },
+      filter,
+    );
+    exact = statements.length <= MAX_COUNTS;
+    for (const statement of statements.slice(0, MAX_COUNTS)) left += await count(statement);
+  } catch (err) {
+    logger.warn(
+      `[forge] the ${objectApiName} records under those cloned (${field}) could not be counted: ${extractErrorMessage(err)}`,
+    );
+    return undefined;
+  }
+  left -= records.filter(holds(under)).length;
+  if (left <= 0) return undefined;
+  const one = left === 1;
+  const which = `${one ? 'that' : 'those'} ${objectApiName} ${one ? 'record' : 'records'}`;
+  return noteOf(
+    objectApiName,
+    `${exact ? '' : 'at least '}${left} left out under ${field}`,
+    `${exact ? '' : 'At least '}${left} ${objectApiName} ${one ? 'record' : 'records'} under ` +
+      `those cloned ${one ? 'was' : 'were'} left out: ${one ? 'it names' : 'each names'} one of ` +
+      `them in ${field}, and a clone does not go down a lookup of an object at itself. ` +
+      (isRoot
+        ? `A query that chooses ${which} as well brings ${one ? 'it, under its parent' : 'them, each under its parent'}.`
+        : `A clone that starts from ${which} brings ${one ? 'it' : 'them'}.`),
+  );
 }
 
 /** Of a run's state, what its reads took and what they were scoped by. */
@@ -122,13 +186,24 @@ export async function sayWhatIsLeftOut(
       fieldsLeftOut: config.fieldExclusions[objectApiName],
     });
     const leftOut = query.kind === 'query' ? query.leftOut : undefined;
-    const note = await leftOutForAParent({
-      objectApiName,
-      leftOut,
-      records: read.records,
-      filter,
-      count,
-    });
-    if (note) run.errors.push(note);
+    const { records } = read;
+    const about = { objectApiName, records, filter, count };
+    const notes = [await leftOutForAParent({ ...about, leftOut })];
+    // The catalog is read by what the records name, never by what is under it.
+    const atItself = CATALOG_OBJECTS.has(objectApiName)
+      ? []
+      : read.fieldInfos.filter(
+          (f) =>
+            f.isReference &&
+            f.referenceTo?.length === 1 &&
+            f.referenceTo[0] === objectApiName &&
+            isSettableField(f) &&
+            !config.fieldExclusions[objectApiName]?.includes(f.name),
+        );
+    const isRoot = objectApiName === config.rootObjectApiName;
+    for (const { name } of atItself) {
+      notes.push(await leftOutUnderItself({ ...about, field: name, isRoot }));
+    }
+    run.errors.push(...notes.filter((note) => note !== undefined));
   }
 }

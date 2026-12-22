@@ -194,7 +194,7 @@ When the whole org does not fit in the target, as a production org rarely fits a
 
 ### Can I clone self-referential objects (e.g., Account.ParentId)?
 
-Yes. SandForge detects self-referential relationships and uses a two-pass insert: the first pass inserts records without self-references, the second pass updates self-referential fields with the remapped IDs. A cycle between objects -- an account pointing at its key contact while the contact points at its account -- is written the same way: the lookup that points at the object written later goes in empty and is filled in by the second pass. Only a cycle of lookups that must be set when the record is created is reported as an error, before anything is written.
+Yes. SandForge detects self-referential relationships and uses a two-pass insert: the first pass inserts records without self-references, the second pass updates self-referential fields with the remapped IDs. A Forge clone of one record does not bring the records of its own object under it: clone a parent account, and its child accounts stay out, which the results say with how many. To have them, choose them all with a query on the **SOQL** tab, for instance `SELECT Id FROM Account WHERE Id = '001...' OR ParentId = '001...'`: each is written under its parent. A cycle between objects -- an account pointing at its key contact while the contact points at its account -- is written the same way: the lookup that points at the object written later goes in empty and is filled in by the second pass. Only a cycle of lookups that must be set when the record is created is reported as an error, before anything is written.
 
 ### Does SandForge handle person accounts?
 

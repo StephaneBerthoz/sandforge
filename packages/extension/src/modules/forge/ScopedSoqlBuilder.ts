@@ -782,8 +782,9 @@ function leftOutOf(
 
 /**
  * The `SELECT COUNT()` statements of the rows a read left out (`leftOut`):
- * under a parent in scope, a required lookup naming a record outside it. One,
- * unless the parents do not fit in a query URI.
+ * under a parent in scope, a required lookup naming a record outside it — or
+ * every row under it, when no lookup holds them. One, unless the parents do
+ * not fit in a query URI.
  *
  * @throws Error when the ids the rows are held to leave a statement no room.
  */
@@ -800,7 +801,7 @@ export function leftOutStatements(
     {
       prefix: `SELECT COUNT() FROM ${assertSoqlIdentifier(objectApiName)} WHERE `,
       suffix:
-        ` AND (${outside.join(' OR ')})` +
+        (outside.length > 0 ? ` AND (${outside.join(' OR ')})` : '') +
         leftOut.catalog.map((term) => narrowingTerm(term, term.ids)).join('') +
         (extraWhere ? ` AND (${extraWhere})` : ''),
       wrap: true,
