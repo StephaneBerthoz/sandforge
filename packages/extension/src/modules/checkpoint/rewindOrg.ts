@@ -361,7 +361,9 @@ import {
 import {
   IDS_PER_LINE,
   openRewindJournal,
+  otherRewindOf,
   removeEarlierJournals,
+  takenUpNext,
   type EarlierJournalRemoved,
   type RewindJournal,
   type RewindJournalRead,
@@ -2317,9 +2319,9 @@ class Rewind {
     if (overStorage) refusals.push(overStorage);
     // A rewind stopped part way that wrote, whose work the fresh read finds
     // done: its journal is taken up to end it, and its Undo stays offered.
-    const last = checkpoint.lastRewind;
-    const stoppedBefore =
-      last !== undefined && last.endedAt === undefined && last.undoneAt === undefined;
+    const { organizationId } = this.lock;
+    const other = await otherRewindOf(this.deps.store, organizationId, checkpoint.checkpointId);
+    const stoppedBefore = takenUpNext(checkpoint.lastRewind, other);
     const writing = writes(first.plan);
     if (!writing) {
       const [refused, ...also] = refusals;
@@ -2484,6 +2486,7 @@ class Rewind {
       ...(checkpoint.takenBy.automatedProcessUserId !== undefined
         ? { automatedProcessUserId: checkpoint.takenBy.automatedProcessUserId }
         : {}),
+      ...(other !== undefined ? { otherRewindId: other } : {}),
       now: this.now,
     });
     let muted: MutedAutomation | undefined;

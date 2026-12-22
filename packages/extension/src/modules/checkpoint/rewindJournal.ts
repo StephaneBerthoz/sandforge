@@ -658,6 +658,8 @@ export interface OpenRewindJournalInput {
   userId: string;
   /** The org's Automated Process user, whose writes answer the rewind's. */
   automatedProcessUserId?: string;
+  /** The latest rewind of the org to another of its checkpoints, if any (`otherRewindOf`). */
+  otherRewindId?: string;
   /** This machine's clock: what the lines are dated by. */
   now?: () => Date;
 }
@@ -1653,11 +1655,45 @@ async function latestRewindIdsOf(folder: CheckpointFolder): Promise<string[]> {
     : ids.filter((rewindId) => rewindId.slice(0, BEGAN_LENGTH) === newest.slice(0, BEGAN_LENGTH));
 }
 
+/** The latest rewind of an org to a checkpoint of it other than `checkpointId`, if any. */
+export async function otherRewindOf(
+  store: Pick<OrgCheckpointStore, 'checkpointsOf'>,
+  organizationId: string,
+  checkpointId: string,
+): Promise<string | undefined> {
+  const reads = await store.checkpointsOf(organizationId);
+  return latestRewindOf(reads.filter(({ folder }) => folder.checkpointId !== checkpointId))
+    ?.rewindId;
+}
+
+/** Whether a rewind began before `other`, by id. */
+function isBefore(rewindId: string, other: string | undefined): boolean {
+  return other !== undefined && rewindId < other;
+}
+
+/** Whether the last rewind of a checkpoint stopped part way, for its next one to take up. */
+export function takenUpNext(
+  last: OrgCheckpoint['lastRewind'],
+  otherRewindId: string | undefined,
+): boolean {
+  return (
+    last !== undefined &&
+    last.endedAt === undefined &&
+    last.undoneAt === undefined &&
+    !isBefore(last.rewindId, otherRewindId)
+  );
+}
+
 /**
  * Open the journal a rewind of a checkpoint writes before it writes: the
  * journal of its last rewind when that one stopped part way — it never went
  * through and was never undone — taken up again, or a new one. See the
  * module's comment.
+ *
+ * One the org was rewound to another checkpoint after is not taken up: Undo
+ * is offered for the org's last rewind alone, told by its id, and would stay
+ * with the other's. Nor is it once a later rewind of its checkpoint went
+ * through.
  *
  * @throws {CheckpointStoreError} `damaged`, when the last rewind's journal
  *   cannot be read: a rewind stopped part way whose journal is lost would have
@@ -1669,13 +1705,19 @@ export async function openRewindJournal(input: OpenRewindJournalInput): Promise<
   const now = input.now ?? (() => new Date());
   /** The folder of a rewind stopped before it wrote its head: used as it is. */
   let blank: string | undefined;
+  /** The second the checkpoint's last rewind that went through, or was undone, began in. */
+  let closed: string | undefined;
   for (const latest of await latestRewindIdsOf(folder)) {
     const kept = await keptJournal(folder, latest);
     if (!kept) {
       blank ??= latest;
       continue;
     }
-    if (kept.facts.endedAt !== undefined || kept.facts.undos.length > 0) continue;
+    if (kept.facts.endedAt !== undefined || kept.facts.undos.length > 0) {
+      closed ??= latest.slice(0, latest.lastIndexOf('-'));
+      continue;
+    }
+    if (isBefore(latest, input.otherRewindId) || isBefore(latest, closed)) continue;
     const opened = await reopened(kept, now);
     try {
       await opened.append({ kind: 'resumed', startedAt: input.startedAt, userId: input.userId });
@@ -1755,7 +1797,7 @@ export interface EarlierJournalRemoved {
  *
  * Kept: the rewind that ended, the org's last rewind, which Undo reaches, and
  * a journal still open — a rewind stopped part way, which the next rewind of
- * its checkpoint takes up. So is a journal that cannot be read, which no
+ * its checkpoint takes up unless another checkpoint was rewound to since. So is a journal that cannot be read, which no
  * rewind starts over (`openRewindJournal`), a folder that holds no journal
  * yet, and what a damaged checkpoint holds, deleted with it. Run under the
  * org's lock, held for the rewind.

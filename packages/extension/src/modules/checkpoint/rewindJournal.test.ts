@@ -683,6 +683,51 @@ describe('the journal across resumes', () => {
     expect([second.resumed, third.resumed]).toEqual([false, false]);
   });
 
+  it('leaves a rewind stopped part way as it is once the org was rewound to another checkpoint after it, and starts a new one, then and later on', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.parse('2026-10-22T15:00:00.400Z'));
+    const stopped = await journalOpened();
+    await stopped.close();
+
+    vi.setSystemTime(Date.parse('2026-10-22T16:00:00.000Z'));
+    const next = await openRewindJournal({
+      folder,
+      lock,
+      startedAt: TR_LATER,
+      userId: MEMORY_ORG_USER,
+      otherRewindId: 'rw-20261022-153000-aaaa',
+    });
+    await next.end();
+    await next.close();
+
+    expect(next.resumed).toBe(false);
+    expect(next.rewindId > 'rw-20261022-153000-aaaa').toBe(true);
+    // The other checkpoint deleted since: its rewind is told no more.
+    vi.setSystemTime(Date.parse('2026-10-22T17:00:00.000Z'));
+    const third = await journalOpened(TR_LATER);
+    await third.close();
+    expect(third.resumed).toBe(false);
+    expect(new Set([stopped.rewindId, next.rewindId, third.rewindId]).size).toBe(3);
+  });
+
+  it('takes up a rewind stopped part way that began after the org’s last rewind to another checkpoint', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.parse('2026-10-22T15:00:00.400Z'));
+    const stopped = await journalOpened();
+    await stopped.close();
+
+    const resumed = await openRewindJournal({
+      folder,
+      lock,
+      startedAt: TR_LATER,
+      userId: MEMORY_ORG_USER,
+      otherRewindId: 'rw-20261022-143000-zzzz',
+    });
+    await resumed.close();
+
+    expect(resumed.rewindId).toBe(stopped.rewindId);
+  });
+
   it('takes up the rewind stopped part way when another rewind of the checkpoint began in the same second and went through', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(Date.parse('2026-10-22T15:00:00.400Z'));

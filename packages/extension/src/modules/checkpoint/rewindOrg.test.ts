@@ -45,6 +45,7 @@ import {
   stateOf,
   stoppedAfter,
   taken,
+  takenBeside,
   undone,
   writable,
   type OrgState,
@@ -1940,6 +1941,49 @@ describe('rewindOrg: stopped, and taken up again', () => {
       checkpointId: t.checkpoint.checkpointId,
       rewindId: second.rewindId,
     });
+  });
+
+  it('stopped part way, then run again after the org was rewound to another checkpoint, is the one Undo is offered for, and its undo gives the org back as that other rewind left it', async () => {
+    const t = await taken();
+    changedSince(t.org);
+    clock.now += 1_000;
+    const beside = await takenBeside(t, 'After the import');
+    const now = (): Date => new Date(clock.now);
+    const controller = new AbortController();
+    const stopped = resultOf(
+      await rewound(t, (await previewed(t)).previewId, {
+        deps: {
+          now,
+          signal: controller.signal,
+          // Stopped once the account is back: the rest is not reached.
+          undelete: async (ids) => {
+            const answer = await t.org.undelete(ids);
+            controller.abort();
+            return answer;
+          },
+        },
+      }),
+    );
+    expect(stopped.status).toBe('cancelled');
+    clock.now += 3_600_000;
+    const other = resultOf(
+      await rewound(beside, (await previewed(beside)).previewId, { deps: { now } }),
+    );
+    expect(other.status).toBe('success');
+    const afterOther = stateOf(t.org);
+    clock.now += 3_600_000;
+
+    const again = resultOf(await rewound(t, (await previewed(t)).previewId, { deps: { now } }));
+
+    expect(again.status).toBe('success');
+    expect(stateOf(t.org).live).toEqual(t.atCheckpoint.live);
+    const offered = (await t.store.list({ now: now() })).flatMap(({ checkpointId, undo }) =>
+      undo ? [[checkpointId, undo.rewindId]] : [],
+    );
+    expect(offered).toEqual([[t.checkpoint.checkpointId, again.rewindId]]);
+    clock.now += 60_000;
+    await undone(t, again.rewindId);
+    expect(stateOf(t.org).live).toEqual(afterOther.live);
   });
 
   it('stopped before its first write, leaves its checkpoint no rewind said stopped part way, nor a journal, and the rewind after it with nothing left to write leaves none either', async () => {

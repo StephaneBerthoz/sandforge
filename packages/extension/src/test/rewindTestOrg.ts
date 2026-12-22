@@ -458,6 +458,42 @@ export async function taken(
   };
 }
 
+/** Another checkpoint of the org of `t`, kept beside its own, taken as the clock stands. */
+export async function takenBeside(t: Taken, name: string): Promise<Taken> {
+  const at = clock.now;
+  const outcome = await takeCheckpoint(
+    {
+      org: t.org,
+      store: t.store,
+      handler: {
+        log: () => undefined,
+        orgManager: { getOrg: () => ({ orgType: 'Developer' }) } as never,
+        orgRegistry: {} as never,
+      },
+      now: () => new Date(at),
+    },
+    {
+      orgId: 'org-1',
+      orgName: 'DEV-ED',
+      alias: 'DEV-ED',
+      username: 'tester@example.com',
+      instanceUrl: 'https://example.my.salesforce.com',
+      registered: { orgType: 'Developer' },
+      mode: 'picked',
+      objects: [...PICKED],
+      name,
+    },
+  );
+  if (!outcome.taken) throw new Error(`refused: ${outcome.refusal.message}`);
+  return {
+    org: t.org,
+    store: t.store,
+    checkpoint: outcome.checkpoint,
+    folder: t.store.folderOf(ORG_ID, outcome.checkpoint.checkpointId),
+    atCheckpoint: stateOf(t.org),
+  };
+}
+
 /**
  * What a colleague did since the checkpoint: an account renamed, two created
  * with a contact under one, and an account deleted with its two contacts.
