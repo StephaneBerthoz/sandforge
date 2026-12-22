@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest';
+
+import type { BackupSet, BackupSlice } from './backupSet.js';
+import { leftMaskedByOrder, slicesToRestore } from './restoreOrder.js';
+
+function slice(index: number, over: Partial<BackupSlice> = {}): BackupSlice {
+  return {
+    index,
+    rows: 10,
+    snapshotId: `set-1-s${index}`,
+    state: 'masked',
+    masked: 10,
+    refused: 0,
+    deletedSince: 0,
+    nothingToMask: 0,
+    sizeUsed: 10,
+    ...over,
+  };
+}
+
+/** A set of contacts in slices 1 and 2, and of accounts in slice 3. */
+function setOf(over: Partial<BackupSet> = {}): BackupSet {
+  return {
+    setId: 'set-1',
+    kind: 'masking',
+    orgId: 'org-1',
+    size: 10,
+    state: 'done',
+    startedAt: '2026-01-01T00:00:00.000Z',
+    lastActivityAt: '2026-01-01T00:00:00.000Z',
+    requestsSpent: 0,
+    objects: [
+      { objectApiName: 'Contact', done: true, slices: [slice(1), slice(2)] },
+      { objectApiName: 'Account', done: true, slices: [slice(3)] },
+    ],
+    ...over,
+  };
+}
+
+const order = (set: BackupSet): number[] => slicesToRestore(set).map((s) => s.slice.index);
+/** The slices of the set of these numbers. */
+const some = (set: BackupSet, ...indexes: number[]) =>
+  slicesToRestore(set).filter((s) => indexes.includes(s.slice.index));
+
+describe('slicesToRestore', () => {
+  it('undoes a masking the object masked last first, each object in the order of its slices', () => {
+    expect(order(setOf())).toEqual([3, 1, 2]);
+  });
+
+  it('keeps the order of the slices for a set of one object and for a backup, which masked nothing', () => {
+    const [contacts] = setOf().objects;
+    expect(order(setOf({ objects: [contacts] }))).toEqual([1, 2]);
+    expect(order(setOf({ kind: 'backup' }))).toEqual([1, 2, 3]);
+  });
+
+  it('leaves out a slice whose backup was never taken', () => {
+    const [contacts, accounts] = setOf().objects;
+    const objects = [
+      { ...contacts, slices: [slice(1), slice(2, { state: 'pending' as const })] },
+      accounts,
+    ];
+    expect(order(setOf({ objects }))).toEqual([3, 1]);
+  });
+});
+
+describe('leftMaskedByOrder', () => {
+  const personAccount = async () => ({ Id: '001', IsPersonAccount: false });
+
+  it('names the slices to put back after an account slice restored without the contacts', async () => {
+    const set = setOf();
+    expect(await leftMaskedByOrder(set, some(set, 3), personAccount)).toBe(
+      'The backup of slice 3 of Account was taken once Contact was masked: on person accounts, ' +
+        'it holds the masked names, emails, phones and addresses. Restore slices 1, 2 of Contact ' +
+        'after it: they hold the values from before.',
+    );
+    expect(await leftMaskedByOrder(set, some(set, 1, 3), personAccount)).toContain(
+      'Restore slice 2 of Contact after it: it holds the values from before.',
+    );
+  });
+
+  it('says it the other way round where the accounts were masked first', async () => {
+    const set = setOf({ objects: [...setOf().objects].reverse() });
+    expect(await leftMaskedByOrder(set, some(set, 1), personAccount)).toContain(
+      'Restore slice 3 of Account after it',
+    );
+  });
+
+  it('says nothing of a whole set, of the object masked first, of a backup, or in an org without person accounts', async () => {
+    const set = setOf();
+    expect(await leftMaskedByOrder(set, slicesToRestore(set), personAccount)).toBeUndefined();
+    expect(await leftMaskedByOrder(set, some(set, 1, 2), personAccount)).toBeUndefined();
+    const backup = setOf({ kind: 'backup' });
+    expect(await leftMaskedByOrder(backup, some(backup, 3), personAccount)).toBeUndefined();
+    const business = async () => ({ Id: '001', Phone: '1' });
+    expect(await leftMaskedByOrder(set, some(set, 3), business)).toBeUndefined();
+    expect(await leftMaskedByOrder(set, some(set, 3), async () => undefined)).toBeUndefined();
+  });
+});

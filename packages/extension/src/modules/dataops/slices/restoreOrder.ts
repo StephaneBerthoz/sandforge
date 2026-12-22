@@ -1,0 +1,87 @@
+/**
+ * The order the slices of a set go back in, and what one restored out of it
+ * leaves masked.
+ *
+ * A masking in slices backs each slice up just before it masks it: an object
+ * masked second is backed up once the first is masked. Where the two share
+ * fields — a person account's name, email and phones are its contact's — the
+ * second backup holds what the first masking wrote. Undone in the order it was
+ * done, that backup went last, over the values the first had just put back.
+ */
+
+import { ACCOUNT, CONTACT } from '../../../core/common/platformRecords.js';
+import { PERSON_ACCOUNT_FLAG } from '../personAccountMasking.js';
+import type { BackupSet, BackupSetObject, BackupSlice } from './backupSet.js';
+
+/** One slice of a set, with the object it holds. */
+export interface SliceOfObject {
+  objectApiName: string;
+  slice: BackupSlice;
+}
+
+/**
+ * The slices of a set whose backup was taken, in the order a restore writes
+ * them back: the object masked last first, each object's slices in their
+ * order. A set that is a backup masked nothing between two slices, and goes in
+ * the order of its slices.
+ */
+export function slicesToRestore(set: BackupSet): SliceOfObject[] {
+  const objects = set.kind === 'masking' ? [...set.objects].reverse() : set.objects;
+  const taken = objects.map((o) =>
+    o.slices
+      .filter((slice) => slice.state !== 'pending')
+      .map((slice) => ({ objectApiName: o.objectApiName, slice }))
+      .sort((a, b) => a.slice.index - b.slice.index),
+  );
+  return set.kind === 'masking'
+    ? taken.flat()
+    : taken.flat().sort((a, b) => a.slice.index - b.slice.index);
+}
+
+/** Whether an object is `name`, whatever the case a run was asked for it in. */
+function isObject(object: BackupSetObject, name: string): boolean {
+  return object.objectApiName.toLowerCase() === name.toLowerCase();
+}
+
+/**
+ * What a restore of some slices of a masking set leaves masked on person
+ * accounts: it wrote back slices of the object masked second without those of
+ * the first after them. Nothing where the set holds no person account, or
+ * every slice of the first goes back too.
+ *
+ * @param set - The set.
+ * @param restored - The slices the restore writes back.
+ * @param firstAccount - The first account a slice's backup holds: kept with
+ *   the flag of a person account in an org that has them, and only there.
+ */
+export async function leftMaskedByOrder(
+  set: BackupSet,
+  restored: ReadonlyArray<{ slice?: BackupSlice }>,
+  firstAccount: (
+    snapshotId: string,
+    objectApiName: string,
+  ) => Promise<Record<string, unknown> | undefined>,
+): Promise<string | undefined> {
+  if (set.kind !== 'masking') return undefined;
+  const shared = set.objects.filter((o) => isObject(o, CONTACT) || isObject(o, ACCOUNT));
+  const [first, second] = shared;
+  if (!first || !second) return undefined;
+  const indexes = new Set(restored.map((r) => r.slice?.index));
+  const ofSecond = second.slices.filter((slice) => indexes.has(slice.index));
+  const missing = first.slices.filter(
+    (slice) => slice.state !== 'pending' && !indexes.has(slice.index),
+  );
+  if (ofSecond.length === 0 || missing.length === 0) return undefined;
+  const accounts = isObject(first, ACCOUNT) ? first : second;
+  const kept = accounts.slices.find((slice) => slice.state !== 'pending' && slice.rows > 0);
+  const row = kept && (await firstAccount(kept.snapshotId, accounts.objectApiName));
+  if (row === undefined || !(PERSON_ACCOUNT_FLAG in row)) return undefined;
+  const named = (slices: readonly BackupSlice[]): string =>
+    `slice${slices.length > 1 ? 's' : ''} ${slices.map((slice) => slice.index).join(', ')}`;
+  return (
+    `The backup of ${named(ofSecond)} of ${second.objectApiName} was taken once ` +
+    `${first.objectApiName} was masked: on person accounts, it holds the masked names, emails, ` +
+    `phones and addresses. Restore ${named(missing)} of ${first.objectApiName} after it: ` +
+    `${missing.length > 1 ? 'they hold' : 'it holds'} the values from before.`
+  );
+}

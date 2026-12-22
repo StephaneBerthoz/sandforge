@@ -125,6 +125,7 @@ import {
   withoutRecords,
 } from '../../modules/dataops/restoreDiff.js';
 import { forgetRunsPutBack, RUN_FORGOTTEN } from '../../modules/dataops/restoredRuns.js';
+import { leftMaskedByOrder, slicesToRestore } from '../../modules/dataops/slices/restoreOrder.js';
 import {
   maskingListedOf,
   maskingOfSnapshot,
@@ -2616,12 +2617,7 @@ export class DataOpsHandler implements DomainHandler {
       };
     }
     const asked = payload.slices ?? (kept?.slice ? [kept.slice.index] : undefined);
-    const taken = set.objects.flatMap((o) =>
-      o.slices
-        .filter((sl) => sl.state !== 'pending')
-        .map((sl) => ({ objectApiName: o.objectApiName, slice: sl })),
-    );
-    taken.sort((a, b) => a.slice.index - b.slice.index);
+    const taken = slicesToRestore(set);
     const unknown = (asked ?? []).filter((n) => !taken.some((t) => t.slice.index === n));
     if (unknown.length > 0) {
       return {
@@ -2629,7 +2625,8 @@ export class DataOpsHandler implements DomainHandler {
           code: 'SLICE_NOT_FOUND',
           message:
             `Set ${set.setId} holds no slice ${unknown.join(', ')}: its slices are ` +
-            `${taken.map((t) => t.slice.index).join(', ') || 'none'}. Nothing was written.`,
+            `${taken.map((t) => t.slice.index).sort((a, b) => a - b).join(', ') || 'none'}. ` +
+            'Nothing was written.',
         },
       };
     }
@@ -4997,11 +4994,17 @@ export class DataOpsHandler implements DomainHandler {
             'unless the restore includes them'
           : '') +
         (runForgotten ? RUN_FORGOTTEN : '');
-      const duplicatesSaid = maskingDuplicatesSentence(
-        duplicates,
-        this.orgNameOf(payload.orgId),
-        'restore',
-      );
+      const leaves =
+        restoreSet &&
+        (await leftMaskedByOrder(restoreSet, parts, (id, object) =>
+          this.firstBackupRecord(id, object, backupMeta),
+        ));
+      const duplicatesSaid = [
+        leaves,
+        maskingDuplicatesSentence(duplicates, this.orgNameOf(payload.orgId), 'restore'),
+      ]
+        .filter((said) => said)
+        .join(' ');
       const shortfallSaid =
         shortfall === ''
           ? ranMessage
@@ -5049,6 +5052,7 @@ export class DataOpsHandler implements DomainHandler {
         cancelled ||
         totalKeptChanged > 0 ||
         notHeld.total() > 0 ||
+        leaves !== undefined ||
         duplicatesLeft(duplicates)
       ) {
         sendNotification(

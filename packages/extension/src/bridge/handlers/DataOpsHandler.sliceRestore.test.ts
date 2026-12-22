@@ -303,6 +303,123 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
     );
   });
 
+  describe('of an org whose contacts are its person accounts', () => {
+    const SHARED: Record<string, string> = {
+      FirstName: 'FirstName',
+      LastName: 'LastName',
+      Phone: 'Phone',
+      Email: 'PersonEmail',
+      MailingStreet: 'PersonMailingStreet',
+      MailingCity: 'PersonMailingCity',
+      MailingPostalCode: 'PersonMailingPostalCode',
+    };
+    const ACCOUNT_FIELDS = [
+      'Id',
+      'Name',
+      'IsPersonAccount',
+      'BillingStreet',
+      ...Object.values(SHARED),
+    ];
+
+    /** Two orgs behind one connection: each contact is a view of the fields of its account. */
+    function peopleOrg(count: number): { accounts: SlicedOrg; before: SlicedRow[] } {
+      const people = contactsOf(count);
+      const accounts = new SlicedOrg(
+        people.map((person, i) => ({
+          Id: `001${String(i + 1).padStart(12, '0')}AAA`,
+          Name: `${String(person.FirstName)} ${String(person.LastName)}`,
+          IsPersonAccount: true,
+          BillingStreet: `${i + 1} rue Example`,
+          ...Object.fromEntries(
+            Object.entries(SHARED).map(([ofContact, ofAccount]) => [ofAccount, person[ofContact]]),
+          ),
+        })),
+        { objectApiName: 'Account', fields: ACCOUNT_FIELDS },
+      );
+      const contacts = new SlicedOrg(people, { fields: FIELDS });
+      contacts.rows.forEach((contact, i) => {
+        for (const [ofContact, ofAccount] of Object.entries(SHARED)) {
+          Object.defineProperty(contact, ofContact, {
+            get: () => accounts.rows[i][ofAccount],
+            set: (value: unknown) => {
+              accounts.rows[i][ofAccount] = value;
+            },
+          });
+        }
+      });
+      const on = (org: SlicedOrg) =>
+        org.connection as {
+          query: (soql: string, options?: unknown) => Promise<unknown>;
+          describe: () => Promise<unknown>;
+          sobject: () => unknown;
+          request: (request: string | { url: string }) => Promise<unknown>;
+        };
+      const orgOfObject = (objectApiName: string | undefined): SlicedOrg =>
+        objectApiName === 'Account' ? accounts : contacts;
+      vi.mocked(getJsforceConnection).mockResolvedValue({
+        ...contacts.connection,
+        query: (soql: string, options?: unknown) =>
+          on(orgOfObject(/ FROM (\w+)/.exec(soql)?.[1])).query(soql, options),
+        describe: (objectApiName: string) => on(orgOfObject(objectApiName)).describe(),
+        sobject: (objectApiName: string) => on(orgOfObject(objectApiName)).sobject(),
+        request: (request: string | { url: string }) =>
+          on(
+            orgOfObject(JSON.stringify(request).includes('sObjects=Account') ? 'Account' : ''),
+          ).request(request),
+      } as never);
+      return { accounts, before: accounts.rows.map((row) => ({ ...row })) };
+    }
+
+    const MASK = {
+      orgId: 'org-1',
+      templateId: 'tpl-gdpr-standard',
+      objects: ['Contact', 'Account'],
+      snapshot: true,
+      slices: true,
+    };
+
+    it('puts back what each person was before the masking, the object masked last first', async () => {
+      const { accounts, before } = peopleOrg(5);
+      await send('dataops:anonymize', MASK, 'run-1');
+      expect(last('dataops:anonymize:response')?.payload).toMatchObject({ status: 'success' });
+      expect(accounts.rows[0].PersonEmail).not.toBe('person1@example.com');
+
+      await send('dataops:rollback', { orgId: 'org-1', operationId: 'run-1' }, 'restore-1');
+
+      expect(last('dataops:rollback:response')?.payload).toMatchObject({ status: 'success' });
+      expect(accounts.rows).toEqual(before);
+    });
+
+    it('says what an account slice restored after the contacts left masked, and the restore it names puts it back', async () => {
+      const { accounts, before } = peopleOrg(5);
+      await send('dataops:anonymize', MASK, 'run-1');
+      await send(
+        'dataops:rollback',
+        { orgId: 'org-1', operationId: 'run-1', slices: [1] },
+        'restore-1',
+      );
+      expect(String(last('dataops:rollback:response')?.payload.message)).not.toContain('slice');
+
+      await send(
+        'dataops:rollback',
+        { orgId: 'org-1', operationId: 'run-1', slices: [2] },
+        'restore-2',
+      );
+      const said = String(last('dataops:rollback:response')?.payload.message);
+      expect(said).toContain('slice 2 of Account');
+      expect(said).toContain('Restore slice 1 of Contact after it');
+      // The page reads what a restore left only from a notification.
+      expect(last('notification')?.payload).toMatchObject({ level: 'warning' });
+
+      await send(
+        'dataops:rollback',
+        { orgId: 'org-1', operationId: 'run-1', slices: [1] },
+        'restore-3',
+      );
+      expect(accounts.rows).toEqual(before);
+    });
+  });
+
   it('offers no resume of a masking of whole objects whose records were put back since: the next run masks them all', async () => {
     let updates = 0;
     const org = orgOf(contactsOf(600), {

@@ -937,7 +937,8 @@ sends no Bulk API batch.
   about four requests per 200 records of each slice -- the recycle bin looked
   into, the org's values read, the write, the write read again -- three with
   **Write every row of the backup back**, no Bulk API batch. Each slice then goes
-  back in order, from its own backup, the way a backup's restore goes -- the
+  back in order, from its own backup, the object masked last first, the way a
+  backup's restore goes -- the
   records deleted since brought back from the recycle bin, only the rows that
   differ written -- under one read of what the org runs, one Production
   Guard question and one mute for the whole. Stopped part way, the same
@@ -945,6 +946,13 @@ sends no Bulk API batch.
   every row of the backup back** ticked in its question, it puts every slice
   back again. A
   set whose every slice was put back already says when, and writes nothing
+- **Person accounts: accounts before contacts.** A person account and its
+  contact are one person, with one name, email and phones: the object masked
+  second was backed up once the first was masked, and its backup holds the
+  masked ones. **Restore all** puts the object masked last back first, so the
+  values from before go last. A slice of it restored alone, or once the other
+  object's slices were put back, leaves them masked: the result says so, and
+  names the slices to restore after it
 - **A masking set still open is not restored**: resumed, its run would mask
   again what a restore puts back. Resume it to its end, or abandon it, first
 - **Retention.** A set is never one of the ten backups of an org
@@ -997,8 +1005,8 @@ npx sandforge backup --org <alias> --object Contact --where "Contact:CreatedDate
   only its owner reads, removed once the set is done, given up or removed
 - **`--abandon`** gives the set up, after a question unless `--yes`, and
   writes nothing to the org
-- **`--restore <set>`** puts back every slice not put back yet, in their
-  order, and the same line after a stop puts back the rest; `--slice <k[,k]>`
+- **`--restore <set>`** puts back every slice not put back yet, the object
+  masked last first, and the same line after a stop puts back the rest; `--slice <k[,k]>`
   those slices alone, again if they were; `--rewrite-all` every slice again.
   `sandforge backup --restore` takes a set the same way
 - **`sandforge backup --where <Object>:<clause>`**, with `--object`, holds an
