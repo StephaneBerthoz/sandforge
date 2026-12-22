@@ -787,6 +787,7 @@
       "hint": "Les personnes, sociétés, adresses et numéros de téléphone que le seed écrit sont tirés pour ces paramètres régionaux."
     },
     "selectOrg": "Sélectionner l'org cible",
+    "settingsOfOtherOrg": "Les règles de champ, types d'enregistrement et relations que vous aviez réglés valaient pour {{last}} : ils repartent de ce que {{org}} contient.",
     "selectOrgDesc": "Choisissez l'org où les données seront générées",
     "selectObjects": "Sélectionner les objets",
     "selectObjectsDesc": "Choisissez les objets à alimenter en données",

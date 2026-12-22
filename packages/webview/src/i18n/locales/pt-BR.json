@@ -787,6 +787,7 @@
       "hint": "As pessoas, empresas, endereços e números de telefone que o seed grava são gerados para esta localidade."
     },
     "selectOrg": "Selecionar org de destino",
+    "settingsOfOtherOrg": "As regras de campo, os tipos de registro e os relacionamentos que você definiu eram para {{last}}: recomeçam com o que {{org}} tem.",
     "selectOrgDesc": "Escolha a org onde os dados serão gerados",
     "selectObjects": "Selecionar objetos",
     "selectObjectsDesc": "Escolha os objetos para popular com dados",

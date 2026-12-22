@@ -787,6 +787,7 @@
       "hint": "The people, companies, addresses and phone numbers the seed writes are drawn for this locale."
     },
     "selectOrg": "Select target org",
+    "settingsOfOtherOrg": "The field rules, record types and relations you set were for {{last}}: they start again from what {{org}} has.",
     "selectOrgDesc": "Choose the org where data will be seeded",
     "selectObjects": "Select Objects",
     "selectObjectsDesc": "Choose objects to seed with data",

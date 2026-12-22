@@ -8,8 +8,9 @@ import type {
   PersonaMsg,
   OrgOwnObject,
 } from '@sandforge/shared';
-import { SEED_MAX_RECORDS_PER_OBJECT } from '@sandforge/shared';
+import { SEED_MAX_RECORDS_PER_OBJECT, orgDisplayName } from '@sandforge/shared';
 import { useNotificationStore } from '../../stores/useNotificationStore';
+import { useOrgStore } from '../../stores/useOrgStore';
 import { useSeedWizardStore } from '../../stores/useSeedWizardStore';
 import { useLatestRef } from '../../hooks/useLatestRef';
 import type { SeedRelationDraft, SeedRelationDraftPatch } from '../../stores/useSeedWizardStore';
@@ -275,6 +276,32 @@ export function useSeedWizardState(t: TFunction, start?: SeedWizardStart): SeedW
       setCurrentStep(execution.executionCompletedStep);
     }
   }, [execution.executionCompletedStep]);
+
+  /* ------------------------------------------------------------------ */
+  /* What was set for an org goes with it                                */
+  /* ------------------------------------------------------------------ */
+  const orgs = useOrgStore((s) => s.orgs);
+  const settingsMade =
+    relations.relations.length > 0 ||
+    Object.values(recordTypeChoices).some((ids) => ids.length > 0) ||
+    fieldConfig.fieldConfigs.some((c) => c.fields.some((f) => f.setByUser === true));
+  const lastSettings = useRef({ orgId: '', made: false });
+  useEffect(() => {
+    const last = lastSettings.current;
+    const orgId = orgSelection.selectedOrgId;
+    lastSettings.current = { orgId, made: settingsMade };
+    if (!last.made || last.orgId === '' || last.orgId === orgId) return;
+    const nameOf = (id: string): string =>
+      orgDisplayName(
+        orgs.find((o) => o.id === id),
+        id,
+      );
+    addNotification({
+      level: 'info',
+      title: t('nav.seed'),
+      message: t('seed.settingsOfOtherOrg', { last: nameOf(last.orgId), org: nameOf(orgId) }),
+    });
+  }, [orgSelection.selectedOrgId, settingsMade, orgs, addNotification, t]);
 
   /* ------------------------------------------------------------------ */
   /* Persona application                                                 */

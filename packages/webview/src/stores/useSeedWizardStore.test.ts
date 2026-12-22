@@ -52,6 +52,26 @@ describe('useSeedWizardStore', () => {
     expect(useSeedWizardStore.getState().selectedOrgId).toBe('org-1');
   });
 
+  it('takes away what was read on an org once another is chosen, and keeps the objects', () => {
+    const store = useSeedWizardStore.getState();
+    store.handleOrgSelect('org-1');
+    store.handleToggleObject('Account');
+    store.setRecordTypeChoice('Account', ['012A00000000001']);
+    store.handleAddRelation(row('r1', 'Contact'));
+
+    // The same org again changes nothing.
+    store.handleOrgSelect('org-1');
+    expect(useSeedWizardStore.getState().relations).toHaveLength(1);
+
+    store.handleOrgSelect('org-2');
+    expect(useSeedWizardStore.getState()).toMatchObject({
+      selectedOrgId: 'org-2',
+      selectedObjects: ['Account'],
+      recordTypeChoices: {},
+      relations: [],
+    });
+  });
+
   it('should toggle objects in/out of the selection', () => {
     useSeedWizardStore.getState().handleToggleObject('Account');
     useSeedWizardStore.getState().handleToggleObject('Contact');

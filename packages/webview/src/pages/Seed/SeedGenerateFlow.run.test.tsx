@@ -3,7 +3,9 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '../../i18n';
 import { OrgSafetyTier } from '@sandforge/shared';
 import type { SalesforceOrg, SeedTemplate } from '@sandforge/shared';
+import { useNotificationStore } from '../../stores/useNotificationStore';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { useSeedWizardStore } from '../../stores/useSeedWizardStore';
 import { SeedGenerateFlow } from './SeedGenerateFlow';
 
 /*
@@ -35,9 +37,9 @@ function sent(type: string): Posted[] {
   return (page.posted as Posted[]).filter((message) => message.type === type);
 }
 
-/** The extension's answer to the last request of this type. */
-async function answer(type: string, payload: unknown): Promise<void> {
-  const last = sent(type).at(-1);
+/** The extension's answer to a request of this type, the last one unless said. */
+async function answer(type: string, payload: unknown, at = -1): Promise<void> {
+  const last = sent(type).at(at);
   if (!last) throw new Error(`no ${type} was sent`);
   await act(async () => {
     window.dispatchEvent(
@@ -204,5 +206,92 @@ describe('SeedGenerateFlow, one run after another', () => {
     const second = sent('seed:execute')[1].payload;
     expect(second).not.toHaveProperty('checkpointFirst');
     expect((second['template'] as SeedTemplate).objects[0].recordCount).toBe(100);
+  });
+});
+
+describe('SeedGenerateFlow, another org chosen on the way back', () => {
+  beforeEach(() => {
+    page.posted.length = 0;
+    useNotificationStore.setState({ notifications: [] });
+    useOrgStore.setState({
+      orgs: [org('org-1', 'deva'), org('org-2', 'devb')],
+      selectedOrgId: null,
+    });
+  });
+
+  const describedWith = (name: string): Record<string, unknown> => ({
+    ...ACCOUNT,
+    fields: [field('Name', true), field(name)],
+    recordTypes: [],
+  });
+
+  /** The wizard on org-1 past its first step, its describe asked. */
+  async function onOptions(): Promise<void> {
+    render(
+      <SeedGenerateFlow
+        active
+        onBack={vi.fn()}
+        start={{ orgId: 'org-1', objects: ['Account'], ownObjects: [] }}
+      />,
+    );
+    await next();
+    await waitFor(() => expect(sent('seed:describe-object')).toHaveLength(1));
+  }
+
+  /** Back to the first step, org-2 chosen there, then on to the options again. */
+  async function toOrg2(): Promise<void> {
+    fireEvent.click(screen.getByTestId('seed-step-select'));
+    fireEvent.change(await screen.findByTestId('org-selector'), { target: { value: 'org-2' } });
+    await next();
+    await waitFor(() =>
+      expect(sent('seed:describe-object').at(-1)?.payload).toEqual({
+        orgId: 'org-2',
+        objectApiName: 'Account',
+      }),
+    );
+  }
+
+  /** What the run sends for Account: its fields, and the org it writes to. */
+  async function runSent(): Promise<{ orgId: unknown; fields: string[]; relations: unknown }> {
+    await next();
+    fireEvent.click(await screen.findByTestId('seed-wizard-finish'));
+    await waitFor(() => expect(sent('seed:execute')).toHaveLength(1));
+    const { orgId, template } = sent('seed:execute')[0].payload;
+    const { objects, relations } = template as SeedTemplate;
+    return { orgId, relations, fields: objects[0].fieldRules.map((rule) => rule.fieldApiName) };
+  }
+
+  it('describes the objects again on that org, and writes its fields', async () => {
+    // The first org's fields went to the second: one it lacks, and none of its own.
+    await onOptions();
+    await answer('seed:describe-object', describedWith('OnlyInA__c'));
+    await toOrg2();
+    await answer('seed:describe-object', describedWith('OnlyInB__c'));
+
+    expect(await runSent()).toEqual({ orgId: 'org-2', fields: ['Name', 'OnlyInB__c'] });
+    // Nothing had been set on the first org: there is nothing to say.
+    expect(useNotificationStore.getState().notifications).toEqual([]);
+  });
+
+  it('takes no answer of the first org that comes once the second is chosen', async () => {
+    await onOptions();
+    await toOrg2();
+    await answer('seed:describe-object', describedWith('OnlyInA__c'), 0);
+    await answer('seed:describe-object', describedWith('OnlyInB__c'));
+
+    expect((await runSent()).fields).toEqual(['Name', 'OnlyInB__c']);
+  });
+
+  it('says that what was set for the first org starts again', async () => {
+    await onOptions();
+    await answer('seed:describe-object', describedWith('OnlyInA__c'));
+    act(() => useSeedWizardStore.getState().setRecordTypeChoice('Account', ['012A00000000001']));
+    await toOrg2();
+    await answer('seed:describe-object', describedWith('OnlyInB__c'));
+
+    expect((await runSent()).fields).toEqual(['Name', 'OnlyInB__c']);
+    expect(useNotificationStore.getState().notifications.map((n) => n.message)).toEqual([
+      'The field rules, record types and relations you set were for deva: they start again from what devb has.',
+    ]);
   });
 });

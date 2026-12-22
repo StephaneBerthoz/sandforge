@@ -787,6 +787,7 @@
       "hint": "Die Personen, Firmen, Adressen und Telefonnummern, die der Seed schreibt, werden für dieses Gebietsschema erzeugt."
     },
     "selectOrg": "Ziel-Org auswählen",
+    "settingsOfOtherOrg": "Die Feldregeln, Datensatztypen und Beziehungen, die Sie festgelegt hatten, galten für {{last}}: Sie beginnen neu mit dem, was {{org}} hat.",
     "selectOrgDesc": "Wählen Sie die Org, in der Daten generiert werden sollen",
     "selectObjects": "Objekte auswählen",
     "selectObjectsDesc": "Wählen Sie Objekte für die Datengenerierung",

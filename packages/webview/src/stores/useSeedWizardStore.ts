@@ -64,7 +64,10 @@ export interface SeedWizardState {
    */
   locale: string;
 
-  /** Update the selected org. */
+  /**
+   * Update the selected org. Another org has record types and lookups of its
+   * own: the ones chosen on the last go with it.
+   */
   handleOrgSelect: (orgId: string) => void;
   /**
    * Toggle an object in/out of the selection. Taking one out also takes out
@@ -115,7 +118,11 @@ export const useSeedWizardStore = create<SeedWizardState>((set) => ({
   ...INITIAL_STATE,
 
   handleOrgSelect(orgId: string): void {
-    set({ selectedOrgId: orgId });
+    set((state) =>
+      state.selectedOrgId === orgId
+        ? {}
+        : { selectedOrgId: orgId, recordTypeChoices: {}, relations: [] },
+    );
   },
 
   handleToggleObject(apiName: string): void {

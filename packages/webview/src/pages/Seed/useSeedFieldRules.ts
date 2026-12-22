@@ -252,6 +252,19 @@ export function useSeedFieldRules(
     describeAttempt,
   ]);
 
+  /* Another org, other fields: the objects are described again on it, and an
+     answer still on its way from the last one is no longer listened to. Kept by
+     object name alone, the fields of the first org were written to the second. */
+  const describedOrgRef = useRef(selectedOrgId);
+  useEffect(() => {
+    const last = describedOrgRef.current;
+    describedOrgRef.current = selectedOrgId;
+    if (last === '' || last === selectedOrgId) return;
+    askedRef.current.clear();
+    describeFieldsReset();
+    setFieldConfigs([]);
+  }, [selectedOrgId, describeFieldsReset]);
+
   const retryFieldDescribes = useCallback(() => {
     askedRef.current.clear();
     describeFieldsReset();
