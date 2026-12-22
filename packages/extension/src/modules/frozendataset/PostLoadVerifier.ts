@@ -341,7 +341,10 @@ export class PostLoadVerifier {
    * Presence by key (e.g. ExternalId) for the referential shared with the
    * org — but the key of a record the load wrote without it, which the target
    * refused it on and took once it was left out (`writtenWithout`): the
-   * record is in the org, its key empty on purpose.
+   * record is in the org, its key empty on purpose. With a mapping, only the
+   * keys of the records it holds are asked: a pilot is judged on what it
+   * loaded. A plain field takes no alias outside a grouped query, so the key
+   * is read under its own name.
    */
   private async measurePresence(
     options: PostLoadVerifyOptions,
@@ -355,7 +358,11 @@ export class PostLoadVerifier {
       const withoutTheKey = new Set(writtenWithout(contract, objectApiName, keyField));
       const records = (
         options.dataset.objects.find((o) => o.objectApiName === objectApiName)?.records ?? []
-      ).filter((r) => !withoutTheKey.has(r.referenceId));
+      ).filter(
+        (r) =>
+          !withoutTheKey.has(r.referenceId) &&
+          (options.mapping === undefined || options.mapping.has(r.referenceId)),
+      );
       const keys = [
         ...new Set(
           records
@@ -375,10 +382,10 @@ export class PostLoadVerifier {
           .join(', ');
         const rows = await this.deps.orgAccess.query(
           options.orgId,
-          `SELECT ${assertSoqlIdentifier(keyField)} k FROM ${assertSoqlIdentifier(objectApiName)} ` +
+          `SELECT ${assertSoqlIdentifier(keyField)} FROM ${assertSoqlIdentifier(objectApiName)} ` +
             `WHERE ${assertSoqlIdentifier(keyField)} IN (${list})`,
         );
-        for (const row of rows) found.add(String(row.k));
+        for (const row of rows) found.add(String(row[keyField]));
       }
       presence[objectApiName] = keys.filter((k) => !found.has(k));
     }

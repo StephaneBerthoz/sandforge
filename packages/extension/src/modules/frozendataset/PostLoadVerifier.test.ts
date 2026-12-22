@@ -46,11 +46,21 @@ const ACCOUNT_CONTRACT = {
   },
 };
 
+/** Refuse, as the platform does, an alias given to a plain field: only a grouped query takes one. */
+function refuseAFieldAlias(soql: string): void {
+  const select = /^SELECT (.+?) FROM /.exec(soql)?.[1] ?? '';
+  const aliased = select.split(',').some((column) => /^\s*[\w.]+\s+\w+\s*$/.test(column));
+  if (aliased && !soql.includes('GROUP BY')) {
+    throw new Error('MALFORMED_QUERY: only aggregate expressions use field aliasing');
+  }
+}
+
 /** Query mock routing on the SOQL text, with per-SOQL response sequences. */
 function makeQuery(
   routes: Array<{ match: string; responses: Array<Array<Record<string, unknown>>> }>,
 ): (orgId: string, soql: string) => Promise<Array<Record<string, unknown>>> {
   return vi.fn(async (_org: string, soql: string) => {
+    refuseAFieldAlias(soql);
     for (const route of routes) {
       if (soql.includes(route.match)) {
         return route.responses.length > 1
@@ -441,7 +451,7 @@ describe('PostLoadVerifier — presence by key', () => {
     };
     const query = makeQuery([
       { match: 'COUNT()', responses: [[{ cnt: 2 }]] },
-      { match: 'ExternalId__c k FROM Account', responses: [[{ k: 'ACC-1' }]] }, // ACC-2 missing
+      { match: 'ExternalId__c FROM Account', responses: [[{ ExternalId__c: 'ACC-1' }]] }, // ACC-2 missing
     ]);
     const { deps, options } = makeOptions(contractPath, query, {
       dataset,
@@ -484,7 +494,7 @@ describe('PostLoadVerifier — presence by key', () => {
     };
     const query = makeQuery([
       { match: 'COUNT()', responses: [[{ cnt: 2 }]] },
-      { match: 'ExternalId__c k FROM Account', responses: [[{ k: 'ACC-1' }]] },
+      { match: 'ExternalId__c FROM Account', responses: [[{ ExternalId__c: 'ACC-1' }]] },
     ]);
     const { deps, options } = makeOptions(contractPath, query, {
       dataset,
@@ -500,7 +510,45 @@ describe('PostLoadVerifier — presence by key', () => {
     });
     expect(query).toHaveBeenCalledWith(
       '00D-target',
-      "SELECT ExternalId__c k FROM Account WHERE ExternalId__c IN ('ACC-1')",
+      "SELECT ExternalId__c FROM Account WHERE ExternalId__c IN ('ACC-1')",
+    );
+  });
+});
+
+describe('PostLoadVerifier — presence by key of part of the dataset', () => {
+  it('asks a pilot for the keys of the records it loaded, not for those of the whole dataset', async () => {
+    const contractPath = writeContract(makeTmpDir(), {
+      Account: { fromFiles: 1, exclusionReasons: {}, excluded: 0, added: 0, expected: 1 },
+    });
+    const query = makeQuery([
+      { match: 'COUNT()', responses: [[{ cnt: 1 }]] },
+      { match: 'ExternalId__c FROM Account', responses: [[{ ExternalId__c: 'ACC-1' }]] },
+    ]);
+    const { deps, options } = makeOptions(contractPath, query, {
+      dataset: {
+        datasetVersion: '1.0.0',
+        objects: [
+          {
+            objectApiName: 'Account',
+            records: [
+              { referenceId: 'Account-000001', fields: { ExternalId__c: 'ACC-1' } },
+              { referenceId: 'Account-000002', fields: { ExternalId__c: 'ACC-2' } },
+            ],
+          },
+        ],
+        recordTypes: {},
+        personContactSidecar: [],
+      },
+      mapping: new Map([['Account-000001', '001000000000001AAA']]),
+      presenceKeys: { Account: 'ExternalId__c' },
+    });
+
+    const verdict = await new PostLoadVerifier(deps).verify(options);
+
+    expect(verdict.status).toBe('passed');
+    expect(query).toHaveBeenCalledWith(
+      '00D-target',
+      "SELECT ExternalId__c FROM Account WHERE ExternalId__c IN ('ACC-1')",
     );
   });
 });
@@ -544,6 +592,7 @@ describe('PostLoadVerifier — a load of thousands of records', () => {
     const asked: string[] = [];
     const query = vi.fn(async (_org: string, soql: string) => {
       asked.push(soql);
+      refuseAFieldAlias(soql);
       if (wireLength(soql) > MOST_WIRE_CHARS) {
         throw Object.assign(new Error('Request Header Fields Too Large'), {
           name: 'ERROR_HTTP_431',
@@ -559,7 +608,9 @@ describe('PostLoadVerifier — a load of thousands of records', () => {
           PersonContactId: `003${account.slice(3)}`,
         }));
       }
-      if (soql.includes('ExternalId__c k FROM Account')) return named.map((k) => ({ k }));
+      if (soql.includes('ExternalId__c FROM Account')) {
+        return named.map((key) => ({ ExternalId__c: key }));
+      }
       return [];
     });
     const { deps, options } = makeOptions(contractPath, query, {
