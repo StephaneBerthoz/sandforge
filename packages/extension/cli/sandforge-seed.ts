@@ -62,6 +62,7 @@ import {
   SEED_RELATION_LIMITS,
   groupRecordErrors,
   plannedChildCount,
+  relationFor,
   removalStepsBypassesOf,
 } from '@sandforge/shared';
 import { BulkApiManager } from '../src/core/engine/BulkApiManager.js';
@@ -124,7 +125,7 @@ import {
   runUserOfRunFile,
 } from './sandforge-sync.js';
 import { loadOrg, makeConn } from './sfSession.js';
-import { rulesFromDescribe } from './seedObjectRules.js';
+import { nothingToFill, optionalRules, rulesFromDescribe } from './seedObjectRules.js';
 export { rulesFromDescribe } from './seedObjectRules.js';
 import { countRequests } from '../src/core/precheck/orgKindLive.js';
 import { OWNER_ONLY_FILE_MODE, shutOwnerOnlySync } from '../src/core/storage/ownerOnlyFiles.js';
@@ -2169,12 +2170,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       // as for a user who may create it, and the run skips it alone, saying
       // why, as it skips a template's (`closedObject`), with what hangs on it.
       const closed = described.createable === false;
-      const fields = described.fields as unknown as Parameters<typeof rulesFromDescribe>[0];
-      const rules = rulesFromDescribe(
-        closed ? fields.map((field) => ({ ...field, createable: true })) : fields,
-        spec.objectApiName,
-        accountKind,
-      );
+      const read = described.fields as unknown as Parameters<typeof rulesFromDescribe>[0];
+      const fields = closed ? read.map((field) => ({ ...field, createable: true })) : read;
+      const rules = rulesFromDescribe(fields, spec.objectApiName, accountKind);
       if (chosen) {
         const typed = recordTypeRule(spec.objectApiName, chosen, described.recordTypeInfos);
         if ('refusal' in typed) {
@@ -2186,11 +2184,21 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         const choice = recordTypeChoiceLine(spec.objectApiName, described.recordTypeInfos);
         if (choice) log(choice);
       }
+      // Nothing required, chosen or placed by a relation: optional fields are
+      // filled, where the run was refused with no way to name one here.
+      const noneRequired =
+        rules.length === 0 && !relationFor(spec.objectApiName, args.relations) && !chosen;
+      if (noneRequired) rules.push(...optionalRules(fields, spec.objectApiName));
+      if (noneRequired && rules.length === 0) {
+        process.stderr.write(`${nothingToFill(fields, spec.objectApiName)}\n`);
+        process.exit(2);
+      }
       log(
         closed
           ? `  ${spec.objectApiName}: the user this seed runs as may not create its records: ` +
               'skipped (give that user Create on it in a permission set)'
-          : `  ${spec.objectApiName}: ${rules.map((r) => r.fieldApiName).join(', ') || '(none)'}`,
+          : `  ${spec.objectApiName}: ${rules.map((r) => r.fieldApiName).join(', ') || '(none)'}` +
+              (noneRequired ? ' (none is required: optional fields filled)' : ''),
       );
       objects.push({
         objectApiName: spec.objectApiName,

@@ -43,19 +43,19 @@ const ASSET = {
  * fails the read of its Organization record with `failure`. Every write it
  * is sent is counted.
  */
-function fakeOrg(kind: Record<string, unknown>, failure?: Error) {
+function fakeOrg(kind: Record<string, unknown>, failure?: Error, described: typeof ASSET = ASSET) {
   const writes: unknown[] = [];
   const page = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
   const conn = {
     sobject: () => ({
-      describe: async () => ASSET,
+      describe: async () => described,
       create: async (sent: unknown[]) => {
         writes.push(sent);
         return [];
       },
     }),
-    describe: async () => ASSET,
-    describeGlobal: async () => ({ sobjects: [{ name: 'Asset', createable: true }] }),
+    describe: async () => described,
+    describeGlobal: async () => ({ sobjects: [{ name: described.name, createable: true }] }),
     query: async (soql: string) => {
       if (!soql.includes('FROM Organization')) return page([]);
       if (failure) throw failure;
@@ -68,14 +68,26 @@ function fakeOrg(kind: Record<string, unknown>, failure?: Error) {
   return { writes };
 }
 
+/** An object of the org's own, numbered by the org, with these fields beside its name. */
+const own = (...fields: Array<{ name: string; type: string }>): typeof ASSET => ({
+  ...ASSET,
+  name: 'Ledger__c',
+  fields: [
+    { ...ASSET.fields[1], createable: false },
+    ...fields.map((f) => ({ ...ASSET.fields[1], nillable: true, length: 0, ...f })),
+  ],
+});
+
 /** A dry run of ten assets into TGT, with `extra` flags. */
-const argv = (...extra: string[]): string[] => [
+const argv = (...extra: string[]): string[] => argvOf('Asset', ...extra);
+
+const argvOf = (object: string, ...extra: string[]): string[] => [
   'node',
   'sandforge-seed.ts',
   '--target',
   'TGT',
   '--object',
-  'Asset:10',
+  `${object}:10`,
   '--locale',
   'en_US',
   '--seed',
@@ -150,6 +162,28 @@ describe('a seed’s dry run against the org a real run would write to', () => {
 
       expect(JSON.parse(stdout)).not.toHaveProperty('wouldBeRefusedCodes');
     }
+  });
+
+  it('fills optional fields of an object that requires none, and says so', async () => {
+    fakeOrg({ IsSandbox: true }, undefined, own({ name: 'Due__c', type: 'date' }));
+
+    await main(argvOf('Ledger__c'));
+
+    expect(stdout).toContain('Ledger__c: Due__c (none is required: optional fields filled)');
+    expect(stdout).toContain('[dry-run] Ledger__c: 10 record(s) (REST)');
+  });
+
+  it('refuses an object it can draw no field of, naming the template file and the relation', async () => {
+    const org = fakeOrg({ IsSandbox: true }, undefined, own({ name: 'Body__c', type: 'base64' }));
+    vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+      throw new Error(`exit ${code}`);
+    }) as never);
+
+    await expect(main(argvOf('Ledger__c'))).rejects.toThrow('exit 2');
+
+    expect(stderr).toContain('--object Ledger__c: the org requires none of its fields');
+    expect(stderr).toContain('--template-file');
+    expect(org.writes).toEqual([]);
   });
 
   it('is refused, as the real run is, for an org that will not say what it is, under ORG_UNTYPED, exit 1', async () => {
