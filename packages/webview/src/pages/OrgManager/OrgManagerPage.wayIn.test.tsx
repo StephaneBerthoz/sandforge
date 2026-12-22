@@ -296,6 +296,60 @@ describe('the Reconnect of an org, asked from the launcher or Home', () => {
     expect(posted('org:connect')).toHaveLength(0);
     expect(screen.getByTestId('org-scratch-expired-org-uat')).toBeDefined();
   });
+
+  describe('while a browser sign-in waits', () => {
+    /** The page with the org listed, its browser sign-in waiting for a login page. */
+    const waitInBrowser = (orgs: SalesforceOrg[] = [uat]): string => {
+      render(<OrgManagerPage />);
+      answer('org:list', 'org:list:response', { orgs });
+      cliIs('found');
+      click('org-auth-oauth_web');
+      click('org-web-developer');
+      expect(screen.getByTestId('org-web-wait')).toBeDefined();
+      return posted('org:connect')[0].id;
+    };
+
+    it.each([
+      ['its card', () => click('org-reconnect-org-uat')],
+      [
+        'the launcher',
+        () => act(() => useAppStore.getState().navigate('orgs', { reconnectOrgId: 'org-uat' })),
+      ],
+    ])('stops it first when asked from %s, so no sf is left holding the port', (_, reconnect) => {
+      const waiting = waitInBrowser();
+
+      reconnect();
+
+      expect(posted('org:connect:cancel').map((message) => message.payload)).toEqual([
+        { requestId: waiting },
+      ]);
+      expect(posted('org:connect')[1].payload).toMatchObject({ authMethod: 'sfdx_import' });
+
+      // Its login has ended: the browser sign-in it opens can start, and be stopped.
+      refuse('CLI_LOGIN_ENDED');
+      click('org-inline-connect');
+      expect(screen.getByTestId('org-web-wait')).toBeDefined();
+      click('org-web-cancel');
+      expect(posted('org:connect:cancel').at(-1)?.payload).toEqual({
+        requestId: posted('org:connect')[2].id,
+      });
+    });
+
+    it('stops it when the form it reopens takes its place', () => {
+      const viaPassword = { ...uat, id: 'org-pw', authMethod: 'usernamePassword' } as SalesforceOrg;
+      const waiting = waitInBrowser([viaPassword]);
+
+      click('org-reconnect-org-pw');
+
+      expect(posted('org:connect:cancel').map((message) => message.payload)).toEqual([
+        { requestId: waiting },
+      ]);
+      expect(screen.queryByTestId('org-web-wait')).toBeNull();
+      expect((screen.getByTestId('inline-username-input') as HTMLInputElement).value).toBe(
+        'admin@acme.example',
+      );
+    });
+  });
 });
 
 describe('Username / Password, which new orgs refuse', () => {

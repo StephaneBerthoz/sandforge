@@ -538,6 +538,22 @@ export const OrgManagerPage: React.FC = () => {
     setDeviceCode(null);
   }, [deviceLoading, deviceRequestId, deviceReset]);
 
+  const connectLoading = connectMutation.loading;
+  const prevConnecting = useRef(connectLoading);
+  /** Whether the browser sign-in is waiting for its page to be filled in. */
+  const browserWaiting = connectLoading && triedMethod === 'oauth_web';
+  const connectRequestId = connectMutation.requestId;
+  /**
+   * Stop a browser sign-in: the host ends the `sf` that waits for it, which
+   * frees its port, and the form is there again to start another.
+   */
+  const stopBrowserSignIn = useCallback(() => {
+    if (connectRequestId) sendBridgeMessage('org:connect:cancel', { requestId: connectRequestId });
+    // It ends without an error, which is how a connection that worked ends.
+    prevConnecting.current = false;
+    connectReset();
+  }, [connectRequestId, connectReset]);
+
   const handleConnect = useCallback(
     (payload: ConnectOrgPayload) => {
       const message = {
@@ -562,8 +578,10 @@ export const OrgManagerPage: React.FC = () => {
       setReconnecting(null);
       // The request that is not starting is cleared, so an earlier failure of
       // one method never sits in the banner above an attempt with the other —
-      // and a device sign-in still waiting (the empty state and Reconnect can
-      // start an import meanwhile) is stopped rather than left to finish unseen.
+      // and a sign-in still waiting (the empty state and Reconnect can start
+      // an import meanwhile) is stopped rather than left to finish unseen: a
+      // browser one would keep its `sf` waiting, and the port the next needs.
+      if (browserWaiting) stopBrowserSignIn();
       if (payload.authMethod === 'oauth_device') {
         connectReset();
         deviceMutate(message);
@@ -572,30 +590,22 @@ export const OrgManagerPage: React.FC = () => {
         connectMutate(message);
       }
     },
-    [connectMutate, connectReset, deviceMutate, stopDeviceSignIn],
+    [
+      browserWaiting,
+      connectMutate,
+      connectReset,
+      deviceMutate,
+      stopBrowserSignIn,
+      stopDeviceSignIn,
+    ],
   );
 
   // Collapse inline form when the connect mutation completes *successfully*.
   // On failure the form used to close silently: the typed credentials were
   // wiped and the user was left believing the org had been added. Keep the
   // form and its input open so the error can be read and the attempt retried.
-  const connectLoading = connectMutation.loading;
   const connectFailure = connectMutation.error;
   const connectedOrgId = connectMutation.data?.orgId;
-  const prevConnecting = useRef(connectLoading);
-  /** Whether the browser sign-in is waiting for its page to be filled in. */
-  const browserWaiting = connectLoading && triedMethod === 'oauth_web';
-  const connectRequestId = connectMutation.requestId;
-  /**
-   * Stop a browser sign-in: the host ends the `sf` that waits for it, which
-   * frees its port, and the form is there again to start another.
-   */
-  const stopBrowserSignIn = useCallback(() => {
-    if (connectRequestId) sendBridgeMessage('org:connect:cancel', { requestId: connectRequestId });
-    // It ends without an error, which is how a connection that worked ends.
-    prevConnecting.current = false;
-    connectReset();
-  }, [connectRequestId, connectReset]);
   useEffect(() => {
     if (prevConnecting.current && !connectLoading && !connectFailure) {
       setActiveMethod(null);
@@ -803,8 +813,9 @@ export const OrgManagerPage: React.FC = () => {
         setReconnecting(org);
         return;
       }
-      // The form it reopens replaces a device code still waiting, if any.
+      // The form it reopens replaces a sign-in still waiting, if any.
       if (deviceLoading) stopDeviceSignIn();
+      if (browserWaiting) stopBrowserSignIn();
       resetForm();
       setActiveMethod(org.authMethod);
       setAlias(org.authMethod === 'oauth_web' ? cliAliasOf(org) : org.alias);
@@ -813,7 +824,7 @@ export const OrgManagerPage: React.FC = () => {
       setCustomLoginUrl(login.myDomain);
       if (org.authMethod === 'usernamePassword') setUsername(org.username);
     },
-    [handleConnect, deviceLoading, stopDeviceSignIn],
+    [handleConnect, deviceLoading, stopDeviceSignIn, browserWaiting, stopBrowserSignIn],
   );
 
   // What this page was opened to start: an import from the CLI or the browser
