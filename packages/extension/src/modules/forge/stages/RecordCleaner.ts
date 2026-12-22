@@ -33,6 +33,7 @@ import {
   type RecordTypeValues,
 } from './RecordTypePicklists.js';
 import type { ContactPointNeutralizer } from './ContactPointNeutralizer.js';
+import { contactPointsDrawn } from '../uniquePersonalFields.js';
 import {
   CURRENCY_FIELD,
   datedRateOf,
@@ -132,6 +133,14 @@ export interface CleanedRecord {
    * Absent from a run under `me`, and from a row that names no such user.
    */
   userLookups?: { kept: number; leftEmpty: number };
+  /**
+   * The fields whose value the contact point stage drew itself — a fictional
+   * number, a short address, a value removed (`contactPointsDrawn`) —, which
+   * `cleaned` holds as if read. A refusal as a duplicate on one of them names,
+   * by chance, the record a run before gave the same draw: the writer never
+   * links the row to it. Absent, the stage drew none.
+   */
+  contactPointsDrawn?: string[];
 }
 
 /** What became of a row's owner: see {@link CleanedRecord.owner}. */
@@ -931,7 +940,9 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
     // with the email. See `lookupsThePlatformFills`.
     const filled = lookupsThePlatformFills(objectApiName, cleaned);
     for (const field of filled) delete cleaned[field];
+    const beforeTheDraw = neutralize ? { ...cleaned } : undefined;
     neutralize?.(cleaned);
+    const drawn = beforeTheDraw ? [...contactPointsDrawn(beforeTheDraw, cleaned)] : [];
     // What became of the owner, of a row whose write sends one.
     let owner: ForgeOwnerOutcome | undefined;
     if (
@@ -963,6 +974,7 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
       ...(ownerInactive !== undefined ? { ownerInactive } : {}),
       ...(owner !== undefined ? { owner } : {}),
       ...(userLookups.kept + userLookups.leftEmpty > 0 ? { userLookups } : {}),
+      ...(drawn.length > 0 ? { contactPointsDrawn: drawn } : {}),
     };
   });
 }

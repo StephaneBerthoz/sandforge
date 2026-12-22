@@ -87,9 +87,11 @@ test('the headers of every other module keep the assignment rules off', () => {
     join(ROOT, 'packages/shared/src/constants/forge-write-headers.ts'),
     'utf8',
   );
+  // Through Forge's helper, or beside the header that waives duplicate rules,
+  // which Forge's asks more of.
   assert.match(
     text,
-    /export function recordWriteHeaders\(\)[^{]*\{\s*return forgeWriteHeaders\(\{ applyAssignmentRules: false \}\);/,
+    /export function recordWriteHeaders\(\)[^{]*\{\s*return (?:forgeWriteHeaders\(\{ applyAssignmentRules: false \}\)|\{ \.\.\.ALLOW_DUPLICATE_RULE_HEADER, \[AUTO_ASSIGN_HEADER\]: 'FALSE' \});/,
   );
 });
 

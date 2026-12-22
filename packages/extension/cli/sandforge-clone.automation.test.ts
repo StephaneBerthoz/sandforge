@@ -503,9 +503,10 @@ describe('sandforge-clone target automation', () => {
     // The fake target runs a flow on insert: a real run goes on only when told to.
     withOrgs();
     expect(await run(argv('--skip-preflight', '--accept-automation'))).toBeUndefined();
+    const FORGE_DUPLICATE_RULES = 'allowSave=true; includeRecordDetails=true';
     expect(orgs.TGT.headers).toEqual([
-      { 'Sforce-Duplicate-Rule-Header': 'allowSave=true', 'Sforce-Auto-Assign': 'FALSE' },
-      { 'Sforce-Duplicate-Rule-Header': 'allowSave=true', 'Sforce-Auto-Assign': 'FALSE' },
+      { 'Sforce-Duplicate-Rule-Header': FORGE_DUPLICATE_RULES, 'Sforce-Auto-Assign': 'FALSE' },
+      { 'Sforce-Duplicate-Rule-Header': FORGE_DUPLICATE_RULES, 'Sforce-Auto-Assign': 'FALSE' },
     ]);
 
     withOrgs();

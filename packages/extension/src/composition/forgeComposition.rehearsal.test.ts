@@ -143,7 +143,7 @@ describe('the rehearsal the Forge composition wires', () => {
     expect(composite[0].orgId).toBe('tgt');
     expect(composite[0].headers).toMatchObject({
       'Content-Type': 'application/json',
-      'Sforce-Duplicate-Rule-Header': 'allowSave=true',
+      'Sforce-Duplicate-Rule-Header': 'allowSave=true; includeRecordDetails=true',
       'Sforce-Auto-Assign': 'FALSE',
     });
     expect(composite[0].body).toMatchObject({

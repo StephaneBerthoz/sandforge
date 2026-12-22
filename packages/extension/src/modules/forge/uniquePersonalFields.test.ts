@@ -675,6 +675,33 @@ describe('anonymizedRepeat', () => {
     expect(counted.errorSamples[0]?.messages[1]).toBe(notLinkedNote('W_C__c'));
   });
 
+  it('counts refused a row whose unique field holds a contact point the run drew, as the writer leaves it', () => {
+    // Held as if read, the fictional number met the copy a clone before had
+    // given the same draw, and the dry run counted the row linked.
+    const counted = tally();
+    const repeats = anonymizedRepeat({
+      objectApiName: 'Contact',
+      tally: counted,
+      summarize: () => 'Contact',
+    });
+    const read = { cleaned: { Phone: '0639981234', Key__c: 'K-1' }, contactPointsDrawn: ['Phone'] };
+
+    expect(repeats.refused({ Phone: '0639981234' }, read, 'Phone')).toBe(true);
+    expect(repeats.refused({ Key__c: 'K-1' }, read, 'Key__c')).toBe(false);
+    expect(counted.errorSamples[0]?.messages).toEqual([
+      'DUPLICATE_VALUE: the contact point the run drew in Phone meets one the target would ' +
+        'hold, and the target holds the field unique',
+      notLinkedNote('Phone', 'contact-point'),
+    ]);
+    const told: string[] = [];
+    repeats.say((event) => told.push(event.message ?? ''));
+    expect(told).toEqual([
+      '[dry-run] Contact: 1 would be refused, the contact point the run drew in Phone, meeting ' +
+        'one the target would hold in a field it keeps unique: a row is linked to the record ' +
+        'holding its value only by a field written as read',
+    ]);
+  });
+
   it('leaves a value as read, and no field, to the link the target makes', () => {
     const counted = tally();
     const repeats = anonymizedRepeat({

@@ -4,6 +4,7 @@ import {
   canonicalRecordId,
   codeAndMessage,
   duplicateRuleMatchIds,
+  duplicateRuleMatchOf,
   existingRecordOf,
   formatSaveError,
   recordIdInDuplicateValue,
@@ -34,7 +35,11 @@ function uniqueIndexRefusal(id: string): Record<string, unknown> {
 
 /** A duplicate rule set to block, refusing a row over the records it matched. */
 function duplicateRuleRefusal(
-  matchResults: Array<{ entityType?: string; records: Array<{ type?: string; Id: string }> }>,
+  matchResults: Array<{
+    entityType?: string;
+    records: Array<{ type?: string; Id: string; Name?: string }>;
+    fieldDiffs?: string[];
+  }>,
 ): Record<string, unknown> {
   return {
     success: false,
@@ -55,7 +60,7 @@ function duplicateRuleRefusal(
             matchEngine: 'FuzzyMatchEngine',
             matchRecords: m.records.map((r) => ({
               additionalInformation: [],
-              fieldDiffs: [],
+              fieldDiffs: (m.fieldDiffs ?? []).map((name) => ({ difference: 'Same', name })),
               matchConfidence: 100,
               record: {
                 ...(r.type
@@ -67,6 +72,7 @@ function duplicateRuleRefusal(
                     }
                   : {}),
                 Id: r.Id,
+                ...(r.Name !== undefined ? { Name: r.Name } : {}),
               },
             })),
             rule: 'Standard_Account_Match_Rule_v1_0',
@@ -362,6 +368,43 @@ describe('duplicateRuleMatchIds', () => {
   });
 });
 
+describe('duplicateRuleMatchOf', () => {
+  it('reads the matching rule and the names of the fields it compared, never a value', () => {
+    // Asked with includeRecordDetails=true, the answer carries the matched
+    // record's values beside the fields: only the names are kept.
+    const refusal = duplicateRuleRefusal([
+      {
+        entityType: 'Account',
+        records: [{ type: 'Account', Id: ACCOUNT_18, Name: 'Another Person Ltd' }],
+        fieldDiffs: ['Name', 'BillingCity'],
+      },
+    ]);
+    const [error] = refusal.errors as unknown[];
+
+    const match = duplicateRuleMatchOf(error, 'Account');
+
+    expect(match).toEqual({
+      ids: [ACCOUNT_18],
+      fields: ['Name', 'BillingCity'],
+      rules: ['Standard_Account_Match_Rule_v1_0'],
+    });
+    expect(JSON.stringify(match)).not.toContain('Another Person');
+  });
+
+  it('reads neither the rule nor the fields of a match of another object', () => {
+    const refusal = duplicateRuleRefusal([
+      {
+        entityType: 'Contact',
+        records: [{ type: 'Contact', Id: CONTACT_18 }],
+        fieldDiffs: ['Email'],
+      },
+    ]);
+    const [error] = refusal.errors as unknown[];
+
+    expect(duplicateRuleMatchOf(error, 'Lead')).toEqual({ ids: [], fields: [], rules: [] });
+  });
+});
+
 describe('toSaveOutcome', () => {
   it('keeps the id of a record written', () => {
     expect(toSaveOutcome({ id: ACCOUNT_18, success: true, errors: [] }, 'Account')).toEqual({
@@ -402,7 +445,28 @@ describe('toSaveOutcome', () => {
         { statusCode: 'DUPLICATES_DETECTED', message: 'Use one of these records?', fields: [] },
       ],
       duplicateMatchIds: [ACCOUNT_18],
+      // Without fieldDiffs, as a write that does not ask for them is answered.
+      duplicateMatch: { fields: [], rules: ['Standard_Account_Match_Rule_v1_0'] },
     });
+  });
+
+  it('carries the fields the rule matched the row on, when the answer lists them', () => {
+    const outcome = toSaveOutcome(
+      duplicateRuleRefusal([
+        {
+          entityType: 'Account',
+          records: [{ type: 'Account', Id: ACCOUNT_18, Name: 'Another Person Ltd' }],
+          fieldDiffs: ['Name'],
+        },
+      ]),
+      'Account',
+    );
+
+    expect(outcome.duplicateMatch).toEqual({
+      fields: ['Name'],
+      rules: ['Standard_Account_Match_Rule_v1_0'],
+    });
+    expect(JSON.stringify(outcome)).not.toContain('Another Person');
   });
 
   it('keeps the fields each refusal named alongside its code', () => {

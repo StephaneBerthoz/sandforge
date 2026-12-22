@@ -74,6 +74,26 @@ describe('cleanNodeRecords', () => {
       expect(out.source).toEqual(row);
     });
 
+    it('names the contact points it drew, never an address it only gave .invalid after', () => {
+      // Held as if read in the payload, a fictional number a duplicate refusal
+      // named passed for the value read, and the row was linked by it.
+      const [drew, keptAsRead] = cleanNodeRecords(
+        makeInput({
+          records: [row, { Id: '003B', Name: 'Y' }],
+          fieldInfos: withContactPoints,
+          creatableFields: creatable,
+          contactPoints: new ContactPointNeutralizer('salt'),
+        }),
+      );
+      const [withoutStage] = cleanNodeRecords(
+        makeInput({ records: [row], fieldInfos: withContactPoints, creatableFields: creatable }),
+      );
+
+      expect(drew.contactPointsDrawn).toEqual(['Phone__c']);
+      expect(keptAsRead).not.toHaveProperty('contactPointsDrawn');
+      expect(withoutStage).not.toHaveProperty('contactPointsDrawn');
+    });
+
     it('neutralizes a renamed field under the name the payload holds it by', () => {
       const [out] = cleanNodeRecords(
         makeInput({

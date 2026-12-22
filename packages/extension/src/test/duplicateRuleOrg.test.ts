@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { DUPLICATE_RULE_MESSAGE, duplicateRuleOrg } from './duplicateRuleOrg.js';
+import { DUPLICATE_RULE_MESSAGE, MATCHING_RULE, duplicateRuleOrg } from './duplicateRuleOrg.js';
 
 /** A job the org opens, run to its end with `csv` uploaded. */
 async function runJob(org: ReturnType<typeof duplicateRuleOrg>, csv: string) {
@@ -62,6 +62,50 @@ describe('duplicateRuleOrg', () => {
 
     expect(answer[0]).toMatchObject({ success: false });
     expect(answer[1]).toMatchObject({ success: true });
+  });
+
+  it('saves a twin under any header that holds allowSave=true among its pairs', async () => {
+    const org = duplicateRuleOrg();
+
+    const [saved] = await org.connection.sobject('Account').create([{ Name: 'Twin Acme' }], {
+      headers: { 'Sforce-Duplicate-Rule-Header': 'allowSave=true; includeRecordDetails=true' },
+    });
+
+    expect(saved).toMatchObject({ success: true });
+  });
+
+  it('names the record it matched, and the fields it compared when the header asks for them', async () => {
+    const twinOf = '003Fk00000AbCdEIAV';
+    const org = duplicateRuleOrg({ blocks: true, twinOf });
+    const contacts = org.connection.sobject('Contact');
+
+    const [plain] = await contacts.create([{ LastName: 'Twin Doe' }], {
+      headers: { 'Sforce-Duplicate-Rule-Header': 'allowSave=true' },
+    });
+    const [detailed] = await contacts.create([{ LastName: 'Twin Doe' }], {
+      headers: { 'Sforce-Duplicate-Rule-Header': 'allowSave=true; includeRecordDetails=true' },
+    });
+
+    const matchOf = (answer: unknown) =>
+      (
+        answer as {
+          errors: Array<{
+            duplicateResult: {
+              matchResults: Array<{
+                rule: string;
+                matchRecords: Array<{ fieldDiffs: unknown[]; record: { Id: string } }>;
+              }>;
+            };
+          }>;
+        }
+      ).errors[0].duplicateResult.matchResults[0];
+    expect(matchOf(plain)).toMatchObject({
+      rule: MATCHING_RULE,
+      matchRecords: [{ fieldDiffs: [], record: { Id: twinOf } }],
+    });
+    expect(matchOf(detailed).matchRecords[0].fieldDiffs).toEqual([
+      { name: 'LastName', difference: 'Same' },
+    ]);
   });
 
   it('makes a new id for every record it saves', async () => {

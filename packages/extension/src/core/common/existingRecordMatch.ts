@@ -66,6 +66,26 @@ export interface SaveOutcome {
    * written. Absent when no rule named any.
    */
   duplicateMatchIds?: string[];
+  /**
+   * What the duplicate rule matched the row on, read with those records:
+   * absent when no rule named any.
+   */
+  duplicateMatch?: DuplicateMatch;
+}
+
+/**
+ * What a duplicate rule that refused a row says it matched it on, by name
+ * alone: never a value, though the answer carries the matched record's.
+ */
+export interface DuplicateMatch {
+  /**
+   * The fields its matching rules compared, as `fieldDiffs` lists them.
+   * Empty when the answer lists none: a write that did not ask for them
+   * (`includeRecordDetails=true`), or a path that does not give them.
+   */
+  fields: string[];
+  /** The matching rules that matched, by DeveloperName (`matchResults[].rule`). */
+  rules: string[];
 }
 
 /**
@@ -191,7 +211,10 @@ export function bulkSaveErrorDetail(sfError: string): SaveErrorDetail | undefine
   };
 }
 
-/** The part of a duplicate rule's `duplicateResult` that names the matched records. */
+/**
+ * The part of a duplicate rule's `duplicateResult` that names the matched
+ * records, the matching rule and the fields it compared.
+ */
 const duplicateResultSchema = z
   .object({
     matchResults: z
@@ -199,10 +222,14 @@ const duplicateResultSchema = z
         z
           .object({
             entityType: z.string().optional(),
+            rule: z.string().optional(),
             matchRecords: z
               .array(
                 z
                   .object({
+                    fieldDiffs: z
+                      .array(z.object({ name: z.string().optional() }).loose())
+                      .optional(),
                     record: z
                       .object({
                         Id: z.string().optional(),
@@ -301,22 +328,41 @@ export function recordErrorText(errors: readonly unknown[] | undefined): string 
  * does not say which object it is of is not kept either.
  */
 export function duplicateRuleMatchIds(error: unknown, objectApiName: string): string[] {
+  return duplicateRuleMatchOf(error, objectApiName).ids;
+}
+
+/**
+ * The records a duplicate rule matched when it refused a row, of
+ * `objectApiName` alone ({@link duplicateRuleMatchIds}), with the matching
+ * rules that matched them and the names of the fields those compared: what
+ * tells a match on a value the run wrote itself from one on a value read.
+ */
+export function duplicateRuleMatchOf(
+  error: unknown,
+  objectApiName: string,
+): { ids: string[] } & DuplicateMatch {
+  const none = { ids: [], fields: [], rules: [] };
   const parsed = saveErrorSchema.safeParse(error);
-  if (!parsed.success) return [];
-  if ((parsed.data.statusCode ?? parsed.data.errorCode) !== DUPLICATE_RULE_ERROR) return [];
+  if (!parsed.success) return none;
+  if ((parsed.data.statusCode ?? parsed.data.errorCode) !== DUPLICATE_RULE_ERROR) return none;
   const result = duplicateResultSchema.safeParse(parsed.data.duplicateResult);
-  if (!result.success) return [];
+  if (!result.success) return none;
   const ids: string[] = [];
+  const fields = new Set<string>();
+  const rules = new Set<string>();
   for (const match of result.data.matchResults ?? []) {
-    for (const { record } of match.matchRecords ?? []) {
+    for (const { record, fieldDiffs } of match.matchRecords ?? []) {
       const types = [match.entityType, record?.attributes?.type].filter(
         (t): t is string => typeof t === 'string',
       );
       if (types.length === 0 || types.some((t) => t !== objectApiName)) continue;
-      if (record?.Id) ids.push(record.Id);
+      if (!record?.Id) continue;
+      ids.push(record.Id);
+      if (match.rule) rules.add(match.rule);
+      for (const { name } of fieldDiffs ?? []) if (name) fields.add(name);
     }
   }
-  return ids;
+  return { ids, fields: [...fields], rules: [...rules] };
 }
 
 /**
@@ -338,7 +384,10 @@ export function toSaveOutcome(raw: unknown, objectApiName: string): SaveOutcome 
     };
   }
   const errors = parsed.data.errors ?? [];
-  const matches = errors.flatMap((error) => duplicateRuleMatchIds(error, objectApiName));
+  const ruled = errors.map((error) => duplicateRuleMatchOf(error, objectApiName));
+  const matches = ruled.flatMap(({ ids }) => ids);
+  const fields = [...new Set(ruled.flatMap((match) => match.fields))];
+  const rules = [...new Set(ruled.flatMap((match) => match.rules))];
   return {
     id: parsed.data.id ?? '',
     success: parsed.data.success,
@@ -348,6 +397,7 @@ export function toSaveOutcome(raw: unknown, objectApiName: string): SaveOutcome 
     errors: errors.map(formatSaveError),
     errorDetails: errors.map(saveErrorDetail),
     ...(matches.length > 0 ? { duplicateMatchIds: matches } : {}),
+    ...(fields.length + rules.length > 0 ? { duplicateMatch: { fields, rules } } : {}),
   };
 }
 

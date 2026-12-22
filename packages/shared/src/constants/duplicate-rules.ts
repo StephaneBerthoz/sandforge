@@ -21,9 +21,12 @@
  * work around on their own sandbox.
  */
 
+/** The header Salesforce reads: `name=value` pairs, separated by `; `. */
+export const DUPLICATE_RULE_HEADER = 'Sforce-Duplicate-Rule-Header';
+
 /** The header Salesforce reads, and the value that lets a duplicate through. */
 export const ALLOW_DUPLICATE_RULE_HEADER: Readonly<Record<string, string>> = Object.freeze({
-  'Sforce-Duplicate-Rule-Header': 'allowSave=true',
+  [DUPLICATE_RULE_HEADER]: 'allowSave=true',
 });
 
 /**

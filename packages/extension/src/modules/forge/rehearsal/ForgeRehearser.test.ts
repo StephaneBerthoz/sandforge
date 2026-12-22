@@ -167,7 +167,7 @@ describe('a rehearsal of a run, through the run’s own executor', () => {
     expect(records[1][0]['Email']).not.toBe('jane@example.com');
     expect(String(records[1][0]['Email'])).toMatch(/\.invalid$/);
     expect(headers).toEqual({
-      'Sforce-Duplicate-Rule-Header': 'allowSave=true',
+      'Sforce-Duplicate-Rule-Header': 'allowSave=true; includeRecordDetails=true',
       'Sforce-Auto-Assign': 'FALSE',
     });
     expect(run.insertRecords).not.toHaveBeenCalled();

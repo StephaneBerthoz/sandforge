@@ -12,6 +12,7 @@ import {
 } from '../../../core/common/existingRecordMatch.js';
 import { writeAsTheOrg } from '../../../test/realDescribes.js';
 import { notLinkedNote, unnamedRefusalNote } from '../uniquePersonalFields.js';
+import { matchedOnTheRunsOwnNote } from '../duplicateRuleMatch.js';
 import type { RecordTypePicklists } from '../../../core/metadata/recordTypePicklists.js';
 import { RecordTypeMapper } from '../../sync/RecordTypeMapper.js';
 import { PicklistChangeTally, RecordTypePicklistReads } from './RecordTypePicklists.js';
@@ -2480,8 +2481,31 @@ describe('OrphanExpander', () => {
           },
         ],
       };
+      /** The same refusal, saying the matching rule and the fields it compared (`fieldDiffs`). */
+      const ruleRefusalOn = (compared: string[]) => ({
+        ...ruleRefusal,
+        errors: [
+          {
+            ...ruleRefusal.errors[0],
+            duplicateResult: {
+              matchResults: [
+                {
+                  entityType: 'Account',
+                  rule: 'Account_By_Name',
+                  matchRecords: [
+                    {
+                      fieldDiffs: compared.map((name) => ({ name, difference: 'Same' })),
+                      record: { attributes: { type: 'Account' }, Id: ANOTHERS, Name: 'Acme' },
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+      });
       /** A source that answers the fields a read selects, and a target whose rule refuses every account. */
-      const ruled = () => ({
+      const ruled = (refusal: unknown = ruleRefusal) => ({
         ...makeDeps({
           describeFields: vi.fn<ExpanderDeps['describeFields']>().mockResolvedValue(fields),
           queryRecords: vi.fn<ExpanderDeps['queryRecords']>(async (_org, soql) => {
@@ -2495,12 +2519,38 @@ describe('OrphanExpander', () => {
           }),
           insertRecords: vi.fn<ExpanderDeps['insertRecords']>(async (_org, object, rows) =>
             toSaveOutcomes(
-              rows.map(() => ruleRefusal),
+              rows.map(() => refusal),
               object,
             ),
           ),
         }),
         describeObject: vi.fn(async () => ({ keyPrefix: '001', recordTypes: [] })),
+      });
+
+      it('links it when the rule says it compared the name alone, which the run wrote as read', async () => {
+        // Refused for a number the rule never compared, the parent was lost
+        // and the child that needed it with it.
+        const deps = ruled(ruleRefusalOn(['Name']));
+        const { input } = makeInput(deps, { contactPoints: new ContactPointNeutralizer('salt') });
+        const expander = new OrphanExpander(deps);
+
+        await expander.expandForNode(input);
+
+        expect(input.remapper.get(ORPHAN_ID)).toBe(canonicalRecordId(ANOTHERS));
+        expect(expander.buildErrorReport()).toBeNull();
+      });
+
+      it('fails it when the rule says it compared the phone the run drew, naming the way out', async () => {
+        const deps = ruled(ruleRefusalOn(['Name', 'Phone']));
+        const { input } = makeInput(deps, { contactPoints: new ContactPointNeutralizer('salt') });
+        const expander = new OrphanExpander(deps);
+
+        await expander.expandForNode(input);
+
+        expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
+        expect(expander.buildErrorReport()?.samples[0].messages[1]).toBe(
+          matchedOnTheRunsOwnNote('Account', ['Phone'], new Set(['Phone'])),
+        );
       });
 
       it('fails it by default, the refusal naming the field to leave out to have it linked', async () => {

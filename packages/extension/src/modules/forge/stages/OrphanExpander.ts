@@ -84,6 +84,13 @@ import {
 } from '../uniquePersonalFields.js';
 import type { ContactPointNeutralizer } from './ContactPointNeutralizer.js';
 import {
+  fieldsMatchedOn,
+  matchedOnTheRunsOwn,
+  matchedOnTheRunsOwnNote,
+  refusedByADuplicateRule,
+} from '../duplicateRuleMatch.js';
+import { MatchingRuleItems } from '../matchingRuleItems.js';
+import {
   CURRENCY_FIELD,
   currencyFieldsOf,
   datedRateOf,
@@ -324,12 +331,20 @@ export class OrphanExpander {
   /** The cap the last expansion was given. */
   private cap = 0;
 
+  /**
+   * What the target's matching rules compare, read when a duplicate rule's
+   * refusal does not say: see `fieldsMatchedOn`.
+   */
+  private readonly matchingRules: MatchingRuleItems;
+
   constructor(
     private readonly deps: Pick<
       ForgeExecutorDeps,
       'describeFields' | 'queryRecords' | 'insertRecords' | 'describeObject'
     >,
-  ) {}
+  ) {
+    this.matchingRules = new MatchingRuleItems(deps.queryRecords);
+  }
 
   /**
    * Expand required orphan parents referenced by this node's records.
@@ -790,18 +805,34 @@ export class OrphanExpander {
       existing.kind === 'linked'
         ? refusedOnAValueWritten(written.errors, sent, asRead, writtenItself)
         : undefined;
+    // A duplicate rule that says the fields it matched the parent on — or
+    // whose matching rule's items do —: refused when one holds a value of
+    // the run's own, linked otherwise. A rule had a parent refused for a
+    // number the contact point stage drew that it never compared.
+    const matchedOn =
+      existing.kind === 'linked' && notLinked === undefined
+        ? await this.fieldsTheRuleMatched(targetOrgId, written)
+        : undefined;
+    const byRule = matchedOn
+      ? matchedOnTheRunsOwn(matchedOn, sent, asRead, writtenItself)
+      : undefined;
     // A refusal that names no field the parent was sent with — a duplicate
-    // rule, whose matched fields the run does not read — leaves the run nothing to
+    // rule that does not say what it matched — leaves the run nothing to
     // tell its own values from those it read by: refused, when it wrote any,
     // emptied any, or drew a contact point — which it does by default —, the
     // refusal naming the fields to leave out to have it linked.
     // A blocking rule matched a parent whose number the run redacted to the
     // account of another person a clone before had redacted the same.
     const unnamed =
-      existing.kind === 'linked' && notLinked === undefined
+      existing.kind === 'linked' && notLinked === undefined && byRule === undefined
         ? writtenUnderAnUnnamedRefusal(written.errors, sent, asRead, writtenItself)
         : undefined;
-    if (existing.kind === 'linked' && notLinked === undefined && unnamed === undefined) {
+    if (
+      existing.kind === 'linked' &&
+      notLinked === undefined &&
+      unnamed === undefined &&
+      (byRule?.length ?? 0) === 0
+    ) {
       return { id: existing.id, existing: true, source: r };
     }
     const drawnAlone =
@@ -812,10 +843,28 @@ export class OrphanExpander {
         ...(notLinked !== undefined
           ? [notLinkedNote(notLinked, drawnAlone ? 'contact-point' : 'anonymized')]
           : []),
+        ...(byRule !== undefined && byRule.length > 0
+          ? [matchedOnTheRunsOwnNote(objectName, byRule, drawn)]
+          : []),
         ...(unnamed !== undefined ? [unnamedRefusalNote(objectName, unnamed, drawn)] : []),
         ...(leftOut ? [sentAgainNote(leftOut, firstRefusal)] : []),
       ],
     };
+  }
+
+  /**
+   * The fields the target's duplicate rule matched a refused parent on, when
+   * the refusal is a rule's and it, or its matching rule's items, say them.
+   */
+  private async fieldsTheRuleMatched(
+    targetOrgId: string,
+    written: InsertResult,
+  ): Promise<readonly string[] | undefined> {
+    if (!refusedByADuplicateRule(written.errors) || !written.duplicateMatch) return undefined;
+    if (written.duplicateMatch.fields.length === 0) await this.matchingRules.load(targetOrgId);
+    return fieldsMatchedOn(written.duplicateMatch, (rule) =>
+      this.matchingRules.itemsOf(targetOrgId, rule),
+    );
   }
 
   /**

@@ -7,7 +7,11 @@
  *   `DUPLICATES_DETECTED:<the rule's message>:--`, and saves the others;
  * - a REST call saves it when it carries `Sforce-Duplicate-Rule-Header:
  *   allowSave=true` and the rule only alerts; a rule that blocks refuses it
- *   all the same, and so does any call without the header.
+ *   all the same, and so does any call without the header. Told the record
+ *   it matches (`twinOf`), the refusal names it, as a real one does in its
+ *   `duplicateResult`, and the fields its matching rule compared when the
+ *   header says `includeRecordDetails=true` — with the record's values, as
+ *   a real one does, that no writer may keep.
  *
  * Every call is kept: the jobs with the rows each was sent, the REST calls
  * with theirs and their headers. Ids are made in order, unique to the org.
@@ -54,6 +58,11 @@ function isTwin(row: SentRow): boolean {
   return typeof name === 'string' && name.startsWith('Twin');
 }
 
+/** The pairs a `Sforce-Duplicate-Rule-Header` holds, as Salesforce reads them: `name=value; …`. */
+function headerPairs(headers: Record<string, string> | undefined): string[] {
+  return (headers?.['Sforce-Duplicate-Rule-Header'] ?? '').split(';').map((pair) => pair.trim());
+}
+
 /** The rows of a Bulk API CSV upload, by its header's columns: quoted fields with no comma or quote in them. */
 function rowsOfCsv(csv: string): SentRow[] {
   const [header = '', ...lines] = csv.trim().split('\n');
@@ -64,30 +73,71 @@ function rowsOfCsv(csv: string): SentRow[] {
   });
 }
 
+/** The matching rule the org's duplicate rule uses, by DeveloperName. */
+export const MATCHING_RULE = 'Twin_Name_Match';
+
 /**
  * The org.
  *
  * @param options.blocks - Whether the rule blocks, refusing a twin over REST whatever the header.
+ * @param options.twinOf - The id of the record the org holds that the rule matches each twin to.
+ * @param options.compares - The fields its matching rule compares; its name field by default.
  */
-export function duplicateRuleOrg(options: { blocks?: boolean } = {}): DuplicateRuleOrg {
+export function duplicateRuleOrg(
+  options: { blocks?: boolean; twinOf?: string; compares?: readonly string[] } = {},
+): DuplicateRuleOrg {
   const jobs: DuplicateRuleOrg['jobs'] = [];
   const rest: DuplicateRuleOrg['rest'] = [];
   let made = 0;
   const newId = (): string => `001${String(++made).padStart(12, '0')}AAA`;
-  const refusal = {
+  const refusal = (object: string, row: SentRow, details: boolean) => ({
     success: false,
-    errors: [{ statusCode: 'DUPLICATES_DETECTED', message: DUPLICATE_RULE_MESSAGE, fields: [] }],
-  };
-  const saved = (headers: Record<string, string> | undefined) => (row: SentRow) =>
-    isTwin(row) &&
-    (options.blocks === true || headers?.['Sforce-Duplicate-Rule-Header'] !== 'allowSave=true')
-      ? refusal
+    errors: [
+      {
+        statusCode: 'DUPLICATES_DETECTED',
+        message: DUPLICATE_RULE_MESSAGE,
+        fields: [],
+        ...(options.twinOf !== undefined
+          ? {
+              duplicateResult: {
+                allowSave: false,
+                duplicateRule: 'Twin_Rule',
+                duplicateRuleEntityType: object,
+                matchResults: [
+                  {
+                    entityType: object,
+                    rule: MATCHING_RULE,
+                    matchRecords: [
+                      {
+                        fieldDiffs: details
+                          ? (options.compares ?? ['Name' in row ? 'Name' : 'LastName']).map(
+                              (name) => ({ name, difference: 'Same' }),
+                            )
+                          : [],
+                        record: {
+                          attributes: { type: object },
+                          Id: options.twinOf,
+                          ...(details ? { Name: 'Twin of another person' } : {}),
+                        },
+                      },
+                    ],
+                  },
+                ],
+              },
+            }
+          : {}),
+      },
+    ],
+  });
+  const saved = (object: string, headers: Record<string, string> | undefined) => (row: SentRow) =>
+    isTwin(row) && (options.blocks === true || !headerPairs(headers).includes('allowSave=true'))
+      ? refusal(object, row, headerPairs(headers).includes('includeRecordDetails=true'))
       : { success: true, id: typeof row['Id'] === 'string' ? row['Id'] : newId(), created: true };
   const restCall =
     (object: string) =>
     async (rows: SentRow[], headers: Record<string, string> | undefined): Promise<unknown[]> => {
       rest.push({ object, rows, headers });
-      return rows.map(saved(headers));
+      return rows.map(saved(object, headers));
     };
   return {
     jobs,

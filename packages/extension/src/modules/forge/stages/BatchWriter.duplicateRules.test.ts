@@ -1,0 +1,226 @@
+import { describe, it, expect, vi } from 'vitest';
+import { forgeWriteHeaders, recordWriteHeaders, type ForgeGraphNode } from '@sandforge/shared';
+import { BatchWriter, type WriteNodeInput } from './BatchWriter.js';
+import { IdRemapper } from '../IdRemapper.js';
+import { canonicalRecordId, toSaveOutcomes } from '../../../core/common/existingRecordMatch.js';
+import { notLinkedNote } from '../uniquePersonalFields.js';
+import { matchedOnTheRunsOwnNote, uncheckedRuleMatchNote } from '../duplicateRuleMatch.js';
+import { MATCHING_RULE, duplicateRuleOrg } from '../../../test/duplicateRuleOrg.js';
+import type { CleanedRecord } from './RecordCleaner.js';
+import type { ForgeExecutorDeps, ForgeProgressEvent } from '../ForgeExecutor.js';
+
+/*
+ * A contact the target's blocking duplicate rule matches to the copy of
+ * another person, a clone before having written it. The writer linked every
+ * row such a rule refused naming one record: matched on its anonymized last
+ * name, or on the number the contact point stage drew — which it does by
+ * default —, the row went under that person's record, its children with it.
+ */
+
+const SOURCE_ID = canonicalRecordId('003Fk00000QrStU') ?? '';
+const ANOTHERS = canonicalRecordId('003Fk00000AbCdE') ?? '';
+
+function contactNode(): ForgeGraphNode {
+  return {
+    objectApiName: 'Contact',
+    recordCount: 1,
+    fieldCount: 3,
+    status: 'idle',
+    progress: 0,
+    included: true,
+    piiFields: [],
+    anonymizeFields: [],
+    level: 0,
+    successCount: 0,
+    failureCount: 0,
+    errors: [],
+    createableFieldCount: 2,
+    estimatedSizeMB: 0,
+    estimatedApiCalls: 1,
+    batchStrategy: 'rest',
+  };
+}
+
+/**
+ * The contact as the writer is handed it: `sent` as the run sends it, `read`
+ * as read and cleaned, its contact points drawn.
+ */
+function contact(
+  sent: Record<string, unknown>,
+  read: Record<string, unknown>,
+  more: Partial<WriteNodeInput> & { drawn?: string[] } = {},
+): WriteNodeInput {
+  const { drawn, ...overrides } = more;
+  const built: CleanedRecord = {
+    source: { Id: SOURCE_ID, ...read },
+    cleaned: { ...read },
+    nullifiedFks: [],
+    ...(drawn ? { contactPointsDrawn: drawn } : {}),
+  };
+  return {
+    node: contactNode(),
+    records: [{ ...sent }],
+    cleanedRecords: [built],
+    fieldInfos: [
+      { name: 'Id', queryable: true, createable: false, isReference: false },
+      { name: 'LastName', queryable: true, createable: true, isReference: false },
+      { name: 'Phone', queryable: true, createable: true, isReference: false, type: 'phone' },
+    ],
+    creatableFields: new Set(['LastName', 'Phone']),
+    upsertMode: 'off',
+    targetOrgId: 'tgt',
+    targetKeyPrefix: '003',
+    remapper: new IdRemapper(),
+    waitIfPaused: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
+    onProgress: vi.fn<(e: ForgeProgressEvent) => void>(),
+    ...overrides,
+  };
+}
+
+/**
+ * The writer's deps on the org, writing as Forge does (`forgeWriteHeaders`),
+ * or with another module's headers, which ask the rule for no field.
+ */
+function writingTo(
+  org: ReturnType<typeof duplicateRuleOrg>,
+  more: {
+    headers?: Record<string, string>;
+    queryRecords?: ForgeExecutorDeps['queryRecords'];
+  } = {},
+): Pick<ForgeExecutorDeps, 'insertRecords' | 'upsertRecords' | 'queryRecords'> {
+  const headers = more.headers ?? forgeWriteHeaders({ applyAssignmentRules: false });
+  return {
+    insertRecords: async (_org, object, rows) =>
+      toSaveOutcomes(await org.connection.sobject(object).create(rows, { headers }), object),
+    queryRecords: more.queryRecords ?? (async () => []),
+  };
+}
+
+const ANONYMIZED = { LastName: 'Twin Lane' };
+const AS_READ = { LastName: 'Twin Martinez' };
+
+describe('BatchWriter — a row a blocking duplicate rule matched to the record of another', () => {
+  it('never links a row the rule matched on a value the run anonymized', async () => {
+    const org = duplicateRuleOrg({ blocks: true, twinOf: ANOTHERS });
+    const input = contact(ANONYMIZED, AS_READ, { writtenByTheRun: new Set(['LastName']) });
+
+    const result = await new BatchWriter(writingTo(org)).writeNode(input);
+
+    expect(input.remapper.get(SOURCE_ID)).toBeUndefined();
+    expect(result).toMatchObject({ linkedExistingCount: 0, failureCount: 1 });
+    expect(result.errorSamples[0]?.messages).toContain(
+      matchedOnTheRunsOwnNote('Contact', ['LastName']),
+    );
+  });
+
+  it('links a row the rule matched on values written as read', async () => {
+    const org = duplicateRuleOrg({ blocks: true, twinOf: ANOTHERS });
+    const input = contact(AS_READ, AS_READ);
+
+    const result = await new BatchWriter(writingTo(org)).writeNode(input);
+
+    expect(input.remapper.get(SOURCE_ID)).toBe(ANOTHERS);
+    expect(result).toMatchObject({ linkedExistingCount: 1, failureCount: 0 });
+  });
+
+  it('links a row whose phone the run drew when the rule compared its name alone', async () => {
+    // Refused for any field the run wrote, a second clone into a sandbox with
+    // a blocking rule lost every contact that had a phone.
+    const org = duplicateRuleOrg({ blocks: true, twinOf: ANOTHERS });
+    const drew = { ...AS_READ, Phone: '0639981234' };
+    const input = contact(drew, drew, { drawn: ['Phone'] });
+
+    const result = await new BatchWriter(writingTo(org)).writeNode(input);
+
+    expect(input.remapper.get(SOURCE_ID)).toBe(ANOTHERS);
+    expect(result.linkedExistingCount).toBe(1);
+  });
+
+  it('never links one the rule matched on the phone the run drew, and names the way out', async () => {
+    const org = duplicateRuleOrg({
+      blocks: true,
+      twinOf: ANOTHERS,
+      compares: ['LastName', 'Phone'],
+    });
+    const drew = { ...AS_READ, Phone: '0639981234' };
+    const input = contact(drew, drew, { drawn: ['Phone'] });
+
+    const result = await new BatchWriter(writingTo(org)).writeNode(input);
+
+    expect(input.remapper.get(SOURCE_ID)).toBeUndefined();
+    const note = matchedOnTheRunsOwnNote('Contact', ['Phone'], new Set(['Phone']));
+    expect(result.errorSamples[0]?.messages).toContain(note);
+    expect(note).toContain('--keep-contact-points');
+  });
+
+  it('reads the fields of the matching rule the refusal names when it lists none', async () => {
+    const org = duplicateRuleOrg({ blocks: true, twinOf: ANOTHERS });
+    const queryRecords = vi.fn(async () => [
+      { MatchingRule: { DeveloperName: MATCHING_RULE }, Field: 'LastName' },
+    ]);
+    const input = contact(ANONYMIZED, AS_READ, { writtenByTheRun: new Set(['LastName']) });
+
+    const result = await new BatchWriter(
+      writingTo(org, { headers: recordWriteHeaders(), queryRecords }),
+    ).writeNode(input);
+
+    expect(input.remapper.get(SOURCE_ID)).toBeUndefined();
+    expect(result.errorSamples[0]?.messages).toContain(
+      matchedOnTheRunsOwnNote('Contact', ['LastName']),
+    );
+    expect(queryRecords).toHaveBeenCalledWith(
+      'tgt',
+      expect.stringContaining('FROM MatchingRuleItem'),
+    );
+  });
+
+  it("refuses, when nothing says the rule's fields, a row the run anonymized, and says the match went unchecked", async () => {
+    const org = duplicateRuleOrg({ blocks: true, twinOf: ANOTHERS });
+    const failing = writingTo(org, {
+      headers: recordWriteHeaders(),
+      queryRecords: async () => {
+        throw new Error('INVALID_TYPE: sObject type MatchingRuleItem is not supported');
+      },
+    });
+    const anonymized = contact(ANONYMIZED, AS_READ, { writtenByTheRun: new Set(['LastName']) });
+    const drew = { ...AS_READ, Phone: '0639981234' };
+    const drawnAlone = contact(drew, drew, { drawn: ['Phone'] });
+
+    const refused = await new BatchWriter(failing).writeNode(anonymized);
+    const linked = await new BatchWriter(failing).writeNode(drawnAlone);
+
+    expect(anonymized.remapper.get(SOURCE_ID)).toBeUndefined();
+    expect(refused.errorSamples[0]?.messages).toContain(
+      uncheckedRuleMatchNote('Contact', ['LastName']),
+    );
+    // A drawn number alone is no reason: the rule most likely matched the name.
+    expect(drawnAlone.remapper.get(SOURCE_ID)).toBe(ANOTHERS);
+    expect(linked.linkedExistingCount).toBe(1);
+  });
+
+  it('never links a row a unique index refused on the fictional phone the run drew', async () => {
+    const deps = {
+      insertRecords: async () => [
+        {
+          id: '',
+          success: false,
+          errors: [
+            `DUPLICATE_VALUE: duplicate value found: Phone duplicates value on record with id: ${ANOTHERS}`,
+          ],
+        },
+      ],
+    };
+    const drew = { LastName: 'Martinez', Phone: '0639981234' };
+    const input = contact(drew, drew, { drawn: ['Phone'] });
+
+    const result = await new BatchWriter(deps).writeNode(input);
+
+    expect(input.remapper.get(SOURCE_ID)).toBeUndefined();
+    expect(result).toMatchObject({
+      linkedExistingCount: 0,
+      failureCount: 1,
+      alreadyExistsCount: 0,
+    });
+    expect(result.errorSamples[0]?.messages).toContain(notLinkedNote('Phone', 'contact-point'));
+  });
+});

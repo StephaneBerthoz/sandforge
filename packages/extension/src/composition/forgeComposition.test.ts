@@ -423,7 +423,7 @@ describe('initForgeComposition', () => {
     expect(createHeaders.length).toBeGreaterThan(0);
     expect(createHeaders.map(({ headers }) => headers)).toEqual(
       createHeaders.map(() => ({
-        'Sforce-Duplicate-Rule-Header': 'allowSave=true',
+        'Sforce-Duplicate-Rule-Header': 'allowSave=true; includeRecordDetails=true',
         'Sforce-Auto-Assign': 'FALSE',
       })),
     );

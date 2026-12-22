@@ -558,7 +558,8 @@ export interface AnonymizedRepeat {
   /**
    * Whether the row meets the value of `field` a row before it holds, or a
    * record the target holds, on a field the run writes itself — anonymized,
-   * or cut —: then counted refused, as the writer leaves it
+   * cut, or drawn by the contact point stage (`CleanedRecord.contactPointsDrawn`) —:
+   * then counted refused, as the writer leaves it
    * (`refusedOnAValueWritten`), never linked to the record that holds it.
    * False for a field written as read, which meets another as it did without
    * anonymization, and when there is no field.
@@ -569,7 +570,7 @@ export interface AnonymizedRepeat {
    */
   refused(
     payload: Record<string, unknown>,
-    built: Pick<CleanedRecord, 'cleaned'>,
+    built: Pick<CleanedRecord, 'cleaned' | 'contactPointsDrawn'>,
     field: string | undefined,
     written?: ReadonlySet<string>,
   ): boolean;
@@ -599,39 +600,52 @@ export function anonymizedRepeat(options: {
   summarize: (payload: Record<string, unknown>) => string;
 }): AnonymizedRepeat {
   const under = new Map<string, number>();
+  /** Of them, the contact points the run drew, the field not anonymized. */
+  const drew = new Map<string, number>();
   return {
     refused: (payload, built, field, written) => {
-      if (field === undefined || !writtenItself(field, payload[field], built.cleaned, written)) {
-        return false;
-      }
-      under.set(field, (under.get(field) ?? 0) + 1);
+      if (field === undefined) return false;
+      const drawn = built.contactPointsDrawn?.includes(field) === true && !written?.has(field);
+      if (!drawn && !writtenItself(field, payload[field], built.cleaned, written)) return false;
+      const counted = drawn ? drew : under;
+      counted.set(field, (counted.get(field) ?? 0) + 1);
       const { tally } = options;
       tally.failureCount++;
       if (tally.errorSamples.length < 3) {
         tally.errorSamples.push({
           recordSummary: options.summarize(payload),
-          messages: [
-            `DUPLICATE_VALUE: the value the run wrote in ${field}, anonymized or cut, meets ` +
-              'one the target would hold, and the target holds the field unique',
-            notLinkedNote(field),
-          ],
+          messages: drawn
+            ? [
+                `DUPLICATE_VALUE: the contact point the run drew in ${field} meets one the ` +
+                  'target would hold, and the target holds the field unique',
+                notLinkedNote(field, 'contact-point'),
+              ]
+            : [
+                `DUPLICATE_VALUE: the value the run wrote in ${field}, anonymized or cut, meets ` +
+                  'one the target would hold, and the target holds the field unique',
+                notLinkedNote(field),
+              ],
         });
       }
       return true;
     },
     say: (tell) => {
-      if (under.size === 0) return;
-      const rows = [...under.values()].reduce((sum, n) => sum + n, 0);
-      tell({
-        objectName: options.objectApiName,
-        status: 'running',
-        progress: 0,
-        message:
-          `[dry-run] ${options.objectApiName}: ${rows} would be refused, the value the run ` +
-          `wrote in ${[...under.keys()].join(', ')}, anonymized or cut, meeting one the target ` +
-          'would hold in a field it keeps unique: a row is linked to the record holding its ' +
-          'value only by a field written as read',
-      });
+      const line = (counted: ReadonlyMap<string, number>, what: (fields: string) => string) => {
+        if (counted.size === 0) return;
+        const rows = [...counted.values()].reduce((sum, n) => sum + n, 0);
+        tell({
+          objectName: options.objectApiName,
+          status: 'running',
+          progress: 0,
+          message:
+            `[dry-run] ${options.objectApiName}: ${rows} would be refused, ` +
+            `${what([...counted.keys()].join(', '))}, meeting one the target would hold in a ` +
+            'field it keeps unique: a row is linked to the record holding its value only by a ' +
+            'field written as read',
+        });
+      };
+      line(under, (fields) => `the value the run wrote in ${fields}, anonymized or cut`);
+      line(drew, (fields) => `the contact point the run drew in ${fields}`);
     },
   };
 }

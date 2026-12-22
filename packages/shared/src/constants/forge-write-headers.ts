@@ -13,8 +13,15 @@
  *   whoever the rules routed them to, and the new owner could be mailed.
  *   `FALSE` keeps the owner the run set; applying the rules is a choice the
  *   run makes (`ForgeConfig.applyAssignmentRules`, `--apply-assignment-rules`).
+ *
+ * A rule that blocks refuses a row all the same, naming the record it matched;
+ * Forge's header also asks it to say which fields it matched on
+ * (`includeRecordDetails=true`, `fieldDiffs`). Linked to that record by a
+ * match on a value the run wrote itself, a row went under another person's.
+ * The answer then carries the matched record's values too: the writers keep
+ * the field names alone (`duplicateRuleMatchOf`).
  */
-import { ALLOW_DUPLICATE_RULE_HEADER } from './duplicate-rules.js';
+import { ALLOW_DUPLICATE_RULE_HEADER, DUPLICATE_RULE_HEADER } from './duplicate-rules.js';
 
 /** The REST header that says whether the target applies its assignment rules. */
 export const AUTO_ASSIGN_HEADER = 'Sforce-Auto-Assign';
@@ -31,7 +38,7 @@ export interface ForgeWriteOptions {
  */
 export function forgeWriteHeaders(options: ForgeWriteOptions): Record<string, string> {
   return {
-    ...ALLOW_DUPLICATE_RULE_HEADER,
+    [DUPLICATE_RULE_HEADER]: 'allowSave=true; includeRecordDetails=true',
     [AUTO_ASSIGN_HEADER]: options.applyAssignmentRules ? 'TRUE' : 'FALSE',
   };
 }
@@ -51,5 +58,5 @@ export function forgeWriteHeaders(options: ForgeWriteOptions): Record<string, st
  * names one (`assignmentRuleId`), and no job these modules open does.
  */
 export function recordWriteHeaders(): Record<string, string> {
-  return forgeWriteHeaders({ applyAssignmentRules: false });
+  return { ...ALLOW_DUPLICATE_RULE_HEADER, [AUTO_ASSIGN_HEADER]: 'FALSE' };
 }

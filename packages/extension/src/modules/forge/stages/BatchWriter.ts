@@ -125,6 +125,15 @@ import {
 } from './contactPointForms.js';
 import type { OwedAtInsert } from '../ForgeRunStore.js';
 import { notLinkedNote, refusedOnAValueWritten, upsertKeyOfRows } from '../uniquePersonalFields.js';
+import {
+  anonymizedOfTheRow,
+  fieldsMatchedOn,
+  matchedOnTheRunsOwn,
+  matchedOnTheRunsOwnNote,
+  refusedByADuplicateRule,
+  uncheckedRuleMatchNote,
+} from '../duplicateRuleMatch.js';
+import { MatchingRuleItems } from '../matchingRuleItems.js';
 import type { PicklistField } from './RecordTypePicklists.js';
 import type { IdRemapper } from '../IdRemapper.js';
 
@@ -1133,6 +1142,12 @@ export class BatchWriter {
   private readonly backoff = new RetryStrategy({ initialDelay: RESEND_DELAY_MS });
 
   /**
+   * What the target's matching rules compare, read when a duplicate rule's
+   * refusal does not say: see `fieldsMatchedOn`.
+   */
+  private readonly matchingRules: MatchingRuleItems;
+
+  /**
    * @param wait - Waits out the delay before a call, or a row, is sent again.
    * @param splitting - The size each object's calls go at once a limit of the
    *   target's automation refused one, and the smaller calls the run allows
@@ -1153,6 +1168,7 @@ export class BatchWriter {
     private readonly splitting: LimitSplitting = limitSplitting(),
   ) {
     this.batchStrategy = batchStrategy ?? new ForgeBatchStrategyService();
+    this.matchingRules = new MatchingRuleItems(deps.queryRecords);
   }
 
   /**
@@ -2087,10 +2103,13 @@ export class BatchWriter {
       if (answer?.success && !again.has(i)) this.settle(write, answer, row);
     });
     write.remapper.persist();
-    await this.readWhatMayBeEmpty(
-      write,
-      answers.filter((answer): answer is InsertResult => answer !== undefined),
-    );
+    const given = answers.filter((answer): answer is InsertResult => answer !== undefined);
+    await this.readWhatMayBeEmpty(write, given);
+    // A duplicate rule's refusal that names its matching rule and not the
+    // fields it compared: the rule's items say them.
+    if (given.some((answer) => answer.duplicateMatch?.fields.length === 0)) {
+      await this.matchingRules.load(write.targetOrgId);
+    }
     rows.forEach((row, i) => {
       if (again.has(i)) return;
       const answer = answers[i];
@@ -2111,6 +2130,34 @@ export class BatchWriter {
     write.remapper.persist();
     // Closed once what it created is on disk: a reader of the call finds that first.
     if (callId !== undefined) write.calls?.answered(callId);
+  }
+
+  /**
+   * The fields a duplicate rule of the target matched a row on that the run
+   * did not write as read, when its refusal comes from one: known when the
+   * answer or the rule's items say them (`checked`), and of the fields the
+   * run anonymizes or cuts when neither does — not the contact points it
+   * drew, which would refuse every contact with a phone the rule never read.
+   * Undefined when the row may be linked.
+   *
+   * @param read - The row as read and cleaned, its contact points drawn.
+   * @param ownValues - The fields the run writes itself, those drawn among them.
+   */
+  private matchedOnTheRunsOwn(
+    write: NodeWrite,
+    result: InsertResult,
+    payload: Record<string, unknown>,
+    read: Record<string, unknown>,
+    ownValues: ReadonlySet<string> | undefined,
+  ): { fields: string[]; checked: boolean } | undefined {
+    if (!refusedByADuplicateRule(result.errors)) return undefined;
+    const matchedOn = fieldsMatchedOn(result.duplicateMatch, (rule) =>
+      this.matchingRules.itemsOf(write.targetOrgId, rule),
+    );
+    const fields = matchedOn
+      ? matchedOnTheRunsOwn(matchedOn, payload, read, ownValues ?? new Set())
+      : anonymizedOfTheRow(write.writtenByTheRun ?? new Set(), payload, read);
+    return fields.length > 0 ? { fields, checked: matchedOn !== undefined } : undefined;
   }
 
   /**
@@ -2324,13 +2371,24 @@ export class BatchWriter {
     this.rememberRefusedValues(write, result, payload);
     this.rememberRefusedOwners(write, result, payload);
     const existing = existingRecordOf(result, write.targetKeyPrefix);
-    // Refused for a value the run wrote — a pseudonym, a value cut —, the
-    // record named holds it by chance: another person's, never linked.
+    // Refused for a value the run wrote — a pseudonym, a value cut, a number
+    // the contact point stage drew —, the record named holds it by chance:
+    // another person's, never linked.
+    const drawn = new Set(built?.contactPointsDrawn);
+    const ownValues =
+      drawn.size > 0
+        ? new Set([...(write.writtenByTheRun ?? []), ...drawn])
+        : write.writtenByTheRun;
     const written =
       existing.kind === 'linked'
-        ? refusedOnAValueWritten(result.errors, payload, built?.cleaned, write.writtenByTheRun)
+        ? refusedOnAValueWritten(result.errors, payload, built?.cleaned, ownValues)
         : undefined;
-    if (existing.kind === 'linked' && written === undefined) {
+    // And a duplicate rule that matched it on one: see `duplicateRuleMatch.ts`.
+    const byRule =
+      existing.kind === 'linked' && written === undefined && built
+        ? this.matchedOnTheRunsOwn(write, result, payload, built.cleaned, ownValues)
+        : undefined;
+    if (existing.kind === 'linked' && written === undefined && byRule === undefined) {
       // The target refused the row because it holds it, and said which
       // record that is. The children link to it; nothing is written to
       // it — no update, and no pass-2 patch of its lookups, which would
@@ -2432,7 +2490,22 @@ export class BatchWriter {
       // value from the start, when it did.
       messages: [
         ...result.errors,
-        ...(written !== undefined ? [notLinkedNote(written)] : []),
+        ...(written !== undefined
+          ? [
+              notLinkedNote(
+                written,
+                drawn.has(written) && write.writtenByTheRun?.has(written) !== true
+                  ? 'contact-point'
+                  : 'anonymized',
+              ),
+            ]
+          : []),
+        ...(byRule?.checked === true
+          ? [matchedOnTheRunsOwnNote(objectApiName, byRule.fields, drawn)]
+          : []),
+        ...(byRule?.checked === false
+          ? [uncheckedRuleMatchNote(objectApiName, byRule.fields)]
+          : []),
         ...sentAgainNotes(row.refusals),
         ...(locked
           ? [

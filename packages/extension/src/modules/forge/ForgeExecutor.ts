@@ -59,7 +59,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { isNetworkError } from '../../core/common/isNetworkError.js';
 import { ARCHIVED_ACTIVITIES } from '../../core/removal/tableIds.js';
 import { logger } from '../../logger.js';
-import type { SaveErrorDetail } from '../../core/common/existingRecordMatch.js';
+import type { SaveErrorDetail, SaveOutcome } from '../../core/common/existingRecordMatch.js';
 import { asId18 } from '../../core/common/salesforceId.js';
 import { RecordScopeCache } from './RecordScopeCache.js';
 import { ScopedSoqlBuilder } from './ScopedSoqlBuilder.js';
@@ -443,8 +443,8 @@ export class ForgeAbortedError extends Error {
   }
 }
 
-/** Result of a single record insert operation. */
-export interface InsertResult {
+/** Result of one record insert, with a duplicate rule's match as `toSaveOutcome` reads it. */
+export interface InsertResult extends Pick<SaveOutcome, 'duplicateMatch'> {
   /** New Salesforce record ID. */
   id: string;
   /** Whether the insert succeeded. */
