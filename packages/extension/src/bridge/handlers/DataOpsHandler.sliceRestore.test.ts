@@ -279,6 +279,37 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
     for (const row of before) expect(valuesOf(org.row(row.Id))).toEqual(valuesOf(row));
   });
 
+  it('goes over a slice whose restore had rows refused again, and writes those rows alone', async () => {
+    settings['backup.maxRecordsPerObject'] = 100;
+    const rows = contactsOf(250);
+    const org = orgOf(rows);
+    const asked = { orgId: 'org-1', templateId: 'tpl-gdpr-standard', objects: ['Contact'] };
+    await send('dataops:anonymize', { ...asked, snapshot: true, slices: true }, 'run-1');
+    for (let n = 1; n <= 40; n++) org.refuse.set(idOf(n), 'Rule: no.');
+    await send('dataops:rollback', { orgId: 'org-1', operationId: 'run-1' }, 'rb-1');
+    expect(last('dataops:rollback:response')?.payload).toMatchObject({
+      status: 'partial',
+      totalRestored: 210,
+      totalFailed: 40,
+    });
+    const [first, ...others] = new BackupSetStore(config).get('run-1')?.objects[0].slices ?? [];
+    expect(first).toMatchObject({ state: 'masked' });
+    expect(first.restoredAt).toBeUndefined();
+    expect(others.map((slice) => slice.state)).toEqual(['restored', 'restored']);
+
+    org.refuse.clear();
+    await send('dataops:rollback', { orgId: 'org-1', operationId: 'run-1' }, 'rb-2');
+
+    expect(last('dataops:rollback:response')?.payload).toMatchObject({
+      status: 'success',
+      totalRestored: 40,
+      totalUnchanged: 60,
+      slices: [{ index: 1 }, { index: 2, skipped: true }, { index: 3, skipped: true }],
+    });
+    for (const row of rows) expect(valuesOf(org.row(row.Id))).toEqual(valuesOf(row));
+    expect(new BackupSetStore(config).get('run-1')?.objects[0].slices[0].state).toBe('restored');
+  });
+
   it('restores the slices asked for, and refuses one the set does not hold or a set restored already', async () => {
     const { org } = await maskedInSlices();
 

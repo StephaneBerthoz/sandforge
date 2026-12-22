@@ -964,10 +964,12 @@ sends no Bulk API batch.
   backup's restore goes -- the
   records deleted since brought back from the recycle bin, only the rows that
   differ written -- under one read of what the org runs, one Production
-  Guard question and one mute for the whole. Stopped part way, the same
-  **Restore all** carries on from the first slice not restored; with **Write
-  every row of the backup back** ticked in its question, it puts every slice
-  back again. A
+  Guard question and one mute for the whole. A slice counts as put back once
+  the org holds every row of it as the backup does: stopped part way, or with
+  rows the org refused or holds otherwise after the write, the same **Restore
+  all** takes up the slices left and writes the rows that still differ; with
+  **Write every row of the backup back** ticked in its question, it puts every
+  slice back again. A
   set whose every slice was put back already says when, and writes nothing
 - **Person accounts: accounts before contacts.** A person account and its
   contact are one person, with one name, email and phones: the object masked

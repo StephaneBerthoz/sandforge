@@ -4853,9 +4853,9 @@ export class DataOpsHandler implements DomainHandler {
             failed: failureCount,
             unchanged: unchangedCount,
           });
-          // Noted once it is written back whole: after a cancel, the same
-          // restore carries on at the first slice not noted.
-          if (!cancelled && restoreSet) {
+          // Noted once it is written back whole: after a cancel, or rows the
+          // org refused or holds otherwise, the same restore takes it up again.
+          if (!cancelled && restoreSet && failureCount + notHeldCount === 0) {
             obj.slice.restoredAt = new Date().toISOString();
             obj.slice.state = 'restored';
             restoreSet.lastActivityAt = obj.slice.restoredAt;
@@ -5002,7 +5002,7 @@ export class DataOpsHandler implements DomainHandler {
         ...(cancelled ? { cancelled: true } : {}),
         ...(released ? { mutedAutomation: released } : {}),
         ...(duplicates ? { duplicates } : {}),
-        ...(restoreSet ? { slices: sliceResults } : {}),
+        ...(restoreSet ? { slices: sliceResults.sort((a, b) => a.index - b.index) } : {}),
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id} status=${status}`);
