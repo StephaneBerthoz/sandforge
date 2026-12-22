@@ -5120,6 +5120,7 @@
     "retryFailedHint": "Retry failed runs the clone again: what this run could not write is written, linked to what it did write, which is not written a second time.",
     "retryStopped": "Write the rest",
     "retryStoppedHint": "Write the rest runs the clone again: what this run did not write before it stopped is written, linked to what it did write, which is not written a second time.",
+    "retryLostCallHint": "A call this run sent was never answered, so the target may already hold the records it carried. The retry looks for them in the target first: it links to those it finds, and asks you before it writes any it cannot tell.",
     "resumeRun": "Resume where it stopped",
     "resumeRunHint": "Resume takes this run up from the journal SandForge kept of it: a clone of whole tables reads each object after the last record this run wrote, a clone of one record reads its records again and links to those this run wrote, and the lookups and statuses it still owed are filled in. Nothing it wrote is written a second time.",
     "retrySkipped": "Retry skipped objects",

@@ -1110,5 +1110,140 @@ describe('a run taken up where it stopped', () => {
       expect(asked.jobsUnderway[0].minutesLeft).toBeLessThanOrEqual(47);
       expect(refusal('wv-resume')).toMatchObject({ code: 'WRITE_DECLINED' });
     });
+
+    describe('or was never answered, in a run that went on to its end and is retried', () => {
+      /** The run: its one call threw once it was out, and its contact counted as failed. */
+      const PARTIAL: ForgeExecutionResult = {
+        ...DONE,
+        forgeId: 'forge-partial',
+        status: 'partial',
+        idRemapCount: 0,
+        createdCount: 0,
+        idRemapTable: {},
+        idRemapCreated: [],
+        mayHaveBeenWritten: [{ objectApiName: 'Contact', sourceIds: [CONTACT] }],
+      };
+      const questions: unknown[] = [];
+      let answer = true;
+
+      beforeEach(() => {
+        questions.length = 0;
+        answer = true;
+        deps.infraServices = {
+          productionGuard: new ProductionGuard({
+            requestRunConfirmation: async (question) => {
+              questions.push(question);
+              return answer;
+            },
+          }),
+        } as unknown as HandlerDeps['infraServices'];
+      });
+
+      /** Run it, its call kept in its journal as it went. */
+      async function ranWithACallLost(): Promise<ForgeExecutionResult> {
+        const { handler } = windowRunning(async (_graph, _config, options) => {
+          const store = options?.stream?.store;
+          store?.beginPart(new Date());
+          const fields = fingerprintFields([SENT]);
+          store?.sent('Contact', fields, [
+            { sourceId: CONTACT, fingerprint: rowFingerprint(SENT, fields) },
+          ]);
+          return { ...PARTIAL };
+        });
+        await send(handler, 'wv-execute', 'forge:execute', { graph: GRAPH, config: CONFIG });
+        const [entry] = await history(handler);
+        questions.length = 0;
+        return entry;
+      }
+
+      /** Retry it, as its results page asks for it: what the clone was handed. */
+      async function retried(id = 'wv-retry'): Promise<ExecuteOptions | undefined> {
+        const { handler, execute } = windowRunning(throughTheGate);
+        await send(handler, id, 'forge:execute', {
+          graph: GRAPH,
+          config: CONFIG,
+          retryOf: PARTIAL.forgeId,
+        });
+        return execute.mock.calls[0]?.[2] as ExecuteOptions | undefined;
+      }
+
+      it('links to the contact when the target holds it, and asks nothing', async () => {
+        await ranWithACallLost();
+        targetHolding([{ Id: NEW_CONTACT, ...SENT }]);
+
+        const options = await retried();
+
+        expect(options?.writtenBefore).toEqual({ [CONTACT]: NEW_CONTACT });
+        // It went through no second pass: its lookups are looked at.
+        expect(options?.retried?.lookupsFilledIn).toBe(false);
+        expect(questions).toEqual([]);
+        // The run it belongs to takes it back with its records.
+        const kept = configStore
+          .get<ForgeExecutionResult[]>('forge:history')
+          ?.find((run) => run.forgeId === PARTIAL.forgeId);
+        expect(kept?.idRemapCreated).toEqual([{ objectApiName: 'Contact', sourceIds: [CONTACT] }]);
+      });
+
+      it('writes the contact when the target does not hold it, and asks nothing', async () => {
+        await ranWithACallLost();
+        targetHolding([]);
+
+        const options = await retried();
+
+        expect(options?.writtenBefore).toEqual({});
+        expect(questions).toEqual([]);
+      });
+
+      it('asks before it writes a contact the target may hold already, and writes nothing when declined', async () => {
+        await ranWithACallLost();
+        targetHolding([
+          { Id: NEW_CONTACT, ...SENT },
+          { Id: '003000000000902AAA', ...SENT },
+        ]);
+        answer = false;
+
+        await retried();
+
+        expect(questions).toEqual([
+          expect.objectContaining({
+            stage: 'write',
+            mayBeInTarget: [{ objectApiName: 'Contact', rows: 1 }],
+          }),
+        ]);
+        expect(refusal('wv-retry')).toMatchObject({ code: 'WRITE_DECLINED' });
+        // Asked again, it asks again.
+        answer = true;
+        questions.length = 0;
+        await retried('wv-again');
+        expect(questions).toHaveLength(1);
+      });
+
+      it('asks too when the run kept no journal to look for it by', async () => {
+        configStore.set('forge:history', [{ ...PARTIAL, targetOrgId: 'tgt-org' }]);
+        targetHolding([]);
+
+        await retried();
+
+        expect(questions).toEqual([
+          expect.objectContaining({ mayBeInTarget: [{ objectApiName: 'Contact', rows: 1 }] }),
+        ]);
+      });
+
+      it('waits for a target it cannot read, and goes on once it answers', async () => {
+        await ranWithACallLost();
+        vi.mocked(getJsforceConnection).mockRejectedValue(
+          new Error('INVALID_SESSION_ID: Session expired or invalid'),
+        );
+
+        expect(await retried()).toBeUndefined();
+
+        expect(refusal('wv-retry')).toMatchObject({ code: 'RETRY_UNAVAILABLE' });
+        expect(refusal('wv-retry')?.message).toContain(
+          'Reconnect DEV on Organizations if its session expired, then retry.',
+        );
+        targetHolding([{ Id: NEW_CONTACT, ...SENT }]);
+        expect((await retried('wv-again'))?.writtenBefore).toEqual({ [CONTACT]: NEW_CONTACT });
+      });
+    });
   });
 });

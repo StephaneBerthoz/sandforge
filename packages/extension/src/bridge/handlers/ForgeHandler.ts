@@ -299,11 +299,17 @@ import {
 } from '../../modules/forge/runResult.js';
 import {
   leftBeforeTheRetry,
-  leftByTheLine,
   lineOfRuns,
   removedInItsLine,
-  type RunRetried,
 } from '../../modules/forge/runRetried.js';
+import {
+  RETRIED_WHILE_WRITTEN,
+  runToRetry,
+  targetUnreadForRetry,
+  withoutRowsSettled,
+  type LostCallsLookedFor,
+  type RunToRetry,
+} from '../../modules/forge/runToRetry.js';
 import {
   lookupsLeftEmptyByTheRun,
   RunVerifier,
@@ -356,10 +362,8 @@ import {
   rootsCapOf,
   rootsQueryOf,
   rootsQueryRefusedStop,
-  rootsSha256,
   rootsStatement,
   rootsStorageStop,
-  sortedRootIds,
 } from '../../modules/forge/stages/QueryRoots.js';
 import {
   RootPlanError,
@@ -987,16 +991,6 @@ function drawRefusalForThePage(refusal: ForgeRunGateError): ForgeRunGateError {
     ...(refusal.sample ? { sample: refusal.sample } : {}),
   });
 }
-
-/**
- * Why a retry of a clone from the records a query chose is refused: the
- * roots the run it retries wrote under are kept nowhere any more, and a
- * retry writes no other records than those.
- */
-const ROOTS_OF_THE_RUN_RETRIED_GONE =
-  'The run to retry cloned the records its query chose, and neither its journal nor its entry ' +
-  'in the history keeps them any more: retried, it would write the records its query chooses ' +
-  'now, which may be others. Run the clone again from Review.';
 
 /**
  * Why a sample of the whole org was refused before anything was read: its
@@ -3024,11 +3018,18 @@ export class ForgeHandler implements DomainHandler {
       (await leftBeforeTheRetry(resume.forgeId, this.loadHistory(), (run) => this.withIdsOf(run)));
     /** Of a retry, the journal of the run it retries, which keeps the plan of its sample. */
     let retriedJournal: { journalId?: string } | undefined;
+    /** Of a retry, the rows the target may hold of the calls the runs before it never had an answer of. */
+    let perhapsWritten: RunToRetry['perhapsWritten'];
     /** Of a retry of a clone from records, the roots the run it retries wrote under. */
     let retriedRoots: StoredRoots | undefined;
     // What a resumed part goes on from is in the journal it goes on in.
     if (retryOf !== undefined && !resume) {
-      const base = await this.runToRetry(retryOf, config.targetOrgId);
+      const base = await runToRetry(retryOf, config.targetOrgId, {
+        history: this.loadHistory(),
+        journal: this.runJournal,
+        withIdsOf: (run) => this.withIdsOf(run),
+        lookForLostCalls: (run) => this.lostCallsLookedFor(run),
+      });
       if ('refused' in base) {
         recordWriteRun(this.deps, {
           action: 'forge_execute',
@@ -3053,6 +3054,7 @@ export class ForgeHandler implements DomainHandler {
       retried = base.left;
       retriedJournal = base.journalId !== undefined ? { journalId: base.journalId } : {};
       retriedRoots = base.roots;
+      perhapsWritten = base.perhapsWritten;
     }
 
     // Production guard check on the target org — same policy as sync/seed
@@ -3319,10 +3321,10 @@ export class ForgeHandler implements DomainHandler {
     let store: ForgeRunStore | undefined;
     /** The user the run writes as, read from the target before its journal begins; see `runUserOf`. */
     let runUserId: string | undefined;
-    /** Of a resume, the rows of the calls under way when its run stopped that the target may hold. */
-    let mayBeInTarget: InFlightObjectRows[] | undefined;
+    /** Of a resume or a retry, the rows of the calls never answered that the target may hold. */
+    let mayBeInTarget = perhapsWritten?.rows;
     /** Of those, the rows of the Bulk API jobs the org has not ended, with each job: see `jobsUnderwayOf`. */
-    let jobsUnderway: InFlightJobUnderway[] | undefined;
+    let jobsUnderway = perhapsWritten?.jobsUnderway;
     /**
      * Let the journal's file go, once. Closed as the executor settles and
      * again as the run ends, a file on disk refused the second close (EBADF)
@@ -4148,7 +4150,11 @@ export class ForgeHandler implements DomainHandler {
       // records refused dropped it, its Retry drawing another sample in place
       // of the plan it had written most of.
       const keepsItsJournal =
-        counted.remapInJournal === true || (sample !== undefined && counted.status !== 'success');
+        counted.remapInJournal === true ||
+        (sample !== undefined && counted.status !== 'success') ||
+        // The calls it never had an answer of are looked for by what its
+        // journal kept of them, before a retry or a removal.
+        counted.mayHaveBeenWritten !== undefined;
       const inJournal =
         keepsItsJournal && store && journalId
           ? { journalId, journalPart: Math.max(0, store.partCount - 1) }
@@ -4721,110 +4727,6 @@ export class ForgeHandler implements DomainHandler {
       );
       return taken;
     }
-  }
-
-  /**
-   * What the run `forgeId` left in `targetOrgId`, for a retry of it: source to
-   * target ids, as its entry in the history keeps them — or why it cannot be
-   * retried.
-   *
-   * A run whose records were removed, or one built on such a run by an
-   * earlier retry, left nothing to link to: a retry of it would write the
-   * rows it failed against records that are gone. A run of another target, or
-   * one recorded before runs kept their ids, says nothing of this target.
-   *
-   * Of a clone from the records a query chose, the roots it wrote under too
-   * (`rootsOfTheRunRetried`): the retry writes those, not what its query or
-   * a simulation since chooses. A run whose roots are kept nowhere any more
-   * is refused rather than retried with others.
-   */
-  private async runToRetry(
-    forgeId: string,
-    targetOrgId: string,
-  ): Promise<
-    | { written: Record<string, string>; left: RunRetried; journalId?: string; roots?: StoredRoots }
-    | { refused: string }
-  > {
-    const history = this.loadHistory();
-    const entry = history.find((e) => e.forgeId === forgeId);
-    if (!entry) {
-      return {
-        refused:
-          'The run to retry is no longer in the history, so what it wrote is not known. Run the clone again from Review.',
-      };
-    }
-    if (entry.targetOrgId !== targetOrgId) {
-      return { refused: 'The run to retry wrote to another org than this one.' };
-    }
-    if (!entry.idRemapTable) {
-      return {
-        refused:
-          'The run to retry kept no record of what it wrote. Run the clone again from Review.',
-      };
-    }
-    const run = removedInItsLine(entry, history);
-    if (run?.undo) {
-      return {
-        refused:
-          `The records ${run === entry ? 'the run to retry created' : 'a run it was built on created'} ` +
-          `were removed on ${run.undo.removedAt}: there is nothing to retry against. Run the clone again from Review.`,
-      };
-    }
-    // A run past the bound wrote what its journal says, every part of it.
-    const read = await this.withIdsOf(entry);
-    if ('gone' in read) return { refused: read.gone };
-    const roots = entry.roots ? await this.rootsOfTheRunRetried(entry) : undefined;
-    if (entry.roots && !roots) return { refused: ROOTS_OF_THE_RUN_RETRIED_GONE };
-    // Its journal, beside which the plan of its sample is kept while it is.
-    return {
-      written: read.entry.idRemapTable ?? {},
-      left: await leftByTheLine(lineOfRuns(entry, history), (run) => this.withIdsOf(run)),
-      ...(entry.journalId !== undefined ? { journalId: entry.journalId } : {}),
-      ...(roots ? { roots } : {}),
-    };
-  }
-
-  /**
-   * The roots the clone from records `entry` wrote under, for a retry of it
-   * to write again: as its journal names them while it is kept
-   * (`ForgeRunJournalRead.roots`) — a run stopped part way, or past the
-   * bound —, else as its entry in the history names them one by one
-   * (`ForgeRunRoots.ids`), the journal of a run that ended having gone with
-   * it. Each held to the SHA-256 the run took of its ids. Undefined when
-   * neither holds them whole.
-   */
-  private async rootsOfTheRunRetried(
-    entry: ForgeExecutionResult,
-  ): Promise<StoredRoots | undefined> {
-    const ran = entry.roots;
-    if (!ran) return undefined;
-    const journal = this.runJournal;
-    if (entry.journalId !== undefined && journal) {
-      const kept = await journal.read(entry.journalId).catch((err: unknown) => {
-        logger.warn(
-          `Forge retry: the journal of the run retried could not be read (${extractErrorMessage(err)})`,
-        );
-        return undefined;
-      });
-      const named = kept?.roots;
-      if (
-        named &&
-        named.objectApiName.toLowerCase() === ran.objectApiName.toLowerCase() &&
-        rootsSha256(named.ids) === named.sha256
-      ) {
-        return named;
-      }
-    }
-    if (!ran.ids || ran.idsLeftOut !== undefined || ran.ids.length !== ran.asked) return undefined;
-    const ids = sortedRootIds(ran.ids.map((root) => root.source));
-    if (rootsSha256(ids) !== ran.sha256) return undefined;
-    return {
-      objectApiName: ran.objectApiName,
-      ids,
-      sha256: ran.sha256,
-      readAt: ran.readAt,
-      ...(ran.query ? { query: { ...ran.query } } : {}),
-    };
   }
 
   /**
@@ -6896,6 +6798,7 @@ export class ForgeHandler implements DomainHandler {
     targetOrgId: string;
     journalId: string;
     removedBefore: boolean;
+    retry?: true;
   }): Promise<
     | { reconciled?: InFlightReconciliation; callsNotLookedFor?: number; journalRead?: true }
     | { unread: string }
@@ -6930,6 +6833,7 @@ export class ForgeHandler implements DomainHandler {
       }
       return { reconciled, journalRead: true };
     } catch (err: unknown) {
+      if (run.retry) return { unread: targetUnreadForRetry(org, extractErrorMessage(err)) };
       return {
         unread:
           `${org} could not be read for the insert calls this run had under way when it ` +
@@ -6937,6 +6841,29 @@ export class ForgeHandler implements DomainHandler {
           `calls wrote would stay behind. Nothing was deleted. Reconnect ${org} on Organizations ` +
           'if its session expired, then remove the run again.',
       };
+    }
+  }
+
+  /**
+   * The calls `entry` never had an answer of looked for in the target, for a
+   * retry of it: what was found taken into its entry, what the search settled
+   * asked about no more. Refused while another run writes its journal.
+   */
+  private async lostCallsLookedFor(entry: ForgeExecutionResult): Promise<LostCallsLookedFor> {
+    const { forgeId, journalId, targetOrgId } = entry;
+    if (!journalId || !targetOrgId || !entry.idRemapCreated) return { entry };
+    const lock = this.lockToRemove(journalId, targetOrgId, RETRIED_WHILE_WRITTEN);
+    if (lock && 'busy' in lock) return { refused: lock.busy };
+    try {
+      const run = { forgeId, journalId, targetOrgId, removedBefore: false, retry: true as const };
+      const looked = await this.callsLookedForBeforeRemoval(run);
+      if ('unread' in looked) return { refused: looked.unread };
+      const { reconciled } = looked;
+      if (!reconciled) return { entry };
+      const settled = withoutRowsSettled(entry, reconciled);
+      return { entry: await this.withRowsFoundAfterStop(settled, reconciled.found), reconciled };
+    } finally {
+      lock?.release();
     }
   }
 
@@ -9105,10 +9032,13 @@ export class ForgeHandler implements DomainHandler {
    * read it refuses the removal, in the same words. A lock that cannot be
    * written costs the removal its lock, as it costs a run, and is said in
    * the log. Nothing when the window keeps no journals.
+   *
+   * @param why - What going on would do under the run at work, and when to come back.
    */
   private lockToRemove(
     journalId: string,
     targetOrgId: string | undefined,
+    why = 'Removing its records now would delete under it what it goes on writing; remove them once it has ended.',
   ): { release(): void } | { busy: string } | undefined {
     const journal = this.runJournal;
     if (!journal) return undefined;
@@ -9130,8 +9060,7 @@ export class ForgeHandler implements DomainHandler {
     if (!('busy' in taken)) return taken;
     return {
       busy:
-        `${capitalized(forgeRunWritingWords(taken.busy))}. Removing its records now would ` +
-        'delete under it what it goes on writing; remove them once it has ended. ' +
+        `${capitalized(forgeRunWritingWords(taken.busy))}. ${why} ` +
         `${capitalized(forgeRunStopWords(taken.busy))}. Nothing was read or written.`,
     };
   }

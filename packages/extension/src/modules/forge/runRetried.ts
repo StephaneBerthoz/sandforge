@@ -39,6 +39,7 @@ export type RunInItsLine = Pick<
   | 'resumed'
   | 'errors'
   | 'lookupsLeftEmptyByFilter'
+  | 'mayHaveBeenWritten'
 >;
 
 /**
@@ -81,6 +82,8 @@ function filledInItsLookups(run: RunInItsLine): boolean {
     run.interrupted !== true &&
     run.status !== 'failure' &&
     (run.lookupsLeftEmptyByFilter ?? []).length === 0 &&
+    // A row found in the target since went through no second pass.
+    run.mayHaveBeenWritten === undefined &&
     !(run.errors ?? []).some(
       (error) => error.objectApiName === '__pass2__' && error.failedCount > 0,
     )
@@ -144,11 +147,7 @@ export async function leftByTheLine<Run>(
  */
 export async function leftBeforeTheRetry<
   Run extends Pick<ForgeExecutionResult, 'forgeId' | 'retryOf' | 'resumed'>,
->(
-  forgeId: string,
-  history: readonly Run[],
-  idsOf: IdsOf<Run>,
-): Promise<RunRetried | undefined> {
+>(forgeId: string, history: readonly Run[], idsOf: IdsOf<Run>): Promise<RunRetried | undefined> {
   const line = lineOfRuns(
     history.find((run) => run.forgeId === forgeId),
     history,

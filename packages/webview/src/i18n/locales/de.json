@@ -5120,6 +5120,7 @@
     "retryFailedHint": "„Fehlgeschlagene wiederholen“ führt den Klon erneut aus: Was dieser Lauf nicht schreiben konnte, wird geschrieben und mit dem verknüpft, was er geschrieben hat; das wird kein zweites Mal geschrieben.",
     "retryStopped": "Rest schreiben",
     "retryStoppedHint": "„Rest schreiben“ führt den Klon erneut aus: Was dieser Lauf vor dem Anhalten nicht geschrieben hat, wird geschrieben und mit dem verknüpft, was er geschrieben hat; das wird kein zweites Mal geschrieben.",
+    "retryLostCallHint": "Ein Aufruf dieses Laufs blieb ohne Antwort; das Ziel enthält seine Datensätze also vielleicht schon. Die Wiederholung sucht sie zuerst im Ziel: Gefundene verknüpft sie, und bevor sie Datensätze schreibt, bei denen das offen bleibt, fragt sie nach.",
     "resumeRun": "Dort fortsetzen, wo er stoppte",
     "resumeRunHint": "Fortsetzen nimmt diesen Lauf aus dem Journal wieder auf, das SandForge von ihm geführt hat: Ein Klon ganzer Tabellen liest jedes Objekt nach dem letzten Datensatz, den dieser Lauf geschrieben hat, ein Klon eines Datensatzes liest seine Datensätze erneut und verknüpft sich mit denen, die dieser Lauf geschrieben hat, und die Lookups und Status, die er noch schuldete, werden gesetzt. Nichts, was er geschrieben hat, wird ein zweites Mal geschrieben.",
     "retrySkipped": "Übersprungene Objekte wiederholen",

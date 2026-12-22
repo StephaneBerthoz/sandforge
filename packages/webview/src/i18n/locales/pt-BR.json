@@ -5120,6 +5120,7 @@
     "retryFailedHint": "Repetir falhos executa o clone de novo: o que esta execução não conseguiu gravar é gravado, vinculado ao que ela gravou, que não é gravado uma segunda vez.",
     "retryStopped": "Gravar o restante",
     "retryStoppedHint": "Gravar o restante executa o clone de novo: o que esta execução não gravou antes de ser interrompida é gravado, vinculado ao que ela gravou, que não é gravado uma segunda vez.",
+    "retryLostCallHint": "Uma chamada enviada por esta execução ficou sem resposta, então o destino talvez já contenha os registros que ela levava. A nova tentativa os procura primeiro no destino: vincula-se aos que encontra e pergunta antes de gravar aqueles sobre os quais não consegue saber.",
     "resumeRun": "Retomar de onde parou",
     "resumeRunHint": "Retomar continua esta execução a partir do diário que o SandForge guardou dela: uma clonagem de tabelas inteiras lê cada objeto após o último registro que ela gravou, uma clonagem de um registro lê seus registros de novo e se vincula aos que ela gravou, e as pesquisas e os status que ela ainda devia são preenchidos. Nada do que ela gravou é gravado uma segunda vez.",
     "retrySkipped": "Repetir objetos ignorados",

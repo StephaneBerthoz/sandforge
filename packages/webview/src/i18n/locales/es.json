@@ -5120,6 +5120,7 @@
     "retryFailedHint": "Reintentar fallidos vuelve a ejecutar el clon: lo que esta ejecución no pudo escribir se escribe, vinculado a lo que sí escribió, que no se escribe una segunda vez.",
     "retryStopped": "Escribir el resto",
     "retryStoppedHint": "Escribir el resto vuelve a ejecutar el clon: lo que esta ejecución no escribió antes de detenerse se escribe, vinculado a lo que sí escribió, que no se escribe una segunda vez.",
+    "retryLostCallHint": "Una llamada que envió esta ejecución quedó sin respuesta, así que el destino quizá ya contenga los registros que llevaba. El reintento los busca primero en el destino: se vincula a los que encuentra y le pregunta antes de escribir aquellos de los que no puede saberlo.",
     "resumeRun": "Reanudar donde se detuvo",
     "resumeRunHint": "Reanudar retoma esta ejecución desde el diario que SandForge guardó de ella: una clonación de tablas enteras lee cada objeto después del último registro que escribió, una clonación de un registro vuelve a leer sus registros y se vincula a los que escribió, y se completan las búsquedas y los estados que aún debía. Nada de lo que escribió se escribe por segunda vez.",
     "retrySkipped": "Reintentar objetos omitidos",

@@ -1251,6 +1251,9 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
                       data-testid="forge-retry-failed-hint"
                     >
                       {t(retryHint)}
+                      {/* A call without an answer is looked for before its rows are written again. */}
+                      {(result.mayHaveBeenWritten?.length ?? 0) > 0 &&
+                        ` ${t('forgeRun.retryLostCallHint')}`}
                     </p>
                   )}
                   {/* Why the run is not retried, and what cloning the org again leaves. */}

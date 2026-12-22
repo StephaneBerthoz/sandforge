@@ -5903,7 +5903,7 @@ test('the Forge reference says what a sample keeps, how it is drawn and what it 
   );
   assert.match(
     handler,
-    /counted\.remapInJournal === true \|\| \(sample !== undefined && counted\.status !== 'success'\)/,
+    /counted\.remapInJournal === true \|\|\s+\(sample !== undefined && counted\.status !== 'success'\)/,
   );
 
   // No file with a sample.

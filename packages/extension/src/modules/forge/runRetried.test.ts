@@ -44,7 +44,10 @@ describe('the line of a run', () => {
       kept: 0,
       refused: 0,
     };
-    const removed = [{ forgeId: 'second', retryOf: 'first' }, { forgeId: 'first', undo }];
+    const removed = [
+      { forgeId: 'second', retryOf: 'first' },
+      { forgeId: 'first', undo },
+    ];
 
     expect(removedInItsLine(removed[0], removed)?.forgeId).toBe('first');
     expect(removedInItsLine(history[0], history)).toBeUndefined();
@@ -104,6 +107,10 @@ describe('what the line of a run retried left in the target', () => {
           { objectApiName: 'Contact', field: 'AccountId', records: 1, recordIds: ['003'] },
         ],
       },
+    ],
+    [
+      'never had the answer of a call, the rows it found in the target since included',
+      { mayHaveBeenWritten: [] },
     ],
   ])('has the lookups read back of a run that %s', (_what, over) => {
     expect(whatTheLineLeft([run(over)]).lookupsFilledIn).toBe(false);

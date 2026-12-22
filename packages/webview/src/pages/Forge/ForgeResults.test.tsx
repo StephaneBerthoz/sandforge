@@ -1784,6 +1784,28 @@ describe('ForgeResults', () => {
       );
     });
 
+    it('says it looks for the records of a call that was never answered before it writes them', () => {
+      failedRun();
+      const lost = {
+        ...mockResult,
+        forgeId: 'forge-lost',
+        mayHaveBeenWritten: [{ objectApiName: 'Account', sourceIds: ['001000000000001AAA'] }],
+      };
+      mockResult = lost as typeof mockResult;
+      const { unmount } = render(<ForgeResults />);
+      expect(screen.getByTestId('forge-retry-failed-hint').textContent).toBe(
+        'Retry failed runs the clone again: what this run could not write is written, linked to what it did write, which is not written a second time. A call this run sent was never answered, so the target may already hold the records it carried. The retry looks for them in the target first: it links to those it finds, and asks you before it writes any it cannot tell.',
+      );
+      unmount();
+
+      // Settled by a retry before: nothing left to look for.
+      mockResult = { ...lost, mayHaveBeenWritten: [] } as typeof mockResult;
+      render(<ForgeResults />);
+      expect(screen.getByTestId('forge-retry-failed-hint').textContent).not.toContain(
+        'never answered',
+      );
+    });
+
     it('is offered for an object the run added beyond the graph and could not read', () => {
       mockResult = {
         ...makeMockResult(),

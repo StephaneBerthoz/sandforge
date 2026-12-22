@@ -1482,7 +1482,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     }).split('\n');
 
     expect(lines.slice(-2)).toEqual([
-      '200 Contact records may already be in DEV: the insert call that sent them was under way when the run stopped, and DEV holds records the resume cannot tell from them. Execute writes them all the same, and each may then be there twice.',
+      '200 Contact records may already be in DEV: the call that sent them was never answered, and nothing in DEV says for certain whether it took them. Execute writes them all the same, and each may then be there twice.',
       'The records have been read, and nothing has been written yet.',
     ]);
   });
@@ -1511,7 +1511,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
 
     expect(lines.slice(-3)).toEqual([
       '2522 Case records went in Bulk API job 750000000000001AAA, which DEV holds open with 0 of its rows processed: the run stopped before it closed it, and closed, it would still write them. Resume again in about 47 minutes: the job is then aborted if it is still open, and the records written. Execute writes them now all the same, and each may then be there twice.',
-      '1 Contact records may already be in DEV: the insert call that sent them was under way when the run stopped, and DEV holds records the resume cannot tell from them. Execute writes them all the same, and each may then be there twice.',
+      '1 Contact records may already be in DEV: the call that sent them was never answered, and nothing in DEV says for certain whether it took them. Execute writes them all the same, and each may then be there twice.',
       'The records have been read, and nothing has been written yet.',
     ]);
     expect(lines.join('\n')).not.toContain('Case records may already be in DEV');

@@ -959,9 +959,14 @@ the request was out, the edge saying the org failed it (502, 504) — may have
 written any of its rows: the object stops there, as at any call that throws,
 and the call is never sent again, since the rows the target wrote would be
 written twice. Its sample comes first among the object's and says the target
-may hold any of those rows and which is unknown; they are counted failed, are
-not among the records the run created, and removing its records does not reach
-them. A call the target refuses whole for its API request limit
+may hold any of those rows and which is unknown; they are counted failed, and
+are not among the records the run created. The run's journal is kept for them,
+and Retry, like Remove created records, looks for them in the target first, as
+a resume does: a row it finds is the run's, linked to and not written again; a
+row that is not there is written; before it writes one it cannot tell, it says
+how many the target may then hold twice, and asks. A target that cannot be
+read refuses the retry, which works again once the org is reconnected. A call
+the target refuses whole for its API request limit
 (`REQUEST_LIMIT_EXCEEDED`) stops the object without a retry, and its sample
 says so; one it refuses for anything else stops it as before, its rows not
 written.

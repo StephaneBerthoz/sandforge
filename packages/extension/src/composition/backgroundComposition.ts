@@ -1841,7 +1841,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
     if (rows <= 0) continue;
     lines.push(
       vscode.l10n.t(
-        '{0} {1} records may already be in {2}: the insert call that sent them was under way when the run stopped, and {2} holds records the resume cannot tell from them. Execute writes them all the same, and each may then be there twice.',
+        '{0} {1} records may already be in {2}: the call that sent them was never answered, and nothing in {2} says for certain whether it took them. Execute writes them all the same, and each may then be there twice.',
         rows,
         objectApiName,
         question.org,

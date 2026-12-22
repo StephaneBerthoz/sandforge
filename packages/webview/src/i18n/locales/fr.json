@@ -5120,6 +5120,7 @@
     "retryFailedHint": "Retenter les échecs relance le clone : ce que cette exécution n'a pas pu écrire est écrit, rattaché à ce qu'elle a écrit, qui n'est pas écrit une seconde fois.",
     "retryStopped": "Écrire le reste",
     "retryStoppedHint": "Écrire le reste relance le clone : ce que cette exécution n'a pas écrit avant de s'arrêter est écrit, rattaché à ce qu'elle a écrit, qui n'est pas écrit une seconde fois.",
+    "retryLostCallHint": "Un appel envoyé par cette exécution est resté sans réponse : la cible contient peut-être déjà les enregistrements qu'il portait. La nouvelle tentative les cherche d'abord dans la cible : elle se rattache à ceux qu'elle trouve, et vous demande votre accord avant d'écrire ceux dont elle ne peut rien dire.",
     "resumeRun": "Reprendre où il s'est arrêté",
     "resumeRunHint": "Reprendre poursuit cette exécution à partir du journal que SandForge en a gardé : un clonage de tables entières lit chaque objet après le dernier enregistrement qu'elle a écrit, un clonage d'un enregistrement relit ses enregistrements et se lie à ceux qu'elle a écrits, et les recherches et statuts qu'elle devait encore sont renseignés. Rien de ce qu'elle a écrit n'est écrit une seconde fois.",
     "retrySkipped": "Retenter les objets ignorés",
