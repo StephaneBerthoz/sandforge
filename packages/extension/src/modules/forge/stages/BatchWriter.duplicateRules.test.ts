@@ -153,6 +153,49 @@ describe('BatchWriter — a row a blocking duplicate rule matched to the record 
     expect(note).toContain('--keep-contact-points');
   });
 
+  it('links a row whose drawn phone the rule compared and found different, matched on the name as read', async () => {
+    // Counted as the run's own, every row with a phone was refused, children
+    // and all, under a rule that compares the name and the phone.
+    const org = duplicateRuleOrg({
+      blocks: true,
+      twinOf: ANOTHERS,
+      compares: ['LastName', 'Phone'],
+      differs: ['Phone'],
+    });
+    const drew = { ...AS_READ, Phone: '0639981234' };
+    const input = contact(drew, drew, { drawn: ['Phone'] });
+
+    const result = await new BatchWriter(writingTo(org)).writeNode(input);
+
+    expect(input.remapper.get(SOURCE_ID)).toBe(ANOTHERS);
+    expect(result).toMatchObject({ linkedExistingCount: 1, failureCount: 0 });
+  });
+
+  it("weighs a drawn phone the rule's items name by the other fields they name", async () => {
+    // The items do not say whether the rule needs them all or one: a name
+    // written as read is what it may have matched instead.
+    const org = duplicateRuleOrg({ blocks: true, twinOf: ANOTHERS });
+    const itemsAre = (...fields: string[]) =>
+      writingTo(org, {
+        headers: recordWriteHeaders(),
+        queryRecords: async () =>
+          fields.map((Field) => ({ MatchingRule: { DeveloperName: MATCHING_RULE }, Field })),
+      });
+    const drew = { ...AS_READ, Phone: '0639981234' };
+    const byNameAndPhone = contact(drew, drew, { drawn: ['Phone'] });
+    const byPhone = contact(drew, drew, { drawn: ['Phone'] });
+
+    const linked = await new BatchWriter(itemsAre('LastName', 'Phone')).writeNode(byNameAndPhone);
+    const refused = await new BatchWriter(itemsAre('Phone')).writeNode(byPhone);
+
+    expect(byNameAndPhone.remapper.get(SOURCE_ID)).toBe(ANOTHERS);
+    expect(linked.linkedExistingCount).toBe(1);
+    expect(byPhone.remapper.get(SOURCE_ID)).toBeUndefined();
+    expect(refused.errorSamples[0]?.messages).toContain(
+      matchedOnTheRunsOwnNote('Contact', ['Phone'], new Set(['Phone'])),
+    );
+  });
+
   it('reads the fields of the matching rule the refusal names when it lists none', async () => {
     const org = duplicateRuleOrg({ blocks: true, twinOf: ANOTHERS });
     const queryRecords = vi.fn(async () => [

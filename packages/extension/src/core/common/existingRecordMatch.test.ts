@@ -391,6 +391,45 @@ describe('duplicateRuleMatchOf', () => {
     expect(JSON.stringify(match)).not.toContain('Another Person');
   });
 
+  it('says which fields it compared the matched record holds another value of, or none', () => {
+    // fieldDiffs says Same, Different or Null of each field the rule compares.
+    const error = {
+      statusCode: 'DUPLICATES_DETECTED',
+      message: 'Use one of these records?',
+      fields: [],
+      duplicateResult: {
+        matchResults: [
+          {
+            entityType: 'Contact',
+            rule: 'Contact_Name_Or_Phone',
+            matchRecords: [
+              {
+                fieldDiffs: [
+                  { name: 'LastName', difference: 'Same' },
+                  { name: 'Phone', difference: 'Different' },
+                  { name: 'Email', difference: 'Null' },
+                ],
+                record: { attributes: { type: 'Contact' }, Id: CONTACT_18 },
+              },
+            ],
+          },
+        ],
+      },
+    };
+
+    expect(duplicateRuleMatchOf(error, 'Contact')).toEqual({
+      ids: [CONTACT_18],
+      fields: ['LastName', 'Phone', 'Email'],
+      differing: ['Phone', 'Email'],
+      rules: ['Contact_Name_Or_Phone'],
+    });
+    expect(toSaveOutcome({ success: false, errors: [error] }, 'Contact').duplicateMatch).toEqual({
+      fields: ['LastName', 'Phone', 'Email'],
+      differing: ['Phone', 'Email'],
+      rules: ['Contact_Name_Or_Phone'],
+    });
+  });
+
   it('reads neither the rule nor the fields of a match of another object', () => {
     const refusal = duplicateRuleRefusal([
       {

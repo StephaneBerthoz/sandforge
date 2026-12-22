@@ -2481,8 +2481,11 @@ describe('OrphanExpander', () => {
           },
         ],
       };
-      /** The same refusal, saying the matching rule and the fields it compared (`fieldDiffs`). */
-      const ruleRefusalOn = (compared: string[]) => ({
+      /**
+       * The same refusal, saying the matching rule and the fields it compared
+       * (`fieldDiffs`): `Same` each, or `Different` those `differs` names.
+       */
+      const ruleRefusalOn = (compared: string[], differs: string[] = []) => ({
         ...ruleRefusal,
         errors: [
           {
@@ -2494,7 +2497,10 @@ describe('OrphanExpander', () => {
                   rule: 'Account_By_Name',
                   matchRecords: [
                     {
-                      fieldDiffs: compared.map((name) => ({ name, difference: 'Same' })),
+                      fieldDiffs: compared.map((name) => ({
+                        name,
+                        difference: differs.includes(name) ? 'Different' : 'Same',
+                      })),
                       record: { attributes: { type: 'Account' }, Id: ANOTHERS, Name: 'Acme' },
                     },
                   ],
@@ -2531,6 +2537,17 @@ describe('OrphanExpander', () => {
         // Refused for a number the rule never compared, the parent was lost
         // and the child that needed it with it.
         const deps = ruled(ruleRefusalOn(['Name']));
+        const { input } = makeInput(deps, { contactPoints: new ContactPointNeutralizer('salt') });
+        const expander = new OrphanExpander(deps);
+
+        await expander.expandForNode(input);
+
+        expect(input.remapper.get(ORPHAN_ID)).toBe(canonicalRecordId(ANOTHERS));
+        expect(expander.buildErrorReport()).toBeNull();
+      });
+
+      it('links it when the rule found the phone the run drew different from the record it names', async () => {
+        const deps = ruled(ruleRefusalOn(['Name', 'Phone'], ['Phone']));
         const { input } = makeInput(deps, { contactPoints: new ContactPointNeutralizer('salt') });
         const expander = new OrphanExpander(deps);
 

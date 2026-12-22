@@ -84,6 +84,12 @@ export interface DuplicateMatch {
    * (`includeRecordDetails=true`), or a path that does not give them.
    */
   fields: string[];
+  /**
+   * Of `fields`, those the answer says the matched record holds another
+   * value of, or none (`difference` `Different` or `Null`, never `Same`):
+   * compared, and not what the rule found the row by. Absent when none is.
+   */
+  differing?: string[];
   /** The matching rules that matched, by DeveloperName (`matchResults[].rule`). */
   rules: string[];
 }
@@ -228,7 +234,14 @@ const duplicateResultSchema = z
                 z
                   .object({
                     fieldDiffs: z
-                      .array(z.object({ name: z.string().optional() }).loose())
+                      .array(
+                        z
+                          .object({
+                            name: z.string().optional(),
+                            difference: z.string().optional(),
+                          })
+                          .loose(),
+                      )
                       .optional(),
                     record: z
                       .object({
@@ -349,6 +362,8 @@ export function duplicateRuleMatchOf(
   if (!result.success) return none;
   const ids: string[] = [];
   const fields = new Set<string>();
+  /** Fields an entry says the record holds as the row does, or does not say how. */
+  const same = new Set<string>();
   const rules = new Set<string>();
   for (const match of result.data.matchResults ?? []) {
     for (const { record, fieldDiffs } of match.matchRecords ?? []) {
@@ -359,10 +374,20 @@ export function duplicateRuleMatchOf(
       if (!record?.Id) continue;
       ids.push(record.Id);
       if (match.rule) rules.add(match.rule);
-      for (const { name } of fieldDiffs ?? []) if (name) fields.add(name);
+      for (const { name, difference } of fieldDiffs ?? []) {
+        if (!name) continue;
+        fields.add(name);
+        if (difference === undefined || difference === 'Same') same.add(name);
+      }
     }
   }
-  return { ids, fields: [...fields], rules: [...rules] };
+  const differing = [...fields].filter((name) => !same.has(name));
+  return {
+    ids,
+    fields: [...fields],
+    ...(differing.length > 0 ? { differing } : {}),
+    rules: [...rules],
+  };
 }
 
 /**
@@ -387,6 +412,13 @@ export function toSaveOutcome(raw: unknown, objectApiName: string): SaveOutcome 
   const ruled = errors.map((error) => duplicateRuleMatchOf(error, objectApiName));
   const matches = ruled.flatMap(({ ids }) => ids);
   const fields = [...new Set(ruled.flatMap((match) => match.fields))];
+  // Different only where no error's answer found it the same.
+  const same = new Set(
+    ruled.flatMap((match) => match.fields.filter((f) => !match.differing?.includes(f))),
+  );
+  const differing = [...new Set(ruled.flatMap((match) => match.differing ?? []))].filter(
+    (field) => !same.has(field),
+  );
   const rules = [...new Set(ruled.flatMap((match) => match.rules))];
   return {
     id: parsed.data.id ?? '',
@@ -397,7 +429,9 @@ export function toSaveOutcome(raw: unknown, objectApiName: string): SaveOutcome 
     errors: errors.map(formatSaveError),
     errorDetails: errors.map(saveErrorDetail),
     ...(matches.length > 0 ? { duplicateMatchIds: matches } : {}),
-    ...(fields.length + rules.length > 0 ? { duplicateMatch: { fields, rules } } : {}),
+    ...(fields.length + rules.length > 0
+      ? { duplicateMatch: { fields, ...(differing.length > 0 ? { differing } : {}), rules } }
+      : {}),
   };
 }
 

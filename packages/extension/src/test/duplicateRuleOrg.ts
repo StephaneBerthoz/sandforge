@@ -82,9 +82,16 @@ export const MATCHING_RULE = 'Twin_Name_Match';
  * @param options.blocks - Whether the rule blocks, refusing a twin over REST whatever the header.
  * @param options.twinOf - The id of the record the org holds that the rule matches each twin to.
  * @param options.compares - The fields its matching rule compares; its name field by default.
+ * @param options.differs - Of those, the ones the record it matches holds another value of:
+ *   `Different` in the answer, the others `Same`.
  */
 export function duplicateRuleOrg(
-  options: { blocks?: boolean; twinOf?: string; compares?: readonly string[] } = {},
+  options: {
+    blocks?: boolean;
+    twinOf?: string;
+    compares?: readonly string[];
+    differs?: readonly string[];
+  } = {},
 ): DuplicateRuleOrg {
   const jobs: DuplicateRuleOrg['jobs'] = [];
   const rest: DuplicateRuleOrg['rest'] = [];
@@ -111,7 +118,10 @@ export function duplicateRuleOrg(
                       {
                         fieldDiffs: details
                           ? (options.compares ?? ['Name' in row ? 'Name' : 'LastName']).map(
-                              (name) => ({ name, difference: 'Same' }),
+                              (name) => ({
+                                name,
+                                difference: options.differs?.includes(name) ? 'Different' : 'Same',
+                              }),
                             )
                           : [],
                         record: {

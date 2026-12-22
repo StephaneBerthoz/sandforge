@@ -31,6 +31,18 @@ export function refusedByADuplicateRule(errors: readonly string[]): boolean {
 }
 
 /**
+ * A field a duplicate rule compared a refused row on, and what the answer
+ * says the record it matched holds in it: `same`, the row's value; `other`,
+ * another value or none (`fieldDiffs`' `Different`, `Null`); `unsaid` when
+ * the items of the rule named it, which say nothing of values, nor whether
+ * the rule needs every item or one of them (its `BooleanFilter`).
+ */
+export interface MatchedField {
+  name: string;
+  compared: 'same' | 'other' | 'unsaid';
+}
+
+/**
  * The fields the target's duplicate rules matched a refused row on: those the
  * answer lists, or, where it lists none, the items of every matching rule it
  * names. Undefined when neither says: the answer named no rule, a rule's
@@ -44,9 +56,12 @@ export function refusedByADuplicateRule(errors: readonly string[]): boolean {
 export function fieldsMatchedOn(
   match: DuplicateMatch | undefined,
   itemsOf: (rule: string) => readonly string[] | undefined = () => undefined,
-): readonly string[] | undefined {
+): readonly MatchedField[] | undefined {
   if (!match) return undefined;
-  let fields: readonly string[] = match.fields;
+  const differing = new Set(match.differing);
+  let fields = match.fields.map(
+    (name): MatchedField => ({ name, compared: differing.has(name) ? 'other' : 'same' }),
+  );
   if (fields.length === 0) {
     if (match.rules.length === 0) return undefined;
     const items = new Set<string>();
@@ -55,46 +70,68 @@ export function fieldsMatchedOn(
       if (!named || named.length === 0) return undefined;
       for (const field of named) items.add(field);
     }
-    fields = [...items];
+    fields = [...items].map((name): MatchedField => ({ name, compared: 'unsaid' }));
   }
-  return fields.some((field) => field.includes('.')) ? undefined : fields;
+  return fields.some(({ name }) => name.includes('.')) ? undefined : fields;
+}
+
+/** A refused row as the run wrote it, and what it wrote of its own. */
+export interface RowWritten {
+  /** The row as sent. */
+  payload: Readonly<Record<string, unknown>>;
+  /** The row as read and cleaned, before the run wrote its values. */
+  read: Readonly<Record<string, unknown>>;
+  /** The fields the run anonymizes or cuts, under the names the row goes under. */
+  written: ReadonlySet<string>;
+  /** The fields whose contact point the run drew on the row. */
+  drawn: ReadonlySet<string>;
 }
 
 /**
  * Of the fields a rule matched a row on, those the run did not write as read:
- * a field of `written` — anonymized, cut, drawn — whatever it holds, a value
- * not the one read, or a field left empty where a value was read. A rule that
- * matches blank fields finds the record of whoever holds none.
- *
- * @param payload - The row as sent.
- * @param read - The row as read and cleaned, before the run wrote its values.
- * @param written - The fields the run writes itself, under the names the row
- *   goes under.
+ * a field it anonymizes or cuts whatever the rule found in it — a fuzzy
+ * method matches a pseudonym near a name —, a value not the one read, a field
+ * left empty where a value was read — a rule that matches blank fields finds
+ * the record of whoever holds none —, and a contact point it drew that the
+ * rule found the same. A number drawn that the rule found otherwise is not
+ * what it matched the row by: counted, a rule comparing the name and the
+ * phone refused every row that had a phone. Named by the items of the rule
+ * alone, a number drawn counts when no other field they name holds a value
+ * as read, the one thing the rule may then have matched instead.
  */
 export function matchedOnTheRunsOwn(
-  matchedOn: readonly string[],
-  payload: Readonly<Record<string, unknown>>,
-  read: Readonly<Record<string, unknown>>,
-  written: ReadonlySet<string>,
+  matchedOn: readonly MatchedField[],
+  row: RowWritten,
 ): string[] {
+  const { payload, read, written, drawn } = row;
   // A rule names a field as the describe does; matched whatever its case.
   const byLowerCase = new Map(
-    [...Object.keys(read), ...Object.keys(payload), ...written].map((name) => [
+    [...Object.keys(read), ...Object.keys(payload), ...written, ...drawn].map((name) => [
       name.toLowerCase(),
       name,
     ]),
   );
   const own = new Set<string>();
-  for (const named of matchedOn) {
-    const field = byLowerCase.get(named.toLowerCase()) ?? named;
+  const drawnUnsaid: string[] = [];
+  let matchedAsRead = false;
+  for (const { name, compared } of matchedOn) {
+    const field = byLowerCase.get(name.toLowerCase()) ?? name;
     const value = payload[field];
     const asRead = read[field];
     if (isEmpty(value)) {
       if (!isEmpty(asRead)) own.add(field);
-    } else if (written.has(field) || value !== asRead) {
+    } else if (written.has(field)) {
       own.add(field);
+    } else if (drawn.has(field)) {
+      if (compared === 'same') own.add(field);
+      else if (compared === 'unsaid') drawnUnsaid.push(field);
+    } else if (value !== asRead) {
+      own.add(field);
+    } else {
+      matchedAsRead = true;
     }
   }
+  if (!matchedAsRead) for (const field of drawnUnsaid) own.add(field);
   return [...own];
 }
 

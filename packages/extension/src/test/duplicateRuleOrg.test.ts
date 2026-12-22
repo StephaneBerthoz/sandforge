@@ -108,6 +108,28 @@ describe('duplicateRuleOrg', () => {
     ]);
   });
 
+  it('says Different of a field it compares that the record it matched holds otherwise', async () => {
+    const org = duplicateRuleOrg({
+      blocks: true,
+      twinOf: '003Fk00000AbCdEIAV',
+      compares: ['LastName', 'Phone'],
+      differs: ['Phone'],
+    });
+
+    const [refused] = await org.connection
+      .sobject('Contact')
+      .create([{ LastName: 'Twin Doe', Phone: '0639981234' }], {
+        headers: { 'Sforce-Duplicate-Rule-Header': 'allowSave=true; includeRecordDetails=true' },
+      });
+
+    expect(JSON.stringify(refused)).toContain(
+      JSON.stringify([
+        { name: 'LastName', difference: 'Same' },
+        { name: 'Phone', difference: 'Different' },
+      ]),
+    );
+  });
+
   it('makes a new id for every record it saves', async () => {
     const org = duplicateRuleOrg();
 

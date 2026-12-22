@@ -6,6 +6,7 @@ import {
   matchedOnTheRunsOwnNote,
   refusedByADuplicateRule,
   uncheckedRuleMatchNote,
+  type MatchedField,
 } from './duplicateRuleMatch.js';
 
 describe('refusedByADuplicateRule', () => {
@@ -16,17 +17,23 @@ describe('refusedByADuplicateRule', () => {
 });
 
 describe('fieldsMatchedOn', () => {
-  it('reads the fields the answer lists first', () => {
-    expect(fieldsMatchedOn({ fields: ['LastName'], rules: ['R'] }, () => ['Email'])).toEqual([
-      'LastName',
+  it('reads the fields the answer lists first, with how it found each', () => {
+    expect(
+      fieldsMatchedOn(
+        { fields: ['LastName', 'Phone'], differing: ['Phone'], rules: ['R'] },
+        () => ['Email'],
+      ),
+    ).toEqual([
+      { name: 'LastName', compared: 'same' },
+      { name: 'Phone', compared: 'other' },
     ]);
   });
 
   it('reads the items of every rule the answer names when it lists no field', () => {
     const items: Record<string, string[]> = { A: ['LastName'], B: ['Email', 'LastName'] };
     expect(fieldsMatchedOn({ fields: [], rules: ['A', 'B'] }, (rule) => items[rule])).toEqual([
-      'LastName',
-      'Email',
+      { name: 'LastName', compared: 'unsaid' },
+      { name: 'Email', compared: 'unsaid' },
     ]);
   });
 
@@ -43,35 +50,105 @@ describe('fieldsMatchedOn', () => {
   });
 });
 
+/** Fields the answer said the record holds as the row does. */
+const same = (...names: string[]): MatchedField[] =>
+  names.map((name) => ({ name, compared: 'same' }));
+
 describe('matchedOnTheRunsOwn', () => {
   const read = { LastName: 'Martinez', Email: 'jane@acme.com', Phone: '0612345678' };
+  const none = new Set<string>();
 
   it('names a field the run writes itself, whatever it holds, and a value not the one read', () => {
     const sent = { LastName: 'Martinez', Email: 'x@example.invalid', Phone: '0612345678' };
 
-    expect(matchedOnTheRunsOwn(['LastName', 'Email'], sent, read, new Set())).toEqual(['Email']);
+    expect(
+      matchedOnTheRunsOwn(same('LastName', 'Email'), {
+        payload: sent,
+        read,
+        written: none,
+        drawn: none,
+      }),
+    ).toEqual(['Email']);
     // A pseudonym that fell on the value read is the run's all the same.
-    expect(matchedOnTheRunsOwn(['LastName'], sent, read, new Set(['LastName']))).toEqual([
-      'LastName',
-    ]);
+    expect(
+      matchedOnTheRunsOwn(same('LastName'), {
+        payload: sent,
+        read,
+        written: new Set(['LastName']),
+        drawn: none,
+      }),
+    ).toEqual(['LastName']);
+  });
+
+  it('names a field the run anonymized even where the rule found its value otherwise', () => {
+    // A fuzzy method matches a pseudonym near the name the record holds.
+    expect(
+      matchedOnTheRunsOwn([{ name: 'LastName', compared: 'other' }], {
+        payload: { LastName: 'Martines' },
+        read,
+        written: new Set(['LastName']),
+        drawn: none,
+      }),
+    ).toEqual(['LastName']);
+  });
+
+  it('names a number the run drew only when the rule found the record holds it', () => {
+    const drew = { ...read, Phone: '0639981234' };
+    const row = { payload: drew, read: drew, written: none, drawn: new Set(['Phone']) };
+
+    expect(matchedOnTheRunsOwn(same('LastName', 'Phone'), row)).toEqual(['Phone']);
+    expect(
+      matchedOnTheRunsOwn([...same('LastName'), { name: 'Phone', compared: 'other' }], row),
+    ).toEqual([]);
+  });
+
+  it("names a number drawn that the rule's items name only when no other holds a value as read", () => {
+    // The items do not say whether the rule needs them all or one of them.
+    const drew = { ...read, Phone: '0639981234' };
+    const row = { payload: drew, read: drew, written: none, drawn: new Set(['Phone']) };
+    const unsaid = (...names: string[]): MatchedField[] =>
+      names.map((name) => ({ name, compared: 'unsaid' }));
+
+    expect(matchedOnTheRunsOwn(unsaid('LastName', 'Phone'), row)).toEqual([]);
+    expect(matchedOnTheRunsOwn(unsaid('Phone'), row)).toEqual(['Phone']);
+    expect(
+      matchedOnTheRunsOwn(unsaid('Title', 'Phone'), { ...row, payload: { Phone: '0639981234' } }),
+    ).toEqual(['Phone']);
   });
 
   it('names a field the run left empty where a value was read, never one empty both ways', () => {
     const sent = { LastName: 'Martinez' };
 
-    expect(matchedOnTheRunsOwn(['Email', 'Title'], sent, read, new Set(['Title']))).toEqual([
-      'Email',
-    ]);
+    expect(
+      matchedOnTheRunsOwn(same('Email', 'Title'), {
+        payload: sent,
+        read,
+        written: new Set(['Title']),
+        drawn: none,
+      }),
+    ).toEqual(['Email']);
   });
 
   it('matches a field whatever the case the rule names it in', () => {
     expect(
-      matchedOnTheRunsOwn(['lastname'], { LastName: 'Lane' }, read, new Set(['LastName'])),
+      matchedOnTheRunsOwn(same('lastname'), {
+        payload: { LastName: 'Lane' },
+        read,
+        written: new Set(['LastName']),
+        drawn: none,
+      }),
     ).toEqual(['LastName']);
   });
 
   it('names none when every field the rule compared was written as read', () => {
-    expect(matchedOnTheRunsOwn(['LastName', 'Phone'], read, read, new Set(['Email']))).toEqual([]);
+    expect(
+      matchedOnTheRunsOwn(same('LastName', 'Phone'), {
+        payload: read,
+        read,
+        written: new Set(['Email']),
+        drawn: none,
+      }),
+    ).toEqual([]);
   });
 });
 

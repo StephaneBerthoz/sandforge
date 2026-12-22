@@ -88,6 +88,7 @@ import {
   matchedOnTheRunsOwn,
   matchedOnTheRunsOwnNote,
   refusedByADuplicateRule,
+  type MatchedField,
 } from '../duplicateRuleMatch.js';
 import { MatchingRuleItems } from '../matchingRuleItems.js';
 import {
@@ -814,7 +815,12 @@ export class OrphanExpander {
         ? await this.fieldsTheRuleMatched(targetOrgId, written)
         : undefined;
     const byRule = matchedOn
-      ? matchedOnTheRunsOwn(matchedOn, sent, asRead, writtenItself)
+      ? matchedOnTheRunsOwn(matchedOn, {
+          payload: sent,
+          read: asRead,
+          written: anonymized ?? new Set(),
+          drawn,
+        })
       : undefined;
     // A refusal that names no field the parent was sent with — a duplicate
     // rule that does not say what it matched — leaves the run nothing to
@@ -859,7 +865,7 @@ export class OrphanExpander {
   private async fieldsTheRuleMatched(
     targetOrgId: string,
     written: InsertResult,
-  ): Promise<readonly string[] | undefined> {
+  ): Promise<readonly MatchedField[] | undefined> {
     if (!refusedByADuplicateRule(written.errors) || !written.duplicateMatch) return undefined;
     if (written.duplicateMatch.fields.length === 0) await this.matchingRules.load(targetOrgId);
     return fieldsMatchedOn(written.duplicateMatch, (rule) =>
