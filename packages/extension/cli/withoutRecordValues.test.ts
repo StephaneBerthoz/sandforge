@@ -17,7 +17,7 @@ import {
 /*
  * What the MCP server leaves out of an answer before the agent's model reads
  * it: the values an org's words quote, the text its admins or its code wrote,
- * and the email addresses and phone numbers left anywhere. Each marker below
+ * and the email addresses and phone numbers left anywhere. Each word Quokka below
  * stands for a value of a record; none may reach an answer.
  */
 
@@ -28,17 +28,17 @@ const without = (text: string, kept: ReadonlySet<string> = NONE) =>
 describe('withoutRecordValues: the values a message of the org quotes', () => {
   it('leaves out the value the platform quotes, keeping its code, its field and the length it may have', () => {
     const reasons = [
-      'STRING_TOO_LONG: Account Name: data value too large: MARKER-1 (max length=80) [Name]',
-      'INVALID_EMAIL_ADDRESS: Email: invalid email address: MARKER-2 [Email]',
-      'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: Industry: bad value for restricted picklist field: MARKER-3 [Industry]',
-      'INVALID_TYPE_ON_FIELD_IN_RECORD: Amount: value not of required type: MARKER-4 [Amount]',
-      'MALFORMED_ID: Account ID: id value of incorrect type: MARKER-5 [AccountId]',
-      'INVALID_FIELD: invalid date: MARKER-6 [CloseDate]',
+      'STRING_TOO_LONG: Account Name: data value too large: Quokka_1 (max length=80) [Name]',
+      'INVALID_EMAIL_ADDRESS: Email: invalid email address: Quokka_2 [Email]',
+      'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: Industry: bad value for restricted picklist field: Quokka_3 [Industry]',
+      'INVALID_TYPE_ON_FIELD_IN_RECORD: Amount: value not of required type: Quokka_4 [Amount]',
+      'MALFORMED_ID: Account ID: id value of incorrect type: Quokka_5 [AccountId]',
+      'INVALID_FIELD: invalid date: Quokka_6 [CloseDate]',
     ].join('; ');
 
     const read = withoutRecordValues(reasons, NONE);
 
-    expect(read.text).not.toMatch(/MARKER/);
+    expect(read.text).not.toMatch(/Quokka/);
     expect(read.left).toBe(6);
     expect(read.text).toBe(
       [
@@ -54,9 +54,9 @@ describe('withoutRecordValues: the values a message of the org quotes', () => {
 
   it("leaves out the words an org's admins or its code wrote, the trigger's name and event kept", () => {
     const text =
-      'FIELD_CUSTOM_VALIDATION_EXCEPTION: Phone of MARKER-7 must be written as the rule says [Phone]; ' +
+      'FIELD_CUSTOM_VALIDATION_EXCEPTION: Phone of Quokka_7 must be written as the rule says [Phone]; ' +
       'INVALID_EMAIL_ADDRESS: Email: invalid email address [Email]\n' +
-      '  CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: AccountTrigger: execution of BeforeInsert caused by: MARKER-8';
+      '  CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: AccountTrigger: execution of BeforeInsert caused by: Quokka_8';
 
     expect(without(text)).toBe(
       `FIELD_CUSTOM_VALIDATION_EXCEPTION: ${MESSAGE_LEFT_OUT} [Phone]; ` +
@@ -87,7 +87,7 @@ describe('withoutRecordValues: the values a message of the org quotes', () => {
   });
 
   it('reads a text it left values out of as it is: nothing more to leave out', () => {
-    const once = without('Email: invalid email address: MARKER-9 [Email], jane@acme.com');
+    const once = without('Email: invalid email address: Quokka_9 [Email], jane@acme.com');
     expect(withoutRecordValues(once, NONE)).toEqual({ text: once, left: 0 });
   });
 });
@@ -104,8 +104,8 @@ describe('sandforge-mcp: no value of a record in an answer', () => {
       code: 3,
       stderr:
         'Contact: 2 refused\n' +
-        '  INVALID_EMAIL_ADDRESS: Email: invalid email address: MARKER-A@acme.com [Email]\n' +
-        '  FIELD_CUSTOM_VALIDATION_EXCEPTION: Call MARKER-B on +33 6 12 34 56 78 first [Phone]\n',
+        '  INVALID_EMAIL_ADDRESS: Email: invalid email address: Quokka_A@acme.com [Email]\n' +
+        '  FIELD_CUSTOM_VALIDATION_EXCEPTION: Call Quokka_B on +33 6 12 34 56 78 first [Phone]\n',
       stdout: JSON.stringify({
         tool: 'sandforge-seed',
         target: 'ci+dev@example.com',
@@ -114,12 +114,12 @@ describe('sandforge-mcp: no value of a record in an answer', () => {
             objectApiName: 'Contact',
             refused: 2,
             reasons: [
-              'STRING_TOO_LONG: Last Name: data value too large: MARKER-C (max length=80) [LastName]',
+              'STRING_TOO_LONG: Last Name: data value too large: Quokka_C (max length=80) [LastName]',
             ],
             errors: [
               {
                 statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
-                message: 'MARKER-D is not allowed',
+                message: 'Quokka_D is not allowed',
                 fields: ['Phone'],
               },
             ],
@@ -187,7 +187,7 @@ describe('sandforge-mcp: no value of a record in an answer', () => {
     ]);
     const said = JSON.stringify(seed);
 
-    expect(said).not.toMatch(/MARKER|acme\.com|12 34 56 78/);
+    expect(said).not.toMatch(/Quokka|acme\.com|12 34 56 78/);
     // The org the call named by its username stays: the agent gave it.
     expect(said).toContain('ci+dev@example.com');
     const structured = seed?.structuredContent as {
@@ -206,7 +206,7 @@ describe('sandforge-mcp: no value of a record in an answer', () => {
     expect(text).toContain(file);
     // The person reads them on this machine, whole.
     expect(existsSync(file)).toBe(true);
-    expect(readFileSync(file, 'utf8')).toContain('MARKER-A@acme.com');
+    expect(readFileSync(file, 'utf8')).toContain('Quokka_A@acme.com');
   });
 
   it('gives none of them through answer_read of the answer it kept whole', async () => {
@@ -227,7 +227,7 @@ describe('sandforge-mcp: no value of a record in an answer', () => {
 
     expect(out).toHaveLength(2);
     const read = JSON.stringify(out[1]);
-    expect(read).not.toMatch(/MARKER|acme\.com|12 34 56 78/);
+    expect(read).not.toMatch(/Quokka|acme\.com|12 34 56 78/);
     expect(read).toContain(VALUE_LEFT_OUT);
   });
 
