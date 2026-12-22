@@ -115,6 +115,15 @@ type OrgOpenOutcome = { status: 'opened' } | { status: 'error'; message: string 
 const LOGIN_CUSTOM = 'custom';
 
 /**
+ * The alias a browser sign-in gives an org back, or none. An org renamed here
+ * with a space, or going by its username, has no alias the CLI takes: it
+ * refused the sign-in for it, before the browser opened.
+ */
+function cliAliasOf(org: Pick<SalesforceOrg, 'alias'>): string {
+  return /^[\w.-]+$/.test(org.alias) ? org.alias : '';
+}
+
+/**
  * Where an org's Reconnect signs in: at the org's own URL. Going by its type
  * alone sent it to login.salesforce.com or test.salesforce.com, which an org
  * that blocks both refuses, until its My Domain was typed again. An org on an
@@ -627,9 +636,7 @@ export const OrgManagerPage: React.FC = () => {
     const login = reconnectLogin(reconnecting);
     setLoginChoice(login.choice);
     setCustomLoginUrl(login.myDomain);
-    // An org the CLI holds no alias for goes by its username here, which is no
-    // alias to give it.
-    setAlias(/^[\w.-]+$/.test(reconnecting.alias) ? reconnecting.alias : '');
+    setAlias(cliAliasOf(reconnecting));
   }, [cliLoginEnded, reconnecting]);
 
   useMessageListener('org:device-code', (message: BaseMessage) => {
@@ -800,7 +807,7 @@ export const OrgManagerPage: React.FC = () => {
       if (deviceLoading) stopDeviceSignIn();
       resetForm();
       setActiveMethod(org.authMethod);
-      setAlias(org.alias);
+      setAlias(org.authMethod === 'oauth_web' ? cliAliasOf(org) : org.alias);
       const login = reconnectLogin(org);
       setLoginChoice(login.choice);
       setCustomLoginUrl(login.myDomain);

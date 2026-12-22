@@ -37,6 +37,7 @@ let mockConnectState = {
   data: null as { orgId: string; status: string } | null,
   loading: false,
   error: null as string | null,
+  errorCode: null as string | null,
   reset: mockConnectReset,
 };
 
@@ -192,6 +193,7 @@ describe('OrgManagerPage', () => {
       data: null,
       loading: false,
       error: null,
+      errorCode: null,
       reset: mockConnectReset,
     };
     mockDisconnectState = {
@@ -778,7 +780,7 @@ describe('OrgManagerPage', () => {
     });
 
     it('should reopen the browser login with the alias filled in for an expired OAuth org', () => {
-      useOrgStore.setState({ orgs: [{ ...mockOrg, status: 'expired' }] });
+      useOrgStore.setState({ orgs: [{ ...mockOrg, alias: 'dev-sandbox', status: 'expired' }] });
       render(<OrgManagerPage />);
 
       const reconnect = screen.getByTestId('org-reconnect-org-1');
@@ -787,9 +789,22 @@ describe('OrgManagerPage', () => {
 
       expect(screen.getByTestId('org-inline-form')).toBeDefined();
       expect((screen.getByTestId('inline-alias-input') as HTMLInputElement).value).toBe(
-        'Dev Sandbox',
+        'dev-sandbox',
       );
       expect(mockConnectMutate).not.toHaveBeenCalled();
+    });
+
+    it('should give the browser login no alias the CLI refuses: the org keeps the one it has here', () => {
+      useOrgStore.setState({ orgs: [{ ...mockOrg, alias: 'Dev Sandbox', status: 'expired' }] });
+      render(<OrgManagerPage />);
+      fireEvent.click(screen.getByTestId('org-reconnect-org-1'));
+      expect((screen.getByTestId('inline-alias-input') as HTMLInputElement).value).toBe('');
+
+      fireEvent.click(screen.getByTestId('org-inline-connect'));
+
+      expect(mockConnectMutate).toHaveBeenCalledWith(
+        expect.objectContaining({ authMethod: 'oauth_web', alias: '' }),
+      );
     });
 
     const reconnecting = (org: Partial<SalesforceOrg>): void => {
