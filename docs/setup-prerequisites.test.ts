@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
@@ -26,6 +26,20 @@ const read = (relativePath: string): string =>
 const QUICKSTART = read('docs/forge-quickstart.md');
 const GETTING_STARTED = read('docs/getting-started.md');
 const CONNECTING_ORGS = read('docs/connecting-orgs.md');
+const CONTRIBUTING = read('CONTRIBUTING.md');
+
+interface Manifest {
+  name?: string;
+  engines?: Record<string, string>;
+  dependencies?: Record<string, string>;
+}
+
+const manifest = (relativePath: string): Manifest => JSON.parse(read(relativePath)) as Manifest;
+
+/** The folders of `packages/` that are packages of the workspace. */
+const FOLDERS = readdirSync(join(REPO_ROOT, 'packages'))
+  .filter((folder) => existsSync(join(REPO_ROOT, 'packages', folder, 'package.json')))
+  .sort();
 
 /** Each `sandforge-cleanup.ts` call in the guide, with its continued lines. */
 const cleanupCalls = (source: string): string[] =>
@@ -102,8 +116,72 @@ describe('CONTRIBUTING.md', () => {
     // A copied patch number goes stale on the next bump while the sentence
     // around it still says the version is pinned in package.json.
     const pin = (JSON.parse(read('package.json')) as { packageManager: string }).packageManager;
-    const cited = [...read('CONTRIBUTING.md').matchAll(/pnpm@\d+\.\d+\.\d+/g)].map(([v]) => v);
+    const cited = [...CONTRIBUTING.matchAll(/pnpm@\d+\.\d+\.\d+/g)].map(([v]) => v);
 
     expect(cited.filter((version) => !pin.startsWith(version))).toEqual([]);
+  });
+
+  it('asks for the Node and names the React of the manifests', () => {
+    const { engines } = manifest('package.json');
+    const { dependencies } = manifest('packages/webview/package.json');
+    const major = (range?: string) => /\d+/.exec(range ?? '')?.[0];
+
+    const node = [...CONTRIBUTING.matchAll(/\*\*Node\*\* (\d+)|\bNode (\d+)/g)].map(
+      ([, asked, said]) => asked ?? said,
+    );
+    expect(node.length).toBeGreaterThan(1);
+    expect(new Set(node)).toEqual(new Set([major(engines?.node)]));
+    expect(/React (\d+)/.exec(CONTRIBUTING)?.[1]).toBe(major(dependencies?.react));
+  });
+
+  it('shows every package of the workspace in its layout', () => {
+    const layout = /```\npackages\/\n([\s\S]*?)\n\w/.exec(CONTRIBUTING)?.[1] ?? '';
+    const shown = [...layout.matchAll(/^ {2}(\w+)\//gm)].map(([, folder]) => folder).sort();
+
+    expect(shown).toEqual(FOLDERS);
+  });
+
+  it('names files that exist where it says where things live', () => {
+    const paths = [...CONTRIBUTING.matchAll(/`((?:packages|scripts|docs)\/[^`\s*<]+)`/g)].map(
+      ([, path]) => path!,
+    );
+
+    expect(paths).toContain('packages/extension/src/modules/forge/ForgeRunRemoval.ts');
+    // Made on the contributor's machine, never committed.
+    const made = ['packages/extension/.vscode-test/'];
+    expect(paths.filter((p) => !made.includes(p) && !existsSync(join(REPO_ROOT, p)))).toEqual([]);
+  });
+});
+
+describe('the pnpm commands of the pages a contributor follows', () => {
+  // `pnpm --filter @sandforge/extension …` matched no project: the extension
+  // is named `sandforge`, as the root is, so `--filter sandforge` ran both.
+  const names = [
+    manifest('package.json').name,
+    ...FOLDERS.map((folder) => manifest(`packages/${folder}/package.json`).name),
+  ];
+  const pages = [
+    'CONTRIBUTING.md',
+    ...(readdirSync(join(REPO_ROOT, 'docs'), { recursive: true }) as string[])
+      .filter((file) => file.endsWith('.md'))
+      .map((file) => join('docs', file)),
+  ];
+
+  it('picks one package by a name only it carries, or by its folder', () => {
+    const wrong: string[] = [];
+    let seen = 0;
+    for (const page of pages) {
+      for (const [, name] of read(page).matchAll(/pnpm --filter (\S+)/g)) {
+        seen += 1;
+        if (names.filter((known) => known === name).length !== 1) wrong.push(`${page}: ${name}`);
+      }
+      for (const [, folder] of read(page).matchAll(/pnpm -C (\S+)/g)) {
+        seen += 1;
+        if (!existsSync(join(REPO_ROOT, folder!, 'package.json'))) wrong.push(`${page}: ${folder}`);
+      }
+    }
+
+    expect(seen).toBeGreaterThan(4);
+    expect(wrong).toEqual([]);
   });
 });

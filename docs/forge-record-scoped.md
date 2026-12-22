@@ -969,7 +969,7 @@ const SCENARIO = {
 Run with:
 
 ```bash
-pnpm --filter @sandforge/extension exec tsx tools/recipe-forge-grappe.ts
+pnpm -C packages/extension exec tsx tools/recipe-forge-grappe.ts
 ```
 
 ## Known limitations

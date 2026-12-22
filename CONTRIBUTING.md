@@ -6,7 +6,7 @@ review stays fast.
 
 ## Prerequisites
 
-- **Node** 22+ (a `.nvmrc` is committed; run `nvm use` or `fnm use`).
+- **Node** 24+ (a `.nvmrc` is committed; run `nvm use` or `fnm use`).
 - **pnpm** 11, pinned via the `packageManager` field in the root
   `package.json`. With Corepack enabled
   (`corepack enable`) the right version is selected automatically.
@@ -34,7 +34,8 @@ pnpm validate         # the gates CI runs, bar the Playwright E2E suite and muta
 packages/
   shared/          # @sandforge/shared — protocol types, zod schemas, utils
   extension/       # VS Code extension host (esbuild → dist/extension.js)
-  webview/         # React 18 + Vite + Tailwind + Zustand UI
+  webview/         # React 19 + Vite + Tailwind + Zustand UI
+  cli/             # the `sandforge` npm package: its version and README; scripts/npm-package.mjs builds it
 docs/              # module guides and ADR/ (standing decisions)
 scripts/           # repo-wide tooling (audit-disposables, soak-test, hooks)
 ```
@@ -51,11 +52,23 @@ Started from any other folder (`packages/extension`, or another project giving
 the script's path, as an MCP client does), they import the shared package's
 build instead: run `pnpm build:shared` after every change to `packages/shared`.
 
+Two modules carry the runs of others. A Seed run keeps what it created as a
+Sync run does (`packages/extension/src/modules/sync/SyncRunCreations.ts`) and
+is taken back by Sync's removal
+(`packages/extension/src/modules/sync/SyncRunRemoval.ts`), which is Forge's
+engine (`packages/extension/src/modules/forge/ForgeRunRemoval.ts`): look there
+before writing a second one.
+
+The largest files may not grow: `scripts/giant-files.json` holds the most lines
+each may have. When `pnpm test:gates` says one is past its ceiling, put what
+you add in a module of its own, with its test, and call it from the file.
+
 ## Commit conventions
 
 Conventional Commits: `<type>(<scope>): <subject>`. Types:
 `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `chore`, `style`,
-`ci`, `build`. Keep subject under 70 chars. Body explains the _why_.
+`ci`, `build`. The subject is one sentence that says what changes for whoever
+uses SandForge, however long that takes; a body, when there is one, says _why_.
 
 Atomic commits preferred. Don't mix unrelated changes.
 
@@ -94,10 +107,11 @@ from a fork.
    maintainer included. A merged mistake is undone by a new pull request that
    reverts it, never by rewriting history.
 
-What CI runs: `.github/workflows/ci.yml` runs typecheck, test and build on
-ubuntu/macos/windows, then lint, the repository gates, coverage and Playwright
-E2E on ubuntu; a second job packages the VSIX and runs
-`scripts/pre-publish-check.sh` on it, and a third scans the history for
+What CI runs: `.github/workflows/ci.yml` runs typecheck and build on
+ubuntu/macos/windows, and the unit tests on all three in parts side by side;
+lint, the repository gates, coverage and the Playwright E2E suite, in parts
+too, run on ubuntu. Another job packages the VSIX and runs
+`scripts/pre-publish-check.sh` on it, and a last one scans the history for
 secrets. The branch ruleset decides which of these a merge waits for; a red one
 also stops a release, which requires a green `ci.yml` run. Format Check and
 Knip run from their own workflows. All of them run Node 24, which is what
@@ -108,9 +122,9 @@ Knip run from their own workflows. All of them run Node 24, which is what
 
 - All new logic must have unit tests (`vitest`, colocated `*.test.ts`,
   one test file per source file, next to it).
-- Run per package: `pnpm --filter @sandforge/shared test`,
-  `pnpm --filter sandforge test` (extension), `pnpm --filter @sandforge/webview test`.
-  Targeted: `pnpm --filter @sandforge/extension exec vitest run <pattern>`.
+- Run per package: `pnpm -C packages/shared test`,
+  `pnpm -C packages/extension test`, `pnpm -C packages/webview test`.
+  Targeted: `pnpm -C packages/extension exec vitest run <pattern>`.
 - Coverage: `pnpm test:coverage` (v8 provider, per package).
 - E2E tests live in `packages/webview/e2e/` (Playwright):
   `pnpm --filter @sandforge/webview e2e`. The run builds the panel once
@@ -126,7 +140,7 @@ Knip run from their own workflows. All of them run Node 24, which is what
   mutates the extension's execution engine. The Stryker workflow runs both
   on every push that changes the code they mutate, and nightly; each run
   fails below its config's `thresholds.break`.
-- Smoke suite in a real VS Code: `pnpm --filter sandforge test:smoke`. It
+- Smoke suite in a real VS Code: `pnpm -C packages/extension test:smoke`. It
   builds the whole workspace — the extension loads the shared package and the
   webview bundle, so a partial build has nothing to start — compiles
   `src/test/smoke/` through `tsconfig.smoke.json`, downloads a VS Code the
@@ -138,8 +152,10 @@ Knip run from their own workflows. All of them run Node 24, which is what
   devDependencies of `packages/extension`: `@vscode/test-cli`, and
   `@vscode/test-electron`, which the CLI loads without declaring, so knip is
   told to ignore it.
-- The full suite runs in ~3 minutes locally and is required green
-  pre-merge.
+- The full suite is long: run in one job, the unit tests took CI 23 minutes on
+  Ubuntu, 25 on macOS and 30 on Windows (14 December 2026), which is why CI
+  now splits them into parts. Run the tests of what you change, and let the
+  pull request run the rest: it is required green before a merge.
 
 ## Code conventions
 
