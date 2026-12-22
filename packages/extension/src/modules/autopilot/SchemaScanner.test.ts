@@ -498,7 +498,10 @@ describe('SchemaScanner', () => {
     expect(listed.map((o) => o.apiName)).toEqual(['Queryable__c']);
   });
 
-  it('should handle describe failures gracefully', async () => {
+  it('refuses a selection the source would not describe whole, naming the object and why', async () => {
+    // A run of the others ended in success, and a name mistyped was never
+    // said again.
+
     const source = mockConn({
       describes: {
         Account: mockDescribe('Account'),
@@ -514,11 +517,52 @@ describe('SchemaScanner', () => {
       globalSObjects: [mockGlobalSObject('Account')],
     });
 
-    const result = await scanner.scan(source, target, ['Account', 'Restricted'], false);
+    await expect(scanner.scan(source, target, ['Account', 'Restricted'], false)).rejects.toThrow(
+      /^Nothing was planned: .* did not describe Restricted \(No access\)\. .* leave the object out/,
+    );
 
-    // Account should succeed, Restricted should be silently skipped
-    expect(result.objectDescribes.has('Account')).toBe(true);
-    expect(result.objectDescribes.has('Restricted')).toBe(false);
+    // The way out it names.
+    const rest = await scanner.scan(source, target, ['Account'], false);
+    expect(rest.scope.selected).toEqual(['Account']);
+  });
+
+  it('refuses a selected object whose records the source would not count, never planned at 0', async () => {
+    const source = mockConn({ describes: { Account: mockDescribe('Account') } });
+    const { query } = source;
+    source.query = vi.fn((soql: string) =>
+      soql === 'SELECT COUNT() FROM Product2'
+        ? Promise.reject(new Error('QUERY_TIMEOUT'))
+        : query(soql),
+    );
+    const target = mockConn({
+      globalSObjects: [mockGlobalSObject('Account'), mockGlobalSObject('Product2')],
+    });
+
+    await expect(scanner.scan(source, target, ['Account', 'Product2'], false)).rejects.toThrow(
+      'did not count the records of Product2 (QUERY_TIMEOUT)',
+    );
+    // The picker's own counts leave out what the org will not count.
+    expect([...(await scanner.countObjects(source, ['Account', 'Product2'])).keys()]).toEqual([
+      'Account',
+    ]);
+  });
+
+  it('keeps a lookup at a parent the source would not describe empty, and makes the plan', async () => {
+    const source = mockConn({
+      describes: { Order: mockDescribe('Order', [lookupField('Parent__c', ['Ref__c'])]) },
+      globalSObjects: [mockGlobalSObject('Ref__c')],
+    });
+    const { describe: describes } = source;
+    source.describe = vi.fn((name: string) =>
+      name === 'Ref__c' ? Promise.reject(new Error('No access')) : describes(name),
+    );
+    const target = mockConn({
+      globalSObjects: [mockGlobalSObject('Order'), mockGlobalSObject('Ref__c')],
+    });
+
+    const result = await scanner.scan(source, target, ['Order'], true);
+
+    expect([...result.objectDescribes.keys()]).toEqual(['Order']);
   });
 });
 
@@ -650,18 +694,24 @@ describe('objects no copy can create', () => {
     expect(listed.map((o) => o.apiName)).toEqual(['Account']);
   });
 
-  it('leaves them out of an explicit selection too', async () => {
-    // A saved configuration or a picker written before this existed can carry
-    // one, so filtering only the discovered half would leave it reachable.
-    const result = await scanner.scan(
-      orgWithUsers(),
-      orgWithUsers(),
-      ['Account', 'User', 'RecordType'],
-      true,
-    );
+  it.each(['User', 'user', 'RecordType'])(
+    'refuses %s in an explicit selection, named, and plans the rest without it',
+    async (asked) => {
+      // A saved configuration or a picker written before this existed can carry
+      // one, so filtering only the discovered half would leave it reachable.
+      const org = orgWithUsers();
+      const { describe: describes } = org;
+      // As the platform: a describe answers whatever the case, by the object's own name.
+      org.describe = vi.fn((name: string) => describes(name === 'user' ? 'User' : name));
 
-    expect([...result.objectDescribes.keys()]).toEqual(['Account']);
-  });
+      await expect(scanner.scan(org, orgWithUsers(), ['Account', asked], true)).rejects.toThrow(
+        `No copy creates ${asked === 'user' ? 'User' : asked} in the target`,
+      );
+
+      const rest = await scanner.scan(org, orgWithUsers(), ['Account'], true);
+      expect([...rest.objectDescribes.keys()]).toEqual(['Account']);
+    },
+  );
 });
 
 /** `conn` with a Tooling API that serves `names`, or fails with the error given. */
@@ -798,8 +848,12 @@ describe('metadata and what the target will not create', () => {
     expect([...told.objectDescribes.keys()]).toEqual(['Order']);
   });
 
-  it('leaves out what the target will not create, even asked for by name', async () => {
-    const result = await scanner.scan(org(), org(), ['Order', 'ContentDocument'], true);
+  it('leaves out what the target will not create, and refuses it asked for by name', async () => {
+    await expect(scanner.scan(org(), org(), ['Order', 'ContentDocument'], true)).rejects.toThrow(
+      'No copy creates ContentDocument in the target',
+    );
+
+    const result = await scanner.scan(org(), org(), ['Order'], true);
 
     const planned = [...result.objectDescribes.keys()];
     expect(planned).toContain('Order');

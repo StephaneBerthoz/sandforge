@@ -466,7 +466,9 @@ export class SchemaScanner {
    *   either way ({@link FOLLOWED_BY_DEFAULT}).
    * @param options - How far the walk goes, and who hears of its progress.
    * @returns Schema scan result with describes, dependencies, and record counts.
-   * @throws When nothing is selected: see `listObjects`.
+   * @throws When nothing is selected: see `listObjects`. When a selected
+   *   object cannot be in the plan as asked: the source would not describe it
+   *   or count its records, or no copy creates it.
    */
   async scan(
     sourceOrg: AutopilotConnection,
@@ -529,11 +531,20 @@ export class SchemaScanner {
      * deployed rather than inserted. A node that fails in wave one leaves every
      * later wave remapping foreign keys onto records that were never created.
      */
+    const neverCopied = rootObjects.filter(leftOut);
     rootObjects = rootObjects.filter((name) => !leftOut(name));
 
     // Step 2: Describe all root objects on source
     say(`describing ${rootObjects.length} selected object(s)…`);
-    const objectDescribes = await this.describeAll(sourceConn, rootObjects);
+    const notDescribed = new Map<ApiName, string>();
+    const objectDescribes = await this.describeAll(sourceConn, rootObjects, notDescribed);
+    // Asked of the name the org gives too: `user`, typed so, is described as `User`.
+    neverCopied.push(...[...objectDescribes.keys()].filter(leftOut));
+    // Refused, not dropped: a run of the rest ended in success, and nothing
+    // said that an object asked for by name was not in it.
+    if (notDescribed.size > 0 || neverCopied.length > 0) {
+      throw selectionRefusal({ notDescribed, neverCopied });
+    }
     const selected = new Set(objectDescribes.keys());
 
     // Step 3: Walk the records to the parents they reference, within the bounds
@@ -1214,7 +1225,11 @@ export class SchemaScanner {
     // one is read to, and the plan says so: whether a lookup leads out of the
     // selection decided whether two million rows went in whole or their
     // first 50 000, and every record a run copies holds an id in its map.
-    for (const [name, count] of await this.countRecords(conn, counted)) {
+    const notCounted = new Map<ApiName, string>();
+    const counts = await this.countRecords(conn, counted, notCounted);
+    // Planned at 0, the object was written nowhere and the run a success.
+    if (notCounted.size > 0) throw selectionRefusal({ notCounted });
+    for (const [name, count] of counts) {
       if (count > most) {
         recordCounts.set(name, most);
         cutShort.push({ objectApiName: name, copied: most, total: count });
@@ -1467,20 +1482,24 @@ export class SchemaScanner {
    *
    * @param conn - Salesforce connection to use.
    * @param objectNames - Object API names to describe.
+   * @param refused - Filled with why the org would not describe one, by name.
    * @returns Map of object name to describe result.
    */
   private async describeAll(
     conn: AutopilotConnection,
     objectNames: ApiName[],
+    refused?: Map<ApiName, string>,
   ): Promise<Map<ApiName, ObjectDescribeResult>> {
     const results = new Map<ApiName, ObjectDescribeResult>();
     const chunks = this.chunk(objectNames, this.maxConcurrent);
 
     for (const batch of chunks) {
       const settled = await Promise.allSettled(batch.map((name) => conn.describe(name)));
-      for (const result of settled) {
+      for (const [i, result] of settled.entries()) {
         if (result.status === 'fulfilled') {
           results.set(result.value.name, result.value);
+        } else {
+          refused?.set(batch[i], extractErrorMessage(result.reason));
         }
       }
     }
@@ -1493,11 +1512,13 @@ export class SchemaScanner {
    *
    * @param conn - Salesforce connection to use.
    * @param objectNames - Object API names to count.
+   * @param refused - Filled with why the org would not count one, by name.
    * @returns Map of object name to record count.
    */
   private async countRecords(
     conn: AutopilotConnection,
     objectNames: ApiName[],
+    refused?: Map<ApiName, string>,
   ): Promise<Map<ApiName, number>> {
     const counts = new Map<ApiName, number>();
     const chunks = this.chunk(objectNames, this.maxConcurrent);
@@ -1509,9 +1530,11 @@ export class SchemaScanner {
           return { name, count: result.totalSize };
         }),
       );
-      for (const result of settled) {
+      for (const [i, result] of settled.entries()) {
         if (result.status === 'fulfilled') {
           counts.set(result.value.name, result.value.count);
+        } else {
+          refused?.set(batch[i], extractErrorMessage(result.reason));
         }
       }
     }
@@ -1533,6 +1556,37 @@ export class SchemaScanner {
     }
     return result;
   }
+}
+
+/**
+ * Why a scan makes no plan of a selection: each object it could not take as
+ * asked, by name, with the org's own reason, and what to do.
+ */
+function selectionRefusal(left: {
+  notDescribed?: ReadonlyMap<ApiName, string>;
+  notCounted?: ReadonlyMap<ApiName, string>;
+  neverCopied?: readonly ApiName[];
+}): Error {
+  const named = (objects: ReadonlyMap<ApiName, string>): string =>
+    [...objects].map(([name, why]) => `${name} (${why})`).join(', ');
+  const said = ['Nothing was planned: part of the selection cannot be copied as asked.'];
+  if (left.notDescribed?.size) {
+    said.push(`The source org did not describe ${named(left.notDescribed)}.`);
+  }
+  if (left.notCounted?.size) {
+    said.push(`The source org did not count the records of ${named(left.notCounted)}.`);
+  }
+  if (left.neverCopied?.length) {
+    said.push(
+      `No copy creates ${left.neverCopied.join(', ')} in the target: the platform writes it, ` +
+        'or the target user may not.',
+    );
+  }
+  said.push(
+    'Check the name and the access of the user the source is read as, or leave the object out ' +
+      'of the selection, then start again.',
+  );
+  return new Error(said.join(' '));
 }
 
 /** An id by its first fifteen characters: the case-sensitive id both forms share. */
