@@ -1132,6 +1132,8 @@ export interface EnvRewindResult {
   /** Of `--json`, the first of those refusals with its code; the others under `alsoRefused`. */
   refused?: EnvRunRefusal;
   alsoRefused?: EnvRunRefusal[];
+  /** The removals of the users resources once destroy --rewind rewound the org: no checkpoint holds a user. */
+  steps?: EnvStepResult[];
   /** The checkpoints deleted once the environment was taken back: destroy --rewind's. */
   deleted?: EnvCheckpointStepResult[];
   state: { serial: number };

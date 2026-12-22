@@ -2345,6 +2345,11 @@ export const envRewindResultSchema = z.strictObject({
   /** Of `--json`, the first of those refusals with its code; the others under `alsoRefused`. */
   refused: envRunRefusalSchema.optional(),
   alsoRefused: z.array(envRunRefusalSchema).min(1).max(50).optional(),
+  /** The removals of the users resources once destroy --rewind rewound the org: no checkpoint holds a user. */
+  steps: z
+    .array(envStepResultSchema)
+    .max(ENV_MAX_RESOURCES * 4)
+    .optional(),
   deleted: z.array(envCheckpointStepResultSchema).max(10).optional(),
   state: z.strictObject({ serial: countSchema }),
 });

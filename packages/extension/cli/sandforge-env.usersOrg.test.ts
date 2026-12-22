@@ -1,0 +1,195 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Connection } from 'jsforce';
+
+vi.mock('../src/modules/forge/TargetAutomationReader.js', async (original) => ({
+  ...(await original<typeof import('../src/modules/forge/TargetAutomationReader.js')>()),
+  TargetAutomationReader: class {
+    read = (_: string, objects: string[]) =>
+      Promise.resolve({
+        objectsRead: objects,
+        objects: [],
+        unread: [],
+        conditionsNotRead: 0,
+        conditionsBound: 0,
+        requests: 2,
+      });
+  },
+}));
+vi.mock('./sfSession.js', async (original) => ({
+  ...(await original<typeof import('./sfSession.js')>()),
+  loadOrg: vi.fn(),
+  makeConn: vi.fn(),
+}));
+vi.mock('./sandforge-clone.js', async (original) => ({
+  ...(await original<typeof import('./sandforge-clone.js')>()),
+  targetAutomationReader: vi.fn(),
+}));
+vi.mock('../src/modules/forge/ForgeRunRemoval.js', async (original) => ({
+  ...(await original<typeof import('../src/modules/forge/ForgeRunRemoval.js')>()),
+  removalOrg: vi.fn(),
+}));
+vi.mock('../src/core/connection/ConnectionHelper.js', async (original) => ({
+  ...(await original<typeof import('../src/core/connection/ConnectionHelper.js')>()),
+  getJsforceConnection: vi.fn(),
+}));
+
+import { EMAIL_NOT_PERMITTED } from '../src/modules/forge/targetDeliverability.js';
+import {
+  ACME,
+  acmeSetup,
+  usersTestOrg,
+  type UsersTestOrg,
+  type UsersTestOrgSetup,
+} from '../src/modules/users/usersOrg.fixtures.js';
+import type { CommandRunner } from './scriptRunner.js';
+import { makeConn, type SfOrg } from './sfSession.js';
+import { main } from './sandforge-env.js';
+import { main as usersMain } from './sandforge-users.js';
+import { runnerWithCheckpoints } from './testing/envCheckpointWorld.js';
+import { EnvWorld, runInProcess } from './testing/envWorld.js';
+
+/*
+ * An environment's users resources on the command line, applied by the real
+ * `sandforge users` on its memory org beside the world's records, the
+ * checkpoint script in this process: each verb run as a terminal or a CI
+ * step runs it, what the org holds read in the org itself.
+ */
+
+let dir: string;
+let org: UsersTestOrg;
+let world: EnvWorld;
+let runner: CommandRunner;
+/** Whether the org delivers all email. */
+let open = false;
+
+const later = (ms: number): void => {
+  vi.setSystemTime(Date.now() + ms);
+};
+
+/** The users' objects, read in the users org; every other in the world's. */
+const USERS =
+  /\bFROM (User|UserLogin|Profile|UserLicense|PermissionSet\w*|Group|GroupMember|SetupAuditTrail|UserPermissionAccess)\b/;
+
+type Conn = Record<string, unknown> & {
+  query: (soql: string) => Promise<unknown>;
+  sobject: (name: string) => unknown;
+  request: (request: string | { url: string }) => Promise<unknown>;
+};
+
+function orgOf(setup: UsersTestOrgSetup = acmeSetup()): void {
+  org = usersTestOrg({ ...setup, now: () => new Date() });
+  world = new EnvWorld({
+    organizationId: ACME.organizationId,
+    sandbox: true,
+    scratch: true,
+    tick: () => later(30_000),
+  });
+  const base = vi.mocked(makeConn).getMockImplementation();
+  if (base === undefined) throw new Error('the world gives no connection');
+  vi.mocked(makeConn).mockImplementation((session: SfOrg) => {
+    const conn = base(session) as unknown as Conn;
+    const users = org.connection;
+    return {
+      ...conn,
+      identity: users.identity,
+      query: (soql: string) => (USERS.test(soql) ? users.query(soql) : conn.query(soql)),
+      sobject: (name: string) =>
+        ['Account', 'Contact', 'Asset'].includes(name) ? conn.sobject(name) : users.sobject(name),
+      request: (request: string | { url: string }) => {
+        const url = typeof request === 'string' ? request : request.url;
+        if (url.startsWith('/tooling/executeAnonymous')) {
+          return Promise.resolve({
+            compiled: true,
+            success: open,
+            ...(open ? {} : { exceptionMessage: EMAIL_NOT_PERMITTED }),
+          });
+        }
+        return url.startsWith('/query?q=')
+          ? Promise.resolve({ records: [{ PermissionsEmailSingle: true }] })
+          : conn.request(request);
+      },
+    } as unknown as Connection;
+  });
+  const others = runnerWithCheckpoints(world, {
+    locksDir: join(dir, 'locks'),
+    tick: () => later(30_000),
+  });
+  runner = async (script, args, signal) => {
+    if (script !== 'sandforge-users') return others(script, args, signal);
+    const ran = await runInProcess(() => usersMain(['node', 'sandforge-users.ts', ...args]));
+    later(30_000);
+    return ran;
+  };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-11-18T09:00:00.000Z') });
+  dir = mkdtempSync(join(tmpdir(), 'sandforge-env-users-org-'));
+  mkdirSync(join(dir, 'project', '.git'), { recursive: true });
+  vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(dir, 'journal'));
+  open = false;
+  orgOf();
+});
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  process.exitCode = undefined;
+});
+
+/** A verb of `sandforge env` on the org, with `--json`: its exit code and its answer. */
+async function env(...args: string[]): Promise<{ code: number; answer: Record<string, unknown> }> {
+  const ran = await runInProcess(() =>
+    main(['node', 'sandforge-env.ts', ...args, '--org', 'TGT', '--json'], {
+      runner,
+      journalDir: join(dir, 'journal'),
+      locksDir: join(dir, 'locks'),
+      onStop: () => () => undefined,
+      cwd: join(dir, 'project'),
+    }),
+  );
+  return {
+    code: ran.code,
+    answer: ran.stdout.trim() === '' ? {} : (JSON.parse(ran.stdout) as Record<string, unknown>),
+  };
+}
+
+/** The file of the environment, written in the project. */
+function write(name: string, resources: object, more: object = {}): string {
+  const file = join(dir, 'project', `${name}.json`);
+  writeFileSync(file, JSON.stringify({ version: 1, name, ...more, resources }));
+  return file;
+}
+
+const users = (...list: object[]) => ({ kind: 'users', users: list });
+const user = (id: string) => {
+  const found = org.users.find((each) => each.id === id);
+  if (found === undefined) throw new Error(`no user ${id}`);
+  return found;
+};
+const sets = (id: string): number => org.assignments.filter((a) => a.assigneeId === id).length;
+const PAUL = { username: 'paul.qa@acme.com', active: true, permissionSets: ['QA_Tools'] };
+const JANE = { username: 'jane.qa@acme.com', frozen: false };
+
+describe('destroy --rewind of an environment with users', () => {
+  it('puts each user back as it was, which no checkpoint holds, once the org is rewound', async () => {
+    const file = write('uat', { testers: users(PAUL, JANE) }, { checkpoint: { before: true } });
+    expect((await env('apply', '--file', file, '--yes')).code).toBe(0);
+    expect(user(ACME.users.paul).isActive).toBe(true);
+    expect(user(ACME.users.jane).frozen).toBe(false);
+
+    const gone = await env('destroy', '--file', file, '--rewind', '--yes');
+
+    expect(gone.code).toBe(0);
+    expect({
+      active: user(ACME.users.paul).isActive,
+      sets: sets(ACME.users.paul),
+      frozen: user(ACME.users.jane).frozen,
+    }).toEqual({ active: false, sets: 0, frozen: true });
+  });
+});

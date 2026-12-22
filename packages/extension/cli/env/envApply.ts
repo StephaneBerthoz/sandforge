@@ -588,7 +588,7 @@ export interface RemovalAsk {
  * stop, which the next plan replaces.
  */
 export async function removeResource(
-  deps: EnvStepDeps,
+  deps: Pick<EnvStepDeps, 'runner' | 'store' | 'journalDir' | 'say'>,
   state: EnvState,
   ask: RemovalAsk,
   signal: AbortSignal,
@@ -697,7 +697,7 @@ export async function removeResource(
  * `sandforge-dataops anonymize --restore`, before.
  */
 async function forgetMask(
-  deps: EnvStepDeps,
+  deps: Pick<EnvStepDeps, 'store' | 'say'>,
   state: EnvState,
   ask: RemovalAsk,
 ): Promise<RemovalEnd> {
@@ -2221,7 +2221,7 @@ const ADDRESS_LINK_HOURS = 72;
  * assignments and memberships it deleted, the changes it put back — those
  * deletions among them —, and what it kept, each user named with why.
  */
-function usersStepLines(step: EnvStepResult): string[] {
+export function usersStepLines(step: EnvStepResult): string[] {
   const head = `  ${step.resource} ${step.phase === 'run' ? 'run' : 'removal of run'} ${step.run}: exit ${step.exitCode}, ${step.status}`;
   if (step.phase === 'run') {
     const answer = usersApplyAnswerSchema.safeParse(step.answer);

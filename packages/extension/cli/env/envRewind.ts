@@ -11,8 +11,10 @@
  *   the org as it was before the environment, everyone's work since taken
  *   back with it, not only the environment's records. On a dedicated CI org,
  *   the whole destroy; on a shared sandbox, the wrong one, and its question
- *   names who last changed what. Once it ended 0, every resource of the state
- *   is destroyed and the environment's checkpoints are deleted.
+ *   names who last changed what. A checkpoint holds no user's activation,
+ *   freeze or access: once it ended 0, each users resource is taken back by
+ *   its own removal, as destroy takes it last; then every resource of the
+ *   state is destroyed and the environment's checkpoints are deleted.
  *
  * Neither makes records again with new Ids (`--accept-recreate`): the state
  * would name Ids the org no longer holds. A record the recycle bin no longer
@@ -40,10 +42,11 @@ import type {
   EnvCheckpointStepResult,
   EnvRewindResult,
   EnvState,
+  EnvStepResult,
 } from '@sandforge/shared';
-import { DONE_EXIT, FAILED_EXIT } from '../exitCodes.js';
+import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, worstExit } from '../exitCodes.js';
 import { onStopSignal, stopExitCode, type StopSignal } from '../stopSignals.js';
-import type { EnvStepDeps } from './envApply.js';
+import { isStopCode, removeResource, usersStepLines, type EnvStepDeps } from './envApply.js';
 import {
   CHECKPOINT_SCRIPT,
   changedByWords,
@@ -68,6 +71,7 @@ import {
 } from './envGuards.js';
 import { refusedLine } from '../runRefused.js';
 import { acquireEnvLock } from './envLock.js';
+import { liveResources } from './envPlan.js';
 import { EnvStateError } from './envState.js';
 
 /** What a rewind of the environment is given. */
@@ -340,21 +344,68 @@ export function rewindQuestionOf(
         'undone:';
 }
 
-/** A destroyed state: every resource taken back, every run of it said taken back whole. */
+/**
+ * A destroyed state: every resource taken back, every run of it said taken
+ * back whole; but a users resource, which only its own removal takes back.
+ */
 function destroyedWhole(state: EnvState): EnvState {
   return {
     ...state,
     resources: Object.fromEntries(
       Object.entries(state.resources).map(([name, resource]) => [
         name,
-        {
-          ...resource,
-          status: 'destroyed' as const,
-          runs: resource.runs.map((run) => ({ ...run, takenBack: true as const })),
-        },
+        resource.kind === 'users'
+          ? resource
+          : {
+              ...resource,
+              status: 'destroyed' as const,
+              runs: resource.runs.map((run) => ({ ...run, takenBack: true as const })),
+            },
       ]),
     ),
   };
+}
+
+/**
+ * Take back each users resource the state holds, by its own removal, its
+ * last run named: what it activated, unfroze and gave is put back. A
+ * checkpoint holds none of it, so a rewind gave none back. A removal
+ * refused, failed or stopped stops there, as a destroy does.
+ */
+async function takeBackUsers(
+  deps: RewindDeps,
+  state: EnvState,
+  input: Pick<EnvRewindInput, 'resolved' | 'target' | 'acceptAutomation'>,
+  signal: AbortSignal,
+): Promise<{ state: EnvState; steps: EnvStepResult[]; code: number }> {
+  let current = state;
+  const steps: EnvStepResult[] = [];
+  const codes: number[] = [DONE_EXIT];
+  for (const [name, resource] of liveResources(state)) {
+    if (resource.kind !== 'users') continue;
+    const ended = await removeResource(
+      deps,
+      current,
+      {
+        resource: name,
+        action: 'delete',
+        target: input.target,
+        includeChanged: false,
+        sweep: false,
+        acceptAutomation:
+          input.acceptAutomation ||
+          input.resolved.checked.file.resources[name]?.accept?.automation === true,
+        ends: { whole: 'destroyed', left: 'partial' },
+      },
+      signal,
+    );
+    current = ended.state;
+    steps.push(...ended.steps);
+    if (isStopCode(ended.code)) return { state: current, steps, code: ended.code };
+    codes.push(ended.code);
+    if (ended.code !== DONE_EXIT && ended.code !== PARTIAL_EXIT) break;
+  }
+  return { state: current, steps, code: worstExit(codes) };
 }
 
 /** What a rewind of the environment came to, and the exit code it ends with. */
@@ -498,13 +549,31 @@ export async function rewindEnvironment(
       { relayLine: rewindRelayLine },
     );
     const ran = rewindRanOf(run);
-    const exitCode = stoppedBy !== undefined ? stopExitCode(stoppedBy) : ran.exitCode;
+    let exitCode = stoppedBy !== undefined ? stopExitCode(stoppedBy) : ran.exitCode;
+    let status: EnvRewindResult['status'] = stoppedBy !== undefined ? 'cancelled' : ran.status;
 
     // The org is back before the first apply: nothing of the environment is
     // left in it, and its checkpoints hold the org's values in clear.
     const deleted: EnvCheckpointStepResult[] = [];
+    const steps: EnvStepResult[] = [];
     if (verb === 'destroy' && exitCode === DONE_EXIT) {
+      const usersEnd = await takeBackUsers(deps, current, input, stop.signal);
+      current = usersEnd.state;
+      steps.push(...usersEnd.steps);
       current = await deps.store.update(current, destroyedWhole);
+      if (usersEnd.code !== DONE_EXIT) {
+        // The rewind wrote: a removal refused or failed after it leaves the
+        // destroy partial, and the next destroy takes the users back.
+        exitCode =
+          stoppedBy !== undefined
+            ? stopExitCode(stoppedBy)
+            : isStopCode(usersEnd.code)
+              ? usersEnd.code
+              : PARTIAL_EXIT;
+        status = isStopCode(exitCode) ? 'cancelled' : 'partial';
+      }
+    }
+    if (verb === 'destroy' && exitCode === DONE_EXIT) {
       for (const { step, checkpoint } of checkpointsOfState(current)) {
         const gone = await deleteEnvCheckpoint(
           deps,
@@ -520,10 +589,16 @@ export async function rewindEnvironment(
           current = await deps.store.update(current, (s) => withCheckpoint(s, step, undefined));
         }
       }
+      const withUsers = steps.length > 0 ? ', each user put back as it was' : '';
       deps.say(
         `every record of ${env} is taken back from ${target.alias}, with what anyone changed ` +
-          'since its first apply: the state keeps it as destroyed, and the next apply creates it ' +
-          'again',
+          `since its first apply${withUsers}: the state keeps it as destroyed, and the next ` +
+          'apply creates it again',
+      );
+    } else if (steps.length > 0) {
+      deps.say(
+        `${env} is rewound on ${target.alias}, but its users are not all put back: the state ` +
+          `keeps them, and destroy takes them back`,
       );
     }
     const undo = rewindUndoOf(
@@ -548,8 +623,9 @@ export async function rewindEnvironment(
       result: {
         ...base,
         exitCode,
-        status: stoppedBy !== undefined ? 'cancelled' : ran.status,
+        status,
         ...(ran.answer !== undefined ? { answer: ran.answer } : {}),
+        ...(steps.length > 0 ? { steps } : {}),
         undo,
         ...(refusal !== undefined && ran.refusal !== undefined
           ? { refusal: refusal.slice(0, 8_000), refusalCodes: [ran.refusal.code] }
@@ -586,6 +662,7 @@ export function rewindResultLines(result: EnvRewindResult): string[] {
         (differing > 0 ? `, ${count(differing)} still differ` : ''),
     );
   }
+  for (const step of result.steps ?? []) lines.push(...usersStepLines(step));
   for (const step of result.deleted ?? []) {
     lines.push(
       step.exitCode === DONE_EXIT
