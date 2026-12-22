@@ -8225,7 +8225,7 @@ export class ForgeExecutor {
     }
     return {
       plan,
-      report: { ...manifest.sample, plan: plan.place },
+      report: { ...manifest.sample, plan: plan.placeAfter(state.config.writtenBefore) },
       drawn,
       ids,
       prefixes,

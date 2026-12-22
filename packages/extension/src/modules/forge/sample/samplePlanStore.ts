@@ -456,6 +456,11 @@ export class SamplePlan {
     };
   }
 
+  /** Its {@link place}, for a run that takes up one that wrote `writtenBefore` records, or none. */
+  placeAfter(writtenBefore: { size: number }): WholeOrgSample['plan'] {
+    return { ...this.place, ...(writtenBefore.size > 0 ? { takenUp: true as const } : {}) };
+  }
+
   /**
    * The ids of `objectApiName`, `size` at a time, in their order on disk;
    * given `after`, those after it alone — where a run resumes after the last

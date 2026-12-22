@@ -1309,7 +1309,9 @@ export interface WholeOrgSample {
    * day old, set up otherwise, or taken up by a run that wrote with it
    * already (`planTaken`), or the plan of the run it retries was gone
    * (`planGone`). `ofTheRunRetried` says a retry took up the plan of the run
-   * it retries, which that run drew or took up in its turn.
+   * it retries, which that run drew or took up in its turn. `takenUp` says a
+   * run before this one — the one it retries, or the part of it a stop cut
+   * short — wrote records already: only the rest of the plan may be left.
    */
   plan: {
     path: string;
@@ -1318,6 +1320,7 @@ export interface WholeOrgSample {
     drawnBy: 'run' | 'dryRun';
     drawnAgain?: WholeOrgSampleDrawnAgain;
     ofTheRunRetried?: true;
+    takenUp?: true;
   };
 }
 

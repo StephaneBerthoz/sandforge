@@ -288,6 +288,11 @@ export interface WritePlan {
    */
   leftOut?: WritePlanLeftOut;
   /**
+   * Of a sample of the whole org, the run it retries or takes up wrote some of
+   * it: a count read from where that run stopped leaves no row out to say so.
+   */
+  takenUp?: true;
+  /**
    * Of a clone of the whole org, per object, the lookups its rows go without,
    * the record each names held back or left aside by the run: the rows are
    * written, counted in above. Absent when none.
@@ -1880,7 +1885,8 @@ export function forgeWriteBudgetOf(input: ForgeWriteBudgetInput): ForgeWriteBudg
  * that still runs creates under the rows ({@link automationBytesOf}), counted
  * with them; absent when nothing is. `remainingMB` is what the target says;
  * `uncountedWrites`, of it, what runs from this machine wrote that it has not
- * counted yet, taken off as the verdict was given.
+ * counted yet, taken off as the verdict was given. `takenUp` says the rows are
+ * what the run it retries or takes up left to write.
  */
 export type StorageCheck =
   | {
@@ -1890,8 +1896,14 @@ export type StorageCheck =
       remainingMB: number;
       automationMB?: number;
       uncountedWrites?: UncountedWrites;
+      takenUp?: true;
     }
   | { verdict: 'unread'; estimateMB: number; unread: string; automationMB?: number };
+
+/** Whether a plan is what the run it retries or takes up left to write. */
+function takesUpARun(plan: Pick<WritePlan, 'leftOut' | 'takenUp'>): boolean {
+  return plan.takenUp === true || (plan.leftOut?.writtenBefore ?? 0) > 0;
+}
 
 /**
  * The rows' storage against the target's: `exceeds` past what it has left,
@@ -1906,7 +1918,7 @@ export type StorageCheck =
  *   creates under the rows ({@link automationBytesOf}): counted with them.
  */
 export function storageCheckOf(
-  plan: Pick<WritePlan, 'storageBytes'>,
+  plan: Pick<WritePlan, 'storageBytes' | 'leftOut' | 'takenUp'>,
   storage: DataStorage | { unread: string },
   automationBytes = 0,
 ): StorageCheck {
@@ -1927,6 +1939,7 @@ export function storageCheckOf(
     remainingMB,
     ...said,
     ...(uncountedWrites ? { uncountedWrites } : {}),
+    ...(takesUpARun(plan) ? { takenUp: true as const } : {}),
   };
 }
 
@@ -2059,9 +2072,14 @@ export function storageTakesWords(
  */
 export function wholeOrgWritePlanOf(
   objects: ForgeWriteBoundary['objects'],
-  measures: Pick<WholeOrgMeasures, 'emailTextBytes'>,
+  measures: Pick<WholeOrgMeasures, 'emailTextBytes'> & {
+    sample?: { report: Pick<WholeOrgSample, 'plan'> };
+  },
 ): WritePlan {
-  const plan = writePlanOf(objects);
+  const plan: WritePlan = {
+    ...writePlanOf(objects),
+    ...(measures.sample?.report.plan.takenUp ? { takenUp: true as const } : {}),
+  };
   const text = measures.emailTextBytes;
   const counted = objects.some(
     (object) => sizedName(object.objectApiName) === EMAIL_MESSAGE && object.counted,
@@ -2277,7 +2295,10 @@ export async function wholeOrgDryRunOf(input: {
   source: { org: string; limits: LimitsTransport };
 }): Promise<WholeOrgDryRun> {
   const unread = (err: unknown): { unread: string } => ({ unread: extractErrorMessage(err) });
-  const plan = wholeOrgWritePlanOf(input.objects, input.measures);
+  const plan = wholeOrgWritePlanOf(input.objects, {
+    ...input.measures,
+    ...(input.sample ? { sample: { report: input.sample } } : {}),
+  });
   const limits = await readDataStorage(input.target.limits).catch(unread);
   const budget =
     'unread' in limits
@@ -2501,6 +2522,12 @@ function sampleTargetMovedStopOf(input: {
  * terms it was fitted to (`STORAGE_EXCEEDED`, simulate again). Nothing when
  * it holds.
  *
+ * A run that retries or takes up one that wrote (`plan.takenUp`) is held to
+ * no terms of its sample: some of it went into the room those terms measured.
+ * Weighed whole against what was left of that room, a sample that had fitted
+ * was refused at each resume. What is left to write is held to the storage as
+ * any run's records are ({@link storageRefusal}).
+ *
  * @param input.storage - The target's limits as the gate read them, or why
  *   they could not be.
  * @param input.target - The org, as the refusal names it.
@@ -2511,7 +2538,10 @@ function sampleTargetMovedStopOf(input: {
  *   say its storage then. Absent, those of its budget.
  */
 export function sampleGateStopOf(input: {
-  sample: Pick<WholeOrgSample, 'storageBytes'> & { budget: SampleBudgetTerms };
+  sample: Pick<WholeOrgSample, 'storageBytes'> & {
+    budget: SampleBudgetTerms;
+    plan?: Pick<WholeOrgSample['plan'], 'takenUp'>;
+  };
   storage: DataStorage | { unread: string };
   target: string;
   asked?: Pick<WholeOrgSampleBudget, 'withinMB' | 'maxTotal'>;
@@ -2520,6 +2550,7 @@ export function sampleGateStopOf(input: {
   if ('unread' in storage) {
     return sampleStorageUnreadStopOf({ storage, bounds: input.asked ?? sample.budget, target });
   }
+  if (sample.plan?.takenUp) return undefined;
   return sampleTargetMovedStopOf({ sample, storage, target });
 }
 
@@ -4134,15 +4165,21 @@ export function filesRefusalStop(error: unknown): ForgeRunGateError | undefined 
   });
 }
 
-/** Why the rows cannot be written for the storage they take, or nothing when they can. */
+/**
+ * Why the rows cannot be written for the storage they take, or nothing when
+ * they can. A run taken up is written as it began: fewer objects or records
+ * would be refused as another run, and the storage alone can make room.
+ */
 export function storageRefusal(check: StorageCheck, target: string): string | undefined {
   if (check.verdict !== 'exceeds') return undefined;
-  return (
-    `The records to write take ${storageTakesWords(check)}, and ` +
-    `${target} has ${check.remainingMB} MB left of ${check.maxMB} MB` +
-    `${storageCountedWords(storageCountedOf(check), target)}: leave objects out, ` +
-    `lower the records per object, or free data storage in ${target}.`
-  );
+  const room =
+    `${storageTakesWords(check)}, and ${target} has ${check.remainingMB} MB left of ` +
+    `${check.maxMB} MB${storageCountedWords(storageCountedOf(check), target)}`;
+  return check.takenUp
+    ? `What the run has left to write takes ${room}: free data storage in ${target}, then take ` +
+        'the run up again.'
+    : `The records to write take ${room}: leave objects out, lower the records per object, or ` +
+        `free data storage in ${target}.`;
 }
 
 /** The objects a list names before it says how many more it leaves out. */

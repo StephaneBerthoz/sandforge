@@ -16,6 +16,8 @@ import {
   leftOutLines,
   sampleGateErrorOf,
   sampleGateStopOf,
+  storageCheckOf,
+  storageRefusal,
   wholeOrgDryRunOf,
   writePlanOf,
   type LimitsTransport,
@@ -136,6 +138,25 @@ describe('the gate of a sample of the whole org, against what the target has lef
         'again — run the dry run again — to draw a sample that fits: a run never cuts its sample ' +
         'short. Nothing was written.',
     );
+  });
+
+  // The first part wrote 2.7 of its 3.5 MB: 0.8 MB are left to write, where
+  // the target says 2 MB left, and the sample whole takes 3.5.
+  it('holds a sample taken up to what it has left to write, not to the terms of the whole of it', () => {
+    const plan = { storageBytes: 0.8 * MB, takenUp: true as const };
+    const sample = sampleOf({ plan: { ...sampleOf().plan, takenUp: true } });
+
+    expect(sampleGateStopOf({ sample, storage: storageOf(2), target: 'DEV' })).toBeUndefined();
+    expect(storageRefusal(storageCheckOf(plan, storageOf(2)), 'DEV')).toBeUndefined();
+    expect(storageRefusal(storageCheckOf(plan, storageOf(1)), 'DEV')).toBe(
+      'What the run has left to write takes about 0.8 MB of data storage, and DEV has 1 MB left ' +
+        'of 5 MB (up to 0.5 MB of it may be taken already: Salesforce says it to the MB): free ' +
+        'data storage in DEV, then take the run up again.',
+    );
+    // One the run before it wrote no record of is weighed whole.
+    expect(
+      sampleGateStopOf({ sample: sampleOf(), storage: storageOf(2), target: 'DEV' }),
+    ).toMatchObject({ code: 'STORAGE_EXCEEDED' });
   });
 
   it('holds a sample fitted within the MB asked to the room the target has left for them', () => {

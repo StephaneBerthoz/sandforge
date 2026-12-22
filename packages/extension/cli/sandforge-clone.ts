@@ -3432,6 +3432,7 @@ export function fewerRootsOf(
  */
 function wholeOrgStorageRefusal(check: StorageCheck, target: string): string | undefined {
   if (check.verdict !== 'exceeds') return undefined;
+  if (check.takenUp) return storageRefusal(check, target);
   return (
     `The records to write take ${storageTakesWords(check)}, and ` +
     `${target} has ${check.remainingMB} MB left of ${check.maxMB} MB` +

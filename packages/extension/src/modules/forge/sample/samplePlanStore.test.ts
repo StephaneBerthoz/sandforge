@@ -170,6 +170,8 @@ describe('the plan of a sample', () => {
     expect(plan.countOf('Account')).toBe(0);
     expect(plan.manifest.sample).toEqual(DRAWN);
     expect(plan.manifest.newestByIds).toBeUndefined();
+    expect(plan.placeAfter({ size: 0 })).toEqual(plan.place);
+    expect(plan.placeAfter({ size: 3 })).toEqual({ ...plan.place, takenUp: true });
     expect(plan.place).toEqual({
       path: dir,
       sha256: plan.sha256,

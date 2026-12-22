@@ -958,6 +958,20 @@ describe('forge:execute of a sample of the whole org', () => {
       expect(rowsWritten()).toBe(planned);
     });
 
+    it('is taken up where the target has room for what is left of the plan, and no more for all of it', async () => {
+      const { forgeId, planned } = await stoppedRun();
+      // The whole sample was fitted to 0.4 MB of the 1 MB left; 0.95 holds 0.36.
+      limits['tgt-org'] = {
+        ...(limits['tgt-org'] as object),
+        DataStorageMB: { Max: 5, Remaining: 0.95 },
+      };
+
+      await resumeRun(forgeId);
+
+      expect(lastAnswer().result).toMatchObject({ status: 'success', resumed: true });
+      expect(rowsWritten()).toBe(planned);
+    });
+
     it('is retried with the plan of the run it retries, drawing none, and says so', async () => {
       const { forgeId, planned } = await stoppedRun();
       const counted = draws();

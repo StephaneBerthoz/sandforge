@@ -304,7 +304,8 @@ function sourceConn(
 /**
  * The target: it creates what it is sent, each record kept with the source id
  * the run wrote it for; it holds none of the source's, and answers every read
- * empty. A Ctrl-C comes during the first create of `interruptOn`. With
+ * empty. A Ctrl-C comes during the first create of `interruptOn`, or once
+ * `interruptAfter` of them were answered. With
  * `taskOnTicket`, a flow of its own creates a task after each ticket is
  * inserted, as the Tooling API gives a flow's version: its definition read,
  * its record-create element named.
@@ -313,6 +314,7 @@ function targetConn(
   options: {
     limits?: Record<string, unknown>;
     interruptOn?: string;
+    interruptAfter?: number;
     firstId?: number;
     taskOnTicket?: boolean;
   } = {},
@@ -342,8 +344,13 @@ function targetConn(
     sobject: (name: string) => ({
       describe: async () => DESCRIBES[name],
       create: async (records: Array<Record<string, unknown>>) => {
+        const before = creates.filter((create) => create.name === name).length;
         creates.push({ name, rows: records });
-        if (name === options.interruptOn && !interrupted) {
+        if (
+          name === options.interruptOn &&
+          before >= (options.interruptAfter ?? 0) &&
+          !interrupted
+        ) {
           interrupted = true;
           process.emit('SIGINT', 'SIGINT');
         }
@@ -1608,6 +1615,67 @@ describe('sandforge-clone --depth all --fit share, run whole', () => {
     );
     const written = [...first.target.creates, ...second.target.creates];
     expect(sorted(sentIds(written))).toEqual(sorted(planned));
+  });
+
+  describe('stopped with most of its records written, the target left with the room they left', () => {
+    const flags = ['--fit', 'share', '--yes', '--json'];
+    /** `/limits` once the first part is counted, `remaining` MB said left. */
+    const leftWith = (remaining: number) => ({
+      ...LIMITS,
+      DataStorageMB: { Max: 5, Remaining: remaining },
+    });
+
+    /** A sample of about 3.6 MB, stopped during its second call of contacts. */
+    async function stoppedPartWay() {
+      const source = sourceOf(1_500, 50);
+      const first = withFakeOrgs({
+        source,
+        target: { limits: DEVELOPER_EDITION, interruptOn: 'Contact', interruptAfter: 1 },
+      });
+      expect(await run(argv(...flags))).toBe(130);
+      const { journal, sample } = JSON.parse(stdout.join('')) as RunJson;
+      const planned = await namesOfThePlan(sample.plan.path);
+      stdout = [];
+      stderr = [];
+      return { source, journal, planned, written: first.target.creates };
+    }
+
+    // 5 MB is what the org says until it counts the first part; 3 and 2, after.
+    it.each([5, 3, 2])(
+      'is taken up where the target says %s MB left, which holds what is left to write',
+      async (remaining) => {
+        const { source, journal, planned, written } = await stoppedPartWay();
+        const second = withFakeOrgs({
+          source,
+          target: { limits: leftWith(remaining), firstId: 5_000 },
+        });
+
+        expect(await run(argv(...flags, '--resume', journal))).toBeUndefined();
+
+        const taken = JSON.parse(stdout.join('')) as RunJson;
+        expect(taken.result.status).toBe('success');
+        expect(sorted(sentIds([...written, ...second.target.creates]))).toEqual(sorted(planned));
+      },
+    );
+
+    it('is refused where what is left to write does not fit, told to free storage and run the same --resume, which then goes', async () => {
+      const { source, journal, planned, written } = await stoppedPartWay();
+      const full = withFakeOrgs({ source, target: { limits: leftWith(1) } });
+
+      expect(await run(argv(...flags, '--resume', journal))).toBe(1);
+
+      const { refused } = JSON.parse(stdout.join('')) as RefusedJson;
+      expect(refused.code).toBe('STORAGE_EXCEEDED');
+      expect(refused.message).toMatch(
+        /^What the run has left to write takes about \d\.\d+ MB of data storage, and TGT has 1 MB left of 5 MB.*: free data storage in TGT, then take the run up again\. Nothing was written\.$/,
+      );
+      expect(full.target.creates).toEqual([]);
+
+      stdout = [];
+      const freed = withFakeOrgs({ source, target: { limits: leftWith(3), firstId: 5_000 } });
+      expect(await run(argv(...flags, '--resume', journal))).toBeUndefined();
+      expect(sorted(sentIds([...written, ...freed.target.creates]))).toEqual(sorted(planned));
+    });
   });
 
   it('takes up a run that wrote the plan of a dry run, by that plan, without --fit-plan', async () => {
