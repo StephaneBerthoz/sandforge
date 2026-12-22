@@ -539,3 +539,27 @@ describe('a permission set or a group renamed in the org, the file following', (
     },
   );
 });
+
+describe('a saved plan of a users resource', () => {
+  it('is refused once a user changes since the review, naming what it would change of him', async () => {
+    const jane = { username: 'jane.qa@acme.com', active: true };
+    expect(
+      (await env('apply', '--file', write('uat', { testers: users(jane) }), '--yes')).code,
+    ).toBe(0);
+    const file = write('uat', { testers: users({ ...jane, groups: ['QA_Team'] }) });
+    const kept = join(dir, 'kept.json');
+    expect((await env('plan', '--file', file, '--out', kept)).code).toBe(0);
+    user(ACME.users.jane).isActive = false;
+
+    const ran = await env('apply', '--file', file, '--plan', kept, '--yes');
+
+    expect({ code: ran.code, active: user(ACME.users.jane).isActive }).toEqual({
+      code: 1,
+      active: false,
+    });
+    expect(JSON.stringify(ran.answer)).toContain(
+      'jane.qa@acme.com.uat: planned group QA_Team joined, now activated, group ' +
+        'QA_Team joined',
+    );
+  });
+});

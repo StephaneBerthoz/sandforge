@@ -57,6 +57,7 @@ import { sameOrganization, type EnvRefusal, type EnvTarget } from './envGuards.j
 import { actionCountsOf, type EnvDryRun } from './envPlan.js';
 import { ENV_FILE_MODE, repositoryHolding } from './envState.js';
 import { SEED_SCRIPT } from './kinds/seed.js';
+import { changeWords } from './kinds/users.js';
 
 /** How long a saved plan may be applied after it was made: a day. */
 export const SAVED_PLAN_KEEP_MS = 24 * 60 * 60_000;
@@ -306,14 +307,37 @@ export function savedPlanMoved(
   return undefined;
 }
 
-/** What a plan's action compares by: its kind of action, and each count of each object. */
+/**
+ * What a plan's action compares by: its kind of action, each count of each
+ * object, and of a users resource, what it changes of each user and the
+ * emails it sends to people: one count of users held a user an admin
+ * deactivated since the review, whom the apply then activated again.
+ */
 function compared(action: EnvAction): string {
   return JSON.stringify([
     action.kind,
     action.action,
     action.objects.map((o) => [o.object, o.wouldCreate, o.atMost, o.present, o.gone, o.changed]),
     (action.draws ?? []).map((d) => [d.lookup, d.from, d.object, d.parents]),
+    (action.users ?? []).map((u) => [u.username, u.changes]),
+    action.gates?.emailsToPeople ?? 0,
   ]);
+}
+
+/** What a users action changes of a user, in words: `activated, group QA_Team joined`. */
+function userChangeWords(action: EnvAction | undefined, username: string): string {
+  const changes = action?.users?.find((u) => u.username === username)?.changes ?? [];
+  return changes.length > 0 ? changes.map(changeWords).join(', ') : 'nothing';
+}
+
+/** The users two users actions change otherwise, each named with both: none when they agree. */
+function usersDifferences(was: EnvAction | undefined, is: EnvAction | undefined): string[] {
+  const names = [...new Set([...(was?.users ?? []), ...(is?.users ?? [])].map((u) => u.username))];
+  return names.flatMap((username) => {
+    const planned = userChangeWords(was, username);
+    const now = userChangeWords(is, username);
+    return planned === now ? [] : [`${username}: planned ${planned}, now ${now}`];
+  });
 }
 
 /** An action as a difference names it: `drifted (Contact 5 in the org, 1 gone)`. */
@@ -368,7 +392,11 @@ export function planDifferences(kept: EnvPlan, now: EnvPlan): string[] {
     const was = kept.actions.find((a) => a.resource === name);
     const is = now.actions.find((a) => a.resource === name);
     if (was !== undefined && is !== undefined && compared(was) === compared(is)) continue;
-    out.push(`${name}: planned ${actionWords(was)}, now ${actionWords(is)}`);
+    const users = usersDifferences(was, is);
+    out.push(
+      `${name}: planned ${actionWords(was)}, now ${actionWords(is)}` +
+        (users.length > 0 ? `; ${users.join('; ')}` : ''),
+    );
   }
   const order = (plan: EnvPlan) => plan.actions.map((a) => a.resource).join(', ');
   if (out.length === 0 && order(kept) !== order(now)) {
