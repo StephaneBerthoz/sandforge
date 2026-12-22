@@ -315,7 +315,7 @@ const UNACCENTED = {
     'iu',
   ),
   de: new RegExp(
-    String.raw`(?<!\p{L})(?!zuerst(?!\p{L}))\p{L}*(?:ae|oe|(?<![aeq])ue(?!ll))\p{L}*(?!\p{L})`,
+    String.raw`(?<!\p{L})(?!(?:zuerst|true)(?!\p{L}))\p{L}*(?:ae|oe|(?<![aeq])ue(?!ll))\p{L}*(?!\p{L})`,
     'iu',
   ),
 };
@@ -365,6 +365,7 @@ test('an unaccented word is caught, and what only looks like one is not', () => 
   assert.equal(missingAccent('de', 'Lauf ausfuehren'), 'ausfuehren');
   assert.equal(missingAccent('de', 'Neue Groesse'), 'Groesse');
   assert.equal(missingAccent('de', 'Ausloeser'), 'Ausloeser');
+  assert.equal(missingAccent('de', 'Truebe Aussichten'), 'Truebe');
   for (const [lang, text] of [
     ['es', 'Configuración de sesión'],
     ['es', 'Operaciones recientes'],
@@ -378,6 +379,7 @@ test('an unaccented word is caught, and what only looks like one is not', () => 
     ['de', 'Die aktuelle Dauer der neuen manuellen Ausführung'],
     ['de', 'Quelle, Sequenz und Steuerung'],
     ['de', 'Speichern Sie zuerst eine Konfiguration'],
+    ['de', 'Schreiben Sie true oder false'],
     ['de', 'Ø {{value}}ms'],
     ['de', 'Aggregat-SOQL (axisValue)'],
     ['de', 'Ein Stapelvorgang mit allOrNone=true ist fehlgeschlagen'],
