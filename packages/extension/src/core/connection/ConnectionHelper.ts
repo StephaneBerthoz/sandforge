@@ -1,5 +1,5 @@
 import type { Connection } from 'jsforce';
-import type { UUID } from '@sandforge/shared';
+import type { ConnectionConfig, SalesforceOrg, UUID } from '@sandforge/shared';
 import { SF_LIMITS } from '@sandforge/shared';
 import type { OrgRegistry } from './OrgRegistry';
 import type { OrgManager } from './OrgManager';
@@ -94,9 +94,10 @@ export function getCircuitBreaker(orgId: string): CircuitBreaker {
   return breaker;
 }
 
-/** Forget every recorded validation timestamp (for testing). */
+/** Forget every recorded validation timestamp, and the checks under way (for testing). */
 export function resetConnectionValidation(): void {
   lastValidatedAt.clear();
+  checksInFlight.clear();
 }
 
 /** Reset and drop all per-org breakers (for testing). */
@@ -386,6 +387,9 @@ export async function sessionConnection(session: {
  * the last successful validation: past that the pooled entry is treated as
  * expired and goes through validation and refresh again, so an expired session
  * heals on its own instead of lasting until the window is reloaded.
+ *
+ * Callers that ask for the same session at once share steps 2 to 4, and its
+ * failure with them; each is given a connection of its own.
  */
 export async function getJsforceConnection(
   orgId: string,
@@ -424,6 +428,58 @@ export async function getJsforceConnection(
     });
   }
 
+  // Requests that met the same expired session at once each renewed it, with
+  // two starts of `sf` apiece at least. The first checks and renews it; the
+  // others wait, and connect with the session it kept.
+  const checking = checksInFlight.get(orgId);
+  if (
+    checking &&
+    checking.accessToken === credentials.accessToken &&
+    checking.instanceUrl === credentials.instanceUrl
+  ) {
+    const kept = await checking.kept;
+    return proxiedConnection({
+      instanceUrl: kept.instanceUrl,
+      accessToken: kept.accessToken ?? undefined,
+      version: apiVersion,
+    });
+  }
+  const { accessToken, instanceUrl } = credentials;
+  const session = { ...credentials, accessToken, instanceUrl };
+  const check: SessionCheck = {
+    accessToken,
+    instanceUrl,
+    kept: checkedConnection(orgId, org, session, apiVersion, orgRegistry, orgManager),
+  };
+  checksInFlight.set(orgId, check);
+  try {
+    return await check.kept;
+  } finally {
+    if (checksInFlight.get(orgId) === check) checksInFlight.delete(orgId);
+  }
+}
+
+/** A session being checked, and renewed if it expired: the one it started from, and what comes of it. */
+interface SessionCheck {
+  accessToken: string;
+  instanceUrl: string;
+  /** The connection of the session kept; rejects as the check fails. */
+  kept: Promise<Connection>;
+}
+
+/** The check of each org's session under way, by org id. */
+const checksInFlight = new Map<string, SessionCheck>();
+
+/** Steps 2 to 4 of {@link getJsforceConnection}, for the credentials stored of `org`. */
+async function checkedConnection(
+  orgId: string,
+  org: SalesforceOrg,
+  credentials: ConnectionConfig & { accessToken: string; instanceUrl: string },
+  apiVersion: string,
+  orgRegistry: OrgRegistry,
+  orgManager: OrgManager,
+): Promise<Connection> {
+  const uid = orgId as UUID;
   const conn = await proxiedConnection({
     instanceUrl: credentials.instanceUrl,
     accessToken: credentials.accessToken,

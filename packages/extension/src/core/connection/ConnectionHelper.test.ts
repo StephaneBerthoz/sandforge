@@ -24,9 +24,14 @@ const mockIdentity = vi.fn();
 
 vi.mock('jsforce', () => ({
   default: {
-    Connection: vi.fn().mockImplementation(function () {
+    Connection: vi.fn().mockImplementation(function (session?: {
+      instanceUrl?: string;
+      accessToken?: string;
+    }) {
       return {
         identity: mockIdentity,
+        instanceUrl: session?.instanceUrl,
+        accessToken: session?.accessToken,
       };
     }),
   },
@@ -1038,8 +1043,7 @@ describe('ConnectionHelper', () => {
       const orgRegistry = createMockOrgRegistry(creds);
 
       mockIdentity.mockRejectedValue(new Error('INVALID_SESSION_ID'));
-      // One CLI rejection per attempt (Once variants only — a persistent
-      // rejection would leak into later tests, mockExecFile is not reset).
+      // One CLI rejection per attempt.
       for (let i = 0; i < 3; i++) {
         mockCliInvoker.mockRejectedValueOnce(new Error('sf not found') as never);
         await expect(getJsforceConnection('org-1', orgRegistry, orgManager)).rejects.toThrow(
@@ -1051,6 +1055,77 @@ describe('ConnectionHelper', () => {
       await expect(getJsforceConnection('org-1', orgRegistry, orgManager)).rejects.toThrow(
         'ORG_TEMPORARILY_UNREACHABLE: ',
       );
+    });
+  });
+
+  describe('several requests that need an org at once', () => {
+    /** An org whose stored session expired, and a CLI that renews it once. */
+    function expiredSession() {
+      const orgManager = createMockOrgManager(makeOrg());
+      const orgRegistry = createMockOrgRegistry(makeCreds());
+      mockIdentity
+        .mockRejectedValueOnce(new Error('INVALID_SESSION_ID'))
+        .mockResolvedValue({ user_id: 'u1' });
+      return { orgManager, orgRegistry };
+    }
+    const answers = (result: Record<string, unknown>) =>
+      ({ stdout: JSON.stringify({ result }), stderr: '' }) as never;
+
+    it('renew its session once, each with a connection of its own to the session renewed', async () => {
+      const { orgManager, orgRegistry } = expiredSession();
+      mockCliInvoker
+        .mockResolvedValueOnce(answers({ instanceUrl: 'https://moved.my.salesforce.com' }))
+        .mockResolvedValueOnce(answers({ accessToken: 'renewed-token' }));
+
+      const conns = await Promise.all(
+        Array.from({ length: 5 }, () => getJsforceConnection('org-1', orgRegistry, orgManager)),
+      );
+
+      expect(mockCliInvoker).toHaveBeenCalledTimes(2);
+      // The check the expired session failed, and the renewed one's.
+      expect(mockIdentity).toHaveBeenCalledTimes(2);
+      expect(orgRegistry.saveOrg).toHaveBeenCalledTimes(1);
+      expect(new Set(conns).size).toBe(5);
+      for (const conn of conns) {
+        expect(conn).toMatchObject({
+          instanceUrl: 'https://moved.my.salesforce.com',
+          accessToken: 'renewed-token',
+        });
+      }
+    });
+
+    it('fail together, counted as one failure, and the next one tries again', async () => {
+      const { orgManager, orgRegistry } = expiredSession();
+      mockCliInvoker.mockRejectedValue(new Error('sf not found') as never);
+
+      const settled = await Promise.allSettled(
+        Array.from({ length: 4 }, () => getJsforceConnection('org-1', orgRegistry, orgManager)),
+      );
+
+      expect(settled.map(({ status }) => status)).toEqual(Array(4).fill('rejected'));
+      expect(getCircuitBreaker('org-1').getFailureCount()).toBe(1);
+      await expect(getJsforceConnection('org-1', orgRegistry, orgManager)).resolves.toBeDefined();
+    });
+
+    it('do not wait for the check of another session: one signed in to again is checked by itself', async () => {
+      const orgManager = createMockOrgManager(makeOrg());
+      const orgRegistry = createMockOrgRegistry(makeCreds());
+      let answerFirst: (identity: unknown) => void = () => undefined;
+      mockIdentity
+        .mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
+        .mockResolvedValue({ user_id: 'u1' });
+      const first = getJsforceConnection('org-1', orgRegistry, orgManager);
+      await vi.waitFor(() => expect(mockIdentity).toHaveBeenCalledTimes(1));
+      vi.mocked(orgRegistry.getCredentials).mockResolvedValue(
+        makeCreds({ accessToken: 'signed-in-again' }),
+      );
+
+      await expect(getJsforceConnection('org-1', orgRegistry, orgManager)).resolves.toMatchObject({
+        accessToken: 'signed-in-again',
+      });
+
+      answerFirst({ user_id: 'u1' });
+      await expect(first).resolves.toMatchObject({ accessToken: 'token-123' });
     });
   });
 
