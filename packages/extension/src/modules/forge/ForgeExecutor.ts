@@ -19671,8 +19671,8 @@ export class ForgeExecutor {
         enabled: config.expandOrphanParents,
         maxExpansions: config.maxOrphanParentExpansions,
         anonymize: state.anonymize
-          ? (objectApiName, payload, sourceId, parentFields) =>
-              this.anonymizeRows(state, objectApiName, [payload], [sourceId], parentFields, {})[0]
+          ? (objectApiName, payload, sourceId, parentFields, map) =>
+              this.anonymizeRows(state, objectApiName, [payload], [sourceId], parentFields, map)[0]
           : undefined,
         writtenByTheRun: (objectApiName) => state.anonymizedAsWritten.fieldsOf(objectApiName),
         contactPoints: state.contactPoints ?? undefined,

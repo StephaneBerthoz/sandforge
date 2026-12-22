@@ -126,18 +126,21 @@ export interface OrphanExpansionInput {
   /**
    * Anonymizes a parent's payload before it is inserted, when the run
    * anonymizes: a parent copied from outside the scope carries the same
-   * personal data as the rows the run anonymizes.
+   * personal data as the rows the run anonymizes. With the object's field
+   * map: a field `--map` renames is in the payload under the target's name,
+   * where a method looking for the source's found nothing to anonymize.
    */
   anonymize?: (
     objectApiName: string,
     payload: Record<string, unknown>,
     sourceId: string,
     fields: FieldInfo[],
+    rename: Readonly<Record<string, string>>,
   ) => Record<string, unknown>;
   /**
    * The fields of an object whose value the run writes itself on a parent,
    * whatever value they hold: those its anonymization writes, asked once the
-   * parent is anonymized. A refusal as a duplicate on one of them links the
+   * parent is anonymized, by their source names. A refusal as a duplicate on one of them links the
    * child to no record (`refusedOnAValueWritten`): a pseudonym, or a method
    * that left the value as read, names another person's copy. Absent, a
    * field goes by its value alone, one the anonymization changed being one
@@ -711,7 +714,9 @@ export class OrphanExpander {
     const typed = mapped['RecordTypeId'];
     if (typeof typed === 'string' && typed !== '') asRead['RecordTypeId'] = typed;
     else if (namesMasterRecordType(asRead['RecordTypeId'])) delete asRead['RecordTypeId'];
-    const payload = anonymize ? anonymize(objectName, mapped, sourceRecordId, fields) : mapped;
+    const payload = anonymize
+      ? anonymize(objectName, mapped, sourceRecordId, fields, rename)
+      : mapped;
     // Copied as read, an activated order or contract was refused — "choose
     // Draft" — and the child that needed it with it. It goes in as a draft,
     // as the run's own do, and gets its status back with theirs.
@@ -774,7 +779,12 @@ export class OrphanExpander {
     // child under the copy of whoever the first had given that value.
     // So is a number or an address the contact point stage drew, with
     // anonymization asked or not.
-    const anonymized = existing.kind === 'linked' ? input.writtenByTheRun?.(objectName) : undefined;
+    // Under the names the parent was sent with: a field `--map` renamed is
+    // anonymized under the target's name, and refused under it.
+    const anonymized =
+      existing.kind === 'linked'
+        ? new Set([...(input.writtenByTheRun?.(objectName) ?? [])].map((f) => rename[f] ?? f))
+        : undefined;
     const writtenItself = new Set([...(anonymized ?? []), ...drawn]);
     const notLinked =
       existing.kind === 'linked'

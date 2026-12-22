@@ -35,6 +35,8 @@ const ASSET = idOf('02i', 'SR', 1);
 const ACCOUNT = idOf('001', 'SR', 1);
 const ANOTHERS = idOf('001', 'TG', 1);
 const SSN = 'Customer_SSN__c';
+/** The name the target holds the number under, which `--map` gives it. */
+const CLIENT_SSN = 'Client_SSN__c';
 
 const field = (name: string, more: Partial<FieldInfo> = {}): FieldInfo => ({
   name,
@@ -92,10 +94,11 @@ const GRAPH: ForgeGraph = {
 };
 
 /** The run's anonymization as the command line builds it: the account's number is personal. */
-function options(): ExecuteOptions {
+function options(more: Partial<ExecuteOptions> = {}): ExecuteOptions {
   const detect = (fields: Parameters<typeof personalFieldsByApiName>[1]): string[] =>
     personalFieldsByApiName(new PIIDetector(), fields);
   return {
+    ...more,
     expandOrphanParents: true,
     anonymization: runAnonymization(true, GRAPH, {}, (fields) =>
       personalFieldsWithKeys(detect, fields),
@@ -106,6 +109,15 @@ function options(): ExecuteOptions {
 /** A method that leaves every value as read, as a draw that fell on it does. */
 const asRead = (request: { records: Row[] }): Row[] => request.records.map((row) => ({ ...row }));
 
+/** A method that writes `z` in each field it is handed, where the row holds one. */
+const pseudonym = (request: { records: Row[]; fields: Array<{ name: string }> }): Row[] =>
+  request.records.map((row) => ({
+    ...row,
+    ...Object.fromEntries(
+      request.fields.filter(({ name }) => name in row).map(({ name }) => [name, 'z']),
+    ),
+  }));
+
 /**
  * The source, and a target holding another person's account under the
  * number `a`, that refuses as the org does: a field the catalogue of real
@@ -114,8 +126,8 @@ const asRead = (request: { records: Row[] }): Row[] => request.records.map((row)
  * of its accounts holds, `DUPLICATE_VALUE` naming that account in the words
  * a real target refused a copy with.
  */
-function orgs() {
-  const records = new Map<string, Row>([[ANOTHERS, { Name: 'Other', [SSN]: 'a' }]]);
+function orgs(held = SSN) {
+  const records = new Map<string, Row>([[ANOTHERS, { Name: 'Other', [held]: 'a' }]]);
   const inserted: Array<{ object: string; rows: Row[] }> = [];
   let next = 100;
   const deps = {
@@ -157,10 +169,10 @@ function orgs() {
               ],
             };
           }
-          const value = row[SSN];
+          const value = row[held];
           const holder =
             object === 'Account' && typeof value === 'string'
-              ? [...records].find(([, held]) => String(held[SSN]).toLowerCase() === value)
+              ? [...records].find(([, record]) => String(record[held]).toLowerCase() === value)
               : undefined;
           if (holder) {
             return {
@@ -168,7 +180,7 @@ function orgs() {
               errors: [
                 {
                   statusCode: 'DUPLICATE_VALUE',
-                  message: `duplicate value found: ${SSN} duplicates value on record with id: ${holder[0]}`,
+                  message: `duplicate value found: ${held} duplicates value on record with id: ${holder[0]}`,
                   fields: [],
                 },
               ],
@@ -214,5 +226,49 @@ describe('ForgeExecutor, a parent whose anonymized number fell on the value read
     // Without its account, as under any parent refused: counted failed.
     expect(assets).toEqual([{ Name: 'Van' }]);
     expect(summary.failedCount).toBe(1);
+  });
+});
+
+describe('ForgeExecutor, a parent copied from outside the graph whose personal field --map renames', () => {
+  const renamed = { fieldMappings: { Account: { [SSN]: CLIENT_SSN } } };
+
+  it('is anonymized under the name the target holds it by, never sent as read', async () => {
+    const { deps, inserted } = orgs(CLIENT_SSN);
+
+    const summary = await new ForgeExecutor({ ...deps, anonymize: pseudonym }).execute(
+      GRAPH,
+      'src',
+      'tgt',
+      () => undefined,
+      options(renamed),
+    );
+
+    const account = inserted.find(({ object }) => object === 'Account')?.rows[0];
+    expect(account?.[CLIENT_SSN]).toBe('z');
+    expect(account).not.toHaveProperty(SSN);
+    expect(summary.anonymizedAsWritten).toEqual([{ objectApiName: 'Account', fields: [SSN] }]);
+  });
+
+  it('is refused, never linked, when its pseudonym fell on the value another person holds', async () => {
+    const { deps, inserted } = orgs(CLIENT_SSN);
+
+    const summary = await new ForgeExecutor(deps).execute(
+      GRAPH,
+      'src',
+      'tgt',
+      () => undefined,
+      options(renamed),
+    );
+
+    expect(summary.remapTable[ACCOUNT]).toBeUndefined();
+    const assets = inserted.filter(({ object }) => object === 'Asset').flatMap((c) => c.rows);
+    expect(assets.filter((row) => row['AccountId'] === ANOTHERS)).toEqual([]);
+    expect(
+      summary.errors.find((e) => e.objectApiName === '__expandOrphanParents__')?.samples[0]
+        .messages,
+    ).toEqual([
+      `DUPLICATE_VALUE: duplicate value found: ${CLIENT_SSN} duplicates value on record with id: ${ANOTHERS}`,
+      notLinkedNote(CLIENT_SSN),
+    ]);
   });
 });
