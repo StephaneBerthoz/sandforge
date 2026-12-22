@@ -28,7 +28,12 @@ import type { FieldInfo } from '../ForgeExecutor.js';
 import { assertSoqlIdentifier } from '../../../core/common/soqlValidator.js';
 import { NATURAL_KEYS } from '../../../core/common/platformRecords.js';
 import type { RecordScopeCache } from '../RecordScopeCache.js';
-import { UNSCOPED_NO_PARENT_REASON, type ScopedSoqlBuilder } from '../ScopedSoqlBuilder.js';
+import {
+  UNSCOPED_NO_PARENT_REASON,
+  type LeftOutRows,
+  type ScopedSoqlBuilder,
+} from '../ScopedSoqlBuilder.js';
+import { lookupsBroughtById } from './ParentsBrought.js';
 
 /** The product every price, option and line of the catalog names. */
 export const PRODUCT_OBJECT = 'Product2';
@@ -688,6 +693,11 @@ export interface NodeQueryInput {
    */
   readObjects?: ReadonlySet<string>;
   /**
+   * The objects whose records the run reads by id for the rows under the root
+   * that need them (scoped mode, `objectsBroughtById`). Left off, none is.
+   */
+  broughtById?: ReadonlySet<string>;
+  /**
    * Objects every record pointing at them shares (scoped mode). See
    * `ScopedSoqlBuildOpts.catalog`.
    */
@@ -739,6 +749,8 @@ export interface NodeQuery {
    * roots, rows read by id —, and from any other run.
    */
   readUnder?: string[];
+  /** The rows under a parent in scope the read leaves out: see `ScopedSoqlResult.leftOut`. */
+  leftOut?: LeftOutRows;
 }
 
 /**
@@ -763,6 +775,7 @@ export function buildNodeQuery(input: NodeQueryInput): NodeQueryResult {
   let statements: string[];
   let byIdCount = 0;
   let readUnder: string[] = [];
+  let leftOut: LeftOutRows | undefined;
   // The roots' own read is held to the most roots the run takes, never to
   // the cap on each object: cut there, a query's records would be cloned in
   // part, at an order nobody chose.
@@ -812,6 +825,12 @@ export function buildNodeQuery(input: NodeQueryInput): NodeQueryResult {
       // contacts read that contact and none of the others.
       everyEdge: true,
       readObjects: input.readObjects,
+      broughtBy: lookupsBroughtById(
+        input.node.objectApiName,
+        input.fieldInfos,
+        input.broughtById,
+        input.fieldsLeftOut,
+      ),
       catalog: input.catalog,
       rootReadAgain: input.rootReadAgain,
       under: input.under,
@@ -821,6 +840,7 @@ export function buildNodeQuery(input: NodeQueryInput): NodeQueryResult {
     }
     statements = scopeResult.statements;
     byIdCount = scopeResult.byIdCount;
+    leftOut = scopeResult.leftOut;
     rootsRead = scopeResult.scope === 'root' && input.rootRecordIds !== undefined;
     // Said of a clone from records alone: a clone of one record reads as it did.
     if (
@@ -849,6 +869,7 @@ export function buildNodeQuery(input: NodeQueryInput): NodeQueryResult {
   const byId = {
     ...(byIdCount > 0 ? { byIdCount } : {}),
     ...(readUnder.length > 0 ? { readUnder: [...readUnder] } : {}),
+    ...(leftOut ? { leftOut } : {}),
   };
   // Math.floor on positive non-integers is safe; guard against
   // negatives or NaN that would produce MALFORMED_QUERY.
@@ -866,7 +887,7 @@ export function buildNodeQuery(input: NodeQueryInput): NodeQueryResult {
 export function cappedQuery(
   statements: readonly string[],
   cap: number,
-  byId: { byIdCount?: number; readUnder?: string[] } = {},
+  byId: Pick<NodeQuery, 'byIdCount' | 'readUnder' | 'leftOut'> = {},
 ): NodeQuery {
   return {
     kind: 'query',

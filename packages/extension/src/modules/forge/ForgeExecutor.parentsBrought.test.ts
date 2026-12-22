@@ -1,0 +1,342 @@
+import { describe, it, expect, vi } from 'vitest';
+import type { ForgeGraph, ForgeGraphEdge, ForgeGraphNode } from '@sandforge/shared';
+import { ForgeExecutor } from './ForgeExecutor.js';
+import type { ExecuteOptions, FieldInfo, ForgeExecutorDeps } from './ForgeExecutor.js';
+import { finishedRunStatus } from './runResult.js';
+import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
+
+vi.mock('../../logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+/*
+ * A record under the record a clone starts from, whose other parent — one it
+ * cannot be written without — is a record the clone had not met. An
+ * opportunity had two contact roles, the second held by a contact of another
+ * account: the role was left out, the run succeeded, and nothing said it.
+ */
+
+const idField: FieldInfo = { name: 'Id', queryable: true, createable: false, isReference: false };
+const text = (name: string): FieldInfo => ({
+  name,
+  queryable: true,
+  createable: true,
+  updateable: true,
+  isReference: false,
+});
+const lookup = (name: string, target: string, required = false): FieldInfo => ({
+  name,
+  queryable: true,
+  createable: true,
+  updateable: !required,
+  isReference: true,
+  referenceTo: [target],
+  nillable: !required,
+});
+
+const ACCOUNT_A = '001000000000001AAA';
+const ACCOUNT_B = '001000000000002AAA';
+const OWN = '003000000000001AAA';
+const PARTNER = '003000000000002AAA';
+const DEAL = '006000000000001AAA';
+const OTHER_DEAL = '006000000000002AAA';
+const PROJECT_1 = 'a0P000000000001AAA';
+const PROJECT_2 = 'a0P000000000002AAA';
+
+const FIELDS: Record<string, FieldInfo[]> = {
+  Account: [idField, text('Name'), lookup('Main_Project__c', 'Project__c')],
+  Contact: [idField, text('Name'), lookup('AccountId', 'Account')],
+  Opportunity: [idField, text('Name'), lookup('AccountId', 'Account')],
+  OpportunityContactRole: [
+    idField,
+    text('Name'),
+    lookup('OpportunityId', 'Opportunity', true),
+    lookup('ContactId', 'Contact', true),
+  ],
+  AccountContactRelation: [
+    idField,
+    text('Name'),
+    lookup('AccountId', 'Account', true),
+    lookup('ContactId', 'Contact', true),
+  ],
+  Case: [idField, text('Name'), lookup('ContactId', 'Contact')],
+  Project__c: [idField, text('Name')],
+  Assignment__c: [
+    idField,
+    text('Name'),
+    lookup('Account__c', 'Account', true),
+    lookup('Project__c', 'Project__c', true),
+  ],
+};
+
+/**
+ * Two accounts with a contact and a deal each. The first account's deal has a
+ * role for each contact, and the first account's contact one on the other deal.
+ */
+function sourceRows(): Record<string, FakeRow[]> {
+  return {
+    Account: [
+      { Id: ACCOUNT_A, Name: 'A', Main_Project__c: null },
+      { Id: ACCOUNT_B, Name: 'B', Main_Project__c: null },
+    ],
+    Contact: [
+      { Id: OWN, Name: 'own', AccountId: ACCOUNT_A },
+      { Id: PARTNER, Name: 'partner', AccountId: ACCOUNT_B },
+    ],
+    Opportunity: [
+      { Id: DEAL, Name: 'deal', AccountId: ACCOUNT_A },
+      { Id: OTHER_DEAL, Name: 'other deal', AccountId: ACCOUNT_B },
+    ],
+    OpportunityContactRole: [
+      { Id: '00K000000000001AAA', Name: 'role own', OpportunityId: DEAL, ContactId: OWN },
+      { Id: '00K000000000002AAA', Name: 'role partner', OpportunityId: DEAL, ContactId: PARTNER },
+      { Id: '00K000000000003AAA', Name: 'role else', OpportunityId: OTHER_DEAL, ContactId: OWN },
+    ],
+    AccountContactRelation: [
+      { Id: '07k000000000001AAA', Name: 'R1', AccountId: ACCOUNT_A, ContactId: OWN },
+      { Id: '07k000000000002AAA', Name: 'R2', AccountId: ACCOUNT_B, ContactId: OWN },
+      { Id: '07k000000000003AAA', Name: 'R3', AccountId: ACCOUNT_A, ContactId: PARTNER },
+    ],
+    Case: [{ Id: '500000000000001AAA', Name: 'case of the partner', ContactId: PARTNER }],
+    Project__c: [
+      { Id: PROJECT_1, Name: 'P1' },
+      { Id: PROJECT_2, Name: 'P2' },
+    ],
+    Assignment__c: [
+      { Id: 'a0J000000000001AAA', Name: 'J1', Account__c: ACCOUNT_A, Project__c: PROJECT_1 },
+      { Id: 'a0J000000000002AAA', Name: 'J2', Account__c: ACCOUNT_A, Project__c: PROJECT_2 },
+      { Id: 'a0J000000000003AAA', Name: 'J3', Account__c: ACCOUNT_B, Project__c: PROJECT_1 },
+    ],
+  };
+}
+
+const node = (objectApiName: string, level: number): ForgeGraphNode => ({
+  objectApiName,
+  recordCount: 1,
+  fieldCount: 4,
+  status: 'idle',
+  progress: 0,
+  included: true,
+  piiFields: [],
+  anonymizeFields: [],
+  level,
+  successCount: 0,
+  failureCount: 0,
+  errors: [],
+  createableFieldCount: 3,
+  estimatedSizeMB: 0,
+  estimatedApiCalls: 1,
+  batchStrategy: 'rest',
+});
+
+/** The graph of `objects`, the first its root, with an edge per lookup between them. */
+function graphOf(...objects: string[]): ForgeGraph {
+  const edges = objects.flatMap((child) =>
+    FIELDS[child].flatMap((field) =>
+      (field.referenceTo ?? [])
+        .filter((parent) => objects.includes(parent))
+        .map((parent): ForgeGraphEdge => ({
+          sourceObject: parent,
+          targetObject: child,
+          relationshipName: `${parent}.${field.name}`,
+          type: 'lookup',
+          ...(field.nillable === false ? { required: true } : {}),
+        })),
+    ),
+  );
+  return {
+    nodes: objects.map((object, i) => node(object, i === 0 ? 0 : 1)),
+    edges,
+    totalRecords: 0,
+    estimatedSizeMB: 0,
+    estimatedDurationSeconds: 0,
+  };
+}
+
+/** Clone the graph from `options`, and tell what the target was sent and what the run said. */
+async function clone(
+  graph: ForgeGraph,
+  options: ExecuteOptions,
+  { tables = sourceRows() }: { tables?: Record<string, FakeRow[]> } = {},
+) {
+  const inserted: Record<string, Array<Record<string, unknown>>> = {};
+  const asked: string[] = [];
+  const said: string[] = [];
+  let made = 0;
+  const deps: ForgeExecutorDeps = {
+    describeFields: async (_org, object) => FIELDS[object] ?? [idField],
+    queryRecords: async (org, soql) => {
+      if (org !== 'src') return [];
+      asked.push(soql);
+      return selectRows(tables, soql);
+    },
+    countRecords: async (_org, soql) => {
+      asked.push(soql);
+      return selectRows(tables, soql).length;
+    },
+    insertRecords: async (_org, object, rows) => {
+      (inserted[object] ??= []).push(...rows);
+      return rows.map(() => ({
+        id: `a00T${String(++made).padStart(11, '0')}AAA`,
+        success: true,
+        errors: [],
+      }));
+    },
+    updateRecords: async (_org, _object, rows) =>
+      rows.map((row) => ({ id: String(row['Id']), success: true, errors: [] })),
+  };
+  const summary = await new ForgeExecutor(deps).execute(
+    graph,
+    'src',
+    'tgt',
+    (event) => said.push(event.message ?? ''),
+    options,
+  );
+  const names = (object: string): unknown[] => (inserted[object] ?? []).map((r) => r['Name']);
+  const notes = (object: string): string[] =>
+    summary.errors
+      .filter((e) => e.objectApiName === object)
+      .flatMap((e) => e.samples.flatMap((s) => s.messages));
+  return { summary, inserted, names, notes, asked, said };
+}
+
+const FROM_THE_DEAL: ExecuteOptions = { rootRecordId: DEAL, rootObjectApiName: 'Opportunity' };
+const FROM_THE_ACCOUNT: ExecuteOptions = { rootRecordId: ACCOUNT_A, rootObjectApiName: 'Account' };
+const DEAL_GRAPH = () =>
+  graphOf('Opportunity', 'Account', 'OpportunityContactRole', 'Contact', 'Case');
+
+describe('ForgeExecutor, a record under the root whose other required parent the clone had not met', () => {
+  it('clones both contact roles of a deal, one held by a contact of another account', async () => {
+    const { names, summary, inserted } = await clone(DEAL_GRAPH(), FROM_THE_DEAL);
+
+    expect(names('OpportunityContactRole')).toEqual(['role own', 'role partner']);
+    expect(names('Contact')).toEqual(['own', 'partner']);
+    // Each role on the contact it names, none left without one.
+    expect(
+      inserted['OpportunityContactRole'].every((r) => typeof r['ContactId'] === 'string'),
+    ).toBe(true);
+    expect(summary.failedCount).toBe(0);
+    expect(finishedRunStatus(summary)).toBe('success');
+  });
+
+  it('reads nothing under the contact it brings: not its account, its cases, nor its other roles', async () => {
+    const { names } = await clone(DEAL_GRAPH(), FROM_THE_DEAL);
+
+    expect(names('Account')).toEqual(['A']);
+    expect(names('Case')).toEqual([]);
+    expect(names('Opportunity')).toEqual(['deal']);
+  });
+
+  it('counts the contact in a dry run, and says which records need it', async () => {
+    const { said, summary, inserted } = await clone(DEAL_GRAPH(), {
+      ...FROM_THE_DEAL,
+      dryRun: true,
+    });
+
+    expect(inserted).toEqual({});
+    expect(said).toContain(
+      '[dry-run] Contact: 1 more record(s) would be inserted, which the OpportunityContactRole ' +
+        'records cannot be written without: read by id, nothing read under them',
+    );
+    expect(summary.readByObject).toContainEqual({ objectApiName: 'Contact', read: 2 });
+  });
+
+  it('clones every assignment of an account to a project, whichever project the account itself names', async () => {
+    const tables = sourceRows();
+    tables.Account[0].Main_Project__c = PROJECT_1;
+
+    const { names } = await clone(
+      graphOf('Account', 'Project__c', 'Assignment__c'),
+      FROM_THE_ACCOUNT,
+      {
+        tables,
+      },
+    );
+
+    expect(names('Assignment__c')).toEqual(['J1', 'J2']);
+    expect(names('Project__c')).toEqual(['P1', 'P2']);
+  });
+
+  it('asks the root’s records once, under the root alone, when that takes them all', async () => {
+    const { asked } = await clone(DEAL_GRAPH(), FROM_THE_DEAL);
+
+    expect(
+      asked.filter(
+        (soql) => soql.includes('FROM OpportunityContactRole') && !soql.includes('COUNT'),
+      ),
+    ).toEqual([
+      `SELECT Id, Name, OpportunityId, ContactId FROM OpportunityContactRole WHERE OpportunityId IN ('${DEAL}')`,
+    ]);
+  });
+
+  it('holds a role to the contacts read when the ids of the source stay on lookups it does not map', async () => {
+    // `keep` names the target's own records by the source's ids: none is read for them.
+    const { names } = await clone(DEAL_GRAPH(), { ...FROM_THE_DEAL, referenceFallback: 'keep' });
+
+    expect(names('OpportunityContactRole')).toEqual(['role own']);
+  });
+});
+
+describe('ForgeExecutor, the records a clone leaves out for a parent outside it', () => {
+  it('leaves out the relation of a cloned contact to another account, and says how many', async () => {
+    const { names, notes, summary } = await clone(
+      graphOf('Account', 'Contact', 'AccountContactRelation'),
+      FROM_THE_ACCOUNT,
+    );
+
+    expect(names('AccountContactRelation')).toEqual(['R1']);
+    expect(notes('AccountContactRelation')).toEqual([
+      '2 AccountContactRelation records under the records cloned were left out: each names, in ' +
+        'AccountId or ContactId, a record outside the clone, which it cannot be written without. ' +
+        'A clone that starts from those Account or Contact records brings them.',
+    ]);
+    expect(finishedRunStatus(summary)).toBe('success');
+  });
+
+  it('brings the relation once the clone starts from both accounts', async () => {
+    const { names, notes } = await clone(graphOf('Account', 'Contact', 'AccountContactRelation'), {
+      rootObjectApiName: 'Account',
+      roots: { objectApiName: 'Account', ids: [ACCOUNT_A, ACCOUNT_B], cap: 200 },
+    });
+
+    expect(names('AccountContactRelation')).toEqual(['R1', 'R2', 'R3']);
+    expect(notes('AccountContactRelation')).toEqual([]);
+  });
+
+  it('leaves out, two levels under the account, the roles that name a contact or a deal of another, and says it', async () => {
+    const graph = graphOf('Account', 'Opportunity', 'Contact', 'OpportunityContactRole');
+    const { names, notes } = await clone(graph, FROM_THE_ACCOUNT);
+
+    expect(names('Opportunity')).toEqual(['deal']);
+    expect(names('OpportunityContactRole')).toEqual(['role own']);
+    expect(notes('OpportunityContactRole')).toEqual([
+      '2 OpportunityContactRole records under the records cloned were left out: each names, in ' +
+        'OpportunityId or ContactId, a record outside the clone, which it cannot be written ' +
+        'without. A clone that starts from those Opportunity or Contact records brings them.',
+    ]);
+    // The way out it names: from the deal, the partner's role comes with it.
+    const fromTheDeal = await clone(DEAL_GRAPH(), FROM_THE_DEAL);
+    expect(fromTheDeal.names('OpportunityContactRole')).toContain('role partner');
+  });
+
+  it('counts none, and says nothing, when no record is left out', async () => {
+    const tables = sourceRows();
+    tables.AccountContactRelation = [tables.AccountContactRelation[0]];
+    const { notes } = await clone(
+      graphOf('Account', 'Contact', 'AccountContactRelation'),
+      FROM_THE_ACCOUNT,
+      { tables },
+    );
+
+    expect(notes('AccountContactRelation')).toEqual([]);
+  });
+
+  it('counts within the filter on the object: a record the filter keeps out was not left out', async () => {
+    const { notes } = await clone(graphOf('Account', 'Contact', 'AccountContactRelation'), {
+      ...FROM_THE_ACCOUNT,
+      objectSoqlFilters: { AccountContactRelation: "Name = 'R2'" },
+    });
+
+    expect(notes('AccountContactRelation')[0]).toMatch(/^1 AccountContactRelation record /);
+  });
+});

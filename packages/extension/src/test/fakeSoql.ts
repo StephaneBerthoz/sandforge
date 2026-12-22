@@ -8,9 +8,10 @@
  * second user was dropped by a filter on `CreatedById` that no test had read
  * as a filter.
  *
- * It reads what the scoped reads write, and only that: `Field IN ('a', …)`
- * and `Field = 'a'` terms — or a bare literal, `IsStandard = true` — under
- * AND, OR and parentheses, then an optional `LIMIT`. Anything else throws, so
+ * It reads what the scoped reads write, and only that: `Field IN ('a', …)`,
+ * `Field NOT IN ('a', …)` and `Field = 'a'` terms — or a bare literal,
+ * `IsStandard = true` — under AND, OR and parentheses, then an optional
+ * `LIMIT`. Anything else throws, so
  * a statement it cannot read never passes for one that selects nothing.
  *
  * Lives under `src/test/` with no `.test.ts` suffix: a helper, not a suite.
@@ -58,19 +59,21 @@ export function selectRows(
       return inner;
     }
     const field = take();
-    const operator = take();
+    let operator = take();
+    const negated = operator === 'NOT';
+    if (negated) operator = take();
     const values: string[] = [];
     if (operator === 'IN') {
       expect('(');
       for (let token = take(); token !== ')'; token = take()) {
         if (token !== ',') values.push(literal(token));
       }
-    } else if (operator === '=') {
+    } else if (operator === '=' && !negated) {
       values.push(literal(take()));
     } else {
       throw new Error(`Unsupported operator ${operator}: ${soql}`);
     }
-    return (row) => values.includes(String(row[field]));
+    return (row) => values.includes(String(row[field])) !== negated;
   };
   const allOf = (): RowTest => {
     const tests = [term()];

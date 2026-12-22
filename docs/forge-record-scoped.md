@@ -651,6 +651,34 @@ or that the target cannot take. The cap on each object holds, and so does the
 user's filter on it. An optional lookup at a record outside the clone stays as
 it was: left empty, and said so (above).
 
+## A record under the root whose other required parent is elsewhere
+
+A record can hang under two parents at once, neither of which it can be written
+without: a contact role, under a deal and a contact. Clone the deal, and its
+roles are the records you asked for, whoever holds them. The roles under the
+root record are all read, and a contact no read took — one of another account —
+is read by its id, once every other record is, with nothing under it: not its
+account, its cases, nor its other roles. The role is written on it. A dry run
+counts it: `[dry-run] Contact: 1 more record(s) would be inserted, which the
+OpportunityContactRole records cannot be written without: read by id, nothing
+read under them`.
+
+Only the records under the root itself bring the parent they lack. One found
+under another record of the clone — the role of the account's contact on
+another account's deal — is left out: brought too, a contact would come with
+every deal of every company it worked with. Nor does a relation of the account
+bring a contact of another account: that contact would arrive without an
+account of its own, and the platform takes no relation of such a contact. Nor
+does a clone that starts from a product, a price or a price book, each under
+every sale it was part of.
+
+The run counts what it leaves out so, in the source and within the object's
+filter, and says it among its notes, without changing its status: `2
+OpportunityContactRole records under the records cloned were left out: each
+names, in OpportunityId or ContactId, a record outside the clone, which it
+cannot be written without. A clone that starts from those Opportunity or Contact
+records brings them.`
+
 ## A record whose required parent is outside the graph
 
 The parent can belong to an object no node holds: discovery walks nothing of an

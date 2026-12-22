@@ -65,6 +65,28 @@ export interface ScopedSoqlResult {
    * in scope: rows the run reached from above.
    */
   byIdCount: number;
+  /**
+   * What the read holds back of the rows under a parent in scope, for a
+   * required lookup at a record the run does not have: absent when no lookup
+   * holds any. See `leftOutStatements`.
+   */
+  leftOut?: LeftOutRows;
+}
+
+/** A required lookup a read holds the rows under a parent to. */
+export interface HeldLookup extends InClause {
+  /** The objects of the run the lookup names. */
+  objects: string[];
+}
+
+/** The rows under a parent in scope a read leaves out: those one of `held` names a record outside of. */
+export interface LeftOutRows {
+  /** The lookups at a parent in scope the rows are found under. */
+  under: InClause[];
+  /** The required lookups, each with the ids of its object's rows in scope. */
+  held: HeldLookup[];
+  /** The required lookups at the catalog, which leave out rows of their own. */
+  catalog: InClause[];
 }
 
 /** Inputs to `ScopedSoqlBuilder.build`. */
@@ -109,6 +131,16 @@ export interface ScopedSoqlBuildOpts {
    * one of them narrows a read. Left off, none does.
    */
   readObjects?: ReadonlySet<string>;
+  /**
+   * The required lookups whose record the run reads by its id when no read
+   * took it (`stages/ParentsBrought.ts`): they do not narrow the rows under
+   * the root itself. Those are the rows the user asked for: held to the
+   * contacts met so far, a deal lost the role of a contact of another
+   * account, without an error. Rows under any other parent are still held to
+   * them: a contact of the account cloned has roles on the deals of others.
+   * Left off, none is.
+   */
+  broughtBy?: ReadonlySet<string>;
   /**
    * Objects every record that points at them shares: price books, products
    * and their prices, and the categories products are assigned to with their
@@ -272,6 +304,8 @@ export class ScopedSoqlBuilder {
     if (ownCount > 0 && (!opts.everyEdge || root)) return selfCached;
 
     const fkClauses: InClause[] = [];
+    /** Of `fkClauses`, those at the root's object: the rows under the root itself. */
+    const underTheRoot = new Set<InClause>();
     const parentObjectsUsed: string[] = [];
     let totalScopeIds = 0;
 
@@ -299,7 +333,9 @@ export class ScopedSoqlBuilder {
       if (fkFields.length === 0) continue;
 
       for (const fk of fkFields) {
-        fkClauses.push({ field: assertSoqlIdentifier(fk.name), ids: parentIds });
+        const clause = { field: assertSoqlIdentifier(fk.name), ids: parentIds };
+        fkClauses.push(clause);
+        if (edge.sourceObject === opts.rootObjectApiName) underTheRoot.add(clause);
       }
       if (!parentObjectsUsed.includes(edge.sourceObject)) {
         parentObjectsUsed.push(edge.sourceObject);
@@ -342,6 +378,8 @@ export class ScopedSoqlBuilder {
      * not clone — and each was refused for want of its book.
      */
     const requiredTerms: InClause[] = [];
+    const held: HeldLookup[] = [];
+    const heldAtTheCatalog: InClause[] = [];
     for (const field of opts.fields) {
       if (field.type !== 'reference' || field.nillable !== false) continue;
       const ids = new Set<string>();
@@ -353,7 +391,16 @@ export class ScopedSoqlBuilder {
         if (held) for (const id of held) ids.add(id);
       }
       if (ids.size === 0) continue;
-      requiredTerms.push({ field: assertSoqlIdentifier(field.name), ids });
+      const term = { field: assertSoqlIdentifier(field.name), ids };
+      requiredTerms.push(term);
+      const objects = field.referenceTo.filter(
+        (target) => opts.readObjects?.has(target) && !opts.catalog?.has(target),
+      );
+      if (objects.length === 0) heldAtTheCatalog.push(term);
+      else {
+        const inScope = objects.flatMap((object) => [...(opts.cache.scopeOf(object) ?? [])]);
+        held.push({ field: term.field, ids: new Set(inScope), objects });
+      }
     }
     const requiredReason = requiredTerms.length > 0 ? ' + required parents in scope' : '';
 
@@ -370,11 +417,16 @@ export class ScopedSoqlBuilder {
       };
     }
 
-    const fkStatements = narrowedStatements(
+    const fkStatements = statementsUnderParents(
       { prefix, extraSuffix, objectApiName: opts.node.objectApiName },
       fkClauses,
       requiredTerms,
+      { underTheRoot, broughtBy: opts.broughtBy },
     );
+    const leftOut = leftOutOf(fkClauses, held, heldAtTheCatalog, {
+      underTheRoot,
+      broughtBy: opts.broughtBy,
+    });
     const viaReason = `via ${parentObjectsUsed.join(', ')}${reasonSuffix}${requiredReason}`;
     if (ownCount === 0) {
       return {
@@ -385,6 +437,7 @@ export class ScopedSoqlBuilder {
         parentObjectsUsed,
         scopeIdCount: totalScopeIds,
         byIdCount: 0,
+        ...(leftOut ? { leftOut } : {}),
       };
     }
 
@@ -411,6 +464,7 @@ export class ScopedSoqlBuilder {
       parentObjectsUsed,
       scopeIdCount: ownCount + totalScopeIds,
       byIdCount: ownStatements.length,
+      ...(leftOut ? { leftOut } : {}),
     };
   }
 
@@ -527,7 +581,7 @@ export interface ByIdOpts {
 export const MAX_IDS_PER_STATEMENT = 500;
 
 /** One `field IN (...)` term of a scoped WHERE clause. */
-interface InClause {
+export interface InClause {
   /** Validated API name of the filtered field. */
   field: string;
   /** Ids the field is matched against. */
@@ -664,6 +718,96 @@ function narrowedStatements(
     }
   }
   return statements;
+}
+
+/** Which rows a read finds under the root itself, and the lookups that do not hold those. */
+interface RootRows {
+  underTheRoot: ReadonlySet<InClause>;
+  broughtBy?: ReadonlySet<string>;
+}
+
+/**
+ * The statements that read the rows under the parents in scope, each held to
+ * the required parents the run has — but the rows under the root itself,
+ * which the lookups of `broughtBy` do not hold: the record such a lookup
+ * names is read by its id. The two are read apart, unless every row under
+ * another parent is one under the root already: a deal's roles, each on that
+ * deal, are read once, under the deal.
+ */
+function statementsUnderParents(
+  frame: NarrowedFrame,
+  clauses: readonly InClause[],
+  narrowing: readonly InClause[],
+  { underTheRoot, broughtBy }: RootRows,
+): string[] {
+  const kept = narrowing.filter((term) => !broughtBy?.has(term.field));
+  const ofTheRoot = clauses.filter((clause) => underTheRoot.has(clause));
+  if (ofTheRoot.length === 0 || kept.length === narrowing.length) {
+    return narrowedStatements(frame, clauses, narrowing);
+  }
+  const heldAtTheRoot = kept.filter((term) => !ofTheRoot.every((clause) => implies(clause, term)));
+  const others = clauses.filter((clause) => !underTheRoot.has(clause));
+  const allUnderTheRoot = narrowing.some((term) =>
+    ofTheRoot.some((clause) => implies(term, clause)),
+  );
+  return [
+    ...narrowedStatements(frame, ofTheRoot, heldAtTheRoot),
+    ...(others.length > 0 && !allUnderTheRoot ? narrowedStatements(frame, others, narrowing) : []),
+  ];
+}
+
+/** What a read of `clauses` leaves out for the lookups `held`: see {@link LeftOutRows}. */
+function leftOutOf(
+  clauses: readonly InClause[],
+  held: readonly HeldLookup[],
+  catalog: InClause[],
+  { underTheRoot, broughtBy }: RootRows,
+): LeftOutRows | undefined {
+  const under: InClause[] = [];
+  const holding = new Set<HeldLookup>();
+  for (const clause of clauses) {
+    const terms = held.filter(
+      (term) =>
+        !implies(clause, term) &&
+        !(underTheRoot.has(clause) && broughtBy?.has(term.field) === true),
+    );
+    if (terms.length === 0) continue;
+    under.push(clause);
+    for (const term of terms) holding.add(term);
+  }
+  return under.length > 0
+    ? { under, held: held.filter((term) => holding.has(term)), catalog }
+    : undefined;
+}
+
+/**
+ * The `SELECT COUNT()` statements of the rows a read left out (`leftOut`):
+ * under a parent in scope, a required lookup naming a record outside it. One,
+ * unless the parents do not fit in a query URI.
+ *
+ * @throws Error when the ids the rows are held to leave a statement no room.
+ */
+export function leftOutStatements(
+  objectApiName: string,
+  leftOut: LeftOutRows,
+  extraWhere?: string,
+): string[] {
+  const outside = leftOut.held.map((term) => {
+    const values = [...term.ids].map((id) => `'${sanitizeSoqlValue(id)}'`).join(', ');
+    return `${term.field} NOT IN (${values})`;
+  });
+  return packInClauses(
+    {
+      prefix: `SELECT COUNT() FROM ${assertSoqlIdentifier(objectApiName)} WHERE `,
+      suffix:
+        ` AND (${outside.join(' OR ')})` +
+        leftOut.catalog.map((term) => narrowingTerm(term, term.ids)).join('') +
+        (extraWhere ? ` AND (${extraWhere})` : ''),
+      wrap: true,
+      objectApiName,
+    },
+    leftOut.under,
+  );
 }
 
 /** The error a statement with no room left for a single Id is refused with. */

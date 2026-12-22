@@ -121,6 +121,8 @@ import {
   type NodeQueryInput,
   type NodeQueryResult,
 } from './stages/ScopeResolver.js';
+import { bringsItsParentAlone, scopeOfTheRun } from './stages/ParentsBrought.js';
+import { sayWhatIsLeftOut } from './stages/LeftOutOfScope.js';
 import { OrphanExpander } from './stages/OrphanExpander.js';
 import {
   OPPORTUNITY_LINE_OBJECT,
@@ -6942,6 +6944,7 @@ export class ForgeExecutor {
       }
     }
 
+    if (twoPhase) await sayWhatIsLeftOut(state, this.deps.countRecords);
     // What the read of a clone from records sent, once every row is read:
     // what its bound on requests to the source weighed (`reads.source`).
     const requestsRead = this.deps.requestsSent?.();
@@ -13067,17 +13070,10 @@ export class ForgeExecutor {
   ): Promise<boolean> {
     const query = buildNodeQuery({
       node,
-      edges: state.graph.edges,
       fieldInfos: fields,
-      scopedBuilder: state.scopedBuilder,
-      scopeCache: state.scopeCache,
-      rootObjectApiName: state.config.rootObjectApiName,
-      rootRecordId: state.config.rootRecordId,
-      rootRecordIds: state.roots?.ids,
       extraWhere: state.config.objectSoqlFilters?.[node.objectApiName],
       fieldsLeftOut: state.config.fieldExclusions[node.objectApiName],
-      readObjects: state.readObjects,
-      catalog: CATALOG_OBJECTS,
+      ...scopeOfTheRun(state, CATALOG_OBJECTS),
       under: new Set([parent]),
     });
     if (query.kind !== 'query') return false;
@@ -13182,6 +13178,7 @@ export class ForgeExecutor {
     if (!cache || rows.length === 0) return;
     const { config } = state;
     const leftOut = new Set(config.fieldExclusions[objectApiName] ?? []);
+    const alone = bringsItsParentAlone(state, objectApiName, fieldInfos, CATALOG_OBJECTS);
     const toAsk = new Map<string, Set<string>>();
     for (const field of fieldInfos) {
       const targets = field.referenceTo ?? [];
@@ -13219,7 +13216,8 @@ export class ForgeExecutor {
           asked?.has(id) ||
           heldBack?.has(id) ||
           state.remapper.get(id) ||
-          state.leftToThePlatform.has(id)
+          state.leftToThePlatform.has(id) ||
+          alone(row, field.name)
         ) {
           continue;
         }
@@ -13387,6 +13385,7 @@ export class ForgeExecutor {
     };
     for (const { objectApiName, fieldInfos, records } of rows) {
       const leftOut = new Set(config.fieldExclusions[objectApiName] ?? []);
+      const alone = bringsItsParentAlone(state, objectApiName, fieldInfos, CATALOG_OBJECTS);
       for (const field of fieldInfos) {
         const targets = field.referenceTo ?? [];
         if (
@@ -13410,7 +13409,8 @@ export class ForgeExecutor {
           continue;
         }
         const node = nodesOfGraph.get(parent);
-        if (node && (!ofParents || !node.included || state.failedObjects.has(parent))) continue;
+        const ofTheGraph =
+          node && (!ofParents || !node.included || state.failedObjects.has(parent));
         const asked = state.askedForRowsThatNeedThem.get(parent);
         const heldBack = state.heldForExclusions.get(parent);
         for (const row of records) {
@@ -13423,7 +13423,8 @@ export class ForgeExecutor {
             state.leftToThePlatform.has(id) ||
             asked?.has(id) ||
             heldBack?.has(id) ||
-            held(parent).has(id)
+            held(parent).has(id) ||
+            (ofTheGraph && !alone(row, field.name))
           ) {
             continue;
           }
@@ -13837,13 +13838,7 @@ export class ForgeExecutor {
 
       const queryInput: NodeQueryInput = {
         node,
-        edges: state.graph.edges,
         fieldInfos,
-        scopedBuilder: state.scopedBuilder,
-        scopeCache: state.scopeCache,
-        rootObjectApiName: config.rootObjectApiName,
-        rootRecordId: config.rootRecordId,
-        rootRecordIds: state.roots?.ids,
         extraWhere: withTheWhereOfAPass(this.filterOf(state, node.objectApiName), cursor?.pass),
         fieldsLeftOut: config.fieldExclusions[node.objectApiName],
         maxRecordsPerObject: cursor
@@ -13854,8 +13849,7 @@ export class ForgeExecutor {
         ...(cursor
           ? { inIdOrder: cursor.resumeAfter !== undefined ? { afterId: cursor.resumeAfter } : {} }
           : {}),
-        readObjects: state.readObjects,
-        catalog: CATALOG_OBJECTS,
+        ...scopeOfTheRun(state, CATALOG_OBJECTS),
         // The root's object is read after the first pass only as the catalog
         // object it is, for the second time: see below.
         rootReadAgain: !allowDefer && node.objectApiName === config.rootObjectApiName,
@@ -16272,15 +16266,8 @@ export class ForgeExecutor {
         fieldInfos &&
         buildNodeQuery({
           node,
-          edges: state.graph.edges,
           fieldInfos,
-          scopedBuilder: state.scopedBuilder,
-          scopeCache: state.scopeCache,
-          rootObjectApiName: state.config.rootObjectApiName,
-          rootRecordId: state.config.rootRecordId,
-          rootRecordIds: state.roots?.ids,
-          readObjects: state.readObjects,
-          catalog: CATALOG_OBJECTS,
+          ...scopeOfTheRun(state, CATALOG_OBJECTS),
           ...(filter ? { extraWhere: filter } : {}),
         });
       if (query?.kind !== 'skip' || query.reason !== UNSCOPED_NO_PARENT_REASON) {
@@ -16496,17 +16483,10 @@ export class ForgeExecutor {
         if (!found.has(PRODUCT_OBJECT) && !found.has(SELLING_MODEL_OBJECT)) continue;
         const options = buildNodeQuery({
           node,
-          edges: state.graph.edges,
           fieldInfos: fields,
-          scopedBuilder: state.scopedBuilder,
-          scopeCache: cache,
-          rootObjectApiName: config.rootObjectApiName,
-          rootRecordId: config.rootRecordId,
-          rootRecordIds: state.roots?.ids,
           extraWhere,
           fieldsLeftOut: config.fieldExclusions[objectApiName],
-          readObjects: state.readObjects,
-          catalog: CATALOG_OBJECTS,
+          ...scopeOfTheRun(state, CATALOG_OBJECTS),
         });
         if (options.kind !== 'query') continue;
         const fresh = await this.readMore(
@@ -16626,17 +16606,10 @@ export class ForgeExecutor {
       if (under.size > 0) {
         const query = buildNodeQuery({
           node,
-          edges: state.graph.edges,
           fieldInfos: fields,
-          scopedBuilder: state.scopedBuilder,
-          scopeCache: cache,
-          rootObjectApiName: config.rootObjectApiName,
-          rootRecordId: config.rootRecordId,
-          rootRecordIds: state.roots?.ids,
           extraWhere,
           fieldsLeftOut: config.fieldExclusions[objectApiName],
-          readObjects: state.readObjects,
-          catalog: CATALOG_OBJECTS,
+          ...scopeOfTheRun(state, CATALOG_OBJECTS),
           under,
         });
         if (query.kind === 'query') statements.push(...query.statements);

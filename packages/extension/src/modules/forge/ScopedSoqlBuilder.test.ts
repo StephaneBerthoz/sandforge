@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ScopedSoqlBuilder } from './ScopedSoqlBuilder.js';
+import { ScopedSoqlBuilder, leftOutStatements } from './ScopedSoqlBuilder.js';
 import type { ScopableField } from './ScopedSoqlBuilder.js';
 import { RecordScopeCache } from './RecordScopeCache.js';
 import type { ForgeGraphEdge, ForgeGraphNode } from '@sandforge/shared';
@@ -1170,6 +1170,67 @@ describe('ScopedSoqlBuilder', () => {
       const read = readAll(tables, result.statements);
       expect(read.size).toBe(900);
       expect([...read].some((id) => id.includes('5000') || id.includes('5001'))).toBe(false);
+    });
+
+    it('reads every row under the root whose other parent is read by its id, and holds the others', () => {
+      const cache = new RecordScopeCache();
+      cache.addRead('Project__c', ['a0P000000000001AAA']);
+      cache.addRead('Site__c', ['a0S000000000001AAA']);
+      const build = (broughtBy?: ReadonlySet<string>) =>
+        new ScopedSoqlBuilder().build({
+          node: makeNode('Visit__c'),
+          fields: [lookup('Account__c', 'Account'), required('Site__c', 'Site__c')],
+          selectFields: ['Id'],
+          edges: [childOf('Account', 'Visit__c'), childOf('Site__c', 'Visit__c')],
+          cache,
+          rootObjectApiName: 'Account',
+          rootRecordId: '001000000000001AAA',
+          everyEdge: true,
+          readObjects: new Set(['Account', 'Site__c', 'Visit__c']),
+          broughtBy,
+        });
+      cache.addRead('Account', ['001000000000001AAA']);
+
+      const site = "Site__c IN ('a0S000000000001AAA')";
+      const account = "Account__c IN ('001000000000001AAA')";
+      expect(build().statements).toEqual([
+        `SELECT Id FROM Visit__c WHERE (${account} OR ${site}) AND (${site})`,
+      ]);
+      // The visits of the account whatever their site, then those of a site in
+      // scope, which may be another account's.
+      expect(build(new Set(['Site__c'])).statements).toEqual([
+        `SELECT Id FROM Visit__c WHERE ${account}`,
+        `SELECT Id FROM Visit__c WHERE (${site}) AND (${site})`,
+      ]);
+    });
+
+    it('tells the rows it leaves out by the lookups that hold them, the catalog’s apart', () => {
+      const cache = new RecordScopeCache();
+      cache.addRead('Account', ['001000000000001AAA']);
+      cache.addRead('Contact', ['003000000000001AAA']);
+      cache.addRead('Pricebook2', ['01s000000000001AAA']);
+
+      const { leftOut } = new ScopedSoqlBuilder().build({
+        node: makeNode('Quote__c'),
+        fields: [
+          required('Account__c', 'Account'),
+          lookup('Contact__c', 'Contact'),
+          required('Book__c', 'Pricebook2'),
+        ],
+        selectFields: ['Id'],
+        edges: [childOf('Account', 'Quote__c'), childOf('Contact', 'Quote__c')],
+        cache,
+        rootObjectApiName: 'Account',
+        rootRecordId: '001000000000001AAA',
+        everyEdge: true,
+        readObjects: new Set(['Account', 'Contact', 'Pricebook2', 'Quote__c']),
+        catalog: new Set(['Pricebook2']),
+      });
+
+      expect(leftOut && leftOutStatements('Quote__c', leftOut)).toEqual([
+        "SELECT COUNT() FROM Quote__c WHERE (Contact__c IN ('003000000000001AAA')) AND " +
+          "(Account__c NOT IN ('001000000000001AAA')) AND (Book__c IN ('01s000000000001AAA'))",
+      ]);
     });
 
     it('keeps carrying a narrowing that fits in the statement it always did', () => {
