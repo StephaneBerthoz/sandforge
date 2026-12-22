@@ -104,6 +104,7 @@ import { runCheckpointEstimateOf, takenOrDeleted } from '../../utils/runCheckpoi
 import { ForgeWholeOrgDryRunResult } from './ForgeWholeOrgDryRun';
 import { ForgeSampleResult } from './ForgeSampleResult';
 import { ForgeRootsResult } from './ForgeRootsResult';
+import { ReviewOnceLine } from '../../components/ui/runReportParts';
 import { RunOutcome, runOutcomeOf } from '../../components/ui/RunOutcome';
 import {
   forgeOutcomeSentence,
@@ -972,6 +973,8 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
   const targetOrgName = useOrgStore(
     (s) => orgDisplayName(s.orgs.find((o) => o.id === targetOrgId)) || undefined,
   );
+  /** Its type, which a report of the run may say. */
+  const targetOrgType = useOrgStore((s) => s.orgs.find((o) => o.id === targetOrgId)?.orgType);
   const sourceOrgId = config?.sourceOrgId ?? result?.sourceOrgId;
   const sourceOrgName = useOrgStore(
     (s) => orgDisplayName(s.orgs.find((o) => o.id === sourceOrgId)) || undefined,
@@ -1299,34 +1302,54 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
                 {t('forgeRun.backToReview')}
               </Button>
             </div>
-          ) : rootCopy ? (
-            <div
-              className="flex flex-wrap items-center gap-2"
-              data-testid="forge-results-open-root"
-            >
-              <Button
-                variant="primary"
-                size="md"
-                icon={<ExternalLink size={14} aria-hidden="true" />}
-                onClick={() => openRecord(rootCopy.targetId)}
-                data-testid="forge-results-open-root-btn"
-              >
-                {/* The copy is named by its object's label, else by its API name. */}
-                {targetOrgName
-                  ? t('forgeRun.idMapping.openRoot', {
-                      object: rootCopy.label ?? rootCopy.objectApiName,
-                      org: targetOrgName,
-                    })
-                  : t('forgeRun.idMapping.openRootInTarget', {
-                      object: rootCopy.label ?? rootCopy.objectApiName,
-                    })}
-              </Button>
-              {openFailure && (
-                <span role="status" className="text-xs text-status-error">
-                  {t('forgeRun.idMapping.openFailed', { message: openFailure })}
-                </span>
+          ) : rootCopy || outcome === 'done' ? (
+            <>
+              {rootCopy && (
+                <div
+                  className="flex flex-wrap items-center gap-2"
+                  data-testid="forge-results-open-root"
+                >
+                  <Button
+                    variant="primary"
+                    size="md"
+                    icon={<ExternalLink size={14} aria-hidden="true" />}
+                    onClick={() => openRecord(rootCopy.targetId)}
+                    data-testid="forge-results-open-root-btn"
+                  >
+                    {/* The copy is named by its object's label, else by its API name. */}
+                    {targetOrgName
+                      ? t('forgeRun.idMapping.openRoot', {
+                          object: rootCopy.label ?? rootCopy.objectApiName,
+                          org: targetOrgName,
+                        })
+                      : t('forgeRun.idMapping.openRootInTarget', {
+                          object: rootCopy.label ?? rootCopy.objectApiName,
+                        })}
+                  </Button>
+                  {openFailure && (
+                    <span role="status" className="text-xs text-status-error">
+                      {t('forgeRun.idMapping.openFailed', { message: openFailure })}
+                    </span>
+                  )}
+                </div>
               )}
-            </div>
+              {/* A run that worked, asked about once on the machine. */}
+              {outcome === 'done' && result && (
+                <ReviewOnceLine
+                  runId={result.forgeId}
+                  report={{
+                    module: 'Forge',
+                    orgType: targetOrgType,
+                    objects: (result.idRemapByObject ?? []).map(({ objectApiName, created }) => ({
+                      objectApiName,
+                      written: created,
+                      failed: 0,
+                    })),
+                  }}
+                  testId="forge-results-review"
+                />
+              )}
+            </>
           ) : undefined
         }
         next={

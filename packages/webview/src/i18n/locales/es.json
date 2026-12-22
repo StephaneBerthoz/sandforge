@@ -10439,8 +10439,14 @@
     "connectionHelp": "¿Sigue sin conectar? Vea qué comprobar",
     "connection": "Informar de este problema de conexión",
     "connectionNote": "GitHub abre su formulario de errores con tres preguntas. Su dirección lleva versiones, el código de error, cuántos sf se encontraron y si hay un proxy, nunca el mensaje ni una ruta, y nada se publica hasta que lo envíe.",
-    "worked": "¿Funcionó en su org?",
     "discussions": "Dígalo en Discussions",
-    "marketplace": "Valore SandForge en el Marketplace"
+    "marketplace": "Valore SandForge en el Marketplace",
+    "expected": {
+      "question": "¿Hizo lo que esperaba?",
+      "yes": "Sí",
+      "no": "No, informar",
+      "thanks": "Nos alegra. Si tiene un minuto, dígalo donde otros miran:",
+      "opened": "GitHub abre su formulario de errores en su navegador: diga allí lo que esperaba. No se publica nada hasta que lo envíe."
+    }
   }
 }

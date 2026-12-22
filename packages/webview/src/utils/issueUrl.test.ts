@@ -151,6 +151,12 @@ describe('issueUrlOf', () => {
     expect(sent.actual).toContain('Error code: CHECKPOINT_REFUSED');
   });
 
+  it('titles the form of a run that worked and did not do what the person expected', () => {
+    const sent = queryOf(issueUrlOf({ module: 'Forge', outcome: 'unexpected' }, {}));
+    expect(sent.title).toBe('[Bug]: Forge run did not do what was expected');
+    expect(sent.actual).toContain('Forge run did not do what was expected.');
+  });
+
   it('leaves out an alias in capitals, sent as the code or read in the org’s words', () => {
     // A handler sends the head of the org's words as its code: an alias
     // written in capitals has the shape of a status code.

@@ -367,6 +367,11 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs })
                       result.totalRecordsCreated > 0 && (
                         <ReviewOnceLine
                           runId={result.operationId}
+                          report={{
+                            module: 'Seed',
+                            orgType: runOrg?.orgType,
+                            objects: reportedObjectsOf(result.objectResults),
+                          }}
                           testId="quick-seed-result-review"
                         />
                       )}

@@ -192,7 +192,7 @@ export function createReportContextResponse(): { vscode: string; os: string; sfc
   };
 }
 
-/** The extension's answer to whether to say "Worked on your org?": yes once per machine. */
+/** The extension's answer to whether to ask "Did it do what you expected?": yes once per machine. */
 export function createReviewClaimResponse(offer: boolean): { offer: boolean } {
   return { offer };
 }

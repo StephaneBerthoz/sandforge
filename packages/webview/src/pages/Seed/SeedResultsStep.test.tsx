@@ -744,6 +744,42 @@ describe('SeedResultsStep', () => {
     }
   });
 
+  it('asks once whether a seed that worked did what was expected, and nothing under one that did not', async () => {
+    /** The claims of the question the page sent. */
+    const claims = (): unknown[] =>
+      mockVSCodeApi.postMessage.mock.calls.filter(
+        ([envelope]) =>
+          (envelope as { payload: { type: string } }).payload.type === 'report:review:claim',
+      );
+    mockVSCodeApi.postMessage.mockClear();
+    const { unmount } = render(
+      <SeedResultsStep
+        orgName="dev1"
+        executionResult={{
+          ...executionResult([objectResult({ createdIds: ['003000000000001AAA'] })]),
+          status: 'partial',
+        }}
+        onSeedAgain={vi.fn()}
+        template={seedTemplate()}
+      />,
+    );
+    await act(async () => {
+      await import('../../components/ui/RunReport');
+    });
+    expect(claims()).toHaveLength(0);
+    unmount();
+
+    render(
+      <SeedResultsStep
+        orgName="dev1"
+        executionResult={executionResult([objectResult({ createdIds: ['003000000000001AAA'] })])}
+        onSeedAgain={vi.fn()}
+        template={seedTemplate()}
+      />,
+    );
+    await vi.waitFor(() => expect(claims()).toHaveLength(1));
+  });
+
   it('names the fields that received generated sentences instead of AI values', () => {
     render(
       <SeedResultsStep

@@ -70,13 +70,17 @@ const FORM_ORG_TYPES: readonly string[] = ['Sandbox', 'Scratch', 'Developer', 'P
 /** The systems of the bug form's list. */
 const FORM_SYSTEMS: readonly string[] = ['Windows', 'macOS', 'Linux'];
 
-/** How a run that is reported ended. */
-export type ReportOutcome = 'failed' | 'partial' | 'refused';
+/**
+ * How a run that is reported ended: `unexpected` is a run that worked, of
+ * which the person said it did not do what they expected.
+ */
+export type ReportOutcome = 'failed' | 'partial' | 'refused' | 'unexpected';
 
 const OUTCOME_WORDS: Record<ReportOutcome, string> = {
   failed: 'failed',
   partial: 'partly failed',
   refused: 'refused',
+  unexpected: 'did not do what was expected',
 };
 
 /** One object of a run: its counts, and the codes read in the org's words for it. */

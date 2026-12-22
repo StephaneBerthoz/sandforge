@@ -1083,7 +1083,7 @@ describe('QuickSeedFlow', () => {
         expect(screen.queryByTestId('quick-seed-result-report')).toBeNull();
       });
 
-      it('asks the extension, under a fill that worked, whether to say once that it can be told', async () => {
+      it('asks once, under a fill that worked, whether it did what was expected', async () => {
         render(
           <QuickSeedFlow
             quickSeed={{
@@ -1111,7 +1111,14 @@ describe('QuickSeedFlow', () => {
           );
         });
         const line = await screen.findByTestId('quick-seed-result-review');
-        expect(line.textContent).toContain(en.report.worked);
+        expect(line.textContent).toContain(en.report.expected.question);
+        // No opens the bug form, filled with what the run's report may say.
+        const no = screen.getByTestId('quick-seed-result-review-no');
+        const query = new URL(no.getAttribute('href') ?? '').searchParams;
+        expect(query.get('title')).toBe('[Bug]: Seed run did not do what was expected');
+        expect(query.get('module')).toBe('Seed');
+        // Yes says where to say so.
+        fireEvent.click(screen.getByTestId('quick-seed-result-review-yes'));
         expect(screen.getByTestId('quick-seed-result-review-discussions')).toBeDefined();
         expect(screen.getByTestId('quick-seed-result-review-marketplace')).toBeDefined();
       });

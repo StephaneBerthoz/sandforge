@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ExternalLink } from 'lucide-react';
 import { connectionSymptomsOf, translateError } from '@sandforge/shared';
@@ -54,6 +54,15 @@ const OutLink: React.FC<{ href: string; testId: string; children: React.ReactNod
   </a>
 );
 
+/** The host's versions and system, as the bug form takes them: at once, then with the CLI's line. */
+function useReportHost(): ReportHost {
+  const atOnce = useBridgeQuery<ReportHost>('report:context');
+  const withCli = useBridgeQuery<ReportHost>('report:context', WITH_CLI, {
+    timeoutMs: HOST_ANSWER_MS,
+  });
+  return { ...atOnce.data, ...withCli.data };
+}
+
 /**
  * "Report this run": the repository's bug form, opened in the browser with
  * the versions, the system, the module, the org's type, the error's code and
@@ -65,11 +74,7 @@ const OutLink: React.FC<{ href: string; testId: string; children: React.ReactNod
  */
 export const ReportRunLink: React.FC<ReportRunLinkProps> = ({ facts, testId, className }) => {
   const { t } = useTranslation();
-  const atOnce = useBridgeQuery<ReportHost>('report:context');
-  const withCli = useBridgeQuery<ReportHost>('report:context', WITH_CLI, {
-    timeoutMs: HOST_ANSWER_MS,
-  });
-  const href = issueUrlOf(facts, { ...atOnce.data, ...withCli.data }, __APP_VERSION__);
+  const href = issueUrlOf(facts, useReportHost(), __APP_VERSION__);
   return (
     <p className={cn('text-xs text-text-secondary', className)} data-testid={testId}>
       <OutLink href={href} testId={`${testId}-link`}>
@@ -146,39 +151,108 @@ export const ConnectionHelp: React.FC<ConnectionHelpProps> = (props) =>
 export interface ReviewOnceLineProps {
   /** The run that worked: the line stays under it when its results are drawn again. */
   runId: string;
+  /** The run as its report says it, should the answer be No; the outcome is the person's. */
+  report: Omit<RunReportFacts, 'outcome'>;
   testId: string;
 }
 
-/** The runs this panel was told to say the line under: their results are drawn again on return. */
+/** The runs this panel was told to ask under: their results are drawn again on return. */
 const offeredRuns = new Set<string>();
 
+/** What was answered under each run, kept for when its results are drawn again. */
+const answeredRuns = new Map<string, 'yes' | 'no'>();
+
+/** A small button's look, which the No link shares: it opens the bug form. */
+const ANSWER_CLASS =
+  'inline-flex items-center gap-1 rounded-sm border border-(--sf-border) px-2 py-0.5 text-xs text-text-primary hover:bg-surface-2';
+
+/** "No, report it": the bug form, filled as Report this run fills it, the outcome the person's. */
+const AnswerNo: React.FC<{
+  facts: RunReportFacts;
+  onOpen: () => void;
+  testId: string;
+}> = ({ facts, onOpen, testId }) => {
+  const { t } = useTranslation();
+  const href = issueUrlOf(facts, useReportHost(), __APP_VERSION__);
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={onOpen}
+      className={ANSWER_CLASS}
+      data-testid={testId}
+    >
+      {t('report.expected.no')}
+      <ExternalLink size={10} aria-hidden="true" className="shrink-0" />
+    </a>
+  );
+};
+
 /**
- * "Worked on your org?", with where to say it: once on the machine, under
- * the first fill that worked. The extension answers yes to the first ask and
+ * "Did it do what you expected?", once on the machine, under the first run
+ * that worked: Yes says where to say so, No opens the bug form filled as
+ * Report this run fills it. The extension answers yes to the first ask and
  * records it in its global state, on the machine; every ask after it, from
- * any panel or window, is answered no. Nothing is sent.
+ * any panel or window, is answered no. Nothing is sent: the person opens the
+ * form, and publishes only what they submit.
  */
-export const ReviewOnceLine: React.FC<ReviewOnceLineProps> = ({ runId, testId }) => {
+export const ReviewOnceLine: React.FC<ReviewOnceLineProps> = ({ runId, report, testId }) => {
   const { t } = useTranslation();
   const offeredBefore = offeredRuns.has(runId);
   const claim = useBridgeQuery<{ offer: boolean }>('report:review:claim', undefined, {
     skip: offeredBefore,
   });
   const offered = offeredBefore || claim.data?.offer === true;
+  const [answer, setAnswer] = useState(() => answeredRuns.get(runId));
   useEffect(() => {
     if (offered) offeredRuns.add(runId);
   }, [offered, runId]);
+  const answered = (said: 'yes' | 'no'): void => {
+    answeredRuns.set(runId, said);
+    setAnswer(said);
+  };
   if (!offered) return null;
+  if (answer === 'yes') {
+    return (
+      <p className="text-xs text-text-secondary" role="status" data-testid={testId}>
+        {t('report.expected.thanks')}{' '}
+        <OutLink href={DISCUSSIONS_URL} testId={`${testId}-discussions`}>
+          {t('report.discussions')}
+        </OutLink>
+        {' · '}
+        <OutLink href={MARKETPLACE_REVIEW_URL} testId={`${testId}-marketplace`}>
+          {t('report.marketplace')}
+        </OutLink>
+      </p>
+    );
+  }
+  if (answer === 'no') {
+    return (
+      <p className="text-xs text-text-secondary" role="status" data-testid={testId}>
+        {t('report.expected.opened')}
+      </p>
+    );
+  }
   return (
-    <p className="text-xs text-text-secondary" data-testid={testId}>
-      {t('report.worked')}{' '}
-      <OutLink href={DISCUSSIONS_URL} testId={`${testId}-discussions`}>
-        {t('report.discussions')}
-      </OutLink>
-      {' · '}
-      <OutLink href={MARKETPLACE_REVIEW_URL} testId={`${testId}-marketplace`}>
-        {t('report.marketplace')}
-      </OutLink>
+    <p
+      className="flex flex-wrap items-center gap-2 text-xs text-text-secondary"
+      data-testid={testId}
+    >
+      <span>{t('report.expected.question')}</span>
+      <button
+        type="button"
+        onClick={() => answered('yes')}
+        className={ANSWER_CLASS}
+        data-testid={`${testId}-yes`}
+      >
+        {t('report.expected.yes')}
+      </button>
+      <AnswerNo
+        facts={{ ...report, outcome: 'unexpected' }}
+        onOpen={() => answered('no')}
+        testId={`${testId}-no`}
+      />
     </p>
   );
 };

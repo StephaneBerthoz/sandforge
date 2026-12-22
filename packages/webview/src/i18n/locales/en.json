@@ -10439,8 +10439,14 @@
     "connectionHelp": "Still not connecting? See what to check",
     "connection": "Report this connection problem",
     "connectionNote": "GitHub opens its bug form with three questions to answer. Its address carries versions, the error code, how many sf were found and whether a proxy is set, never the message or a path, and nothing is published until you submit it.",
-    "worked": "Worked on your org?",
     "discussions": "Say it in Discussions",
-    "marketplace": "Rate SandForge on the Marketplace"
+    "marketplace": "Rate SandForge on the Marketplace",
+    "expected": {
+      "question": "Did it do what you expected?",
+      "yes": "Yes",
+      "no": "No, report it",
+      "thanks": "Good to hear. If you have a minute, say so where others look:",
+      "opened": "GitHub opens its bug form in your browser: say there what you expected. Nothing is published until you submit it."
+    }
   }
 }

@@ -10439,8 +10439,14 @@
     "connectionHelp": "Toujours pas connecté ? Voir quoi vérifier",
     "connection": "Signaler ce problème de connexion",
     "connectionNote": "GitHub ouvre son formulaire de bug avec trois questions. Son adresse porte des versions, le code d'erreur, le nombre de sf trouvés et la présence d'un proxy, jamais le message ni un chemin, et rien n'est publié avant que vous l'envoyiez.",
-    "worked": "Ça a marché sur votre org ?",
     "discussions": "Dites-le dans Discussions",
-    "marketplace": "Notez SandForge sur la Marketplace"
+    "marketplace": "Notez SandForge sur la Marketplace",
+    "expected": {
+      "question": "Est-ce que ça a fait ce que vous attendiez ?",
+      "yes": "Oui",
+      "no": "Non, le signaler",
+      "thanks": "Tant mieux. Si vous avez une minute, dites-le là où d'autres regardent :",
+      "opened": "GitHub ouvre son formulaire de bug dans votre navigateur : dites-y ce que vous attendiez. Rien n'est publié avant que vous l'envoyiez."
+    }
   }
 }

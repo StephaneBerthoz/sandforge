@@ -14850,7 +14850,7 @@ for (const theme of STATE_THEMES) {
       await expectReadable(page, theme, '[data-testid="quick-seed-error"]');
     });
 
-    test('Seed Quick Seed results of a fill that worked: Worked on your org?, said once', async ({
+    test('Seed Quick Seed results of a fill that worked: Did it do what you expected?, asked once, and its Yes', async ({
       page,
     }) => {
       const operationId = await openQuickSeedRunning(bridge, page, theme);
@@ -14870,12 +14870,19 @@ for (const theme of STATE_THEMES) {
       );
       const line = page.getByTestId('quick-seed-result-review');
       await line.waitFor({ state: 'visible', timeout: 10_000 });
+      await expect(line).toContainText('Did it do what you expected?');
+      await expect(line.getByTestId('quick-seed-result-review-no')).toHaveAttribute(
+        'href',
+        /^https:\/\/github\.com\/StephaneBerthoz\/sandforge\/issues\/new\?/,
+      );
+      await expect(page.getByTestId('quick-seed-result-report')).toHaveCount(0);
+      await expectReadable(page, theme, '[data-testid="quick-seed-results"]');
+
+      await line.getByTestId('quick-seed-result-review-yes').click();
       await expect(line.getByTestId('quick-seed-result-review-discussions')).toHaveAttribute(
         'href',
         'https://github.com/StephaneBerthoz/sandforge/discussions',
       );
-      await expect(page.getByTestId('quick-seed-result-report')).toHaveCount(0);
-
       await expectReadable(page, theme, '[data-testid="quick-seed-results"]');
     });
 

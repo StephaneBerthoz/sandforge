@@ -10439,8 +10439,14 @@
     "connectionHelp": "Immer noch keine Verbindung? Das können Sie prüfen",
     "connection": "Dieses Verbindungsproblem melden",
     "connectionNote": "GitHub öffnet sein Fehlerformular mit drei Fragen. Die Adresse enthält Versionen, den Fehlercode, wie viele sf gefunden wurden und ob ein Proxy gesetzt ist, nie die Meldung oder einen Pfad, und nichts wird veröffentlicht, bevor Sie es absenden.",
-    "worked": "Hat es in Ihrer Org funktioniert?",
     "discussions": "Sagen Sie es in Discussions",
-    "marketplace": "Bewerten Sie SandForge im Marketplace"
+    "marketplace": "Bewerten Sie SandForge im Marketplace",
+    "expected": {
+      "question": "Hat es getan, was Sie erwartet haben?",
+      "yes": "Ja",
+      "no": "Nein, melden",
+      "thanks": "Schön zu hören. Wenn Sie eine Minute haben, sagen Sie es dort, wo andere nachsehen:",
+      "opened": "GitHub öffnet sein Fehlerformular in Ihrem Browser: Schreiben Sie dort, was Sie erwartet haben. Nichts wird veröffentlicht, bevor Sie es absenden."
+    }
   }
 }

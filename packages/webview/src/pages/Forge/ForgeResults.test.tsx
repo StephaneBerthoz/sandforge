@@ -4143,6 +4143,20 @@ describe('ForgeResults', () => {
       expect(screen.getAllByRole('button').filter(primary)).toEqual([open]);
     });
 
+    it('asks once whether a run that did all it set out to did what was expected, and nothing under one short of something', async () => {
+      mockResult = PARTIAL();
+      const { unmount } = render(<ForgeResults />);
+      await act(async () => {
+        await import('../../components/ui/RunReport');
+      });
+      expect(sent('report:review:claim')).toHaveLength(0);
+      unmount();
+
+      mockResult = COPIED();
+      render(<ForgeResults />);
+      await vi.waitFor(() => expect(sent('report:review:claim')).toHaveLength(1));
+    });
+
     it('folds the figures, the Id map and the logs into the detail, closed, and leaves the per-object table out of it', () => {
       mockResult = COPIED();
       render(<ForgeResults />);

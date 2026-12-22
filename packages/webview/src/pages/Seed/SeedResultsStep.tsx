@@ -19,6 +19,9 @@ import { TakeCheckpointNow } from '../../components/ui/TakeCheckpointNow';
 import type { ObjectLabels } from '../../utils/objectLabels';
 import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult';
 import { SeedResultAsCode } from './SeedTemplateFiles';
+import { ReviewOnceLine } from '../../components/ui/runReportParts';
+import { reportedObjectsOf } from '../../utils/issueUrl';
+import { useOrgStore } from '../../stores/useOrgStore';
 
 /*
  * The verification of what the run wrote, loaded once its results show, with
@@ -123,6 +126,8 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
   onSeedAgain,
 }) => {
   const { t } = useTranslation();
+  /** The type of the org the run wrote to, which a report of it may say. */
+  const orgType = useOrgStore((s) => s.orgs.find((org) => org.id === orgId)?.orgType);
 
   const saveTemplate = useBridgeMutation<SeedTemplateSaveResponse['payload']>(
     'seed:template:save',
@@ -193,11 +198,25 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
           primary={
             /* The seeded data, in the org: the payoff, first. */
             recordToOpen(executionResult) && (
-              <SeedOpenRecord
-                result={executionResult}
-                orgName={orgName}
-                {...(objectLabels ? { objectLabels } : {})}
-              />
+              <>
+                <SeedOpenRecord
+                  result={executionResult}
+                  orgName={orgName}
+                  {...(objectLabels ? { objectLabels } : {})}
+                />
+                {/* A seed that worked, asked about once on the machine. */}
+                {!executionResult.cancelled && executionResult.status === 'success' && (
+                  <ReviewOnceLine
+                    runId={executionResult.operationId}
+                    report={{
+                      module: 'Seed',
+                      orgType,
+                      objects: reportedObjectsOf(executionResult.objectResults),
+                    }}
+                    testId="seed-result-review"
+                  />
+                )}
+              </>
             )
           }
           next={

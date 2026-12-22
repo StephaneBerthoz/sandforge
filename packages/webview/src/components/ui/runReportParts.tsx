@@ -46,7 +46,7 @@ export const ConnectionHelp: FC<ConnectionHelpProps> = (props) => (
   </PartBoundary>
 );
 
-/** "Worked on your org?", once on the machine. */
+/** "Did it do what you expected?", once on the machine. */
 export const ReviewOnceLine: FC<ReviewOnceLineProps> = (props) => (
   <PartBoundary>
     <Suspense fallback={null}>

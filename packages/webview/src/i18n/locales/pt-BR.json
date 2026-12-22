@@ -10439,8 +10439,14 @@
     "connectionHelp": "Ainda não conecta? Veja o que verificar",
     "connection": "Relatar este problema de conexão",
     "connectionNote": "O GitHub abre o formulário de bug com três perguntas. O endereço leva versões, o código do erro, quantos sf foram encontrados e se há um proxy, nunca a mensagem nem um caminho, e nada é publicado até você enviar.",
-    "worked": "Funcionou na sua org?",
     "discussions": "Conte nas Discussions",
-    "marketplace": "Avalie o SandForge no Marketplace"
+    "marketplace": "Avalie o SandForge no Marketplace",
+    "expected": {
+      "question": "Fez o que você esperava?",
+      "yes": "Sim",
+      "no": "Não, relatar",
+      "thanks": "Que bom. Se tiver um minuto, diga isso onde outros procuram:",
+      "opened": "O GitHub abre o formulário de bug no seu navegador: diga lá o que você esperava. Nada é publicado até você enviar."
+    }
   }
 }

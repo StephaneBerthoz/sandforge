@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import i18n from '../../i18n';
 import { ReportRunLink, ReviewOnceLine } from './runReportParts';
 
@@ -119,14 +119,35 @@ describe('ReportRunLink', () => {
 });
 
 describe('ReviewOnceLine', () => {
-  it('says the line with Discussions and the Marketplace when the extension answers yes', async () => {
-    render(<ReviewOnceLine runId="run-yes" testId="review" />);
+  /** The run as its page knows it, for the report a No opens. */
+  const REPORT = {
+    module: 'Seed' as const,
+    orgType: 'Sandbox',
+    objects: [{ objectApiName: 'Account', written: 25, failed: 0 }],
+  };
+
+  /** Draw the line under `runId`, the extension answering `offer` to the claim. */
+  async function asked(runId: string, offer: boolean): Promise<void> {
+    render(<ReviewOnceLine runId={runId} report={REPORT} testId="review" />);
     await vi.waitFor(() => expect(posted('report:review:claim')).toHaveLength(1));
     expect(screen.queryByTestId('review')).toBeNull();
+    answer('report:review:claim:response', posted('report:review:claim')[0].id, { offer });
+  }
 
-    answer('report:review:claim:response', posted('report:review:claim')[0].id, { offer: true });
+  it('asks whether the run did what was expected, with Yes and No, when the extension answers yes', async () => {
+    await asked('run-asked', true);
     const line = await screen.findByTestId('review');
-    expect(line.textContent).toContain(i18n.t('report.worked'));
+    expect(line.textContent).toContain('Did it do what you expected?');
+    expect(screen.getByTestId('review-yes').textContent).toBe('Yes');
+    expect(screen.getByTestId('review-no').textContent).toBe('No, report it');
+    // Nothing is said of where to review it before the answer.
+    expect(screen.queryByTestId('review-discussions')).toBeNull();
+  });
+
+  it('says on Yes where to say so: Discussions and the Marketplace', async () => {
+    await asked('run-yes', true);
+    fireEvent.click(await screen.findByTestId('review-yes'));
+    expect(screen.getByTestId('review').textContent).toContain('Good to hear.');
     expect(screen.getByTestId('review-discussions').getAttribute('href')).toBe(
       'https://github.com/StephaneBerthoz/sandforge/discussions',
     );
@@ -135,25 +156,36 @@ describe('ReviewOnceLine', () => {
     );
   });
 
+  it('opens on No the bug form, filled as Report this run fills it, the outcome the person’s', async () => {
+    await asked('run-no-answer', true);
+    const no = await screen.findByTestId('review-no');
+    expect(no.getAttribute('target')).toBe('_blank');
+    const query = new URL(no.getAttribute('href') ?? '').searchParams;
+    expect(query.get('title')).toBe('[Bug]: Seed run did not do what was expected');
+    expect(query.get('orgtype')).toBe('Sandbox');
+    expect(query.get('actual')).toContain('- Account: written 25, failed 0');
+    fireEvent.click(no);
+    expect(screen.getByTestId('review').textContent).toBe(
+      'GitHub opens its bug form in your browser: say there what you expected. Nothing is published until you submit it.',
+    );
+  });
+
   it('says nothing when the extension answers no', async () => {
-    render(<ReviewOnceLine runId="run-no" testId="review" />);
-    await vi.waitFor(() => expect(posted('report:review:claim')).toHaveLength(1));
-    answer('report:review:claim:response', posted('report:review:claim')[0].id, { offer: false });
+    await asked('run-no', false);
     await act(async () => {
       await Promise.resolve();
     });
     expect(screen.queryByTestId('review')).toBeNull();
   });
 
-  it('keeps the line under the run it was said under when its results are drawn again, without asking again', async () => {
-    const first = render(<ReviewOnceLine runId="run-again" testId="review" />);
-    await vi.waitFor(() => expect(posted('report:review:claim')).toHaveLength(1));
-    answer('report:review:claim:response', posted('report:review:claim')[0].id, { offer: true });
-    await screen.findByTestId('review');
-    first.unmount();
+  it('keeps the line and its answer under the run when its results are drawn again, without asking again', async () => {
+    await asked('run-again', true);
+    fireEvent.click(await screen.findByTestId('review-yes'));
+    cleanup();
 
-    render(<ReviewOnceLine runId="run-again" testId="review" />);
-    expect(await screen.findByTestId('review')).toBeDefined();
+    render(<ReviewOnceLine runId="run-again" report={REPORT} testId="review" />);
+    expect(await screen.findByTestId('review-discussions')).toBeDefined();
+    expect(screen.queryByTestId('review-yes')).toBeNull();
     expect(posted('report:review:claim')).toHaveLength(1);
   });
 });
