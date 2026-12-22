@@ -179,6 +179,21 @@ describe('rewindOrg: what a pass writes, in its order', () => {
     });
   }
 
+  it('says it can be undone until its checkpoint expires, when that comes before the days of an undo end', async () => {
+    const t = await taken();
+    const expiresAt = new Date(T0 + 5 * 24 * 60 * 60_000).toISOString();
+    await t.store.update(t.checkpoint.checkpointId, (held) => ({ ...held, expiresAt }));
+    clock.now = SINCE;
+    t.org.edit('Account', account(1), { Name: 'Renamed' }, COLLEAGUE);
+
+    const diff = await previewed(t);
+    const result = resultOf(await rewound(t, diff.previewId));
+
+    expect(result.undo?.until).toBe(expiresAt);
+    const [entry] = await t.store.list({ now: new Date(clock.now) });
+    expect(entry?.undo?.until).toBe(expiresAt);
+  });
+
   it('gives back once its deletes are through a value a record it deletes held in place (gate G1)', async () => {
     const t = await taken();
     t.org.heldByChildren.push(PRICE_BOOK_HELD);

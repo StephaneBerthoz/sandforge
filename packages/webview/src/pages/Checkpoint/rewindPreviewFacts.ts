@@ -25,7 +25,19 @@ import type {
  * Days a rewind can be undone after it ends: its journal is kept as long as
  * the recycle bin keeps what it deleted (the store's `RECYCLE_BIN_DAYS`).
  */
-export const REWIND_UNDO_DAYS = 15;
+const REWIND_UNDO_DAYS = 15;
+
+const DAY_MS = 86_400_000;
+
+/**
+ * Until when a rewind begun now can be undone: the end of its days, or the
+ * expiry of its checkpoint when that comes first, which deletes the undo too.
+ */
+export function rewindUndoEnds(now: number, expiresAt: string | null): Date {
+  const days = now + REWIND_UNDO_DAYS * DAY_MS;
+  const expiry = expiresAt === null ? NaN : Date.parse(expiresAt);
+  return new Date(Number.isNaN(expiry) ? days : Math.min(days, expiry));
+}
 
 /** One object of the preview's table: what a rewind deletes, gives back, brings back and cannot undo. */
 export interface RewindRow {

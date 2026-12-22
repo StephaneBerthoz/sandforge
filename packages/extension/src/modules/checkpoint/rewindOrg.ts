@@ -316,6 +316,7 @@ import {
   newFolderId,
   previewDirOf,
   rewindDirOf,
+  undoEndsAt,
   type CheckpointFolder,
   type OrgCheckpointStore,
   type OrgLock,
@@ -2587,6 +2588,7 @@ class Rewind {
     // its first pass brought back: what came back with them goes with them.
     for (const { ids } of prior.did.carried ?? []) for (const id of ids) this.carried.add(id);
     const undoUntil = new Date(Date.parse(prior.head.startedAt) + UNDO_WINDOW_MS).toISOString();
+    let expiresAt = checkpoint.expiresAt;
     // What the checkpoint said of its last rewind before this one, given back
     // should this one write nothing: none when that was this one, stopped
     // part way and taken up now.
@@ -2700,6 +2702,7 @@ class Rewind {
       const lastRewind = undoable ? { rewindId: journal.rewindId, endedAt, undoUntil } : earlier;
       try {
         await this.deps.store.update(checkpoint.checkpointId, (held) => {
+          expiresAt = held.expiresAt;
           delete held.lastRewind;
           return lastRewind ? { ...held, lastRewind } : held;
         });
@@ -2774,7 +2777,7 @@ class Rewind {
         unread,
         passes: second ? 2 : 1,
         leftToday: remaining,
-        ...(undoable ? { undo: { until: undoUntil, cannot: undoCannot } } : {}),
+        ...(undoable ? { undo: { until: undoEndsAt(undoUntil, expiresAt), cannot: undoCannot } } : {}),
         removedJournals,
         carriers,
         draftsLeft,

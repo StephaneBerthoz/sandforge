@@ -1217,6 +1217,20 @@ export function latestRewindOf(
   return latest;
 }
 
+/**
+ * Until when a rewind can be undone, as every surface says it: the end of its
+ * own days, or the expiry of its checkpoint when that comes first, which
+ * takes the journal of the rewind with it.
+ *
+ * The checkpoint keeps the first date alone: kept until deleted later on, it
+ * gives the undo its days back.
+ */
+export function undoEndsAt(undoUntil: string, expiresAt: string | null): string {
+  return expiresAt !== null && Date.parse(expiresAt) < Date.parse(undoUntil)
+    ? expiresAt
+    : undoUntil;
+}
+
 /** Why a checkpoint that parses cannot be previewed nor rewound to, if it cannot. */
 function invalidReasonOf(
   checkpoint: OrgCheckpoint,
@@ -1265,7 +1279,10 @@ async function entryOf(
     Date.parse(rewind.undoUntil) > now &&
     (await isFolder(rewindDirOf(folder, rewind.rewindId)))
   ) {
-    entry.undo = { rewindId: rewind.rewindId, until: rewind.undoUntil };
+    entry.undo = {
+      rewindId: rewind.rewindId,
+      until: undoEndsAt(rewind.undoUntil, checkpoint.expiresAt),
+    };
   }
   return entry;
 }

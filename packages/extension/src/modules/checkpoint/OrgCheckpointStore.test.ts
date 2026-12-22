@@ -30,6 +30,7 @@ import {
   defaultCheckpointLocksDir,
   defaultCheckpointStoreRoot,
   expiresAtFor,
+  undoEndsAt,
   expiresSoon,
   exportedFileIn,
   exportedFilesOf,
@@ -643,6 +644,31 @@ describe('listing', () => {
       'ck-20261020-090000-aaaa': undefined,
       'ck-20261019-090000-bbbb': undefined,
     });
+  });
+});
+
+describe('undoEndsAt', () => {
+  const undoUntil = iso(NOW.getTime() + 15 * DAY);
+
+  it('ends an undo with its checkpoint, when that expires before the days of the undo do', () => {
+    const expiry = iso(NOW.getTime() + 5 * DAY);
+    expect(undoEndsAt(undoUntil, expiry)).toBe(expiry);
+    expect(undoEndsAt(undoUntil, iso(NOW.getTime() + 20 * DAY))).toBe(undoUntil);
+    expect(undoEndsAt(undoUntil, null)).toBe(undoUntil);
+  });
+
+  it('dates the undo of a listed checkpoint so, and gives it its days back once the checkpoint is kept', async () => {
+    const store = storeIn();
+    const expiry = iso(NOW.getTime() + 5 * DAY);
+    const rewindId = 'rw-20261022-090000-bbbb';
+    const checkpoint = checkpointOf({ expiresAt: expiry, lastRewind: { rewindId, undoUntil } });
+    const folder = await kept(store, checkpoint);
+    mkdirSync(rewindDirOf(folder, rewindId), { recursive: true });
+
+    expect((await store.list({ now: NOW }))[0]?.undo).toEqual({ rewindId, until: expiry });
+
+    await store.keep(checkpoint.checkpointId, true, NOW);
+    expect((await store.list({ now: NOW }))[0]?.undo).toEqual({ rewindId, until: undoUntil });
   });
 });
 

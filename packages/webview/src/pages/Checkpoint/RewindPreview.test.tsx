@@ -1587,6 +1587,14 @@ describe('RewindPreview', () => {
     );
   });
 
+  it('says the rewind can be undone until its checkpoint expires when that comes first', () => {
+    renderPreview(readyCheckpoint({ expiresAt: '2026-10-27T14:06:03.000Z' }));
+    answerPreview();
+    expect(screen.getByTestId('checkpoint-preview-journal').textContent).toBe(
+      'Before it writes, Rewind keeps what it changes, so you can undo it until Oct 27, 2026, sooner if the recycle bin fills.',
+    );
+  });
+
   it('says the org is as it was when there is nothing to rewind, and offers no Rewind', () => {
     renderPreview();
     answerPreview({ diff: previewDiff({ objects: [] }), automation: undefined });

@@ -29,6 +29,7 @@ import {
   rewindPhases,
   rewindSteps,
   rewindTotals,
+  rewindUndoEnds,
   rewindWrites,
   rowOf,
   selectionDiff,
@@ -841,5 +842,22 @@ describe('the fields a checkpoint compares', () => {
       'Case.Last_Touched__c',
     ]);
     expect(ignoredAfter(ignored, shown, new Set())).toEqual(['Account.Score__c']);
+  });
+});
+
+describe('rewindUndoEnds', () => {
+  const now = Date.parse('2026-10-22T12:00:00.000Z');
+
+  it('gives a rewind its 15 days while its checkpoint is kept that long', () => {
+    expect(rewindUndoEnds(now, null).toISOString()).toBe('2026-11-06T12:00:00.000Z');
+    expect(rewindUndoEnds(now, '2026-11-21T12:00:00.000Z').toISOString()).toBe(
+      '2026-11-06T12:00:00.000Z',
+    );
+  });
+
+  it('ends the undo with its checkpoint when that expires sooner', () => {
+    expect(rewindUndoEnds(now, '2026-10-27T12:00:00.000Z').toISOString()).toBe(
+      '2026-10-27T12:00:00.000Z',
+    );
   });
 });

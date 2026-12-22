@@ -57,7 +57,6 @@ import {
   DUPLICATE_SET_OBJECT,
   FILE_LINK_OBJECT,
   FILE_OBJECT,
-  REWIND_UNDO_DAYS,
   cannotUndoLines,
   carriersOf,
   carriersTotal,
@@ -74,6 +73,7 @@ import {
   recreateLines,
   rewindSteps,
   rewindTotals,
+  rewindUndoEnds,
   rewindWrites,
   rowOf,
   selectionDiff,
@@ -140,9 +140,6 @@ function useSettled<T>(value: T, ms: number): T {
  * many objects or changes. It has no Stop and sends no progress.
  */
 const PREVIEW_TIMEOUT_MS = 10 * 60_000;
-
-/** One day. */
-const DAY_MS = 86_400_000;
 
 /**
  * The refusals the preview's boxes lift: what the org runs as a rewind
@@ -1232,7 +1229,7 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
           </p>
           <p data-testid="checkpoint-preview-journal">
             {t('checkpoint.preview.journal', {
-              date: formatDate(new Date(Date.now() + REWIND_UNDO_DAYS * DAY_MS)),
+              date: formatDate(rewindUndoEnds(Date.now(), checkpoint.expiresAt)),
             })}
           </p>
         </div>
