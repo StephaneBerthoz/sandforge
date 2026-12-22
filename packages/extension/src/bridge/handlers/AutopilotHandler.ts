@@ -188,6 +188,14 @@ export const AUTOPILOT_RUNNING = {
     'where it is. Start another once it has ended.',
 } as const;
 
+/** How a run is refused whose page names other orgs than its plan was made for. */
+export const AUTOPILOT_ORGS_CHANGED = {
+  code: 'AUTOPILOT_ORGS_CHANGED',
+  message:
+    'The plan was made for other orgs than those the page names, and nothing was written. ' +
+    'Go back to the objects and press Next: the plan is made again for the orgs picked.',
+} as const;
+
 /**
  * The requests the page sends without waiting for an answer — Pause, Resume
  * and Skip — for which a notification is the only word that reaches the user.
@@ -212,13 +220,18 @@ interface AutopilotOperation {
   /** Operation id (the scan-schema request id, echoed back as correlationId). */
   readonly id: string;
   /**
-   * Target org captured at scan time. The execute payload carries no org id
-   * (fixed message protocol), so the production guard resolves the org tier
-   * from this value when the operation reaches `autopilot:execute`.
+   * Target org captured at scan time: the one the run writes to. The
+   * production guard resolves the org tier from this value when the operation
+   * reaches `autopilot:execute`, whose own ids are only checked against it.
    */
   readonly targetOrgId: string;
   /** Source org captured at scan time: where the run's records come from. */
   readonly sourceOrgId: string;
+  /**
+   * The connections the scan read the two orgs by, which the run reads and
+   * writes by: a scan made since, of another target, changes nothing of it.
+   */
+  connections?: AutopilotRunConnections;
   /** Schema scan result, set once the scan completes. */
   scanResult?: SchemaScanResult;
   /** Dependency graph built from the scan result. */
@@ -577,6 +590,7 @@ export class AutopilotHandler implements DomainHandler {
         maxRecordsPerObject: this.maxRecordsPerObject(),
       });
       operation.scanResult = scanResult;
+      operation.connections = { source: sourceConn, target: targetConn };
       const graph = this.orchestrator.buildGraph(scanResult);
       operation.graph = graph;
       const response = buildResponse(this.deps, msg, 'autopilot:schema-result', { graph });
@@ -1092,11 +1106,27 @@ export class AutopilotHandler implements DomainHandler {
     const graph = fit?.graph ?? operation.graph;
     const scanResult = fit?.scan ?? operation.scanResult;
 
+    // The page draws its orgs from its own pickers: changed since the scan, it
+    // named one org over a button that writes to another.
+    if (
+      (payload.targetOrgId !== undefined && payload.targetOrgId !== operation.targetOrgId) ||
+      (payload.sourceOrgId !== undefined && payload.sourceOrgId !== operation.sourceOrgId)
+    ) {
+      sendHandlerError(
+        this.deps,
+        'autopilot:execute',
+        'autopilot:error',
+        msg,
+        new Error(AUTOPILOT_ORGS_CHANGED.message),
+        { code: AUTOPILOT_ORGS_CHANGED.code },
+      );
+      return;
+    }
+
     // Production guard check on the target org — same policy as sync/seed
     // runs. The guard instance comes from backgroundComposition and reaches
     // this handler via infraServices (same wiring as SyncOpsHandler). The
-    // tier is resolved from the target org captured at scan time (the
-    // execute payload carries no org id — fixed message protocol). Covers
+    // tier is resolved from the target org captured at scan time. Covers
     // every insert below: executePlan is the only path that writes. Without
     // the guard nothing is written.
     const guard = this.deps.infraServices?.productionGuard;
@@ -1620,6 +1650,7 @@ export class AutopilotHandler implements DomainHandler {
         // last write is through, before it reads back the record types the
         // target gave: see `AutopilotRunOptions`.
         {
+          ...(operation.connections ? { connections: operation.connections } : {}),
           ...(payload.keepContactPoints === true ? { keepContactPoints: true } : {}),
           ...(held
             ? {

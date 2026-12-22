@@ -158,6 +158,13 @@ export interface AutopilotExecuteRequest extends BaseMessage {
   payload: {
     grappeThreshold: number;
     /**
+     * The two orgs the page names over its button. The run goes to those its
+     * plan was scanned from, and is refused, nothing written, when they are
+     * not these.
+     */
+    sourceOrgId?: string;
+    targetOrgId?: string;
+    /**
      * Mute the target's automation for the run: assign the user it writes as,
      * for its duration, the permission sets holding the bypasses the target's
      * flows, processes and workflow rules test to stay quiet, and take them

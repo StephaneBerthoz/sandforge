@@ -1995,6 +1995,9 @@ export const autopilotGeneratePlanPayloadSchema = z.object({
 /** Execute request: 0 disables the grappe threshold (handler acts on truthy values only). */
 export const autopilotExecutePayloadSchema = z.object({
   grappeThreshold: z.number().int().nonnegative(),
+  /** The two orgs the page names: refused when they are not the plan's. */
+  sourceOrgId: z.string().min(1).optional(),
+  targetOrgId: z.string().min(1).optional(),
   /** Write emails and phone numbers as read; absent, the run neutralizes them. */
   keepContactPoints: z.boolean().optional(),
   // Mute the target's automation for the run, through its own bypass.

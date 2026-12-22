@@ -70,6 +70,12 @@ export interface AutopilotGrappeEvent {
   payload: Record<string, unknown>;
 }
 
+/** The two orgs a run reads and writes: those its plan was scanned from. */
+export interface AutopilotRunConnections {
+  source: AutopilotConnection;
+  target: AutopilotConnection;
+}
+
 /** Dependencies for the orchestrator, injected at construction time. */
 export interface AutopilotOrchestratorDeps {
   /** Schema scanner for source/target org discovery. */
@@ -90,9 +96,11 @@ export interface AutopilotOrchestratorDeps {
    * isolates concurrent (and successive) runs from each other — a shared
    * singleton would leak `paused`/`skippedObjects` across executions.
    * Construction is trivial (deps + batch size), so per-execution instances
-   * cost nothing.
+   * cost nothing. It is given the run's own connections, when the caller said
+   * them: kept beside the factory instead, those of a later scan took over a
+   * run reviewed and confirmed for another org.
    */
-  createExecutor: () => AutopilotExecutor;
+  createExecutor: (connections?: AutopilotRunConnections) => AutopilotExecutor;
   /** Grappe adapter; its presence is part of what activates the start/end bracketing. */
   grappeAdapter: AutopilotGrappeAdapter;
   /** Grappe mode configuration. */
@@ -496,8 +504,13 @@ export class AutopilotOrchestrator {
      * references are copied.
      */
     parentIds?: ReadonlyMap<string, readonly string[]>,
-    /** Whether the run keeps the emails and phone numbers as read: see `AutopilotRunOptions`. */
-    options?: AutopilotRunOptions,
+    /**
+     * Whether the run keeps the emails and phone numbers as read: see
+     * `AutopilotRunOptions`. And the two orgs its executor is made for.
+     */
+    { connections, ...options }: AutopilotRunOptions & {
+      connections?: AutopilotRunConnections;
+    } = {},
   ): Promise<ExecutionResult> {
     const totalRecords = Array.from(recordCounts.values()).reduce((s, c) => s + c, 0);
     const grappeActive = this.isGrappeActive(totalRecords);
@@ -518,7 +531,7 @@ export class AutopilotOrchestrator {
 
     this.emitEvent({ type: 'execution-started', timestamp: new Date().toISOString() });
     // One executor per execution: pause/skip state is per-run, never shared.
-    const executor = this.deps.createExecutor();
+    const executor = this.deps.createExecutor(connections);
     /*
      * `on` hands back its own unsubscribe, and both are called in the `finally`
      * below. The executor is per-run and goes out of scope there, but these two

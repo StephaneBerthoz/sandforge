@@ -1491,7 +1491,8 @@ describe('AutopilotHandler', () => {
       await scanAndPlan(orchestrator);
 
       await handler.handle(executeMsg());
-      expect(vi.mocked(orchestrator.executePlan).mock.calls[0].at(-1)).toEqual({});
+      const connections = { source: ROOMY_CONN, target: ROOMY_CONN };
+      expect(vi.mocked(orchestrator.executePlan).mock.calls[0].at(-1)).toEqual({ connections });
 
       await scanAndPlan(orchestrator);
       await handler.handle(
@@ -1503,7 +1504,59 @@ describe('AutopilotHandler', () => {
         } as BaseMessage),
       );
       expect(vi.mocked(orchestrator.executePlan).mock.calls[1].at(-1)).toEqual({
+        connections,
         keepContactPoints: true,
+      });
+    });
+
+    it('writes by the connections of the plan’s own scan, whatever was scanned since', async () => {
+      // The run took those of the latest scan: guarded, asked and confirmed
+      // for one org, it wrote into another.
+      wireGuard({ allowed: true });
+      mockTargetOrgType('Sandbox');
+      const orchestrator = createMockOrchestrator({
+        generatePlan: vi.fn().mockReturnValue(GUARD_PLAN),
+      });
+      await scanAndPlan(orchestrator);
+      const other = { ...ROOMY_CONN };
+      mockGetConn.mockResolvedValue(other as never);
+      vi.mocked(orchestrator.scanSchemas).mockRejectedValueOnce(new Error('Session expired'));
+      await handler.handle(scanMsg('scan-of-another-target'));
+
+      await handler.handle(executeMsg());
+
+      const options = vi.mocked(orchestrator.executePlan).mock.calls[0].at(-1) as {
+        connections: { source: unknown; target: unknown };
+      };
+      expect(options.connections.target).toBe(ROOMY_CONN);
+      expect(options.connections.source).toBe(ROOMY_CONN);
+    });
+
+    it.each([
+      ['target', { targetOrgId: 'another-org' }],
+      ['source', { targetOrgId: 'tgt', sourceOrgId: 'another-org' }],
+    ])('refuses a run whose page names another %s org, nothing written', async (_which, orgs) => {
+      const guard = wireGuard({ allowed: true });
+      mockTargetOrgType('Sandbox');
+      const orchestrator = createMockOrchestrator({
+        generatePlan: vi.fn().mockReturnValue(GUARD_PLAN),
+      });
+      await scanAndPlan(orchestrator);
+
+      await handler.handle(
+        inboundRequest({
+          id: 'exec-elsewhere',
+          type: 'autopilot:execute',
+          timestamp: Date.now(),
+          payload: { grappeThreshold: 0, ...orgs },
+        } as BaseMessage),
+      );
+
+      expect(guard.check).not.toHaveBeenCalled();
+      expect(orchestrator.executePlan).not.toHaveBeenCalled();
+      expect(postedMessages(deps).find((m) => m.type === 'autopilot:error')).toMatchObject({
+        correlationId: 'exec-elsewhere',
+        payload: { code: 'AUTOPILOT_ORGS_CHANGED' },
       });
     });
 

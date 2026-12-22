@@ -59,6 +59,8 @@ function refusalKeyOf(
         : 'autopilot.refusal.apiBudgetExceeded';
     case 'RUN_CANCELLED':
       return 'autopilot.refusal.runCancelled';
+    case 'AUTOPILOT_ORGS_CHANGED':
+      return 'autopilot.refusal.orgsChanged';
     default:
       return undefined;
   }

@@ -167,6 +167,9 @@ export const AutopilotPage: React.FC = () => {
     // Emails and phone numbers neutralized unless the review's box was unticked.
     executeMutation.mutate({
       grappeThreshold: 0,
+      // The orgs the review named: the run is refused if its plan is not theirs.
+      ...(store.sourceOrgId ? { sourceOrgId: store.sourceOrgId } : {}),
+      ...(store.targetOrgId ? { targetOrgId: store.targetOrgId } : {}),
       ...(store.neutralizeContactPoints === false ? { keepContactPoints: true } : {}),
       // The target's automation muted through its own bypass, as ticked there too.
       ...(store.muteAutomation ? { muteAutomation: true } : {}),

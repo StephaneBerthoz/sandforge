@@ -363,8 +363,14 @@ export const AutopilotWizard: React.FC<AutopilotWizardProps> = ({
     });
   }, []);
 
+  const fitPending = fitMutation.loading || undoMutation.loading;
+  const isPending =
+    listMutation.loading || scanMutation.loading || planMutation.loading || planOwed || fitPending;
+
   const handleStepChange = useCallback(
     (next: number) => {
+      // The step under way is of the orgs and the objects as they were sent.
+      if (isPending) return;
       const store = useAutopilotStore.getState();
       if (next < currentStep) {
         // Free backward navigation — state lives in the store and survives it.
@@ -386,12 +392,8 @@ export const AutopilotWizard: React.FC<AutopilotWizardProps> = ({
         });
       }
     },
-    [currentStep, sourceOrgId, targetOrgId, listMutation, scanMutation],
+    [currentStep, isPending, sourceOrgId, targetOrgId, listMutation, scanMutation],
   );
-
-  const fitPending = fitMutation.loading || undoMutation.loading;
-  const isPending =
-    listMutation.loading || scanMutation.loading || planMutation.loading || planOwed || fitPending;
 
   const canGoNext = (): boolean => {
     switch (currentStep) {
@@ -440,6 +442,10 @@ export const AutopilotWizard: React.FC<AutopilotWizardProps> = ({
         onStepChange={handleStepChange}
         canGoNext={canGoNext()}
         canGoBack={!isPending}
+        // The steps' own buttons go back as Back does: left open during a scan,
+        // they gave the pickers back, and the review then named an org the
+        // plan was not made for.
+        canRevisitSteps={!isPending}
         isFinished={isExecuting}
         onFinish={onExecute}
         // The review draws its own Back and Copy into the target: the

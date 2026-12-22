@@ -315,7 +315,11 @@ describe('Autopilot bridge flow', () => {
 
     // Emails and phone numbers neutralized: nothing asks to keep them.
     const executeRequest = lastRequestOfType('autopilot:execute');
-    expect(executeRequest.payload).toEqual({ grappeThreshold: 0 });
+    expect(executeRequest.payload).toEqual({
+      grappeThreshold: 0,
+      sourceOrgId: 'org-1',
+      targetOrgId: 'org-2',
+    });
     expect(useAutopilotStore.getState().step).toBe('executing');
     expect(useAutopilotStore.getState().executionStatus).toBe('executing');
     expect(useAutopilotStore.getState().liveStats.recordsTotal).toBe(180);
@@ -743,6 +747,53 @@ describe('Autopilot bridge flow', () => {
     expect(contact?.status).toBe('skipped');
     expect(screen.getByTestId('control-stopped').textContent).toContain('Contact');
     expect(screen.queryByTestId('control-stop')).toBeNull();
+  });
+
+  it('keeps the orgs picked while the selection is scanned: the earlier steps wait with Back', () => {
+    // Connect could be clicked while the scan ran, and the target changed: the
+    // review then named the new org over a run into the scanned one.
+    render(<AutopilotPage />);
+    fireEvent.click(screen.getByTestId('source-org-org-1'));
+    fireEvent.click(screen.getByTestId('target-org-org-2'));
+    fireEvent.click(screen.getByTestId('seed-wizard-next'));
+    respondTo('autopilot:list-objects', 'autopilot:objects-listed', { objects: LISTING });
+    fireEvent.click(screen.getByTestId('object-Account'));
+    const connect = (): HTMLButtonElement =>
+      screen.getByTestId<HTMLButtonElement>('seed-step-connect');
+    expect(connect().disabled).toBe(false);
+
+    fireEvent.click(screen.getByTestId('seed-wizard-next'));
+    expect(connect().disabled).toBe(true);
+    fireEvent.click(connect());
+    expect(useAutopilotStore.getState().step).toBe('objects');
+    respondTo('autopilot:scan-schema', 'autopilot:schema-result', { graph: GRAPH });
+    expect(connect().disabled).toBe(true);
+
+    respondTo('autopilot:generate-plan', 'autopilot:plan-ready', { plan: PLAN, graph: GRAPH });
+    expect(connect().disabled).toBe(false);
+  });
+
+  it('says a run refused because its plan was made for other orgs, and how to make it again', () => {
+    render(<AutopilotPage />);
+    driveToReview();
+    fireEvent.click(screen.getByTestId('execute-button'));
+
+    dispatchBridgeMessage(
+      'autopilot:error',
+      { message: 'The English the host logs', code: 'AUTOPILOT_ORGS_CHANGED' },
+      lastRequestOfType('autopilot:execute').id,
+    );
+
+    expect(screen.getByTestId('autopilot-execute-error').textContent).toContain(
+      en.autopilot.refusal.orgsChanged,
+    );
+    // The way out it names: back to the objects, and Next makes the plan again.
+    fireEvent.click(screen.getByTestId('step4-back'));
+    fireEvent.click(screen.getByTestId('seed-wizard-next'));
+    expect(lastRequestOfType('autopilot:scan-schema').payload).toMatchObject({
+      sourceOrgId: 'org-1',
+      targetOrgId: 'org-2',
+    });
   });
 
   /** The end of a run, as the extension answers it. */

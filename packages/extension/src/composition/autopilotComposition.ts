@@ -1,7 +1,6 @@
 import type { Connection } from 'jsforce';
 import { recordWriteHeaders, sanitizeSoqlObjectName } from '@sandforge/shared';
 import { sanitizeSoqlValue } from '../core/common/soqlValidator';
-import type { ApiName } from '@sandforge/shared';
 import { queryAll, queryWithFieldsFallback } from '../core/common/soqlQueryHelper';
 import { toSaveOutcomes } from '../core/common/existingRecordMatch';
 import type { ExtensionHandlers } from '../bridge/ExtensionHandlers';
@@ -44,16 +43,6 @@ export interface AutopilotCompositionDeps {
  * AutopilotHandler guard answers "Autopilot module is not initialized.".
  * Failures are logged, never thrown (the rest of the extension stays usable).
  *
- * ## Connection capture
- *
- * The fixed orchestrator API only sees connections at `scanSchemas` time and
- * `createExecutor` takes no argument, so the executor's query/insert functions
- * cannot be handed connections directly. A SchemaScanner subclass therefore
- * records the connections of the latest scan ("latest wins" — the same
- * semantics as AutopilotHandler's current operation and the orchestrator's
- * running-executor stack), and `createExecutor` freezes them per execution so
- * a concurrent scan cannot swap connections mid-run.
- *
  * The returned promise resolves once injection landed (or failed — errors are
  * caught and logged, never rethrown); production calls it fire-and-forget,
  * tests can await it.
@@ -84,34 +73,6 @@ export function initAutopilotComposition(deps: AutopilotCompositionDeps): Promis
         { AutopilotGrappeAdapter },
         { AutopilotOrchestrator },
       ]) => {
-        // Connections of the most recent scan. AutopilotHandler resolves real
-        // jsforce Connections and casts them to the scanner's narrow
-        // AutopilotConnection interface — casting back recovers the full API
-        // (sobject().create) the executor's insert path needs.
-        let lastConnections: { source: Connection; target: Connection } | undefined;
-
-        class ConnectionCapturingScanner extends SchemaScanner {
-          override async scan(
-            sourceConn: import('../modules/autopilot/SchemaScanner.js').AutopilotConnection,
-            targetConn: import('../modules/autopilot/SchemaScanner.js').AutopilotConnection,
-            selectedObjects: ApiName[],
-            includeStandardObjects: boolean,
-            options?: import('../modules/autopilot/SchemaScanner.js').ScanOptions,
-          ): Promise<import('../modules/autopilot/SchemaScanner.js').SchemaScanResult> {
-            lastConnections = {
-              source: sourceConn as unknown as Connection,
-              target: targetConn as unknown as Connection,
-            };
-            return super.scan(
-              sourceConn,
-              targetConn,
-              selectedObjects,
-              includeStandardObjects,
-              options,
-            );
-          }
-        }
-
         /**
          * One describe of the target per object: the fields the run may send,
          * the record types the running user may use and the key prefix an id
@@ -181,7 +142,7 @@ export function initAutopilotComposition(deps: AutopilotCompositionDeps): Promis
         const anonymizer = new SmartAnonymizer();
 
         const orchestrator = new AutopilotOrchestrator({
-          schemaScanner: new ConnectionCapturingScanner(),
+          schemaScanner: new SchemaScanner(),
           graphBuilder: new DependencyGraphBuilder(),
           complianceEngine: new ComplianceEngine(),
           anonymizer,
@@ -189,16 +150,17 @@ export function initAutopilotComposition(deps: AutopilotCompositionDeps): Promis
           // The orchestrator's own remapper slot (unused by the orchestrator
           // itself; each execution builds a fresh one — see createExecutor).
           remapper: new RecordIdRemapper(),
-          createExecutor: () => {
-            const connections = lastConnections;
+          createExecutor: (connections) => {
             if (!connections) {
               throw new Error(
                 'Autopilot: no scanned connections available. Run scan-schema before execute.',
               );
             }
-            // Freeze per execution: a scan starting mid-run must not swap the
-            // connections of an in-flight executor.
-            const { source, target } = connections;
+            // AutopilotHandler resolves real jsforce Connections and casts them
+            // to the scanner's narrow AutopilotConnection: casting back recovers
+            // the full API (sobject().create) the executor's inserts need.
+            const source = connections.source as unknown as Connection;
+            const target = connections.target as unknown as Connection;
             for (const name of readAgainNextRun.get(target) ?? []) {
               describedByTarget.get(target)?.delete(name);
             }

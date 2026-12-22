@@ -122,7 +122,16 @@ async function runOneAccountFlow(
   const graph = orchestrator.buildGraph(scanResult);
   const plan = orchestrator.generatePlan(graph, 'gdpr', []);
   // Empty rules: anonymization is a no-op so insert assertions stay deterministic.
-  return orchestrator.executePlan(plan, graph, [], scanResult.recordCounts);
+  return orchestrator.executePlan(
+    plan,
+    graph,
+    [],
+    scanResult.recordCounts,
+    undefined,
+    undefined,
+    undefined,
+    { connections: { source, target } },
+  );
 }
 
 describe('autopilotComposition', () => {
@@ -167,7 +176,7 @@ describe('autopilotComposition', () => {
     expect(notifications[1].payload.message).toBe('No autopilot execution in progress.');
   });
 
-  it('createExecutor rejects before any scan captured connections', async () => {
+  it('createExecutor rejects a run whose connections were not said', async () => {
     const { handlers, getOrchestrator } = createFakeHandlers();
     await initAutopilotComposition({ handlers, log: vi.fn() });
 
@@ -182,7 +191,7 @@ describe('autopilotComposition', () => {
     ).rejects.toThrow('no scanned connections');
   });
 
-  it('runs scan → graph → plan → execute end to end with the captured connections', async () => {
+  it('runs scan → graph → plan → execute end to end with the connections it is given', async () => {
     const { handlers, getOrchestrator } = createFakeHandlers();
     await initAutopilotComposition({ handlers, log: vi.fn() });
     const orchestrator = getOrchestrator();
@@ -216,6 +225,34 @@ describe('autopilotComposition', () => {
     // The insert path strips the source Id and jsforce attributes before create.
     expect(target.create).toHaveBeenCalledTimes(1);
     expect(target.create).toHaveBeenCalledWith([{ Name: 'Acme' }], expect.anything());
+  });
+
+  it('writes into the target of the plan it is given, another target scanned since', async () => {
+    const { handlers, getOrchestrator } = createFakeHandlers();
+    await initAutopilotComposition({ handlers, log: vi.fn() });
+    const orchestrator = getOrchestrator();
+    const source = fakeOrg(1, [{ Id: 'src1', Name: 'Acme' }], 'tgt1');
+    const reviewed = fakeOrg(0, [], 'tgt1');
+    const other = fakeOrg(0, [], 'tgt2');
+    const ask = { selectedObjects: ['Account' as ApiName], includeStandardObjects: false };
+    const scanResult = await orchestrator.scanSchemas(source.conn, reviewed.conn, ask);
+    const graph = orchestrator.buildGraph(scanResult);
+    const plan = orchestrator.generatePlan(graph, 'gdpr', []);
+    await orchestrator.scanSchemas(source.conn, other.conn, ask);
+
+    await orchestrator.executePlan(
+      plan,
+      graph,
+      [],
+      scanResult.recordCounts,
+      undefined,
+      undefined,
+      undefined,
+      { connections: { source: source.conn, target: reviewed.conn } },
+    );
+
+    expect(reviewed.create).toHaveBeenCalledTimes(1);
+    expect(other.create).not.toHaveBeenCalled();
   });
 
   it("creates with duplicate rules waived and the target's assignment rules off", async () => {
@@ -390,7 +427,10 @@ describe('autopilotComposition', () => {
         undefined,
         undefined,
         undefined,
-        { lease: { assigned: 1, giveBack: async () => undefined } },
+        {
+          connections: { source: source.conn, target: target.conn },
+          lease: { assigned: 1, giveBack: async () => undefined },
+        },
       );
 
       // Read before the first write, and read fresh: two types open under a
@@ -588,6 +628,7 @@ async function compose(
     undefined,
     undefined,
     scanResult.parentIds,
+    { connections: { source, target } },
   );
   return { plan, result };
 }
