@@ -6,11 +6,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 
-import type {
-  AutopilotAnonymizationRule,
-  AnonymizedPersona,
-  ApiName,
-} from '@sandforge/shared';
+import type { AutopilotAnonymizationRule, AnonymizedPersona, ApiName } from '@sandforge/shared';
 
 /** Local alias matching the autopilot domain name. */
 type AnonymizationRule = AutopilotAnonymizationRule;

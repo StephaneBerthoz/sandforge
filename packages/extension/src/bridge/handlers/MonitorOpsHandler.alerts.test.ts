@@ -87,9 +87,7 @@ describe('the alerts of an org, on the page and in the history', () => {
 
     await send(type, { alertId: open[0].id });
 
-    expect((await alerts()).history).toEqual([
-      expect.objectContaining({ id: open[0].id, status }),
-    ]);
+    expect((await alerts()).history).toEqual([expect.objectContaining({ id: open[0].id, status })]);
   });
 
   it('resolves an alert, on the page and in the history, once the org is back under the limit', async () => {

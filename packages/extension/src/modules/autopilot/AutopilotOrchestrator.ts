@@ -508,7 +508,10 @@ export class AutopilotOrchestrator {
      * Whether the run keeps the emails and phone numbers as read: see
      * `AutopilotRunOptions`. And the two orgs its executor is made for.
      */
-    { connections, ...options }: AutopilotRunOptions & {
+    {
+      connections,
+      ...options
+    }: AutopilotRunOptions & {
       connections?: AutopilotRunConnections;
     } = {},
   ): Promise<ExecutionResult> {
