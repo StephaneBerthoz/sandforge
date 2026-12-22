@@ -1916,8 +1916,25 @@ export const CHECKS = [
         ) {
           throw new Error(`with no sf, sandforge monitor does not name doctor: ${refused.stderr}`);
         }
+        // A bad line names the help as npx runs it, where no `sandforge` is on the PATH.
+        const badLine = runBin(out, ['sandforge', 'doctor', '--fix'], { node, env, cwd: home });
+        const help = runBin(out, ['sandforge', 'doctor', '--help'], { node, env, cwd: home });
+        if (
+          badLine.code !== 2 ||
+          !badLine.stderr.includes(`Run "npx -y sandforge@${version} doctor --help".`) ||
+          help.code !== 0 ||
+          !help.stdout.startsWith('sandforge doctor — ')
+        ) {
+          throw new Error(
+            `sandforge doctor --fix ended on ${badLine.code}: ${badLine.stderr}; its help on ${help.code}`,
+          );
+        }
         for (const words of CHECKOUT_WORDS) {
-          if (`${bare.stdout}${bare.stderr}${held.stdout}${refused.stderr}`.includes(words)) {
+          if (
+            `${bare.stdout}${bare.stderr}${held.stdout}${refused.stderr}${badLine.stderr}`.includes(
+              words,
+            )
+          ) {
             throw new Error(`sandforge doctor still says "${words}"`);
           }
         }

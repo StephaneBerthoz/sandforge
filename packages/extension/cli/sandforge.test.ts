@@ -11,7 +11,7 @@ import {
   versionOf,
   type Tool,
 } from './sandforge.js';
-import { commandOf } from './invocation.js';
+import { commandOf, doctorCommand } from './invocation.js';
 import { DOCTOR_HELP } from './doctor.js';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, UNSTABLE_EXIT } from './exitCodes.js';
 import { ORG_FLAG, ORG_WORDS } from './orgFlags.js';
@@ -435,7 +435,7 @@ describe('sandforge doctor', () => {
       kind: 'lineRefused',
       reason:
         '"--fix" is not a word sandforge doctor reads, or is given twice. Nothing was run. Run ' +
-        'sandforge doctor --help.',
+        `"${doctorCommand()} --help".`,
     });
     expect(dispatchOf(['doctor', '--json', '--json']).kind).toBe('lineRefused');
     for (const line of [
@@ -444,9 +444,23 @@ describe('sandforge doctor', () => {
     ]) {
       expect(dispatchOf(line)).toEqual({
         kind: 'lineRefused',
-        reason: '--org takes the sf alias of an org. Nothing was run. Run sandforge doctor --help.',
+        reason: `--org takes the sf alias of an org. Nothing was run. Run "${doctorCommand()} --help".`,
       });
     }
+  });
+
+  it('names in its refusal a line that runs where it runs, and prints the help of doctor', () => {
+    const refused = dispatchOf(['doctor', '--fix']);
+    const line = /Run "([^"]+)"\.$/.exec('reason' in refused ? refused.reason : '')?.[1] ?? '';
+    // The words after this file, as a checkout runs it: no `sandforge` is on the PATH of npx.
+    const words = line.split(' ');
+    expect(words.slice(0, 4)).toEqual([
+      'pnpm',
+      'exec',
+      'tsx',
+      'packages/extension/cli/sandforge.ts',
+    ]);
+    expect(dispatchOf(words.slice(4))).toEqual({ kind: 'doctorHelp' });
   });
 
   it('is named in the usage the help gives, beside the guide for an agent', () => {

@@ -26,7 +26,7 @@
 import { readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { commandOf } from './invocation.js';
+import { commandOf, doctorCommand } from './invocation.js';
 import { answerFailuresInJson } from './jsonFailure.js';
 import { ORG_WORDS, orgLine } from './orgFlags.js';
 
@@ -123,9 +123,10 @@ export function dispatchOf(args: readonly string[]): Dispatch {
 function doctorDispatchOf(words: readonly string[]): Dispatch {
   let json = false;
   let org: string | undefined;
+  // The line as it runs here: npx puts no `sandforge` on the PATH.
   const refused = (why: string): Dispatch => ({
     kind: 'lineRefused',
-    reason: `${why} Nothing was run. Run sandforge ${DOCTOR} --help.`,
+    reason: `${why} Nothing was run. Run "${doctorCommand()} --help".`,
   });
   for (let at = 0; at < words.length; at++) {
     const word = words[at] ?? '';
