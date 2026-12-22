@@ -32,6 +32,12 @@ export interface DryRunVerdict {
    * many records it would fail on, as the lines above it say why.
    */
   writes?: { verb: string; objects: readonly DryRunObjectCount[]; failed?: number };
+  /**
+   * Whether a real run would fail as the dry run did, writing nothing, as
+   * the lines above say why: a seed whose template does not hold. So would
+   * one that would write no record and fail on some.
+   */
+  fails?: boolean;
   /** What a real run would be refused for: none, and it would go. */
   refusals: readonly RunRefusal[];
   /** What else would refuse it, which the command says without a code. */
@@ -84,6 +90,12 @@ export function wouldWriteLine({
     `Would ${verb} ${plural(total, 'record')} in ${plural(written.length, 'object')} ` +
     `(${named.join(', ')}${more > 0 ? `, and ${more} more` : ''}).${failing}`
   );
+}
+
+/** Whether a real run would write no record and fail on some: it would go, to fail. */
+function failsWhole(writes: DryRunVerdict['writes']): boolean {
+  if (writes === undefined || (writes.failed ?? 0) === 0) return false;
+  return writes.objects.every(({ count }) => count === 0);
 }
 
 /** How a dry run's words become the real run's. */
@@ -147,6 +159,12 @@ export function dryRunVerdictLines(verdict: DryRunVerdict): string[] {
   }
   if (refusals.length + also.length === 0) {
     if (verdict.unfinished !== undefined) return lines;
+    if (verdict.fails === true || failsWhole(verdict.writes)) {
+      lines.push(
+        'A real run would fail too: fix what the lines above name, then run the dry run again.',
+      );
+      return lines;
+    }
     if (verdict.notKnown !== undefined) return [...lines, verdict.notKnown];
     if (verdict.nothingToDo !== undefined) return [...lines, ...verdict.nothingToDo];
     lines.push(

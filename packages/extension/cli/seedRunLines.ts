@@ -69,7 +69,7 @@ export interface SeedDryRun {
   words: readonly string[];
   /** The seed it drew by, which its line names when it did not. */
   seed: number;
-  result: Pick<SeedExecutionResult, 'objectResults'>;
+  result: Pick<SeedExecutionResult, 'status' | 'objectResults'>;
   refusals: readonly RunRefusal[];
 }
 
@@ -90,6 +90,9 @@ export function seedDryRunVerdict(run: SeedDryRun): DryRunVerdict {
       })),
       failed: run.result.objectResults.reduce((sum, { recordsFailed }) => sum + recordsFailed, 0),
     },
+    // A template that does not hold, or parents named by id that are gone:
+    // nothing was planned, and a real run would fail on the same.
+    ...(run.result.status === 'failure' ? { fails: true } : {}),
     refusals: run.refusals,
     realRun: {
       tool: 'seed',

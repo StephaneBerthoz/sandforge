@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Connection } from 'jsforce';
 
@@ -40,9 +43,9 @@ const ASSET = {
 };
 
 /**
- * An org that describes Asset, holds nothing, and says of itself `kind` — or
- * fails the read of its Organization record with `failure`. Every write it
- * is sent is counted.
+ * An org that describes Asset — as `described` says it, when given —, holds
+ * nothing, and says of itself `kind`, or fails the read of its Organization
+ * record with `failure`. Every write it is sent is counted.
  */
 function fakeOrg(kind: Record<string, unknown>, failure?: Error, described: typeof ASSET = ASSET) {
   const writes: unknown[] = [];
@@ -298,6 +301,53 @@ describe('what a seed’s dry run ends on', () => {
       `  PRODUCTION_TARGET: ${PRODUCTION}`,
     ]);
     expect(stdout).not.toContain('To run it');
+  });
+
+  it('gives no line to run when it failed as a real run would, on a template that does not hold', async () => {
+    // A template file that names no field of Asset: it fails validation, as a real run's would.
+    const org = fakeOrg({ IsSandbox: true });
+    const dir = mkdtempSync(join(tmpdir(), 'sf-seed-dry-run-'));
+    const file = join(dir, 'assets.json');
+    const template = {
+      name: 'Assets',
+      description: '',
+      strategy: 'faker',
+      objects: [
+        {
+          objectApiName: 'Asset',
+          recordCount: 10,
+          fieldRules: [],
+          excludedFields: [],
+          insertOrder: 0,
+        },
+      ],
+      tags: [],
+    };
+    writeFileSync(file, JSON.stringify(template));
+
+    try {
+      await main([
+        'node',
+        'sandforge-seed.ts',
+        '--target',
+        'TGT',
+        '--template-file',
+        file,
+        '--dry-run',
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+
+    expect(stdout).toContain('status:  failure');
+    expect(stdout.trimEnd().split('\n').slice(-3)).toEqual([
+      'Dry run: nothing was written to TGT.',
+      'Would create no record.',
+      'A real run would fail too: fix what the lines above name, then run the dry run again.',
+    ]);
+    expect(stdout).not.toContain('To run it');
+    expect(process.exitCode).toBe(1);
+    expect(org.writes).toEqual([]);
   });
 
   it('says it last on stderr under --json, stdout holding the summary alone', async () => {

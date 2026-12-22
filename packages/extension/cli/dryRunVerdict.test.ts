@@ -88,6 +88,20 @@ describe('the block a dry run ends on', () => {
     expect(lines.join('\n')).not.toContain('To run it');
   });
 
+  it('gives no line to run when a real run would write nothing and fail on every record', () => {
+    const lines = dryRunVerdictLines(
+      verdict({
+        writes: { verb: 'write', objects: [{ objectApiName: 'Account', count: 0 }], failed: 5 },
+      }),
+    );
+
+    expect(lines.slice(-2)).toEqual([
+      'Would write no record. 5 records would fail, as said above.',
+      'A real run would fail too: fix what the lines above name, then run the dry run again.',
+    ]);
+    expect(lines.join('\n')).not.toContain('To run it');
+  });
+
   it('says it with the line it was given, unless another command relays the lines', () => {
     const said: string[] = [];
     sayDryRunVerdict(verdict(), (line) => said.push(line));
