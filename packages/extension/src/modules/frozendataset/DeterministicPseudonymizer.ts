@@ -224,11 +224,18 @@ function generalizedPostalCode(value: string): string {
   return s.slice(0, 2) + s.slice(2).replace(/\p{N}/gu, '0').replace(/\p{L}/gu, 'X');
 }
 
-/** Birthdate generalization: keep year and month, snap the day to the 1st. */
+/**
+ * Birthdate generalization: keep year and month, snap the day to the 1st. A
+ * datetime stays one, at midnight in UTC, as `dateShift` writes it: a date
+ * alone is no value of a datetime field, and the draft gives this rule to an
+ * email's bounce date.
+ */
 function monthStart(value: string): string {
-  const match = DATE_ONLY_REGEX.exec(value) ?? ISO_DATETIME_REGEX.exec(value);
+  const day = DATE_ONLY_REGEX.exec(value);
+  if (day) return `${day[1]}-${day[2]}-01`;
+  const instant = ISO_DATETIME_REGEX.exec(value);
   // Unparseable date under a date rule: never leak — clear.
-  return match ? `${match[1]}-${match[2]}-01` : '';
+  return instant ? `${instant[1]}-${instant[2]}-01T00:00:00.000Z` : '';
 }
 
 /** Round a number with `round`, a number written as text staying text; what is no number is cleared. */

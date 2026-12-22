@@ -466,6 +466,7 @@ describe('NonReidentificationControl — a value its generalizing rule writes as
 
   it.each([
     { Birthdate__c: '1985-06-01' },
+    { Birthdate__c: '1985-06-01T00:00:00.000Z' },
     { BillingPostalCode: '75000' },
     { BillingPostalCode: '69' },
     { Latitude__c: 48.9 },

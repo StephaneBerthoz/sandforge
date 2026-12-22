@@ -145,7 +145,7 @@ describe('DeterministicPseudonymizer — formats', () => {
 
   it('dateMonthStart snaps to the first of the month', () => {
     expect(pA.pseudonymize('dateMonthStart', '1985-06-23')).toBe('1985-06-01');
-    expect(pA.pseudonymize('dateMonthStart', '1985-06-23T10:30:00Z')).toBe('1985-06-01');
+    expect(pA.pseudonymize('dateMonthStart', 'June 1985')).toBe('');
   });
 
   it('dateShift offset is uniform, derived from the salt, within 200–400 days', () => {
@@ -200,9 +200,12 @@ describe('DeterministicPseudonymizer — formats', () => {
     expect(pA.pseudonymize('dateShift', '2026-10-01T08:00:00.000+00')).toBe('');
   });
 
-  it('dateMonthStart snaps a datetime written with an offset', () => {
-    expect(pA.pseudonymize('dateMonthStart', '1985-06-23T10:30:00.000+0000')).toBe('1985-06-01');
-  });
+  it.each(['1985-06-23T10:30:00Z', '1985-06-23T10:30:00.000+0000', '1985-06-01T00:00:00.000Z'])(
+    'dateMonthStart keeps the datetime %s one, as a datetime field takes no date alone',
+    (value) => {
+      expect(pA.pseudonymize('dateMonthStart', value)).toBe('1985-06-01T00:00:00.000Z');
+    },
+  );
 
   it('geoRound1 rounds to ~11 km (1 decimal), preserving type', () => {
     const num = pA.pseudonymize('geoRound1', 48.8566);
