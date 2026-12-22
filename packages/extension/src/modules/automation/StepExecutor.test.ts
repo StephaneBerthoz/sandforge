@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   RetryableStepFailure,
+  STOP_SETTLE_MS,
   StepCancelledError,
   StepExecutor,
   waitedWords,
@@ -217,7 +218,7 @@ describe('StepExecutor', () => {
       expect(settled).toBe(true);
       const result = await promise;
       expect(result.status).toBe('stopped');
-      expect(result.error).toBe('Step "Pause" was stopped before it finished.');
+      expect(result.error).toBe('Delay step "Pause" was stopped before its 60000 ms wait ended.');
       expect(vi.getTimerCount()).toBe(0);
     });
 
@@ -296,7 +297,7 @@ describe('StepExecutor', () => {
       expect(vi.getTimerCount()).toBe(0);
     });
 
-    it('settles when the run is stopped, even under a handler that ignores its signal', async () => {
+    it('settles when the run is stopped, even under a handler that ignores its signal, once the wait for it is over', async () => {
       // Otherwise a run stopped by its time budget would wait on that step for
       // ever, and nobody would hear of the run again.
       executor.registerHandler('seed', () => new Promise<never>(() => {}));
@@ -313,10 +314,45 @@ describe('StepExecutor', () => {
         });
 
       aborter.abort();
-      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(STOP_SETTLE_MS - 1);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
 
       expect(settled).toBe(true);
       expect((await promise).error).toBe('Step "Load" was stopped before it finished.');
+    });
+
+    it('waits for a step its run stopped to say what it left, as its handler says it, where the stop ended it with its call unanswered', async () => {
+      let release: () => void = () => undefined;
+      executor.registerHandler('seed', async (_step, context) => {
+        // The batch under way comes back after the stop, and the run says
+        // what it created.
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        expect(context.signal?.aborted).toBe(true);
+        throw new StepCancelledError('Seed step "Load" was cancelled: it had created 2 records.', {
+          runId: 'run-7',
+          totalRecordsCreated: 2,
+        });
+      });
+      const aborter = new AbortController();
+      const promise = executor.execute(createStep({ type: 'seed', name: 'Load' }), {
+        ...createContext(),
+        signal: aborter.signal,
+      });
+
+      aborter.abort();
+      await vi.advanceTimersByTimeAsync(1_000);
+      release();
+      const result = await promise;
+
+      expect(result).toMatchObject({
+        status: 'stopped',
+        error: 'Seed step "Load" was cancelled: it had created 2 records.',
+        output: { runId: 'run-7', totalRecordsCreated: 2 },
+      });
+      expect(vi.getTimerCount()).toBe(0);
     });
 
     it('should handle the condition step with a matching condition', async () => {

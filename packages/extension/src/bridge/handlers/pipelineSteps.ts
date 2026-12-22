@@ -1108,11 +1108,6 @@ function syncHandler(runners: PipelineStepRunners): StepHandler {
     }
     const { config, name } = saved;
     const result = await runners.runSync(config, givenAnswer(context), context.signal);
-    if (result.cancelled) {
-      throw new StepCancelledError(
-        `Sync step "${step.name}" was cancelled: ${result.error ?? 'the run stopped before it synced every object.'}`,
-      );
-    }
     const target = runners.orgName(config.targetOrgId) ?? config.targetOrgId;
     // Sync's counts, and the summary its run gives beside them, passed on as
     // the run gave it.
@@ -1142,6 +1137,13 @@ function syncHandler(runners: PipelineStepRunners): StepHandler {
       }),
       ...(typeof runSummary === 'object' && runSummary !== null ? { summary: runSummary } : {}),
     };
+    // With what it wrote: the run's line names its removal from it.
+    if (result.cancelled) {
+      throw new StepCancelledError(
+        `Sync step "${step.name}" was cancelled: ${result.error ?? 'the run stopped before it synced every object.'}`,
+        output,
+      );
+    }
     const read = deltaReadWords(result.objectResults, true)
       .map((words) => `; ${words}`)
       .join('');
@@ -1317,6 +1319,7 @@ function seedHandler(runners: PipelineStepRunners): StepHandler {
     if (result.cancelled) {
       throw new StepCancelledError(
         `${who} was cancelled: it had created ${created} in ${org}, which stay there; ${takeBack}.`,
+        output,
       );
     }
     if (result.status !== 'success') {
@@ -1580,6 +1583,7 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
           `before the stop, and ${result.recordsNotMasked} still hold their values; ${kept}.` +
           historyWords +
           mutedSaid,
+        output,
       );
     }
     // Asked for, the masking is read again once it ended, whatever it left:
@@ -1593,6 +1597,7 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
         `${who} was cancelled as it verified the masking: it masked ` +
           `${counted(result.recordsProcessed, 'record')} in ${org}; ${kept}.${historyWords}` +
           mutedSaid,
+        output,
       );
     }
     const verifiedWords = verified ? ` ${verified.words}` : '';
@@ -1993,6 +1998,7 @@ function rewindHandler(runners: PipelineStepRunners): StepHandler {
     if (result.status === 'cancelled') {
       throw new StepCancelledError(
         `${who} was stopped part way in ${org}: ${rewoundWords(result)}; ${undoWords(result)}.${mutedSaid}`,
+        output,
       );
     }
     if (result.status !== 'success') {

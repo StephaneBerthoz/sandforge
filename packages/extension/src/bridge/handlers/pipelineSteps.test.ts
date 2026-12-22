@@ -297,7 +297,7 @@ describe('registerPipelineSteps', () => {
       const result = await pending;
 
       expect(result.status).toBe('stopped');
-      expect(result.error).toBe('Step "Step" was stopped before it finished.');
+      expect(result.error).toBe('Approval step "Step" was stopped before anyone answered.');
       expect(gate.isWaiting('op-1', 's-approval')).toBe(false);
     });
   });
@@ -970,7 +970,10 @@ describe('registerPipelineSteps', () => {
       let given: AbortSignal | undefined;
       flows.compare = vi.fn((_request, signal?: AbortSignal) => {
         given = signal;
-        return new Promise<never>(() => {});
+        // As the comparison does at its next call to either org.
+        return new Promise<never>((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(new Error('This operation was aborted')));
+        });
       });
       const run = new AbortController();
 

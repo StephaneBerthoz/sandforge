@@ -81,10 +81,44 @@ const MAX_TIMEOUT_MS = MAX_DELAY_MS;
  * stopped. The run ends cancelled with it.
  */
 export class StepCancelledError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    /** What the step had done when it was stopped, as its result would carry it. */
+    readonly output?: Record<string, unknown>,
+  ) {
     super(message);
     this.name = 'StepCancelledError';
   }
+}
+
+/**
+ * How long a step whose run was stopped is waited for once its handler is
+ * told: a write call under way comes back, and its run records what it wrote
+ * and lets go of what it holds. A run's stop ended the step at once, and a
+ * command line ended with it while a Seed's batch was unanswered: two records
+ * in the org, no audit entry, nothing to take them back by. A handler that
+ * ignores its signal holds the run no longer than this.
+ */
+export const STOP_SETTLE_MS = 30_000;
+
+/** How `work` settled within `ms`, or undefined when it had not. */
+function settledWithin<T>(
+  work: Promise<T>,
+  ms: number,
+): Promise<{ value: T } | { thrown: unknown } | undefined> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(undefined), ms);
+    work.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve({ value });
+      },
+      (thrown: unknown) => {
+        clearTimeout(timer);
+        resolve({ thrown });
+      },
+    );
+  });
 }
 
 /**
@@ -109,7 +143,13 @@ export class RetryableStepFailure extends Error {
  */
 type Attempt =
   | { result: PipelineStepResult }
-  | { error: string; stopped?: boolean; failure?: PipelineStepResult };
+  | {
+      error: string;
+      stopped?: boolean;
+      failure?: PipelineStepResult;
+      /** What a stopped step had done, from its handler's own ending. */
+      output?: Record<string, unknown>;
+    };
 
 /** What a try settles with when its signal aborts before the handler answers. */
 const STOPPED: unique symbol = Symbol('stopped');
@@ -388,7 +428,11 @@ export class StepExecutor {
         return outcome.result;
       }
       if (outcome.stopped) {
-        return { ...createFailureResult(step, outcome.error, startTime), status: 'stopped' };
+        return {
+          ...createFailureResult(step, outcome.error, startTime),
+          status: 'stopped',
+          ...(outcome.output !== undefined ? { output: outcome.output } : {}),
+        };
       }
       lastError = outcome.error;
       lastFailure = outcome.failure;
@@ -435,20 +479,21 @@ export class StepExecutor {
           }, timeout)
         : undefined;
 
+    const work = handler(step, { ...context, signal: stop.signal });
     try {
-      const outcome = await Promise.race([
-        handler(step, { ...context, signal: stop.signal }),
-        stopped,
-      ]);
+      const outcome = await Promise.race([work, stopped]);
       if (outcome !== STOPPED) {
         return { result: outcome };
       }
-      return timedOut
-        ? { error: `Step "${step.name}" timed out after ${timeout} ms.` }
-        : { error: `Step "${step.name}" was stopped before it finished.`, stopped: true };
+      if (timedOut) return { error: `Step "${step.name}" timed out after ${timeout} ms.` };
+      return await this.endingOfStopped(step, work);
     } catch (err) {
       if (err instanceof StepCancelledError) {
-        return { error: err.message, stopped: true };
+        return {
+          error: err.message,
+          stopped: true,
+          ...(err.output !== undefined ? { output: err.output } : {}),
+        };
       }
       if (err instanceof RetryableStepFailure) {
         return { error: err.message, failure: err.result };
@@ -458,6 +503,34 @@ export class StepExecutor {
       clearTimeout(timer);
       run?.removeEventListener('abort', onRunAbort);
     }
+  }
+
+  /**
+   * How a step its run stopped ended, its handler told: the handler's own
+   * ending when it comes within {@link STOP_SETTLE_MS} — a result, or a
+   * cancel with what the step had done —, the step stopped otherwise. A
+   * failure that came of the stop is the step stopped, with what it said.
+   */
+  private async endingOfStopped(
+    step: PipelineStep,
+    work: Promise<PipelineStepResult>,
+  ): Promise<Attempt> {
+    const unsaid = `Step "${step.name}" was stopped before it finished.`;
+    const ending = await settledWithin(work, STOP_SETTLE_MS);
+    if (ending === undefined) return { error: unsaid, stopped: true };
+    if ('value' in ending) {
+      const result = ending.value;
+      return { result: result.status === 'failed' ? { ...result, status: 'stopped' } : result };
+    }
+    const { thrown } = ending;
+    if (thrown instanceof StepCancelledError) {
+      return {
+        error: thrown.message,
+        stopped: true,
+        ...(thrown.output !== undefined ? { output: thrown.output } : {}),
+      };
+    }
+    return { error: unsaid, stopped: true };
   }
 
   /**

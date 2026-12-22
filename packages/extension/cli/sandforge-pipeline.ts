@@ -63,7 +63,8 @@ import {
   type PipelineHost,
 } from './pipelineHost.js';
 import { confirm, typed } from './prompt.js';
-import { onStopSignal, stopExitCode, type StopSignal } from './stopSignals.js';
+import { onStopSignal, secondStopWords, stopExitCode, type StopSignal } from './stopSignals.js';
+import { STOP_SETTLE_MS } from '../src/modules/automation/StepExecutor.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import { previewLines, type PreviewAnswer } from './sandforge-checkpoint.js';
 import { PIPELINE_SETTING_DEFAULTS } from '../src/modules/automation/pipelineExport.js';
@@ -157,8 +158,9 @@ Exit codes:
   2  a bad command line, a file that does not read, or a run refused before its first step,
      every cause said with what lifts it: nothing ran
   3  --fail-on-partial, and the run completed with warnings
-  129, 130, 143  a SIGHUP, a Ctrl-C or a SIGTERM stopped it: the step under way is stopped, and
-     the run ends cancelled
+  129, 130, 143  a SIGHUP, a Ctrl-C or a SIGTERM stopped it: the step under way is stopped,
+     waited for up to 30 s to end its call and say what it wrote, and the run ends
+     cancelled; a second signal ends it at once
 `;
 
 /** What the command does. */
@@ -1384,7 +1386,11 @@ async function planOrRun(
   const release = onStopSignal((signal) => {
     stoppedBy = signal;
     stop.abort();
-    say.line(`Stopping (${signal}): the step under way is stopped, and the run ends cancelled.`);
+    say.line(
+      `Stopping (${signal}): the step under way is stopped, and waited for up to ` +
+        `${STOP_SETTLE_MS / 1000} s to end its call and say what it wrote; the run ends ` +
+        `cancelled (${secondStopWords(signal)}).`,
+    );
     if (operationId !== undefined && pipelineHost !== undefined) {
       void pipelineHost.host.request({
         type: 'execution:abort',

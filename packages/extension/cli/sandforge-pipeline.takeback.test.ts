@@ -25,6 +25,8 @@ vi.mock('../src/core/connection/ConnectionHelper.js', async (original) => ({
 }));
 
 import { main as backupMain } from './sandforge-backup.js';
+import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
+import { diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 import { takeBacksOf } from './sandforge-pipeline.js';
 import { runInProcess } from './testing/envWorld.js';
 import {
@@ -322,5 +324,59 @@ describe('sandforge pipeline run, the take-back of a Seed then an Anonymize of w
     );
     expect(removal.code).toBe(0);
     expect(world.env.records('Account')).toHaveLength(0);
+  });
+});
+
+describe('sandforge pipeline run, stopped while a Seed step writes', () => {
+  it('waits for the call in flight, records it, and says what the stop left and how to take it back', async () => {
+    // The run ended at the Ctrl-C while its batch was unanswered: two records
+    // in the org, no line to take them back, and no audit entry.
+    const world = new PipelineWorld(dir, [{ alias: 'UAT', organizationId: WORLD_TARGET_ID }]);
+    const conn = (await getJsforceConnection('x', {} as never, {} as never)) as unknown as {
+      sobject: (name: string) => { create: (records: unknown) => Promise<unknown> };
+    };
+    const sobject = conn.sobject;
+    let answered = false;
+    conn.sobject = (name: string) => {
+      const real = sobject(name);
+      return {
+        ...real,
+        create: async (records: unknown) => {
+          // The org writes the batch; the Ctrl-C comes before its answer.
+          const answer = await real.create(records);
+          process.emit('SIGINT', 'SIGINT');
+          await new Promise((resolve) => setTimeout(resolve, 200));
+          answered = true;
+          return answer;
+        },
+      };
+    };
+    const file = world.file({
+      orgs: ORGS,
+      steps: [step('s1', 'Fill', 'seed', { orgId: 'reg-uat', templateId: ACCOUNTS_TEMPLATE.id })],
+      seedTemplates: { [ACCOUNTS_TEMPLATE.id]: ACCOUNTS_TEMPLATE },
+    });
+
+    const run = await world.run(['run', '--file', file, '--json']);
+    const answeredBeforeTheEnd = answered;
+    const audit = diskAuditTrail(join(dir, 'journal', 'audit'), () => undefined).read();
+
+    expect(run.code).toBe(130);
+    expect(world.env.records('Account')).toHaveLength(2);
+    expect(answeredBeforeTheEnd).toBe(true);
+    expect(audit.map((entry) => entry.action)).toEqual(['seed_execute']);
+    // Its one batch in the org once answered, the seed ended as it did, and
+    // the run, stopped, went no further.
+    const printed = JSON.parse(run.stdout) as {
+      steps: Array<{ name: string; status: string; summary?: string; takeBack?: string }>;
+    };
+    expect(printed.steps).toEqual([
+      expect.objectContaining({
+        name: 'Fill',
+        status: 'completed',
+        summary: "Seeded 2 records into UAT: take them back from Seed's History.",
+        takeBack: expect.stringMatching(/sandforge-seed\.ts --remove \S+ --target UAT$/),
+      }),
+    ]);
   });
 });
