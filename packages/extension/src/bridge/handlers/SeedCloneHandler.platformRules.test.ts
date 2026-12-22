@@ -4,7 +4,7 @@
  * fake orgs, on the standard fields a real org's describes hold.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { BaseMessage, CloneExecutionResult } from '@sandforge/shared';
+import type { BaseMessage, CloneExecutionResult, ClonePreviewResult } from '@sandforge/shared';
 import { SeedCloneHandler } from './SeedCloneHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
 
@@ -166,6 +166,13 @@ function connectionTo(org: Org, takes?: (objectApiName: string, row: Row) => Sav
         return rows.map((row) => {
           const kept = rowsOf(objectApiName).find((held) => held['Id'] === row['Id']);
           if (!kept) return refusal('INVALID_CROSS_REFERENCE_KEY', 'invalid cross reference id');
+          if (
+            objectApiName === 'Order' &&
+            row['Status'] === 'Activated' &&
+            !rowsOf('OrderItem').some((item) => item['OrderId'] === row['Id'])
+          ) {
+            return refusal('FAILED_ACTIVATION', 'An order must have at least one product.');
+          }
           Object.assign(kept, row);
           return { id: String(row['Id']), success: true, errors: [] };
         });
@@ -205,6 +212,25 @@ function salesforceTakes(org: Org): (objectApiName: string, row: Row) => SaveRes
             `bad field names on insert/update call: ${person.join(', ')}`,
           );
         }
+      }
+    }
+    if (objectApiName === 'OpportunityLineItem' && row['UnitPrice'] && row['TotalPrice']) {
+      return refusal(
+        'FIELD_INTEGRITY_EXCEPTION',
+        'field integrity exception: unknown (only one of unit price or total price may be specified)',
+      );
+    }
+    if (['Order', 'Contract'].includes(objectApiName) && row['Status'] !== 'Draft') {
+      return refusal(
+        'FAILED_ACTIVATION',
+        `Choose a valid ${objectApiName.toLowerCase()} status and save your changes. For a new order, choose Draft.`,
+        ['Status'],
+      );
+    }
+    if (objectApiName === 'OrderItem') {
+      const order = org.rows['Order']?.find((held) => held['Id'] === row['OrderId']);
+      if (order?.['Status'] !== 'Draft') {
+        return refusal('FAILED_ACTIVATION', 'unable to modify activated order');
       }
     }
     if (objectApiName === 'Contact') {
@@ -267,6 +293,8 @@ async function clone(source: Org, target: Org, objects: string[]) {
   const result = answered.payload as CloneExecutionResult;
   return {
     result,
+    preview: answers.find((posted) => posted.type === 'seed:clone:preview:response')
+      ?.payload as ClonePreviewResult,
     of: (name: string) => result.objectResults.find((object) => object.objectApiName === name),
     created: (name: string): Row[] =>
       to.written
@@ -415,6 +443,94 @@ describe('SeedCloneHandler, what a target takes of a copy', () => {
       // What it went without is named; the flag the clone read for itself is not one of them.
       expect(run.of('Account')?.fieldsNotInTarget).toContain('Tier__pc');
       expect(run.of('Account')?.fieldsNotInTarget).not.toContain('IsPersonAccount');
+    });
+  });
+
+  it('copies the products of an opportunity with one of their two prices', async () => {
+    const lineFields = (): Field[] =>
+      fieldsOf('OpportunityLineItem', ['OpportunityId', 'Quantity', 'UnitPrice', 'TotalPrice']);
+    const opportunityFields = (): Field[] => fieldsOf('Opportunity', ['Name', 'StageName']);
+    const source: Org = {
+      fields: { Opportunity: opportunityFields(), OpportunityLineItem: lineFields() },
+      rows: {
+        Opportunity: [{ Id: '006S00000000001AAA', Name: 'Renewal', StageName: 'Prospecting' }],
+        OpportunityLineItem: [
+          {
+            Id: '00kS00000000001AAA',
+            OpportunityId: '006S00000000001AAA',
+            Quantity: 3,
+            UnitPrice: 40,
+            TotalPrice: 120,
+          },
+        ],
+      },
+    };
+    const target: Org = {
+      fields: { Opportunity: opportunityFields(), OpportunityLineItem: lineFields() },
+      rows: {},
+    };
+
+    const run = await clone(source, target, ['Opportunity', 'OpportunityLineItem']);
+
+    expect(run.result).toMatchObject({ status: 'success', totalInserted: 2, totalFailed: 0 });
+    expect(run.created('OpportunityLineItem')).toEqual([
+      { OpportunityId: target.rows['Opportunity'][0]['Id'], Quantity: 3, UnitPrice: 40 },
+    ]);
+  });
+
+  describe('orders and contracts past Draft', () => {
+    const CONTRACT = '800S00000000001AAA';
+    const ACTIVE = '801S00000000001AAA';
+    const DRAFT = '801S00000000002AAA';
+    const orgFields = (): Org['fields'] => ({
+      Contract: fieldsOf('Contract', ['Status', 'ContractTerm']),
+      Order: fieldsOf('Order', ['ContractId', 'Status', 'EffectiveDate']),
+      OrderItem: fieldsOf('OrderItem', ['OrderId', 'Quantity', 'UnitPrice']),
+    });
+    const source = (): Org => ({
+      fields: orgFields(),
+      rows: {
+        Contract: [{ Id: CONTRACT, Status: 'Activated', ContractTerm: 12 }],
+        Order: [
+          { Id: ACTIVE, ContractId: CONTRACT, Status: 'Activated', EffectiveDate: '2026-01-05' },
+          { Id: DRAFT, ContractId: CONTRACT, Status: 'Draft', EffectiveDate: '2026-02-05' },
+        ],
+        OrderItem: [{ Id: '802S00000000001AAA', OrderId: ACTIVE, Quantity: 1, UnitPrice: 9 }],
+      },
+    });
+
+    it('go in as drafts, with their products, and get their status back once those are in', async () => {
+      const target: Org = { fields: orgFields(), rows: {} };
+
+      const run = await clone(source(), target, ['OrderItem', 'Order', 'Contract']);
+
+      expect(run.result).toMatchObject({ status: 'success', totalInserted: 4, totalFailed: 0 });
+      expect(run.created('Order').map((row) => row['Status'])).toEqual(['Draft', 'Draft']);
+      // The one that was a draft in the source stays one, and is not written again.
+      expect(run.updated('Order')).toHaveLength(1);
+      expect(target.rows['Order'].map((row) => row['Status'])).toEqual(['Activated', 'Draft']);
+      expect(target.rows['Contract'].map((row) => row['Status'])).toEqual(['Activated']);
+      expect(run.of('Order')).not.toHaveProperty('statusesLeftDraft');
+    });
+
+    it('says which stay drafts, and why, when the target does not take their status back', async () => {
+      const target: Org = { fields: orgFields(), rows: {} };
+
+      // Without its products, an order cannot be activated.
+      const run = await clone(source(), target, ['Contract', 'Order']);
+
+      expect(run.result).toMatchObject({ status: 'partial', totalInserted: 3, totalFailed: 0 });
+      expect(run.of('Order')?.statusesLeftDraft).toEqual({
+        records: 1,
+        reasons: ['FAILED_ACTIVATION: An order must have at least one product.'],
+      });
+      expect(run.of('Contract')).not.toHaveProperty('statusesLeftDraft');
+    });
+
+    it('is told by the preview, before anything is written', async () => {
+      const run = await clone(source(), { fields: orgFields(), rows: {} }, ['Contract', 'Order']);
+
+      expect(run.preview.draftsFirst).toEqual(['Contract', 'Order']);
     });
   });
 });

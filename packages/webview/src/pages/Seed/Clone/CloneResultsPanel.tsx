@@ -78,6 +78,10 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
     ({ objectApiName, lookupsNotCarried: lookups = [] }) =>
       lookups.length > 0 ? [{ objectApiName, lookups }] : [],
   );
+  /** Per object, the orders or contracts that did not get their status back. */
+  const statusesLeftDraft = result.objectResults.flatMap(({ objectApiName, statusesLeftDraft }) =>
+    statusesLeftDraft ? [{ objectApiName, ...statusesLeftDraft }] : [],
+  );
   /** Per object, the encrypted fields the source's user reads masked, which its records went without. */
   const encryptedLeftOut = result.objectResults.flatMap(
     ({ objectApiName, encryptedLeftOut: fields = [] }) =>
@@ -346,6 +350,29 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
             )
           )}
         </div>
+      )}
+
+      {/* Written as drafts, and still drafts: inserted all the same, so
+          neither count above says it. */}
+      {statusesLeftDraft.length > 0 && (
+        <ul
+          className="rounded-sm border border-status-warning px-3 py-2 text-xs text-status-warning flex flex-col gap-0.5"
+          role="status"
+          data-testid="clone-results-left-drafts"
+        >
+          {statusesLeftDraft.map(({ objectApiName, records, reasons, cancelled }) => (
+            <li key={objectApiName}>
+              {[
+                t('seed.clone.results.statusesLeftDraft', {
+                  object: objectApiName,
+                  count: records,
+                }),
+                ...(cancelled ? [t('seed.clone.results.statusesLeftDraftCancelled')] : []),
+                ...reasons,
+              ].join(' ')}
+            </li>
+          ))}
+        </ul>
       )}
 
       {/* Read from the source and not in the target: left out of every

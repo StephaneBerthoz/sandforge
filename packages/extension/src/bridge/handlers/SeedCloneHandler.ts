@@ -45,6 +45,7 @@ import { CloneRecordFetcher } from '../../modules/seed/CloneRecordFetcher.js';
 import { keepRunUser } from '../../modules/sync/runUser.js';
 import { CloneReferenceLinker } from '../../modules/seed/CloneReferenceLinker.js';
 import type { DescribeSObjectResultLike } from '../../modules/seed/CloneReferenceLinker.js';
+import { CloneDraftStatuses, startsAsDraft } from '../../modules/seed/cloneDraftStatuses.js';
 import {
   holdsPersonAccounts,
   leaveOutForAccountKind,
@@ -57,7 +58,7 @@ import { writeStops } from '../../core/engine/callLines.js';
 import type { PendingFkUpdate } from '../../modules/forge/stages/BatchWriter.js';
 import { idsTheTargetLacks } from '../../modules/forge/stages/TargetHolds.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
-import { isRequiredLookup, isUncopyableObject } from '@sandforge/shared';
+import { exclusiveFieldsToDrop, isRequiredLookup, isUncopyableObject } from '@sandforge/shared';
 import {
   ACTIVITY_OF_RELATION,
   CONTACT,
@@ -818,10 +819,22 @@ export class SeedCloneHandler implements DomainHandler {
         sourceDescribes,
       );
 
+      // Written as drafts and given their status at the end: an update the
+      // target's automation runs on too, named before anything is written.
+      const draftsFirst =
+        parsed.upsert && parsed.externalIdField
+          ? []
+          : insertOrder.filter(
+              (name) =>
+                startsAsDraft(name) &&
+                counted.some((o) => o.objectApiName === name && o.recordCount > 0),
+            );
+
       const payload: ClonePreviewResult = {
         objects: previewObjects,
         insertOrder,
         ...(filledAfterInsert.length > 0 ? { filledAfterInsert } : {}),
+        ...(draftsFirst.length > 0 ? { draftsFirst } : {}),
         ...(sourceOnlyLookups.length > 0 ? { sourceOnlyLookups } : {}),
         ...(targetOnlyRequiredLookups.length > 0 ? { targetOnlyRequiredLookups } : {}),
       };
@@ -1269,6 +1282,7 @@ export class SeedCloneHandler implements DomainHandler {
               ...(previewed
                 ? { secondPass: previewed.secondPass, personAccounts: previewed.personAccounts }
                 : {}),
+              draftsFirst: !upserts,
               automationRead: sentNames.length > 0 ? automationReadRequests(automationRead) : 0,
             },
           ),
@@ -1559,6 +1573,7 @@ export class SeedCloneHandler implements DomainHandler {
        * a relation past the first was sent again beside the one it held.
        */
       const readTarget: SoqlQuery = (soql) => queryAll(targetConn, soql);
+      const drafts = new CloneDraftStatuses(readTarget);
 
       /** Per id a row names in a lookup at a user or a queue, whether the target holds it: asked once a run. */
       const targetHolds = new Map<string, boolean>();
@@ -2163,7 +2178,15 @@ export class SeedCloneHandler implements DomainHandler {
           cancelled = true;
           break;
         }
+        // An upsert may find a record the target holds, whose status is not
+        // the clone's to set back to Draft: its records go as they are.
+        const statuses = upserts ? [] : await drafts.startAsDrafts(objectApiName, writeRecords);
         const { outcomes, stopped } = await write(objectApiName, writeRecords);
+        outcomes.forEach((outcome, i) => {
+          const status = statuses[i];
+          if (status && outcome.success && outcome.id)
+            drafts.owe(objectApiName, outcome.id, status);
+        });
         if (stopped) {
           cancelled = true;
           if (outcomes.length === 0) break;
@@ -2284,8 +2307,28 @@ export class SeedCloneHandler implements DomainHandler {
         }
       }
 
+      // The orders and contracts written as drafts get their status back, once
+      // the products an order takes only as a draft are in. The records are
+      // the clone's own, and a removal reads the update so.
+      const statuses = await drafts.giveBack(
+        async (objectApiName, records) => {
+          try {
+            return await writer.update(objectApiName, records, defaultBatchSize);
+          } catch (updateErr: unknown) {
+            if (!(updateErr instanceof WriteCancelledError)) throw updateErr;
+            stops.note(updateErr, objectApiName);
+            return updateErr.written;
+          }
+        },
+        () => cancelled || abortController.signal.aborted,
+      );
+      for (const [objectApiName, ids] of statuses.givenBack) kept?.wroteAgain(objectApiName, ids);
+      if (abortController.signal.aborted) cancelled = true;
+
       // Said on the object's line: the records went in, owned by someone else.
       for (const objectResult of objectResults) {
+        const leftDraft = statuses.leftDraft.get(objectResult.objectApiName);
+        if (leftDraft) objectResult.statusesLeftDraft = leftDraft;
         const counted = lookupsNotCarried.get(objectResult.objectApiName);
         if (counted) {
           objectResult.lookupsNotCarried = [...counted].map(([field, records]) => ({
@@ -2311,14 +2354,16 @@ export class SeedCloneHandler implements DomainHandler {
           : totalInserted + totalLinked > 0
             ? 'partial'
             : 'failure';
-      // Every record in but a lookup the second pass left empty: the target
-      // holds the records without the links between them, which a 'success'
-      // in the history and Live Ops hid behind the panel's warning alone.
+      // Every record in but a lookup the second pass left empty, or an order
+      // left a draft: the target holds the records without the links between
+      // them, which a 'success' in the history and Live Ops hid behind the
+      // panel's warning alone.
       const lookupsLeftEmpty = secondPass !== undefined && secondPass.filled < secondPass.owed;
       /** What the clone did with the email addresses and phone numbers it wrote. */
       const said = contactPointsReport();
       // A clone the cancel stopped did not write every object it was for.
-      const status = (cancelled || lookupsLeftEmpty) && reached === 'success' ? 'partial' : reached;
+      const incomplete = cancelled || lookupsLeftEmpty || statuses.leftDraft.size > 0;
+      const status = incomplete && reached === 'success' ? 'partial' : reached;
       // Kept whole before the page is answered, a stopped clone's too: what
       // it wrote can be taken back from its results, or from Seed's History.
       const keptAll = await this.endKept(kept, operationId, { status, cancelled });
@@ -2927,8 +2972,9 @@ function trimSampleRecord(
  * describe; the clone leaves such a field out the same way and names it in
  * the result (`fieldsTheTargetLacks`).
  *
- * And so are the fields an account's kind cannot hold, business or person:
- * see `leaveOutForAccountKind`.
+ * And so are the fields an account's kind cannot hold, business or person
+ * (`leaveOutForAccountKind`), and the second of two prices the platform takes
+ * one of, which it computes from the other (`exclusiveFieldsToDrop`).
  */
 /** The object whose records the platform writes a contact role with. */
 const OPPORTUNITY = 'Opportunity';
@@ -2973,5 +3019,6 @@ function prepareRecordForWrite(
   }
   for (const field of lookupsThePlatformFills(objectApiName, out)) delete out[field];
   leaveOutForAccountKind(objectApiName, record, out, describe);
+  for (const field of exclusiveFieldsToDrop(objectApiName, out)) delete out[field];
   return out;
 }

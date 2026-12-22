@@ -67,6 +67,7 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
     0,
   );
   const filledAfterInsert = previewResult.filledAfterInsert ?? [];
+  const draftsFirst = previewResult.draftsFirst ?? [];
   const sourceOnlyLookups = previewResult.sourceOnlyLookups ?? [];
   const targetOnlyRequired = previewResult.targetOnlyRequiredLookups ?? [];
 
@@ -126,6 +127,18 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
                   </li>
                 ))}
               </ul>
+            </div>
+          )}
+          {/* Orders and contracts take a second write of their own: said before
+              Execute, as the target's automation runs on it. */}
+          {draftsFirst.length > 0 && (
+            <div className="flex flex-col gap-1 mt-3" data-testid="clone-preview-drafts-first">
+              <span className="text-xs text-(--sf-text-secondary)">
+                {t('seed.clone.preview.draftsFirst')}
+              </span>
+              <span className="text-xs font-mono text-(--sf-text-primary)">
+                {draftsFirst.join(', ')}
+              </span>
             </div>
           )}
           {/* A lookup the source has and the target lacks: the order above

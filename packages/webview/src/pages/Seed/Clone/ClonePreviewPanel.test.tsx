@@ -143,6 +143,16 @@ describe('ClonePreviewPanel', () => {
     ]);
   });
 
+  it('says which objects are written as drafts and updated afterwards', () => {
+    const orders: ClonePreviewResult = { ...mockPreview, draftsFirst: ['Contract', 'Order'] };
+    render(<ClonePreviewPanel previewResult={orders} onExecute={vi.fn()} onBack={vi.fn()} />);
+
+    expect(screen.getByTestId('clone-preview-drafts-first').textContent).toBe(
+      "Records past Draft are written as drafts, then given their status once every object is in. Salesforce takes them no other way, and the target's automation runs on that update too:" +
+        'Contract, Order',
+    );
+  });
+
   it('names the lookups only the source org has, whose values the clone will not write', () => {
     // A key contact deployed to the source alone: the run leaves it out of
     // every record, and its order does not go by it.

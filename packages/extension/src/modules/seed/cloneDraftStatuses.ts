@@ -1,0 +1,125 @@
+/**
+ * The orders and contracts a clone copies past Draft: written as drafts, the
+ * only status Salesforce takes of a new one, and given the status they had
+ * once everything they need is in.
+ */
+
+import {
+  STATUS_LIFECYCLES,
+  draftStartOf,
+  statusCategories,
+  type SoqlQuery,
+  type StatusCategories,
+} from '../../core/common/platformRecords.js';
+
+/** How many distinct reasons are kept for the records of an object left drafts. */
+const REASONS_KEPT = 3;
+
+/** The records of an object that stay drafts, where the source held them past it. */
+export interface StatusesLeftDraft {
+  records: number;
+  /** The org's reasons, the first {@link REASONS_KEPT} that differ; none for a cancelled clone. */
+  reasons: string[];
+  /** Set when a cancel kept the update from being sent. */
+  cancelled?: true;
+}
+
+/** What {@link CloneDraftStatuses.giveBack} did: per object, the ids set back and those left. */
+export interface StatusesGivenBack {
+  givenBack: Map<string, string[]>;
+  leftDraft: Map<string, StatusesLeftDraft>;
+}
+
+/** Whether the records of an object are born drafts, and get their status afterwards. */
+export function startsAsDraft(objectApiName: string): boolean {
+  return STATUS_LIFECYCLES[objectApiName] !== undefined;
+}
+
+/**
+ * Sent with the status the source holds, an activated order was refused —
+ * "for a new order, choose Draft" — and its products with it, which an order
+ * takes only as a draft. Forge and Autopilot write them so.
+ */
+export class CloneDraftStatuses {
+  private readonly categories = new Map<string, Promise<StatusCategories | undefined>>();
+  /** Per object, in the order written, the records owed a status: their id in the target, and it. */
+  private readonly owed = new Map<string, Array<{ id: string; status: string }>>();
+
+  /** @param query - A read of the target, whose own statuses say which are drafts. */
+  constructor(private readonly query: SoqlQuery) {}
+
+  /**
+   * Put the records past Draft at a Draft status, and answer the one each
+   * had, index-aligned. A target that cannot say its statuses, or a status it
+   * does not know, leaves the record as it is: the insert says why.
+   */
+  async startAsDrafts(
+    objectApiName: string,
+    payloads: Record<string, unknown>[],
+  ): Promise<ReadonlyArray<string | undefined>> {
+    const lifecycle = STATUS_LIFECYCLES[objectApiName];
+    if (!lifecycle || payloads.length === 0) return [];
+    let categories = this.categories.get(objectApiName);
+    if (!categories) {
+      categories = statusCategories(this.query, lifecycle);
+      this.categories.set(objectApiName, categories);
+    }
+    const known = await categories;
+    if (!known) return [];
+    return payloads.map((payload) => {
+      const draft = draftStartOf(payload['Status'], known);
+      if (draft === undefined) return undefined;
+      const had = String(payload['Status']);
+      payload['Status'] = draft;
+      return had;
+    });
+  }
+
+  /** Note a record written as a draft, for its status. */
+  owe(objectApiName: string, id: string, status: string): void {
+    const owed = this.owed.get(objectApiName) ?? [];
+    owed.push({ id, status });
+    this.owed.set(objectApiName, owed);
+  }
+
+  /**
+   * Give the drafts the status they had, object by object in the order they
+   * were written: an order's contract is activated before the order is.
+   *
+   * @param update - Updates records of an object, one outcome each in order;
+   *   fewer when a cancel stopped it.
+   * @param stopped - Whether the clone was cancelled: nothing is sent after it.
+   */
+  async giveBack(
+    update: (
+      objectApiName: string,
+      records: Array<{ Id: string; Status: string }>,
+    ) => Promise<ReadonlyArray<{ success: boolean; errors: readonly string[] }>>,
+    stopped: () => boolean,
+  ): Promise<StatusesGivenBack> {
+    const done: StatusesGivenBack = { givenBack: new Map(), leftDraft: new Map() };
+    for (const [objectApiName, records] of this.owed) {
+      const outcomes = stopped()
+        ? []
+        : await update(
+            objectApiName,
+            records.map(({ id, status }) => ({ Id: id, Status: status })),
+          );
+      const given = records.filter((_, i) => outcomes[i]?.success).map(({ id }) => id);
+      if (given.length > 0) done.givenBack.set(objectApiName, given);
+      if (given.length === records.length) continue;
+      const reasons = new Set(
+        outcomes.flatMap((outcome) =>
+          outcome.success ? [] : [outcome.errors[0] ?? 'The status was not updated'],
+        ),
+      );
+      done.leftDraft.set(objectApiName, {
+        records: records.length - given.length,
+        reasons: [...reasons].slice(0, REASONS_KEPT),
+        ...(outcomes.length < records.length ? { cancelled: true as const } : {}),
+      });
+    }
+    this.owed.clear();
+    return done;
+  }
+}

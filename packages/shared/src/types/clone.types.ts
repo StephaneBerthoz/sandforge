@@ -95,6 +95,13 @@ export interface CloneObjectResult {
    * copied as their masks. Absent when there are none.
    */
   encryptedLeftOut?: string[];
+  /**
+   * Orders or contracts written as drafts, the only status Salesforce takes of
+   * a new one, that did not get the status they had in the source: the target
+   * refused it, for the `reasons` listed, or a cancel came first. They count
+   * as inserted. Absent when there are none.
+   */
+  statusesLeftDraft?: { records: number; reasons: string[]; cancelled?: true };
   /** Mapping of source record IDs to target record IDs, linked records included */
   idMappings: Array<{ sourceId: string; targetId: string }>;
   /** Errors encountered during insertion */
@@ -223,6 +230,12 @@ export interface ClonePreviewResult {
    * the insert writing both cannot fill. Absent when there are none.
    */
   filledAfterInsert?: CloneLookup[];
+  /**
+   * The objects whose records past Draft go in as drafts and get their status
+   * back once every object is in: orders and contracts, which Salesforce takes
+   * no other way. Absent when the clone writes none.
+   */
+  draftsFirst?: string[];
   /**
    * The lookups between the clone's objects that the source org has and the
    * target does not: the clone leaves them out of every record, so their

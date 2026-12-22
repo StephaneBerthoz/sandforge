@@ -418,6 +418,35 @@ describe('CloneResultsPanel', () => {
     ]);
   });
 
+  it('says which orders stay drafts, with the reason of the target or that the clone was cancelled', () => {
+    const result: CloneExecutionResult = {
+      ...mockSuccessResult,
+      status: 'partial',
+      objectResults: [
+        {
+          ...mockSuccessResult.objectResults[0],
+          objectApiName: 'Contract',
+          statusesLeftDraft: { records: 2, reasons: [], cancelled: true },
+        },
+        {
+          ...mockSuccessResult.objectResults[1],
+          objectApiName: 'Order',
+          statusesLeftDraft: {
+            records: 1,
+            reasons: ['FAILED_ACTIVATION: An order must have at least one product.'],
+          },
+        },
+      ],
+    };
+    render(<CloneResultsPanel result={result} onDone={vi.fn()} />);
+
+    const drafts = screen.getByTestId('clone-results-left-drafts');
+    expect([...drafts.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+      'Contract: 2 records stay drafts, without the status they had in the source. Set their status in the target org. The clone was cancelled before this update.',
+      'Order: 1 record stays a draft, without the status it had in the source. Set its status in the target org. FAILED_ACTIVATION: An order must have at least one product.',
+    ]);
+  });
+
   it('names, per object, the encrypted fields its records went without, read masked by the source user', () => {
     const result: CloneExecutionResult = {
       ...mockSuccessResult,

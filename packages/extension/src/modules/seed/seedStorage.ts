@@ -400,7 +400,9 @@ export function importRunReads(describes = 0, automation = 0): number {
  * opportunities a query and given the source's fields by the same writer,
  * as many as there are opportunities and roles to link; the contacts the
  * platform writes with person accounts, read 200 accounts a query where both
- * orgs hold them (`personAccounts`); its second pass,
+ * orgs hold them (`personAccounts`); the orders and contracts written as
+ * drafts and given their status at the end (`draftsFirst`), a read of the
+ * target's statuses and an update of each record; its second pass,
  * an update of each record of an object written without a lookup the order
  * writes after it (`secondPass`), 200 a call (`fillOwedLookups`); and what
  * it reads of the target as it writes them ({@link importRunReads}).
@@ -414,6 +416,8 @@ export function cloneRequestsEstimate(
     secondPass?: ReadonlySet<string>;
     /** Whether both orgs hold person accounts. */
     personAccounts?: boolean;
+    /** Whether orders and contracts go in as drafts: a clone that inserts, not one that upserts. */
+    draftsFirst?: boolean;
     /** What the read of the target's automation sent just before the gate (`automationReadRequests`). */
     automationRead?: number;
   },
@@ -424,8 +428,14 @@ export function cloneRequestsEstimate(
   const secondPass = objects
     .filter(({ objectApiName }) => path.secondPass?.has(objectApiName) === true)
     .map(({ rows: owing }) => ({ rows: owing }));
+  const drafts =
+    path.draftsFirst === true
+      ? objects.filter((object) => object.rows > 0 && startsAsDraft(object.objectApiName))
+      : [];
   return (
     importRequestsEstimate(objects, path) +
+    drafts.length +
+    importRequestsEstimate(drafts, path) +
     (roles > 0
       ? Math.ceil(roles / PLATFORM_ROLES_PER_READ) +
         importRequestsEstimate([{ objectApiName: 'OpportunityContactRole', rows: roles }], path)
@@ -451,6 +461,7 @@ function platformRoleCalls(template: Pick<SeedTemplate, 'objects'>): Array<{ row
   return linkable > 0 ? [{ rows: linkable }, { rows: linkable }] : [];
 }
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { startsAsDraft } from './cloneDraftStatuses.js';
 
 /**
  * The storage a seed's records take once written, by the sizes Salesforce
