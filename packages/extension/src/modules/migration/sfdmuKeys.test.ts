@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sfdmuKeyOf, type SfdmuKeyedEntry } from './sfdmuKeys.js';
+import { contactPointsOfKey, sfdmuKeyOf, type SfdmuKeyedEntry } from './sfdmuKeys.js';
 
 /** An entry of an export, upserted unless it says otherwise. */
 function entry(
@@ -136,5 +136,18 @@ describe('sfdmuKeyOf', () => {
     expect(keyOf(entry('Account', undefined, 'Insert'))).toEqual({});
     expect(keyOf(entry('Account', 'Name;Phone', 'Insert'))).toEqual({});
     expect(keyOf(entry('Account', 'Ext__c', 'Insert'))).toEqual({ externalIdField: 'Ext__c' });
+  });
+});
+
+describe('contactPointsOfKey', () => {
+  it('names the fields of a key named for an email or a phone, which a run writes as read', () => {
+    expect(contactPointsOfKey({ matchKey: ['LastName', 'Email'] })).toEqual(['Email']);
+    expect(contactPointsOfKey({ matchKey: ['Name', 'MobilePhone', 'Fax'] })).toEqual([
+      'MobilePhone',
+      'Fax',
+    ]);
+    expect(contactPointsOfKey({ externalIdField: 'Login_Email__c' })).toEqual(['Login_Email__c']);
+    expect(contactPointsOfKey({ matchKey: ['Name', 'AccountId'] })).toEqual([]);
+    expect(contactPointsOfKey({ notCarried: 'fields' })).toEqual([]);
   });
 });

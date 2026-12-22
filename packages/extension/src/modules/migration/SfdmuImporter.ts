@@ -25,7 +25,7 @@ import {
   readValueMappingRows,
 } from './sfdmuMappingFiles.js';
 import type { FieldMappingRow, ValueMappingRow } from './sfdmuMappingFiles.js';
-import { sfdmuKeyOf } from './sfdmuKeys.js';
+import { contactPointsOfKey, sfdmuKeyOf } from './sfdmuKeys.js';
 import type { SfdmuKey, SfdmuKeyedEntry } from './sfdmuKeys.js';
 
 // ── SFDMU Zod Schemas ─────────────────────────────────────
@@ -521,6 +521,8 @@ function notesOf(entry: KeptEntry): MigrationImportNote[] {
   } else if (key.notCarried) {
     add(key.notCarried === 'parent' ? 'parentKey' : 'unusableKey', entry.externalId?.trim());
   }
+  const reachable = deletes ? [] : contactPointsOfKey(key);
+  if (reachable.length > 0) add('contactPointKey', reachable.join(', '));
   if (entry.fieldMappingsIgnored > 0) add('fieldMappingOff', String(entry.fieldMappingsIgnored));
   if (entry.valueRowsLeft.length > 0) add('valueRows', entry.valueRowsLeft.join(', '));
   if (entry.master === false) add('notMaster');

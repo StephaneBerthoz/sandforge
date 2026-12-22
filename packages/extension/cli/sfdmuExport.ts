@@ -48,7 +48,8 @@ export const SFDMU_HELP = `Run an SFDMU export:
                          sfdmu.notes. Then it runs as any sync does: --dry-run
                          writes nothing, a run keeps its file, and --remove
                          takes it back. Emails and phone numbers are written
-                         unreachable unless --keep-contact-points.
+                         unreachable unless --keep-contact-points, but for
+                         those of an object's key, written as read.
                          ${MATCH_FLAG} <Object>=<Field>[,<Field>...] gives an
                          object of the export other fields to be matched on
                          than its externalId. An object whose key Sync cannot
@@ -145,6 +146,7 @@ const KEY_NOTES: ReadonlySet<MigrationImportNoteCode> = new Set([
   'personNameKey',
   'unusableKey',
   'parentKey',
+  'contactPointKey',
 ]);
 
 /** Whether a run finds the target's records of an object by a key. */
@@ -241,6 +243,10 @@ const NOTE_WORDS: Readonly<
   parentKey: (detail, { objects }) =>
     `Sync cannot hold its key ${detail}: it goes through a parent the export does not match on ` +
     `the same field. Give ${matchToGive(objects)}, a lookup among them if it takes one.`,
+  contactPointKey: (detail) =>
+    `its key holds ${detail}, written as read: the target org's automation can reach these ` +
+    'addresses or numbers. To write them unreachable, key it on other fields, in the ' +
+    `export's externalId or with ${MATCH_FLAG} for an update or an upsert.`,
   fieldMappingOff: (detail) =>
     `useFieldMapping is off: SFDMU ignores its field mappings (${detail}), and so does Sync.`,
   valueRows: (detail) =>
@@ -277,7 +283,9 @@ const NOTE_WORDS: Readonly<
     "field the source org describes. To leave one out, add it to the export's excludedFields.",
   contactPoints: () =>
     'every email address is written under .invalid and every phone number as a fictional one, ' +
-    'where SFDMU copies them as read; --keep-contact-points copies them as read.',
+    "where SFDMU copies them as read. The fields of an object's key, its externalId or its " +
+    `${MATCH_FLAG}, are written as read all the same. --keep-contact-points copies them all ` +
+    'as read.',
   objectSets: (detail) =>
     `its ${detail} object sets run as one, in the order their lookups decide, where SFDMU runs ` +
     'one set after the other.',

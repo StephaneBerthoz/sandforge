@@ -117,6 +117,22 @@ describe('docs/modules/migration.md', () => {
     );
   });
 
+  it('says the fields of a key go as read, and an export keyed on an email is named', () => {
+    const CONTACT_POINTS = source('packages/extension/src/modules/sync/syncContactPoints.ts');
+    // Positive control: the run leaves its key out of the neutralizer, and the
+    // import names the objects whose key holds an email or a phone field.
+    expect(CONTACT_POINTS).toContain(
+      'const written = asRead.size > 0 ? fields.filter((field) => !asRead.has(field.name)) : fields;',
+    );
+    expect(SFDMU_IMPORTER).toContain("add('contactPointKey', reachable.join(', '));");
+
+    expect(DOC).toContain("but for the fields of an object's key, written as read");
+    expect(DOC).toContain(
+      'An `externalId` that holds an email or a phone field, such as `Email` or `LastName;MobilePhone`',
+    );
+    expect(DOC).toContain('Key the object on other fields to write them unreachable');
+  });
+
   it('says a mapping is read under the flag SFDMU reads it under, the two files with it', () => {
     expect(SFDMU_IMPORTER).toContain(
       'fieldMapping: entry.useFieldMapping ? [...fieldItems, ...entry.fieldMapping] : [],',

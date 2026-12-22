@@ -142,6 +142,8 @@ function importNoteMessage(
       return t('migration.notes.unusableKey', { detail });
     case 'parentKey':
       return t('migration.notes.parentKey', { detail });
+    case 'contactPointKey':
+      return t('migration.notes.contactPointKey', { detail });
     case 'fieldMappingOff':
       return t('migration.notes.fieldMappingOff', { detail });
     case 'valueRows':

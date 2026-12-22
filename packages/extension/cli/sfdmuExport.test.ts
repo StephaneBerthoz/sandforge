@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { typedWord } from './invocation.js';
 import {
   SFDMU_FLAG,
+  SFDMU_HELP,
   readSfdmuExport,
   sfdmuJson,
   sfdmuNoteLines,
@@ -256,6 +257,33 @@ describe('sfdmuNoteLines — what Sync does otherwise than SFDMU, in a terminal'
         'values there, Sync refuses them rather than picking one: --dry-run counts them.',
     );
     expect(lines).toHaveLength(3);
+  });
+
+  // The run leaves the fields an object is matched on as read, and the
+  // terminal said every address and number was written unreachable.
+  it('says the fields of a key go as read, and how to key an object on other fields than an email', async () => {
+    const contact = {
+      query: 'SELECT Id, LastName, Email FROM Contact',
+      operation: 'Upsert',
+      externalId: 'Email',
+    };
+    const lines = sfdmuNoteLines(await runOf([contact]));
+
+    expect(lines[1]).toContain(
+      "The fields of an object's key, its externalId or its --match, are written as read all " +
+        'the same.',
+    );
+    expect(lines).toContain(
+      "  Contact: its key holds Email, written as read: the target org's automation can reach " +
+        'these addresses or numbers. To write them unreachable, key it on other fields, in the ' +
+        "export's externalId or with --match for an update or an upsert.",
+    );
+    expect(SFDMU_HELP.replace(/\s+/g, ' ')).toContain(
+      "Emails and phone numbers are written unreachable unless --keep-contact-points, but for those of an object's key, written as read.",
+    );
+    // Matched on other fields by the line, the key that held the email is gone.
+    const matched = sfdmuNoteLines(await runOf([contact], ['Contact=LastName,FirstName']));
+    expect(matched.filter((line) => line.includes('its key holds'))).toEqual([]);
   });
 
   it('gives, of an object SFDMU narrows to one filtered object, the clone that does', async () => {

@@ -2287,6 +2287,7 @@
       "personNameKey": "A exportação corresponde por Name, que o Salesforce compõe com o nome e o sobrenome e que ninguém pode gravar. O Sync corresponde por LastName e FirstName no lugar, e recusa um registro sem primeiro nome.",
       "unusableKey": "Sua chave {{detail}} não é levada: o Sync corresponde por um a três campos do objeto, e nunca por Id. Na linha dele, defina Encontrar por como Corresponder por campos e informe-os. Sem eles, um upsert não é salvo, e uma atualização vai pelo Id do registro de origem.",
       "parentKey": "Sua chave {{detail}} não é levada: ela passa por um pai que esta exportação não corresponde pelo mesmo campo. Na linha dele, defina Encontrar por como Corresponder por campos e informe campos do objeto, inclusive um campo de pesquisa. Sem eles, um upsert não é salvo, e uma atualização vai pelo Id do registro de origem.",
+      "contactPointKey": "Sua chave contém {{detail}}, que o Sync grava como a origem o contém, então a automação da org de destino pode alcançar esses endereços ou números. Para gravá-los inalcançáveis, dê a ele, na linha dele, uma chave com outros campos.",
       "fieldMappingOff": "useFieldMapping está desligado: o SFDMU ignora seus mapeamentos de campos ({{detail}}), e esta importação também.",
       "valueRows": "Estas linhas de ValueMapping.csv não são aplicadas, pois uma regra de mapeamento de valores associa um valor exato a outro, sem expressão regular, sem eval e sem valor vazio (#N/A, null, NULL, undefined), que o SFDMU grava como um campo vazio: {{detail}}.",
       "notMaster": "master é false: o SFDMU copia apenas os registros de que os outros objetos precisam. O Sync não tem essa restrição e lê todos os registros que seu filtro seleciona. O Autopilot copia apenas os registros para os quais apontam os objetos que você marca: deixe este objeto desmarcado lá, e marque os que apontam para ele.",
@@ -2301,7 +2302,7 @@
       "nameDiffers": "O arquivo o chama de {{detail}}, e a query dele seleciona este objeto: o SFDMU segue a query, e esta importação também.",
       "settings": "Não levado: {{detail}}. O Sync não lê essas configurações da exportação.",
       "everyField": "A query seleciona {{detail}}, e não uma lista de campos que o Sync possa seguir: o Sync copia, portanto, todos os campos que a org de origem descreve. Para deixar um de fora, adicione-o aos excludedFields da exportação.",
-      "contactPoints": "O Sync grava cada endereço de e-mail sob .invalid e cada número de telefone como um fictício, para que o que a automação da org de destino lhes envia não alcance ninguém; o SFDMU os copia como lidos. Para copiá-los como lidos, desmarque Neutralizar e-mails e números de telefone em Executá-la pelo Sync.",
+      "contactPoints": "O Sync grava cada endereço de e-mail sob .invalid e cada número de telefone como um fictício, para que o que a automação da org de destino lhes envia não alcance ninguém; o SFDMU os copia como lidos. Os campos da chave de um objeto, seu ID externo ou os campos pelos quais ele é correspondido, são gravados como lidos mesmo assim. Para copiá-los todos como lidos, desmarque Neutralizar e-mails e números de telefone em Executá-la pelo Sync.",
       "objectSets": "Os {{detail}} conjuntos de objetos da exportação são reunidos em uma única configuração do Sync: o SFDMU executa um conjunto depois do outro, e o Sync os grava em uma execução, na ordem que seus lookups decidem.",
       "mappingFileUnread": "{{detail}} não foi lido: ele não tem as colunas que o SFDMU espera, então nenhum de seus mapeamentos foi aplicado."
     },
@@ -2324,7 +2325,7 @@
       "subtitle": "Escolha as orgs de origem e destino — o arquivo importado nomeia as suas, que não existem aqui — e salve-a como configuração do Sync. Abrir no Sync a mostra então na etapa Executar do Sync: Simular a verifica, Executar a sincronização a grava, e os resultados dizem o que ela criou e podem removê-lo.",
       "orgsRequired": "Escolha duas orgs diferentes para salvar esta importação para o Sync.",
       "contactPoints": "Neutralizar e-mails e números de telefone (recomendado)",
-      "contactPointsHint": "Marcado, como no Sync, cada endereço de e-mail é gravado sob .invalid e cada número de telefone como um número fictício, para que o que a automação da org de destino lhes envia não alcance ninguém. Desmarcado, eles são copiados como a origem os contém, como o SFDMU os copia, e os fluxos do destino podem enviar e-mails e SMS a pessoas reais."
+      "contactPointsHint": "Marcado, como no Sync, cada endereço de e-mail é gravado sob .invalid e cada número de telefone como um número fictício, para que o que a automação da org de destino lhes envia não alcance ninguém. Os campos da chave de um objeto continuam gravados como lidos. Desmarcado, eles são copiados como a origem os contém, como o SFDMU os copia, e os fluxos do destino podem enviar e-mails e SMS a pessoas reais."
     },
     "edit": {
       "noObjects": "Mantenha pelo menos um objeto: uma execução sem objetos não moveria nada.",

@@ -375,6 +375,7 @@ describe('MigrationPage — what the import did not carry over', () => {
     ['defaultKey', 'Name'],
     ['upsertKey', 'Name'],
     ['personNameKey', undefined],
+    ['contactPointKey', 'Email'],
     ['unusableKey', 'Name;Phone;Fax;Site'],
     ['parentKey', 'Region__r.Name'],
     ['fieldMappingOff', '2'],
@@ -398,6 +399,30 @@ describe('MigrationPage — what the import did not carry over', () => {
     const text = screen.getByTestId('migration-notes').textContent ?? '';
     expect(text).not.toContain('migration.notes');
     if (detail !== undefined) expect(text).toContain(detail);
+  });
+
+  // A run leaves the fields an object is matched on as read, and the page
+  // said every address and number was written unreachable.
+  it('says the fields of a key go as read, and names each object whose key holds an email', () => {
+    imported([
+      { code: 'contactPoints' },
+      { code: 'contactPointKey', object: 'Contact', detail: 'Email' },
+    ]);
+
+    const items = within(screen.getByTestId('migration-notes')).getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      expect.stringContaining(
+        "The fields of an object's key, its External ID or the fields it is matched on, are " +
+          'written as read all the same.',
+      ),
+      "Contact: Its key holds Email, which Sync writes as the source holds it, so the target org's " +
+        'automation can reach these addresses or numbers. To write them unreachable, key it on ' +
+        'other fields on its row.',
+    ]);
+    // The box that neutralizes them says it too.
+    expect(document.body.textContent).toContain(
+      "the fields of an object's key are still written as read",
+    );
   });
 
   it('says once, of every object, what it says of several', () => {

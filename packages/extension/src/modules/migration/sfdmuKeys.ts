@@ -11,6 +11,7 @@
 
 import { SYNC_MATCH_KEY_MAX_FIELDS } from '@sandforge/shared';
 import { validateSoqlIdentifier } from '../../core/common/soqlValidator.js';
+import { contactPointOf } from '../../core/precheck/PIIDetector.js';
 
 /** What the key of an entry is read from. */
 export interface SfdmuKeyedEntry {
@@ -156,4 +157,16 @@ export function sfdmuKeyOf(entry: SfdmuKeyedEntry, entries: readonly SfdmuKeyedE
   );
   if (matchKey.length > SYNC_MATCH_KEY_MAX_FIELDS) return { notCarried: 'fields' };
   return { matchKey, ...byDefault, ...(personName ? { personName: true as const } : {}) };
+}
+
+/**
+ * The fields of a key named for an email address or a phone number. A run
+ * writes the fields an object is matched or keyed on as read, never
+ * neutralized (`neutralizeSyncRows`), so these reach the target as the source
+ * holds them. Read by the name alone, as no org is read yet: as the run reads
+ * a text field's.
+ */
+export function contactPointsOfKey(key: SfdmuKey): string[] {
+  const fields = key.matchKey ?? (key.externalIdField ? [key.externalIdField] : []);
+  return fields.filter((field) => contactPointOf(field, 'string') !== undefined);
 }

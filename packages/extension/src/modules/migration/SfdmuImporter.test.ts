@@ -5,7 +5,9 @@ import { syncConfigSchema } from '@sandforge/shared';
 import type { SyncConfig } from '@sandforge/shared';
 import { TransformPipeline } from '../sync/TransformPipeline';
 import { orderSyncObjects } from '../sync/syncWriteOrder';
-import { contactPointsOfRun } from '../sync/syncContactPoints';
+import { contactPointsOfRun, neutralizeSyncRows } from '../sync/syncContactPoints';
+import { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer';
+import type { FieldInfo } from '../forge/ForgeExecutor';
 import {
   SfdmuImporter,
   SfdmuRefusal,
@@ -1447,6 +1449,57 @@ describe('SfdmuImporter', () => {
       expect(notes).toContainEqual({ code: 'contactPoints' });
       expect(config.keepContactPoints).toBeUndefined();
       expect(contactPointsOfRun(config)).toBeDefined();
+    });
+
+    // The run leaves the fields an object is matched on as read (`neutralizeSyncRows`),
+    // and the note said every address and number was written unreachable.
+    it('names, on each object, the email and phone fields of its key, which the run writes as read', async () => {
+      const { config, notes } = await importing({
+        objects: [
+          {
+            query: 'SELECT Id, LastName, Email, Phone FROM Contact',
+            operation: 'Upsert',
+            externalId: 'Email',
+          },
+          {
+            query: 'SELECT Id, LastName, MobilePhone FROM Lead',
+            operation: 'Update',
+            externalId: 'LastName;MobilePhone',
+          },
+          {
+            query: 'SELECT Id, Name, Login_Email__c FROM Partner__c',
+            operation: 'Insert',
+            externalId: 'Login_Email__c',
+          },
+          { query: 'SELECT Id, Name, Phone FROM Account', operation: 'Upsert', externalId: 'Name' },
+          { query: 'SELECT Id FROM Case', operation: 'Delete', externalId: 'SuppliedEmail' },
+        ],
+      });
+
+      expect(notes.filter((note) => note.code === 'contactPointKey')).toEqual([
+        { code: 'contactPointKey', object: 'Contact', detail: 'Email' },
+        { code: 'contactPointKey', object: 'Lead', detail: 'MobilePhone' },
+        { code: 'contactPointKey', object: 'Partner__c', detail: 'Login_Email__c' },
+      ]);
+      // What the run then writes, matched on the key the import gave it.
+      const contact = config.objects.find((object) => object.objectApiName === 'Contact');
+      const fields: FieldInfo[] = ['Email', 'Phone'].map((name) => ({
+        name,
+        type: name.toLowerCase(),
+        queryable: true,
+        createable: true,
+        isReference: false,
+      }));
+      const row = { LastName: 'Doe', Email: 'jane.doe@example.com', Phone: '+1 415 555 0100' };
+      neutralizeSyncRows(
+        new ContactPointNeutralizer('k'),
+        'Contact',
+        fields,
+        [row],
+        contact?.matchKey,
+      );
+      expect(row.Email).toBe('jane.doe@example.com');
+      expect(row.Phone).not.toBe('+1 415 555 0100');
     });
 
     it('says nothing of emails and phone numbers for a file of deletes alone', async () => {

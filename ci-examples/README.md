@@ -188,7 +188,7 @@ npx -y "$SANDFORGE" sync --sfdmu export.json --source ci-source --target ci-targ
 npx -y "$SANDFORGE" sync --remove sync-run.json --target ci-target --json > sync-removal.json
 ```
 
-`--sfdmu` runs the `export.json` your project already has, with the `FieldMapping.csv` and `ValueMapping.csv` beside it, between two orgs logged in to the `sf` CLI. It takes the file as the panel's [SFDMU Import](../docs/modules/migration.md) does, and prints first, object by object, what Sync does otherwise than SFDMU; with `--json` that goes to stderr, and to `sfdmu.notes` of the summary. An object whose key Sync cannot hold refuses the line, exit `2`, before any org is reached, and names the `--match <Object>=<Field>` to add. So does `csvfile` as an org: Sync runs between two orgs. Emails and phone numbers are written unreachable unless you add `--keep-contact-points`.
+`--sfdmu` runs the `export.json` your project already has, with the `FieldMapping.csv` and `ValueMapping.csv` beside it, between two orgs logged in to the `sf` CLI. It takes the file as the panel's [SFDMU Import](../docs/modules/migration.md) does, and prints first, object by object, what Sync does otherwise than SFDMU; with `--json` that goes to stderr, and to `sfdmu.notes` of the summary. An object whose key Sync cannot hold refuses the line, exit `2`, before any org is reached, and names the `--match <Object>=<Field>` to add. So does `csvfile` as an org: Sync runs between two orgs. Emails and phone numbers are written unreachable unless you add `--keep-contact-points`, but for those of an object's key, its `externalId` or its `--match`, which are written as read: the notes name each object whose key holds one.
 
 ### Automation on insert, and volume
 
