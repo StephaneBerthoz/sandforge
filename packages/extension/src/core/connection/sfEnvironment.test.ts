@@ -70,6 +70,21 @@ describe('isHostOnlyVariable', () => {
 });
 
 describe('sfChildEnv', () => {
+  const realPlatform = process.platform;
+  const on = (platform: NodeJS.Platform): void => {
+    Object.defineProperty(process, 'platform', { value: platform });
+  };
+  beforeEach(() => on('linux'));
+  afterEach(() => on(realPlatform));
+
+  it('has cmd.exe look for sf on the PATH alone on Windows, never in the folder it runs in', () => {
+    on('win32');
+
+    expect(sfChildEnv(HOST_ENV).NoDefaultCurrentDirectoryInExePath).toBe('1');
+    on('darwin');
+    expect(sfChildEnv(HOST_ENV)).not.toHaveProperty('NoDefaultCurrentDirectoryInExePath');
+  });
+
   it('passes everything but the VS Code variables, with colours off', () => {
     const env = sfChildEnv(HOST_ENV);
 

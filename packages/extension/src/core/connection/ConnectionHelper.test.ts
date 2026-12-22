@@ -848,7 +848,7 @@ describe('ConnectionHelper', () => {
         // A hung sf is not run again for the two remaining reads.
         expect(mockExec).toHaveBeenCalledTimes(1);
         expect(mockExecFile).toHaveBeenCalledWith(
-          'taskkill',
+          expect.stringMatching(/\\System32\\taskkill\.exe$/),
           ['/pid', '4242', '/T', '/F'],
           expect.anything(),
           expect.any(Function),

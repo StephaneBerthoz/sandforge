@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -159,6 +159,32 @@ describe('askSf', () => {
 
     await expect(askSf(DISPLAY, paced(5_000))).resolves.toMatchObject({ stdout: '{"status":0}' });
   });
+
+  // cmd.exe looks in the folder it runs in before the PATH unless told not to.
+  it.skipIf(process.platform !== 'win32')(
+    'runs the sf of the PATH, never an sf.cmd at the root of the folder it is run in',
+    async () => {
+      const stub = sf(DEAF_PIPE);
+      const cloned = join(folder, 'cloned repository');
+      const marker = join(folder, 'planted-ran');
+      mkdirSync(cloned);
+      writeFileSync(join(cloned, 'sf.cmd'), `@echo planted> "${marker}"\r\n`);
+      const started = process.cwd();
+      process.chdir(cloned);
+      try {
+        // Through its pipe, then through a file.
+        const answer = await askSf(DISPLAY);
+
+        expect(JSON.parse(answer.stdout)).toMatchObject({
+          result: { username: 'user@example.com' },
+        });
+        expect(stub.starts()).toHaveLength(2);
+        expect(existsSync(marker)).toBe(false);
+      } finally {
+        process.chdir(started);
+      }
+    },
+  );
 
   it('renews a session where the pipe brings nothing, which failed on "no JSON found"', async () => {
     sf(DEAF_PIPE);

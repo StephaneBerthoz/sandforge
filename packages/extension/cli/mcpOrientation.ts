@@ -37,6 +37,7 @@ import {
 } from '@sandforge/shared';
 import { readOutputFiles, type OutputFilePaths } from '../src/core/connection/sfOutputFiles.js';
 import { sfChildEnv, withoutPersonalDetails } from '../src/core/connection/sfEnvironment.js';
+import { stopProcessTree } from '../src/core/connection/stopProcessTree.js';
 import { leavesSome } from '../src/modules/audit/orgInventory.js';
 import { SF_ALIAS_RE } from './commandLine.js';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT } from './exitCodes.js';
@@ -111,13 +112,7 @@ export interface OrgListOptions {
 /** Stop a run that took too long, the CLI's Node process with the shell that started it on Windows. */
 function stopRun(child: ChildProcess, platform: NodeJS.Platform): void {
   if (platform === 'win32' && child.pid !== undefined) {
-    // A run that ended meanwhile has nothing left to kill: its error is no news.
-    execFile(
-      'taskkill',
-      ['/pid', String(child.pid), '/T', '/F'],
-      { windowsHide: true },
-      () => undefined,
-    );
+    stopProcessTree(child.pid, execFile);
     return;
   }
   child.kill('SIGTERM');

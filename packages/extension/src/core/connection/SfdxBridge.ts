@@ -40,6 +40,7 @@ import { homedir } from 'node:os';
 import { logger } from '../../logger.js';
 import { listCliOrgs, type CliOrgOnFile } from './sfCliOrgs.js';
 import { proxiedConnection } from './proxiedConnection.js';
+import { stopProcessTree } from './stopProcessTree.js';
 
 /** How long `sf --version` may take before the CLI is said to be missing. */
 const CLI_VERSION_TIMEOUT_MS = 30_000;
@@ -184,12 +185,7 @@ async function runSf(
         },
       });
       if (process.platform === 'win32' && child.pid !== undefined) {
-        execFile(
-          'taskkill',
-          ['/pid', String(child.pid), '/T', '/F'],
-          { windowsHide: true },
-          () => undefined,
-        );
+        stopProcessTree(child.pid, execFile);
       }
     }, options.timeoutMs + CLI_LOGIN_GRACE_MS);
 

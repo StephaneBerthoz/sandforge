@@ -52,6 +52,14 @@ You can expect:
 - Issues that require write access to the user's machine to reproduce
 - Issues affecting unsupported VS Code versions (< 1.95)
 
+## `npx sandforge`
+
+Run `npx sandforge` only in a folder you trust: npx runs what the folder's
+own `node_modules/.bin` holds under that name before it looks anywhere else.
+Installed globally (`npm install -g sandforge`) or as the sf plugin,
+SandForge starts the `sf` of your PATH, never one at the root of the folder
+you are in.
+
 ## The sf plugin
 
 The `sandforge` npm package installs into the Salesforce CLI as a plugin.

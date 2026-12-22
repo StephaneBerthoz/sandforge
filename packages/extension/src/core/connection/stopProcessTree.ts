@@ -1,0 +1,22 @@
+import type { execFile } from 'node:child_process';
+import { win32 } from 'node:path';
+
+/**
+ * Windows' own `taskkill`, by its full path: by its name alone, the folder a
+ * command runs in is searched for one before the system's.
+ */
+export function taskkillPath(env: NodeJS.ProcessEnv = process.env): string {
+  return win32.join(env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe');
+}
+
+/**
+ * Stop a Windows process and every process it started: the shell `sf.cmd`
+ * runs in, and the CLI's own Node process under it, which outlives it.
+ *
+ * @param pid - The process at the top.
+ * @param run - Node's `execFile`, as the caller's module holds it.
+ */
+export function stopProcessTree(pid: number, run: typeof execFile): void {
+  // A run that ended meanwhile has nothing left to stop: its error is no news.
+  run(taskkillPath(), ['/pid', String(pid), '/T', '/F'], { windowsHide: true }, () => undefined);
+}

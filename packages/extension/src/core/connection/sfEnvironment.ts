@@ -53,6 +53,9 @@ export function sfChildEnv(hostEnv: NodeJS.ProcessEnv = process.env): NodeJS.Pro
   for (const [name, value] of Object.entries(hostEnv)) {
     if (!isHostOnlyVariable(name)) env[name] = value;
   }
+  // cmd.exe looks for `sf`, and sf.cmd for `node`, in the folder it runs in
+  // before the PATH: a cloned repository could hold an sf.cmd at its root.
+  if (process.platform === 'win32') env.NoDefaultCurrentDirectoryInExePath = '1';
   env.NO_COLOR = '1';
   return env;
 }
@@ -176,8 +179,9 @@ interface ExecFailure extends Error {
 /**
  * Where the shell of an `sf` run finds `sf`, and `node`, in the environment
  * and the folder the extension starts `sf` from: `where sf node` on Windows,
- * which looks in the current folder before PATH as cmd.exe does, and
- * `which -a sf node` elsewhere. npm's `sf.cmd` runs the `node` next to it,
+ * and `which -a sf node` elsewhere. `where` looks in the current folder before
+ * PATH: an `sf` it lists there is one cmd.exe is told not to run
+ * ({@link sfChildEnv}). npm's `sf.cmd` runs the `node` next to it,
  * or the first one cmd.exe finds, so both are said.
  *
  * Never throws; every path is returned without personal details.

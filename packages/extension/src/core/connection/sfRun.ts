@@ -17,6 +17,7 @@ import { extractErrorMessage } from '../common/extractErrorMessage.js';
 import { firstLineOf, locateSf, sfChildEnv, withoutPersonalDetails } from './sfEnvironment.js';
 import { SfNoAnswerError, sfIsMissing } from './SfNoAnswerError.js';
 import { readOutputFiles } from './sfOutputFiles.js';
+import { stopProcessTree } from './stopProcessTree.js';
 
 /** The most one `sf` run may print. */
 export const MAX_BUFFER = 10 * 1024 * 1024; // 10 MB
@@ -268,7 +269,7 @@ async function runThroughPipes(args: readonly string[], timeoutMs: number): Prom
         ...(error ? { failure: { message: error.message, code, killed } } : {}),
       });
     };
-    let child: ChildProcess | undefined;
+    const running: { child?: ChildProcess } = {};
     const deadline = setTimeout(() => {
       resolve({
         stdout: '',
@@ -276,23 +277,17 @@ async function runThroughPipes(args: readonly string[], timeoutMs: number): Prom
         ms: Date.now() - started,
         failure: { message: 'sf ran past its limit', killed: true },
       });
-      if (process.platform === 'win32' && child?.pid !== undefined) {
-        execFile(
-          'taskkill',
-          ['/pid', String(child.pid), '/T', '/F'],
-          { windowsHide: true },
-          () => undefined,
-        );
-      }
+      const pid = running.child?.pid;
+      if (process.platform === 'win32' && pid !== undefined) stopProcessTree(pid, execFile);
     }, timeoutMs + DEADLINE_GRACE_MS);
-    child =
+    running.child =
       process.platform === 'win32'
         ? exec(sfLine(args), options, done)
         : execFile('sf', [...args], options, done);
     // Nothing the CLI might ask can hold the run open; one that ends before
     // the pipe is closed breaks it, which is no news.
-    child?.stdin?.once('error', () => undefined);
-    child?.stdin?.end();
+    running.child?.stdin?.once('error', () => undefined);
+    running.child?.stdin?.end();
   });
 }
 
