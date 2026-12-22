@@ -1870,8 +1870,9 @@ export function syncDryRunVerdict(
       verb: 'write',
       objects: simulation.objects.map((o) => ({
         objectApiName: o.objectApiName,
-        count: o.insert + o.update + o.delete,
+        count: o.insert + o.update,
       })),
+      deletes: simulation.objects.map((o) => ({ objectApiName: o.objectApiName, count: o.delete })),
       failed: simulation.objects.reduce((sum, { refused }) => sum + refused, 0),
     },
     refusals,

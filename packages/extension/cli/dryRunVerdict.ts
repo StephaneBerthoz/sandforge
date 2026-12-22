@@ -31,7 +31,13 @@ export interface DryRunVerdict {
    * them, the verb it writes them by — `create`, `copy`, `mask` —, and how
    * many records it would fail on, as the lines above it say why.
    */
-  writes?: { verb: string; objects: readonly DryRunObjectCount[]; failed?: number };
+  writes?: {
+    verb: string;
+    objects: readonly DryRunObjectCount[];
+    /** What it would delete, per object, said apart from what it writes: a Sync's. */
+    deletes?: readonly DryRunObjectCount[];
+    failed?: number;
+  };
   /**
    * Whether a real run would fail as the dry run did, writing nothing, as
    * the lines above say why: a seed whose template does not hold. So would
@@ -69,33 +75,47 @@ const NAMED_OBJECTS = 5;
 const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 /**
- * What a real run would write, in one sentence: `Would create 30 records in
- * 1 object (Contact 30).` An object of none is not named. Exported so it can be
- * tested.
+ * Records counted per object, `30 records in 1 object (Contact 30)`, or
+ * nothing when every object is at 0, whose objects are not named.
  */
-export function wouldWriteLine({
-  verb,
-  objects,
-  failed = 0,
-}: NonNullable<DryRunVerdict['writes']>): string {
+function countsOf(objects: readonly DryRunObjectCount[]): string | undefined {
   const written = objects.filter(({ count }) => count > 0);
   const total = written.reduce((sum, { count }) => sum + count, 0);
-  const failing = failed > 0 ? ` ${plural(failed, 'record')} would fail, as said above.` : '';
-  if (total === 0) return `Would ${verb} no record.${failing}`;
+  if (total === 0) return undefined;
   const named = written
     .slice(0, NAMED_OBJECTS)
     .map(({ objectApiName, count }) => `${objectApiName} ${count}`);
   const more = written.length - NAMED_OBJECTS;
   return (
-    `Would ${verb} ${plural(total, 'record')} in ${plural(written.length, 'object')} ` +
-    `(${named.join(', ')}${more > 0 ? `, and ${more} more` : ''}).${failing}`
+    `${plural(total, 'record')} in ${plural(written.length, 'object')} ` +
+    `(${named.join(', ')}${more > 0 ? `, and ${more} more` : ''})`
   );
+}
+
+/**
+ * What a real run would write, in one sentence: `Would create 30 records in
+ * 1 object (Contact 30).` What it would delete is said apart: a deletion
+ * counted among the writes went unread on the line read last. Exported so it
+ * can be tested.
+ */
+export function wouldWriteLine({
+  verb,
+  objects,
+  deletes = [],
+  failed = 0,
+}: NonNullable<DryRunVerdict['writes']>): string {
+  const failing = failed > 0 ? ` ${plural(failed, 'record')} would fail, as said above.` : '';
+  const written = countsOf(objects);
+  const deleted = countsOf(deletes);
+  if (written === undefined && deleted === undefined) return `Would ${verb} no record.${failing}`;
+  if (written === undefined) return `Would delete ${deleted}.${failing}`;
+  return `Would ${verb} ${written}${deleted !== undefined ? `, and delete ${deleted}` : ''}.${failing}`;
 }
 
 /** Whether a real run would write no record and fail on some: it would go, to fail. */
 function failsWhole(writes: DryRunVerdict['writes']): boolean {
   if (writes === undefined || (writes.failed ?? 0) === 0) return false;
-  return writes.objects.every(({ count }) => count === 0);
+  return countsOf(writes.objects) === undefined && countsOf(writes.deletes ?? []) === undefined;
 }
 
 /** How a dry run's words become the real run's. */

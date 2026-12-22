@@ -42,6 +42,7 @@ vi.mock('./sandforge-clone.js', async (original) => ({
 import { makeConn } from './sfSession.js';
 import { main, parseArgs, syncApiRequestsJson, syncDryRunVerdict } from './sandforge-sync.js';
 import { commandOf } from './invocation.js';
+import { wouldWriteLine } from './dryRunVerdict.js';
 import { readRunFile } from '../src/modules/sync/SyncRunCreations.js';
 import { SyncOrchestrator } from '../src/modules/sync/SyncOrchestrator.js';
 import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
@@ -855,11 +856,20 @@ describe('the verdict of a Sync’s dry run', () => {
     expect(verdict.writes).toEqual({
       verb: 'write',
       objects: [
-        { objectApiName: 'Account', count: 6 },
+        { objectApiName: 'Account', count: 5 },
+        { objectApiName: 'Contact', count: 0 },
+      ],
+      deletes: [
+        { objectApiName: 'Account', count: 1 },
         { objectApiName: 'Contact', count: 0 },
       ],
       failed: 4,
     });
+    // The one count that destroys is said on its own, not among the writes.
+    expect(wouldWriteLine(verdict.writes ?? { verb: 'write', objects: [] })).toBe(
+      'Would write 5 records in 1 object (Account 5), and delete 1 record in 1 object ' +
+        '(Account 1). 4 records would fail, as said above.',
+    );
     expect(verdict.unfinished).toBeUndefined();
   });
 

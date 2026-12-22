@@ -135,6 +135,19 @@ describe('what a real run would write, in one sentence', () => {
     ).toBe('Would create no record.');
   });
 
+  it('says the records it would delete on their own, apart from those it would write', () => {
+    const deletes = [{ objectApiName: 'Account', count: 2 }];
+
+    expect(
+      wouldWriteLine({ verb: 'write', objects: [{ objectApiName: 'Account', count: 0 }], deletes }),
+    ).toBe('Would delete 2 records in 1 object (Account 2).');
+    expect(
+      dryRunVerdictLines(
+        verdict({ writes: { verb: 'write', objects: [], deletes, failed: 1 } }),
+      ).join('\n'),
+    ).toContain('To run it');
+  });
+
   it('says how many records would fail', () => {
     expect(
       wouldWriteLine({
