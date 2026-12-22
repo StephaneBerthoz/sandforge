@@ -222,12 +222,13 @@ export async function valuesLeftOut<O>(
         `${err instanceof Error ? err.message : String(err)}`,
     );
   }
+  // A count and where the whole is, no more: a name, or an org's word no pattern here reads,
+  // can still be in the answer, which a promise of none would deny.
   const said =
-    `${count.left} value(s) read from the org left out of this answer: no record's value goes ` +
-    "to the agent's model. " +
+    `${count.left} value(s) left out of this answer; the answer as the scripts gave it ` +
     (file !== undefined
-      ? `The answer as the org said it is kept on this machine a day, for the person to read: ${file}.`
-      : 'The answer as the org said it could not be kept on this machine.');
+      ? `is kept on this machine for the person: ${file}.`
+      : 'could not be kept on this machine.');
   const valuesLeft = { count: count.left, ...(file !== undefined ? { file } : {}) };
   const structuredOut =
     structured !== undefined ? { ...structured, valuesLeftOut: valuesLeft } : undefined;

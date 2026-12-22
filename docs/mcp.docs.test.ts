@@ -521,6 +521,7 @@ describe('docs/mcp.md', () => {
     expect(leaves).toContain('`valuesLeftOut.count`');
     expect(leaves).toContain('`valuesLeftOut.file`');
     expect(leaves).toContain('no tool reads it back unfiltered, `answer_read` included');
+    expect(leaves).toContain('an agent that can open files on this machine can still read it');
     expect(leaves).toContain('not everything personal');
     // Every answer of a call passes it, whatever the tool.
     expect(SERVER).toContain(

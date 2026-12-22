@@ -5,7 +5,7 @@ import { PassThrough } from 'node:stream';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { HANDSHAKE_VERSIONS, serve, type CommandRunner } from './sandforge-mcp.js';
+import { HANDSHAKE_VERSIONS, INSTRUCTIONS, serve, type CommandRunner } from './sandforge-mcp.js';
 import {
   EMAIL_LEFT_OUT,
   MESSAGE_LEFT_OUT,
@@ -199,14 +199,23 @@ describe('sandforge-mcp: no value of a record in an answer', () => {
     expect(structured.answer?.objects?.[0]?.errors?.[0]?.message).toBe(MESSAGE_LEFT_OUT);
     const text = (seed?.content as Array<{ text: string }>)[0]?.text ?? '';
     expect(text).toContain(`invalid email address: ${VALUE_LEFT_OUT} [Email]`);
-    expect(text).toContain(
-      "value(s) read from the org left out of this answer: no record's value goes",
-    );
     const file = structured.valuesLeftOut?.file ?? '';
-    expect(text).toContain(file);
+    // A count and a file, never a promise that nothing personal is left: a name, an org's
+    // word no pattern reads, can still be.
+    expect(text.split('\n').at(-1)).toBe(
+      '4 value(s) left out of this answer; the answer as the scripts gave it is kept on this ' +
+        `machine for the person: ${file}.`,
+    );
+    expect(said).not.toMatch(/no record's value|read from the org left out/);
     // The person reads them on this machine, whole.
     expect(existsSync(file)).toBe(true);
     expect(readFileSync(file, 'utf8')).toContain('Quokka_A@acme.com');
+  });
+
+  it("tells the model the file kept for the person is theirs to read, not the model's", () => {
+    expect(INSTRUCTIONS).toContain(
+      'the file an answer says it kept for the person is theirs to read, never yours',
+    );
   });
 
   it('gives none of them through answer_read of the answer it kept whole', async () => {
