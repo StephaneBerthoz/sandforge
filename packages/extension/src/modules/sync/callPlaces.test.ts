@@ -28,8 +28,8 @@ describe('answeredInOrder', () => {
 
   it('tells the rows of a call sent out of order each at its own place, and the next call still follows the last in order', () => {
     const told: Array<[number, string | undefined]> = [];
-    const calls = answeredInOrder((offset, outcomes) =>
-      outcomes.forEach((o, k) => told.push([offset + k, o.id])),
+    const calls = answeredInOrder((offset, outcomes, at) =>
+      outcomes.forEach((o, k) => told.push([at ? at[k] : offset + k, o.id])),
     );
 
     calls.sending('Contact', 'insert', 2);
@@ -45,6 +45,28 @@ describe('answeredInOrder', () => {
       [0, 'a'],
       [2, 'c'],
       [3, 'd'],
+    ]);
+  });
+
+  it('tells a call of rows sent out of order once, with the place of each of its rows', () => {
+    // Told row by row, a Frozen load's journal took a line per record of the
+    // call, and its first already read as the call answered.
+    const told: Array<[readonly number[] | undefined, Array<string | undefined>]> = [];
+    const calls = answeredInOrder((_offset, outcomes, at) =>
+      told.push([at, outcomes.map((o) => o.id)]),
+    );
+
+    calls.sending('Contact', 'insert', 4);
+    calls.answered('Contact', 'insert', [refused, refused, refused, ok('d')]);
+    calls.sending('Contact', 'insert', 3);
+    calls.answered('Contact', 'insert', [ok('a'), ok('b'), ok('c')], [0, 1, 2]);
+
+    expect(told).toEqual([
+      [undefined, [undefined, undefined, undefined, 'd']],
+      [
+        [0, 1, 2],
+        ['a', 'b', 'c'],
+      ],
     ]);
   });
 
@@ -97,9 +119,11 @@ describe('callsAtPlaces', () => {
     calls.answered('Contact', 'insert', [ok('a'), ok('b')]);
     calls.sending('Contact', 'insert', 1);
     calls.answered('Contact', 'insert', [ok('c')]);
-    // The first row, sent again on its own.
+    // The first row, sent again on its own, then the last two together.
     calls.sending('Contact', 'insert', 1);
     calls.answered('Contact', 'insert', [ok('a2')], [0]);
+    calls.sending('Contact', 'insert', 2);
+    calls.answered('Contact', 'insert', [ok('b2'), ok('c2')], [1, 2]);
 
     expect(told).toEqual([
       [
@@ -108,6 +132,10 @@ describe('callsAtPlaces', () => {
       ],
       [[8], ['c']],
       [[3], ['a2']],
+      [
+        [6, 8],
+        ['b2', 'c2'],
+      ],
     ]);
   });
 

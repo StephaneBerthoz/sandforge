@@ -19,7 +19,11 @@ import type { LoadJournal } from './types.js';
  * goes; nothing without a journal.
  */
 export type InsertJournalCalls = [
-  onAnswered: (offset: number, outcomes: readonly OperationOutcome[]) => void,
+  onAnswered: (
+    offset: number,
+    outcomes: readonly OperationOutcome[],
+    at?: readonly number[],
+  ) => void,
   onSending: (rows: number) => Promise<void> | undefined,
 ];
 
@@ -27,8 +31,9 @@ export type InsertJournalCalls = [
  * The hooks that keep in the load's journal each call of an insert of
  * `rows`, in the order the insert sends them: the call before it goes, and
  * the records it created as it answers, each by the key of its row — the
- * call's first at `offset` — with its id in the target. Nothing without a
- * journal.
+ * call's first at `offset`, or each at its own place (`at`) for rows sent
+ * out of their order — with its id in the target, in one line a call.
+ * Nothing without a journal.
  */
 export function journalCallsOf(
   journal: LoadJournal | undefined,
@@ -36,11 +41,12 @@ export function journalCallsOf(
   rows: ReadonlyArray<{ referenceId: string }>,
 ): InsertJournalCalls {
   return [
-    (offset, outcomes) =>
+    (offset, outcomes, at) =>
       journal?.created(
         objectApiName,
         outcomes.flatMap((outcome, index): Array<readonly [string, string]> => {
-          const row = rows[offset + index];
+          const place = at ? at[index] : offset + index;
+          const row = place === undefined ? undefined : rows[place];
           return outcome.success && outcome.id && row ? [[row.referenceId, outcome.id]] : [];
         }),
       ),

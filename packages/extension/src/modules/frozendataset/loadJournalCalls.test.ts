@@ -57,6 +57,32 @@ describe('journalCallsOf', () => {
     ]);
   });
 
+  it('keeps what a call of rows sent out of their order created in one line, each by the key of its own row', () => {
+    const journal = journalTold();
+    const rows = [...ROWS, { referenceId: 'Contact-000003' }];
+    const [onAnswered] = journalCallsOf(journal, 'Contact', rows);
+
+    onAnswered(
+      0,
+      [
+        { id: '003000000000001AAA', success: true, errors: [] },
+        { id: '003000000000003AAA', success: true, errors: [] },
+      ],
+      [0, 2],
+    );
+
+    expect(journal.told).toEqual([
+      [
+        'created',
+        'Contact',
+        [
+          ['Contact-000001', '003000000000001AAA'],
+          ['Contact-000003', '003000000000003AAA'],
+        ],
+      ],
+    ]);
+  });
+
   it("hands back the journal's promise of the call's line, for the writer to wait on before the call goes", async () => {
     // Put in the journal's queue and left there, the line of a call could
     // still be on its way to the disk as the call went: a load killed then

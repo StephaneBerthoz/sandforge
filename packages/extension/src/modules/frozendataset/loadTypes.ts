@@ -143,7 +143,8 @@ export interface FrozenDmlWriter {
   /**
    * @param onAnswered - Told of each call of the insert as it answers — a
    *   REST batch, a Bulk API job — with the place of its first record among
-   *   `records` and an outcome per record it sent: what the load keeps a
+   *   `records` and an outcome per record it sent, and for rows sent again
+   *   out of their order the place of each (`at`): what the load keeps a
    *   batch at a time (`LoadJournal`).
    * @param onSending - Told of each call of the insert before it goes, and
    *   again before it is tried again, with the rows it sends: what the load
@@ -153,7 +154,11 @@ export interface FrozenDmlWriter {
     orgId: string,
     objectApiName: string,
     records: Array<Record<string, unknown>>,
-    onAnswered?: (offset: number, outcomes: readonly OperationOutcome[]) => void,
+    onAnswered?: (
+      offset: number,
+      outcomes: readonly OperationOutcome[],
+      at?: readonly number[],
+    ) => void,
     onSending?: (rows: number) => void,
   ): Promise<OperationOutcome[]>;
   update(

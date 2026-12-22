@@ -30,15 +30,20 @@ import type { OperationOutcome } from './DataSync.js';
  * answered with an outcome per record, or fewer when the answer was cut
  * short, and none for a job the cancel aborted, whose records go nowhere.
  * The rows a duplicate rule refused in a Bulk API job go again after it,
- * each told at its own place (`at`): taken as the next ones, the records the
- * second try saved were journalled against rows past the end of the insert.
- * Such a call answered with none is told once, with none: told nothing, it
- * stayed under way in a Frozen load's journal. What `onSending` hands back —
+ * and the rows a limit refused go again smaller: such a call is told once,
+ * with the place of each of its rows (`at`). Taken as the next ones, the
+ * records the second try saved were journalled against rows past the end of
+ * the insert; told row by row, a Frozen load's journal took a line per
+ * record of the call, the first of which read as the call answered. Such a
+ * call answered with none is told once, with none: told nothing, it stayed
+ * under way in a Frozen load's journal. What `onSending` hands back —
  * the promise of the line its journal keeps of the call — goes back to the
  * writer, which sends the call once it is written.
  */
 export function answeredInOrder(
-  onAnswered: ((offset: number, outcomes: readonly OperationOutcome[]) => void) | undefined,
+  onAnswered:
+    | ((offset: number, outcomes: readonly OperationOutcome[], at?: readonly number[]) => void)
+    | undefined,
   onSending?: (rows: number) => CallLine,
 ): WriterCalls {
   let offset = 0;
@@ -50,10 +55,15 @@ export function answeredInOrder(
     },
     answered: (_objectName, _operation, outcomes, at) => {
       if (at && outcomes.length > 0) {
+        const places: number[] = [];
+        const told: OperationOutcome[] = [];
         outcomes.forEach((outcome, k) => {
           const place = at[k];
-          if (place !== undefined) onAnswered?.(place, [outcome]);
+          if (place === undefined) return;
+          places.push(place);
+          told.push(outcome);
         });
+        onAnswered?.(places[0] ?? offset, told, places);
       } else {
         // Of a call sent out of order, none: its place does not matter.
         onAnswered?.(offset, outcomes);
@@ -76,11 +86,12 @@ export function callsAtPlaces(
   places: readonly number[],
   tell: (places: readonly number[], outcomes: readonly OperationOutcome[]) => void,
 ): WriterCalls {
-  return answeredInOrder((offset, outcomes) => {
+  return answeredInOrder((offset, outcomes, sentAt) => {
     const at: number[] = [];
     const told: OperationOutcome[] = [];
     outcomes.forEach((outcome, k) => {
-      const place = places[offset + k];
+      const sent = sentAt ? sentAt[k] : offset + k;
+      const place = sent === undefined ? undefined : places[sent];
       if (place === undefined) return;
       at.push(place);
       told.push(outcome);

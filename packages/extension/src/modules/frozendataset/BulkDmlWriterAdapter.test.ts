@@ -7,6 +7,7 @@ import { BulkDataWriter, type WriterCalls } from '../sync/BulkDataWriter.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import { duplicateRuleOrg } from '../../test/duplicateRuleOrg.js';
+import { limitTriggerOrg } from '../../test/limitTriggerOrg.js';
 import { WriteCancelledError } from '../sync/WriteCancelledError.js';
 import { createBulkDmlWriter, DEFAULT_FROZEN_LOAD_BATCH_SIZE } from './BulkDmlWriterAdapter.js';
 import type { CallLine } from '../../core/engine/callLines.js';
@@ -135,9 +136,9 @@ describe('createBulkDmlWriter', () => {
       Array.from({ length: 250 }, (_, i) => ({
         Name: i === 30 || i === 240 ? `Twin ${i}` : `A${i}`,
       })),
-      (offset, answered) =>
+      (offset, answered, at) =>
         answered.forEach((outcome, k) => {
-          if (outcome.success) told.push([offset + k, outcome.id]);
+          if (outcome.success) told.push([at ? at[k] : offset + k, outcome.id]);
         }),
     );
 
@@ -300,6 +301,67 @@ describe('createBulkDmlWriter', () => {
         `referenceid-mapping.org-dev.load-${Date.parse('2026-09-24T11:00:00.000Z')}.ndjson`,
       );
       expect(readFileSync(file, 'utf8')).toContain('"object":"Contact","sending":2}');
+      await journal.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps in the load's journal one line of what each call created, a call a limit had the writer send smaller among them", async () => {
+    // Told record by record, a call of 50 sent smaller wrote 50 lines, and
+    // the first already read as the call answered: a load killed before the
+    // last left records in the target that neither the mapping nor a call
+    // under way named, for no removal to take.
+    const dir = mkdtempSync(join(tmpdir(), 'sandforge-adapter-journal-'));
+    try {
+      const store = new SasReferenceIdMappingStore(dir, {
+        guard: new SasPathGuard(findRepoRoot(process.cwd())),
+        orgId: 'org-dev',
+      });
+      const journal = store.journal(new Date('2026-09-24T11:00:00.000Z'));
+      const org = limitTriggerOrg({ above: 50 });
+      const writer = new BulkDataWriter({
+        connection: org.connection as unknown as Connection,
+        bulkExecutor: new BulkApiExecutor(200),
+        bulkManager: new BulkApiManager(5),
+        retryConfig: { maxRetries: 0, initialDelay: 0, jitter: false },
+        onProgress: () => {},
+        log: () => {},
+        splitOnLimits: true,
+      });
+      const rows = Array.from({ length: 150 }, (_, i) => ({
+        referenceId: `Contact-${String(i + 1).padStart(6, '0')}`,
+      }));
+
+      const outcomes = await createBulkDmlWriter(writer).insert(
+        '00D-any',
+        'Contact',
+        rows.map((_, i) => ({ LastName: `Doe ${i}` })),
+        ...journalCallsOf(journal, 'Contact', rows),
+      );
+      await journal.flush();
+
+      const file = join(
+        dir,
+        `referenceid-mapping.org-dev.load-${Date.parse('2026-09-24T11:00:00.000Z')}.ndjson`,
+      );
+      const lines = readFileSync(file, 'utf8')
+        .split('\n')
+        .filter((line) => line !== '')
+        .map((line) => JSON.parse(line) as { sending?: number; created?: unknown[] });
+      // The lines of what was created after each call's own, call by call.
+      const answersPerCall: number[] = [];
+      for (const line of lines) {
+        if (line.sending !== undefined) answersPerCall.push(0);
+        else if (line.created !== undefined && answersPerCall.length > 0) {
+          answersPerCall[answersPerCall.length - 1] += 1;
+        }
+      }
+      expect(outcomes.every((outcome) => outcome.success)).toBe(true);
+      expect(org.rest.length).toBeGreaterThan(3);
+      expect(answersPerCall).toEqual(org.rest.map(() => 1));
+      const named = lines.flatMap((line) => (line.created ?? []) as Array<[string, string]>);
+      expect(new Set(named.map(([key]) => key)).size).toBe(150);
       await journal.close();
     } finally {
       rmSync(dir, { recursive: true, force: true });
