@@ -659,7 +659,17 @@ object(s): Contact 2, Case 1 (…)`), and `--json` names them per object
   watermarks were recorded before 1.89.0, which copied its short texts as
   read, or before 1.91.0, whose short texts kept a card in groups of mixed
   signs or beside a date, reads each object whole once, and says so:
-  "anonymization rules updated by SandForge". DataOps masks in place and reads no
+  "anonymization rules updated by SandForge". SandForge 1.92.0 also
+  replaces, in the texts, a phone, an IBAN or a card typed with no-break
+  spaces, the record's own phone written with slashes or several spaces,
+  and a first name beside an initial or in brackets beside the record's
+  last name. It reads no object whole for its new rules. A delta
+  configuration keeps these texts on the records that did not change as an
+  earlier run wrote them, until **Run full next time** (Saved tab) writes
+  them by the new rules; under target wins, or newest wins where the
+  target's change is the later, the run keeps the old text, and the
+  simulation lists these texts in conflict at every run ([Personal data
+  anonymized](sync.md#what-a-run-writes)). DataOps masks in place and reads no
   short text so: its verification looks for the full names a masking
   anonymized in every record it reads (see [Verifying a
   masking](#verifying-a-masking))

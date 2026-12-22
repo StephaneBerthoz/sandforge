@@ -572,6 +572,31 @@ describe('docs/modules/sync.md', () => {
     expect(DOC).toContain('Verify is not offered under it');
   });
 
+  it('says the texts 1.92.0 redacts otherwise are read whole by no run, and kept in the target by a delta configuration or target wins', () => {
+    // Positive control: the rule a watermark records is still that of 1.91.0,
+    // a bidirectional run compares the target's records at every run, and
+    // target wins writes the target's values back.
+    expect(SYNC_DELTA).toContain("const ANONYMIZATION_RULE = 'shorttexts';");
+    expect(SYNC_ORCHESTRATOR).toContain('this.deps.conflictResolver.detectConflicts(');
+    expect(CONFLICT_RESOLVER).toMatch(
+      /case 'target_wins':\s+return \{\s+recordId: conflict\.recordId,\s+resolvedValues: \{ \.\.\.conflict\.targetValues \}/,
+    );
+    // Read as one line: the DataOps page wraps its lines, this one does not.
+    const flat = (doc: string): string => doc.replace(/\s+/g, ' ');
+    const dataOps = readFileSync(resolve(HERE, 'dataops.md'), 'utf8');
+
+    expect(DOC).toContain('1.89.0 or 1.91.0, not 1.92.0');
+    for (const doc of [DOC, dataOps].map(flat)) {
+      expect(doc).toContain('SandForge 1.92.0 also replaces, in the texts,');
+      expect(doc).toContain('It reads no object whole for its new rules.');
+      expect(doc).toContain(
+        'until **Run full next time** (Saved tab) writes them by the new rules',
+      );
+      expect(doc).toContain('lists these texts in conflict at every run');
+    }
+    expect(DOC).not.toContain('finds those texts as conflicts once');
+  });
+
   it('lists a partial verification of a Sync run under exit 3 in the CI examples’ table of every script', () => {
     // Positive control: the command exits 3 on a partial verification.
     expect(SYNC_VERIFY_CLI).toContain('partial: PARTIAL_EXIT,');
