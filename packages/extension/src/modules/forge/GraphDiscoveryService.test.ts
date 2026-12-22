@@ -105,6 +105,57 @@ describe('GraphDiscoveryService', () => {
     service = new GraphDiscoveryService(deps);
   });
 
+  describe('discover from a query', () => {
+    it('names its root as the org spells it, described once, whatever the case it is typed in', async () => {
+      vi.mocked(deps.describeObject).mockImplementation(async (_orgId, objectName) =>
+        objectName.toLowerCase() === 'account'
+          ? makeAccountDescribe([
+              {
+                childSObject: 'Contact',
+                field: 'AccountId',
+                relationshipName: 'Contacts',
+                isCascadeDelete: false,
+              },
+            ])
+          : makeContactDescribe(),
+      );
+      const graph = await service.discover(
+        createConfig({
+          inputMode: 'soql',
+          recordId: undefined,
+          soqlQuery: 'select Id from account',
+          depth: 'full',
+          objectSoqlFilters: { account: "Industry = 'Energy'" },
+        }),
+      );
+      expect(graph.nodes.map((n) => [n.objectApiName, n.level])).toEqual([
+        ['Account', 0],
+        ['Contact', 1],
+      ]);
+      expect(graph.edges.map((e) => `${e.sourceObject}>${e.targetObject}`)).toEqual([
+        'Account>Contact',
+      ]);
+      expect(vi.mocked(deps.describeObject).mock.calls.map(([, name]) => name)).toEqual([
+        'account',
+        'Contact',
+      ]);
+      expect(vi.mocked(deps.queryCount).mock.calls[0]?.[1]).toBe(
+        "SELECT COUNT() FROM Account WHERE (Industry = 'Energy')",
+      );
+    });
+
+    it('says once that its object could not be described, under the name typed', async () => {
+      vi.mocked(deps.describeObject).mockRejectedValue(new Error('NOT_FOUND'));
+      const graph = await service.discover(
+        createConfig({ inputMode: 'soql', soqlQuery: 'SELECT Id FROM Acount' }),
+      );
+      expect(graph.nodes.map((n) => [n.objectApiName, n.errors])).toEqual([
+        ['Acount', ['Describe unavailable: NOT_FOUND']],
+      ]);
+      expect(deps.describeObject).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('discover from record ID', () => {
     it('should resolve root object from record ID prefix via describeGlobal', async () => {
       const config = createConfig({ recordId: '001XXXXXXXXXXXX' });

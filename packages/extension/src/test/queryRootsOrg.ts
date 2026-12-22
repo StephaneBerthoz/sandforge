@@ -17,6 +17,11 @@
 
 import type { ForgeGraph, ForgeGraphEdge, ForgeGraphNode } from '@sandforge/shared';
 import type { FieldInfo, ForgeExecutorDeps } from '../modules/forge/ForgeExecutor.js';
+import type {
+  FieldDescribe,
+  GraphDiscoveryDeps,
+  ObjectDescribe,
+} from '../modules/forge/GraphDiscoveryService.js';
 import { cursorPages } from '../modules/forge/queryAllPages.js';
 import type { SoqlRow } from './memorySoql.js';
 import { SampleSourceOrg } from './sampleSourceOrg.js';
@@ -158,6 +163,43 @@ export function queryRootsGraph(
   };
 }
 
+/** The object the org holds under `name`, typed in any case, as it spells it. */
+function spelled(name: string): string {
+  return (
+    Object.keys(QUERY_ROOTS_FIELDS).find((o) => o.toLowerCase() === name.toLowerCase()) ?? name
+  );
+}
+
+/** What a describe gives discovery of `name`: its fields, and the lookups that name it. */
+function describeOf(name: string): ObjectDescribe {
+  const object = spelled(name);
+  const fields = QUERY_ROOTS_FIELDS[object];
+  if (!fields) throw new Error(`NOT_FOUND: The requested resource does not exist (${name})`);
+  return {
+    name: object,
+    fields: fields.map((f): FieldDescribe => ({
+      name: f.name,
+      type: f.name === 'Id' ? 'id' : f.isReference ? 'reference' : 'string',
+      referenceTo: [...(f.referenceTo ?? [])],
+      relationshipName: f.isReference ? f.name.replace(/Id$/, '') : null,
+      isMasterDetail: false,
+      nillable: f.nillable ?? true,
+      createable: f.createable,
+      updateable: f.updateable ?? f.createable,
+    })),
+    childRelationships: Object.entries(QUERY_ROOTS_FIELDS).flatMap(([child, childFields]) =>
+      childFields
+        .filter((f) => f.referenceTo?.includes(object) === true)
+        .map((f) => ({
+          childSObject: child,
+          field: f.name,
+          relationshipName: `${child}s`,
+          isCascadeDelete: false,
+        })),
+    ),
+  };
+}
+
 /** The source and target of a clone from records, and the deps a run reads and writes them through. */
 export class QueryRootsOrg {
   /** The source, answering as `SampleSourceOrg` answers. */
@@ -189,6 +231,31 @@ export class QueryRootsOrg {
   /** The ids of `object` the source answered, to any statement. */
   readonly answered = new Map<string, Set<string>>();
 
+  /** The deps discovery describes and counts the source through. */
+  discoveryDeps(): GraphDiscoveryDeps {
+    return {
+      describeObject: async (_org, object) => {
+        this.requests++;
+        return describeOf(object);
+      },
+      queryCount: async (_org, soql, _signal, options) => {
+        this.requests++;
+        const { totalSize } = await (options?.all
+          ? this.source.queryAll(soql)
+          : this.source.query(soql));
+        return totalSize;
+      },
+      detectPII: () => [],
+      describeGlobal: async () => {
+        this.requests++;
+        return Object.keys(QUERY_ROOTS_FIELDS).map((name) => ({
+          name,
+          keyPrefix: PREFIX[name] ?? null,
+        }));
+      },
+    };
+  }
+
   /** The deps a run reads the source and writes the target through. */
   deps(): ForgeExecutorDeps {
     const source = this.source;
@@ -210,7 +277,7 @@ export class QueryRootsOrg {
     return {
       describeFields: async (_org, object) => {
         this.requests++;
-        return QUERY_ROOTS_FIELDS[object] ?? [];
+        return QUERY_ROOTS_FIELDS[spelled(object)] ?? [];
       },
       queryRecords: async (org, soql) => {
         if (org === 'src') return gather(soql);

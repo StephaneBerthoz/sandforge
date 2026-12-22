@@ -616,6 +616,50 @@ describe('a clone from records, run against the orgs', () => {
     ).toContain('the clone of 2 Account records (query) wrote to TGT');
   });
 
+  it.each([
+    ['a query', ['--query', "select Id from account where Industry = 'Energy'"]],
+    [
+      'a filter given in another case',
+      ['--query', 'SELECT Id FROM account', '--filter', "Account=Industry = 'Energy'"],
+    ],
+  ])(
+    'clones from %s whose object is typed in lower case what it clones typed as the org spells it',
+    async (_label, line) => {
+      const { target } = withOrgs();
+
+      expect(await run(argv(undefined, ...line, '--json'))).toBeUndefined();
+
+      expect(sentNames(target.creates)).toEqual({
+        Account: ['Energy one', 'Energy two'],
+        Contact: ['One', 'One bis', 'Two'],
+        Opportunity: ['Deal 1', 'Deal 2'],
+      });
+      expect(json<RootsJson>().roots).toMatchObject({ objectApiName: 'Account' });
+    },
+  );
+
+  it('clones the tables named in lower case, each through its filter', async () => {
+    const { target } = withOrgs();
+
+    expect(
+      await run(
+        argv(
+          undefined,
+          '--object',
+          'account',
+          '--where',
+          "Industry = 'Retail'",
+          '--object',
+          'contact',
+          '--filter',
+          "contact=LastName = 'Retail'",
+        ),
+      ),
+    ).toBeUndefined();
+
+    expect(sentNames(target.creates)).toEqual({ Account: ['Retail'], Contact: ['Retail'] });
+  });
+
   it('writes the records named one by one', async () => {
     const { target } = withOrgs();
 

@@ -16,6 +16,7 @@ import {
   leftOutByTheUser,
 } from '@sandforge/shared';
 import type { GraphDiscoveryService, DiscoveryOptions } from './GraphDiscoveryService.js';
+import { withObjectsSpelled } from './objectNames.js';
 import {
   WHOLE_ORG_WINDOW,
   type ExecuteOptions,
@@ -460,10 +461,16 @@ function sampleStreamOf(
  */
 export function forgeExecuteOptions(
   graph: ForgeGraph,
-  config: ForgeConfig,
+  asked: ForgeConfig,
   runOptions: ForgeRunOptions | undefined,
   personalFieldsOf: (fields: PIIFieldInfo[]) => string[],
 ): ExecuteOptions | undefined {
+  // The executor looks its choices up by the names of the graph: a filter
+  // kept under a name typed in another case would narrow nothing.
+  const config = withObjectsSpelled(
+    asked,
+    graph.nodes.map((node) => node.objectApiName),
+  );
   // When inputMode === 'record', activate scoped execution so the
   // executor only clones the transitive closure of the root record
   // instead of the whole graph. Orphan parent expansion flows

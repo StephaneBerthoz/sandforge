@@ -112,6 +112,19 @@ export const DESCRIBES: Record<string, DescribeSObjectResult> = {
   ]),
 };
 
+/** What an org describes of `name`, typed in any case; an object it lacks is refused as the org refuses it. */
+function describeOf(name: string): DescribeSObjectResult {
+  const object = Object.keys(DESCRIBES).find((o) => o.toLowerCase() === name.toLowerCase());
+  const described = object === undefined ? undefined : DESCRIBES[object];
+  if (!described) {
+    throw Object.assign(new Error('The requested resource does not exist'), {
+      name: 'NOT_FOUND',
+      errorCode: 'NOT_FOUND',
+    });
+  }
+  return described;
+}
+
 /** The objects each org lists. */
 function globalOf() {
   return [
@@ -230,7 +243,7 @@ export function sourceConn(org: SampleSourceOrg): Connection {
   };
   const conn = {
     version: '62.0',
-    sobject: (name: string) => ({ describe: async () => DESCRIBES[name] }),
+    sobject: (name: string) => ({ describe: async () => describeOf(name) }),
     describeGlobal: async () => ({ sobjects: globalOf() }),
     identity: async () => ({ user_id: RUN_USER }),
     query: (soql: string, options?: { scanAll?: boolean }) =>
@@ -309,7 +322,7 @@ export function targetConn(
   const conn = {
     version: '62.0',
     sobject: (name: string) => ({
-      describe: async () => DESCRIBES[name],
+      describe: async () => describeOf(name),
       create: async (records: Array<Record<string, unknown>>) => {
         const call = { name, rows: records };
         creates.push(call);

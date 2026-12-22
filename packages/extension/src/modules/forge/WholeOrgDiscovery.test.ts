@@ -261,7 +261,7 @@ describe('discoverWholeOrg', () => {
     expect(graph.leftOut).toEqual([]);
   });
 
-  it("does not count an object the org's approximation puts past a million records, unless it is filtered", async () => {
+  it("does not count an object the org's approximation puts past a million records, unless it is filtered, whatever the case of the name", async () => {
     const { deps, counted } = fakeDeps({
       objects: { Huge__c: 5, Filtered__c: 7 },
       approximate: { Huge__c: 3_000_000, Filtered__c: 2_000_000 },
@@ -269,7 +269,7 @@ describe('discoverWholeOrg', () => {
 
     const graph = await discoverWholeOrg(deps, {
       ...CONFIG,
-      objectSoqlFilters: { Filtered__c: "Region__c = 'EU'" },
+      objectSoqlFilters: { filtered__c: "Region__c = 'EU'" },
     });
 
     expect(counted.map((c) => c.soql)).toEqual([

@@ -337,6 +337,7 @@ import {
   isNeverCopiedWhenPicked,
 } from '../src/modules/forge/excludedObjects.js';
 import { neverClonedRootWords } from '../src/modules/forge/neverClonedRoot.js';
+import { entryOf } from '../src/modules/forge/objectNames.js';
 import {
   noUserCreates,
   readCreateFacts,
@@ -498,6 +499,7 @@ import {
 import { fieldsNotWrittenLines } from './clone/fieldsNotWritten.js';
 import { mayHaveWritten, wroteSome } from '../src/modules/forge/wroteSome.js';
 import { gapDetail } from './clone/gapDetail.js';
+import { withArgsSpelled } from './clone/objectNames.js';
 import { refuseOneOrgBothWays } from './clone/sameAlias.js';
 import { refuseOneOrgTwice } from './oneOrgTwice.js';
 import { resumeRemovedRefusal } from './removal/resumeRemoved.js';
@@ -4483,7 +4485,12 @@ export async function rootsChosenFirst(
   let rows: readonly Record<string, unknown>[];
   try {
     rows = await query(
-      rootsStatement(objectApiName, rootsQuery, args.objectSoqlFilters[objectApiName], cap),
+      rootsStatement(
+        objectApiName,
+        rootsQuery,
+        entryOf(args.objectSoqlFilters, objectApiName),
+        cap,
+      ),
     );
   } catch {
     return undefined;
@@ -6074,6 +6081,11 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         config,
         args.maxNodes === undefined ? undefined : { maxNodes: args.maxNodes },
       );
+  // From here on the line's objects go by the graph's names, whatever the case typed.
+  args = withArgsSpelled(
+    args,
+    discovered.nodes.map((node) => node.objectApiName),
+  );
   // What discovery cost each org, said: of a whole org it lists every object,
   // counts each and describes those that hold records, and a dry run on a
   // scratch org sent the source 246 requests that nothing named.

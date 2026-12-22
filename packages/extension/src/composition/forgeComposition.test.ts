@@ -1409,8 +1409,8 @@ describe('initForgeComposition', () => {
   });
 
   it('sends no describe once discovery was cancelled while the connection was opening', async () => {
-    // Discovery opens one connection per request (the describe and the count);
-    // every pending one is held so that both are opened after the cancel.
+    // Discovery opens one connection per request, the query's object described
+    // first; the pending one is held so that it is opened after the cancel.
     const pendingOpens: Array<() => void> = [];
     const connection = fakeConnection('src');
     vi.mocked(getJsforceConnection).mockImplementation(
@@ -1423,7 +1423,7 @@ describe('initForgeComposition', () => {
     const controller = new AbortController();
 
     const discovery = orchestrator.discover(SOQL_CONFIG, { signal: controller.signal });
-    await vi.waitFor(() => expect(getJsforceConnection).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(getJsforceConnection).toHaveBeenCalledTimes(1));
     controller.abort();
     const graph = await discovery;
     for (const open of pendingOpens) open();

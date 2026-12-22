@@ -11,7 +11,8 @@ import { personalFieldsWithKeys } from './uniquePersonalFields.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { logger } from '../../logger.js';
 import { isExcludedFromCopy } from './excludedObjects.js';
-import { neverClonedRootWords } from './neverClonedRoot.js';
+import { neverClonedRootKind, neverClonedRootWords } from './neverClonedRoot.js';
+import { entryOf } from './objectNames.js';
 import {
   isInsertOnlyField,
   isRecordScoped,
@@ -308,7 +309,7 @@ function countStatementOf(config: ForgeConfig, objectName: string, depth: number
   }
   const roots = depth === 0 ? rootsQueryCounted(config) : undefined;
   if (roots?.where) conditions.push(`(${roots.where})`);
-  const filter = config.objectSoqlFilters?.[objectName];
+  const filter = entryOf(config.objectSoqlFilters, objectName);
   if (filter) conditions.push(`(${filter})`);
   return `SELECT COUNT() FROM ${assertSoqlIdentifier(objectName)}${
     conditions.length > 0 ? ` WHERE ${conditions.join(' AND ')}` : ''
@@ -459,8 +460,9 @@ export class GraphDiscoveryService {
     // for the next user session.
     const t0 = Date.now();
     let rootObject: string;
+    let rootDescribe: Promise<ObjectDescribe> | undefined;
     try {
-      rootObject = await this.resolveRootObject(config, signal);
+      ({ name: rootObject, describe: rootDescribe } = await this.resolveRootObject(config, signal));
     } catch (e) {
       if (e instanceof DiscoveryCancelled) return emptyGraph();
       throw e;
@@ -641,7 +643,9 @@ export class GraphDiscoveryService {
           try {
             const [describe, recordCount] = await Promise.all([
               untilCancelled(
-                () => this.deps.describeObject(config.sourceOrgId, objectName, signal),
+                () =>
+                  (depth === 0 ? rootDescribe : undefined) ??
+                  this.deps.describeObject(config.sourceOrgId, objectName, signal),
                 signal,
               ),
               untilCancelled(
@@ -1015,12 +1019,17 @@ export class GraphDiscoveryService {
   /**
    * Resolve the root object name from the config.
    * For record mode, uses describeGlobal to resolve object type from the record ID prefix.
-   * For SOQL mode, parses the FROM clause.
+   * For SOQL mode, parses the FROM clause, and names the object as the org's
+   * describe does: a query may type it in any case, and the walk goes by the
+   * names the org spells. Kept as typed, `FROM contact` was one more object
+   * than the Contact its account lists, cloned twice, and `FROM account` one
+   * no child names, cloned without any. The describe goes with the name, for
+   * the walk not to ask it again; one that failed is the walk's to say.
    */
   private async resolveRootObject(
     config: ForgeConfig,
     signal: AbortSignal | undefined,
-  ): Promise<string> {
+  ): Promise<{ name: string; describe?: Promise<ObjectDescribe> }> {
     if (config.inputMode === 'record' && config.recordId) {
       const prefix = config.recordId.substring(0, 3);
       const globalDesc = await untilCancelled(
@@ -1033,10 +1042,21 @@ export class GraphDiscoveryService {
           `No object found for record ID prefix "${prefix}". The ID may not belong to any accessible object in this org.`,
         );
       }
-      return match.name;
+      return { name: match.name };
     }
     if (config.inputMode === 'soql' && config.soqlQuery) {
-      return parseObjectFromSOQL(config.soqlQuery);
+      const typed = parseObjectFromSOQL(config.soqlQuery);
+      // Refused by the caller, which asks the org nothing of it.
+      if (neverClonedRootKind(typed) !== undefined) return { name: typed };
+      let describe: Promise<ObjectDescribe> | undefined;
+      const named = await untilCancelled(async () => {
+        describe = this.deps.describeObject(config.sourceOrgId, typed, signal);
+        return describe.then(
+          ({ name }) => name,
+          () => typed,
+        );
+      }, signal);
+      return { name: named.toLowerCase() === typed.toLowerCase() ? named : typed, describe };
     }
     throw new Error(
       `Cannot resolve root object for inputMode "${config.inputMode}". Provide a valid recordId (for "record" mode) or soqlQuery (for "soql" mode).`,

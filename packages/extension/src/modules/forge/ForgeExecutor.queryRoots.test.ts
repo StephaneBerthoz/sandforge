@@ -12,6 +12,7 @@ import type {
   ForgeWriteBoundary,
 } from './ForgeExecutor.js';
 import { forgeExecuteOptions, type ForgeRunOptions } from './ForgeOrchestrator.js';
+import { GraphDiscoveryService } from './GraphDiscoveryService.js';
 import { isForgeRunGateError } from './ForgeRunGate.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
 import { keepRootPlan, openRootPlan } from './roots/rootPlanStore.js';
@@ -733,3 +734,39 @@ function oneRecord(recordId: string): ForgeConfig {
     dryRun: true,
   };
 }
+
+/** Discover `config` and run it over the graph found, and say what the target was sent, by name. */
+async function cloned(config: ForgeConfig, org = energyOrg()): Promise<Record<string, string[]>> {
+  const graph = await new GraphDiscoveryService(org.discoveryDeps()).discover(config);
+  const { error } = await run(org, graph, config);
+  expect(error).toBeUndefined();
+  return Object.fromEntries(
+    [...org.inserted].map(([object, rows]) => [
+      object,
+      rows.map((row) => String(row['Name'] ?? row['LastName'] ?? row['Subject'])).sort(),
+    ]),
+  );
+}
+
+describe('a query whose object is typed in lower case', () => {
+  it.each([
+    ["FROM contact WHERE LastName = 'C1a'", "FROM Contact WHERE LastName = 'C1a'"],
+    ["FROM account WHERE Industry = 'Energy'", "FROM Account WHERE Industry = 'Energy'"],
+  ])('SELECT Id %s clones what it clones typed as the org spells it', async (typed, spelled) => {
+    const asSpelled = await cloned(recordsConfig(`SELECT Id ${spelled}`));
+    expect(Object.values(asSpelled).flat().length).toBeGreaterThan(1);
+    expect(await cloned(recordsConfig(`SELECT Id ${typed}`))).toEqual(asSpelled);
+  });
+
+  it('keeps the filter, the exclusion and the mapping kept under the name as typed', async () => {
+    const query = "SELECT Id FROM account WHERE Industry = 'Energy'";
+    const left = await cloned(
+      recordsConfig(query, {
+        objectSoqlFilters: { account: "Name = 'A1'" },
+        excludedObjects: ['contact', 'case'],
+        fieldMappings: { account: { Industry: 'Name' } },
+      }),
+    );
+    expect(left).toEqual({ Account: ['Energy'], Opportunity: ['O1'] });
+  });
+});

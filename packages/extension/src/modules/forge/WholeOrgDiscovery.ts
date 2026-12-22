@@ -67,6 +67,7 @@ import {
 import { stronglyConnected } from './ForgePlanGenerator.js';
 import { ordersTheWrite } from './stages/ScopeResolver.js';
 import { isMasterDetailLookup } from './masterDetail.js';
+import { entryOf } from './objectNames.js';
 import { CONCURRENT_DESCRIBE_LIMIT } from './orgConcurrency.js';
 import type { CreateFacts } from './targetCreators.js';
 import { wholeOrgCandidates } from './wholeOrgScope.js';
@@ -446,7 +447,7 @@ async function wholeOrgGraph(
   });
   await eachInPool(candidates, async (objectApiName, index, stopped) => {
     const figure = approximate?.get(objectApiName);
-    const filter = config.objectSoqlFilters?.[objectApiName];
+    const filter = entryOf(config.objectSoqlFilters, objectApiName);
     if (figure !== undefined && figure > APPROXIMATE_ONLY_ABOVE && !filter) {
       counts[index] = { objectApiName, rows: figure, approximate: true };
     } else {
