@@ -125,7 +125,7 @@ export interface CsvImportState {
   handleExecute: () => void;
   /** Reset all state to initial values. */
   reset: () => void;
-  /** Navigate to a specific step. */
+  /** Navigate to a specific step: back from the check, what it answered is dropped. */
   setStep: (step: CsvImportStep) => void;
   /** Choose the target org: the object is then chosen again, among that org's. */
   setTargetOrgId: (orgId: string) => void;
@@ -442,6 +442,21 @@ export function useCsvImport(t: TFunction): CsvImportState {
     validateMutation.mutate(payload);
   }, [importPayload, validateMutation]);
 
+  // A check left for the steps before it is dropped, answered or not: what it
+  // read can change there. Kept, "Fix and Re-validate" showed the old errors
+  // again and checked nothing, and a check still under way opened Execute on
+  // a mapping it had not read.
+  const goToStep = useCallback(
+    (target: CsvImportStep) => {
+      setStep(target);
+      if (target !== 'upload' && target !== 'map') return;
+      setValidationResult(null);
+      setExecutionStatus('idle');
+      validateMutation.reset();
+    },
+    [validateMutation],
+  );
+
   const handleExecute = useCallback(() => {
     setError(null);
     const payload = importPayload();
@@ -505,7 +520,7 @@ export function useCsvImport(t: TFunction): CsvImportState {
     handleValidate,
     handleExecute,
     reset,
-    setStep,
+    setStep: goToStep,
     setTargetOrgId: handleOrgSelected,
   };
 }

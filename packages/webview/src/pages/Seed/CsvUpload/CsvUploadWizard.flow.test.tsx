@@ -180,4 +180,58 @@ describe('CsvUploadWizard, from the file to the import', () => {
     expect((screen.getByTestId('csv-object-selector') as HTMLSelectElement).value).toBe('');
     expect(next().disabled).toBe(true);
   });
+
+  /** What the extension answers of one value outside its restricted picklist. */
+  const oneError = {
+    valid: false,
+    warningCount: 0,
+    errors: [
+      {
+        row: 1,
+        column: 'Industry',
+        field: 'Industry',
+        errorType: 'invalid_picklist',
+        message: 'Invalid picklist value "Nope"',
+        value: 'Nope',
+      },
+    ],
+  };
+
+  /** The wizard on its map step, two columns mapped onto Account. */
+  async function openMapStep(): Promise<void> {
+    render(<CsvUploadWizard onBack={vi.fn()} />);
+    await pickOrg();
+    await pickObject('Account', [field('Name'), field('Industry', 'picklist')]);
+    await pickFile('Name,Industry\nAcme,Nope\n', 'Acme');
+    fireEvent.click(next());
+  }
+
+  it('checks the file again after Fix and Re-validate, and shows the new answer in place of the old', async () => {
+    await openMapStep();
+    fireEvent.click(next());
+    await answer('seed:csv:validate', oneError);
+    fireEvent.click(screen.getByTestId('back-button'));
+    mapColumn('Industry', '');
+    fireEvent.click(next());
+
+    expect(screen.queryByTestId('csv-validation-panel')).toBeNull();
+    await waitFor(() => expect(sent('seed:csv:validate')).toHaveLength(2));
+    expect(sent('seed:csv:validate')[1].payload).toMatchObject({ records: [{ Name: 'Acme' }] });
+    await answer('seed:csv:validate', { valid: true, warningCount: 0, errors: [] });
+    expect(screen.getByTestId('csv-step-execute')).toBeDefined();
+  });
+
+  it('stays on the mapping when the check left with Back answers afterwards', async () => {
+    // Its valid answer opened Execute on the mapping as changed since, unchecked.
+    await openMapStep();
+    fireEvent.click(next());
+    await waitFor(() => expect(sent('seed:csv:validate')).toHaveLength(1));
+    fireEvent.click(screen.getByTestId('csv-back-button'));
+    mapColumn('Industry', '');
+    await answer('seed:csv:validate', { valid: true, warningCount: 0, errors: [] });
+    expect(screen.getByTestId('csv-step-map')).toBeDefined();
+
+    fireEvent.click(next());
+    await waitFor(() => expect(sent('seed:csv:validate')).toHaveLength(2));
+  });
 });
