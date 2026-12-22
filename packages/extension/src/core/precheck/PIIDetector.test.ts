@@ -117,6 +117,7 @@ describe('PIIDetector', () => {
         ['Credit_Card_Exp__c', 'Exp', 'string', 'credit_card_expiry'],
         ['Ref__c', "Date d'expiration de la carte", 'string', 'credit_card_expiry'],
       ];
+      const detector = new PIIDetector();
       for (const [apiName, label, type, pattern] of cases) {
         const { piiFields } = detector.detectPII('Payment__c', [field(apiName, label, type)]);
         expect(piiFields, `${apiName} "${label}"`).toEqual([
@@ -139,11 +140,13 @@ describe('PIIDetector', () => {
         field('Security_Code__c', 'Security Code'),
         field('Track__c', 'Track'),
       ];
+      const detector = new PIIDetector();
       expect(detector.detectPII('Payment__c', fields).piiFields).toEqual([]);
     });
 
     it('names no external id or unique field by a card number, as a write may match on it', () => {
       const key = { ...field('Card_Number__c', 'Card Number'), externalId: true };
+      const detector = new PIIDetector();
       expect(detector.detectPII('Payment__c', [key]).piiFields).toEqual([]);
     });
 
