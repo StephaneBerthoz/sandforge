@@ -1,0 +1,424 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { contactRolesOfSoql } from '../../core/common/platformRecords.js';
+import {
+  CHILDREN,
+  COLLEAGUE,
+  FIELDS,
+  PERSON_FLAG,
+  PICKED,
+  SINCE,
+  STAMP_FIELDS,
+  T0,
+  account,
+  baseRecords,
+  clock,
+  contact,
+  id,
+  opportunity,
+  previewed,
+  removeTaken,
+  resultOf,
+  rewound,
+  taken,
+  undone,
+  writable,
+  RewindTestOrg,
+  type Taken,
+} from '../../test/rewindTestOrg.js';
+import { MEMORY_ORG_USER } from '../../test/memoryRemovalOrg.js';
+
+vi.mock('../../core/connection/ConnectionHelper.js', () => ({
+  getJsforceConnection: vi.fn(),
+}));
+
+vi.mock('../../logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+/*
+ * What the platform writes itself with a record a rewind makes again, as the
+ * org answered it live elsewhere: the direct relation of a contact, refused a
+ * second time and never deleted on its own; the contact role of an
+ * opportunity made with its contact; the contact of a person account.
+ */
+
+const RELATION = 'AccountContactRelation';
+const ROLE = 'OpportunityContactRole';
+const relation = (n: number): string => id('07k', n);
+const role = (n: number): string => id('00K', n);
+const kase = (n: number): string => id('500', n);
+const lookup = (name: string, to: string, extra: Record<string, unknown> = {}) =>
+  writable(name, 'reference', { referenceTo: [to], ...extra });
+
+type Row = Record<string, unknown>;
+type Answers = Array<{ id?: string; success: boolean }>;
+
+/** The accept boxes of a rewind that makes records again, and of one whose deletes Undo cannot take back. */
+const RECREATE = { request: { acceptRecreate: true } };
+const RECREATE_NO_UNDO = { request: { acceptRecreate: true, acceptNoUndo: true } };
+
+beforeEach(() => {
+  clock.now = T0;
+});
+
+afterEach(() => {
+  removeTaken();
+});
+
+/** Delete a record as a colleague, then empty it from the recycle bin. */
+function goneForGood(t: Taken, objectApiName: string, recordId: string): void {
+  t.org.trash(objectApiName, recordId, COLLEAGUE);
+  t.org.purge(recordId);
+}
+
+describe('a contact made again in an org with Contacts to Multiple Accounts', () => {
+  /** Writes a contact's direct relation with it, refuses a second one, and deletes none on its own. */
+  class RelationsOrg extends RewindTestOrg {
+    private platform = 0;
+
+    constructor() {
+      super({
+        fields: {
+          ...FIELDS,
+          [RELATION]: [
+            ...STAMP_FIELDS,
+            lookup('AccountId', 'Account', { updateable: false }),
+            lookup('ContactId', 'Contact', { updateable: false }),
+            writable('Roles'),
+          ],
+        },
+        children: {
+          ...CHILDREN,
+          Account: [
+            ...(CHILDREN.Account ?? []),
+            { childSObject: RELATION, field: 'AccountId', cascadeDelete: true },
+          ],
+          Contact: [{ childSObject: RELATION, field: 'ContactId', cascadeDelete: true }],
+        },
+      });
+      this.comesBackOnlyWithParent.add(RELATION);
+      this.refuseCreate = (objectApiName, record) =>
+        objectApiName === RELATION &&
+        this.all(RELATION).some(
+          (held) => held.AccountId === record.AccountId && held.ContactId === record.ContactId,
+        )
+          ? {
+              statusCode: 'DUPLICATE_VALUE',
+              message: 'the contact already has a relationship with this account',
+            }
+          : undefined;
+    }
+
+    override async create(objectApiName: string, records: Row[]): Promise<unknown> {
+      const answers = (await super.create(objectApiName, records)) as Answers;
+      if (objectApiName !== 'Contact') return answers;
+      answers.forEach((answer, at) => {
+        if (answer.id === undefined || typeof records[at].AccountId !== 'string') return;
+        const made = `07kP${String(++this.platform).padStart(11, '0')}AAA`;
+        this.add(RELATION, {
+          Id: made,
+          AccountId: records[at].AccountId,
+          ContactId: answer.id,
+          IsDirect: true,
+          CreatedById: MEMORY_ORG_USER,
+          LastModifiedById: MEMORY_ORG_USER,
+        });
+        this.refuse.set(made, 'a direct relationship cannot be deleted');
+      });
+      return answers;
+    }
+  }
+
+  const withRelations = (org: RewindTestOrg): void => {
+    org.add('Account', { Id: account(1), Name: 'Account one' });
+    for (const n of [1, 2]) {
+      org.add('Contact', { Id: contact(n), LastName: `Person ${n}`, AccountId: account(1) });
+      org.add(RELATION, {
+        Id: relation(n),
+        AccountId: account(1),
+        ContactId: contact(n),
+        IsDirect: true,
+        Roles: 'Decision Maker',
+      });
+    }
+  };
+
+  const remade = async (): Promise<{ t: Taken; rewindId: string; status: string }> => {
+    const t = await taken(withRelations, new RelationsOrg(), ['Account', 'Contact', RELATION]);
+    clock.now = SINCE;
+    goneForGood(t, 'Contact', contact(1));
+    const diff = await previewed(t);
+    const { rewindId, status } = resultOf(await rewound(t, diff.previewId, RECREATE_NO_UNDO));
+    return { t, rewindId, status };
+  };
+
+  it('takes the relation the platform wrote with the contact for the checkpoint’s, with its values, and comes back clean', async () => {
+    const { t, status } = await remade();
+
+    expect(status).toBe('success');
+    const made = t.org.all('Contact').find((row) => row.LastName === 'Person 1');
+    expect(t.org.all(RELATION).filter((row) => row.ContactId === made?.Id)).toEqual([
+      expect.objectContaining({ AccountId: account(1), Roles: 'Decision Maker' }),
+    ]);
+    // The relation is never inserted beside the platform's.
+    expect(t.org.creates.map((call) => call.objectApiName)).toEqual(['Contact']);
+
+    clock.now += 60_000;
+    const again = await previewed(t);
+    const second = resultOf(await rewound(t, again.previewId, RECREATE_NO_UNDO));
+    expect(second.status).toBe('success');
+    expect(second.recreated ?? []).toEqual([]);
+  });
+
+  it('is undone with the relation, which goes to the bin with its contact and is never sent alone', async () => {
+    const { t, rewindId } = await remade();
+    t.org.deletes.length = 0;
+
+    const undo = await undone(t, rewindId);
+
+    expect(undo.status).toBe('success');
+    expect(t.org.deletes.map((call) => call.objectApiName)).not.toContain(RELATION);
+    expect(t.org.all(RELATION).map((row) => row.Id)).toEqual([relation(2)]);
+    expect(t.org.all('Contact').map((row) => row.Id)).toEqual([contact(2)]);
+  });
+
+  it('inserts the relation when the org would not say which it wrote, and says why', async () => {
+    const t = await taken(withRelations, new RelationsOrg(), ['Account', 'Contact', RELATION]);
+    clock.now = SINCE;
+    goneForGood(t, 'Contact', contact(1));
+    const diff = await previewed(t);
+    const query = t.org.query.bind(t.org);
+    vi.spyOn(t.org, 'query').mockImplementation(async (soql, options) => {
+      if (/ WHERE IsDirect = true AND ContactId IN /.test(soql)) throw new Error('No such column');
+      return query(soql, options);
+    });
+
+    const result = resultOf(await rewound(t, diff.previewId, RECREATE_NO_UNDO));
+
+    expect(result.status).not.toBe('success');
+    const relations = result.recreated?.find((object) => object.objectApiName === RELATION);
+    expect(relations?.reasons.join(' ')).toContain('No such column');
+    expect(t.org.creates.map((call) => call.objectApiName)).toContain(RELATION);
+  });
+});
+
+describe('an opportunity made again with its contact', () => {
+  /** Writes a primary role of the contact an opportunity is made with, as it is made. */
+  class RolesOrg extends RewindTestOrg {
+    private platform = 0;
+
+    constructor() {
+      super({
+        fields: {
+          ...FIELDS,
+          Opportunity: [
+            ...(FIELDS.Opportunity ?? []),
+            lookup('ContactId', 'Contact', { updateable: false }),
+          ],
+          [ROLE]: [
+            ...STAMP_FIELDS,
+            lookup('OpportunityId', 'Opportunity', { updateable: false }),
+            lookup('ContactId', 'Contact'),
+            writable('Role'),
+            writable('IsPrimary', 'boolean'),
+          ],
+        },
+        children: {
+          ...CHILDREN,
+          Opportunity: [
+            ...(CHILDREN.Opportunity ?? []),
+            { childSObject: ROLE, field: 'OpportunityId', cascadeDelete: true },
+          ],
+        },
+      });
+      this.comesBackOnlyWithParent.add(ROLE);
+    }
+
+    override async create(objectApiName: string, records: Row[]): Promise<unknown> {
+      const answers = (await super.create(objectApiName, records)) as Answers;
+      if (objectApiName !== 'Opportunity') return answers;
+      answers.forEach((answer, at) => {
+        if (answer.id === undefined || typeof records[at].ContactId !== 'string') return;
+        this.add(ROLE, {
+          Id: `00KP${String(++this.platform).padStart(11, '0')}AAA`,
+          OpportunityId: answer.id,
+          ContactId: records[at].ContactId,
+          Role: null,
+          IsPrimary: true,
+          CreatedById: MEMORY_ORG_USER,
+          LastModifiedById: MEMORY_ORG_USER,
+        });
+      });
+      return answers;
+    }
+
+    /** The read of the roles names who made the opportunity of each, which this org's rows do not nest. */
+    override async query(soql: string, options?: { scanAll?: boolean }) {
+      const asked = contactRolesOfSoql(soql);
+      if (!asked) return super.query(soql, options);
+      const made = new Map(this.all('Opportunity').map((row) => [row.Id, row]));
+      const records = this.all(ROLE)
+        .filter((row) => asked.opportunities.includes(String(row.OpportunityId)))
+        .map((row) => ({ ...row, Opportunity: made.get(String(row.OpportunityId)) }));
+      return { totalSize: records.length, done: true, records };
+    }
+  }
+
+  const withRoles = (org: RewindTestOrg): void => {
+    baseRecords(org);
+    org.add('Opportunity', {
+      Id: opportunity(2),
+      Name: 'With roles',
+      AccountId: account(1),
+      ContactId: contact(3),
+    });
+    org.add(ROLE, {
+      Id: role(1),
+      OpportunityId: opportunity(2),
+      ContactId: contact(3),
+      Role: 'Decision Maker',
+      IsPrimary: true,
+    });
+    org.add(ROLE, {
+      Id: role(2),
+      OpportunityId: opportunity(2),
+      ContactId: contact(1),
+      Role: 'Influencer',
+      IsPrimary: false,
+    });
+  };
+
+  it('holds each contact’s role once, the platform’s given what the checkpoint holds of it', async () => {
+    const t = await taken(withRoles, new RolesOrg(), [...PICKED, ROLE]);
+    clock.now = SINCE;
+    goneForGood(t, 'Opportunity', opportunity(2));
+
+    const diff = await previewed(t);
+    // With no deletion Undo could not take back accepted: none is needed.
+    const result = resultOf(await rewound(t, diff.previewId, RECREATE));
+
+    expect(result.status).toBe('success');
+    expect(
+      t.org
+        .all(ROLE)
+        .map((row) => [row.ContactId, row.Role, row.IsPrimary])
+        .sort(),
+    ).toEqual([
+      [contact(1), 'Influencer', false],
+      [contact(3), 'Decision Maker', true],
+    ]);
+    const roles = result.recreated?.find((object) => object.objectApiName === ROLE);
+    expect(roles).toMatchObject({ planned: 2, created: 2, refused: 0 });
+
+    const undo = await undone(t, result.rewindId);
+    expect(undo.status).toBe('success');
+    expect(t.org.all(ROLE)).toEqual([]);
+  });
+});
+
+describe('a person account made again', () => {
+  const PERSON_FIELDS: Record<string, unknown[]> = {
+    ...FIELDS,
+    Account: [
+      ...STAMP_FIELDS,
+      writable('Name'),
+      writable('FirstName'),
+      writable('LastName'),
+      PERSON_FLAG,
+    ],
+    Contact: [...STAMP_FIELDS, writable('LastName'), lookup('AccountId', 'Account'), PERSON_FLAG],
+    Case: [
+      ...STAMP_FIELDS,
+      writable('Subject'),
+      lookup('AccountId', 'Account'),
+      lookup('ContactId', 'Contact'),
+    ],
+  };
+
+  /** Makes an account with a last name a person's, its contact written with it. */
+  class PersonsOrg extends RewindTestOrg {
+    private platform = 0;
+
+    constructor() {
+      super({ fields: PERSON_FIELDS });
+    }
+
+    override async create(objectApiName: string, records: Row[]): Promise<unknown> {
+      const answers = (await super.create(objectApiName, records)) as Answers;
+      if (objectApiName !== 'Account') return answers;
+      answers.forEach((answer, at) => {
+        if (answer.id === undefined || typeof records[at].LastName !== 'string') return;
+        const row = this.all('Account').find((held) => held.Id === answer.id);
+        if (!row) return;
+        const person = `003P${String(++this.platform).padStart(11, '0')}AAA`;
+        row.IsPersonAccount = true;
+        row.PersonContactId = person;
+        row.Name = [row.FirstName, row.LastName].join(' ');
+        this.add('Contact', {
+          Id: person,
+          LastName: row.LastName,
+          AccountId: answer.id,
+          IsPersonAccount: true,
+          CreatedById: MEMORY_ORG_USER,
+          LastModifiedById: MEMORY_ORG_USER,
+        });
+      });
+      return answers;
+    }
+  }
+
+  const withPerson = (org: RewindTestOrg): void => {
+    baseRecords(org);
+    org.addPersonAccount(
+      { Id: account(9), Name: 'Ada Real', FirstName: 'Ada', LastName: 'Real' },
+      contact(9),
+    );
+    org.add('Case', {
+      Id: kase(1),
+      Subject: 'Help',
+      AccountId: account(9),
+      ContactId: contact(9),
+    });
+    org.add('Case', { Id: kase(2), Subject: 'Other', AccountId: account(1) });
+  };
+
+  const gone = async (): Promise<Taken> => {
+    const t = await taken(withPerson, new PersonsOrg(), ['Account', 'Contact', 'Case']);
+    clock.now = SINCE;
+    goneForGood(t, 'Case', kase(1));
+    clock.now += 5_000;
+    goneForGood(t, 'Account', account(9));
+    return t;
+  };
+
+  it('has the records that named its contact name the one the platform wrote with it', async () => {
+    const t = await gone();
+    const diff = await previewed(t);
+    const result = resultOf(await rewound(t, diff.previewId, RECREATE_NO_UNDO));
+
+    expect(result.status).toBe('success');
+    const person = t.org.all('Account').find((row) => row.IsPersonAccount === true);
+    expect(t.org.all('Case').find((row) => row.Subject === 'Help')).toMatchObject({
+      AccountId: person?.Id,
+      ContactId: person?.PersonContactId,
+    });
+  });
+
+  it('says so when the org would not name that contact', async () => {
+    const t = await gone();
+    const diff = await previewed(t);
+    const query = t.org.query.bind(t.org);
+    vi.spyOn(t.org, 'query').mockImplementation(async (soql, options) => {
+      if (soql.startsWith('SELECT Id, PersonContactId ')) throw new Error('No such column');
+      return query(soql, options);
+    });
+
+    const outcome = await rewound(t, diff.previewId, RECREATE_NO_UNDO);
+
+    expect(resultOf(outcome).status).not.toBe('success');
+    expect(outcome.rewound && outcome.notes.join(' ')).toContain(
+      'The contacts of the person accounts made again could not be read (No such column)',
+    );
+  });
+});

@@ -1,0 +1,257 @@
+/**
+ * The records the platform writes itself as a rewind makes a record again:
+ * the direct relation of a contact made under its account, in an org with
+ * Contacts to Multiple Accounts; the contact role of an opportunity made with
+ * its contact; the contact of a person account.
+ *
+ * The checkpoint holds one of its own for each, under the Id it had. Sent
+ * beside the platform's, the relation is refused — "the contact already has a
+ * relationship with this account" — and no rewind of that contact ends clean;
+ * the role goes in a second time; and what named the person's contact names a
+ * contact that is gone. So the platform's is taken for the checkpoint's, as a
+ * record made again is, and gets the values the checkpoint holds.
+ */
+
+import type { CheckpointObject } from '@sandforge/shared';
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import {
+  ACCOUNT_CONTACT_RELATION,
+  CONTACT,
+  CONTACT_FIELD,
+  OPPORTUNITY_CONTACT_ROLE,
+  directAccountContactRelations,
+  isPersonAccountRow,
+  personContactsOfAccounts,
+  rolesThePlatformWrote,
+  type SoqlQuery,
+} from '../../core/common/platformRecords.js';
+import { sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
+import type { CountedPage, OrgRow } from './compositeQueries.js';
+import type { CheckpointFolder } from './OrgCheckpointStore.js';
+import { Recreated, SnapshotIndex, type RecreatedPair } from './snapshotIndex.js';
+
+/** What the reads need of the org: a query and its next pages. */
+export interface PlatformRecordsOrg {
+  query(soql: string): Promise<CountedPage>;
+  queryMore(nextRecordsUrl: string): Promise<CountedPage>;
+}
+
+/** What an insert answered for a record, as the remake reads it. */
+interface MadeAnswer {
+  success: boolean;
+  id?: string;
+  error?: string;
+}
+
+/** A batch of records a rewind is about to make again, and those of it the platform wrote already. */
+export class PlatformRecords {
+  constructor(
+    private readonly objectApiName: string,
+    private readonly records: ReadonlyArray<Record<string, unknown>>,
+    /** The platform's record of each, by its place in the batch. */
+    private readonly found: ReadonlyMap<number, string> = new Map(),
+    /** Why the org could not be asked, when it could not: the batch goes as the checkpoint holds it. */
+    readonly unread?: string,
+  ) {}
+
+  /** Of `list`, one entry a record of the batch, those of the records an insert makes. */
+  others<T>(list: readonly T[]): T[] {
+    return list.filter((_, place) => !this.found.has(place));
+  }
+
+  /** Whether `id` is a record the platform wrote. */
+  holds(id: string): boolean {
+    return [...this.found.values()].includes(id);
+  }
+
+  /** An answer a record of the batch, in its order, from the `inserted` ones of {@link others}. */
+  among(inserted: readonly MadeAnswer[]): Array<MadeAnswer | undefined> {
+    let next = 0;
+    return this.records.map((_, place) => {
+      const id = this.found.get(place);
+      return id === undefined ? inserted[next++] : { success: true, id };
+    });
+  }
+
+  /**
+   * The updates that give the platform's records the values the checkpoint
+   * holds: of those whose contact or opportunity the pass made, as `isNew`
+   * tells it from an Id. Undo deletes that parent, and them with it.
+   *
+   * Another one was in the org before the rewind: the pass after this one
+   * reads what differs of it, and keeps its values before it writes over them.
+   */
+  values(
+    updateable: readonly string[],
+    isNew: (id: string) => boolean,
+  ): Array<Record<string, unknown>> {
+    const parentField =
+      this.objectApiName === ACCOUNT_CONTACT_RELATION ? CONTACT_FIELD : 'OpportunityId';
+    return [...this.found].flatMap(([place, id]) => {
+      const record = this.records[place];
+      const parent = record[parentField];
+      if (typeof parent !== 'string' || !isNew(parent)) return [];
+      const values = updateable.filter((field) => field in record);
+      if (values.length === 0) return [];
+      return [{ ...Object.fromEntries(values.map((field) => [field, record[field]])), Id: id }];
+    });
+  }
+}
+
+/** The key the org knows a record by, whichever length its Id is written in. */
+const keyOf = (id: string): string => id.slice(0, 15);
+
+/** Every row `soql` selects, its next pages read. */
+function allRowsOf(org: PlatformRecordsOrg): SoqlQuery {
+  return async (soql) => {
+    const rows: OrgRow[] = [];
+    let page = await org.query(soql);
+    for (;;) {
+      rows.push(...page.records);
+      if (page.done || !page.nextRecordsUrl) return rows;
+      page = await org.queryMore(page.nextRecordsUrl);
+    }
+  };
+}
+
+/** The contact each opportunity of `ids` holds now, by the opportunity's key. */
+async function contactsOfOpportunities(
+  query: SoqlQuery,
+  ids: readonly string[],
+): Promise<Map<string, string>> {
+  const contacts = new Map<string, string>();
+  if (ids.length === 0) return contacts;
+  const list = ids.map((id) => `'${sanitizeSoqlValue(id)}'`).join(', ');
+  for (const row of await query(
+    `SELECT Id, ${CONTACT_FIELD} FROM Opportunity WHERE Id IN (${list})`,
+  )) {
+    const contact = row[CONTACT_FIELD];
+    if (typeof row.Id === 'string' && typeof contact === 'string') {
+      contacts.set(keyOf(row.Id), contact);
+    }
+  }
+  return contacts;
+}
+
+/** The roles of `records` the platform wrote with an opportunity a rewind made again. */
+async function rolesWritten(
+  query: SoqlQuery,
+  records: ReadonlyArray<Record<string, unknown>>,
+  made: Recreated,
+): Promise<Map<number, string>> {
+  const opportunities = new Set<string>();
+  for (const { OpportunityId: id } of records) {
+    if (typeof id === 'string' && made.originalOf(keyOf(id)) !== undefined) opportunities.add(id);
+  }
+  const contacts = await contactsOfOpportunities(query, [...opportunities]);
+  if (contacts.size === 0) return new Map();
+  const { found } = await rolesThePlatformWrote(query, records, (id) => contacts.get(keyOf(id)));
+  return new Map([...found].map(([place, role]) => [place, String(role.Id)]));
+}
+
+/**
+ * Of `records`, a batch of `objectApiName` a rewind is about to make again,
+ * those the platform wrote already with a record made before them.
+ *
+ * One that already stands for another record of the checkpoint is left out:
+ * a second role of the same contact goes in as the checkpoint holds it.
+ *
+ * @param made - The records made again so far, those of this pass included.
+ */
+export async function platformRecordsOf(
+  org: PlatformRecordsOrg,
+  objectApiName: string,
+  records: ReadonlyArray<Record<string, unknown>>,
+  made: Recreated,
+): Promise<PlatformRecords> {
+  if (objectApiName !== ACCOUNT_CONTACT_RELATION && objectApiName !== OPPORTUNITY_CONTACT_ROLE) {
+    return new PlatformRecords(objectApiName, records);
+  }
+  const query = allRowsOf(org);
+  try {
+    const found =
+      objectApiName === ACCOUNT_CONTACT_RELATION
+        ? await directAccountContactRelations(query, records)
+        : await rolesWritten(query, records, made);
+    const free = [...found].filter(([, id]) => made.originalOf(keyOf(id)) === undefined);
+    return new PlatformRecords(objectApiName, records, new Map(free));
+  } catch (err: unknown) {
+    return new PlatformRecords(
+      objectApiName,
+      records,
+      new Map(),
+      `What the platform wrote itself could not be read (${extractErrorMessage(err)}): ` +
+        'made as the checkpoint holds it.',
+    );
+  }
+}
+
+/** The checkpoint a rewind makes records again from, as far as its contacts are sought. */
+interface HeldContacts {
+  snapshotId: string;
+  objects: ReadonlyArray<Pick<CheckpointObject, 'objectApiName'>>;
+}
+
+/** The contact of each person account of `accounts`, the checkpoint's beside the platform's new one. */
+async function personContactPairs(
+  org: PlatformRecordsOrg,
+  folder: CheckpointFolder,
+  checkpoint: HeldContacts,
+  accounts: ReadonlyArray<Pick<RecreatedPair, 'from' | 'to'>>,
+  notes: string[],
+): Promise<RecreatedPair[]> {
+  if (accounts.length === 0) return [];
+  if (!checkpoint.objects.some((object) => object.objectApiName === CONTACT)) return [];
+  let contacts: Map<string, string>;
+  try {
+    contacts = await personContactsOfAccounts(
+      allRowsOf(org),
+      accounts.map(({ to }) => to),
+    );
+  } catch (err: unknown) {
+    notes.push(
+      `The contacts of the person accounts made again could not be read (${extractErrorMessage(err)}): ` +
+        'a record that named one of them keeps the Id it had, which the org refuses.',
+    );
+    return [];
+  }
+  const now = new Map<string, string>();
+  for (const { from, to } of accounts) {
+    const contact = contacts.get(to);
+    if (contact !== undefined) now.set(keyOf(from), contact);
+  }
+  if (now.size === 0) return [];
+  const pairs: RecreatedPair[] = [];
+  // Read by the Ids the checkpoint holds: the pairs sought are its own.
+  const index = await SnapshotIndex.read(folder, checkpoint.snapshotId, CONTACT, Recreated.none);
+  for await (const row of index.records()) {
+    if (!isPersonAccountRow(row) || typeof row.AccountId !== 'string') continue;
+    const to = now.get(keyOf(row.AccountId));
+    if (to !== undefined) pairs.push({ objectApiName: CONTACT, from: String(row.Id), to });
+  }
+  return pairs;
+}
+
+/**
+ * `made`, with the contacts the platform wrote with the person accounts a pass
+ * made again, each paired with the one the checkpoint holds of that person,
+ * in the checkpoint's folder too: a case that named the first contact is made
+ * again naming the second. Read only when the pass made such an account.
+ *
+ * @param accounts - The person accounts made again, by the Ids the checkpoint
+ *   holds them by and the ones they have now.
+ * @param notes - Told when the org would not say which contacts those are.
+ */
+export async function withPersonContacts(
+  org: PlatformRecordsOrg,
+  folder: CheckpointFolder,
+  checkpoint: HeldContacts,
+  accounts: ReadonlyArray<Pick<RecreatedPair, 'from' | 'to'>>,
+  made: Recreated,
+  notes: string[],
+): Promise<Recreated> {
+  const pairs = await personContactPairs(org, folder, checkpoint, accounts, notes);
+  if (pairs.length === 0) return made;
+  await Recreated.add(folder, pairs);
+  return Recreated.read(folder);
+}

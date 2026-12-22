@@ -230,6 +230,7 @@ import {
 import {
   STATUS_LIFECYCLES,
   draftStartOf,
+  isPersonAccountRow,
   statusCategories,
   type StatusCategories,
 } from '../../core/common/platformRecords.js';
@@ -375,6 +376,7 @@ import {
   type RewindPlanLeft,
   type RewindPlanLeftReason,
 } from './rewindPlan.js';
+import { platformRecordsOf, withPersonContacts } from './rewindPlatformRecords.js';
 import {
   NotInBin,
   Recreated,
@@ -3609,13 +3611,14 @@ class Rewind {
    * The fields a record of `objectApiName` is made again with, as its
    * describe says now: of those the checkpoint compares, the ones the org
    * still has and lets the user set on a new record; and of them, the
-   * lookups, whose value names a record that may have been made again.
+   * lookups, whose value names a record that may have been made again, and
+   * those the user may change on a record that exists.
    *
    * @throws When the org would not describe it.
    */
   private async insertFieldsOf(
     objectApiName: string,
-  ): Promise<{ fields: string[]; lookups: string[] }> {
+  ): Promise<{ fields: string[]; lookups: string[]; updateable: string[] }> {
     let body = this.kept.bodies.get(objectApiName);
     if (body === undefined) {
       const answer = await this.kept.reader.describe(objectApiName);
@@ -3633,7 +3636,8 @@ class Rewind {
       this.request.checkpoint.ignoredFields,
     ).filter((field) => byName.get(field.toLowerCase())?.createable === true);
     const lookups = fields.filter((field) => byName.get(field.toLowerCase())?.type === 'reference');
-    return { fields: fields.map(assertSoqlIdentifier), lookups };
+    const updateable = fields.filter((field) => byName.get(field.toLowerCase())?.updateable);
+    return { fields: fields.map(assertSoqlIdentifier), lookups, updateable };
   }
 
   /**
@@ -3686,7 +3690,8 @@ class Rewind {
         tally.cancelled = true;
         continue;
       }
-      let insert: { fields: string[]; lookups: string[] };
+      let insert: { fields: string[]; lookups: string[]; updateable: string[] };
+      const people: RecreatedPair[] = [];
       try {
         insert = await this.insertFieldsOf(objectApiName);
       } catch (err: unknown) {
@@ -3787,13 +3792,22 @@ class Rewind {
             }
             return written;
           });
-          await journal.recreating(objectApiName, from);
-          const answers = saveAnswersOf(await this.org.create(objectApiName, records));
+          // What the platform wrote with a record made before is there already.
+          const theirs = await platformRecordsOf(this.org, objectApiName, records, made);
+          if (theirs.unread !== undefined) addReason(result.reasons, theirs.unread);
+          const sent = theirs.others(records);
+          await journal.recreating(objectApiName, theirs.others(from));
+          const answers = theirs.among(
+            sent.length > 0 ? saveAnswersOf(await this.org.create(objectApiName, sent)) : [],
+          );
           const pairs: RecreatedPair[] = [];
           batch.forEach((row, place) => {
             const answer = answers[place];
             if (answer?.success === true && typeof answer.id === 'string') {
               pairs.push({ objectApiName, from: from[place], to: answer.id });
+              if (objectApiName === ACCOUNT && isPersonAccountRow(row)) {
+                people.push({ objectApiName, from: from[place], to: answer.id });
+              }
               const owes = drafts.get(place);
               if (status !== undefined && owes !== undefined) {
                 const of = owedStatus.get(objectApiName) ?? [];
@@ -3810,9 +3824,10 @@ class Rewind {
             // Beside the checkpoint first, then in the journal: read again,
             // the checkpoint names them by their new Ids from now on.
             await Recreated.add(folder, pairs);
+            // The platform's go to the bin with their parent, which Undo deletes.
             await journal.recreated(
               objectApiName,
-              pairs.map((pair) => ({ from: pair.from, id: pair.to })),
+              pairs.flatMap(({ from, to }) => (theirs.holds(to) ? [] : [{ from, id: to }])),
             );
             await journal.wrote();
             tally.wrote = true;
@@ -3820,9 +3835,15 @@ class Rewind {
             for (const pair of pairs) madeNow.add(pair.from.slice(0, 15));
             made = await Recreated.read(folder);
           }
+          const values = theirs.values(insert.updateable, (id) => madeNow.has(heldKeyOf(id)));
+          const given = values.length > 0 ? await this.org.update(objectApiName, values) : [];
+          for (const { success, error } of saveAnswersOf(given)) {
+            if (!success) addReason(result.reasons, error ?? 'The org gave no answer for it.');
+          }
         }
         tally.recreate(result);
       }
+      made = await withPersonContacts(this.org, folder, checkpoint, people, made, this.notes);
     }
     await this.fillOwed(owed, made, madeNow, tally);
     await this.giveStatusesBack(owedStatus, tally);
