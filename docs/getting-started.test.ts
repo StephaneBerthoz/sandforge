@@ -290,6 +290,22 @@ describe('docs/launcher-and-home.md', () => {
     expect(bullet(body, EN.sidePanel.group.automate)).toContain('(mcp.md)');
   });
 
+  it('says the agent panel leads, in VS Code, with the button that adds the server for GitHub Copilot', () => {
+    const PANEL = read('packages/webview/src/components/ui/AgentMcpSetup.tsx');
+    // Positive control: the panel draws the editor's install link above the line it copies.
+    expect(PANEL).toContain("t('sidePanel.agent.addToVsCode')");
+    expect(PANEL.indexOf("t('sidePanel.agent.addToVsCode')")).toBeLessThan(
+      PANEL.indexOf('data-testid={`${testId}-line`}'),
+    );
+    const label = (EN.sidePanel as unknown as { agent: { addToVsCode: string } }).agent.addToVsCode;
+    const automate = bullet(body, EN.sidePanel.group.automate);
+
+    expect(automate).toContain(`in VS Code, first **${asWritten(label)}**`);
+    expect(automate.indexOf(`**${asWritten(label)}**`)).toBeLessThan(
+      automate.indexOf('`.mcp.json`'),
+    );
+  });
+
   it('names no section the launcher no longer has', () => {
     for (const gone of [
       'Advanced',
