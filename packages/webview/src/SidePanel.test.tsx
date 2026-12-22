@@ -214,7 +214,7 @@ describe('SidePanel', () => {
     fireEvent.click(hero);
     expect(mockPostMessage).toHaveBeenCalledWith({
       type: 'sidebar:navigate',
-      payload: { route: 'orgs' },
+      payload: { route: 'orgs', intent: { reconnectOrgId: 'org-1' } },
     });
   });
 

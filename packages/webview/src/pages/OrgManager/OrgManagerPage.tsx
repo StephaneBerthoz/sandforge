@@ -49,6 +49,7 @@ import { CliStatusNotice } from './CliStatusNotice';
 import { useCliStatus } from './useCliStatus';
 import { DisconnectBackups, DisconnectCheckpoints, useKeptListing } from './DisconnectBackups';
 import { canFill, orgToFill } from '../../utils/orgToFill';
+import { scratchExpiredOn } from '../../utils/orgFormatters';
 import { fillIntentOf } from '../../navigation/heroFor';
 import { ErrorExplanation } from '../../components/ui/ErrorExplanation';
 import { ConnectionHelp } from '../../components/ui/runReportParts';
@@ -436,6 +437,7 @@ export const OrgManagerPage: React.FC = () => {
       useOrgStore.getState().setOrgs(orgListQuery.data.orgs);
     }
   }, [orgListQuery.data]);
+  const orgsListed = Boolean(orgListQuery.data);
 
   const connectMutation = useBridgeMutation<OrgStatusPayload>('org:connect', {
     responseType: 'org:statusChanged',
@@ -500,6 +502,8 @@ export const OrgManagerPage: React.FC = () => {
   const connectHint = connectError ? bannerHintOf(connectError, connectErrorCode) : null;
   /** The way in last tried: a report of its failure names its button. */
   const [triedMethod, setTriedMethod] = useState<AuthMethod | null>(null);
+  /** The org whose Reconnect asked the CLI for it again, last. */
+  const [reconnecting, setReconnecting] = useState<SalesforceOrg | null>(null);
 
   const connectMutate = connectMutation.mutate;
   const connectReset = connectMutation.reset;
@@ -541,6 +545,7 @@ export const OrgManagerPage: React.FC = () => {
         .orgs.every((org) => org.status !== 'connected');
       setJustConnectedId(null);
       setTriedMethod(payload.authMethod);
+      setReconnecting(null);
       // The request that is not starting is cleared, so an earlier failure of
       // one method never sits in the banner above an attempt with the other —
       // and a device sign-in still waiting (the empty state and Reconnect can
@@ -604,6 +609,23 @@ export const OrgManagerPage: React.FC = () => {
   useEffect(() => {
     if (noCliOrgs) setActiveMethod('oauth_web');
   }, [noCliOrgs]);
+
+  // A Reconnect whose login the CLI can no longer renew opens the same
+  // sign-in, on the org's own login page and under its alias: it ended on a
+  // red error that named a command to type.
+  const cliLoginEnded = connectMutation.errorCode === 'CLI_LOGIN_ENDED';
+  useEffect(() => {
+    if (!cliLoginEnded) return;
+    focusNext.current = submitRef;
+    setActiveMethod('oauth_web');
+    if (!reconnecting) return;
+    const login = reconnectLogin(reconnecting);
+    setLoginChoice(login.choice);
+    setCustomLoginUrl(login.myDomain);
+    // An org the CLI holds no alias for goes by its username here, which is no
+    // alias to give it.
+    setAlias(/^[\w.-]+$/.test(reconnecting.alias) ? reconnecting.alias : '');
+  }, [cliLoginEnded, reconnecting]);
 
   useMessageListener('org:device-code', (message: BaseMessage) => {
     if (!deviceRequestId || message.correlationId !== deviceRequestId) return;
@@ -757,6 +779,7 @@ export const OrgManagerPage: React.FC = () => {
           loginUrl: '',
           usernames: [org.username],
         });
+        setReconnecting(org);
         return;
       }
       // The form it reopens replaces a device code still waiting, if any.
@@ -773,9 +796,9 @@ export const OrgManagerPage: React.FC = () => {
   );
 
   // What this page was opened to start: an import from the CLI or the browser
-  // sign-in, from the launcher's first card, or the Reconnect of an org whose
-  // session expired during a run. Read from the store, as it arrives after a
-  // new panel's first render, and cleared once done.
+  // sign-in, from the launcher's first card, or the Reconnect of an org, from
+  // its hero, Home's, or a run its session ended in. Read from the store, as it
+  // arrives after a new panel's first render, and cleared once done.
   const navigationIntent = useAppStore((s) => s.navigationIntent);
   const clearNavigationIntent = useAppStore((s) => s.clearNavigationIntent);
   useEffect(() => {
@@ -787,12 +810,17 @@ export const OrgManagerPage: React.FC = () => {
       clearNavigationIntent();
       setActiveMethod('oauth_web');
     } else if (navigationIntent.reconnectOrgId) {
-      const org = orgs.find((candidate) => candidate.id === navigationIntent.reconnectOrgId);
-      if (!org) return;
+      const org = useOrgStore
+        .getState()
+        .orgs.find((candidate) => candidate.id === navigationIntent.reconnectOrgId);
+      // Not listed yet: it waits for the list. Not in it: the page opens as it
+      // always does, and an org added later is not reconnected for it.
+      if (!org && !orgsListed) return;
       clearNavigationIntent();
-      handleReconnect(org);
+      // A scratch org past its date is gone: its card says so.
+      if (org && !scratchExpiredOn(org)) handleReconnect(org);
     }
-  }, [navigationIntent, clearNavigationIntent, handleConnect, handleReconnect, orgs]);
+  }, [navigationIntent, clearNavigationIntent, handleConnect, handleReconnect, orgs, orgsListed]);
 
   const handleEdit = useCallback((org: SalesforceOrg) => {
     setEditingOrg(org);
@@ -1010,6 +1038,19 @@ export const OrgManagerPage: React.FC = () => {
           </div>
         )}
 
+        {cliLoginEnded && (
+          <div
+            className="border-t border-(--sf-border) bg-(--sf-bg-secondary) px-4 py-2 text-xs text-text-primary"
+            role="status"
+            data-testid="org-cli-login-ended"
+          >
+            {reconnecting && (
+              <span className="font-semibold">{orgDisplayName(reconnecting)}: </span>
+            )}
+            {t('errors.cliLoginEnded.explanation')} {t('errors.cliLoginEnded.action')}
+          </div>
+        )}
+
         {updateMutation.error && (
           <div
             className="border-t border-(--sf-border) bg-(--sf-bg-secondary) px-4 py-2 text-xs text-status-error"
@@ -1032,7 +1073,7 @@ export const OrgManagerPage: React.FC = () => {
 
         {/* Connect failure — surfaced in the banner so it is visible for the
             form-less methods (sfdx_import) too. `mutate` clears it on retry. */}
-        {connectError && !noCliOrgs && (
+        {connectError && !noCliOrgs && !cliLoginEnded && (
           <div
             className="border-t border-(--sf-border) bg-(--sf-bg-secondary) px-4 py-2 text-xs text-status-error"
             role="alert"

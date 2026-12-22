@@ -786,6 +786,7 @@ describe('translateError in every other module', () => {
       'ORG_AUTH_EXPIRED',
       'ORG_TEMPORARILY_UNREACHABLE',
       'NO_CLI_ORGS',
+      'CLI_LOGIN_ENDED',
     ]) {
       expect({ code, known: isCataloguedErrorCode(code) }).toEqual({ code, known: true });
     }
@@ -932,6 +933,7 @@ describe('the connection errors a panel words by their code', () => {
       'errors.orgTemporarilyUnreachable.action',
     );
     expect(panelWordingOf('NO_CLI_ORGS')?.explanationKey).toBe('errors.noCliOrgs.explanation');
+    expect(panelWordingOf('CLI_LOGIN_ENDED')?.actionKey).toBe('errors.cliLoginEnded.action');
     expect(panelWordingOf('DUPLICATE_VALUE')).toBeUndefined();
     expect(panelWordingOf(null)).toBeUndefined();
   });

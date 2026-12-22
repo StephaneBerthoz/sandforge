@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { OrgHandler } from './OrgHandler';
+import { CLI_LOGIN_ENDED_MESSAGE, OrgHandler } from './OrgHandler';
 import type { HandlerDeps } from './HandlerTypes';
 import type { BaseMessage, SalesforceOrg, UUID } from '@sandforge/shared';
 import {
@@ -956,6 +956,57 @@ describe('OrgHandler', () => {
           'RefreshTokenAuthError). Log in to each again with the CLI, or use Log ' +
           'in with your browser; a scratch org past its date is gone, create a new one.',
       });
+    });
+  });
+
+  describe('the Reconnect of one org whose login the CLI can no longer renew', () => {
+    /** The CLI leaves the org asked for out, for `reason`. */
+    const reconnect = async (reason: string): Promise<Array<BaseMessage & { payload: object }>> => {
+      deps.sfdxBridge = {
+        isCliAvailable: vi.fn().mockResolvedValue(true),
+        cliTimedOut: () => false,
+        findOrgs: vi.fn(
+          async (_users: string[], onUnreadable: (org: SfdxUnreadableOrg) => void) => {
+            onUnreadable({
+              username: 'dev@acme.example',
+              alias: 'acme-dev',
+              orgId: '00D000000000003AAA',
+              reason,
+              why: 'notConnected',
+            });
+            return [];
+          },
+        ),
+      } as unknown as HandlerDeps['sfdxBridge'];
+      await handler.handle(
+        createMsg('org:connect', {
+          orgId: '',
+          authMethod: 'sfdx_import',
+          usernames: ['dev@acme.example'],
+        }),
+      );
+      return (deps.broker.postToWebview as ReturnType<typeof vi.fn>).mock.calls.map(
+        ([m]) => m as BaseMessage & { payload: object },
+      );
+    };
+
+    it('answers a code of its own, with no toast: the page opens the browser sign-in', async () => {
+      const posted = await reconnect('the CLI reports RefreshTokenAuthError');
+
+      expect(posted.find((m) => m.type === 'org:error')?.payload).toMatchObject({
+        code: 'CLI_LOGIN_ENDED',
+        message: CLI_LOGIN_ENDED_MESSAGE,
+      });
+      expect(posted.some((m) => m.type === 'notification')).toBe(false);
+    });
+
+    it('keeps the words of a scratch org past its date, which no login brings back', async () => {
+      const posted = await reconnect('a scratch org that expired on 2026-10-01');
+
+      const error = posted.find((m) => m.type === 'org:error')?.payload;
+      expect(error).toMatchObject({ code: 'SFDX_IMPORT_FAILED' });
+      expect(JSON.stringify(error)).toContain('expired on 2026-10-01');
+      expect(JSON.stringify(error)).toContain('create a new one');
     });
   });
 

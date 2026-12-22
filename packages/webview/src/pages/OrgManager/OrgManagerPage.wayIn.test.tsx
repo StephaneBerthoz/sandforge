@@ -1,5 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import type { SalesforceOrg } from '@sandforge/shared';
 import '../../i18n';
 import { useAppStore } from '../../stores/useAppStore';
 import { useOrgStore } from '../../stores/useOrgStore';
@@ -212,5 +213,86 @@ describe('a browser sign-in that waits', () => {
     expect(screen.getByTestId('org-connect-error')).toBeDefined();
     expect(screen.getByTestId('org-web-choice')).toBeDefined();
     expect(posted('org:connect:cancel')).toHaveLength(0);
+  });
+});
+
+describe('the Reconnect of an org, asked from the launcher or Home', () => {
+  const uat = {
+    id: 'org-uat',
+    orgId: 'org-uat',
+    alias: 'uat',
+    username: 'admin@acme.example',
+    instanceUrl: 'https://acme--uat.sandbox.my.salesforce.com',
+    orgType: 'Sandbox',
+    authMethod: 'sfdx_import',
+    status: 'expired',
+    tags: [],
+    appearance: { color: 'blue', icon: 'cloud', position: 0 },
+  } as unknown as SalesforceOrg;
+
+  /** The page as the launcher's hero opens it: the org asked for, the list not in yet. */
+  const openOn = (reconnectOrgId: string, orgs: SalesforceOrg[] = [uat]): void => {
+    useAppStore.getState().navigate('orgs', { reconnectOrgId });
+    render(<OrgManagerPage />);
+    expect(posted('org:connect')).toHaveLength(0);
+    answer('org:list', 'org:list:response', { orgs });
+  };
+
+  it('starts at once, on that org alone, and a login still good is enough', () => {
+    openOn('org-uat');
+
+    expect(posted('org:connect').map((message) => message.payload)).toEqual([
+      expect.objectContaining({ authMethod: 'sfdx_import', usernames: ['admin@acme.example'] }),
+    ]);
+    expect(useAppStore.getState().navigationIntent).toBeNull();
+
+    answer('org:connect', 'org:statusChanged', { orgId: 'org-uat', status: 'connected' });
+    expect(screen.queryByTestId('org-inline-form')).toBeNull();
+    expect(posted('org:connect')).toHaveLength(1);
+  });
+
+  it('opens the browser sign-in filled for the org when its login has ended', () => {
+    openOn('org-uat');
+    refuse('CLI_LOGIN_ENDED', 'said by the host in English');
+
+    const said = screen.getByTestId('org-cli-login-ended');
+    expect(said.textContent).toBe(
+      "uat: The Salesforce CLI's login for this org has ended. Log in again with your browser.",
+    );
+    expect(screen.queryByTestId('org-connect-error')).toBeNull();
+    expect((screen.getByTestId('inline-alias-input') as HTMLInputElement).value).toBe('uat');
+    expect((screen.getByTestId('inline-my-domain-input') as HTMLInputElement).value).toBe(
+      'https://acme--uat.sandbox.my.salesforce.com',
+    );
+    expect(document.activeElement).toBe(screen.getByTestId('org-inline-connect'));
+
+    click('org-inline-connect');
+    expect(posted('org:connect')[1].payload).toMatchObject({
+      authMethod: 'oauth_web',
+      alias: 'uat',
+      loginUrl: 'https://acme--uat.sandbox.my.salesforce.com',
+    });
+  });
+
+  it('never gives the username of an org without an alias as one', () => {
+    openOn('org-uat', [{ ...uat, alias: 'admin@acme.example' }]);
+    refuse('CLI_LOGIN_ENDED');
+
+    expect((screen.getByTestId('inline-alias-input') as HTMLInputElement).value).toBe('');
+    expect(screen.getByTestId('org-cli-login-ended').textContent).not.toContain('admin@');
+  });
+
+  it('opens the page as it always does for an org it does not hold, now or later', () => {
+    openOn('org-gone');
+    expect(useAppStore.getState().navigationIntent).toBeNull();
+
+    act(() => useOrgStore.setState({ orgs: [uat, { ...uat, id: 'org-gone' }] }));
+    expect(posted('org:connect')).toHaveLength(0);
+  });
+
+  it('starts nothing for a scratch org past its date, whose card says why', () => {
+    openOn('org-uat', [{ ...uat, orgType: 'Scratch', metadata: { expirationDate: '2026-01-31' } }]);
+    expect(posted('org:connect')).toHaveLength(0);
+    expect(screen.getByTestId('org-scratch-expired-org-uat')).toBeDefined();
   });
 });

@@ -267,12 +267,13 @@ export const BridgeProvider: React.FC<BridgeProviderProps> = ({ children }) => {
   // What the command that opened this panel asked its page to start: the
   // launcher's first card opens Organizations on an import from the CLI or on
   // the browser sign-in, and its hero opens Seed on the fill of the one org to
-  // fill. The page reads it from the store, whenever it mounts.
+  // fill, or Organizations on the Reconnect of one whose session ended. The page reads it from the store, whenever it mounts.
   useMessageListener<NavigationIntentMessage>('navigation:intent', (msg) => {
-    const { route, orgAction, seedMode, targetOrgId, seedSection } = msg.payload;
+    const { route, orgAction, reconnectOrgId, seedMode, targetOrgId, seedSection } = msg.payload;
     if (!(ALL_ROUTES as readonly string[]).includes(route)) return;
     useAppStore.getState().navigate(route as ModuleRoute, {
       ...(orgAction ? { orgAction } : {}),
+      ...(reconnectOrgId ? { reconnectOrgId } : {}),
       ...(seedMode === 'fill' && targetOrgId ? { seedMode, targetOrgId } : {}),
       ...(seedSection ? { seedSection } : {}),
     });

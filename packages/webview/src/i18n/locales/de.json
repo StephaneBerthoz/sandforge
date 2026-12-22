@@ -6604,7 +6604,7 @@
     },
     "reconnect": {
       "title": "{{alias}} erneut verbinden",
-      "desc": "Die Sitzung ist abgelaufen: unter Organisationen erneut anmelden"
+      "desc": "Die Sitzung ist abgelaufen: erneut verbinden"
     },
     "addSandbox": {
       "title": "Die zu befüllende Sandbox hinzufügen",
@@ -8662,6 +8662,10 @@
     "nothingToClone": {
       "explanation": "Jedes Objekt der Quell-Org, das Datensätze enthält, ist von diesem Klon der gesamten Org ausgenommen: Es gibt nichts zu klonen. Nichts wurde geschrieben.",
       "action": "Wählen Sie in der Überprüfung mindestens ein Objekt aus und führen Sie den Klon erneut aus."
+    },
+    "cliLoginEnded": {
+      "explanation": "Die Anmeldung der Salesforce CLI bei dieser Org ist abgelaufen.",
+      "action": "Melden Sie sich erneut im Browser an."
     }
   },
   "moduleSummary": {

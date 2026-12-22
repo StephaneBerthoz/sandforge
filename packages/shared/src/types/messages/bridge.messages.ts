@@ -79,13 +79,16 @@ export type OrgPageAction = 'import-cli' | 'login-web';
  * command named what the page should start. The launcher's first card, shown
  * while no org is registered, opens Organizations on an import from the
  * Salesforce CLI or on the browser sign-in: it opened nothing, and the way to
- * connect was the last entry of the org list's dropdown.
+ * connect was the last entry of the org list's dropdown. Its "Reconnect" hero
+ * opens Organizations on the Reconnect of the org it names.
  */
 export interface NavigationIntentMessage extends BaseMessage {
   type: 'navigation:intent';
   payload: {
     route: string;
     orgAction?: OrgPageAction;
+    /** The org whose Reconnect Organizations runs as it opens. */
+    reconnectOrgId?: string;
     /**
      * Seed asked to fill the org `targetOrgId` names, as the launcher's hero
      * asks it: on the org's own objects that hold no record, else from its

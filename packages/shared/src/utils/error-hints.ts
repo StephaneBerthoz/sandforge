@@ -518,6 +518,14 @@ const CATALOGUE: Readonly<Record<string, Entry>> = {
     wordsTheMessage: true,
     keys: ['errors.noCliOrgs.explanation', 'errors.noCliOrgs.action'],
   },
+  // A Reconnect whose login the CLI can no longer renew: Organizations opens
+  // the browser sign-in on that org.
+  CLI_LOGIN_ENDED: {
+    severity: 'info',
+    own: true,
+    wordsTheMessage: true,
+    keys: ['errors.cliLoginEnded.explanation', 'errors.cliLoginEnded.action'],
+  },
   // A Sync run its write gate stopped before its first write, past what the
   // target has left of its data storage or of today's emails, declined by the
   // user or with nobody to ask; and an insert that could not tell what

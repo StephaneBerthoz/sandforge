@@ -782,7 +782,11 @@ export const SidePanel: React.FC = () => {
    */
   const navigate = (
     route: string,
-    intent?: { orgAction: OrgPageAction } | FillIntent | { seedSection: 'scenario' },
+    intent?:
+      | { orgAction: OrgPageAction }
+      | { reconnectOrgId: string }
+      | FillIntent
+      | { seedSection: 'scenario' },
   ): void => {
     setActiveRoute(route);
     vscodeApi.postMessage({
@@ -1151,7 +1155,7 @@ export const SidePanel: React.FC = () => {
             icon={<Plug className="w-4 h-4 text-status-warning" />}
             verb={t('sidePanel.reconnect.title', { alias: hero.alias })}
             title={t('sidePanel.reconnect.desc')}
-            onClick={() => navigate('orgs')}
+            onClick={() => navigate('orgs', { reconnectOrgId: hero.orgId })}
           />
         ) : (
           <HeroCard
@@ -1159,7 +1163,7 @@ export const SidePanel: React.FC = () => {
             icon={<Plug className="w-5 h-5 text-status-warning" />}
             verb={t('sidePanel.reconnect.title', { alias: hero.alias })}
             detail={t('sidePanel.reconnect.desc')}
-            onClick={() => navigate('orgs')}
+            onClick={() => navigate('orgs', { reconnectOrgId: hero.orgId })}
           />
         ))}
 

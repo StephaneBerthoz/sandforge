@@ -526,10 +526,10 @@ export const HomePage: React.FC = () => {
               <div className="mt-auto">
                 <Button
                   variant="primary"
-                  onClick={() => navigate('orgs')}
+                  onClick={() => navigate('orgs', { reconnectOrgId: hero.orgId })}
                   data-testid="home-reconnect-btn"
                 >
-                  {t('home.openOpModule', { module: t('nav.orgs') })}
+                  {t('sidePanel.reconnect.title', { alias: hero.alias })}
                 </Button>
               </div>
             </div>

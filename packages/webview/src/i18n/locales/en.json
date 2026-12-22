@@ -6604,7 +6604,7 @@
     },
     "reconnect": {
       "title": "Reconnect {{alias}}",
-      "desc": "Its session has ended: sign in again from Organizations"
+      "desc": "Its session has ended: connect it again"
     },
     "addSandbox": {
       "title": "Add the sandbox to fill",
@@ -8662,6 +8662,10 @@
     "nothingToClone": {
       "explanation": "Every object of the source org that holds records is left out of this clone of the whole org, so there is nothing to clone. Nothing was written.",
       "action": "Tick at least one object on Review, then execute the clone again."
+    },
+    "cliLoginEnded": {
+      "explanation": "The Salesforce CLI's login for this org has ended.",
+      "action": "Log in again with your browser."
     }
   },
   "moduleSummary": {

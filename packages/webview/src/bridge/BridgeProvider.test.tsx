@@ -675,6 +675,27 @@ describe('BridgeProvider', () => {
     });
   });
 
+  it("opens Organizations on the Reconnect of the org the launcher's hero named", () => {
+    useAppStore.setState({ currentRoute: 'home', navigationIntent: null });
+    render(
+      <BridgeProvider>
+        <div />
+      </BridgeProvider>,
+    );
+
+    fireMessage({
+      id: 'intent-reconnect',
+      type: 'navigation:intent',
+      timestamp: Date.now(),
+      payload: { route: 'orgs', reconnectOrgId: 'org-dev' },
+    });
+
+    expect(useAppStore.getState().navigationIntent).toEqual({
+      route: 'orgs',
+      reconnectOrgId: 'org-dev',
+    });
+  });
+
   it("opens Seed on the fill of the org the launcher's hero named", () => {
     useAppStore.setState({ currentRoute: 'home', navigationIntent: null });
     render(

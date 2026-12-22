@@ -47,6 +47,7 @@ import type {
   SfdxUnreadableOrg,
 } from '../../core/connection/SfdxBridge.js';
 import { ExternalBrowserAdapter } from '../../adapters/browser/ExternalBrowserAdapter.js';
+import { cliLoginEnded } from '../../core/connection/cliLoginEnded.js';
 import { countCliOrgs, registeredIn, type CliOrgOnFile } from '../../core/connection/sfCliOrgs.js';
 import { sandboxTypesOf } from '../../core/connection/sandboxTypes.js';
 import { homedir } from 'node:os';
@@ -114,6 +115,10 @@ const CLI_IMPORT_ONE_TIMEOUT_MS = 120_000;
  */
 export const NO_CLI_ORGS_MESSAGE =
   'The Salesforce CLI holds no connected org yet. Use Log in with your browser on the Organizations page: it opens the Salesforce login page.';
+
+/** What an import of one org says when the CLI can no longer renew its login. */
+export const CLI_LOGIN_ENDED_MESSAGE =
+  "The Salesforce CLI's login for this org has ended. Log in again with your browser.";
 
 /**
  * The users an import from the CLI is told to bring in: written as the CLI
@@ -410,7 +415,9 @@ export class OrgHandler implements DomainHandler {
    * one org is answered instead with the list to choose from (`org:cli-orgs`,
    * read from its files: no process, no org called), and nothing is imported
    * until the page names the orgs ticked. Those are found with an `sf org
-   * display` each, which calls that org and no other.
+   * display` each, which calls that org and no other. One org named, as a
+   * Reconnect names it, whose login the CLI can no longer renew is answered
+   * under a code of its own (`CLI_LOGIN_ENDED`).
    */
   private async handleSfdxImport(msg: InboundRequest, usernames: unknown): Promise<void> {
     let chosen: string[] | undefined;
@@ -445,6 +452,13 @@ export class OrgHandler implements DomainHandler {
           : await this.deps.sfdxBridge.findOrgs(chosen, leftOut);
       if (results.length === 0 && unreadable.length > 0) {
         const message = this.reportUnreadable(unreadable);
+        // One org whose login ended is no failure of the import: the page opens
+        // the browser sign-in on it and says why, where a red error named the
+        // command to type.
+        if (chosen?.length === 1 && unreadable.every((org) => cliLoginEnded(org.reason))) {
+          this.failConnect(msg, CLI_LOGIN_ENDED_MESSAGE, 'CLI_LOGIN_ENDED');
+          return;
+        }
         sendNotification(this.deps, 'error', 'Import Failed', message);
         this.failConnect(msg, message, 'SFDX_IMPORT_FAILED');
         return;

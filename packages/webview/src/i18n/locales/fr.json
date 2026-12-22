@@ -6604,7 +6604,7 @@
     },
     "reconnect": {
       "title": "Reconnecter {{alias}}",
-      "desc": "Sa session a pris fin : reconnectez-la depuis Organisations"
+      "desc": "Sa session a pris fin : reconnectez-la"
     },
     "addSandbox": {
       "title": "Ajouter la sandbox à remplir",
@@ -8662,6 +8662,10 @@
     "nothingToClone": {
       "explanation": "Chaque objet de l'org source qui contient des enregistrements est laissé de côté par ce clonage de toute l'org : il n'y a rien à cloner. Rien n'a été écrit.",
       "action": "Cochez au moins un objet dans la revue, puis exécutez à nouveau le clonage."
+    },
+    "cliLoginEnded": {
+      "explanation": "La connexion de cette org dans la Salesforce CLI a pris fin.",
+      "action": "Reconnectez-vous dans le navigateur."
     }
   },
   "moduleSummary": {

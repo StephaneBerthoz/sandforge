@@ -51,6 +51,23 @@ describe('intentMessageFor', () => {
     expect(moduleIntentSchema.safeParse({ orgAction: 'login-web' }).success).toBe(true);
   });
 
+  it('hands Organizations the org to reconnect, and refuses none or another key', () => {
+    expect(
+      intentMessageFor('orgs', { reconnectOrgId: '00DXX0000000001' }, 'intent-14'),
+    ).toMatchObject({
+      type: 'navigation:intent',
+      payload: { route: 'orgs', reconnectOrgId: '00DXX0000000001' },
+    });
+    expect(intentMessageFor('orgs', { reconnectOrgId: '' }, 'intent-15')).toBeUndefined();
+    expect(
+      intentMessageFor(
+        'orgs',
+        { reconnectOrgId: '00DXX0000000001', orgAction: 'import-cli' },
+        'intent-16',
+      ),
+    ).toBeUndefined();
+  });
+
   it("hands Seed the fill of the org the launcher's hero names", () => {
     const message = intentMessageFor(
       'seed',

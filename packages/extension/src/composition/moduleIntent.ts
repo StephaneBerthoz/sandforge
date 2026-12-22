@@ -9,12 +9,15 @@ import type { NavigationIntentMessage } from '@sandforge/shared';
  * fill of that org: on the org's own objects that hold no record, else on the
  * gallery — the launcher cannot read the org, and Seed does. Its row under
  * Fill an org opens Seed on its test data for an Agentforce agent, which sat
- * under the template gallery with nothing outside Seed naming it. A command
+ * under the template gallery with nothing outside Seed naming it. Its hero of
+ * an org whose session ended opens Organizations on the Reconnect of that org,
+ * which it named and left to be clicked again on its card. A command
  * can be run from anywhere with any argument, so anything else is refused:
  * the page opens as it always does.
  */
 export const moduleIntentSchema = z.union([
   z.object({ orgAction: z.enum(['import-cli', 'login-web']) }).strict(),
+  z.object({ reconnectOrgId: z.string().min(1).max(128) }).strict(),
   z.object({ seedMode: z.literal('fill'), targetOrgId: z.string().min(1).max(128) }).strict(),
   z.object({ seedSection: z.enum(['scenario']) }).strict(),
 ]);

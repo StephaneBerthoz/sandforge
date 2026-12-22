@@ -6604,7 +6604,7 @@
     },
     "reconnect": {
       "title": "Volver a conectar {{alias}}",
-      "desc": "Su sesión terminó: vuelva a iniciar sesión desde Organizaciones"
+      "desc": "Su sesión terminó: vuelva a conectarla"
     },
     "addSandbox": {
       "title": "Añadir el sandbox que llenar",
@@ -8662,6 +8662,10 @@
     "nothingToClone": {
       "explanation": "Cada objeto de la org de origen que contiene registros queda fuera de este clon de toda la org: no hay nada que clonar. No se escribió nada.",
       "action": "Marque al menos un objeto en la revisión y vuelva a ejecutar el clon."
+    },
+    "cliLoginEnded": {
+      "explanation": "El inicio de sesión de esta org en la Salesforce CLI ha terminado.",
+      "action": "Vuelva a iniciar sesión en el navegador."
     }
   },
   "moduleSummary": {

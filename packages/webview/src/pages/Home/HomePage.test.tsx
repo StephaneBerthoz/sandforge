@@ -427,9 +427,14 @@ describe('HomePage', () => {
     expect(screen.queryByTestId('getting-started-card')).toBeNull();
     const hero = screen.getByTestId('home-reconnect-hero');
     expect(within(hero).getByRole('heading', { level: 1 }).textContent).toBe('Reconnect QASandbox');
-    expect(hero.textContent).toContain('Its session has ended: sign in again from Organizations');
-    fireEvent.click(within(hero).getByRole('button', { name: 'Open Organizations' }));
+    expect(hero.textContent).toContain('Its session has ended: connect it again');
+    fireEvent.click(within(hero).getByRole('button', { name: 'Reconnect QASandbox' }));
     expect(useAppStore.getState().currentRoute).toBe('orgs');
+    // The Reconnect of the org it names, not its page to look for the card on.
+    expect(useAppStore.getState().navigationIntent).toEqual({
+      route: 'orgs',
+      reconnectOrgId: 'org-2',
+    });
   });
 
   it('asks where every registered org stands after a refresh once the list is in, and not before', () => {

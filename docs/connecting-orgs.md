@@ -25,6 +25,10 @@ The page says which of the two it is: no `sf` was found, with a link to Salesfor
 
 When a connection still fails, the page links to [what to check](faq.md#cannot-connect-to-org), then to **Report this connection problem**, which opens the bug form on GitHub with the facts that find the cause and three questions to answer. Nothing is published until you submit it.
 
+## Reconnecting an org
+
+An org whose session ended says so on its card. **Try Reconnect** there, and **Reconnect \<alias\>** on the launcher and on Home, ask the Salesforce CLI for that org alone: when its login is still good, the org is back at once. When the login has ended, the page says it and opens **Log in with your browser** filled in with the org's own login URL and its alias. The org keeps its colour, tags and Staging mark.
+
 ## Login URL and My Domain
 
 A sandbox or a scratch org logs in at `test.salesforce.com`; a Developer Edition, a Trailhead playground and production log in at `login.salesforce.com`. Log in with your browser has a button for each; Username/Password, JWT and Device Flow have them in **Login URL**. For an org that blocks both, pick **Custom domain (My Domain)…** and type its login URL, as Setup → My Domain shows it (for example `https://yourcompany--uat.sandbox.my.salesforce.com`).
