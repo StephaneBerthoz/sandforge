@@ -356,6 +356,40 @@ describe('RealtimeSession', () => {
     expect(again.error).toContain('no longer held');
   });
 
+  it('refuses to write a held change once a later change of its record was written', async () => {
+    // Decided for the source, the held change wrote its older values over the
+    // later one, already in the target.
+    const applier: ChangeApplier = {
+      apply: vi.fn(async (events: readonly ChangeEvent[]) =>
+        events[0].replayId === 3
+          ? { results: [{ outcome: 'held' as const }], held: [heldLead] }
+          : { results: [{ outcome: 'applied' as const }], held: [] },
+      ),
+      resolve: vi.fn(async () => ({ success: true, resolvedValues: {} })),
+    };
+    const { subject, transport } = session({ appliers: new Map([['Lead', applier]]) });
+    await subject.start();
+    transport.send('/data/LeadChangeEvent', wire(3, 'Lead', { recordIds: [heldLead.recordId] }));
+    await vi.advanceTimersByTimeAsync(150);
+    transport.send('/data/LeadChangeEvent', wire(4, 'Lead', { recordIds: [heldLead.recordId] }));
+    await vi.advanceTimersByTimeAsync(150);
+
+    const written = await subject.resolveConflict(heldLead.conflictId, 'source_wins');
+    expect(written).toEqual({
+      success: false,
+      resolvedValues: {},
+      error:
+        'A later change of this record was written to the target after this one was held: ' +
+        'written now, it would put older values over it. Keep the target, which holds the ' +
+        'later change.',
+    });
+    expect(applier.resolve).not.toHaveBeenCalled();
+
+    const kept = await subject.resolveConflict(heldLead.conflictId, 'target_wins');
+    expect(kept.success).toBe(true);
+    expect(applier.resolve).toHaveBeenCalledWith(heldLead, 'target_wins', undefined);
+  });
+
   it('stops without processing what it had not got to, so the next session replays it', async () => {
     const applier: ChangeApplier = {
       apply: vi.fn(async () => ({ results: [{ outcome: 'held' as const }], held: [heldLead] })),

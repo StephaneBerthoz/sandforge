@@ -113,6 +113,11 @@ export class RealtimeSession {
   private flushing: Promise<void> = Promise.resolve();
 
   private readonly held = new Map<string, { change: HeldChange; applier: ChangeApplier }>();
+  /**
+   * Per record a change of it is held for, `${objectApiName}:${recordId}`, the
+   * latest change of it written since.
+   */
+  private readonly lastWritten = new Map<string, number>();
 
   private startedAt = 0;
   private lastEventAt: number | undefined;
@@ -194,6 +199,7 @@ export class RealtimeSession {
     await this.flushing;
     const dropped = this.held.size;
     this.held.clear();
+    this.lastWritten.clear();
     return dropped;
   }
 
@@ -249,6 +255,20 @@ export class RealtimeSession {
         error:
           'This change is no longer held: the session that held it has stopped, or it was ' +
           'already decided.',
+      };
+    }
+    // A held change is written as it was held: once a later change of its
+    // record reached the target, it would put older values over it.
+    const writes = resolution !== 'target_wins' && resolution !== 'newest_wins';
+    const later = this.lastWritten.get(`${entry.change.objectApiName}:${entry.change.recordId}`);
+    if (writes && later !== undefined && later > entry.change.replayId) {
+      return {
+        success: false,
+        resolvedValues: {},
+        error:
+          'A later change of this record was written to the target after this one was held: ' +
+          'written now, it would put older values over it. Keep the target, which holds the ' +
+          'later change.',
       };
     }
     const result = await entry.applier.resolve(entry.change, resolution, fieldResolutions);
@@ -385,9 +405,19 @@ export class RealtimeSession {
 
     const processedAt = this.now();
     const positions = new Map<string, number>();
+    const heldRecords = new Set(
+      [...this.held.values()].map(({ change }) => `${change.objectApiName}:${change.recordId}`),
+    );
     batch.forEach((event, index) => {
       const result = results[index];
-      if (result.outcome === 'applied') this.applied++;
+      if (result.outcome === 'applied') {
+        this.applied++;
+        for (const recordId of event.recordIds) {
+          const key = `${event.objectApiName}:${recordId}`;
+          if (!heldRecords.has(key)) continue;
+          this.lastWritten.set(key, Math.max(this.lastWritten.get(key) ?? 0, event.replayId));
+        }
+      }
       if (result.outcome === 'failed') this.failed++;
       const lag = Math.max(0, processedAt - event.commitTimestamp);
       this.lagTotal += lag;
