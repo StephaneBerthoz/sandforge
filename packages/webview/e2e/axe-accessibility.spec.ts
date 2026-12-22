@@ -1148,6 +1148,19 @@ function expectNoViolations(results: Awaited<ReturnType<typeof checkAccessibilit
 }
 
 /**
+ * Open the detail of a Forge run's results, where its figures, its Id map,
+ * its emails and owners, its picklists, currencies and record types and its
+ * logs are folded, closed: what a test reads there is in sight once open.
+ */
+async function openRunDetail(page: Page): Promise<void> {
+  const detail = page.getByTestId('forge-results-outcome-detail');
+  await detail.waitFor({ timeout: 10_000 });
+  if ((await detail.getAttribute('open')) === null) {
+    await detail.locator(':scope > summary').click();
+  }
+}
+
+/**
  * How many texts inside `container` axe measured the contrast of.
  *
  * A clean scan proves nothing about a surface axe did not look at: text it
@@ -2827,6 +2840,7 @@ for (const theme of SCANNED_THEMES) {
             contactPoints,
           },
         });
+        await openRunDetail(page);
         await page.waitForSelector('[data-testid="forge-results-contact-points"]', {
           timeout: 10_000,
         });
@@ -2914,6 +2928,7 @@ for (const theme of SCANNED_THEMES) {
           errors: [],
         },
       });
+      await openRunDetail(page);
       await page.waitForSelector('[data-testid="forge-id-mapping-journal"]', { timeout: 10_000 });
       // Folded under Export…, with the other saves of the results.
       await page.getByTestId('forge-results-export').click();
@@ -3251,6 +3266,7 @@ for (const theme of SCANNED_THEMES) {
         },
       });
       await page.waitForSelector('[data-testid="forge-results"]', { timeout: 10_000 });
+      await openRunDetail(page);
       await expect(page.getByTestId('forge-id-mapping-open').first()).toBeVisible();
       await page.getByTestId('forge-results-export').click();
       await expect(page.getByTestId('forge-save-id-map')).toBeVisible();
@@ -5300,6 +5316,7 @@ for (const theme of SCANNED_THEMES) {
         timeout: 10_000,
       });
       await page.waitForSelector('[data-testid="forge-results-encrypted"]', { timeout: 10_000 });
+      await openRunDetail(page);
       await page.waitForSelector('[data-testid="forge-results-picklists"]', { timeout: 10_000 });
       await page.waitForSelector('[data-testid="forge-results-currencies"]', { timeout: 10_000 });
       await page.waitForSelector('[data-testid="forge-results-written-without"]', {

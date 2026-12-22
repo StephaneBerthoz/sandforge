@@ -180,7 +180,10 @@
     "objectCountFormatted_one": "{{formatted}} objet",
     "objectCountFormatted_other": "{{formatted}} objets",
     "seeInReports": "Voir dans Rapports",
-    "stepSkipped": "Sautée"
+    "stepSkipped": "Sautée",
+    "runOutcome": {
+      "detail": "Ce que l'exécution a fait, en détail"
+    }
   },
   "status": {
     "apiUsage": "Utilisation API"
@@ -4359,7 +4362,7 @@
       "step1": "Choisissez l'Org cible ; l'Org source est déjà l'org sélectionnée dans le panneau latéral.",
       "step2": "Collez un ID d'enregistrement ou une requête dans l'onglet SOQL, ou choisissez ALL pour copier toute l'org, puis cliquez sur Découvrir le graphe.",
       "step3": "Cliquez sur Passer à la revue ; avec Tout anonymiser, Données personnelles compte aussi les noms et les adresses.",
-      "step4": "Cliquez sur Exécuter le Forge, puis lisez la carte Insérés une fois l'exécution terminée.",
+      "step4": "Cliquez sur Exécuter le Forge ; une fois l'exécution terminée, la première ligne des résultats dit ce qui a été copié et ce qui a échoué.",
       "tip": "Simuler n'écrit rien ; Répéter dans la cible écrit un échantillon puis l'annule ; Supprimer les enregistrements créés par cette exécution, dans l'Historique, les efface."
     },
     "seed": {
@@ -5751,7 +5754,7 @@
     },
     "truncatedRead": "Lecture partielle : {{objects}}. La source contient plus de lignes que ce qui a été cloné — répartissez l'exécution en plusieurs filtres qui restent chacun sous la limite pour cloner le reste.",
     "cappedRead": "Arrêté à {{limit}} par objet : {{objects}}. La source contient plus de lignes que ce qui a été cloné — augmentez Enregistrements / objet pour les cloner.",
-    "readFailed": "Lecture impossible, donc rien de cloné : {{objects}}. Le taux de réussite ne compte que les enregistrements lus.",
+    "readFailed": "Lecture impossible, donc rien de cloné : {{objects}}.",
     "emptyTablesLeftOut_one": "Non listé : {{count}} objet écarté par la découverte, car sa table est vide dans la source.",
     "emptyTablesLeftOut_other": "Non listés : {{count}} objets écartés par la découverte, car leur table est vide dans la source.",
     "fileContentLeftOut": "Laissés vides dans le clone : ces champs contiennent le contenu d'un fichier, qu'une lecture ne donne que sous la forme de l'adresse du fichier.",
@@ -6312,6 +6315,30 @@
       "choicesNote": "La ligne lit les choix du run dans {{file}} : les objets et champs laissés de côté, les filtres, les propriétaires et champs mis en correspondance, et les décisions prises sur ses écarts. Écrivez-le avec Exporter les choix… dans le dossier d'où vous lancez la ligne.",
       "wholeOrgNote": "Un clone de toute l'org ne prend aucun modèle : la ligne et la ressource disent son anonymisation, chaque catégorie par sa méthode par défaut, ses e-mails et numéros de téléphone, ses propriétaires et son échantillon. La ressource nomme l'org source par son rôle, son alias lu dans SANDFORGE_SOURCE_ALIAS.",
       "wholeOrgLineNote": "Un clone de toute l'org ne prend aucun modèle : la ligne dit son anonymisation, chaque catégorie par sa méthode par défaut, ses e-mails et numéros de téléphone, ses propriétaires et son échantillon. Une ressource forge de sandforge.yaml ne peut pas dire tout ce que ce run a fait (tout champ personnel, les choix de Review, les règles d'attribution, ou les parents, enfants, objets copiés en entier et plancher d'un échantillon) : aucune n'est proposée."
+    },
+    "outcome": {
+      "theTarget": "l'org cible",
+      "copied_one": "{{formatted}} enregistrement copié dans {{org}}.",
+      "copied_other": "{{formatted}} enregistrements copiés dans {{org}}.",
+      "copiedOf": "Copiés dans {{org}} : {{written}} sur {{total}} enregistrements.",
+      "nothing": "Rien n'a été écrit dans {{org}}.",
+      "stopped_one": "Arrêté après avoir copié {{formatted}} enregistrement dans {{org}}.",
+      "stopped_other": "Arrêté après avoir copié {{formatted}} enregistrements dans {{org}}.",
+      "stoppedNothing": "Arrêté : rien n'a été écrit dans {{org}}.",
+      "simulation_one": "Simulation : rien n'a été écrit. Une vraie exécution copierait {{formatted}} enregistrement dans {{org}}.",
+      "simulation_other": "Simulation : rien n'a été écrit. Une vraie exécution copierait {{formatted}} enregistrements dans {{org}}.",
+      "fieldsNotWritten_one": "{{formatted}} champ est arrivé vide : la cible n'a pris aucune de ses valeurs. Détail plus bas.",
+      "fieldsNotWritten_other": "{{formatted}} champs sont arrivés vides : la cible n'a pris aucune de leurs valeurs. Détail plus bas.",
+      "writtenWithout_one": "{{formatted}} enregistrement est entré sans un champ que la cible a refusé. Détail plus bas.",
+      "writtenWithout_other": "{{formatted}} enregistrements sont entrés sans un champ que la cible a refusé. Détail plus bas.",
+      "encrypted_one": "{{formatted}} champ chiffré a été laissé de côté dans les enregistrements écrits. Détail plus bas.",
+      "encrypted_other": "{{formatted}} champs chiffrés ont été laissés de côté dans les enregistrements écrits. Détail plus bas.",
+      "fileContent_one": "{{formatted}} champ contenant un fichier a été laissé vide. Détail plus bas.",
+      "fileContent_other": "{{formatted}} champs contenant un fichier ont été laissés vides. Détail plus bas.",
+      "filesLeftOut_one": "{{formatted}} fichier n'a pas été copié. Détail plus bas.",
+      "filesLeftOut_other": "{{formatted}} fichiers n'ont pas été copiés. Détail plus bas.",
+      "failed_one": "{{formatted}} enregistrement en échec.",
+      "failed_other": "{{formatted}} enregistrements en échec."
     }
   },
   "autopilot": {

@@ -11,7 +11,7 @@ Forge needs two orgs: one that holds the records, and one to fill. With a single
 1. Pick the Target Org; the Source Org is already the org selected in the side panel.
 2. Paste a Record ID, a query on the SOQL tab, or pick ALL to copy the whole org; click Discover Graph.
 3. Click Continue to Review; with Anonymize everything, Personal data counts names and addresses too.
-4. Click Execute Forge, then read the Inserted card once the run ends.
+4. Click Execute Forge; once the run ends, the first line of the results says what it copied and what failed.
 
 **Tip:** Simulate writes nothing; Rehearse writes a sample and rolls it back; Remove the records this run created, in History, deletes them.
 
@@ -76,7 +76,7 @@ The main Forge journey, end to end — from a real record to a populated sandbox
        what of them sends messages or runs after commit, its assignment
        and duplicate rules, and what keeps a flow quiet (see the reference)
      → records are inserted into your target sandbox with their IDs
-       remapped (see the "ID Remaps" tab in the results); a record type
+       remapped (see "Record Id mapping" in the results' detail); a record type
        with no active record type of the same API name on the target
        keeps its source Id, and the SandForge log names it
      → (Optional) tick "Copy the files of the cloned records" on the
@@ -85,8 +85,8 @@ The main Forge journey, end to end — from a real record to a populated sandbox
        able to rewind the objects the run writes (see the reference)
 ```
 
-The results screen groups any failures by object/stage with
-Salesforce-code → human-friendly explanation + action hint. What counts no
+The results open on one sentence of what the run copied and how many records failed ([how they read](forge-reference.md#the-results-of-a-run)),
+then the failures by object/stage with Salesforce-code → human-friendly explanation + action hint. What counts no
 failed record and skips no object — a lookup left empty because its record is
 not in the clone, rows the platform writes itself, a check of the target that
 could not be made — is listed apart, under **Execution notes**, with the same

@@ -180,7 +180,10 @@
     "objectCountFormatted_one": "{{formatted}} objeto",
     "objectCountFormatted_other": "{{formatted}} objetos",
     "seeInReports": "Ver em Relatórios",
-    "stepSkipped": "Pulada"
+    "stepSkipped": "Pulada",
+    "runOutcome": {
+      "detail": "O que a execução fez, em detalhe"
+    }
   },
   "status": {
     "apiUsage": "Uso de API"
@@ -4359,7 +4362,7 @@
       "step1": "Escolha a Org de destino; a Org de origem já é a org selecionada no painel lateral.",
       "step2": "Cole um ID do registro ou uma consulta na aba SOQL, ou escolha ALL para copiar a org inteira, e clique em Descobrir grafo.",
       "step3": "Clique em Continuar para a revisão; com Anonimizar tudo, Dados pessoais conta também os nomes e os endereços.",
-      "step4": "Clique em Executar Forge e, ao fim da execução, leia o cartão Inseridos.",
+      "step4": "Clique em Executar Forge; ao fim da execução, a primeira linha dos resultados diz o que foi copiado e o que falhou.",
       "tip": "Simular não grava nada; Ensaiar grava uma amostra e a reverte; Remover os registros que esta execução criou, em Histórico, os apaga."
     },
     "seed": {
@@ -5751,7 +5754,7 @@
     },
     "truncatedRead": "Lido apenas em parte: {{objects}}. A origem tem mais linhas do que foram clonadas — divida a execução com filtros que fiquem, cada um, abaixo do limite para clonar o restante.",
     "cappedRead": "Parado em {{limit}} por objeto: {{objects}}. A origem tem mais linhas do que foram clonadas — aumente Registros por objeto para cloná-las.",
-    "readFailed": "Não foi possível ler e, portanto, nada foi clonado: {{objects}}. A taxa de sucesso conta apenas os registros lidos.",
+    "readFailed": "Não foi possível ler e, portanto, nada foi clonado: {{objects}}.",
     "emptyTablesLeftOut_one": "Não listado: {{count}} objeto que a descoberta deixou de fora porque sua tabela está vazia na origem.",
     "emptyTablesLeftOut_other": "Não listados: {{count}} objetos que a descoberta deixou de fora porque sua tabela está vazia na origem.",
     "fileContentLeftOut": "Deixados vazios no clone: estes campos contêm o conteúdo de um arquivo, que uma leitura só devolve como o endereço do arquivo.",
@@ -6312,6 +6315,30 @@
       "choicesNote": "A linha lê as escolhas da execução em {{file}}: os objetos e campos deixados de fora, os filtros, os proprietários e campos mapeados, e as decisões tomadas sobre suas divergências. Grave-o com Exportar escolhas… na pasta de onde você executa a linha.",
       "wholeOrgNote": "Um clone da org inteira não usa modelo: a linha e o recurso dizem sua anonimização, cada categoria pelo método padrão, seus e-mails e números de telefone, seus proprietários e sua amostra. O recurso nomeia a org de origem pelo papel, com o alias lido de SANDFORGE_SOURCE_ALIAS.",
       "wholeOrgLineNote": "Um clone da org inteira não usa modelo: a linha diz sua anonimização, cada categoria pelo método padrão, seus e-mails e números de telefone, seus proprietários e sua amostra. Um recurso forge do sandforge.yaml não consegue dizer tudo o que esta execução fez (todo campo pessoal, as escolhas da Review, as regras de atribuição, ou os pais, filhos, objetos copiados inteiros e mínimo de uma amostra), então nenhum é oferecido."
+    },
+    "outcome": {
+      "theTarget": "a org de destino",
+      "copied_one": "{{formatted}} registro copiado para {{org}}.",
+      "copied_other": "{{formatted}} registros copiados para {{org}}.",
+      "copiedOf": "{{written}} de {{total}} registros copiados para {{org}}.",
+      "nothing": "Nada foi gravado. Destino: {{org}}.",
+      "stopped_one": "Parada após copiar {{formatted}} registro para {{org}}.",
+      "stopped_other": "Parada após copiar {{formatted}} registros para {{org}}.",
+      "stoppedNothing": "Parada: nada foi gravado. Destino: {{org}}.",
+      "simulation_one": "Simulação: nada foi gravado. Uma execução real copiaria {{formatted}} registro para {{org}}.",
+      "simulation_other": "Simulação: nada foi gravado. Uma execução real copiaria {{formatted}} registros para {{org}}.",
+      "fieldsNotWritten_one": "{{formatted}} campo chegou vazio: o destino não aceitou nenhum de seus valores. Detalhes abaixo.",
+      "fieldsNotWritten_other": "{{formatted}} campos chegaram vazios: o destino não aceitou nenhum de seus valores. Detalhes abaixo.",
+      "writtenWithout_one": "{{formatted}} registro foi gravado sem um campo que o destino recusou. Detalhes abaixo.",
+      "writtenWithout_other": "{{formatted}} registros foram gravados sem um campo que o destino recusou. Detalhes abaixo.",
+      "encrypted_one": "{{formatted}} campo criptografado foi deixado de fora dos registros gravados. Detalhes abaixo.",
+      "encrypted_other": "{{formatted}} campos criptografados foram deixados de fora dos registros gravados. Detalhes abaixo.",
+      "fileContent_one": "{{formatted}} campo com o conteúdo de um arquivo foi deixado vazio. Detalhes abaixo.",
+      "fileContent_other": "{{formatted}} campos com o conteúdo de um arquivo foram deixados vazios. Detalhes abaixo.",
+      "filesLeftOut_one": "{{formatted}} arquivo não foi copiado. Detalhes abaixo.",
+      "filesLeftOut_other": "{{formatted}} arquivos não foram copiados. Detalhes abaixo.",
+      "failed_one": "{{formatted}} registro com falha.",
+      "failed_other": "{{formatted}} registros com falha."
     }
   },
   "autopilot": {

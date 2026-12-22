@@ -104,6 +104,14 @@ import { runCheckpointEstimateOf, takenOrDeleted } from '../../utils/runCheckpoi
 import { ForgeWholeOrgDryRunResult } from './ForgeWholeOrgDryRun';
 import { ForgeSampleResult } from './ForgeSampleResult';
 import { ForgeRootsResult } from './ForgeRootsResult';
+import { RunOutcome, runOutcomeOf } from '../../components/ui/RunOutcome';
+import {
+  forgeOutcomeSentence,
+  forgeShortfallsOf,
+  failedRecordsOf,
+  shortfallCount,
+  type ForgeShortfalls,
+} from './forgeOutcome';
 
 /**
  * Whether a failure's samples name a required field left empty: the refusal
@@ -133,10 +141,10 @@ const SAVE_FROM_THE_JOURNAL_MS = 600_000;
  * build to keep it.
  */
 const KPI_COLUMNS = [
+  'lg:grid-cols-3',
+  'lg:grid-cols-4',
+  'lg:grid-cols-5',
   'lg:grid-cols-6',
-  'lg:grid-cols-7',
-  'lg:grid-cols-8',
-  'lg:grid-cols-9',
 ] as const;
 
 /** Today, as an export's file name carries it. */
@@ -428,14 +436,8 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
   const readFailedNote =
     failedReads.length > 0 ? t('forgeRun.readFailed', { objects: failedReads.join(', ') }) : '';
 
-  // An object the run could not read makes no rate a success: the rate counts
-  // the records read, and the clone is short of that object's.
-  const successRateVariant =
-    successRate >= 90 && failedReads.length === 0
-      ? 'success'
-      : successRate >= 50
-        ? 'warning'
-        : 'error';
+  /** What the run left out that its status does not count. */
+  const shortfalls = useMemo(() => forgeShortfallsOf(result), [result]);
 
   const anonymizedFieldCount = useMemo(
     () => nodes.reduce((sum, n) => sum + n.anonymizeFields.length, 0),
@@ -991,10 +993,36 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
   const nextStepsShown =
     !simulated &&
     (inserted + (result?.updatedCount ?? 0) > 0 ||
-      resumeOffered ||
-      (retryOffered && result !== null) ||
-      wholeOrgAgainOffered ||
       takenOrDeleted(result?.checkpoint) !== undefined);
+
+  /** The records the run wrote; of a simulation, those a real run would create. */
+  const written = inserted + (simulation ? 0 : (result?.updatedCount ?? 0));
+  /** The records the run failed, which the sentence counts as the errors panel does. */
+  const failed = useMemo(() => failedRecordsOf(failures), [failures]);
+  /*
+   * How the run ended, as the page opens on it. A success only for a run whose
+   * status is one and that is short of nothing: its status ignores a read a
+   * bound stopped, and a run with refused records showed a green trophy.
+   */
+  const outcome = runOutcomeOf({
+    status: result?.status ?? 'failure',
+    stopped: stoppedBeforeItsEnd,
+    simulation,
+    written,
+    shortfalls: shortfallCount(shortfalls),
+  });
+  /** The colour of what the run wrote: a success's only for a run that did all it set out to. */
+  const countVariant = outcome === 'done' ? 'success' : 'default';
+  // The rate counts the records read: a success only for a run that did all
+  // it set out to, and no colour for a simulation, which wrote nothing.
+  const successRateVariant =
+    outcome === 'done'
+      ? 'success'
+      : simulation
+        ? 'default'
+        : successRate >= 50
+          ? 'warning'
+          : 'error';
 
   /** Soft reset: clear result but keep config. */
   const handleForgeAgain = useCallback(() => {
@@ -1005,6 +1033,23 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
   const handleWholeOrgAgain = useCallback(() => {
     useForgeStore.getState().cloneWholeOrgAgain({ sourceOrgId, targetOrgId });
   }, [sourceOrgId, targetOrgId]);
+
+  /*
+   * The run in one sentence, of the org as the user knows it. Of the records
+   * it set out to write: those it read, less those it linked to a record
+   * already there, which went in without a write.
+   */
+  const sentence = forgeOutcomeSentence(t, {
+    simulation,
+    stopped: stoppedBeforeItsEnd,
+    written,
+    toWrite: Math.max(0, plannedRecords - linkedAll),
+    failed,
+    org: targetOrgName ?? '',
+  });
+
+  /** Whether the run offers to be taken up, retried or cloned again: said beside its refusals. */
+  const retryShown = resumeOffered || (retryOffered && !!result) || wholeOrgAgainOffered;
 
   return (
     <div data-testid="forge-results" className={cn('flex flex-col gap-4', className)}>
@@ -1040,838 +1085,895 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
       {/* Why a retry started from here stopped at its gate: it wrote nothing,
           and these are still the results of the run it retried. */}
       <ForgeRunGateNotice />
-      {/* Above what the run wrote, which is not the whole clone: the error
-          that stopped it went with the execution screen. */}
-      {stoppedOn !== null && (
-        <div
-          className={cn(
-            'flex items-start gap-2 rounded-md border px-3 py-2 text-xs text-text-primary',
-            stoppedByCancel
-              ? 'border-subtle bg-surface-1'
-              : 'border-status-error/40 bg-status-error/10',
-          )}
-          data-testid="forge-results-stopped"
-          data-cancelled={stoppedByCancel ? 'true' : undefined}
-        >
-          {stoppedByCancel ? (
-            <Info size={14} className="mt-0.5 shrink-0 text-text-secondary" />
-          ) : (
-            <AlertTriangle size={14} className="mt-0.5 shrink-0 text-status-error" />
-          )}
-          <div className="flex flex-1 flex-col gap-1">
-            <p data-testid="forge-results-stopped-message">
-              {stoppedByCancel
-                ? t('forgeRun.runCancelled')
-                : t('forgeRun.runStoppedOn', { message: stoppedOn })}
-            </p>
-            {stoppedHint && <ErrorExplanation hint={stoppedHint} />}
-          </div>
-        </div>
-      )}
-      {/* A simulation's counts are what a real run would insert, link, hold
-          back and fail: said above them, with the way back to Review, where
-          its gaps are decided. */}
-      {simulation && (
-        <div
-          className="flex flex-wrap items-start gap-3 rounded-md border border-subtle bg-surface-1 px-3 py-2 text-xs text-text-primary"
-          data-testid="forge-results-simulation"
-        >
-          <Info size={14} className="mt-0.5 shrink-0 text-hue-forge" />
-          <div className="flex flex-1 flex-col gap-1">
-            <p>{t('forgeRun.simulation.done')}</p>
-            <p data-testid="forge-results-simulation-gaps">
-              {t('forgeRun.simulation.gapsFound', { gaps: result?.gaps?.length ?? 0 })}
-            </p>
-            {simulatedCheckpoint && (
-              <CheckpointFirstEstimate
-                estimate={simulatedCheckpoint}
-                lead={t('runResults.checkpoint.estimate.simulation')}
-                testId="forge-results-simulation-checkpoint"
-              />
-            )}
-          </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={reviewSimulation}
-            data-testid="forge-results-simulation-review"
-          >
-            {t('forgeRun.backToReview')}
-          </Button>
-        </div>
-      )}
-      {/* A clone of the whole org's dry run stops at its gate: what it says
-          there, refusals first, beside the counts below. */}
-      {wholeOrgDryRun && (
-        <ForgeWholeOrgDryRunResult
-          dry={wholeOrgDryRun}
-          source={sourceOrgName ?? sourceOrgId ?? ''}
-          target={targetOrgName ?? targetOrgId ?? ''}
-          checkpointAsked={checkpointAsked}
-          sampleOffer={sampleOffer}
-          onCopySample={copySampleInstead}
-        />
-      )}
-      {/* What a run of a sample wrote of each object, against what its plan
-          kept: its success says every record of the plan was written. */}
-      {result?.sample && !simulated && (
-        <ForgeSampleResult sample={result.sample} source={sourceOrgName ?? sourceOrgId ?? ''} />
-      )}
-      {/* What a clone from the records a query chose did of them: where they
-          came from, how many were written, refused or gone, what reading what
-          they reach sent the source, and how each object's records came in. */}
-      {result?.roots && (
-        <ForgeRootsResult
-          roots={result.roots}
-          {...(result.reads ? { reads: result.reads } : {})}
-          {...(result.readByObject ? { readByObject: result.readByObject } : {})}
-          simulated={simulated}
-          source={sourceOrgName ?? sourceOrgId ?? ''}
-          {...(rootsFile !== undefined ? { onExport: handleSaveRootsCsv } : {})}
-        />
-      )}
-      {/* What the run muted of the target's automation, when Review's box
-          asked it to: the sets assigned for it, what they silenced and what
-          still ran. */}
-      <MutedAutomationResult
-        muted={result?.mutedAutomation}
-        org={targetOrgName ?? config?.targetOrgId ?? ''}
-        testId="forge-results-muted"
-      />
-      {rootCopy && (
-        <div className="flex flex-wrap items-center gap-2" data-testid="forge-results-open-root">
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<ExternalLink size={12} aria-hidden="true" />}
-            onClick={() => openRecord(rootCopy.targetId)}
-            data-testid="forge-results-open-root-btn"
-          >
-            {/* The copy is named by its object's label, else by its API name. */}
-            {targetOrgName
-              ? t('forgeRun.idMapping.openRoot', {
-                  object: rootCopy.label ?? rootCopy.objectApiName,
-                  org: targetOrgName,
-                })
-              : t('forgeRun.idMapping.openRootInTarget', {
-                  object: rootCopy.label ?? rootCopy.objectApiName,
-                })}
-          </Button>
-          {openFailure && (
-            <span role="status" className="text-xs text-status-error">
-              {t('forgeRun.idMapping.openFailed', { message: openFailure })}
-            </span>
-          )}
-        </div>
-      )}
-      {/* KPI row */}
-      <m.div
-        variants={staggerContainer}
-        initial="hidden"
-        animate="visible"
-        className={cn(
-          'grid grid-cols-2 gap-3 sm:grid-cols-3',
-          KPI_COLUMNS[
-            (linked > 0 ? 1 : 0) + (linkedToOwn > 0 ? 1 : 0) + (byThePlatform > 0 ? 1 : 0)
-          ],
-        )}
-      >
-        <KPICard
-          icon="check"
-          label={t(simulation ? 'forgeRun.simulation.wouldInsert' : 'forgeRun.inserted')}
-          value={inserted}
-          variant="success"
-        />
-        {/* Shown only when the target held some: a card reading zero on every
-            ordinary run would be noise. */}
-        {linked > 0 && (
-          <KPICard
-            icon="link"
-            label={t('forgeRun.linkedExisting')}
-            value={linked}
-            variant="success"
-          />
-        )}
-        {/* Apart from them: rows the target refused as copies of a record the
-            run had just written, linked to the run's own. */}
-        {linkedToOwn > 0 && (
-          <KPICard
-            icon="link"
-            label={t('forgeRun.linkedToOwn')}
-            value={linkedToOwn}
-            variant="success"
-          />
-        )}
-        {/* And rows the platform wrote itself with the run's records, which
-            were never in the target before it. */}
-        {byThePlatform > 0 && (
-          <KPICard
-            icon="link"
-            label={t('forgeRun.writtenByThePlatform')}
-            value={byThePlatform}
-            variant="success"
-          />
-        )}
-        <KPICard
-          icon="debug-step-over"
-          label={t('forgeRun.objectsSkipped')}
-          value={skippedObjects}
-          variant="warning"
-        />
-        <KPICard
-          icon="arrow-swap"
-          label={t('forgeRun.idRemaps')}
-          value={idRemaps}
-          variant="default"
-        />
-        <KPICard
-          icon="trophy"
-          label={t('forgeRun.successRate')}
-          value={`${String(successRate)}%`}
-          variant={successRateVariant}
-        />
-        <KPICard
-          icon="shield"
-          label={t('forgeRun.anonymizedFields')}
-          value={anonymizedFieldCount}
-          variant="default"
-        />
-        <KPICard
-          icon="zap"
-          label={t(
-            apiCalls === undefined ? 'forgeRun.apiCallsEstimated' : 'forgeRun.apiCallsConsumed',
-          )}
-          value={apiCalls ?? estimatedApiCalls ?? '—'}
-          variant="default"
-        />
-      </m.div>
-
-      {/* Under the rate, which is of the records read: an object whose read
-          failed is in none of the figures above, and without this a partial
-          run read as a complete one. */}
-      {readFailedNote && (
-        <div
-          className="rounded-sm border border-(--sf-warning) px-4 py-2 text-xs text-status-warning"
-          role="status"
-          data-testid="forge-results-read-failed"
-        >
-          {readFailedNote}
-        </div>
-      )}
-
-      {/* Duration + timestamp */}
-      {result && (
-        <div className="flex items-center gap-4 text-sm text-text-secondary">
-          <span data-testid="forge-results-duration">
-            {t('forgeRun.executionDuration')}:{' '}
-            <strong className="text-text-primary">
-              {formatElapsed(Math.round(result.duration / 1000))}
-            </strong>
-          </span>
-          <span data-testid="forge-results-timestamp">
-            {/* When it stopped, for a run that did not complete. */}
-            {t(stoppedBeforeItsEnd ? 'forgeRun.executionStoppedAt' : 'forgeRun.executionTimestamp')}
-            :{' '}
-            <strong className="text-text-primary">
-              {/* A stored time that is not a date read "Invalid Date". */}
-              {formatStoredDate(result.timestamp, (date) => date.toLocaleString(uiLocale())) ??
-                t('common.dateUnknown')}
-            </strong>
-          </span>
-        </div>
-      )}
-
-      {/* Per-object results table */}
-      <m.div variants={slideUp} initial="hidden" animate="visible">
-        <div className="flex items-center gap-2 mb-2">
-          <select
-            data-testid="forge-results-status-filter"
-            aria-label={t('forgeRun.statusFilterLabel')}
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className={cn(
-              'px-2 py-1 rounded-sm text-xs',
-              'bg-(--sf-bg-input)',
-              'text-(--sf-text-input)',
-              'border border-(--sf-border-input)',
-            )}
-          >
-            <option value="all">{t('forgeRun.filterByStatus')}</option>
-            <option value="done">{t('forgeRun.done')}</option>
-            <option value="error">{t('forgeRun.failed')}</option>
-            <option value="skipped">{t('forgeRun.skipped')}</option>
-            <option value="stopped">{t('forgeRun.stoppedObjects')}</option>
-          </select>
-        </div>
-        <div className="overflow-x-auto rounded-lg border border-subtle bg-surface-1">
-          <table className="w-full text-sm" data-testid="forge-results-table">
-            <thead>
-              <tr className="border-b border-subtle text-left text-text-secondary">
-                {/* Each sort trigger is a real button — a click handler on the
-                    <th> alone is unreachable by keyboard — while aria-sort stays
-                    on the <th>, the only element it is announced from. */}
-                <th
-                  className="px-4 py-2 font-medium select-none"
-                  aria-sort={
-                    sortField === 'objectApiName'
-                      ? sortDir === 'asc'
-                        ? 'ascending'
-                        : 'descending'
-                      : undefined
-                  }
-                >
-                  <button
-                    type="button"
-                    data-testid="forge-results-sort-object"
-                    className="inline-flex w-full cursor-pointer items-center gap-1 text-left hover:text-text-primary"
-                    onClick={() => handleSort('objectApiName')}
-                  >
-                    {t('forgeRun.object')}
-                    {sortField === 'objectApiName' &&
-                      (sortDir === 'asc' ? <ChevronUp size={12} /> : <ChevronDown size={12} />)}
-                  </button>
-                </th>
-                <th
-                  className="px-4 py-2 font-medium select-none"
-                  aria-sort={
-                    sortField === 'recordCount'
-                      ? sortDir === 'asc'
-                        ? 'ascending'
-                        : 'descending'
-                      : undefined
-                  }
-                >
-                  <button
-                    type="button"
-                    data-testid="forge-results-sort-records"
-                    className="inline-flex w-full cursor-pointer items-center gap-1 text-left hover:text-text-primary"
-                    onClick={() => handleSort('recordCount')}
-                  >
-                    {t('forgeRun.records')}
-                    {sortField === 'recordCount' &&
-                      (sortDir === 'asc' ? <ChevronUp size={12} /> : <ChevronDown size={12} />)}
-                  </button>
-                </th>
-                <th
-                  className="px-4 py-2 font-medium select-none"
-                  aria-sort={
-                    sortField === 'status'
-                      ? sortDir === 'asc'
-                        ? 'ascending'
-                        : 'descending'
-                      : undefined
-                  }
-                >
-                  <button
-                    type="button"
-                    data-testid="forge-results-sort-status"
-                    className="inline-flex w-full cursor-pointer items-center gap-1 text-left hover:text-text-primary"
-                    onClick={() => handleSort('status')}
-                  >
-                    {t('forgeRun.status')}
-                    {sortField === 'status' &&
-                      (sortDir === 'asc' ? <ChevronUp size={12} /> : <ChevronDown size={12} />)}
-                  </button>
-                </th>
-                <th className="px-4 py-2 font-medium">{t('forgeRun.errors')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sortedFilteredRows.map((row) => (
-                <tr
-                  key={row.objectApiName}
-                  data-testid="forge-results-row"
-                  className="border-b border-subtle last:border-b-0"
-                >
-                  <td className="px-4 py-2 font-mono text-text-primary">{row.objectApiName}</td>
-                  <td className="px-4 py-2 tabular-nums text-text-primary">{row.records ?? '-'}</td>
-                  <td className="px-4 py-2">
-                    {/* In words: the badge printed the code — "done",
-                        "error" — in every language. The copied report keeps
-                        the code: it is written in English throughout. */}
-                    <span
-                      data-testid={`forge-results-status-${row.status}`}
-                      className={cn(
-                        'inline-block rounded-full px-2 py-0.5 text-xs font-medium',
-                        statusBadgeStyles[row.status] ?? 'bg-surface-2 text-text-secondary',
-                      )}
-                    >
-                      {t(`forgeRun.nodeStatus.${row.status}`)}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2 text-text-secondary">
-                    {errorLines.get(row.objectApiName)?.map((line, index) => (
-                      <span
-                        // A line per report: two can say the same words.
-                        key={index}
-                        data-testid="forge-results-error-line"
-                        className="block"
-                      >
-                        {line}
-                      </span>
-                    )) ?? '-'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {emptyTablesNote && (
-          <p className="mt-2 text-xs text-text-secondary" data-testid="forge-results-empty-tables">
-            {emptyTablesNote}
-          </p>
-        )}
-      </m.div>
-
-      {/* A run past the bound keeps its ids in its journal, not in its results:
-          the map is saved from there, or said gone with the journal. */}
-      {result?.remapInJournal && !simulated && (
-        <div
-          data-testid="forge-id-mapping-journal"
-          className="rounded-lg border border-subtle bg-surface-1 p-3"
-        >
-          <h3 className="text-sm font-semibold text-text-primary mb-2">
-            {t('forgeRun.idMapping.title')}
-          </h3>
-          <p className="text-xs text-text-secondary">
-            {result.journalGone
-              ? t('forge.history.journalGone')
-              : t('forgeRun.idMapping.inJournal', {
-                  count: idRemaps,
-                  formatted: formatNumber(idRemaps),
-                })}
-          </p>
-        </div>
-      )}
-
-      {/* Source -> target Id map. The executor has always returned this table;
-          only its count used to survive, so a finished clone could report
-          "312 records" without being able to say where any one of them went. */}
-      {idRemapRows.length > 0 && (
-        <div
-          data-testid="forge-id-mapping"
-          className="rounded-lg border border-subtle bg-surface-1 p-3"
-        >
-          <h3 className="text-sm font-semibold text-text-primary mb-2">
-            {t('forgeRun.idMapping.title')}
-          </h3>
-          <p className="text-xs text-text-secondary mb-2">
-            {t('forgeRun.idMapping.subtitle', { count: idRemapRows.length })}
-            {existingSourceIds.size > 0 &&
-              ` ${t('forgeRun.idMapping.existingNote', { count: existingSourceIds.size })}`}
-            {linkedToOwn > 0 && ` ${t('forgeRun.idMapping.ownNote', { count: linkedToOwn })}`}
-            {created.size > 0 && ` ${t('forgeRun.idMapping.openNote')}`}
-          </p>
-          {idRemapRows.length > ID_REMAP_VIRTUALIZE_THRESHOLD ? (
-            <div data-testid="forge-id-mapping-virtual">
-              <div className="flex text-xs text-left text-text-secondary">
-                <span className="w-1/2 py-1 pr-3 font-medium">
-                  {t('forgeRun.idMapping.sourceId')}
-                </span>
-                <span className="w-1/2 py-1 font-medium">{t('forgeRun.idMapping.targetId')}</span>
+      <RunOutcome
+        kind={outcome}
+        failed={result?.status === 'failure'}
+        sentence={sentence}
+        testId="forge-results-outcome"
+        lines={
+          <>
+            {/* Under the sentence, which is not the whole clone: the error
+                that stopped it went with the execution screen. */}
+            {stoppedOn !== null && (
+              <div
+                className={cn(
+                  'flex items-start gap-2 rounded-md border px-3 py-2 text-xs text-text-primary',
+                  stoppedByCancel
+                    ? 'border-subtle bg-surface-1'
+                    : 'border-status-error/40 bg-status-error/10',
+                )}
+                data-testid="forge-results-stopped"
+                data-cancelled={stoppedByCancel ? 'true' : undefined}
+              >
+                {stoppedByCancel ? (
+                  <Info size={14} className="mt-0.5 shrink-0 text-text-secondary" />
+                ) : (
+                  <AlertTriangle size={14} className="mt-0.5 shrink-0 text-status-error" />
+                )}
+                <div className="flex flex-1 flex-col gap-1">
+                  <p data-testid="forge-results-stopped-message">
+                    {stoppedByCancel
+                      ? t('forgeRun.runCancelled')
+                      : t('forgeRun.runStoppedOn', { message: stoppedOn })}
+                  </p>
+                  {stoppedHint && <ErrorExplanation hint={stoppedHint} />}
+                </div>
               </div>
-              <VirtualList
-                items={idRemapRows}
-                keyExtractor={([sourceId]) => sourceId}
-                estimatedItemHeight={24}
-                maxHeight="16rem"
-                renderItem={([sourceId, targetId]) => (
-                  <div data-testid="forge-id-mapping-row" className="flex text-xs">
-                    <span className="w-1/2 py-1 pr-3 font-mono text-text-secondary truncate">
-                      {sourceId}
-                    </span>
-                    <span className="w-1/2 py-1 font-mono text-text-primary truncate">
-                      <TargetId id={targetId} object={created.get(targetId)} onOpen={openRecord} />
-                      {existingSourceIds.has(sourceId) && <ExistingBadge />}
-                    </span>
+            )}
+            {/* An object whose read failed is in none of the counts: without
+                this a partial run read as a complete one. */}
+            {readFailedNote && (
+              <div
+                className="rounded-sm border border-(--sf-warning) px-4 py-2 text-xs text-status-warning"
+                role="status"
+                data-testid="forge-results-read-failed"
+              >
+                {readFailedNote}
+              </div>
+            )}
+            {/* A read stopped by a bound is not a failure and would otherwise
+                leave the page showing an unqualified success for a partial clone. */}
+            {result?.truncatedObjects && result.truncatedObjects.length > 0 && (
+              <div
+                className="rounded-sm border border-(--sf-warning) px-4 py-2 text-xs text-status-warning"
+                role="status"
+                data-testid="forge-results-truncated"
+              >
+                {t('forgeRun.truncatedRead', { objects: result.truncatedObjects.join(', ') })}
+              </div>
+            )}
+            {/* So is a read stopped at Records per object: the count shown for
+                the object is all it took, the rest left in the source. A
+                simulation says it too, before anything is written. */}
+            {result?.cappedObjects && result.cappedObjects.objects.length > 0 && (
+              <div
+                className="rounded-sm border border-(--sf-warning) px-4 py-2 text-xs text-status-warning"
+                role="status"
+                data-testid="forge-results-capped"
+              >
+                {t('forgeRun.cappedRead', {
+                  limit: result.cappedObjects.perObject,
+                  objects: result.cappedObjects.objects.join(', '),
+                })}
+              </div>
+            )}
+            {/* The values the target took none of, counted here: each is listed
+                under the table, and none is only in the detail. */}
+            {!simulation && <ForgeShortfallLines shortfalls={shortfalls} />}
+          </>
+        }
+        refusals={
+          failures.length > 0 || retryShown ? (
+            <div className="flex flex-col gap-3" data-testid="forge-results-refusals">
+              {/* What failed, and the objects skipped whole, by object and stage. */}
+              {failures.length > 0 && <ForgeErrorsPanel errors={failures} />}
+              {/* Beside them, what takes the run up, retries what failed or
+                  clones the org again. */}
+              {retryShown && (
+                <div className="flex flex-col gap-2" data-testid="forge-results-retry">
+                  <div className="flex flex-wrap items-center gap-3">
+                    {resumeOffered && (
+                      <Button
+                        variant="secondary"
+                        size="md"
+                        icon={<Play size={14} />}
+                        onClick={handleResume}
+                        aria-describedby="forge-resume-hint"
+                        data-testid="forge-resume"
+                      >
+                        {t('forgeRun.resumeRun')}
+                      </Button>
+                    )}
+                    {retryOffered && result && (
+                      <Button
+                        variant="secondary"
+                        size="md"
+                        icon={<RefreshCw size={14} />}
+                        onClick={() => handleRetryFailed()}
+                        aria-describedby="forge-retry-failed-hint"
+                        data-testid="forge-retry-failed"
+                      >
+                        {t(retryLabel)}
+                      </Button>
+                    )}
+                    {wholeOrgAgainOffered && (
+                      <Button
+                        variant="secondary"
+                        size="md"
+                        icon={<RefreshCw size={14} />}
+                        onClick={handleWholeOrgAgain}
+                        aria-describedby="forge-whole-org-again-hint"
+                        data-testid="forge-whole-org-again"
+                      >
+                        {t('forgeRun.wholeOrgAgain')}
+                      </Button>
+                    )}
+                    {missingParents && result && (
+                      <Button
+                        variant="secondary"
+                        size="md"
+                        icon={<RefreshCw size={14} />}
+                        onClick={() => handleRetryFailed({ expandOrphanParents: true })}
+                        aria-describedby="forge-retry-parents-hint"
+                        data-testid="forge-retry-parents"
+                      >
+                        {t('forgeRun.retryWithParents')}
+                      </Button>
+                    )}
+                  </div>
+                  {/* What taking the run up reads, and what it does not write twice. */}
+                  {resumeOffered && (
+                    <p
+                      id="forge-resume-hint"
+                      className="text-xs text-text-secondary"
+                      data-testid="forge-resume-hint"
+                    >
+                      {t('forgeRun.resumeRunHint')}
+                    </p>
+                  )}
+                  {/* What the retry writes, and what it does not write twice: a
+                      clone run again would otherwise be read as writing
+                      everything a second time. */}
+                  {retryOffered && result && (
+                    <p
+                      id="forge-retry-failed-hint"
+                      className="text-xs text-text-secondary"
+                      data-testid="forge-retry-failed-hint"
+                    >
+                      {t(retryHint)}
+                    </p>
+                  )}
+                  {/* Why the run is not retried, and what cloning the org again leaves. */}
+                  {wholeOrgAgainOffered && (
+                    <p
+                      id="forge-whole-org-again-hint"
+                      className="text-xs text-text-secondary"
+                      data-testid="forge-whole-org-again-hint"
+                    >
+                      {t('forgeRun.wholeOrgAgainHint')}
+                    </p>
+                  )}
+                  {missingParents && result && (
+                    <p
+                      id="forge-retry-parents-hint"
+                      className="text-xs text-text-secondary"
+                      data-testid="forge-retry-parents-hint"
+                    >
+                      {t('forgeRun.retryWithParentsHint')}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : undefined
+        }
+        primary={
+          simulation ? (
+            /* A simulation's counts are what a real run would insert, link,
+               hold back and fail: the way back to Review, where its gaps are
+               decided, is what comes next. */
+            <div
+              className="flex flex-wrap items-start gap-3 rounded-md border border-subtle bg-surface-1 px-3 py-2 text-xs text-text-primary"
+              data-testid="forge-results-simulation"
+            >
+              <Info size={14} className="mt-0.5 shrink-0 text-hue-forge" />
+              <div className="flex flex-1 flex-col gap-1">
+                <p>{t('forgeRun.simulation.done')}</p>
+                <p data-testid="forge-results-simulation-gaps">
+                  {t('forgeRun.simulation.gapsFound', { gaps: result?.gaps?.length ?? 0 })}
+                </p>
+                {simulatedCheckpoint && (
+                  <CheckpointFirstEstimate
+                    estimate={simulatedCheckpoint}
+                    lead={t('runResults.checkpoint.estimate.simulation')}
+                    testId="forge-results-simulation-checkpoint"
+                  />
+                )}
+              </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={reviewSimulation}
+                data-testid="forge-results-simulation-review"
+              >
+                {t('forgeRun.backToReview')}
+              </Button>
+            </div>
+          ) : rootCopy ? (
+            <div
+              className="flex flex-wrap items-center gap-2"
+              data-testid="forge-results-open-root"
+            >
+              <Button
+                variant="primary"
+                size="md"
+                icon={<ExternalLink size={14} aria-hidden="true" />}
+                onClick={() => openRecord(rootCopy.targetId)}
+                data-testid="forge-results-open-root-btn"
+              >
+                {/* The copy is named by its object's label, else by its API name. */}
+                {targetOrgName
+                  ? t('forgeRun.idMapping.openRoot', {
+                      object: rootCopy.label ?? rootCopy.objectApiName,
+                      org: targetOrgName,
+                    })
+                  : t('forgeRun.idMapping.openRootInTarget', {
+                      object: rootCopy.label ?? rootCopy.objectApiName,
+                    })}
+              </Button>
+              {openFailure && (
+                <span role="status" className="text-xs text-status-error">
+                  {t('forgeRun.idMapping.openFailed', { message: openFailure })}
+                </span>
+              )}
+            </div>
+          ) : undefined
+        }
+        next={
+          /* What to do with what the run wrote: verify it, keep the target as
+             it now is, and take the run back. A simulation wrote nothing: it
+             has none. */
+          nextStepsShown ? (
+            <section
+              aria-labelledby="forge-next-steps-title"
+              className="flex flex-col gap-3"
+              data-testid="forge-next-steps"
+            >
+              <h3 id="forge-next-steps-title" className="text-sm font-semibold text-text-primary">
+                {t('forgeRun.nextSteps')}
+              </h3>
+              {/* What the run created read back once the target has settled. */}
+              {result && <ForgeResultsVerify run={result} />}
+              {/* The target as the clone filled it, kept before the testers start. */}
+              <TakeCheckpointNow
+                orgId={targetOrgId}
+                wrote={written > 0}
+                testId="forge-results-checkpoint-now"
+              />
+              {/* The removal the history of runs offers, of the run on screen,
+                  and what it did said in place. */}
+              {result && (
+                <ForgeResultsRemoval
+                  run={result}
+                  targetOrgId={config?.targetOrgId}
+                  onRemoved={handleRemoved}
+                />
+              )}
+              {/* Under the removal, which takes back what the run wrote alone:
+                  the rewind takes back everything since, whoever did it. */}
+              <RewindBeforeRun
+                checkpoint={takenOrDeleted(result?.checkpoint)}
+                orgId={targetOrgId}
+                beside="run"
+                leftByRemoval={(result?.undo?.kept ?? 0) + (result?.undo?.refused ?? 0) > 0}
+                muted={result?.mutedAutomation !== undefined}
+                testId="forge-results-checkpoint"
+              />
+            </section>
+          ) : undefined
+        }
+        detail={
+          <>
+            {/* The figures a first reader has no use for: how many ids were
+                mapped, the rate of the records read and the calls the run
+                made. The sentence above says what it wrote. */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <KPICard
+                icon="arrow-swap"
+                label={t('forgeRun.idRemaps')}
+                value={idRemaps}
+                variant="default"
+              />
+              <KPICard
+                icon="trophy"
+                label={t('forgeRun.successRate')}
+                value={`${String(successRate)}%`}
+                variant={successRateVariant}
+              />
+              <KPICard
+                icon="zap"
+                label={t(
+                  apiCalls === undefined
+                    ? 'forgeRun.apiCallsEstimated'
+                    : 'forgeRun.apiCallsConsumed',
+                )}
+                value={apiCalls ?? estimatedApiCalls ?? '—'}
+                variant="default"
+              />
+            </div>
+
+            {/* A run past the bound keeps its ids in its journal, not in its
+                results: the map is saved from there, or said gone with the journal. */}
+            {result?.remapInJournal && !simulated && (
+              <div
+                data-testid="forge-id-mapping-journal"
+                className="rounded-lg border border-subtle bg-surface-1 p-3"
+              >
+                <h3 className="text-sm font-semibold text-text-primary mb-2">
+                  {t('forgeRun.idMapping.title')}
+                </h3>
+                <p className="text-xs text-text-secondary">
+                  {result.journalGone
+                    ? t('forge.history.journalGone')
+                    : t('forgeRun.idMapping.inJournal', {
+                        count: idRemaps,
+                        formatted: formatNumber(idRemaps),
+                      })}
+                </p>
+              </div>
+            )}
+
+            {/* Source -> target Id map. The executor has always returned this
+                table; only its count used to survive, so a finished clone could
+                report "312 records" without being able to say where any one of
+                them went. */}
+            {idRemapRows.length > 0 && (
+              <div
+                data-testid="forge-id-mapping"
+                className="rounded-lg border border-subtle bg-surface-1 p-3"
+              >
+                <h3 className="text-sm font-semibold text-text-primary mb-2">
+                  {t('forgeRun.idMapping.title')}
+                </h3>
+                <p className="text-xs text-text-secondary mb-2">
+                  {t('forgeRun.idMapping.subtitle', { count: idRemapRows.length })}
+                  {existingSourceIds.size > 0 &&
+                    ` ${t('forgeRun.idMapping.existingNote', { count: existingSourceIds.size })}`}
+                  {linkedToOwn > 0 && ` ${t('forgeRun.idMapping.ownNote', { count: linkedToOwn })}`}
+                  {created.size > 0 && ` ${t('forgeRun.idMapping.openNote')}`}
+                </p>
+                {idRemapRows.length > ID_REMAP_VIRTUALIZE_THRESHOLD ? (
+                  <div data-testid="forge-id-mapping-virtual">
+                    <div className="flex text-xs text-left text-text-secondary">
+                      <span className="w-1/2 py-1 pr-3 font-medium">
+                        {t('forgeRun.idMapping.sourceId')}
+                      </span>
+                      <span className="w-1/2 py-1 font-medium">
+                        {t('forgeRun.idMapping.targetId')}
+                      </span>
+                    </div>
+                    <VirtualList
+                      items={idRemapRows}
+                      keyExtractor={([sourceId]) => sourceId}
+                      estimatedItemHeight={24}
+                      maxHeight="16rem"
+                      renderItem={([sourceId, targetId]) => (
+                        <div data-testid="forge-id-mapping-row" className="flex text-xs">
+                          <span className="w-1/2 py-1 pr-3 font-mono text-text-secondary truncate">
+                            {sourceId}
+                          </span>
+                          <span className="w-1/2 py-1 font-mono text-text-primary truncate">
+                            <TargetId
+                              id={targetId}
+                              object={created.get(targetId)}
+                              onOpen={openRecord}
+                            />
+                            {existingSourceIds.has(sourceId) && <ExistingBadge />}
+                          </span>
+                        </div>
+                      )}
+                    />
+                  </div>
+                ) : (
+                  <div className="max-h-64 overflow-y-auto">
+                    <table className="w-full text-xs" data-testid="forge-id-mapping-table">
+                      <thead>
+                        <tr className="text-left text-text-secondary">
+                          <th className="py-1 pr-3 font-medium">
+                            {t('forgeRun.idMapping.sourceId')}
+                          </th>
+                          <th className="py-1 font-medium">{t('forgeRun.idMapping.targetId')}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {idRemapRows.map(([sourceId, targetId]) => (
+                          <tr key={sourceId} data-testid="forge-id-mapping-row">
+                            <td className="py-1 pr-3 font-mono text-text-secondary">{sourceId}</td>
+                            <td className="py-1 font-mono text-text-primary">
+                              <TargetId
+                                id={targetId}
+                                object={created.get(targetId)}
+                                onOpen={openRecord}
+                              />
+                              {existingSourceIds.has(sourceId) && <ExistingBadge />}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 )}
-              />
-            </div>
-          ) : (
-            <div className="max-h-64 overflow-y-auto">
-              <table className="w-full text-xs" data-testid="forge-id-mapping-table">
-                <thead>
-                  <tr className="text-left text-text-secondary">
-                    <th className="py-1 pr-3 font-medium">{t('forgeRun.idMapping.sourceId')}</th>
-                    <th className="py-1 font-medium">{t('forgeRun.idMapping.targetId')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {idRemapRows.map(([sourceId, targetId]) => (
-                    <tr key={sourceId} data-testid="forge-id-mapping-row">
-                      <td className="py-1 pr-3 font-mono text-text-secondary">{sourceId}</td>
-                      <td className="py-1 font-mono text-text-primary">
-                        <TargetId
-                          id={targetId}
-                          object={created.get(targetId)}
-                          onOpen={openRecord}
-                        />
-                        {existingSourceIds.has(sourceId) && <ExistingBadge />}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {/* Said where the record was asked for: VS Code may decline to
-              open the page, and the extension refuses a record the run's
-              history does not name as created. */}
-          <p
-            role="status"
-            data-testid="forge-id-mapping-open-status"
-            className="mt-1 text-xs text-status-error"
-          >
-            {openFailure ? t('forgeRun.idMapping.openFailed', { message: openFailure }) : ''}
-          </p>
-        </div>
-      )}
-
-      {/* Rows the target refused because it already held them. Linked ones are
-          neither created nor failed, and a duplicate Salesforce did not name
-          is a failure whose children lost their lookup — both need saying,
-          and the per-object table has no word for either. */}
-      {existingRecords.length > 0 && (
-        <div
-          className="rounded-sm border border-subtle px-4 py-2 text-xs text-text-secondary"
-          role="status"
-          data-testid="forge-results-existing"
-        >
-          <p className="font-medium text-text-primary">{t('forgeRun.existingRecords.title')}</p>
-          <p className="mt-0.5">{t('forgeRun.existingRecords.hint')}</p>
-          <ul className="mt-1 space-y-0.5">
-            {existingRecords.map((e) => (
-              <li key={e.objectApiName} data-testid="forge-results-existing-row">
-                <span className="font-mono text-text-primary">{e.objectApiName}</span>
-                {e.linked - (e.linkedToCreated ?? 0) > 0 &&
-                  ` — ${t('forgeRun.existingRecords.linked', { count: e.linked - (e.linkedToCreated ?? 0) })}`}
-                {(e.linkedToCreated ?? 0) > 0 &&
-                  ` — ${t('forgeRun.existingRecords.linkedToOwn', { count: e.linkedToCreated ?? 0 })}`}
-                {e.unidentified > 0 && (
-                  <span className="text-status-warning">
-                    {` — ${t('forgeRun.existingRecords.unidentified', { count: e.unidentified })}`}
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {/* The files of the cloned records, for a run asked to copy them: what
-          it copied, and every file it left out with why. */}
-      {result?.files && <ForgeFilesResult files={result.files} />}
-
-      {/* Read, a field holding a file's content gives its file's address,
-          never the file: the clone left each one empty, and says which. */}
-      {result?.fileContentFieldsLeftOut && result.fileContentFieldsLeftOut.length > 0 && (
-        <div
-          className="rounded-sm border border-subtle px-4 py-2 text-xs text-text-secondary"
-          role="status"
-          data-testid="forge-results-file-content"
-        >
-          <p>{t('forgeRun.fileContentLeftOut')}</p>
-          <ul className="mt-1 space-y-0.5">
-            {result.fileContentFieldsLeftOut.map(({ objectApiName, fields }) => (
-              <li key={objectApiName} data-testid="forge-results-file-content-row">
-                <span className="font-mono text-text-primary">{objectApiName}</span>
-                {` — ${fields.join(', ')}`}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {/* Read without View Encrypted Data, an encrypted field gives its mask:
-          the clone left each one out rather than copy the mask, and says so. */}
-      {result?.encryptedFieldsLeftOut && result.encryptedFieldsLeftOut.length > 0 && (
-        <ul
-          className="rounded-sm border border-subtle px-4 py-2 text-xs text-status-warning space-y-0.5"
-          data-testid="forge-results-encrypted"
-        >
-          {result.encryptedFieldsLeftOut.map(({ objectApiName, fields }) => (
-            <li key={objectApiName}>
-              {t('runResults.encryptedLeftOut', {
-                fields: fields.map((field) => `${objectApiName}.${field}`).join(', '),
-              })}
-            </li>
-          ))}
-        </ul>
-      )}
-      {/* The fields the target took none of the values of, and why. */}
-      {result?.fieldsNotWritten && (
-        <ForgeFieldsNotWrittenResult entries={result.fieldsNotWritten} simulated={simulated} />
-      )}
-
-      {/* Whether the emails and phone numbers went neutralized — and how many
-          — or as the source holds them, which the target's automation may
-          have used to reach real people. */}
-      {result?.contactPoints && (
-        <ForgeContactPointsResult report={result.contactPoints} simulation={simulation} />
-      )}
-
-      {/* Whose the records went in as: kept, or given to the user the run
-          wrote as, with why. */}
-      {result?.owners && <ForgeOwnersResult report={result.owners} simulation={simulation} />}
-
-      {/* The decisions taken on Review the run applied, each with the rows it
-          changed: a simulation applies them as a real run does. */}
-      {result?.decisionsApplied && result.decisionsApplied.length > 0 && (
-        <ForgeDecisionsResult decisions={result.decisionsApplied} simulated={simulated} />
-      )}
-      {/* Picklist values the target would have refused, for the field or for
-          the record type the rows went in with: replaced or left out, and said
-          per object and field with why. */}
-      {result?.picklistValuesChanged && result.picklistValuesChanged.length > 0 && (
-        <ForgePicklistsResult changes={result.picklistValuesChanged} />
-      )}
-      {/* Rows in a currency the target does not hold active went in another,
-          their amounts converted into it: said per object, with the fields. */}
-      {result?.currenciesReplaced && result.currenciesReplaced.length > 0 && (
-        <ForgeCurrenciesResult entries={result.currenciesReplaced} />
-      )}
-      {/* The record type the target gave the records the run created without
-          one — of a simulation, what the describe of the user it writes as
-          says it would —, the type read back from them once written, and
-          what still ran of a muted run named where it set another. */}
-      <RecordTypesGivenSection
-        entries={result?.recordTypesGiven}
-        stage={simulation ? 'predicted' : 'written'}
-        stillRan={stillRanOf(result?.mutedAutomation)}
-        testId="forge-results-record-types"
-      />
-      {/* Refused by a validation rule of the target on the fields it named,
-          by a restricted picklist on their value, or by the lookup filter of
-          a lookup it lets be empty, these records went in once written again
-          without them: in the target, each short of a value the source held.
-          Which field, how many records, what refused it, and the refusal's
-          own words. */}
-      {writtenWithoutFields.length > 0 && (
-        <div
-          className="rounded-sm border border-subtle px-4 py-2 text-xs text-text-secondary"
-          role="status"
-          data-testid="forge-results-written-without"
-        >
-          <p className="font-medium text-text-primary">
-            {t('runResults.writtenWithoutFields.title')}
-          </p>
-          <p className="mt-0.5">{t('runResults.writtenWithoutFields.hint')}</p>
-          <ul className="mt-1 space-y-0.5">
-            {writtenWithoutFields.flatMap(({ objectApiName, fields }) =>
-              fields.map(({ field, refusedBy = 'validation-rule', reason, rows }) => (
-                <li
-                  key={`${objectApiName}.${field}\u0000${reason}`}
-                  data-testid="forge-results-written-without-row"
+                {/* Said where the record was asked for: VS Code may decline to
+                    open the page, and the extension refuses a record the run's
+                    history does not name as created. */}
+                <p
+                  role="status"
+                  data-testid="forge-id-mapping-open-status"
+                  className="mt-1 text-xs text-status-error"
                 >
-                  <span className="font-mono text-text-primary">{`${objectApiName}.${field}`}</span>
-                  {` — ${t('common.recordCount', { count: rows })} — ${t(REFUSED_BY_KEYS[refusedBy])} — `}
-                  <span className="font-mono">{reason}</span>
-                </li>
-              )),
+                  {openFailure ? t('forgeRun.idMapping.openFailed', { message: openFailure }) : ''}
+                </p>
+              </div>
             )}
-          </ul>
-        </div>
-      )}
 
-      {/* A read stopped by a bound is not a failure and would otherwise leave
-          the wizard showing an unqualified success for a partial clone. */}
-      {result?.truncatedObjects && result.truncatedObjects.length > 0 && (
-        <div
-          className="rounded-sm border border-(--sf-warning) px-4 py-2 text-xs text-status-warning"
-          role="status"
-          data-testid="forge-results-truncated"
+            {/* Rows the target refused because it already held them. Linked
+                ones are neither created nor failed, and a duplicate Salesforce
+                did not name is a failure whose children lost their lookup — the
+                errors panel above counts it. */}
+            {existingRecords.length > 0 && (
+              <div
+                className="rounded-sm border border-subtle px-4 py-2 text-xs text-text-secondary"
+                role="status"
+                data-testid="forge-results-existing"
+              >
+                <p className="font-medium text-text-primary">
+                  {t('forgeRun.existingRecords.title')}
+                </p>
+                <p className="mt-0.5">{t('forgeRun.existingRecords.hint')}</p>
+                <ul className="mt-1 space-y-0.5">
+                  {existingRecords.map((e) => (
+                    <li key={e.objectApiName} data-testid="forge-results-existing-row">
+                      <span className="font-mono text-text-primary">{e.objectApiName}</span>
+                      {e.linked - (e.linkedToCreated ?? 0) > 0 &&
+                        ` — ${t('forgeRun.existingRecords.linked', { count: e.linked - (e.linkedToCreated ?? 0) })}`}
+                      {(e.linkedToCreated ?? 0) > 0 &&
+                        ` — ${t('forgeRun.existingRecords.linkedToOwn', { count: e.linkedToCreated ?? 0 })}`}
+                      {e.unidentified > 0 && (
+                        <span className="text-status-warning">
+                          {` — ${t('forgeRun.existingRecords.unidentified', { count: e.unidentified })}`}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {/* Whether the emails and phone numbers went neutralized — and how
+                many — or as the source holds them, which the target's
+                automation may have used to reach real people. */}
+            {result?.contactPoints && (
+              <ForgeContactPointsResult report={result.contactPoints} simulation={simulation} />
+            )}
+
+            {/* Whose the records went in as: kept, or given to the user the
+                run wrote as, with why. */}
+            {result?.owners && <ForgeOwnersResult report={result.owners} simulation={simulation} />}
+
+            {/* The decisions taken on Review the run applied, each with the
+                rows it changed: a simulation applies them as a real run does. */}
+            {result?.decisionsApplied && result.decisionsApplied.length > 0 && (
+              <ForgeDecisionsResult decisions={result.decisionsApplied} simulated={simulated} />
+            )}
+            {/* Picklist values the target would have refused, for the field or
+                for the record type the rows went in with: replaced or left out,
+                and said per object and field with why. */}
+            {result?.picklistValuesChanged && result.picklistValuesChanged.length > 0 && (
+              <ForgePicklistsResult changes={result.picklistValuesChanged} />
+            )}
+            {/* Rows in a currency the target does not hold active went in
+                another, their amounts converted into it: said per object, with
+                the fields. */}
+            {result?.currenciesReplaced && result.currenciesReplaced.length > 0 && (
+              <ForgeCurrenciesResult entries={result.currenciesReplaced} />
+            )}
+            {/* The record type the target gave the records the run created
+                without one — of a simulation, what the describe of the user it
+                writes as says it would —, the type read back from them once
+                written, and what still ran of a muted run named where it set
+                another. */}
+            <RecordTypesGivenSection
+              entries={result?.recordTypesGiven}
+              stage={simulation ? 'predicted' : 'written'}
+              stillRan={stillRanOf(result?.mutedAutomation)}
+              testId="forge-results-record-types"
+            />
+
+            {/* Collapsible execution logs */}
+            {logs.length > 0 && (
+              <div>
+                <button
+                  type="button"
+                  data-testid="forge-results-toggle-logs"
+                  onClick={() => setShowLogs((prev) => !prev)}
+                  className="flex items-center gap-2 text-sm text-text-secondary hover:text-text-primary transition-colors mb-2"
+                >
+                  <ChevronRight
+                    size={14}
+                    className={cn('transition-transform', showLogs && 'rotate-90')}
+                  />
+                  <FileText size={14} />
+                  {showLogs ? t('forgeRun.hideLogs') : t('forgeRun.showLogs')}
+                  <span className="text-text-secondary">({String(logs.length)})</span>
+                </button>
+                {showLogs && (
+                  <LogStream
+                    onExport={save}
+                    entries={logs as unknown as LogEntry[]}
+                    className="max-h-64"
+                    autoScroll={false}
+                  />
+                )}
+              </div>
+            )}
+          </>
+        }
+      >
+        {/* A clone of the whole org's dry run stops at its gate: what it says
+            there, refusals first, beside the counts below. */}
+        {wholeOrgDryRun && (
+          <ForgeWholeOrgDryRunResult
+            dry={wholeOrgDryRun}
+            source={sourceOrgName ?? sourceOrgId ?? ''}
+            target={targetOrgName ?? targetOrgId ?? ''}
+            checkpointAsked={checkpointAsked}
+            sampleOffer={sampleOffer}
+            onCopySample={copySampleInstead}
+          />
+        )}
+        {/* What a run of a sample wrote of each object, against what its plan
+            kept: its success says every record of the plan was written. */}
+        {result?.sample && !simulated && (
+          <ForgeSampleResult sample={result.sample} source={sourceOrgName ?? sourceOrgId ?? ''} />
+        )}
+        {/* What a clone from the records a query chose did of them: where they
+            came from, how many were written, refused or gone, what reading what
+            they reach sent the source, and how each object's records came in. */}
+        {result?.roots && (
+          <ForgeRootsResult
+            roots={result.roots}
+            {...(result.reads ? { reads: result.reads } : {})}
+            {...(result.readByObject ? { readByObject: result.readByObject } : {})}
+            simulated={simulated}
+            source={sourceOrgName ?? sourceOrgId ?? ''}
+            {...(rootsFile !== undefined ? { onExport: handleSaveRootsCsv } : {})}
+          />
+        )}
+        {/* What the run muted of the target's automation, when Review's box
+            asked it to: the sets assigned for it, what they silenced and what
+            still ran. */}
+        <MutedAutomationResult
+          muted={result?.mutedAutomation}
+          org={targetOrgName ?? config?.targetOrgId ?? ''}
+          testId="forge-results-muted"
+        />
+
+        {/* The counts by kind, over the table: a success's colour only for a
+            run that did all it set out to. */}
+        <m.div
+          variants={staggerContainer}
+          initial="hidden"
+          animate="visible"
+          className={cn(
+            'grid grid-cols-2 gap-3 sm:grid-cols-3',
+            KPI_COLUMNS[
+              (linked > 0 ? 1 : 0) + (linkedToOwn > 0 ? 1 : 0) + (byThePlatform > 0 ? 1 : 0)
+            ],
+          )}
         >
-          {t('forgeRun.truncatedRead', { objects: result.truncatedObjects.join(', ') })}
-        </div>
-      )}
-      {/* So is a read stopped at Records per object: the count shown for the
-          object is all it took, the rest left in the source. A simulation
-          says it too, before anything is written. */}
-      {result?.cappedObjects && result.cappedObjects.objects.length > 0 && (
-        <div
-          className="rounded-sm border border-(--sf-warning) px-4 py-2 text-xs text-status-warning"
-          role="status"
-          data-testid="forge-results-capped"
-        >
-          {t('forgeRun.cappedRead', {
-            limit: result.cappedObjects.perObject,
-            objects: result.cappedObjects.objects.join(', '),
-          })}
-        </div>
-      )}
+          <KPICard
+            icon="check"
+            label={t(simulation ? 'forgeRun.simulation.wouldInsert' : 'forgeRun.inserted')}
+            value={inserted}
+            variant={countVariant}
+          />
+          {/* Shown only when the target held some: a card reading zero on
+              every ordinary run would be noise. */}
+          {linked > 0 && (
+            <KPICard
+              icon="link"
+              label={t('forgeRun.linkedExisting')}
+              value={linked}
+              variant={countVariant}
+            />
+          )}
+          {/* Apart from them: rows the target refused as copies of a record
+              the run had just written, linked to the run's own. */}
+          {linkedToOwn > 0 && (
+            <KPICard
+              icon="link"
+              label={t('forgeRun.linkedToOwn')}
+              value={linkedToOwn}
+              variant={countVariant}
+            />
+          )}
+          {/* And rows the platform wrote itself with the run's records, which
+              were never in the target before it. */}
+          {byThePlatform > 0 && (
+            <KPICard
+              icon="link"
+              label={t('forgeRun.writtenByThePlatform')}
+              value={byThePlatform}
+              variant={countVariant}
+            />
+          )}
+          <KPICard
+            icon="debug-step-over"
+            label={t('forgeRun.objectsSkipped')}
+            value={skippedObjects}
+            variant="warning"
+          />
+          <KPICard
+            icon="shield"
+            label={t('forgeRun.anonymizedFields')}
+            value={anonymizedFieldCount}
+            variant="default"
+          />
+        </m.div>
 
-      {/* What failed, and the objects skipped whole, by object and stage;
-          then the notes, which count neither. */}
-      {failures.length > 0 && <ForgeErrorsPanel errors={failures} />}
-      {notes.length > 0 && <ForgeNotesPanel notes={notes} />}
+        {/* Duration + timestamp */}
+        {result && (
+          <div className="flex items-center gap-4 text-sm text-text-secondary">
+            <span data-testid="forge-results-duration">
+              {t('forgeRun.executionDuration')}:{' '}
+              <strong className="text-text-primary">
+                {formatElapsed(Math.round(result.duration / 1000))}
+              </strong>
+            </span>
+            <span data-testid="forge-results-timestamp">
+              {/* When it stopped, for a run that did not complete. */}
+              {t(
+                stoppedBeforeItsEnd ? 'forgeRun.executionStoppedAt' : 'forgeRun.executionTimestamp',
+              )}
+              :{' '}
+              <strong className="text-text-primary">
+                {/* A stored time that is not a date read "Invalid Date". */}
+                {formatStoredDate(result.timestamp, (date) => date.toLocaleString(uiLocale())) ??
+                  t('common.dateUnknown')}
+              </strong>
+            </span>
+          </div>
+        )}
 
-      {/* Collapsible execution logs */}
-      {logs.length > 0 && (
+        {/* Per-object results table */}
         <m.div variants={slideUp} initial="hidden" animate="visible">
-          <button
-            type="button"
-            data-testid="forge-results-toggle-logs"
-            onClick={() => setShowLogs((prev) => !prev)}
-            className="flex items-center gap-2 text-sm text-text-secondary hover:text-text-primary transition-colors mb-2"
-          >
-            <ChevronRight
-              size={14}
-              className={cn('transition-transform', showLogs && 'rotate-90')}
-            />
-            <FileText size={14} />
-            {showLogs ? t('forgeRun.hideLogs') : t('forgeRun.showLogs')}
-            <span className="text-text-secondary">({String(logs.length)})</span>
-          </button>
-          {showLogs && (
-            <LogStream
-              onExport={save}
-              entries={logs as unknown as LogEntry[]}
-              className="max-h-64"
-              autoScroll={false}
-            />
+          <div className="flex items-center gap-2 mb-2">
+            <select
+              data-testid="forge-results-status-filter"
+              aria-label={t('forgeRun.statusFilterLabel')}
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className={cn(
+                'px-2 py-1 rounded-sm text-xs',
+                'bg-(--sf-bg-input)',
+                'text-(--sf-text-input)',
+                'border border-(--sf-border-input)',
+              )}
+            >
+              <option value="all">{t('forgeRun.filterByStatus')}</option>
+              <option value="done">{t('forgeRun.done')}</option>
+              <option value="error">{t('forgeRun.failed')}</option>
+              <option value="skipped">{t('forgeRun.skipped')}</option>
+              <option value="stopped">{t('forgeRun.stoppedObjects')}</option>
+            </select>
+          </div>
+          <div className="overflow-x-auto rounded-lg border border-subtle bg-surface-1">
+            <table className="w-full text-sm" data-testid="forge-results-table">
+              <thead>
+                <tr className="border-b border-subtle text-left text-text-secondary">
+                  {/* Each sort trigger is a real button — a click handler on the
+                      <th> alone is unreachable by keyboard — while aria-sort stays
+                      on the <th>, the only element it is announced from. */}
+                  <th
+                    className="px-4 py-2 font-medium select-none"
+                    aria-sort={
+                      sortField === 'objectApiName'
+                        ? sortDir === 'asc'
+                          ? 'ascending'
+                          : 'descending'
+                        : undefined
+                    }
+                  >
+                    <button
+                      type="button"
+                      data-testid="forge-results-sort-object"
+                      className="inline-flex w-full cursor-pointer items-center gap-1 text-left hover:text-text-primary"
+                      onClick={() => handleSort('objectApiName')}
+                    >
+                      {t('forgeRun.object')}
+                      {sortField === 'objectApiName' &&
+                        (sortDir === 'asc' ? <ChevronUp size={12} /> : <ChevronDown size={12} />)}
+                    </button>
+                  </th>
+                  <th
+                    className="px-4 py-2 font-medium select-none"
+                    aria-sort={
+                      sortField === 'recordCount'
+                        ? sortDir === 'asc'
+                          ? 'ascending'
+                          : 'descending'
+                        : undefined
+                    }
+                  >
+                    <button
+                      type="button"
+                      data-testid="forge-results-sort-records"
+                      className="inline-flex w-full cursor-pointer items-center gap-1 text-left hover:text-text-primary"
+                      onClick={() => handleSort('recordCount')}
+                    >
+                      {t('forgeRun.records')}
+                      {sortField === 'recordCount' &&
+                        (sortDir === 'asc' ? <ChevronUp size={12} /> : <ChevronDown size={12} />)}
+                    </button>
+                  </th>
+                  <th
+                    className="px-4 py-2 font-medium select-none"
+                    aria-sort={
+                      sortField === 'status'
+                        ? sortDir === 'asc'
+                          ? 'ascending'
+                          : 'descending'
+                        : undefined
+                    }
+                  >
+                    <button
+                      type="button"
+                      data-testid="forge-results-sort-status"
+                      className="inline-flex w-full cursor-pointer items-center gap-1 text-left hover:text-text-primary"
+                      onClick={() => handleSort('status')}
+                    >
+                      {t('forgeRun.status')}
+                      {sortField === 'status' &&
+                        (sortDir === 'asc' ? <ChevronUp size={12} /> : <ChevronDown size={12} />)}
+                    </button>
+                  </th>
+                  <th className="px-4 py-2 font-medium">{t('forgeRun.errors')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sortedFilteredRows.map((row) => (
+                  <tr
+                    key={row.objectApiName}
+                    data-testid="forge-results-row"
+                    className="border-b border-subtle last:border-b-0"
+                  >
+                    <td className="px-4 py-2 font-mono text-text-primary">{row.objectApiName}</td>
+                    <td className="px-4 py-2 tabular-nums text-text-primary">
+                      {row.records ?? '-'}
+                    </td>
+                    <td className="px-4 py-2">
+                      {/* In words: the badge printed the code — "done",
+                          "error" — in every language. The copied report keeps
+                          the code: it is written in English throughout. */}
+                      <span
+                        data-testid={`forge-results-status-${row.status}`}
+                        className={cn(
+                          'inline-block rounded-full px-2 py-0.5 text-xs font-medium',
+                          statusBadgeStyles[row.status] ?? 'bg-surface-2 text-text-secondary',
+                        )}
+                      >
+                        {t(`forgeRun.nodeStatus.${row.status}`)}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2 text-text-secondary">
+                      {errorLines.get(row.objectApiName)?.map((line, index) => (
+                        <span
+                          // A line per report: two can say the same words.
+                          key={index}
+                          data-testid="forge-results-error-line"
+                          className="block"
+                        >
+                          {line}
+                        </span>
+                      )) ?? '-'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {emptyTablesNote && (
+            <p
+              className="mt-2 text-xs text-text-secondary"
+              data-testid="forge-results-empty-tables"
+            >
+              {emptyTablesNote}
+            </p>
           )}
         </m.div>
-      )}
 
-      {/* What to do with what the run wrote comes first, under its heading:
-          take the run up or retry what failed, verify it, keep the target as
-          it now is, and take the run back. It came under ten buttons, five
-          of them exports, with Forge again the one primary among them. A
-          simulation wrote nothing: it has none. */}
-      {nextStepsShown && (
-        <section
-          aria-labelledby="forge-next-steps-title"
-          className="flex flex-col gap-3"
-          data-testid="forge-next-steps"
-        >
-          <h3 id="forge-next-steps-title" className="text-sm font-semibold text-text-primary">
-            {t('forgeRun.nextSteps')}
-          </h3>
-          {(resumeOffered ||
-            (retryOffered && result) ||
-            wholeOrgAgainOffered ||
-            missingParents) && (
-            <div className="flex flex-wrap items-center gap-3">
-              {resumeOffered && (
-                <Button
-                  variant="secondary"
-                  size="md"
-                  icon={<Play size={14} />}
-                  onClick={handleResume}
-                  aria-describedby="forge-resume-hint"
-                  data-testid="forge-resume"
-                >
-                  {t('forgeRun.resumeRun')}
-                </Button>
-              )}
-              {retryOffered && result && (
-                <Button
-                  variant="secondary"
-                  size="md"
-                  icon={<RefreshCw size={14} />}
-                  onClick={() => handleRetryFailed()}
-                  aria-describedby="forge-retry-failed-hint"
-                  data-testid="forge-retry-failed"
-                >
-                  {t(retryLabel)}
-                </Button>
-              )}
-              {wholeOrgAgainOffered && (
-                <Button
-                  variant="secondary"
-                  size="md"
-                  icon={<RefreshCw size={14} />}
-                  onClick={handleWholeOrgAgain}
-                  aria-describedby="forge-whole-org-again-hint"
-                  data-testid="forge-whole-org-again"
-                >
-                  {t('forgeRun.wholeOrgAgain')}
-                </Button>
-              )}
-              {missingParents && result && (
-                <Button
-                  variant="secondary"
-                  size="md"
-                  icon={<RefreshCw size={14} />}
-                  onClick={() => handleRetryFailed({ expandOrphanParents: true })}
-                  aria-describedby="forge-retry-parents-hint"
-                  data-testid="forge-retry-parents"
-                >
-                  {t('forgeRun.retryWithParents')}
-                </Button>
-              )}
-            </div>
-          )}
-          {/* What taking the run up reads, and what it does not write twice. */}
-          {resumeOffered && (
-            <p
-              id="forge-resume-hint"
-              className="text-xs text-text-secondary"
-              data-testid="forge-resume-hint"
-            >
-              {t('forgeRun.resumeRunHint')}
+        {/* The notes, which count no failure: what the run did differently,
+            or could not check. */}
+        {notes.length > 0 && <ForgeNotesPanel notes={notes} />}
+
+        {/* The files of the cloned records, for a run asked to copy them: what
+            it copied, and every file it left out with why. */}
+        {result?.files && <ForgeFilesResult files={result.files} />}
+
+        {/* Read, a field holding a file's content gives its file's address,
+            never the file: the clone left each one empty, and says which. */}
+        {result?.fileContentFieldsLeftOut && result.fileContentFieldsLeftOut.length > 0 && (
+          <div
+            className="rounded-sm border border-subtle px-4 py-2 text-xs text-text-secondary"
+            role="status"
+            data-testid="forge-results-file-content"
+          >
+            <p>{t('forgeRun.fileContentLeftOut')}</p>
+            <ul className="mt-1 space-y-0.5">
+              {result.fileContentFieldsLeftOut.map(({ objectApiName, fields }) => (
+                <li key={objectApiName} data-testid="forge-results-file-content-row">
+                  <span className="font-mono text-text-primary">{objectApiName}</span>
+                  {` — ${fields.join(', ')}`}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* Read without View Encrypted Data, an encrypted field gives its
+            mask: the clone left each one out rather than copy the mask, and
+            says so. */}
+        {result?.encryptedFieldsLeftOut && result.encryptedFieldsLeftOut.length > 0 && (
+          <ul
+            className="rounded-sm border border-subtle px-4 py-2 text-xs text-status-warning space-y-0.5"
+            data-testid="forge-results-encrypted"
+          >
+            {result.encryptedFieldsLeftOut.map(({ objectApiName, fields }) => (
+              <li key={objectApiName}>
+                {t('runResults.encryptedLeftOut', {
+                  fields: fields.map((field) => `${objectApiName}.${field}`).join(', '),
+                })}
+              </li>
+            ))}
+          </ul>
+        )}
+        {/* The fields the target took none of the values of, and why. */}
+        {result?.fieldsNotWritten && (
+          <ForgeFieldsNotWrittenResult entries={result.fieldsNotWritten} simulated={simulated} />
+        )}
+        {/* Refused by a validation rule of the target on the fields it named,
+            by a restricted picklist on their value, or by the lookup filter of
+            a lookup it lets be empty, these records went in once written again
+            without them: in the target, each short of a value the source held.
+            Which field, how many records, what refused it, and the refusal's
+            own words. */}
+        {writtenWithoutFields.length > 0 && (
+          <div
+            className="rounded-sm border border-subtle px-4 py-2 text-xs text-text-secondary"
+            role="status"
+            data-testid="forge-results-written-without"
+          >
+            <p className="font-medium text-text-primary">
+              {t('runResults.writtenWithoutFields.title')}
             </p>
-          )}
-          {/* What the retry writes, and what it does not write twice: a clone run
-              again would otherwise be read as writing everything a second time. */}
-          {retryOffered && result && (
-            <p
-              id="forge-retry-failed-hint"
-              className="text-xs text-text-secondary"
-              data-testid="forge-retry-failed-hint"
-            >
-              {t(retryHint)}
-            </p>
-          )}
-          {/* Why the run is not retried, and what cloning the org again leaves. */}
-          {wholeOrgAgainOffered && (
-            <p
-              id="forge-whole-org-again-hint"
-              className="text-xs text-text-secondary"
-              data-testid="forge-whole-org-again-hint"
-            >
-              {t('forgeRun.wholeOrgAgainHint')}
-            </p>
-          )}
-          {missingParents && result && (
-            <p
-              id="forge-retry-parents-hint"
-              className="text-xs text-text-secondary"
-              data-testid="forge-retry-parents-hint"
-            >
-              {t('forgeRun.retryWithParentsHint')}
-            </p>
-          )}
-          {/* What the run created read back once the target has settled. */}
-          {result && <ForgeResultsVerify run={result} />}
-          {/* The target as the clone filled it, kept before the testers start. */}
-          <TakeCheckpointNow
-            orgId={targetOrgId}
-            wrote={inserted + (result?.updatedCount ?? 0) > 0}
-            testId="forge-results-checkpoint-now"
-          />
-          {/* The removal the history of runs offers, of the run on screen, and
-              what it did said in place. */}
-          {result && (
-            <ForgeResultsRemoval
-              run={result}
-              targetOrgId={config?.targetOrgId}
-              onRemoved={handleRemoved}
-            />
-          )}
-          {/* Under the removal, which takes back what the run wrote alone: the
-              rewind takes back everything since, whoever did it. */}
-          <RewindBeforeRun
-            checkpoint={takenOrDeleted(result?.checkpoint)}
-            orgId={targetOrgId}
-            beside="run"
-            leftByRemoval={(result?.undo?.kept ?? 0) + (result?.undo?.refused ?? 0) > 0}
-            muted={result?.mutedAutomation !== undefined}
-            testId="forge-results-checkpoint"
-          />
-        </section>
-      )}
+            <p className="mt-0.5">{t('runResults.writtenWithoutFields.hint')}</p>
+            <ul className="mt-1 space-y-0.5">
+              {writtenWithoutFields.flatMap(({ objectApiName, fields }) =>
+                fields.map(({ field, refusedBy = 'validation-rule', reason, rows }) => (
+                  <li
+                    key={`${objectApiName}.${field}\u0000${reason}`}
+                    data-testid="forge-results-written-without-row"
+                  >
+                    <span className="font-mono text-text-primary">{`${objectApiName}.${field}`}</span>
+                    {` — ${t('common.recordCount', { count: rows })} — ${t(REFUSED_BY_KEYS[refusedBy])} — `}
+                    <span className="font-mono">{reason}</span>
+                  </li>
+                )),
+              )}
+            </ul>
+          </div>
+        )}
+      </RunOutcome>
 
       {/* Then what is kept of the run, and a new one: the five exports folded
           under Export…, the template, and Forge again, secondary. */}
@@ -1989,6 +2091,38 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
       {/* The run as a file, a line and a resource of sandforge.yaml. */}
       <ForgeResultAsCode recordCount={plannedRecords} />
     </div>
+  );
+};
+
+/** The line of each kind of value the run is short of, with its i18n key. */
+const SHORTFALL_LINES: ReadonlyArray<[keyof ForgeShortfalls, string]> = [
+  ['fieldsNotWritten', 'forgeRun.outcome.fieldsNotWritten'],
+  ['writtenWithout', 'forgeRun.outcome.writtenWithout'],
+  ['encrypted', 'forgeRun.outcome.encrypted'],
+  ['fileContent', 'forgeRun.outcome.fileContent'],
+  ['filesLeftOut', 'forgeRun.outcome.filesLeftOut'],
+];
+
+/**
+ * Under the sentence, the values the run did not write, counted by kind:
+ * each is listed in full under the table. The lines of the reads it could not
+ * finish are the page's own notices, said above these.
+ */
+const ForgeShortfallLines: React.FC<{ shortfalls: ForgeShortfalls }> = ({ shortfalls }) => {
+  const { t } = useTranslation();
+  const lines = SHORTFALL_LINES.filter(([kind]) => shortfalls[kind] > 0);
+  if (lines.length === 0) return null;
+  return (
+    <ul
+      className="flex list-disc flex-col gap-0.5 pl-5 text-xs text-text-primary"
+      data-testid="forge-results-short"
+    >
+      {lines.map(([kind, key]) => (
+        <li key={kind} data-testid={`forge-results-short-${kind}`}>
+          {t(key, { count: shortfalls[kind], formatted: formatNumber(shortfalls[kind]) })}
+        </li>
+      ))}
+    </ul>
   );
 };
 

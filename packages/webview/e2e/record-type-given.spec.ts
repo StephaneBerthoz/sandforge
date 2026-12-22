@@ -354,6 +354,9 @@ for (const theme of THEMES) {
         payload: { result: FORGE_RUN, operationId: 'forge-execute-1' },
       });
 
+      // Folded with the rest of what the run did in detail.
+      const detail = page.getByTestId('forge-results-outcome-detail');
+      await detail.locator(':scope > summary').click();
       const section = page.getByTestId('forge-results-record-types');
       await expect(
         section.getByRole('heading', { name: 'Record types the target org gave' }),

@@ -180,7 +180,10 @@
     "objectCountFormatted_one": "{{formatted}} Objekt",
     "objectCountFormatted_other": "{{formatted}} Objekte",
     "seeInReports": "In Berichten ansehen",
-    "stepSkipped": "Übersprungen"
+    "stepSkipped": "Übersprungen",
+    "runOutcome": {
+      "detail": "Was der Lauf getan hat, im Detail"
+    }
   },
   "status": {
     "apiUsage": "API-Nutzung"
@@ -4359,7 +4362,7 @@
       "step1": "Wählen Sie die Ziel-Org; die Quell-Org ist bereits die im Seitenpanel ausgewählte Org.",
       "step2": "Fügen Sie eine Datensatz-ID oder auf dem Tab SOQL eine Abfrage ein, oder wählen Sie ALL für die gesamte Org, und klicken Sie auf Graph ermitteln.",
       "step3": "Klicken Sie auf Weiter zur Überprüfung; mit Alles anonymisieren zählt Personendaten auch Namen und Adressen.",
-      "step4": "Klicken Sie auf Forge ausführen und lesen Sie nach dem Durchlauf die Karte Eingefügt ab.",
+      "step4": "Klicken Sie auf Forge ausführen; nach dem Lauf sagt die erste Zeile der Ergebnisse, was kopiert wurde und was fehlgeschlagen ist.",
       "tip": "Simulieren schreibt nichts; Testlauf im Ziel schreibt eine Stichprobe und setzt sie zurück; Die von diesem Durchlauf erstellten Datensätze entfernen, unter Verlauf, löscht sie."
     },
     "seed": {
@@ -5751,7 +5754,7 @@
     },
     "truncatedRead": "Nur teilweise gelesen: {{objects}}. Die Quelle enthält mehr Zeilen, als geklont wurden — teilen Sie den Lauf mit Filtern auf, die jeweils unter der Grenze bleiben, um den Rest zu klonen.",
     "cappedRead": "Bei {{limit}} pro Objekt angehalten: {{objects}}. Die Quelle enthält mehr Zeilen, als geklont wurden — erhöhen Sie Datensätze pro Objekt, um sie zu klonen.",
-    "readFailed": "Nicht lesbar und daher nicht geklont: {{objects}}. Die Erfolgsrate zählt nur die gelesenen Datensätze.",
+    "readFailed": "Nicht lesbar und daher nicht geklont: {{objects}}.",
     "emptyTablesLeftOut_one": "Nicht aufgeführt: {{count}} Objekt, das die Ermittlung ausgelassen hat, weil seine Tabelle in der Quelle leer ist.",
     "emptyTablesLeftOut_other": "Nicht aufgeführt: {{count}} Objekte, die die Ermittlung ausgelassen hat, weil ihre Tabelle in der Quelle leer ist.",
     "fileContentLeftOut": "Im Klon leer gelassen: Diese Felder enthalten den Inhalt einer Datei, den ein Lesevorgang nur als Adresse der Datei liefert.",
@@ -6312,6 +6315,30 @@
       "choicesNote": "Die Zeile liest die Auswahl des Laufs aus {{file}}: die ausgelassenen Objekte und Felder, die Filter, die zugeordneten Inhaber und Felder und die Entscheidungen zu seinen Abweichungen. Schreiben Sie sie mit Auswahl exportieren… in den Ordner, aus dem Sie die Zeile ausführen.",
       "wholeOrgNote": "Ein Klon der ganzen Org nimmt keine Vorlage: Zeile und Ressource nennen seine Anonymisierung, jede Kategorie mit ihrer Standardmethode, seine E-Mails und Telefonnummern, seine Inhaber und seine Stichprobe. Die Ressource nennt die Quell-Org bei ihrer Rolle, ihr Alias wird aus SANDFORGE_SOURCE_ALIAS gelesen.",
       "wholeOrgLineNote": "Ein Klon der ganzen Org nimmt keine Vorlage: Die Zeile nennt seine Anonymisierung, jede Kategorie mit ihrer Standardmethode, seine E-Mails und Telefonnummern, seine Inhaber und seine Stichprobe. Eine forge-Ressource der sandforge.yaml kann nicht alles sagen, was dieser Lauf getan hat (jedes personenbezogene Feld, die Auswahl in Review, die Zuweisungsregeln oder Eltern, Kinder, ganz kopierte Objekte und Untergrenze einer Stichprobe), daher wird keine angeboten."
+    },
+    "outcome": {
+      "theTarget": "die Ziel-Org",
+      "copied_one": "{{formatted}} Datensatz in {{org}} kopiert.",
+      "copied_other": "{{formatted}} Datensätze in {{org}} kopiert.",
+      "copiedOf": "{{written}} von {{total}} Datensätzen in {{org}} kopiert.",
+      "nothing": "In {{org}} wurde nichts geschrieben.",
+      "stopped_one": "Gestoppt, nachdem {{formatted}} Datensatz in {{org}} kopiert wurde.",
+      "stopped_other": "Gestoppt, nachdem {{formatted}} Datensätze in {{org}} kopiert wurden.",
+      "stoppedNothing": "Gestoppt: In {{org}} wurde nichts geschrieben.",
+      "simulation_one": "Simulation: Nichts wurde geschrieben. Ein echter Lauf würde {{formatted}} Datensatz in {{org}} kopieren.",
+      "simulation_other": "Simulation: Nichts wurde geschrieben. Ein echter Lauf würde {{formatted}} Datensätze in {{org}} kopieren.",
+      "fieldsNotWritten_one": "{{formatted}} Feld kam leer an: Das Ziel hat keinen seiner Werte übernommen. Details unten.",
+      "fieldsNotWritten_other": "{{formatted}} Felder kamen leer an: Das Ziel hat keinen ihrer Werte übernommen. Details unten.",
+      "writtenWithout_one": "{{formatted}} Datensatz wurde ohne ein Feld geschrieben, das das Ziel abgelehnt hat. Details unten.",
+      "writtenWithout_other": "{{formatted}} Datensätze wurden ohne ein Feld geschrieben, das das Ziel abgelehnt hat. Details unten.",
+      "encrypted_one": "{{formatted}} verschlüsseltes Feld wurde in den geschriebenen Datensätzen ausgelassen. Details unten.",
+      "encrypted_other": "{{formatted}} verschlüsselte Felder wurden in den geschriebenen Datensätzen ausgelassen. Details unten.",
+      "fileContent_one": "{{formatted}} Feld mit dem Inhalt einer Datei blieb leer. Details unten.",
+      "fileContent_other": "{{formatted}} Felder mit dem Inhalt einer Datei blieben leer. Details unten.",
+      "filesLeftOut_one": "{{formatted}} Datei wurde nicht kopiert. Details unten.",
+      "filesLeftOut_other": "{{formatted}} Dateien wurden nicht kopiert. Details unten.",
+      "failed_one": "{{formatted}} Datensatz fehlgeschlagen.",
+      "failed_other": "{{formatted}} Datensätze fehlgeschlagen."
     }
   },
   "autopilot": {

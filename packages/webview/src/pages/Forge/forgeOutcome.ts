@@ -1,0 +1,102 @@
+import type { TFunction } from 'i18next';
+import type { ForgeExecutionError, ForgeExecutionResult } from '@sandforge/shared';
+import { formatNumber } from '../../utils/formatters';
+import { isPassReport } from './forgeResultsExport';
+
+/**
+ * What a run left out that its status does not count, each said in a line
+ * at the top of its results: the objects it could not read, the reads a
+ * bound or Records per object stopped, the fields the target took none of
+ * the values of, the records written again without a field the target
+ * refused, the fields left out as masked or holding a file, the files not
+ * copied. A status of "success" ignores the reads stopped at a bound.
+ */
+export interface ForgeShortfalls {
+  failedReads: number;
+  truncated: number;
+  capped: number;
+  fieldsNotWritten: number;
+  writtenWithout: number;
+  encrypted: number;
+  fileContent: number;
+  filesLeftOut: number;
+}
+
+/** What `result` is short of; nothing of a result recorded before it said so. */
+export function forgeShortfallsOf(result: ForgeExecutionResult | null): ForgeShortfalls {
+  const fieldsOf = (entries: ReadonlyArray<{ fields: readonly string[] }> | undefined): number =>
+    (entries ?? []).reduce((sum, entry) => sum + entry.fields.length, 0);
+  return {
+    failedReads: result?.failedReads?.length ?? 0,
+    truncated: result?.truncatedObjects?.length ?? 0,
+    capped: result?.cappedObjects?.objects.length ?? 0,
+    fieldsNotWritten: result?.fieldsNotWritten?.length ?? 0,
+    writtenWithout: (result?.writtenWithoutFields ?? []).reduce((sum, e) => sum + e.rows, 0),
+    encrypted: fieldsOf(result?.encryptedFieldsLeftOut),
+    fileContent: fieldsOf(result?.fileContentFieldsLeftOut),
+    filesLeftOut: result?.files?.leftOut.length ?? 0,
+  };
+}
+
+/** How many things the run is short of, of every kind. */
+export function shortfallCount(shortfalls: ForgeShortfalls): number {
+  return Object.values(shortfalls).reduce((sum, count) => sum + count, 0);
+}
+
+/**
+ * The records the run failed, as the errors panel totals them: those the
+ * target refused and those of an object skipped for want of a parent, not
+ * what the passes left, which the panel counts apart. Counted otherwise, a
+ * run whose account was refused said one record where the panel said 21.
+ */
+export function failedRecordsOf(failures: readonly ForgeExecutionError[]): number {
+  return failures
+    .filter((report) => !isPassReport(report))
+    .reduce((sum, report) => sum + report.failedCount, 0);
+}
+
+/** What the sentence of a run's results is told. */
+export interface ForgeOutcomeSentenceInput {
+  /** The run was a simulation: `written` is what a real run would create. */
+  simulation: boolean;
+  /** A cancel or an error stopped it before its end. */
+  stopped: boolean;
+  /** The records it wrote. */
+  written: number;
+  /** The records it set out to write: those it read, less those linked to a record already there. */
+  toWrite: number;
+  /** The records the run failed. */
+  failed: number;
+  /** The org it wrote to, as the user knows it; empty when the page does not know it. */
+  org: string;
+}
+
+/**
+ * The run's results, in one sentence: what it wrote and where, and how many
+ * records failed. "Of" only when it wrote fewer than it set out to, so a run
+ * that wrote all it read does not read short.
+ */
+export function forgeOutcomeSentence(
+  t: TFunction,
+  { simulation, stopped, written, toWrite, failed, org }: ForgeOutcomeSentenceInput,
+): string {
+  const where = org || t('forgeRun.outcome.theTarget');
+  const count = { count: written, formatted: formatNumber(written), org: where };
+  if (simulation) return t('forgeRun.outcome.simulation', count);
+  const said = stopped
+    ? written > 0
+      ? t('forgeRun.outcome.stopped', count)
+      : t('forgeRun.outcome.stoppedNothing', { org: where })
+    : written === 0
+      ? t('forgeRun.outcome.nothing', { org: where })
+      : written < toWrite
+        ? t('forgeRun.outcome.copiedOf', {
+            written: formatNumber(written),
+            total: formatNumber(toWrite),
+            org: where,
+          })
+        : t('forgeRun.outcome.copied', count);
+  return failed > 0
+    ? `${said} ${t('forgeRun.outcome.failed', { count: failed, formatted: formatNumber(failed) })}`
+    : said;
+}

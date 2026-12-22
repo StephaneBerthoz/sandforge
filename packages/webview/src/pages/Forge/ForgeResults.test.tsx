@@ -324,6 +324,15 @@ vi.mock('../../stores/useForgeStore', () => {
 
 /* ---- Tests ---- */
 
+/** The figure card whose label opens its text. */
+function kpiCard(label: string): HTMLElement {
+  const card = screen
+    .getAllByTestId('kpi-card')
+    .find((candidate) => candidate.textContent?.startsWith(label));
+  if (!card) throw new Error(`no card labelled ${label}`);
+  return card;
+}
+
 describe('ForgeResults', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -441,16 +450,14 @@ describe('ForgeResults', () => {
 
   it('should display idRemaps from result.idRemapCount, not inserted', () => {
     render(<ForgeResults />);
-    const values = screen.getAllByTestId('kpi-value');
     // idRemaps = result.idRemapCount = 42, NOT inserted count of 28
-    expect(values[2].textContent).toBe('42');
+    expect(within(kpiCard('ID Remaps')).getByTestId('kpi-value').textContent).toBe('42');
   });
 
   it('should display success rate in KPI', () => {
     render(<ForgeResults />);
-    const values = screen.getAllByTestId('kpi-value');
     // successRate = round(28/35*100) = 80%
-    expect(values[3].textContent).toBe('80%');
+    expect(within(kpiCard('Success Rate')).getByTestId('kpi-value').textContent).toBe('80%');
   });
 
   describe('a run that says what it read', () => {
@@ -494,7 +501,7 @@ describe('ForgeResults', () => {
       expect(screen.getByTestId('forge-results-status').textContent).toBe(
         'Forge finished. Written: 3 of 4.',
       );
-      const rate = screen.getAllByTestId('kpi-card')[3];
+      const rate = kpiCard('Success Rate');
       expect(rate.textContent).toContain('Success Rate');
       expect(within(rate).getByTestId('kpi-value').textContent).toBe('75%');
     });
@@ -562,7 +569,7 @@ describe('ForgeResults', () => {
       });
       render(<ForgeResults />);
 
-      const rate = screen.getAllByTestId('kpi-card')[3];
+      const rate = kpiCard('Success Rate');
       expect(within(rate).getByTestId('kpi-value').textContent).toBe('0%');
       expect(screen.getByTestId('forge-results-status').textContent).toBe(
         'Forge finished. Written: 0 of 0.',
@@ -578,7 +585,7 @@ describe('ForgeResults', () => {
       });
       render(<ForgeResults />);
 
-      const rate = screen.getAllByTestId('kpi-card')[3];
+      const rate = kpiCard('Success Rate');
       expect(within(rate).getByTestId('kpi-value').textContent).toBe('100%');
     });
 
@@ -598,26 +605,26 @@ describe('ForgeResults', () => {
       }
 
       /** The note the page gives of the objects it could not read. */
-      const NOTE =
-        'Could not be read, so not cloned: Opportunity. The success rate counts only the records that were read.';
+      const NOTE = 'Could not be read, so not cloned: Opportunity.';
 
-      it('names them next to the rate, which counts only the records it read', () => {
+      it('names them under the sentence, out of the fold the rate is in', () => {
         opportunitiesUnread();
         render(<ForgeResults />);
 
-        const rate = screen.getAllByTestId('kpi-card')[3];
+        const rate = kpiCard('Success Rate');
         expect(within(rate).getByTestId('kpi-value').textContent).toBe('100%');
         const note = screen.getByTestId('forge-results-read-failed');
         expect(note.textContent).toBe(NOTE);
-        // Right under the row of figures the rate is one of.
-        expect(note.previousElementSibling?.contains(rate)).toBe(true);
+        expect(screen.getByTestId('forge-results-outcome-header').contains(note)).toBe(true);
+        expect(screen.getByTestId('forge-results-outcome-detail').contains(note)).toBe(false);
+        expect(screen.getByTestId('forge-results-outcome-detail').contains(rate)).toBe(true);
       });
 
       it('never shows the rate as a success', () => {
         opportunitiesUnread();
         render(<ForgeResults />);
 
-        const rate = screen.getAllByTestId('kpi-card')[3];
+        const rate = kpiCard('Success Rate');
         const icon = rate.querySelector('.text-status-warning, .text-status-success');
         expect(icon?.className).toContain('text-status-warning');
       });
@@ -656,11 +663,15 @@ describe('ForgeResults', () => {
 
       it('says nothing of it for a run that read every object it tried', () => {
         clonedFromLargeTables();
-        mockResult = Object.assign(mockResult, { createdCount: 4, failedReads: [] });
+        mockResult = Object.assign(mockResult, {
+          status: 'success' as const,
+          createdCount: 4,
+          failedReads: [],
+        });
         render(<ForgeResults />);
 
         expect(screen.queryByTestId('forge-results-read-failed')).toBeNull();
-        const rate = screen.getAllByTestId('kpi-card')[3];
+        const rate = kpiCard('Success Rate');
         expect(rate.querySelector('.text-status-success')).not.toBeNull();
         expect(screen.getByTestId('forge-results-status').textContent).toBe(
           'Forge finished. Written: 4 of 4.',
@@ -2750,7 +2761,7 @@ describe('ForgeResults', () => {
     expect(values[1]).toBe('3');
     expect(cards[1].textContent).toContain('Linked to existing');
     // (12 created + 3 linked) of 35
-    expect(values[4]).toBe('43%');
+    expect(within(kpiCard('Success Rate')).getByTestId('kpi-value').textContent).toBe('43%');
   });
 
   it('lists per object what was linked and what could not be identified', () => {
@@ -3886,6 +3897,266 @@ describe('ForgeResults', () => {
       mockConfig = { ...RUN_CONFIG, targetOrgId: 'org-prod' };
       render(<ForgeResults />);
       expect(screen.queryByTestId('forge-results-checkpoint-now')).toBeNull();
+    });
+  });
+
+  describe('opens on one sentence, the refusals and the next action', () => {
+    beforeEach(() => {
+      useOrgStore.setState({
+        orgs: [{ id: 'org-target', alias: 'QA-SANDBOX' } as SalesforceOrg],
+      });
+    });
+
+    /** A run that read one account and three contacts and wrote them all. */
+    const COPIED = () =>
+      Object.assign(makeMockResult(), {
+        forgeId: 'forge-copied',
+        status: 'success' as const,
+        createdCount: 4,
+        readByObject: [
+          { objectApiName: 'Account', read: 1 },
+          { objectApiName: 'Contact', read: 3 },
+        ],
+        idRemapTable: { '001000000000001SRC': '001000000000001AAA' },
+        idRemapCreated: [{ objectApiName: 'Account', sourceIds: ['001000000000001SRC'] }],
+      }) as typeof mockResult;
+
+    /** The same run, the target having refused two of its contacts. */
+    const PARTIAL = () =>
+      Object.assign(COPIED(), {
+        status: 'partial' as const,
+        createdCount: 2,
+        errors: [
+          {
+            objectApiName: 'Contact',
+            stage: 'insert',
+            failedCount: 2,
+            attemptedCount: 3,
+            samples: [
+              {
+                recordSummary: 'Contact 003000000000002SRC',
+                messages: ['REQUIRED_FIELD_MISSING: Required fields are missing: [LastName]'],
+              },
+            ],
+          },
+        ],
+      }) as typeof mockResult;
+
+    /** Whether `a` comes before `b` in the page. */
+    const before = (a: HTMLElement, b: HTMLElement): boolean =>
+      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+    /**
+     * Whether the sentence or a figure of the run is drawn in the success
+     * colour. An object's own badge in the table says that object's status.
+     */
+    const successDrawn = (): boolean =>
+      screen
+        .getByTestId('forge-results')
+        .querySelector(
+          '[data-testid="forge-results-outcome-header"] .text-status-success, [data-testid="kpi-card"] .text-status-success',
+        ) !== null;
+
+    it('says first, in one heading, what a run that did all it set out to copied and where', () => {
+      mockResult = COPIED();
+      render(<ForgeResults />);
+
+      const sentence = screen.getByTestId('forge-results-outcome-sentence');
+      expect(sentence.tagName).toBe('H2');
+      expect(sentence.textContent).toBe('Copied 4 records into QA-SANDBOX.');
+      expect(screen.getByTestId('forge-results-outcome').getAttribute('data-outcome')).toBe('done');
+      expect(before(sentence, screen.getAllByTestId('kpi-card')[0])).toBe(true);
+    });
+
+    it('says how many records failed, then the refusals with Retry beside them, then the next steps and the table', () => {
+      mockResult = PARTIAL();
+      render(<ForgeResults />);
+
+      const sentence = screen.getByTestId('forge-results-outcome-sentence');
+      expect(sentence.textContent).toBe('Copied 2 of 4 records into QA-SANDBOX. 2 records failed.');
+      const refusals = screen.getByTestId('forge-results-refusals');
+      const panel = screen.getByTestId('forge-errors-panel');
+      const retry = screen.getByTestId('forge-retry-failed');
+      expect(refusals.contains(panel)).toBe(true);
+      expect(refusals.contains(retry)).toBe(true);
+      expect(before(sentence, panel)).toBe(true);
+      expect(before(panel, retry)).toBe(true);
+      expect(before(retry, screen.getByTestId('forge-next-steps'))).toBe(true);
+      expect(
+        before(screen.getByTestId('forge-next-steps'), screen.getByTestId('forge-results-table')),
+      ).toBe(true);
+      expect(screen.getByTestId('forge-next-steps').contains(retry)).toBe(false);
+    });
+
+    it('draws no success colour for a partial run, its rate however high', () => {
+      // 20 of 21 written read "95%" under a green trophy, with no word that
+      // the run was partial.
+      mockResult = PARTIAL();
+      render(<ForgeResults />);
+
+      expect(screen.getByTestId('forge-results-outcome-header').getAttribute('data-tone')).toBe(
+        'short',
+      );
+      expect(successDrawn()).toBe(false);
+    });
+
+    it('draws the success colour for a run that did all it set out to', () => {
+      mockResult = COPIED();
+      render(<ForgeResults />);
+
+      expect(screen.getByTestId('forge-results-outcome-header').getAttribute('data-tone')).toBe(
+        'done',
+      );
+      expect(
+        screen.getByTestId('forge-results-outcome-header').querySelector('.text-status-success'),
+      ).not.toBeNull();
+    });
+
+    /** Each thing a run can leave out that its status of success does not count, and the line that says it. */
+    const SHORT_OF: ReadonlyArray<[string, Record<string, unknown>, string, string]> = [
+      [
+        'an object it could not read',
+        { failedReads: ['Opportunity'] },
+        'forge-results-read-failed',
+        'Could not be read, so not cloned: Opportunity.',
+      ],
+      [
+        'a read stopped at a bound',
+        { truncatedObjects: ['Task'] },
+        'forge-results-truncated',
+        'Read only in part: Task.',
+      ],
+      [
+        'a read stopped at Records per object',
+        { cappedObjects: { perObject: 200, objects: ['Case'] } },
+        'forge-results-capped',
+        'Stopped at 200 per object: Case.',
+      ],
+      [
+        'a field the target took none of',
+        {
+          fieldsNotWritten: [
+            { objectApiName: 'Account', field: 'Rating__c', reason: 'absent', rows: 4 },
+          ],
+        },
+        'forge-results-short-fieldsNotWritten',
+        '1 field went in empty: the target took none of its values. Listed below.',
+      ],
+      [
+        'records written without a field the target refused',
+        {
+          writtenWithoutFields: [
+            {
+              objectApiName: 'Contact',
+              rows: 3,
+              fields: [{ field: 'Level__c', reason: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', rows: 3 }],
+            },
+          ],
+        },
+        'forge-results-short-writtenWithout',
+        '3 records went in without a field the target refused. Listed below.',
+      ],
+      [
+        'encrypted fields left out',
+        { encryptedFieldsLeftOut: [{ objectApiName: 'Contact', fields: ['SSN__c', 'Tax__c'] }] },
+        'forge-results-short-encrypted',
+        '2 encrypted fields were left out of the records written. Listed below.',
+      ],
+      [
+        'a field holding a file left empty',
+        { fileContentFieldsLeftOut: [{ objectApiName: 'Document', fields: ['Body'] }] },
+        'forge-results-short-fileContent',
+        "1 field holding a file's content was left empty. Listed below.",
+      ],
+    ];
+
+    for (const [what, short, testId, line] of SHORT_OF) {
+      it(`says under the sentence, out of the fold, a success short of ${what}, and draws no success colour`, () => {
+        mockResult = Object.assign(COPIED(), short) as typeof mockResult;
+        render(<ForgeResults />);
+
+        const said = screen.getByTestId(testId);
+        expect(said.textContent).toContain(line);
+        expect(screen.getByTestId('forge-results-outcome-header').contains(said)).toBe(true);
+        expect(screen.getByTestId('forge-results-outcome-header').getAttribute('data-tone')).toBe(
+          'short',
+        );
+        expect(successDrawn()).toBe(false);
+      });
+    }
+
+    it('says a run that wrote nothing wrote nothing, drawn as an error when it failed', () => {
+      mockResult = Object.assign(PARTIAL(), { status: 'failure' as const, createdCount: 0 });
+      render(<ForgeResults />);
+
+      expect(screen.getByTestId('forge-results-outcome-sentence').textContent).toBe(
+        'Nothing was written to QA-SANDBOX. 2 records failed.',
+      );
+      expect(screen.getByTestId('forge-results-outcome-header').getAttribute('data-tone')).toBe(
+        'failed',
+      );
+    });
+
+    it('says a simulation wrote nothing and what a real run would copy, with the way back to Review under it', () => {
+      mockResult = Object.assign(COPIED(), {
+        dryRun: true,
+        createdCount: 0,
+        wouldInsertCount: 4,
+      }) as typeof mockResult;
+      render(<ForgeResults />);
+
+      const sentence = screen.getByTestId('forge-results-outcome-sentence');
+      expect(sentence.textContent).toBe(
+        'Simulation: nothing was written. A real run would copy 4 records into QA-SANDBOX.',
+      );
+      expect(
+        screen
+          .getByTestId('forge-results-outcome-primary')
+          .contains(screen.getByTestId('forge-results-simulation-review')),
+      ).toBe(true);
+    });
+
+    it('says a run a cancel stopped stopped, after how many records', () => {
+      mockResult = Object.assign(COPIED(), {
+        status: 'partial' as const,
+        cancelled: true,
+        createdCount: 3,
+      }) as typeof mockResult;
+      render(<ForgeResults />);
+
+      expect(screen.getByTestId('forge-results-outcome-sentence').textContent).toBe(
+        'Stopped after copying 3 records into QA-SANDBOX.',
+      );
+    });
+
+    it('opens the copy of the record the run cloned with the one primary button, under the sentence', () => {
+      mockResult = COPIED();
+      mockConfig = { ...RUN_CONFIG, inputMode: 'record', recordId: '001000000000001SRC' };
+      render(<ForgeResults />);
+
+      const open = screen.getByTestId('forge-results-open-root-btn');
+      expect(screen.getByTestId('forge-results-outcome-primary').contains(open)).toBe(true);
+      // The one primary of the page: the others are secondary.
+      const primary = (button: HTMLElement): boolean =>
+        button.className.includes('--vscode-button-background,');
+      expect(primary(open)).toBe(true);
+      expect(screen.getAllByRole('button').filter(primary)).toEqual([open]);
+    });
+
+    it('folds the figures, the Id map and the logs into the detail, closed, and leaves the per-object table out of it', () => {
+      mockResult = COPIED();
+      render(<ForgeResults />);
+
+      const detail = screen.getByTestId('forge-results-outcome-detail') as HTMLDetailsElement;
+      expect(detail.open).toBe(false);
+      for (const testId of ['forge-id-mapping', 'forge-results-toggle-logs']) {
+        expect(detail.contains(screen.getByTestId(testId)), testId).toBe(true);
+      }
+      for (const label of ['ID Remaps', 'Success Rate', 'Estimated API Calls']) {
+        expect(detail.contains(kpiCard(label)), label).toBe(true);
+      }
+      expect(detail.contains(kpiCard('Inserted'))).toBe(false);
+      expect(detail.contains(screen.getByTestId('forge-results-table'))).toBe(false);
     });
   });
 });
