@@ -289,6 +289,12 @@ export interface PlannedObjectFiles {
   /** When the source last changed each legacy attachment found, as ISO, by id: kept with its copy. */
   attachmentsChangedAt: ReadonlyMap<string, string>;
   /**
+   * Copies of earlier runs the target no longer holds, by id, of every object
+   * planned so far: the record of copied files still names them until their
+   * files are copied again, and nothing is linked to them.
+   */
+  gone: ReadonlySet<string>;
+  /**
    * On a delta read: the newest stamp the lookups for files gained since have
    * looked at, this run's or an earlier one's, as ISO — what the object's next
    * watermark keeps, so the next run looks only past it.
@@ -531,6 +537,36 @@ async function newerVersions(
 }
 
 /**
+ * Of the copies earlier runs made, by id, those the target no longer holds:
+ * deleted there, or gone with the org a sandbox refresh replaced. The record
+ * of copied files does not know it: taken from it alone, their files were
+ * counted unchanged by every run after, and no run copied them again.
+ */
+async function copiesGone(
+  deps: SyncFileDeps,
+  targetOrgId: string,
+  copies: readonly SyncCopiedFile[],
+): Promise<Set<string>> {
+  const gone = new Set<string>();
+  for (const [kind, object] of [
+    ['document', 'ContentDocument'],
+    ['attachment', 'Attachment'],
+  ] as const) {
+    const ids = copies.filter((copy) => copy.kind === kind).map((copy) => copy.targetId);
+    const there = new Set<string>();
+    for (const list of idLists(ids)) {
+      const rows = await deps.copy.queryRecords(
+        targetOrgId,
+        `SELECT Id FROM ${object} WHERE Id IN (${list})`,
+      );
+      for (const row of rows) there.add((text(row, 'Id') ?? '').slice(0, 15));
+    }
+    for (const id of ids) if (!there.has(id.slice(0, 15))) gone.add(id);
+  }
+  return gone;
+}
+
+/**
  * Of `files` no earlier run copied, those the target already holds under the
  * source's own id — two sandboxes taken from the same production share their
  * files' ids — taken as copied: the document with the version it holds and
@@ -654,6 +690,8 @@ export async function planRunFiles(input: {
    * linked to the second's: planned twice, it was copied twice.
    */
   const plannedEarlier = new Set<string>();
+  /** The copies the target no longer holds, by id, of every object: see {@link copiesGone}. */
+  const gone = new Set<string>();
   const plan: SyncFilePlan = {
     objects: new Map(),
     storage: { remainingBytes, plannedBytes: 0 },
@@ -748,6 +786,38 @@ export async function planRunFiles(input: {
         for (const version of newer.files) {
           if (version.bytes > maxFileBytes) outcome.tooLarge++;
           else candidates = [...candidates, version];
+        }
+      }
+      // A copy gone from the target is no copy: its file is copied again, or
+      // found under the source's own id, as one no run copied.
+      const known = candidates.flatMap((f) => {
+        const entry = copied.get(mapKey(config.sourceOrgId, config.targetOrgId, f.sourceId));
+        return entry && !plannedEarlier.has(f.sourceId) ? [entry] : [];
+      });
+      const lost = await copiesGone(deps, config.targetOrgId, known);
+      for (const entry of known) {
+        if (!lost.has(entry.targetId)) continue;
+        gone.add(entry.targetId);
+        copied.delete(mapKey(config.sourceOrgId, config.targetOrgId, entry.sourceId));
+      }
+      if (lost.size > 0) {
+        notes.push(
+          `${lost.size} file(s) an earlier run copied are no longer in the target, deleted there ` +
+            'or gone with a sandbox refresh: they count as not copied yet.',
+        );
+        // Found by its new version alone, a file has no record of this run to
+        // hang on: it goes with its records, on a run that reads them.
+        const unhung = candidates.filter(
+          (f) =>
+            f.hosts.length === 0 &&
+            !copied.has(mapKey(config.sourceOrgId, config.targetOrgId, f.sourceId)),
+        );
+        if (unhung.length > 0) {
+          candidates = candidates.filter((f) => !unhung.includes(f));
+          notes.push(
+            `${unhung.length} of them hang on records this run does not read: a run that reads ` +
+              'their object whole copies them again (Run full next time, on the Saved tab).',
+          );
         }
       }
       const unknown = candidates.filter(
@@ -876,6 +946,7 @@ export async function planRunFiles(input: {
       held,
       replacing,
       attachmentsChangedAt: changedAt,
+      gone,
       ...(filesSeen !== undefined ? { filesSeen } : {}),
     });
   }
@@ -980,7 +1051,7 @@ export async function copyPlannedFiles(input: {
   );
   const files = planned.files.map((file): FileToCopy => {
     const earlier = file.into ? undefined : kept.get(file.sourceId);
-    return earlier && earlier.kind === 'document'
+    return earlier && earlier.kind === 'document' && !planned.gone.has(earlier.targetId)
       ? { ...file, into: { documentId: earlier.targetId, linked: earlier.linked, unchanged: true } }
       : file;
   });

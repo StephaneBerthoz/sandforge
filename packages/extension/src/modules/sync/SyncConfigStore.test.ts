@@ -250,6 +250,19 @@ describe('SyncConfigStore', () => {
       expect(store.loadFiles('cfg-1')).toEqual({ kind: 'none' });
     });
 
+    it('forgets those of an org a sandbox refresh replaced, of every configuration', () => {
+      store.save(createSyncConfig());
+      store.recordFile('cfg-1', copiedFile());
+      store.recordFile('cfg-1', copiedFile({ targetOrgId: 'other-org' }));
+
+      store.forgetCopiesIn('tgt-org');
+
+      const kept = store.loadFiles('cfg-1');
+      expect(kept.kind === 'stored' ? kept.map.entries : []).toEqual([
+        copiedFile({ targetOrgId: 'other-org' }),
+      ]);
+    });
+
     it('reads a record that is not one as unreadable, and refuses to write over it', () => {
       configStore.set(
         'sync:files:cfg-1',

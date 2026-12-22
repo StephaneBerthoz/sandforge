@@ -238,6 +238,25 @@ export class SyncConfigStore {
   }
 
   /**
+   * Forget every copy of a file any configuration made in an org: a sandbox
+   * refresh replaced it, and none of them is in the org that answers now. A
+   * run asks the target for the copies it meets; those it does not meet took
+   * the room of files not copied yet, of the {@link SYNC_FILE_MAP_MAX} kept.
+   *
+   * @param targetOrgId - The registered org that was refreshed.
+   */
+  forgetCopiesIn(targetOrgId: string): void {
+    for (const { id } of this.list()) {
+      const current = this.loadFiles(id);
+      if (current.kind !== 'stored') continue;
+      const kept = current.map.entries.filter((entry) => entry.targetOrgId !== targetOrgId);
+      if (kept.length === current.map.entries.length) continue;
+      const map: SyncFileMap = { version: 1, entries: kept };
+      this.configStore.set(`${SYNC_FILES_PREFIX}${id}`, map, SYNC_FILES_CATEGORY);
+    }
+  }
+
+  /**
    * Have the next run read `objects` whole: a removal took back records or
    * files a run had created for them, and a delta read from their watermark
    * would take the copies for still there. Only an object with a watermark

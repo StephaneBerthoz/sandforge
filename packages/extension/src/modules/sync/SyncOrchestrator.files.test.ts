@@ -673,6 +673,103 @@ describe('SyncOrchestrator — the files of the records it writes', () => {
     expect(second.objectResults[0].files).toMatchObject({ copied: 0, versions: 0, unchanged: 2 });
   });
 
+  describe('whose copies the target no longer holds', () => {
+    it.each(['full', 'delta'] as const)(
+      'copies them again after a refresh of the target, on a %s configuration run full',
+      async (mode) => {
+        store.save(config({ mode }));
+        await orchestrator().execute(config({ mode }));
+        orgs.target.clear();
+        orgs.targetFiles = new FileTables();
+        store.clearDelta('cfg-files');
+
+        const result = await orchestrator().execute(config({ mode }));
+
+        // Taken from the record of copied files, both were counted unchanged,
+        // and no run copied them again.
+        expect(orgs.targetDocuments()).toEqual([
+          {
+            id: expect.any(String),
+            versions: 1,
+            linkedTo: [orgs.targetIdOf('K-1'), orgs.targetIdOf('K-2')].sort(),
+          },
+        ]);
+        expect(orgs.targetFiles.attachments).toHaveLength(1);
+        expect(result.objectResults[0].files).toMatchObject({ copied: 2, unchanged: 0 });
+        expect(result.objectResults[0].errors).toEqual([
+          '2 file(s) an earlier run copied are no longer in the target, deleted there or gone ' +
+            'with a sandbox refresh: they count as not copied yet.',
+        ]);
+      },
+    );
+
+    it('copies again one deleted by hand, says so in the simulation, and once', async () => {
+      await orchestrator().execute(config());
+      orgs.targetFiles.attachments = [];
+
+      const simulated = await orchestrator().simulate(config());
+      const second = await orchestrator().execute(config());
+      const third = await orchestrator().execute(config());
+
+      expect(simulated.objects[0].files).toMatchObject({ copied: 1, unchanged: 1 });
+      expect(second.objectResults[0].files).toMatchObject({ copied: 1, unchanged: 1 });
+      expect(orgs.targetFiles.attachments).toHaveLength(1);
+      expect(third.objectResults[0].files).toMatchObject({ copied: 0, unchanged: 2 });
+    });
+
+    it('links the copy it makes, never the one gone, to the records of a second object', async () => {
+      const both = config({
+        objects: [
+          accounts({ where: undefined }),
+          accounts({ objectApiName: 'Contact', where: undefined, insertOrder: 1 }),
+        ],
+      });
+      store.save(both);
+      await orchestrator().execute(both);
+      orgs.targetFiles = new FileTables();
+
+      await orchestrator().execute(both);
+
+      const copies = new Set(orgs.targetDocuments().map((d) => d.id));
+      expect(orgs.targetFiles.links.every((l) => copies.has(l.ContentDocumentId))).toBe(true);
+    });
+
+    it('leaves a new version of one whose record a delta run does not read, and says how to copy it', async () => {
+      const delta = config({ mode: 'delta' });
+      store.save(delta);
+      await orchestrator().execute(delta);
+      orgs.targetFiles = new FileTables();
+      orgs.sourceFiles.links = [];
+      orgs.newVersion(DOC_1, 60, '2026-10-13T10:00:00.000Z');
+
+      const result = await orchestrator().execute(delta);
+
+      // Published on no record, the copy would have been out of everyone's sight.
+      expect(orgs.targetDocuments()).toEqual([]);
+      expect(result.objectResults[0].errors).toContain(
+        '1 of them hang on records this run does not read: a run that reads their object whole ' +
+          'copies them again (Run full next time, on the Saved tab).',
+      );
+    });
+
+    it('refuses the run, nothing written, when the target would not say which it holds', async () => {
+      await orchestrator().execute(config());
+      const query = vi.mocked(orgs.copy.queryRecords);
+      const answer = query.getMockImplementation()!;
+      query.mockImplementation(async (orgId, soql) => {
+        if (orgId === TARGET && / FROM Attachment WHERE Id IN /.test(soql)) {
+          throw new Error('REQUEST_LIMIT_EXCEEDED');
+        }
+        return answer(orgId, soql);
+      });
+
+      await expect(orchestrator().execute(config())).rejects.toMatchObject({
+        message: expect.stringContaining('REQUEST_LIMIT_EXCEEDED'),
+      });
+      expect(orgs.targetFiles.attachments).toHaveLength(1);
+    });
+  });
+
   it('copies once a file linked to records of two objects, and links it to both', async () => {
     // The report hangs on an account of each object as well.
     orgs.sourceFiles.links.push({

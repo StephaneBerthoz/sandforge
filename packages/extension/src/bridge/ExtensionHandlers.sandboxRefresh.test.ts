@@ -18,6 +18,7 @@ import { ForgeHandler } from './handlers/ForgeHandler';
 import { FrozenDatasetHandler } from './handlers/FrozenDatasetHandler';
 import { AIHandler } from './handlers/AIHandler';
 import { SmartActionHandler } from './handlers/SmartActionHandler';
+import { SyncConfigStore } from '../modules/sync/SyncConfigStore';
 import type { HandlerDeps } from './handlers/HandlerTypes';
 
 const mockPoolRemove = vi.hoisted(() => vi.fn());
@@ -101,6 +102,7 @@ describe('ExtensionHandlers — a sandbox refresh', () => {
       vi.spyOn(FrozenDatasetHandler.prototype, 'forgetOrg'),
       vi.spyOn(AIHandler.prototype, 'forgetOrg'),
       vi.spyOn(SmartActionHandler.prototype, 'forgetOrg'),
+      vi.spyOn(SyncConfigStore.prototype, 'forgetCopiesIn'),
     ];
     const describe = vi.fn().mockResolvedValue({ fields: [] });
     await describeCached(REGISTERED_ORG_ID, 'Account', describe);
