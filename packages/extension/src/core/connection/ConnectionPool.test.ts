@@ -69,6 +69,14 @@ describe('ConnectionPool', () => {
       expect(pool.size).toBe(1);
     });
 
+    it('takes the new instance URL with the new token, as an org imported again gives both', () => {
+      pool.acquire('org-001' as UUID, 'https://old.my.salesforce.com', 'token-old');
+
+      expect(
+        pool.acquire('org-001' as UUID, 'https://new.my.salesforce.com', 'token-new'),
+      ).toMatchObject({ instanceUrl: 'https://new.my.salesforce.com', accessToken: 'token-new' });
+    });
+
     it('should update lastUsedAt on reacquire', () => {
       const first = pool.acquire('org-001' as UUID, 'https://test.sf.com', 'token');
       const firstUsed = first.lastUsedAt;

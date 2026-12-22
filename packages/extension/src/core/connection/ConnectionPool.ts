@@ -56,6 +56,7 @@ export class ConnectionPool {
     const existing = this.connections.get(orgId);
     if (existing && existing.active) {
       existing.lastUsedAt = Date.now();
+      existing.instanceUrl = instanceUrl;
       existing.accessToken = accessToken;
       return existing;
     }
