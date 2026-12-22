@@ -407,6 +407,84 @@ describe('sandforge-sync --verify', () => {
     expect(verifierCalls[0]?.input.run.matchFields).toEqual({ Contact: ['Email', 'LastName'] });
   });
 
+  it('compares a run of an SFDMU export through the export it is given, and says why nothing is compared without it', async () => {
+    const exported = file(
+      {
+        objects: [
+          {
+            query: 'SELECT Id, LastName, Title FROM Contact',
+            operation: 'Upsert',
+            // No key Sync holds: the run was given --match.
+            externalId: 'Owner.Name',
+            useFieldMapping: true,
+            fieldMapping: [{ sourceField: 'Title', targetField: 'Department' }],
+          },
+        ],
+      },
+      'export.json',
+    );
+    const created = runSummary().created as Record<string, unknown>;
+    const path = file(
+      runSummary({
+        sfdmu: { file: exported, notes: [] },
+        created: { ...created, matchFields: { Contact: ['LastName', 'FirstName'] } },
+      }),
+    );
+
+    expect(await run(['--verify', path, '--target', 'TGT'])).toBeUndefined();
+    expect(verifierCalls[0]?.input.objects).toBeUndefined();
+    expect(verifierCalls[0]?.input.configurationUnknown).toContain(
+      `the run was of an SFDMU export, ${exported}, which was not given: give --sfdmu`,
+    );
+
+    expect(await run(['--verify', path, '--target', 'TGT', '--sfdmu', exported])).toBeUndefined();
+    expect(verifierCalls[1]?.input.configurationUnknown).toBeUndefined();
+    expect(verifierCalls[1]?.input.objects).toMatchObject([
+      {
+        objectApiName: 'Contact',
+        matchKey: ['LastName', 'FirstName'],
+        fieldMappings: [{ sourceField: 'Title', targetField: 'Department' }],
+      },
+    ]);
+  });
+
+  it('tells a run of an export by its file, and refuses --sfdmu for a run of none', async () => {
+    mkdirSync(join(dir, 'sync-runs'), { recursive: true });
+    const runFileOf = (name: string): void =>
+      writeFileSync(
+        join(dir, 'sync-runs', 'sandforge-sync-3.ndjson'),
+        [
+          {
+            run: {
+              runId: 'sandforge-sync-3',
+              configId: 'sandforge-sync',
+              configName: name,
+              sourceOrgId: 'SRC',
+              targetOrgId: TARGET_ORG,
+              targetAlias: 'TGT',
+              startedAt: '2026-10-01T09:59:00.000Z',
+            },
+          },
+          { object: 'Contact', created: [fakeId('003', 1)], at: '2026-10-01T09:59:40.000Z' },
+        ]
+          .map((line) => JSON.stringify(line))
+          .join('\n'),
+        'utf8',
+      );
+
+    runFileOf('SFDMU export.json');
+    expect(await run(['--verify', 'sandforge-sync-3', '--target', 'TGT'])).toBeUndefined();
+    expect(verifierCalls[0]?.input.configurationUnknown).toContain(
+      'the run was of an SFDMU export, SFDMU export.json',
+    );
+
+    runFileOf('sandforge-sync');
+    expect(
+      await run(['--verify', 'sandforge-sync-3', '--target', 'TGT', '--sfdmu', 'export.json']),
+    ).toBe(2);
+    expect(stderr.join('')).toContain('The run was of no SFDMU export: leave --sfdmu out.');
+  });
+
   it('verifies from the run’s file, named by its id, as --remove takes it', async () => {
     mkdirSync(join(dir, 'sync-runs'), { recursive: true });
     writeFileSync(

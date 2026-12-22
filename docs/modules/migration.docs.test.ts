@@ -192,6 +192,22 @@ describe('docs/modules/migration.md', () => {
     expect(DOC).toContain('`useSourceCSVFile: true`');
   });
 
+  it('gives the command that runs an export, with the words it reads and refuses', () => {
+    const COMMAND = source('packages/extension/cli/sfdmuExport.ts');
+    // Positive control: the flag, what it refuses beside it, and where the
+    // summary lists the notes.
+    expect(COMMAND).toContain("export const SFDMU_FLAG = '--sfdmu';");
+    expect(COMMAND).toContain("['--object', '--where', '--operation', '--store']");
+    expect(COMMAND).toContain('{ sfdmu: { file: run.file, notes: run.notes } }');
+
+    expect(DOC).toContain(
+      'npx sandforge sync --sfdmu export.json --source <alias> --target <alias> --dry-run',
+    );
+    expect(DOC).toContain('the summary lists them under `sfdmu.notes`');
+    expect(DOC).toContain('`--match <Object>=<Field>[,<Field>...]` gives the fields to match on');
+    expect(DOC).toContain('`csvfile` as the source or the target is refused by name');
+  });
+
   it('says the fields written are those the query’s SELECT names, every field read all the same', () => {
     const TARGET_WRITE_FIELDS = source('packages/extension/src/modules/sync/targetWriteFields.ts');
     const SYNC_ORCHESTRATOR = source('packages/extension/src/modules/sync/SyncOrchestrator.ts');

@@ -34,6 +34,7 @@ import {
   runFileOf,
   runOfSummary,
 } from './sandforge-sync.js';
+import { SFDMU_FLAG, readSfdmuExport } from './sfdmuExport.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { typeTarget } from './targetKind.js';
 import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
@@ -63,7 +64,7 @@ import {
 /** What `--verify` reads of its line. */
 const VERIFY_FLAGS: CommandFlags = {
   switches: ['--json', '--keep-contact-points'],
-  values: ['--verify', '--target', '--source', '--store'],
+  values: ['--verify', '--target', '--source', '--store', SFDMU_FLAG],
 };
 
 /** What `--verify` was given. */
@@ -76,6 +77,8 @@ export interface SyncVerifyArgs {
   source?: string;
   /** The store of the saved configuration the run was of: its mappings, and its pairs. */
   store?: string;
+  /** The SFDMU export the run was of: its mappings, and the fields it names. */
+  sfdmu?: string;
   /** The run kept the emails and phone numbers as the source holds them. */
   keepContactPoints: boolean;
   /** Print the verification as JSON on stdout, every other line on stderr. */
@@ -106,11 +109,13 @@ export function parseSyncVerifyArgs(argv: string[]): SyncVerifyArgs {
   }
   const source = get('--source');
   const store = get('--store');
+  const sfdmu = get(SFDMU_FLAG);
   return {
     subject,
     target,
     ...(source !== undefined ? { source } : {}),
     ...(store !== undefined ? { store } : {}),
+    ...(sfdmu !== undefined ? { sfdmu } : {}),
     keepContactPoints: args.includes('--keep-contact-points'),
     json: args.includes('--json'),
   };
@@ -119,6 +124,7 @@ export function parseSyncVerifyArgs(argv: string[]): SyncVerifyArgs {
 /** What a summary keeps of a run that its verification reads beside its records. */
 const summaryResultSchema = z
   .object({
+    sfdmu: z.object({ file: z.string() }).loose().optional(),
     result: z
       .object({
         objectResults: z
@@ -159,6 +165,8 @@ interface VerifySubject {
   anonymized?: Record<string, string[]>;
   /** Per object, the short texts it read, none of them a field it anonymized, said apart. */
   shortTexts?: Record<string, string[]>;
+  /** The SFDMU export the run was of (`--sfdmu`), as its summary or its file names it. */
+  ofExport?: string;
 }
 
 /**
@@ -246,6 +254,7 @@ function subjectOfSummary(path: string): VerifySubject {
     ...(neutralized === false ? { keptContactPoints: true } : {}),
     ...(anonymized && Object.keys(anonymized).length > 0 ? { anonymized } : {}),
     ...(shortTexts ? { shortTexts } : {}),
+    ...(result.success && result.data.sfdmu ? { ofExport: result.data.sfdmu.file } : {}),
   };
 }
 
@@ -263,7 +272,37 @@ async function subjectOfRunFile(file: string): Promise<VerifySubject> {
     run,
     ...(run.targetOrganizationId !== undefined ? { targetOrgId: run.targetOrganizationId } : {}),
     source: run.sourceOrgId,
+    // A run of the line's objects is named by the command alone.
+    ...(run.configId === LINE_RUN && run.configName !== LINE_RUN
+      ? { ofExport: run.configName }
+      : {}),
   };
+}
+
+/**
+ * The objects an SFDMU export gave its run, matched on the fields the run
+ * matched them on, or why they are not known.
+ */
+async function objectsOfExport(
+  path: string | undefined,
+  { run, ofExport }: VerifySubject,
+  target: string,
+): Promise<{ objects: SyncObjectConfig[] } | { unknown: string }> {
+  if (path === undefined) {
+    return {
+      unknown:
+        `the run was of an SFDMU export, ${ofExport ?? ''}, which was not given: give ` +
+        `${ownOptionWords(SFDMU_FLAG)} <export.json> to compare its fields through its mappings`,
+    };
+  }
+  const match = Object.entries(run.matchFields ?? {}).flatMap(([object, fields]) =>
+    Array.isArray(fields) ? [`${object}=${fields.join(',')}`] : [],
+  );
+  const read = await readSfdmuExport(
+    { path, match },
+    { source: run.sourceOrgId, target, batchSize: 200 },
+  );
+  return 'refusal' in read ? { unknown: read.refusal } : { objects: read.objects };
 }
 
 /** The exit code each verdict leaves. */
@@ -400,7 +439,14 @@ export async function syncVerifyMain(argv: string[] = process.argv): Promise<voi
   let keepContactPoints = args.keepContactPoints || subject.keptContactPoints === true;
   let earlierCopies: Record<string, string> | undefined;
   let configurationUnknown: string | undefined;
-  if (run.configId !== LINE_RUN) {
+  if (args.sfdmu !== undefined && subject.ofExport === undefined) {
+    refuseLine(`The run was of no SFDMU export: leave ${SFDMU_FLAG} out.`);
+  }
+  if (subject.ofExport !== undefined) {
+    const read = await objectsOfExport(args.sfdmu, subject, args.target);
+    if ('unknown' in read) configurationUnknown = read.unknown;
+    else ({ objects } = read);
+  } else if (run.configId !== LINE_RUN) {
     if (args.store === undefined) {
       configurationUnknown =
         `the run was of the saved configuration ${run.configId}, and its store was not given: ` +

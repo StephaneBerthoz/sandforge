@@ -59,3 +59,19 @@ The page says each of these, by object, in your language. An object left out is 
 | A row of `ValueMapping.csv` with a `/regex/`, an `eval(...)` of any case, or a value SFDMU writes as an empty field: `#N/A`, `null`, `NULL`, `undefined`  | Not applied, and named: a value mapping rule maps one exact value to another, and writes no empty field                                                                                                                                                                                                                                           |
 | Emails and phone numbers, which SFDMU copies as read                                                                                                      | Neutralized, as every Sync run neutralizes them: every email address under `.invalid`, every phone number a fictional one. Untick **Neutralize emails and phone numbers** under **Run it from Sync** to copy them as read                                                                                                                         |
 | Any other key, of the file or of an object: `allOrNone`, `bulkApiVersion`, `sourceRecordsFilter`, `skipExistingRecords`, add-ons, a key SFDMU added since | Named, and not read. A key the import does not know never fails it                                                                                                                                                                                                                                                                                |
+
+## Running an export from the command line
+
+`sandforge sync --sfdmu` runs an export between two orgs with no editor, from a terminal or a pipeline, a dry run first:
+
+```bash
+npx sandforge sync --sfdmu export.json --source <alias> --target <alias> --dry-run
+npx sandforge sync --sfdmu export.json --source <alias> --target <alias>
+```
+
+- It reads the file, or the folder that holds an `export.json`, as the page does, and prints what the page lists, in English, before it reaches any org. With `--json` those lines go to stderr, and the summary lists them under `sfdmu.notes`
+- The run is the one of [`sandforge sync`](sync.md): the same checks before its first write, the same file of what it created, and `--remove` takes it back. `--verify` takes the export too, to compare the fields the run wrote through its mappings
+- An `Update` or an `Upsert` whose key Sync cannot hold is refused, exit 2, rather than run on another key. The line names it, and `--match <Object>=<Field>[,<Field>...]` gives the fields to match on. It also replaces a custom field the target has as no External ID
+- `--object`, `--where`, `--operation`, `--config-file` and `--store` are refused beside it: the export holds the first three, and it keeps nothing between runs
+- `csvfile` as the source or the target is refused by name: Sync runs between two orgs
+- When `master: false` objects hang from one object with a WHERE, the note gives the `sandforge clone --query` line that copies those records with what each reaches

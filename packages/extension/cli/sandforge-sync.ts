@@ -35,6 +35,8 @@
  *   pnpm exec tsx packages/extension/cli/sandforge-sync.ts \
  *     --config-file <config.json> --store <dir> --source SRC --target TGT
  *   pnpm exec tsx packages/extension/cli/sandforge-sync.ts \
+ *     --sfdmu <export.json> --source SRC --target TGT [--dry-run] [--json]
+ *   pnpm exec tsx packages/extension/cli/sandforge-sync.ts \
  *     --remove <summary.json | run file | run id> --target TGT [--include-changed]
  *     [--accept-automation] [--store <dir>]
  *     [--sweep | --sweep-list] [--sweep-late] [--sweep-untied] [--json]
@@ -260,6 +262,16 @@ import {
 } from '../src/modules/sync/syncReadCap.js';
 import { commandOf, typedWord } from './invocation.js';
 import { MATCH_FLAG, matchKeyLine, matchKeysOfLine } from './syncMatchKeys.js';
+import {
+  SFDMU_FLAG,
+  SFDMU_HELP,
+  readSfdmuExport,
+  sfdmuJson,
+  sfdmuNoteLines,
+  sfdmuOfLine,
+  type SfdmuLine,
+  type SfdmuRun,
+} from './sfdmuExport.js';
 import {
   toolingQueriesOver,
   toolingValidationRules,
@@ -535,6 +547,7 @@ Run a saved configuration:
   replaced, its earlier copy deleted, on a sandbox or a Developer Edition org,
   as in the panel; a production org keeps the copy.
 
+${SFDMU_HELP}
 Remove what a run created:
   pnpm exec tsx packages/extension/cli/sandforge-sync.ts \\
     --remove <summary.json | run file | run id> --target <alias>
@@ -672,7 +685,8 @@ Remove what a run created:
 Verify what a run wrote:
   pnpm exec tsx packages/extension/cli/sandforge-sync.ts \\
     --verify <summary.json | run file | run id> --target <alias>
-    [--source <alias>] [--store <dir>] [--keep-contact-points] [--json]
+    [--source <alias>] [--store <dir>] [--sfdmu <export.json>]
+    [--keep-contact-points] [--json]
 
   --verify <file | id>   the summary a run printed with --json, or its file, or
                          its run id, as --remove takes them. Reads back from the
@@ -695,6 +709,8 @@ Verify what a run wrote:
   --source <alias>       the org it read from, when not the one it names
   --store <dir>          for a run of a saved configuration: its store, which
                          keeps its mappings and its pairs
+  --sfdmu <export.json>  for a run of an SFDMU export: the export, which holds
+                         its mappings and the fields it writes
   --keep-contact-points  the run kept the emails and phone numbers as read:
                          those someone can be reached at are expected. A
                          summary that says so, or a saved configuration, needs
@@ -825,11 +841,14 @@ interface CliArgs {
   configFile?: string;
   /** Where that configuration is kept between runs. */
   store?: string;
+  /** An SFDMU export to run instead of the objects of the line (`--sfdmu`). */
+  sfdmu?: SfdmuLine;
 }
 
 /** The flags whose settings a saved configuration carries itself. */
 const CONFIG_FILE_SETTINGS: readonly string[] = [
   '--object',
+  SFDMU_FLAG,
   MATCH_FLAG,
   '--where',
   '--operation',
@@ -882,6 +901,7 @@ const RUN_FLAGS: CommandFlags = {
     '--max-run-mb',
     '--config-file',
     '--store',
+    SFDMU_FLAG,
     SALT_FILE_FLAG,
     ...CHECKPOINT_FIRST_FLAGS.values,
   ],
@@ -1006,6 +1026,13 @@ export function parseArgs(
       store,
     };
   }
+  // An export brings its own objects, read once the line is.
+  const matches = collect(MATCH_FLAG);
+  const sfdmu = sfdmuOfLine({ paths: collect(SFDMU_FLAG), match: matches, source, target, has });
+  if (sfdmu && 'refusal' in sfdmu) {
+    process.stderr.write(`${sfdmu.refusal}\n`);
+    process.exit(2);
+  }
   if (has('--store')) {
     process.stderr.write(
       '--store keeps a saved configuration between runs: give it with --config-file.\n',
@@ -1014,7 +1041,7 @@ export function parseArgs(
   }
 
   const rawObjects = collect('--object');
-  if (!source || !target || rawObjects.length === 0) {
+  if (!source || !target || (rawObjects.length === 0 && !sfdmu)) {
     process.stderr.write('Missing --source, --target or --object. Run with --help.\n');
     process.exit(2);
   }
@@ -1044,7 +1071,7 @@ export function parseArgs(
     process.exit(2);
   }
   // The fields an object is matched on in the target: see `matchKeysOfLine`.
-  const matched = matchKeysOfLine(collect(MATCH_FLAG), objects, operationRaw);
+  const matched = matchKeysOfLine(sfdmu ? [] : matches, objects, operationRaw);
   if ('refusal' in matched) {
     process.stderr.write(`${matched.refusal}\n`);
     process.exit(2);
@@ -1115,6 +1142,7 @@ export function parseArgs(
     muteAutomation: has('--mute-automation'),
     acceptEmails: has('--accept-emails'),
     ...asked,
+    ...(sfdmu ? { sfdmu } : {}),
   };
 }
 
@@ -2261,6 +2289,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // watermarks and copied files are kept beside it, and only for a saved one.
   let config: SyncConfig;
   let saved: SyncConfigStore | undefined;
+  let exported: SfdmuRun | undefined;
   if (args.configFile !== undefined && args.store !== undefined) {
     let text: string;
     try {
@@ -2291,6 +2320,16 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     config = read.config;
     saved = savedConfigStore(args.store);
     saved.save(config);
+  } else if (args.sfdmu) {
+    // Read before any org is contacted too, what Sync does otherwise said first.
+    const read = await readSfdmuExport(args.sfdmu, args);
+    if ('refusal' in read) {
+      process.stderr.write(`${read.refusal}\n`);
+      process.exit(2);
+    }
+    exported = read;
+    config = { ...buildConfig(args), name: read.name, objects: read.objects };
+    for (const line of sfdmuNoteLines(read)) say(line);
   } else {
     config = buildConfig(args);
   }
@@ -2359,7 +2398,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const runFile = runs?.recorder({
     runId,
     configId: saved ? config.id : LINE_RUN,
-    configName: saved ? config.name : LINE_RUN,
+    configName: saved || exported ? config.name : LINE_RUN,
     sourceOrgId: args.source,
     targetOrgId: typed?.id ?? args.target,
     targetAlias: args.target,
@@ -3118,7 +3157,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       // Each on its line on stderr too, as a seed's dry run says them.
       for (const refusal of wouldBeRefused) say(wouldBeRefusedLine(refusal));
       process.stdout.write(
-        `${JSON.stringify({ tool: 'sandforge-sync', source: args.source, target: args.target, dryRun: true, ...syncAnonymizationJson(args.anonymizationMode, anonymizes, simulation.anonymization), simulation, ...(automationRead ? { targetAutomation: automationRead } : {}), ...readCutJson(), ...dryRunMuteOf(planned), ...(checkpointPlanned ? { checkpoint: checkpointPlanned } : {}), apiRequests: syncApiRequestsJson(simulation.writeCheck?.apiRequests, requestsSent()), ...wouldBeRefusedJson(wouldBeRefused), elapsedMs: elapsed }, null, 2)}\n`,
+        `${JSON.stringify({ tool: 'sandforge-sync', source: args.source, target: args.target, dryRun: true, ...sfdmuJson(exported), ...syncAnonymizationJson(args.anonymizationMode, anonymizes, simulation.anonymization), simulation, ...(automationRead ? { targetAutomation: automationRead } : {}), ...readCutJson(), ...dryRunMuteOf(planned), ...(checkpointPlanned ? { checkpoint: checkpointPlanned } : {}), apiRequests: syncApiRequestsJson(simulation.writeCheck?.apiRequests, requestsSent()), ...wouldBeRefusedJson(wouldBeRefused), elapsedMs: elapsed }, null, 2)}\n`,
       );
       return;
     }
@@ -3233,6 +3272,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
             source: args.source,
             target: args.target,
             dryRun: false,
+            ...sfdmuJson(exported),
             ...syncAnonymizationJson(args.anonymizationMode, anonymizes),
             refused: { code: err.code, message: err.message },
             ...(also.length > 0 ? { alsoRefused: also } : {}),
@@ -3329,6 +3369,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
           // The saved configuration that ran: --remove tells its store.
           ...(saved ? { configId: config.id } : {}),
           dryRun: args.dryRun,
+          ...sfdmuJson(exported),
           ...syncAnonymizationJson(args.anonymizationMode, anonymizes, result.anonymization),
           startedAt,
           finishedAt: new Date().toISOString(),

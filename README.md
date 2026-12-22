@@ -54,7 +54,7 @@ Testing an Agentforce agent? **Test data for an Agentforce agent**, under the la
 - **No config file to author.** Paste a record ID: BFS discovery walks the relationship graph for you and lookups are remapped on write (a record type the target does not have keeps its source Id, and the SandForge log names it).
 - **No mandatory CSV round-trip.** Records move org to org over the API. CSV import is still there when you want it.
 - **Production Guard on by default.** Forge refuses a production org as a target, and so do a Frozen Dataset load and Checkpoints, which does not even take a checkpoint of one; Seed, Sync, Autopilot and DataOps ask you before every write to one, and DELETE there is blocked outright. A clone from a production org anonymizes its people's personal data unless you untick Anonymize PII.
-- **Your SFDMU config comes with you.** The SFDMU Import page imports an `export.json` into a Sync config, and names first what Sync will not do as SFDMU would.
+- **Your SFDMU config comes with you.** The SFDMU Import page imports an `export.json` into a Sync config, each object matched on its own `externalId`, and names first what Sync will not do as SFDMU would. `npx sandforge sync --sfdmu export.json` runs it from a terminal or a pipeline.
 
 Side by side, with sources: [SandForge, SFDMU and Data Loader compared](https://sandforge.fr/en/compare/).
 
@@ -204,7 +204,7 @@ The scripts run from the `sandforge` npm package, as an sf plugin or from a chec
 
 - **Does my data leave my machine?** Only to the orgs you connect, until you turn the AI Assistant on (it is off by default) and store your own key. From then on, its features send what they need to Anthropic, and a failed run's error message goes too, unless `sandforge.ai.errorResolution` is off; [the FAQ](docs/faq.md#is-my-data-sent-to-external-services) lists what each feature sends.
 - **Can I point it at production?** To read, yes, except with Checkpoints: it refuses a production org outright, even to take a checkpoint or preview a rewind. Forge and a Frozen Dataset load never write to one, and a Forge clone from one anonymizes personal data unless you untick Anonymize PII or give `--no-anonymize` (always through MCP). The writes of Seed, Sync, Autopilot and DataOps go through the Production Guard: a confirmation before each, and DELETE is blocked outright.
-- **Is this an SFDMU replacement?** For moving data between orgs from your editor, yes, and without the config file. SFDMU keeps the edge for headless CI, where it is a binary you install; SandForge's sixteen [command-line scripts](ci-examples/README.md) run with `npx sandforge`.
+- **Is this an SFDMU replacement?** For moving data between orgs, yes: from your editor without the config file, and in CI with the `export.json` you have, through `npx sandforge sync --sfdmu export.json --source <alias> --target <alias>`. SFDMU keeps the edge for CSV files, which it reads and writes in place of an org; SandForge's sixteen [command-line scripts](ci-examples/README.md) run with `npx sandforge`.
 - **Can I undo a run?** Forge, Seed, Sync and Frozen Dataset each take back what a run created; Autopilot cannot, but a checkpoint taken before any run, on a sandbox, a scratch org or a Developer Edition, rewinds the org to it.
 - **Is it free?** Yes — MIT licensed, no account, no paid tier.
 
