@@ -263,6 +263,11 @@ Before execution, the Review step shows:
   (the wizard saved each changed configuration under its pair's name), and
   those are listed with the time each was saved beside it. Until one exists, the Saved tab says so, and a schedule can be
   neither created nor edited: there is no default configuration behind one.
+- Editing a schedule opens it on the frequency it runs at -- hourly, daily,
+  weekly on its days, monthly on its day -- at its hour and minute, midnight
+  included. One the simple form cannot write again (several hours, a month, a
+  minute it does not offer) opens as its cron expression, and is saved as it
+  was unless changed.
 - Editing a schedule whose configuration has since been deleted opens with no
   configuration picked, says the previous one no longer exists, and cannot be
   saved until one is chosen. A schedule naming a configuration that was never

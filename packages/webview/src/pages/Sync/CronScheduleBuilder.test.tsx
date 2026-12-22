@@ -97,6 +97,50 @@ describe('CronScheduleBuilder', () => {
     render(<CronScheduleBuilder {...defaultProps} />);
     expect(screen.getByTestId('cron-preview')).toBeDefined();
   });
+
+  it.each([
+    ['0 * * * *', 'hourly'],
+    ['0 0 * * *', 'daily'],
+    ['30 0 * * *', 'daily'],
+    ['45 23 * * *', 'daily'],
+    ['0 9 * * 1', 'weekly'],
+    ['15 18 * * 1,3,0', 'weekly'],
+    ['0 9 1 * *', 'monthly'],
+    ['0 0 28 * *', 'monthly'],
+  ])('saves %s as it was, opened as %s, when nothing is changed', (cron, preset) => {
+    const onSubmit = vi.fn();
+    render(
+      <CronScheduleBuilder
+        {...defaultProps}
+        onSubmit={onSubmit}
+        initialName="n"
+        initialConfigId="cfg-1"
+        initialCron={cron}
+      />,
+    );
+    expect((screen.getByTestId('preset-selector') as HTMLSelectElement).value).toBe(preset);
+    fireEvent.click(screen.getByTestId('submit-btn'));
+    expect(onSubmit.mock.calls[0][0].cron).toBe(cron);
+  });
+
+  it.each(['0 9,17 * * *', '0 9 * 1 *', '7 9 * * *', '0 9 29 * *', '0 */2 * * *'])(
+    'opens %s, which the simple form cannot show, as an expression and saves it as it was',
+    (cron) => {
+      const onSubmit = vi.fn();
+      render(
+        <CronScheduleBuilder
+          {...defaultProps}
+          onSubmit={onSubmit}
+          initialName="n"
+          initialConfigId="cfg-1"
+          initialCron={cron}
+        />,
+      );
+      expect((screen.getByTestId('raw-cron-input') as HTMLInputElement).value).toBe(cron);
+      fireEvent.click(screen.getByTestId('submit-btn'));
+      expect(onSubmit.mock.calls[0][0].cron).toBe(cron);
+    },
+  );
 });
 
 /** Accessible name of a form control: its own aria-label, else its labels. */

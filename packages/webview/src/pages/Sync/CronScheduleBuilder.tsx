@@ -177,8 +177,12 @@ export const CronScheduleBuilder: React.FC<CronScheduleBuilderProps> = ({
     initialConfigGone ? '' : initialConfigId || (configs[0]?.id ?? ''),
   );
   const configPicked = configs.some((c) => c.id === configId);
+  // A schedule opens on the preset that writes its expression again, or as
+  // the expression when no preset does: opened as Daily, a weekly, monthly or
+  // hourly schedule was saved daily at the first change.
+  const initialPreset = initialCron ? presetOf(initialCron) : 'daily';
   const [mode, setMode] = useState<'simple' | 'advanced'>(
-    initialCron && !isSimpleCron(initialCron) ? 'advanced' : 'simple',
+    initialPreset === null ? 'advanced' : 'simple',
   );
   const [timezone, setTimezone] = useState(initialTimezone ?? getLocalTimezone());
   const [maxRetries, setMaxRetries] = useState(initialMaxRetries);
@@ -187,7 +191,7 @@ export const CronScheduleBuilder: React.FC<CronScheduleBuilderProps> = ({
   const [timezoneSearch, setTimezoneSearch] = useState('');
 
   // Simple mode state
-  const [preset, setPreset] = useState<FrequencyPreset>('daily');
+  const [preset, setPreset] = useState<FrequencyPreset>(initialPreset ?? 'daily');
   const [hour, setHour] = useState(initialCron ? parseCronHour(initialCron) : 9);
   const [minute, setMinute] = useState(initialCron ? parseCronMinute(initialCron) : 0);
   const [dayOfWeek, setDayOfWeek] = useState<string[]>(
@@ -366,7 +370,7 @@ export const CronScheduleBuilder: React.FC<CronScheduleBuilderProps> = ({
                   onChange={(e) => setMinute(Number(e.target.value))}
                   data-testid="minute-selector"
                 >
-                  {[0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55].map((m) => (
+                  {MINUTES.map((m) => (
                     <option key={m} value={m}>
                       {String(m).padStart(2, '0')}
                     </option>
@@ -549,19 +553,45 @@ export const CronScheduleBuilder: React.FC<CronScheduleBuilderProps> = ({
   );
 };
 
-/** Check if a cron expression matches a simple preset pattern. */
-function isSimpleCron(cron: string): boolean {
-  const parts = cron.split(' ');
-  if (parts.length !== 5) return false;
-  // Hourly, daily, weekly, monthly all have at most specific numeric values
-  return parts.every((p) => /^[\d,*]+$/.test(p));
+/** The minutes the simple form offers. */
+const MINUTES = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
+
+/** A whole number written as the simple form writes it, within `min` and `max`. */
+function isNumberIn(part: string, min: number, max: number): boolean {
+  return (
+    /^\d+$/.test(part) &&
+    String(Number(part)) === part &&
+    Number(part) >= min &&
+    Number(part) <= max
+  );
 }
 
-/** Parse hour from cron expression (defaults to 9). */
+/**
+ * The preset of the simple form that writes `cron` again as it is, or `null`
+ * when none does: a list of hours, a month, a minute the form does not offer.
+ */
+function presetOf(cron: string): Exclude<FrequencyPreset, 'custom'> | null {
+  if (cron === '0 * * * *') return 'hourly';
+  const parts = cron.split(' ');
+  if (parts.length !== 5) return null;
+  const [minute, hour, dayOfMonth, month, dayOfWeek] = parts;
+  if (!MINUTES.includes(Number(minute)) || !isNumberIn(minute, 0, 59)) return null;
+  if (!isNumberIn(hour, 0, 23) || month !== '*') return null;
+  if (dayOfMonth === '*' && dayOfWeek === '*') return 'daily';
+  if (dayOfMonth === '*') {
+    const days = dayOfWeek.split(',');
+    const known = days.every((d) => Object.values(DAYS_CRON_MAP).includes(d));
+    return known && new Set(days).size === days.length ? 'weekly' : null;
+  }
+  return dayOfWeek === '*' && isNumberIn(dayOfMonth, 1, 28) ? 'monthly' : null;
+}
+
+/** Parse hour from cron expression (defaults to 9); midnight is 0. */
 function parseCronHour(cron: string): number {
   const parts = cron.split(' ');
   if (parts.length < 2 || parts[1] === '*') return 9;
-  return parseInt(parts[1], 10) || 9;
+  const hour = parseInt(parts[1], 10);
+  return Number.isNaN(hour) ? 9 : hour;
 }
 
 /** Parse minute from cron expression (defaults to 0). */
