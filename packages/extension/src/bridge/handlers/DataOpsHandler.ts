@@ -7273,11 +7273,18 @@ export class DataOpsHandler implements DomainHandler {
         /** Add ids the org refused to a slice's side file. */
         const addRefused = async (slice: BackupSlice, ids: readonly string[]): Promise<void> => {
           if (ids.length === 0) return;
-          await store.append(
-            slice.snapshotId,
-            side,
-            ids.map((Id) => ({ Id })),
-          );
+          try {
+            await store.append(
+              slice.snapshotId,
+              side,
+              ids.map((Id) => ({ Id })),
+            );
+          } catch (err: unknown) {
+            // Nowhere else are they kept: the checkpoint the run stops on
+            // holds them, and its resume sends them again.
+            progress.refused = [...new Set([...progress.refused, ...ids])];
+            throw err;
+          }
           slice.refused += ids.length;
         };
 

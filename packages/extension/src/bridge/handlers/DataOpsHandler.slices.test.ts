@@ -715,6 +715,36 @@ describe('DataOpsHandler — masking in slices', () => {
     expect(String(last('dataops:error')?.payload.message)).toContain('give --slices');
   });
 
+  it('keeps its set open when the list of the refused records cannot be written, and its resume masks them', async () => {
+    settings['backup.maxRecordsPerObject'] = 100;
+    const org = orgOf(contactsOf(150));
+    org.refuse.set(idOf(5), 'You may not edit it.');
+    const set = files.set.bind(files);
+    const full = vi.spyOn(files, 'set').mockImplementation((file, content) => {
+      if (file.includes('_refused_')) throw new Error('ENOSPC: no space left on device');
+      return set(file, content);
+    });
+
+    await send('dataops:anonymize', MASK);
+
+    expect(last('dataops:anonymize:response')?.payload.status).not.toBe('success');
+    expect(new BackupSetStore(config).get('run-1')?.state).toBe('open');
+    expect(org.row(idOf(5))?.Email).toBe('person5@example.com');
+
+    // The disk has room again, and the org takes the record.
+    full.mockRestore();
+    org.refuse.clear();
+    const resumeFrom = await checkpointId();
+    await send('dataops:anonymize', { ...MASK, resumeFrom }, 'run-2');
+
+    expect(org.row(idOf(5))?.Email).not.toBe('person5@example.com');
+    expect(last('dataops:anonymize:response')?.payload).toMatchObject({
+      status: 'success',
+      recordsNotMasked: 0,
+    });
+    expect(new BackupSetStore(config).get('run-1')?.state).toBe('done');
+  });
+
   describe('of a template the user saved', () => {
     const RULES = [
       { fieldPattern: 'Contact.LastName', ruleType: 'fake' },
