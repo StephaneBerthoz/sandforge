@@ -180,6 +180,7 @@ apply to a Developer Edition or a sandbox takes --accept-no-state too, as the pl
 Conventions, in every command:
   An org is named by its sf alias: --org, --target, --source; ${ORG_WORDS.join(' or ')} after sandforge <command>, where there is one.
   --dry-run, or plan for env and pipeline, writes nothing and says what a run would do and meet; backup --restore has none.
+  A dry run ends on its verdict: what a real run would write, then the line that runs it, or why it would be refused.
   --yes and --accept-<what> answer a question or lift a refusal ahead: the person running it decides.
   --json prints one JSON answer alone on stdout, a failure's too; every other line goes to stderr.
   Exit codes: 0 done, 1 refused or failed, 2 a bad command line, 3 partial (a copy: --fail-on-partial), 4 unstable.

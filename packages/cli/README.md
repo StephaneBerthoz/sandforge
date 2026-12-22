@@ -22,6 +22,8 @@ npx sandforge seed --target DEV --template prebuilt-minimal-demo --dry-run
 
 `npx sandforge` alone prints the same help, on 0: it opens on four first steps, each a line that writes nothing — fill an empty org from a template, clone a record into a sandbox, mask a sandbox, apply a `sandforge.yaml`. Each command's `--help` opens on three examples, the one that writes nothing first.
 
+The dry runs of `seed`, `clone`, `sync`, `autopilot` and `dataops anonymize`, and `env plan`, end on their verdict: nothing was written, what a real run would write, then the line that runs it — the dry run's without `--dry-run`, with the `--seed` a seed drew; for a plan, `env apply`, or `env apply --plan` of the plan `--out` kept — or each reason a real run would be refused for, under its code, and no line. Under `--json` it is the last thing on stderr; run by the MCP server or by an environment, it is not said.
+
 Installed with `npm install --global sandforge`, the command is `sandforge <command>`, and each one answers to its own name too, `sandforge-<command>`. The lines the commands print name them the way that runs anywhere, at the version that printed them, `npx -y sandforge@<version> checkpoint rewind --org DEV …`: npx takes the command installed when it is that version, and that version from the registry otherwise, never a newer one than the run's. On npm, the packages named `sandforge-<command>` run nothing: each says the command to type instead.
 
 ## The MCP server
