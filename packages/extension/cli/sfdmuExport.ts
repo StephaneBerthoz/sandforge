@@ -225,14 +225,16 @@ const NOTE_WORDS: Readonly<
     `${detail} works differently here. SFDMU deletes what its query selects in the target; Sync ` +
     'deletes, into the recycle bin, the target records that hold the ids it reads in the source.',
   updateKey: (detail) =>
-    `each record to update is found by ${detail}, as SFDMU does. A record the target does not ` +
-    'hold, or holds twice, is refused.',
+    `each record to update is found by ${detail}, the export's key. A record with an empty ` +
+    'field there, one the target does not hold, or one it holds twice, is refused: --dry-run ' +
+    'counts them.',
   defaultKey: (detail) =>
     `the export names no externalId: SFDMU goes by the record's name, and Sync matches on ` +
     `${detail}. For an object with no Name, such as Case, give ${MATCH_FLAG} Case=<Field>.`,
   upsertKey: (detail) =>
-    `matched on ${detail}, as SFDMU does. Where two records hold the same values there, Sync ` +
-    'refuses them rather than picking one: --dry-run counts them.',
+    `matched on ${detail}, the export's key. A record with an empty field there is refused, ` +
+    'not created, and so are two records that hold the same values there, rather than one ' +
+    'picked: --dry-run counts them.',
   personNameKey: () =>
     'the export matches on Name, which Salesforce makes from the first and last names and lets ' +
     'nobody write. Sync matches on LastName and FirstName, and refuses a record with no first ' +

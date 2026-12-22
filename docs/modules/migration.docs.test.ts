@@ -117,6 +117,19 @@ describe('docs/modules/migration.md', () => {
     );
   });
 
+  it('says a record with an empty field of its key is refused, not created', () => {
+    const MATCH_KEYS = source('packages/extension/src/modules/sync/syncMatchKeys.ts');
+    // Positive control: a row whose key has an empty part is refused, and the
+    // dry run counts it.
+    expect(MATCH_KEYS).toContain("refused: 'MATCH_KEY_EMPTY',");
+    expect(MATCH_KEYS).toContain('counts.empty++;');
+
+    expect(DOC).toContain('| A record with an empty field of its key');
+    expect(DOC).toContain(
+      'Refused, not created: Sync cannot find it in the target by its key. A contact upserted on `Email` that has none is not written',
+    );
+  });
+
   it('says the fields of a key go as read, and an export keyed on an email is named', () => {
     const CONTACT_POINTS = source('packages/extension/src/modules/sync/syncContactPoints.ts');
     // Positive control: the run leaves its key out of the neutralizer, and the

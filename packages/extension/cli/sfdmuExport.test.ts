@@ -253,10 +253,27 @@ describe('sfdmuNoteLines — what Sync does otherwise than SFDMU, in a terminal'
     expect(lines[0]).toBe(`SFDMU export: ${run.file}`);
     expect(lines[1]).toMatch(/^ {2}every email address is written under \.invalid/);
     expect(lines[2]).toBe(
-      '  Account, Region__c: matched on Name, as SFDMU does. Where two records hold the same ' +
-        'values there, Sync refuses them rather than picking one: --dry-run counts them.',
+      "  Account, Region__c: matched on Name, the export's key. A record with an empty field " +
+        'there is refused, not created, and so are two records that hold the same values ' +
+        'there, rather than one picked: --dry-run counts them.',
     );
     expect(lines).toHaveLength(3);
+  });
+
+  // A record whose key has an empty field is refused (`MATCH_KEY_EMPTY`):
+  // an upsert on Email created no contact without one, unsaid.
+  it('says a record with an empty key field is refused, an update as an upsert', async () => {
+    const lines = sfdmuNoteLines(
+      await runOf([
+        { query: 'SELECT Id, Name FROM Account', operation: 'Update', externalId: 'Name' },
+      ]),
+    );
+
+    expect(lines[2]).toBe(
+      "  Account: each record to update is found by Name, the export's key. A record with an " +
+        'empty field there, one the target does not hold, or one it holds twice, is refused: ' +
+        '--dry-run counts them.',
+    );
   });
 
   // The run leaves the fields an object is matched on as read, and the

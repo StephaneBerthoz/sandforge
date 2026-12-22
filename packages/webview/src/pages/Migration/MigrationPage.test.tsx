@@ -434,10 +434,23 @@ describe('MigrationPage — what the import did not carry over', () => {
 
     const items = within(screen.getByTestId('migration-notes')).getAllByRole('listitem');
     expect(items.map((item) => item.textContent)).toEqual([
-      'Account, Region__c: Sync matches on Name, as SFDMU does. Where two records hold the ' +
-        'same values there, Sync refuses them rather than picking one: Simulate counts them ' +
-        'before you run.',
-      expect.stringMatching(/^Contact: Sync matches on LastName, FirstName, as SFDMU does\./),
+      "Account, Region__c: Sync matches on Name, the export's key. A record with an empty field " +
+        'there is refused, not created, and so are two records that hold the same values ' +
+        'there, rather than one picked: Simulate counts them before you run.',
+      expect.stringMatching(/^Contact: Sync matches on LastName, FirstName, the export's key\./),
+    ]);
+  });
+
+  // A record whose key has an empty field is refused: an upsert on Email
+  // created no contact without one, and the note spoke of duplicates alone.
+  it('says a record with an empty key field is refused, for an update too', () => {
+    imported([{ code: 'updateKey', object: 'Account', detail: 'Name' }]);
+
+    const items = within(screen.getByTestId('migration-notes')).getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Account: Sync finds each record to update by Name, the export's key. A record with an " +
+        'empty field there, one the target does not hold, or one it holds twice, is refused: ' +
+        'Simulate counts them before you run.',
     ]);
   });
 
