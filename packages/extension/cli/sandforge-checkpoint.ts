@@ -293,7 +293,8 @@ rewind:
                                  whose work it would take back, exit 1; the refusal says how many
                                  people. Where people sign in as the user SandForge connects as,
                                  their changes are that user's, and are not told apart
-  --ignore-field <Object.Field>  stop comparing a field from now on; kept in the checkpoint
+  --ignore-field <Object.Field>  stop comparing a field from now on; kept in the checkpoint, by a
+                                 --dry-run too
   --yes                          do not ask before writing; without it and with no terminal — a CI
                                  step — it stops at its question, exit 2, having written nothing
 undo:
