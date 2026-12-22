@@ -599,6 +599,55 @@ describe('FieldMapper', () => {
     });
   });
 
+  describe('a field left blank', () => {
+    it('is left out of the record, for the org to give it its default', async () => {
+      const [record] = await mapper.mapFields(
+        createObjectConfig(
+          [
+            { fieldApiName: 'Name', ruleType: 'static', config: { staticValue: 'Acme' } },
+            { fieldApiName: 'Region__c', ruleType: 'static', config: {} },
+            { fieldApiName: 'Tier__c', ruleType: 'static', config: { staticValue: '' } },
+            { fieldApiName: 'Active__c', ruleType: 'static', config: { staticValue: false } },
+          ],
+          1,
+        ),
+        new Map(),
+      );
+
+      // Unchecked because the rule says so; the others were given no value.
+      expect(record).toEqual({ Name: 'Acme', Active__c: false });
+    });
+
+    it('is still named once in a record nothing else fills, which a bulk job needs a column for', async () => {
+      const records = await mapper.mapFields(
+        createObjectConfig(
+          [
+            { fieldApiName: 'Active__c', fieldType: 'boolean', ruleType: 'static', config: {} },
+            { fieldApiName: 'Note__c', fieldType: 'string', ruleType: 'static', config: {} },
+            { fieldApiName: 'Tier__c', fieldType: 'string', ruleType: 'static', config: {} },
+          ],
+          2,
+        ),
+        new Map(),
+      );
+
+      expect(records).toEqual([{ Note__c: null }, { Note__c: null }]);
+    });
+
+    it('takes the true or false typed for a checkbox as one', () => {
+      const typed = (staticValue: string, fieldType?: string): unknown =>
+        generateValue(
+          { fieldApiName: 'Active__c', fieldType, ruleType: 'static', config: { staticValue } },
+          0,
+          new Map(),
+        );
+      expect(typed('false', 'boolean')).toBe(false);
+      expect(typed('True', 'boolean')).toBe(true);
+      expect(typed('false', 'string')).toBe('false');
+      expect(typed('false')).toBe('false');
+    });
+  });
+
   describe('generateValue', () => {
     it('should return static value', () => {
       const rule: FieldRule = {

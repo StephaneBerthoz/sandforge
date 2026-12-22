@@ -314,9 +314,7 @@ export function describedFieldRule(field: DescribedSeedField): {
       config: field.length > 0 ? { fakerMethod, maxLength: field.length } : { fakerMethod },
     };
   }
-  // A checkbox is unchecked on create unless told otherwise; any other type
-  // is left for the author to set, and inserts blank until then.
-  return field.type === 'boolean'
-    ? { ruleType: 'static', config: { staticValue: false } }
-    : { ruleType: 'static', config: {} };
+  // Left for the author to set. Not sent until then, so the org gives it its
+  // own default: a checkbox the org checks by default was written unchecked.
+  return { ruleType: 'static', config: {} };
 }

@@ -265,9 +265,10 @@ describe('faker field defaults', () => {
     });
 
     it('never builds a faker rule without a method', () => {
+      // Not written unchecked: the org may check it by default.
       expect(describedFieldRule(described('IsActive__c', 'boolean'))).toEqual({
         ruleType: 'static',
-        config: { staticValue: false },
+        config: {},
       });
       expect(describedFieldRule(described('Body', 'base64'))).toEqual({
         ruleType: 'static',

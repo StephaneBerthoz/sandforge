@@ -87,12 +87,20 @@ export class FieldMapper {
     const datesTheStage = closeDateFollowsStage(objectConfig);
     const fitRow = rows ? rowFitter(fieldRules, replacement, rowLengths) : undefined;
 
+    // A record names one field at least: a Bulk API job of records that name
+    // none has no column to send. Any but a checkbox, which takes no empty value.
+    const named =
+      !rows && fieldRules.every(leftToTheOrg)
+        ? fieldRules.find((rule) => rule.fieldType !== 'boolean')?.fieldApiName
+        : undefined;
+
     const records: Record<string, unknown>[] = [];
 
     for (let i = 0; i < recordCount; i++) {
       const record: Record<string, unknown> = {};
 
       for (const rule of otherRules) {
+        if (leftToTheOrg(rule) && rule.fieldApiName !== named) continue;
         record[rule.fieldApiName] = generateValue(rule, from + i, existingIds, random);
       }
 
@@ -272,6 +280,16 @@ function toSentenceRule(rule: FieldRule): FieldRule {
 }
 
 /**
+ * Whether a rule gives its field no value: a static one nothing was typed in.
+ * The field is not sent, and the org gives it its own default, which it does
+ * only for a field the request leaves out: sent empty, it stayed empty.
+ */
+export function leftToTheOrg(rule: FieldRule): boolean {
+  const { staticValue } = rule.config;
+  return rule.ruleType === 'static' && (staticValue === undefined || staticValue === '');
+}
+
+/**
  * Generate a value for a single field rule at the given record index.
  * Handles static, random, sequence, picklist_random, and reference rule types.
  */
@@ -283,7 +301,7 @@ export function generateValue(
 ): unknown {
   switch (rule.ruleType) {
     case 'static':
-      return rule.config.staticValue ?? null;
+      return staticValueOf(rule);
 
     case 'random':
       return generateRandomValue(rule, random);
@@ -309,6 +327,15 @@ export function generateValue(
     default:
       return null;
   }
+}
+
+/** The value a static rule holds; the wizard keeps what is typed as text, `false` for a checkbox too. */
+function staticValueOf(rule: FieldRule): unknown {
+  const value = rule.config.staticValue ?? null;
+  if (rule.fieldType === 'boolean' && typeof value === 'string' && /^(true|false)$/i.test(value)) {
+    return value.toLowerCase() === 'true';
+  }
+  return value;
 }
 
 /** Generate a random value respecting min/max constraints */
