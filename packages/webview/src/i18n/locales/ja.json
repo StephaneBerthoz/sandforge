@@ -7453,12 +7453,12 @@
       "lookedFor": "検索するのは {{hosts}} のみです: ERP やミドルウェアは、sandforge.yaml に記載した productionHosts をもとに sandforge env audit で見つかります。SandForge はどれも変更しません。"
     },
     "smallerCalls": {
-      "title": "より小さな呼び出しで送信",
-      "hint": "ターゲット組織のトリガまたはフローが大きな呼び出しで Salesforce の制限を超え、組織はその呼び出し全体を拒否しました。そのレコードはより小さな呼び出しで再送され、その分の API 要求を使いました。",
+      "title": "Salesforce の制限で拒否された大きな呼び出し",
+      "hint": "ターゲット組織のトリガまたはフローが大きな呼び出しで Salesforce の制限を超え、組織はその呼び出し全体を拒否しました。SandForge は、その日の API 要求が許す範囲で、それらのレコードをより小さな呼び出しで再試行します。各行に、通ったもの、かかったコスト、拒否されたままのものを示します。",
       "write": {
         "insert": "挿入:",
         "update": "更新:",
-        "delete": "削除:"
+        "delete": "再ロードによる削除:"
       }
     }
   },

@@ -23,7 +23,9 @@ const WRITE_KEYS: Readonly<Record<FrozenSmallerCalls['write'], string>> = {
  * trigger hit which limit, the size the records went at, the calls more, and
  * the records still refused, in the run's own sentences. Said in the output
  * channel alone, a load that wrote every record at 50 a call read as one that
- * cost what a load at 200 does. Nothing when no limit refused a call.
+ * cost what a load at 200 does. Its title and hint hold for a line that says
+ * nothing went smaller, the day's requests spent or the records refused on
+ * their own too. Nothing when no limit refused a call.
  */
 export const SmallerCallsList: React.FC<SmallerCallsListProps> = ({ entries, testId }) => {
   const { t } = useTranslation();

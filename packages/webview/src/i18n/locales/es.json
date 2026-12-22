@@ -8026,12 +8026,12 @@
       "lookedFor": "Solo se buscan {{hosts}}: un ERP o un middleware lo encuentra sandforge env audit, a partir de los productionHosts que lista un sandforge.yaml. SandForge no cambia ninguno."
     },
     "smallerCalls": {
-      "title": "Enviados en llamadas más pequeñas",
-      "hint": "Un desencadenador o un Flow de la org de destino superó un límite de Salesforce en una llamada grande, y la org rechazó toda la llamada: sus registros se enviaron de nuevo en llamadas más pequeñas, que cuestan solicitudes de API.",
+      "title": "Llamadas grandes rechazadas por un límite de Salesforce",
+      "hint": "Un desencadenador o un Flow de la org de destino superó un límite de Salesforce en una llamada grande, y la org rechazó toda la llamada. SandForge vuelve a intentar esos registros en llamadas más pequeñas, en la medida en que lo permiten las solicitudes de API del día. Cada línea dice lo que pasó, lo que costó y lo que siguió rechazado.",
       "write": {
         "insert": "inserciones:",
         "update": "actualizaciones:",
-        "delete": "eliminaciones:"
+        "delete": "eliminaciones de la purga:"
       }
     }
   },

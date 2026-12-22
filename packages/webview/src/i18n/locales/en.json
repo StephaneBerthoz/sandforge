@@ -8026,12 +8026,12 @@
       "lookedFor": "Only {{hosts}} are looked for: an ERP or a middleware is found by sandforge env audit, from the productionHosts a sandforge.yaml lists. SandForge changes none of them."
     },
     "smallerCalls": {
-      "title": "Sent in smaller calls",
-      "hint": "A trigger or a Flow of the target org hit a Salesforce limit on a large call, and the org refused the whole call: its records went again in smaller calls, which cost API requests.",
+      "title": "Large calls refused for a Salesforce limit",
+      "hint": "A trigger or a Flow of the target org hit a Salesforce limit on a large call, and the org refused the whole call. SandForge tries such records again in smaller calls, within what the day's API requests allow. Each line says what went through, what it cost and what stayed refused.",
       "write": {
         "insert": "inserts:",
         "update": "updates:",
-        "delete": "deletes:"
+        "delete": "purge's deletes:"
       }
     }
   },

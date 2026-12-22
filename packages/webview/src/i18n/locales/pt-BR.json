@@ -8026,12 +8026,12 @@
       "lookedFor": "Só {{hosts}} são procurados: um ERP ou um middleware é encontrado por sandforge env audit, a partir dos productionHosts que um sandforge.yaml lista. O SandForge não altera nenhum deles."
     },
     "smallerCalls": {
-      "title": "Enviados em chamadas menores",
-      "hint": "Um gatilho ou um Flow da org de destino excedeu um limite do Salesforce em uma chamada grande, e a org recusou a chamada inteira: seus registros foram enviados de novo em chamadas menores, que custam solicitações de API.",
+      "title": "Chamadas grandes recusadas por um limite do Salesforce",
+      "hint": "Um gatilho ou um Flow da org de destino excedeu um limite do Salesforce em uma chamada grande, e a org recusou a chamada inteira. O SandForge tenta esses registros de novo em chamadas menores, na medida em que as solicitações de API do dia permitem. Cada linha diz o que passou, quanto custou e o que continuou recusado.",
       "write": {
         "insert": "inserções:",
         "update": "atualizações:",
-        "delete": "exclusões:"
+        "delete": "exclusões do expurgo:"
       }
     }
   },

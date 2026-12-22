@@ -1747,12 +1747,14 @@ const SMALLER_CALLS_WORDS: Record<FrozenSmallerCalls['write'], string> = {
  * What a limit of the target's automation cost a load, per object and kind
  * of write, in the writer's sentences, under a line naming it: nothing when
  * no limit refused a call. Said in the output channel alone, a load that
- * wrote every record 50 a call read as one that sent them 200 a call.
+ * wrote every record 50 a call read as one that sent them 200 a call. The
+ * line holds when nothing went smaller, the day's requests spent or the
+ * records refused on their own too, which "sent in smaller calls" did not.
  */
 function smallerCallsLines(entries: readonly FrozenSmallerCalls[]): string[] {
   if (entries.length === 0) return [];
   return [
-    "sent in smaller calls, a Salesforce limit of the target's automation refusing a large call:",
+    "large calls refused for a Salesforce limit of the target's automation, tried again in smaller calls within what the day's API requests allow:",
     ...entries.map(
       ({ objectApiName, write, notes }) =>
         `  ${objectApiName}, ${SMALLER_CALLS_WORDS[write]}: ${notes.join(' ')}`,

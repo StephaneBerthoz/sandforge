@@ -2107,9 +2107,11 @@ describe('messageLines', () => {
       },
     });
 
-    const at = lines.findIndex((line) => line.startsWith('sent in smaller calls'));
+    // Headed "sent in smaller calls", it said so above a line saying none were.
+    const at = lines.findIndex((line) => line.startsWith('large calls refused'));
+    expect(lines[at]).not.toMatch(/\bsent\b/);
     expect(lines.slice(at, at + 3)).toEqual([
-      "sent in smaller calls, a Salesforce limit of the target's automation refusing a large call:",
+      "large calls refused for a Salesforce limit of the target's automation, tried again in smaller calls within what the day's API requests allow:",
       '  Account, inserts: Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a ' +
         'time, 19 calls more.',
       "  Contact, purge's deletes: Contact_Trigger (before delete) hit Too many SOQL queries on a " +

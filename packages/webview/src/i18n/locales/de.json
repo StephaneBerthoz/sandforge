@@ -8026,12 +8026,12 @@
       "lookedFor": "Nur nach {{hosts}} wird gesucht: Ein ERP oder eine Middleware findet sandforge env audit anhand der productionHosts, die eine sandforge.yaml auflistet. SandForge ändert keine davon."
     },
     "smallerCalls": {
-      "title": "In kleineren Aufrufen gesendet",
-      "hint": "Ein Trigger oder ein Flow der Ziel-Org hat bei einem großen Aufruf ein Salesforce-Limit überschritten, und die Org hat den ganzen Aufruf abgelehnt: Seine Datensätze gingen in kleineren Aufrufen erneut, die API-Anfragen kosten.",
+      "title": "Wegen eines Salesforce-Limits abgelehnte große Aufrufe",
+      "hint": "Ein Trigger oder ein Flow der Ziel-Org hat bei einem großen Aufruf ein Salesforce-Limit überschritten, und die Org hat den ganzen Aufruf abgelehnt. SandForge versucht diese Datensätze erneut in kleineren Aufrufen, soweit die API-Anfragen des Tages es erlauben. Jede Zeile sagt, was durchging, was es gekostet hat und was abgelehnt blieb.",
       "write": {
         "insert": "Einfügungen:",
         "update": "Aktualisierungen:",
-        "delete": "Löschungen:"
+        "delete": "Löschungen der Bereinigung:"
       }
     }
   },

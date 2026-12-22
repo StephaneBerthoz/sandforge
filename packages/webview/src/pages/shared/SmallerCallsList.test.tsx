@@ -33,7 +33,7 @@ describe('SmallerCallsList', () => {
   it('says, object by object and write by write, what a limit of the target’s automation cost the run', () => {
     render(<SmallerCallsList entries={SAID} testId="smaller" />);
 
-    expect(screen.getByText('Sent in smaller calls')).toBeDefined();
+    expect(screen.getByText('Large calls refused for a Salesforce limit')).toBeDefined();
     expect(screen.getByTestId('smaller-insert-Account').textContent).toBe(
       'Account inserts: Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a ' +
         'time, 19 calls more.',
@@ -41,6 +41,32 @@ describe('SmallerCallsList', () => {
     expect(screen.getByTestId('smaller-update-Order').textContent).toBe(
       'Order updates: Order_Trigger hit Too many SOQL queries on a call of 60. 60 not sent in ' +
         'smaller calls: the run had spent the 3 smaller calls it allows itself.',
+    );
+  });
+
+  it('says nothing was sent smaller above the lines of a load whose smaller calls were all spent, and names the deletes the purge’s', () => {
+    // Titled "Sent in smaller calls", it said the records went again smaller
+    // above a line saying the day's requests allowed none.
+    const notSplit = [
+      {
+        objectApiName: 'Contact',
+        write: 'delete' as const,
+        notes: [
+          'Contact_Trigger (before delete) hit Too many SOQL queries on a call of 200.',
+          '200 not sent in smaller calls: what the org has left today allowed the run none.',
+        ],
+      },
+    ];
+    render(<SmallerCallsList entries={notSplit} testId="smaller" />);
+
+    const list = screen.getByTestId('smaller');
+    const heading = list.querySelector('span')?.textContent ?? '';
+    expect(heading).not.toBe('');
+    expect(heading.toLowerCase()).not.toContain('sent');
+    expect(list.querySelector('p')?.textContent).not.toMatch(/went again|were sent/i);
+    expect(list.querySelector('p')?.textContent).toContain('what stayed refused');
+    expect(screen.getByTestId('smaller-delete-Contact').textContent).toMatch(
+      /^Contact purge's deletes: Contact_Trigger \(before delete\) hit/,
     );
   });
 
