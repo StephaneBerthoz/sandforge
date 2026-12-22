@@ -358,6 +358,7 @@ export function useCsvImport(t: TFunction): CsvImportState {
       setTargetOrgId(orgId);
       setTargetObjectApiName(objectApiName);
       setDescribeFields([]);
+      setError(null);
 
       describeMutation.mutate({ orgId, objectApiName });
     },
@@ -368,6 +369,13 @@ export function useCsvImport(t: TFunction): CsvImportState {
   if (describeMutation.data && describeMutation.data.fields !== describedFrom) {
     setDescribedFrom(describeMutation.data.fields);
     setDescribeFields(csvFieldsOf(describeMutation.data.fields));
+  }
+
+  // An object whose fields could not be read is asked for again, with why: it
+  // stayed chosen, no column mapped to it, and nothing said so.
+  if (describeMutation.error && targetObjectApiName !== '') {
+    setTargetObjectApiName('');
+    setError(describeMutation.error);
   }
 
   // The columns are matched whichever of the file and the object comes last.

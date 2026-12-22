@@ -29,8 +29,12 @@ function sent(type: string): Array<{ id: string; payload: Record<string, unknown
   return sentMessages.filter((message) => message.type === type) as never;
 }
 
-/** Answer the last request of a type, as the extension does. */
-async function answer(type: string, payload: unknown): Promise<void> {
+/** Answer the last request of a type, as the extension does, or on its error channel. */
+async function answer(
+  type: string,
+  payload: unknown,
+  answerType = `${type}:response`,
+): Promise<void> {
   await waitFor(() => expect(sent(type).length).toBeGreaterThan(0));
   const request = sent(type).at(-1);
   await act(async () => {
@@ -38,7 +42,7 @@ async function answer(type: string, payload: unknown): Promise<void> {
       new MessageEvent('message', {
         data: {
           id: `re-${request?.id}`,
-          type: `${type}:response`,
+          type: answerType,
           timestamp: 1,
           correlationId: request?.id,
           payload,
@@ -328,5 +332,22 @@ describe('CsvUploadWizard, from the file to the import', () => {
     });
     await pickFile('Name\nBeta\n', /could not be read/);
     read.mockRestore();
+  });
+
+  it('says why the fields of an object could not be read, and asks for the object again', async () => {
+    render(<CsvUploadWizard onBack={vi.fn()} />);
+    await pickOrg();
+    await pickFile('Name\nAcme\n', 'Acme');
+    const object = await screen.findByTestId('csv-object-selector');
+    fireEvent.change(object, { target: { value: 'Account' } });
+    await answer('seed:describe-object', { message: 'The org did not answer.' }, 'seed:error');
+
+    expect(screen.getByTestId('csv-error').textContent).toContain('The org did not answer.');
+    expect((screen.getByTestId('csv-object-selector') as HTMLSelectElement).value).toBe('');
+    expect(next().disabled).toBe(true);
+
+    await pickObject('Account', [field('Name')]);
+    expect(screen.queryByTestId('csv-error')).toBeNull();
+    expect(next().disabled).toBe(false);
   });
 });
