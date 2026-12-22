@@ -1516,7 +1516,7 @@ export function commandLineOtherRuns(
       ...(journalDir !== undefined ? { journalDir } : {}),
     });
     return [
-      ...runs.map(({ ids }) => ({ ids, from, to })),
+      ...runs.map((run) => ({ ...run, from, to })),
       ...otherSasRunsOf(indexedLoadsOf(journalDir ?? journalDirOf(), organizationId), {
         sasMark,
         own: [],

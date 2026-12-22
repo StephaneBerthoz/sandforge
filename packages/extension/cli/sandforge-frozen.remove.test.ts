@@ -727,6 +727,16 @@ describe('commandLineOtherRuns', () => {
     expect(otherRunsInSweep(WRITTEN, runs)).toEqual([{ ids: ['00T000000000007AAA'] }]);
   });
 
+  it('names a Sync run that began minutes after the load, whose records are not what the load’s automation made late', async () => {
+    syncRan('later', '2026-11-03T15:12:00.000Z', '2026-11-03T15:13:00.000Z', [
+      '00T000000000009AAA',
+    ]);
+    const runs = await commandLineOtherRuns('TGT', dir)(ORG, WRITTEN);
+    expect(otherRunsInSweep(WRITTEN, runs)).toEqual([
+      { ids: ['00T000000000009AAA'], outsideWindow: true },
+    ]);
+  });
+
   it('names none written well apart from the load, and none when the load’s window is not known', async () => {
     syncRan('before', '2026-11-03T10:00:00.000Z', '2026-11-03T10:01:00.000Z', [
       '00T000000000008AAA',

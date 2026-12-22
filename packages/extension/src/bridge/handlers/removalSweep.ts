@@ -295,6 +295,8 @@ export interface LocalRun {
    * the sweep, but it counts as a run of the window all the same.
    */
   idsUntold?: true;
+  /** Set for a run that wrote only outside the window itself (`SweepTies.otherRuns`). */
+  outsideWindow?: true;
 }
 
 /**
@@ -328,10 +330,14 @@ export const OTHER_RUN_LEEWAY_MS = 60_000;
 export function otherRunsInSweep(
   written: ForgeWrittenBetween | undefined,
   runs: readonly LocalRun[],
-): Array<{ ids: string[]; idsUntold?: true }> {
+): Array<{ ids: string[]; idsUntold?: true; outsideWindow?: true }> {
   return runs
     .filter((run) => (run.ids.length > 0 || run.idsUntold === true) && inSweepWindow(written, run))
-    .map((run) => ({ ids: [...run.ids], ...(run.idsUntold ? { idsUntold: true as const } : {}) }));
+    .map((run) => ({
+      ids: [...run.ids],
+      ...(run.idsUntold ? { idsUntold: true as const } : {}),
+      ...(run.outsideWindow ? { outsideWindow: true as const } : {}),
+    }));
 }
 
 /**

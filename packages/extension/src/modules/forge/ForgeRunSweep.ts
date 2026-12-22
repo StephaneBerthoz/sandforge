@@ -361,9 +361,15 @@ export interface SweepTies {
    * is one, what is tied to nothing is not swept either — whose it is cannot
    * be told. A run whose records could not be named (`idsUntold`) wrote in
    * the window all the same: nothing keeps its records from being tied, and
-   * what is tied to nothing is not swept.
+   * what is tied to nothing is not swept. One that wrote only outside the
+   * window, where what came late is still read (`outsideWindow`), made
+   * nothing of what is tied to nothing: its records alone are left out.
    */
-  otherRuns?: ReadonlyArray<{ readonly ids: readonly string[]; readonly idsUntold?: true }>;
+  otherRuns?: ReadonlyArray<{
+    readonly ids: readonly string[];
+    readonly idsUntold?: true;
+    readonly outsideWindow?: true;
+  }>;
   /**
    * The ids of the assignments the run's mute created: never swept. No caller
    * has them to pass: a lease keeps no ids, and {@link NEVER_SWEPT} holds what
@@ -1340,7 +1346,7 @@ function classify(
     );
   }
   const others = (ties.otherRuns ?? []).filter(
-    (run) => run.ids.length > 0 || run.idsUntold === true,
+    (run) => run.outsideWindow !== true && (run.ids.length > 0 || run.idsUntold === true),
   ).length;
   if (others > 0) {
     refusals.push(

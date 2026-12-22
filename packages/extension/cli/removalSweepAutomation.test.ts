@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
@@ -502,6 +502,74 @@ describe.each(COMMANDS)('$name --remove --sweep', ({ name, main, summary }) => {
 
       expect(org.ids('Task')).toEqual([]);
       expect(stdout).not.toContain('left, ');
+    });
+  });
+
+  describe('that another run of this machine wrote beside', () => {
+    /** Three contacts a seed of this machine put under the run's account, `minute` past ten. */
+    function seedUnderTheAccount(minute: string): string[] {
+      org.shape('Account', {
+        children: [
+          { childSObject: 'Case', field: 'AccountId', cascadeDelete: true },
+          { childSObject: 'Contact', field: 'AccountId', cascadeDelete: true },
+        ],
+      });
+      org.shape('Contact', { references: { AccountId: ['Account'] } });
+      const contacts = [1, 2, 3].map((n) => fakeId('003', n));
+      for (const id of contacts) {
+        org.add('Contact', {
+          ...rec(id, `Seeded ${id}`, { AccountId: ACCOUNT }),
+          CreatedDate: `2026-10-01T10:${minute}:02.000+0000`,
+          LastModifiedDate: `2026-10-01T10:${minute}:02.000+0000`,
+          SystemModstamp: `2026-10-01T10:${minute}:02.000+0000`,
+        });
+      }
+      const folder = join(dir, 'journal', 'seed-runs');
+      mkdirSync(folder, { recursive: true });
+      const lines = [
+        {
+          run: {
+            runId: 'seed-beside',
+            configId: 'sandforge-seed',
+            configName: 'seed-beside',
+            sourceOrgId: 'SRC',
+            targetOrgId: 'TGT',
+            startedAt: `2026-10-01T10:${minute}:00.000Z`,
+            targetOrganizationId: ORG_ID,
+          },
+        },
+        ...contacts.map((id) => ({
+          object: 'Contact',
+          created: [id],
+          at: `2026-10-01T10:${minute}:00.000Z`,
+        })),
+        { end: { at: `2026-10-01T10:${minute}:10.000Z`, status: 'success' } },
+      ];
+      writeFileSync(
+        join(folder, 'seed-beside.ndjson'),
+        `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`,
+      );
+      return contacts;
+    }
+
+    it('leaves what that run put under this one’s records minutes later, though what came late is asked for', async () => {
+      const contacts = seedUnderTheAccount('05');
+
+      expect(await remove('--sweep', '--sweep-late', '--mute-automation')).toBe(3);
+
+      expect(org.ids('Contact')).toEqual(contacts);
+      // The account they hang from stays with them.
+      expect(org.ids('Account')).toEqual([ACCOUNT]);
+    });
+
+    it('takes what is tied to nothing all the same when that run began past the window', async () => {
+      seedUnderTheAccount('05');
+      org.add('Task', rec(fakeId('00T', 1), 'Loose task'));
+
+      await remove('--sweep', '--sweep-untied', '--mute-automation');
+
+      expect(org.ids('Task')).toEqual([]);
+      expect(org.ids('Contact')).toHaveLength(3);
     });
   });
 

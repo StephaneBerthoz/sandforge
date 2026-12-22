@@ -44,6 +44,7 @@ import {
   type SweepParts,
   type SweepTies,
 } from '../../src/modules/forge/ForgeRunSweep.js';
+import { inSweepWindow } from '../../src/bridge/handlers/removalSweep.js';
 import type { EarlierRemovals } from '../../src/modules/forge/cloneRunRemovals.js';
 import {
   compositeConnectionOf,
@@ -1328,6 +1329,9 @@ export interface OwnRun {
   otherParts?: ReadonlyArray<{ ids: readonly string[]; from: number; to: number }>;
 }
 
+/** A run {@link otherRunsOf} found, as a sweep is told of it. */
+export type OtherRunKept = NonNullable<SweepTies['otherRuns']>[number];
+
 /** What {@link otherRunsOf} looks for. */
 export interface OtherRunsInput {
   /** The org the run wrote to, by its Organization Id. */
@@ -1367,30 +1371,43 @@ function sameOrgId(a: string | undefined, b: string): boolean {
 
 /**
  * The records of the runs of this machine's command lines that wrote to the
- * same org within the run's window, each run's ids together
- * (`SweepTies.otherRuns`): the clones whose journals are kept in the journal
- * folder, the Sync and Seed runs whose files are. A sweep never takes them,
- * and while there is one, it takes nothing tied to nothing of the run, whose
- * it is cannot be told: on an org every session writes to as one user, two
- * runs a minute apart, or the resources of one environment applied back to
- * back, swept each other's records. The panel's runs, kept in the editor's
- * storage, and the runs of another machine or of a CI are not seen. Each run
- * is told by the span this machine's clock gave it, widened as the sweep's
- * window is (`SWEEP_LEAD_MS` before, `SWEEP_TRAIL_MS` after). A file that does
- * not read is passed over. Exported so it can be tested.
+ * same org while the run did, or in the quarter of an hour after it a sweep
+ * reads for what came late (`inSweepWindow`, as the panel's sweeps bound it),
+ * each run's ids together (`SweepTies.otherRuns`): the clones whose journals
+ * are kept in the journal folder, the Sync and Seed runs whose files are. A
+ * sweep never takes them, and while one wrote in the run's window it takes
+ * nothing tied to nothing of the run, whose it is cannot be told: on an org
+ * every session writes to as one user, two runs a minute apart, or the
+ * resources of one environment applied back to back, swept each other's
+ * records. Bounded to the window alone, a seed made minutes later under the
+ * run's records was deleted as what the run's automation made late. The
+ * panel's runs, kept in the editor's storage, and the runs of another machine
+ * or of a CI are not seen. Each run is told by the span this machine's clock
+ * gave it. A file that does not read is passed over. Exported so it can be
+ * tested.
  */
-export async function otherRunsOf(input: OtherRunsInput): Promise<Array<{ ids: string[] }>> {
+export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]> {
   const dir = input.journalDir ?? journalDirOf();
   const ownKeys = new Set(input.own.ids.map((id) => id.slice(0, 15)));
-  const inWindow = (from: number, to: number): boolean =>
-    !input.span ||
+  const { span } = input;
+  const written = span && {
+    first: new Date(span.from).toISOString(),
+    last: new Date(span.to).toISOString(),
+  };
+  /** Whether a run counts for the sweep; one that cannot be dated does. */
+  const inReach = (from: number, to: number): boolean =>
+    !written ||
     !Number.isFinite(from) ||
     !Number.isFinite(to) ||
-    (from <= input.span.to + SWEEP_TRAIL_MS && to >= input.span.from - SWEEP_LEAD_MS);
-  const others: Array<{ ids: string[] }> = [];
-  const add = (ids: readonly string[]): void => {
+    inSweepWindow(written, { from, to });
+  /** Whether it wrote only outside the window what is tied to nothing is read in. */
+  const outside = (from: number, to: number): boolean =>
+    span !== undefined &&
+    (from > span.to + SWEEP_TRAIL_MS || Math.max(from, to) < span.from - SWEEP_LEAD_MS);
+  const others: OtherRunKept[] = [];
+  const add = (ids: readonly string[], from: number, to: number): void => {
     if (ids.length === 0 || ids.some((id) => ownKeys.has(id.slice(0, 15)))) return;
-    others.push({ ids: [...ids] });
+    others.push({ ids: [...ids], ...(outside(from, to) ? { outsideWindow: true } : {}) });
   };
 
   // The clones, each by its journal.
@@ -1411,10 +1428,11 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<Array<{ ids: s
       const head = await journals.headAt(path);
       if (!head || !sameOrgId(head.targetOrgId, input.organizationId)) continue;
       const end = await journals.lastEndAt(path);
+      const from = Date.parse(head.startedAt);
       const to = Date.parse(end?.at ?? '') || statSync(path).mtimeMs;
-      if (!inWindow(Date.parse(head.startedAt), to)) continue;
+      if (!inReach(from, to)) continue;
       const read = await journals.readAt(path, 'all');
-      add(read?.created.flatMap((object) => object.ids) ?? []);
+      add(read?.created.flatMap((object) => object.ids) ?? [], from, to);
     } catch {
       // A journal that does not read is passed over, as the removal's own reads it.
     }
@@ -1422,7 +1440,7 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<Array<{ ids: s
 
   // The run's other parts, each as a run of its own: see `OwnRun.otherParts`.
   for (const part of input.own.otherParts ?? []) {
-    if (inWindow(part.from, part.to)) add(part.ids);
+    if (inReach(part.from, part.to)) add(part.ids, part.from, part.to);
   }
 
   // The Sync and Seed runs, each by its file.
@@ -1447,10 +1465,14 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<Array<{ ids: s
       const to = run.end
         ? Date.parse(run.end.at)
         : Date.parse(run.lastWriteAt ?? run.lastWrittenAt ?? '') || Date.now();
-      if (!inWindow(from, to)) continue;
+      if (!inReach(from, to)) continue;
       // What it wrote over counts: a run that only updated wrote in the
       // window as much as one that created.
-      add([...run.created, ...(run.overwritten ?? [])].flatMap((object) => object.ids));
+      add(
+        [...run.created, ...(run.overwritten ?? [])].flatMap((object) => object.ids),
+        from,
+        to,
+      );
     }
   }
   return others;
@@ -1470,7 +1492,7 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<Array<{ ids: s
  * @param late - The ids an earlier sweep found made late for it and left.
  */
 export function commandSweepTies(input: {
-  otherRuns: ReadonlyArray<{ readonly ids: readonly string[] }>;
+  otherRuns: readonly OtherRunKept[];
   muted?: Pick<MutedAutomation, 'silenced' | 'stillRan'>;
   removalSpans?: readonly ForgeRemovalSpan[];
   made?: readonly string[];

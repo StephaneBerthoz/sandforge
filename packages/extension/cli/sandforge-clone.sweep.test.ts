@@ -311,8 +311,8 @@ describe('otherRunsOf', () => {
     await cloneRan('right-after', ORG, '2026-10-15T09:05:40Z', '2026-10-15T09:07:00Z', [
       ['Account', fakeId('001', 6)],
     ]);
-    // Two minutes after: not.
-    await cloneRan('later', ORG, '2026-10-15T09:07:00Z', '2026-10-15T09:08:00Z', [
+    // Past the quarter of an hour what comes late is read in, and the minute two clocks may differ by.
+    await cloneRan('later', ORG, '2026-10-15T09:21:30Z', '2026-10-15T09:22:00Z', [
       ['Account', fakeId('001', 5)],
     ]);
     runFileOf(
@@ -333,6 +333,27 @@ describe('otherRunsOf', () => {
     });
 
     expect(others).toEqual([{ ids: [fakeId('001', 6)] }]);
+  });
+
+  it('names the records of a run that began in the quarter of an hour what comes late is read in, as outside the window', async () => {
+    await cloneRan('later', ORG, '2026-10-15T09:19:00Z', '2026-10-15T09:30:00Z', [
+      ['Account', fakeId('001', 5)],
+    ]);
+    runFileOf(
+      'seed-runs',
+      'seed-later',
+      { organizationId: ORG, alias: 'TGT' },
+      '2026-10-15T09:07:00Z',
+      '2026-10-15T09:08:00Z',
+      [['Contact', fakeId('003', 5)]],
+    );
+
+    expect(
+      await otherRunsOf({ organizationId: ORG, span: SPAN, own: OWN, journalDir: dir }),
+    ).toEqual([
+      { ids: [fakeId('001', 5)], outsideWindow: true },
+      { ids: [fakeId('003', 5)], outsideWindow: true },
+    ]);
   });
 
   it('takes every run of the org for one of the window when the run’s own span cannot be told', async () => {
