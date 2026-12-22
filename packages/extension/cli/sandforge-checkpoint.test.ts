@@ -656,9 +656,10 @@ describe('invalidRefusal', () => {
     expect(invalidRefusal(entry('ck-20261022-160000-cccc', ORG_A, undefined))?.code).toBe(
       'DAMAGED',
     );
+    const scratch = { ...of, tier: 'scratch' as const };
     expect(
       invalidRefusal(
-        entry('ck-20261022-160000-cccc', ORG_A, of, { valid: false, why: 'scratchExpired' }),
+        entry('ck-20261022-160000-cccc', ORG_A, scratch, { valid: false, why: 'scratchExpired' }),
       ),
     ).toEqual({
       code: 'SCRATCH_EXPIRED',
@@ -669,10 +670,12 @@ describe('invalidRefusal', () => {
         'pnpm exec tsx packages/extension/cli/sandforge-checkpoint.ts replay --checkpoint ' +
         'ck-20261022-160000-cccc --target <alias> --dry-run',
     });
-    // A sandbox refreshed since is replayed into by its alias, the org it is now.
+    // A sandbox refreshed since is replayed into by its alias, the org it is now; one that
+    // did not say its storage may have held real data, and is replayed masked.
+    const sandbox = { ...of, tier: 'sandbox' as const };
     expect(
       invalidRefusal(
-        entry('ck-20261022-160000-cccc', ORG_A, of, {
+        entry('ck-20261022-160000-cccc', ORG_A, sandbox, {
           valid: false,
           why: 'refreshed',
           refreshedAt: '2026-11-12T08:00:00.000Z',
@@ -686,7 +689,7 @@ describe('invalidRefusal', () => {
         'it was taken of to a moment; replayed in another org, it sets its records up there ' +
         'again, with new Ids, without its own org: pnpm exec tsx ' +
         'packages/extension/cli/sandforge-checkpoint.ts replay --checkpoint ' +
-        'ck-20261022-160000-cccc --target DEV-SB --dry-run',
+        'ck-20261022-160000-cccc --target DEV-SB --mask --dry-run',
     });
     expect(
       invalidRefusal(entry('ck-20261022-160000-cccc', ORG_A, of, { valid: false, why: 'taking' }))
