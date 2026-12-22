@@ -28,12 +28,11 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { createReadStream } from 'node:fs';
 import { appendFile, open, readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createInterface } from 'node:readline';
 import * as z from 'zod';
 import { sanitizeSoqlObjectName } from '@sandforge/shared';
+import { fileLines } from '../../core/common/fileLines.js';
 import type { RunRecords } from '../forge/ForgeRunRemoval.js';
 import { hashA } from '../forge/ForgeRunStore.js';
 import {
@@ -390,12 +389,10 @@ export class IdSpool {
         `The ${objectApiName} records ${this.act} sets out to act on are not as they were written.`,
       );
     const per = Math.max(1, Math.floor(size));
-    const stream = createReadStream(idsFileOf(this.dir, objectApiName), { encoding: 'utf8' });
-    const lines = createInterface({ input: stream, crlfDelay: Infinity });
     let read = 0;
     let page: string[] = [];
     try {
-      for await (const line of lines) {
+      for await (const line of fileLines(idsFileOf(this.dir, objectApiName))) {
         if (line === '') continue;
         if (!RECORD_ID.test(line)) throw damaged();
         read++;
@@ -408,9 +405,6 @@ export class IdSpool {
     } catch (err: unknown) {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') throw damaged();
       throw err;
-    } finally {
-      lines.close();
-      stream.destroy();
     }
     if (read !== object.count) throw damaged();
     if (page.length > 0) yield page;

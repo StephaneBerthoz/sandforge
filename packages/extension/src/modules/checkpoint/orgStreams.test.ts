@@ -372,6 +372,13 @@ describe('spoolReads', () => {
     await expect(readFile(failed, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
+  it('reads back a row whose text holds a line separator', async () => {
+    const file = join(folder, 'pasted.ndjson');
+    const row = { Id: '001000000000001AAA', Name: 'pasted\u2028name' };
+    await appendFile(file, `${JSON.stringify(row)}\n`);
+    expect(await rowsIn(file)).toEqual([row]);
+  });
+
   it('refuses a spool line that holds no record', async () => {
     const { reader } = readerOf({ Account: [] });
     const file = join(folder, 'Account.ids');

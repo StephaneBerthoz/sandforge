@@ -1,4 +1,3 @@
-import { createReadStream } from 'node:fs';
 import type { Dirent } from 'node:fs';
 import {
   access,
@@ -11,7 +10,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import * as path from 'node:path';
-import { createInterface } from 'node:readline';
+import { fileLines } from '../../core/common/fileLines.js';
 
 /** File-system operations this store needs, injected so it stays testable. */
 export interface BackupRecordStoreDeps {
@@ -68,7 +67,7 @@ export function nodeBackupFiles(storagePath: string): BackupRecordStoreDeps {
         () => true,
         () => false,
       ),
-    readLines: (filePath) => linesOf(filePath),
+    readLines: (filePath) => fileLines(filePath),
     mkdir: async (dirPath) => {
       await mkdir(dirPath, { recursive: true, mode: DIR_MODE });
     },
@@ -95,18 +94,6 @@ async function filesIn(dirPath: string): Promise<StoredFile[]> {
     if (info) files.push({ name: entry.name, modifiedMs: info.mtimeMs });
   }
   return files;
-}
-
-/** A file's lines, read a chunk at a time; the file is closed however the reading ends. */
-async function* linesOf(filePath: string): AsyncGenerator<string> {
-  const stream = createReadStream(filePath, { encoding: 'utf8' });
-  const lines = createInterface({ input: stream, crlfDelay: Infinity });
-  try {
-    for await (const line of lines) yield line;
-  } finally {
-    lines.close();
-    stream.destroy();
-  }
 }
 
 /**

@@ -45,12 +45,11 @@
  * deleted or brought back since, and its change reads are not sent.
  */
 
-import { createReadStream } from 'node:fs';
 import { appendFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
-import { createInterface } from 'node:readline';
 import { sanitizeSoqlObjectName, type CheckpointReadMode } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { fileLines } from '../../core/common/fileLines.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { cursorPages, type PagedQuerySource } from '../forge/queryAllPages.js';
 import { DELTA_OVERLAP_MS, orgDateTime, type DeltaQuerySource } from '../sync/SyncDelta.js';
@@ -417,20 +416,13 @@ export async function spoolReads(
  * @throws When a line holds no record: the file is not one a read wrote.
  */
 export async function* spooledRows(file: string): AsyncGenerator<OrgRow> {
-  const stream = createReadStream(file, { encoding: 'utf8' });
-  const lines = createInterface({ input: stream, crlfDelay: Infinity });
-  try {
-    for await (const line of lines) {
-      if (line === '') continue;
-      const row: unknown = JSON.parse(line);
-      if (typeof row !== 'object' || row === null || Array.isArray(row)) {
-        throw new Error(`${path.basename(file)} holds a line that is no record.`);
-      }
-      yield row as OrgRow;
+  for await (const line of fileLines(file)) {
+    if (line === '') continue;
+    const row: unknown = JSON.parse(line);
+    if (typeof row !== 'object' || row === null || Array.isArray(row)) {
+      throw new Error(`${path.basename(file)} holds a line that is no record.`);
     }
-  } finally {
-    lines.close();
-    stream.destroy();
+    yield row as OrgRow;
   }
 }
 

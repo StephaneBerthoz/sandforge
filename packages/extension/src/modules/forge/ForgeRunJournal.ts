@@ -1,7 +1,5 @@
-import { createReadStream } from 'node:fs';
 import { appendFile, chmod, mkdir, readdir, rename, rm } from 'node:fs/promises';
 import * as path from 'node:path';
-import { createInterface } from 'node:readline';
 import * as z from 'zod';
 import {
   forgeAnonymizationRulesSchema,
@@ -17,6 +15,7 @@ import {
   type RunCheckpointTaken,
 } from '@sandforge/shared';
 import type { Connection } from 'jsforce';
+import { fileLines } from '../../core/common/fileLines.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import {
   ForgeRunStore,
@@ -121,17 +120,12 @@ export function nodeRunJournal(storagePath: string): ForgeRunJournal {
   });
 }
 
-/** A file's lines, read a chunk at a time; the file is closed however the reading ends. */
+/** A journal's lines, read a chunk at a time; none when the file is not there. */
 async function* linesOf(filePath: string): AsyncGenerator<string> {
-  const stream = createReadStream(filePath, { encoding: 'utf8' });
-  const lines = createInterface({ input: stream, crlfDelay: Infinity });
   try {
-    for await (const line of lines) yield line;
+    yield* fileLines(filePath);
   } catch (err: unknown) {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
-  } finally {
-    lines.close();
-    stream.destroy();
   }
 }
 

@@ -12,9 +12,9 @@
  * contact role the resume had linked to. What one part's removal leaves, and
  * what the run's later parts wrote, is read here for every removal of the run.
  */
-import { createReadStream, existsSync } from 'node:fs';
-import { createInterface } from 'node:readline';
+import { existsSync } from 'node:fs';
 import type { ForgeRunObjectRecords } from '@sandforge/shared';
+import { fileLines } from '../src/core/common/fileLines.js';
 import type { ForgeRunJournal } from '../src/modules/forge/ForgeRunJournal.js';
 import type { RunLaterPart, RunPartAlongside } from '../src/modules/forge/ForgeRunRemoval.js';
 import { jobEndedTimesOf } from '../src/modules/forge/ForgeRunStore.js';
@@ -71,14 +71,13 @@ interface PartLines {
  */
 async function partLinesOf(path: string): Promise<PartLines[]> {
   const parts: PartLines[] = [];
-  const lines = createInterface({ input: createReadStream(path, 'utf8'), crlfDelay: Infinity });
   const later = (part: PartLines, time: unknown): void => {
     if (typeof time !== 'string' || !Number.isFinite(Date.parse(time))) return;
     if (part.endedAt === undefined || Date.parse(time) > Date.parse(part.endedAt)) {
       part.endedAt = time;
     }
   };
-  for await (const line of lines) {
+  for await (const line of fileLines(path)) {
     const current = parts.at(-1);
     if (line.startsWith('{"part":')) {
       try {

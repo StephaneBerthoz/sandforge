@@ -39,13 +39,12 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { createReadStream } from 'node:fs';
 import { open, readdir, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { createInterface } from 'node:readline';
 import * as z from 'zod';
 import { sanitizeSoqlObjectName, type DataOpsEmptyPassResult } from '@sandforge/shared';
+import { fileLines } from '../../../core/common/fileLines.js';
 import {
   CHECKPOINT_FILE_MODE,
   makePrivateDir,
@@ -429,8 +428,6 @@ export class EmptyJournal {
 
 /** The lines of a journal file; one cut short at its end is dropped. */
 async function* readLines(file: string): AsyncGenerator<EmptyJournalLine> {
-  const stream = createReadStream(file, { encoding: 'utf8' });
-  const lines = createInterface({ input: stream, crlfDelay: Infinity });
   let pending: { raw: string; number: number } | undefined;
   let number = 0;
   const parse = (raw: string, at: number): EmptyJournalLine => {
@@ -443,7 +440,7 @@ async function* readLines(file: string): AsyncGenerator<EmptyJournalLine> {
     }
   };
   try {
-    for await (const raw of lines) {
+    for await (const raw of fileLines(file)) {
       number++;
       if (raw.trim() === '') continue;
       if (pending) yield parse(pending.raw, pending.number);
@@ -454,9 +451,6 @@ async function* readLines(file: string): AsyncGenerator<EmptyJournalLine> {
       throw new EmptyJournalDamaged('The journal of this emptying is not on this machine.');
     }
     throw err;
-  } finally {
-    lines.close();
-    stream.destroy();
   }
   if (!pending) return;
   // The last line, alone, may have been cut short by a stop of the process:

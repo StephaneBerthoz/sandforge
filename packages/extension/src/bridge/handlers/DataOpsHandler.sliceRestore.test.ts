@@ -1,3 +1,5 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,7 +13,7 @@ import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperati
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
-import { BackupRecordStore } from '../../modules/dataops/BackupRecordStore.js';
+import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
 import { BackupSetStore } from '../../modules/dataops/slices/backupSet.js';
 import { SlicedOrg, type SlicedRow } from '../../test/slicedOrg.js';
 
@@ -209,6 +211,27 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
     for (const row of before) expect(valuesOf(org.row(row.Id))).toEqual(valuesOf(row));
     const set = new BackupSetStore(config).get('run-1');
     expect(set?.objects[0].slices.every((s) => s.state === 'restored' && s.restoredAt)).toBe(true);
+  });
+
+  it('masks and puts back, from files on disk, a contact whose street holds a line separator', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'sandforge-slices-'));
+    try {
+      handler.setBackupRecordStore(new BackupRecordStore(nodeBackupFiles(dir)));
+      const rows = contactsOf(3);
+      rows[1].MailingStreet = '12 rue\u2028Example';
+      const org = orgOf(rows);
+      const asked = { orgId: 'org-1', templateId: 'tpl-gdpr-standard', objects: ['Contact'] };
+      await send('dataops:anonymize', { ...asked, snapshot: true, slices: true }, 'run-1');
+      expect(last('dataops:anonymize:response')?.payload).toMatchObject({ status: 'success' });
+      expect(org.row(idOf(2))?.Email).not.toBe('person2@example.com');
+
+      await send('dataops:rollback', { orgId: 'org-1', operationId: 'run-1' }, 'rb-1');
+
+      expect(last('dataops:rollback:response')?.payload).toMatchObject({ status: 'success' });
+      for (const row of rows) expect(valuesOf(org.row(row.Id))).toEqual(valuesOf(row));
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it('carries a restore cancelled after its first slice on at the second, never reading the first again (T9)', async () => {

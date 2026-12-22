@@ -64,18 +64,9 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import {
-  closeSync,
-  createReadStream,
-  fsyncSync,
-  openSync,
-  readFileSync,
-  renameSync,
-  writeSync,
-} from 'node:fs';
+import { closeSync, fsyncSync, openSync, readFileSync, renameSync, writeSync } from 'node:fs';
 import { open, readdir, rm, stat, truncate, type FileHandle } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { createInterface } from 'node:readline';
 import * as z from 'zod';
 import {
   checkpointIdSchema,
@@ -87,6 +78,7 @@ import {
   type ForgeUndoStatus,
   type OrgCheckpoint,
 } from '@sandforge/shared';
+import { fileLines } from '../../core/common/fileLines.js';
 import { BackupRecordStore, nodeBackupFiles } from '../dataops/BackupRecordStore.js';
 import { isRunRecords, type RunRecords, type RunRemovalOutcome } from '../forge/ForgeRunRemoval.js';
 import { readRemovalState, type SyncRunRemovalState } from '../sync/SyncRunCreations.js';
@@ -1158,18 +1150,11 @@ async function eachLine(
     count++;
     await visit(line.data);
   };
-  const stream = createReadStream(file, { encoding: 'utf8' });
-  const reader = createInterface({ input: stream, crlfDelay: Infinity });
   /** The line read last, taken once the next one shows it was not the last. */
   let held: string | undefined;
-  try {
-    for await (const text of reader) {
-      if (held !== undefined) await take(held);
-      held = text;
-    }
-  } finally {
-    reader.close();
-    stream.destroy();
+  for await (const text of fileLines(file)) {
+    if (held !== undefined) await take(held);
+    held = text;
   }
   if (held !== undefined && endsWhole) await take(held);
   return { count, whole, size };
@@ -1909,22 +1894,15 @@ export class ParentedSpool {
   /** The pairs of `objectApiName`, `size` at a time, as written. */
   async *pages(objectApiName: string, size = IDS_PER_LINE): AsyncGenerator<Parented[]> {
     if (!this.objects.some((object) => object.objectApiName === objectApiName)) return;
-    const stream = createReadStream(pairsFileOf(this.dir, objectApiName), { encoding: 'utf8' });
-    const lines = createInterface({ input: stream, crlfDelay: Infinity });
     let page: Parented[] = [];
-    try {
-      for await (const line of lines) {
-        const [id, parent] = line.split(' ');
-        if (id === undefined || parent === undefined) continue;
-        page.push({ id, parent });
-        if (page.length >= size) {
-          yield page;
-          page = [];
-        }
+    for await (const line of fileLines(pairsFileOf(this.dir, objectApiName))) {
+      const [id, parent] = line.split(' ');
+      if (id === undefined || parent === undefined) continue;
+      page.push({ id, parent });
+      if (page.length >= size) {
+        yield page;
+        page = [];
       }
-    } finally {
-      lines.close();
-      stream.destroy();
     }
     if (page.length > 0) yield page;
   }

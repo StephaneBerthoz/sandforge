@@ -320,6 +320,22 @@ describe('nodeBackupFiles', () => {
     expect(read).toEqual(records);
   });
 
+  it('reads back whole a record whose text holds a line or paragraph separator, as a pasted text may', async () => {
+    dir = await mkdtemp(path.join(tmpdir(), 'sandforge-backup-store-'));
+    const store = new BackupRecordStore(nodeBackupFiles(dir));
+    const records = [
+      { Id: '001000000000001AAA', Description: 'pasted\u2028from a document\u2029' },
+      { Id: '001000000000002AAA', Description: 'typed\r\nin the org' },
+    ];
+    await store.begin('op-1', 'Account');
+    await store.append('op-1', 'Account', records);
+    const read: BackupRecord[] = [];
+    for await (const batch of (await store.batches('op-1', 'Account', 200)) ?? []) {
+      read.push(...batch);
+    }
+    expect(read).toEqual(records);
+  });
+
   it('reads an array file left by a backup taken before', async () => {
     dir = await mkdtemp(path.join(tmpdir(), 'sandforge-backup-store-'));
     const files = nodeBackupFiles(dir);
