@@ -267,6 +267,10 @@ deploy key that pushes the release commit and its tag, which CI then runs on.
    `SKIP_BUILD_CHECKS=1 bash scripts/pre-publish-check.sh` runs the
    marketplace readiness gates against it — the same pair CI runs on
    every pull request.
+5. A GitHub Release made by hand attaches the package as `sandforge.vsix`,
+   never under a name with its version: the README downloads
+   `releases/latest/download/sandforge.vsix`, and `pnpm check:links` fails
+   while the latest release does not carry it.
 
 Maintainers handle versioning (SemVer). Only they can create, move or delete a
 version tag (`v*`), and a published release is immutable: GitHub refuses any

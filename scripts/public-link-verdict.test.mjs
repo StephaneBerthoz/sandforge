@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createFetchVerdict, pathOnBranch } from './public-link-verdict.mjs';
+import {
+  createFetchVerdict,
+  pathOnBranch,
+  releaseBeforeNamedVsix,
+} from './public-link-verdict.mjs';
 
 /**
  * A fetch that answers each call with the next status of `script`, by
@@ -155,4 +159,35 @@ test('names no path for another branch, another repository, or a page that is no
 test('reads a base branch whose name holds a slash', () => {
   const url = 'https://github.com/Owner/repo/blob/release/1.x/docs/faq.md';
   assert.equal(pathOnBranch(url, 'Owner/repo', 'release/1.x'), 'docs/faq.md');
+});
+
+const RELEASES = 'https://github.com/o/r/releases';
+const NAMED = `${RELEASES}/latest/download/sandforge.vsix`;
+
+test('says where a refused address was redirected to', async () => {
+  const landed = `${RELEASES}/download/v1.91.0/sandforge.vsix`;
+  const verdict = createFetchVerdict({
+    fetchImpl: async () => ({ ok: false, status: 404, url: landed }),
+    wait: async () => {},
+    budgetLeft: () => 60_000,
+  });
+
+  assert.deepEqual(await verdict(NAMED), { ok: false, status: 404, landed });
+});
+
+test('waits for the package under its one name while the latest release is older than 1.92.0', () => {
+  const latest = (tag) => releaseBeforeNamedVsix(NAMED, `${RELEASES}/download/${tag}/x`, 'o/r');
+
+  assert.equal(latest('v1.91.0'), '1.91.0');
+  assert.equal(latest('v1.9.3'), '1.9.3');
+  for (const tag of ['v1.92.0', 'v1.92.1', 'v1.100.0', 'v2.0.0']) assert.equal(latest(tag), null);
+});
+
+test('waits for no other address, and not for one that landed on no release', () => {
+  const old = `${RELEASES}/download/v1.91.0/sandforge.vsix`;
+
+  assert.equal(releaseBeforeNamedVsix(`${RELEASES}/latest/download/other.vsix`, old, 'o/r'), null);
+  assert.equal(releaseBeforeNamedVsix(NAMED, old, 'other/r'), null);
+  assert.equal(releaseBeforeNamedVsix(NAMED, undefined, 'o/r'), null);
+  assert.equal(releaseBeforeNamedVsix(NAMED, 'https://github.com/404', 'o/r'), null);
 });

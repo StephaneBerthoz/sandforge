@@ -29,15 +29,16 @@ const ELSEWHERE = 'https://github.com/other/repo/blob/master/docs/added.md';
 
 /**
  * A `fetch` answering each URL the status `STUB_STATUSES` gives it, 200
- * otherwise, and logging every URL it was asked to `STUB_LOG`.
+ * otherwise, and logging every URL it was asked to `STUB_LOG`. A status given
+ * as `[status, url]` answers from that other address, as a redirect does.
  */
 const STUB = `
 import { appendFileSync } from 'node:fs';
 const statuses = JSON.parse(process.env.STUB_STATUSES ?? '{}');
 globalThis.fetch = async (url) => {
   appendFileSync(process.env.STUB_LOG, url + '\\n');
-  const status = statuses[url] ?? 200;
-  return { ok: status >= 200 && status < 300, status };
+  const [status, landed = url] = [statuses[url] ?? 200].flat();
+  return { ok: status >= 200 && status < 300, status, url: landed };
 };
 `;
 
@@ -136,4 +137,40 @@ test("on a pull request into another branch, master's pages are still asked of G
 
   assert.equal(run.status, 1, run.output);
   assert.match(run.stderr, /docs\/added\.md → 404/);
+});
+
+const PACKAGE = `${REPOSITORY}/releases/latest/download/sandforge.vsix`;
+const packageOf = (version) => `${REPOSITORY}/releases/download/v${version}/sandforge.vsix`;
+
+test("the package's address passes, named, while the latest release is one that named it otherwise", () => {
+  const run = runGate({
+    links: [PACKAGE],
+    files: [],
+    statuses: { [PACKAGE]: [404, packageOf('1.91.0')] },
+  });
+
+  assert.equal(run.status, 0, run.output);
+  assert.match(run.stderr, /1 waiting for the next release/);
+  assert.match(run.stderr, /1\.91\.0 names its package otherwise/);
+});
+
+test("the package's address fails once a release that should carry it does not", () => {
+  const run = runGate({
+    links: [PACKAGE],
+    files: [],
+    statuses: { [PACKAGE]: [404, packageOf('1.92.0')] },
+  });
+
+  assert.equal(run.status, 1, run.output);
+  assert.match(run.stderr, /latest\/download\/sandforge\.vsix → 404/);
+});
+
+test('both READMEs and Getting Started link the package itself, at the address the gate knows', () => {
+  const repo = join(scriptsDir, '..');
+  const address =
+    'https://github.com/StephaneBerthoz/sandforge/releases/latest/download/sandforge.vsix';
+  for (const page of ['README.md', 'packages/extension/README.md', 'docs/getting-started.md']) {
+    const text = readFileSync(join(repo, page), 'utf8');
+    assert.ok(text.includes(`[\`sandforge.vsix\`](${address})`), `${page} does not link it`);
+  }
 });

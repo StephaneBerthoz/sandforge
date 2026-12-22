@@ -238,7 +238,7 @@ In VS Code, open Extensions (`Ctrl+Shift+X`), search for **SandForge**, then cli
 
 ### From VSIX
 
-Download `sandforge.vsix` from the [Releases](https://github.com/StephaneBerthoz/sandforge/releases) page, then run **Extensions: Install from VSIX...** from the Command Palette.
+Download [`sandforge.vsix`](https://github.com/StephaneBerthoz/sandforge/releases/latest/download/sandforge.vsix), the latest release, then run **Extensions: Install from VSIX...** from the Command Palette.
 
 ---
 
@@ -246,7 +246,7 @@ Download `sandforge.vsix` from the [Releases](https://github.com/StephaneBerthoz
 
 - [Website and guides: sandforge.fr](https://sandforge.fr/en/)
 - [Report an issue](https://github.com/StephaneBerthoz/sandforge/issues)
-- [Ask a question (Q&A)](https://github.com/StephaneBerthoz/sandforge/discussions)
+- [Ask a question (Q&A)](https://github.com/StephaneBerthoz/sandforge/discussions/new?category=q-a)
 - [Changelog](https://github.com/StephaneBerthoz/sandforge/blob/master/changelog.md)
 - [Security policy](https://github.com/StephaneBerthoz/sandforge/blob/master/SECURITY.md)
 

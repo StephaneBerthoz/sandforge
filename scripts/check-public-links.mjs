@@ -26,7 +26,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createFetchVerdict, pathOnBranch } from './public-link-verdict.mjs';
+import {
+  createFetchVerdict,
+  FIRST_RELEASE_WITH_NAMED_VSIX,
+  pathOnBranch,
+  releaseBeforeNamedVsix,
+} from './public-link-verdict.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const LOCAL_ONLY = process.argv.includes('--local');
@@ -131,6 +136,8 @@ async function isReachable(url) {
 const failures = [];
 /** Answered only "ask again later": not broken, not proven reachable either. */
 const unverified = [];
+/** The package's address while the latest release is one that named it otherwise. */
+const awaited = [];
 let checked = 0;
 
 /** Anchors and mailto: are not fetchable; data: URIs carry their own payload. */
@@ -182,8 +189,14 @@ for (const { file, base } of TARGETS) {
           continue;
         }
         if (!verdicts.has(url)) await wait(120); // spacing is what avoids the 429
-        const { ok, status, unverified: unsure } = await isReachable(url);
-        if (!ok) {
+        const { ok, status, unverified: unsure, landed } = await isReachable(url);
+        const before = ok ? null : releaseBeforeNamedVsix(url, landed, REPOSITORY);
+        if (before) {
+          awaited.push(
+            `${file}: ${url} → ${status}: ${before} names its package otherwise, ` +
+              `${FIRST_RELEASE_WITH_NAMED_VSIX} is the first to carry it under this name`,
+          );
+        } else if (!ok) {
           failures.push(
             `${file}: ${url} → ${status} (a visitor sees a broken ${kind === 'image' ? 'image' : 'link'})`,
           );
@@ -230,11 +243,15 @@ if (unverified.length > 0) {
   console.warn(`Public URLs: ${unverified.length} answered only "ask again later" (not failed)`);
   for (const line of unverified) console.warn(`  ⚠ ${line}`);
 }
+if (awaited.length > 0) {
+  console.warn(`Public URLs: ${awaited.length} waiting for the next release (not failed)`);
+  for (const line of awaited) console.warn(`  ⚠ ${line}`);
+}
 const fromTree =
   readInTree > 0
     ? ` (${readInTree} ${readInTree === 1 ? 'link' : 'links'} into ${BASE_BRANCH} read in this pull request's tree)`
     : '';
-console.log(`Public URLs: ${checked - unverified.length} reachable${fromTree}`);
+console.log(`Public URLs: ${checked - unverified.length - awaited.length} reachable${fromTree}`);
 
 // Exit explicitly. The failure path above already did, so only a PASSING run
 // hung — the worst possible shape: the gate printed its verdict and then held

@@ -42,7 +42,8 @@ export const RETRYABLE = new Set([408, 425, 429, 500, 502, 503, 504]);
  * @param {typeof fetch} deps.fetchImpl - The fetch to ask with.
  * @param {(ms: number) => Promise<void>} deps.wait - The wait between tries.
  * @param {() => number} deps.budgetLeft - Milliseconds left to the whole pass.
- * @returns {(url: string) => Promise<{ ok: boolean, status: number | string, unverified?: true }>}
+ * @returns {(url: string) => Promise<{ ok: boolean, status: number | string, unverified?: true, landed?: string }>}
+ *   `landed` is the address a refused URL was redirected to.
  */
 export function createFetchVerdict({ fetchImpl, wait, budgetLeft }) {
   /** A HEAD, for a URL the GET kept answering "ask again later". */
@@ -75,7 +76,9 @@ export function createFetchVerdict({ fetchImpl, wait, budgetLeft }) {
         }
         return headVerdict(url, response.status);
       }
-      return { ok: response.ok, status: response.status };
+      const landed =
+        !response.ok && response.url && response.url !== url ? response.url : undefined;
+      return { ok: response.ok, status: response.status, ...(landed ? { landed } : {}) };
     } catch (error) {
       const backoff = 1000 * 2 ** attempt;
       if (attempt < 2 && backoff < budgetLeft()) {
@@ -87,6 +90,40 @@ export function createFetchVerdict({ fetchImpl, wait, budgetLeft }) {
   }
 
   return (url) => fetchVerdict(url);
+}
+
+/**
+ * The first release that carries its package as `sandforge.vsix`. The ones
+ * before named it after their version, and a published release cannot be
+ * changed: `releases/latest/download/sandforge.vsix` answers 404 until this
+ * one is out.
+ */
+export const FIRST_RELEASE_WITH_NAMED_VSIX = '1.92.0';
+
+/**
+ * The release a refused `releases/latest/download/…` address landed on, when
+ * that release came out before the packages took one name; null for any other
+ * address, and for a release that should carry the file and does not.
+ *
+ * @param {string} url
+ * @param {string | undefined} landed - The address GitHub redirected `url` to.
+ * @param {string} repository - `owner/name`.
+ * @returns {string | null} The version, without its `v`.
+ */
+export function releaseBeforeNamedVsix(url, landed, repository) {
+  const releases = `https://github.com/${repository}/releases/`;
+  if (url !== `${releases}latest/download/sandforge.vsix`) return null;
+  const version = /^v(\d+\.\d+\.\d+)$/.exec(
+    landed?.startsWith(`${releases}download/`)
+      ? landed.slice(`${releases}download/`.length).split('/')[0]
+      : '',
+  )?.[1];
+  if (!version) return null;
+  const [have, want] = [version, FIRST_RELEASE_WITH_NAMED_VSIX].map((v) =>
+    v.split('.').map(Number),
+  );
+  const first = have.findIndex((part, i) => part !== want[i]);
+  return first !== -1 && have[first] < want[first] ? version : null;
 }
 
 /**
