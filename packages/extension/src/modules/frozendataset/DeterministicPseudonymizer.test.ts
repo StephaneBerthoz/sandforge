@@ -223,6 +223,48 @@ describe('DeterministicPseudonymizer — formats', () => {
   });
 });
 
+describe('DeterministicPseudonymizer — a value is never its own pseudonym', () => {
+  // The control refuses an original left in its field, and a draw depends on
+  // the salt and the value alone: once drawn for itself, always so.
+  const salts = Array.from({ length: 400 }, (_, i) => new DeterministicPseudonymizer(`salt-${i}`));
+
+  it.each<[PseudonymGenerator, string[]]>([
+    ['firstName', ['Camille', 'Manon', 'Léa', 'LEA', ' victor ', 'HELOISE']],
+    ['lastName', ['Fontaine', 'FONTAINE', 'Perrin', 'Marchand']],
+    ['companyName', ['Aster Conseil', 'GRANIT SAS', 'Cedrat Groupe']],
+  ])('%s draws no name for itself, however it is spelled', (generator, names) => {
+    const plain = (name: string): string =>
+      name.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
+    for (const p of salts) {
+      for (const name of names) {
+        const drawn = String(p.pseudonymize(generator, name));
+        expect(plain(drawn)).not.toBe(plain(name));
+        expect(p.pseudonymize(generator, name)).toBe(drawn);
+      }
+    }
+  });
+
+  it('contractNumber redraws a short code drawn for itself, its shape kept', () => {
+    for (const p of salts) {
+      for (const code of ['7', '42', 'A']) {
+        const drawn = String(p.pseudonymize('contractNumber', code));
+        expect(drawn).not.toBe(code);
+        expect(drawn).toMatch(code === 'A' ? /^[A-Z]$/ : /^\d+$/);
+        expect(drawn).toHaveLength(code.length);
+      }
+    }
+    expect(pA.pseudonymize('contractNumber', '—')).toBe('—');
+  });
+
+  it('phoneE164 gives a number already of the range kept for fiction another one', () => {
+    // One number in ten thousand, in a source whose numbers were masked before.
+    const [p] = salts;
+    const drawn = p.pseudonymize('phoneE164', '+33639989876');
+    expect(drawn).toMatch(/^\+3363998\d{4}$/);
+    expect(drawn).not.toBe('+33639989876');
+  });
+});
+
 describe('DeterministicPseudonymizer — redact', () => {
   const text =
     'Customer called from +33 6 12 34 56 78, wrote to jean.dupont@example.com, IBAN FR76 3000 6000 0112 3456 7890 189.';

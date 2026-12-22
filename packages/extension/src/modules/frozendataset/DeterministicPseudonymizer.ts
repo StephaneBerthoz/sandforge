@@ -261,6 +261,32 @@ export function generalizedValue(generator: PseudonymGenerator, value: unknown):
   return GENERALIZERS[generator]?.(value);
 }
 
+/** A name as two spellings of it compare: 'LEA', 'léa ' and 'Léa' are one name. */
+function nameKey(name: string): string {
+  return name.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
+}
+
+/**
+ * The name of `list` a digest points at, or the next one when that is the
+ * value itself: a person called Manon kept her own name, or lost the whole
+ * extraction to the control, which finds the original still in its field and
+ * finds it again on every run with that salt.
+ */
+function pickedUnlike(value: string, list: readonly string[], digest: number): string {
+  const at = digest % list.length;
+  return nameKey(list[at]) === nameKey(value) ? list[(at + 1) % list.length] : list[at];
+}
+
+/**
+ * What `draw` gives, drawn again while it is the value itself: a code of two
+ * digits is drawn for itself once in a hundred.
+ */
+function drawnUnlike(value: string, draw: () => string): string {
+  let drawn = draw();
+  while (drawn === value) drawn = draw();
+  return drawn;
+}
+
 /**
  * HMAC-based deterministic pseudonymizer. One instance per freeze run, built
  * with the salt its keeper gives (`FrozenSaltKeeper.forExtraction`), so the
@@ -386,27 +412,28 @@ export class DeterministicPseudonymizer {
     }
   }
 
-  /** Pick one element of `list` via the base digest. */
-  private pick<T>(generator: string, value: string, list: readonly T[]): T {
-    const digest = this.digest(generator, value);
-    return list[digest.readUInt32BE(0) % list.length];
+  /** Pick one element of `list` via the base digest, never the value itself. */
+  private pick(generator: string, value: string, list: readonly string[]): string {
+    return pickedUnlike(value, list, this.digest(generator, value).readUInt32BE(0));
   }
 
   private companyName(value: string): string {
     const digest = this.digest('companyName', value);
     const core = COMPANY_CORES[digest.readUInt32BE(0) % COMPANY_CORES.length];
-    const suffix = COMPANY_SUFFIXES[digest.readUInt32BE(4) % COMPANY_SUFFIXES.length];
-    return `${core} ${suffix}`;
+    const names = COMPANY_SUFFIXES.map((suffix) => `${core} ${suffix}`);
+    return pickedUnlike(value, names, digest.readUInt32BE(4));
   }
 
   /** Fictional ARCEP mobile range: +33 6 39 98 XX XX. */
   private phoneE164(value: string): string {
     const stream = this.bytes('phoneE164', value);
-    let digits = '';
-    for (let i = 0; i < 4; i++) {
-      digits += String(stream.next().value % 10);
-    }
-    return `+3363998${digits}`;
+    return drawnUnlike(value, () => {
+      let digits = '';
+      for (let i = 0; i < 4; i++) {
+        digits += String(stream.next().value % 10);
+      }
+      return `+3363998${digits}`;
+    });
   }
 
   private email(value: string): string {
@@ -425,19 +452,23 @@ export class DeterministicPseudonymizer {
   /** Shape-preserving: digit→digit, letter→letter (case kept), rest kept. */
   private contractNumber(value: string): string {
     const stream = this.bytes('contractNumber', value);
-    let out = '';
-    for (const ch of value) {
-      if (ch >= '0' && ch <= '9') {
-        out += String(stream.next().value % 10);
-      } else if (ch >= 'A' && ch <= 'Z') {
-        out += String.fromCharCode(65 + (stream.next().value % 26));
-      } else if (ch >= 'a' && ch <= 'z') {
-        out += String.fromCharCode(97 + (stream.next().value % 26));
-      } else {
-        out += ch;
+    const draw = (): string => {
+      let out = '';
+      for (const ch of value) {
+        if (ch >= '0' && ch <= '9') {
+          out += String(stream.next().value % 10);
+        } else if (ch >= 'A' && ch <= 'Z') {
+          out += String.fromCharCode(65 + (stream.next().value % 26));
+        } else if (ch >= 'a' && ch <= 'z') {
+          out += String.fromCharCode(97 + (stream.next().value % 26));
+        } else {
+          out += ch;
+        }
       }
-    }
-    return out;
+      return out;
+    };
+    // A value with nothing to redraw stays as it is, and the control says so.
+    return /[0-9A-Za-z]/.test(value) ? drawnUnlike(value, draw) : value;
   }
 
   /**
