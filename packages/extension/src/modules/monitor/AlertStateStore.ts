@@ -64,26 +64,50 @@ export class AlertStateStore {
   }
 
   /**
-   * Append alerts to the history store (deduplicating by ID, capped at 500 FIFO).
+   * Write alerts to the history: an alert it holds already is replaced in its
+   * place, as what became of it (acknowledged, dismissed, resolved) is part of
+   * the history; the others are appended (capped at 500 FIFO).
    *
-   * @param alerts - New alert instances to append.
+   * @param alerts - The alerts raised or changed.
    */
   saveHistory(alerts: AlertInstance[]): void {
+    if (alerts.length === 0) return;
     const existing = this.loadHistory();
+    const changed = new Map(alerts.map((a) => [a.id, a]));
+    const replaced = existing.map((a) => changed.get(a.id) ?? a);
     const existingIds = new Set(existing.map((a) => a.id));
-
-    const newEntries = alerts.filter((a) => !existingIds.has(a.id));
-    if (newEntries.length === 0) {
+    const newEntries = [...changed.values()].filter((a) => !existingIds.has(a.id));
+    if (newEntries.length === 0 && JSON.stringify(replaced) === JSON.stringify(existing)) {
       return;
     }
 
-    const combined = [...existing, ...newEntries];
+    const combined = [...replaced, ...newEntries];
     const trimmed =
       combined.length > MAX_HISTORY_SIZE
         ? combined.slice(combined.length - MAX_HISTORY_SIZE)
         : combined;
 
     this.configStore.set(`${ALERT_PREFIX}history`, trimmed, ALERT_CATEGORY);
+  }
+
+  /**
+   * Close the entries the history holds as open that are open no more. Earlier
+   * versions wrote an alert there when it was raised and never again: it read
+   * active for good. Which of its two ends it had is not known; "dismissed"
+   * claims no date, where "resolved" would.
+   *
+   * @param openIds - The alerts still open.
+   */
+  closeHistory(openIds: ReadonlySet<string>): void {
+    const existing = this.loadHistory();
+    const isStale = (a: AlertInstance): boolean =>
+      (a.status === 'active' || a.status === 'acknowledged') && !openIds.has(a.id);
+    if (!existing.some(isStale)) return;
+    this.configStore.set(
+      `${ALERT_PREFIX}history`,
+      existing.map((a) => (isStale(a) ? { ...a, status: 'dismissed' as const } : a)),
+      ALERT_CATEGORY,
+    );
   }
 
   /**

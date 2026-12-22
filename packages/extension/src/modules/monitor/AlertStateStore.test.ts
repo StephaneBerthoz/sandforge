@@ -156,6 +156,40 @@ describe('AlertStateStore', () => {
       expect(configStore.set).not.toHaveBeenCalled();
     });
 
+    it('replaces in its place an alert it holds already that changed since', () => {
+      store.saveHistory([createAlert({ id: 'one' }), createAlert({ id: 'two' })]);
+
+      store.saveHistory([
+        createAlert({ id: 'one', status: 'resolved', resolvedAt: '2026-03-20T12:00:00.000Z' }),
+        createAlert({ id: 'three' }),
+      ]);
+
+      expect(store.loadHistory().map((a) => [a.id, a.status])).toEqual([
+        ['one', 'resolved'],
+        ['two', 'active'],
+        ['three', 'active'],
+      ]);
+    });
+
+    it('closes the alerts the history kept open that are open no more', () => {
+      store.saveHistory([
+        createAlert({ id: 'dismissed-unsaid' }),
+        createAlert({ id: 'resolved', status: 'resolved' }),
+        createAlert({ id: 'open' }),
+      ]);
+
+      store.closeHistory(new Set(['open']));
+
+      expect(store.loadHistory().map((a) => [a.id, a.status])).toEqual([
+        ['dismissed-unsaid', 'dismissed'],
+        ['resolved', 'resolved'],
+        ['open', 'active'],
+      ]);
+      configStore.set.mockClear();
+      store.closeHistory(new Set(['open']));
+      expect(configStore.set).not.toHaveBeenCalled();
+    });
+
     it('should preserve ordering: oldest first, newest last', () => {
       store.saveHistory([createAlert({ id: 'first' })]);
       store.saveHistory([createAlert({ id: 'second' })]);

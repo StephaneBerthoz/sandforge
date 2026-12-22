@@ -263,9 +263,12 @@ or a prediction exists:
 - Built-in alerts at fixed thresholds, checked each time the dashboard reads the
   org's limits: critical from 90% of the limit for daily API requests and async
   Apex executions and from 85% for data and file storage, warning from 80% for
-  daily workflow emails. An alert fires again for the same org only after 15
-  minutes (API requests, async Apex) or 30 (storage, workflow emails). No
-  setting or control changes the thresholds
+  daily workflow emails. One limit of one org is one alert, at the value last
+  read, for as long as it stays over its threshold: it notifies again only after
+  15 minutes (API requests, async Apex) or 30 (storage, workflow emails), and no
+  more once acknowledged. It is resolved, and leaves the panel, at the first
+  read back under the threshold; a dismissed one comes back after the same time
+  if the limit is still over. No setting or control changes the thresholds
 - Active alerts with timestamps, value and threshold, each with **Dismiss**, and
   **Acknowledge** until it is acknowledged
 - Integration with the notification system

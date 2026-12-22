@@ -229,6 +229,7 @@ export function createMonitorOps(deps: MonitorOpsFactoryDeps): MonitorOpsService
   // Restore previously active alerts
   const persistedAlerts = alertStateStore.loadAlerts();
   alertEngine.restoreAlerts(persistedAlerts);
+  alertStateStore.closeHistory(new Set(alertEngine.getActiveAlerts().map((alert) => alert.id)));
 
   const errorLogMonitor = new ErrorLogMonitor(
     async (orgId: string, since: string): Promise<BoundedRecords<ErrorLogEntry>> => {

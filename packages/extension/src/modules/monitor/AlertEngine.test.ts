@@ -169,6 +169,106 @@ describe('AlertEngine', () => {
     });
   });
 
+  describe('one condition, one alert', () => {
+    /** Reads `value` every 30 seconds for `minutes`, as auto-refresh does. */
+    function read(value: number, minutes: number, orgId = 'org-1'): void {
+      for (let s = 0; s < minutes * 60; s += 30) {
+        engine.evaluate('api_usage', value, orgId);
+        vi.advanceTimersByTime(30_000);
+      }
+    }
+
+    it('keeps one alert, at the value last read, however long the condition lasts, and notifies again after each cooldown', () => {
+      engine.addDefinition(createDefinition({ cooldownMinutes: 30 }));
+      read(90, 8 * 60);
+      engine.evaluate('api_usage', 93, 'org-1');
+
+      const active = engine.getActiveAlerts();
+      expect(active).toHaveLength(1);
+      expect(active[0]).toMatchObject({ currentValue: 93, status: 'active' });
+      expect(active[0].message).toContain('is 93');
+      expect(onNotify).toHaveBeenCalledTimes(17);
+    });
+
+    it('resolves the alert once the value is back under its threshold, for that org alone', () => {
+      engine.addDefinition(createDefinition());
+      engine.evaluate('api_usage', 90, 'org-1');
+      engine.evaluate('api_usage', 90, 'org-2');
+      engine.takeChanged();
+
+      engine.evaluate('api_usage', 10, 'org-1');
+
+      expect(engine.getActiveAlerts().map((a) => a.orgId)).toEqual(['org-2']);
+      expect(engine.takeChanged()).toEqual([
+        expect.objectContaining({
+          orgId: 'org-1',
+          status: 'resolved',
+          currentValue: 90,
+          resolvedAt: expect.any(String),
+        }),
+      ]);
+    });
+
+    it('opens the same alert again, without a second notification, when the value goes back over within the cooldown', () => {
+      engine.addDefinition(createDefinition({ cooldownMinutes: 30 }));
+      const first = engine.evaluate('api_usage', 81, 'org-1');
+      engine.evaluate('api_usage', 79, 'org-1');
+      engine.evaluate('api_usage', 82, 'org-1');
+
+      const active = engine.getActiveAlerts();
+      expect(active.map((a) => a.id)).toEqual([first?.id]);
+      expect(active[0].status).toBe('active');
+      expect(active[0].resolvedAt).toBeUndefined();
+      expect(onNotify).toHaveBeenCalledTimes(1);
+    });
+
+    it('notifies no more of an alert the user acknowledged while its condition lasts', () => {
+      engine.addDefinition(createDefinition({ cooldownMinutes: 30 }));
+      const alert = engine.evaluate('api_usage', 90, 'org-1');
+      engine.acknowledgeAlert(alert?.id ?? '');
+      read(91, 120);
+
+      expect(engine.getActiveAlerts()).toEqual([
+        expect.objectContaining({ id: alert?.id, status: 'acknowledged', currentValue: 91 }),
+      ]);
+      expect(onNotify).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves a dismissed alert out until its cooldown is over, then raises a new one', () => {
+      engine.addDefinition(createDefinition({ cooldownMinutes: 30 }));
+      const alert = engine.evaluate('api_usage', 90, 'org-1');
+      engine.dismissAlert(alert?.id ?? '');
+      read(90, 29);
+      expect(engine.getActiveAlerts()).toEqual([]);
+
+      read(90, 2);
+      const active = engine.getActiveAlerts();
+      expect(active).toHaveLength(1);
+      expect(active[0].id).not.toBe(alert?.id);
+    });
+
+    it('keeps the latest of the alerts an earlier version piled up for one condition', () => {
+      const piled = (id: string, triggeredAt: string) => ({
+        id,
+        definitionId: 'def-1',
+        severity: 'critical' as const,
+        status: 'active' as const,
+        message: id,
+        currentValue: 92,
+        threshold: 90,
+        orgId: 'org-1',
+        triggeredAt,
+      });
+      engine.restoreAlerts([
+        piled('first', '2026-03-20T10:00:00.000Z'),
+        piled('last', '2026-03-20T11:00:00.000Z'),
+        piled('middle', '2026-03-20T10:30:00.000Z'),
+      ]);
+
+      expect(engine.getActiveAlerts().map((a) => a.id)).toEqual(['last']);
+    });
+  });
+
   describe('alert ids across sessions', () => {
     it('never gives a new alert the id of one restored from an earlier session', () => {
       // Every session counted from alert-1, and restored alerts keep their

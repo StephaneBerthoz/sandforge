@@ -767,17 +767,10 @@ export class MonitorOpsHandler implements DomainHandler {
       checkApiLimits(conn.limitInfo, 'monitor:refresh limits');
 
       // 1b. Evaluate alerts against each limit
-      const triggeredAlerts: import('@sandforge/shared').AlertInstance[] = [];
       for (const limit of limits) {
-        const triggered = this.alertEngine.evaluate(limit.name, limit.usedPercent, payload.orgId);
-        if (triggered) {
-          triggeredAlerts.push(triggered);
-        }
+        this.alertEngine.evaluate(limit.name, limit.usedPercent, payload.orgId);
       }
-      this.alertStateStore.saveAlerts(this.alertEngine.getActiveAlerts());
-      if (triggeredAlerts.length > 0) {
-        this.alertStateStore.saveHistory(triggeredAlerts);
-      }
+      this.saveAlertState();
 
       // 2. The async jobs — published for the rest of this refresh so the
       // health check's jobs signal reads them instead of re-querying the org.
@@ -1345,6 +1338,12 @@ export class MonitorOpsHandler implements DomainHandler {
     }
   }
 
+  /** Persist the open alerts, and in the history those raised or changed since the last call. */
+  private saveAlertState(): void {
+    this.alertStateStore.saveAlerts(this.alertEngine.getActiveAlerts());
+    this.alertStateStore.saveHistory(this.alertEngine.takeChanged());
+  }
+
   /**
    * Handle monitor:alerts -- return active alerts and history.
    * @param msg - The incoming alerts request message.
@@ -1368,7 +1367,7 @@ export class MonitorOpsHandler implements DomainHandler {
     if (!parsed) return;
     const payload = parsed;
     this.alertEngine.acknowledgeAlert(payload.alertId);
-    this.alertStateStore.saveAlerts(this.alertEngine.getActiveAlerts());
+    this.saveAlertState();
     const response = buildResponse(this.deps, msg, 'monitor:alert:acknowledge:response', {
       success: true,
     });
@@ -1386,7 +1385,7 @@ export class MonitorOpsHandler implements DomainHandler {
     if (!parsed) return;
     const payload = parsed;
     this.alertEngine.dismissAlert(payload.alertId);
-    this.alertStateStore.saveAlerts(this.alertEngine.getActiveAlerts());
+    this.saveAlertState();
     const response = buildResponse(this.deps, msg, 'monitor:alert:dismiss:response', {
       success: true,
     });
