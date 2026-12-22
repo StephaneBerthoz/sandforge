@@ -922,11 +922,26 @@ export class SfdxBridge {
   }
 
   /**
-   * The org a sign-in's `run` authorized ({@link readLogin}). After one that
-   * said nothing, the next check asks for the CLI again.
+   * The org a sign-in's `run` authorized ({@link readLogin}). One that ended
+   * without an error and whose answer came through no pipe did sign in: its
+   * org is read back by the name the sign-in gave it.
+   *
+   * @param name - The alias given to the org, or the user signed in as, when known.
    */
-  private signedIn(run: SfRun, command: string, timeoutMs?: number): CliLogin {
-    if (run.stdout.trim() === '') this.cliCheck = undefined;
+  private async signedIn(
+    run: SfRun,
+    command: string,
+    name: string | undefined,
+    timeoutMs?: number,
+  ): Promise<CliLogin> {
+    if (run.stdout.trim() === '') {
+      // Or there may be no CLI any more: the next check asks for it again.
+      this.cliCheck = undefined;
+      const shown = run.failure || !name ? undefined : await this.displayOrg(name);
+      if (shown) {
+        return { username: shown.username, orgId: shown.orgId, instanceUrl: shown.instanceUrl };
+      }
+    }
     return readLogin(run, command, timeoutMs);
   }
 
@@ -961,6 +976,7 @@ export class SfdxBridge {
     return this.signedIn(
       await runSf(args, { timeoutMs: CLI_LOGIN_TIMEOUT_MS }),
       'sf org login jwt',
+      request.username,
     );
   }
 
@@ -1002,6 +1018,7 @@ export class SfdxBridge {
     return this.signedIn(
       await runSf(args, { timeoutMs: CLI_LOGIN_TIMEOUT_MS, input }),
       'sf org login sfdx-url',
+      request.alias,
     );
   }
 
@@ -1116,6 +1133,7 @@ export class SfdxBridge {
     return this.signedIn(
       await runSf(args, { timeoutMs: CLI_WEB_LOGIN_TIMEOUT_MS }),
       'sf org login web',
+      alias,
       CLI_WEB_LOGIN_TIMEOUT_MS,
     );
   }

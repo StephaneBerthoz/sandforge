@@ -251,10 +251,25 @@ describe('askSf', () => {
     expect(leftOut).not.toHaveBeenCalled();
   });
 
-  it('says what became of a sign-in whose answer the pipe did not bring, and never runs it again', async () => {
+  it('reads back, by the alias it was given, the org of a sign-in whose answer the pipe did not bring', async () => {
     const stub = sf(DEAF_PIPE);
 
-    await expect(new SfdxBridge().loginWeb('dev', 'https://test.salesforce.com')).rejects.toThrow(
+    const login = await new SfdxBridge().loginWeb('dev', 'https://test.salesforce.com');
+
+    expect(login).toEqual({
+      username: 'user@example.com',
+      orgId: '00D000000000001AAA',
+      instanceUrl: 'https://example.my.salesforce.com',
+    });
+    // The sign-in is never run again: it went through.
+    expect(stub.starts().filter((line) => line.startsWith('org login'))).toHaveLength(1);
+    expect(stub.starts()).toContain('org display --target-org dev --json');
+  });
+
+  it('says what became of such a sign-in when it gave the org no alias', async () => {
+    const stub = sf(DEAF_PIPE);
+
+    await expect(new SfdxBridge().loginWeb('', 'https://test.salesforce.com')).rejects.toThrow(
       'sf org login web ended without an error and printed nothing, so SandForge cannot tell ' +
         'which org it signed in to.',
     );
