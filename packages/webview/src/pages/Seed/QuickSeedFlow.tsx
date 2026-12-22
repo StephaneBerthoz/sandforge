@@ -170,6 +170,7 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs })
                     <Input
                       type="number"
                       min={0}
+                      max={obj.rows?.length}
                       value={countOf(obj.objectApiName, obj.recordCount)}
                       onChange={(e) =>
                         quickSeed.setCount(obj.objectApiName, typedCount(e.target.value))
@@ -178,6 +179,14 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs })
                       aria-label={t('a11y.recordCountFor', { object: obj.objectApiName })}
                       data-testid={`quick-seed-count-${obj.objectApiName}`}
                     />
+                    {obj.rows && (
+                      <span
+                        className="text-(--sf-text-secondary)"
+                        data-testid={`quick-seed-rows-${obj.objectApiName}`}
+                      >
+                        {t('seed.quickSeed.countIsRows')}
+                      </span>
+                    )}
                   </div>
                 ))}
               </div>

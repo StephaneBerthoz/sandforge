@@ -928,7 +928,8 @@
       "selectOrg": "Select target org",
       "templateSelected": "Template: {{name}}",
       "startSeeding": "Start seeding",
-      "backToGallery": "Back to gallery"
+      "backToGallery": "Back to gallery",
+      "countIsRows": "one record per row of the template, or 0 to leave it out"
     },
     "csv": {
       "dropzone": {

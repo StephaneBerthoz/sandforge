@@ -928,7 +928,8 @@
       "selectOrg": "Choisir l'org cible",
       "templateSelected": "Modèle : {{name}}",
       "startSeeding": "Lancer le seed",
-      "backToGallery": "Retour à la galerie"
+      "backToGallery": "Retour à la galerie",
+      "countIsRows": "un enregistrement par ligne du modèle, ou 0 pour l'écarter"
     },
     "csv": {
       "dropzone": {

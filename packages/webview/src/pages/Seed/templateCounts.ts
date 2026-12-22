@@ -1,4 +1,4 @@
-import type { SeedTemplate } from '@sandforge/shared';
+import type { SeedObjectConfig, SeedTemplate } from '@sandforge/shared';
 import { plannedChildCount, seedDependencies } from '@sandforge/shared';
 
 /** Record counts by object API name. */
@@ -8,6 +8,15 @@ export type TemplateCounts = Record<string, number>;
 export function typedCount(typed: string): number {
   const value = Number.parseInt(typed, 10);
   return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+/**
+ * The records an object is written with: its count, but one per row for an
+ * object that gives its own rows, which the run refuses at any other number.
+ * 0 leaves it out all the same.
+ */
+export function writtenCount(object: SeedObjectConfig | undefined, count: number): number {
+  return count > 0 && object?.rows ? object.rows.length : count;
 }
 
 /**
@@ -24,7 +33,12 @@ export function withCount(
   objectApiName: string,
   count: number,
 ): TemplateCounts {
-  const next: TemplateCounts = { ...counts, [objectApiName]: count };
+  const objectOf = (name: string): SeedObjectConfig | undefined =>
+    template.objects.find((o) => o.objectApiName === name);
+  const next: TemplateCounts = {
+    ...counts,
+    [objectApiName]: writtenCount(objectOf(objectApiName), count),
+  };
   const changed = [objectApiName];
   while (changed.length > 0) {
     const parent = changed.shift() as string;
@@ -32,7 +46,10 @@ export function withCount(
       if (relation.parents.kind !== 'generated' || relation.parentObject !== parent) continue;
       // Placed by key, the children are the child's rows, however many parents there are.
       if (relation.distribution.mode === 'byKey') continue;
-      const planned = plannedChildCount(relation.distribution, next[parent] ?? 0);
+      const planned = writtenCount(
+        objectOf(relation.childObject),
+        plannedChildCount(relation.distribution, next[parent] ?? 0),
+      );
       if (next[relation.childObject] === planned) continue;
       next[relation.childObject] = planned;
       changed.push(relation.childObject);

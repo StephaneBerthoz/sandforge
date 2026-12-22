@@ -1,10 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useQuickSeed, isSeedTargetCandidate } from './useQuickSeed';
+import type { QuickSeedState } from './useQuickSeed';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { RUN_OUTLIVED_WAIT } from '../../hooks/useMessageResponse';
 import { WRITE_RUN_TIMEOUT_MS } from '../../hooks/writeRunTimeout';
-import { CRM_STARTER, OrgSafetyTier, SERVICE_CLOUD_STARTER } from '@sandforge/shared';
+import {
+  CRM_STARTER,
+  OrgSafetyTier,
+  SERVICE_CLOUD_STARTER,
+  seedKeyedRowsIssues,
+} from '@sandforge/shared';
 import type { SalesforceOrg, SeedFitProposal, SeedTemplate } from '@sandforge/shared';
 
 function createMockOrg(overrides: Partial<SalesforceOrg> = {}): SalesforceOrg {
@@ -748,6 +754,75 @@ describe('useQuickSeed', () => {
     expect(sent.objects.filter((o) => o.optional === true).map((o) => o.objectApiName)).toEqual([
       'Knowledge__kav',
     ]);
+  });
+
+  describe('a template that gives its own rows', () => {
+    const empty = { fieldRules: [], excludedFields: [], batchSize: 200 };
+    const rowsTemplate: SeedTemplate = {
+      ...mockTemplate,
+      objects: [
+        {
+          ...empty,
+          objectApiName: 'Account',
+          recordCount: 2,
+          insertOrder: 0,
+          rows: [
+            { key: 'north', values: { Name: 'North' } },
+            { key: 'south', values: { Name: 'South' } },
+          ],
+        },
+        {
+          ...empty,
+          objectApiName: 'Contact',
+          recordCount: 1,
+          insertOrder: 1,
+          fieldRules: [
+            {
+              fieldApiName: 'LastName',
+              fieldType: 'string',
+              ruleType: 'faker',
+              config: { fakerMethod: 'lastName' },
+            },
+          ],
+          rows: [{ key: 'ana', values: { FirstName: 'Ana' }, parentKey: 'south' }],
+        },
+      ],
+      relations: [
+        {
+          childObject: 'Contact',
+          lookupField: 'AccountId',
+          parentObject: 'Account',
+          parents: { kind: 'generated' },
+          distribution: { mode: 'byKey' },
+        },
+      ],
+    };
+
+    /** What the run is sent once `change` has set the counts. */
+    const sentOnce = (change: (seed: QuickSeedState) => void = () => undefined): SeedTemplate => {
+      const { result } = renderHook(() => useQuickSeed());
+      act(() => {
+        result.current.startQuickSeed(rowsTemplate);
+        result.current.selectOrg('org-456');
+      });
+      act(() => change(result.current));
+      act(() => result.current.execute());
+      return (mockMutate.mock.calls[0][0] as { template: SeedTemplate }).template;
+    };
+
+    it('sends the rows as the file holds them, which the host takes', () => {
+      const sent = sentOnce();
+      expect(sent.objects).toEqual(rowsTemplate.objects);
+      expect(seedKeyedRowsIssues(sent)).toEqual([]);
+    });
+
+    it('writes one record per row whatever count is typed, and leaves the object out at 0', () => {
+      expect(sentOnce((seed) => seed.setCount('Account', 40)).objects[0].recordCount).toBe(2);
+      mockMutate.mockClear();
+      const sent = sentOnce((seed) => seed.setCount('Contact', 0));
+      expect(sent.objects.map((o) => o.objectApiName)).toEqual(['Account']);
+      expect(seedKeyedRowsIssues(sent)).toEqual([]);
+    });
   });
 
   it('sends nothing once every object is set to 0', () => {

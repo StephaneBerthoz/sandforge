@@ -6,7 +6,6 @@ import type {
   SeedExecutionResult,
   SeedFitProposal,
   SeedObjectConfig,
-  FieldRuleConfig,
 } from '@sandforge/shared';
 import { isDevelopmentOrg } from '@sandforge/shared';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
@@ -18,7 +17,7 @@ import { useSendMessage } from '../../hooks/useMessageBus';
 import { buildMessage } from '../../bridge/messageHelpers';
 import { useOrgStore } from '../../stores/useOrgStore';
 import type { ObjectProgress } from './Step7_Execute';
-import { templateWithCounts, withCount } from './templateCounts';
+import { templateWithCounts, withCount, writtenCount } from './templateCounts';
 import type { TemplateCounts } from './templateCounts';
 import { fittedRunOf, useSeedFitRefusal, type FittedSeedRun } from './SeedFitProposal';
 
@@ -289,21 +288,12 @@ export function useQuickSeed(options: QuickSeedOptions = {}): QuickSeedState {
       const kept = templateWithCounts(selectedTemplate, counts);
       if (kept.objects.length === 0) return;
 
+      // Each object as the template holds it, but for its count. Listed key by
+      // key, it lost what a file gives and the list did not name: its rows, so
+      // the run was refused, or wrote drawn values in their place.
       const objects: SeedObjectConfig[] = kept.objects.map((obj) => ({
-        objectApiName: obj.objectApiName,
-        recordCount: counts[obj.objectApiName] ?? obj.recordCount,
-        fieldRules: obj.fieldRules.map((r) => ({
-          fieldApiName: r.fieldApiName,
-          ruleType: r.ruleType,
-          config: r.config as FieldRuleConfig,
-        })),
-        excludedFields: obj.excludedFields,
-        insertOrder: obj.insertOrder,
-        batchSize: obj.batchSize,
-        // An object a feature brings, skipped in an org without it: sent
-        // without the mark, the gate counted Knowledge articles in an org
-        // without Knowledge, and the run that skipped them ended partial.
-        ...(obj.optional === true ? { optional: true } : {}),
+        ...obj,
+        recordCount: writtenCount(obj, counts[obj.objectApiName] ?? obj.recordCount),
       }));
 
       const template: SeedTemplate = {

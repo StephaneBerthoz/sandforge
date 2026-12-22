@@ -928,7 +928,8 @@
       "selectOrg": "Ziel-Org auswählen",
       "templateSelected": "Vorlage: {{name}}",
       "startSeeding": "Seed starten",
-      "backToGallery": "Zurück zur Galerie"
+      "backToGallery": "Zurück zur Galerie",
+      "countIsRows": "ein Datensatz pro Zeile der Vorlage, oder 0, um es wegzulassen"
     },
     "csv": {
       "dropzone": {

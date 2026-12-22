@@ -343,6 +343,32 @@ describe('QuickSeedFlow', () => {
       expect(setCount).toHaveBeenCalledWith('Account', 7);
     });
 
+    it('says of an object that gives its own rows that it writes one record per row', () => {
+      const [account, contact] = mockTemplate.objects;
+      const rows = [
+        { key: 'north', values: { Name: 'North' } },
+        { key: 'south', values: { Name: 'South' } },
+      ];
+      render(
+        <QuickSeedFlow
+          quickSeed={{
+            ...baseQuickSeed,
+            phase: 'confirm',
+            selectedTemplate: {
+              ...mockTemplate,
+              objects: [{ ...account, recordCount: 2, rows }, contact],
+            },
+          }}
+          orgs={mockOrgs}
+        />,
+      );
+      expect(screen.getByTestId('quick-seed-rows-Account').textContent).toBe(
+        'one record per row of the template, or 0 to leave it out',
+      );
+      expect(screen.getByTestId('quick-seed-count-Account').getAttribute('max')).toBe('2');
+      expect(screen.queryByTestId('quick-seed-rows-Contact')).toBeNull();
+    });
+
     it('takes 0 for an object, counts no record of it, and starts nothing once all are 0', () => {
       // The count stopped at 1, and an object could not be left out.
       const setCount = vi.fn();

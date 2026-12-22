@@ -928,7 +928,8 @@
       "selectOrg": "Seleccionar org de destino",
       "templateSelected": "Plantilla: {{name}}",
       "startSeeding": "Iniciar Seed",
-      "backToGallery": "Volver a la galería"
+      "backToGallery": "Volver a la galería",
+      "countIsRows": "un registro por fila de la plantilla, o 0 para dejarlo fuera"
     },
     "csv": {
       "dropzone": {

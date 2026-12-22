@@ -865,7 +865,8 @@
       "selectOrg": "ターゲット組織を選択",
       "templateSelected": "テンプレート： {{name}}",
       "startSeeding": "Seed を開始",
-      "backToGallery": "ギャラリーに戻る"
+      "backToGallery": "ギャラリーに戻る",
+      "countIsRows": "テンプレートの行ごとに 1 レコード。0 で対象外"
     },
     "csv": {
       "dropzone": {
