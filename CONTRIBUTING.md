@@ -285,8 +285,11 @@ deploy key that pushes the release commit and its tag, which CI then runs on.
    every pull request.
 5. A GitHub Release made by hand attaches the package as `sandforge.vsix`,
    never under a name with its version: the README downloads
-   `releases/latest/download/sandforge.vsix`, and `pnpm check:links` fails
-   while the latest release does not carry it.
+   `releases/latest/download/sandforge.vsix`. Run
+   `node scripts/check-release-asset.mjs vX.Y.Z` before
+   `gh release edit vX.Y.Z --draft=false`: it says whether the draft carries
+   the file, and how to attach it. A published release takes no file, so
+   from then on `pnpm check:links` warns until the next release carries it.
 6. The tag starts `npm-publish.yml`, which waits for the maintainer's approval.
    `npm-behind.yml` fails on Mondays and Thursdays while npm is behind a
    release more than a day old.

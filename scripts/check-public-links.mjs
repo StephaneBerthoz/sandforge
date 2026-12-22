@@ -31,6 +31,7 @@ import {
   FIRST_RELEASE_WITH_NAMED_VSIX,
   pathOnBranch,
   releaseBeforeNamedVsix,
+  releaseLackingVsix,
 } from './public-link-verdict.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -136,7 +137,12 @@ async function isReachable(url) {
 const failures = [];
 /** Answered only "ask again later": not broken, not proven reachable either. */
 const unverified = [];
-/** The package's address while the latest release is one that named it otherwise. */
+/**
+ * The package's address while the latest release lacks the file: one that
+ * named it otherwise, or one published without it. GitHub takes no file on a
+ * published release, so only the next release can mend it, and failing would
+ * stop the `pnpm package` that makes that release.
+ */
 const awaited = [];
 let checked = 0;
 
@@ -191,10 +197,17 @@ for (const { file, base } of TARGETS) {
         if (!verdicts.has(url)) await wait(120); // spacing is what avoids the 429
         const { ok, status, unverified: unsure, landed } = await isReachable(url);
         const before = ok ? null : releaseBeforeNamedVsix(url, landed, REPOSITORY);
+        const lacking = ok ? null : releaseLackingVsix(url, landed, REPOSITORY);
         if (before) {
           awaited.push(
             `${file}: ${url} → ${status}: ${before} names its package otherwise, ` +
               `${FIRST_RELEASE_WITH_NAMED_VSIX} is the first to carry it under this name`,
+          );
+        } else if (lacking) {
+          awaited.push(
+            `${file}: ${url} → ${status}: v${lacking} was published without sandforge.vsix, ` +
+              `and GitHub takes no file on a published release: the next release must attach it ` +
+              `(a visitor sees a broken link until then)`,
           );
         } else if (!ok) {
           failures.push(

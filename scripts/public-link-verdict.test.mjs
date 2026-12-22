@@ -4,6 +4,7 @@ import {
   createFetchVerdict,
   pathOnBranch,
   releaseBeforeNamedVsix,
+  releaseLackingVsix,
 } from './public-link-verdict.mjs';
 
 /**
@@ -181,6 +182,19 @@ test('waits for the package under its one name while the latest release is older
   assert.equal(latest('v1.91.0'), '1.91.0');
   assert.equal(latest('v1.9.3'), '1.9.3');
   for (const tag of ['v1.92.0', 'v1.92.1', 'v1.100.0', 'v2.0.0']) assert.equal(latest(tag), null);
+});
+
+test('names the release the package address landed on, whatever its version', () => {
+  const landedOn = (tag) => releaseLackingVsix(NAMED, `${RELEASES}/download/${tag}/x`, 'o/r');
+
+  assert.equal(landedOn('v1.91.0'), '1.91.0');
+  assert.equal(landedOn('v1.92.0'), '1.92.0');
+  assert.equal(landedOn('v2.0.0'), '2.0.0');
+  const landed = `${RELEASES}/download/v1.92.0/sandforge.vsix`;
+  assert.equal(releaseLackingVsix(`${RELEASES}/latest/download/other.vsix`, landed, 'o/r'), null);
+  assert.equal(releaseLackingVsix(NAMED, landed, 'other/r'), null);
+  assert.equal(releaseLackingVsix(NAMED, undefined, 'o/r'), null);
+  assert.equal(releaseLackingVsix(NAMED, 'https://github.com/404', 'o/r'), null);
 });
 
 test('waits for no other address, and not for one that landed on no release', () => {

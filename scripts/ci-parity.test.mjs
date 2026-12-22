@@ -899,6 +899,23 @@ test('the GitHub Release is drafted before the publish and undrafted after it', 
   assert.ok(poll < undraft, 'the release is undrafted before the Marketplace confirms the version');
 });
 
+test('the release is undrafted only once it carries the package the README downloads', () => {
+  // A published release takes no file. A draft left by hand, which a re-run
+  // keeps as it is, would otherwise go out without `sandforge.vsix`.
+  const steps = stepsOf(jobOf(workflow('release.yml'), 'release'));
+  const undraft = steps.find((step) => /gh release edit[\s\S]*--draft=false/.test(step.body));
+  assert.ok(undraft, 'nothing publishes the drafted release');
+  const checked = undraft.body.search(/node scripts\/check-release-asset\.mjs "v\$NEW_VERSION"/);
+  assert.ok(
+    checked !== -1,
+    'the release is published without asking whether it carries the package',
+  );
+  assert.ok(
+    checked < undraft.body.search(/gh release edit/),
+    'the package is looked for once the release is already published',
+  );
+});
+
 test('Open VSX takes the released package after the release, and cannot fail it', () => {
   const yaml = workflow('release.yml');
   const job = jobOf(yaml, 'open-vsx');

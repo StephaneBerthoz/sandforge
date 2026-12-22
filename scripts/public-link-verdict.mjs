@@ -101,6 +101,29 @@ export function createFetchVerdict({ fetchImpl, wait, budgetLeft }) {
 export const FIRST_RELEASE_WITH_NAMED_VSIX = '1.92.0';
 
 /**
+ * The release a refused `releases/latest/download/sandforge.vsix` address
+ * landed on: GitHub sends it on to that file of the latest release, which
+ * answers 404 when the release does not carry it. Null for any other address,
+ * and for one that landed on no release.
+ *
+ * @param {string} url
+ * @param {string | undefined} landed - The address GitHub redirected `url` to.
+ * @param {string} repository - `owner/name`.
+ * @returns {string | null} The version, without its `v`.
+ */
+export function releaseLackingVsix(url, landed, repository) {
+  const releases = `https://github.com/${repository}/releases/`;
+  if (url !== `${releases}latest/download/sandforge.vsix`) return null;
+  return (
+    /^v(\d+\.\d+\.\d+)$/.exec(
+      landed?.startsWith(`${releases}download/`)
+        ? landed.slice(`${releases}download/`.length).split('/')[0]
+        : '',
+    )?.[1] ?? null
+  );
+}
+
+/**
  * The release a refused `releases/latest/download/…` address landed on, when
  * that release came out before the packages took one name; null for any other
  * address, and for a release that should carry the file and does not.
@@ -111,13 +134,7 @@ export const FIRST_RELEASE_WITH_NAMED_VSIX = '1.92.0';
  * @returns {string | null} The version, without its `v`.
  */
 export function releaseBeforeNamedVsix(url, landed, repository) {
-  const releases = `https://github.com/${repository}/releases/`;
-  if (url !== `${releases}latest/download/sandforge.vsix`) return null;
-  const version = /^v(\d+\.\d+\.\d+)$/.exec(
-    landed?.startsWith(`${releases}download/`)
-      ? landed.slice(`${releases}download/`.length).split('/')[0]
-      : '',
-  )?.[1];
+  const version = releaseLackingVsix(url, landed, repository);
   if (!version) return null;
   const [have, want] = [version, FIRST_RELEASE_WITH_NAMED_VSIX].map((v) =>
     v.split('.').map(Number),

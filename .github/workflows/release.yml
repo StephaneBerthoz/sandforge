@@ -296,10 +296,14 @@ jobs:
 
       # Publishing the draft also opens its discussion under Announcements,
       # with the release notes as its text, so a release announces itself.
+      # A published release takes no file, and the README downloads the latest
+      # one's sandforge.vsix: a draft left by hand without it stops here.
       - name: Publish the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release edit "v$NEW_VERSION" --draft=false --discussion-category Announcements
+        run: |
+          node scripts/check-release-asset.mjs "v$NEW_VERSION"
+          gh release edit "v$NEW_VERSION" --draft=false --discussion-category Announcements
 
   # The same package on Open VSX, the registry of the editors that cannot use
   # the Marketplace. The release is out when this starts: nothing waits for it,

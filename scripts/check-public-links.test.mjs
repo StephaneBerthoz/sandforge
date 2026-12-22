@@ -154,12 +154,24 @@ test("the package's address passes, named, while the latest release is one that 
   assert.match(run.stderr, /1\.91\.0 names its package otherwise/);
 });
 
-test("the package's address fails once a release that should carry it does not", () => {
+test('a release published without the package is named, and the package that makes the next one is still made', () => {
+  // GitHub takes no file on a published release: failing here would stop
+  // `pnpm package`, in CI and for the release that attaches the file, with
+  // nothing left to repair.
   const run = runGate({
     links: [PACKAGE],
     files: [],
     statuses: { [PACKAGE]: [404, packageOf('1.92.0')] },
   });
+
+  assert.equal(run.status, 0, run.output);
+  assert.match(run.stderr, /1 waiting for the next release/);
+  assert.match(run.stderr, /v1\.92\.0 was published without sandforge\.vsix/);
+  assert.match(run.stderr, /the next release must attach it/);
+});
+
+test("the package's address fails when it lands on no release", () => {
+  const run = runGate({ links: [PACKAGE], files: [], statuses: { [PACKAGE]: 404 } });
 
   assert.equal(run.status, 1, run.output);
   assert.match(run.stderr, /latest\/download\/sandforge\.vsix → 404/);
