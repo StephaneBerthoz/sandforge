@@ -214,6 +214,49 @@ describe('heroFor', () => {
     expect(heroFor({ orgs: [uat, qa], selectedOrgId: 'org-uat' })).toEqual({ kind: 'forge' });
   });
 
+  describe('rule 4 with several orgs: the one selected, an empty org of the developer’s own', () => {
+    // An import of several orgs at once led with Forge: the scratch org it
+    // brought in was never offered its fill.
+    const dev = org({ id: 'org-dev', alias: 'DevEd', orgType: 'Developer' });
+    const scratch = org({ id: 'org-scr', alias: 'feature-x', orgType: 'Scratch' });
+    const wrote = {
+      action: 'forge_execute',
+      route: 'forge',
+      status: 'success',
+      timestamp: Date.parse('2026-12-05T09:00:00.000Z'),
+    } as const;
+
+    it('fills the scratch org or Developer Edition selected that no run of SandForge wrote to', () => {
+      for (const own of [dev, scratch]) {
+        expect(
+          heroFor({ orgs: [uat, prod, own], selectedOrgId: own.id, history: { orgId: own.id } }),
+        ).toEqual({ kind: 'seed', orgId: own.id, alias: own.alias });
+      }
+    });
+
+    it('waits while what it received is read, and copies with Forge once a run wrote to it', () => {
+      const orgs = [uat, dev];
+      expect(
+        heroFor({ orgs, selectedOrgId: 'org-dev', history: { orgId: 'org-dev', pending: true } }),
+      ).toEqual({ kind: 'none' });
+      expect(
+        heroFor({ orgs, selectedOrgId: 'org-dev', history: { orgId: 'org-dev', lastRun: wrote } }),
+      ).toEqual({ kind: 'forge' });
+    });
+
+    it('copies with Forge when the org selected is a sandbox, none is, or what it received is not known', () => {
+      const orgs = [uat, dev];
+      expect(heroFor({ orgs, selectedOrgId: 'org-uat', history: { orgId: 'org-uat' } })).toEqual({
+        kind: 'forge',
+      });
+      expect(heroFor({ orgs, selectedOrgId: null })).toEqual({ kind: 'forge' });
+      expect(heroFor({ orgs, selectedOrgId: 'org-dev' })).toEqual({ kind: 'forge' });
+      expect(heroFor({ orgs, selectedOrgId: 'org-dev', history: { orgId: 'org-uat' } })).toEqual({
+        kind: 'forge',
+      });
+    });
+  });
+
   describe('rule 4 after a fill: what the one org to fill has received', () => {
     /** When the fill ended, on this machine's clock, as the audit trail dates it. */
     const FILL_ENDED = Date.parse('2026-12-05T09:00:00.000Z');

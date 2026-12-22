@@ -478,6 +478,7 @@ export class OrgHandler implements DomainHandler {
       }
 
       const savedIds = await this.saveImported(results);
+      if (savedIds.length > 1) this.selectOneToFill(msg, savedIds);
 
       const orgs = this.deps.orgManager.getAllOrgs();
       const response = buildResponse(this.deps, msg, 'org:list:response', {
@@ -507,6 +508,27 @@ export class OrgHandler implements DomainHandler {
       sendNotification(this.deps, 'error', 'Import Failed', message);
       this.failConnect(msg, message, 'SFDX_IMPORT_FAILED');
     }
+  }
+
+  /**
+   * Select, when no org is, the first scratch org of an import of several
+   * orgs, else its first Developer Edition: what the launcher, Home and the
+   * tour then offer to fill. With none selected they led with Forge, and the
+   * empty org the import brought in was never offered its fill. Nothing is
+   * selected over a choice already made, nor among sandboxes and production
+   * orgs alone.
+   */
+  private selectOneToFill(msg: InboundRequest, savedIds: readonly string[]): void {
+    if (this.deps.stateSync.getState?.().selectedOrgId) return;
+    const saved = savedIds.flatMap((id) => this.deps.orgManager.getOrg(id as UUID) ?? []);
+    const toFill =
+      saved.find((org) => org.status === 'connected' && org.orgType === 'Scratch') ??
+      saved.find((org) => org.status === 'connected' && org.orgType === 'Developer');
+    if (!toFill) return;
+    this.deps.onOrgSelected?.(toFill.id);
+    const selectedMsg = buildResponse(this.deps, msg, 'org:selected', { orgId: toFill.id });
+    this.deps.broker.postToWebview(selectedMsg);
+    this.deps.log(`[TX] ${selectedMsg.type} id=${selectedMsg.id} after the import`);
   }
 
   /**

@@ -299,6 +299,68 @@ describe('an import of the orgs ticked', () => {
   });
 });
 
+describe('an import of several orgs, as the launcher then leads', () => {
+  const BY_USER = {
+    'dev@acme.test': found('dev@acme.test', '00D000000000002AAA', 'Developer'),
+    'scratch@acme.test': found('scratch@acme.test', '00D000000000001AAA', 'Scratch'),
+    'uat@client.test': found('uat@client.test', '00D000000000004AAA', 'Sandbox'),
+    'admin@client.test': found('admin@client.test', '00D000000000003AAA', 'Production'),
+  };
+  const FILES = [
+    onFile('dev@acme.test', 'developer'),
+    onFile('scratch@acme.test', 'scratch'),
+    onFile('uat@client.test', 'sandbox'),
+    onFile('admin@client.test', 'production'),
+  ];
+
+  /** The harness, with the org selected before the import and the selection's callback. */
+  function selecting(selectedOrgId: string | null) {
+    const h = harness(BY_USER);
+    const onOrgSelected = vi.fn();
+    h.deps.onOrgSelected = onOrgSelected;
+    h.deps.stateSync = {
+      updateState: vi.fn(),
+      getState: () => ({ selectedOrgId }),
+    } as unknown as HandlerDeps['stateSync'];
+    return { h, onOrgSelected };
+  }
+
+  it('selects its scratch org when no org is, else its Developer Edition, which the launcher then fills', async () => {
+    const { h, onOrgSelected } = selecting(null);
+    await handlerOf(h, FILES).handle(
+      importMsg({ usernames: ['dev@acme.test', 'scratch@acme.test', 'admin@client.test'] }),
+    );
+    expect(onOrgSelected).toHaveBeenCalledWith('00D000000000001AAA');
+    expect(
+      h
+        .posted()
+        .filter((m) => m.type === 'org:selected')
+        .map((m) => m.payload),
+    ).toEqual([{ orgId: '00D000000000001AAA' }]);
+
+    const second = selecting(null);
+    await handlerOf(second.h, FILES).handle(
+      importMsg({ usernames: ['uat@client.test', 'dev@acme.test'] }),
+    );
+    expect(second.onOrgSelected).toHaveBeenCalledWith('00D000000000002AAA');
+  });
+
+  it('selects nothing over an org already selected, nor among sandboxes and production orgs alone', async () => {
+    const chosen = selecting('org-chosen');
+    await handlerOf(chosen.h, FILES).handle(
+      importMsg({ usernames: ['dev@acme.test', 'scratch@acme.test'] }),
+    );
+    expect(chosen.onOrgSelected).not.toHaveBeenCalled();
+
+    const none = selecting(null);
+    await handlerOf(none.h, FILES).handle(
+      importMsg({ usernames: ['uat@client.test', 'admin@client.test'] }),
+    );
+    expect(none.onOrgSelected).not.toHaveBeenCalled();
+    expect(none.h.posted().some((m) => m.type === 'org:selected')).toBe(false);
+  });
+});
+
 describe("the launcher's import of one org of the CLI", () => {
   it('imports that org alone, tells the panels, and gives back the org as saved', async () => {
     const h = harness({

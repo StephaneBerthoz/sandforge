@@ -29,7 +29,11 @@ export type Hero =
   | ({ kind: 'afterRefresh' } & RecoveryProgress)
   /** Rule 3: an org to reconnect. */
   | { kind: 'reconnect'; orgId: string; alias: string }
-  /** Rule 4: the one org connected, to fill with Seed ({@link fillIntentOf}). */
+  /**
+   * Rule 4: the one org connected, to fill with Seed ({@link fillIntentOf});
+   * with several, the one selected when it is a scratch org or a Developer
+   * Edition no run of SandForge wrote to.
+   */
   | { kind: 'seed'; orgId: string; alias: string }
   /**
    * Rule 4 once the org is filled: its last run that wrote filled it, and no
@@ -186,6 +190,26 @@ function recoveryToLead(
   );
 }
 
+/** The kinds of an empty org of the developer's own: what a first fill is for. */
+const OWN_EMPTY_KINDS: ReadonlySet<string> = new Set(['Scratch', 'Developer']);
+
+/**
+ * Rule 4 with several orgs connected: the org selected, when it is a scratch
+ * org or a Developer Edition no run of SandForge wrote to, which a fill comes
+ * first on; 'pending' while what it received is read. An import of several
+ * orgs at once led with Forge, and the empty org it brought in was never
+ * offered its fill. Once a run wrote to it, rule 5 leads as before.
+ */
+function freshOwnOrg(
+  selected: SalesforceOrg | undefined,
+  history: HeroHistory | HeroPending | undefined,
+): SalesforceOrg | 'pending' | undefined {
+  if (selected?.status !== 'connected' || !OWN_EMPTY_KINDS.has(selected.orgType)) return undefined;
+  if (history === undefined || history.orgId !== selected.id) return undefined;
+  if ('pending' in history) return 'pending';
+  return history.lastRun === undefined ? selected : undefined;
+}
+
 /** Whether an org's session ended or failed: it is to reconnect. */
 const lost = (org: SalesforceOrg): boolean => org.status === 'expired' || org.status === 'error';
 
@@ -214,6 +238,9 @@ export function heroFor({ orgs, selectedOrgId, afterRefresh = [], history }: Her
     const org = named(fillable[0]);
     return afterFill(org, history) ?? { kind: 'seed', ...org };
   }
+  const fresh = freshOwnOrg(selected, history);
+  if (fresh === 'pending') return { kind: 'none' };
+  if (fresh) return { kind: 'seed', ...named(fresh) };
   if (fillable.length > 0) return { kind: 'forge' };
 
   // Every org connected is a production org: Forge copies from it, into a
