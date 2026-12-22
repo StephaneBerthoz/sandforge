@@ -64,8 +64,9 @@ export interface CloneObjectResult {
   /**
    * Of `linkedCount`, the contact roles linked to the one the platform wrote
    * itself as it took an opportunity the clone created, for the contact the
-   * opportunity went in with, and given the source's fields. Absent when
-   * there were none.
+   * opportunity went in with, and given the source's fields; or the contacts
+   * linked to the one it wrote with their person account. Absent when there
+   * were none.
    */
   writtenByThePlatform?: number;
   /**

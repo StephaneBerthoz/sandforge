@@ -1143,6 +1143,7 @@
         "inserted": "Insérés",
         "linked": "Rattachés à l'existant",
         "writtenByThePlatform": "Écrits par la plateforme avec leur opportunité, pour son contact",
+        "writtenWithTheirPersonAccount": "Écrits par la plateforme avec leur compte personnel",
         "leftToThePlatform": "Laissés de côté (la plateforme les écrit elle-même, ou ce dont ils dépendent)",
         "secondPass": "Seconde passe — liens remplis une fois l'enregistrement désigné écrit : {{filled}}/{{owed}}",
         "secondPassCancelled_one": "Le clonage a été annulé avant cette passe : le lien qu'il devait remplir reste vide.",

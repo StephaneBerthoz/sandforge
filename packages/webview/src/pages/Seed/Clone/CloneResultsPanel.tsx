@@ -147,7 +147,10 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
             className="text-xs text-(--sf-text-secondary)"
             data-testid="clone-object-written-by-the-platform"
           >
-            {t('seed.clone.results.writtenByThePlatform')}: {objResult.writtenByThePlatform}
+            {objResult.objectApiName === 'Contact'
+              ? t('seed.clone.results.writtenWithTheirPersonAccount')
+              : t('seed.clone.results.writtenByThePlatform')}
+            : {objResult.writtenByThePlatform}
           </span>
         )}
         {(objResult.leftToThePlatform ?? 0) > 0 && (

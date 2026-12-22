@@ -45,6 +45,12 @@ import { CloneRecordFetcher } from '../../modules/seed/CloneRecordFetcher.js';
 import { keepRunUser } from '../../modules/sync/runUser.js';
 import { CloneReferenceLinker } from '../../modules/seed/CloneReferenceLinker.js';
 import type { DescribeSObjectResultLike } from '../../modules/seed/CloneReferenceLinker.js';
+import {
+  holdsPersonAccounts,
+  leaveOutForAccountKind,
+  personAccountFlagOf,
+  personContactsOfTheClone,
+} from '../../modules/seed/clonePersonAccounts.js';
 import { BulkDataWriter } from '../../modules/sync/BulkDataWriter.js';
 import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
 import { writeStops } from '../../core/engine/callLines.js';
@@ -54,6 +60,7 @@ import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import { isRequiredLookup, isUncopyableObject } from '@sandforge/shared';
 import {
   ACTIVITY_OF_RELATION,
+  CONTACT,
   CONTACT_FIELD,
   EMAIL_MESSAGE,
   OPPORTUNITY_CONTACT_ROLE,
@@ -331,6 +338,8 @@ interface HeldPreview extends PreviewedOrgs {
    * updates are counted on.
    */
   secondPass: ReadonlySet<string>;
+  /** Whether both orgs hold person accounts: the run looks up the contacts written with them. */
+  personAccounts: boolean;
 }
 
 /**
@@ -824,6 +833,7 @@ export class SeedCloneHandler implements DomainHandler {
         parsed,
         new Map(counted.map((object) => [object.objectApiName, object.recordCount])),
         new Set(linker.lookupsFilledAfter(insertOrder, edges).map((edge) => edge.to)),
+        [describeMap, sourceDescribes].every((org) => holdsPersonAccounts(org.get(CONTACT))),
       );
     } catch (err: unknown) {
       // An object the target does not show is named, with the org, under its
@@ -851,21 +861,23 @@ export class SeedCloneHandler implements DomainHandler {
   }
 
   /**
-   * Keep the orgs an answered preview was made for, the records it counted
-   * and the objects its order leaves to the second pass, forgetting the
-   * oldest past {@link PREVIEWS_KEPT}.
+   * Keep the orgs an answered preview was made for, the records it counted,
+   * the objects its order leaves to the second pass and whether both orgs
+   * hold person accounts, forgetting the oldest past {@link PREVIEWS_KEPT}.
    */
   private rememberPreview(
     previewId: string,
     orgs: PreviewedOrgs,
     recordCounts: ReadonlyMap<string, number>,
     secondPass: ReadonlySet<string>,
+    personAccounts: boolean,
   ): void {
     this.previewedOrgs.set(previewId, {
       sourceOrgId: orgs.sourceOrgId,
       targetOrgId: orgs.targetOrgId,
       recordCounts,
       secondPass,
+      personAccounts,
     });
     for (const oldest of this.previewedOrgs.keys()) {
       if (this.previewedOrgs.size <= PREVIEWS_KEPT) break;
@@ -1254,7 +1266,9 @@ export class SeedCloneHandler implements DomainHandler {
               threshold: robustnessConfigOf(this.deps).bulk.threshold,
               perCall: this.deps.services?.getSandforgeSetting?.('seed.defaultBatchSize', 200),
               duplicateRules: duplicateRulesOf(automationRead),
-              ...(previewed ? { secondPass: previewed.secondPass } : {}),
+              ...(previewed
+                ? { secondPass: previewed.secondPass, personAccounts: previewed.personAccounts }
+                : {}),
               automationRead: sentNames.length > 0 ? automationReadRequests(automationRead) : 0,
             },
           ),
@@ -2032,6 +2046,7 @@ export class SeedCloneHandler implements DomainHandler {
         const fieldsNotInTarget = fieldsTheTargetLacks(
           sourceRecords,
           describeMap.get(objectApiName),
+          personAccountFlagOf(objectApiName, sourceDescribes.get(objectApiName) ?? { fields: [] }),
         );
         if (fieldsNotInTarget.length > 0) {
           this.deps.log(
@@ -2101,13 +2116,31 @@ export class SeedCloneHandler implements DomainHandler {
         // one read from the source: linked, never sent a second time. So is
         // the relation it wrote for a task's or an event's who.
         // And the contact role the platform wrote with one of the clone's
-        // opportunities, for the contact it went in with.
+        // opportunities, for the contact it went in with. And the contact it
+        // wrote with a person account.
+        const personContacts = await personContactsOfTheClone({
+          objectApiName,
+          rows: sourceRecords,
+          target: describeMap.get(objectApiName),
+          writtenAs: (sourceId) => globalIdMap.get(sourceId),
+          query: readTarget,
+        });
+        /** The rows not sent, by their source id, with why: counted failed. */
+        const notSent = personContacts.heldBack;
+        if (notSent.size > 0) {
+          const sent = sourceRecords.map((record) => !notSent.has(String(record['Id'])));
+          sourceRecords = sourceRecords.filter((_, i) => sent[i]);
+          writeRecords = writeRecords.filter((_, i) => sent[i]);
+          owed = owed.filter((_, i) => sent[i]);
+        }
         const linked =
           objectApiName === TASK
             ? await tasksWrittenWithTheirEmail(sourceRecords)
             : objectApiName === OPPORTUNITY_CONTACT_ROLE
               ? await rolesWrittenWithTheirOpportunity(sourceRecords, writeRecords)
-              : await relationsTheTargetHolds(objectApiName, sourceRecords, writeRecords);
+              : objectApiName === CONTACT
+                ? personContacts.linked
+                : await relationsTheTargetHolds(objectApiName, sourceRecords, writeRecords);
         /** Each row linked to, with the id of the record linked in its place. */
         const linkedRows: Array<readonly [Record<string, unknown>, string]> = [];
         /** The rows linked to, as they would have gone: what a role linked is given. */
@@ -2184,7 +2217,7 @@ export class SeedCloneHandler implements DomainHandler {
           insertedCount: 0,
           failedCount: 0,
           linkedCount: linked.size,
-          ...(objectApiName === OPPORTUNITY_CONTACT_ROLE && linked.size > 0
+          ...([OPPORTUNITY_CONTACT_ROLE, CONTACT].includes(objectApiName) && linked.size > 0
             ? { writtenByThePlatform: linked.size }
             : {}),
           ...(leftOut > 0 ? { leftToThePlatform: leftOut } : {}),
@@ -2197,6 +2230,10 @@ export class SeedCloneHandler implements DomainHandler {
           objectResult.idMappings.push({ sourceId, targetId });
         }
         count(outcomes, sourceRecords, objectResult, owed);
+        for (const [sourceId, message] of notSent) {
+          objectResult.failedCount++;
+          objectResult.errors.push({ sourceId, message });
+        }
         objectResults.push(objectResult);
         written.records += sourceRecords.length;
         if (cancelled) break;
@@ -2830,17 +2867,20 @@ function describedFields(describe: DescribeSObjectResultLike | undefined): Set<s
 /**
  * The fields read of an object that the target's describe of it does not
  * have, sorted: left out of every record, and named in the result.
+ *
+ * @param readForItself - Those the clone reads to tell the rows apart, never to write.
  */
 function fieldsTheTargetLacks(
   records: readonly Record<string, unknown>[],
   describe: DescribeSObjectResultLike | undefined,
+  readForItself: readonly string[] = [],
 ): string[] {
   const described = describedFields(describe);
   if (!described) return [];
   const lacking = new Set<string>();
   for (const record of records) {
     for (const key of Object.keys(record)) {
-      if (key !== 'Id' && !described.has(key)) lacking.add(key);
+      if (key !== 'Id' && !described.has(key) && !readForItself.includes(key)) lacking.add(key);
     }
   }
   return [...lacking].sort();
@@ -2886,6 +2926,9 @@ function trimSampleRecord(
  * refuses a record for, whole. Forge writes only the fields both orgs
  * describe; the clone leaves such a field out the same way and names it in
  * the result (`fieldsTheTargetLacks`).
+ *
+ * And so are the fields an account's kind cannot hold, business or person:
+ * see `leaveOutForAccountKind`.
  */
 /** The object whose records the platform writes a contact role with. */
 const OPPORTUNITY = 'Opportunity';
@@ -2929,5 +2972,6 @@ function prepareRecordForWrite(
     }
   }
   for (const field of lookupsThePlatformFills(objectApiName, out)) delete out[field];
+  leaveOutForAccountKind(objectApiName, record, out, describe);
   return out;
 }

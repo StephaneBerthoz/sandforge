@@ -1,0 +1,420 @@
+/**
+ * "Copy records from another org" against a target that refuses what
+ * Salesforce refuses of a copy: the real reader, order and writer between two
+ * fake orgs, on the standard fields a real org's describes hold.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { BaseMessage, CloneExecutionResult } from '@sandforge/shared';
+import { SeedCloneHandler } from './SeedCloneHandler.js';
+import type { HandlerDeps } from './HandlerTypes.js';
+
+vi.mock('../../core/connection/ConnectionHelper.js', () => ({ getJsforceConnection: vi.fn() }));
+vi.mock('../../core/common/sforceLimitParser.js', () => ({ checkApiLimits: vi.fn() }));
+
+import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
+import { inboundRequest } from '../../test/mockFactories.js';
+import { realDescribe } from '../../test/realDescribes.js';
+
+type Row = Record<string, unknown>;
+
+interface Field {
+  name: string;
+  type: string;
+  createable: boolean;
+  updateable?: boolean;
+  nillable?: boolean;
+  referenceTo?: string[];
+}
+
+interface SaveResult {
+  id?: string;
+  success: boolean;
+  errors: Array<{ statusCode: string; message: string; fields: string[] }>;
+}
+
+/** What each lookup of the objects below points at; the captured describes leave it out. */
+const POINTS_AT: Readonly<Record<string, string>> = {
+  AccountId: 'Account',
+  ParentId: 'Account',
+  PersonContactId: 'Contact',
+  ContactId: 'Contact',
+  OpportunityId: 'Opportunity',
+  OrderId: 'Order',
+  RecordTypeId: 'RecordType',
+};
+
+/** An object's fields as a real org describes them, those of `names` only when given. */
+function fieldsOf(objectApiName: string, names?: readonly string[]): Field[] {
+  const described = realDescribe(objectApiName);
+  if (!described) throw new Error(`no captured describe of ${objectApiName}`);
+  return Object.entries(described.fields)
+    .filter(([name]) => !names || names.includes(name))
+    .map(([name, [type, ...flags]]) => ({
+      name,
+      type,
+      createable: flags.includes('create'),
+      updateable: flags.includes('update'),
+      nillable: true,
+      ...(type === 'reference' ? { referenceTo: [POINTS_AT[name] ?? 'User'] } : {}),
+    }));
+}
+
+/** A custom text field. */
+const custom = (name: string): Field => ({
+  name,
+  type: 'string',
+  createable: true,
+  updateable: true,
+});
+
+/** A record type as a describe lists it, open to the user and active unless said otherwise. */
+const recordType = (
+  recordTypeId: string,
+  developerName: string,
+  said: Record<string, unknown> = {},
+) => ({
+  recordTypeId,
+  developerName,
+  name: developerName,
+  available: true,
+  active: true,
+  master: false,
+  defaultRecordTypeMapping: false,
+  ...said,
+});
+
+interface Org {
+  fields: Record<string, Field[]>;
+  rows: Record<string, Row[]>;
+  recordTypes?: Record<string, Array<ReturnType<typeof recordType>>>;
+}
+
+const KEY_PREFIX: Readonly<Record<string, string>> = {
+  Account: '001',
+  Contact: '003',
+  Opportunity: '006',
+  OpportunityLineItem: '00k',
+  Order: '801',
+  OrderItem: '802',
+  Contract: '800',
+};
+
+/** The statuses of an order or a contract, as `OrderStatus` and `ContractStatus` list them. */
+const STATUSES = [
+  { ApiName: 'Draft', StatusCode: 'Draft' },
+  { ApiName: 'Activated', StatusCode: 'Activated' },
+];
+
+const refusal = (statusCode: string, message: string, fields: string[] = []): SaveResult => ({
+  success: false,
+  errors: [{ statusCode, message, fields }],
+});
+
+/** The connection of an org: its describes, the reads the clone makes and what it takes. */
+function connectionTo(org: Org, takes?: (objectApiName: string, row: Row) => SaveResult | null) {
+  let last = 0;
+  const written: Array<{ call: 'create' | 'update'; objectApiName: string; rows: Row[] }> = [];
+  const rowsOf = (name: string): Row[] => (org.rows[name] ??= []);
+  const conn = {
+    describe: vi.fn(async (name: string) => ({
+      name,
+      keyPrefix: KEY_PREFIX[name],
+      fields: org.fields[name] ?? [],
+      recordTypeInfos: org.recordTypes?.[name] ?? [],
+    })),
+    query: vi.fn(async (soql: string) => {
+      const [, asked, from] = /^SELECT (.*?) FROM (\w+)/.exec(soql) ?? [];
+      if (from === 'OrderStatus' || from === 'ContractStatus') {
+        return { records: STATUSES, totalSize: STATUSES.length, done: true };
+      }
+      const ids = /\bId IN \(([^)]*)\)/.exec(soql)?.[1];
+      const matching = rowsOf(from).filter(
+        (row) => ids === undefined || ids.includes(`'${String(row['Id'])}'`),
+      );
+      if (asked === 'COUNT()') return { records: [], totalSize: matching.length, done: true };
+      return {
+        records: matching.map((row) =>
+          Object.fromEntries(asked.split(', ').map((column) => [column, row[column] ?? null])),
+        ),
+        totalSize: matching.length,
+        done: true,
+      };
+    }),
+    sobject: (objectApiName: string) => ({
+      create: async (rows: Row[]): Promise<SaveResult[]> => {
+        written.push({ call: 'create', objectApiName, rows: rows.map((row) => ({ ...row })) });
+        return rows.map((row) => {
+          const refused = takes?.(objectApiName, row);
+          if (refused) return refused;
+          const id = `${KEY_PREFIX[objectApiName]}T${String(++last).padStart(11, '0')}AAA`;
+          const kept: Row = { Id: id, ...row };
+          rowsOf(objectApiName).push(kept);
+          const personType = org.recordTypes?.['Account']?.find(
+            (type) => type.recordTypeId === row['RecordTypeId'],
+          );
+          if (objectApiName === 'Account' && personType?.developerName === 'PersonAccount') {
+            const contact = `003P${String(++last).padStart(11, '0')}AAA`;
+            kept['PersonContactId'] = contact;
+            rowsOf('Contact').push({ Id: contact, AccountId: id, IsPersonAccount: true });
+          }
+          return { id, success: true, errors: [] };
+        });
+      },
+      update: async (rows: Row[]): Promise<SaveResult[]> => {
+        written.push({ call: 'update', objectApiName, rows: rows.map((row) => ({ ...row })) });
+        return rows.map((row) => {
+          const kept = rowsOf(objectApiName).find((held) => held['Id'] === row['Id']);
+          if (!kept) return refusal('INVALID_CROSS_REFERENCE_KEY', 'invalid cross reference id');
+          Object.assign(kept, row);
+          return { id: String(row['Id']), success: true, errors: [] };
+        });
+      },
+    }),
+    identity: vi.fn(async () => ({ user_id: '005T00000000001AAA' })),
+    limitInfo: undefined,
+  };
+  return { conn, written };
+}
+
+/** What a target answers of a record it does not take, as Salesforce words it; null when it takes it. */
+function salesforceTakes(org: Org): (objectApiName: string, row: Row) => SaveResult | null {
+  return (objectApiName, row) => {
+    const typeId = row['RecordTypeId'];
+    const types = org.recordTypes?.[objectApiName] ?? [];
+    const type = types.find((known) => known.recordTypeId === typeId);
+    if ('RecordTypeId' in row && !type) {
+      return refusal(
+        'INVALID_CROSS_REFERENCE_KEY',
+        "Record Type ID: this ID value isn't valid for the user: ",
+        ['RecordTypeId'],
+      );
+    }
+    if (objectApiName === 'Account') {
+      if (type?.developerName === 'PersonAccount') {
+        if ('Name' in row) {
+          return refusal('INVALID_FIELD_FOR_INSERT_UPDATE', 'Unable to create/update fields: Name');
+        }
+      } else {
+        const person = Object.keys(row).filter((name) =>
+          /^(FirstName|LastName|Salutation|Person.*|.*__pc)$/.test(name),
+        );
+        if (person.length > 0) {
+          return refusal(
+            'INVALID_FIELD_FOR_INSERT_UPDATE',
+            `bad field names on insert/update call: ${person.join(', ')}`,
+          );
+        }
+      }
+    }
+    if (objectApiName === 'Contact') {
+      const account = org.rows['Account']?.find((held) => held['Id'] === row['AccountId']);
+      if (account?.['PersonContactId']) {
+        return refusal(
+          'INVALID_CROSS_REFERENCE_KEY',
+          'You can’t associate a contact with a person account',
+        );
+      }
+    }
+    return null;
+  };
+}
+
+function deps(): HandlerDeps {
+  let n = 0;
+  return {
+    log: vi.fn(),
+    broker: { postToWebview: vi.fn() },
+    stateSync: {},
+    orgManager: { getOrg: vi.fn() },
+    orgRegistry: {},
+    configStore: { get: vi.fn().mockReturnValue(undefined), set: vi.fn() },
+    secretVault: {},
+    authProvider: {},
+    sfdxBridge: {},
+    infraServices: {
+      productionGuard: new ProductionGuard({ requestRunConfirmation: async () => true }),
+    },
+    nextId: () => String(++n),
+  } as unknown as HandlerDeps;
+}
+
+const message = (type: string, payload: unknown) =>
+  inboundRequest({ id: `msg-${type}`, type, timestamp: 1, payload } as BaseMessage);
+
+/** Preview then run the clone of `objects` from `source` into `target`, and what it said and sent. */
+async function clone(source: Org, target: Org, objects: string[]) {
+  const from = connectionTo(source);
+  const to = connectionTo(target, salesforceTakes(target));
+  vi.mocked(getJsforceConnection).mockImplementation((async (id: string) =>
+    id === 'src-org' ? from.conn : to.conn) as unknown as typeof getJsforceConnection);
+  const handlerDeps = deps();
+  const handler = new SeedCloneHandler(handlerDeps);
+  const payload = {
+    sourceOrgId: 'src-org',
+    targetOrgId: 'tgt-org',
+    objects: objects.map((objectApiName) => ({ objectApiName })),
+    previewId: 'msg-seed:clone:preview',
+    keepContactPoints: true,
+  };
+  await handler.handle(message('seed:clone:preview', payload));
+  await handler.handle(message('seed:clone:execute', payload));
+  const answers = vi
+    .mocked(handlerDeps.broker.postToWebview)
+    .mock.calls.map(([posted]) => posted as { type: string; payload: unknown });
+  const answered = answers.find((posted) => posted.type === 'seed:clone:execute:response');
+  if (!answered) throw new Error(`the clone gave no result: ${JSON.stringify(answers.at(-1))}`);
+  const result = answered.payload as CloneExecutionResult;
+  return {
+    result,
+    of: (name: string) => result.objectResults.find((object) => object.objectApiName === name),
+    created: (name: string): Row[] =>
+      to.written
+        .filter((call) => call.call === 'create' && call.objectApiName === name)
+        .flatMap((call) => call.rows),
+    updated: (name: string): Row[] =>
+      to.written
+        .filter((call) => call.call === 'update' && call.objectApiName === name)
+        .flatMap((call) => call.rows),
+  };
+}
+
+describe('SeedCloneHandler, what a target takes of a copy', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  describe('accounts of an org with person accounts', () => {
+    const BUSINESS_TYPE = '012S00000000001AAA';
+    const PERSON_TYPE = '012S00000000002AAA';
+    const ACME = '001S00000000001AAA';
+    const ADA = '001S00000000002AAA';
+    const ACME_CONTACT = '003S00000000001AAA';
+    const ADA_CONTACT = '003S00000000002AAA';
+
+    const accountFields = (): Field[] => [
+      ...fieldsOf('Account', [
+        'Name',
+        'FirstName',
+        'LastName',
+        'PersonEmail',
+        'PersonContactId',
+        'IsPersonAccount',
+        'RecordTypeId',
+      ]),
+      custom('Tier__pc'),
+    ];
+    const contactFields = (): Field[] =>
+      fieldsOf('Contact', ['FirstName', 'LastName', 'AccountId', 'IsPersonAccount']);
+    const types = () => ({
+      Account: [recordType(BUSINESS_TYPE, 'Business'), recordType(PERSON_TYPE, 'PersonAccount')],
+    });
+
+    const source = (): Org => ({
+      fields: { Account: accountFields(), Contact: contactFields() },
+      rows: {
+        Account: [
+          { Id: ACME, Name: 'Acme', IsPersonAccount: false, RecordTypeId: BUSINESS_TYPE },
+          {
+            Id: ADA,
+            Name: 'Ada Byron',
+            FirstName: 'Ada',
+            LastName: 'Byron',
+            Tier__pc: 'Gold',
+            IsPersonAccount: true,
+            PersonContactId: ADA_CONTACT,
+            RecordTypeId: PERSON_TYPE,
+          },
+        ],
+        Contact: [
+          { Id: ACME_CONTACT, LastName: 'Doe', AccountId: ACME, IsPersonAccount: false },
+          {
+            Id: ADA_CONTACT,
+            FirstName: 'Ada',
+            LastName: 'Byron',
+            AccountId: ADA,
+            IsPersonAccount: true,
+          },
+        ],
+      },
+      recordTypes: types(),
+    });
+
+    it('copies each account with the fields its kind takes', async () => {
+      const target: Org = {
+        fields: { Account: accountFields() },
+        rows: {},
+        recordTypes: types(),
+      };
+
+      const run = await clone(source(), target, ['Account']);
+
+      expect(run.result).toMatchObject({ status: 'success', totalInserted: 2, totalFailed: 0 });
+      const [business, person] = run.created('Account');
+      expect(business).toEqual({ Name: 'Acme', RecordTypeId: BUSINESS_TYPE });
+      expect(person).toEqual({
+        FirstName: 'Ada',
+        LastName: 'Byron',
+        PersonEmail: null,
+        Tier__pc: 'Gold',
+        RecordTypeId: PERSON_TYPE,
+      });
+    });
+
+    it('links the contact of a person account to the one the platform wrote with it', async () => {
+      const target: Org = {
+        fields: { Account: accountFields(), Contact: contactFields() },
+        rows: {},
+        recordTypes: types(),
+      };
+
+      // Picked before the accounts: the contacts wait for them all the same.
+      const run = await clone(source(), target, ['Contact', 'Account']);
+
+      expect(run.result).toMatchObject({ status: 'success', totalInserted: 3, totalLinked: 1 });
+      expect(run.created('Contact').map((row) => row['LastName'])).toEqual(['Doe']);
+      const ada = target.rows['Account'].find((row) => row['LastName'] === 'Byron');
+      expect(run.of('Contact')).toMatchObject({ insertedCount: 1, writtenByThePlatform: 1 });
+      expect(run.of('Contact')?.idMappings).toContainEqual({
+        sourceId: ADA_CONTACT,
+        targetId: ada?.['PersonContactId'],
+      });
+    });
+
+    it('holds back the contact of a person account the clone does not write, and says to add the accounts', async () => {
+      const target: Org = {
+        fields: { Account: accountFields(), Contact: contactFields() },
+        rows: {},
+        recordTypes: types(),
+      };
+      const onlyContacts = source();
+      onlyContacts.rows['Contact'][0]['AccountId'] = null;
+
+      const run = await clone(onlyContacts, target, ['Contact']);
+
+      expect(run.result).toMatchObject({ status: 'partial', totalInserted: 1, totalFailed: 1 });
+      expect(run.of('Contact')?.errors).toEqual([
+        {
+          sourceId: ADA_CONTACT,
+          message: expect.stringContaining('Add Account to the clone') as string,
+        },
+      ]);
+    });
+
+    it('writes a person account under its name where the target has no person accounts', async () => {
+      const target: Org = {
+        fields: { Account: fieldsOf('Account', ['Name']), Contact: contactFields() },
+        rows: {},
+      };
+
+      const run = await clone(source(), target, ['Account', 'Contact']);
+
+      expect(run.created('Account')).toEqual([{ Name: 'Acme' }, { Name: 'Ada Byron' }]);
+      expect(run.created('Contact').map((row) => row['LastName'])).toEqual(['Doe', 'Byron']);
+      expect(run.result).toMatchObject({ status: 'success', totalInserted: 4, totalFailed: 0 });
+      // What it went without is named; the flag the clone read for itself is not one of them.
+      expect(run.of('Account')?.fieldsNotInTarget).toContain('Tier__pc');
+      expect(run.of('Account')?.fieldsNotInTarget).not.toContain('IsPersonAccount');
+    });
+  });
+});

@@ -6,6 +6,7 @@
 import type { Connection, DescribeSObjectResult } from 'jsforce';
 import { assertSoqlIdentifier, assertSoqlWhere } from '../../core/common/soqlValidator.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
+import { personAccountFlagOf } from './clonePersonAccounts.js';
 
 /**
  * Reject a WHERE clause that is unreasonably long or does more than filter.
@@ -75,7 +76,9 @@ export class CloneRecordFetcher {
    * Automatically paginates using cursor-based `queryMore()`. An object whose
    * fields are too many to name in one query URL is read in column groups
    * (`readColumnsApart`): named in one statement, they were refused (414, or
-   * 431 on a scratch org).
+   * 431 on a scratch org). An account or a contact is read with the flag that
+   * tells a person account's, which no record is created with: the clone
+   * writes each kind of account with its own fields.
    *
    * @param conn - jsforce Connection to the source org.
    * @param objectApiName - The Salesforce object API name.
@@ -87,7 +90,10 @@ export class CloneRecordFetcher {
     objectApiName: string,
     whereClause?: string,
   ): Promise<Record<string, unknown>[]> {
-    const fields = await this.getQueryFields(conn, objectApiName);
+    const fields = [
+      ...(await this.getQueryFields(conn, objectApiName)),
+      ...personAccountFlagOf(objectApiName, await this.describe(conn, objectApiName)),
+    ];
     const soql = this.buildSoql(fields, objectApiName, whereClause);
     const allRecords = this.cleanRecords(
       await readColumnsApart(soql, async (statement) => {

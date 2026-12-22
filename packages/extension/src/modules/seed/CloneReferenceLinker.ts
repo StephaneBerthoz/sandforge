@@ -6,7 +6,11 @@
 import type { AutopilotEdge, RelationshipType } from '@sandforge/shared';
 import { isRequiredLookup } from '@sandforge/shared';
 import { insertionGroups, orderWithinGroup } from '../../core/common/insertionOrder.js';
-import { EMAIL_MESSAGE, emailWriteEdges } from '../../core/common/platformRecords.js';
+import {
+  EMAIL_MESSAGE,
+  emailWriteEdges,
+  personAccountWriteEdges,
+} from '../../core/common/platformRecords.js';
 
 /** Describe field shape for buildEdgesFromDescribe. */
 interface DescribeField {
@@ -59,8 +63,8 @@ export class CloneReferenceLinker {
    *
    * @param objects - List of object API names to sort, in the order they were picked.
    * @param edges - Lookup relationships between objects, `required` when the
-   *   lookup has to be set when the record is created, and the edge that puts
-   *   the emails before the tasks.
+   *   lookup has to be set when the record is created, and the edges that
+   *   only order two objects (`ordersOnly`).
    * @returns The objects in the order to write them.
    * @throws Error when a cycle is made only of lookups that must be set when
    *   the record is created, naming its objects and those lookups.
@@ -115,8 +119,8 @@ export class CloneReferenceLinker {
   /**
    * The lookups of `objectApiName` the clone goes by, as its preview lists
    * them: every edge of `edges` into the object — one per object of the clone
-   * a polymorphic lookup can name — but the one that only puts the emails
-   * before the tasks (`ordersOnly`), which no record carries.
+   * a polymorphic lookup can name — but those that only order two objects
+   * (`ordersOnly`), which no record carries.
    *
    * Listed from the describe apart from the order, the preview named as a
    * dependency of the emails the task each names, which the platform fills
@@ -189,9 +193,10 @@ export class CloneReferenceLinker {
    * An edge is `required` when its lookup has to hold its value when the
    * record is created: the record may not leave it empty — the describe says
    * so, or the platform does (`isRequiredLookup`) — or an update cannot set
-   * it, so the second pass could not fill it in afterwards. The edge that puts
-   * the emails before the tasks is `required` too, for the order, though no
-   * record carries it: see `ordersOnly`.
+   * it, so the second pass could not fill it in afterwards. The edges that put
+   * the emails before the tasks, and the accounts before the contacts where
+   * the orgs hold person accounts, are `required` too, for the order, though
+   * no record carries them: see `ordersOnly`.
    *
    * @param objectApiNames - Object API names in the clone set.
    * @param describeResults - Map of object API name to describe result.
@@ -229,7 +234,13 @@ export class CloneReferenceLinker {
         }
       }
     }
-    for (const edge of emailWriteEdges(objectSet)) {
+    // The platform writes a person account's contact with the account: the
+    // accounts go first, for the clone to find each contact it wrote.
+    const fieldsOf = new Map([...describeResults].map(([name, { fields }]) => [name, fields]));
+    for (const edge of [
+      ...emailWriteEdges(objectSet),
+      ...personAccountWriteEdges(objectSet, fieldsOf),
+    ]) {
       edges.push({
         from: edge.sourceObject,
         to: edge.targetObject,
@@ -301,18 +312,14 @@ function inThePickedOrder(
 
 /**
  * Whether an edge orders two objects without being a lookup of either: the
- * emails before the tasks, as `emailWriteEdges` gives it. No record carries
- * it, so no second pass fills it, and it never makes a cycle one no order
- * breaks: a lookup that has to be set when the record is created goes first,
- * and the order gives way.
+ * emails before the tasks (`emailWriteEdges`), the accounts before the
+ * contacts of person accounts (`personAccountWriteEdges`), both named for the
+ * two objects. No record carries it, so no second pass fills it, and it never
+ * makes a cycle one no order breaks: a lookup that has to be set when the
+ * record is created goes first, and the order gives way.
  */
 function ordersOnly(edge: AutopilotEdge): boolean {
-  return emailWriteEdges(new Set([edge.from, edge.to])).some(
-    (order) =>
-      order.sourceObject === edge.from &&
-      order.targetObject === edge.to &&
-      order.relationshipName === edge.fieldApiName,
-  );
+  return edge.fieldApiName === `${edge.from}Before${edge.to}`;
 }
 
 /**

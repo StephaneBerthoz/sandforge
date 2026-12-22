@@ -589,7 +589,7 @@ export const CONTACT = 'Contact';
 export const PERSON_CONTACT_FIELD = 'PersonContactId';
 
 /** The flag of an account, and of a contact, that tells a person account's. */
-const PERSON_ACCOUNT_FLAG = 'IsPersonAccount';
+export const PERSON_ACCOUNT_FLAG = 'IsPersonAccount';
 
 /**
  * Whether a row read of an account or a contact is a person account's: its

@@ -89,6 +89,9 @@ const STANDARD_PRICEBOOK_READ = 1;
  */
 const PLATFORM_ROLES_PER_READ = 200;
 
+/** Accounts asked per query of the contacts the platform writes with them (`personContactsOfAccounts`). */
+const PERSON_CONTACTS_PER_READ = 200;
+
 /** The object whose records a run writes only for a Marketing User, which it reads first. */
 const CAMPAIGN = 'Campaign';
 
@@ -395,7 +398,9 @@ export function importRunReads(describes = 0, automation = 0): number {
  * them: its records as an import's ({@link importRequestsEstimate}); the
  * roles the platform writes with the opportunities it creates, read 200
  * opportunities a query and given the source's fields by the same writer,
- * as many as there are opportunities and roles to link; its second pass,
+ * as many as there are opportunities and roles to link; the contacts the
+ * platform writes with person accounts, read 200 accounts a query where both
+ * orgs hold them (`personAccounts`); its second pass,
  * an update of each record of an object written without a lookup the order
  * writes after it (`secondPass`), 200 a call (`fillOwedLookups`); and what
  * it reads of the target as it writes them ({@link importRunReads}).
@@ -407,6 +412,8 @@ export function cloneRequestsEstimate(
   objects: ReadonlyArray<{ objectApiName: string; rows: number }>,
   path: Parameters<typeof importRequestsEstimate>[1] & {
     secondPass?: ReadonlySet<string>;
+    /** Whether both orgs hold person accounts. */
+    personAccounts?: boolean;
     /** What the read of the target's automation sent just before the gate (`automationReadRequests`). */
     automationRead?: number;
   },
@@ -423,6 +430,7 @@ export function cloneRequestsEstimate(
       ? Math.ceil(roles / PLATFORM_ROLES_PER_READ) +
         importRequestsEstimate([{ objectApiName: 'OpportunityContactRole', rows: roles }], path)
       : 0) +
+    (path.personAccounts === true ? Math.ceil(rows('Contact') / PERSON_CONTACTS_PER_READ) : 0) +
     runRequestsEstimate(secondPass) +
     importRunReads(objects.length, path.automationRead)
   );

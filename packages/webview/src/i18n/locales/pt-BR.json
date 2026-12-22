@@ -1143,6 +1143,7 @@
         "inserted": "Inseridos",
         "linked": "Vinculados a existentes",
         "writtenByThePlatform": "Gravados pela plataforma com sua oportunidade, para seu contato",
+        "writtenWithTheirPersonAccount": "Gravados pela plataforma com sua conta pessoal",
         "leftToThePlatform": "Deixados de fora (a própria plataforma os grava, ou aquilo de que dependem)",
         "secondPass": "Segunda passagem — vínculos preenchidos depois de gravado o registro para o qual apontam: {{filled}}/{{owed}}",
         "secondPassCancelled_one": "A clonagem foi cancelada antes desta passagem: o vínculo que devia preencher permanece vazio.",

@@ -1143,6 +1143,7 @@
         "inserted": "Eingefügt",
         "linked": "Mit Vorhandenem verknüpft",
         "writtenByThePlatform": "Von der Plattform mit ihrer Opportunity für deren Kontakt geschrieben",
+        "writtenWithTheirPersonAccount": "Von der Plattform mit ihrem Personenaccount geschrieben",
         "leftToThePlatform": "Ausgelassen (die Plattform schreibt sie oder das, wovon sie abhängen, selbst)",
         "secondPass": "Zweiter Durchlauf — Verknüpfungen ausgefüllt, sobald der Datensatz, auf den sie verweisen, vorhanden war: {{filled}}/{{owed}}",
         "secondPassCancelled_one": "Der Klon wurde vor diesem Durchlauf abgebrochen: Die Verknüpfung, die er ausfüllen sollte, bleibt leer.",

@@ -1070,6 +1070,7 @@
         "inserted": "挿入済み",
         "linked": "既存にリンク",
         "writtenByThePlatform": "商談とともにプラットフォームがその取引先責任者の分を書き込み済み",
+        "writtenWithTheirPersonAccount": "個人取引先とともにプラットフォームが書き込み済み",
         "leftToThePlatform": "除外（プラットフォーム自身が書き込むレコード、またはそれに依存するレコード）",
         "secondPass": "2 回目のパス — 参照先のレコードが入った後に設定した関連：{{filled}}/{{owed}}",
         "secondPassCancelled_other": "クローンはこのパスの前にキャンセルされました：設定するはずだった {{count}} 件の関連は空のままです。",

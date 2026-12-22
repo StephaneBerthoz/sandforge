@@ -767,6 +767,12 @@ describe('cloneRequestsEstimate', () => {
     ).toBe(13 + 2 + importRunReads(1));
   });
 
+  it('counts the reads of the contacts the platform writes with person accounts', () => {
+    const contacts = [{ objectApiName: 'Contact', rows: 150 }];
+    const inserted = cloneRequestsEstimate(contacts, path);
+    expect(cloneRequestsEstimate(contacts, { ...path, personAccounts: true })).toBe(inserted + 1);
+  });
+
   it('counts what it reads of the target as it writes, which its records alone left out', () => {
     // The gate's reads of the limits, who the run writes as — the API's
     // root and the identity URL —, the target's describe of each object,

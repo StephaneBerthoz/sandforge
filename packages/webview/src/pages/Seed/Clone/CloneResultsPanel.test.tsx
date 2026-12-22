@@ -286,6 +286,26 @@ describe('CloneResultsPanel', () => {
     );
   });
 
+  it("says, of a contact's rows linked, those the platform wrote with their person account", () => {
+    const result: CloneExecutionResult = {
+      ...mockSuccessResult,
+      objectResults: [
+        {
+          ...mockSuccessResult.objectResults[0],
+          objectApiName: 'Contact',
+          insertedCount: 0,
+          linkedCount: 2,
+          writtenByThePlatform: 2,
+        },
+      ],
+    };
+    render(<CloneResultsPanel result={result} onDone={vi.fn()} />);
+
+    expect(screen.getByTestId('clone-object-written-by-the-platform').textContent).toBe(
+      'Written by the platform with their person account: 2',
+    );
+  });
+
   it('shows no linked count for a clone the target held nothing of', () => {
     render(<CloneResultsPanel result={mockSuccessResult} onDone={vi.fn()} />);
 

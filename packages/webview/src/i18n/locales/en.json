@@ -1143,6 +1143,7 @@
         "inserted": "Inserted",
         "linked": "Linked to existing",
         "writtenByThePlatform": "Written by the platform with their opportunity, for its contact",
+        "writtenWithTheirPersonAccount": "Written by the platform with their person account",
         "leftToThePlatform": "Left out (the platform writes them, or what they depend on, itself)",
         "secondPass": "Second pass — lookups filled in once the record they point at was in: {{filled}}/{{owed}}",
         "secondPassCancelled_one": "The clone was cancelled before this pass: the lookup it owed stays empty.",
