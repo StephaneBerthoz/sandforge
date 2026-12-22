@@ -773,7 +773,7 @@ test('the publish is bounded, retried, and confirmed against the Marketplace', (
   // version is immutable, so a failure that did land the upload
   // looks exactly like one that did not. A bounded attempt, a retry and a
   // query for the version that should now exist are what tell those apart.
-  const yaml = workflow('release.yml');
+  const yaml = jobOf(workflow('release.yml'), 'release');
   const steps = stepsOf(yaml);
 
   const publish = steps.findIndex((step) => /vsce publish/.test(step.body));
@@ -886,7 +886,7 @@ test('the GitHub Release is drafted before the publish and undrafted after it', 
   // the tag on origin with nothing to show for it. Drafted first, the notes
   // exist for whoever picks the release back up by hand; undrafted last, the
   // public release only appears once the Marketplace serves the version.
-  const steps = stepsOf(workflow('release.yml'));
+  const steps = stepsOf(jobOf(workflow('release.yml'), 'release'));
   const draft = steps.findIndex((step) => /gh release create[\s\S]*--draft/.test(step.body));
   const publish = steps.findIndex((step) => /vsce publish/.test(step.body));
   const poll = steps.findIndex((step) => /extensionquery/.test(step.body));
@@ -897,6 +897,24 @@ test('the GitHub Release is drafted before the publish and undrafted after it', 
   assert.ok(publish < undraft, 'the release is undrafted before the publish it announces');
   assert.ok(poll !== -1, 'no step asks the Marketplace whether the version is being served');
   assert.ok(poll < undraft, 'the release is undrafted before the Marketplace confirms the version');
+});
+
+test('Open VSX takes the released package after the release, and cannot fail it', () => {
+  const yaml = workflow('release.yml');
+  const job = jobOf(yaml, 'open-vsx');
+  assert.match(job, /^ {4}needs: release$/m, 'it does not wait for the release');
+  assert.match(job, /^ {4}continue-on-error: true$/m, 'a registry that is down fails the release');
+  assert.match(job, /gh release download "v\$VERSION" --pattern sandforge\.vsix/);
+  // The client is not in the lockfile: a version of it, exactly, and nothing
+  // it brings along beside a secret that reaches the repository.
+  assert.match(job, /npx --yes ovsx@\d+\.\d+\.\d+ publish sandforge\.vsix/);
+  assert.match(job, /^ {6}contents: read$/m);
+  assert.doesNotMatch(job, /:\s*write\b/);
+  const secrets = [...job.matchAll(/secrets\.(\w+)/g)].map(([, name]) => name);
+  assert.deepEqual(secrets, ['OVSX_PAT']);
+  assert.doesNotMatch(jobOf(yaml, 'release'), /ovsx/i);
+  // The version is not served as soon as it is sent, and has to be the one released.
+  assert.match(job, /\[ "\$SERVED" = "\$LOCAL" \]/);
 });
 
 test('a blocking workflow packages the VSIX and runs the pre-publish gates', () => {

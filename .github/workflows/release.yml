@@ -300,3 +300,62 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release edit "v$NEW_VERSION" --draft=false --discussion-category Announcements
+
+  # The same package on Open VSX, the registry of the editors that cannot use
+  # the Marketplace. The release is out when this starts: nothing waits for it,
+  # and what fails here is a warning. A job of its own because `ovsx` is not in
+  # the lockfile: what it brings along runs beside the Open VSX token alone,
+  # never beside the deploy key or the Marketplace token. That token is the one
+  # secret of the environment `open-vsx`; without it nothing is published.
+  open-vsx:
+    needs: release
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    environment: open-vsx
+    # Three attempts of at most 195 s with a 30 s pause, then twenty reads of at
+    # most 15 s with a 15 s pause: 21 minutes.
+    timeout-minutes: 25
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Publish the released package to Open VSX
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [ -z "$OVSX_PAT" ]; then
+            echo "::notice::No OVSX_PAT secret: nothing is published to Open VSX."
+            exit 0
+          fi
+          VERSION=$(gh release view --json tagName --jq '.tagName | ltrimstr("v")')
+          gh release download "v$VERSION" --pattern sandforge.vsix
+          for attempt in 1 2 3; do
+            if timeout --kill-after=15 180 npx --yes ovsx@1.5.0 publish sandforge.vsix --skip-duplicate; then
+              break
+            fi
+            echo "::warning::Open VSX publish attempt $attempt failed or timed out"
+            sleep 30
+          done
+          # Open VSX checks a version before it serves it: its digest is asked
+          # for until it is there, then compared with the released package's.
+          LOCAL=$(sha256sum sandforge.vsix | cut -d ' ' -f 1)
+          DIGEST="https://open-vsx.org/api/StephaneBerthoz/sandforge/$VERSION/file/StephaneBerthoz.sandforge-$VERSION.sha256"
+          for attempt in $(seq 1 20); do
+            SERVED=$(curl -sfL --max-time 15 "$DIGEST" | head -c 64 || true)
+            if [ "$SERVED" = "$LOCAL" ]; then
+              echo "Open VSX serves v$VERSION, the package of the release"
+              exit 0
+            fi
+            if [ -n "$SERVED" ]; then
+              echo "::warning::Open VSX serves another package than the release's as v$VERSION"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::warning::Open VSX does not serve v$VERSION: publish it by hand, npx ovsx@1.5.0 publish sandforge.vsix"
