@@ -50,6 +50,31 @@ describe('the block a dry run ends on', () => {
     expect(lines.join('\n')).not.toContain('To run it');
   });
 
+  it('counts the reasons the command says without a code among those that refuse it', () => {
+    const lines = dryRunVerdictLines(
+      verdict({
+        refusals: [{ code: 'AUTOMATION_NOT_ACCEPTED', message: 'A flow runs on Contact.' }],
+        alsoRefused: ['Field history of Contact.Email keeps the values: --purge-history.'],
+      }),
+    );
+
+    expect(lines.slice(-3)).toEqual([
+      'A real run would be refused, 2 reasons:',
+      '  AUTOMATION_NOT_ACCEPTED: A flow runs on Contact.',
+      '  Field history of Contact.Email keeps the values: --purge-history.',
+    ]);
+  });
+
+  it('gives no line to run when the dry run stopped on an error a real run would meet too', () => {
+    const lines = dryRunVerdictLines(verdict({ unfinished: 'Contact could not be read' }));
+
+    expect(lines.at(-1)).toBe(
+      'The dry run stopped before its end (Contact could not be read): a real run would stop ' +
+        'there too. Run the dry run again once that is fixed.',
+    );
+    expect(lines.join('\n')).not.toContain('To run it');
+  });
+
   it('says it with the line it was given, unless another command relays the lines', () => {
     const said: string[] = [];
     sayDryRunVerdict(verdict(), (line) => said.push(line));
@@ -69,8 +94,9 @@ describe('what a real run would write, in one sentence', () => {
       count: i + 1,
     }));
 
-    expect(wouldWriteLine({ verb: 'copy', objects: [...objects, { objectApiName: 'Z', count: 0 }] }))
-      .toBe('Would copy 28 records in 7 objects (A 1, B 2, C 3, D 4, E 5, and 2 more).');
+    expect(
+      wouldWriteLine({ verb: 'copy', objects: [...objects, { objectApiName: 'Z', count: 0 }] }),
+    ).toBe('Would copy 28 records in 7 objects (A 1, B 2, C 3, D 4, E 5, and 2 more).');
   });
 
   it('says one record in one object, and none when every object is at 0', () => {
@@ -110,9 +136,7 @@ describe('the words of a real run’s line', () => {
   });
 
   it('are typed as the shell reads each back whole', () => {
-    expect(
-      realRunLine({ tool: 'seed', words: ['--template-file', "my tasks's.json"] }),
-    ).toBe(
+    expect(realRunLine({ tool: 'seed', words: ['--template-file', "my tasks's.json"] })).toBe(
       process.platform === 'win32'
         ? `${commandOf('seed')} --template-file "my tasks's.json"`
         : `${commandOf('seed')} --template-file 'my tasks'\\''s.json'`,

@@ -220,6 +220,7 @@ import {
   wouldBeRefusedLine,
   type RunRefusal,
 } from './runRefused.js';
+import { realRunWords, sayDryRunVerdict, type DryRunVerdict } from './dryRunVerdict.js';
 import { undeletableAnswer } from './undeletableAnswer.js';
 import {
   FILE_STORAGE_EXCEEDED,
@@ -1847,6 +1848,36 @@ export function simulationRefusals(
 }
 
 /**
+ * What a Sync's dry run ends on (`dryRunVerdict.ts`): per object the records
+ * a real run would create, update and delete, those the target would refuse,
+ * and its line, the dry run's without `--dry-run`. A read that failed with no
+ * code to be refused under is one a real run would stop on too. Exported so
+ * it can be tested.
+ */
+export function syncDryRunVerdict(
+  argv: readonly string[],
+  target: string,
+  simulation: Pick<SyncSimulationResult, 'objects' | 'error' | 'errorCode'>,
+  refusals: readonly RunRefusal[],
+): DryRunVerdict {
+  const unfinished = simulation.errorCode === undefined ? simulation.error : undefined;
+  return {
+    target,
+    writes: {
+      verb: 'write',
+      objects: simulation.objects.map((o) => ({
+        objectApiName: o.objectApiName,
+        count: o.insert + o.update + o.delete,
+      })),
+      failed: simulation.objects.reduce((sum, { refused }) => sum + refused, 0),
+    },
+    refusals,
+    ...(unfinished !== undefined ? { unfinished } : {}),
+    realRun: { tool: 'sync', words: realRunWords(argv.slice(2)) },
+  };
+}
+
+/**
  * What a simulation found, as the lines the command prints.
  *
  * @param muteAssigns - Whether a real run's mute would assign permission sets
@@ -3175,6 +3206,12 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       emailsRefused,
     ].filter((reason): reason is RunRefusal => reason !== undefined);
     const elapsed = Date.now() - t0;
+    // What it ends on, last on stderr under --json: what a real run would
+    // write, and its line or what would refuse it. A stopped one says none.
+    const verdict =
+      simulation.cancelled === true
+        ? undefined
+        : syncDryRunVerdict(argv, args.target, simulation, wouldBeRefused);
     // An object the bound cut short, which a real run would copy in part.
     sayReadCuts();
     // Read as the run reads, to the same bound, the dry run copies part of
@@ -3194,6 +3231,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       process.stdout.write(
         `${JSON.stringify({ tool: 'sandforge-sync', source: args.source, target: args.target, dryRun: true, ...sfdmuJson(exported), ...syncAnonymizationJson(args.anonymizationMode, anonymizes, simulation.anonymization), simulation, ...(automationRead ? { targetAutomation: automationRead } : {}), ...readCutJson(), ...dryRunMuteOf(planned), ...(checkpointPlanned ? { checkpoint: checkpointPlanned } : {}), apiRequests: syncApiRequestsJson(simulation.writeCheck?.apiRequests, requestsSent()), ...wouldBeRefusedJson(wouldBeRefused), elapsedMs: elapsed }, null, 2)}\n`,
       );
+      if (verdict) sayDryRunVerdict(verdict, say);
       return;
     }
     const muteAssigns = (planned?.plan?.assign.length ?? 0) > 0;
@@ -3214,6 +3252,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       log(line);
     }
     log(`\ndone in ${elapsed}ms`);
+    if (verdict) sayDryRunVerdict(verdict, say);
     return;
   }
 

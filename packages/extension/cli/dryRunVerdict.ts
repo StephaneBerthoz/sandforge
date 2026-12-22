@@ -32,6 +32,14 @@ export interface DryRunVerdict {
   writes?: { verb: string; objects: readonly DryRunObjectCount[]; failed?: number };
   /** What a real run would be refused for: none, and it would go. */
   refusals: readonly RunRefusal[];
+  /** What else would refuse it, which the command says without a code. */
+  alsoRefused?: readonly string[];
+  /**
+   * The error the dry run stopped on before its end, which a real run would
+   * meet too, when it has no code to be refused under: what a real run would
+   * do past it is not known, and no line is given to run it.
+   */
+  unfinished?: string;
   /** The words of the real run's line after the command: {@link realRunWords}. */
   realRun: { tool: Tool; words: readonly string[] };
   /** What the line leaves out of the dry run's, and why, said under it. */
@@ -119,7 +127,15 @@ export function dryRunVerdictLines(verdict: DryRunVerdict): string[] {
   const lines = ['', `Dry run: nothing was written to ${verdict.target}.`];
   if (verdict.writes) lines.push(wouldWriteLine(verdict.writes));
   const { refusals } = verdict;
-  if (refusals.length === 0) {
+  const also = verdict.alsoRefused ?? [];
+  if (verdict.unfinished !== undefined) {
+    lines.push(
+      `The dry run stopped before its end (${verdict.unfinished}): a real run would stop there ` +
+        'too. Run the dry run again once that is fixed.',
+    );
+  }
+  if (refusals.length + also.length === 0) {
+    if (verdict.unfinished !== undefined) return lines;
     lines.push(
       'A real run would go. To run it:',
       `  ${realRunLine(verdict.realRun)}`,
@@ -128,8 +144,9 @@ export function dryRunVerdictLines(verdict: DryRunVerdict): string[] {
     return lines;
   }
   lines.push(
-    `A real run would be refused, ${plural(refusals.length, 'reason')}:`,
+    `A real run would be refused, ${plural(refusals.length + also.length, 'reason')}:`,
     ...refusals.map(({ code, message }) => `  ${code}: ${message}`),
+    ...also.map((message) => `  ${message}`),
   );
   return lines;
 }

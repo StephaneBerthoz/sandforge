@@ -40,7 +40,8 @@ vi.mock('./sandforge-clone.js', async (original) => ({
 }));
 
 import { makeConn } from './sfSession.js';
-import { main, syncApiRequestsJson } from './sandforge-sync.js';
+import { main, parseArgs, syncApiRequestsJson, syncDryRunVerdict } from './sandforge-sync.js';
+import { commandOf } from './invocation.js';
 import { readRunFile } from '../src/modules/sync/SyncRunCreations.js';
 import { SyncOrchestrator } from '../src/modules/sync/SyncOrchestrator.js';
 import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
@@ -785,5 +786,91 @@ describe('sandforge-sync, what it writes, for the storage gates of its target', 
     await main(argv('--dry-run', '--json'));
 
     expect(uncountedWritesOf(ORG_ID, 150, bytesOf)).toBeUndefined();
+  });
+});
+
+describe('what a Sync’s dry run ends on', () => {
+  let out: string[];
+
+  beforeEach(() => {
+    out = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      out.push(String(chunk));
+      return true;
+    });
+    vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    readAutomation.mockReset();
+    readAutomation.mockResolvedValue(QUIET);
+  });
+
+  afterEach(() => {
+    process.exitCode = undefined;
+    vi.restoreAllMocks();
+  });
+
+  it('says nothing was written, what a real run would write, and the line that runs it', async () => {
+    orgs();
+
+    await main(argv('--dry-run'));
+
+    const lines = out.join('').trimEnd().split('\n');
+    expect(lines.slice(-4)).toEqual([
+      'Dry run: nothing was written to TGT.',
+      'Would write 150 records in 1 object (Account 150).',
+      'A real run would go. To run it:',
+      `  ${commandOf('sync')} --source SRC --target TGT --object Account`,
+    ]);
+    // The line reads as the dry run's, but for the dry run itself.
+    const words = (lines.at(-1) ?? '').slice(commandOf('sync').length + 3).split(' ');
+    expect(parseArgs(['node', 'sandforge-sync.ts', ...words])).toEqual({
+      ...parseArgs(argv('--dry-run')),
+      dryRun: false,
+    });
+  });
+});
+
+describe('the verdict of a Sync’s dry run', () => {
+  const simulated = (over: Record<string, unknown>) => ({
+    objectApiName: 'Account',
+    insert: 0,
+    update: 0,
+    delete: 0,
+    refused: 0,
+    ...over,
+  });
+
+  it('counts what a real run would create, update and delete, and what the target would refuse', () => {
+    const verdict = syncDryRunVerdict(
+      argv('--dry-run'),
+      'TGT',
+      {
+        objects: [
+          simulated({ insert: 2, update: 3, delete: 1, refused: 4 }),
+          simulated({ objectApiName: 'Contact' }),
+        ] as never,
+      },
+      [],
+    );
+
+    expect(verdict.writes).toEqual({
+      verb: 'write',
+      objects: [
+        { objectApiName: 'Account', count: 6 },
+        { objectApiName: 'Contact', count: 0 },
+      ],
+      failed: 4,
+    });
+    expect(verdict.unfinished).toBeUndefined();
+  });
+
+  it('stops short of a line to run on a read that failed with no code, which a real run meets too', () => {
+    const verdict = syncDryRunVerdict(
+      argv('--dry-run'),
+      'TGT',
+      { objects: [], error: 'Contact could not be read: INVALID_TYPE' },
+      [],
+    );
+
+    expect(verdict.unfinished).toBe('Contact could not be read: INVALID_TYPE');
   });
 });
