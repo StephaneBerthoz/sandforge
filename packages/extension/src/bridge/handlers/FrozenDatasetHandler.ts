@@ -281,6 +281,7 @@ import {
   RulesFileError,
   approvalReadingOf,
   draftRules,
+  filledSince,
   pendingKeepOf,
   proposedKeepsHeld,
   readDraftObjects,
@@ -2360,8 +2361,9 @@ export class FrozenDatasetHandler implements DomainHandler {
   /**
    * The graph a selection or an extraction reads: the one an earlier step
    * kept in the sas, when it is of the same org, root object and cap, less
-   * than a day old, and the org says its schema did not change since — or a
-   * discovery of its own, with why the kept one would not do.
+   * than a day old, and the org says its schema did not change since and the
+   * objects it left out as empty still are — or a discovery of its own, with
+   * why the kept one would not do.
    *
    * Each step of the command line is a process of its own, and the describes
    * a discovery makes went with it: run on the Developer Edition source, the
@@ -2369,8 +2371,9 @@ export class FrozenDatasetHandler implements DomainHandler {
    * the same two hundred describes and counts twice. Reused, a graph costs
    * the one request that asks the org whether its schema changed since
    * (`If-Modified-Since` on its list of objects, which the org answers with
-   * `304 Not Modified` when no object changed); and the describes kept with
-   * it serve the step's reads.
+   * `304 Not Modified` when no object changed), and one for every five of
+   * the objects it left out as empty; and the describes kept with it serve
+   * the step's reads.
    */
   private async graphOfStep(context: {
     step: DiscoveringStep;
@@ -2389,10 +2392,17 @@ export class FrozenDatasetHandler implements DomainHandler {
     let reason: string;
     if ('kept' in read) {
       const kept = read.kept;
-      const notReused =
+      let notReused =
         whyNotReused(kept, wanted) ?? (await this.schemaChangeSince(sourceOrgId, kept));
       if (notReused === undefined) {
+        // Its describes hold, the schema unchanged: a discovery made again for
+        // a table filled since reads them too.
         this.holdKeptDescribes(sourceOrgId, kept);
+        const connect = () =>
+          getJsforceConnection(sourceOrgId, this.deps.orgRegistry, this.deps.orgManager);
+        notReused = await filledSince(kept, connect, context.signal);
+      }
+      if (notReused === undefined) {
         return {
           graph: kept.graph,
           origin: { reusedFrom: kept.step, discoveredAt: kept.discoveredAt },

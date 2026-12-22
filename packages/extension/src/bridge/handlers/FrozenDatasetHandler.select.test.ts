@@ -16,7 +16,8 @@ import { inboundRequest } from '../../test/mockFactories.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
-import { countingConnection, largeOrg } from '../../test/largeOrg.js';
+import { compositeOver } from '../../test/compositeOver.js';
+import { answerQuery, countingConnection, largeOrg } from '../../test/largeOrg.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -311,17 +312,27 @@ describe('the graph a step keeps in the sas for the next, on an org shaped like 
    * A counting connection to `org` that gives the org's clock and says
    * whether its schema changed since the date asked (`If-Modified-Since` on
    * the list of objects): it changed at `schema.changedAt`, and each such
-   * question is counted in `schema.checks`.
+   * question is counted in `schema.checks`. `composites` lists the size of
+   * each composite of counts it answered, which its `calls` leave out.
    */
   function withSchemaClock(
     org: ReturnType<typeof largeOrg>,
     schema: { changedAt: number; checks: number },
   ) {
     const counting = countingConnection(org);
+    const composite = compositeOver(async (soql) => answerQuery(org, soql));
     const conn = {
       ...counting.conn,
+      version: composite.version,
       soap: { getServerTimestamp: async () => ({ timestamp: new Date().toISOString() }) },
-      request: async (request: { url?: string; headers?: Record<string, string> }) => {
+      request: async (request: {
+        url?: string;
+        body?: string;
+        headers?: Record<string, string>;
+      }) => {
+        if (request.url === '/composite') {
+          return composite.request({ url: request.url, body: request.body });
+        }
         if (request.url !== '/sobjects') return counting.conn.request();
         schema.checks++;
         const since = Date.parse(request.headers?.['If-Modified-Since'] ?? '');
@@ -329,7 +340,7 @@ describe('the graph a step keeps in the sas for the next, on an org shaped like 
         return schema.changedAt > since ? counting.conn.describeGlobal() : '';
       },
     };
-    return { ...counting, conn };
+    return { ...counting, conn, composites: composite.calls };
   }
 
   /** A selection of two origins, run by a handler of its own; the rules an extraction reads. */
@@ -367,7 +378,7 @@ describe('the graph a step keeps in the sas for the next, on an org shaped like 
     await new FrozenDatasetHandler(deps).handle(extractMsg());
     expect(posted(deps, 'frozen:extract:error')).toEqual([]);
     const [answer] = posted<{ discovery: FrozenDiscoveryOrigin }>(deps, 'frozen:extract:response');
-    return { discovery: answer.discovery, calls: step.calls };
+    return { discovery: answer.discovery, calls: step.calls, composites: step.composites };
   }
 
   /** The counts discovery sends, a whole table each. */
@@ -416,8 +427,41 @@ describe('the graph a step keeps in the sas for the next, on an org shaped like 
     expect(extract.calls.describes).toEqual([]);
     expect(extract.calls.describeGlobals).toBe(0);
     expect(counts(extract.calls.queries)).toEqual([]);
-    // The one question that lets it reuse the graph: has the schema changed?
+    // The questions that let it reuse the graph: has the schema changed, and
+    // are the objects it left out as empty still so, five to a request?
     expect(schema.checks).toBe(1);
+    const kept = JSON.parse(
+      fs.readFileSync(path.join(select.config.sasDir, 'discovery.json'), 'utf8'),
+    ) as { graph: { nodes: Array<{ included: boolean }> } };
+    const empty = kept.graph.nodes.filter((node) => !node.included).length;
+    expect(empty).toBeGreaterThan(0);
+    expect(extract.composites).toHaveLength(Math.ceil(empty / 5));
+  });
+
+  it('discovers again once an object it left out as empty holds records, and takes them', async () => {
+    // A record created changes no schema: the graph kept was reused without
+    // the object, and the comments added since were left out for a day, with
+    // nothing said.
+    const org = largeOrg({ cases: 4, customObjects: 8 });
+    const comments = org.rows.CaseComment;
+    org.rows.CaseComment = [];
+    const schema = { changedAt: 0, checks: 0 };
+    const select = await selected(org, schema);
+    expect(select.selection.volumetry.measured).not.toHaveProperty('CaseComment');
+    org.rows.CaseComment = comments;
+
+    const extract = await extracted(org, schema, select.config);
+
+    expect(extract.discovery).toEqual({
+      rediscovered: expect.stringMatching(
+        /^CaseComment held no record when the graph kept was discovered, on \S+, and holds some now$/,
+      ),
+    });
+    expect(
+      fs.existsSync(path.join(select.config.sasDir, 'dataset', 'data', 'CaseComment.json')),
+    ).toBe(true);
+    // The schema is the one kept: only what the graph had not described is.
+    expect(extract.calls.describes).not.toContain('Case');
   });
 
   it('discovers again when the source schema changed since, and says why', async () => {

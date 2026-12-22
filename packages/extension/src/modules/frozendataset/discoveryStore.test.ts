@@ -1,16 +1,18 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {
   DISCOVERY_FILE_NAME,
   DISCOVERY_MAX_AGE_MS,
+  filledSince,
   readDiscoveryFromSas,
   schemaStampOf,
   whyNotReused,
   writeDiscoveryToSas,
   type KeptDiscovery,
 } from './discoveryStore.js';
+import { compositeOver } from '../../test/compositeOver.js';
 import { InsideRepoPathError, SasPathGuard, findRepoRoot } from './SasPathGuard.js';
 
 const guard = new SasPathGuard(findRepoRoot(process.cwd()));
@@ -200,5 +202,89 @@ describe('schemaStampOf', () => {
 
   it('gives none for a clock it cannot read', () => {
     expect(schemaStampOf('not a time')).toBeUndefined();
+  });
+});
+
+describe('the objects a kept graph left out as empty', () => {
+  type Node = KeptDiscovery['graph']['nodes'][number];
+
+  /** A graph of cases that left `names` out, each empty when it was discovered. */
+  function leftOut(names: string[], change: Partial<Node> = {}): KeptDiscovery {
+    const base = kept();
+    const [root] = base.graph.nodes;
+    return {
+      ...base,
+      graph: {
+        ...base.graph,
+        nodes: [
+          root,
+          ...names.map((objectApiName) => ({
+            ...root,
+            objectApiName,
+            recordCount: 0,
+            included: false,
+            level: 1,
+            ...change,
+          })),
+        ],
+      },
+    };
+  }
+
+  /** A source whose tables hold `rows`, and the counts it was asked. */
+  function source(rows: Record<string, number | Error>) {
+    const asked: string[] = [];
+    const composite = compositeOver(async (soql) => {
+      const object = /^SELECT COUNT\(\) FROM (\w+)$/.exec(soql)?.[1] ?? soql;
+      asked.push(object);
+      const held = rows[object] ?? 0;
+      if (held instanceof Error) throw held;
+      return { totalSize: held, done: true, records: [] };
+    });
+    const connect = vi.fn(async () => composite as never);
+    return { asked, composite, connect };
+  }
+
+  it('are counted again, five to a request, and still empty keep the graph', async () => {
+    const names = Array.from({ length: 7 }, (_, i) => `Empty${i}__c`);
+    const org = source({ Case: 4 });
+
+    expect(await filledSince(leftOut(names), org.connect)).toBeUndefined();
+
+    expect([...org.asked].sort()).toEqual(names);
+    expect([...org.composite.calls].sort()).toEqual([2, 5]);
+  });
+
+  it('say which hold records now, three by name', async () => {
+    const one = source({ CaseComment: 1 });
+    expect(await filledSince(leftOut(['CaseComment', 'Task']), one.connect)).toBe(
+      `CaseComment held no record when the graph kept was discovered, on ${DISCOVERED_AT}, and holds some now`,
+    );
+    const names = ['A__c', 'B__c', 'C__c', 'D__c', 'E__c'];
+    const all = source(Object.fromEntries(names.map((name) => [name, 2])));
+    expect(await filledSince(leftOut(names), all.connect)).toBe(
+      `A__c, B__c, C__c and 2 more held no record when the graph kept was discovered, on ${DISCOVERED_AT}, and hold some now`,
+    );
+  });
+
+  it('are discovered again when the source will not count one', async () => {
+    const refusing = source({ Task: new Error('no access') });
+    expect(await filledSince(leftOut(['CaseComment', 'Task']), refusing.connect)).toBe(
+      'the source could not say whether the objects empty then still are: Task: MALFORMED_QUERY: no access',
+    );
+    const down = vi.fn(async () => Promise.reject(new Error('session expired')));
+    expect(await filledSince(leftOut(['Task']), down)).toBe(
+      'the source could not say whether the objects empty then still are: session expired',
+    );
+  });
+
+  it('are none of those whose count discovery never had, and none asks nothing', async () => {
+    const org = source({ Task: 3 });
+    expect(await filledSince(kept(), org.connect)).toBeUndefined();
+    expect(await filledSince(leftOut(['Task'], { status: 'error' }), org.connect)).toBeUndefined();
+    expect(
+      await filledSince(leftOut(['Task'], { recordCountUnknown: true }), org.connect),
+    ).toBeUndefined();
+    expect(org.connect).not.toHaveBeenCalled();
   });
 });

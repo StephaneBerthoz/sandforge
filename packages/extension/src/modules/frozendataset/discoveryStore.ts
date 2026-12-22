@@ -12,8 +12,9 @@
  * key prefixes of the org, under the source org, the root object and the cap
  * it was discovered at, and with the org's own clock when it began — the
  * stamp a later step asks the org whether its schema changed since. Kept a
- * day at most: the graph counts whole tables, and an object empty when it was
- * discovered is left out of it.
+ * day at most: the graph counts whole tables. An object empty when it was
+ * discovered is left out of it, so those are counted again before a reuse
+ * ({@link filledSince}).
  *
  * The file is written by the extension and read back as external input: an
  * envelope it does not recognise is no graph kept.
@@ -21,8 +22,12 @@
 
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
+import type { Connection } from 'jsforce';
 import * as z from 'zod';
-import type { ForgeGraph } from '@sandforge/shared';
+import { sanitizeSoqlObjectName, type ForgeGraph } from '@sandforge/shared';
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { compositeConnectionOf, compositeReader } from '../checkpoint/compositeQueries.js';
+import { sweepCountsOf } from '../forge/ForgeRunSweep.js';
 import type { ObjectDescribe } from '../forge/GraphDiscoveryService.js';
 import { SasPathGuard } from './SasPathGuard.js';
 import { SAS_FILE_WRITE, makeSasFolder } from './sasFolder.js';
@@ -167,6 +172,67 @@ export function whyNotReused(
     return 'the org did not give its clock when the graph kept was discovered';
   }
   return undefined;
+}
+
+/** Why a graph is discovered again when the counts of what it holds as empty were not given. */
+const notSaid = (why: string): string =>
+  `the source could not say whether the objects empty then still are: ${why}`;
+
+/** How many of the objects filled since a reason names. */
+const FILLED_NAMED = 3;
+
+/**
+ * Why a kept graph would leave records out: an object it holds as empty has
+ * some now. Discovery leaves an empty table out of the graph, and a record
+ * created in it changes no schema: reused as it was, the graph left the new
+ * records out of every selection and extraction for a day, and nothing said
+ * so. `undefined` when every one is still empty; a count the org would not
+ * give is a reason too, a discovery being what then tells.
+ *
+ * The counts go five to a composite, which costs the org one request.
+ *
+ * @param connect - The connection to the source, asked for only when the
+ *   graph left an object out as empty.
+ */
+export async function filledSince(
+  kept: KeptDiscovery,
+  connect: () => Promise<Connection>,
+  signal?: AbortSignal,
+): Promise<string | undefined> {
+  // An object the org refused to describe or count was not found empty.
+  const empty = kept.graph.nodes
+    .filter(
+      (node) =>
+        !node.included &&
+        node.recordCount === 0 &&
+        node.status !== 'error' &&
+        node.recordCountUnknown !== true,
+    )
+    .map((node) => node.objectApiName);
+  if (empty.length === 0) return undefined;
+  try {
+    const counts = await sweepCountsOf(
+      compositeReader(compositeConnectionOf(await connect()), signal),
+    )(empty.map((name) => `SELECT COUNT() FROM ${sanitizeSoqlObjectName(name)}`));
+    const filled = empty.filter((_, i) => {
+      const count = counts[i];
+      return typeof count === 'number' && count > 0;
+    });
+    if (filled.length > 0) {
+      const named = filled.slice(0, FILLED_NAMED).join(', ');
+      const more = filled.length - FILLED_NAMED;
+      return (
+        `${named}${more > 0 ? ` and ${more} more` : ''} held no record when the graph kept was ` +
+        `discovered, on ${kept.discoveredAt}, and ${filled.length === 1 ? 'holds' : 'hold'} some now`
+      );
+    }
+    const refused = counts.flatMap((count, i) =>
+      typeof count === 'number' ? [] : [`${empty[i]}: ${count.reason}`],
+    );
+    return refused.length > 0 ? notSaid(refused[0]) : undefined;
+  } catch (err: unknown) {
+    return notSaid(extractErrorMessage(err));
+  }
 }
 
 /**
