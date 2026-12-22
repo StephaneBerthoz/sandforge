@@ -45,7 +45,11 @@
  * so that it could go, and comes back a draft: once everything is back, its
  * products with it, it is given the status the journal kept of it, an update
  * the org's automation fires on. One the org will not take back is named, and
- * the undo is partial.
+ * the undo is partial. A journal begun by a version that kept no status does
+ * not say which record was past Draft: once everything is back, the records
+ * it may have set back — those of its passes, and those that went along as
+ * its last attempt read them — are read, and each one in Draft is named, the
+ * undo partial.
  *
  * Stop reaches it between two calls; an undo stopped part way is taken up by
  * the next one, which finds back in the org what this one brought back.
@@ -58,12 +62,14 @@ import type {
 } from '@sandforge/shared';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import { assertSoqlIdentifier } from '../../../core/common/soqlValidator.js';
-import { idLists, RECORDS_PER_CALL } from '../RecordRemoval.js';
+import { idLists, readRecordsById, RECORDS_PER_CALL } from '../RecordRemoval.js';
 import type { UndeleteCall } from '../../sync/SyncRunUndelete.js';
-import type { DeletionOrg } from '../../../core/removal/deleteRecords.js';
+import { STATUS_LIFECYCLES, statusCategories } from '../../../core/common/platformRecords.js';
+import { queryOf, type DeletionOrg } from '../../../core/removal/deleteRecords.js';
 import {
   namedDraftNote,
   putBackStatuses,
+  setBackToDraftOf,
   type Drafted,
 } from '../../../core/removal/recordsToDraft.js';
 import { EMPTYING } from '../../../core/removal/tableIds.js';
@@ -108,6 +114,9 @@ const REASONS_KEPT = 5;
  * apart, and the result says so.
  */
 const NOT_IN_BIN_READ_AGAIN = 50_000;
+
+/** Records in Draft named by their id, per object, of a run whose journal kept no status. */
+const DRAFTS_NAMED = 50;
 
 /** A record by its first fifteen characters. */
 function keyOf(id: string): string {
@@ -276,6 +285,9 @@ export async function undoCallsOf(journal: EmptyJournal): Promise<number> {
       planned += unended.count;
       calls += Math.ceil(unended.count / RECORDS_PER_CALL) * UNDO_CALLS_PER_BATCH;
     }
+    if (journal.head.keepsStatuses !== true && setBackToDraftOf([objectApiName]).length > 0) {
+      calls += 1 + Math.ceil(planned / RECORDS_PER_CALL);
+    }
     const lost = (journal.head.undoLost ?? [])
       .filter((entry) => entry.objectApiName === objectApiName)
       .reduce((sum, entry) => sum + (entry.records ?? 0), 0);
@@ -284,6 +296,13 @@ export async function undoCallsOf(journal: EmptyJournal): Promise<number> {
   // The status of each draft read, then given back.
   for (const { records } of countsOf(await journal.drafted())) {
     calls += Math.ceil(records / RECORDS_PER_CALL) * 2;
+  }
+  for (const along of journal.head.keepsStatuses === true ? [] : alongToRead(journal)) {
+    const count = await along.spool().then(
+      (spool) => spool.count,
+      () => 0,
+    );
+    calls += 1 + Math.ceil(count / RECORDS_PER_CALL);
   }
   return calls;
 }
@@ -331,22 +350,12 @@ export async function undoWritesOf(journal: EmptyJournal): Promise<{
  * @returns How many times a record, or an object's, was left in Draft.
  */
 async function giveStatusesBack(
-  { journal, org }: EmptyUndoDeps,
+  { org }: EmptyUndoDeps,
   drafted: readonly Drafted[],
   cancelled: boolean,
   notes: string[],
 ): Promise<number> {
-  if (drafted.length === 0) {
-    if (journal.head.keepsStatuses === true) return 0;
-    const unkept = journal.head.toDraftAlong.map((along) => along.objectApiName);
-    if (unkept.length === 0) return 0;
-    notes.push(
-      `${unkept.join(', ')}: the records past Draft were set back to Draft for the delete by a ` +
-        'version of SandForge that did not keep the status each had. They come back as drafts: ' +
-        'give them their status back in the org.',
-    );
-    return unkept.length;
-  }
+  if (drafted.length === 0) return 0;
   if (cancelled) {
     for (const { objectApiName, records } of countsOf(drafted)) {
       notes.push(
@@ -373,6 +382,93 @@ async function giveStatusesBack(
     );
   }
   return left;
+}
+
+/**
+ * The objects going along whose records past Draft a run sets back to Draft,
+ * on a route it read them by, each with the ids its last attempt read of them.
+ */
+function alongToRead(
+  journal: EmptyJournal,
+): Array<{ objectApiName: string; spool: () => Promise<IdSpool> }> {
+  const { passes, toDraftAlong } = journal.head;
+  return toDraftAlong.flatMap(({ objectApiName, condition }, at) =>
+    condition === undefined || setBackToDraftOf([objectApiName]).length === 0
+      ? []
+      : [
+          {
+            objectApiName,
+            spool: () =>
+              IdSpool.open(journal.idsDirOf(passes.length + at, objectApiName), EMPTYING),
+          },
+        ],
+  );
+}
+
+/**
+ * Of a journal begun by a version that kept no status: name the records back
+ * in the org and in Draft that its run may have set back to Draft, see the
+ * module's comment.
+ *
+ * @returns How many it named, an object it could not read counted once.
+ */
+async function draftsOfAnEarlierRun(
+  { journal, org }: EmptyUndoDeps,
+  start: UndoStart,
+  notes: string[],
+): Promise<number> {
+  const read: Array<{ objectApiName: string; pages: () => AsyncIterable<readonly string[]> }> = [
+    ...setBackToDraftOf(journal.head.passes.map((pass) => pass.objectApiName)).map(
+      (objectApiName) => ({
+        objectApiName,
+        pages: () => undoIdsOf(journal, objectApiName, unendedOf(start, objectApiName)),
+      }),
+    ),
+    ...alongToRead(journal).map(({ objectApiName, spool }) => ({
+      objectApiName,
+      pages: async function* () {
+        yield* (await spool()).pages(objectApiName);
+      },
+    })),
+  ];
+  let named = 0;
+  for (const { objectApiName, pages } of read) {
+    const inDraft: string[] = [];
+    let drafts = 0;
+    try {
+      const categories = await statusCategories(queryOf(org), STATUS_LIFECYCLES[objectApiName]);
+      if (!categories) throw new Error(`the statuses of ${objectApiName} could not be read`);
+      for await (const page of pages()) {
+        for (const row of await readRecordsById(org, objectApiName, ['Status'], page)) {
+          const draft = categories.categoryOf.get(String(row.Status)) === 'Draft';
+          if (!draft || typeof row.Id !== 'string') continue;
+          drafts++;
+          if (inDraft.length < DRAFTS_NAMED) inDraft.push(row.Id);
+        }
+      }
+    } catch (err: unknown) {
+      named++;
+      notes.push(
+        `${objectApiName}: whether the records brought back are in Draft could not be read ` +
+          `(${extractErrorMessage(err)}). The emptying was run by a version of SandForge that ` +
+          'set records past Draft back to Draft for the delete without keeping the status each ' +
+          'had: one that was activated before it may be a draft now.',
+      );
+      continue;
+    }
+    if (drafts === 0) continue;
+    named += drafts;
+    const more = drafts - inDraft.length;
+    notes.push(
+      `${objectApiName}: ${drafts.toLocaleString('en-US')} record(s) came back as Draft: ` +
+        inDraft.join(', ') +
+        `${more > 0 ? `, and ${more.toLocaleString('en-US')} more` : ''}. The emptying was run ` +
+        'by a version of SandForge that set records past Draft back to Draft for the delete ' +
+        'without keeping the status each had: one that was activated before the emptying is to ' +
+        'be activated again.',
+    );
+  }
+  return named;
 }
 
 /** Bring back what the run deleted: see the module's comment. */
@@ -517,7 +613,12 @@ export async function undoEmpty(deps: EmptyUndoDeps): Promise<EmptyUndoOutcome> 
   const drafted = await journal.drafted();
   // Stopped before the statuses are given back, the undo is not through.
   if (drafted.length > 0 && stopped()) cancelled = true;
-  const leftInDraft = await giveStatusesBack(deps, drafted, cancelled, notes);
+  const leftInDraft =
+    head.keepsStatuses === true
+      ? await giveStatusesBack(deps, drafted, cancelled, notes)
+      : cancelled
+        ? 0
+        : await draftsOfAnEarlierRun(deps, start, notes);
 
   // What the preview said would not come back, the run having gone through:
   // no undelete names it, and it is not back all the same.

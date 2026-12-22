@@ -147,11 +147,7 @@ describe('undoEmpty', () => {
     /** The orders emptied, the activated one set back to Draft first. */
     async function emptied(): Promise<{ org: MemoryEmptyOrg; journal: EmptyJournal }> {
       const org = new MemoryEmptyOrg(emptySalesSpecs());
-      const journal = await journalOf(
-        org,
-        [{ objectApiName: 'Order', records: 2 }],
-        [{ objectApiName: 'Order' }],
-      );
+      const journal = await journalOf(org, [{ objectApiName: 'Order', records: 2 }]);
       await emptyPasses({ org: { deletion: org, ids: org }, journal, resumed: false });
       await journal.ended('success', [], new Date());
       expect(org.live('Order')).toEqual([]);
@@ -217,26 +213,110 @@ describe('undoEmpty', () => {
       expect(statusOf(org)).toBe('Activated');
     });
 
-    it('says that a run which did not keep the status brings it back a draft', async () => {
-      const { org, journal } = await emptied();
-      const file = join(journal.dir, JOURNAL_FILE);
-      const lines = readFileSync(file, 'utf8')
-        .split('\n')
-        .filter((line) => !line.includes('"drafted"'))
-        .map((line) => line.replace(/,"keepsStatuses":true/, ''));
-      writeFileSync(file, lines.join('\n'));
-      const older = await new EmptyJournalStore(root).open(ORG, journal.head.runId);
+    describe('emptied by a version that did not keep the status', () => {
+      /** `journal` as a version that kept no status of the records it set back to Draft wrote it. */
+      async function olderOf(journal: EmptyJournal): Promise<EmptyJournal> {
+        const file = join(journal.dir, JOURNAL_FILE);
+        const lines = readFileSync(file, 'utf8')
+          .split('\n')
+          .filter((line) => !line.includes('"drafted"'))
+          .map((line) => line.replace(/,"keepsStatuses":true/, ''));
+        writeFileSync(file, lines.join('\n'));
+        return new EmptyJournalStore(root).open(ORG, journal.head.runId);
+      }
 
-      const outcome = await undoEmpty({
-        org,
-        undelete: (ids) => org.undelete(ids),
-        journal: older,
+      /** Accounts emptied with a case, the orders going along on the route given. */
+      async function accountsEmptied(along: {
+        objectApiName: string;
+        condition?: string;
+      }): Promise<{ org: MemoryEmptyOrg; journal: EmptyJournal }> {
+        // The case comes back with its account here: what the orders do alone decides.
+        const org = new MemoryEmptyOrg(emptySalesSpecs(), {
+          facts: { childDeletedAloneThenParentLimbo: false },
+        });
+        const journal = await journalOf(
+          org,
+          [
+            { objectApiName: 'Case', records: 1 },
+            { objectApiName: 'Account', records: 2 },
+          ],
+          [along],
+        );
+        const run = await emptyPasses({
+          org: { deletion: org, ids: org },
+          journal,
+          resumed: false,
+        });
+        await journal.ended(run.status, [], new Date());
+        return { org, journal: await olderOf(journal) };
+      }
+
+      it('names the orders of its own pass that came back as Draft, and is partial', async () => {
+        const { org, journal } = await emptied();
+        const older = await olderOf(journal);
+        // The bin read, the org read, the undelete; the order statuses, then the orders' read.
+        expect(await undoCallsOf(older)).toBe(5);
+
+        const outcome = await undoEmpty({
+          org,
+          undelete: (ids) => org.undelete(ids),
+          journal: older,
+        });
+
+        expect(statusOf(org)).toBe('Draft');
+        expect(outcome.status).toBe('partial');
+        expect(outcome.notes).toEqual([
+          `Order: 2 record(s) came back as Draft: ${SALES.activatedOrder}, ${SALES.draftOrder}. ` +
+            'The emptying was run by a version of SandForge that set records past Draft back ' +
+            'to Draft for the delete without keeping the status each had: one that was ' +
+            'activated before the emptying is to be activated again.',
+        ]);
       });
 
-      expect(outcome.status).toBe('partial');
-      expect(outcome.notes.join()).toContain(
-        'Order: the records past Draft were set back to Draft',
-      );
+      it('names the orders that went along with their account and came back as Draft', async () => {
+        const { org, journal } = await accountsEmptied({
+          objectApiName: 'Order',
+          condition: 'AccountId != null',
+        });
+        expect(org.live('Order')).toEqual([]);
+
+        const outcome = await undoEmpty({ org, undelete: (ids) => org.undelete(ids), journal });
+
+        expect(statusOf(org)).toBe('Draft');
+        expect(outcome.status).toBe('partial');
+        expect(outcome.notes.join()).toContain(
+          `Order: 2 record(s) came back as Draft: ${SALES.activatedOrder}, ${SALES.draftOrder}.`,
+        );
+      });
+
+      it('is partial, and says so, when what went along can no longer be read', async () => {
+        const { org, journal } = await accountsEmptied({
+          objectApiName: 'Order',
+          condition: 'AccountId != null',
+        });
+        rmSync(journal.idsDirOf(journal.head.passes.length, 'Order'), { recursive: true });
+
+        const outcome = await undoEmpty({ org, undelete: (ids) => org.undelete(ids), journal });
+
+        expect(org.live('Order')).toHaveLength(2);
+        expect(outcome.status).toBe('partial');
+        expect(outcome.notes.join()).toContain(
+          'Order: whether the records brought back are in Draft could not be read',
+        );
+      });
+
+      it('says nothing of orders, and succeeds, when the run set none back to Draft', async () => {
+        // On a route the run read nothing of, no order was set back: the
+        // activated one kept its account, the draft one went with the other.
+        const { org, journal } = await accountsEmptied({ objectApiName: 'Order' });
+        expect(org.live('Order')).toEqual([SALES.activatedOrder]);
+
+        const outcome = await undoEmpty({ org, undelete: (ids) => org.undelete(ids), journal });
+
+        expect(org.live('Order')).toHaveLength(2);
+        expect(statusOf(org)).toBe('Activated');
+        expect(outcome).toMatchObject({ status: 'success', notes: [] });
+      });
     });
   });
 });
