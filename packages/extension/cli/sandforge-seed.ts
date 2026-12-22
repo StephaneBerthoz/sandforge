@@ -171,6 +171,7 @@ import { seedLocaleOf } from '../src/modules/seed/seedLocale.js';
 import { rolesOfADryRun, seedTargetOf } from '../src/modules/seed/seedPlatformRoles.js';
 import { seedDryRunVerdict, seedResultLines } from './seedRunLines.js';
 import { sayDryRunVerdict } from './dryRunVerdict.js';
+import { missingWords, shortHelp } from './shortHelp.js';
 import {
   SEED_STORAGE_EXCEEDED,
   seedFitBudgetOf,
@@ -1178,7 +1179,8 @@ export function parseArgs(argv: string[]): CliArgs {
   const scenario = get('--scenario');
   const rawObjects = collect('--object');
   if (!target) {
-    process.stderr.write('Missing --target. Run with --help.\n');
+    const short = (): string => shortHelp(HELP, 'seed');
+    process.stderr.write(missingWords('Missing --target.', short, args.includes('--json')));
     process.exit(2);
   }
   if (

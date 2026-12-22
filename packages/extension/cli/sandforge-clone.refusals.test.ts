@@ -132,15 +132,17 @@ describe('sandforge-clone, its refusals and what they name', () => {
   });
 
   describe('a line that lacks what a clone needs', () => {
-    it('names the flags missing, and the three things a clone starts from', () => {
+    it('names the flags missing, and the three things a clone starts from, then the short help', () => {
       expect(() => parseArgs(['node', 'sandforge-clone.ts', '--target', 'TGT'])).toThrow(
         ExitCalled,
       );
 
       expect(vi.mocked(process.exit)).toHaveBeenCalledWith(2);
-      expect(stderr).toBe(
-        'Missing what to clone: --record <id> for one record, --object <ApiName> for whole ' +
-          'tables, or --depth all for the whole org; --source <alias>. Run with --help for usage.\n',
+      expect(stderr).toMatch(
+        new RegExp(
+          '^Missing what to clone: --record <id> for one record, --object <ApiName> for whole ' +
+            'tables, or --depth all for the whole org; --source <alias>\\.\\n\\nsandforge clone — ',
+        ),
       );
       expect(missingFlagsWords(['--target'])).toBe(
         'Missing --target <alias>. Run with --help for usage.',

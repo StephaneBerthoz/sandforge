@@ -55,6 +55,7 @@ import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './s
 import { endWith, runExitCode } from './exitCodes.js';
 import { refusedLine, refusedSummary, wouldBeRefusedLine, type RunRefusal } from './runRefused.js';
 import { realRunWords, sayDryRunVerdict } from './dryRunVerdict.js';
+import { missingWords, shortHelp } from './shortHelp.js';
 import {
   AutopilotOrchestrator,
   type AutopilotPlanFit,
@@ -474,7 +475,9 @@ export function parseArgs(
   const target = get('--target');
   const objects = collect('--object');
   if (!source || !target || objects.length === 0) {
-    process.stderr.write('Missing --source, --target or --object. Run with --help.\n');
+    const short = (): string => shortHelp(HELP, 'autopilot');
+    const json = args.includes('--json');
+    process.stderr.write(missingWords('Missing --source, --target or --object.', short, json));
     process.exit(2);
   }
   // Copied into itself, every selected record was written again beside it:

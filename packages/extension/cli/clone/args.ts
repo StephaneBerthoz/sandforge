@@ -12,6 +12,7 @@ import { basename, dirname, resolve as resolvePath, sep } from 'node:path';
 import { z } from 'zod';
 import { fileConfigStore } from '../fileConfigStore.js';
 import { refuseTwoValues, refuseUnreadArguments, type CommandFlags } from '../commandLine.js';
+import { shortHelp } from '../shortHelp.js';
 import { maxRequestsOf, outOf } from '../dataopsVerify.js';
 import type {
   ForgeConfig,
@@ -2260,7 +2261,13 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     ...(!target ? ['--target'] : []),
   ];
   if (missing.length > 0 || !source || !target) {
-    process.stderr.write(`${missingFlagsWords(missing)}\n`);
+    // With --json the reason alone, which the answer of the exit reads from the last line.
+    const said = missingFlagsWords(missing);
+    process.stderr.write(
+      has('--json')
+        ? `${said}\n`
+        : `${said.replace(/ Run with --help for usage\.$/, '')}\n\n${shortHelp(HELP, 'clone')}`,
+    );
     process.exit(2);
   }
   // The flag says what a removal takes; on a clone it would do nothing, and is

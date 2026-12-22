@@ -221,6 +221,7 @@ import {
   type RunRefusal,
 } from './runRefused.js';
 import { realRunWords, sayDryRunVerdict, type DryRunVerdict } from './dryRunVerdict.js';
+import { missingWords, shortHelp } from './shortHelp.js';
 import { undeletableAnswer } from './undeletableAnswer.js';
 import {
   FILE_STORAGE_EXCEEDED,
@@ -1048,7 +1049,9 @@ export function parseArgs(
 
   const rawObjects = collect('--object');
   if (!source || !target || (rawObjects.length === 0 && !sfdmu)) {
-    process.stderr.write('Missing --source, --target or --object. Run with --help.\n');
+    const short = (): string => shortHelp(HELP, 'sync');
+    const json = args.includes('--json');
+    process.stderr.write(missingWords('Missing --source, --target or --object.', short, json));
     process.exit(2);
   }
 

@@ -113,6 +113,7 @@ import {
   type RunRefusal,
 } from './runRefused.js';
 import { realRunWords, sayDryRunVerdict, type DryRunVerdict } from './dryRunVerdict.js';
+import { missingWords, shortHelp } from './shortHelp.js';
 import { productionTargetRefusal, type TypedTarget } from './targetKind.js';
 import { relayTakes } from './relayWords.js';
 import { commandOf, typedWord } from './invocation.js';
@@ -546,7 +547,11 @@ export function parseArgs(
   const count = (flag: string): number => args.filter((arg) => arg === flag).length;
 
   const org = get('--org');
-  if (!org) refuseLine('Missing --org. Run with --help.');
+  if (!org) {
+    const short = (): string => shortHelp(HELP, 'dataops');
+    process.stderr.write(missingWords('Missing --org.', short, args.includes('--json')));
+    process.exit(2);
+  }
   if (!SF_ALIAS_RE.test(org)) refuseLine(`Not an sf alias: "${org}"`);
 
   const restoreId = get('--restore');

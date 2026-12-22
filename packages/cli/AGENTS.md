@@ -1,6 +1,6 @@
 # SandForge for an AI agent
 
-SandForge's commands copy, generate, mask and delete records in Salesforce orgs: a wrong line can empty a sandbox a team works in. Run nothing past a dry run without the person's go. `npx -y sandforge@<version> <command> --help` gives a command's flags and exit codes.
+SandForge's commands copy, generate, mask and delete records in Salesforce orgs: a wrong line can empty a sandbox a team works in. Run nothing past a dry run without the person's go. `npx -y sandforge@<version> <command> --help` gives a command's flags and exit codes, `--help | grep -A4 -- --<flag>` one of them; a line short of what the command needs prints its short help, exit 2.
 
 ## Rules
 
