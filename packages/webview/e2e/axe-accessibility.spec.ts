@@ -7700,6 +7700,85 @@ for (const theme of SCANNED_THEMES) {
       await expectReadable(page, theme);
     });
 
+    test('Organizations with a CLI Check again still does not find: restart, what to check, a report', async ({
+      page,
+    }) => {
+      await openPanel(bridge, page, 'orgs', theme);
+      await bridge.seedOrgs([]);
+      const missing = { available: false, orgCount: 0 };
+      await bridge.waitForMessage('org:cli-status', { timeout: 10_000 });
+      await answerAll(page, 'org:cli-status', 'org:cli-status:response', missing);
+      await page.getByTestId('org-cli-check-again').click();
+      await expect(page.getByTestId('org-cli-check-again')).toHaveAttribute('aria-busy', 'true');
+      await answerAll(page, 'org:cli-status', 'org:cli-status:response', missing);
+      await expect(page.getByTestId('org-cli-restart')).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId('org-cli-help-link')).toBeVisible();
+
+      await expectReadable(page, theme);
+    });
+
+    test('Organizations, the browser sign-in: which kind of org, then the wait for the login', async ({
+      page,
+    }) => {
+      await openPanel(bridge, page, 'orgs', theme);
+      await bridge.seedOrgs([]);
+      await page.getByTestId('org-auth-oauth_web').click();
+      await expect(page.getByTestId('org-web-sandbox')).toBeVisible();
+      await expectReadable(page, theme);
+
+      await page.getByTestId('org-web-sandbox').click();
+      await expect(page.getByTestId('org-web-wait')).toBeVisible();
+      await expectReadable(page, theme);
+    });
+
+    test('Organizations, Username / Password: which orgs refuse it, said before a login and after one that failed', async ({
+      page,
+    }) => {
+      await openPanel(bridge, page, 'orgs', theme);
+      await bridge.seedOrgs([]);
+      await page.getByTestId('org-auth-more').click();
+      await page.getByTestId('org-auth-usernamePassword').click();
+      await expect(page.getByTestId('org-browser-instead')).toBeVisible();
+      await expectReadable(page, theme);
+
+      await page.getByTestId('inline-alias-input').fill('dev');
+      await page.getByTestId('inline-username-input').fill('dev@example.com');
+      await page.getByTestId('inline-password-input').fill('typed');
+      await page.getByTestId('org-inline-connect').click();
+      const request = await bridge.waitForMessage('org:connect', { timeout: 10_000 });
+      await sendExtensionMessage(page, {
+        type: 'org:error',
+        id: 'err-password',
+        correlationId: String(request.id),
+        payload: { message: 'Login failed', code: 'AUTH_FAILED', retryable: false },
+      });
+      await expect(
+        page.getByTestId('org-connect-error').getByTestId('org-browser-instead'),
+      ).toBeVisible();
+      await expect(page.getByTestId('org-connect-help-link')).toBeVisible();
+      await expectReadable(page, theme);
+    });
+
+    test('Organizations, Reconnect of an org whose CLI login has ended: the browser sign-in filled in for it', async ({
+      page,
+    }) => {
+      await openPanel(bridge, page, 'orgs', theme);
+      const ended = { ...DEV_SANDBOX, status: 'expired', authMethod: 'sfdx_import' };
+      await bridge.seedOrgs([ended]);
+      await page.getByTestId(`org-reconnect-${ended.id}`).click();
+      const request = await bridge.waitForMessage('org:connect', { timeout: 10_000 });
+      await sendExtensionMessage(page, {
+        type: 'org:error',
+        id: 'err-login-ended',
+        correlationId: String(request.id),
+        payload: { message: 'Login ended', code: 'CLI_LOGIN_ENDED', retryable: false },
+      });
+      await expect(page.getByTestId('org-cli-login-ended')).toContainText(ended.alias);
+      await expect(page.getByTestId('inline-alias-input')).toHaveValue(ended.alias);
+
+      await expectReadable(page, theme);
+    });
+
     test('Organizations after an import that found no org: the browser sign-in opened', async ({
       page,
     }) => {
@@ -7732,7 +7811,7 @@ for (const theme of SCANNED_THEMES) {
       await openPanel(bridge, page, 'orgs', theme);
       await bridge.seedOrgs([]);
       await page.getByTestId('org-auth-oauth_web').click();
-      await page.getByTestId('inline-login-url-select').selectOption('custom');
+      await page.getByTestId('org-web-custom').click();
       const field = page.getByTestId('inline-my-domain-input');
       await field.fill('https://login.example.com');
       await expect(field).toHaveAttribute('aria-invalid', 'true');
@@ -7748,7 +7827,7 @@ for (const theme of SCANNED_THEMES) {
       await openPanel(bridge, page, 'orgs', theme);
       await bridge.seedOrgs([]);
       await page.getByTestId('org-auth-oauth_web').click();
-      await page.getByTestId('org-inline-connect').click();
+      await page.getByTestId('org-web-developer').click();
       const request = await bridge.waitForMessage('org:connect', { timeout: 10_000 });
       const developer = { ...DEV_SANDBOX, orgType: 'Developer' };
       await sendExtensionMessage(page, {
