@@ -134,6 +134,8 @@ function sentenceOf(
   if (stop.code === 'AUTOMATION_DECLINED' && muteOffered) {
     return 'forgeRun.gate.automationDeclinedMute';
   }
+  // A run from a record named by id, which no query chose.
+  if (stop.code === 'NO_ROOTS' && stop.roots?.named) return 'forgeRun.gate.noRootsNamed';
   // A sample's drawing past its share of what the source has left: said as
   // the drawing's, not as a run past all the source has left, with the way
   // its draw leaves — a drawing of the oldest in its own words, where it was

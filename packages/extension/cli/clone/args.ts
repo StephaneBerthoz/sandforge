@@ -407,7 +407,11 @@ Clone records and what each reaches, in place of one --record:
                          --fit and the flags a sample is drawn by.
   --record <id> --record <id>...
                          records named one by one, of one object, each cloned
-                         with what the clone of that record copies
+                         with what the clone of that record copies. One that is
+                         not in the source org, or that a --filter on its
+                         object leaves out, is said, and nothing under it is
+                         cloned; the run is refused when none is left
+                         (NO_ROOTS), exit 1, as the clone of one --record is
   --max-roots <n>        the most records a run takes this way, 1 to 2000
                                                           (default: 200)
                          A query that chooses more, without a LIMIT, is refused
@@ -1118,8 +1122,9 @@ Exit codes:
      whose dry run says a real run would be refused; a sample of it that
      could not be drawn (SAMPLE_STORAGE_UNREAD, SAMPLE_CANNOT_FIT,
      SAMPLE_TOO_LARGE), or whose draw leaves no root (SAMPLE_DRAW_EMPTY);
-     a query that chooses no record (NO_ROOTS) or more than --max-roots
-     (ROOTS_EXCEEDED), a --record or a --query no clone starts from
+     a query that chooses no record, or a --record that is not in the source
+     org or that a --filter on its object leaves out (NO_ROOTS), a query that
+     chooses more than --max-roots (ROOTS_EXCEEDED), a --record or a --query no clone starts from
      (ROOT_NEVER_CREATED), records that reach more than --max-read-total
      (READ_BOUND_EXCEEDED); a removal of a run that still
      writes its journal, or its preview, and a --resume of it, or of a run

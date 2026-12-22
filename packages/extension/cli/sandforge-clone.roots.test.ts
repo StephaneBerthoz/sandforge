@@ -523,6 +523,24 @@ describe('what a clone from records says of its roots', () => {
     ]);
   });
 
+  it('says of records named one by one those not in the source, and those their filter leaves out', () => {
+    const lines = rootsLines(
+      summary({
+        from: 'records',
+        query: undefined,
+        read: 1,
+        gone: [ROWS.energyOne],
+        outsideFilter: [ROWS.retail],
+        written: 1,
+      }),
+      at,
+    );
+    expect(lines).toContain(`roots not in SRC: 1 (${ROWS.energyOne}), none written`);
+    expect(lines).toContain(
+      `roots outside the filter on Account: 1 (${ROWS.retail}), none written, nor what is under them`,
+    );
+  });
+
   it('says what a dry run would write, the plan it kept, and a plan too old that was read again', () => {
     const lines = rootsLines(
       summary({ readAgain: { roots: 30, readAt: '2026-11-16T09:00:00.000Z' } }),
@@ -728,6 +746,64 @@ describe('a clone from records, run against the orgs', () => {
     expect(json<{ wouldBeRefusedCodes?: string[] }>().wouldBeRefusedCodes ?? []).not.toContain(
       'OBJECT_NAME_UNMATCHED',
     );
+  });
+
+  describe('of records named by id', () => {
+    const absent = sourceId('001', 999);
+    const RETAIL_ONLY = ['--filter', "Account=Industry = 'Retail'"];
+
+    it.each([
+      ['a record the source does not hold', ['--record', absent], []],
+      ['a record its filter leaves out', ['--record', ROWS.energyOne, ...RETAIL_ONLY], []],
+      ['a record the source does not hold, dry run', ['--record', absent], ['--dry-run']],
+      ['several, none in the source', ['--record', absent, '--record', sourceId('001', 998)], []],
+      [
+        'several its filter leaves out',
+        ['--record', ROWS.energyOne, '--record', ROWS.energyTwo, ...RETAIL_ONLY],
+        [],
+      ],
+    ])('refuses %s, exit 1, nothing written', async (_label, line, more) => {
+      const { target } = withOrgs();
+
+      expect(await run(argv(undefined, ...line, ...more, '--json'))).toBe(1);
+
+      expect(stderr.join('')).toContain('refused (NO_ROOTS): ');
+      expect(json<{ refused: { code: string } }>().refused.code).toBe('NO_ROOTS');
+      expect(target.creates).toEqual([]);
+    });
+
+    it('says why there is nothing to clone, and what to do', async () => {
+      withOrgs();
+      await run(argv(undefined, '--record', absent));
+      expect(stderr.join('')).toContain(
+        'The Account record to clone is not in the source org, or the user connected there ' +
+          'cannot see it: there is nothing to clone. Check its id, and which org the run reads.',
+      );
+
+      stderr.length = 0;
+      await run(argv(undefined, '--record', ROWS.energyOne, ...RETAIL_ONLY));
+      expect(stderr.join('')).toContain(
+        "or the run’s filter on Account (Industry = 'Retail') leaves it out: there is nothing to " +
+          'clone. Take that filter off, or check its id.',
+      );
+    });
+
+    it('clones those it finds, and nothing under one absent or that their filter leaves out', async () => {
+      const { target } = withOrgs();
+      const line = ['--record', ROWS.energyOne, '--record', ROWS.retail, '--record', absent];
+
+      expect(await run(argv(undefined, ...line, ...RETAIL_ONLY, '--json'))).toBeUndefined();
+
+      expect(sentNames(target.creates)).toMatchObject({ Account: ['Retail'], Contact: ['Retail'] });
+      expect(sentNames(target.creates).Opportunity).toEqual(['Deal 3']);
+      expect(json<RootsJson>().result.roots).toMatchObject({
+        asked: 3,
+        read: 1,
+        gone: [absent],
+        outsideFilter: [ROWS.energyOne],
+        written: 1,
+      });
+    });
   });
 
   it('says as written the records named by the 15 characters of their ids', async () => {

@@ -54,6 +54,10 @@ describe('forge run gate stops', () => {
       expect(forgeRunGateStopOf({ code: 'NO_ROOTS', roots: { objectApiName: 'Account' } })).toEqual(
         { code: 'NO_ROOTS', roots: { objectApiName: 'Account' } },
       );
+      // Named by id, its records are not said as chosen by a query.
+      expect(
+        forgeRunGateStopOf({ code: 'NO_ROOTS', roots: { objectApiName: 'Case', named: true } }),
+      ).toEqual({ code: 'NO_ROOTS', roots: { objectApiName: 'Case', named: true } });
       expect(forgeRunGateStopOf({ code: 'ROOTS_QUERY_REFUSED' })).toEqual({
         code: 'ROOTS_QUERY_REFUSED',
       });

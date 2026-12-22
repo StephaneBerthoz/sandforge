@@ -77,6 +77,7 @@ const stopSchema = z.object({
       total: z.number().int().nonnegative().optional(),
       fits: z.number().int().min(1).max(FORGE_ROOTS_MAX).optional(),
       ordered: z.literal(true).optional(),
+      named: z.literal(true).optional(),
       plan: z.enum(['gone', 'otherOrg', 'otherQuery', 'changed']).optional(),
     })
     .optional(),
@@ -335,6 +336,7 @@ const drawStop = object({
       total: sometimes(field(WHOLE, NOT_WHOLE), 0.5),
       fits: sometimes(field([1, 200, 2_000], [0, 2_001]), 0.5),
       ordered: sometimes(field([true], [false]), 0.5),
+      named: sometimes(field([true], [false]), 0.5),
       plan: sometimes(field(['gone', 'otherOrg', 'otherQuery', 'changed'], ['otherSha']), 0.5),
     }),
     0.35,

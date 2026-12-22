@@ -84,7 +84,8 @@ import { textLengthWithin } from './text-length.js';
  * - `ROOTS_QUERY_REFUSED`: its query cannot choose records — a clause that
  *   changes the rows it returns, an alias nothing traces, a WHERE, ORDER BY
  *   or LIMIT past the rules. Nothing was read.
- * - `NO_ROOTS`: its query chooses no record of the source.
+ * - `NO_ROOTS`: its query chooses no record of the source, or none of the
+ *   records it names by id is there for it to read.
  * - `ROOTS_EXCEEDED`: its query chooses more records than the run takes
  *   (`maxRoots`), and gives no LIMIT that holds it: refused before any other
  *   read, rather than cut at an order nobody chose.
@@ -267,6 +268,12 @@ export interface ForgeRunGateStop {
      * an ORDER BY it has.
      */
     ordered?: true;
+    /**
+     * Of a run that starts from no record (`NO_ROOTS`), that its records were
+     * named by id: none is in the source, or the filter on their object
+     * leaves them out. No query chose them, and none is to check.
+     */
+    named?: true;
   };
   /**
    * For a sample of the whole org stopped at its gate, what the page names of
@@ -514,6 +521,7 @@ const readStop = shape({
       total: optional(whole(nonNegative)),
       fits: optional(whole(within(1, FORGE_ROOTS_MAX))),
       ordered: optional(oneOf([true])),
+      named: optional(oneOf([true])),
       plan: optional(oneOf<RootsGatePlanRefusal>(['gone', 'otherOrg', 'otherQuery', 'changed'])),
     }),
   ),

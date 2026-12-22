@@ -500,6 +500,7 @@ import { fieldsNotWrittenLines } from './clone/fieldsNotWritten.js';
 import { mayHaveWritten, wroteSome } from '../src/modules/forge/wroteSome.js';
 import { gapDetail } from './clone/gapDetail.js';
 import { objectNamesRead } from './clone/objectNames.js';
+import { recordNotThereStop } from '../src/modules/forge/stages/RootsRead.js';
 import { refuseOneOrgBothWays } from './clone/sameAlias.js';
 import { refuseOneOrgTwice } from './oneOrgTwice.js';
 import { resumeRemovedRefusal } from './removal/resumeRemoved.js';
@@ -2272,8 +2273,15 @@ export function rootsLines(
   }
   if (roots.gone.length > 0) {
     lines.push(
-      `roots gone from ${at.source} since they were chosen: ${roots.gone.length} ` +
-        `(${someIds(roots.gone)}), none written`,
+      `roots ${roots.from === 'records' ? `not in ${at.source}` : `gone from ${at.source} since they were chosen`}: ` +
+        `${roots.gone.length} (${someIds(roots.gone)}), none written`,
+    );
+  }
+  const leftOut = roots.outsideFilter ?? [];
+  if (leftOut.length > 0) {
+    lines.push(
+      `roots outside the filter on ${object}: ${leftOut.length} (${someIds(leftOut)}), none ` +
+        'written, nor what is under them',
     );
   }
   const read = summary.readByObject.filter((entry) => entry.read > 0);
@@ -6244,15 +6252,22 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
           ),
         }
       : undefined;
-  // Every name of the line that is none of the source's, an object's first.
+  // Every name of the line that is none of the source's, an object's first;
+  // before them, the record it clones, which a dry run is refused for too.
   const namesRefused = [names.refused, exclusionsRefused].filter((r) => r !== undefined);
+  const notThere =
+    args.record !== undefined && args.roots === undefined && args.resume === undefined
+      ? recordNotThereStop(discovered.nodes[0], args.objectSoqlFilters)
+      : undefined;
   // All at once: told of one, then of the other, a CI job runs twice.
-  const refusedHere: RunRefusal[] = args.dryRun
-    ? []
-    : namesRefused.map(({ code, message }) => ({
-        code,
-        message: `${message} Nothing was read or written.`,
-      }));
+  const refusedHere: RunRefusal[] = notThere
+    ? [{ code: notThere.code, message: notThere.message }]
+    : args.dryRun
+      ? []
+      : namesRefused.map(({ code, message }) => ({
+          code,
+          message: `${message} Nothing was read or written.`,
+        }));
   if (refusedHere.length > 0) {
     const [refused, ...alsoRefused] = refusedHere;
     recordClone({ outcome: 'stopped', code: refused.code, context: runAudit().context() });
@@ -6277,7 +6292,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         ),
       );
     }
-    process.exit(2);
+    process.exit(notThere ? 1 : 2);
   }
   // Its summary names them again, with the rest of what the run found.
   for (const refusal of namesRefused) say(`  ${wouldBeRefusedLine(refusal)}`);

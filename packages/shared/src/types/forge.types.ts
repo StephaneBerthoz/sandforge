@@ -2909,6 +2909,12 @@ export interface ForgeRunRoots {
   asked: number;
   read: number;
   gone: string[];
+  /**
+   * Of the records named one by one, those in the source that the filter
+   * given their object leaves out: not written, nothing read under them, and
+   * not in `gone`. Absent when there were none.
+   */
+  outsideFilter?: string[];
   written: number;
   linked: number;
   failed: Array<{ id: string; reason: string }>;

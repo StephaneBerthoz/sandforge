@@ -426,6 +426,14 @@ object they reach is read from its whole table, nor held to 200 rows.
   aggregate, an alias that does not lead back to the object, or a WHERE,
   ORDER BY or LIMIT past the rules, is refused before anything is read
   (`ROOTS_QUERY_REFUSED`, exit `2` on the command line).
+- **A root that is not there.** Once the roots' object is read, a root the
+  source did not answer leaves the scope before anything is read under it
+  (`stages/RootsRead.ts`): kept, its children were written under no parent.
+  Of records named by id, those the filter on their object leaves out are told
+  from those the source does not hold (`ForgeRunRoots.outsideFilter`, `gone`),
+  and a run left with none is refused (`NO_ROOTS`), as the clone of one record
+  is. A resume and a retry keep theirs: what is under a root they wrote still
+  goes to the record written.
 - **Fixed once read.** A dry run keeps the ids it read as a plan
   (`roots/rootPlanStore.ts`): one JSON file of the org, the run's
   fingerprint, the query, when they were read and the ids sorted, with their

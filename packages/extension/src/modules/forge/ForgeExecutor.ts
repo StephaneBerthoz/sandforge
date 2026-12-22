@@ -124,6 +124,7 @@ import {
 } from './stages/ScopeResolver.js';
 import { bringsItsParentAlone, scopeOfTheRun } from './stages/ParentsBrought.js';
 import { sayWhatIsLeftOut } from './stages/LeftOutOfScope.js';
+import { leaveOutRootsNotRead } from './stages/RootsRead.js';
 import { OrphanExpander } from './stages/OrphanExpander.js';
 import {
   OPPORTUNITY_LINE_OBJECT,
@@ -2448,6 +2449,8 @@ interface ChosenRoots {
   readonly readingBound: number;
   /** What the source had left today, as the caller read it; absent when it would not say. */
   readonly sourceRequestsLeft?: number;
+  /** Those named by id the filter on their object left out, once it was read: `RootsRead.ts`. */
+  outsideFilter?: readonly string[];
 }
 
 interface ExecutionState {
@@ -12390,6 +12393,7 @@ export class ForgeExecutor {
    */
   private rootsResultOf(state: ExecutionState, roots: ChosenRoots): ForgeRunRoots {
     const gone: string[] = [];
+    const outsideFilter = new Set(roots.outsideFilter);
     const failed: ForgeRunRoots['failed'] = [];
     let read = 0;
     let written = 0;
@@ -12431,7 +12435,7 @@ export class ForgeExecutor {
     };
     for (const id of roots.ids) {
       if (!state.idsRead.has(id)) {
-        gone.push(id);
+        if (!outsideFilter.has(id)) gone.push(id);
         named(id, false);
         continue;
       }
@@ -12459,6 +12463,7 @@ export class ForgeExecutor {
       asked: roots.ids.size,
       read,
       gone,
+      ...(outsideFilter.size > 0 ? { outsideFilter: [...outsideFilter] } : {}),
       written,
       linked,
       failed,
@@ -13960,6 +13965,11 @@ export class ForgeExecutor {
       // stands all the same (`nextPage`).
       const records = cursor?.pass ? fetched.filter(cursor.pass.keep) : fetched;
       noteIdsRead(state, records);
+      if (allowDefer && !cursor) {
+        await leaveOutRootsNotRead(state, node.objectApiName, records.length, (soql) =>
+          this.deps.queryRecords(sourceOrgId, soql),
+        );
+      }
       this.keepWhatStatusesNeed(state, node, records, reached);
       const heldBack = this.holdBackWhatExclusionsCost(
         state,

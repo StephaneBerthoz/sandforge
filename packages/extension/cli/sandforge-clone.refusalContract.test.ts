@@ -31,6 +31,7 @@ import {
   ROWS,
   rootsSource,
   sourceConn,
+  sourceId,
   targetConn,
   volumeSource,
   type TargetSetup,
@@ -160,10 +161,9 @@ function cloneOrgs(over: CloneOrgs = {}): ArrangedOrgs {
   return { writes };
 }
 
-/** A clone of the records `query` chooses from SRC to TGT, with `extra`. */
-const lineOf = (query: string, ...extra: string[]): string[] => [
-  '--query',
-  query,
+/** A clone of the records `query` chooses from SRC to TGT, or of none it names, with `extra`. */
+const lineOf = (query: string | undefined, ...extra: string[]): string[] => [
+  ...(query === undefined ? [] : ['--query', query]),
   '--source',
   'SRC',
   '--target',
@@ -260,6 +260,15 @@ const TABLE: Array<RefusalRow & { orgs?: CloneOrgs }> = [
     code: 'NO_ROOTS',
     refusalClass: 'ForgeRunGateError',
     line: lineOf("SELECT Id FROM Account WHERE Industry = 'Mining'"),
+    exit: FAILED_EXIT,
+    dryRun: { as: 'refused', exit: FAILED_EXIT },
+    coded: true,
+  },
+  {
+    name: 'a record that is not in the source',
+    code: 'NO_ROOTS',
+    refusalClass: 'ForgeRunGateError',
+    line: lineOf(undefined, '--record', sourceId('001', 999)),
     exit: FAILED_EXIT,
     dryRun: { as: 'refused', exit: FAILED_EXIT },
     coded: true,
