@@ -572,8 +572,9 @@ mask:
   thousands such a space splits stays. Under one key, the same
   address or number gets the same replacement wherever it appears in the run,
   and another in the next window, as Fake and Hash. The markup of a rich text
-  stays as it is, and the values of its attributes are redacted as its text
-  is -- a `mailto:` link, an image's alternative text. A date, a span of
+  stays as it is, and so do its entities, a space written as one, `&nbsp;` or
+  `&#160;`, read as a space; the values of its attributes are redacted as its
+  text is -- a `mailto:` link, an image's alternative text. A date, a span of
   years, an amount, eight or nine digits run together (a case or an order
   number), and the digits of a link are left alone. What it does not
   recognize stays: the name of someone the record does not hold, a street

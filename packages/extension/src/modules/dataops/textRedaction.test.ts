@@ -240,6 +240,36 @@ describe('redactText', () => {
     expect(redacted).toBe(`Born ${REDACTED_VALUE_TOKEN}, assistant ${REDACTED_VALUE_TOKEN}.`);
   });
 
+  it('reads a space a rich text writes as an entity as a space, and keeps the entities around what it replaces', () => {
+    expect(
+      redactText('<p>Appeler le 06&nbsp;12&nbsp;34&nbsp;56&nbsp;78&nbsp;!</p>', {
+        known: CONTACT,
+        digest,
+      }),
+    ).toBe('<p>Appeler le *************5678&nbsp;!</p>');
+    expect(redactText('<p>Portable 07&#160;98&#160;76&#160;54&#160;32</p>', { digest })).toMatch(
+      /^<p>Portable \+3363998\d{4}<\/p>$/,
+    );
+    expect(
+      redactText('<p>IBAN FR14&nbsp;2004&nbsp;1010&nbsp;0505&nbsp;0001&nbsp;3M02&nbsp;606</p>', {
+        digest,
+      }),
+    ).toBe(`<p>IBAN ${REDACTION_TOKENS.iban}</p>`);
+    expect(redactText('<p>Card 4111&#xA0;1111&#xa0;1111&#x202F;1111.</p>', { digest })).toBe(
+      `<p>Card ${REDACTION_TOKENS.card}.</p>`,
+    );
+    expect(
+      redactText('<img alt="06&nbsp;12&nbsp;34&nbsp;56&nbsp;78">', { known: CONTACT, digest }),
+    ).toBe('<img alt="*************5678">');
+    // An amount so written stays, and so does any other entity.
+    for (const text of [
+      '<p>Budget 12&nbsp;500&nbsp;000&nbsp;€</p>',
+      '<p>R&amp;D 2024&amp;2025, &#9999999; &#x41;</p>',
+    ]) {
+      expect(redactText(text, { known: CONTACT, digest }), text).toBe(text);
+    }
+  });
+
   it('keeps the markup of a rich text, and redacts the values of its attributes', () => {
     const text =
       '<p style="color: rgb(255, 0, 0);">Call <b>Jean</b> at ' +
@@ -393,6 +423,13 @@ describe('knownValuesLeftIn', () => {
 
     expect(knownValuesLeftIn(pasted, CONTACT)).toEqual([CONTACT[3]]);
     expect(knownValuesLeftIn(redactText(pasted, { known: CONTACT, digest }), CONTACT)).toEqual([]);
+  });
+
+  it('finds the record’s phone a rich text splits by &nbsp;, as redact replaces it', () => {
+    const rich = '<p>Rappeler au 06&nbsp;12&nbsp;34&nbsp;56&nbsp;78</p>';
+
+    expect(knownValuesLeftIn(rich, CONTACT)).toEqual([CONTACT[3]]);
+    expect(knownValuesLeftIn(redactText(rich, { known: CONTACT, digest }), CONTACT)).toEqual([]);
   });
 
   it('finds the record’s phone a slash splits, as redact replaces it', () => {

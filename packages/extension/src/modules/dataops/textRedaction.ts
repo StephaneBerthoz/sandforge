@@ -187,6 +187,81 @@ export function withPlainSeparators(text: string): string {
 }
 
 /**
+ * A space a rich text writes as an entity: `&nbsp;`, another space by its
+ * name, or a character by its code, read as that character where it is a
+ * space or a hyphen ({@link withPlainSeparators}) and left as written else.
+ */
+const SPACE_ENTITY =
+  /&(?:(nbsp|ensp|emsp|thinsp|numsp|puncsp|hairsp)|#(\d{1,7})|#x([\da-f]{1,6}));/gi;
+
+/** The character each space a rich text writes by its name stands for. */
+const NAMED_SPACES: Readonly<Record<string, string>> = {
+  nbsp: '\u00a0',
+  ensp: '\u2002',
+  emsp: '\u2003',
+  thinsp: '\u2009',
+  numsp: '\u2007',
+  puncsp: '\u2008',
+  hairsp: '\u200a',
+};
+
+/** The character an entity stands for, if it is a space or a hyphen. */
+function spaceOfEntity(
+  name: string | undefined,
+  decimal: string | undefined,
+  hex: string | undefined,
+): string | undefined {
+  const sign =
+    name !== undefined
+      ? NAMED_SPACES[name.toLowerCase()]
+      : String.fromCodePoint(
+          Math.min(parseInt(decimal ?? hex ?? '', decimal !== undefined ? 10 : 16), 0x10ffff),
+        );
+  return sign !== undefined && /^[ -]$/.test(withPlainSeparators(sign)) ? sign : undefined;
+}
+
+/**
+ * A text as redact reads it, and where each character of what it reads stands
+ * in what is written. A rich text writes a no-break space as `&nbsp;`: a phone
+ * or an IBAN so written stayed in clear. Each such entity is read as the one
+ * character it stands for (`decoded`), then each space and hyphen as a space
+ * and a hyphen (`text`, {@link withPlainSeparators}): what is found in them
+ * is replaced in what is written, from `at` its start to `at` its end.
+ */
+function readable(written: string): {
+  decoded: string;
+  text: string;
+  at: (index: number) => number;
+} {
+  // From each index of what is read on, how many characters more what is written has before it.
+  const shifts: Array<[number, number]> = [];
+  let decoded = '';
+  let from = 0;
+  for (const entity of written.includes('&') ? written.matchAll(SPACE_ENTITY) : []) {
+    const sign = spaceOfEntity(entity[1], entity[2], entity[3]);
+    if (sign === undefined) continue;
+    decoded += written.slice(from, entity.index) + sign;
+    from = entity.index + entity[0].length;
+    shifts.push([decoded.length, from - decoded.length]);
+  }
+  if (shifts.length === 0) {
+    return { decoded: written, text: withPlainSeparators(written), at: (index) => index };
+  }
+  decoded += written.slice(from);
+  const at = (index: number): number => {
+    let low = 0;
+    let high = shifts.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (shifts[middle][0] <= index) low = middle + 1;
+      else high = middle;
+    }
+    return index + (low === 0 ? 0 : shifts[low - 1][1]);
+  };
+  return { decoded, text: withPlainSeparators(decoded), at };
+}
+
+/**
  * Thousands split by a no-break, a narrow or a thin space: an amount as
  * French typography writes one, "12 500 000 €". Read as split by spaces, it
  * became a phone number.
@@ -319,7 +394,7 @@ function* matchesOf(pattern: RegExp, text: string): Generator<{ index: number; f
  *
  * @param number - The number, its spaces and hyphens written as such ({@link withPlainSeparators}).
  * @param before - The text just before it, where the words that name an account are.
- * @param asWritten - The number as the text writes it.
+ * @param asWritten - The number as the text writes it, a space written as an entity read as one.
  */
 function numberReplacement(
   number: string,
@@ -476,7 +551,7 @@ export function knownValuesLeftIn<V extends KnownValue>(text: string, values: re
       rest = rest.split(value.masked).join(' ');
     }
   }
-  const plain = withPlainSeparators(rest);
+  const { text: plain } = readable(rest);
   return values.filter((value) => holdsValue(plain, value));
 }
 
@@ -499,7 +574,7 @@ function redactPlain(written: string, known: Known, digest: (input: string) => s
   if (written.trim() === '') return written;
   // Looked for with its spaces and hyphens written as such, each found where
   // it stands in what is written.
-  const text = withPlainSeparators(written);
+  const { decoded, text, at: writtenAt } = readable(written);
   const links = linksOf(text);
   const inLink = (index: number): boolean =>
     links.some(([start, end]) => index >= start && index < end);
@@ -532,7 +607,7 @@ function redactPlain(written: string, known: Known, digest: (input: string) => s
   for (const { index, found: number } of matchesOf(NUMBER_IN_TEXT, text)) {
     if (inLink(index)) continue;
     const before = text.slice(Math.max(0, index - ACCOUNT_LOOKBACK), index);
-    const asWritten = written.slice(index, index + number.length);
+    const asWritten = decoded.slice(index, index + number.length);
     const replacement = numberReplacement(number, before, known, digest, asWritten);
     if (replacement !== undefined) add(index, number.length, 4, replacement);
   }
@@ -550,10 +625,10 @@ function redactPlain(written: string, known: Known, digest: (input: string) => s
   for (const each of found) {
     const start = startPast(each, at);
     if (start === undefined) continue;
-    redacted += written.slice(at, start) + each.replacement;
+    redacted += written.slice(writtenAt(at), writtenAt(start)) + each.replacement;
     at = each.end;
   }
-  return redacted + written.slice(at);
+  return redacted + written.slice(writtenAt(at));
 }
 
 /** A tag with the values of its attributes redacted, its names and its layout kept. */
@@ -573,7 +648,8 @@ function redactTag(tag: string, known: Known, digest: (input: string) => string)
 /**
  * A text with the personal data it holds replaced, and the rest as it was:
  * see the module's comment for what is replaced, and by what. The markup of a
- * rich text stays as it is; the values of its attributes — a `mailto:` link,
+ * rich text stays as it is, and so do its entities, a space written as one,
+ * `&nbsp;`, read as a space; the values of its attributes — a `mailto:` link,
  * an image's alternative text — are redacted as its text is. Given its
  * field's length, the redacted text is then held to it (`withinLength`).
  *
