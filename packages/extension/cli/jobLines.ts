@@ -13,14 +13,12 @@
  * short has its `inFlightCall`.
  */
 
-import type { ForgeUndoStatus } from '@sandforge/shared';
 import type { JobAnswered } from '../src/modules/sync/inFlightJob.js';
-import { minuteOf, type InFlightCall } from './inFlightCall.js';
+import { minuteOf } from './inFlightCall.js';
 import { sweepOptionWords } from './removal/sweepCli.js';
 import { bulkJobSeconds } from '../src/core/engine/bulkJobCost.js';
 import { SWEEP_TRAIL_MS } from '../src/modules/forge/ForgeRunSweep.js';
 import type { SyncRunCall, SyncRunKept } from '../src/modules/sync/SyncRunCreations.js';
-import { removalLeavesRunOpen, statusLeavingRunOpen } from '../src/modules/sync/removalLeftOpen.js';
 
 /** The flag that settles, at the person's word, a job the org can no longer be asked about (`unreadJobs.ts`). */
 export const ACCEPT_UNREAD_JOB = '--accept-unread-job';
@@ -173,34 +171,6 @@ export function jobsUnanswered(answered: readonly JobAnswered[]): JobUnanswered[
       return [{ ...said, state: read.state }];
     },
   );
-}
-
-/**
- * Whether a removal leaves of its run a REST call no sweep settled, or a
- * Bulk API job the run's file holds no answer of: either may have left
- * records in the org that no file names, and the removal ends as one that
- * left records (exit 3), however its own deletes went. The rule is the one
- * of every removal of a Seed or a Sync run (`removalLeavesRunOpen`), told
- * the jobs this command left unanswered.
- */
-export function leavesCallsOpen(
-  call: InFlightCall | undefined,
-  answered: readonly JobAnswered[],
-): boolean {
-  return removalLeavesRunOpen(call, jobsUnanswered(answered).length);
-}
-
-/**
- * A removal's status once its run's calls and jobs are read: `partial` for a
- * removal that took all it set out to but leaves a call or a job unsettled
- * ({@link leavesCallsOpen}), as `statusLeavingRunOpen` says it.
- */
-export function statusWithCallsOpen(
-  status: ForgeUndoStatus,
-  call: InFlightCall | undefined,
-  answered: readonly JobAnswered[],
-): ForgeUndoStatus {
-  return statusLeavingRunOpen(status, call, jobsUnanswered(answered).length);
 }
 
 /** A job the org could not be asked about that this command settled at the person's word, as its `--json` names it. */

@@ -100,7 +100,8 @@ import {
   type InFlightCall,
   type OrgClock,
 } from './inFlightCall.js';
-import { jobsJson, leavesCallsOpen, statusWithCallsOpen } from './jobLines.js';
+import { jobsJson, jobsUnanswered as unansweredJobsOf } from './jobLines.js';
+import { statusLeavingRunOpen } from '../src/modules/sync/removalLeftOpen.js';
 import { acceptedJobsIn, readJobs, withSettledJobs } from './unreadJobs.js';
 import {
   ACCEPT_FLAGS,
@@ -3645,8 +3646,10 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     for (const line of nothingToRemoveLines(removedAt, call, args.target, words, 0, accepted)) {
       say(line);
     }
-    output(leavesCallsOpen(call, jobs) ? 'partial' : 'success', [], 0);
-    if (leavesCallsOpen(call, jobs)) process.exit(RECORDS_LEFT_EXIT);
+    // No job is read back here: what is left open is the call.
+    const left = statusLeavingRunOpen('success', call, 0);
+    output(left, [], 0);
+    if (left !== 'success') process.exit(RECORDS_LEFT_EXIT);
     return;
   }
 
@@ -3985,7 +3988,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   // of the run it refused does, and is named with the org's answer: said in
   // the JSON alone, it ended success, exit 0. So does a call or a job left open.
   const swept = removalStatusWithSweep(statusWithSetsTaken(outcome.result.status, emptied), sweep);
-  const status = statusWithCallsOpen(swept, call, jobs);
+  const status = statusLeavingRunOpen(swept, call, unansweredJobsOf(jobs).length);
   if (args.json) for (const line of setsRefusedLines(emptied, args.target)) say(line);
   // What it deleted, against what the seed wrote, for the next storage gate
   // of the org: freed, it is no longer taken off what `/limits` says.
