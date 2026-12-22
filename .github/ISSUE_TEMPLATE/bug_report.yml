@@ -40,7 +40,7 @@ body:
     id: doctor
     attributes:
       label: Output of `npx sandforge doctor --json`
-      description: What this machine holds to run SandForge. It names no alias, username, URL or Organization Id; read it before you paste it.
+      description: For the command line or the MCP server, what this machine holds to run them. It names no alias, username, URL or Organization Id; read it before you paste it.
       render: json
   - type: dropdown
     id: module
