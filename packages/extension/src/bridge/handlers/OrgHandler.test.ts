@@ -319,7 +319,11 @@ describe('OrgHandler', () => {
         }),
       );
 
-      expect(loginWeb).toHaveBeenCalledWith('uat', 'https://test.salesforce.com');
+      expect(loginWeb).toHaveBeenCalledWith(
+        'uat',
+        'https://test.salesforce.com',
+        expect.any(AbortSignal),
+      );
     });
   });
 

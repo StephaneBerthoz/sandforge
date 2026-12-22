@@ -750,7 +750,11 @@ describe('ExtensionHandlers', () => {
       );
       await vi.waitFor(() => expect(posted.length).toBeGreaterThanOrEqual(1));
 
-      expect(sfdxBridge.loginWeb).toHaveBeenCalledWith('my-org', 'https://login.salesforce.com');
+      expect(sfdxBridge.loginWeb).toHaveBeenCalledWith(
+        'my-org',
+        'https://login.salesforce.com',
+        expect.any(AbortSignal),
+      );
       await vi.waitFor(() => expect(orgManager.getAllOrgs()).toHaveLength(1));
       expect(orgManager.getAllOrgs()[0].orgId).toBe('00D1');
       expect(sfdxBridge.listOrgs).not.toHaveBeenCalled();

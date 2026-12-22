@@ -1,12 +1,19 @@
 import { EventEmitter } from 'node:events';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { SfdxBridge } from './SfdxBridge';
+import type { BrowserLoginRun } from './sfBrowserLogin';
 import type { CliTokenReader, JwtLoginRequest, OrgKindReader, OrgSession } from './SfdxBridge';
 
 vi.mock('child_process', () => ({
   exec: vi.fn(),
   execFile: vi.fn(),
 }));
+
+/** The browser sign-in's own run; sfBrowserLogin.test.ts starts the real one. */
+const runBrowserLogin = vi.hoisted(() =>
+  vi.fn<(words: string[], options: { signal?: AbortSignal }) => Promise<BrowserLoginRun>>(),
+);
+vi.mock('./sfBrowserLogin.js', () => ({ runBrowserLogin }));
 
 /** The connection the default org-kind reader opens, through the lazy boundary. */
 const jsforceConnection = vi.hoisted(() => ({
@@ -340,15 +347,18 @@ describe('SfdxBridge.loginWeb', () => {
     Object.defineProperty(process, 'platform', { value: realPlatform });
   });
 
-  it('runs sf org login web with the login origin, the alias and --json, and no shell', async () => {
+  /** The browser sign-in's run answers with this. */
+  const answers = (run: Partial<BrowserLoginRun>): void => {
+    runBrowserLogin.mockResolvedValue({ stdout: '', stderr: '', ...run });
+  };
+
+  it('runs sf org login web with the login origin, the alias and --json', async () => {
     Object.defineProperty(process, 'platform', { value: 'linux' });
-    const calls = scriptCli([{ stdout: loginOutput(SIGNED_IN) }]);
+    answers({ stdout: loginOutput(SIGNED_IN) });
 
     await new SfdxBridge().loginWeb('my-org', 'https://Acme.my.salesforce.com/');
 
-    expect(exec).not.toHaveBeenCalled();
-    expect(calls[0].file).toBe('sf');
-    expect(calls[0].args).toEqual([
+    expect(runBrowserLogin.mock.calls[0][0]).toEqual([
       'org',
       'login',
       'web',
@@ -358,16 +368,15 @@ describe('SfdxBridge.loginWeb', () => {
       'my-org',
       '--json',
     ]);
-    expect(calls[0].stdinEnded).toBe(true);
   });
 
   it('leaves the alias out when none is given', async () => {
     Object.defineProperty(process, 'platform', { value: 'linux' });
-    const calls = scriptCli([{ stdout: loginOutput(SIGNED_IN) }]);
+    answers({ stdout: loginOutput(SIGNED_IN) });
 
     await new SfdxBridge().loginWeb('', 'https://test.salesforce.com');
 
-    expect(calls[0].args).toEqual([
+    expect(runBrowserLogin.mock.calls[0][0]).toEqual([
       'org',
       'login',
       'web',
@@ -377,20 +386,28 @@ describe('SfdxBridge.loginWeb', () => {
     ]);
   });
 
-  it('double-quotes every argument on the command line cmd.exe runs', async () => {
+  it('double-quotes every word of the command line cmd.exe runs', async () => {
     Object.defineProperty(process, 'platform', { value: 'win32' });
-    const calls = scriptCli([{ stdout: loginOutput(SIGNED_IN) }]);
+    answers({ stdout: loginOutput(SIGNED_IN) });
 
     await new SfdxBridge().loginWeb('my-org', 'https://Acme.my.salesforce.com/');
 
-    expect(execFile).not.toHaveBeenCalled();
-    expect(calls[0].command).toBe(
-      'sf "org" "login" "web" "--instance-url" "https://acme.my.salesforce.com" "--alias" "my-org" "--json"',
+    expect(runBrowserLogin.mock.calls[0][0].join(' ')).toBe(
+      '"org" "login" "web" "--instance-url" "https://acme.my.salesforce.com" "--alias" "my-org" "--json"',
     );
   });
 
+  it('hands over what cancels it', async () => {
+    answers({ stdout: loginOutput(SIGNED_IN) });
+    const { signal } = new AbortController();
+
+    await new SfdxBridge().loginWeb('uat', 'https://test.salesforce.com', signal);
+
+    expect(runBrowserLogin.mock.calls[0][1].signal).toBe(signal);
+  });
+
   it('returns the org the CLI signed in to', async () => {
-    scriptCli([{ stdout: loginOutput(SIGNED_IN) }]);
+    answers({ stdout: loginOutput(SIGNED_IN) });
 
     expect(await new SfdxBridge().loginWeb('uat', 'https://test.salesforce.com')).toEqual(
       SIGNED_IN,
@@ -398,24 +415,22 @@ describe('SfdxBridge.loginWeb', () => {
   });
 
   it("surfaces the CLI's own message when the sign-in fails", async () => {
-    scriptCli([
-      {
-        stdout: JSON.stringify({
-          status: 1,
-          name: 'AuthCodeExchangeError',
-          message: 'Error authenticating with auth code due to: invalid_grant',
-        }),
-        error: Object.assign(new Error('Command failed: sf org login web'), { code: 1 }),
-      },
-    ]);
+    answers({
+      stdout: JSON.stringify({
+        status: 1,
+        name: 'AuthCodeExchangeError',
+        message: 'Error authenticating with auth code due to: invalid_grant',
+      }),
+      failure: { message: 'sf org login web ended with exit code 1.', code: 1 },
+    });
 
     await expect(new SfdxBridge().loginWeb('uat', 'https://test.salesforce.com')).rejects.toThrow(
       'Error authenticating with auth code due to: invalid_grant',
     );
   });
 
-  it('says the sign-in did not finish when the CLI is killed on its timeout', async () => {
-    scriptCli([{ error: Object.assign(new Error('Command failed'), { killed: true }) }]);
+  it('says the sign-in did not finish when the CLI is ended at its time limit', async () => {
+    answers({ failure: { message: 'sf did not finish within 120 s', killed: true } });
 
     await expect(new SfdxBridge().loginWeb('uat', 'https://test.salesforce.com')).rejects.toThrow(
       'sf org login web did not finish within 120 s.',

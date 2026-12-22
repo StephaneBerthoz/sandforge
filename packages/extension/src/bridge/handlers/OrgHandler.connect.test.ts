@@ -299,6 +299,50 @@ describe('org:connect answers on every branch', () => {
     expect(replies[0].type).toBe('org:error');
   });
 
+  it('ends the browser sign-in it is told to cancel, and answers CANCELLED without a toast', async () => {
+    let signal: AbortSignal | undefined;
+    const findOrg = vi.fn();
+    deps.sfdxBridge = {
+      isCliAvailable: vi.fn().mockResolvedValue(true),
+      // As the bridge does: it waits for the browser until its signal ends the run.
+      loginWeb: vi.fn(
+        (_alias: string, _url: string, stop: AbortSignal) =>
+          new Promise((_resolve, reject) => {
+            signal = stop;
+            stop.addEventListener('abort', () => reject(new Error('sf did not finish')));
+          }),
+      ),
+      findOrg,
+    } as unknown as HandlerDeps['sfdxBridge'];
+    const handler = new OrgHandler(deps);
+
+    const signIn = handler.handle(connectMsg({ authMethod: 'oauth_web' }));
+    await vi.waitFor(() => expect(signal).toBeDefined());
+    await handler.handle(
+      inboundRequest({
+        id: 'req-cancel',
+        type: 'org:connect:cancel',
+        timestamp: Date.now(),
+        payload: { requestId: 'req-connect' },
+      }),
+    );
+    await signIn;
+
+    expect(signal?.aborted).toBe(true);
+    const replies = terminalReplies(deps);
+    expect(replies).toHaveLength(1);
+    expect(replies[0]).toMatchObject({
+      type: 'org:error',
+      correlationId: 'req-connect',
+      payload: { code: 'CANCELLED' },
+    });
+    expect(findOrg).not.toHaveBeenCalled();
+    const posted = (deps.broker.postToWebview as ReturnType<typeof vi.fn>).mock.calls.map(
+      ([message]) => (message as { type: string }).type,
+    );
+    expect(posted).not.toContain('notification');
+  });
+
   it('answers when credentials are missing', async () => {
     await new OrgHandler(deps).handle(connectMsg({ authMethod: 'usernamePassword' }));
 

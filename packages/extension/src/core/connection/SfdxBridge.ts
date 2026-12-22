@@ -37,6 +37,7 @@ import type { FileRun } from './sfRun.js';
 import type { SfDocument } from './sfDocument.js';
 import { sfDocumentOf } from './sfDocument.js';
 import { SfNoAnswerError, sfIsMissing } from './SfNoAnswerError.js';
+import { runBrowserLogin } from './sfBrowserLogin.js';
 import { homedir } from 'node:os';
 import { logger } from '../../logger.js';
 import { listCliOrgs, type CliOrgOnFile } from './sfCliOrgs.js';
@@ -1123,11 +1124,12 @@ export class SfdxBridge {
   /**
    * Sign in through the browser: `sf org login web --json`.
    *
+   * @param signal - Aborted when the person cancels: `sf` is ended, whole.
    * @returns The org the CLI signed in to. `sf org list` sorts every org the
    *   CLI holds by alias, so only this answer names the one just authorized.
    * @throws With the CLI's own message when the sign-in fails or runs out of time.
    */
-  async loginWeb(alias: string, instanceUrl: string): Promise<CliLogin> {
+  async loginWeb(alias: string, instanceUrl: string, signal?: AbortSignal): Promise<CliLogin> {
     // The same characters the payload schema allows, checked again where the
     // alias reaches a command line.
     if (alias && !/^[\w.-]+$/.test(alias)) {
@@ -1144,8 +1146,11 @@ export class SfdxBridge {
       args.push({ value: '--alias', role: 'flag' }, { value: alias, role: 'alias' });
     }
     args.push({ value: '--json', role: 'flag' });
+    const words = args.map((arg) =>
+      process.platform === 'win32' ? quoteForCmd(arg.value, arg.role) : arg.value,
+    );
     return this.signedIn(
-      await runSf(args, { timeoutMs: CLI_WEB_LOGIN_TIMEOUT_MS }),
+      await runBrowserLogin(words, { timeoutMs: CLI_WEB_LOGIN_TIMEOUT_MS, signal }),
       'sf org login web',
       alias,
       CLI_WEB_LOGIN_TIMEOUT_MS,

@@ -43,6 +43,7 @@ import { OrgCard } from './OrgCard';
 import { OrgEditDialog } from './OrgEditDialog';
 import type { OrgEditPayload } from './OrgEditDialog';
 import { DeviceCodePanel } from './DeviceCodePanel';
+import { BrowserSignInWait } from './BrowserSignInWait';
 import { CliStatusNotice } from './CliStatusNotice';
 import { useCliStatus } from './useCliStatus';
 import { DisconnectBackups, DisconnectCheckpoints, useKeptListing } from './DisconnectBackups';
@@ -553,6 +554,19 @@ export const OrgManagerPage: React.FC = () => {
   const connectFailure = connectMutation.error;
   const connectedOrgId = connectMutation.data?.orgId;
   const prevConnecting = useRef(connectLoading);
+  /** Whether the browser sign-in is waiting for its page to be filled in. */
+  const browserWaiting = connectLoading && triedMethod === 'oauth_web';
+  const connectRequestId = connectMutation.requestId;
+  /**
+   * Stop a browser sign-in: the host ends the `sf` that waits for it, which
+   * frees its port, and the form is there again to start another.
+   */
+  const stopBrowserSignIn = useCallback(() => {
+    if (connectRequestId) sendBridgeMessage('org:connect:cancel', { requestId: connectRequestId });
+    // It ends without an error, which is how a connection that worked ends.
+    prevConnecting.current = false;
+    connectReset();
+  }, [connectRequestId, connectReset]);
   useEffect(() => {
     if (prevConnecting.current && !connectLoading && !connectFailure) {
       setActiveMethod(null);
@@ -594,7 +608,6 @@ export const OrgManagerPage: React.FC = () => {
   // An import that named no org, from a CLI that holds more than one, is
   // answered with the list to tick: nothing was imported, and the request
   // ends here. Only the answer to this page's own request opens it.
-  const connectRequestId = connectMutation.requestId;
   useMessageListener('org:cli-orgs', (message: BaseMessage) => {
     if (!connectRequestId || message.correlationId !== connectRequestId) return;
     const listed = cliOrgChoicesOf((message as BaseMessage & { payload?: unknown }).payload);
@@ -603,14 +616,16 @@ export const OrgManagerPage: React.FC = () => {
     setCliChoice(listed);
   });
 
-  // The code panel replaces the form, the button with focus included; when it
-  // goes — cancelled, refused or expired — focus returns to the button that
-  // starts a new attempt instead of falling to the page.
-  const hadDeviceCode = useRef(false);
+  // What a sign-in shows while it waits replaces the form, the button with
+  // focus included; when it goes — cancelled, refused or expired — focus
+  // returns to the button that starts a new attempt instead of falling to the
+  // page.
+  const signInShown = shownDeviceCode !== null || browserWaiting;
+  const hadSignInShown = useRef(false);
   useEffect(() => {
-    if (hadDeviceCode.current && shownDeviceCode === null) submitRef.current?.focus();
-    hadDeviceCode.current = shownDeviceCode !== null;
-  }, [shownDeviceCode]);
+    if (hadSignInShown.current && !signInShown) submitRef.current?.focus();
+    hadSignInShown.current = signInShown;
+  }, [signInShown]);
 
   const resetForm = (): void => {
     setAlias('');
@@ -623,9 +638,10 @@ export const OrgManagerPage: React.FC = () => {
     setJwtKeyFile('');
   };
 
-  /** Close the method panel, stopping a device sign-in still waiting in it. */
+  /** Close the method panel, stopping a sign-in still waiting in it. */
   const closeMethodPanel = (): void => {
     if (deviceLoading) stopDeviceSignIn();
+    if (browserWaiting) stopBrowserSignIn();
     setActiveMethod(null);
     resetForm();
   };
@@ -1054,6 +1070,8 @@ export const OrgManagerPage: React.FC = () => {
 
             {shownDeviceCode ? (
               <DeviceCodePanel code={shownDeviceCode} onCancel={stopDeviceSignIn} />
+            ) : browserWaiting ? (
+              <BrowserSignInWait onCancel={stopBrowserSignIn} />
             ) : (
               <div className="grid gap-3 max-w-lg">
                 {activeMethod === 'jwt' && (

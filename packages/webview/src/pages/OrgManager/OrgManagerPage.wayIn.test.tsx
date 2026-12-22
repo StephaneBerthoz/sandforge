@@ -168,3 +168,49 @@ describe('the report of a connection that failed', () => {
     expect(fields.steps).toMatch(/^1\. Which button did you click\?$/m);
   });
 });
+
+describe('a browser sign-in that waits', () => {
+  const start = (): void => {
+    render(<OrgManagerPage />);
+    cliIs('found');
+    click('org-auth-oauth_web');
+    fireEvent.change(screen.getByTestId('inline-alias-input'), { target: { value: 'dev' } });
+    click('org-inline-connect');
+  };
+
+  it('is stopped by Cancel: the host is told which one, and the form is back as it was', () => {
+    start();
+    expect(screen.getByTestId('org-web-wait')).toBeDefined();
+    expect((screen.getByTestId('org-auth-sfdx_import') as HTMLButtonElement).disabled).toBe(true);
+
+    click('org-web-cancel');
+
+    expect(posted('org:connect:cancel').map((message) => message.payload)).toEqual([
+      { requestId: posted('org:connect')[0].id },
+    ]);
+    expect(screen.queryByTestId('org-web-wait')).toBeNull();
+    expect((screen.getByTestId('org-auth-sfdx_import') as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByTestId('inline-alias-input') as HTMLInputElement).value).toBe('dev');
+    expect(document.activeElement).toBe(screen.getByTestId('org-inline-connect'));
+
+    // The host's own answer comes after, and is no failure to show.
+    refuse('CANCELLED', 'Sign-in cancelled.');
+    expect(screen.queryByTestId('org-connect-error')).toBeNull();
+  });
+
+  it('is stopped by closing its panel too', () => {
+    start();
+    click('org-inline-close');
+    expect(posted('org:connect:cancel')).toHaveLength(1);
+    expect(screen.queryByTestId('org-inline-form')).toBeNull();
+  });
+
+  it('gives the form back with its failure', () => {
+    start();
+    refuse('OAUTH_WEB_FAILED', 'Error authenticating with auth code due to: invalid_grant');
+    expect(screen.queryByTestId('org-web-wait')).toBeNull();
+    expect(screen.getByTestId('org-connect-error')).toBeDefined();
+    expect(screen.getByTestId('org-inline-connect')).toBeDefined();
+    expect(posted('org:connect:cancel')).toHaveLength(0);
+  });
+});

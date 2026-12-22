@@ -168,8 +168,8 @@ export class OrgHandler implements DomainHandler {
   private readonly readSandboxTypes: NonNullable<OrgHandlerServices['readSandboxTypes']>;
 
   /**
-   * Device sign-ins still waiting, by the id of the `org:connect` request that
-   * started them, so `org:connect:cancel` can stop one.
+   * Browser and device sign-ins still waiting, by the id of the `org:connect`
+   * request that started them, so `org:connect:cancel` can stop one.
    */
   private readonly pendingSignIns = new Map<string, AbortController>();
 
@@ -847,21 +847,32 @@ export class OrgHandler implements DomainHandler {
     const loginUrl = this.resolveLoginUrl(msg, payload);
     if (!loginUrl) return;
 
+    const controller = new AbortController();
+    this.pendingSignIns.set(msg.id, controller);
     try {
       if (!(await this.requireCli(msg, 'OAuth web login runs through it.'))) return;
 
       const alias = payload.alias ?? '';
-      const login = await this.deps.sfdxBridge.loginWeb(alias, loginUrl);
+      const login = await this.deps.sfdxBridge.loginWeb(alias, loginUrl, controller.signal);
+      // A cancel that lands as the sign-in ends still wins: no org is added.
+      if (controller.signal.aborted) throw new Error('Sign-in cancelled.');
       // The org signed in to alone, as a JWT or device sign-in registers it.
       // Read back from `sf org list`, a browser sign-in called every org the
       // CLI holds — client and production orgs among them — and registered
       // each one.
       await this.importSignedInOrg(msg, login, 'OAuth');
     } catch (err: unknown) {
+      if (controller.signal.aborted) {
+        this.deps.log(`[INFO] org:oauth-web cancelled id=${msg.id}`);
+        this.failConnect(msg, 'Sign-in cancelled.', 'CANCELLED');
+        return;
+      }
       const message = extractErrorMessage(err);
       this.deps.log(`[ERR] org:oauth-web: ${message}`);
       sendNotification(this.deps, 'error', 'OAuth Failed', message);
       this.failConnect(msg, message, 'OAUTH_WEB_FAILED');
+    } finally {
+      this.pendingSignIns.delete(msg.id);
     }
   }
 
@@ -972,9 +983,10 @@ export class OrgHandler implements DomainHandler {
   }
 
   /**
-   * Stop the device sign-in an `org:connect` request is waiting on. That
-   * request answers for itself, on `org:error` with `CANCELLED`; one that has
-   * already finished is left as it ended.
+   * Stop the browser or device sign-in an `org:connect` request is waiting
+   * on, and the `sf` it started. That request answers for itself, on
+   * `org:error` with `CANCELLED`; one that has already finished is left as it
+   * ended.
    */
   private handleConnectCancel(msg: InboundRequest): void {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);

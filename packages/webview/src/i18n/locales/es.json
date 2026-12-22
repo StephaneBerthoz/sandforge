@@ -4534,6 +4534,8 @@
     "securityToken": "Token de seguridad",
     "securityTokenHint": "Opcional — necesario fuera de los intervalos de IP de confianza de la org",
     "openBrowser": "Abrir navegador",
+    "webWaiting": "La página de inicio de sesión de Salesforce se abre en su navegador. Inicie sesión allí: SandForge espera hasta dos minutos.",
+    "webWaitingClosed": "¿Cerró la página o eligió la org equivocada? Cancele y vuelva a empezar.",
     "oauthWeb": "Iniciar sesión en el navegador",
     "oauthDevice": "OAuth (Dispositivo)",
     "jwt": "JWT Bearer",

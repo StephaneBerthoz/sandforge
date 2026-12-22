@@ -4255,6 +4255,8 @@
     "securityToken": "セキュリティトークン",
     "securityTokenHint": "オプション - 組織の信頼済み IP 範囲の外からは必要",
     "openBrowser": "ブラウザを開く",
+    "webWaiting": "ブラウザーに Salesforce のログインページが開きます。そこでログインしてください。SandForge は最大 2 分間待ちます。",
+    "webWaitingClosed": "ページを閉じた場合や、別の組織を選んだ場合は、キャンセルしてやり直してください。",
     "oauthWeb": "ブラウザでログイン",
     "oauthDevice": "OAuth（デバイス）",
     "jwt": "JWT Bearer",

@@ -4534,6 +4534,8 @@
     "securityToken": "Token de sécurité",
     "securityTokenHint": "Optionnel — requis hors des plages d'adresses IP approuvées de l'org",
     "openBrowser": "Ouvrir le navigateur",
+    "webWaiting": "La page de connexion de Salesforce s'ouvre dans votre navigateur. Connectez-vous-y : SandForge l'attend deux minutes au plus.",
+    "webWaitingClosed": "Page fermée, ou mauvaise org choisie ? Annulez et recommencez.",
     "oauthWeb": "Se connecter dans le navigateur",
     "oauthDevice": "OAuth (Appareil)",
     "jwt": "JWT Bearer",
