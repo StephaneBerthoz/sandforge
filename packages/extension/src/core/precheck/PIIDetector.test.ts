@@ -98,6 +98,55 @@ describe('PIIDetector', () => {
       expect(result.piiFields[0].classification).toBe('PCI');
     });
 
+    it('names a card number, what authenticates a card and its expiry, by API name or label, English or French', () => {
+      const cases: Array<[string, string, string, string]> = [
+        ['Card_Number__c', 'Card_Number__c', 'string', 'credit_card_number'],
+        ['CardNumber__c', 'Ref', 'string', 'credit_card_number'],
+        ['CC_Number__c', 'CC Number', 'string', 'credit_card_number'],
+        ['PAN__c', 'PAN', 'string', 'credit_card_number'],
+        ['Ref__c', 'Numéro de carte bancaire', 'string', 'credit_card_number'],
+        ['CVV__c', 'CVV', 'string', 'credit_card_security'],
+        ['CVV2__c', 'Code', 'double', 'credit_card_security'],
+        ['Card_CVC__c', 'Card_CVC__c', 'encryptedstring', 'credit_card_security'],
+        ['Card_Security_Code__c', 'Code', 'string', 'credit_card_security'],
+        ['Card_PIN__c', 'PIN', 'string', 'credit_card_security'],
+        ['Ref__c', 'Cryptogramme visuel', 'string', 'credit_card_security'],
+        ['Mag_Stripe_Data__c', 'Data', 'textarea', 'credit_card_security'],
+        ['Card_Expiration_Date__c', 'Card_Expiration_Date__c', 'date', 'credit_card_expiry'],
+        ['Card_Expiry_Year__c', 'Year', 'picklist', 'credit_card_expiry'],
+        ['Credit_Card_Exp__c', 'Exp', 'string', 'credit_card_expiry'],
+        ['Ref__c', "Date d'expiration de la carte", 'string', 'credit_card_expiry'],
+      ];
+      for (const [apiName, label, type, pattern] of cases) {
+        const { piiFields } = detector.detectPII('Payment__c', [field(apiName, label, type)]);
+        expect(piiFields, `${apiName} "${label}"`).toEqual([
+          expect.objectContaining({ classification: 'PCI', pattern }),
+        ]);
+      }
+    });
+
+    it('takes no other card for a payment one, nor a word that only looks like one', () => {
+      const fields = [
+        field('Loyalty_Card_Number__c', 'Loyalty Card Number'),
+        field('Gift_Card_Expiry__c', 'Gift Card Expiry', 'date'),
+        field('Identity_Card_Expiration__c', 'Identity Card Expiration', 'date'),
+        field('Card_Type__c', 'Card Type', 'picklist'),
+        field('Card_Expired__c', 'Card Expired', 'boolean'),
+        field('Scorecard_Number__c', 'Scorecard Number'),
+        field('Pan_Size__c', 'Pan Size'),
+        field('Pinned__c', 'Pinned'),
+        field('Expiration_Date__c', 'Expiration Date', 'date'),
+        field('Security_Code__c', 'Security Code'),
+        field('Track__c', 'Track'),
+      ];
+      expect(detector.detectPII('Payment__c', fields).piiFields).toEqual([]);
+    });
+
+    it('names no external id or unique field by a card number, as a write may match on it', () => {
+      const key = { ...field('Card_Number__c', 'Card Number'), externalId: true };
+      expect(detector.detectPII('Payment__c', [key]).piiFields).toEqual([]);
+    });
+
     it('should detect IBAN and BankAccount fields as PCI', () => {
       const detector = new PIIDetector();
       const result = detector.detectPII('Payment__c', [

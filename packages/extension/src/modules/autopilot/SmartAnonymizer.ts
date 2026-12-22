@@ -7,7 +7,6 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 
 import type {
-  AnonymizationMethod,
   AutopilotAnonymizationRule,
   AnonymizedPersona,
   ApiName,
@@ -28,17 +27,26 @@ const CHOICE_TYPES: ReadonlySet<string> = new Set(['picklist', 'multipicklist'])
 /** The field types that hold a date. */
 const DATE_TYPES: ReadonlySet<string> = new Set(['date', 'datetime']);
 
+/** The field types that hold a number. */
+const NUMBER_TYPES: ReadonlySet<string> = new Set(['int', 'long', 'double', 'currency', 'percent']);
+
+/** Characters of the token `fake` writes where a persona has no value: `fake_` and 8 hex digits. */
+const FAKE_TOKEN_LENGTH = 13;
+
 /**
- * Whether a field of the type holds a date. Every method but `nullify` writes
- * a text into one — a token, a mask, a digest, a band of years — which the
- * target refuses with the record: the detector names a birthdate by the words
- * of its API name (`Birth_Date__c`), and a framework that requires `fake` of a
- * person's data wrote `fake_…` into it. A date is emptied, and a plan says so.
+ * Whether a field of the type takes no text: a picked value, a date, a number.
+ * Every method but `nullify` writes a text — a token, a mask, a digest, a band
+ * of years — which a picklist or a date refuses with the record, and a number
+ * with the whole call: the detector names a birthdate, a gender or a count of
+ * emails by the words of its name, and a framework that requires `fake` of a
+ * person's data wrote `fake_…` into it. Such a field is emptied, and a plan
+ * says so.
  *
  * @param fieldType - The field's Salesforce type, as the describe gives it.
  */
-export function holdsADate(fieldType: string | undefined): boolean {
-  return DATE_TYPES.has(fieldType?.toLowerCase() ?? '');
+export function takesNoText(fieldType: string | undefined): boolean {
+  const type = fieldType?.toLowerCase() ?? '';
+  return CHOICE_TYPES.has(type) || DATE_TYPES.has(type) || NUMBER_TYPES.has(type);
 }
 
 /** Field name mapping from Salesforce API names to persona properties */
@@ -386,6 +394,17 @@ export class PersonaRegistry {
 }
 
 /**
+ * A written value held to the characters its field takes: a digest of 32 in a
+ * field of 11, or a persona's street in one of 10, and the target refuses the
+ * record as too long.
+ */
+function fitted(value: unknown, fieldLength: number | undefined): unknown {
+  return typeof value === 'string' && fieldLength !== undefined && value.length > fieldLength
+    ? value.slice(0, fieldLength)
+    : value;
+}
+
+/**
  * Applies anonymization rules to records using 10 methods.
  * Uses PersonaRegistry for cross-object coherent fake data.
  */
@@ -446,17 +465,10 @@ export class SmartAnonymizer {
         // method makes up is refused by a restricted one, with the record that
         // carries it, and no method can draw one of a set it does not read.
         // Emptied, the field says nothing of the person — a gender, a marital
-        // status the detector names. A date is emptied too (`holdsADate`).
-        record[rule.fieldApiName] =
-          CHOICE_TYPES.has(rule.fieldType?.toLowerCase() ?? '') || holdsADate(rule.fieldType)
-            ? null
-            : this.applyMethod(
-                rule.method,
-                String(value),
-                rule.fieldApiName,
-                recordId,
-                rule.fieldType,
-              );
+        // status the detector names. A date and a number are emptied too.
+        record[rule.fieldApiName] = takesNoText(rule.fieldType)
+          ? null
+          : fitted(this.applyMethod(rule, String(value), recordId), rule.fieldLength);
       }
     }
 
@@ -464,16 +476,10 @@ export class SmartAnonymizer {
   }
 
   /** Apply a single anonymization method to a value. */
-  private applyMethod(
-    method: AnonymizationMethod,
-    value: string,
-    fieldApiName: string,
-    recordId: string,
-    fieldType: string | undefined,
-  ): unknown {
-    switch (method) {
+  private applyMethod(rule: AnonymizationRule, value: string, recordId: string): unknown {
+    switch (rule.method) {
       case 'fake':
-        return this.applyFake(value, fieldApiName, recordId, fieldType);
+        return this.applyFake(rule, recordId);
       case 'mask':
         return this.applyMask(value);
       case 'hash':
@@ -491,7 +497,7 @@ export class SmartAnonymizer {
       case 'age_band':
         return this.applyAgeBand(value);
       case 'generalize':
-        return this.applyGeneralize(value, fieldApiName);
+        return this.applyGeneralize(value, rule.fieldApiName);
       case 'constant':
         return '';
     }
@@ -508,12 +514,14 @@ export class SmartAnonymizer {
    * (`INVALID_EMAIL_ADDRESS`). A rule that does not say its field's type —
    * Forge's, which puts each address it writes under `.invalid` itself — gets
    * the token as it was.
+   *
+   * A text field shorter than the token takes its digits alone, as many as it
+   * holds: cut, `fake_` and the few digits left were soon one value for two
+   * records.
    */
   private applyFake(
-    _value: string,
-    fieldApiName: string,
+    { fieldApiName, fieldType, fieldLength }: AnonymizationRule,
     recordId: string,
-    fieldType: string | undefined,
   ): string {
     const persona = this.personaRegistry.getPersona(recordId);
     const personaKey = PERSONA_FIELD_MAP[fieldApiName];
@@ -533,7 +541,9 @@ export class SmartAnonymizer {
         // is called, the range the rest of the product writes.
         return `${FICTION_PHONE_PREFIX}${String(parseInt(token.slice(0, 8), 16) % 10_000).padStart(4, '0')}`;
       default:
-        return `fake_${token.slice(0, 8)}`;
+        return fieldLength !== undefined && fieldLength < FAKE_TOKEN_LENGTH
+          ? token.slice(0, fieldLength)
+          : `fake_${token.slice(0, 8)}`;
     }
   }
 

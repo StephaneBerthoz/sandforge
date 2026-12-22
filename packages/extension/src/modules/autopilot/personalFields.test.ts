@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import type { AutopilotAnonymizationRule, PIIFieldDetection } from '@sandforge/shared';
+import type {
+  AutopilotAnonymizationRule,
+  ComplianceFrameworkType,
+  PIIFieldDetection,
+} from '@sandforge/shared';
 import { PIIDetector } from '../../core/precheck/PIIDetector';
 import { ComplianceEngine } from './ComplianceEngine';
 import { SmartAnonymizer } from './SmartAnonymizer';
@@ -437,6 +441,159 @@ describe('every personal field, the mode everything', () => {
       for (const name of BIRTHDATES) {
         expect(planned[name], `${framework} ${name}`).toBe('nullify');
         expect(suggested[name], `${framework} ${name}`).toBe('nullify');
+      }
+    }
+  });
+});
+
+describe('what a run writes over the values it anonymizes', () => {
+  /** Every framework that anonymizes. */
+  const FRAMEWORKS: ComplianceFrameworkType[] = [
+    'gdpr',
+    'ccpa',
+    'hipaa',
+    'pci_dss',
+    'custom',
+    'every_personal_field',
+  ];
+
+  /** The plan and the row a run writes of a contact holding `values` in `fields`. */
+  function written(
+    framework: ComplianceFrameworkType,
+    fields: FieldDescribeResult[],
+    values: Record<string, unknown>,
+  ) {
+    const engine = new ComplianceEngine();
+    const describes = new Map([['Contact', { ...CONTACT, fields }]]);
+    const everything = framework === 'every_personal_field';
+    const profile = engine.buildProfile(
+      framework,
+      detectPersonalFields(new PIIDetector(), describes, undefined, everything),
+    );
+    const rules = engine.generateRules(profile);
+    const [row] = new SmartAnonymizer(undefined, 'fit-salt').anonymize(
+      [{ Id: '003xx000001', ...values }],
+      rules,
+      'Contact',
+    );
+    return {
+      row,
+      planned: Object.fromEntries(rules.map((r) => [r.fieldApiName, r.method])),
+      report: engine.generateReport(profile, rules, new Map(), 'src', 'tgt', fields.length),
+    };
+  }
+
+  /** A field labelled as Setup labels a new one: its name, its underscores spaces. */
+  const custom = (name: string, type: string, length?: number) =>
+    field(name, type, {
+      label: name.replace(/__c$/, '').replace(/_/g, ' '),
+      ...(length !== undefined ? { length } : {}),
+    });
+
+  it('empties a number named like personal data and plans it emptied, where a made-up text cost the whole call', () => {
+    const fields = [
+      custom('Email_Open_Count__c', 'double'),
+      custom('SSN_Last_4__c', 'int'),
+      custom('Health_Score__c', 'percent'),
+      custom('Patient_Balance__c', 'currency'),
+    ];
+    for (const framework of FRAMEWORKS) {
+      const { row, planned } = written(framework, fields, {
+        Email_Open_Count__c: 12,
+        SSN_Last_4__c: 6789,
+        Health_Score__c: 80,
+        Patient_Balance__c: 52000,
+      });
+      for (const { name } of fields) {
+        expect(row[name], `${framework} ${name}`).toBeNull();
+        expect(planned[name], `${framework} ${name}`).toBe('nullify');
+      }
+    }
+  });
+
+  it('writes no value longer than its field, and still a different one per record', () => {
+    const fields = [
+      custom('SSN__c', 'string', 11),
+      custom('Passport__c', 'string', 9),
+      custom('Religion__c', 'string', 20),
+    ];
+    for (const framework of FRAMEWORKS) {
+      const { row } = written(framework, fields, {
+        SSN__c: '123-45-6789',
+        Passport__c: '12AB34567',
+        Religion__c: 'Quaker',
+      });
+      for (const { name, length } of fields) {
+        const value = String(row[name] ?? '');
+        expect(value.length, `${framework} ${name}=${value}`).toBeLessThanOrEqual(length ?? 0);
+      }
+    }
+    const [a, b] = ['003xx000001', '003xx000002'].map(
+      (Id) => written('gdpr', fields, { Id, SSN__c: '123-45-6789' }).row.SSN__c,
+    );
+    expect(a).not.toBe(b);
+  });
+
+  it('leaves no letter of a religion, an origin or an opinion to read under CCPA', () => {
+    const fields = [
+      custom('Religion__c', 'string', 40),
+      custom('Ethnicity__c', 'string', 40),
+      custom('Political_Opinion__c', 'string', 40),
+    ];
+    const { row, planned } = written('ccpa', fields, {
+      Religion__c: 'Quaker',
+      Ethnicity__c: 'Basque',
+      Political_Opinion__c: 'Liberal',
+    });
+    expect(planned).toEqual({
+      Religion__c: 'hash',
+      Ethnicity__c: 'hash',
+      Political_Opinion__c: 'hash',
+    });
+    expect(JSON.stringify(row)).not.toMatch(/aker|sque|eral/);
+  });
+
+  it('masks a card number and empties what authenticates the card under PCI-DSS, which copied them all as the source held them', () => {
+    const fields = [
+      custom('Card_Number__c', 'string', 20),
+      custom('CVV__c', 'string', 4),
+      custom('Card_Pin__c', 'string', 8),
+      custom('Card_Expiration_Date__c', 'string', 10),
+      custom('Credit_Card_Expiry__c', 'string', 10),
+      custom('Card_Expiry_Month__c', 'picklist'),
+      custom('Magnetic_Stripe_Data__c', 'string', 80),
+    ];
+    const values = {
+      Card_Number__c: '4111 1111 1111 1111',
+      CVV__c: '123',
+      Card_Pin__c: '123456',
+      Card_Expiration_Date__c: '12/2027',
+      Credit_Card_Expiry__c: '12/2027',
+      Card_Expiry_Month__c: '12',
+      Magnetic_Stripe_Data__c: '%B4111111111111111^DOE/J^2712',
+    };
+    const { row, report } = written('pci_dss', fields, values);
+
+    expect(row).toEqual({
+      Id: '003xx000001',
+      Card_Number__c: '***************1111',
+      CVV__c: null,
+      Card_Pin__c: null,
+      Card_Expiration_Date__c: null,
+      Credit_Card_Expiry__c: null,
+      Card_Expiry_Month__c: null,
+      Magnetic_Stripe_Data__c: null,
+    });
+    // The report names the rule each field was written by.
+    expect(
+      Object.fromEntries(report.entries.map((e) => [e.fieldApiName, e.ruleApplied])),
+    ).toMatchObject({ Card_Number__c: 'pci-01', CVV__c: 'pci-02', Card_Expiry_Month__c: 'pci-02' });
+
+    // No framework that anonymizes leaves one as it was read.
+    for (const framework of FRAMEWORKS) {
+      const other = written(framework, fields, values).row;
+      for (const [name, held] of Object.entries(values)) {
+        expect(other[name], `${framework} ${name}`).not.toBe(held);
       }
     }
   });

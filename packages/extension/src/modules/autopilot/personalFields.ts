@@ -37,7 +37,7 @@ import type { EveryPersonalFieldKind } from '../dataops/everyPersonalField.js';
 import { suggestMaskingRule } from '../dataops/maskingSuggestion.js';
 import { hiddenClassifiedLine } from '../forge/forgeClassification.js';
 import type { ObjectDescribeResult } from './SchemaScanner.js';
-import { holdsADate } from './SmartAnonymizer.js';
+import { takesNoText } from './SmartAnonymizer.js';
 
 /** The detector's classification, in the compliance engine's categories. */
 const CATEGORY: Readonly<Record<PIIField['classification'], PIICategory>> = {
@@ -60,11 +60,41 @@ const SUGGESTED: Readonly<Record<PIICategory, AnonymizationMethod>> = {
 };
 
 /**
- * The method a detection suggests for a field of a type: a date is emptied,
- * whatever its category suggests (`holdsADate`).
+ * The detector's patterns for what authenticates a card: PCI-DSS keeps none of
+ * it, masked or not, where a card number keeps its last four digits.
  */
-function suggestedFor(category: PIICategory, type: string): AnonymizationMethod {
-  return holdsADate(type) ? 'nullify' : SUGGESTED[category];
+const CARD_AUTHENTICATION: ReadonlySet<string> = new Set([
+  'credit_card_security',
+  'credit_card_expiry',
+]);
+
+/**
+ * The method a detection suggests for a field of a type: a picked value, a
+ * date and a number are emptied whatever their category suggests
+ * (`takesNoText`), and so is what authenticates a card.
+ */
+function suggestedFor(category: PIICategory, type: string, pattern?: string): AnonymizationMethod {
+  return takesNoText(type) || (pattern !== undefined && CARD_AUTHENTICATION.has(pattern))
+    ? 'nullify'
+    : SUGGESTED[category];
+}
+
+/** What a detection says of its field, from the describe. */
+function fieldOf(
+  objectApiName: ApiName,
+  field: ObjectDescribeResult['fields'][number],
+): Pick<
+  PIIFieldDetection,
+  'objectApiName' | 'fieldApiName' | 'fieldLabel' | 'fieldType' | 'fieldLength'
+> {
+  return {
+    objectApiName,
+    fieldApiName: field.name,
+    fieldLabel: field.label,
+    fieldType: field.type,
+    // A describe gives a number a length of 0.
+    ...(field.length !== undefined && field.length > 0 ? { fieldLength: field.length } : {}),
+  };
 }
 
 /** How the detector found a field, in the profile's words. */
@@ -172,14 +202,11 @@ export function detectPersonalFields(
       if (!field) continue;
       const category = CATEGORY[detection.classification];
       detected.set(field.name, {
-        objectApiName,
-        fieldApiName: field.name,
-        fieldLabel: field.label,
-        fieldType: field.type,
+        ...fieldOf(objectApiName, field),
         piiCategory: category,
         detectionMethod: METHOD[detection.detectionMethod],
         confidence: detection.confidence,
-        suggestedMethod: suggestedFor(category, field.type),
+        suggestedMethod: suggestedFor(category, field.type, detection.pattern),
       });
     }
     for (const field of written) {
@@ -187,10 +214,7 @@ export function detectPersonalFields(
         continue;
       }
       detected.set(field.name, {
-        objectApiName,
-        fieldApiName: field.name,
-        fieldLabel: field.label,
-        fieldType: field.type,
+        ...fieldOf(objectApiName, field),
         piiCategory: 'PII',
         detectionMethod: 'field_name',
         confidence: CONTACT_POINT_CONFIDENCE,
@@ -203,10 +227,7 @@ export function detectPersonalFields(
       if (org === undefined || detected.has(field.name)) continue;
       const category = CATEGORY[org.classification.classification];
       detected.set(field.name, {
-        objectApiName,
-        fieldApiName: field.name,
-        fieldLabel: field.label,
-        fieldType: field.type,
+        ...fieldOf(objectApiName, field),
         piiCategory: category,
         detectionMethod: 'org_classification',
         confidence: ORG_CLASSIFICATION_CONFIDENCE,
@@ -217,10 +238,7 @@ export function detectPersonalFields(
       const kind = everythingKindOf(objectApiName, field);
       if (kind === undefined || detected.has(field.name)) continue;
       detected.set(field.name, {
-        objectApiName,
-        fieldApiName: field.name,
-        fieldLabel: field.label,
-        fieldType: field.type,
+        ...fieldOf(objectApiName, field),
         piiCategory: 'PII',
         detectionMethod: 'field_name',
         confidence: EVERYTHING_CONFIDENCE,

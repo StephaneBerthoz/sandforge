@@ -135,7 +135,7 @@ describe('ComplianceEngine', () => {
     const detections: PIIFieldDetection[] = [makePiiDetection({ piiCategory: 'PII' })];
 
     const profile = engine.buildProfile('ccpa', detections);
-    expect(profile.rules.length).toBe(3);
+    expect(profile.rules.length).toBe(4);
     expect(profile.rules[0].framework).toBe('ccpa');
 
     const rules = engine.generateRules(profile);

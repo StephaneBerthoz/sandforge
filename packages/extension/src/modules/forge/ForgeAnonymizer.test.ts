@@ -245,6 +245,33 @@ describe('ForgeAnonymizer', () => {
       expect(row['LastName']).toBe('Source');
     });
 
+    it('fits what a method writes to its field: cut to the length of a text, empty in a number or a date', () => {
+      const [row] = anonymizer.anonymize({
+        objectApiName: 'Payment__c',
+        records: [
+          {
+            Card_Code__c: '123',
+            Card_Number__c: '4111 1111 1111 1111',
+            Card_Expiry__c: '2027-12-01',
+            Card_Limit__c: 5000,
+          },
+        ],
+        sourceIds: ['a01xx000001'],
+        fields: [
+          { name: 'Card_Code__c', type: 'string', length: 4 },
+          { name: 'Card_Number__c', type: 'string', length: 20 },
+          { name: 'Card_Expiry__c', type: 'date' },
+          { name: 'Card_Limit__c', type: 'double' },
+        ],
+        methods: {},
+      });
+
+      expect(row.Card_Code__c).toMatch(/^[0-9a-f]{4}$/);
+      expect(row.Card_Number__c).toMatch(/^[0-9a-f]{20}$/);
+      expect(row.Card_Expiry__c).toBeNull();
+      expect(row.Card_Limit__c).toBeNull();
+    });
+
     it('writes a persona’s address under example.invalid, and keeps another domain under .invalid', () => {
       const [persona] = anonymizer.anonymize({
         objectApiName: 'Contact',

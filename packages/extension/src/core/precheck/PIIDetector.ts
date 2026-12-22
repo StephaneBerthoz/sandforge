@@ -187,6 +187,87 @@ const PERSONAL_ATTRIBUTES: readonly NamePattern[] = [
 ];
 
 /**
+ * The types a card number, a security code or a stripe's data is written in:
+ * a text, or a number. A checkbox (`Card_Verified__c`) and a picklist
+ * (`Card_Type__c`) hold none.
+ */
+const CARD_TYPES: ReadonlySet<string> = new Set([
+  'string',
+  'textarea',
+  'encryptedstring',
+  'int',
+  'long',
+  'double',
+]);
+
+/** The types a card's expiry is written in: those, a date, or a month and a year picked. */
+const CARD_EXPIRY_TYPES: ReadonlySet<string> = new Set([
+  ...CARD_TYPES,
+  'date',
+  'datetime',
+  'picklist',
+  'combobox',
+]);
+
+/** A payment card, "card" or "cc": not a loyalty, gift, SIM or identity card, which the word before says. */
+const CARD =
+  '(?<!(?:id|identity|sim|gift|loyalty|membership|member|business|score|report|rate|green|health|insurance) )(?:card|cc)';
+
+/**
+ * Payment card data: what authenticates the card — its security code, its PIN,
+ * the data of its stripe —, its expiry, and its number. Only a field named
+ * "credit card" was: `Card_Number__c`, `CVV__c` and `Card_Expiration_Date__c`
+ * went as the source held them, under PCI-DSS too. Read before "credit card",
+ * which "credit card expiry" holds as well.
+ */
+const CARD_DATA: readonly NamePattern[] = [
+  {
+    regex: wordsRegex(
+      'cvv',
+      'cvc',
+      `${CARD} (?:security|verification)(?: (?:code|value|number))?`,
+      `${CARD} pin`,
+      'cryptogramme',
+      'mag(?:netic)? stripe?',
+      `${CARD} track`,
+    ),
+    classification: 'PCI',
+    confidence: 0.95,
+    label: 'credit_card_security',
+    words: true,
+    types: CARD_TYPES,
+    notOnKeys: true,
+  },
+  {
+    regex: wordsRegex(
+      `${CARD} (?:exp|expiry|expires|expiration)`,
+      'expiration (?:de (?:la )?)?carte',
+    ),
+    classification: 'PCI',
+    confidence: 0.95,
+    label: 'credit_card_expiry',
+    words: true,
+    types: CARD_EXPIRY_TYPES,
+    notOnKeys: true,
+  },
+  {
+    // "PAN" alone, the whole name: "pan size" is a kitchen's.
+    regex: wordsRegex(
+      `${CARD} ?(?:number|num|no|pan)`,
+      'primary account number',
+      '(?<!.)pan(?!.)',
+      'num[e\u00e9]ro (?:de )?carte(?: (?:bancaire|de cr[e\u00e9]dit))?',
+    ),
+    classification: 'PCI',
+    confidence: 0.95,
+    label: 'credit_card_number',
+    words: true,
+    types: CARD_TYPES,
+    notOnKeys: true,
+  },
+];
+
+/**
  * A person's name or a part of it, in a lowercased API name or label: first,
  * last and middle names (`FirstName`, `Last_Name__c`, "Middle Name", the
  * `FirstNameLocal` some locales add), a surname, and the name a web form
@@ -643,6 +724,7 @@ function buildNamePatterns(): NamePattern[] {
       confidence: 0.95,
       label: 'national_id_underscore',
     },
+    ...CARD_DATA,
     {
       regex: /\bcreditcardnumber\b/i,
       classification: 'PCI',

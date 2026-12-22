@@ -63,6 +63,7 @@ export const piiFieldDetectionSchema = z.object({
   fieldApiName: z.string().min(1),
   fieldLabel: z.string().min(1),
   fieldType: z.string().min(1),
+  fieldLength: z.number().int().positive().optional(),
   piiCategory: piiCategorySchema,
   detectionMethod: detectionMethodSchema,
   confidence: z.number().min(0).max(1),
@@ -78,6 +79,7 @@ export const anonymizationRuleSchema = z.object({
   aiConfidence: z.number().min(0).max(1),
   userOverridden: z.boolean(),
   fieldType: z.string().min(1).optional(),
+  fieldLength: z.number().int().positive().optional(),
 });
 
 /** Zod schema for AnonymizedPersona */

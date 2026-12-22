@@ -23,7 +23,7 @@ import type {
   ComplianceReportEntry,
   ComplianceObjectSummary,
 } from '@sandforge/shared';
-import { holdsADate } from './SmartAnonymizer.js';
+import { takesNoText } from './SmartAnonymizer.js';
 
 /** Autopilot anonymization rule (re-aliased for readability). */
 type AnonymizationRule = AutopilotAnonymizationRule;
@@ -41,6 +41,11 @@ const ALL_METHODS: readonly AnonymizationMethod[] = [
   'age_band',
   'generalize',
 ] as const;
+
+/** A detection's field length, for its rule: what a written value is held to. */
+function lengthOf(detection: PIIFieldDetection): { fieldLength?: number } {
+  return detection.fieldLength !== undefined ? { fieldLength: detection.fieldLength } : {};
+}
 
 /**
  * Maps PII detections to anonymization rules based on compliance frameworks.
@@ -84,9 +89,9 @@ export class ComplianceEngine {
   /**
    * Generate anonymization rules from a compliance profile.
    * Maps each PII detection to the appropriate method per framework rules.
-   * User overrides take priority over framework rules. A date is emptied
-   * whatever either says, as the anonymizer empties it (`holdsADate`): the
-   * plan says what the run writes.
+   * User overrides take priority over framework rules. A picked value, a date
+   * and a number are emptied whatever either says, as the anonymizer empties
+   * them (`takesNoText`): the plan says what the run writes.
    * @param profile - The compliance profile to generate rules from.
    * @returns An array of anonymization rules, one per PII field (excluding skipped overrides).
    */
@@ -114,18 +119,23 @@ export class ComplianceEngine {
         rules.push({
           objectApiName: detection.objectApiName,
           fieldApiName: detection.fieldApiName,
-          method: holdsADate(detection.fieldType) ? 'nullify' : override.method,
+          method: takesNoText(detection.fieldType) ? 'nullify' : override.method,
           piiCategory: detection.piiCategory,
           aiConfidence: detection.confidence,
           userOverridden: true,
           fieldType: detection.fieldType,
+          ...lengthOf(detection),
         });
         continue;
       }
 
-      const matchingRule = this.findMatchingRule(profile.rules, detection.piiCategory);
+      const matchingRule = this.findMatchingRule(
+        profile.rules,
+        detection.piiCategory,
+        detection.suggestedMethod,
+      );
 
-      const method = holdsADate(detection.fieldType)
+      const method = takesNoText(detection.fieldType)
         ? 'nullify'
         : matchingRule && matchingRule.requiredMethod !== 'any'
           ? matchingRule.requiredMethod
@@ -140,6 +150,7 @@ export class ComplianceEngine {
         userOverridden: false,
         // What a value invented for the field has to be: see SmartAnonymizer.
         fieldType: detection.fieldType,
+        ...lengthOf(detection),
         ...(detection.detectionMethod === 'org_classification'
           ? { orgClassified: true as const }
           : {}),
@@ -200,7 +211,7 @@ export class ComplianceEngine {
     );
 
     const entries: ComplianceReportEntry[] = rules.map((rule) => {
-      const matchingRule = this.findMatchingRule(profile.rules, rule.piiCategory);
+      const matchingRule = this.findMatchingRule(profile.rules, rule.piiCategory, rule.method);
       const ruleId = matchingRule ? matchingRule.id : 'custom';
       const objectRecords = recordCounts.get(rule.objectApiName) ?? 0;
       const key = `${rule.objectApiName}.${rule.fieldApiName}`;
@@ -244,16 +255,22 @@ export class ComplianceEngine {
   // ─── Private helpers ──────────────────────────────────────────
 
   /**
-   * Find the first compliance rule matching a given PII category.
+   * Find the compliance rule of a PII category: of several, the one that asks
+   * for the method given, the first otherwise. PCI-DSS masks a card number and
+   * empties what authenticates the card, two rules of one category: the first
+   * alone was ever read, and an expiry date kept its last four characters.
    * @param rules - The rules to search.
    * @param category - The PII category to match.
-   * @returns The first matching rule, or undefined.
+   * @param method - The method the field's detection suggests, or its rule applies.
+   * @returns The matching rule, or undefined.
    */
   private findMatchingRule(
     rules: ComplianceRule[],
     category: PIICategory,
+    method: AnonymizationMethod,
   ): ComplianceRule | undefined {
-    return rules.find((r) => r.targetPiiCategories.includes(category));
+    const ofCategory = rules.filter((r) => r.targetPiiCategories.includes(category));
+    return ofCategory.find((r) => r.requiredMethod === method) ?? ofCategory[0];
   }
 
   /**
@@ -391,8 +408,18 @@ export class ComplianceEngine {
         framework: 'ccpa',
         category: 'commercial_info',
         description: 'Mask commercial and financial data',
-        targetPiiCategories: ['PCI', 'SENSITIVE'],
+        targetPiiCategories: ['PCI'],
         requiredMethod: 'mask',
+      },
+      {
+        // Not masked: a mask leaves the last four characters, and `**aker`
+        // still says a religion.
+        id: 'ccpa-04',
+        framework: 'ccpa',
+        category: 'sensitive_info',
+        description: 'Hash religion, ethnic origin, opinions and other sensitive data',
+        targetPiiCategories: ['SENSITIVE'],
+        requiredMethod: 'hash',
       },
       {
         id: 'ccpa-03',

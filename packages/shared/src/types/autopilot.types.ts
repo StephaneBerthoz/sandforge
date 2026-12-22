@@ -734,6 +734,8 @@ export interface AutopilotAnonymizationRule extends BaseAnonymizationRule {
    * phone. Absent, the value is a token.
    */
   readonly fieldType?: string;
+  /** The most characters the field takes, when the describe says: a written value is held to it. */
+  readonly fieldLength?: number;
   /** Set when only the source org's classification of the field named it, not the detector. */
   readonly orgClassified?: true;
 }
@@ -761,6 +763,8 @@ export interface PIIFieldDetection {
   readonly fieldLabel: string;
   /** Salesforce field type */
   readonly fieldType: string;
+  /** The most characters the field takes, when the describe says. */
+  readonly fieldLength?: number;
   /** PII category detected */
   readonly piiCategory: PIICategory;
   /**

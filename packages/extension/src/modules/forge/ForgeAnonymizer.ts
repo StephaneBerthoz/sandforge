@@ -18,7 +18,7 @@ import type {
   AutopilotAnonymizationRule,
   RunAnonymizationMode,
 } from '@sandforge/shared';
-import { SmartAnonymizer, PersonaRegistry } from '../autopilot/SmartAnonymizer.js';
+import { SmartAnonymizer, PersonaRegistry, takesNoText } from '../autopilot/SmartAnonymizer.js';
 import { contactPointOf, isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import { knowsItsFields } from './GraphDiscoveryService.js';
 import { ContactPointNeutralizer, EMAIL_FIELD_LENGTH } from './stages/ContactPointNeutralizer.js';
@@ -713,10 +713,16 @@ export class ForgeAnonymizer {
       return {
         objectApiName,
         fieldApiName: field.name,
-        method: categoryRules[category],
+        // No method writes a value a picklist, a date or a number takes: a
+        // digest in a card's expiry date cost the row.
+        method: takesNoText(field.type) ? ('nullify' as const) : categoryRules[category],
         piiCategory: 'PII' as const,
         aiConfidence: 1,
         userOverridden: false,
+        // An address is held to its field where it is put under `.invalid`.
+        ...(category !== 'email' && field.length !== undefined && field.length > 0
+          ? { fieldLength: field.length }
+          : {}),
       };
     });
 
