@@ -178,7 +178,7 @@ A fit takes up to 80 % of what the org says it has left, half a MB set aside fir
 
 ### How do I import data from a CSV file?
 
-Navigate to **Seed**, select **CSV Upload** under the template gallery, choose your target org and object, then drag-and-drop your CSV file. SandForge auto-maps CSV column headers to Salesforce fields using case-insensitive, underscore-tolerant matching. You can override any mapping manually. The validator checks for type mismatches (write numbers as `1234.56`, dates as `2026-12-31`, checkboxes as `true` or `false`), missing required fields, length violations, values outside a restricted picklist, and duplicate external IDs before execution. Supported format: UTF-8 CSV with headers (BOM is stripped automatically). Email addresses go in under `.invalid` and phone numbers as fictional ones unless **Keep emails and phone numbers as they are** is ticked on the Execute step: an export of a production names real people, whom the target's flows would email and text. What it created is listed in **History** and taken back from there, as a seed is.
+Navigate to **Seed**, select **CSV Upload** under the template gallery, choose your target org and object, then drag-and-drop your CSV file. SandForge auto-maps CSV column headers to Salesforce fields using case-insensitive, underscore-tolerant matching. You can override any mapping manually. The validator checks for type mismatches (write numbers as `1234.56`, dates as `2026-12-31`, checkboxes as `true` or `false`), missing required fields, length violations, values outside a restricted picklist, and duplicate external IDs before execution. Supported format: CSV with headers, in UTF-8, or in Windows-1252 as Excel saves it in Western Europe, which the page says as it reads it. Email addresses go in under `.invalid` and phone numbers as fictional ones unless **Keep emails and phone numbers as they are** is ticked on the Execute step: an export of a production names real people, whom the target's flows would email and text. What it created is listed in **History** and taken back from there, as a seed is.
 
 ### How do I clone records from another org?
 
@@ -361,7 +361,7 @@ Still no org? **Report this connection problem**, under the error on the page, o
 
 **Solutions:**
 
-1. Verify file encoding is UTF-8 (not ANSI or other encodings)
+1. Verify file encoding is UTF-8: in Excel, save the file as **CSV UTF-8**
 2. For CSV files, check that column headers match Salesforce API field names
 3. Ensure date fields use ISO 8601 format (YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ)
 4. For JSON import, validate the file structure matches SandForge template format

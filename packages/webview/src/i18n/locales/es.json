@@ -1006,7 +1006,10 @@
         "tooManyCells_one": "{{count}} fila contiene más celdas que columnas tiene el encabezado (línea {{lines}}). Es posible que un valor contenga el separador sin ir entre comillas, lo que desplaza una columna las celdas siguientes. Ponga ese valor entre comillas, o quite el separador sobrante, y seleccione de nuevo el archivo. No se ha conservado nada de él.",
         "tooManyCells_other": "{{count}} filas contienen más celdas que columnas tiene el encabezado (líneas {{lines}}). Es posible que un valor contenga el separador sin ir entre comillas, lo que desplaza una columna las celdas siguientes. Ponga esos valores entre comillas, o quite los separadores sobrantes, y seleccione de nuevo el archivo. No se ha conservado nada de él.",
         "missingCells_one": "{{count}} fila contiene menos celdas que el encabezado (línea {{lines}}): las celdas que faltan se leen como vacías.",
-        "missingCells_other": "{{count}} filas contienen menos celdas que el encabezado (líneas {{lines}}): las celdas que faltan se leen como vacías."
+        "missingCells_other": "{{count}} filas contienen menos celdas que el encabezado (líneas {{lines}}): las celdas que faltan se leen como vacías.",
+        "readAsWindows1252": "Este archivo no está en UTF-8: se ha leído como Windows-1252, el formato habitual de un CSV de Excel en Europa occidental. Compruebe una de sus palabras: {{sample}}. Si es incorrecta, guarde el archivo como «CSV UTF-8» en Excel y selecciónelo de nuevo.",
+        "unknownEncoding": "Este archivo no se puede leer como texto: no está en UTF-8 ni en Windows-1252, o no es un CSV. En Excel, guárdelo como «CSV UTF-8» y selecciónelo de nuevo.",
+        "unreadable": "No se ha podido leer el archivo. Si está abierto en otro programa, ciérrelo y selecciónelo de nuevo."
       }
     },
     "modeSelect": {

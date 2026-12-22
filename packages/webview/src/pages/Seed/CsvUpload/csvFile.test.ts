@@ -1,5 +1,40 @@
 import { describe, expect, it } from 'vitest';
-import { parseCsv } from './csvFile';
+import { decodeCsv, parseCsv } from './csvFile';
+
+/** A text in an encoding of one byte a character, as its bytes. */
+const bytesOf = (text: string) => Uint8Array.from(text, (character) => character.charCodeAt(0));
+
+describe('decodeCsv', () => {
+  it('reads UTF-8, with or without its mark, which it leaves out', () => {
+    const utf8 = new TextEncoder().encode('Name\nSociété');
+    expect(decodeCsv(utf8)).toEqual({ text: 'Name\nSociété' });
+    expect(decodeCsv(Uint8Array.from([0xef, 0xbb, 0xbf, ...utf8]))).toEqual({
+      text: 'Name\nSociété',
+    });
+  });
+
+  it('reads UTF-16 under its mark, as Windows PowerShell writes it', () => {
+    const words = Array.from('Né', (character) => character.charCodeAt(0));
+    expect(decodeCsv(Uint8Array.from([0xff, 0xfe, ...words.flatMap((c) => [c, 0])]))).toEqual({
+      text: 'Né',
+    });
+    expect(decodeCsv(Uint8Array.from([0xfe, 0xff, ...words.flatMap((c) => [0, c])]))).toEqual({
+      text: 'Né',
+    });
+  });
+
+  it('reads what is not UTF-8 as Windows-1252, and gives one of its words to check', () => {
+    expect(decodeCsv(bytesOf('Name;Price\nThe Société Générale;5 \u0080'))).toEqual({
+      text: 'Name;Price\nThe Société Générale;5 €',
+      windows1252Sample: 'Société',
+    });
+  });
+
+  it('takes no file of bytes Windows-1252 has no character for', () => {
+    // "Name" then a Japanese name in Shift JIS.
+    expect(decodeCsv(bytesOf('Name\n\u0083\u0066\u0081\u005b\u0083\u005e'))).toBeUndefined();
+  });
+});
 
 describe('parseCsv', () => {
   it('reads the header and the rows, with the quotation marks and line breaks a value may hold', () => {

@@ -7,6 +7,50 @@
 
 import Papa from 'papaparse';
 
+/** The text of a file, and how sure its reading is. */
+export interface DecodedCsv {
+  text: string;
+  /**
+   * Of a file read as Windows-1252, a word whose accent tells whether that
+   * was right: nothing in the file names its encoding.
+   */
+  windows1252Sample?: string;
+}
+
+/** What stands between two words of a CSV. */
+const WORD_WITH_ACCENT = /[^\s",;|]*\P{ASCII}[^\s",;|]*/u;
+
+/** The first word of a text that holds a character past ASCII, cut short when it is long. */
+function accentedWord(text: string): string {
+  const at = text.search(/\P{ASCII}/u);
+  return WORD_WITH_ACCENT.exec(text.slice(Math.max(0, at - 30), at + 30))?.[0] ?? '';
+}
+
+/**
+ * Read the bytes of a file as text: UTF-8, UTF-16 under its mark, or
+ * Windows-1252, which Excel gives a plain CSV in Western Europe — read as
+ * UTF-8, each of its accents went into the org as a replacement character.
+ * Undefined for bytes that are none of them.
+ */
+export function decodeCsv(bytes: Uint8Array): DecodedCsv | undefined {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) {
+    return { text: new TextDecoder('utf-16le').decode(bytes) };
+  }
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) {
+    return { text: new TextDecoder('utf-16be').decode(bytes) };
+  }
+  try {
+    return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes) };
+  } catch {
+    const text = new TextDecoder('windows-1252').decode(bytes);
+    // Five bytes have no character in Windows-1252 and come out as controls:
+    // a file that holds one is in another encoding, or no text at all.
+    return /[\u0080-\u009f]/.test(text)
+      ? undefined
+      : { text, windows1252Sample: accentedWord(text) };
+  }
+}
+
 /** Rows of the file, named by the line each starts on: the first {@link LINES_NAMED}. */
 export interface NamedRows {
   count: number;

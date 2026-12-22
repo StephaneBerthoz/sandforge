@@ -13,8 +13,8 @@ import { useBridgeMutation } from '../../../hooks/useBridgeMutation';
 import { useStoppedRunCheckpoint } from '../../../hooks/useStoppedRunCheckpoint';
 import { WRITE_RUN_TIMEOUT_MS } from '../../../hooks/writeRunTimeout';
 import { formatNumber } from '../../../utils/formatters';
-import { parseCsv } from './csvFile';
-import type { CsvFileRefusal, NamedRows } from './csvFile';
+import { decodeCsv, parseCsv } from './csvFile';
+import type { CsvFileRefusal, CsvFileRows, DecodedCsv, NamedRows } from './csvFile';
 
 /** Step in the CSV import wizard. */
 export type CsvImportStep = 'upload' | 'map' | 'validate' | 'execute';
@@ -215,6 +215,22 @@ function refusalWords(t: TFunction, refusal: CsvFileRefusal): string {
   return t('seed.csv.wizard.tooManyCells', { count: rows.count, lines: linesSaid(rows) });
 }
 
+/** What one should know of a file before mapping it: how it was read, and its short rows. */
+function notesOf(t: TFunction, decoded: DecodedCsv, { shortRows }: CsvFileRows): string[] {
+  const sample = decoded.windows1252Sample;
+  return [
+    ...(sample !== undefined ? [t('seed.csv.wizard.readAsWindows1252', { sample })] : []),
+    ...(shortRows
+      ? [
+          t('seed.csv.wizard.missingCells', {
+            count: shortRows.count,
+            lines: linesSaid(shortRows),
+          }),
+        ]
+      : []),
+  ];
+}
+
 /** The mappings of the columns mapped to a field: the only ones an import sends. */
 function mappedColumns(mappings: readonly CsvColumnMapping[]): CsvColumnMapping[] {
   return mappings.filter((mapping) => mapping.sfFieldApiName !== '');
@@ -285,23 +301,25 @@ export function useCsvImport(t: TFunction): CsvImportState {
     (selectedFile: File) => {
       setFile(selectedFile);
 
+      /** Keep none of the file, and say why. */
+      const refuse = (why: string): void => {
+        setHeaders([]);
+        setPreviewRows([]);
+        setParsedRows([]);
+        setFileNotes([]);
+        setError(why);
+      };
       const reader = new FileReader();
+      reader.onerror = () => refuse(t('seed.csv.wizard.unreadable'));
       reader.onload = () => {
-        const rawText = reader.result as string;
-        const cleanText = rawText.replace(/^\uFEFF/, '');
-
+        const decoded = decodeCsv(new Uint8Array(reader.result as ArrayBuffer));
+        if (!decoded) {
+          refuse(t('seed.csv.wizard.unknownEncoding'));
+          return;
+        }
         // Parsed once: the preview is the first rows of the whole parse. The
         // file was parsed twice, the second time whole.
-        const read = parseCsv(cleanText);
-
-        /** Keep none of the file, and say why. */
-        const refuse = (why: string): void => {
-          setHeaders([]);
-          setPreviewRows([]);
-          setParsedRows([]);
-          setFileNotes([]);
-          setError(why);
-        };
+        const read = parseCsv(decoded.text);
         if ('refused' in read) {
           refuse(refusalWords(t, read));
           return;
@@ -324,18 +342,9 @@ export function useCsvImport(t: TFunction): CsvImportState {
         setHeaders(read.headers);
         setPreviewRows(read.rows.slice(0, 10));
         setParsedRows(read.rows);
-        setFileNotes(
-          read.shortRows
-            ? [
-                t('seed.csv.wizard.missingCells', {
-                  count: read.shortRows.count,
-                  lines: linesSaid(read.shortRows),
-                }),
-              ]
-            : [],
-        );
+        setFileNotes(notesOf(t, decoded, read));
       };
-      reader.readAsText(selectedFile);
+      reader.readAsArrayBuffer(selectedFile);
     },
     [t],
   );

@@ -1006,7 +1006,10 @@
         "tooManyCells_one": "{{count}} ligne contient plus de cellules que l'en-tête n'a de colonnes (ligne {{lines}}). Une valeur y contient peut-être le séparateur sans être entre guillemets, ce qui décale les cellules suivantes d'une colonne. Mettez cette valeur entre guillemets, ou retirez le séparateur en trop, puis choisissez à nouveau le fichier. Rien n'en a été gardé.",
         "tooManyCells_other": "{{count}} lignes contiennent plus de cellules que l'en-tête n'a de colonnes (lignes {{lines}}). Une valeur y contient peut-être le séparateur sans être entre guillemets, ce qui décale les cellules suivantes d'une colonne. Mettez ces valeurs entre guillemets, ou retirez les séparateurs en trop, puis choisissez à nouveau le fichier. Rien n'en a été gardé.",
         "missingCells_one": "{{count}} ligne contient moins de cellules que l'en-tête (ligne {{lines}}) : les cellules manquantes sont lues comme vides.",
-        "missingCells_other": "{{count}} lignes contiennent moins de cellules que l'en-tête (lignes {{lines}}) : les cellules manquantes sont lues comme vides."
+        "missingCells_other": "{{count}} lignes contiennent moins de cellules que l'en-tête (lignes {{lines}}) : les cellules manquantes sont lues comme vides.",
+        "readAsWindows1252": "Ce fichier n'est pas en UTF-8 : il a été lu en Windows-1252, le format habituel d'un CSV d'Excel en Europe de l'Ouest. Vérifiez un de ses mots : {{sample}}. S'il est faux, enregistrez le fichier au format « CSV UTF-8 » dans Excel, puis choisissez-le à nouveau.",
+        "unknownEncoding": "Ce fichier ne peut pas être lu comme du texte : il n'est ni en UTF-8 ni en Windows-1252, ou ce n'est pas un CSV. Dans Excel, enregistrez-le au format « CSV UTF-8 », puis choisissez-le à nouveau.",
+        "unreadable": "Le fichier n'a pas pu être lu. S'il est ouvert dans un autre programme, fermez-le, puis choisissez-le à nouveau."
       }
     },
     "modeSelect": {

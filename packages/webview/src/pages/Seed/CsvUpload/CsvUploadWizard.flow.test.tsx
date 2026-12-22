@@ -292,4 +292,41 @@ describe('CsvUploadWizard, from the file to the import', () => {
     await pickFile('Name,City\nGamma,Metz\n', 'Gamma');
     expect(screen.queryByTestId('csv-file-notes')).toBeNull();
   });
+
+  it('reads the CSV Excel saves in Western Europe with its accents, says so, and imports them', async () => {
+    // Read as UTF-8, each accent went into the org as a replacement character.
+    render(<CsvUploadWizard onBack={vi.fn()} />);
+    await pickOrg();
+    await pickObject('Account', [field('Name'), field('Industry')]);
+    const bytes = Uint8Array.from('Name;Industry\nSociété Générale;Energy\n', (character) =>
+      character.charCodeAt(0),
+    );
+    await pickFile(bytes, 'Société Générale');
+
+    expect(screen.getByTestId('csv-file-notes').textContent).toContain(
+      'it was read as Windows-1252, the usual format of an Excel CSV in Western Europe. Check one of its words: Société.',
+    );
+    fireEvent.click(next());
+    fireEvent.click(next());
+    await waitFor(() => expect(sent('seed:csv:validate')).toHaveLength(1));
+    expect(sent('seed:csv:validate')[0].payload).toMatchObject({
+      records: [{ Name: 'Société Générale', Industry: 'Energy' }],
+    });
+  });
+
+  it('refuses a file in another encoding, and one it cannot read, saying what to do', async () => {
+    render(<CsvUploadWizard onBack={vi.fn()} />);
+    await pickOrg();
+    await pickFile('Name\nAcme\n', 'Acme');
+    await pickFile(Uint8Array.from([0x4e, 0x0a, 0x83, 0x66, 0x81, 0x5b]), /save it as "CSV UTF-8"/);
+    expect(screen.queryByTestId('csv-preview')).toBeNull();
+
+    const read = vi.spyOn(FileReader.prototype, 'readAsArrayBuffer').mockImplementation(function (
+      this: FileReader,
+    ) {
+      this.onerror?.(new ProgressEvent('error') as ProgressEvent<FileReader>);
+    });
+    await pickFile('Name\nBeta\n', /could not be read/);
+    read.mockRestore();
+  });
 });

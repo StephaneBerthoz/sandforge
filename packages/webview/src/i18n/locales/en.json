@@ -1006,7 +1006,10 @@
         "tooManyCells_one": "{{count}} row holds more cells than the header has columns (line {{lines}}). A value there may hold the separator with no quotation marks around it, which moves the cells after it one column over. Put that value between quotation marks, or remove the extra separator, then choose the file again. Nothing of it was kept.",
         "tooManyCells_other": "{{count}} rows hold more cells than the header has columns (lines {{lines}}). A value there may hold the separator with no quotation marks around it, which moves the cells after it one column over. Put those values between quotation marks, or remove the extra separators, then choose the file again. Nothing of it was kept.",
         "missingCells_one": "{{count}} row holds fewer cells than the header (line {{lines}}): the missing cells are read as empty.",
-        "missingCells_other": "{{count}} rows hold fewer cells than the header (lines {{lines}}): the missing cells are read as empty."
+        "missingCells_other": "{{count}} rows hold fewer cells than the header (lines {{lines}}): the missing cells are read as empty.",
+        "readAsWindows1252": "This file is not in UTF-8: it was read as Windows-1252, the usual format of an Excel CSV in Western Europe. Check one of its words: {{sample}}. If it is wrong, save the file as \"CSV UTF-8\" in Excel, then choose it again.",
+        "unknownEncoding": "This file cannot be read as text: it is neither in UTF-8 nor in Windows-1252, or it is not a CSV. In Excel, save it as \"CSV UTF-8\", then choose it again.",
+        "unreadable": "The file could not be read. If another program has it open, close it there, then choose it again."
       }
     },
     "modeSelect": {
