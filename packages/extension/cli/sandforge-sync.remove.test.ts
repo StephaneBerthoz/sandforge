@@ -533,6 +533,14 @@ describe('sandforge-sync --remove', () => {
     },
   );
 
+  it('takes a run back from a summary Windows PowerShell saved in UTF-16 with >', async () => {
+    writeFileSync(file, Buffer.from(`\uFEFF${readFileSync(file, 'utf8')}`, 'utf16le'));
+
+    await main(argv('--remove', file, '--target', 'TGT'));
+
+    expect(org.deletes.map((d) => d.objectApiName)).toEqual(['Contact', 'Account']);
+  });
+
   it('refuses a production org, deleting nothing', async () => {
     edition = 'Enterprise Edition';
     const exit = stubExit();

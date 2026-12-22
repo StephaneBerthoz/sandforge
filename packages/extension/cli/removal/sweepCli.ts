@@ -452,7 +452,11 @@ export function parseRunSummary(text: string): { summary: RunSummary } | { refus
   try {
     raw = JSON.parse(text);
   } catch (err: unknown) {
-    return { refusal: `is not JSON (${err instanceof Error ? err.message : String(err)}).` };
+    return {
+      refusal:
+        `is not JSON (${err instanceof Error ? err.message : String(err)}): give the file a run ` +
+        'wrote with --summary, the output of --json saved whole, or the journal the run named as it began.',
+    };
   }
   const header = z.object({ tool: z.literal('sandforge-clone'), dryRun: z.boolean() });
   const run = header.safeParse(raw);

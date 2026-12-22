@@ -529,6 +529,14 @@ describe('sandforge-sync --verify', () => {
     );
   });
 
+  it('verifies from a summary Windows PowerShell saved in UTF-16 with >', async () => {
+    const path = file(runSummary());
+    writeFileSync(path, Buffer.from(`\uFEFF${JSON.stringify(runSummary())}`, 'utf16le'));
+
+    expect(await run(['--verify', path, '--target', 'TGT'])).toBeUndefined();
+    expect(verifierCalls).toHaveLength(1);
+  });
+
   it('refuses an org that is not the one the run wrote to, OTHER_ORG, exit 1, reading nothing of the run', async () => {
     organization = { Id: OTHER_ORG_ID, IsSandbox: true };
     const path = file(runSummary());

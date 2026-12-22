@@ -374,6 +374,7 @@ import {
   type CommandCheckpointAsk,
 } from './beforeRunCheckpoint.js';
 import { holdOutputWhole } from './wholeOutput.js';
+import { savedText, textNamedBy } from './savedText.js';
 import {
   FILES_AS_IS_FLAG,
   SALT_FILE_FLAG,
@@ -4003,16 +4004,7 @@ export function runUserOfRunFile(
 
 /** The run a summary names, and where what its removals did is kept: beside the summary. */
 function subjectOfSummary(args: RemoveArgs, say: (line: string) => void): RemovalSubject {
-  let text: string;
-  try {
-    text = readFileSync(args.summaryPath, 'utf8');
-  } catch (err: unknown) {
-    process.stderr.write(
-      `--remove ${args.summaryPath} cannot be read: ${err instanceof Error ? err.message : String(err)}\n`,
-    );
-    process.exit(2);
-  }
-  const read = readRunSummary(text);
+  const read = readRunSummary(textNamedBy('--remove', args.summaryPath));
   if ('refusal' in read) {
     process.stderr.write(`--remove ${args.summaryPath} ${read.refusal}\n`);
     process.exit(2);
@@ -4033,7 +4025,7 @@ function subjectOfSummary(args: RemoveArgs, say: (line: string) => void): Remova
   let earlier: SyncRunRemovalState | undefined;
   let removalsText: string | undefined;
   try {
-    removalsText = readFileSync(removalsFile, 'utf8');
+    removalsText = savedText(removalsFile);
   } catch (err: unknown) {
     if ((err as NodeJS.ErrnoException | undefined)?.code !== 'ENOENT') {
       process.stderr.write(

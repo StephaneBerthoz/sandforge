@@ -39,6 +39,7 @@ import { loadOrg, makeConn } from './sfSession.js';
 import { typeTarget } from './targetKind.js';
 import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
 import { verifiedOrg, type SourceOrg } from '../src/modules/forge/RunVerifier.js';
+import { savedText } from './savedText.js';
 import { SyncConfigStore } from '../src/modules/sync/SyncConfigStore.js';
 import { nodeSyncIdMap } from '../src/modules/sync/SyncIdMap.js';
 import {
@@ -177,7 +178,7 @@ interface VerifySubject {
 function subjectOfSummary(path: string): VerifySubject {
   let text: string;
   try {
-    text = readFileSync(path, 'utf8');
+    text = savedText(path);
   } catch (err: unknown) {
     refuseLine(`--verify ${path} cannot be read: ${extractErrorMessage(err)}`);
   }
@@ -202,7 +203,7 @@ function subjectOfSummary(path: string): VerifySubject {
   const { summary } = read;
   let earlier: SyncRunRemovalState | undefined;
   try {
-    const removals = JSON.parse(readFileSync(removalsPathOf(path), 'utf8')) as { runId?: unknown };
+    const removals = JSON.parse(savedText(removalsPathOf(path))) as { runId?: unknown };
     if (removals.runId === summary.created?.runId) earlier = readRemovalState(removals);
   } catch {
     // No removal kept anything beside the summary.

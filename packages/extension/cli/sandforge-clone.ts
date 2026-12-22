@@ -499,6 +499,7 @@ import { mayHaveWritten, wroteSome } from '../src/modules/forge/wroteSome.js';
 import { gapDetail } from './clone/gapDetail.js';
 import { refuseOneOrgBothWays } from './clone/sameAlias.js';
 import { resumeRemovedRefusal } from './removal/resumeRemoved.js';
+import { textNamedBy } from './savedText.js';
 import {
   neutralizedUpsertKeys,
   upsertKeyLines,
@@ -4931,15 +4932,7 @@ export async function verifyMain(argv: string[] = process.argv): Promise<void> {
   const args = parseVerifyArgs(argv);
   const say = (line: string): void => (args.json ? console.error(line) : console.log(line));
 
-  let text: string;
-  try {
-    text = readFileSync(args.summaryPath, 'utf8');
-  } catch (err: unknown) {
-    process.stderr.write(
-      `--verify ${args.summaryPath} cannot be read: ${err instanceof Error ? err.message : String(err)}\n`,
-    );
-    process.exit(2);
-  }
+  const text = textNamedBy('--verify', args.summaryPath);
   let raw: unknown;
   try {
     raw = JSON.parse(text);

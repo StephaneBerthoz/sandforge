@@ -487,6 +487,25 @@ describe('sandforge-clone --remove', () => {
       expect(loadOrg).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ['UTF-16 with >, as Windows PowerShell 5.1 writes it', 'utf16le'],
+      ['UTF-8 with a byte order mark', 'utf8'],
+    ] as const)('takes a run back from a summary saved in %s', async (_name, encoding) => {
+      const saved = file(runSummary());
+      writeFileSync(saved, Buffer.from(`\uFEFF${JSON.stringify(runSummary())}`, encoding));
+      vi.mocked(removeRunRecords).mockImplementation(async (_org, _plan, options) =>
+        options.previewOnly === true
+          ? { ...TOOK_ALL, objects: [], preview: { objects: [], userNames: {} } }
+          : TOOK_ALL,
+      );
+
+      expect(await run(['--remove', saved, '--target', 'TGT', '--preview'])).toBeUndefined();
+      expect(await run(['--remove', saved, '--target', 'TGT'])).toBeUndefined();
+
+      const plans = vi.mocked(removeRunRecords).mock.calls.map(([, plan]) => plan);
+      expect(plans).toEqual([PLAN, PLAN]);
+    });
+
     it('refuses a file that is not JSON, one that is not a summary of the command, and one it cannot read', async () => {
       expect(await run(['--remove', file('sandforge clone  SRC -> TGT'), '--target', 'TGT'])).toBe(
         2,
@@ -498,6 +517,7 @@ describe('sandforge-clone --remove', () => {
 
       const said = stderr.join('');
       expect(said).toContain('is not JSON');
+      expect(said).toContain('or the journal the run named as it began');
       expect(said).toContain('is not a summary sandforge clone printed with --json.');
       expect(said).toContain('cannot be read');
       expect(loadOrg).not.toHaveBeenCalled();

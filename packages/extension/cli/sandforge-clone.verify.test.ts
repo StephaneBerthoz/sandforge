@@ -260,6 +260,14 @@ describe('sandforge-clone --verify', () => {
       expect(loadOrg).not.toHaveBeenCalled();
     });
 
+    it('verifies from a summary Windows PowerShell saved in UTF-16 with >', async () => {
+      const path = file(runSummary());
+      writeFileSync(path, Buffer.from(`\uFEFF${JSON.stringify(runSummary())}`, 'utf16le'));
+
+      expect(await run(['--verify', path, '--target', 'TGT'])).toBeUndefined();
+      expect(verifierCalls).toHaveLength(1);
+    });
+
     it('refuses a file that is not a summary of the command', async () => {
       expect(await run(['--verify', file({ tool: 'sandforge-frozen' }), '--target', 'TGT'])).toBe(
         2,

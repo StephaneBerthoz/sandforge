@@ -150,6 +150,7 @@ import {
 } from '../removal/sweepCli.js';
 import { callWritesOf } from '../removal/writtenOver.js';
 import { writesWindow } from '../../src/modules/seed/seedRunSweep.js';
+import { savedText, textNamedBy } from '../savedText.js';
 import { type RemoveArgs, parseRemoveArgs } from './args.js';
 
 /** What a removal, and its preview, say of a run that created nothing. */
@@ -1004,15 +1005,7 @@ async function removeUnderItsLock(
   // In --json mode stdout carries the outcome alone, for a parser to read.
   const say = (line: string): void => (args.json ? console.error(line) : console.log(line));
 
-  let text: string;
-  try {
-    text = readFileSync(args.summaryPath, 'utf8');
-  } catch (err: unknown) {
-    process.stderr.write(
-      `--remove ${args.summaryPath} cannot be read: ${err instanceof Error ? err.message : String(err)}\n`,
-    );
-    process.exit(2);
-  }
+  const text = textNamedBy('--remove', args.summaryPath);
   let read = await runSummaryOfFile(args.summaryPath, text, args.target);
   if ('refusal' in read) {
     process.stderr.write(`--remove ${args.summaryPath} ${read.refusal}\n`);
@@ -1097,11 +1090,7 @@ async function removeUnderItsLock(
           "the run's window",
       );
     }
-    read = await runSummaryOfFile(
-      args.summaryPath,
-      readFileSync(args.summaryPath, 'utf8'),
-      args.target,
-    );
+    read = await runSummaryOfFile(args.summaryPath, savedText(args.summaryPath), args.target);
     if ('refusal' in read) {
       process.stderr.write(`--remove ${args.summaryPath} ${read.refusal}\n`);
       process.exit(2);
@@ -1253,7 +1242,7 @@ async function removeUnderItsLock(
   const removalsFile = removalsPath(args.summaryPath);
   let removalsText: string | undefined;
   try {
-    removalsText = readFileSync(removalsFile, 'utf8');
+    removalsText = savedText(removalsFile);
   } catch (err: unknown) {
     if ((err as NodeJS.ErrnoException | undefined)?.code !== 'ENOENT') {
       process.stderr.write(
@@ -2174,7 +2163,7 @@ async function previewRemoval(
   const removalsFile = removalsPath(args.summaryPath);
   let removalsText: string | undefined;
   try {
-    removalsText = readFileSync(removalsFile, 'utf8');
+    removalsText = savedText(removalsFile);
   } catch (err: unknown) {
     if ((err as NodeJS.ErrnoException | undefined)?.code !== 'ENOENT') {
       process.stderr.write(
