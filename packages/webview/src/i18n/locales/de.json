@@ -9603,6 +9603,7 @@
       "ranAfterRefresh": "Nach der Aktualisierung auf {{alias}} erledigt.",
       "maskedVerified": "Nach der Aktualisierung auf {{alias}} maskiert und geprüft.",
       "maskedValuesLeft": "Nach der Aktualisierung auf {{alias}} maskiert, aber die Prüfung hat verbliebene Werte gefunden.",
+      "replayedUnmasked": "Nach der Aktualisierung auf {{alias}} maskiert, aber seitdem wurde dort ein Prüfpunkt ohne Maskierung wiedergegeben.",
       "markedDone": "Als erledigt markiert.",
       "ready": "Für die nächste Aktualisierung gesichert.",
       "toDo": "Noch offen.",
@@ -9630,6 +9631,7 @@
         "ranAfterRefresh": "Nach der Aktualisierung auf {{alias}} maskiert, nicht geprüft: Maskierung prüfen in DataOps liest die Datensätze erneut per Id.",
         "maskedVerified": "Nach der Aktualisierung auf {{alias}} maskiert und geprüft: Jeder maskierte Datensatz wurde erneut gelesen, und kein Wert ist übrig.",
         "maskedValuesLeft": "Nach der Aktualisierung auf {{alias}} maskiert, aber die Prüfung hat verbliebene Werte gefunden: Öffnen Sie die Maskierung in DataOps, um sie erneut zu maskieren.",
+        "replayedUnmasked": "Nach der Aktualisierung auf {{alias}} maskiert, aber seitdem wurde dort ein Prüfpunkt ohne Maskierung wiedergegeben: Seine Datensätze können echte Daten enthalten. Öffnen Sie die Maskierung in DataOps, um sie zu maskieren, oder überspringen Sie diesen Schritt, wenn sie keine enthalten.",
         "nothingCopied": "Eine Developer- oder Developer-Pro-Sandbox kopiert keine Produktionsdaten: Es gibt nichts zu maskieren."
       },
       "replay": {
@@ -9731,6 +9733,7 @@
       "beforeRefreshCheckpoint": {
         "todo": "Erstellen Sie einen Prüfpunkt namens Vor der Aktualisierung, unbegrenzt aufbewahrt: Die nächste Inbetriebnahme gibt ihn wieder.",
         "done": "Ein Prüfpunkt von {{alias}} ist für die nächste Aktualisierung gesichert.",
+        "doneOn": "Ein Prüfpunkt von {{alias}}, erstellt am {{date}}, ist für die nächste Aktualisierung gesichert. Was seitdem dort entstanden ist, enthält er nicht: Erstellen Sie kurz vor der Aktualisierung einen neuen.",
         "action": "Vor der Aktualisierung erstellen…"
       },
       "jobsInventory": {

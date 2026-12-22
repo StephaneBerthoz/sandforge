@@ -105,6 +105,11 @@ export const RECOVERY_REASON_STATUS = {
   maskedVerified: 'done',
   /** A masking ran on this org after the refresh, and its verification found values left. */
   maskedValuesLeft: 'todo',
+  /**
+   * A masking ran on this org after the refresh, and a checkpoint that may
+   * hold real data was replayed into it since, unmasked.
+   */
+  replayedUnmasked: 'todo',
   /** A person marked it done: the deliverability, the endpoints. */
   markedDone: 'done',
   /** Kept for the next refresh: the checkpoint, the inventory, the list, the pipeline. */

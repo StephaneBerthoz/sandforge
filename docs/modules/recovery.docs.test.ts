@@ -461,11 +461,13 @@ describe('docs/modules/recovery.md', () => {
   it('says the masking step masked and verified, masked with values left, or masked, not verified, as the status deduces it', () => {
     const masking = functionBody(STATUS, 'maskingStepOf');
     expect(masking).toContain("stepOf('masking', 'done', 'maskedVerified', facts.maskedAt)");
-    expect(masking).toContain("stepOf('masking', 'todo', 'maskedValuesLeft')");
+    expect(masking).toContain("return again('maskedValuesLeft')");
+    expect(masking).toContain("return again('replayedUnmasked')");
     const step = stepLine('masking');
     expect(step).toContain('_masked and verified_');
     expect(step).toContain('_masked, not verified_');
     expect(step).toContain('to do again when its verification found values left');
+    expect(step).toContain('replayed into the sandbox since without masking');
   });
 
   it('names commands and flags the scripts have', () => {

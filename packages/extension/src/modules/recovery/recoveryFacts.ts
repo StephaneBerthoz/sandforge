@@ -47,10 +47,12 @@ import { AuditTrailStore } from '../audit/auditTrail.js';
 import { readInventories } from '../audit/auditStore.js';
 import { myDomainHostOf } from '../audit/orgHost.js';
 import { organizationKey, type OrgCheckpointStore } from '../checkpoint/OrgCheckpointStore.js';
-import type { ReplayStore } from '../checkpoint/replay/replayStore.js';
+import { sourceDataOf } from '../checkpoint/replay/replaySourceGuard.js';
+import type { ReplayEntry, ReplayStore } from '../checkpoint/replay/replayStore.js';
 import { parseManifest } from '../frozendataset/manifest.js';
 import type { DetectedSandboxRefresh } from '../monitor/SandboxRefreshDetector.js';
 import type { UsersRunRecord, UsersRunStore } from '../users/usersRunStore.js';
+import { newestToReplay } from './recoveryCheckpoints.js';
 import { lastHandoffOf } from './recoveryHandoff.js';
 import { refreshKeyOf } from './recoveryProgress.js';
 import {
@@ -287,13 +289,22 @@ function refreshOf(
   };
 }
 
+/** A checkpoint taken to its end, as the steps tell one from another. */
+interface ReadyCheckpoint {
+  checkpointId: string;
+  name: string;
+  takenAt: string;
+  keptUntilDeleted: boolean;
+  beforeRun?: true;
+  /** Whether its org held no production data: a small sandbox, a scratch or a developer org. */
+  freeOfRealData: boolean;
+}
+
 /** The org's checkpoints taken to their end, newest first. */
 async function readyCheckpointsOf(
   store: Pick<OrgCheckpointStore, 'list'>,
   organizationId: string,
-): Promise<
-  Array<{ checkpointId: string; name: string; takenAt: string; keptUntilDeleted: boolean }>
-> {
+): Promise<ReadyCheckpoint[]> {
   const listed = await store.list({ organizationId });
   return listed
     .flatMap((entry) =>
@@ -304,11 +315,74 @@ async function readyCheckpointsOf(
               name: entry.checkpoint.name,
               takenAt: new Date(entry.checkpoint.takenAt).toISOString(),
               keptUntilDeleted: entry.checkpoint.expiresAt === null,
+              ...(entry.checkpoint.beforeRun !== undefined ? { beforeRun: true as const } : {}),
+              freeOfRealData: sourceDataOf(entry.checkpoint.org).kind === 'free',
             },
           ]
         : [],
     )
     .sort((a, b) => Date.parse(b.takenAt) - Date.parse(a.takenAt));
+}
+
+/**
+ * When the maskings of the org the sandbox was before its refresh ended, none
+ * of which a verification found values left by: the window's between the
+ * refresh before and this one, and the command line's by the org's Id.
+ */
+async function maskingsOfTheOrgBefore(
+  deps: RecoveryFactsDeps,
+  entryId: string,
+  before: string,
+): Promise<string[]> {
+  const [refresh, earlier] = deps.refreshesOf(entryId);
+  const to = refresh !== undefined ? Date.parse(refresh.detectedAt) : Number.POSITIVE_INFINITY;
+  const from = earlier !== undefined ? Date.parse(earlier.detectedAt) : Number.NEGATIVE_INFINITY;
+  const inTheWindow = maskingsOfTrail(deps.configStore, 'editor', (one) => {
+    const at = Date.parse(one.timestamp);
+    return one.orgId === entryId && at > from && at <= to;
+  });
+  return [...inTheWindow, ...(await commandLineMaskingsOf(deps.journalDir, before))]
+    .filter((run) => run.verification?.verdict !== 'left')
+    .map((run) => run.at);
+}
+
+/** When a replay still in the org now last wrote; undefined for one that wrote nothing, or was removed. */
+function writtenAt(replay: ReplayEntry): string | undefined {
+  return replay.removed === true ? undefined : replay.replayedAt;
+}
+
+/** The newest of `instants`; undefined of none. */
+function newestOf(instants: ReadonlyArray<string | undefined>): string | undefined {
+  return instants
+    .filter((at): at is string => at !== undefined)
+    .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+}
+
+/**
+ * When a replay last wrote records that may be real into the org now: one not
+ * masked, of a checkpoint its org's storage or mark does not clear, nor the
+ * person who replayed it, nor a masking of that org before it was taken —
+ * what the refresh's own checkpoint holds when the sandbox is masked after
+ * each refresh. A checkpoint deleted since clears nothing.
+ */
+function mayBeRealSince(
+  replays: readonly ReplayEntry[],
+  checkpoints: readonly ReadyCheckpoint[],
+  maskingsBefore: readonly string[],
+): string | undefined {
+  return newestOf(
+    replays
+      .filter(({ checkpointId, choices }) => {
+        if (choices === undefined || choices.mask || choices.noRealData === true) return false;
+        const checkpoint = checkpoints.find((one) => one.checkpointId === checkpointId);
+        if (checkpoint === undefined) return true;
+        const takenAt = Date.parse(checkpoint.takenAt);
+        return (
+          !checkpoint.freeOfRealData && !maskingsBefore.some((at) => Date.parse(at) <= takenAt)
+        );
+      })
+      .map(writtenAt),
+  );
 }
 
 /**
@@ -348,18 +422,19 @@ export async function recoveryFactsOf(
   const store = await deps.checkpoints();
   const checkpointsBefore = before !== undefined ? await readyCheckpointsOf(store, before) : [];
   const checkpointsNow = now !== undefined ? await readyCheckpointsOf(store, now) : [];
-  const newestBefore = checkpointsBefore[0];
+  const newestBefore = newestToReplay(checkpointsBefore);
 
   let replayedAt: string | undefined;
+  let replayedUnmaskedAt: string | undefined;
   if (before !== undefined && now !== undefined) {
-    replayedAt = (
-      await deps.replays().list({ sourceOrganizationId: before, targetOrganizationId: now })
-    )
-      .flatMap((replay) =>
-        replay.replayedAt !== undefined && replay.removed !== true ? [replay.replayedAt] : [],
-      )
-      .sort()
-      .at(-1);
+    const replays = await deps
+      .replays()
+      .list({ sourceOrganizationId: before, targetOrganizationId: now });
+    replayedAt = newestOf(replays.map(writtenAt));
+    if (replayedAt !== undefined) {
+      const maskings = await maskingsOfTheOrgBefore(deps, entryId, before);
+      replayedUnmaskedAt = mayBeRealSince(replays, checkpointsBefore, maskings);
+    }
   }
 
   const runs = now !== undefined ? await deps.users().list(now) : [];
@@ -399,12 +474,10 @@ export async function recoveryFactsOf(
     now !== undefined ? await commandLineMaskingsOf(deps.journalDir, now) : [],
   );
   const maskedAt = masking?.at;
-  const frozenLoadedAt = [
+  const frozenLoadedAt = newestOf([
     lastSuccessOf(deps.configStore, entryId, 'frozen_load', since),
     ...(now !== undefined ? await commandLineFrozenLoadsOf(deps.journalDir, now) : []),
-  ]
-    .filter((at): at is string => at !== undefined)
-    .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+  ]);
   const maskObjects = maskObjectsOf(deps.configStore, entryId);
 
   const facts: RecoveryFacts = {
@@ -432,9 +505,12 @@ export async function recoveryFactsOf(
         }
       : {}),
     ...(replayedAt !== undefined ? { replayedAt } : {}),
-    checkpointsNow: checkpointsNow.map(({ takenAt, keptUntilDeleted }) => ({
+    ...(replayedUnmaskedAt !== undefined ? { replayedUnmaskedAt } : {}),
+    checkpointsNow: checkpointsNow.map(({ name, takenAt, keptUntilDeleted, beforeRun }) => ({
+      name,
       takenAt,
       keptUntilDeleted,
+      ...(beforeRun ? { beforeRun } : {}),
     })),
     ...(lastRun !== undefined
       ? {

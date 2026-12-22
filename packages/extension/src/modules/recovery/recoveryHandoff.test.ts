@@ -87,6 +87,49 @@ describe('the handoff note of Back into service', () => {
     expect(note).toContain('## Not touched by SandForge');
   });
 
+  it('says a checkpoint was replayed unmasked since the masking, beside what its verification attests', () => {
+    const at = '2026-11-18T09:30:00.000Z';
+    const note = recoveryHandoffNoteOf({
+      status: status({
+        maskedAt: at,
+        masking: { at, by: 'editor' },
+        replayedAt: '2026-11-18T11:30:00.000Z',
+        replayedUnmaskedAt: '2026-11-18T11:30:00.000Z',
+      }),
+      org: ORG,
+      at: '2026-11-18T16:00:00.000Z',
+    });
+    expect(note).toContain(
+      '3. Masking of the data copied from production: to do, masked, then a checkpoint that may ' +
+        'hold real data was replayed without masking, in the editor.',
+    );
+    expect(note).toContain(
+      '- Since: a checkpoint that may hold real data was replayed without masking.',
+    );
+  });
+
+  it("says a testers' start taken before the replay does not hold it, and what to do", () => {
+    const noteOf = (over: Partial<RecoveryFacts>) =>
+      recoveryHandoffNoteOf({
+        status: status(over),
+        org: ORG,
+        at: '2026-11-18T16:00:00.000Z',
+      });
+    // It named that checkpoint "what the testers start from".
+    const before = noteOf({ replayedAt: '2026-11-18T13:00:00.000Z' });
+    expect(before).toContain(
+      '- A checkpoint of the sandbox taken 2026-11-18T12:00:00Z, before the replay: a rewind to it ' +
+        'takes that back. Take another before the testers start.',
+    );
+    expect(before).not.toContain('what the testers start from');
+    expect(noteOf({ replayedAt: '2026-11-18T11:00:00.000Z' })).toContain(
+      'taken 2026-11-18T12:00:00Z: what the testers start from',
+    );
+    expect(noteOf({ checkpointsNow: [] })).toContain(
+      '- No checkpoint of the sandbox was taken for the testers since its refresh',
+    );
+  });
+
   it('says the last users run was taken back once its removal put the users back as they were', () => {
     const note = recoveryHandoffNoteOf({
       status: status({ lastUsersRunTakenBack: true }),

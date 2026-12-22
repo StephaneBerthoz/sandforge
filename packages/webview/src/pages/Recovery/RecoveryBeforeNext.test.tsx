@@ -27,6 +27,19 @@ describe('RecoveryBeforeNext', () => {
     ).toBeInTheDocument();
   });
 
+  it('says the day the checkpoint kept was taken, and to take another just before the refresh', () => {
+    render(
+      <RecoveryBeforeNext
+        items={[{ ...ITEMS[0], at: '2026-11-18T12:00:00.000Z' }]}
+        alias="UAT"
+        onAct={vi.fn()}
+      />,
+    );
+    const kept = screen.getByTestId('recovery-before-beforeRefreshCheckpoint');
+    expect(kept).toHaveTextContent(/A checkpoint of UAT, taken Nov 18, 2026.*, is kept/);
+    expect(kept).toHaveTextContent('take another just before the refresh');
+  });
+
   it('does each thing on its button, and holds the one being done', () => {
     const onAct = vi.fn();
     render(

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   OrgSafetyTier,
   recoveryAckKey,
+  type CheckpointReplayChoices,
   type OrgCheckpoint,
   type SalesforceOrg,
 } from '@sandforge/shared';
@@ -32,6 +33,7 @@ import {
   type RecoveryFactsDeps,
 } from './recoveryFacts.js';
 import { recoveryHandoffPathOf } from './recoveryHandoff.js';
+import { recoveryStatusOf } from './recoveryStatus.js';
 import { recoveryTestersKey, saveTesters } from './recoveryUsers.js';
 
 /*
@@ -128,6 +130,17 @@ function checkpointOf(
   };
 }
 
+/** What a replay is asked when nothing is chosen. */
+const CHOICES: CheckpointReplayChoices = {
+  owners: 'same',
+  customSettings: false,
+  mask: false,
+  contactPoints: 'neutralized',
+  objects: [],
+  excluded: [],
+  link: [],
+};
+
 let dir: string;
 let configStore: ConfigStore;
 let checkpoints: OrgCheckpointStore;
@@ -212,12 +225,130 @@ describe('recoveryFactsOf', () => {
       takenAt: '2026-11-17T18:00:00.000Z',
     });
     expect(facts.checkpointsNow).toEqual([
-      { takenAt: '2026-11-18T12:00:00.000Z', keptUntilDeleted: true },
+      { name: 'Taken 2026-11-18', takenAt: '2026-11-18T12:00:00.000Z', keptUntilDeleted: true },
     ]);
     expect(replayList).toHaveBeenCalledWith({
       sourceOrganizationId: BEFORE,
       targetOrganizationId: AFTER,
     });
+  });
+
+  it('keeps when a replay that masked nothing brought records that may be real, and when none did', async () => {
+    const checkpointId = 'ck-20261117-180000-c3d4';
+    const at = '2026-11-18T11:30:00.000Z';
+    const replayed = (choices: Partial<ReplayEntry['choices']> | undefined) =>
+      replayList.mockResolvedValue([
+        {
+          sourceOrganizationId: organizationKey(BEFORE),
+          checkpointId,
+          target: { organizationId: organizationKey(AFTER) },
+          inPlace: 3,
+          inPlaceByObject: [],
+          replayedAt: at,
+          ...(choices ? { choices: { ...CHOICES, ...choices } } : {}),
+        },
+      ]);
+    const since = async () => (await factsOf()).replayedUnmaskedAt;
+    const taken = checkpointOf(BEFORE, checkpointId, '2026-11-17T18:00:00.000Z', null);
+    // A Partial Copy's, by its data storage.
+    await keep({ ...taken, org: { ...taken.org, dataStorageMaxMB: 5_120 } });
+    replayed({ mask: false });
+    expect(await since()).toBe(at);
+    replayed({ mask: true });
+    expect(await since()).toBeUndefined();
+    replayed({ mask: false, noRealData: true });
+    expect(await since()).toBeUndefined();
+    // Masked before the checkpoint was taken, it holds what the masking left.
+    replayed({ mask: false });
+    new AuditTrailStore(configStore).append({
+      id: crypto.randomUUID(),
+      action: 'anonymize_execute',
+      module: 'dataops',
+      orgId: 'entry-uat',
+      outcome: 'success',
+      timestamp: '2026-11-17T09:00:00.000Z',
+      details: {},
+    } as never);
+    expect(await since()).toBeUndefined();
+  });
+
+  it('counts no replay of a sandbox whose data storage holds no copy of production', async () => {
+    const checkpointId = 'ck-20261117-180000-c3d4';
+    const taken = checkpointOf(BEFORE, checkpointId, '2026-11-17T18:00:00.000Z', null);
+    await keep({ ...taken, org: { ...taken.org, dataStorageMaxMB: 200 } });
+    replayList.mockResolvedValue([
+      {
+        sourceOrganizationId: organizationKey(BEFORE),
+        checkpointId,
+        target: { organizationId: organizationKey(AFTER) },
+        inPlace: 3,
+        inPlaceByObject: [],
+        replayedAt: '2026-11-18T11:30:00.000Z',
+        choices: { ...CHOICES, mask: false },
+      },
+    ]);
+    const facts = await factsOf();
+    expect(facts.replayedAt).toBe('2026-11-18T11:30:00.000Z');
+    expect(facts.replayedUnmaskedAt).toBeUndefined();
+  });
+
+  it('replays the checkpoint a person took before the refresh, not one a run took first', async () => {
+    const beforeSeed = {
+      ...checkpointOf(
+        BEFORE,
+        'ck-20261117-180000-bbbb',
+        '2026-11-17T18:00:00.000Z',
+        '2026-11-24T18:00:00.000Z',
+      ),
+      name: 'Before Seed run',
+      beforeRun: { module: 'seed' as const, operationId: 'op-s', tool: 'panel' as const },
+    };
+    await keep(beforeSeed);
+    // The only one there is: better than none.
+    expect((await factsOf()).checkpointBefore?.name).toBe('Before Seed run');
+    await keep({
+      ...checkpointOf(BEFORE, 'ck-20261117-100000-aaaa', '2026-11-17T10:00:00.000Z', null),
+      name: 'Before refresh',
+    });
+    expect((await factsOf()).checkpointBefore?.name).toBe('Before refresh');
+  });
+
+  it("tells the testers' start from what a run took first and from what the next refresh starts from", async () => {
+    const preparation = async () => recoveryStatusOf(await factsOf()).beforeNextRefresh[0]?.status;
+    const step = async () =>
+      recoveryStatusOf(await factsOf()).steps.find((one) => one.id === 'testersCheckpoint');
+    await keep({
+      ...checkpointOf(
+        AFTER,
+        'ck-20261118-090000-e5f6',
+        '2026-11-18T09:00:00.000Z',
+        '2026-11-25T09:00:00.000Z',
+      ),
+      name: 'Before checkpoint replay',
+      beforeRun: { module: 'replay', operationId: 'op-r', tool: 'panel' },
+    });
+    expect((await step())?.status).toBe('todo');
+    await keep({
+      ...checkpointOf(AFTER, 'ck-20261118-120000-aaaa', '2026-11-18T12:00:00.000Z', null),
+      name: "Testers' start",
+    });
+    expect(await step()).toMatchObject({ status: 'done', at: '2026-11-18T12:00:00.000Z' });
+    expect(await preparation()).toBe('todo');
+    await keep({
+      ...checkpointOf(AFTER, 'ck-20270201-120000-bbbb', '2027-02-01T12:00:00.000Z', null),
+      name: 'Before refresh',
+    });
+    await keep({
+      ...checkpointOf(
+        AFTER,
+        'ck-20270202-090000-cccc',
+        '2027-02-02T09:00:00.000Z',
+        '2027-02-09T09:00:00.000Z',
+      ),
+      beforeRun: { module: 'seed', operationId: 'op-s', tool: 'panel' },
+    });
+    expect(await preparation()).toBe('done');
+    expect(await step()).toMatchObject({ at: '2026-11-18T12:00:00.000Z' });
   });
 
   it('takes a replay into the org now as done once it wrote and was not removed', async () => {

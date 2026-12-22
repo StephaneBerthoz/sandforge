@@ -123,6 +123,13 @@ describe('the line of a step', () => {
       'recovery.line.masking.maskedValuesLeft',
     );
     expect(english('recovery.line.masking.ranAfterRefresh')).toContain('not verified');
+    // Masked, then a checkpoint replayed over it as it was: how to mask it, and the way out.
+    expect(lineOf('masking', 'replayedUnmasked', status, WORDS).key).toBe(
+      'recovery.line.masking.replayedUnmasked',
+    );
+    expect(english('recovery.line.masking.replayedUnmasked')).toMatch(
+      /Open Masking in DataOps.*skip this step/,
+    );
     // A reason of the masking alone reads the reason's sentence on any other step.
     expect(lineKeyOf('users', 'maskedVerified')).toBe('recovery.reason.maskedVerified');
   });

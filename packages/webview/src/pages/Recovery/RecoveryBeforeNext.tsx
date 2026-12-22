@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { RecoveryPreparation, RecoveryPreparationId } from '@sandforge/shared';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
+import { instantWords } from './recoveryFacts';
 
 /** What each thing to keep says, while it is to do and once it is kept. */
 const LINE_KEY: Record<RecoveryPreparationId, { todo: string; done: string }> = {
@@ -23,6 +24,23 @@ const LINE_KEY: Record<RecoveryPreparationId, { todo: string; done: string }> = 
     done: 'recovery.before.automation.done',
   },
 };
+
+/**
+ * What a thing kept says once its date is known. A checkpoint holds the
+ * records as they were that day: a "Done" without the day let one taken
+ * months before pass for the one to replay.
+ */
+const DATED_LINE_KEY: Partial<Record<RecoveryPreparationId, string>> = {
+  beforeRefreshCheckpoint: 'recovery.before.beforeRefreshCheckpoint.doneOn',
+};
+
+/** The sentence of one thing to keep, with the day it was kept when its line says it. */
+function lineOf(item: RecoveryPreparation, alias: string): [string, Record<string, string>] {
+  const dated = DATED_LINE_KEY[item.id];
+  return item.status === 'done' && item.at !== undefined && dated !== undefined
+    ? [dated, { alias, date: instantWords(item.at) }]
+    : [LINE_KEY[item.id][item.status], { alias }];
+}
 
 /** The button of each thing to keep, which does it or opens where it is done. */
 const ACTION_KEY: Record<RecoveryPreparationId, string> = {
@@ -81,7 +99,7 @@ export const RecoveryBeforeNext: React.FC<RecoveryBeforeNextProps> = ({
                 {t(item.status === 'done' ? 'recovery.status.done' : 'recovery.status.todo')}
               </Badge>
               <span className="min-w-0 text-xs text-text-primary">
-                {t(LINE_KEY[item.id][item.status], { alias })}
+                {t(...lineOf(item, alias))}
               </span>
             </span>
             <Button

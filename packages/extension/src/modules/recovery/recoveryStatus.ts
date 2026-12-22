@@ -8,7 +8,8 @@
  * A masking is done masked and verified when the verification made of it
  * since found no value left and read every record; masked, not verified,
  * when none was made, or one read part of it; and to do again when its
- * verification found values left, whatever surface ran it.
+ * verification found values left, whatever surface ran it, or when a replay
+ * since wrote records that may be real without masking them.
  *
  * Each step says why it stands where it does by a code the page translates,
  * in the order `sandforge env apply` takes them. A step a person skipped and
@@ -32,6 +33,7 @@ import {
   type RecoveryStepId,
   type RecoveryStepStatus,
 } from '@sandforge/shared';
+import { keptForNextRefresh, testersStartOf, type RecoveryCheckpoint } from './recoveryCheckpoints.js';
 
 /** What SandForge keeps of a sandbox, read on this machine: what the steps are deduced from. */
 export interface RecoveryFacts {
@@ -50,12 +52,14 @@ export interface RecoveryFacts {
   refresh?: NonNullable<RecoveryStatus['refresh']>;
   /** What a person skipped, marked done, or finished, and when. */
   acks: RecoveryAcks;
-  /** The newest checkpoint of the org before the refresh, taken to its end. */
+  /** The newest checkpoint a person took of the org before the refresh, else the newest a run took first. */
   checkpointBefore?: NonNullable<RecoveryStatus['checkpointBefore']>;
   /** When a replay of a checkpoint of the org before last wrote into the org now. */
   replayedAt?: string;
+  /** When one of those replays that masked nothing last wrote records that may hold real data. */
+  replayedUnmaskedAt?: string;
   /** The checkpoints of the org now taken to their end, newest first. */
-  checkpointsNow: ReadonlyArray<{ takenAt: string; keptUntilDeleted: boolean }>;
+  checkpointsNow: readonly RecoveryCheckpoint[];
   /** The last users run of the org now that ended. */
   lastUsersRun?: NonNullable<RecoveryStatus['lastUsersRun']>;
   /**
@@ -114,18 +118,26 @@ function markedOrSkipped(id: 'deliverability' | 'endpoints', facts: RecoveryFact
 }
 
 /**
- * The masking step: masked and verified, masked with values left — to do
- * again, unless a person skipped it —, or masked, not verified.
+ * The masking step: masked and verified; to do again, unless a person skipped
+ * it, when its verification found values left or a replay since brought back
+ * records it never masked; or masked, not verified.
  */
 function maskingStepOf(facts: RecoveryFacts): RecoveryStep {
   const verdict = facts.masking?.verification?.verdict;
+  const again = (reason: 'maskedValuesLeft' | 'replayedUnmasked'): RecoveryStep =>
+    facts.acks.steps.masking === 'skipped'
+      ? stepOf('masking', 'skipped', 'skipped')
+      : stepOf('masking', 'todo', reason);
+  if (facts.maskedAt !== undefined && verdict === 'left') return again('maskedValuesLeft');
+  if (
+    facts.maskedAt !== undefined &&
+    facts.replayedUnmaskedAt !== undefined &&
+    Date.parse(facts.replayedUnmaskedAt) > Date.parse(facts.maskedAt)
+  ) {
+    return again('replayedUnmasked');
+  }
   if (facts.maskedAt !== undefined && verdict === 'clean') {
     return stepOf('masking', 'done', 'maskedVerified', facts.maskedAt);
-  }
-  if (facts.maskedAt !== undefined && verdict === 'left') {
-    return facts.acks.steps.masking === 'skipped'
-      ? stepOf('masking', 'skipped', 'skipped')
-      : stepOf('masking', 'todo', 'maskedValuesLeft');
   }
   return ranOrSkipped('masking', facts, facts.maskedAt);
 }
@@ -141,9 +153,22 @@ function nothingCopied(facts: RecoveryFacts): boolean {
   return facts.sandboxType === 'Developer' || facts.sandboxType === 'DeveloperPro';
 }
 
+/**
+ * The checkpoint the testers start from, after what steps 3 to 5 wrote. What
+ * ran once the recovery was finished is not one of its steps: a masking
+ * months later does not move the start.
+ */
+function testersStart(facts: RecoveryFacts): RecoveryCheckpoint | undefined {
+  const finishedAt = facts.acks.finishedAt;
+  const ofTheRecovery = [facts.maskedAt, facts.replayedAt, facts.frozenLoadedAt].filter(
+    (at) =>
+      at !== undefined && (finishedAt === undefined || Date.parse(at) <= Date.parse(finishedAt)),
+  );
+  return testersStartOf(facts.checkpointsNow, ofTheRecovery);
+}
+
 /** The steps, in the order the page lists them. */
 function stepsOf(facts: RecoveryFacts): RecoveryStep[] {
-  const testersStart = facts.checkpointsNow.at(-1);
   return [
     facts.refresh !== undefined
       ? stepOf('refresh', 'done', 'refreshDetected', facts.refresh.detectedAt)
@@ -168,7 +193,7 @@ function stepsOf(facts: RecoveryFacts): RecoveryStep[] {
       : facts.tier === 'staging' && facts.acks.steps.frozen !== 'skipped'
         ? stepOf('frozen', 'refused', 'stagingSandbox')
         : ranOrSkipped('frozen', facts, facts.frozenLoadedAt),
-    ranOrSkipped('testersCheckpoint', facts, testersStart?.takenAt),
+    ranOrSkipped('testersCheckpoint', facts, testersStart(facts)?.takenAt),
     markedOrSkipped('deliverability', facts),
     facts.inventoryBefore === undefined
       ? stepOf('scheduledJobs', 'notApplicable', 'noInventoryBefore')
@@ -191,11 +216,14 @@ function preparationOf(
 
 /** What to keep before the next refresh, in the order the page lists it. */
 function preparationsOf(facts: RecoveryFacts): RecoveryPreparation[] {
-  // The next recovery replays the newest checkpoint of the org now: kept
-  // until deleted, it is still there whenever the refresh comes.
-  const newest = facts.checkpointsNow[0];
+  // The testers' start is taken the day of the refresh: counted here, it had
+  // the next refresh prepared months ahead, without what the testers made.
+  const kept = keptForNextRefresh(
+    facts.checkpointsNow,
+    facts.refresh !== undefined ? testersStart(facts) : undefined,
+  );
   return [
-    preparationOf('beforeRefreshCheckpoint', newest?.keptUntilDeleted === true, newest?.takenAt),
+    preparationOf('beforeRefreshCheckpoint', kept !== undefined, kept?.takenAt),
     preparationOf('jobsInventory', facts.inventoryNowAt !== undefined, facts.inventoryNowAt),
     preparationOf('testersList', facts.testersSavedAt !== undefined, facts.testersSavedAt),
     preparationOf('automation', facts.refreshPipeline === true),

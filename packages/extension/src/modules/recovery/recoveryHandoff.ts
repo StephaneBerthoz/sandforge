@@ -150,6 +150,7 @@ const REASON_WORDS: Readonly<Record<RecoveryStep['reason'], string>> = {
   ranAfterRefresh: 'ran on the sandbox since its refresh',
   maskedVerified: 'masked and verified',
   maskedValuesLeft: 'masked, and its verification found values left',
+  replayedUnmasked: 'masked, then a checkpoint that may hold real data was replayed without masking',
   markedDone: 'checked and marked done',
   ready: 'kept',
   toDo: 'to do',
@@ -224,11 +225,20 @@ function stepLine(step: RecoveryStep, index: number, status: RecoveryStatus): st
  * The masking step 3 counts, and what its verification attests: counts and
  * names, never a value nor a record Id, and where its attestation is made.
  */
-function maskingLines(masking: NonNullable<RecoveryStatus['masking']>): string[] {
+function maskingLines(
+  masking: NonNullable<RecoveryStatus['masking']>,
+  step: RecoveryStep | undefined,
+): string[] {
   const lines = [
     '## Masking verification',
     '',
     `- Masking: ${secondOf(masking.at)}, ${MASKED_BY_WORDS[masking.by]}.`,
+    ...(step?.reason === 'replayedUnmasked'
+      ? [
+          '- Since: a checkpoint that may hold real data was replayed without masking. Neither ' +
+            'that masking nor its verification read those records.',
+        ]
+      : []),
   ];
   const found = masking.verification;
   if (found === undefined) {
@@ -251,6 +261,39 @@ function maskingLines(masking: NonNullable<RecoveryStatus['masking']>): string[]
       'on Verify the masking in DataOps.',
   );
   return lines;
+}
+
+/** The steps that write what a testers' start must hold, as the starting point names them. */
+const WRITING_STEP_WORDS: Partial<Record<RecoveryStepId, string>> = {
+  masking: 'the masking',
+  replay: 'the replay',
+  frozen: 'the load of the frozen dataset',
+};
+
+/**
+ * The checkpoint the testers start from, or why there is none to rewind to.
+ * One taken before a step wrote holds none of what that step wrote, and a
+ * rewind to it would take it back: said, with what to do.
+ */
+function startingPointLine(status: RecoveryStatus): string {
+  const start = status.steps.find((step) => step.id === 'testersCheckpoint');
+  if (start?.status !== 'done' || start.at === undefined) {
+    return '- No checkpoint of the sandbox was taken for the testers since its refresh: take one before they start, to rewind to.';
+  }
+  const takenAt = Date.parse(start.at);
+  const finishedAt = status.finishedAt !== undefined ? Date.parse(status.finishedAt) : Infinity;
+  const since = status.steps.flatMap((step) => {
+    const words = WRITING_STEP_WORDS[step.id];
+    const at = step.at !== undefined ? Date.parse(step.at) : Number.NaN;
+    return words !== undefined && at > takenAt && at <= finishedAt ? [words] : [];
+  });
+  if (since.length === 0) {
+    return `- A checkpoint of the sandbox taken ${secondOf(start.at)}: what the testers start from, and what a rewind takes it back to.`;
+  }
+  return (
+    `- A checkpoint of the sandbox taken ${secondOf(start.at)}, before ${since.join(' and ')}: ` +
+    'a rewind to it takes that back. Take another before the testers start.'
+  );
 }
 
 /** What the note is made of. */
@@ -276,7 +319,6 @@ export function recoveryHandoffNoteOf(input: RecoveryHandoffInput): string {
           ? `; the sandbox was ${code(refresh.previousOrganizationId)} before.`
           : '.')
       : '- Refresh: none was noticed; the steps are of the org the sandbox is.';
-  const start = status.steps.find((step) => step.id === 'testersCheckpoint');
   const lines: string[] = [
     handoffTitleOf(SUBJECT, org),
     '',
@@ -292,12 +334,18 @@ export function recoveryHandoffNoteOf(input: RecoveryHandoffInput): string {
     '',
     ...status.steps.map((step, index) => stepLine(step, index, status)),
     '',
-    ...(status.masking !== undefined ? [...maskingLines(status.masking), ''] : []),
+    ...(status.masking !== undefined
+      ? [
+          ...maskingLines(
+            status.masking,
+            status.steps.find((step) => step.id === 'masking'),
+          ),
+          '',
+        ]
+      : []),
     "## Testers' starting point",
     '',
-    start?.status === 'done' && start.at !== undefined
-      ? `- A checkpoint of the sandbox taken ${secondOf(start.at)}: what the testers start from, and what a rewind takes it back to.`
-      : '- No checkpoint of the sandbox was taken since its refresh: take one before the testers start, to rewind to.',
+    startingPointLine(status),
     '',
     ...stillToDoLines(input.audits, {
       endpoints: 'step 9 of Back into service lists those that still name production.',

@@ -227,6 +227,43 @@ describe('recoveryStatusOf', () => {
     expect(recoveryStatusOf(facts({ ...left, sandboxType: 'Developer' })).masking).toBeUndefined();
   });
 
+  it('takes the masking back to do once a replay since brought records that may be real, unmasked', () => {
+    const at = '2026-11-18T09:30:00.000Z';
+    const masked: Partial<RecoveryFacts> = {
+      maskedAt: at,
+      masking: {
+        at,
+        by: 'editor',
+        verification: {
+          verdict: 'clean',
+          verifiedAt: '2026-11-18T09:40:00.000Z',
+          verified: 1000,
+          valuesLeft: 0,
+          foundElsewhere: 0,
+          recordsGone: 0,
+          recordsNotRead: 0,
+        },
+      },
+      replayedAt: '2026-11-18T11:30:00.000Z',
+    };
+    // Masked, or of an org that held none: the replay takes nothing back.
+    expect(statusOfStep(masked, 'masking')).toMatchObject({ reason: 'maskedVerified' });
+    const since = { ...masked, replayedUnmaskedAt: '2026-11-18T11:30:00.000Z' };
+    expect(statusOfStep(since, 'masking')).toEqual({
+      id: 'masking',
+      status: 'todo',
+      reason: 'replayedUnmasked',
+    });
+    expect(recoveryStatusSchema.safeParse(recoveryStatusOf(facts(since))).success).toBe(true);
+    // Masked again after it, or set aside by a person.
+    expect(
+      statusOfStep({ ...since, replayedUnmaskedAt: '2026-11-18T09:00:00.000Z' }, 'masking'),
+    ).toMatchObject({ reason: 'maskedVerified' });
+    expect(
+      statusOfStep({ ...since, acks: { steps: { masking: 'skipped' } } }, 'masking'),
+    ).toMatchObject({ status: 'skipped' });
+  });
+
   it('replays the checkpoint of before, done once a replay of it wrote into the org now', () => {
     const checkpointBefore = {
       checkpointId: 'ck-20261117-180000-a1b2',
@@ -309,6 +346,53 @@ describe('recoveryStatusOf', () => {
       reason: 'ranAfterRefresh',
       at: '2026-11-18T12:00:00.000Z',
     });
+  });
+
+  it("never takes for the testers' start the checkpoint a run took first, nor the one of before the next refresh", () => {
+    const beforeReplay = {
+      name: 'Before checkpoint replay',
+      takenAt: '2026-11-18T09:00:00.000Z',
+      keptUntilDeleted: false,
+      beforeRun: true as const,
+    };
+    expect(statusOfStep({ checkpointsNow: [beforeReplay] }, 'testersCheckpoint')).toEqual({
+      id: 'testersCheckpoint',
+      status: 'todo',
+      reason: 'toDo',
+    });
+    expect(
+      statusOfStep(
+        {
+          checkpointsNow: [
+            {
+              name: 'Before refresh',
+              takenAt: '2027-02-01T12:00:00.000Z',
+              keptUntilDeleted: true,
+            },
+            beforeReplay,
+          ],
+        },
+        'testersCheckpoint',
+      ),
+    ).toMatchObject({ status: 'todo' });
+  });
+
+  it("takes the testers' start after the replay when one was taken since, and does not move it for a masking after the recovery", () => {
+    const early = { takenAt: '2026-11-18T09:30:00.000Z', keptUntilDeleted: true };
+    const late = { takenAt: '2026-11-18T12:00:00.000Z', keptUntilDeleted: true };
+    const replayedAt = '2026-11-18T10:00:00.000Z';
+    const start = (over: Partial<RecoveryFacts>) =>
+      statusOfStep({ replayedAt, ...over }, 'testersCheckpoint')?.at;
+    expect(start({ checkpointsNow: [late, early] })).toBe(late.takenAt);
+    // None since: the one there is, whose line of the note says it came before.
+    expect(start({ checkpointsNow: [early] })).toBe(early.takenAt);
+    expect(
+      start({
+        checkpointsNow: [{ takenAt: '2027-01-20T12:00:00.000Z', keptUntilDeleted: true }, late],
+        maskedAt: '2027-01-10T09:00:00.000Z',
+        acks: { steps: {}, finishedAt: '2026-11-18T18:00:00.000Z' },
+      }),
+    ).toBe(late.takenAt);
   });
 
   it('marks done by hand only the two checks made by eye, and skips any step but the refresh', () => {
@@ -400,7 +484,9 @@ describe('recoveryStatusOf', () => {
   it('keeps for the next refresh a checkpoint kept until deleted, the list, the inventory and a pipeline', () => {
     const status = recoveryStatusOf(
       facts({
-        checkpointsNow: [{ takenAt: '2026-11-18T17:00:00.000Z', keptUntilDeleted: true }],
+        checkpointsNow: [
+          { name: 'Before refresh', takenAt: '2026-11-18T17:00:00.000Z', keptUntilDeleted: true },
+        ],
         inventoryNowAt: '2026-11-18T13:00:00.000Z',
         testersSavedAt: '2026-11-18T09:00:00.000Z',
         refreshPipeline: true,
@@ -419,17 +505,38 @@ describe('recoveryStatusOf', () => {
     ]);
   });
 
-  it('keeps nothing for the next refresh with a newest checkpoint that expires', () => {
+  it("keeps nothing for the next refresh with the testers' start alone, or with a checkpoint that expires", () => {
+    const testersStart = {
+      name: "Testers' start",
+      takenAt: '2026-11-18T12:00:00.000Z',
+      keptUntilDeleted: true,
+    };
+    const preparation = (over: Partial<RecoveryFacts>) =>
+      recoveryStatusOf(facts(over)).beforeNextRefresh[0];
+    // Taken the day of the refresh, it holds nothing of what the testers made since.
+    expect(preparation({ checkpointsNow: [testersStart] })).toEqual({
+      id: 'beforeRefreshCheckpoint',
+      status: 'todo',
+      reason: 'toDo',
+    });
+    // Another that expires may be gone by the refresh.
+    const later = { takenAt: '2026-11-18T17:00:00.000Z', keptUntilDeleted: false };
+    expect(preparation({ checkpointsNow: [later, testersStart] })).toMatchObject({
+      status: 'todo',
+    });
+    expect(
+      preparation({ checkpointsNow: [{ ...later, keptUntilDeleted: true }, testersStart] }),
+    ).toMatchObject({ status: 'done', at: '2026-11-18T17:00:00.000Z' });
+  });
+
+  it('counts a checkpoint kept for the next refresh when no refresh was noticed yet', () => {
     const status = recoveryStatusOf(
       facts({
-        checkpointsNow: [
-          { takenAt: '2026-11-18T17:00:00.000Z', keptUntilDeleted: false },
-          { takenAt: '2026-11-18T12:00:00.000Z', keptUntilDeleted: true },
-        ],
+        refresh: undefined,
+        checkpointsNow: [{ takenAt: '2026-11-18T12:00:00.000Z', keptUntilDeleted: true }],
       }),
     );
-    // The next recovery replays the newest: it may be gone by then.
-    expect(status.beforeNextRefresh[0]).toMatchObject({ status: 'todo', reason: 'toDo' });
+    expect(status.beforeNextRefresh[0]).toMatchObject({ status: 'done' });
   });
 
   it('names the facts the page shows beside the steps', () => {

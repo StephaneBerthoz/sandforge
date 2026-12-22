@@ -9603,6 +9603,7 @@
       "ranAfterRefresh": "Fait sur {{alias}} après le rafraîchissement.",
       "maskedVerified": "Masqué et vérifié sur {{alias}} après le rafraîchissement.",
       "maskedValuesLeft": "Masqué sur {{alias}} après le rafraîchissement, mais sa vérification a trouvé des valeurs restantes.",
+      "replayedUnmasked": "Masqué sur {{alias}} après le rafraîchissement, mais un point de contrôle y a été rejoué depuis sans masquage.",
       "markedDone": "Marqué comme fait.",
       "ready": "Gardé pour le prochain rafraîchissement.",
       "toDo": "Reste à faire.",
@@ -9630,6 +9631,7 @@
         "ranAfterRefresh": "Masqué sur {{alias}} après le rafraîchissement, sans vérification : Vérifier le masquage, dans DataOps, relit ses enregistrements par Id.",
         "maskedVerified": "Masqué et vérifié sur {{alias}} après le rafraîchissement : chaque enregistrement masqué a été relu, et aucune valeur ne reste.",
         "maskedValuesLeft": "Masqué sur {{alias}} après le rafraîchissement, mais sa vérification a trouvé des valeurs restantes : ouvrez le masquage de DataOps pour les masquer à nouveau.",
+        "replayedUnmasked": "Masqué sur {{alias}} après le rafraîchissement, mais un point de contrôle y a été rejoué depuis sans masquage : ses enregistrements peuvent contenir des données réelles. Ouvrez le masquage de DataOps pour les masquer, ou ignorez cette étape s'ils n'en contiennent pas.",
         "nothingCopied": "Une sandbox Developer ou Developer Pro ne copie aucune donnée de la production : il n'y a rien à masquer."
       },
       "replay": {
@@ -9731,6 +9733,7 @@
       "beforeRefreshCheckpoint": {
         "todo": "Prenez un point de contrôle nommé Avant le rafraîchissement, gardé sans fin : la prochaine remise en service le rejoue.",
         "done": "Un point de contrôle de {{alias}} est gardé pour le prochain rafraîchissement.",
+        "doneOn": "Un point de contrôle de {{alias}}, pris le {{date}}, est gardé pour le prochain rafraîchissement. Ce qui y a été créé depuis n'y est pas : prenez-en un autre juste avant le rafraîchissement.",
         "action": "Prendre Avant le rafraîchissement…"
       },
       "jobsInventory": {

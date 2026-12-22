@@ -9603,6 +9603,7 @@
       "ranAfterRefresh": "Feito em {{alias}} após a atualização.",
       "maskedVerified": "Mascarado e verificado em {{alias}} após a atualização.",
       "maskedValuesLeft": "Mascarado em {{alias}} após a atualização, mas a verificação encontrou valores restantes.",
+      "replayedUnmasked": "Mascarado em {{alias}} após a atualização, mas desde então um ponto de verificação foi reproduzido lá sem mascaramento.",
       "markedDone": "Marcado como feito.",
       "ready": "Guardado para a próxima atualização.",
       "toDo": "Ainda a fazer.",
@@ -9630,6 +9631,7 @@
         "ranAfterRefresh": "Mascarado em {{alias}} após a atualização, sem verificação: Verificar o mascaramento, no DataOps, relê seus registros por Id.",
         "maskedVerified": "Mascarado e verificado em {{alias}} após a atualização: cada registro mascarado foi relido, e nenhum valor restou.",
         "maskedValuesLeft": "Mascarado em {{alias}} após a atualização, mas a verificação encontrou valores restantes: abra o mascaramento do DataOps para mascará-los novamente.",
+        "replayedUnmasked": "Mascarado em {{alias}} após a atualização, mas desde então um ponto de verificação foi reproduzido lá sem mascaramento: os seus registros podem conter dados reais. Abra o mascaramento do DataOps para mascará-los, ou ignore esta etapa se eles não os contiverem.",
         "nothingCopied": "Uma sandbox Developer ou Developer Pro não copia nenhum dado da produção: não há nada a mascarar."
       },
       "replay": {
@@ -9731,6 +9733,7 @@
       "beforeRefreshCheckpoint": {
         "todo": "Crie um ponto de verificação chamado Antes da atualização, guardado sem prazo: a próxima volta ao serviço o reproduz.",
         "done": "Um ponto de verificação de {{alias}} está guardado para a próxima atualização.",
+        "doneOn": "Um ponto de verificação de {{alias}}, criado em {{date}}, está guardado para a próxima atualização. O que foi criado lá desde então não está nele: crie outro logo antes da atualização.",
         "action": "Criar Antes da atualização…"
       },
       "jobsInventory": {

@@ -71,6 +71,7 @@ const REASON_LINE: Record<RecoveryReason, string> = {
   ranAfterRefresh: 'recovery.reason.ranAfterRefresh',
   maskedVerified: 'recovery.reason.maskedVerified',
   maskedValuesLeft: 'recovery.reason.maskedValuesLeft',
+  replayedUnmasked: 'recovery.reason.replayedUnmasked',
   markedDone: 'recovery.reason.markedDone',
   ready: 'recovery.reason.ready',
   toDo: 'recovery.reason.toDo',
@@ -104,6 +105,7 @@ const STEP_LINE: Partial<Record<RecoveryStepId, Partial<Record<RecoveryReason, s
     ranAfterRefresh: 'recovery.line.masking.ranAfterRefresh',
     maskedVerified: 'recovery.line.masking.maskedVerified',
     maskedValuesLeft: 'recovery.line.masking.maskedValuesLeft',
+    replayedUnmasked: 'recovery.line.masking.replayedUnmasked',
     nothingCopied: 'recovery.line.masking.nothingCopied',
   },
   replay: {
