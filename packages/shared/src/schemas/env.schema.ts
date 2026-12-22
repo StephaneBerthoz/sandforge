@@ -26,7 +26,7 @@ import { FORGE_ROOTS_MAX } from '../utils/forge-run-gate.js';
 import { soqlOrderBySchema } from './soqlRoot.schema.js';
 import { fieldRuleConfigSchema, fieldRuleSchema } from './seed-config.schema.js';
 import {
-  USERS_MAX,
+  USERS_RUN_MAX,
   usernamesTwice,
   usersListSchema,
   usersPlanUserSchema,
@@ -1926,7 +1926,7 @@ export const envActionSchema = z.strictObject({
   /** What the plan says of it beside why: a production source's data, and what is done to it. */
   notes: z.array(z.string().min(1).max(2_000)).max(20).optional(),
   /** A users resource's: each user, its address as read, and what applying would change. */
-  users: z.array(usersPlanUserSchema).max(USERS_MAX).optional(),
+  users: z.array(usersPlanUserSchema).max(USERS_RUN_MAX).optional(),
 });
 
 /** A checkpoint of the environment's lifecycle: taken before the first write, or once applied. */
@@ -2556,7 +2556,7 @@ const envOutputResourceSchema = z.strictObject({
         }),
       }),
     )
-    .max(USERS_MAX)
+    .max(USERS_RUN_MAX)
     .optional(),
   /** Why it names no record. */
   why: z.string().min(1).max(4_000).optional(),

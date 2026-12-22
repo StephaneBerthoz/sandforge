@@ -463,3 +463,41 @@ describe('a users run or removal that breaks after its writes', () => {
     }).toEqual({ active: false, code: 3, status: 'partial' });
   });
 });
+
+describe('a wave of testers replaced', () => {
+  it('replaces 100 of 120 testers, the users put back and those kept past 200 together', async () => {
+    const at = (i: number) => `1${String(i).padStart(4, '0')}AAA`;
+    const setup = acmeSetup();
+    const many = Array.from({ length: 220 }, (_, i) => ({
+      id: `0050000000${at(i)}`,
+      loginId: `0600000000${at(i)}`,
+      username: `t${i}@acme.com.uat`,
+      email: `t${i}@acme.com.invalid`,
+      isActive: false,
+      profileId: ACME.profiles.platform,
+    }));
+    orgOf({
+      ...setup,
+      users: [...setup.users, ...many],
+      licenses: setup.licenses.map((license) => ({ ...license, total: 5000 })),
+    });
+    const wave = (from: number) =>
+      users(
+        ...Array.from({ length: 120 }, (_, i) => ({
+          username: `t${from + i}@acme.com`,
+          active: true,
+        })),
+      );
+    expect((await env('apply', '--file', write('uat', { testers: wave(0) }), '--yes')).code).toBe(
+      0,
+    );
+
+    const ran = await env('apply', '--file', write('uat', { testers: wave(100) }), '--yes');
+
+    expect({ code: ran.code, refusal: ran.answer['refusal'] }).toEqual({
+      code: 0,
+      refusal: undefined,
+    });
+    expect(org.users.filter((u) => u.username.startsWith('t') && u.isActive)).toHaveLength(120);
+  });
+});

@@ -31,6 +31,11 @@ import { checkpointOrganizationIdSchema } from './checkpoint.schema.js';
 
 /** The most users one users resource, or one config, lists. */
 export const USERS_MAX = 200;
+/**
+ * The most users a plan, a run or a removal answers for: the file's, and as
+ * many the run before set up that the file no longer lists, put back.
+ */
+export const USERS_RUN_MAX = 2 * USERS_MAX;
 /** The most permission sets one user is given in one entry. */
 export const USERS_MAX_PERMISSION_SETS = 50;
 /** The most permission set groups one user is given in one entry. */
@@ -442,7 +447,7 @@ const usersLicenseSchema = z.strictObject({
 export const usersPlanAnswerSchema = z.strictObject({
   org: usersOrgSchema,
   /** In the order the config lists them. */
-  users: z.array(usersPlanUserSchema).max(USERS_MAX),
+  users: z.array(usersPlanUserSchema).max(USERS_RUN_MAX),
   licenses: z.array(usersLicenseSchema).max(100).optional(),
   /** The emails Salesforce would send to people, all users together. */
   emailsToPeople: countSchema,
@@ -451,7 +456,7 @@ export const usersPlanAnswerSchema = z.strictObject({
   /** What refuses a run now: a run refused writes nothing. */
   refusals: z
     .array(usersRefusalSchema)
-    .max(USERS_MAX + 20)
+    .max(USERS_RUN_MAX + 20)
     .optional(),
 });
 
@@ -549,12 +554,12 @@ export const usersApplyAnswerSchema = z.strictObject({
   /** The run's rank, which `remove --run <n>` takes back. */
   run: z.number().int().positive().max(999_999),
   status: usersStatusSchema,
-  users: z.array(usersAppliedUserSchema).max(USERS_MAX),
+  users: z.array(usersAppliedUserSchema).max(USERS_RUN_MAX),
   emailsToPeople: countSchema,
   apiRequests: countSchema,
   refusals: z
     .array(usersRefusalSchema)
-    .max(USERS_MAX + 20)
+    .max(USERS_RUN_MAX + 20)
     .optional(),
   /**
    * Why the users were not read again once written: the run is partial, each
@@ -591,11 +596,11 @@ export const usersRemoveAnswerSchema = z.strictObject({
   org: usersOrgSchema,
   run: z.number().int().positive().max(999_999),
   status: usersStatusSchema,
-  users: z.array(usersRemovedUserSchema).max(USERS_MAX),
+  users: z.array(usersRemovedUserSchema).max(USERS_RUN_MAX),
   apiRequests: countSchema,
   refusals: z
     .array(usersRefusalSchema)
-    .max(USERS_MAX + 20)
+    .max(USERS_RUN_MAX + 20)
     .optional(),
   /** `--preview`: what the removal would be refused for now, nothing written. */
   preview: z.literal(true).optional(),

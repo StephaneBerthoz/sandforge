@@ -33,11 +33,11 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import * as z from 'zod';
 import {
-  USERS_MAX,
   USERS_MAX_GROUPS,
   USERS_MAX_PERMISSION_SET_GROUPS,
   USERS_MAX_PERMISSION_SET_LICENSES,
   USERS_MAX_PERMISSION_SETS,
+  USERS_RUN_MAX,
   checkpointOrganizationIdSchema,
   usersAppliedUserSchema,
 } from '@sandforge/shared';
@@ -136,7 +136,7 @@ export const usersRunRecordSchema = z.strictObject({
   startedAt: instantSchema,
   endedAt: instantSchema.optional(),
   emailsToPeople: countSchema,
-  users: z.array(usersHeldUserSchema).max(2 * USERS_MAX),
+  users: z.array(usersHeldUserSchema).max(USERS_RUN_MAX),
   removals: z.array(removalSchema).max(1_000).optional(),
 });
 
