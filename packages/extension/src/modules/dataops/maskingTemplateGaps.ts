@@ -4,7 +4,8 @@
  *
  * The personal data inventory reads those objects — a describe, and a
  * bounded sample of the last records — and lists the fields that hold
- * personal data, detected from their names, types and values. A field the
+ * personal data, detected from their names, types and values, the parts of
+ * an address among them, which no detector names. A field the
  * template's rules mask is covered; so is, on a person account, a field its
  * Contact rules mask there (`personAccountRules`), and a field only a person
  * account holds that the run's own detection overwrites. Every other field the
@@ -24,6 +25,7 @@ import type {
 import { COMPLIANCE_MAX_OBJECTS, isPersonAccountField } from '@sandforge/shared';
 
 import { ACCOUNT } from '../../core/common/platformRecords.js';
+import { isAddressPartNamed } from './everyPersonalField.js';
 import { inventoryPersonalData, type InventoryDetector } from './PersonalDataInventory.js';
 import { PERSON_ACCOUNT_FLAG, personAccountRules } from './personAccountMasking.js';
 import type { OrgSession } from './RecordRemoval.js';
@@ -125,9 +127,11 @@ function gapsOf(
   const uncovered = object.fields.filter((field) => {
     if (covered.has(field.fieldApiName.toLowerCase())) return false;
     // Overwritten by the run's own reading of a person account's fields,
-    // which names them from their names and types.
+    // which names them from their names and types — but for the parts of its
+    // address, which this read alone adds.
     return !(
       onPersons &&
+      !(field.pattern === 'address' && isAddressPartNamed(field.fieldApiName)) &&
       isPersonAccountField(field.fieldApiName) &&
       field.detectedBy !== 'content' &&
       field.suggestedRule !== undefined
@@ -202,7 +206,7 @@ export async function readTemplateGaps(
   const inventory = await inventoryPersonalData(
     session,
     detector,
-    { orgId: request.orgId, objects: read },
+    { orgId: request.orgId, objects: read, addressParts: true },
     now,
     tooling,
   );

@@ -297,3 +297,22 @@ export function shortTextsOf<F extends ShortTextCandidate>(
       everythingKindOf(objectApiName, field) === undefined,
   );
 }
+
+/**
+ * The parts of an address among an object's fields that nothing named yet:
+ * the city, the state, the country, the coordinates. No detector names them,
+ * and a template that masks the street alone still says where someone lives.
+ *
+ * @param objectApiName - The object.
+ * @param fields - Its described fields.
+ * @param named - The fields the detector or the org's classification named on it.
+ */
+export function addressPartsOf(
+  objectApiName: string,
+  fields: readonly DescribedField[],
+  named: readonly PersonalDataField[],
+): PersonalDataField[] {
+  return everyPersonalField(objectApiName, fields, named)
+    .slice(named.length)
+    .filter((added) => added.pattern === KIND_PATTERN.address);
+}

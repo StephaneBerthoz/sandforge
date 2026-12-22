@@ -136,6 +136,53 @@ describe('readTemplateGaps', () => {
     expect(gaps.proposed).toEqual([]);
   });
 
+  it('names the parts of an address no rule masks, which no detector finds, a person account’s among them', async () => {
+    const known = describes(true);
+    const withParts = (object: string, ...parts: Array<ReturnType<typeof field>>) => {
+      const described = known[object] as { fields: unknown[] };
+      described.fields.push(...parts);
+    };
+    withParts(
+      'Contact',
+      field('MailingState', 'string'),
+      field('MailingCountry', 'string'),
+      field('MailingLatitude', 'double'),
+      field('MailingGeocodeAccuracy', 'picklist'),
+    );
+    withParts('Account', field('PersonMailingCountry', 'string'));
+    const conn = {
+      describe: vi.fn(async (name: string) => known[name]),
+      query: vi.fn(async (soql: string) =>
+        soql.includes('MailingLatitude')
+          ? { totalSize: 1, records: [{ Id: '003000000000001AAA', MailingLatitude: 48.8566 }] }
+          : { totalSize: 0, records: [] },
+      ),
+    };
+
+    const gaps = await readTemplateGaps(conn, new PIIDetector(), {
+      orgId: 'org-1',
+      template: GDPR,
+      objects: ['Contact', 'Account'],
+    });
+
+    const uncovered = uncoveredOf(gaps);
+    expect(uncovered.Contact).toEqual(
+      expect.arrayContaining(['MailingState', 'MailingCountry', 'MailingLatitude']),
+    );
+    expect(uncovered.Contact).not.toContain('MailingGeocodeAccuracy');
+    // Its rule masks it: no part of the address left.
+    expect(uncovered.Contact).not.toContain('MailingCity');
+    expect(uncovered.Account).toContain('PersonMailingCountry');
+    const contact = gaps.objects[0] as MaskingTemplateGapScan;
+    expect(contact.uncovered.find((f) => f.fieldApiName === 'MailingLatitude')?.filled).toBe(1);
+    expect(gaps.proposed).toEqual(
+      expect.arrayContaining([
+        { fieldPattern: 'Contact.MailingLatitude', ruleType: 'nullify' },
+        { fieldPattern: 'Contact.MailingCountry', ruleType: 'nullify' },
+      ]),
+    );
+  });
+
   it('proposes a rule for each field it leaves that a run can write, and none for the others', async () => {
     const gaps = await readTemplateGaps(org(), new PIIDetector(), {
       orgId: 'org-1',

@@ -9,10 +9,12 @@ import type { ListedAnonymizationTemplate } from '@sandforge/shared';
  * salt: the run hashes with the key its window draws, and a salt written into
  * a template ships to everyone who installs it.
  *
- * GDPR Complete masks what GDPR Standard masks, the same way, and every other
- * standard field that holds a contact's, a lead's or a case's personal data:
- * their other phones, birthdate, other address and assistant, the requester
- * a web form gave a case, and their descriptions, redacted in the text — an
+ * GDPR Complete masks what GDPR Standard masks, the same way, and the other
+ * standard fields that hold a contact's, a lead's or a case's personal data
+ * — but for the middle name, which an org without middle names lacks, and
+ * the state and the country, too wide to name anybody: their other phones and
+ * fax, birthdate, other address, the coordinates of their addresses and
+ * assistant, the requester a web form gave a case, and their descriptions, redacted in the text — an
  * account's too: a person account's description is the account's own, no
  * Contact rule reaches it, and a verification found the person's email and
  * name left in it. On a business account, redact replaces only the personal
@@ -235,8 +237,9 @@ export const ANONYMIZATION_TEMPLATES = [
     id: 'tpl-gdpr-complete',
     name: 'GDPR Complete',
     description:
-      'GDPR Standard, plus every other personal field of contacts, leads and cases: other ' +
-      'phones, birthdate, other address, assistant, web requester, and descriptions redacted.',
+      'GDPR Standard, plus the other personal fields of contacts, leads and cases: other phones, ' +
+      'fax, birthdate, other address, coordinates, assistant, web requester, and descriptions ' +
+      'redacted. Middle names, states and countries stay.',
     complianceFramework: 'gdpr',
     rules: [
       {
@@ -279,6 +282,12 @@ export const ANONYMIZATION_TEMPLATES = [
         config: { maskKeepLast: 4 },
       },
       {
+        fieldPattern: 'Contact.Fax',
+        ruleType: 'mask',
+        description: 'Mask fax number (keep last 4 digits).',
+        config: { maskKeepLast: 4 },
+      },
+      {
         fieldPattern: 'Contact.Birthdate',
         ruleType: 'nullify',
         description: 'Remove date of birth.',
@@ -299,6 +308,16 @@ export const ANONYMIZATION_TEMPLATES = [
         description: 'Mask postal code.',
       },
       {
+        fieldPattern: 'Contact.MailingLatitude',
+        ruleType: 'nullify',
+        description: 'Remove the coordinates of the address.',
+      },
+      {
+        fieldPattern: 'Contact.MailingLongitude',
+        ruleType: 'nullify',
+        description: 'Remove the coordinates of the address.',
+      },
+      {
         fieldPattern: 'Contact.OtherStreet',
         ruleType: 'fake',
         description: 'Replace with fake street address.',
@@ -312,6 +331,16 @@ export const ANONYMIZATION_TEMPLATES = [
         fieldPattern: 'Contact.OtherPostalCode',
         ruleType: 'mask',
         description: 'Mask postal code.',
+      },
+      {
+        fieldPattern: 'Contact.OtherLatitude',
+        ruleType: 'nullify',
+        description: 'Remove the coordinates of the address.',
+      },
+      {
+        fieldPattern: 'Contact.OtherLongitude',
+        ruleType: 'nullify',
+        description: 'Remove the coordinates of the address.',
       },
       {
         fieldPattern: 'Contact.AssistantName',
@@ -351,12 +380,28 @@ export const ANONYMIZATION_TEMPLATES = [
         description: 'Mask mobile phone number.',
       },
       {
+        fieldPattern: 'Lead.Fax',
+        ruleType: 'mask',
+        description: 'Mask fax number (keep last 4 digits).',
+        config: { maskKeepLast: 4 },
+      },
+      {
         fieldPattern: 'Lead.Street',
         ruleType: 'fake',
         description: 'Replace with fake street address.',
       },
       { fieldPattern: 'Lead.City', ruleType: 'fake', description: 'Replace with fake city.' },
       { fieldPattern: 'Lead.PostalCode', ruleType: 'mask', description: 'Mask postal code.' },
+      {
+        fieldPattern: 'Lead.Latitude',
+        ruleType: 'nullify',
+        description: 'Remove the coordinates of the address.',
+      },
+      {
+        fieldPattern: 'Lead.Longitude',
+        ruleType: 'nullify',
+        description: 'Remove the coordinates of the address.',
+      },
       {
         fieldPattern: 'Lead.Description',
         ruleType: 'redact',

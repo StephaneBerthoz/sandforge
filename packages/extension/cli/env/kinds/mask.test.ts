@@ -207,7 +207,7 @@ describe('a masking set that redacts', () => {
         { fieldPattern: 'Case.Description', ruleType: 'redact' },
       ]),
     );
-    expect(converted.run.rules.rules).toHaveLength(33);
+    expect(converted.run.rules.rules).toHaveLength(41);
   });
 });
 

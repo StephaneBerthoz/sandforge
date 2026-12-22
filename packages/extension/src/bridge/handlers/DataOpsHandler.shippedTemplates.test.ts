@@ -90,13 +90,18 @@ const DESCRIBED: Record<string, FakeField[]> = {
     { name: 'MailingCity', type: 'string', length: 40, updateable: true, nillable: true },
     { name: 'MailingState', type: 'string', length: 80, updateable: true, nillable: true },
     { name: 'MailingPostalCode', type: 'string', length: 20, updateable: true, nillable: true },
+    { name: 'MailingLatitude', type: 'double', updateable: true, nillable: true },
+    { name: 'MailingLongitude', type: 'double', updateable: true, nillable: true },
     { name: 'MailingAddress', type: 'address', updateable: false, nillable: true },
+    { name: 'Fax', type: 'phone', length: 40, updateable: true, nillable: true },
     { name: 'MobilePhone', type: 'phone', length: 40, updateable: true, nillable: true },
     { name: 'HomePhone', type: 'phone', length: 40, updateable: true, nillable: true },
     { name: 'OtherPhone', type: 'phone', length: 40, updateable: true, nillable: true },
     { name: 'OtherStreet', type: 'textarea', length: 255, updateable: true, nillable: true },
     { name: 'OtherCity', type: 'string', length: 40, updateable: true, nillable: true },
     { name: 'OtherPostalCode', type: 'string', length: 20, updateable: true, nillable: true },
+    { name: 'OtherLatitude', type: 'double', updateable: true, nillable: true },
+    { name: 'OtherLongitude', type: 'double', updateable: true, nillable: true },
     { name: 'OtherAddress', type: 'address', updateable: false, nillable: true },
     { name: 'AssistantName', type: 'string', length: 40, updateable: true, nillable: true },
     { name: 'AssistantPhone', type: 'phone', length: 40, updateable: true, nillable: true },
@@ -115,7 +120,10 @@ const DESCRIBED: Record<string, FakeField[]> = {
     { name: 'MobilePhone', type: 'phone', length: 40, updateable: true, nillable: true },
     { name: 'Description', type: 'textarea', length: 32000, updateable: true, nillable: true },
     { name: 'Company', type: 'string', length: 255, updateable: true, nillable: false },
+    { name: 'Latitude', type: 'double', updateable: true, nillable: true },
+    { name: 'Longitude', type: 'double', updateable: true, nillable: true },
     { name: 'Address', type: 'address', updateable: false, nillable: true },
+    { name: 'Fax', type: 'phone', length: 40, updateable: true, nillable: true },
     { name: 'IsConverted', type: 'boolean', updateable: false, nillable: false },
   ],
   Account: [
@@ -177,13 +185,18 @@ function seedRecords(): Record<string, Array<Record<string, unknown>>> {
         MailingCity: 'Portwick',
         MailingState: 'ME',
         MailingPostalCode: '04101-2231',
+        MailingLatitude: 43.6591,
+        MailingLongitude: -70.2568,
         MailingAddress: street,
+        Fax: '(207) 555-0163',
         MobilePhone: '+1 207 555 0175',
         HomePhone: '(207) 555-0142',
         OtherPhone: null,
         OtherStreet: '3 Quay Lane',
         OtherCity: 'Saltmere',
         OtherPostalCode: '04102',
+        OtherLatitude: 43.6615,
+        OtherLongitude: -70.2553,
         OtherAddress: { street: '3 Quay Lane', city: 'Saltmere', postalCode: '04102' },
         AssistantName: 'Perpetua Vane',
         AssistantPhone: '(207) 555-0199',
@@ -203,13 +216,18 @@ function seedRecords(): Record<string, Array<Record<string, unknown>>> {
         MailingCity: null,
         MailingState: null,
         MailingPostalCode: '90210',
+        MailingLatitude: null,
+        MailingLongitude: null,
         MailingAddress: { postalCode: '90210' },
+        Fax: null,
         MobilePhone: null,
         HomePhone: null,
         OtherPhone: null,
         OtherStreet: null,
         OtherCity: null,
         OtherPostalCode: null,
+        OtherLatitude: null,
+        OtherLongitude: null,
         OtherAddress: null,
         AssistantName: null,
         AssistantPhone: null,
@@ -230,7 +248,10 @@ function seedRecords(): Record<string, Array<Record<string, unknown>>> {
         MobilePhone: '+1 207 555 0175',
         Description: 'Asked for a demo; reach her at ottoline.q@mail.test.',
         Company: 'Birchwood Dental',
+        Latitude: 43.6591,
+        Longitude: -70.2568,
         Address: street,
+        Fax: '(207) 555-0163',
         IsConverted: false,
       },
     ],
@@ -610,6 +631,23 @@ describe('DataOps masking with the templates that ship', () => {
     expect(row?.after.Description).toBe(contact.Description);
     const [lead] = org.records.Lead;
     expect(lead.Description).toBe(`Asked for a demo; reach her at ${String(lead.Email)}.`);
+  });
+
+  it('masks with GDPR Complete the fax of a contact and of a lead, and empties the coordinates of their addresses', async () => {
+    const response = await apply('tpl-gdpr-complete');
+
+    expect(response).toMatchObject({ status: 'success' });
+    const [contact] = org.records.Contact;
+    const [lead] = org.records.Lead;
+    expect([contact.Fax, lead.Fax]).toEqual(['**********0163', '**********0163']);
+    expect([
+      contact.MailingLatitude,
+      contact.MailingLongitude,
+      contact.OtherLatitude,
+      contact.OtherLongitude,
+      lead.Latitude,
+      lead.Longitude,
+    ]).toEqual([null, null, null, null, null, null]);
   });
 
   it('redacts in a business account’s description the phone and the street the run masks on it, and keeps the rest', async () => {

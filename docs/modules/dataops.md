@@ -475,11 +475,12 @@ mask:
   postal code, as a contact's mailing address is
 - **GDPR Complete.** GDPR Standard masks a contact's and a lead's names,
   email, phone and mailing address, and an account's billing street and
-  phone. GDPR Complete masks the same, the same way, and every other standard
-  field that holds a person's data: a contact's mobile, home, other and
-  assistant phones (the last four digits kept, as for its phone), birthdate
-  and assistant's name (emptied), other address; a lead's mobile phone, city
-  and postal code; the name, email and phone a web form or an email gave a
+  phone. GDPR Complete masks the same, the same way, and the other standard
+  fields that hold a person's data: a contact's mobile, home, other and
+  assistant phones and its fax (the last four digits kept, as for its phone),
+  birthdate and assistant's name (emptied), other address, the coordinates of
+  both its addresses (emptied); a lead's mobile phone, fax, city, postal code
+  and coordinates; the name, email and phone a web form or an email gave a
   case (`SuppliedName` emptied, `SuppliedEmail` made up, `SuppliedPhone`
   masked); and the descriptions of contacts, leads, accounts and cases,
   redacted (see below). On a person account, its Contact rules mask the
@@ -490,7 +491,10 @@ mask:
   redact replaces only what it finds -- the phone and the billing street the
   run masks, an address, a number -- and a description that holds none of it
   is not written. GDPR Standard names no description, and masks the accounts
-  as before. It is a template of its own rather
+  as before. GDPR Complete leaves the middle name, which an org without middle
+  names lacks -- a rule on it would refuse the whole run there --, and the
+  state and the country: **Find the fields it leaves** names those your org
+  has, and adds a rule for each to a copy. It is a template of its own rather
   than more rules in GDPR Standard and CCPA California: a run masks every
   field its template names or nothing, and a field more in a template that
   ships would refuse, `MASKING_FIELDS_UNSEEN`, every run of it that passed for
@@ -709,7 +713,8 @@ object(s): Contact 2, Case 1 (…)`), and `--json` names them per object
   masks -- Account too, in an org with person accounts, when its Contact rules
   mask a person account's fields, as a run plans it -- and names, object by
   object, the personal fields no rule of it masks: those the detector finds,
-  and those the org classifies in Setup, whatever their names. A field the
+  the parts of an address, down to its state, country and coordinates, and
+  those the org classifies in Setup, whatever their names. A field the
   org classifies that field-level security hides from you is named apart,
   classified by the org and hidden from you: no rule is proposed for it, nor
   added to a copy, since a rule cannot mask it until you can read and edit

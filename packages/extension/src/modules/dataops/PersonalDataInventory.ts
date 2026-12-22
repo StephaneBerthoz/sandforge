@@ -13,7 +13,7 @@ import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { describedObjectSchema } from './DataQualityScanner.js';
 import type { DescribedField } from './DataQualityScanner.js';
-import { everyPersonalField } from './everyPersonalField.js';
+import { addressPartsOf, everyPersonalField } from './everyPersonalField.js';
 import { suggestMaskingRule } from './maskingSuggestion.js';
 import type { OrgSession } from './RecordRemoval.js';
 import {
@@ -41,6 +41,11 @@ export interface InventoryRequest {
    * is drawn from.
    */
   everything?: boolean;
+  /**
+   * Whether it lists the parts of an address too (`addressPartsOf`): a state,
+   * a country, the coordinates, which the detector names nothing of.
+   */
+  addressParts?: boolean;
 }
 
 /**
@@ -100,6 +105,7 @@ async function inventoryObject(
   requested: string,
   orgClassification?: ObjectClassification,
   everything = false,
+  addressParts = false,
 ): Promise<PiiInventoryObjectResult> {
   let described;
   let objectApiName: string;
@@ -120,6 +126,9 @@ async function inventoryObject(
   const named = new Set([
     ...byNameAndType.map((d) => d.field.name),
     ...described.fields.filter((f) => classified?.has(f.name.toLowerCase())).map((f) => f.name),
+    ...(addressParts
+      ? addressPartsOf(objectApiName, described.fields, byNameAndType).map((d) => d.field.name)
+      : []),
   ]);
   const sampled = described.fields.filter(
     (f) => (holdsText(f) && isWrittenByPeople(f)) || named.has(f.name),
@@ -142,7 +151,9 @@ async function inventoryObject(
   );
   const detected = everything
     ? everyPersonalField(objectApiName, described.fields, nameOrOrg)
-    : nameOrOrg;
+    : addressParts
+      ? [...nameOrOrg, ...addressPartsOf(objectApiName, described.fields, nameOrOrg)]
+      : nameOrOrg;
   const fields: PiiInventoryField[] = detected
     .map((d) => {
       const kind = searchKindOf(d.field);
@@ -230,6 +241,7 @@ export async function inventoryPersonalData(
         objectApiName,
         classification?.objects.get(objectApiName),
         request.everything === true,
+        request.addressParts === true,
       ),
     );
   }

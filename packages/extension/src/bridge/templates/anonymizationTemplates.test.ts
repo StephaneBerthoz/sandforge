@@ -28,9 +28,10 @@ function fieldsOf(id: string): string[] {
 
 /**
  * The standard fields that hold a contact's, a lead's or a case's personal
- * data: their phones, birthdate, other address, assistant, the requester a
- * web form gave a case, and the free text of their description. GDPR
- * Standard names none of them, and leaves them in clear.
+ * data: their phones and fax, birthdate, other address, the coordinates of
+ * their addresses, assistant, the requester a web form gave a case, and the
+ * free text of their description. GDPR Standard names none of them, and
+ * leaves them in clear.
  */
 const PERSONAL_FIELDS_GDPR_STANDARD_LEAVES = [
   'Contact.MobilePhone',
@@ -40,12 +41,20 @@ const PERSONAL_FIELDS_GDPR_STANDARD_LEAVES = [
   'Contact.OtherStreet',
   'Contact.OtherCity',
   'Contact.OtherPostalCode',
+  'Contact.Fax',
+  'Contact.MailingLatitude',
+  'Contact.MailingLongitude',
+  'Contact.OtherLatitude',
+  'Contact.OtherLongitude',
   'Contact.AssistantName',
   'Contact.AssistantPhone',
   'Contact.Description',
   'Lead.MobilePhone',
+  'Lead.Fax',
   'Lead.City',
   'Lead.PostalCode',
+  'Lead.Latitude',
+  'Lead.Longitude',
   'Lead.Description',
   'Case.SuppliedName',
   'Case.SuppliedEmail',
@@ -94,6 +103,12 @@ const PERSON_ACCOUNT_FIELDS = new Set([
   'PersonOtherStreet',
   'PersonOtherCity',
   'PersonOtherPostalCode',
+  // A person account shares its fax with its account, as its phone.
+  'Fax',
+  'PersonMailingLatitude',
+  'PersonMailingLongitude',
+  'PersonOtherLatitude',
+  'PersonOtherLongitude',
   'PersonAssistantName',
   'PersonAssistantPhone',
 ]);
@@ -113,6 +128,15 @@ describe('what the templates that ship cover', () => {
     ]) {
       expect(rules.find((r) => r.fieldPattern === field)?.ruleType, field).toBe('redact');
     }
+  });
+
+  it('says of GDPR Complete what it leaves: middle names, states and countries, which no rule names', () => {
+    const complete = ANONYMIZATION_TEMPLATES.find((t) => t.id === 'tpl-gdpr-complete');
+    const named = fieldsOf('tpl-gdpr-complete').filter((f) => /MiddleName|State|Country/.test(f));
+
+    // An org without middle names lacks the field, and a rule on it would refuse the whole run.
+    expect(named).toEqual([]);
+    expect(complete?.description).toContain('Middle names, states and countries stay');
   });
 
   it('masks in GDPR Complete every field GDPR Standard masks, the same way', () => {

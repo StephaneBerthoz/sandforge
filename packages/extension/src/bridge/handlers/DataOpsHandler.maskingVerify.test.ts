@@ -64,6 +64,11 @@ const CONTACT_FIELDS = [
   'OtherStreet',
   'OtherCity',
   'OtherPostalCode',
+  'Fax',
+  'MailingLatitude',
+  'MailingLongitude',
+  'OtherLatitude',
+  'OtherLongitude',
   'AssistantName',
   'AssistantPhone',
   'Description',
@@ -75,7 +80,8 @@ function typeOf(name: string): string {
   if (name === 'Email') return 'email';
   if (name === 'Birthdate') return 'date';
   if (name === 'Description') return 'textarea';
-  return name.endsWith('Phone') ? 'phone' : 'string';
+  if (/(?:Lat|Long)itude$/.test(name)) return 'double';
+  return name.endsWith('Phone') || name === 'Fax' ? 'phone' : 'string';
 }
 
 const contactDescribe = {
