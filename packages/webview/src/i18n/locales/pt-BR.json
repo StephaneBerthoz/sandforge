@@ -109,6 +109,10 @@
       "created": "Esta primeira extração criou o salt com que cada pseudônimo é tirado e o guarda no armazenamento secreto do VS Code: cada extração seguinte pseudonimiza os mesmos registros da mesma forma. Um colega que extrair este dataset precisa do mesmo salt: copie-o com \"SandForge: Copiar o salt do dataset congelado\" e passe-o como passaria uma senha; ele o define com \"SandForge: Usar um salt para o dataset congelado\". Quem o tem pode saber de qual valor de origem um pseudônimo foi tirado.",
       "createdTitle": "Salt do dataset congelado"
     },
+    "frozenSas": {
+      "homeVersioned": "Sua pasta pessoal é versionada com git, e o dataset congelado guarda nela, em ~/.sandforge-sas, os Ids dos registros da origem. Adicione .sandforge-sas/ ao .gitignore da sua pasta pessoal para que nunca entrem em um commit, ou aponte sasDir, na configuração, para uma pasta fora de qualquer repositório.",
+      "homeVersionedTitle": "Pasta do dataset congelado"
+    },
     "emailLimit": {
       "single": "E-mails individuais",
       "workflow": "E-mails de fluxo de trabalho"

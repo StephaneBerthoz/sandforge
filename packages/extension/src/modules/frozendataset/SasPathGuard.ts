@@ -9,7 +9,9 @@
  */
 
 import * as fs from 'node:fs';
+import { homedir } from 'node:os';
 import * as path from 'node:path';
+import { DEFAULT_SAS_FOLDER_NAME, isIn } from './sasFolder.js';
 
 /**
  * Walk up from `startDir` to the repository root, or undefined when no
@@ -41,6 +43,43 @@ export function findRepoRoot(startDir: string): string {
   const root = repositoryAbove(startDir);
   if (root === undefined) throw new Error(`No repository root found above ${startDir}`);
   return root;
+}
+
+/**
+ * `target` resolved, with the deepest folder of it that exists followed to
+ * where its links lead, and the rest as written: a folder about to be made is
+ * not there yet.
+ */
+export function followed(target: string): string {
+  const rest: string[] = [];
+  let current = path.resolve(target);
+  for (;;) {
+    try {
+      return path.join(fs.realpathSync(current), ...rest.reverse());
+    } catch {
+      const parent = path.dirname(current);
+      if (parent === current) return path.resolve(target);
+      rest.push(path.basename(current));
+      current = parent;
+    }
+  }
+}
+
+/** The folders SandForge makes in the home folder when nobody names others. */
+const OWN_HOME_FOLDERS = [DEFAULT_SAS_FOLDER_NAME, '.sandforge'];
+
+/**
+ * Whether `candidate` lies in one of SandForge's own folders of a home folder
+ * the repository at `repoRoot` holds whole, as one whose dotfiles are kept in
+ * git is. Refused there, SandForge's defaults had nowhere to go.
+ */
+export function ownInVersionedHome(candidate: string, repoRoot: string): boolean {
+  const home = followed(homedir());
+  if (!isIn(home, followed(repoRoot))) return false;
+  const target = followed(candidate);
+  return OWN_HOME_FOLDERS.some(
+    (name) => isIn(candidate, path.join(homedir(), name)) || isIn(target, path.join(home, name)),
+  );
 }
 
 /** Normalize for comparison: resolve, and lowercase on case-insensitive filesystems. */
@@ -89,13 +128,17 @@ export class InsideRepoPathError extends Error {
  * current working directory and can be injected for tests. With no repository
  * above it there is none for a path to be in, and nothing is refused: an
  * editor opened from the desktop starts in its own folder or at the root of
- * the disk, never in the user's project.
+ * the disk, never in the user's project. Nor are SandForge's own folders of a
+ * home folder kept in git ({@link ownInVersionedHome}).
  */
 export class SasPathGuard {
   /** Absolute path of the repository root used for containment checks; undefined when there is none. */
   readonly repoRoot: string | undefined;
+  /** Whether the root was found rather than given: a repository given is a project's. */
+  private readonly found: boolean;
 
   constructor(repoRoot?: string) {
+    this.found = !repoRoot;
     this.repoRoot = repoRoot ? path.resolve(repoRoot) : repositoryAbove(process.cwd());
   }
 
@@ -108,7 +151,8 @@ export class SasPathGuard {
       return true;
     }
     const rel = path.relative(root, resolved);
-    return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+    if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) return false;
+    return !(this.found && ownInVersionedHome(candidate, this.repoRoot));
   }
 
   /** Why `candidate` is refused, or undefined when it is outside the repo. */

@@ -50,6 +50,10 @@ const NOTIFICATION_CODE_KEYS: Readonly<Record<string, { message: string; title?:
     message: 'common.frozenSalt.created',
     title: 'common.frozenSalt.createdTitle',
   },
+  FROZEN_SAS_IN_HOME_REPOSITORY: {
+    message: 'common.frozenSas.homeVersioned',
+    title: 'common.frozenSas.homeVersionedTitle',
+  },
   NO_CLI_ORGS: { message: 'common.noCliOrgs.message', title: 'common.noCliOrgs.title' },
 };
 

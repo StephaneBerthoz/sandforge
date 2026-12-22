@@ -109,6 +109,10 @@
       "created": "Diese erste Extraktion hat das Salt erstellt, mit dem jedes Pseudonym gezogen wird, und bewahrt es im geheimen Speicher von VS Code auf: Jede spätere Extraktion pseudonymisiert dieselben Datensätze auf dieselbe Weise. Wer im Team dieses Dataset extrahiert, braucht dasselbe Salt: Kopieren Sie es mit „SandForge: Salt des eingefrorenen Datasets kopieren“ und geben Sie es wie ein Passwort weiter; gesetzt wird es mit „SandForge: Ein Salt für das eingefrorene Dataset verwenden“. Wer es hat, kann erkennen, aus welchem Quellwert ein Pseudonym gezogen wurde.",
       "createdTitle": "Salt des eingefrorenen Datasets"
     },
+    "frozenSas": {
+      "homeVersioned": "Ihr Benutzerordner wird mit git versioniert, und das eingefrorene Dataset bewahrt darin, in ~/.sandforge-sas, die Ids der Datensätze der Quelle auf. Nehmen Sie .sandforge-sas/ in die .gitignore Ihres Benutzerordners auf, damit sie nie committet werden, oder setzen Sie sasDir in der Konfiguration auf einen Ordner außerhalb jedes Repositorys.",
+      "homeVersionedTitle": "Ordner des eingefrorenen Datasets"
+    },
     "emailLimit": {
       "single": "Einzel-E-Mails",
       "workflow": "Workflow-E-Mails"

@@ -30,7 +30,7 @@ export const DEFAULT_SAS_FOLDER_NAME = '.sandforge-sas';
 export const SAS_FILE_WRITE = { encoding: 'utf8', mode: OWNER_ONLY_FILE_MODE } as const;
 
 /** Whether `dir` is `folder` or lies in it. */
-function isIn(dir: string, folder: string): boolean {
+export function isIn(dir: string, folder: string): boolean {
   const rel = path.relative(path.resolve(folder), path.resolve(dir));
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 }

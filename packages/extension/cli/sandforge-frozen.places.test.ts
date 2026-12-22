@@ -4,12 +4,12 @@
  * not the defaults. Each wins over the configuration's.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import { findRepoRoot } from '../src/modules/frozendataset/SasPathGuard.js';
-import { parseArgs, runFrozen } from './sandforge-frozen.js';
+import { messageLines, parseArgs, runFrozen } from './sandforge-frozen.js';
 
 function argv(...args: string[]): string[] {
   return ['node', 'sandforge-frozen.ts', ...args];
@@ -18,6 +18,7 @@ function argv(...args: string[]): string[] {
 const made: string[] = [];
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   process.exitCode = undefined;
   for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
@@ -160,5 +161,40 @@ describe('sandforge frozen --sas-dir and --dataset', () => {
     expect(stderr).not.toContain('SAS_PATH_REFUSED');
     expect(process.exitCode ?? 0).toBe(0);
     expect(existsSync(join(sas, 'cli-store.json'))).toBe(true);
+  });
+
+  it('uses the default sas from a home folder kept in git, where it refused its own default', async () => {
+    const home = tempDir();
+    mkdirSync(join(home, '.git'));
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('USERPROFILE', home);
+    vi.spyOn(process, 'cwd').mockReturnValue(home);
+    const config = join(home, 'case.sandforge-frozen.json');
+    writeFileSync(config, JSON.stringify({ rootObject: 'Case', axes: [], edgeCases: [] }));
+    let stderr = '';
+    vi.spyOn(process.stdout, 'write').mockImplementation((() => true) as never);
+    vi.spyOn(process.stderr, 'write').mockImplementation(((chunk: string) => {
+      stderr += chunk;
+      return true;
+    }) as never);
+    vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+      throw new Error(`exit ${code}: ${stderr}`);
+    }) as never);
+
+    await runFrozen(parseArgs(argv('status', '--config', config)));
+
+    expect(existsSync(join(home, '.sandforge-sas', 'cli-store.json'))).toBe(true);
+  });
+
+  it('prints the warning that git may commit the sas with the home folder, and no other notification', () => {
+    const notification = (code: string) => ({
+      type: 'notification',
+      payload: { level: 'warning', title: 'Frozen', message: 'Your home folder…', code },
+    });
+
+    expect(messageLines(notification('FROZEN_SAS_IN_HOME_REPOSITORY'))).toEqual([
+      'warning: Your home folder…',
+    ]);
+    expect(messageLines(notification('FROZEN_SALT_CREATED'))).toEqual([]);
   });
 });

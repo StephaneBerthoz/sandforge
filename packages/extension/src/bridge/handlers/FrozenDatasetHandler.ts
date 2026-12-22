@@ -327,6 +327,7 @@ import {
 import { loadAutomationOf } from '../../modules/frozendataset/loadAutomation.js';
 import { lockResentOfAStoppedLoad } from '../../modules/frozendataset/lockResentWrites.js';
 import { makeFolderOf } from '../../modules/frozendataset/sasFolder.js';
+import { newSasDir } from './frozenSasPlace.js';
 import {
   FROZEN_EARLIER_LOAD_OPEN,
   FrozenEarlierLoadOpenError,
@@ -3509,7 +3510,7 @@ export class FrozenDatasetHandler implements DomainHandler {
 
     try {
       const guard = new SasPathGuard();
-      const sasDir = guard.assertOutsideRepo(this.resolveSasDir(config));
+      const sasDir = newSasDir(this.resolveSasDir(config), this.deps);
       const conn = await getJsforceConnection(
         parsed.sourceOrgId,
         this.deps.orgRegistry,
@@ -3684,7 +3685,7 @@ export class FrozenDatasetHandler implements DomainHandler {
 
     try {
       const guard = new SasPathGuard();
-      const sasDir = guard.assertOutsideRepo(this.resolveSasDir(config));
+      const sasDir = newSasDir(this.resolveSasDir(config), this.deps);
       const datasetDir = guard.assertOutsideRepo(this.resolveDatasetDir(config));
       // The salt kept, or — the first time, in the editor — one made and kept
       // from now on: never a second one beside it, or the same records would
@@ -4539,7 +4540,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     try {
       stopIfCancelled();
       const guard = new SasPathGuard();
-      const sasDir = source.sasDir(guard);
+      const sasDir = replay ? source.sasDir(guard) : newSasDir(source.sasDir(guard), this.deps);
       sasMark = sasMarkOf(sasDir);
       const { dataset, manifest, datasetDir, label } = await source.read(guard);
       datasetLabel = label;
@@ -5460,7 +5461,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     }
     try {
       const guard = new SasPathGuard();
-      const sasDir = source.sasDir(guard);
+      const sasDir = replay ? source.sasDir(guard) : newSasDir(source.sasDir(guard), this.deps);
       const { dataset, manifest } = await source.read(guard);
       const orgAccess = this.buildTargetOrgAccess();
       const conn = await getJsforceConnection(
@@ -7617,9 +7618,9 @@ export class FrozenDatasetHandler implements DomainHandler {
       salt = { present: false };
     }
 
+    const guard = new SasPathGuard();
     let selection: FrozenStatusInfo['selection'] = null;
     try {
-      const guard = new SasPathGuard();
       if (await pathExists(path.join(sasDir, SELECTION_FILE_NAME))) {
         const persisted = await readSelectionFromSas(sasDir, guard);
         selection = {
@@ -7635,7 +7636,6 @@ export class FrozenDatasetHandler implements DomainHandler {
 
     let manifest: FrozenManifestInfo | null = null;
     try {
-      const guard = new SasPathGuard();
       const manifestPath = guard.assertOutsideRepo(path.join(datasetDir, 'manifest.json'));
       if (await pathExists(manifestPath)) {
         manifest = toManifestInfo(
@@ -7655,7 +7655,6 @@ export class FrozenDatasetHandler implements DomainHandler {
     const loadRecords: FrozenLoadRecordsInfo[] = [];
     const threshold = robustnessConfigOf(this.deps).bulk.threshold;
     try {
-      const guard = new SasPathGuard();
       const sas = guard.assertOutsideRepo(sasDir);
       for (const orgId of await mappedOrgIds(sas, guard)) {
         try {

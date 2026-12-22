@@ -2498,6 +2498,9 @@ export function messageLines(
       return rulesDraftLines(p as unknown as FrozenRulesDraftResult);
     case 'frozen:rules:approve:response':
       return rulesApproveLines(p as unknown as FrozenRulesApproveResult);
+    // The panel's other notifications are of its page.
+    case 'notification':
+      return p.code === 'FROZEN_SAS_IN_HOME_REPOSITORY' ? [`warning: ${String(p.message)}`] : [];
     default:
       return [];
   }

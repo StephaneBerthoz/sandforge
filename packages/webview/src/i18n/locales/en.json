@@ -109,6 +109,10 @@
       "created": "This first extraction made the salt every pseudonym is drawn with, and keeps it in VS Code's secret storage: every later extraction pseudonymizes the same records the same way. A teammate who extracts this dataset needs the same salt: copy it with \"SandForge: Copy Frozen Dataset Salt\" and give it to them as you would a password; they set it with \"SandForge: Use a Frozen Dataset Salt\". Whoever holds it can tell which source value a pseudonym was drawn from.",
       "createdTitle": "Frozen dataset salt"
     },
+    "frozenSas": {
+      "homeVersioned": "Your home folder is kept in git, and Frozen Dataset keeps the Ids of the source's records in it, in ~/.sandforge-sas. Add .sandforge-sas/ to the .gitignore of your home folder, so that they are never committed, or set sasDir in the Frozen configuration to a folder outside any repository.",
+      "homeVersionedTitle": "Frozen Dataset folder"
+    },
     "emailLimit": {
       "single": "Single emails",
       "workflow": "Workflow emails"

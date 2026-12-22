@@ -256,6 +256,30 @@ describe('BridgeProvider', () => {
     );
   });
 
+  it('words the warning that the Frozen folder is in a home folder kept in git in the language of the page', () => {
+    render(
+      <BridgeProvider>
+        <div />
+      </BridgeProvider>,
+    );
+    fireMessage({
+      id: 'n-sas',
+      type: 'notification',
+      timestamp: Date.now(),
+      payload: {
+        level: 'warning',
+        title: 'Frozen Dataset folder (host)',
+        message: 'Your home folder is kept in git (/home/dev) (host)',
+        code: 'FROZEN_SAS_IN_HOME_REPOSITORY',
+      },
+    });
+
+    expect(useNotificationStore.getState().notifications[0]).toMatchObject({
+      title: i18n.t('common.frozenSas.homeVersionedTitle'),
+      message: expect.stringContaining('Add .sandforge-sas/ to the .gitignore of your home folder'),
+    });
+  });
+
   it('words the toast of an import that found no org in the language of the page', async () => {
     render(
       <BridgeProvider>

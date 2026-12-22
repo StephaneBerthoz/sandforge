@@ -42,7 +42,7 @@
  */
 
 import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdirSync, realpathSync, statSync } from 'node:fs';
+import { mkdirSync, statSync } from 'node:fs';
 import { open, readFile, readdir, rename, rm } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import {
@@ -56,7 +56,11 @@ import {
   type EnvTargetKind,
 } from '@sandforge/shared';
 import { organizationKey } from '../../src/modules/checkpoint/OrgCheckpointStore.js';
-import { SasPathGuard, findRepoRoot } from '../../src/modules/frozendataset/SasPathGuard.js';
+import {
+  SasPathGuard,
+  findRepoRoot,
+  followed,
+} from '../../src/modules/frozendataset/SasPathGuard.js';
 import { toolStoreOf } from '../backupStore.js';
 import { commandOf } from '../invocation.js';
 import { refreshedSince, type EnvHostedOrg } from './envTargetHost.js';
@@ -164,26 +168,6 @@ export function repositoryHolding(fileFolder: string, path: string): string | un
     return undefined;
   }
   return new SasPathGuard(repoRoot).isInsideRepo(followed(path)) ? repoRoot : undefined;
-}
-
-/**
- * `path` resolved, with the deepest folder of it that exists followed to
- * where its links lead, and the rest as written: the journal directory need
- * not exist yet.
- */
-function followed(path: string): string {
-  const rest: string[] = [];
-  let current = resolve(path);
-  for (;;) {
-    try {
-      return join(realpathSync(current), ...rest.reverse());
-    } catch {
-      const parent = dirname(current);
-      if (parent === current) return resolve(path);
-      rest.push(basename(current));
-      current = parent;
-    }
-  }
 }
 
 /** Where a run's `--json` summary is kept, from its state's folder: `runs/<resource>/<n>.summary.json`. */

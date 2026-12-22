@@ -109,6 +109,10 @@
       "created": "Cette première extraction a créé le sel avec lequel chaque pseudonyme est tiré, et le garde dans le stockage secret de VS Code : chaque extraction suivante pseudonymise les mêmes enregistrements de la même façon. Un collègue qui extrait ce jeu de données a besoin du même sel : copiez-le avec « SandForge : Copier le sel du Jeu de données figé » et transmettez-le-lui comme un mot de passe ; il le définit avec « SandForge : Utiliser un sel pour le Jeu de données figé ». Qui le détient peut savoir de quelle valeur source un pseudonyme a été tiré.",
       "createdTitle": "Sel du jeu de données figé"
     },
+    "frozenSas": {
+      "homeVersioned": "Votre dossier personnel est versionné avec git, et le jeu de données figé y garde les Ids des enregistrements de la source, dans ~/.sandforge-sas. Ajoutez .sandforge-sas/ au .gitignore de votre dossier personnel pour qu'ils ne soient jamais commités, ou indiquez dans sasDir, dans la configuration, un dossier hors de tout dépôt.",
+      "homeVersionedTitle": "Dossier du jeu de données figé"
+    },
     "emailLimit": {
       "single": "E-mails individuels",
       "workflow": "E-mails de workflow"
