@@ -1,9 +1,10 @@
 /**
  * What a backup says of the rows it holds of an object, beside their count:
- * the encrypted fields it did not keep, and how many of its tasks the org has
- * archived. Said the same way wherever a backup is: its answer, its listing,
- * a set of slices, the log, a pipeline's step and the command line. A backup
- * in slices, and every command line, said nothing of the fields left out.
+ * the encrypted fields and the files' content it did not keep, and how many of
+ * its tasks the org has archived. Said the same way wherever a backup is: its
+ * answer, its listing, a set of slices, the log, a pipeline's step and the
+ * command line. A backup in slices, and every command line, said nothing of
+ * the fields left out.
  */
 
 import type { BackupObjectNotes } from '@sandforge/shared';
@@ -16,6 +17,7 @@ export function notesOf(
 ): Omit<BackupObjectNotes, 'objectApiName'> {
   return {
     ...(object.notKept?.length ? { notKept: [...object.notKept] } : {}),
+    ...(object.fileContents?.length ? { fileContents: [...object.fileContents] } : {}),
     ...(object.archived ? { archived: object.archived } : {}),
   };
 }
@@ -32,8 +34,9 @@ export function addNotes(
   held: Partial<BackupObjectNotes>,
   slice: Partial<BackupObjectNotes>,
 ): void {
-  if (slice.notKept?.length) {
-    held.notKept = [...new Set([...(held.notKept ?? []), ...slice.notKept])];
+  for (const key of ['notKept', 'fileContents'] as const) {
+    const named = slice[key];
+    if (named?.length) held[key] = [...new Set([...(held[key] ?? []), ...named])];
   }
   if (slice.archived) held.archived = (held.archived ?? 0) + slice.archived;
 }
@@ -57,14 +60,24 @@ export function listedNotes(object: Partial<BackupObjectNotes>): string {
 
 /** What there is to say of the objects, in plain words, one clause each. */
 export function notesWords(objects: readonly BackupObjectNotes[]): string[] {
-  return notedObjects(objects).flatMap((o) => [
-    ...(o.notKept
-      ? [
-          `${o.objectApiName}: ${o.notKept.join(', ')} not kept, encrypted fields the user ` +
-            'SandForge connects as reads masked, lacking View Encrypted Data: a restore leaves ' +
-            'them as the org holds them',
-        ]
-      : []),
-    ...(o.archived ? [`${o.objectApiName}: ${o.archived} archived record(s) among them`] : []),
-  ]);
+  return notedObjects(objects).flatMap((o) => {
+    const files = o.fileContents ?? [];
+    const encrypted = (o.notKept ?? []).filter((field) => !files.includes(field));
+    return [
+      ...(encrypted.length > 0
+        ? [
+            `${o.objectApiName}: ${encrypted.join(', ')} not kept, encrypted fields the user ` +
+              'SandForge connects as reads masked, lacking View Encrypted Data: a restore leaves ' +
+              'them as the org holds them',
+          ]
+        : []),
+      ...(files.length > 0
+        ? [
+            `${o.objectApiName}: ${files.join(', ')} not kept, the content of files, which the ` +
+              'org answers as an address: a restore leaves it as the org holds it',
+          ]
+        : []),
+      ...(o.archived ? [`${o.objectApiName}: ${o.archived} archived record(s) among them`] : []),
+    ];
+  });
 }

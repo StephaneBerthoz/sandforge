@@ -86,6 +86,14 @@ and **Delete**:
   step's summary; `--json` answers it as `notKept`, per object. A restore
   leaves it as the org holds it. Kept, the mask was written back over the
   real value
+- The content of a file is not kept: `Attachment.Body`, `Document.Body`,
+  `ContentVersion.VersionData` and any other field whose describe type is
+  `base64`, which a query answers as the address to download it from. The rest
+  of the record is. It is named in the same places, among `notKept` and, in
+  `--json`, on its own as `fileContents`. A restore leaves it as the org holds
+  it, from a backup taken before that holds the address too. To keep the files
+  themselves, ask Salesforce for them: Data Export, in Setup, with its
+  attachments and files included
 - A backup of tasks or events holds the ones the org has archived too, which
   a plain query leaves out, and never those in the recycle bin. How many it
   holds is said in the log, on the Backups tab, by `sandforge backup` and by
@@ -252,9 +260,9 @@ What a restore does, in order:
   masking does (see [Masking](#masking)): a restore writes back the values
   a rule matches on. The page warns when they wrote something or it could not
   be read, and `--json` carries it under `duplicates`
-- Drops the fields _nobody_ may write — a backup is a verbatim
-  `SELECT FIELDS(ALL)` snapshot, so it always carries `CreatedDate`,
-  `SystemModstamp` and friends — and logs which ones it dropped
+- Drops the fields _nobody_ may write — a backup reads every field of its
+  objects, so it always carries `CreatedDate`, `SystemModstamp` and friends —
+  and logs which ones it dropped
 - Leaves as the org holds them the fields Salesforce takes only on a new
   record -- a lead's `IsConverted`, the product of an opportunity's line, the
   campaign of a member -- and logs which ones: sent back, one of them refuses

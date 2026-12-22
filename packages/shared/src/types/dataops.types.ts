@@ -685,12 +685,20 @@ export interface SliceSummary {
 export interface BackupObjectNotes {
   objectApiName: string;
   /**
-   * The classic encrypted fields of the object the user the backup read it as
-   * reads masked, lacking View Encrypted Data: not kept, so a restore leaves
-   * them as the org holds them. Kept, the mask was the value from before, and
-   * a restore wrote it back over the real one. Absent when none.
+   * The fields of the object the backup did not keep, as the org answers
+   * something else than their value: the classic encrypted fields the user it
+   * read as reads masked, lacking View Encrypted Data, and the content of
+   * files (`fileContents`). A restore leaves them as the org holds them. Kept,
+   * the mask or the address was the value from before, and a restore wrote it
+   * back over the real one. Absent when none.
    */
   notKept?: string[];
+  /**
+   * Of `notKept`, the fields that hold a file's content, such as an
+   * attachment's `Body`, which a query answers as the address to download it
+   * from. Absent when none.
+   */
+  fileContents?: string[];
   /**
    * Of tasks or events, how many of its rows the org has archived, which a
    * plain query leaves out. Absent when none.

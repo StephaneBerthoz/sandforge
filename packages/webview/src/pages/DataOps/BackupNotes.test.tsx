@@ -17,4 +17,24 @@ describe('BackupNotes', () => {
     );
     expect(container.querySelectorAll('p')).toHaveLength(1);
   });
+
+  it("tells a file's content left out from the encrypted fields", () => {
+    const { container } = render(
+      <BackupNotes
+        id="op-1"
+        objects={[
+          { objectApiName: 'Attachment', notKept: ['Body'], fileContents: ['Body'] },
+          { objectApiName: 'Contact', notKept: ['SSN__c'] },
+        ]}
+      />,
+    );
+
+    expect(screen.getByTestId('backup-files-not-kept-op-1-Attachment').textContent).toMatch(
+      /^Attachment: Body not kept — the content of its files/,
+    );
+    expect(screen.getByTestId('backup-not-kept-op-1-Contact').textContent).toMatch(
+      /^Contact: SSN__c not kept — encrypted fields/,
+    );
+    expect(container.querySelectorAll('p')).toHaveLength(2);
+  });
 });

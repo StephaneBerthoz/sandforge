@@ -5,8 +5,8 @@ import { formatNumber } from '../../utils/formatters';
 
 /**
  * What a backup, or a set of slices, says of the rows it holds of each object
- * beside their count: the encrypted fields it did not keep, and the archived
- * tasks and events it holds.
+ * beside their count: the encrypted fields and the files' content it did not
+ * keep, and the archived tasks and events it holds.
  */
 export const BackupNotes: React.FC<{
   /** The backup's id, or its set's: what its test ids end with. */
@@ -16,33 +16,49 @@ export const BackupNotes: React.FC<{
   const { t } = useTranslation();
   return (
     <>
-      {objects.map((o) => (
-        <React.Fragment key={o.objectApiName}>
-          {/* Kept, a mask was written back over the real value by a restore. */}
-          {(o.notKept ?? []).length > 0 && (
-            <p
-              className="mt-2 text-xs text-status-warning"
-              data-testid={`backup-not-kept-${id}-${o.objectApiName}`}
-            >
-              {t('dataops.backupNotKeptEncrypted', {
-                object: o.objectApiName,
-                fields: (o.notKept ?? []).join(', '),
-              })}
-            </p>
-          )}
-          {(o.archived ?? 0) > 0 && (
-            <p
-              className="mt-2 text-xs text-text-secondary"
-              data-testid={`backup-archived-${id}-${o.objectApiName}`}
-            >
-              {t('dataops.backupArchived', {
-                object: o.objectApiName,
-                n: formatNumber(o.archived ?? 0),
-              })}
-            </p>
-          )}
-        </React.Fragment>
-      ))}
+      {objects.map((o) => {
+        const files = o.fileContents ?? [];
+        const encrypted = (o.notKept ?? []).filter((field) => !files.includes(field));
+        return (
+          <React.Fragment key={o.objectApiName}>
+            {/* Kept, a mask was written back over the real value by a restore. */}
+            {encrypted.length > 0 && (
+              <p
+                className="mt-2 text-xs text-status-warning"
+                data-testid={`backup-not-kept-${id}-${o.objectApiName}`}
+              >
+                {t('dataops.backupNotKeptEncrypted', {
+                  object: o.objectApiName,
+                  fields: encrypted.join(', '),
+                })}
+              </p>
+            )}
+            {/* Kept, the address of a file was written back as its content. */}
+            {files.length > 0 && (
+              <p
+                className="mt-2 text-xs text-status-warning"
+                data-testid={`backup-files-not-kept-${id}-${o.objectApiName}`}
+              >
+                {t('dataops.backupNotKeptFiles', {
+                  object: o.objectApiName,
+                  fields: files.join(', '),
+                })}
+              </p>
+            )}
+            {(o.archived ?? 0) > 0 && (
+              <p
+                className="mt-2 text-xs text-text-secondary"
+                data-testid={`backup-archived-${id}-${o.objectApiName}`}
+              >
+                {t('dataops.backupArchived', {
+                  object: o.objectApiName,
+                  n: formatNumber(o.archived ?? 0),
+                })}
+              </p>
+            )}
+          </React.Fragment>
+        );
+      })}
     </>
   );
 };

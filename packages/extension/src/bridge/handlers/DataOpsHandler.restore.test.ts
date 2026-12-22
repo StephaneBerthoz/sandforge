@@ -414,6 +414,54 @@ describe('DataOpsHandler — a backup of every field put back', () => {
     },
   );
 
+  describe('the content of a file, which a query answers as its address', () => {
+    const FILE = '00P000000000001AAA';
+    const BODY = `/services/data/v66.0/sobjects/Attachment/${FILE}/Body`;
+
+    /** An org that holds one attachment, as a query of it answers. */
+    function attached(): { org: RestoreOrg; row: Row } {
+      const row: Row = { Id: FILE, Name: 'a.pdf', Body: BODY };
+      const fields = fieldsOf('Attachment', ['Id', 'Name', 'Body']);
+      return { org: new RestoreOrg([new RestoreObject('Attachment', fields, [row])]), row };
+    }
+
+    it('is not kept, and is named', async () => {
+      attached();
+      await send('backup:execute', { objects: ['Attachment'] }, 'bk-1');
+
+      expect(last('dataops:backup:response')).toMatchObject({
+        status: 'completed',
+        objects: [{ recordCount: 1, notKept: ['Body'], fileContents: ['Body'] }],
+      });
+      expect(logged()).toContain('Attachment: Body not kept, the content of files');
+      const store = new BackupRecordStore(nodeBackupFiles(dir));
+      const kept: unknown[] = [];
+      for await (const page of (await store.batches('bk-1', 'Attachment', 200)) ?? []) {
+        kept.push(...page);
+      }
+      expect(kept).toMatchObject([{ Id: FILE, Name: 'a.pdf' }]);
+      expect(kept[0]).not.toHaveProperty('Body');
+    });
+
+    it('is left as the org holds it by the restore of a backup taken when its address was kept', async () => {
+      const { org, row } = attached();
+      await send('backup:execute', { objects: ['Attachment'] }, 'bk-1');
+      const store = new BackupRecordStore(nodeBackupFiles(dir));
+      await store.begin('bk-1', 'Attachment');
+      await store.append('bk-1', 'Attachment', [{ ...row }]);
+      row.Name = 'renamed.pdf';
+
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+
+      expect(last('dataops:rollback:response')).toMatchObject({
+        status: 'success',
+        totalRestored: 1,
+      });
+      expect(org.sent).toEqual([{ object: 'Attachment', rows: [{ Id: FILE, Name: 'a.pdf' }] }]);
+      expect(logged()).toContain("a file's content the backup holds the address of alone — Body");
+    });
+  });
+
   describe('the activities the org has archived', () => {
     /** Three tasks, the last one archived by the org. */
     async function backedUp(slices?: true): Promise<{ org: RestoreOrg; tasks: Row[] }> {

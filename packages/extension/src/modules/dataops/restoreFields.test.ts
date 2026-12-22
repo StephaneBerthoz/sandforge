@@ -40,7 +40,7 @@ describe('fieldsToRestore', () => {
       field('IsConverted', { updateable: false }),
     );
     const row = { attributes: {}, Id: 'a', LastName: 'x', CreatedDate: 'd', IsConverted: false };
-    const fields = await fieldsToRestore(guard, 'Lead', row);
+    const fields = await fieldsToRestore(guard, 'Lead', row, []);
     expect([...fields.leftOut].sort()).toEqual(['createddate', 'isconverted']);
     expect(fields.denied).toEqual([]);
     expect(fields.said).toEqual([
@@ -51,13 +51,32 @@ describe('fieldsToRestore', () => {
   });
 
   it('refuses for a field the connected user may not write, rather than leave it out', async () => {
-    const fields = await fieldsToRestore(guardOf(field('LastName', READ_ONLY)), 'Lead', {
-      Id: 'a',
-      LastName: 'x',
-    });
+    const guard = guardOf(field('LastName', READ_ONLY));
+    const fields = await fieldsToRestore(guard, 'Lead', { Id: 'a', LastName: 'x' }, []);
     expect(fields).toMatchObject({ denied: ['LastName'], said: [] });
     expect(fields.leftOut.size).toBe(0);
   });
+
+  it.each([[{}], [READ_ONLY]])(
+    "leaves out a file's content, which the backup holds the address of, writable or not (%o)",
+    async (access) => {
+      const described = [field('Name'), field('Body', { type: 'base64', ...access })];
+      const row = {
+        Id: 'a',
+        Name: 'a.pdf',
+        BODY: '/services/data/v66.0/sobjects/Attachment/a/Body',
+      };
+      const fields = await fieldsToRestore(guardOf(...described), 'Attachment', row, described);
+      expect([...fields.leftOut]).toEqual(['body']);
+      expect(fields).toMatchObject({
+        denied: [],
+        said: [
+          "1 field(s) left as the org holds them, a file's content the backup holds the address " +
+            'of alone — BODY',
+        ],
+      });
+    },
+  );
 });
 
 describe('rowToRestore', () => {

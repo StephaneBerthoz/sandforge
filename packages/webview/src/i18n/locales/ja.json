@@ -2215,6 +2215,7 @@
     "backupReadFailedUncounted": "{{object}}: {{read}} 行を読み取り — そこで読み取りに失敗しました。",
     "backupNotReached": "{{object}}: 未読 — バックアップはこのオブジェクトに達する前に失敗し、その行を 1 行も保持していません。",
     "backupNotKeptEncrypted": "{{object}}: {{fields}} は保持されていません — SandForge が接続するユーザーには View Encrypted Data 権限がないため、マスクされて見える暗号化項目です。復元では組織が保持している値のまま残ります。",
+    "backupNotKeptFiles": "{{object}}: {{fields}} は保持されていません — ファイルの内容で、クエリではそのアドレスしか返されません。復元では組織が保持している内容のまま残ります。",
     "backupArchived": "{{object}}: アーカイブ済みのレコードも保持しています: {{n}} 件。",
     "restorePartialBadge": "一部のみ",
     "backupExported": "{{path}} に保存しました。オブジェクトごとのレコード数: {{records}}。",

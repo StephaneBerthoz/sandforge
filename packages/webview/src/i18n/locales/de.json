@@ -2395,6 +2395,7 @@
     "backupReadFailedUncounted": "{{object}}: {{read}} Zeilen gelesen — dort ist das Lesen fehlgeschlagen.",
     "backupNotReached": "{{object}}: nicht gelesen — die Sicherung ist fehlgeschlagen, bevor sie dieses Objekt erreichte, und enthält keine seiner Zeilen.",
     "backupNotKeptEncrypted": "{{object}}: {{fields}} nicht aufbewahrt — verschlüsselte Felder, die der Benutzer, mit dem SandForge sich verbindet, ohne die Berechtigung View Encrypted Data maskiert sieht. Eine Wiederherstellung lässt sie so, wie die Org sie enthält.",
+    "backupNotKeptFiles": "{{object}}: {{fields}} nicht aufbewahrt — der Inhalt der Dateien, von dem eine Abfrage nur die Adresse liefert. Eine Wiederherstellung lässt ihn so, wie die Org ihn enthält.",
     "backupArchived": "{{object}}: auch archivierte Datensätze aufbewahrt: {{n}}.",
     "restorePartialBadge": "Unvollständig",
     "backupExported": "Gespeichert unter {{path}}. Datensätze pro Objekt: {{records}}.",

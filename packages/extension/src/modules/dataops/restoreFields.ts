@@ -7,6 +7,10 @@
  * alone — a lead's converted flag, the product of an opportunity's line — went
  * with the row, and every lead, opportunity, task, event, line and campaign
  * member changed since its backup was refused.
+ *
+ * Nor does the content of a file go back: a backup taken before they were left
+ * out of it holds the address the org answers for it, which would be written
+ * as the file.
  */
 
 import type { CrudFlsGuard } from '../../core/metadata/CrudFlsGuard.js';
@@ -15,6 +19,7 @@ import {
   accountKindOf,
   leftOutForAccountKind,
 } from '../../core/common/platformRecords.js';
+import { fileContentFields, type DescribedField } from './backupFields.js';
 
 /** What a restore makes of the fields a backup kept of an object. */
 export interface FieldsToRestore {
@@ -36,18 +41,22 @@ function listed(names: readonly string[]): string {
  *
  * @param row - The first row the backup kept of the object: its keys are the
  *   fields the backup read.
+ * @param described - The object's fields, as its describe lists them.
  */
 export async function fieldsToRestore(
   guard: Pick<CrudFlsGuard, 'partitionWritableFields'>,
   objectApiName: string,
   row: Record<string, unknown>,
+  described: readonly DescribedField[],
 ): Promise<FieldsToRestore> {
+  const contents = new Set(fileContentFields(described).map((field) => field.toLowerCase()));
   const kept = Object.keys(row).filter((field) => field !== 'attributes');
+  const addresses = kept.filter((field) => contents.has(field.toLowerCase()));
   const { skipped, createOnly, denied } = await guard.partitionWritableFields(
     objectApiName,
     'update',
     // `Id` is the key a row is matched by, not a field being written.
-    kept.filter((field) => field.toLowerCase() !== 'id'),
+    kept.filter((field) => field.toLowerCase() !== 'id' && !addresses.includes(field)),
   );
   const said: string[] = [];
   if (skipped.length > 0) {
@@ -59,8 +68,14 @@ export async function fieldsToRestore(
         `only on a new record — ${listed(createOnly)}`,
     );
   }
+  if (addresses.length > 0) {
+    said.push(
+      `${addresses.length} field(s) left as the org holds them, a file's content the backup ` +
+        `holds the address of alone — ${listed(addresses)}`,
+    );
+  }
   return {
-    leftOut: new Set([...skipped, ...createOnly].map((field) => field.toLowerCase())),
+    leftOut: new Set([...skipped, ...createOnly, ...addresses].map((field) => field.toLowerCase())),
     denied,
     said,
   };

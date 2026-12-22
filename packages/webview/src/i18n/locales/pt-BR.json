@@ -2395,6 +2395,7 @@
     "backupReadFailedUncounted": "{{object}}: {{read}} linhas lidas — a leitura falhou ali.",
     "backupNotReached": "{{object}}: não lido — o backup falhou antes de chegar a este objeto e não contém nenhuma de suas linhas.",
     "backupNotKeptEncrypted": "{{object}}: {{fields}} não guardados — campos criptografados que o usuário com que o SandForge se conecta vê mascarados, por não ter a permissão View Encrypted Data. Uma restauração os deixa como a org os tem.",
+    "backupNotKeptFiles": "{{object}}: {{fields}} não guardado — o conteúdo dos arquivos, do qual uma consulta devolve só o endereço. Uma restauração o deixa como a org o tem.",
     "backupArchived": "{{object}}: registros arquivados também guardados: {{n}}.",
     "restorePartialBadge": "Parcial",
     "backupExported": "Salvo em {{path}}. Registros por objeto: {{records}}.",

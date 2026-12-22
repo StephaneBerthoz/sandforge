@@ -27,6 +27,22 @@ describe('what a backup says of the rows it holds', () => {
     expect(listedNotes(held)).toBe('(without SSN__c)');
   });
 
+  it("tells a file's content from the encrypted fields, among the fields it did not keep", () => {
+    const held = { objectApiName: 'Doc__c' };
+    addNotes(held, { notKept: ['SSN__c', 'Body'], fileContents: ['Body'] });
+    expect(notedObjects([held])).toEqual([
+      { objectApiName: 'Doc__c', notKept: ['SSN__c', 'Body'], fileContents: ['Body'] },
+    ]);
+    const [encrypted, files, ...others] = notesWords([held]);
+    expect(encrypted).toMatch(/^Doc__c: SSN__c not kept, encrypted fields/);
+    expect(files).toBe(
+      'Doc__c: Body not kept, the content of files, which the org answers as an address: a ' +
+        'restore leaves it as the org holds it',
+    );
+    expect(others).toEqual([]);
+    expect(listedNotes(held)).toBe('(without SSN__c, Body)');
+  });
+
   it('is nothing for an object with nothing to say', () => {
     const objects = [{ objectApiName: 'Contact' }, { objectApiName: 'Task', archived: 2 }];
     expect(notedObjects(objects)).toEqual([{ objectApiName: 'Task', archived: 2 }]);

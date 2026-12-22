@@ -2395,6 +2395,7 @@
     "backupReadFailedUncounted": "{{object}}: {{read}} rows read — the read failed there.",
     "backupNotReached": "{{object}}: not read — the backup failed before it reached this object, and holds none of its rows.",
     "backupNotKeptEncrypted": "{{object}}: {{fields}} not kept — encrypted fields the user SandForge connects as sees masked, lacking View Encrypted Data. A restore leaves them as the org holds them.",
+    "backupNotKeptFiles": "{{object}}: {{fields}} not kept — the content of its files, which a query answers as an address only. A restore leaves it as the org holds it.",
     "backupArchived": "{{object}}: archived records held too: {{n}}.",
     "restorePartialBadge": "Partial",
     "backupExported": "Saved to {{path}}. Records per object: {{records}}.",

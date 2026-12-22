@@ -138,6 +138,7 @@ import {
   bringBackDeleted,
   parentsAmong,
 } from '../../modules/dataops/restoreBin.js';
+import { fieldsToBackUp } from '../../modules/dataops/backupFields.js';
 import { fieldsToRestore, rowToRestore } from '../../modules/dataops/restoreFields.js';
 import { forgetRunsPutBack, RUN_FORGOTTEN } from '../../modules/dataops/restoredRuns.js';
 import { leftMaskedByOrder, slicesToRestore } from '../../modules/dataops/slices/restoreOrder.js';
@@ -150,10 +151,7 @@ import {
 import type { SyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
 import { writtenUntil } from '../../modules/sync/SyncRunRemoval.js';
 import { runEndOnOrgClock } from '../../modules/sync/SyncRunRestore.js';
-import {
-  ENCRYPTED_FIELD_TYPE,
-  viewsEncryptedDataOnce,
-} from '../../modules/sync/encryptedFields.js';
+import { viewsEncryptedDataOnce } from '../../modules/sync/encryptedFields.js';
 import { encryptedNotKept } from '../../modules/dataops/encryptedMasked.js';
 import { AnonymizationTemplateStore } from '../../modules/dataops/AnonymizationTemplateStore.js';
 import { StepCancelledError } from '../../modules/automation/StepExecutor.js';
@@ -2145,43 +2143,6 @@ export class DataOpsHandler implements DomainHandler {
   }
 
   /**
-   * Comma-separated list of every field of an object, ready to drop into a
-   * SELECT clause.
-   *
-   * Salesforce caps `SELECT FIELDS(ALL)` at `LIMIT 200`, and these snapshots
-   * asked for the org-tier limit (2000 on a sandbox): the org rejected the
-   * query every single time, and the records only arrived because
-   * `queryWithFieldsFallback` caught the rejection, described the object and
-   * re-queried — three round trips per object to do the work of two. Resolving
-   * the field list up front makes the query valid on the first attempt, with
-   * no `LIMIT` at all: a snapshot now reads every page of the object, up to
-   * its cap. It is the same list that fallback built, so the columns
-   * collected do not change.
-   *
-   * @param conn - Connection used for the describe call.
-   * @param objectApiName - Already-sanitized SObject API name.
-   */
-  private async selectAllFields(
-    conn: {
-      describe: (
-        objectApiName: string,
-      ) => Promise<{ fields: Array<{ name: string; type?: string }> }>;
-    },
-    objectApiName: string,
-    viewsEncrypted?: () => Promise<boolean>,
-  ): Promise<{ select: string; notKept: string[] }> {
-    const desc = await conn.describe(objectApiName);
-    // A classic encrypted field the user reads masked is not kept: the mask
-    // kept as its value was written back over the real one by a restore.
-    // Asked only of an object that has one.
-    const encrypted = desc.fields.filter((f) => f.type === ENCRYPTED_FIELD_TYPE).map((f) => f.name);
-    const notKept =
-      encrypted.length > 0 && viewsEncrypted && !(await viewsEncrypted()) ? encrypted : [];
-    const kept = desc.fields.filter((f) => !notKept.includes(f.name)).map((f) => f.name);
-    return { select: kept.join(', '), notKept };
-  }
-
-  /**
    * What a masking run reads of an object and masks in it: the rules whose
    * field the object has, under the name the describe gives it; the fields it
    * reads, the Id it writes each row back by and those; and the fields its
@@ -3382,9 +3343,12 @@ export class DataOpsHandler implements DomainHandler {
     };
     let select = limits.select;
     if (select === undefined) {
-      const every = await this.selectAllFields(conn, safeObj, limits.viewsEncrypted);
+      const every = await fieldsToBackUp(
+        (await conn.describe(safeObj)).fields,
+        limits.viewsEncrypted,
+      );
       select = every.select;
-      if (every.notKept.length > 0) read.notKept = every.notKept;
+      addNotes(read, every);
     }
     // Read through the recycle bin, a statement keeps to the live rows: the
     // archived activities a plain query leaves out, not the deleted ones.
@@ -4367,7 +4331,8 @@ export class DataOpsHandler implements DomainHandler {
         // A business field this org may not write is a hard stop: dropping it
         // would restore the record with that column silently missing. The
         // fields no one writes are left out below, and said.
-        const { denied } = await fieldsToRestore(crudFlsGuard, safeObj, first);
+        const { fields } = await describes.describe(safeObj);
+        const { denied } = await fieldsToRestore(crudFlsGuard, safeObj, first, fields);
         if (denied.length > 0) {
           denials.push({ objectApiName: safeObj, operation: 'upsert', deniedFields: denied });
         }
@@ -4741,7 +4706,8 @@ export class DataOpsHandler implements DomainHandler {
         // A backup keeps every field it read, some of which nobody may write:
         // each row goes back without them, and the log names them. The object
         // and its business fields were checked before the restore began.
-        const { leftOut, said } = await fieldsToRestore(crudFlsGuard, safeObj, first);
+        const { fields } = await describes.describe(safeObj);
+        const { leftOut, said } = await fieldsToRestore(crudFlsGuard, safeObj, first, fields);
         for (const line of said) this.deps.log(`[INFO] Rollback on ${safeObj}: ${line}`);
 
         const stopped = new MaskingCheckpointStore(this.deps.configStore);
