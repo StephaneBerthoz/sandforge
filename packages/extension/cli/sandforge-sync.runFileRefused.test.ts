@@ -406,7 +406,9 @@ describe('sandforge-sync, a run whose file refuses the line of a call', () => {
       result: { status: string; stopped?: unknown; error?: string };
     };
     expect(answer.result.stopped).toBeUndefined();
-    expect(answer.result.status).toBe('success');
+    // Every record is written, and the file does not say it all: no success.
+    expect(answer.result.status).toBe('partial');
+    expect(answer.result.error).toContain('could not all be kept');
     expect(ran.stderr).not.toContain('RUN_FILE_UNWRITTEN');
     // What the file could not take is said all the same.
     expect(ran.stderr).toContain('could not all be written to');

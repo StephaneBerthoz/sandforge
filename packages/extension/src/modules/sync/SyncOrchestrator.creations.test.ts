@@ -289,6 +289,32 @@ describe('SyncOrchestrator — what a run creates, kept for its removal', () => 
       'What this run created could not all be kept (ENOSPC: no space left on device): removing ' +
         'the run may leave some of it in the target.',
     ]);
+    // Its removal misses what the file does not name: it ended on success.
+    expect(result.status).toBe('partial');
+    expect(result.error).toBe(said[0]);
+  });
+
+  it('is partial when its file refuses a line written after the last object’s result', async () => {
+    let writesThrough = false;
+    const recorder = {
+      ...memoryRecorder(),
+      flush: async () => (writesThrough ? 'ENOSPC: no space left on device' : undefined),
+    };
+
+    const result = await orchestrator(inserting(), recorder, {
+      leaseOfTheGate: () => ({
+        assigned: 0,
+        giveBack: async () => {
+          writesThrough = true;
+          return undefined;
+        },
+      }),
+    }).execute(config([objectConfig()]));
+
+    expect(result.totalSuccess).toBe(3);
+    expect(result.status).toBe('partial');
+    expect(result.error).toContain('ENOSPC');
+    expect(result.objectResults[0].errors).toEqual([result.error]);
   });
 
   it('keeps nothing, and counts nothing, without a place to keep it', async () => {

@@ -182,7 +182,13 @@ import {
 } from './ownWrites.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { idLists } from '../dataops/RecordRemoval.js';
-import { afterTheLines, fileStoppedResult, type SyncCreationRecorder } from './SyncRunCreations.js';
+import {
+  afterTheLines,
+  createdUnkeptWords,
+  fileStoppedResult,
+  unkeptResult,
+  type SyncCreationRecorder,
+} from './SyncRunCreations.js';
 import { createdIds } from './BulkDataWriter.js';
 
 /** How a source read of one object is asked, beyond the object's own filter. */
@@ -1773,10 +1779,7 @@ export class SyncOrchestrator {
       }
       if (failure !== undefined && !unkeptSaid) {
         unkeptSaid = true;
-        said.push(
-          `What this run created could not all be kept (${failure}): removing the run may ` +
-            'leave some of it in the target.',
-        );
+        said.push(createdUnkeptWords(failure));
       }
       if (linksUnkept !== undefined && !linksSaid) {
         linksSaid = true;
@@ -2572,9 +2575,19 @@ export class SyncOrchestrator {
 
     endGrappe();
 
-    await recorder?.flush();
+    // A line refused after the last object's result — a deletion's, a lookup
+    // earlier runs left owed — was said by nothing, and the run by `success`.
+    const unkept = await recorder?.flush();
+    if (unkept !== undefined && !unkeptSaid && objectResults.length > 0) {
+      amendErrors(
+        objectResults[objectResults.length - 1].objectApiName,
+        createdUnkeptWords(unkept),
+      );
+    }
     await linksKept;
-    return finish(buildResult(config.id, operationId, objectResults, startTime, status));
+    return finish(
+      unkeptResult(buildResult(config.id, operationId, objectResults, startTime, status), unkept),
+    );
   }
 
   /**

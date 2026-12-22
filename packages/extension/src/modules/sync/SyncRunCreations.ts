@@ -1651,6 +1651,33 @@ export function fileStoppedResult(
   return told;
 }
 
+/** What a run says when its file did not take all it wrote, and why. */
+export function createdUnkeptWords(why: string): string {
+  return (
+    `What this run created could not all be kept (${why}): removing the run may ` +
+    'leave some of it in the target.'
+  );
+}
+
+/**
+ * The result of a run that reached its end while its file could not take a
+ * line: `partial`, its `error` why. Its records are written, and its removal
+ * cannot take back what no line names; it said `success`.
+ *
+ * @param unkept - Why the run's file could not take a line (`flush`), if it could not.
+ */
+export function unkeptResult(
+  result: SyncExecutionResult,
+  unkept: string | undefined,
+): SyncExecutionResult {
+  if (unkept === undefined) return result;
+  return {
+    ...result,
+    status: result.status === 'success' ? 'partial' : result.status,
+    error: result.error ?? createdUnkeptWords(unkept),
+  };
+}
+
 /** What a `sending` line says of its call beside its object and rows. */
 export interface SendingCall {
   /** The Bulk API job the call is, once the org opened it. */
