@@ -1207,6 +1207,44 @@ describe('a call still running after its hold', () => {
     await next.close();
   });
 
+  it('says of a run another live server holds that it still runs there, stopping nothing, and that it ended once it has', async () => {
+    const clone = longClone();
+    const a = client(clone.run, HELD_BRIEFLY_MS);
+    const { id } = await planned(a);
+    const handle =
+      (await a.call('clone_org', { plan: id, confirm: 'TGT' })).structuredContent.running?.run ??
+      '';
+    const b = client(cloneScript().run, HELD_BRIEFLY_MS);
+
+    const status = await b.call('run_status', { run: handle });
+    expect(status.isError).toBe(false);
+    expect(status.structuredContent.run).toMatchObject({
+      state: 'elsewhere',
+      process: process.pid,
+    });
+    expect(textOf(status)).toContain('another server of this machine started it');
+    expect(textOf(status)).toContain('So far: 2 records written of the 420 its plan counted');
+
+    const stopped = await b.call('run_stop', { run: handle });
+    expect(stopped.isError).toBe(true);
+    expect(stopped.structuredContent.refusal?.code).toBe('RUN_ELSEWHERE');
+    expect(textOf(stopped)).toContain('Nothing was stopped');
+    expect(textOf(stopped)).not.toContain('which stopped it');
+    expect(clone.signals[0]?.aborted).toBe(false);
+
+    clone.end({ code: 0, stdout: JSON.stringify(wroteAnswer()) });
+    await a.call('run_status', { run: handle, waitSeconds: 5 });
+    await a.close();
+    const ended = await b.call('run_stop', { run: handle });
+    expect(ended.structuredContent.run).toMatchObject({
+      state: 'gone',
+      endedAt: T0.toISOString(),
+    });
+    expect(textOf(ended)).toContain(`and saw it end at ${T0.toISOString()}`);
+    expect(textOf(ended)).not.toContain('which stopped it');
+    await b.close();
+  });
+
   it('hands back a run of any tool, whose answer run_status then gives as the call would have', async () => {
     let finish: ((run: CommandRun) => void) | undefined;
     const run: CommandRunner = () =>

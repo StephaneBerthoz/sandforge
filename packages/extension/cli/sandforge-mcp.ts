@@ -110,10 +110,9 @@ import {
   readRunSummary,
   runsDirOf,
   type McpRun,
-  type RunOnDisk,
-  type RunSummaryRead,
   type RunWriting,
 } from './mcpRuns.js';
+import { offDiskResult, summaryWords } from './mcpRunOffDisk.js';
 import {
   planWrittenRefusal,
   refusedRunWords,
@@ -4668,17 +4667,6 @@ function endedResult(answer: ToolResult, handle: string): ToolResult {
   return answered([answer.content[0]?.text ?? ''], structured, answer.isError);
 }
 
-/** What a run's summary says of it so far, as `run_status` says it. */
-function summaryWords(summary: RunSummaryRead, records: number | undefined): string {
-  return (
-    `${summary.written} records written` +
-    (records !== undefined ? ` of the ${records} its plan counted` : '') +
-    `, of ${summary.objectsWritten} objects` +
-    (summary.failed > 0 ? `, ${summary.failed} refused by the org` : '') +
-    (summary.journal !== undefined ? `; its journal is ${summary.journal}` : '')
-  );
-}
-
 /** How far a run of this server is, as `run_status` and `run_stop` say it while it goes on. */
 async function progressResult(
   context: ToolContext,
@@ -4730,65 +4718,6 @@ async function progressResult(
   );
 }
 
-/**
- * What is known of a run another server handed back, read off the disk:
- * that server has ended, which stopped the run as Ctrl-C stops it, and its
- * summary says how far it went. With it, the calls that take it up and back.
- */
-async function fromDiskResult(
-  context: ToolContext,
-  handle: string,
-  onDisk: RunOnDisk,
-): Promise<ToolResult> {
-  const { meta, summary } = onDisk;
-  const state =
-    summary?.state === 'running'
-      ? 'its summary was last written while it ran: it was cut without saying it stopped'
-      : summary?.state === 'interrupted'
-        ? 'it stopped part way, as its summary says'
-        : summary?.state === 'failed'
-          ? 'it ended on an error, as its summary says'
-          : summary?.state === 'ended'
-            ? 'it ended, as its summary says'
-            : 'no summary of it is left';
-  const plan =
-    meta.plan !== undefined ? await readClonePlan(context.journalDir, meta.plan) : undefined;
-  const journal = summary?.journal;
-  const lines = [
-    `run "${handle}" of ${meta.tool} is not one of this server's: the server that started it ` +
-      `at ${meta.startedAt} has ended, which stopped it as Ctrl-C stops it. ${state}` +
-      (summary ? `: ${summaryWords(summary, plan?.totalRows)}` : '') +
-      '.',
-    ...(meta.tool === 'clone_org' && meta.plan !== undefined && meta.target !== undefined
-      ? [
-          `clone_org with plan "${meta.plan}", resume: true and confirm "${meta.target}" takes ` +
-            'it up, writing nothing twice.',
-        ]
-      : []),
-    ...(journal !== undefined && meta.target !== undefined
-      ? [
-          `run_remove with module "forge", org "${meta.target}" and run "${journal}" takes it ` +
-            'back: preview: true first says what it would delete.',
-        ]
-      : []),
-  ];
-  return answered(
-    lines,
-    {
-      run: {
-        run: handle,
-        state: 'gone',
-        tool: meta.tool,
-        startedAt: meta.startedAt,
-        ...(meta.target !== undefined ? { target: meta.target } : {}),
-        ...(meta.plan !== undefined ? { plan: meta.plan } : {}),
-        ...(summary ? { summary } : {}),
-      },
-    },
-    false,
-  );
-}
-
 /** A handle no server of this machine handed back. */
 function runUnknown(handle: string): ToolResult {
   return refused(
@@ -4814,7 +4743,7 @@ async function runStatus(
     return answer ? endedResult(answer, handle) : progressResult(context, run);
   }
   const onDisk = await context.runs.readOnDisk(handle);
-  return onDisk ? fromDiskResult(context, handle, onDisk) : runUnknown(handle);
+  return onDisk ? offDiskResult(context.journalDir, handle, onDisk, false) : runUnknown(handle);
 }
 
 /** `run_stop`: stop a run as Ctrl-C stops it, then say what became of it. */
@@ -4838,7 +4767,7 @@ async function runStop(context: ToolContext, handle: string): Promise<ToolResult
     );
   }
   const onDisk = await context.runs.readOnDisk(handle);
-  return onDisk ? fromDiskResult(context, handle, onDisk) : runUnknown(handle);
+  return onDisk ? offDiskResult(context.journalDir, handle, onDisk, true) : runUnknown(handle);
 }
 
 /**

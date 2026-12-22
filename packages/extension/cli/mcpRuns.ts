@@ -10,9 +10,10 @@
  * it, and reads its answer once it has ended.
  *
  * The registry lives as long as the server: closing the agent's session
- * stops its runs as Ctrl-C would, and nothing writes on unseen. What a later
+ * stops its runs as Ctrl-C would, and nothing writes on unseen. What another
  * server can still read of a run is on disk, in `mcp-runs/` under the
- * journal folder: what the run was (`<handle>.meta.json`), and, for a clone,
+ * journal folder: what the run was, the server that runs it and when it ended
+ * (`<handle>.meta.json`), and, for a clone,
  * the summary its script rewrites as it goes (`<handle>.json`, its
  * `--summary`), which names its journal. The folder is its owner's alone:
  * a summary holds the source ids of what was written.
@@ -24,12 +25,15 @@
 
 import { randomBytes } from 'node:crypto';
 import { open, readFile, readdir, rename, rm, stat } from 'node:fs/promises';
+import { uptime } from 'node:os';
 import { join, resolve } from 'node:path';
 import * as z from 'zod';
 import {
   CHECKPOINT_FILE_MODE,
   makePrivateDir,
 } from '../src/modules/checkpoint/OrgCheckpointStore.js';
+import { forgeRunWriting } from '../src/modules/forge/ForgeRunLock.js';
+import { THIS_HOST, processRunning, type RunWriterHost } from '../src/modules/sync/runWriter.js';
 import { FAILED_EXIT } from './exitCodes.js';
 import type { CommandRun } from './scriptRunner.js';
 
@@ -290,6 +294,10 @@ export interface RunMeta {
   summary?: string;
   /** How long its plan said it takes, in seconds. */
   expectedSeconds?: number;
+  /** The server that runs it, once it is handed back: its process, and when that started. */
+  server?: RunWriterHost;
+  /** When that server saw its script end, an ISO date: absent while it runs. */
+  endedAt?: string;
 }
 
 const metaSchema = z.object({
@@ -300,7 +308,30 @@ const metaSchema = z.object({
   startedAt: z.iso.datetime(),
   summary: z.string().min(1).optional(),
   expectedSeconds: z.number().nonnegative().optional(),
+  server: z.object({ pid: z.number().int().positive(), startedAt: z.iso.datetime() }).optional(),
+  endedAt: z.iso.datetime().optional(),
 }) satisfies z.ZodType<RunMeta>;
+
+/** How far two readings of when a process started may differ: the clocks they are read from. */
+const STARTED_LEEWAY_MS = 60_000;
+
+/** Whether `server` is running: a process of its id, started since the machine last did. */
+function serverRunning(server: RunWriterHost): boolean {
+  if (Date.parse(server.startedAt) < Date.now() - uptime() * 1000 - STARTED_LEEWAY_MS) return false;
+  // This server's own id, given to a process before it: that one has ended.
+  if (server.pid === THIS_HOST.pid) return server.startedAt === THIS_HOST.startedAt;
+  return processRunning(server.pid);
+}
+
+/** The process that still runs the run `meta` says, by its server or by the lock on its journal. */
+function heldByOf(meta: RunMeta, summary: RunSummaryRead | undefined): RunOnDisk['heldBy'] {
+  if (meta.endedAt !== undefined) return undefined;
+  if (meta.server !== undefined && serverRunning(meta.server)) return { pid: meta.server.pid };
+  const writing = summary?.journal !== undefined ? forgeRunWriting(summary.journal) : undefined;
+  return writing !== undefined && writing.removes !== true
+    ? { pid: writing.pid, script: true }
+    : undefined;
+}
 
 /** What starts a run's script: told its own abort, and what hears its stderr as it goes. */
 export type RunLauncher = (run: {
@@ -318,6 +349,8 @@ export class McpRun<Final = unknown> {
   readonly ended: Promise<CommandRun>;
   /** Whether its call answered with its handle, and the registry keeps it. */
   handedBack = false;
+  /** Settles once what a later server reads of a run handed back says that it ended. */
+  kept: Promise<void> = Promise.resolve();
 
   constructor(
     readonly meta: RunMeta,
@@ -401,6 +434,12 @@ export interface RunProgress {
 export interface RunOnDisk {
   meta: RunMeta;
   summary?: RunSummaryRead;
+  /**
+   * The process that still runs it: the server that started it, or its
+   * script, whose lock is on the run's journal, going on after a server that
+   * was killed. Absent once the run has ended.
+   */
+  heldBy?: { pid: number; script?: true };
 }
 
 /** A run that writes to an org, or a call about to start one: its handle and its tool. */
@@ -491,14 +530,23 @@ export class McpRuns<Final = unknown> {
 
   /**
    * Hand `run` back to its caller: kept by the registry until the server
-   * ends, what it is written beside its summary for a later server, its
-   * owner's alone.
+   * ends, what it is written beside its summary for another server, its
+   * owner's alone: with the process of this one, then, once the run has
+   * ended, when it did.
    */
   async handBack(run: McpRun<Final>): Promise<void> {
     run.handedBack = true;
     this.runs.set(run.handle, run);
+    const file = metaPathOf(this.options.dir, run.handle);
+    const meta: RunMeta = { ...run.meta, server: THIS_HOST };
     await makePrivateDir(this.options.dir);
-    await writePrivate(metaPathOf(this.options.dir, run.handle), `${JSON.stringify(run.meta)}\n`);
+    await writePrivate(file, `${JSON.stringify(meta)}\n`);
+    // Left unsaid, a run that ended reads as one this server still runs, until it ends too.
+    run.kept = run.ended
+      .then(() =>
+        writePrivate(file, `${JSON.stringify({ ...meta, endedAt: this.now().toISOString() })}\n`),
+      )
+      .catch(() => undefined);
   }
 
   /** The run of `handle` this server holds: running, or handed back and ended. */
@@ -578,7 +626,8 @@ export class McpRuns<Final = unknown> {
     }
     if (meta.handle !== handle) return undefined;
     const summary = meta.summary !== undefined ? await readRunSummary(meta.summary) : undefined;
-    return { meta, ...(summary ? { summary } : {}) };
+    const heldBy = heldByOf(meta, summary);
+    return { meta, ...(summary ? { summary } : {}), ...(heldBy ? { heldBy } : {}) };
   }
 
   /** Stop every run still running, as Ctrl-C stops it, and settle once each has ended. */
@@ -586,6 +635,7 @@ export class McpRuns<Final = unknown> {
     const running = this.all().filter((run) => run.running);
     for (const run of running) run.stop();
     await Promise.allSettled(running.map((run) => run.ended));
+    await Promise.allSettled(this.all().map((run) => run.kept));
   }
 
   /**

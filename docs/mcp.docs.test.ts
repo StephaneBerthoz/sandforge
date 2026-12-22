@@ -34,6 +34,8 @@ const DIGEST = source('packages/extension/cli/mcpAnswerDigest.ts');
 const ORIENTATION = source('packages/extension/cli/mcpOrientation.ts');
 /** What it says of a plan of clone_org a run already wrote. */
 const PLAN_RUNS = source('packages/extension/cli/mcpClonePlanRuns.ts');
+/** What it says of a run another server handed back. */
+const RUN_OFF_DISK = source('packages/extension/cli/mcpRunOffDisk.ts');
 
 /** The keys of a set the digest module declares, as it declares them. */
 function digestKeys(name: string): string[] {
@@ -439,7 +441,7 @@ describe('docs/mcp.md', () => {
     // not name was one an agent's reader could not look up.
     const thrown = new Set([
       ...[...SERVER.matchAll(/refused\(\s*'([A-Z_]+)'/g)].map((m) => m[1] as string),
-      ...[SERVER, PLAN_RUNS].flatMap((text) =>
+      ...[SERVER, PLAN_RUNS, RUN_OFF_DISK].flatMap((text) =>
         [...text.matchAll(/\bcode: '([A-Z_]+)'/g)].map((m) => m[1] as string),
       ),
       ...writeRefusalCodes(),

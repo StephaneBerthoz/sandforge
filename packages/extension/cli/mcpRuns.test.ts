@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { lockForgeRun } from '../src/modules/forge/ForgeRunLock.js';
 import {
   HOLD_SECONDS_DEFAULT,
   LineTail,
@@ -39,7 +40,8 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.useRealTimers();
-  await rm(journalDir, { recursive: true, force: true });
+  // A run that has just ended may still be writing that it did.
+  await rm(journalDir, { recursive: true, force: true, maxRetries: 5 });
 });
 
 /** A script that runs until the test ends it: what it was told, and how to end it. */
@@ -453,6 +455,44 @@ describe('a run another server handed back', () => {
     expect(await later.readOnDisk('../../etc/passwd')).toBeUndefined();
   });
 
+  it('says which process still runs it, by its server or by the lock on its journal, and none once it has ended', async () => {
+    const first = registry(10);
+    const { launch } = script();
+    const handle = first.newHandle();
+    const summary = first.summaryPathOf(handle);
+    const run = first.start({ handle, tool: 'clone_org', target: 'TGT', summary }, launch);
+    await first.hold(run);
+    await first.handBack(run);
+    const later = registry(10);
+    const metaFile = join(dir, `${handle}.meta.json`);
+    const meta = JSON.parse(await readFile(metaFile, 'utf8')) as Record<string, unknown>;
+
+    expect((await later.readOnDisk(handle))?.heldBy).toEqual({ pid: process.pid });
+
+    // Its server killed, its script still holding the journal it writes.
+    const journal = join(journalDir, 'run.ndjson');
+    await writeFile(summary, JSON.stringify({ running: true, journal, result: {} }));
+    const before = { pid: process.pid, startedAt: '2001-01-01T00:00:00.000Z' };
+    await writeFile(metaFile, JSON.stringify({ ...meta, server: before }));
+    expect((await later.readOnDisk(handle))?.heldBy).toBeUndefined();
+    const taken = lockForgeRun(journal, { journalId: 'run', ranFrom: 'commandLine' });
+    if (!('lock' in taken)) throw new Error('the lock was not taken');
+    expect((await later.readOnDisk(handle))?.heldBy).toEqual({ pid: process.pid, script: true });
+    taken.lock.release();
+    expect((await later.readOnDisk(handle))?.heldBy).toBeUndefined();
+
+    // A file of a server that named no process.
+    await writeFile(metaFile, JSON.stringify({ ...meta, server: undefined }));
+    expect((await later.readOnDisk(handle))?.heldBy).toBeUndefined();
+
+    run.stop();
+    await run.ended;
+    await run.kept;
+    const ended = await later.readOnDisk(handle);
+    expect(ended?.heldBy).toBeUndefined();
+    expect(Date.parse(String(ended?.meta.endedAt))).not.toBeNaN();
+  });
+
   it('forgets a whole answer a day after it was kept, whatever the runs, and keeps a younger one', async () => {
     const now = Date.now();
     const runs = registry(10, () => new Date(now));
@@ -496,7 +536,7 @@ describe('a run another server handed back', () => {
         stderr: '',
       }));
       await runs.handBack(run);
-      await run.ended;
+      await run.kept;
       if (summary) await writeFile(path, JSON.stringify(summary));
       return handle;
     };
