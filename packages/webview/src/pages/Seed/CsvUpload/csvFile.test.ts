@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import Papa from 'papaparse';
+import { describe, expect, it, vi } from 'vitest';
+import { CSV_IMPORT_MAX_ROWS } from '@sandforge/shared';
 import { decodeCsv, parseCsv } from './csvFile';
+
+// The parser of the product, its calls watched.
+vi.mock('papaparse', { spy: true });
 
 /** A text in an encoding of one byte a character, as its bytes. */
 const bytesOf = (text: string) => Uint8Array.from(text, (character) => character.charCodeAt(0));
@@ -82,5 +87,24 @@ describe('parseCsv', () => {
       rows: [{ Name: 'Acme' }, { Name: 'Beta', City: 'Nice', Phone: '555' }],
       shortRows: { count: 1, lines: [2] },
     });
+  });
+
+  it('reads a file of more rows than one import takes no further than the first row past them', () => {
+    const parse = vi.mocked(Papa.parse).mockClear();
+    const text = `Name\n${'"Acme"\n'.repeat(CSV_IMPORT_MAX_ROWS + 5_000)}`;
+
+    expect(parseCsv(text)).toEqual({ refused: 'tooManyRows' });
+    expect(parse).toHaveBeenCalledTimes(1);
+    const { data } = parse.mock.results[0].value as unknown as Papa.ParseResult<unknown>;
+    expect(data).toHaveLength(CSV_IMPORT_MAX_ROWS + 1);
+  });
+
+  it('keeps every row of a file that blank lines make longer than the rows one import takes', () => {
+    const rows = CSV_IMPORT_MAX_ROWS - 10;
+    const read = parseCsv(
+      `Name\n${'Acme\n'.repeat(100)}${'\n'.repeat(500)}${'Acme\n'.repeat(rows - 100)}`,
+    );
+
+    expect('refused' in read ? read : read.rows.length).toBe(rows);
   });
 });

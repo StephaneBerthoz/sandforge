@@ -996,7 +996,7 @@
         "failed_other": "{{count}} records failed",
         "cancelled_one": "Cancelled: {{count}} record imported before the stop stays in the org",
         "cancelled_other": "Cancelled: {{count}} records imported before the stop stay in the org",
-        "tooManyRows": "This file holds {{rows}} rows; CSV Upload takes {{max}} at a time. Split it into files of {{max}} rows or fewer, and upload each.",
+        "tooManyRows": "This file holds more than {{max}} rows, the most CSV Upload takes at a time. Split it into files of {{max}} rows or fewer, and upload each.",
         "tooManyColumns": "{{columns}} columns are mapped; CSV Upload takes {{max}} at a time. Leave the columns you do not need unmapped, or split the file by columns.",
         "writeDeclined": "You cancelled the import before it wrote anything. Nothing was written to the target org.",
         "keepContactPointsHint": "Off, the import writes every email address under .invalid and every phone number as a fictional one, so what the target org's automation sends to them reaches no one. That leaves out the records' owners, the records already in the target org and an address an alert names.",

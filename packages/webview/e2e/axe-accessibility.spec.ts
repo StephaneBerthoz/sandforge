@@ -16608,7 +16608,7 @@ for (const theme of STATE_THEMES) {
 
       // Refused at Validate, once mapped, as "Invalid payload — records: Too big".
       await expect(page.getByTestId('csv-error')).toContainText(
-        'This file holds 50,001 rows; CSV Upload takes 50,000 at a time.',
+        'This file holds more than 50,000 rows, the most CSV Upload takes at a time.',
         { timeout: 10_000 },
       );
       await expect(page.getByTestId('csv-preview')).toHaveCount(0);

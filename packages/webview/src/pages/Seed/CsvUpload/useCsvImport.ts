@@ -208,6 +208,14 @@ function linesSaid({ count, lines }: NamedRows): string {
 
 /** Why none of a file is kept, and what to correct before choosing it again. */
 function refusalWords(t: TFunction, refusal: CsvFileRefusal): string {
+  /*
+   * A file past what one import takes is refused as it is read, in words.
+   * The host refused it only at Validate, once every column had been
+   * mapped, as "Invalid payload — records: Too big".
+   */
+  if (refusal.refused === 'tooManyRows') {
+    return t('seed.csv.wizard.tooManyRows', { max: formatNumber(CSV_IMPORT_MAX_ROWS) });
+  }
   if (refusal.refused === 'quotes') {
     return t('seed.csv.wizard.brokenQuotes', { line: formatNumber(refusal.line) });
   }
@@ -322,20 +330,6 @@ export function useCsvImport(t: TFunction): CsvImportState {
         const read = parseCsv(decoded.text);
         if ('refused' in read) {
           refuse(refusalWords(t, read));
-          return;
-        }
-        /*
-         * A file past what one import takes is refused as it is read, in words.
-         * The host refused it only at Validate, once every column had been
-         * mapped, as "Invalid payload — records: Too big".
-         */
-        if (read.rows.length > CSV_IMPORT_MAX_ROWS) {
-          refuse(
-            t('seed.csv.wizard.tooManyRows', {
-              rows: formatNumber(read.rows.length),
-              max: formatNumber(CSV_IMPORT_MAX_ROWS),
-            }),
-          );
           return;
         }
         setError(null);

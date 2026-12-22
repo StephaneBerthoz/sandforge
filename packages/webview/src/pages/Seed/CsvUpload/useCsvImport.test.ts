@@ -450,7 +450,7 @@ describe('useCsvImport', () => {
     await readFile(result, ['Name', ...rows].join('\n'));
 
     expect(result.current.error).toBe(
-      'This file holds 50,001 rows; CSV Upload takes 50,000 at a time. Split it into files of 50,000 rows or fewer, and upload each.',
+      'This file holds more than 50,000 rows, the most CSV Upload takes at a time. Split it into files of 50,000 rows or fewer, and upload each.',
     );
     expect(result.current.headers).toEqual([]);
     expect(result.current.parsedRows).toEqual([]);

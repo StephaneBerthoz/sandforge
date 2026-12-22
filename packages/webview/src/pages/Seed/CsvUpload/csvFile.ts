@@ -6,6 +6,7 @@
  */
 
 import Papa from 'papaparse';
+import { CSV_IMPORT_MAX_ROWS } from '@sandforge/shared';
 
 /** The text of a file, and how sure its reading is. */
 export interface DecodedCsv {
@@ -67,7 +68,9 @@ export interface CsvFileRows {
 
 /** Why none of a file is kept. */
 export type CsvFileRefusal =
-  { refused: 'quotes'; line: number } | { refused: 'tooManyCells'; rows: NamedRows };
+  | { refused: 'tooManyRows' }
+  | { refused: 'quotes'; line: number }
+  | { refused: 'tooManyCells'; rows: NamedRows };
 
 /** The lines a message names, at most. */
 const LINES_NAMED = 5;
@@ -97,13 +100,29 @@ function namedRows(text: string, delimiter: string, indexes: readonly number[]):
   return { count: indexes.length, lines };
 }
 
-/** Read the text of a CSV file whose first row names its columns. */
-export function parseCsv(text: string): CsvFileRows | CsvFileRefusal {
-  const { data, errors, meta } = Papa.parse<Record<string, string>>(text, {
+/** The rows of a CSV under its header, the first `most` lines of it alone, or all with 0. */
+function rowsUnderHeader(text: string, most: number): Papa.ParseResult<Record<string, string>> {
+  return Papa.parse(text, {
     header: true,
     dynamicTyping: false,
     skipEmptyLines: true,
+    preview: most,
   });
+}
+
+/**
+ * Read the text of a CSV file whose first row names its columns. A file of
+ * more rows than one import takes is read one row past them and no further.
+ */
+export function parseCsv(text: string): CsvFileRows | CsvFileRefusal {
+  let parsed = rowsUnderHeader(text, CSV_IMPORT_MAX_ROWS + 1);
+  // Blank lines count towards what is read, and are no rows: a file they alone
+  // cut short is read whole.
+  if (parsed.meta.truncated && parsed.data.length <= CSV_IMPORT_MAX_ROWS) {
+    parsed = rowsUnderHeader(text, 0);
+  }
+  const { data, errors, meta } = parsed;
+  if (data.length > CSV_IMPORT_MAX_ROWS) return { refused: 'tooManyRows' };
 
   const quotes = errors.find((error) => error.type === 'Quotes');
   if (quotes) {
