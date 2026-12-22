@@ -599,6 +599,21 @@ describe('FieldMapper', () => {
     });
   });
 
+  describe('a sequence', () => {
+    const at = (sequencePrefix: string, index: number): unknown =>
+      generateValue(
+        { fieldApiName: 'Invoice__c', ruleType: 'sequence', config: { sequencePrefix } },
+        index,
+        new Map(),
+      );
+
+    it('puts its number where the text says {n}, and after a text that does not', () => {
+      expect([0, 1].map((i) => at('Invoice {n}', i))).toEqual(['Invoice 1', 'Invoice 2']);
+      expect(at('{n}/2026', 6)).toBe('7/2026');
+      expect(at('Invoice ', 1)).toBe('Invoice 2');
+    });
+  });
+
   describe('a field left blank', () => {
     it('is left out of the record, for the org to give it its default', async () => {
       const [record] = await mapper.mapFields(

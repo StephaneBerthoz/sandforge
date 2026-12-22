@@ -245,8 +245,10 @@ describe('what a hover says of each key', () => {
         node['markdownDescription'] !== node['description'],
     );
     expect(bare.map(({ at }) => at)).toEqual([]);
-    // Every bound a text names is written in.
-    const unwritten = keys.filter(({ node }) => /\{[a-zA-Z]+\}/.test(String(node['description'])));
+    // Every bound a text names is written in; `{n}` is what a sequence's own text says.
+    const unwritten = keys.filter(({ node }) =>
+      /\{(?!n\})[a-zA-Z]+\}/.test(String(node['description'])),
+    );
     expect(unwritten.map(({ at }) => at)).toEqual([]);
   });
 

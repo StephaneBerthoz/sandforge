@@ -846,7 +846,7 @@
       "picklist_random": "Lista de opções aleatória",
       "ai_generate": "Geração por IA",
       "faker": "Faker",
-      "regex": "Padrão Regex",
+      "regex": "Padrão (# é um dígito)",
       "from_csv": "A partir de CSV"
     },
     "batchSize": "Tamanho do lote",
@@ -863,7 +863,7 @@
     "failed": "Seed falhou",
     "records": "registros",
     "sequencePattern": "PREFIXO-{n}",
-    "regexPlaceholder": "[A-Z]{3}-\\d{4}",
+    "regexPlaceholder": "ABC-####",
     "aiPromptPlaceholder": "Gerar...",
     "csvColumnPlaceholder": "nome_coluna",
     "stepSelect": "Objetos",

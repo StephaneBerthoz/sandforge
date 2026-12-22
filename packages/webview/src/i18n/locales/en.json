@@ -846,7 +846,7 @@
       "picklist_random": "Random Picklist",
       "ai_generate": "AI Generate",
       "faker": "Faker",
-      "regex": "Regex Pattern",
+      "regex": "Pattern (# is a digit)",
       "from_csv": "From CSV"
     },
     "batchSize": "Batch Size",
@@ -863,7 +863,7 @@
     "failed": "Seed failed",
     "records": "records",
     "sequencePattern": "PREFIX-{n}",
-    "regexPlaceholder": "[A-Z]{3}-\\d{4}",
+    "regexPlaceholder": "ABC-####",
     "aiPromptPlaceholder": "Generate...",
     "csvColumnPlaceholder": "column_name",
     "stepSelect": "Objects",

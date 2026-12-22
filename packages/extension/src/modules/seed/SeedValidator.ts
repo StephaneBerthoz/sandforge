@@ -32,6 +32,12 @@ export interface ValidationError {
 /** A record id as an org writes one: 15 letters and digits, or 18. */
 const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
 
+/**
+ * What only a regular expression holds: an escape, a class of characters or a
+ * number of repetitions. A mask is literal but for its `#`, so `REF[##]` is one.
+ */
+const REGEX_SYNTAX = /\\[a-zA-Z.]|\[[^\]#]+\]|\{\d+(,\d*)?\}/;
+
 /** All valid field rule types for validation checks */
 const VALID_RULE_TYPES: ReadonlySet<FieldRuleType> = new Set<FieldRuleType>([
   'static',
@@ -340,6 +346,15 @@ function validateRuleConfig(rule: FieldRule, prefix: string, errors: ValidationE
         errors.push({
           field: `${prefix}.config.regexPattern`,
           message: 'Regex rule requires a regexPattern',
+        });
+      } else if (REGEX_SYNTAX.test(rule.config.regexPattern)) {
+        errors.push({
+          field: `${prefix}.config.regexPattern`,
+          message:
+            `The pattern "${rule.config.regexPattern}" in ${prefix} is a regular expression, ` +
+            'and would be written as it stands: only # is replaced, by a digit. Write the value ' +
+            'as it should look, such as ABC-#### for three letters and four digits. No record ' +
+            'was written.',
         });
       }
       break;

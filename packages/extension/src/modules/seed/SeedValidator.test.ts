@@ -443,6 +443,37 @@ describe('SeedValidator', () => {
       expect(result.valid).toBe(false);
     });
 
+    it('refuses a pattern in regex syntax, which nothing expands, and takes a mask', () => {
+      const errorsOf = (regexPattern: string): string[] =>
+        validator
+          .validate(
+            createValidTemplate({
+              objects: [
+                {
+                  objectApiName: 'Account',
+                  recordCount: 10,
+                  fieldRules: [
+                    { fieldApiName: 'Code__c', ruleType: 'regex', config: { regexPattern } },
+                  ],
+                  excludedFields: [],
+                  insertOrder: 0,
+                  batchSize: 200,
+                },
+              ],
+            }),
+          )
+          .errors.map((error) => error.message);
+
+      for (const pattern of ['[A-Z]{3}-\\d{4}', '\\d+', '[0-9]##', 'A{2,}']) {
+        expect(errorsOf(pattern), pattern).toEqual([
+          expect.stringContaining('such as ABC-#### for three letters and four digits'),
+        ]);
+      }
+      for (const mask of ['ABC-####', '###########00##', 'REF[##]', '(+33) # ## ##', 'fixed']) {
+        expect(errorsOf(mask), mask).toEqual([]);
+      }
+    });
+
     it('should fail when from_csv rule has no csvColumn', () => {
       const template = createValidTemplate({
         objects: [

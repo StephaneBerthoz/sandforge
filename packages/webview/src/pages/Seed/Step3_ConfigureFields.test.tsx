@@ -288,7 +288,7 @@ describe('Step3ConfigureFields', () => {
             type: 'String',
             required: false,
             ruleType: 'regex',
-            config: { regexPattern: '[A-Z]{3}' },
+            config: { regexPattern: 'REF-##' },
           },
         ],
       },
@@ -302,8 +302,9 @@ describe('Step3ConfigureFields', () => {
     );
     const field = screen.getByTestId('field-Account-Pattern__c');
     const input = field.querySelector('input');
-    expect(input).toBeDefined();
-    expect(input?.value).toBe('[A-Z]{3}');
+    expect(input?.value).toBe('REF-##');
+    // The example is one the run writes as it looks, a digit for each #.
+    expect(input?.placeholder).toBe('ABC-####');
   });
 
   it('offers the faker methods SandForge generates in a list instead of free text', () => {

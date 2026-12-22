@@ -208,7 +208,7 @@ const FieldRow = React.memo(function FieldRow({
       {field.ruleType === 'regex' && (
         <Input
           aria-label={valueLabel}
-          placeholder={t('seed.regexPlaceholder', '[A-Z]{3}-\\d{4}')}
+          placeholder={t('seed.regexPlaceholder', 'ABC-####')}
           value={String(field.config['regexPattern'] ?? '')}
           onChange={(e) =>
             onChangeConfig(objectApiName, field.fieldApiName, 'regexPattern', e.target.value)

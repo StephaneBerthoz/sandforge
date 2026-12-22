@@ -846,7 +846,7 @@
       "picklist_random": "Zufällige Auswahlliste",
       "ai_generate": "KI-Generierung",
       "faker": "Faker",
-      "regex": "Regex-Muster",
+      "regex": "Muster (# ist eine Ziffer)",
       "from_csv": "Aus CSV"
     },
     "batchSize": "Stapelgröße",
@@ -863,7 +863,7 @@
     "failed": "Seed fehlgeschlagen",
     "records": "Datensätze",
     "sequencePattern": "PREFIX-{n}",
-    "regexPlaceholder": "[A-Z]{3}-\\d{4}",
+    "regexPlaceholder": "ABC-####",
     "aiPromptPlaceholder": "Generieren...",
     "csvColumnPlaceholder": "spaltenname",
     "stepSelect": "Objekte",

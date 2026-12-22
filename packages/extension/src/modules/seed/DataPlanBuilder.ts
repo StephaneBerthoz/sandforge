@@ -7,6 +7,7 @@ import type {
   FieldRule,
 } from '@sandforge/shared';
 import { relationFor, seedDependencies } from '@sandforge/shared';
+import { generateSequenceValue } from './FieldMapper';
 
 /** Threshold above which grappe mode is recommended */
 const GRAPPE_THRESHOLD = 10000;
@@ -103,12 +104,8 @@ function generateSampleValue(rule: FieldRule, index: number): unknown {
   switch (rule.ruleType) {
     case 'static':
       return rule.config.staticValue ?? null;
-    case 'sequence': {
-      const start = rule.config.sequenceStart ?? 1;
-      const step = rule.config.sequenceStep ?? 1;
-      const prefix = rule.config.sequencePrefix ?? '';
-      return `${prefix}${start + index * step}`;
-    }
+    case 'sequence':
+      return generateSequenceValue(rule, index);
     case 'picklist_random':
       if (rule.config.picklistValues && rule.config.picklistValues.length > 0) {
         return rule.config.picklistValues[index % rule.config.picklistValues.length];

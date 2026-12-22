@@ -785,7 +785,7 @@
       "picklist_random": "ランダム選択リスト",
       "ai_generate": "AI 生成",
       "faker": "Faker",
-      "regex": "正規表現パターン",
+      "regex": "パターン（# は数字）",
       "from_csv": "CSV から"
     },
     "batchSize": "バッチサイズ",
@@ -802,7 +802,7 @@
     "failed": "Seed 失敗",
     "records": "レコード",
     "sequencePattern": "PREFIX-{n}",
-    "regexPlaceholder": "[A-Z]{3}-\\d{4}",
+    "regexPlaceholder": "ABC-####",
     "aiPromptPlaceholder": "生成...",
     "csvColumnPlaceholder": "列名",
     "stepSelect": "オブジェクト",

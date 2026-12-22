@@ -345,12 +345,17 @@ function generateRandomValue(rule: FieldRule, random: () => number): unknown {
   return Math.floor(min + random() * (max - min + 1));
 }
 
-/** Generate a sequence value with optional prefix */
-function generateSequenceValue(rule: FieldRule, index: number): string {
+/**
+ * A sequence's value: its number where the text says `{n}`, after the text
+ * when it does not. The wizard's own example, `PREFIX-{n}`, was written as it
+ * stands with the number behind it.
+ */
+export function generateSequenceValue(rule: FieldRule, index: number): string {
   const start = rule.config.sequenceStart ?? 1;
   const step = rule.config.sequenceStep ?? 1;
-  const prefix = rule.config.sequencePrefix ?? '';
-  return `${prefix}${start + index * step}`;
+  const text = rule.config.sequencePrefix ?? '';
+  const number = String(start + index * step);
+  return text.includes('{n}') ? text.replaceAll('{n}', number) : `${text}${number}`;
 }
 
 /**
@@ -359,8 +364,8 @@ function generateSequenceValue(rule: FieldRule, index: number): string {
  * `regexPattern` holds a mask, the shape personas and the wizard write it in:
  * '#' stands for a digit and every other character is literal. The mask says
  * what the value looks like — returning it unchanged put '###########00##' in
- * the SIRET column of every inserted record. Patterns written in regex syntax
- * are not expanded: they contain no '#' and come back as they were written.
+ * the SIRET column of every inserted record. A pattern in regex syntax is
+ * refused before the run (`SeedValidator`): nothing here expands one.
  */
 function generatePatternValue(rule: FieldRule, index: number): string | null {
   const mask = rule.config.regexPattern;
