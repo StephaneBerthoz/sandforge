@@ -72,8 +72,10 @@ export class CsvContactPointsUnread extends Error {
 export interface CsvSentAgain {
   /** Every row's outcome, a row sent again as it last came back, in the order first sent. */
   outcomes: OperationOutcome[];
-  /** The import's cancel stopped a write sent again. */
+  /** The import's cancel, or a line its file refused, stopped a write sent again. */
   cancelled: boolean;
+  /** The stop, whose notes say why, once `cancelled`. */
+  stoppedBy?: WriteCancelledError;
 }
 
 /** What an import does with the email addresses and phone numbers of its rows. */
@@ -194,6 +196,7 @@ async function sendInOtherForms(
   /** Whether a row may go again: on its first refusal, then while its last send gave a form. */
   const mayGoAgain = rows.map(() => true);
   let cancelled = false;
+  let stoppedBy: WriteCancelledError | undefined;
 
   // The address's other form, each other form of a phone, and the row
   // without the fields none of whose forms was taken.
@@ -239,6 +242,7 @@ async function sendInOtherForms(
       }
       answered = err.written;
       cancelled = true;
+      stoppedBy = err;
     }
     answered.forEach((outcome, position) => {
       const index = at[position];
@@ -257,5 +261,5 @@ async function sendInOtherForms(
       formsOutcome(formsTried[index], fieldsLeft[index], points.fieldOf),
     );
   });
-  return { outcomes: merged, cancelled };
+  return { outcomes: merged, cancelled, ...(stoppedBy ? { stoppedBy } : {}) };
 }

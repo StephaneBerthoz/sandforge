@@ -910,6 +910,7 @@ export class SeedCsvHandler implements DomainHandler {
         );
         outcomes = [...sent.outcomes, ...notSent];
         cancelled = sent.cancelled;
+        if (sent.stoppedBy) stops.note(sent.stoppedBy);
       }
 
       const errors: string[] = stops.said();
@@ -923,6 +924,10 @@ export class SeedCsvHandler implements DomainHandler {
       }
       const failedCount = outcomes.length - insertedCount;
       const reached = failedCount === 0 ? 'success' : insertedCount > 0 ? 'partial' : 'failure';
+      /** How the import ended: one stopped short is never a success. */
+      const ended = cancelled && reached === 'success' ? 'partial' : reached;
+      /** Whether its file stopped it, which refused the line of a call, and no cancel. */
+      const stoppedByItsFile = cancelled && stops.said().length > 0;
       // What it did with the rows' emails and phone numbers, in its result
       // and its audit entry: counts, never an address or a number.
       const contactPointsSaid = contactPoints.report(insertedCount > 0);
@@ -961,8 +966,10 @@ export class SeedCsvHandler implements DomainHandler {
           ...run,
           // Stopped by the user once it wrote or had a row refused: cancelled,
           // as a Sync run the user stopped is. It read partial, as an import
-          // the org refused part of does.
-          outcome: cancelled ? 'cancelled' : reached,
+          // the org refused part of does. Stopped by its file, nobody asked
+          // for it: as it ended, under the code that names why.
+          outcome: cancelled && !stoppedByItsFile ? 'cancelled' : ended,
+          ...(stoppedByItsFile ? { code: stops.code(IMPORT_CANCELLED) } : {}),
           objects: [
             {
               ...emptyCounts(parsed.objectApiName),
@@ -982,7 +989,7 @@ export class SeedCsvHandler implements DomainHandler {
       // Kept whole before the page is answered, a stopped import's too: what
       // it wrote can be taken back from its results, or from Seed's History.
       const keptAll = await this.endKept(kept, operationId, {
-        status: cancelled && reached === 'success' ? 'partial' : reached,
+        status: ended,
         cancelled,
       });
       kept = undefined;

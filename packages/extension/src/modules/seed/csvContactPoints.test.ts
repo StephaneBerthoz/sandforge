@@ -223,13 +223,16 @@ describe('sendAgain', () => {
       { Email: 'john@acme.com' },
     ];
     points.neutralize(rows);
+    const stop = new WriteCancelledError('Contact', [TAKEN], ['why it stopped']);
     const send = vi.fn(async () => {
-      throw new WriteCancelledError('Contact', [TAKEN]);
+      throw stop;
     });
 
     const sent = await points.sendAgain(send, rows, [refusedOn('Email'), refusedOn('Email')]);
 
     expect(sent.cancelled).toBe(true);
+    // Its notes are the import's to say: it ended without a word of why.
+    expect(sent.stoppedBy).toBe(stop);
     expect(sent.outcomes[0]).toEqual(TAKEN);
     expect(sent.outcomes[1].success).toBe(false);
   });

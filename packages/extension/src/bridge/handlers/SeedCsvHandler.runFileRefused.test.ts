@@ -127,6 +127,90 @@ describe('SeedCsvHandler — an import its writer stopped with no cancel', () =>
     ]);
   });
 
+  /** Two rows, the first written before the write stopped. */
+  const twoRows = { ...payload, records: [{ name: 'Acme' }, { name: 'Globex' }] };
+  const TAKEN = { id: '001000000000001AAA', success: true, errors: [] };
+
+  it('is recorded partial under its code once it wrote rows, where it read as cancelled by the person', async () => {
+    writer.insert.mockRejectedValue(new WriteCancelledError('Account', [TAKEN], [WHY]));
+
+    await handler.handle(buildMsg('seed:csv:execute', twoRows));
+
+    expect(answerOf(deps)).toMatchObject({ insertedCount: 1, errors: [WHY] });
+    const [entry] = new AuditTrailStore(store).list().entries;
+    expect(entry).toMatchObject({ outcome: 'partial', details: { code: 'RUN_FILE_UNWRITTEN' } });
+  });
+
+  it('says why when it stopped as it sent refused rows again, in another form of their address', async () => {
+    vi.mocked(getJsforceConnection).mockResolvedValue({
+      describe: vi.fn().mockResolvedValue({
+        fields: [
+          { name: 'Name', type: 'string', createable: true },
+          { name: 'Email__c', type: 'email', createable: true, length: 80 },
+        ],
+      }),
+      limitInfo: undefined,
+    } as unknown as Awaited<ReturnType<typeof getJsforceConnection>>);
+    const words = 'FIELD_CUSTOM_VALIDATION_EXCEPTION: Write it the way we do';
+    writer.insert
+      .mockResolvedValueOnce([
+        TAKEN,
+        {
+          success: false,
+          errors: [words],
+          errorDetails: [
+            {
+              statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+              message: 'Write it the way we do',
+              fields: ['Email__c'],
+            },
+          ],
+        },
+      ])
+      .mockRejectedValueOnce(new WriteCancelledError('Account', [], [WHY]));
+
+    await handler.handle(
+      buildMsg('seed:csv:execute', {
+        ...payload,
+        records: [
+          { name: 'Acme', email: 'jane@example.com' },
+          { name: 'Globex', email: 'john@example.com' },
+        ],
+        columnMappings: [
+          ...payload.columnMappings,
+          {
+            csvHeader: 'email',
+            sfFieldApiName: 'Email__c',
+            sfFieldType: 'email',
+            sfFieldLength: 80,
+          },
+        ],
+      }),
+    );
+
+    expect(writer.insert).toHaveBeenCalledTimes(2);
+    expect(answerOf(deps).errors).toEqual([WHY, words]);
+    expect(new AuditTrailStore(store).list().entries).toEqual([
+      expect.objectContaining({
+        outcome: 'partial',
+        details: expect.objectContaining({ code: 'RUN_FILE_UNWRITTEN' }),
+      }),
+    ]);
+  });
+
+  it('records as cancelled, with no code, an import the person stopped once it wrote rows', async () => {
+    writer.insert.mockImplementation(async () => {
+      registry.abort(OPERATION_ID);
+      throw new WriteCancelledError('Account', [TAKEN], [WHY]);
+    });
+
+    await handler.handle(buildMsg('seed:csv:execute', twoRows));
+
+    const [entry] = new AuditTrailStore(store).list().entries;
+    expect(entry.outcome).toBe('cancelled');
+    expect(entry.details).not.toHaveProperty('code');
+  });
+
   it('keeps a cancel the person asked for as it was: no reason of its own, IMPORT_CANCELLED', async () => {
     writer.insert.mockImplementation(async () => {
       registry.abort(OPERATION_ID);
