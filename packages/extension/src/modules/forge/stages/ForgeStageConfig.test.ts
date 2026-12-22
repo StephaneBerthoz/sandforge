@@ -162,6 +162,24 @@ describe('resolveStageConfig', () => {
     expect(config.fieldMappings).toEqual({ Account: { Region__c: 'Region__pc' } });
   });
 
+  it('reads an owner and a record named by 15 characters as the ids the org answers', () => {
+    const config = resolveStageConfig({
+      ownerMappings: {
+        '0055g00000Ab1Cd': '0058d000001XyZaAAK',
+        '005000000000002AAA': '0058d000001XyZb',
+      },
+      roots: { objectApiName: 'Account', ids: ['001000000000001', '001000000000002AAA'], cap: 200 },
+    });
+
+    // The rows read name their owner by 18 characters: a mapping kept by 15
+    // matched none, and the records went to the user running the clone.
+    expect(config.ownerMappings).toEqual({
+      '0055g00000Ab1CdAAJ': '0058d000001XyZaAAK',
+      '005000000000002AAA': '0058d000001XyZb',
+    });
+    expect(config.roots?.ids).toEqual(['001000000000001AAA', '001000000000002AAA']);
+  });
+
   it('knows what the run it retries wrote, and nothing for a run that retries none', () => {
     expect(resolveStageConfig(undefined).writtenBefore.size).toBe(0);
     const config = resolveStageConfig({

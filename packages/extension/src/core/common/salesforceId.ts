@@ -57,6 +57,16 @@ export function to18(id15: string): string {
 }
 
 /**
+ * An id as the org answers it: the 15 characters of one copied from a report
+ * or an old link lengthened to 18, anything else as it is. What a person
+ * names by 15 characters is compared with the ids of the rows read, which
+ * hold 18.
+ */
+export function asId18(id: string): string {
+  return ID_BODY_REGEX.test(id) ? to18(id) : id;
+}
+
+/**
  * True when `value` is an 18-character string whose last three characters
  * are the valid case checksum of the first fifteen. This is the
  * discriminant used by the dead-ID sweep: it catches record IDs

@@ -32,6 +32,7 @@ import {
 import { RunVerifier } from '../src/modules/forge/RunVerifier.js';
 import type { ExecutionSummary } from '../src/modules/forge/ForgeExecutor.js';
 import { openRootPlan } from '../src/modules/forge/roots/rootPlanStore.js';
+import { to18 } from '../src/core/common/salesforceId.js';
 import { storageWrittenDirOf } from '../src/modules/forge/storageWritten.js';
 import {
   ROWS,
@@ -669,6 +670,28 @@ describe('a clone from records, run against the orgs', () => {
 
     expect(sentNames(target.creates).Account).toEqual(['Energy two', 'Retail']);
     expect(json<RootsJson>().result.roots).toMatchObject({ from: 'records', written: 2 });
+  });
+
+  it('says as written the records named by the 15 characters of their ids', async () => {
+    const source = rootsSource();
+    const ids = ['001S00000000011', '001S00000000012'];
+    source.add(
+      'Account',
+      ...ids.map((id, n) => ({ Id: to18(id), Name: `Named ${n + 1}`, Industry: 'Retail' })),
+    );
+    const { target } = withOrgs(source);
+
+    expect(
+      await run(argv(undefined, '--record', ids[0], '--record', ids[1], '--json')),
+    ).toBeUndefined();
+
+    expect(sentNames(target.creates).Account).toEqual(['Named 1', 'Named 2']);
+    expect(json<RootsJson>().result.roots).toMatchObject({
+      asked: 2,
+      read: 2,
+      written: 2,
+      gone: [],
+    });
   });
 
   it.each([

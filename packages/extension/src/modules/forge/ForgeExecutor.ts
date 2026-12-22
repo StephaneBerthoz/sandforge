@@ -60,6 +60,7 @@ import { isNetworkError } from '../../core/common/isNetworkError.js';
 import { ARCHIVED_ACTIVITIES } from '../../core/removal/tableIds.js';
 import { logger } from '../../logger.js';
 import type { SaveErrorDetail } from '../../core/common/existingRecordMatch.js';
+import { asId18 } from '../../core/common/salesforceId.js';
 import { RecordScopeCache } from './RecordScopeCache.js';
 import { ScopedSoqlBuilder } from './ScopedSoqlBuilder.js';
 import { ReferenceDataMapper } from './ReferenceDataMapper.js';
@@ -7629,7 +7630,7 @@ export class ForgeExecutor {
         objectApiName,
         from: 'plan',
         ...(named.query ? { query: named.query } : {}),
-        ids: new Set(named.ids),
+        ids: new Set(named.ids.map(asId18)),
         sha256: named.sha256,
         readAt: named.readAt,
         fromTheJournal: true,
@@ -7660,7 +7661,7 @@ export class ForgeExecutor {
           objectApiName,
           from: 'plan',
           ...(plan.query ? { query: plan.query } : {}),
-          ids: new Set(plan.ids),
+          ids: new Set(plan.ids.map(asId18)),
           sha256: plan.sha256,
           readAt: plan.readAt,
           fromTheJournal: false,

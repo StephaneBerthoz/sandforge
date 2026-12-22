@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { canonicalRecordId } from './existingRecordMatch.js';
 import {
+  asId18,
   computeChecksumSuffix,
   holdsRecordId,
   isSalesforceId,
@@ -34,6 +35,12 @@ describe('salesforceId checksum', () => {
       expect(id18).toHaveLength(18);
       expect(isValidSalesforceId18(id18)).toBe(true);
     }
+  });
+
+  it('lengthens an id of 15 characters, and leaves anything else as it is', () => {
+    expect(asId18('001g00000J95p3A')).toBe('001g00000J95p3AAQQ');
+    expect(asId18('001g00000J95p3AAQQ')).toBe('001g00000J95p3AAQQ');
+    expect(asId18('not an id')).toBe('not an id');
   });
 
   it('rejects known-invalid cases', () => {

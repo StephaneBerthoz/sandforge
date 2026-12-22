@@ -40,7 +40,8 @@
  *   it is told is slow on it, a statement that compares `LastModifiedDate`,
  *   which no index serves either.
  *
- * An object is read whatever the case its name is typed in, as SOQL does.
+ * An object is read whatever the case its name is typed in, and a record by
+ * the 15 characters of its id as by the 18, as SOQL does.
  *
  * A query leaves out the deleted rows and the archived activities;
  * `queryAll` answers both. A cursor answers `pageSize` rows a page, 2 000
@@ -260,7 +261,8 @@ export class SampleSourceOrg {
       }
       const refused = this.refusals.find((refusal) => refusal.pattern.test(soql));
       if (refused) throw orgError(refused.errorCode, refused.message);
-      const rows = this.read(this.withSemiJoinsRead(this.asSpelled(soql), all), all);
+      const spelled = this.withIdsWhole(this.asSpelled(soql));
+      const rows = this.read(this.withSemiJoinsRead(spelled, all), all);
       if (rows === 'count') return { records: [], done: true, totalSize: this.counted };
       const locator = `/query/c${++this.opened}`;
       const cursor = { rows, total: rows.length };
@@ -275,6 +277,15 @@ export class SampleSourceOrg {
     return soql.replace(/\bFROM (\w+)/g, (whole, name: string) => {
       const object = objects.find((o) => o.toLowerCase() === name.toLowerCase());
       return object === undefined ? whole : `FROM ${object}`;
+    });
+  }
+
+  /** `soql`, each record named by 15 characters named by the 18 of its row. */
+  private withIdsWhole(soql: string): string {
+    return soql.replace(/'(\w{15})'/g, (whole, id: string) => {
+      const rows = [...this.rows.values()].flat();
+      const row = rows.find((r) => typeof r['Id'] === 'string' && r['Id'].startsWith(id));
+      return row ? `'${String(row['Id'])}'` : whole;
     });
   }
 

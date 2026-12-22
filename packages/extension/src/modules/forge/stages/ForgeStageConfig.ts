@@ -20,6 +20,7 @@ import type {
   ForgeStreamCheckpoint,
   ForgeStreamPage,
 } from '../ForgeExecutor.js';
+import { asId18 } from '../../../core/common/salesforceId.js';
 import type { RecordTypeMapping } from '../../sync/RecordTypeMapper.js';
 import type { ForgeRunAnonymization } from '../ForgeAnonymizer.js';
 import type { ForgeRunStore } from '../ForgeRunStore.js';
@@ -230,6 +231,7 @@ export function resolveStageConfig(options: ExecuteOptions | undefined): ForgeSt
           roots: {
             ...roots,
             objectApiName: rootObjectApiName,
+            ...(roots.ids ? { ids: roots.ids.map(asId18) } : {}),
             cap: rootsCapOf(roots.cap, FORGE_ROOTS_DEFAULT),
             readTotal: rootsReadTotalOf(roots.readTotal),
           },
@@ -246,7 +248,11 @@ export function resolveStageConfig(options: ExecuteOptions | undefined): ForgeSt
     writeApi: options?.writeApi === 'auto' ? 'auto' : 'rest',
     fieldExclusions: options?.fieldExclusions ?? {},
     excludedObjects: new Set(options?.excludedObjects ?? []),
-    ownerMappings: options?.ownerMappings ?? {},
+    // By the ids the rows read hold: an owner mapped by its 15 characters was
+    // found under none, and its records went to the user running the clone.
+    ownerMappings: Object.fromEntries(
+      Object.entries(options?.ownerMappings ?? {}).map(([from, to]) => [asId18(from), to]),
+    ),
     objectSoqlFilters: options?.objectSoqlFilters,
     fieldMappings: options?.fieldMappings ?? {},
     anonymization: options?.anonymization,
