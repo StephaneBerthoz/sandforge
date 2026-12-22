@@ -378,6 +378,27 @@ export const syncConfigPayloadSchema = syncConfigSchema
       });
     }
 
+    // A run tells its objects apart by name, and wrote the last entry of an
+    // object listed twice: the records of the other were never read, and it
+    // said success.
+    const listed = new Set<string>();
+    config.objects.forEach((object, index) => {
+      const name = object.objectApiName.toLowerCase();
+      if (!listed.has(name)) {
+        listed.add(name);
+        return;
+      }
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['objects', index, 'objectApiName'],
+        message:
+          `A configuration holds an object once, and this one lists ${object.objectApiName} ` +
+          `again: a run would write one of the entries and leave the other out. Join their ` +
+          `filters by OR in one entry, or keep one entry in each of two configurations. The ` +
+          `sync was not started.`,
+      });
+    });
+
     // A run that writes both ways reads the target by an External ID or the
     // id: an object matched on fields is refused there, by its name.
     if (config.direction === 'bidirectional') {

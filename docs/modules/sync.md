@@ -237,9 +237,12 @@ Before execution, the Review step shows:
   machine, whatever orgs the file names, and saves it among the saved
   configurations, checked as a save is: a file that is not JSON, that holds no
   configuration, or that a run would refuse is refused, with where, and
-  nothing is saved. A name another saved configuration has is numbered; a file
-  whose id a saved configuration has replaces it, as the command line takes the
-  file as it is: the file wins. Neither reaches an org.
+  nothing is saved. So is one that lists an object twice, whatever wrote it: a
+  run wrote one of the two entries and left the other out. Join their filters by
+  OR in one entry, or keep each entry in a configuration of its own. A name
+  another saved configuration has is numbered; a file whose id a saved
+  configuration has replaces it, as the command line takes the file as it is:
+  the file wins. Neither reaches an org.
 - **Open SFDMU Import**, on the tab, opens the page that turns an SFDMU
   export.json into a saved configuration, listed here once saved.
 - A run's results end on **New sync**, which goes back to the first step

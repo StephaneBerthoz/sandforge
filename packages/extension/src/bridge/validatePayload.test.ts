@@ -308,6 +308,30 @@ describe('syncExecutePayloadSchema', () => {
 
     expect(result.error?.issues[0]?.message).toContain('or match on fields');
   });
+
+  it('refuses an object listed twice, in any case, and takes its filters joined in one entry', () => {
+    // A run wrote the last entry alone, and said success.
+    const config = validSyncConfig();
+    const [object] = config.objects as Array<Record<string, unknown>>;
+    const entries = [
+      { ...object, where: "Type = 'Customer'" },
+      { ...object, objectApiName: 'ACCOUNT', where: "Type = 'Partner'", insertOrder: 1 },
+    ];
+
+    const result = syncExecutePayloadSchema.safeParse({ config: { ...config, objects: entries } });
+
+    expect(result.error?.issues).toHaveLength(1);
+    expect(result.error?.issues[0]?.path).toEqual(['config', 'objects', 1, 'objectApiName']);
+    expect(result.error?.issues[0]?.message).toContain('holds an object once');
+
+    const joined = [{ ...object, where: "(Type = 'Customer') OR (Type = 'Partner')" }];
+    const ways = [joined, entries.slice(0, 1), entries.slice(1)];
+    for (const objects of ways) {
+      expect(syncExecutePayloadSchema.safeParse({ config: { ...config, objects } }).success).toBe(
+        true,
+      );
+    }
+  });
 });
 
 describe('sync objects matched on fields', () => {
