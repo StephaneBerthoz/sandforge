@@ -72,11 +72,18 @@ export interface SoqlRootQuery extends SoqlRootFilter {
   refused: SoqlRootRefusedClause[];
 }
 
-/** A word of a SOQL query outside quotes and parentheses, with its offsets. */
+/** A word of a SOQL query outside quotes, with its offsets and where it stands. */
 interface SoqlWord {
   word: string;
   start: number;
   end: number;
+  /** Whether it stands outside every parenthesis: only there does a word name a clause. */
+  top: boolean;
+  /**
+   * Whether it stands in a query of its own, a parenthesis that opens with
+   * SELECT: its aliases are its own, and nothing in it is rewritten.
+   */
+  inSubquery: boolean;
 }
 
 /**
@@ -122,10 +129,12 @@ const AGGREGATES = new Set(['COUNT', 'COUNT_DISTINCT', 'SUM', 'AVG', 'MIN', 'MAX
  */
 const RELATIONSHIP_ENTRY = /^([A-Za-z]\w*)((?:\.[A-Za-z]\w*)+)\s+(?:AS\s+)?([A-Za-z]\w*)$/i;
 
-/** The top-level words of `soql`: quoted strings and parenthesised parts are skipped. */
-function topLevelWords(soql: string): SoqlWord[] {
+/** The words of `soql`, quoted strings skipped, each marked with where it stands. */
+function wordsOf(soql: string): SoqlWord[] {
   const words: SoqlWord[] = [];
-  let depth = 0;
+  // The parentheses open at the word read: whether each holds a query, known
+  // from its first word.
+  const open: Array<{ subquery?: boolean }> = [];
   let i = 0;
   while (i < soql.length) {
     const ch = soql[i] ?? '';
@@ -136,15 +145,24 @@ function topLevelWords(soql: string): SoqlWord[] {
       }
       i++;
     } else if (ch === '(') {
-      depth++;
+      open.push({});
       i++;
     } else if (ch === ')') {
-      depth = Math.max(0, depth - 1);
+      open.pop();
       i++;
     } else if (/\w/.test(ch)) {
       const start = i;
       while (i < soql.length && /\w/.test(soql[i] ?? '')) i++;
-      if (depth === 0) words.push({ word: soql.slice(start, i), start, end: i });
+      const word = soql.slice(start, i);
+      const innermost = open.at(-1);
+      if (innermost) innermost.subquery ??= word.toUpperCase() === 'SELECT';
+      words.push({
+        word,
+        start,
+        end: i,
+        top: open.length === 0,
+        inSubquery: open.some((parenthesis) => parenthesis.subquery === true),
+      });
     } else {
       i++;
     }
@@ -163,6 +181,9 @@ interface Clause {
 /** Everything the two readings of a query share. */
 interface ParsedQuery {
   soql: string;
+  /** Every word outside quotes, in parentheses or not: what an alias is rewritten in. */
+  allWords: SoqlWord[];
+  /** The top-level words: what the clauses are read from. */
   words: SoqlWord[];
   fromAt: number;
   objectApiName: string;
@@ -172,7 +193,8 @@ interface ParsedQuery {
 }
 
 function parse(soql: string): ParsedQuery | null {
-  const words = topLevelWords(soql);
+  const allWords = wordsOf(soql);
+  const words = allWords.filter((w) => w.top);
   const upper = (k: number): string | undefined => words[k]?.word.toUpperCase();
   const fromAt = words.findIndex((w) => w.word.toUpperCase() === 'FROM');
   const object = words[fromAt + 1];
@@ -234,6 +256,7 @@ function parse(soql: string): ParsedQuery | null {
   }
   return {
     soql,
+    allWords,
     words,
     fromAt,
     objectApiName: object.word,
@@ -250,15 +273,17 @@ function parse(soql: string): ParsedQuery | null {
 function bodyOf(parsed: ParsedQuery, name: string): string | null {
   const clause = parsed.clauses.find((c) => c.name === name);
   if (!clause) return null;
-  const { soql, words, aliasPaths } = parsed;
+  const { soql, allWords, words, aliasPaths } = parsed;
   const from = words[clause.bodyFrom - 1]?.end ?? soql.length;
   const to = words[clause.bodyTo]?.start ?? soql.length;
   let body = soql.slice(from, to);
   if (aliasPaths.size > 0) {
     // Right to left, so the offsets of the paths not yet visited stay valid.
-    for (let k = clause.bodyTo - 1; k >= clause.bodyFrom; k--) {
-      const w = words[k];
-      if (w === undefined) continue;
+    // A path in a parenthesis or a function counts as one outside:
+    // `(a.Name = 'X' OR …)` and `CALENDAR_YEAR(a.CreatedDate)` sent with
+    // their alias were refused by the org, which had been given no alias.
+    for (const w of [...allWords].reverse()) {
+      if (w.start < from || w.end > to || w.inSubquery) continue;
       const path = aliasPaths.get(w.word.toUpperCase());
       const isPathHead =
         path !== undefined &&
@@ -277,15 +302,16 @@ function bodyOf(parsed: ParsedQuery, name: string): string | null {
 /**
  * Read the root object and the WHERE clause of a SOQL query.
  *
- * Only top-level words count: quoted strings and anything in parentheses
- * (a subquery in the select list, a semi-join inside the filter) are skipped,
- * so `(SELECT Id FROM Contacts WHERE …)` cannot pass for the root, and a
- * quoted `'ORDER BY'` cannot end the filter. The clause stops where ORDER BY,
+ * Only top-level words name a clause: quoted strings and anything in
+ * parentheses (a subquery in the select list, a semi-join inside the filter)
+ * are skipped, so `(SELECT Id FROM Contacts WHERE …)` cannot pass for the
+ * root, and a quoted `'ORDER BY'` cannot end the filter. The clause stops where ORDER BY,
  * LIMIT or any other trailing clause starts.
  *
  * The filter is appended to queries that name the object without an alias, so
- * an alias (`FROM Account a WHERE a.Industry = …`) is removed from the
- * top-level field paths that start with it.
+ * an alias (`FROM Account a WHERE a.Industry = …`) is removed from the field
+ * paths that start with it, in parentheses and functions as outside them; a
+ * semi-join keeps its own.
  *
  * A comma list after the object declares more aliases, each standing for a
  * relationship walked from an alias already declared

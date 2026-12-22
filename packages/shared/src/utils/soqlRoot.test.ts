@@ -99,6 +99,30 @@ describe('soqlRootFilter', () => {
     ).toEqual({ objectApiName: 'Account', where: "Industry = 'X' AND Owner.Name = 'Y'" });
   });
 
+  it.each([
+    [
+      "SELECT Id FROM Account a WHERE (a.Industry = 'Energy' OR a.Type = 'Customer') AND a.Name != 'x'",
+      "(Industry = 'Energy' OR Type = 'Customer') AND Name != 'x'",
+    ],
+    ["SELECT Id FROM Account a WHERE NOT (a.Name = 'x')", "NOT (Name = 'x')"],
+    [
+      'SELECT Id FROM Account a WHERE CALENDAR_YEAR(a.CreatedDate) = 2026',
+      'CALENDAR_YEAR(CreatedDate) = 2026',
+    ],
+    [
+      "SELECT Id FROM Contact c, c.Account a WHERE (a.Name = 'X' OR (c.LastName = 'a.Y'))",
+      "(Account.Name = 'X' OR (LastName = 'a.Y'))",
+    ],
+    // A semi-join has a FROM and aliases of its own: left as typed, whatever
+    // stands beside it.
+    [
+      "SELECT Id FROM Account a WHERE (a.Id IN ( select a.AccountId from Contact a WHERE (a.Name = 'x')) AND a.Type = 'C')",
+      "(Id IN ( select a.AccountId from Contact a WHERE (a.Name = 'x')) AND Type = 'C')",
+    ],
+  ])('drops the alias inside parentheses and functions of %s', (query, where) => {
+    expect(soqlRootFilter(query)?.where).toBe(where);
+  });
+
   it('leaves a quoted value, a nested field and a subquery untouched by the alias', () => {
     const query =
       "SELECT Id FROM Contact a WHERE Name = 'a.b' AND Owner.a.x = 1 AND Id IN (SELECT a.Id FROM Case)";
