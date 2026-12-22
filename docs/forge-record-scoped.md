@@ -597,9 +597,13 @@ nor by the second pass, which filled it in once its record came after. A
 renamed lookup is owed under the name the target has, the one the field map
 writes it under, on every path: the insert, the second pass, and a row the run
 retried wrote. Written to a lookup of the target, a lookup at a user or a queue
-goes as one kept under its name does — for the same user of the target, or
-empty — and never with the source's id, which the target refuses; written to
-any other field, a text that keeps the source's id for one, it goes as read.
+follows the rule of one the map leaves under its name
+([owners](forge-reference.md#whose-the-records-go-in-as)): a clone of records
+sends it empty under its default `--owners me`, and for the same user of the
+target, or empty, under `--owners same`, which keeps the user; a clone of whole
+tables or of the whole org carries it as read where the target holds that user
+under its id, and otherwise sends the same user under `same`, or none. Written
+to any other field, a text that keeps the source's id for one, it goes as read.
 
 A lookup a row may leave empty, at a record no read of the run took — the
 original policy a policy names, the policy of another asset — is no cycle and

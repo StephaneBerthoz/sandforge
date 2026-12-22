@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { cleanNodeRecords, type CleanNodeRecordsInput } from './RecordCleaner.js';
+import {
+  cleanNodeRecords,
+  type CleanedRecord,
+  type CleanNodeRecordsInput,
+} from './RecordCleaner.js';
 import { IdRemapper } from '../IdRemapper.js';
 import type { FieldInfo } from '../ForgeExecutor.js';
 
@@ -230,7 +234,7 @@ describe('whose the records go in as (owners)', () => {
         }),
       ).map((row) => row.cleaned);
 
-    it('sends the same user of the target, and never the id of a user of the source', () => {
+    it('sends, in a clone of records, the same user of the target under same, and none under me', () => {
       // The map wrote the id as read, which another org holds no user under:
       // the target refused every row of the object for it.
       expect(renamed({ owners: { choice: 'same', sameOwner, sameUser } })).toEqual([
@@ -248,6 +252,61 @@ describe('whose the records go in as (owners)', () => {
           owners: { choice: 'me' },
         }),
       ).toEqual([{ Subject: 'a', Reviewer__c: SOURCE_BEN }, { Subject: 'b' }]);
+    });
+
+    it('decides it as the same lookup unmapped, whoever the records go to and whatever the run copies', () => {
+      const records = [
+        { Id: '500A', Subject: 'a', Approver__c: SOURCE_ADA },
+        { Id: '500B', Subject: 'b', Approver__c: SOURCE_BEN },
+        { Id: '500C', Subject: 'c', Approver__c: SOURCE_CY },
+      ];
+      // Ada under the same id, as two sandboxes of one production share them;
+      // Ben under his username; Cy nowhere.
+      const sameUserOf = (id: string) =>
+        id === SOURCE_ADA ? SOURCE_ADA : id === SOURCE_BEN ? TARGET_BEN : undefined;
+      const tables = {
+        referenceFallback: 'keep' as const,
+        targetLacks: new Set([SOURCE_BEN, SOURCE_CY]),
+      };
+      const runs: [string, Partial<CleanNodeRecordsInput>, (string | undefined)[]][] = [
+        ['records, me', { owners: { choice: 'me' } }, [undefined, undefined, undefined]],
+        [
+          'records, same',
+          { owners: { choice: 'same', sameOwner, sameUser: sameUserOf } },
+          [SOURCE_ADA, TARGET_BEN, undefined],
+        ],
+        ['tables, me', { ...tables, owners: { choice: 'me' } }, [SOURCE_ADA, undefined, undefined]],
+        [
+          'tables, same',
+          { ...tables, owners: { choice: 'same', sameOwner, sameUser: sameUserOf } },
+          [SOURCE_ADA, TARGET_BEN, undefined],
+        ],
+      ];
+      /** What the run decided of the lookup, under the name `field`. */
+      const decided = (row: CleanedRecord, field: string) => ({
+        user: row.cleaned[field],
+        notCarried: row.lookupsNotCarried?.map((name) => (name === field ? 'lookup' : name)),
+        userLookups: row.userLookups,
+      });
+      for (const [run, overrides, users] of runs) {
+        const unmapped = cleanNodeRecords(casesOf({ records, ...overrides }));
+        const mapped = cleanNodeRecords(
+          casesOf({
+            records,
+            ...overrides,
+            fieldRename: { Approver__c: 'Reviewer__c' },
+            targetLookups: new Set(['Reviewer__c']),
+          }),
+        );
+        expect(
+          mapped.map((row) => row.cleaned['Reviewer__c']),
+          run,
+        ).toEqual(users);
+        expect(
+          mapped.map((row) => decided(row, 'Reviewer__c')),
+          run,
+        ).toEqual(unmapped.map((row) => decided(row, 'Approver__c')));
+      }
     });
 
     it('sends the id as read into a field that is no lookup, or that the target would not describe', () => {
