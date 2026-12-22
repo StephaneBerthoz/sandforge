@@ -43,6 +43,7 @@ import { OrgCard } from './OrgCard';
 import { OrgEditDialog } from './OrgEditDialog';
 import type { OrgEditPayload } from './OrgEditDialog';
 import { DeviceCodePanel } from './DeviceCodePanel';
+import { BrowserInstead } from './BrowserInstead';
 import { BrowserSignInWait } from './BrowserSignInWait';
 import { BrowserLoginChoice, LOGIN_PRODUCTION, LOGIN_SANDBOX } from './BrowserLoginChoice';
 import { CliStatusNotice } from './CliStatusNotice';
@@ -499,9 +500,13 @@ export const OrgManagerPage: React.FC = () => {
   const connectErrorCode = connectMutation.error
     ? connectMutation.errorCode
     : deviceMutation.errorCode;
-  const connectHint = connectError ? bannerHintOf(connectError, connectErrorCode) : null;
   /** The way in last tried: a report of its failure names its button. */
   const [triedMethod, setTriedMethod] = useState<AuthMethod | null>(null);
+  const passwordFailed = Boolean(connectError) && triedMethod === 'usernamePassword';
+  const readHint = connectError ? bannerHintOf(connectError, connectErrorCode) : null;
+  // The catalogue reads this code as an operation an object refuses: of a
+  // login, it would send the person looking for an object.
+  const connectHint = passwordFailed && readHint?.code === 'INVALID_OPERATION' ? null : readHint;
   /** The org whose Reconnect asked the CLI for it again, last. */
   const [reconnecting, setReconnecting] = useState<SalesforceOrg | null>(null);
 
@@ -726,6 +731,15 @@ export const OrgManagerPage: React.FC = () => {
     jwtKeyFile,
     handleConnect,
   ]);
+
+  /** The browser sign-in in place of the password form: the login page and the alias stay. */
+  const browserInstead = (): void => {
+    focusNext.current = submitRef;
+    connectReset();
+    setPassword('');
+    setSecurityToken('');
+    setActiveMethod('oauth_web');
+  };
 
   const askMyDomain = (): void => {
     focusNext.current = myDomainRef;
@@ -1084,6 +1098,13 @@ export const OrgManagerPage: React.FC = () => {
                 Enabled, is refused as soon as SandForge calls it: said by
                 the error catalogue, with what to do. */}
             {connectHint && <ErrorExplanation hint={connectHint} className="mt-1.5" />}
+            {passwordFailed && (
+              <BrowserInstead
+                onBrowser={browserInstead}
+                disabled={isConnecting}
+                className="mt-1.5"
+              />
+            )}
             <ConnectionHelp
               message={connectError}
               code={connectErrorCode}
@@ -1147,6 +1168,9 @@ export const OrgManagerPage: React.FC = () => {
               />
             ) : (
               <div className="grid gap-3 max-w-lg">
+                {activeMethod === 'usernamePassword' && !passwordFailed && (
+                  <BrowserInstead onBrowser={browserInstead} disabled={isConnecting} />
+                )}
                 {activeMethod === 'jwt' && (
                   <p className="text-xs text-text-secondary">{t('auth.jwtHelp')}</p>
                 )}

@@ -303,7 +303,7 @@ Yes. SandForge uses Salesforce CLI (`sf`) for authentication and supports all or
 4. Only one `sf`, and it still prints nothing or takes too long: a company proxy or a security tool may stand between VS Code and the CLI. `sf` reaches Salesforce through `HTTPS_PROXY` when that variable is set where VS Code starts. For a security tool, ask who runs it to allow `sf` and `node` when VS Code starts them
 5. Update SandForge to 1.73.1 or later: from that version on, an org list that came back empty is read again another way, and the error names the `sf` that answered
 6. For **Import from Salesforce CLI**: make sure the CLI session is not expired. Run `sf org open --target-org my-sandbox` to refresh
-7. For Username/Password auth: verify your security token is correct (check your email for the token from Salesforce)
+7. **Username/Password** fails: new sandboxes, scratch orgs and Developer Editions refuse this login by default, whatever the password. Use **Log in with your browser**. In an older org, check the security token: Salesforce emailed it, and asks for it outside the org's trusted IP ranges. Salesforce ends this login for every org in Summer '27
 8. Check that your org is accessible (not locked or deactivated)
 
 Still no org? **Report this connection problem**, under the error on the page, opens the bug form with three questions to answer and the facts that find the cause: the versions, the error code, how many `sf` were found, whether the CLI printed nothing or ran out of time, and whether a proxy variable is set. The error message, the paths and your username are not in it.

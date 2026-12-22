@@ -291,8 +291,66 @@ describe('the Reconnect of an org, asked from the launcher or Home', () => {
   });
 
   it('starts nothing for a scratch org past its date, whose card says why', () => {
-    openOn('org-uat', [{ ...uat, orgType: 'Scratch', metadata: { expirationDate: '2026-01-31' } }]);
+    const metadata = { apiVersion: '67.0', edition: '', expirationDate: '2026-01-31' };
+    openOn('org-uat', [{ ...uat, orgType: 'Scratch', metadata }]);
     expect(posted('org:connect')).toHaveLength(0);
     expect(screen.getByTestId('org-scratch-expired-org-uat')).toBeDefined();
+  });
+});
+
+describe('Username / Password, which new orgs refuse', () => {
+  const type = (testId: string, value: string): void => {
+    fireEvent.change(screen.getByTestId(testId), { target: { value } });
+  };
+  const openForm = (): void => {
+    render(<OrgManagerPage />);
+    cliIs('found');
+    click('org-auth-more');
+    click('org-auth-usernamePassword');
+  };
+
+  it('says so above the form, and its button opens the browser sign-in on the same login page', () => {
+    openForm();
+    expect(screen.getByTestId('org-inline-form').textContent).toContain(
+      'New sandboxes, scratch orgs and Developer Editions refuse this login by default.',
+    );
+    type('inline-login-url-select', 'custom');
+    type('inline-my-domain-input', 'https://acme.my.salesforce.com');
+    type('inline-alias-input', 'acme');
+
+    click('org-browser-instead-button');
+
+    expect(screen.queryByTestId('inline-password-input')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId('org-inline-connect'));
+    click('org-inline-connect');
+    const sent = posted('org:connect').at(-1)?.payload;
+    expect(sent).toMatchObject({
+      authMethod: 'oauth_web',
+      alias: 'acme',
+      loginUrl: 'https://acme.my.salesforce.com',
+    });
+    expect(sent).not.toHaveProperty('password', expect.anything());
+  });
+
+  it('ends any failure with the same line, once, and does not claim it is the cause', async () => {
+    openForm();
+    type('inline-alias-input', 'dev');
+    type('inline-username-input', 'admin@acme.example');
+    type('inline-password-input', 'typed');
+    click('org-inline-connect');
+    refuse('AUTH_FAILED', 'INVALID_OPERATION: login is not available');
+
+    const banner = await screen.findByTestId('org-connect-error');
+    const lines = screen.getAllByTestId('org-browser-instead');
+    expect(lines).toHaveLength(1);
+    expect(banner.contains(lines[0])).toBe(true);
+    // The catalogue's words for this code are about an operation on an object.
+    expect(screen.queryByTestId('error-hint')).toBeNull();
+
+    click('org-browser-instead-button');
+    expect(screen.queryByTestId('org-connect-error')).toBeNull();
+    // No login page was picked: the browser sign-in asks which.
+    expect(screen.getByTestId('org-web-choice')).toBeDefined();
+    expect(document.activeElement).toBe(screen.getByTestId('org-web-sandbox'));
   });
 });
