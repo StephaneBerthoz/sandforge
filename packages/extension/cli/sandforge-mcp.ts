@@ -46,7 +46,6 @@
 
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import { z } from 'zod';
 import {
@@ -113,6 +112,7 @@ import {
   type RunWriting,
 } from './mcpRuns.js';
 import { offDiskResult, summaryWords } from './mcpRunOffDisk.js';
+import { readMessageLines } from './messageLines.js';
 import {
   planWrittenRefusal,
   refusedRunWords,
@@ -5312,12 +5312,8 @@ export function serve(options: ServeOptions): Serving {
     while (pending.size > 0) await Promise.allSettled([...pending]);
   };
 
-  const lines = createInterface({ input: options.input, crlfDelay: Infinity });
-  lines.on('line', receive);
   const done = new Promise<void>((resolve) => {
-    lines.once('close', () => {
-      void stop().then(resolve);
-    });
+    readMessageLines(options.input, receive, () => void stop().then(resolve));
   });
   return { done, stop };
 }

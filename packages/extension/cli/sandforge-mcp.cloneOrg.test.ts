@@ -1042,6 +1042,30 @@ describe('what an answer sends to', () => {
   });
 });
 
+describe('a request as a client writes it', () => {
+  it('answers one whose argument holds a line separator, which JSON leaves as it is', async () => {
+    const c = client(cloneScript().run);
+
+    c.input.write(
+      `${JSON.stringify({
+        jsonrpc: '2.0',
+        id: 77,
+        method: 'tools/call',
+        params: {
+          name: 'clone_record',
+          arguments: { where: "Name = '\u2028Acme\u2029'" },
+          _meta: PER_REQUEST,
+        },
+      })}\n`,
+    );
+    await c.call('run_status', { run: 'mr-20260101-000000-zzzz' });
+    await c.close();
+
+    expect(c.received.filter((message) => message.id === 77)).toHaveLength(1);
+    expect(c.received.some((message) => message.error?.code === -32700)).toBe(false);
+  });
+});
+
 describe('a call still running after its hold', () => {
   /**
    * A hold long enough for what ends at once — a dry run stood in for, a run

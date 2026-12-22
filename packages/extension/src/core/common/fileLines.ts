@@ -15,23 +15,42 @@ function lineOf(pieces: readonly string[]): string {
   return line.endsWith('\r') ? line.slice(0, -1) : line;
 }
 
+/** Cuts a text that comes in pieces into its lines. */
+export class LineCutter {
+  private open: string[] = [];
+
+  /** The lines `piece` ends, the first with what earlier pieces held of it. */
+  take(piece: string): string[] {
+    const lines: string[] = [];
+    let from = 0;
+    for (let end = piece.indexOf('\n'); end >= 0; end = piece.indexOf('\n', from)) {
+      this.open.push(piece.slice(from, end));
+      lines.push(lineOf(this.open));
+      this.open = [];
+      from = end + 1;
+    }
+    if (from < piece.length) this.open.push(piece.slice(from));
+    return lines;
+  }
+
+  /** What follows the last line feed, when something does. */
+  rest(): string | undefined {
+    if (this.open.length === 0) return undefined;
+    const line = lineOf(this.open);
+    this.open = [];
+    return line;
+  }
+}
+
 /**
  * The lines of a text that comes in pieces, each once its line feed has come;
  * then what follows the last line feed, when something does.
  */
 export async function* linesOfText(text: AsyncIterable<string>): AsyncGenerator<string> {
-  let open: string[] = [];
-  for await (const piece of text) {
-    let from = 0;
-    for (let end = piece.indexOf('\n'); end >= 0; end = piece.indexOf('\n', from)) {
-      open.push(piece.slice(from, end));
-      yield lineOf(open);
-      open = [];
-      from = end + 1;
-    }
-    if (from < piece.length) open.push(piece.slice(from));
-  }
-  if (open.length > 0) yield lineOf(open);
+  const cutter = new LineCutter();
+  for await (const piece of text) yield* cutter.take(piece);
+  const rest = cutter.rest();
+  if (rest !== undefined) yield rest;
 }
 
 /**
