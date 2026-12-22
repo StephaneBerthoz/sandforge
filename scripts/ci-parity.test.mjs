@@ -99,6 +99,9 @@ const NOT_LOCALLY_RUNNABLE = new Set(['version', 'package']);
  */
 const SUBSUMED_BY = new Map([
   ['test', 'test:coverage'],
+  // The coverage run in parts, and the thresholds over what the parts covered.
+  ['test:coverage-part', 'test:coverage'],
+  ['test:coverage-merge', 'test:coverage'],
   ['format', 'format:check'],
 ]);
 
@@ -124,6 +127,8 @@ const COVERED_ELSEWHERE = new Map([
   ['build:shared', 'Build shared and typecheck'],
   ['typecheck', 'Build shared and typecheck'],
   ['test', 'Unit tests'],
+  // CI runs it in parts, and merges them.
+  ['test:coverage', 'Unit tests, with coverage'],
 ]);
 
 test('every gate in `validate` is executed by CI', () => {
@@ -1193,10 +1198,8 @@ test('CI validates on the Node the repository declares', () => {
    * host's Node, which is a different question and unaffected: the extension
    * runs in the editor's Node, not in this one.
    *
-   * A second `node` dimension on the matrix is what this must not become:
-   * GitHub names a leg after every matrix value, so it would rename
-   * `validate (ubuntu-latest)` — the check the master ruleset requires by name
-   * — and leave every pull request waiting on a context never reported again.
+   * A second `node` dimension on a matrix is what this must not become: it
+   * would double the runners for a Node nobody develops or releases on.
    */
   const yaml = workflow('ci.yml');
   const engines = Number(pkg.engines.node.match(/(\d+)/)?.[1]);
@@ -1225,32 +1228,121 @@ test('CI validates on the Node the repository declares', () => {
   }
 });
 
-test('the validate legs keep the check names the branch ruleset requires', () => {
-  // The master ruleset requires the context `validate (ubuntu-latest)` by name.
-  // GitHub names a matrix leg after the job and every matrix value, so a second
-  // dimension (`node: [22]`) renames that leg to `validate (ubuntu-latest, 22)`:
-  // the required context is then never reported again and every pull request
-  // waits on it forever. The job keeps a single `os` dimension and no name of
-  // its own, which is what makes each leg's name `validate (<os>)`.
-  const validate = jobOf(workflow('ci.yml'), 'validate');
-  assert.ok(
-    !/^ {4}name:/m.test(validate),
-    'the validate job names itself, so its legs are renamed',
+/** The jobs of a workflow, by key, each with its text. */
+const jobsOf = (yaml) => {
+  const jobs = yaml.slice(yaml.search(/^jobs:/m));
+  return new Map(
+    [...jobs.matchAll(/^ {2}([\w-]+):\n/gm)].map(([, key]) => [key, jobOf(yaml, key)]),
   );
-  const matrix = validate.match(/^ {6}matrix:\n((?:^ {8,}.*\n?)+)/m)?.[1];
-  assert.ok(matrix, 'the validate job has no matrix');
-  const keys = [...matrix.matchAll(/^ {8}([\w-]+):/gm)].map((match) => match[1]);
-  assert.deepEqual(
-    keys,
-    ['os'],
-    `the validate matrix varies by ${keys.join(', ')}: its legs no longer report as validate (<os>)`,
-  );
-  const legs = (matrix.match(/os:\s*\[([^\]]+)\]/)?.[1] ?? '')
+};
+
+/** The jobs a job waits for. */
+const needsOf = (job) => {
+  const needs = job.match(/^ {4}needs:\s*(.+)$/m)?.[1] ?? '';
+  return needs
+    .replace(/[[\]]/g, '')
     .split(',')
-    .map((os) => `validate (${os.trim()})`);
-  assert.ok(
-    legs.includes('validate (ubuntu-latest)'),
-    `no leg reports the required context validate (ubuntu-latest): ${legs.join(', ')}`,
+    .map((name) => name.trim())
+    .filter(Boolean);
+};
+
+/**
+ * What lets a job that stands for others pass without them, or null.
+ *
+ * GitHub skips a job when one it needs has failed, and counts a skipped
+ * required check as passed: the job has to run whatever became of the others,
+ * and fail by itself unless every one of them succeeded.
+ */
+const verdictProblem = (job) => {
+  const needs = needsOf(job);
+  if (needs.length === 0) return 'it waits for no job';
+  if (!/^ {4}if: always\(\)$/m.test(job)) return 'it is skipped when a job it needs fails';
+  const first = stepsOf(job)[0];
+  const results = needs.map(() => 'success').join(' ');
+  if (!/^\s*RESULTS: \$\{\{ join\(needs\.\*\.result, ' '\) \}\}$/m.test(first?.body ?? '')) {
+    return 'its first step does not read the result of every job it needs';
+  }
+  if (!first.body.includes(`run: '[ "$RESULTS" = "${results}" ]'\n`)) {
+    return `its first step does not ask that all ${needs.length} succeeded`;
+  }
+  if (/continue-on-error/.test(job)) return 'it goes on after a failure';
+  return null;
+};
+
+test('the checks the branch ruleset requires are reported by name, and pass only when every part has', () => {
+  // The master ruleset requires these contexts by name. One that is no longer
+  // reported leaves every pull request waiting on it forever, and one that is
+  // skipped counts as passed.
+  const yaml = workflow('ci.yml');
+  const validate = jobOf(yaml, 'validate');
+  assert.match(validate, /^ {4}name: validate \(ubuntu-latest\)$/m);
+  assert.equal(verdictProblem(validate), null, `validate: ${verdictProblem(validate)}`);
+
+  const e2e = jobOf(yaml, 'e2e');
+  assert.match(e2e, /^ {4}name: E2E \(\$\{\{ matrix\.shard \}\}\/3\)$/m);
+  assert.match(e2e, /^ {8}shard: \[1, 2, 3\]$/m);
+  assert.equal(verdictProblem(e2e), null, `e2e: ${verdictProblem(e2e)}`);
+  assert.deepEqual(needsOf(e2e), ['e2e-part']);
+
+  // Every job on ubuntu that runs a gate or a test is behind one of them.
+  const required = new Set([...needsOf(validate), ...needsOf(e2e), 'validate', 'e2e']);
+  const loose = [...jobsOf(yaml)]
+    .filter(([key, job]) => /runs-on: ubuntu-latest/.test(job) && !required.has(key))
+    .map(([key]) => key);
+  assert.deepEqual(loose, ['package', 'secret-scan'], 'a job on ubuntu blocks no merge');
+});
+
+test('the verdict check rejects a job that can pass without its parts', () => {
+  const planted = (changes = {}) => {
+    const {
+      needs = '[a, b]',
+      condition = '    if: always()\n',
+      want = 'success success',
+    } = changes;
+    return (
+      `    needs: ${needs}\n${condition}    steps:\n      - name: Every part passed\n` +
+      `        run: '[ "$RESULTS" = "${want}" ]'\n        env:\n` +
+      `          RESULTS: \${{ join(needs.*.result, ' ') }}\n`
+    );
+  };
+  assert.equal(verdictProblem(planted()), null);
+  assert.match(verdictProblem(planted({ condition: '' })), /skipped/);
+  assert.match(verdictProblem(planted({ condition: '    if: ${{ !cancelled() }}\n' })), /skipped/);
+  assert.match(verdictProblem(planted({ needs: '[a, b, c]' })), /all 3 succeeded/);
+  assert.match(verdictProblem(planted().replace('needs.*', 'needs.a')), /every job/);
+  assert.match(verdictProblem(`${planted()}    continue-on-error: true\n`), /goes on/);
+});
+
+test('the parts of a split run are all there, each once', () => {
+  // `--shard=2/4` runs a quarter of the files: a part missing from the matrix
+  // is a quarter of the tests that never run, under a green check.
+  const yaml = workflow('ci.yml');
+  const complete = (parts, where) => {
+    const count = Number(parts[0]?.split('/')[1]);
+    assert.deepEqual(
+      parts,
+      Array.from({ length: count }, (_, i) => `${i + 1}/${count}`),
+      `${where} runs the parts ${parts.join(', ')}`,
+    );
+  };
+  const list = (job) =>
+    (job.match(/^ {8}part: \[([^\]]+)\]$/m)?.[1] ?? '').split(',').map((part) => part.trim());
+
+  complete(list(jobOf(yaml, 'unit')), 'ubuntu');
+  const desktop = [
+    ...jobOf(yaml, 'unit-desktop').matchAll(/\{ os: ([\w-]+), part: (\d+\/\d+) \}/g),
+  ];
+  for (const os of ['macos-latest', 'windows-latest']) {
+    complete(
+      desktop.filter(([, name]) => name === os).map(([, , part]) => part),
+      os,
+    );
+  }
+  const e2e = jobOf(yaml, 'e2e-part');
+  const count = e2e.match(/--shard=\$\{\{ matrix\.part \}\}\/(\d+)$/m)?.[1];
+  complete(
+    list(e2e).map((part) => `${part}/${count}`),
+    'the E2E suite',
   );
 });
 
@@ -1397,61 +1489,48 @@ test('the Windows E2E job runs every spec that reads the clipboard, and the two 
   );
 });
 
-/**
- * Whether a step of the validate job runs on the leg of one operating system.
- *
- * Read from the step's `if:`. Only the conditions on `matrix.os` the workflow
- * writes are understood; any other fails the gate instead of being guessed.
- */
-const stepRunsOn = (step, os) => {
-  const condition = step.body.match(/^\s*if:\s*(.+)$/m)?.[1]?.trim();
-  if (condition === undefined) return true;
-  const parsed = condition.match(/^matrix\.os\s*(==|!=)\s*'([^']+)'$/);
-  assert.ok(parsed, `a validate step runs under a condition this gate cannot read: ${condition}`);
-  return parsed[1] === '==' ? os === parsed[2] : os !== parsed[2];
-};
-
-/** The root scripts each leg of the validate job runs, by operating system, repeats kept. */
-const validateLegs = () => {
-  const job = jobOf(workflow('ci.yml'), 'validate');
-  const systems = (job.match(/os:\s*\[([^\]]+)\]/)?.[1] ?? '')
-    .split(',')
-    .map((os) => os.trim())
-    .filter(Boolean);
-  const steps = stepsOf(job);
-  return new Map(
-    systems.map((os) => [
-      os,
-      steps.filter((step) => stepRunsOn(step, os)).flatMap((step) => pnpmCalls(step.body)),
-    ]),
+/** The root scripts the ubuntu jobs behind `validate (ubuntu-latest)` run, repeats kept. */
+const ubuntuCalls = () => {
+  const yaml = workflow('ci.yml');
+  const validate = jobOf(yaml, 'validate');
+  return [...needsOf(validate).map((name) => jobOf(yaml, name)), validate].flatMap((job) =>
+    stepsOf(job).flatMap((step) => pnpmCalls(step.body)),
   );
 };
 
-test('the ubuntu leg runs the unit tests once, with coverage, and the other legs once without', () => {
+test('the unit tests run once per system: with coverage on ubuntu, whose parts are held to the thresholds together, and without on the others', () => {
   // `test:coverage` runs every test `test` runs, and the thresholds on top.
   // The ubuntu leg ran both, one after the other: 19 of its 41 minutes in
-  // 1.88.0 went to running each unit test a second time. The other legs
+  // 1.88.0 went to running each unit test a second time. The other systems
   // gate no threshold, and run the tests without the instrumentation.
-  const legs = validateLegs();
-  assert.ok(legs.has('ubuntu-latest'), 'the validate job has no ubuntu leg');
-  for (const [os, calls] of legs) {
-    const runs = calls.filter((name) => name === 'test' || name === 'test:coverage');
-    assert.deepEqual(
-      runs,
-      os === 'ubuntu-latest' ? ['test:coverage'] : ['test'],
-      `validate (${os}) runs the unit tests as: ${runs.join(', then ') || 'nothing'}`,
+  const runs = (calls) => calls.filter((name) => /^test(:coverage(-\w+)?)?$/.test(name));
+  assert.deepEqual(runs(ubuntuCalls()), ['test:coverage-part', 'test:coverage-merge']);
+  const yaml = workflow('ci.yml');
+  assert.deepEqual(runs(pnpmCalls(jobOf(yaml, 'unit-desktop'))), ['test']);
+
+  // A part leaves out what the whole run does, gates nothing, and keeps what
+  // it covered; the merge takes the thresholds of the configuration.
+  for (const dir of ['shared', 'extension', 'webview']) {
+    const { scripts } = JSON.parse(
+      readFileSync(join(root, 'packages', dir, 'package.json'), 'utf8'),
     );
+    const part = scripts['test:coverage-part'] ?? '';
+    const excluded = (body) => body.match(/--exclude .+$/)?.[0];
+    assert.equal(excluded(part), excluded(scripts['test:coverage']), dir);
+    assert.match(part, /^vitest run --coverage .*--reporter=blob\b/, dir);
+    assert.equal(scripts['test:coverage-merge'], 'vitest run --merge-reports --coverage', dir);
   }
+  assert.match(jobOf(yaml, 'unit'), /path: packages\/\*\/\.vitest\/blob\/\n/);
+  assert.match(jobOf(yaml, 'unit'), /if-no-files-found: error/);
 });
 
 /**
- * The bodies of the scripts the ubuntu leg runs, the coverage run's own left
+ * The bodies of the scripts the ubuntu jobs run, the coverage run's own left
  * out, with the package scripts a `pnpm -r` hands down to.
  */
 const ubuntuScriptBodies = (packages) =>
-  validateLegs()
-    .get('ubuntu-latest')
-    .filter((name) => name !== 'test:coverage')
+  ubuntuCalls()
+    .filter((name) => !name.startsWith('test:coverage'))
     .flatMap((name) => {
       const body = pkg.scripts[name] ?? '';
       const handedDown = /\bpnpm\s+-r\s+/.test(body)
@@ -1460,11 +1539,10 @@ const ubuntuScriptBodies = (packages) =>
       return [body, ...handedDown];
     });
 
-test('a test the coverage run leaves out runs by name on the ubuntu leg', () => {
+test('a test the coverage run leaves out runs by name on ubuntu', () => {
   // On ubuntu `pnpm test` is not run, and it was what ran the files a
-  // package's coverage run excludes. Each has to be run by a script the leg
-  // invokes, or a package script that one hands down to with `pnpm -r`.
-  if (validateLegs().get('ubuntu-latest').includes('test')) return;
+  // package's coverage run excludes. Each has to be run by a script one of the
+  // jobs invokes, or a package script that one hands down to with `pnpm -r`.
   const packages = ['shared', 'extension', 'webview'].map(
     (dir) =>
       JSON.parse(readFileSync(join(root, 'packages', dir, 'package.json'), 'utf8')).scripts ?? {},
@@ -1479,7 +1557,7 @@ test('a test the coverage run leaves out runs by name on the ubuntu leg', () => 
   assert.deepEqual(
     dropped,
     [],
-    `left out of the coverage run and run by nothing on the ubuntu leg: ${dropped.join(', ')}`,
+    `left out of the coverage run and run by nothing on ubuntu: ${dropped.join(', ')}`,
   );
 });
 
@@ -1564,10 +1642,10 @@ test('a bundle run never reuses a server already on the port, and the report say
   }
 });
 
-test('the E2E suite runs on two workers in CI, and as Playwright decides elsewhere', () => {
+test('the E2E suite runs on three workers in CI, and as Playwright decides elsewhere', () => {
   const ci = loadPlaywrightConfig(undefined, { CI: 'true' });
   assert.equal(ci.status, 0, ci.stderr);
-  assert.equal(ci.config.workers, 2, `the E2E suite runs on ${ci.config.workers} worker(s) in CI`);
+  assert.equal(ci.config.workers, 3, `the E2E suite runs on ${ci.config.workers} worker(s) in CI`);
   const local = loadPlaywrightConfig(undefined);
   assert.equal(local.status, 0, local.stderr);
   assert.equal(local.config.workers, undefined);
@@ -1634,9 +1712,7 @@ test('the ubuntu leg renders the pages it built, with Chromium installed first',
   // Chromium is not on a runner until Playwright installs it: without the
   // install the step fails on every push, and with it after the step, the
   // same. One leg is enough, as for the E2E suite, which runs on ubuntu only.
-  const ubuntu = stepsOf(jobOf(workflow('ci.yml'), 'validate')).filter((step) =>
-    stepRunsOn(step, 'ubuntu-latest'),
-  );
+  const ubuntu = stepsOf(jobOf(workflow('ci.yml'), 'checks'));
   const build = ubuntu.findIndex((step) => pnpmCalls(step.body).includes('build'));
   const install = ubuntu.findIndex(installsChromium);
   const render = ubuntu.findIndex((step) => pnpmCalls(step.body).includes('check:webview-renders'));

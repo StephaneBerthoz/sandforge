@@ -498,6 +498,8 @@
     "lint:fix": "eslint src/ --fix && eslint cli/ tools/ --fix",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage --exclude \"src/bridge/handlerErrorChannels*.test.ts\"",
+    "test:coverage-part": "vitest run --coverage --reporter=default --reporter=blob --coverage.reporter=text-summary --coverage.thresholds.lines=0 --coverage.thresholds.branches=0 --coverage.thresholds.functions=0 --coverage.thresholds.statements=0 --exclude \"src/bridge/handlerErrorChannels*.test.ts\"",
+    "test:coverage-merge": "vitest run --merge-reports --coverage",
     "test:watch": "vitest",
     "clean": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\"",
     "test:correlation": "vitest run src/bridge/handlerErrorChannels",

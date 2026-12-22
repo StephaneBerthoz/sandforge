@@ -1,5 +1,18 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import { englishCatalogue } from './vite.config.ts';
+import { TimedSequencer } from '../../scripts/testParts.mjs';
+
+/**
+ * The tests a VM context cannot run, which keep the default pool. The first
+ * two build the stylesheet with Tailwind, whose loader hooks into Node's own;
+ * the third holds what the loader rejects with to be an `Error`, and an error
+ * Vitest makes is one of another context there.
+ */
+const OUT_OF_A_VM_CONTEXT = [
+  'src/styles/design-system.test.ts',
+  'src/main.sidepanel.test.ts',
+  'src/pages/Automation/stepRulesLoader.test.tsx',
+];
 
 export default defineConfig({
   /* The loaders of the English namespaces resolve here as in the build. The
@@ -13,11 +26,34 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'jsdom',
+    /* Deals the files of a run in parts by the time they take. */
+    sequence: { sequencer: TimedSequencer },
     /* Vitest 5 clears every mock's calls before each test by default, where
        Vitest 4 kept them: a test asserting what a module did as it was
        imported (the i18n boot restore) then read no call at all. */
     clearMocks: false,
-    include: ['src/**/*.test.{ts,tsx}'],
+    /* A page's test spends four fifths of its time loading what it imports and
+       starting jsdom. `vmThreads` keeps both loaded in the worker and still
+       gives each file a context of its own: a quarter of the suite took 28 s on
+       a CI runner where the default pool took 196 (2026-12-22). A worker
+       keeps what each file leaves behind and is replaced past the limit:
+       without one, the whole suite on one runner ran out of memory. */
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'pages',
+          pool: 'vmThreads',
+          vmMemoryLimit: '1GB',
+          include: ['src/**/*.test.{ts,tsx}'],
+          exclude: [...configDefaults.exclude, ...OUT_OF_A_VM_CONTEXT],
+        },
+      },
+      {
+        extends: true,
+        test: { name: 'tooling', include: OUT_OF_A_VM_CONTEXT },
+      },
+    ],
     /* See packages/extension/vitest.config.ts — absorb event-loop starvation
        when the three suites run in parallel under `pnpm validate`. */
     testTimeout: 15000,

@@ -99,10 +99,10 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  // Two in CI, as the local battery runs the suite. One was the value of the
-  // first commit and was never measured; at 2 860 tests, a third of the suite
-  // took a shard 40 to 58 minutes on it.
-  workers: process.env.CI ? 2 : undefined,
+  // Three in CI, on runners of four cores: the same 369 tests took 8.2 minutes
+  // on two workers, 5.4 on three and 5.9 on four, none of them retried
+  // (2026-12-22).
+  workers: process.env.CI ? 3 : undefined,
   reporter,
 
   use: {

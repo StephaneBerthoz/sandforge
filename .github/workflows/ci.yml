@@ -19,23 +19,16 @@ permissions:
   contents: read
 
 jobs:
-  validate:
-    runs-on: ${{ matrix.os }}
-    # Windows runs the same `validate` in 28 minutes that ubuntu runs in 7 and
-    # macOS in 5. At 30 the Windows job was cancelled mid-validate every time,
-    # which is what the run history shows: a wall of "cancelled" at 30m2x for
-    # months. The E2E suite ran here too, on ubuntu, on one worker, and outgrew
-    # each limit it was given: 45 minutes in 1.39.6, 60 in 1.44.1, and 90 in
-    # 1.62.0, with 1 519 tests taking 68 minutes after 22 of unit tests. It is
-    # the `e2e` job below now, in shards beside this one.
-    timeout-minutes: 90
-    strategy:
-      # Each OS reports its own result. Without this, a failure on one leg
-      # cancels the others — including ubuntu, the leg that runs the E2E suite,
-      # which then uploads an empty Playwright report.
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+  # One job did all of this per system, one step after the other, and lasted as
+  # long as their sum: 27 minutes on ubuntu, 34 on macOS, 21 to 29 of them in
+  # the unit tests (1.91.0). The steps depend on nothing but the install, so
+  # they run side by side, the unit tests and the E2E suite in parts. The
+  # `validate (ubuntu-latest)` and `E2E (n/3)` jobs at the end carry the names
+  # the master ruleset requires, and pass when every part has.
+  checks:
+    name: Typecheck, build and gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -52,8 +45,6 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Typecheck, unit tests and build, one step each, so that a run says which
-      # of the three failed and how long each one took.
       - name: Build shared and typecheck
         # The extension's test typecheck holds 2.8 GB of heap since 1.71's
         # rewind commits, past what Node gives itself by default on the 7 GB
@@ -64,24 +55,6 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=4096
         run: pnpm build:shared && pnpm typecheck
 
-      - name: Unit tests
-        if: matrix.os != 'ubuntu-latest'
-        env:
-          NODE_OPTIONS: --max-old-space-size=4096
-        run: pnpm test
-
-      # On ubuntu the coverage run is the test run. The leg used to run every
-      # unit test twice, once plain and once again for coverage (19 of its 41
-      # minutes in 1.88.0), and the second pass runs every test the first one
-      # does. The thresholds gate here only, once rather than per OS: vitest
-      # configs define them about 5 points under the measured baseline. The
-      # files the extension leaves out of its coverage run run by name after it.
-      - name: Unit tests, with the coverage thresholds
-        if: matrix.os == 'ubuntu-latest'
-        env:
-          NODE_OPTIONS: --max-old-space-size=4096
-        run: pnpm test:coverage && pnpm test:correlation
-
       - name: Build the extension and the webview
         env:
           NODE_OPTIONS: --max-old-space-size=4096
@@ -91,7 +64,7 @@ jobs:
       # resolves and asks the file system for them. 1.23.0 shipped with both
       # `<link rel="stylesheet">` tags pointing at files the build had stopped
       # producing, so every webview rendered with no CSS, and nothing here
-      # noticed. Not in the static-gates step below — it needs the build.
+      # noticed. Not in the static-gates step below: it needs the build.
       - name: Webview assets the extension links to
         run: pnpm check:webview-assets
 
@@ -100,38 +73,28 @@ jobs:
       # its CSP, and refused on an error, a CSP violation, a failed request or
       # a stylesheet that did not apply. Nothing else runs what the VSIX
       # carries: the E2E suite serves a bundle of its own. Once, on ubuntu,
-      # with the browsers the E2E shards cache under the same key.
+      # with the browsers the E2E parts cache under the same key.
       - name: Cache Playwright browsers
-        if: matrix.os == 'ubuntu-latest'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: Install Playwright Chromium
-        if: matrix.os == 'ubuntu-latest'
         run: npx playwright install --with-deps chromium
         working-directory: packages/webview
 
       - name: Webview pages render under the shell's CSP
-        if: matrix.os == 'ubuntu-latest'
         run: pnpm check:webview-renders
 
       # Static analysis gates are deterministic; run once, not per-OS.
-      # Keep this list in sync with the `validate` script in package.json —
-      # it drifted once already: four gates (test:docs, test:gates,
-      # audit:orphans, audit:test-siblings) were added to `validate` and never
-      # reached CI, so they went on not running exactly as before.
-      - name: Static gates (lint + docs + audits)
-        if: matrix.os == 'ubuntu-latest'
-        # Typed linting of the extension holds about 4 GB for src/ alone since
-        # 1.79.0 (measured: 4.0 GB resident under a 4 GB heap, 5.6 GB when
-        # src/, cli/ and tools/ shared one run and it ran out of memory). The
-        # package lints src/ apart from cli/ and tools/; 6 GB leaves room.
+      # Keep this list and the lint job's in sync with the `validate` script in
+      # package.json (scripts/ci-parity.test.mjs holds them to it): four gates
+      # were added to `validate` once and never reached CI.
+      - name: Static gates (docs + audits)
         env:
-          NODE_OPTIONS: --max-old-space-size=6144
+          NODE_OPTIONS: --max-old-space-size=4096
         run: >
-          pnpm lint &&
           pnpm test:docs &&
           pnpm test:gates &&
           pnpm audit:disposables &&
@@ -140,27 +103,240 @@ jobs:
           pnpm check:i18n &&
           pnpm check:screenshots
 
-  # The E2E suite, in three shards that run side by side: on one worker after
-  # the unit tests it took the validate job past each limit it was given.
-  # Playwright spreads the tests themselves across the shards
-  # (`fullyParallel`), so each runs about a third of the suite, on two workers
-  # against a bundle of the panel built once by the shard
-  # (packages/webview/playwright.config.ts).
-  e2e:
-    name: E2E (${{ matrix.shard }}/3)
+  lint:
+    name: Lint and correlation gate
     runs-on: ubuntu-latest
-    # A shard runs its third of the suite in 25 to 35 minutes; one whose
-    # browsers were not in the cache spent ten more installing them, and at
-    # 1 712 tests (1.65.0) the 45 minutes ran out with its tests still going.
-    # From 1.86.0 the shards took 40 to 58 minutes, and at 2 860 tests (1.88.0)
-    # one ran out of the 60 with 800 of its 958 tests passed. The shards keep
-    # their three names, which the master ruleset requires.
-    timeout-minutes: 80
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared
+        run: pnpm build:shared
+
+      # The files the extension leaves out of its coverage run, by name.
+      - name: Correlation gate
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: pnpm test:correlation
+
+      - name: Lint
+        # Typed linting of the extension holds about 4 GB for src/ alone since
+        # 1.79.0 (measured: 4.0 GB resident under a 4 GB heap, 5.6 GB when
+        # src/, cli/ and tools/ shared one run and it ran out of memory). The
+        # package lints src/ apart from cli/ and tools/; 6 GB leaves room.
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm lint
+
+  # Every unit test, with coverage, in parts dealt by the time their files take
+  # (scripts/testParts.mjs). A part measures the tests it ran, so it gates no
+  # threshold: `validate` merges the parts and holds the whole to them.
+  unit:
+    name: Unit tests (ubuntu-latest, ${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
     strategy:
-      # Each shard reports its own result and uploads its own report.
+      # Each part reports its own result: a failure cancels no other.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        part: [1/4, 2/4, 3/4, 4/4]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared
+        run: pnpm build:shared
+
+      - name: Unit tests, with coverage
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: pnpm test:coverage-part --shard=${{ matrix.part }}
+
+      - name: Name the part
+        id: part
+        run: echo "number=${PART%/*}" >> "$GITHUB_OUTPUT"
+        env:
+          PART: ${{ matrix.part }}
+
+      - name: Upload what the part covered
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-tests-${{ steps.part.outputs.number }}
+          path: packages/*/.vitest/blob/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  # The same tests on the other two systems, without the instrumentation: the
+  # thresholds gate once, on ubuntu.
+  unit-desktop:
+    name: Unit tests (${{ matrix.os }}, ${{ matrix.part }})
+    runs-on: ${{ matrix.os }}
+    # Windows reads and writes files several times slower than the others, and
+    # ran the whole suite in 24 to 30 minutes where a part now has a quarter.
+    timeout-minutes: 40
+    strategy:
+      # Each OS reports its own result.
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, part: 1/3 }
+          - { os: macos-latest, part: 2/3 }
+          - { os: macos-latest, part: 3/3 }
+          - { os: windows-latest, part: 1/4 }
+          - { os: windows-latest, part: 2/4 }
+          - { os: windows-latest, part: 3/4 }
+          - { os: windows-latest, part: 4/4 }
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared
+        run: pnpm build:shared
+
+      # The temporary folder of a Windows runner is on the disk of its system,
+      # and the tests that write their files there take three times as long as
+      # on the disk of the checkout: 67 files of Checkpoint & Rewind ran in 152
+      # seconds here and in over 460 there (measured 2026-12-22).
+      - name: Temporary files on the disk of the checkout
+        if: matrix.os == 'windows-latest'
+        shell: bash
+        run: |
+          mkdir -p /d/tmp
+          echo 'TEMP=D:\tmp' >> "$GITHUB_ENV"
+          echo 'TMP=D:\tmp' >> "$GITHUB_ENV"
+
+      - name: Unit tests
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: pnpm test --shard=${{ matrix.part }}
+
+  build-desktop:
+    name: Typecheck and build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared and typecheck
+        # The extension's test typecheck holds 2.8 GB of heap since 1.71's
+        # rewind commits, past what Node gives itself by default on the 7 GB
+        # macOS runner, which ran out of memory there on every push while the
+        # 16 GB ubuntu and windows runners passed. 4 GB, as on a developer's
+        # machine.
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: pnpm build:shared && pnpm typecheck
+
+      - name: Build the extension and the webview
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: pnpm build
+
+      - name: Webview assets the extension links to
+        run: pnpm check:webview-assets
+
+  # The check the master ruleset requires by this name. It runs whatever became
+  # of the jobs it needs: skipped, GitHub would count it as passed.
+  validate:
+    name: validate (ubuntu-latest)
+    needs: [checks, lint, unit]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Every part passed
+        run: '[ "$RESULTS" = "success success success" ]'
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Download what each part covered
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: unit-tests-*
+          path: packages
+          merge-multiple: true
+
+      - name: Coverage thresholds, over all the parts
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: pnpm test:coverage-merge
+
+  # The E2E suite, in parts that run side by side: on one worker after the unit
+  # tests it took the validate job past each limit it was given, and in three
+  # parts, 18 to 24 minutes each. Playwright spreads the tests themselves
+  # across the parts (`fullyParallel`), against a bundle of the panel built
+  # once by each (packages/webview/playwright.config.ts).
+  e2e-part:
+    name: E2E part ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    # Twice what a part takes, and ten minutes for browsers missing from the
+    # cache.
+    timeout-minutes: 30
+    strategy:
+      # Each part reports its own result and uploads its own report.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -204,7 +380,7 @@ jobs:
         working-directory: packages/webview
 
       - name: Run E2E tests
-        run: pnpm --filter webview e2e --shard=${{ matrix.shard }}/3
+        run: pnpm --filter webview e2e --shard=${{ matrix.part }}/10
         env:
           CI: true
 
@@ -235,11 +411,30 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: playwright-report-${{ matrix.shard }}
+          name: playwright-report-${{ matrix.part }}
           path: |
             packages/webview/playwright-report/
             packages/webview/test-results/results.json
           retention-days: 7
+
+  # The three checks the master ruleset requires for the E2E suite, by name.
+  # Each passes when every part has, whatever the number of parts.
+  e2e:
+    name: E2E (${{ matrix.shard }}/3)
+    needs: e2e-part
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+
+    steps:
+      - name: Every part passed
+        run: '[ "$RESULTS" = "success" ]'
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
 
   # The VSIX payload, size, locale and listing gates all live in
   # pre-publish-check.sh, and until now the release workflow was the only thing

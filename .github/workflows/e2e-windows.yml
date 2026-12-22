@@ -33,7 +33,7 @@ jobs:
   e2e-windows:
     name: E2E on Windows
     runs-on: windows-latest
-    # About 110 tests on two workers, where a shard of a third of the suite
+    # About 110 tests on three workers, where a shard of a third of the suite
     # took 42 to 55 minutes on this runner (run 47295911675). The install of
     # the dependencies and of Chromium, and the build of the bundle the specs
     # are served from, come first.

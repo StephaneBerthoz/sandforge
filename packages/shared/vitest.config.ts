@@ -1,9 +1,12 @@
 import { defineConfig } from 'vitest/config';
+import { TimedSequencer } from '../../scripts/testParts.mjs';
 
 export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    /* Deals the files of a run in parts by the time they take. */
+    sequence: { sequencer: TimedSequencer },
     /* Vitest 5 clears every mock's calls before each test by default, where
        Vitest 4 kept them: a test asserting what a module did as it was
        imported (the i18n boot restore) then read no call at all. */
