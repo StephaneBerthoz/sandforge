@@ -820,6 +820,8 @@ export class OrphanExpander {
           read: asRead,
           written: anonymized ?? new Set(),
           drawn,
+          source: r,
+          described: new Set(fields.map((field) => field.name.toLowerCase())),
         })
       : undefined;
     // A refusal that names no field the parent was sent with — a duplicate

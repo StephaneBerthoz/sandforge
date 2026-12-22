@@ -2570,6 +2570,20 @@ describe('OrphanExpander', () => {
         );
       });
 
+      it('fails it as a refusal that names no field when the rule compared one the account has not', async () => {
+        // Empty in the parent sent and read, the field passed for one written as read.
+        const deps = ruled(ruleRefusalOn(['Rating__c']));
+        const { input } = makeInput(deps, { contactPoints: new ContactPointNeutralizer('salt') });
+        const expander = new OrphanExpander(deps);
+
+        await expander.expandForNode(input);
+
+        expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
+        expect(expander.buildErrorReport()?.samples[0].messages[1]).toBe(
+          unnamedRefusalNote('Account', ['Phone'], new Set(['Phone'])),
+        );
+      });
+
       it('fails it by default, the refusal naming the field to leave out to have it linked', async () => {
         const deps = ruled();
         const { input } = makeInput(deps, { contactPoints: new ContactPointNeutralizer('salt') });

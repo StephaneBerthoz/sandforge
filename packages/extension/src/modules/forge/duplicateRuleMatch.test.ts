@@ -140,6 +140,35 @@ describe('matchedOnTheRunsOwn', () => {
     ).toEqual(['LastName']);
   });
 
+  it('knows nothing of a name the object has no field of, nor of one the row went without that the source holds', () => {
+    // A rule on an account's name, of a person account sent by its first and last names.
+    const row = {
+      payload: { LastName: 'Lane' },
+      read: { LastName: 'Martinez' },
+      written: new Set(['LastName']),
+      drawn: none,
+      described: new Set(['id', 'name', 'lastname']),
+    };
+
+    expect(matchedOnTheRunsOwn(same('Nickname__c'), row)).toBe(undefined);
+    expect(
+      matchedOnTheRunsOwn(same('Name'), { ...row, source: { Name: 'Jane Martinez' } }),
+    ).toBe(undefined);
+  });
+
+  it('takes a field of the object the source holds empty, and the row too, as written as read', () => {
+    expect(
+      matchedOnTheRunsOwn(same('LastName', 'Title'), {
+        payload: read,
+        read,
+        written: none,
+        drawn: none,
+        source: { ...read, Title: null },
+        described: new Set(['lastname', 'title', 'email', 'phone']),
+      }),
+    ).toEqual([]);
+  });
+
   it('names none when every field the rule compared was written as read', () => {
     expect(
       matchedOnTheRunsOwn(same('LastName', 'Phone'), {

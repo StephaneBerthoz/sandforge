@@ -85,6 +85,33 @@ export interface RowWritten {
   written: ReadonlySet<string>;
   /** The fields whose contact point the run drew on the row. */
   drawn: ReadonlySet<string>;
+  /**
+   * The record as the source holds it, every field the read selected: what
+   * says a field the row went without held a value there — a compound name,
+   * a field its kind of account leaves out —, which the target derives from
+   * the fields the run wrote.
+   */
+  source?: Readonly<Record<string, unknown>>;
+  /** The object's fields as the run describes them, lowercased; absent, any name passes for one. */
+  described?: ReadonlySet<string>;
+}
+
+/**
+ * Whether the run can tell what a field a rule named held: a field the row
+ * was sent or read with, or a field of the object that the source holds
+ * empty too. Not a name the object has no field of, nor a field the row went
+ * without that the source holds: a rule on an account's name matched a
+ * person account the run sent by its anonymized first and last names, and
+ * the field, in neither row, passed for one written as read.
+ */
+function comparable(name: string, row: RowWritten): boolean {
+  const key = name.toLowerCase();
+  const held = (record: Readonly<Record<string, unknown>>): boolean =>
+    Object.keys(record).some((field) => field.toLowerCase() === key);
+  if (held(row.payload) || held(row.read)) return true;
+  if (row.described && !row.described.has(key)) return false;
+  const source = row.source ?? {};
+  return Object.keys(source).every((field) => field.toLowerCase() !== key || isEmpty(source[field]));
 }
 
 /**
@@ -98,11 +125,16 @@ export interface RowWritten {
  * phone refused every row that had a phone. Named by the items of the rule
  * alone, a number drawn counts when no other field they name holds a value
  * as read, the one thing the rule may then have matched instead.
+ *
+ * Undefined when a field the rule named is one the run cannot tell the value
+ * of (`comparable`): the match is then unknown, and the row goes the prudent
+ * way of a rule that said nothing.
  */
 export function matchedOnTheRunsOwn(
   matchedOn: readonly MatchedField[],
   row: RowWritten,
-): string[] {
+): string[] | undefined {
+  if (!matchedOn.every(({ name }) => comparable(name, row))) return undefined;
   const { payload, read, written, drawn } = row;
   // A rule names a field as the describe does; matched whatever its case.
   const byLowerCase = new Map(

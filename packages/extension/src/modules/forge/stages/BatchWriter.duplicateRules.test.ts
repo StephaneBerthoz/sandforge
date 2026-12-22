@@ -48,11 +48,11 @@ function contactNode(): ForgeGraphNode {
 function contact(
   sent: Record<string, unknown>,
   read: Record<string, unknown>,
-  more: Partial<WriteNodeInput> & { drawn?: string[] } = {},
+  more: Partial<WriteNodeInput> & { drawn?: string[]; alsoRead?: Record<string, unknown> } = {},
 ): WriteNodeInput {
-  const { drawn, ...overrides } = more;
+  const { drawn, alsoRead, ...overrides } = more;
   const built: CleanedRecord = {
-    source: { Id: SOURCE_ID, ...read },
+    source: { Id: SOURCE_ID, ...read, ...alsoRead },
     cleaned: { ...read },
     nullifiedFks: [],
     ...(drawn ? { contactPointsDrawn: drawn } : {}),
@@ -194,6 +194,52 @@ describe('BatchWriter — a row a blocking duplicate rule matched to the record 
     expect(refused.errorSamples[0]?.messages).toContain(
       matchedOnTheRunsOwnNote('Contact', ['Phone'], new Set(['Phone'])),
     );
+  });
+
+  it('never links a row the rule matched on a name the row holds no field of, the run having anonymized it', async () => {
+    // Passed for a field written as read, empty in the row sent and read,
+    // and the pseudonym led to the record of another person.
+    const org = duplicateRuleOrg({ blocks: true, twinOf: ANOTHERS, compares: ['Name'] });
+    const input = contact(ANONYMIZED, AS_READ, { writtenByTheRun: new Set(['LastName']) });
+
+    const result = await new BatchWriter(writingTo(org)).writeNode(input);
+
+    expect(input.remapper.get(SOURCE_ID)).toBeUndefined();
+    expect(result).toMatchObject({ linkedExistingCount: 0, failureCount: 1 });
+    expect(result.errorSamples[0]?.messages).toContain(
+      uncheckedRuleMatchNote('Contact', ['LastName']),
+    );
+  });
+
+  it('reads a compound name the source holds and the row goes without as a match it cannot check', async () => {
+    // A person account goes by its first and last names, its Name made of them.
+    const org = duplicateRuleOrg({ blocks: true, twinOf: ANOTHERS, compares: ['Name'] });
+    const describedWithName = {
+      fieldInfos: [
+        { name: 'Id', queryable: true, createable: false, isReference: false },
+        { name: 'Name', queryable: true, createable: false, isReference: false },
+        { name: 'LastName', queryable: true, createable: true, isReference: false },
+      ],
+    };
+    const anonymized = contact(ANONYMIZED, AS_READ, {
+      ...describedWithName,
+      alsoRead: { Name: 'Twin Martinez' },
+      writtenByTheRun: new Set(['LastName']),
+    });
+    const asRead = contact(AS_READ, AS_READ, {
+      ...describedWithName,
+      alsoRead: { Name: 'Twin Martinez' },
+    });
+
+    const refused = await new BatchWriter(writingTo(org)).writeNode(anonymized);
+    const linked = await new BatchWriter(writingTo(org)).writeNode(asRead);
+
+    expect(anonymized.remapper.get(SOURCE_ID)).toBeUndefined();
+    expect(refused.errorSamples[0]?.messages).toContain(
+      uncheckedRuleMatchNote('Contact', ['LastName']),
+    );
+    expect(asRead.remapper.get(SOURCE_ID)).toBe(ANOTHERS);
+    expect(linked.linkedExistingCount).toBe(1);
   });
 
   it('reads the fields of the matching rule the refusal names when it lists none', async () => {

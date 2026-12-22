@@ -713,6 +713,8 @@ interface NodeWrite {
   readonly ownersMapped: ReadonlySet<string> | undefined;
   /** The fields the run writes itself: see `WriteNodeInput.writtenByTheRun`. */
   readonly writtenByTheRun: ReadonlySet<string> | undefined;
+  /** The object's source fields, lowercased: what a duplicate rule names is one of them or not. */
+  readonly described: ReadonlySet<string>;
   /** The fields the run made unreachable: see `WriteNodeInput.contactPoints`. */
   readonly contactPoints: WriteNodeInput['contactPoints'];
   /**
@@ -1310,6 +1312,7 @@ export class BatchWriter {
       upsertField,
       ownersMapped: input.ownersMapped,
       writtenByTheRun: input.writtenByTheRun,
+      described: new Set(input.fieldInfos.map((field) => field.name.toLowerCase())),
       contactPoints: input.contactPoints,
       remembered: new Set(
         [...(input.picklistFields ?? [])]
@@ -2140,14 +2143,14 @@ export class BatchWriter {
    * drew, which would refuse every contact with a phone the rule never read.
    * Undefined when the row may be linked.
    *
-   * @param read - The row as read and cleaned, its contact points drawn.
+   * @param built - The row as read and cleaned, its contact points drawn, and as the source holds it.
    * @param drawn - The fields whose contact point the run drew on the row.
    */
   private matchedOnTheRunsOwn(
     write: NodeWrite,
     result: InsertResult,
     payload: Record<string, unknown>,
-    read: Record<string, unknown>,
+    built: CleanedRecord,
     drawn: ReadonlySet<string>,
   ): { fields: string[]; checked: boolean } | undefined {
     if (!refusedByADuplicateRule(result.errors)) return undefined;
@@ -2155,10 +2158,19 @@ export class BatchWriter {
       this.matchingRules.itemsOf(write.targetOrgId, rule),
     );
     const written = write.writtenByTheRun ?? new Set<string>();
-    const fields = matchedOn
-      ? matchedOnTheRunsOwn(matchedOn, { payload, read, written, drawn })
-      : anonymizedOfTheRow(written, payload, read);
-    return fields.length > 0 ? { fields, checked: matchedOn !== undefined } : undefined;
+    const read = built.cleaned;
+    const own = matchedOn
+      ? matchedOnTheRunsOwn(matchedOn, {
+          payload,
+          read,
+          written,
+          drawn,
+          source: built.source,
+          described: write.described,
+        })
+      : undefined;
+    const fields = own ?? anonymizedOfTheRow(written, payload, read);
+    return fields.length > 0 ? { fields, checked: own !== undefined } : undefined;
   }
 
   /**
@@ -2387,7 +2399,7 @@ export class BatchWriter {
     // And a duplicate rule that matched it on one: see `duplicateRuleMatch.ts`.
     const byRule =
       existing.kind === 'linked' && written === undefined && built
-        ? this.matchedOnTheRunsOwn(write, result, payload, built.cleaned, drawn)
+        ? this.matchedOnTheRunsOwn(write, result, payload, built, drawn)
         : undefined;
     if (existing.kind === 'linked' && written === undefined && byRule === undefined) {
       // The target refused the row because it holds it, and said which
