@@ -202,11 +202,16 @@ export const CronScheduleBuilder: React.FC<CronScheduleBuilderProps> = ({
   // Advanced mode state
   const [rawCron, setRawCron] = useState(initialCron ?? '0 9 * * *');
 
+  // The zone that will be saved is always an option: missing from the list,
+  // the select showed its first zone while the form saved another, and a
+  // search with one match left nothing to pick.
   const filteredTimezones = useMemo(() => {
-    if (!timezoneSearch.trim()) return timezones.slice(0, 50);
-    const query = timezoneSearch.toLowerCase();
-    return timezones.filter((tz) => tz.toLowerCase().includes(query)).slice(0, 50);
-  }, [timezones, timezoneSearch]);
+    const query = timezoneSearch.trim().toLowerCase();
+    const found = (
+      query ? timezones.filter((tz) => tz.toLowerCase().includes(query)) : timezones
+    ).slice(0, 50);
+    return found.includes(timezone) ? found : [timezone, ...found];
+  }, [timezones, timezoneSearch, timezone]);
 
   /** Build cron from simple mode selections. */
   const buildSimpleCron = useCallback((): string => {

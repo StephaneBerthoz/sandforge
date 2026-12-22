@@ -93,6 +93,30 @@ describe('CronScheduleBuilder', () => {
     expect(nameInput.value).toBe('Existing Schedule');
   });
 
+  it('shows the time zone it saves, and saves the one picked after a search', () => {
+    const onSubmit = vi.fn();
+    render(
+      <CronScheduleBuilder
+        {...defaultProps}
+        onSubmit={onSubmit}
+        initialName="n"
+        initialConfigId="cfg-1"
+        initialTimezone="Europe/Paris"
+      />,
+    );
+    const select = screen.getByTestId('timezone-selector') as HTMLSelectElement;
+    expect(select.value).toBe('Europe/Paris');
+
+    fireEvent.change(screen.getByTestId('timezone-search'), { target: { value: 'New_York' } });
+    expect(select.value).toBe('Europe/Paris');
+    fireEvent.click(screen.getByTestId('submit-btn'));
+    expect(onSubmit.mock.calls[0][0].timezone).toBe('Europe/Paris');
+
+    fireEvent.change(select, { target: { value: 'America/New_York' } });
+    fireEvent.click(screen.getByTestId('submit-btn'));
+    expect(onSubmit.mock.calls[1][0].timezone).toBe('America/New_York');
+  });
+
   it('should show cron preview', () => {
     render(<CronScheduleBuilder {...defaultProps} />);
     expect(screen.getByTestId('cron-preview')).toBeDefined();
