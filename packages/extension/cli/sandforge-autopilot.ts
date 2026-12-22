@@ -237,7 +237,8 @@ Options:
                          as in the panel, every address is written under
                          .invalid and every phone number as a fictional one,
                          whatever the framework                   (default: off)
-  --batch-size <n>       records per write call                   (default: 200)
+  --batch-size <n>       records per read of the source and per write
+                         call, 1 to 200                           (default: 200)
   --dry-run              scan, graph and plan, then stop, writing nothing
                                                                   (default: off)
                          Says what a real run would be refused for, each under
@@ -507,9 +508,11 @@ export function parseArgs(
     process.exit(2);
   }
 
+  // A page of the source reads FIELDS(ALL), which takes LIMIT 200 at most,
+  // and one create call takes 200 records: the run reads and writes by it.
   const batchSize = Number(get('--batch-size', '200') ?? '200');
-  if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 10_000) {
-    process.stderr.write('--batch-size takes a whole number between 1 and 10000.\n');
+  if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 200) {
+    process.stderr.write('--batch-size takes a whole number of records, 1 to 200.\n');
     process.exit(2);
   }
   /** A whole number of 1 or more given to `flag`, or its default. */
@@ -699,6 +702,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const anonymizer = new SmartAnonymizer();
   /** What an executor of the run reads and writes the two orgs with: the run's, and the plan's. */
   const executorDeps = (): AutopilotExecutorDeps => ({
+    // Read only by the plan's estimate, the run wrote 200 records a call.
+    batchSize: args.batchSize,
     // A page of the table after the last id read, as the panel reads it:
     // an OFFSET past 2 000 is refused.
     query: async (objectApiName, afterId, limit) => {

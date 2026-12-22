@@ -152,6 +152,50 @@ describe('sandforge-autopilot — what a plan copies', () => {
     );
   });
 
+  it('refuses --batch-size past 200, which one page of the source and one create call take at most', () => {
+    expect(parseArgs(argv('--object', 'Lead', '--batch-size', '200')).batchSize).toBe(200);
+    const exit = vi.spyOn(process, 'exit').mockImplementation((() => {
+      throw new Error('exit');
+    }) as never);
+    const err = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    expect(() => parseArgs(argv('--object', 'Lead', '--batch-size', '201'))).toThrow('exit');
+    expect(exit).toHaveBeenCalledWith(2);
+    expect(String(err.mock.calls[0]?.[0])).toBe(
+      '--batch-size takes a whole number of records, 1 to 200.\n',
+    );
+  });
+
+  it('writes --batch-size records per create call, where every call took up to 200', async () => {
+    const { source, create } = orgs(150);
+    // The source pages by Id, as an org answers `FIELDS(ALL) … WHERE Id > …
+    // LIMIT n`, which the fake org reads leniently and answers with no field.
+    const connect = vi.mocked(makeConn).getMockImplementation() as typeof makeConn;
+    vi.mocked(makeConn).mockImplementation((session) => {
+      if (session.alias !== 'SRC') return connect(session);
+      return {
+        ...source.conn,
+        query: async (soql: string) => {
+          if (!soql.includes('ORDER BY Id LIMIT')) return source.conn.query(soql);
+          const after = /WHERE Id > '(\w+)'/.exec(soql)?.[1];
+          const limit = Number(/LIMIT (\d+)$/.exec(soql)?.[1] ?? Infinity);
+          const read = await source.conn.query(
+            soql
+              .replace('FIELDS(ALL)', 'Id, LastName, Company')
+              .replace(/ WHERE Id > '\w+'/, '')
+              .replace(/ LIMIT \d+$/, ''),
+          );
+          const rows = read.records.filter((r) => after === undefined || String(r['Id']) > after);
+          return { ...read, records: rows.slice(0, limit), totalSize: rows.length };
+        },
+      } as never;
+    });
+
+    await main(argv('--object', 'Lead', '--batch-size', '20', '--json'));
+
+    expect(create.mock.calls.map(([records]) => records.length)).toEqual([20, 10]);
+    expect(JSON.parse(out.join(''))).toMatchObject({ result: { totalSuccess: 30 } });
+  });
+
   it('says in --help that a selected object is copied to its first records by Id past the bound, not whole', () => {
     // "A selected object is copied whole": false past 50 000 records.
     let help = '';
