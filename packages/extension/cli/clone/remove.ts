@@ -888,6 +888,109 @@ export function earlierOfTheRun(
   };
 }
 
+/** What the removals of a run keep beside its journal, for the reading of one of its summaries. */
+interface KeptBesideItsJournal {
+  file: string;
+  earlier?: EarlierRemovals;
+  /** Why the file there cannot be read, said after its name. */
+  unread?: string;
+}
+
+/**
+ * What the removals of a run of one part keep beside its journal, for the
+ * removal of a summary saved elsewhere: the journal's own removal keeps there
+ * alone what it did. Unread, the removal of the summary planned the records
+ * the journal's had taken, and kept as changed since the run one it had
+ * written to. Undefined when nothing is kept there apart from the summary's
+ * own file.
+ */
+async function keptBesideItsJournal(
+  summary: Pick<RunSummary, 'journal'>,
+  removalsFile: string,
+): Promise<KeptBesideItsJournal | undefined> {
+  const journal = summary.journal;
+  if (journal === undefined || !existsSync(journal)) return undefined;
+  const file = removalsPath(journal);
+  if (resolvePath(file) === resolvePath(removalsFile) || !existsSync(file)) return undefined;
+  const read = await nodeRunJournal(journalDirOf()).readAt(journal, 'all');
+  if (!read) return undefined;
+  let text: string;
+  try {
+    text = savedText(file);
+  } catch (err: unknown) {
+    return { file, unread: `cannot be read: ${extractErrorMessage(err)}` };
+  }
+  const kept = readEarlierRemovals(text, runKey(journalRemovalPlan(read)));
+  if ('refusal' in kept) return { file, unread: kept.refusal };
+  return kept.earlier ? { file, earlier: kept.earlier } : undefined;
+}
+
+/**
+ * Of the records a run created, those its earlier removals left, and what
+ * they wrote to them, as `--verify` reads them: from beside the summary, and
+ * from beside the run's journal, where a removal of the journal or of the
+ * run's other part keeps what it did. What a removal took is not looked for,
+ * as the panel verifies what a run's history entry says is left: it read as
+ * missing. A file that cannot be read is said, and the verification goes on
+ * without it.
+ */
+export async function leftByEarlierRemovals(
+  summary: Pick<RunSummary, 'journal' | 'part'>,
+  summaryPath: string,
+  created: ForgeRunObjectRecords[],
+): Promise<{
+  records: ForgeRunObjectRecords[];
+  removalStamps?: Readonly<Record<string, string>>;
+  unread: string[];
+}> {
+  const file = removalsPath(summaryPath);
+  let text: string | undefined;
+  try {
+    text = savedText(file);
+  } catch {
+    // No removal kept anything beside the summary.
+  }
+  const unread: string[] = [];
+  const own = readEarlierRemovals(text, runKey(created));
+  if ('refusal' in own) unread.push(`${file} ${own.refusal}`);
+  const ownEarlier = 'refusal' in own ? undefined : own.earlier;
+  const inParts = await runInPartsOf(summary);
+  if (inParts && 'refusal' in inParts) unread.push(inParts.refusal);
+  const beside = inParts ?? (await keptBesideItsJournal(summary, file));
+  if (beside && 'unread' in beside) unread.push(`${beside.file} ${beside.unread}`);
+  const runEarlier = beside && 'earlier' in beside ? beside.earlier : undefined;
+  const removalStamps = earlierOfTheRun(ownEarlier, runEarlier)?.removalStamps;
+  return {
+    records: stillLeft(
+      forgeRemovalPlanLeft({ objects: created, removalLeft: ownEarlier?.removalLeft }),
+      runEarlier?.removalLeft,
+    ),
+    ...(removalStamps ? { removalStamps } : {}),
+    unread,
+  };
+}
+
+/**
+ * {@link earlierOfTheRun} for a run of one part, whose journal names the same
+ * records as its summary: what the sweeps of either found is the run's too.
+ */
+function earlierOfOnePart(
+  own: EarlierRemovals | undefined,
+  journal: EarlierRemovals | undefined,
+): EarlierRemovals | undefined {
+  const both = earlierOfTheRun(own, journal);
+  if (!both || !journal) return both;
+  const made = madeKept(own?.made, journal.made ?? []);
+  const late = madeKept(own?.late, journal.late ?? []);
+  const sweep = own?.sweep ?? journal.sweep;
+  return {
+    ...both,
+    ...(sweep ? { sweep } : {}),
+    ...(made.length > 0 ? { made } : {}),
+    ...(late.length > 0 ? { late } : {}),
+  };
+}
+
 /**
  * Write a JSON file — the removals file, a run's summary — whole or not at
  * all: a process stopped while it wrote would leave half a file, which the
@@ -1312,9 +1415,14 @@ async function removeUnderItsLock(
   ranInParts = inParts !== undefined;
   const ofTheRun =
     inParts && resolvePath(removalsFile) !== resolvePath(inParts.file) ? inParts : undefined;
-  const earlier = earlierOfTheRun(ownEarlier, ofTheRun?.earlier);
+  // Of a run of one part, what the removals of its journal did.
+  const beside = inParts ? undefined : await keptBesideItsJournal(summary, removalsFile);
+  const earlier = ofTheRun
+    ? earlierOfTheRun(ownEarlier, ofTheRun.earlier)
+    : earlierOfOnePart(ownEarlier, beside?.earlier);
 
   say(`sandforge clone --remove  ${args.summaryPath}  from ${args.target}`);
+  if (beside?.unread !== undefined) say(`${beside.file} ${beside.unread}`);
   const sweepOff = wholeOrgSweepLine(summary, args);
   if (sweepOff !== undefined) say(sweepOff);
   // What earlier removals took is not planned again, as the panel plans only
@@ -1323,7 +1431,7 @@ async function removeUnderItsLock(
     objects: created,
     removalLeft: ownEarlier?.removalLeft,
   });
-  const plan = stillLeft(ownPlan, ofTheRun?.earlier?.removalLeft);
+  const plan = stillLeft(ownPlan, (ofTheRun ?? beside)?.earlier?.removalLeft);
   const count = (objects: readonly ForgeRunObjectRecords[]): number =>
     objects.reduce((sum, object) => sum + object.ids.length, 0);
   removedEarlier = count(created) - count(plan);
@@ -1335,7 +1443,7 @@ async function removeUnderItsLock(
   if (count(ownPlan) > count(plan)) {
     say(
       `${count(ownPlan) - count(plan)} record(s) removed by an earlier --remove of the run's ` +
-        'other part or of its journal',
+        (ofTheRun ? 'other part or of its journal' : 'journal'),
     );
   }
   // What an earlier removal of another part of the run was asked for and
@@ -1600,6 +1708,14 @@ async function removeUnderItsLock(
       say(
         `what the removals of the run's other part or of its journal left on its records, read ` +
           `from ${ofTheRun.file}, is no change since the run`,
+      );
+    } else if (
+      beside?.earlier &&
+      beside.earlier.removalSpans.length > (ownEarlier?.removalSpans.length ?? 0)
+    ) {
+      say(
+        `what the removals of the run's journal left on its records, read from ${beside.file}, ` +
+          'is no change since the run',
       );
     }
   }
@@ -2263,12 +2379,16 @@ async function previewRemoval(
   }
   const ofTheRun =
     inParts && resolvePath(removalsFile) !== resolvePath(inParts.file) ? inParts : undefined;
-  const earlier = earlierOfTheRun(before.earlier, ofTheRun?.earlier);
+  const beside = inParts ? undefined : await keptBesideItsJournal(summary, removalsFile);
+  if (beside?.unread !== undefined) notes.push(`${beside.file} ${beside.unread}`);
+  const earlier = ofTheRun
+    ? earlierOfTheRun(before.earlier, ofTheRun.earlier)
+    : earlierOfOnePart(before.earlier, beside?.earlier);
   const ownPlan = forgeRemovalPlanLeft({
     objects: created,
     removalLeft: before.earlier?.removalLeft,
   });
-  const plan = stillLeft(ownPlan, ofTheRun?.earlier?.removalLeft);
+  const plan = stillLeft(ownPlan, (ofTheRun ?? beside)?.earlier?.removalLeft);
   const leftByOtherParts = ofTheRun ? partsLeft(ofTheRun) : [];
   const count = (objects: readonly ForgeRunObjectRecords[]): number =>
     objects.reduce((sum, object) => sum + object.ids.length, 0);
@@ -2280,7 +2400,7 @@ async function previewRemoval(
   if (count(ownPlan) > count(plan)) {
     notes.push(
       `${count(ownPlan) - count(plan)} record(s) removed by an earlier --remove of the run's ` +
-        'other part or of its journal',
+        (ofTheRun ? 'other part or of its journal' : 'journal'),
     );
   }
   for (const { part, plan: left } of leftByOtherParts) {

@@ -108,7 +108,6 @@ import {
   adminChangesOf,
   emailsPerInsertOf,
   forgeGapParts,
-  forgeRemovalPlanLeft,
   forgeWriteHeaders,
   formatFileSize,
   isFileBodiedObject,
@@ -483,6 +482,7 @@ import {
   recordCliRun,
   type TypedOrg,
   typeOrg,
+  leftByEarlierRemovals,
   productionRefusal,
   writeWhole,
   removeMain,
@@ -4978,31 +4978,19 @@ export async function verifyMain(argv: string[] = process.argv): Promise<void> {
     say('The run created no record: there is nothing of it to verify.');
     return;
   }
-  // What earlier removals of the summary left on the run's records, kept
-  // beside it: no change since the run. A file that cannot be read is said,
-  // and the verification goes on without it.
-  let removalStamps: Readonly<Record<string, string>> | undefined;
-  const removalsFile = removalsPath(args.summaryPath);
-  let removalsText: string | undefined;
-  try {
-    removalsText = readFileSync(removalsFile, 'utf8');
-  } catch {
-    // No removal kept anything beside the summary.
-  }
-  const earlier = readEarlierRemovals(removalsText, runKey(created));
-  let records = created;
-  if ('refusal' in earlier) say(`${removalsFile} ${earlier.refusal}`);
-  else {
-    removalStamps = earlier.earlier?.removalStamps;
-    // What an earlier --remove took is not looked for, as the panel verifies
-    // what a run's history entry says is left: it read as missing.
-    records = forgeRemovalPlanLeft({ objects: created, removalLeft: earlier.earlier?.removalLeft });
-    if (records.length === 0) {
-      say(
-        'An earlier --remove of this summary took every record the run created: there is nothing of it to verify.',
-      );
-      return;
-    }
+  // What earlier removals of the run took, and left on its records, kept
+  // beside the summary and beside the run's journal: no change since the run.
+  const { records, removalStamps, unread } = await leftByEarlierRemovals(
+    summary,
+    args.summaryPath,
+    created,
+  );
+  for (const line of unread) say(line);
+  if (records.length === 0) {
+    say(
+      'An earlier --remove of the run took every record it created: there is nothing of it to verify.',
+    );
+    return;
   }
   const written = writtenWithoutSchema.safeParse(raw);
   const leftEmpty = leftEmptySchema.safeParse(raw);

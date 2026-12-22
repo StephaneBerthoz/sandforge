@@ -2094,6 +2094,66 @@ describe('sandforge-clone --remove', () => {
         });
       });
 
+      it('hands the removal of the summary what the removal of the journal left on the run’s records', async () => {
+        // It planned the contacts the journal's removal had deleted, and kept
+        // the account their deletes had restamped as changed since the run.
+        const { journal, summary } = await ranWithItsJournal();
+        vi.mocked(removeRunRecords)
+          .mockResolvedValueOnce(STOPPED_AFTER_CONTACTS)
+          .mockResolvedValueOnce({ ...TOOK_ALL, span: SECOND_SPAN });
+
+        expect(await run(['--remove', journal, '--target', 'TGT'])).toBe(3);
+        expect(await run(['--remove', summary, '--target', 'TGT'])).toBeUndefined();
+
+        const [, second] = vi.mocked(removeRunRecords).mock.calls;
+        expect(second?.[1]).toEqual([{ objectApiName: 'Account', ids: [TGT('001', 1)] }]);
+        expect(second?.[2]).toMatchObject({
+          removalStamps: FIRST_STAMPS,
+          removalSpans: [FIRST_SPAN],
+        });
+        expect(printed).toContain(
+          "2 record(s) removed by an earlier --remove of the run's journal",
+        );
+        expect(printed.join('\n')).toContain(
+          `what the removals of the run's journal left on its records, read from ` +
+            `${removalsPath(journal)}, is no change since the run`,
+        );
+      });
+
+      it('previews from the summary what the removal of the journal left, and nothing else', async () => {
+        const { journal, summary } = await ranWithItsJournal();
+        vi.mocked(removeRunRecords)
+          .mockResolvedValueOnce(STOPPED_AFTER_CONTACTS)
+          .mockResolvedValueOnce({
+            objects: [],
+            cancelled: false,
+            gone: [],
+            stamps: {},
+            left: noneLeft,
+            preview: { objects: [], userNames: {} },
+          });
+
+        expect(await run(['--remove', journal, '--target', 'TGT'])).toBe(3);
+        expect(await run(['--remove', summary, '--target', 'TGT', '--preview'])).toBeUndefined();
+
+        const [, previewed] = vi.mocked(removeRunRecords).mock.calls;
+        expect(previewed?.[1]).toEqual([{ objectApiName: 'Account', ids: [TGT('001', 1)] }]);
+        expect(previewed?.[2]).toMatchObject({ removalStamps: FIRST_STAMPS });
+      });
+
+      it('says a file beside the journal it cannot read, and goes on without it', async () => {
+        const { journal, summary } = await ranWithItsJournal();
+        writeFileSync(removalsPath(journal), '{"notes":"mine"}', 'utf8');
+        vi.mocked(removeRunRecords).mockResolvedValue(TOOK_ALL);
+
+        expect(await run(['--remove', summary, '--target', 'TGT'])).toBeUndefined();
+
+        expect(printed.join('\n')).toContain(
+          `${removalsPath(journal)} is not the record of removals sandforge clone keeps there`,
+        );
+        expect(readFileSync(removalsPath(journal), 'utf8')).toBe('{"notes":"mine"}');
+      });
+
       it('says when what it took cannot be kept beside the journal, and its own outcome stands', async () => {
         const { journal, summary } = await ranWithItsJournal();
         vi.mocked(removeRunRecords).mockResolvedValue({ ...TOOK_ALL, span: FIRST_SPAN });

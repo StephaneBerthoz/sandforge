@@ -34,6 +34,9 @@ vi.mock('../src/modules/forge/RunVerifier.js', async (importOriginal) => {
 import { loadOrg, makeConn } from './sfSession.js';
 import type { RunToVerify, RunVerifierDeps } from '../src/modules/forge/RunVerifier.js';
 import { main, verificationLines } from './sandforge-clone';
+import { nodeRunJournal } from '../src/modules/forge/ForgeRunJournal.js';
+import { journalRemovalPlan, removalsPath, runKey } from '../src/modules/forge/cloneRunRemovals.js';
+import { cloneRan } from '../src/modules/audit/orgInventory.fixtures.js';
 import { refusedSummary } from './runRefused.js';
 import { sfDisplayFailure } from './sfFailure.js';
 
@@ -204,6 +207,7 @@ describe('sandforge-clone --verify', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -494,8 +498,39 @@ describe('sandforge-clone --verify', () => {
       expect(await run(['--verify', path, '--target', 'TGT'])).toBeUndefined();
       expect(verifierCalls).toEqual([]);
       expect(printed).toContain(
-        'An earlier --remove of this summary took every record the run created: there is nothing of it to verify.',
+        'An earlier --remove of the run took every record it created: there is nothing of it to verify.',
       );
+    });
+
+    it('looks only for what a --remove of the run’s journal left, from the summary saved elsewhere', async () => {
+      const journals = join(dir, 'journal');
+      vi.stubEnv('SANDFORGE_JOURNAL_DIR', journals);
+      const journal = await cloneRan(journals, 'sandforge-clone-run', TARGET_ORG, [
+        ['Account', TGT('001', 1)],
+        ['Contact', TGT('003', 1)],
+      ]);
+      const read = await nodeRunJournal(journals).readAt(journal, 'all');
+      if (!read) throw new Error('no journal');
+      const stamps = { [TGT('001', 1)]: '2026-10-01T11:00:07.000+0000' };
+      writeFileSync(
+        removalsPath(journal),
+        JSON.stringify({
+          tool: 'sandforge-clone',
+          version: 1,
+          run: runKey(journalRemovalPlan(read)),
+          removalStamps: stamps,
+          removalSpans: [],
+          removalLeft: [TGT('001', 1)],
+        }),
+        'utf8',
+      );
+
+      await run(['--verify', file({ ...runSummary(), journal, part: 0 }), '--target', 'TGT']);
+
+      expect(verifierCalls[0].run.records).toEqual([
+        { objectApiName: 'Account', ids: [TGT('001', 1)] },
+      ]);
+      expect(verifierCalls[0].run.removalStamps).toEqual(stamps);
     });
 
     it.each([
