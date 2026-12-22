@@ -448,6 +448,11 @@ export interface SyncExecutionResult {
    */
   error?: string;
   /**
+   * The code a run was refused under before its first write, as a schedule or
+   * a pipeline's step is answered: absent on a run that began.
+   */
+  refusedCode?: string;
+  /**
    * Set when a cancel stopped the run before it had synced every object. The
    * objects listed are the ones it reached; its status is never `success`,
    * since the objects after the cancel were not synced.
@@ -840,8 +845,12 @@ export interface SyncScheduleEntry {
   nextRunAt?: ISODateString;
   /** Last execution time. */
   lastRunAt?: ISODateString;
-  /** Result of the last execution; `cancelled` when a cancel stopped it before its last object. */
-  lastResult?: 'success' | 'partial' | 'failure' | 'cancelled';
+  /**
+   * Result of the last execution; `cancelled` when a cancel stopped it before
+   * its last object, `skipped` when its start found another run of the same
+   * configuration under way, and made none.
+   */
+  lastResult?: 'success' | 'partial' | 'failure' | 'cancelled' | 'skipped';
   /** When this schedule was created. */
   createdAt: ISODateString;
   /** When this schedule was last updated. */

@@ -9,6 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
+import type { SyncConfig } from '@sandforge/shared';
 
 vi.mock('../src/logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -38,6 +39,7 @@ import { loadOrg, makeConn } from './sfSession.js';
 import { SfSessionError } from './sfFailure.js';
 import { FAILED_EXIT, DONE_EXIT } from './exitCodes.js';
 import { main } from './sandforge-sync.js';
+import { syncRunLockIn } from '../src/modules/sync/syncRunLock.js';
 import {
   BAD_LINE_EXIT,
   playRefusal,
@@ -263,6 +265,49 @@ function leftPartWay(): string {
   return file;
 }
 
+/**
+ * A configuration that inserts accounts, saved in the store of the line, with
+ * another run of it into the target going on: this process holds its lock.
+ */
+function heldByAnotherRun(): string {
+  const file = join(dir, 'held.sandforge-sync.json');
+  writeFileSync(
+    file,
+    JSON.stringify({
+      id: 'held',
+      name: 'Held',
+      description: '',
+      direction: 'source_to_target',
+      mode: 'full',
+      objects: [
+        {
+          objectApiName: 'Account',
+          operation: 'insert',
+          fieldMappings: [],
+          transformRules: [],
+          excludedFields: [],
+          addOnFields: [],
+          insertOrder: 0,
+        },
+      ],
+      conflictStrategy: 'source_wins',
+      enableRollback: false,
+    }),
+  );
+  syncRunLockIn({
+    storagePath: join(dir, 'store'),
+    ranFrom: 'commandLine',
+    target: '00D000000000002AAA',
+    isSaved: () => true,
+    log: () => undefined,
+  })({
+    id: 'held',
+    name: 'Held',
+    objects: [{ objectApiName: 'Account', operation: 'insert' }],
+  } as unknown as SyncConfig);
+  return file;
+}
+
 /** The table: each refusal a sync meets before its first write, with the orgs it meets it on. */
 const ROWS: Array<RefusalRow & { orgs?: SyncOrgs; lineIs?: () => string[] }> = [
   {
@@ -374,6 +419,26 @@ const ROWS: Array<RefusalRow & { orgs?: SyncOrgs; lineIs?: () => string[] }> = [
     exit: FAILED_EXIT,
     // Stopped there, as the run is: what the earlier run left would be copied again.
     dryRun: { as: 'listed', exit: FAILED_EXIT },
+    coded: true,
+  },
+  {
+    name: 'another run of the saved configuration going on, sharing its store',
+    code: 'SYNC_ALREADY_RUNNING',
+    refusalClass: 'SyncRunRefused',
+    line: [],
+    lineIs: () => [
+      '--config-file',
+      heldByAnotherRun(),
+      '--store',
+      join(dir, 'store'),
+      '--source',
+      'SRC',
+      '--target',
+      'TGT',
+    ],
+    exit: FAILED_EXIT,
+    // It writes nothing the other run writes too.
+    dryRun: { as: 'goes', exit: DONE_EXIT },
     coded: true,
   },
   {

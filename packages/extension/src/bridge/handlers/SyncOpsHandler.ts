@@ -168,6 +168,7 @@ import {
 import { filterNotFollowed } from '../../modules/sync/filterNotFollowed.js';
 import { savedConfigIdMap, type SyncIdMapStore } from '../../modules/sync/SyncIdMap.js';
 import { panelWayOut, type EarlierRuns } from '../../modules/sync/earlierRunOpen.js';
+import { syncRunLockIn, type SyncRunLock } from '../../modules/sync/syncRunLock.js';
 import type { SyncRecordTypes } from '../../modules/sync/syncRecordTypes.js';
 import type { RunCurrencies } from '../../core/common/recordCurrencies.js';
 import type { StandardPricebooks } from '../../modules/sync/syncPrices.js';
@@ -1132,6 +1133,24 @@ export class SyncOpsHandler implements DomainHandler {
       running: (runId) => this.isRunning(runId),
       wayOut: panelWayOut,
     };
+  }
+
+  /**
+   * What keeps a run of `config` apart from another run of it going on, from
+   * the page, a schedule, a pipeline or another window (`syncRunLock`): a
+   * lock beside the pairs its runs share. Nothing in a window that keeps none.
+   * A pipeline the command line runs hosts this handler: its run is said there.
+   */
+  private runLockFor(config: SyncConfig): SyncRunLock | undefined {
+    const runs = this.runCreations;
+    if (!runs) return undefined;
+    return syncRunLockIn({
+      storagePath: runs.storagePath,
+      ranFrom: this.deps.services?.runsFrom === 'commandLine' ? 'commandLine' : 'editor',
+      target: this.deps.orgManager.getOrg(config.targetOrgId)?.orgId ?? config.targetOrgId,
+      isSaved: (configId) => this.syncConfigStore.isSaved(configId),
+      log: (line) => this.deps.log(`[SYNC] ${line}`),
+    });
   }
 
   /**
@@ -3011,6 +3030,8 @@ export class SyncOpsHandler implements DomainHandler {
         // run of it that stopped part way refuses the run (`earlierRunOpen`).
         idMap: this.idMapFor(),
         earlierRuns: this.earlierRunsFor(config),
+        // Another run of it still going refuses it too (`syncRunLock`).
+        runLock: this.runLockFor(config),
       };
       if (!this.deps.services) {
         throw new Error(
@@ -3146,6 +3167,7 @@ export class SyncOpsHandler implements DomainHandler {
           status: 'failure',
           timestamp: new Date().toISOString(),
           error: message,
+          refusedCode: err.code,
           ...(kept ? { checkpoint: kept } : {}),
         };
       }

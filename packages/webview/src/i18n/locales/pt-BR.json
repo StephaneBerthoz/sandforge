@@ -2187,7 +2187,8 @@
       "result_success": "Concluído",
       "result_partial": "Parcial",
       "result_failure": "Com falha",
-      "result_cancelled": "Cancelado"
+      "result_cancelled": "Cancelado",
+      "result_skipped": "Ignorada: já em execução"
     },
     "delta": {
       "mode": "Delta",
@@ -8644,6 +8645,10 @@
     "syncEarlierRunOpen": {
       "explanation": "A sincronização foi recusada antes de gravar qualquer coisa: uma execução anterior desta configuração nesta org parou no meio — durante uma chamada, durante um job da Bulk API, ou antes de guardar de qual registro de origem vem cada registro que criou — e esta execução copiaria uma segunda vez o que ela deixou lá.",
       "action": "No Histórico da página Sync, remova a execução que a mensagem nomeia em “Execuções que nunca terminaram”, com “Varrer primeiro” marcado, e execute esta de novo: uma chamada durante a qual ela parou fica resolvida assim que essa varredura não encontra mais nada dela na janela da chamada. Quando nada do que a execução criou resta para datar a janela da chamada, ou o usuário com que gravou não pode ser dito, nenhuma varredura pode verificá-la: o cartão da execução nomeia a linha de comando que a encerra sob sua palavra, que é a remoção da execução."
+    },
+    "syncAlreadyRunning": {
+      "explanation": "A sincronização não foi iniciada: outra execução desta configuração nesta org não terminou — pela página, por um agendamento, por um pipeline ou por outra janela — e as duas criariam os mesmos registros. Nada foi gravado.",
+      "action": "Execute esta de novo quando a outra terminar, ou cancele a outra antes nas Operações ao vivo do Monitor. Uma execução cuja janela ou linha de comando foi fechada não bloqueia nada."
     },
     "frozenEarlierLoadOpen": {
       "explanation": "A carga foi recusada antes de gravar qualquer coisa: uma carga anterior deste sas nesta org parou durante uma chamada que nada resolveu, cujos registros a org pode ter sem que nenhum arquivo os nomeie, e esta carga os gravaria uma segunda vez.",

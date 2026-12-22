@@ -32,7 +32,8 @@ import { formatStoredDate } from '../../utils/formatters';
  * How a schedule's last result reads: its badge colour and its word. A run
  * cancelled from Live Operations reads as cancelled, in the neutral colour
  * Home gives a cancelled operation: it was stored as partial, and read as a
- * run whose records had been refused.
+ * run whose records had been refused. One skipped made no run: another run of
+ * its configuration was under way.
  */
 const LAST_RESULT_BADGES: Record<
   NonNullable<SyncScheduleEntry['lastResult']>,
@@ -42,6 +43,7 @@ const LAST_RESULT_BADGES: Record<
   partial: { variant: 'warning', labelKey: 'syncParts.schedules.result_partial' },
   failure: { variant: 'error', labelKey: 'syncParts.schedules.result_failure' },
   cancelled: { variant: 'default', labelKey: 'syncParts.schedules.result_cancelled' },
+  skipped: { variant: 'default', labelKey: 'syncParts.schedules.result_skipped' },
 };
 
 /** A schedule's last result as its badge; nothing for a value no build writes. */

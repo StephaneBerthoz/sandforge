@@ -724,21 +724,24 @@ function assertOneRunIdBracketsTheRun(body, where) {
  * Fails in both directions: take the report out of the loop, move it off the
  * loop that syncs, hand the objects to `Promise.all`, or stop reading the
  * threshold — each trips an assertion here.
+ *
+ * Read in `executeAlone`, the run itself: `execute` only keeps two runs of one
+ * configuration apart around it.
  */
 function assertSyncReportsOnePartitionPerObject() {
   const source = parseFile(SYNC_ORCHESTRATOR_FILE);
-  const body = methodBody(source, 'execute');
+  const body = methodBody(source, 'executeAlone');
   assert.ok(
     body,
-    `${SYNC_ORCHESTRATOR_FILE} no longer declares execute — the path that reports a sync moved, so ` +
-      'this anchor is reading nothing; find it and re-point the scan',
+    `${SYNC_ORCHESTRATOR_FILE} no longer declares executeAlone — the path that reports a sync ` +
+      'moved, so this anchor is reading nothing; find it and re-point the scan',
   );
   const calls = callsWithin(body);
   const writes = calls.filter((call) => call.name === 'syncObject');
   // Positive control: the walk reads that body, and sees it sync objects.
   assert.ok(
     writes.length > 0,
-    'the scan cannot see execute syncing an object — it is reading an empty body, so everything ' +
+    'the scan cannot see executeAlone syncing an object — it is reading an empty body, so everything ' +
       'below would prove nothing',
   );
 
@@ -748,12 +751,12 @@ function assertSyncReportsOnePartitionPerObject() {
   );
   assert.ok(
     progress,
-    'SyncOrchestrator.execute no longer emits grappe:partitionProgress — the surfaces that say a ' +
+    'SyncOrchestrator.executeAlone no longer emits grappe:partitionProgress — the surfaces that say a ' +
       'Sync reports one partition per object became false',
   );
   assert.ok(
     started,
-    'SyncOrchestrator.execute no longer emits grappe:started — re-read this anchor',
+    'SyncOrchestrator.executeAlone no longer emits grappe:started — re-read this anchor',
   );
   // Positive control for the loop test: the run-level event is in the same
   // body and is NOT in a loop.

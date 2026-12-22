@@ -3,6 +3,7 @@ import { nextCronRun, SCHEDULE_HORIZON_MS } from '../../core/common/cronSchedule
 import type { SyncScheduleStore } from './SyncScheduleStore.js';
 import { memoryTriggerClaims, type TriggerClaims } from '../automation/TriggerClaims.js';
 import { runReadCutSaid } from './syncReadCap.js';
+import { SYNC_ALREADY_RUNNING } from './syncRunLock.js';
 
 /** Dependencies required by SyncScheduleExecutor. */
 export interface SyncScheduleExecutorDeps {
@@ -226,7 +227,10 @@ export class SyncScheduleExecutor {
         schedule.lastRunAt = new Date(currentTime).toISOString();
         // Stored as its status, a cancelled run read as partial on the
         // schedule's badge, as though some of its records had been refused.
-        schedule.lastResult = result.cancelled ? 'cancelled' : result.status;
+        // One refused for another run of its configuration still going made
+        // no run, and none failed: that one copies what it would have.
+        const skipped = result.refusedCode === SYNC_ALREADY_RUNNING;
+        schedule.lastResult = skipped ? 'skipped' : result.cancelled ? 'cancelled' : result.status;
         schedule.nextRunAt = this.computeNextRunAt(schedule.cron, schedule.timezone);
         schedule.updatedAt = new Date(currentTime).toISOString();
         this.deps.scheduleStore.save(schedule);
@@ -237,7 +241,15 @@ export class SyncScheduleExecutor {
         // Operations answers with the objects it reached and, unless they all
         // failed, a partial status: said to have completed with errors, it
         // read as a run that had had records refused.
-        if (result.cancelled) {
+        if (skipped) {
+          if (schedule.notifyOnComplete || schedule.notifyOnFailure) {
+            this.deps.notificationCenter.notify(
+              'info',
+              'Sync schedule skipped',
+              `${schedule.name}: ${result.error ?? 'another run of its configuration was under way.'}`,
+            );
+          }
+        } else if (result.cancelled) {
           if (schedule.notifyOnComplete) {
             this.deps.notificationCenter.notify(
               'info',

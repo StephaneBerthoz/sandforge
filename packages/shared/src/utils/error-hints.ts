@@ -589,6 +589,14 @@ const CATALOGUE: Readonly<Record<string, Entry>> = {
     own: true,
     keys: ['errors.syncEarlierRunOpen.explanation', 'errors.syncEarlierRunOpen.action'],
   },
+  // A run refused because another run of its saved configuration into the same
+  // org goes on, and both would create the same records: the panel says to wait
+  // for it or cancel it, under the host's message, which names since when.
+  SYNC_ALREADY_RUNNING: {
+    severity: 'warning',
+    own: true,
+    keys: ['errors.syncAlreadyRunning.explanation', 'errors.syncAlreadyRunning.action'],
+  },
   // A Frozen load refused because an earlier load of its sas into the same
   // org stopped during a call nothing settled, whose records the org may hold
   // in no file: the panel says how that call is settled, under the host's

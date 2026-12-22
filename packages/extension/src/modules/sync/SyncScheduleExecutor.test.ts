@@ -665,6 +665,51 @@ describe('SyncScheduleExecutor', () => {
       expect(entry.lastResult).toBe('partial');
     });
 
+    it.each([
+      ['on completion', { notifyOnComplete: true }],
+      ['on failure', { notifyOnFailure: true }],
+    ])(
+      'records a start that found another run of its configuration under way as skipped, and says so to one told %s',
+      async (_when, asked) => {
+        const entry = createScheduleEntry(asked);
+        const refusal =
+          '"Test Config" is already running into this org: a run in VS Code started …';
+        const notify = vi.fn();
+        const save = vi.fn();
+        const executor = new SyncScheduleExecutor({
+          scheduleStore: {
+            loadAll: vi.fn(() => [entry]),
+            save,
+            delete: vi.fn(),
+          } as unknown as SyncScheduleStore,
+          configStore: { load: vi.fn(() => createSyncConfig()) },
+          onExecute: vi.fn(async () => ({
+            ...createSuccessResult(),
+            status: 'failure' as const,
+            error: refusal,
+            refusedCode: 'SYNC_ALREADY_RUNNING',
+          })),
+          notificationCenter: { notify },
+          log: vi.fn(),
+          now: () => FIXED_NOW,
+        });
+        executor.start();
+
+        await executor.tick();
+
+        expect(notify).toHaveBeenLastCalledWith(
+          'info',
+          'Sync schedule skipped',
+          `Daily Account Sync: ${refusal}`,
+        );
+        expect(notify).not.toHaveBeenCalledWith('error', expect.anything(), expect.anything());
+        const kept = save.mock.calls.at(-1)?.[0] as SyncScheduleEntry;
+        expect(kept.lastResult).toBe('skipped');
+        expect(Date.parse(kept.nextRunAt ?? '')).toBeGreaterThan(FIXED_NOW);
+        executor.stop();
+      },
+    );
+
     it('announces a run cancelled from Live Operations as cancelled, not as one with errors', async () => {
       const entry = createScheduleEntry({
         notifyOnComplete: true,

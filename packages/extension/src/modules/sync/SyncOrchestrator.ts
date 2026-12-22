@@ -50,6 +50,7 @@ import {
   type OwedLookupsPaid,
 } from './owedLookups.js';
 import { SYNC_EARLIER_RUN_OPEN, earlierRunOpenOf, type EarlierRuns } from './earlierRunOpen.js';
+import { SYNC_ALREADY_RUNNING, type SyncRunLock } from './syncRunLock.js';
 import type { SyncIdMapStore, SyncLinkPair, SyncOwedLookup } from './SyncIdMap.js';
 import type { ConflictResolver } from './ConflictResolver';
 import type { FieldMappingService } from './FieldMapping';
@@ -413,6 +414,14 @@ export interface SyncOrchestratorDeps {
    * `SYNC_EARLIER_RUN_OPEN`. Without it, nothing is looked at.
    */
   earlierRuns?: EarlierRuns;
+  /**
+   * Keeps two runs of a saved configuration that creates records apart
+   * (`syncRunLock`): held from before a run reads what earlier runs copied to
+   * its end, and refused, under `SYNC_ALREADY_RUNNING`, while another run
+   * holds it. A simulation, which writes nothing, takes none. Without it,
+   * nothing keeps them apart.
+   */
+  runLock?: SyncRunLock;
   /**
    * The record types of both orgs, read once a run before its first object
    * (`readSyncRecordTypes`): what a record's `RecordTypeId` is mapped with,
@@ -1415,9 +1424,29 @@ export class SyncOrchestrator {
    * and left as they are, and the records the run writes are counted and held
    * to its write gate (`writeGate`): refused there, nothing is written.
    * Activates grappe mode when the source records counted before the run reach
-   * the configured threshold.
+   * the configured threshold. One run at a time of a saved configuration that
+   * creates records: another still going refuses this one (`runLock`).
    */
   async execute(config: SyncConfig): Promise<SyncExecutionResult> {
+    const startTime = Date.now();
+    const taken = this.deps.runLock?.(config);
+    if (taken !== undefined && 'refusal' in taken) {
+      const refused = buildResult(config.id, `sync-${startTime}`, [], startTime, 'failure');
+      throw new SyncRunRefused(
+        taken.refusal,
+        { ...refused, error: taken.refusal },
+        SYNC_ALREADY_RUNNING,
+      );
+    }
+    try {
+      return await this.executeAlone(config);
+    } finally {
+      taken?.release();
+    }
+  }
+
+  /** The run itself, once no other run of its configuration goes on. */
+  private async executeAlone(config: SyncConfig): Promise<SyncExecutionResult> {
     const startTime = Date.now();
     const operationId = `sync-${Date.now()}`;
     const objectResults: SyncObjectResult[] = [];

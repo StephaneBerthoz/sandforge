@@ -29,6 +29,7 @@ import { nodeSyncIdMap, savedConfigIdMap } from './SyncIdMap.js';
 import { nodeSyncRunCreations, type SyncRunCreations } from './SyncRunCreations.js';
 import { simulationKey } from './SyncSimulation.js';
 import { SYNC_EARLIER_RUN_OPEN } from './earlierRunOpen.js';
+import { SYNC_ALREADY_RUNNING, syncRunLockIn } from './syncRunLock.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 
@@ -90,6 +91,8 @@ function targetOrg() {
     hang: { object: string; call: number };
     /** Told each create, once it is answered. */
     created?: (object: string) => void;
+    /** Waited for before each create is answered. */
+    before?: (object: string) => Promise<void>;
   } = { hang: { object: 'Contact', call: 0 } };
   const connection = {
     sobject: (object: string) => ({
@@ -98,6 +101,7 @@ function targetOrg() {
         if (object === state.hang.object && calls.get(object) === state.hang.call) {
           return new Promise<never>(() => undefined);
         }
+        await state.before?.(object);
         const answered = batch.map((record) => {
           const lookup = record.AccountId;
           if (typeof lookup === 'string' && !held.has(lookup)) {
@@ -328,6 +332,61 @@ describe('SyncOrchestrator — a run killed during a call, then run again', () =
     expect(await runs.get('run-2')).toBeUndefined();
     expect(simulation.errorCode).toBe(SYNC_EARLIER_RUN_OPEN);
     expect(simulation.error).toBe((refused as SyncRunRefused).message);
+  });
+
+  it('refuses a second run while the first goes on, and copies nothing twice once it has ended', async () => {
+    const target = targetOrg();
+    /** What keeps the runs apart, and a run under way here that no other reads as stopped. */
+    const apart = (): Partial<ConstructorParameters<typeof SyncOrchestrator>[0]> => ({
+      runLock: syncRunLockIn({
+        storagePath: dir,
+        ranFrom: 'editor',
+        target: CONFIG.targetOrgId,
+        isSaved: () => true,
+        log: () => undefined,
+      }),
+      earlierRuns: {
+        list: () => runs.list(),
+        pathOf: (id) => runs.pathOf(id),
+        target: { targetOrgId: CONFIG.targetOrgId },
+        running: () => true,
+        wayOut: (file) => `take ${file} back`,
+      },
+    });
+    const run = (id: string) =>
+      runOf(target, id, SOURCE, CONFIG, apart()).orchestrator.execute(CONFIG);
+    // The first run stops at its first call of contacts until it is let go.
+    let letGo = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      letGo = resolve;
+    });
+    let gated = false;
+    const reached = new Promise<void>((resolve) => {
+      target.state.before = async (object) => {
+        if (object !== 'Contact' || gated) return;
+        gated = true;
+        resolve();
+        await gate;
+      };
+    });
+    const first = run('run-1');
+    await reached;
+
+    const second = await run('run-2').catch((err: unknown) => err);
+    letGo();
+    const ended = await first;
+
+    expect(second).toBeInstanceOf(SyncRunRefused);
+    expect((second as SyncRunRefused).code).toBe(SYNC_ALREADY_RUNNING);
+    expect((second as SyncRunRefused).message).toContain(
+      '"Hub and its contacts" is already running into this org: a run in VS Code started at ',
+    );
+    expect(ended.status).toBe('success');
+    expect(target.contacts()).toBe(10);
+    // Let go as the run ended: the next one runs, and leaves what it copied.
+    const third = await run('run-3');
+    expect(third.status).toBe('success');
+    expect(target.contacts()).toBe(10);
   });
 
   it('once the call is settled, leaves as they are the records the killed run copied and inserts the others', async () => {

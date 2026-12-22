@@ -115,6 +115,7 @@ import {
 import { nodeSyncIdMap, savedConfigIdMap } from '../src/modules/sync/SyncIdMap.js';
 import { owedLookupsLines, owesLookups } from '../src/modules/sync/owedLookups.js';
 import { cliEarlierRuns } from './syncEarlierRuns.js';
+import { syncRunLockIn } from '../src/modules/sync/syncRunLock.js';
 import { typeDryRunTarget } from './dryRunTarget.js';
 import { removalStatusLeavingRunOpen } from './syncRemovalOpen.js';
 import { withBrokenCallsOfRunFile } from './summaryBrokenCalls.js';
@@ -746,7 +747,9 @@ than the target has left, or make the target's automation send more emails
 than it has left today; --dry-run says what it would meet. A run of a saved
 configuration leaves as they are the records an earlier run of it copied that
 are still in the target, and inserts the others; one that inserts what an
-earlier run of it left part way is refused (SYNC_EARLIER_RUN_OPEN).
+earlier run of it left part way is refused (SYNC_EARLIER_RUN_OPEN), and one
+started while another run of it goes on, sharing its --store, is too
+(SYNC_ALREADY_RUNNING).
 
 ${orgReactionHelp()}
 
@@ -2977,6 +2980,14 @@ export async function main(argv: string[] = process.argv): Promise<void> {
           idMap: savedConfigIdMap(nodeSyncIdMap(args.store), (configId) => saved.isSaved(configId)),
           // And the runs of it that stopped part way, which a dry run reads too.
           earlierRuns: cliEarlierRuns(runs, typed, args.target),
+          // One run of it at a time: two jobs sharing the store created the same records twice.
+          runLock: syncRunLockIn({
+            storagePath: args.store,
+            ranFrom: 'commandLine',
+            target: typed?.id ?? args.target,
+            isSaved: (configId) => saved.isSaved(configId),
+            log: (line) => process.stderr.write(`${line}\n`),
+          }),
         }
       : {}),
     ...(saved

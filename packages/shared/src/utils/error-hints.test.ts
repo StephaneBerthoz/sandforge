@@ -986,6 +986,14 @@ describe('the connection errors a panel words by their code', () => {
       actionKey: 'errors.syncEarlierRunOpen.action',
     });
     expect(translateError('', { code: 'SYNC_EARLIER_RUN_OPEN' })?.docUrl).toBeUndefined();
+    // A run refused while another of its configuration goes on: the host's
+    // message names since when, and stays above the hint.
+    expect(panelWordingOf('SYNC_ALREADY_RUNNING')).toBeUndefined();
+    expect(bannerHintOf('… has not ended …', 'SYNC_ALREADY_RUNNING')).toMatchObject({
+      explanationKey: 'errors.syncAlreadyRunning.explanation',
+      actionKey: 'errors.syncAlreadyRunning.action',
+    });
+    expect(translateError('', { code: 'SYNC_ALREADY_RUNNING' })?.docUrl).toBeUndefined();
     // A Frozen load refused for an earlier load's call, the host's message
     // naming the load and the command: said under it, never in its place.
     expect(panelWordingOf('FROZEN_EARLIER_LOAD_OPEN')).toBeUndefined();

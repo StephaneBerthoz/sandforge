@@ -423,6 +423,18 @@ describe('SyncSchedulePanel', () => {
     expect(card.textContent).not.toContain('Partial');
   });
 
+  it('says a schedule whose last start found its configuration running was skipped, not failed', () => {
+    useSyncScheduleStore.setState({
+      schedules: [makeMockSchedule('s-1', { lastResult: 'skipped' })],
+      loading: false,
+    });
+    render(<SyncSchedulePanel />);
+
+    const card = screen.getByTestId('schedule-card-s-1');
+    expect(card.textContent).toContain('Skipped: already running');
+    expect(card.textContent).not.toContain('Failed');
+  });
+
   it('should show New Schedule button when schedules exist', () => {
     useSyncScheduleStore.setState({
       schedules: [makeMockSchedule('s-1')],
