@@ -189,6 +189,32 @@ describe('askSf', () => {
     expect(found[0]?.credentials.accessToken).toBe('live-session-token');
   });
 
+  it('imports an org in two starts of sf, its display and its token, where it took three', async () => {
+    const stub = sf(`${ANSWERS} print(answer);`);
+
+    const found = await new SfdxBridge().findOrgs(['user@example.com']);
+
+    expect(found[0]?.credentials.instanceUrl).toBe('https://example.my.salesforce.com');
+    expect(stub.starts().map((line) => line.split(' -')[0])).toEqual([
+      'org display',
+      'org auth show-access-token',
+    ]);
+  });
+
+  it('says there is no sf when one goes missing before a sign-in, and checks for it again', async () => {
+    const stub = sf(`if (line === '--version') process.stdout.write('@salesforce/cli/2.0.0');`);
+    const bridge = new SfdxBridge();
+    expect(await bridge.isCliAvailable()).toBe(true);
+    vi.stubEnv('PATH', join(folder, 'nowhere'));
+
+    await expect(bridge.loginWeb('dev', 'https://test.salesforce.com')).rejects.toThrow(
+      'Salesforce CLI (sf) not found on PATH.',
+    );
+
+    expect(await bridge.isCliAvailable()).toBe(false);
+    expect(stub.starts()).toEqual(['--version']);
+  });
+
   it('ends an import on a CLI that prints nothing with one reason, not one per org', async () => {
     sf('');
     const leftOut = vi.fn();

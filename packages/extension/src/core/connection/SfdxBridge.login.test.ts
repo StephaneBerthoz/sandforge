@@ -730,7 +730,9 @@ describe.skipIf(process.platform === 'win32')('SfdxBridge.findOrg', () => {
     const found = await new SfdxBridge(readToken, aSandbox).findOrg('integration@example.com');
 
     expect(readToken).toHaveBeenCalledTimes(1);
-    expect(readToken).toHaveBeenCalledWith('integration@example.com');
+    expect(readToken).toHaveBeenCalledWith('integration@example.com', {
+      instanceUrl: INTEGRATION.instanceUrl,
+    });
     expect(found?.credentials.accessToken).toBe('00D000000000001AAA!live-session');
   });
 

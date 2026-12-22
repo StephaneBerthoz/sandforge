@@ -241,8 +241,15 @@ export function isUsableAccessToken(token: unknown): token is string {
  * `org auth show-access-token`. A CLI recent enough to have it prints a
  * placeholder in display's token instead, which is never returned as one.
  * Throws when no usable session exists.
+ *
+ * @param shown - What an `sf org display` of this user has just shown: its
+ *   instance URL, which is then not asked again. One less start of `sf`, some
+ *   ten seconds where the machine checks each program it starts.
  */
-export async function refreshTokenViaCli(username: string): Promise<CliCredentials> {
+export async function refreshTokenViaCli(
+  username: string,
+  shown?: { instanceUrl: string },
+): Promise<CliCredentials> {
   // Validate username (defense in depth — argv-as-array on POSIX makes
   // shell-injection moot, but the regex still catches obviously malformed
   // input early and is the only defense on the Windows shell branch below).
@@ -271,15 +278,16 @@ export async function refreshTokenViaCli(username: string): Promise<CliCredentia
   };
 
   // The org's current instance URL (local store read — token field ignored).
-  let instanceUrl: string | undefined;
-  try {
-    const result = await ask('org display', '-u');
-    instanceUrl = typeof result.instanceUrl === 'string' ? result.instanceUrl : undefined;
-  } catch (err: unknown) {
-    // An sf that hung or said nothing here would do the same on the two reads below.
-    if (err instanceof SfNoAnswerError) throw err;
-    // Non-fatal: the stored URL stays as fallback.
-    instanceUrl = undefined;
+  let instanceUrl = shown?.instanceUrl;
+  if (!instanceUrl) {
+    try {
+      const result = await ask('org display', '-u');
+      instanceUrl = typeof result.instanceUrl === 'string' ? result.instanceUrl : undefined;
+    } catch (err: unknown) {
+      // An sf that hung or said nothing here would do the same on the two reads below.
+      if (err instanceof SfNoAnswerError) throw err;
+      // Non-fatal: the stored URL stays as fallback.
+    }
   }
 
   // The live token. Preferred: show-access-token (refreshing). Legacy

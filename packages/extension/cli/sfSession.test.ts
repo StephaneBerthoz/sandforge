@@ -75,7 +75,11 @@ describe('loadOrg', () => {
       instanceUrl: 'https://example.my.salesforce.com',
       accessToken: LIVE_TOKEN,
     });
-    expect(readToken).toHaveBeenCalledWith('TARGET-DEV');
+    // With the instance the display showed, which the read does not ask for again.
+    expect(readToken).toHaveBeenCalledWith('TARGET-DEV', {
+      instanceUrl: 'https://example.my.salesforce.com',
+    });
+    expect(mockAskSf).toHaveBeenCalledTimes(1);
   });
 
   it('fails when the CLI read fails, rather than sending the placeholder as a token', async () => {
@@ -110,7 +114,9 @@ describe('loadOrg', () => {
 
     const org = await loadOrg('TARGET-DEV');
 
-    expect(refreshTokenViaCli).toHaveBeenCalledWith('TARGET-DEV');
+    expect(refreshTokenViaCli).toHaveBeenCalledWith('TARGET-DEV', {
+      instanceUrl: 'https://example.my.salesforce.com',
+    });
     expect(org.accessToken).toBe(LIVE_TOKEN);
     expect(org.instanceUrl).toBe('https://example.my.salesforce.com');
   });

@@ -30,10 +30,10 @@ export type SfSessionCode = Extract<
 
 /**
  * Why `sf` could not show an org, said as what to do about it: the CLI is
- * missing, gave no answer, does not know the alias, or said why itself. `reason` leaves out
- * what was not done, which a command that relays it says in its own words;
- * the message says it of the org alone, which a verification reads after the
- * target it has already read.
+ * missing, gave no answer, does not know the alias, or said why itself.
+ * `reason` leaves out what was not done, which a command that relays it says
+ * in its own words; the message says it of the org alone, which a
+ * verification reads after the target it has already read.
  *
  * Its code is noted as it is made: a command run with `--json` that ends on
  * it answers it on stdout (`jsonFailure.ts`), and one that relays it under a

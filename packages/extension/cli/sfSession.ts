@@ -52,12 +52,18 @@ export interface SfOrg {
   orgId?: string;
 }
 
-/** Reads a live token for an org through the `sf` CLI. */
-export type SfTokenReader = (alias: string) => Promise<CliCredentials>;
+/**
+ * Reads a live token for an org through the `sf` CLI, told the instance URL
+ * `sf org display` has just shown, which it does not ask for again.
+ */
+export type SfTokenReader = (
+  alias: string,
+  shown?: { instanceUrl: string },
+) => Promise<CliCredentials>;
 
 /**
- * What each run of `sf org display` sends the org: asked live, it asks the org for its
- * API versions once, which the org counts against its day. A scratch org's
+ * What each run of `sf org display` sends the org: asked live, it asks the
+ * org for its API versions once, which the org counts against its day. A scratch org's
  * display reads its Dev Hub too, on the Dev Hub's day, not the org's.
  */
 const DISPLAY_REQUESTS = 1;
@@ -65,7 +71,7 @@ const DISPLAY_REQUESTS = 1;
 /**
  * The requests loading each org sent it through `sf`, until its first
  * connection ({@link makeConn}) takes them for its count: the org counted
- * them, and a run's count did not, three for every org it loaded.
+ * them, and a run's count did not, one for each `sf` command that loaded it.
  */
 const sentLoading = new WeakMap<SfOrg, number>();
 
@@ -115,10 +121,14 @@ async function displayOf(
   return { shown: shown.success ? shown.data : {}, runs };
 }
 
-/** `readToken` of `alias`, an `sf` that gave it no answer refused as its display is. */
-async function tokenOf(alias: string, readToken: SfTokenReader): Promise<CliCredentials> {
+/** `readToken` of the org shown, an `sf` that gave it no answer refused as its display is. */
+async function tokenOf(
+  alias: string,
+  instanceUrl: string,
+  readToken: SfTokenReader,
+): Promise<CliCredentials> {
   try {
-    return await readToken(alias);
+    return await readToken(alias, { instanceUrl });
   } catch (err: unknown) {
     throw err instanceof SfNoAnswerError ? sfDisplayFailure(alias, err) : err;
   }
@@ -175,7 +185,7 @@ export async function loadOrg(
   if (!shown.instanceUrl) {
     throw new Error(`sf org display did not return a usable session for alias '${alias}'.`);
   }
-  const live = await tokenOf(alias, readToken);
+  const live = await tokenOf(alias, shown.instanceUrl, readToken);
   if (!isUsableAccessToken(live.accessToken)) {
     // A CI job has no browser for `sf org login web`, which was the one way
     // the message named: it signs in with a JWT or an auth URL.

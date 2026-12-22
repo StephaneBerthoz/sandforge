@@ -54,8 +54,11 @@ describe('loadSfOrgs', () => {
     expect([...orgs.keys()]).toEqual(['SOURCE-UAT', 'TARGET-DEV']);
     expect([...orgs.values()].map((org) => org.accessToken)).toEqual([LIVE_TOKEN, LIVE_TOKEN]);
     expect(orgs.get('TARGET-DEV')?.username).toBe('user@example.com');
-    expect(refreshTokenViaCli).toHaveBeenCalledWith('SOURCE-UAT');
-    expect(refreshTokenViaCli).toHaveBeenCalledWith('TARGET-DEV');
+    for (const alias of ['SOURCE-UAT', 'TARGET-DEV']) {
+      expect(refreshTokenViaCli).toHaveBeenCalledWith(alias, {
+        instanceUrl: 'https://example.my.salesforce.com',
+      });
+    }
   });
 
   it('stops with the way to sign in again when the CLI has no usable token for an org', async () => {

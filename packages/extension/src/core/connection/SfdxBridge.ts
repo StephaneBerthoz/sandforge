@@ -1,5 +1,6 @@
 import type { SalesforceOrg, ConnectionConfig } from '@sandforge/shared';
 import {
+  SF_CLI_MISSING_MESSAGE,
   SF_LIMITS,
   orgRegistrationOf,
   orgTypeOf,
@@ -34,7 +35,7 @@ import {
 import type { FileRun } from './sfRun.js';
 import type { SfDocument } from './sfDocument.js';
 import { sfDocumentOf } from './sfDocument.js';
-import { SfNoAnswerError } from './SfNoAnswerError.js';
+import { SfNoAnswerError, sfIsMissing } from './SfNoAnswerError.js';
 import { homedir } from 'node:os';
 import { logger } from '../../logger.js';
 import { listCliOrgs, type CliOrgOnFile } from './sfCliOrgs.js';
@@ -96,6 +97,8 @@ interface ExecError extends Error {
 /** Why an `sf` run failed: a non-zero exit, a timeout (`killed`), or a process that never started. */
 interface SfFailure {
   message: string;
+  /** Its exit code, or Node's code for a process that never started. */
+  code?: unknown;
   killed?: boolean;
 }
 
@@ -151,7 +154,9 @@ async function runSf(
       settle({
         stdout: String(stdout),
         stderr: String(stderr),
-        ...(error ? { failure: { message: error.message, killed: error.killed } } : {}),
+        ...(error
+          ? { failure: { message: error.message, code: error.code, killed: error.killed } }
+          : {}),
       });
     };
 
@@ -208,6 +213,9 @@ function cliFailureOf(
 ): Error {
   const cliMessage = document?.message?.trim();
   if (cliMessage) return new Error(cliMessage);
+  if (sfIsMissing({ ...run.failure, stderr: run.stderr })) {
+    return new Error(SF_CLI_MISSING_MESSAGE);
+  }
   if (run.failure?.killed) {
     return new Error(`${command} did not finish within ${timeoutMs / 1000} s.`);
   }
@@ -504,7 +512,11 @@ export interface SfdxImportResult {
 }
 
 /** Reads, through the CLI, a live access token for one of the users it holds. */
-export type CliTokenReader = (username: string) => Promise<CliCredentials>;
+export type CliTokenReader = (
+  username: string,
+  /** What `sf org display` has just shown of that user, not to be asked again. */
+  shown?: { instanceUrl: string },
+) => Promise<CliCredentials>;
 
 /** A session of one org, as the org is asked what it is with. */
 export interface OrgSession {
@@ -633,12 +645,29 @@ export class SfdxBridge {
    */
   private versionAnswer: string | undefined;
 
+  /** The `sf --version` in flight, or the one that found the CLI; none after one that did not. */
+  private cliCheck: Promise<boolean> | undefined;
+
+  /**
+   * Whether the CLI is there to run. Asked by every screen, import and
+   * sign-in, each with a start of `sf` of its own: those that ask at once
+   * share one, and a yes is kept until a run of `sf` gives no answer. A no is
+   * not kept: the next one to ask may have installed it.
+   */
+  async isCliAvailable(): Promise<boolean> {
+    this.cliCheck ??= this.cliStarts().then((starts) => {
+      if (!starts) this.cliCheck = undefined;
+      return starts;
+    });
+    return this.cliCheck;
+  }
+
   /**
    * Verify that sf CLI is available on PATH. Given 30 s: on a managed laptop,
    * `sf --version` took 13 s started by the editor, and a CLI that answered
    * past 10 s was said to be missing.
    */
-  async isCliAvailable(): Promise<boolean> {
+  private async cliStarts(): Promise<boolean> {
     try {
       const { stdout } = await execAsync('sf --version', { timeout: CLI_VERSION_TIMEOUT_MS });
       this.versionAnswer = quoted(stdout) ?? '';
@@ -740,7 +769,7 @@ export class SfdxBridge {
     if (!shown || !isUsable(shown)) return undefined;
     let entry: SfdxOrgEntry;
     try {
-      entry = await this.withUsableToken(shown);
+      entry = await this.withUsableToken(shown, { instanceUrl: shown.instanceUrl });
     } catch (err: unknown) {
       throw new Error(
         `The Salesforce CLI gave no access token for ${shown.username}: ${extractErrorMessage(err)}`,
@@ -816,7 +845,7 @@ export class SfdxBridge {
     if (!isUsable(shown)) return leftOut(notUsableReason(shown), 'notConnected', shown);
     let entry: SfdxOrgEntry;
     try {
-      entry = await this.withUsableToken(shown);
+      entry = await this.withUsableToken(shown, { instanceUrl: shown.instanceUrl });
     } catch (err: unknown) {
       return leftOut(extractErrorMessage(err), 'noToken', shown);
     }
@@ -833,7 +862,12 @@ export class SfdxBridge {
     if (!/^[\w.@+-]+$/.test(username) || username.startsWith('-')) {
       throw new Error(`Invalid username format: "${username}"`);
     }
-    const run = await askSf(['org', 'display', '--target-org', username, '--json']);
+    const run = await askSf(['org', 'display', '--target-org', username, '--json']).catch(
+      (err: unknown) => {
+        this.cliCheck = undefined;
+        throw err;
+      },
+    );
     const document = sfDocumentOf(run.stdout);
     if (document?.name === 'NamedOrgNotFoundError') return undefined;
     if (run.failure || document?.status !== 0) {
@@ -892,6 +926,15 @@ export class SfdxBridge {
   }
 
   /**
+   * The org a sign-in's `run` authorized ({@link readLogin}). After one that
+   * said nothing, the next check asks for the CLI again.
+   */
+  private signedIn(run: SfRun, command: string, timeoutMs?: number): CliLogin {
+    if (run.stdout.trim() === '') this.cliCheck = undefined;
+    return readLogin(run, command, timeoutMs);
+  }
+
+  /**
    * Sign in with the JWT bearer flow: `sf org login jwt --json`.
    *
    * The key file's path is one argv entry and nothing else: SandForge does
@@ -919,7 +962,10 @@ export class SfdxBridge {
       args.push({ value: '--alias', role: 'flag' }, { value: request.alias, role: 'alias' });
     }
     args.push({ value: '--json', role: 'flag' });
-    return readLogin(await runSf(args, { timeoutMs: CLI_LOGIN_TIMEOUT_MS }), 'sf org login jwt');
+    return this.signedIn(
+      await runSf(args, { timeoutMs: CLI_LOGIN_TIMEOUT_MS }),
+      'sf org login jwt',
+    );
   }
 
   /**
@@ -957,7 +1003,7 @@ export class SfdxBridge {
     // Last, and with no value: the documented way to have the CLI read stdin.
     args.push({ value: '--json', role: 'flag' }, { value: '--sfdx-url-stdin', role: 'flag' });
     const input = `force://${request.clientId}::${request.refreshToken}@${host}\n`;
-    return readLogin(
+    return this.signedIn(
       await runSf(args, { timeoutMs: CLI_LOGIN_TIMEOUT_MS, input }),
       'sf org login sfdx-url',
     );
@@ -978,6 +1024,7 @@ export class SfdxBridge {
       const execErr = err as ExecError;
       stdout = String(execErr.stdout ?? '');
       if (!stdout) {
+        this.cliCheck = undefined;
         throw new Error(`SF CLI failed with no output: ${withoutSecrets(execErr.message)}`);
       }
     }
@@ -1070,7 +1117,7 @@ export class SfdxBridge {
       args.push({ value: '--alias', role: 'flag' }, { value: alias, role: 'alias' });
     }
     args.push({ value: '--json', role: 'flag' });
-    return readLogin(
+    return this.signedIn(
       await runSf(args, { timeoutMs: CLI_WEB_LOGIN_TIMEOUT_MS }),
       'sf org login web',
       CLI_WEB_LOGIN_TIMEOUT_MS,
@@ -1093,9 +1140,14 @@ export class SfdxBridge {
    *
    * @throws When the CLI gives none; the message says why.
    */
-  private async withUsableToken(entry: SfdxOrgEntry): Promise<SfdxOrgEntry> {
+  private async withUsableToken(
+    entry: SfdxOrgEntry,
+    shown?: { instanceUrl: string },
+  ): Promise<SfdxOrgEntry> {
     if (isUsableAccessToken(entry.accessToken)) return entry;
-    const live = await this.readToken(entry.username);
+    const live = await (shown
+      ? this.readToken(entry.username, shown)
+      : this.readToken(entry.username));
     if (!isUsableAccessToken(live.accessToken)) {
       throw new Error('the Salesforce CLI showed no usable access token');
     }

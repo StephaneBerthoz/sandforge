@@ -140,6 +140,37 @@ describe('SfdxBridge', () => {
       expect(result).toBe(false);
     });
 
+    it('starts sf once for all who ask at once, and keeps a yes', async () => {
+      mockExec.mockResolvedValue({ stdout: 'sf 2.x', stderr: '' } as never);
+
+      const asked = [bridge.isCliAvailable(), bridge.isCliAvailable(), bridge.isCliAvailable()];
+
+      expect(await Promise.all(asked)).toEqual([true, true, true]);
+      expect(await bridge.isCliAvailable()).toBe(true);
+      expect(mockExec).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks again after a no: the CLI may have been installed since', async () => {
+      mockExec.mockRejectedValueOnce(new Error('ENOENT') as never);
+      expect(await bridge.isCliAvailable()).toBe(false);
+
+      mockExec.mockResolvedValueOnce({ stdout: 'sf 2.x', stderr: '' } as never);
+
+      expect(await bridge.isCliAvailable()).toBe(true);
+      expect(mockExec).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks again once a run of sf said nothing: the CLI may be gone', async () => {
+      mockExec.mockResolvedValueOnce({ stdout: 'sf 2.x', stderr: '' } as never);
+      await bridge.isCliAvailable();
+      mockExec.mockRejectedValueOnce(new Error('Command failed: sf org list --json') as never);
+      await expect(bridge.listOrgs()).rejects.toThrow(/SF CLI failed with no output/);
+
+      mockExec.mockRejectedValueOnce(new Error('ENOENT') as never);
+
+      expect(await bridge.isCliAvailable()).toBe(false);
+    });
+
     it('keeps the first line sf --version printed, and nothing before it ran', async () => {
       expect(bridge.cliVersionLine()).toBeUndefined();
       mockExec.mockResolvedValueOnce({

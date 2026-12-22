@@ -10,7 +10,8 @@
  * The org counted each call once, a Tooling request twice, the identity URL
  * on the login host not at all, and each `sf` command that loaded it once:
  * what the count says must be what the org counted, less the two requests
- * of the tool that read its `/limits` and its records around the run.
+ * of the tool that read its `/limits` and its records around the run, and
+ * less the `sf org display` loading an org ran a second time then.
  */
 import { PassThrough } from 'node:stream';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -72,6 +73,9 @@ const IDENTITY_URL = `https://test.salesforce.com/id/${ORG_ID}/${USER_ID}`;
 
 /** What the tool that read the org's `/limits` around each run sent it: one query before, one after. */
 const LAUNCHER = 2;
+
+/** The display of the org the token's read asked again when the runs were measured, and no longer does. */
+const SECOND_DISPLAY = 1;
 
 /**
  * One call a run sent, as the command line sends it: a REST call through
@@ -341,17 +345,17 @@ describe('the requests a command line says it sent an org, as the org counted th
       }
 
       // The run as it went: what reached the instance, of it Tooling, and
-      // the identity URL on the login host; three `sf` commands an org.
+      // the identity URL on the login host; two `sf` commands an org.
       const onInstance = wire.filter((url) => url.startsWith(`${INSTANCE}/`));
       expect(onInstance).toHaveLength(window.instance);
       expect(onInstance.filter((url) => url.includes('/tooling/'))).toHaveLength(window.tooling);
       expect(wire.filter((url) => url.startsWith('https://test.salesforce.com/id/'))).toHaveLength(
         window.identity,
       );
-      expect(sf.ran).toHaveLength(3 * window.loads);
+      expect(sf.ran).toHaveLength(2 * window.loads);
       // What the org counted of it, the tool's own requests set apart.
       expect(window.instance + window.identity).toBe(window.saidBefore);
-      expect(sent()).toBe(window.delta - LAUNCHER);
+      expect(sent()).toBe(window.delta - LAUNCHER - SECOND_DISPLAY);
     },
   );
 
@@ -369,6 +373,6 @@ describe('the requests a command line says it sent an org, as the org counted th
     await send(checkpoint, 'tooling');
 
     // The run's, as the org counted them, and the checkpoint's three.
-    expect(sent() + sentByCheckpoint()).toBe(seed!.delta - LAUNCHER + 3);
+    expect(sent() + sentByCheckpoint()).toBe(seed!.delta - LAUNCHER - SECOND_DISPLAY + 3);
   });
 });
