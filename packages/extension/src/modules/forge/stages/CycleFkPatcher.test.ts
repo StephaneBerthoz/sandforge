@@ -640,6 +640,94 @@ describe('patchCycleFkUpdates', () => {
     });
   });
 
+  describe('a refusal that names some of the lookups of an update', () => {
+    /** One contact owing its manager and its mentor, both written. */
+    function twoOwed() {
+      const remapper = new IdRemapper();
+      remapper.add('003OLD1', '003NEW1');
+      remapper.add('003OLD2', '003NEW2');
+      const owed = { objectApiName: 'Contact', newId: '003NEW9', sourceId: '003OLD9' };
+      return {
+        remapper,
+        pendingFkUpdates: [
+          makePending({ ...owed, fieldName: 'ReportsToId', sourceRefId: '003OLD1' }),
+          makePending({ ...owed, fieldName: 'Mentor__c', sourceRefId: '003OLD2' }),
+        ],
+      };
+    }
+    const FILTER = 'FIELD_FILTER_VALIDATION_EXCEPTION';
+    /** Refuses `named` whenever an update sets it. */
+    const refusing =
+      (...named: string[]) =>
+      async (
+        _org: string,
+        _object: string,
+        rows: Record<string, unknown>[],
+      ): ReturnType<UpdateRecordsFn> =>
+        rows.map((row) => {
+          const field = named.find((name) => name in row);
+          return field === undefined
+            ? { id: String(row['Id']), success: true, errors: [] }
+            : {
+                id: '',
+                success: false,
+                errors: [`${FILTER}: not a mentor [${field}]`],
+                errorDetails: [{ statusCode: FILTER, message: 'not a mentor', fields: [field] }],
+              };
+        });
+
+    it('sends the others again without them, and counts those named alone as left empty', async () => {
+      const updateRecords = vi.fn<UpdateRecordsFn>(refusing('Mentor__c'));
+      const onRefusedByFilter = vi.fn();
+      const onPatched = vi.fn();
+      const input = makeInput({ ...twoOwed(), updateRecords, onRefusedByFilter, onPatched });
+
+      const error = await patchCycleFkUpdates(input);
+
+      expect(updateRecords.mock.calls.map(([, , rows]) => rows)).toEqual([
+        [{ Id: '003NEW9', ReportsToId: '003NEW1', Mentor__c: '003NEW2' }],
+        [{ Id: '003NEW9', ReportsToId: '003NEW1' }],
+      ]);
+      expect(onPatched.mock.calls).toEqual([
+        ['Contact', { Id: '003NEW9', ReportsToId: '003NEW1' }],
+      ]);
+      expect(onRefusedByFilter.mock.calls).toEqual([['Contact', 'Mentor__c', '003NEW9']]);
+      expect(error).toMatchObject({
+        failedCount: 1,
+        attemptedCount: 2,
+        samples: [{ recordSummary: 'Id=003NEW9 Mentor__c=003NEW2' }],
+      });
+    });
+
+    it('sends nothing more once every lookup of the update was named', async () => {
+      const updateRecords = vi.fn<UpdateRecordsFn>(refusing('Mentor__c', 'ReportsToId'));
+
+      const error = await patchCycleFkUpdates(makeInput({ ...twoOwed(), updateRecords }));
+
+      expect(updateRecords).toHaveBeenCalledTimes(2);
+      expect(error).toMatchObject({ failedCount: 2, attemptedCount: 2 });
+    });
+
+    it('sends nothing again when a refusal names a field the update does not set', async () => {
+      const updateRecords = vi.fn<UpdateRecordsFn>(async () => [
+        {
+          id: '',
+          success: false,
+          errors: [`${FILTER}: not a mentor [Mentor__c]`, 'REQUIRED_FIELD_MISSING: Phone [Phone]'],
+          errorDetails: [
+            { statusCode: FILTER, message: 'not a mentor', fields: ['Mentor__c'] },
+            { statusCode: 'REQUIRED_FIELD_MISSING', message: 'Phone', fields: ['Phone'] },
+          ],
+        },
+      ]);
+
+      const error = await patchCycleFkUpdates(makeInput({ ...twoOwed(), updateRecords }));
+
+      expect(updateRecords).toHaveBeenCalledTimes(1);
+      expect(error).toMatchObject({ failedCount: 2 });
+    });
+  });
+
   describe('a lookup only an insert sets', () => {
     it('sends no update for it, says it is left empty, and still fills in the record’s other lookups', async () => {
       // Sent with the record's other lookup, the update was refused — "Unable

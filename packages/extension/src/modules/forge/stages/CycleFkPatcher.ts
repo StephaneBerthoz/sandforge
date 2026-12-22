@@ -39,7 +39,9 @@
  *
  * An update refused for a record the target could not lock, and a call that
  * never reached it, go again after a wait, three times at most, as the rows
- * of the first pass do (`UpdateResends`).
+ * of the first pass do (`UpdateResends`). And a refusal that names some of
+ * the lookups of an update leaves those empty and no other: the rest of the
+ * update goes again without them.
  */
 
 import type {
@@ -194,6 +196,13 @@ const DUPLICATE_RULE_REFUSAL = 'DUPLICATES_DETECTED';
 const SENDS_AFTER_A_JOB = 3;
 
 /**
+ * Rounds an update goes again without the lookups the target refused it on,
+ * as an inserted row goes without its fields: a refusal on another lookup,
+ * once the first are left out, gets a round of its own.
+ */
+const ROUNDS_WITHOUT_LOOKUPS = 3;
+
+/**
  * Whether an update a job refused goes once more by REST: refused for a lock,
  * by a duplicate rule the REST call's header waives, or with an error that
  * did not read as exactly one (`forgeBulkWrite` reads one into `errorDetails`).
@@ -231,6 +240,8 @@ type SplitHow = Pick<
 interface UpdatesLeft {
   /** Those it could not take yet, to go as they are; absent, they fail. */
   readonly again?: Record<string, unknown>[] | undefined;
+  /** Those it refused on some of their lookups, without them; absent, they fail whole. */
+  readonly without?: Record<string, unknown>[] | undefined;
 }
 
 /** What the sizes of an object's updates are kept under. */
@@ -245,6 +256,30 @@ function logFirstRefusal(report: SmallerCalls): void {
     `[forge] ${report.objectApiName}: ${who} hit ${report.limit ?? 'a Salesforce limit'} on an ` +
       `update of ${report.from} records — sending a record on its own, then smaller calls.`,
   );
+}
+
+/**
+ * A refused update as the lookups its refusal names and the rest of it, which
+ * goes again without them — or nothing when it is to fail whole: an error
+ * that names none of its lookups, or none left to send.
+ */
+function splitOnTheNamed(
+  update: Readonly<Record<string, unknown>>,
+  result: UpdateResult,
+): { named: Record<string, unknown>; rest: Record<string, unknown> } | undefined {
+  const details = result.errorDetails ?? [];
+  const isLookup = (field: string): boolean => field !== 'Id' && field in update;
+  if (details.length === 0 || !details.every((detail) => detail.fields.some(isLookup))) {
+    return undefined;
+  }
+  const refused = new Set(details.flatMap((detail) => detail.fields));
+  const named: Record<string, unknown> = {};
+  const rest: Record<string, unknown> = {};
+  for (const [field, value] of Object.entries(update)) {
+    if (field === 'Id' || refused.has(field)) named[field] = value;
+    if (field === 'Id' || !refused.has(field)) rest[field] = value;
+  }
+  return lookupsIn(rest) > 0 ? { named, rest } : undefined;
 }
 
 /** The lookups one update fills in: every field it carries but the record's Id. */
@@ -532,8 +567,9 @@ export class CycleFkPass {
   }
 
   /**
-   * Send the updates of one object by REST (`sendObject`), and again after a
-   * wait those the target could not take yet: see the module's header.
+   * Send the updates of one object by REST (`sendObject`), again after a wait
+   * those the target could not take yet, and again without them those it
+   * refused on some of their lookups: see the module's header.
    *
    * @param how - How the first of those sends is paid: see `SplitRun`.
    * @param sends - Times an update the target could not take yet goes at most.
@@ -544,9 +580,20 @@ export class CycleFkPass {
     how?: SplitHow,
     sends = UPDATE_SENDS,
   ): Promise<void> {
-    await this.resends.send(objectApiName, recordsToUpdate, sends, (updates, again, sent) =>
-      this.sendObject(objectApiName, updates, { again }, sent === 0 ? how : undefined),
-    );
+    let left = recordsToUpdate;
+    for (let round = 0; left.length > 0; round++) {
+      const without: Array<Record<string, unknown>> = [];
+      const goingWithout = round < ROUNDS_WITHOUT_LOOKUPS ? without : undefined;
+      await this.resends.send(objectApiName, left, sends, (updates, again, sent) =>
+        this.sendObject(
+          objectApiName,
+          updates,
+          { again, without: goingWithout },
+          round === 0 && sent === 0 ? how : undefined,
+        ),
+      );
+      left = without;
+    }
   }
 
   /**
@@ -676,7 +723,11 @@ export class CycleFkPass {
         }
       } else if (r.success) input.onPatched?.(objectApiName, batch[i]);
       else if (left.again && refusedForALock(r)) left.again.push(batch[i]);
-      else this.refused(objectApiName, batch[i], r, notes.get(i));
+      else {
+        const split = left.without && !notes.has(i) ? splitOnTheNamed(batch[i], r) : undefined;
+        if (split) left.without?.push(split.rest);
+        this.refused(objectApiName, split?.named ?? batch[i], r, notes.get(i));
+      }
     }
   }
 
@@ -869,12 +920,15 @@ export class CycleFkPass {
         } else if (state !== 'answered' || !result || goesAgainByRest(result)) {
           again.push(record);
         } else {
-          this.refused(objectApiName, record, result);
+          const split = splitOnTheNamed(record, result);
+          if (split) again.push(split.rest);
+          this.refused(objectApiName, split?.named ?? record, result);
         }
       });
       // The marks of what the job took go to disk before anything else is sent.
       input.onAnswered?.();
-      // What the job could not answer for goes by REST.
+      // What the job could not answer for goes by REST, and what it refused on
+      // some of its lookups goes without them.
       await this.sendByRest(objectApiName, again, undefined, SENDS_AFTER_A_JOB);
       // Never sent at 200 again: a record on its own first, then halves, out
       // of the same allowance, or left refused as the org refused them.
