@@ -7184,6 +7184,10 @@
         "explanation": "Nenhum dos registros raiz mantidos pela seleção ({{roots}}) pôde ser lido: excluídos desde então, não mais visíveis para este usuário, ou registros de outra org. Nada foi gravado, e um dataset congelado antes é mantido.",
         "action": "Clique de novo em Executar seleção."
       },
+      "datasetIncomplete": {
+        "explanation": "O dataset congelado não está completo: seus arquivos contêm menos registros do que a extração contou ({{objects}}). Nada foi gravado.",
+        "action": "Clique de novo em Executar extração ou recoloque os arquivos que faltam."
+      },
       "controlFailed": {
         "explanation": "O controle de não reidentificação falhou, e nada foi gravado.",
         "action": "Corrija o arquivo de regras pelas verificações que ele aponta como falhas e clique de novo em Executar extração."

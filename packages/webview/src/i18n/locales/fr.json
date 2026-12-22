@@ -7184,6 +7184,10 @@
         "explanation": "Aucun des enregistrements racines gardés par la sélection ({{roots}}) n'a pu être lu : supprimés depuis, devenus invisibles pour cet utilisateur, ou enregistrements d'une autre org. Rien n'a été écrit, et un jeu de données figé auparavant est conservé.",
         "action": "Cliquez de nouveau sur Lancer la sélection."
       },
+      "datasetIncomplete": {
+        "explanation": "Le jeu de données figé n'est pas complet : ses fichiers contiennent moins d'enregistrements que l'extraction n'en a comptés ({{objects}}). Rien n'a été écrit.",
+        "action": "Cliquez de nouveau sur Lancer l'extraction, ou remettez en place les fichiers qui lui manquent."
+      },
       "controlFailed": {
         "explanation": "Le contrôle de non-réidentification a échoué, et rien n'a été écrit.",
         "action": "Corrigez le fichier de règles d'après les vérifications qu'il dit en échec, puis cliquez de nouveau sur Lancer l'extraction."

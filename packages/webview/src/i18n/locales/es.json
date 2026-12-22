@@ -7184,6 +7184,10 @@
         "explanation": "No se pudo leer ninguno de los registros raíz que conservó la selección ({{roots}}): eliminados desde entonces, ya no visibles para este usuario, o registros de otra org. No se escribió nada, y se conserva un dataset congelado antes.",
         "action": "Haga clic de nuevo en Ejecutar selección."
       },
+      "datasetIncomplete": {
+        "explanation": "El dataset congelado no está completo: sus archivos contienen menos registros de los que contó la extracción ({{objects}}). No se escribió nada.",
+        "action": "Haga clic de nuevo en Ejecutar extracción, o vuelva a colocar los archivos que le faltan."
+      },
       "controlFailed": {
         "explanation": "El control de no reidentificación falló, y no se escribió nada.",
         "action": "Corrija el archivo de reglas según las comprobaciones que indica como fallidas y haga clic de nuevo en Ejecutar extracción."

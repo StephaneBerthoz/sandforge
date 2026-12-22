@@ -288,6 +288,17 @@ describe('frozenErrorWords', () => {
     expect(words).toContain('a dataset frozen before is kept. Click Run selection again.');
   });
 
+  it('names the objects a dataset lost, and says how to have it whole', () => {
+    expect(
+      frozenErrorWords({ code: 'DATASET_INCOMPLETE', objects: 'Contact 0/1' }, t, aliasOf),
+    ).toBe(
+      'The frozen dataset is not whole: its files hold fewer records than the extraction counted ' +
+        '(Contact 0/1). Nothing was written. Click Run extraction again, or put back the files ' +
+        'it lost.',
+    );
+    expect(frozenErrorWords({ code: 'DATASET_INCOMPLETE' }, t, aliasOf)).toBeUndefined();
+  });
+
   it('says a selection past its budget with the figures the host measured, the heaviest named', () => {
     expect(
       frozenErrorWords(

@@ -551,10 +551,12 @@ nothing made there —, verify's verdict is FAILED, a dry run says
 the load would be refused, a load was refused before it wrote for its production
 target (PRODUCTION_TARGET), for more records than --max-total (MAX_RECORDS), for a
 required field or a record type its configuration does not cover (LOAD_CONFIG), for
-what the target runs as it writes (AUTOMATION_NOT_ACCEPTED without
---accept-automation), for its emails (EMAILS_NOT_ACCEPTED without --accept-emails,
-FROZEN_EMAILS_EXCEEDED) or for the data storage its records take past what the
-target has left (FROZEN_STORAGE_EXCEEDED: --pilot, or a smaller dataset), or while an
+a dataset whose files hold fewer records than its manifest counts
+(DATASET_INCOMPLETE: extract it again, or put its files back), for what the target
+runs as it writes (AUTOMATION_NOT_ACCEPTED without --accept-automation), for its
+emails (EMAILS_NOT_ACCEPTED without --accept-emails, FROZEN_EMAILS_EXCEEDED) or for
+the data storage its records take past what the target has left
+(FROZEN_STORAGE_EXCEEDED: --pilot, or a smaller dataset), or while an
 earlier load of the sas into the target holds a call it stopped during that nothing
 settled (FROZEN_EARLIER_LOAD_OPEN: remove --sweep-list, then --sweep), or a removal
 stopped before its first delete at what the target runs, without
@@ -1387,14 +1389,18 @@ const NOTHING_TO_REMOVE_CODES: ReadonlySet<string> = new Set([
 /** The code of a removal the person declined at its question: nothing deleted, and no failure. */
 const REMOVAL_DECLINED = 'REMOVAL_DECLINED';
 
+/** The code of a load whose dataset holds fewer records than its manifest counts. */
+const DATASET_INCOMPLETE = 'DATASET_INCOMPLETE';
+
 /** What refuses a mute before anything is assigned, or takes back what it had. */
 const MUTE_REFUSED_CODES = ['MUTE_PRODUCTION', 'MUTE_NO_RIGHT', 'MUTE_FAILED'] as const;
 
 /**
  * The codes the handler refuses a step with before its first write, by each
- * step's error: a load for its emails, its API requests, its mute, what fires as its sweep
- * deletes or no Production Guard; a removal for what fires as it deletes, its
- * mute or Production Guard — its refusal, or its question answered no, which
+ * step's error: a load for a dataset that is not whole, its emails, its API
+ * requests, its mute, what fires as its sweep deletes or no Production Guard;
+ * a removal for what fires as it deletes, its mute or Production Guard — its
+ * refusal, or its question answered no, which
  * the removal's preview says under the same code. Any other code of the same
  * error may come after records were written, or deleted.
  */
@@ -1403,6 +1409,7 @@ const REFUSED_FIRST_CODES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
     'frozen:load:error',
     new Set([
       FROZEN_EARLIER_LOAD_OPEN,
+      DATASET_INCOMPLETE,
       'EMAILS_NOT_ACCEPTED',
       'FROZEN_EMAILS_EXCEEDED',
       API_BUDGET_EXCEEDED,
@@ -1456,9 +1463,16 @@ export function refusedFirstOf(message: Posted): RunRefusal | undefined {
   return first ? { code, message: String(message.payload?.message ?? '') } : undefined;
 }
 
-/** Whether a message is the refusal of a load's preview for what its configuration leaves undeclared. */
-function configRefusedInPreview(message: Posted): boolean {
-  return message.type === 'frozen:load:preview:error' && message.payload?.code === 'LOAD_CONFIG';
+/**
+ * Whether a message is the refusal of a load's preview that leaves no plan:
+ * what its configuration leaves undeclared, or a dataset that is not whole.
+ */
+function refusedInPreview(message: Posted): boolean {
+  const code = message.payload?.code;
+  return (
+    message.type === 'frozen:load:preview:error' &&
+    (code === 'LOAD_CONFIG' || code === DATASET_INCOMPLETE)
+  );
 }
 
 /**
@@ -3056,9 +3070,10 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
           refusals.push(refused);
         }
         if (quiet) return;
-        // What a load's dry run is refused for by its configuration is said
-        // once, on the line a load would be refused on (`previewTheLoad`).
-        if (!replay && configRefusedInPreview(message)) return;
+        // What a load's dry run is refused for by its configuration, or by a
+        // dataset that is not whole, is said once, on the line a load would be
+        // refused on (`previewTheLoad`).
+        if (!replay && refusedInPreview(message)) return;
         const lines = refused ? [refusedLine(refused)] : messageLines(message, args, words);
         // Once a stop came, the load's answer that it stopped is the stop's
         // own lines to say: run for real, a Ctrl-C just after "loading
@@ -3583,12 +3598,11 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
       FrozenLoadPlanInfo | undefined;
     // Required fields the configuration leaves empty leave no plan: said on
     // the error's line, they are among the refusals, under LOAD_CONFIG, with
-    // what else the preview found a load would be refused for, each said.
-    const gaps = posted.find(
-      (m) => m.type === 'frozen:load:preview:error' && m.payload?.code === 'LOAD_CONFIG',
-    )?.payload;
+    // what else the preview found a load would be refused for, each said. So
+    // does a dataset that is not whole, under its own code.
+    const gaps = posted.find(refusedInPreview)?.payload;
     if (plan === undefined && gaps !== undefined) {
-      const config = { code: 'LOAD_CONFIG', message: String(gaps.message ?? '') };
+      const config = { code: String(gaps.code), message: String(gaps.message ?? '') };
       // On the line a load would be refused on, as the refusals beside it: a
       // replay's says it in its own words, its error's line kept.
       if (replay) refusals.push(config);

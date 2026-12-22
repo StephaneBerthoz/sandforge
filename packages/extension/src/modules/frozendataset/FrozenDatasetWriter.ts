@@ -77,6 +77,11 @@ export class FrozenDatasetWriter {
     // by default (`sasFolder.ts`); the folder of a dataset it is given keeps
     // its mode.
     await makeSasFolder(dataDir);
+    // The manifest goes first and comes back last: it is what makes the folder
+    // a dataset. Written first, an extraction stopped between two files — the
+    // window closed, the disk full — left one that loaded as if it were whole.
+    const manifestPath = this.guard.assertOutsideRepo(path.join(dir, 'manifest.json'));
+    await fs.rm(manifestPath, { force: true });
     // A dataset is written whole. The loader reads every file of this
     // directory, so a file an earlier version left for an object this one no
     // longer carries would be loaded as part of it.
@@ -95,10 +100,6 @@ export class FrozenDatasetWriter {
       files.push(validated);
     };
 
-    const manifestPath = this.guard.assertOutsideRepo(path.join(dir, 'manifest.json'));
-    await fs.writeFile(manifestPath, serializeManifest(manifest), SAS_FILE_WRITE);
-    files.push(manifestPath);
-
     for (const objectData of dataset.objects) {
       await writeJson(path.join(dataDir, `${objectData.objectApiName}.json`), {
         objectApiName: objectData.objectApiName,
@@ -110,6 +111,8 @@ export class FrozenDatasetWriter {
     await writeJson(path.join(dir, PLATFORM_RECORDS_FILE_NAME), {
       ...(dataset.standardPricebook ? { standardPricebook: dataset.standardPricebook } : {}),
     });
+    await fs.writeFile(manifestPath, serializeManifest(manifest), SAS_FILE_WRITE);
+    files.push(manifestPath);
 
     return { dir, files };
   }

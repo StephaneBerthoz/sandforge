@@ -305,6 +305,19 @@ const ROWS: Array<RefusalRow & { org?: FrozenOrg }> = [
     coded: true,
   },
   {
+    name: 'a dataset that lost a file its manifest counts',
+    code: 'DATASET_INCOMPLETE',
+    refusalClass: 'DatasetIncompleteError',
+    ...loadOf(),
+    org: {
+      // Each of the four ways arranges the org again, on the folder already short.
+      dataset: (datasetDir) => rmSync(join(datasetDir, 'data', 'Contact.json'), { force: true }),
+    },
+    exit: FAILED_EXIT,
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
+    coded: true,
+  },
+  {
     name: 'a call an earlier load of the sas into the target stopped during, which nothing settled',
     code: 'FROZEN_EARLIER_LOAD_OPEN',
     refusalClass: 'FrozenEarlierLoadOpenError',

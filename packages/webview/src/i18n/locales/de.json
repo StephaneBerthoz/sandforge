@@ -7184,6 +7184,10 @@
         "explanation": "Keiner der von der Auswahl behaltenen Wurzeldatensätze ({{roots}}) konnte gelesen werden: seither gelöscht, für diesen Benutzer nicht mehr sichtbar oder Datensätze einer anderen Org. Es wurde nichts geschrieben, und ein zuvor eingefrorenes Dataset bleibt erhalten.",
         "action": "Klicken Sie erneut auf Auswahl starten."
       },
+      "datasetIncomplete": {
+        "explanation": "Das eingefrorene Dataset ist nicht vollständig: Seine Dateien enthalten weniger Datensätze, als die Extraktion gezählt hat ({{objects}}). Es wurde nichts geschrieben.",
+        "action": "Klicken Sie erneut auf Extraktion starten, oder legen Sie die fehlenden Dateien zurück."
+      },
       "controlFailed": {
         "explanation": "Die Kontrolle gegen Re-Identifizierung ist fehlgeschlagen, und nichts wurde geschrieben.",
         "action": "Korrigieren Sie die Regeldatei anhand der fehlgeschlagenen Prüfungen und klicken Sie dann erneut auf Extraktion starten."

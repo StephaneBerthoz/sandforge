@@ -722,7 +722,9 @@ export interface FrozenLoadErrorMessage extends BaseMessage {
 /**
  * `frozen:load:preview:error`. Extension -> WebView. What the load would be
  * refused before its first write — an entry guard (`GUARD_REFUSED`), a
- * required field left uncovered (`LOAD_CONFIG`) — or a read that failed.
+ * required field left uncovered (`LOAD_CONFIG`), a dataset whose files hold
+ * fewer records than its manifest counts (`DATASET_INCOMPLETE`) — or a read
+ * that failed.
  */
 export interface FrozenLoadPreviewErrorMessage extends BaseMessage {
   type: 'frozen:load:preview:error';

@@ -18,6 +18,7 @@ import {
   writeCountingContract,
   writeSelectionToSas,
   type FrozenDataset,
+  type FrozenManifest,
 } from '../../modules/frozendataset/index.js';
 import { SasReferenceIdMappingStore } from '../../modules/frozendataset/SasReferenceIdMappingStore.js';
 import { auditedLoadsOf } from '../../modules/frozendataset/otherSasLoads.js';
@@ -792,6 +793,44 @@ describe('FrozenDatasetHandler', () => {
         expect(asked).toMatchObject({ writeEncrypted: true });
         expect(unasked).not.toHaveProperty('writeEncrypted');
         expect(loaderLoad).toHaveBeenCalledWith(expect.objectContaining({ writeEncrypted: true }));
+      });
+
+      it('refuses, as its load does, a dataset missing an object its manifest counts', async () => {
+        // An extraction stopped between two files, or a copy cut short, left a
+        // manifest over fewer files: the object went missing from the load,
+        // which said nothing of it.
+        const { config, sasDir } = writeDataset();
+        wire(config);
+        const datasetDir = path.join(sasDir, 'dataset');
+        const manifestPath = path.join(datasetDir, 'manifest.json');
+        const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as FrozenManifest;
+        manifest.volumetry.measured = { Account: 2, Contact: 1 };
+        fs.writeFileSync(manifestPath, serializeManifest(manifest));
+        const contacts = path.join(datasetDir, 'data', 'Contact.json');
+        const held = fs.readFileSync(contacts, 'utf8');
+        fs.rmSync(contacts);
+        const [plans, loads] = [loaderPlan.mock.calls.length, loaderLoad.mock.calls.length];
+
+        await handler.handle(buildMsg('frozen:load:preview', { targetOrgId: 'org-2' }));
+        await handler.handle(buildMsg('frozen:load', { targetOrgId: 'org-2' }));
+
+        for (const type of ['frozen:load:preview:error', 'frozen:load:error']) {
+          expect(posted(deps, type).map((m) => m.payload)).toEqual([
+            expect.objectContaining({
+              code: 'DATASET_INCOMPLETE',
+              objects: 'Contact 0/1',
+              message: expect.stringContaining('Put back the files it lost'),
+            }),
+          ]);
+        }
+        expect(loaderPlan.mock.calls).toHaveLength(plans);
+        expect(loaderLoad.mock.calls).toHaveLength(loads);
+
+        // The way out it names: the file back, the preview goes through.
+        fs.writeFileSync(contacts, held);
+        loaderPlan.mockResolvedValueOnce(PLAN);
+        await handler.handle(buildMsg('frozen:load:preview', { targetOrgId: 'org-2' }));
+        expect(posted(deps, 'frozen:load:preview:response')).toHaveLength(1);
       });
 
       it('hands the loader the most records it may insert, and says a load past it refused under its own code', async () => {

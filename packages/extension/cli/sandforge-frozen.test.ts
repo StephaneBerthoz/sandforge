@@ -2778,6 +2778,7 @@ describe('refusedFirstOf', () => {
 
   it('takes the codes the handler refuses a load with before its first write', () => {
     for (const code of [
+      'DATASET_INCOMPLETE',
       'EMAILS_NOT_ACCEPTED',
       'FROZEN_EMAILS_EXCEEDED',
       'AUTOMATION_NOT_ACCEPTED',

@@ -26,6 +26,7 @@ export * from './FrozenDatasetExtractor.js';
 export * from './FrozenDatasetAnonymizer.js';
 export * from './NonReidentificationControl.js';
 export * from './manifest.js';
+export * from './FrozenDatasetReader.js';
 export * from './FrozenDatasetWriter.js';
 export * from './datasetDigest.js';
 

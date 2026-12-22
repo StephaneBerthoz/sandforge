@@ -67,6 +67,8 @@ export interface FrozenErrorPayload {
   rootObject?: unknown;
   /** The root records the selection kept, with `SELECTION_ROOTS_GONE`. */
   roots?: unknown;
+  /** The objects whose files are missing or short, with `DATASET_INCOMPLETE`: `Case 0/12`. */
+  objects?: unknown;
   /** The tier of the org an entry guard refused, with `GUARD_REFUSED`. */
   tier?: unknown;
   /** What a replay's refusal names — its checkpoint, the other org, the figures —, with `REPLAY_*`. */
@@ -173,6 +175,12 @@ export function frozenErrorWords(
       return typeof payload.roots === 'number'
         ? `${t('frozen.refusal.selectionRootsGone.explanation', { roots: payload.roots })} ${t(
             'frozen.refusal.selectionRootsGone.action',
+          )}`
+        : undefined;
+    case 'DATASET_INCOMPLETE':
+      return typeof payload.objects === 'string'
+        ? `${t('frozen.refusal.datasetIncomplete.explanation', { objects: payload.objects })} ${t(
+            'frozen.refusal.datasetIncomplete.action',
           )}`
         : undefined;
     case 'CONTROL_FAILED':

@@ -234,6 +234,7 @@ import {
   FrozenDatasetExtractor,
   FrozenDatasetLoader,
   FrozenDatasetWriter,
+  DatasetIncompleteError,
   FrozenLoadCancelledError,
   FrozenLoadFailedError,
   InsideRepoPathError,
@@ -242,7 +243,6 @@ import {
   LoadRecordsExceededError,
   MissingSaltError,
   NonReidentificationControl,
-  PLATFORM_RECORDS_FILE_NAME,
   PostLoadVerifier,
   ReloadTakesAlongError,
   SELECTION_FILE_NAME,
@@ -273,6 +273,8 @@ import {
   parsePseudonymRules,
   readCountingContract,
   readDiscoveryFromSas,
+  readFrozenDataset,
+  readWholeDataset,
   readSelectionFor,
   readSelectionFromSas,
   requiredFieldsLeftEmpty,
@@ -307,12 +309,9 @@ import {
   type FrozenLoadProgressEvent,
   type FrozenLoadReport,
   type FrozenManifest,
-  type FrozenObjectData,
-  type FrozenRecordTypeRef,
   type LoadWritten,
   type NonReidentificationReport,
   type PostLoadVerdict,
-  type PersonContactLink,
   type RecordedLoad,
   type RuleSchemaField,
   type SasReferenceIdMappingStoreOptions,
@@ -2709,71 +2708,12 @@ export class FrozenDatasetHandler implements DomainHandler {
     };
   }
 
-  /**
-   * Read the frozen artifacts written by FrozenDatasetWriter back into an
-   * engine FrozenDataset. Throws an actionable error when nothing was frozen.
-   */
-  private async readFrozenDataset(
-    datasetDir: string,
-    guard: SasPathGuard,
-  ): Promise<{ dataset: FrozenDataset; manifest: FrozenManifest }> {
-    const dir = guard.assertOutsideRepo(datasetDir);
-    const manifestPath = guard.assertOutsideRepo(path.join(dir, 'manifest.json'));
-    if (!(await pathExists(manifestPath))) {
-      throw new Error(
-        `No frozen dataset found at ${dir} — run a selection (frozen:select) then an ` +
-          'extraction (frozen:extract) first.',
-      );
-    }
-    const manifest = parseManifest(JSON.parse(await fs.readFile(manifestPath, 'utf8')));
-
-    const objects: FrozenObjectData[] = [];
-    const dataDir = guard.assertOutsideRepo(path.join(dir, 'data'));
-    if (await pathExists(dataDir)) {
-      for (const file of (await fs.readdir(dataDir)).sort()) {
-        if (!file.endsWith('.json')) continue;
-        const filePath = guard.assertOutsideRepo(path.join(dataDir, file));
-        const payload = JSON.parse(await fs.readFile(filePath, 'utf8')) as FrozenObjectData;
-        objects.push({ objectApiName: payload.objectApiName, records: payload.records });
-      }
-    }
-
-    const readOptional = async <T>(name: string, fallback: T): Promise<T> => {
-      const filePath = guard.assertOutsideRepo(path.join(dir, name));
-      if (!(await pathExists(filePath))) return fallback;
-      return JSON.parse(await fs.readFile(filePath, 'utf8')) as T;
-    };
-    const recordTypes = await readOptional<Record<string, FrozenRecordTypeRef[]>>(
-      'record-types.json',
-      {},
-    );
-    const personContactSidecar = await readOptional<PersonContactLink[]>(
-      'personcontact-sidecar.json',
-      [],
-    );
-    const platformRecords = await readOptional<{ standardPricebook?: string }>(
-      PLATFORM_RECORDS_FILE_NAME,
-      {},
-    );
-
-    return {
-      dataset: {
-        datasetVersion: manifest.version,
-        objects,
-        recordTypes,
-        personContactSidecar,
-        ...(platformRecords.standardPricebook
-          ? { standardPricebook: platformRecords.standardPricebook }
-          : {}),
-      },
-      manifest,
-    };
-  }
-
   /** Classify an engine error into an actionable bridge error code. */
   private errorCodeFor(err: unknown, fallback: string): string {
     if (err instanceof RulesFileMissingError) return 'RULES_MISSING';
-    if (err instanceof SelectionRefusedError) return err.code;
+    if (err instanceof SelectionRefusedError || err instanceof DatasetIncompleteError) {
+      return err.code;
+    }
     if (err instanceof LoadGuardError) return 'GUARD_REFUSED';
     if (err instanceof InsideRepoPathError) return 'SAS_PATH_REFUSED';
     if (err instanceof MissingSaltError) return 'SALT_MISSING';
@@ -2802,7 +2742,9 @@ export class FrozenDatasetHandler implements DomainHandler {
   private errorDetailOf(err: unknown): Record<string, unknown> | undefined {
     if (err instanceof ReplayRefused) return { params: err.params };
     if (err instanceof RulesFileMissingError) return { rulesPath: err.rulesPath };
-    if (err instanceof SelectionRefusedError) return err.params;
+    if (err instanceof SelectionRefusedError || err instanceof DatasetIncompleteError) {
+      return err.params;
+    }
     if (err instanceof LoadGuardError) return { guard: err.code, ...err.params };
     if (err instanceof InsideRepoPathError) return sasRefusalDetail(err);
     if (err instanceof VolumetryBudgetExceededError) {
@@ -3043,7 +2985,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       mappingStore: (guard) => this.mappingStoreFor(sasDir(guard), targetOrgId, guard),
       read: async (guard) => {
         const datasetDir = guard.assertOutsideRepo(this.resolveDatasetDir(config));
-        const { dataset, manifest } = await this.readFrozenDataset(datasetDir, guard);
+        const { dataset, manifest } = await readWholeDataset(datasetDir, guard);
         return { dataset, manifest, datasetDir, label: manifest.version };
       },
     };
@@ -6008,7 +5950,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       const { dataset } = extractedSince
         ? { dataset: undefined }
         : lastRun
-          ? await this.readFrozenDataset(lastRun.datasetDir, guard)
+          ? await readFrozenDataset(lastRun.datasetDir, guard)
           : await source.read(guard);
       await this.runVerification(msg, {
         orgId: parsed.targetOrgId,

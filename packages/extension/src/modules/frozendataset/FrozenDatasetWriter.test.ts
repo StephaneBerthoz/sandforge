@@ -189,6 +189,27 @@ describe('FrozenDatasetWriter', () => {
     ]);
   });
 
+  it('leaves no manifest when it stops before its last file, over a dataset frozen before too', async () => {
+    // Written first, the manifest made a dataset of whatever files stood
+    // beside it: a load took them for the whole.
+    const dir = makeTmpDir();
+    const { frozen, control, manifest } = runPipeline();
+    const writer = new FrozenDatasetWriter(new SasPathGuard(path.join(dir, 'fake-repo')));
+    const target = path.join(dir, 'dataset');
+    await writer.write(target, frozen, manifest, control);
+    expect(fs.existsSync(path.join(target, 'manifest.json'))).toBe(true);
+
+    // The last object cannot be written: its folder does not exist.
+    const stopping = {
+      ...frozen,
+      objects: [...frozen.objects, { objectApiName: 'No/Folder', records: [] }],
+    };
+    await expect(writer.write(target, stopping, manifest, control)).rejects.toThrow();
+
+    expect(fs.existsSync(path.join(target, 'data', 'Account.json'))).toBe(true);
+    expect(fs.existsSync(path.join(target, 'manifest.json'))).toBe(false);
+  });
+
   it('names the standard price book for the load to match', async () => {
     const dir = makeTmpDir();
     const { frozen, control, manifest } = runPipeline();

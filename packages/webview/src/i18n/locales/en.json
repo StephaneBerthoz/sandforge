@@ -7184,6 +7184,10 @@
         "explanation": "None of the root records the selection kept ({{roots}}) could be read: deleted since, no longer seen by this user, or records of another org. Nothing was written, and a dataset frozen before is kept.",
         "action": "Click Run selection again."
       },
+      "datasetIncomplete": {
+        "explanation": "The frozen dataset is not whole: its files hold fewer records than the extraction counted ({{objects}}). Nothing was written.",
+        "action": "Click Run extraction again, or put back the files it lost."
+      },
       "controlFailed": {
         "explanation": "The non-reidentification control failed, and nothing was written.",
         "action": "Fix the rules file by the checks it lists as failed, then click Run extraction again."
