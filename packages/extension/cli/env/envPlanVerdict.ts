@@ -112,6 +112,15 @@ export function envPlanVerdict(plan: EnvPlan, words: readonly string[]): DryRunV
     // A refusal the plan names under no code, which its lines say in its words.
     ...(plan.refusal !== undefined && refusals.length === 0 ? { alsoRefused: [plan.refusal] } : {}),
     ...(planChanges(plan) ? {} : { nothingToDo: nothingToDoLines(plan, target) }),
+    // A quick plan ran no dry run and read nothing of what the org holds:
+    // neither that an apply would go nor that it would change nothing.
+    ...(plan.quick === true
+      ? {
+          notKnown:
+            'A quick plan ran no dry run and read nothing of what the org holds: plan without ' +
+            '--quick to know whether an apply would go.',
+        }
+      : {}),
     realRun: { tool: 'env', words: applyWords(words, out) },
   };
 }

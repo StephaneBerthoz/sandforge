@@ -132,3 +132,14 @@ describe('what a plan that would change nothing ends on', () => {
     ]);
   });
 });
+
+describe('what a quick plan ends on', () => {
+  it('says neither that an apply would go nor that it would change nothing: a quick plan read neither', () => {
+    for (const actions of [[action('accounts', 'keep')], [action('accounts', 'create')]]) {
+      expect(endOf(plan({ quick: true, actions }))).toEqual([
+        'A quick plan ran no dry run and read nothing of what the org holds: plan without ' +
+          '--quick to know whether an apply would go.',
+      ]);
+    }
+  });
+});

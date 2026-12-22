@@ -48,6 +48,11 @@ export interface DryRunVerdict {
   notes?: readonly string[];
   /** Said in place of the line when a real run would change nothing, and what it would leave as it is. */
   nothingToDo?: readonly string[];
+  /**
+   * Said in place of the line, and of `nothingToDo`, when the dry run read
+   * too little to know whether a real run would go: a quick plan's.
+   */
+  notKnown?: string;
   /** Whether the lines just above end on the refusals, whose codes alone are said again. */
   refusalsSaidAbove?: boolean;
 }
@@ -142,6 +147,7 @@ export function dryRunVerdictLines(verdict: DryRunVerdict): string[] {
   }
   if (refusals.length + also.length === 0) {
     if (verdict.unfinished !== undefined) return lines;
+    if (verdict.notKnown !== undefined) return [...lines, verdict.notKnown];
     if (verdict.nothingToDo !== undefined) return [...lines, ...verdict.nothingToDo];
     lines.push(
       'A real run would go. To run it:',
