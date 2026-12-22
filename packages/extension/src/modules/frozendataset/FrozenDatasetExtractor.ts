@@ -1044,15 +1044,22 @@ export class FrozenDatasetExtractor {
    * out. Left out with the others, it took every standard price with it, and
    * the lines priced from it.
    *
-   * @returns The source id of the standard book, when prices were read.
+   * A dossier priced from the standard book alone has no other price to read,
+   * and the book is still named for the load: unnamed, it went into the target
+   * as a new book called like the standard one, and every price in it was
+   * refused for want of a standard price.
+   *
+   * @returns The source id of the standard book, when the dataset holds it.
    */
   private async addStandardPrices(
     options: FrozenExtractionOptions,
     recordsByObject: Map<string, Map<string, Record<string, unknown>>>,
     asOfWhere: string,
   ): Promise<string | undefined> {
-    const entries = recordsByObject.get(PRICEBOOK_ENTRY_OBJECT);
-    if (!entries || entries.size === 0) return undefined;
+    const entries =
+      recordsByObject.get(PRICEBOOK_ENTRY_OBJECT) ?? new Map<string, Record<string, unknown>>();
+    let books = recordsByObject.get(PRICEBOOK_OBJECT);
+    if (entries.size === 0 && (books?.size ?? 0) === 0) return undefined;
     const [book] = await this.query(STANDARD_PRICEBOOK_SOQL);
     const standardId = typeof book?.Id === 'string' ? book.Id : undefined;
     if (!standardId) return undefined;
@@ -1070,15 +1077,22 @@ export class FrozenDatasetExtractor {
         .join('|');
     const productIds = new Set<string>();
     const pricedPairs = new Set<string>();
+    let pricedFromStandard = false;
     for (const row of entries.values()) {
-      if (row[PRICEBOOK_ENTRY_BOOK_FIELD] === standardId) continue;
+      if (row[PRICEBOOK_ENTRY_BOOK_FIELD] === standardId) {
+        pricedFromStandard = true;
+        continue;
+      }
       const product = row[PRICEBOOK_ENTRY_PRODUCT_FIELD];
       if (typeof product === 'string' && product !== '') {
         productIds.add(product);
         pricedPairs.add(pairOf(row));
       }
     }
-    if (productIds.size === 0) return undefined;
+    // Named by no price, it is the one the dossier's records brought, or none.
+    if (productIds.size === 0 && !pricedFromStandard) {
+      return books?.has(standardId) ? standardId : undefined;
+    }
 
     const read = async (
       objectApiName: string,
@@ -1092,7 +1106,6 @@ export class FrozenDatasetExtractor {
       return this.query(`SELECT ${select} FROM ${objectApiName} WHERE ${where}${bound}`);
     };
 
-    let books = recordsByObject.get(PRICEBOOK_OBJECT);
     if (!books) {
       books = new Map();
       recordsByObject.set(PRICEBOOK_OBJECT, books);
@@ -1102,6 +1115,8 @@ export class FrozenDatasetExtractor {
         books.set(standardId, withoutEnvelope(row));
       }
     }
+
+    if (productIds.size === 0) return standardId;
 
     // The products laid over as many statements as a request URI holds. Cut
     // into lists of two hundred, a statement grows with the field list written

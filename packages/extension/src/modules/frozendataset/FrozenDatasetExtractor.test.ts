@@ -1852,6 +1852,71 @@ describe('FrozenDatasetExtractor — the catalog a dossier draws on', () => {
     ]);
   });
 
+  /** The same opportunity priced from the standard price book, as an org with no other sells. */
+  function pricedFromTheStandardBook(): Record<string, FakeRow[]> {
+    return {
+      ...pricedDossier(),
+      Opportunity: [{ Id: OPPORTUNITY, Pricebook2Id: STANDARD_BOOK }],
+      OpportunityLineItem: [
+        { Id: LINE, OpportunityId: OPPORTUNITY, PricebookEntryId: STANDARD_PRICE },
+      ],
+    };
+  }
+
+  it('names the standard price book of a dossier priced from it alone', async () => {
+    // Unnamed, the load wrote it as a new price book of the same name, and the
+    // target refused every price in it: "create a standard price first".
+    const dataset = await extractorOver(pricedFromTheStandardBook(), lineFields).extract({
+      ...makeOptions(makeTmpDir(), []),
+      rootObject: 'Opportunity',
+      rootRecordIds: [OPPORTUNITY],
+      graph: upToTheLines(),
+    });
+
+    expect(sourceIdsOf(dataset, 'PricebookEntry')).toEqual([STANDARD_PRICE]);
+    expect(sourceIdsOf(dataset, 'Pricebook2')).toEqual([STANDARD_BOOK]);
+    expect(dataset.standardPricebookSourceId).toBe(STANDARD_BOOK);
+  });
+
+  it('reads that book when excludedObjects names the price books', async () => {
+    const dataset = await extractorOver(pricedFromTheStandardBook(), lineFields).extract({
+      ...makeOptions(makeTmpDir(), []),
+      rootObject: 'Opportunity',
+      rootRecordIds: [OPPORTUNITY],
+      graph: upToTheLines(),
+      excludedObjects: ['Pricebook2'],
+    });
+
+    expect(sourceIdsOf(dataset, 'Pricebook2')).toEqual([STANDARD_BOOK]);
+    expect(dataset.standardPricebookSourceId).toBe(STANDARD_BOOK);
+    expect(dataset.exclusionCosts).toBeUndefined();
+  });
+
+  it.each([
+    { book: 'the standard', id: STANDARD_BOOK, named: STANDARD_BOOK },
+    { book: 'another', id: BOOK, named: undefined },
+  ])('tells $book price book of an opportunity without lines', async ({ id: bookId, named }) => {
+    const dataset = await extractorOver(
+      {
+        ...pricedDossier(),
+        Opportunity: [{ Id: OPPORTUNITY, Pricebook2Id: bookId }],
+        OpportunityLineItem: [],
+      },
+      lineFields,
+    ).extract({
+      ...makeOptions(makeTmpDir(), []),
+      rootObject: 'Opportunity',
+      rootRecordIds: [OPPORTUNITY],
+      graph: graphOf(
+        [makeNode('Opportunity', 0), makeNode('Pricebook2', 1)],
+        [edge('Pricebook2', 'Opportunity', 'Opportunities')],
+      ),
+    });
+
+    expect(sourceIdsOf(dataset, 'Pricebook2')).toEqual([bookId]);
+    expect(dataset.standardPricebookSourceId).toBe(named);
+  });
+
   it('says nothing of an exclusion that costs the dataset nothing', async () => {
     const dataset = await extractorOver(pricedDossier(), lineFields).extract({
       ...makeOptions(makeTmpDir(), []),
