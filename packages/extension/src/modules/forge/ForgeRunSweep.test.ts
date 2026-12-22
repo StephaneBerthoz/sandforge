@@ -3137,7 +3137,8 @@ describe('what a sweep keeps for what someone hung under what it takes', () => {
     expect(outcome.objects.find((o) => o.objectApiName === 'Case')).toMatchObject({
       deleted: 0,
       keptDependents: 1,
-      heldBy: ['FeedItem', 'FeedComment'],
+      // The task is a colleague's, made under the case as the run wrote.
+      heldBy: ['Task', 'FeedItem', 'FeedComment'],
     });
   });
 });

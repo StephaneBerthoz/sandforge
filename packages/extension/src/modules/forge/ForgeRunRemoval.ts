@@ -3063,6 +3063,15 @@ function spanOfItsDates(
   return { start, end };
 }
 
+/**
+ * The kinds of user the platform itself works as, whose records come with the
+ * run: its asynchronous automation, and its own integrations.
+ */
+const PLATFORM_USER_TYPES: ReadonlySet<string> = new Set([
+  'AutomatedProcess',
+  'CloudIntegrationUser',
+]);
+
 /** What the dependents check knows of the removal under way. */
 interface DependentsContext {
   /** Keys of every record the run created. */
@@ -3418,6 +3427,10 @@ class DependentsCheck {
    * describes ({@link ofOtherParts}).
    */
   private readonly cascadeEnds = new Map<string, Promise<string[]>>();
+  /** Keys of the users {@link readWhoAdded} asked the org about. */
+  private readonly creatorsRead = new Set<string>();
+  /** Of those, someone else than the run's user, and not one the platform works as. */
+  private readonly someoneElse = new Set<string>();
 
   constructor(
     private readonly org: RemovalOrg,
@@ -3862,6 +3875,7 @@ class DependentsCheck {
           unchecked: false,
         };
       }
+      await this.readWhoAdded(answer.records);
       const holding = new Set<string>();
       const automation: AutomationHolder[] = [];
       const along: Array<{ parent: string; key: string }> = [];
@@ -4331,6 +4345,44 @@ class DependentsCheck {
   }
 
   /**
+   * Of the records just read, note who created one while the run went that is
+   * someone else than its user: a person, or a user an integration logs in
+   * as, never one the platform works as. One the org does not tell of is
+   * taken for someone: what it made is kept rather than deleted unsaid.
+   */
+  private async readWhoAdded(records: readonly unknown[]): Promise<void> {
+    const { runRecords, runStart, runEnd, runUser } = this.context;
+    if (runUser === undefined) return;
+    const unknown = new Map<string, string>();
+    for (const record of records) {
+      const row = (record ?? {}) as Record<string, unknown>;
+      if (typeof row.Id !== 'string' || typeof row.CreatedById !== 'string') continue;
+      const creator = recordKey(row.CreatedById);
+      if (creator === runUser || this.creatorsRead.has(creator)) continue;
+      const created = epochOf(row.CreatedDate);
+      if (!(created >= runStart && created <= runEnd) || runRecords.has(recordKey(row.Id)))
+        continue;
+      unknown.set(creator, row.CreatedById);
+    }
+    if (unknown.size === 0) return;
+    const ofThePlatform = new Set<string>();
+    try {
+      const users = await readRecordsById(this.org, 'User', ['UserType'], [...unknown.values()]);
+      for (const user of users) {
+        if (typeof user.Id === 'string' && PLATFORM_USER_TYPES.has(String(user.UserType))) {
+          ofThePlatform.add(recordKey(user.Id));
+        }
+      }
+    } catch {
+      // Not told: each is taken for someone.
+    }
+    for (const creator of unknown.keys()) {
+      this.creatorsRead.add(creator);
+      if (!ofThePlatform.has(creator)) this.someoneElse.add(creator);
+    }
+  }
+
+  /**
    * Whether a dependent record stays in the org once the removal is through.
    *
    * One of the run's own stays when its object has been through the removal
@@ -4341,7 +4393,9 @@ class DependentsCheck {
    *   moved it under a record the run did;
    * - one created while the run went and not modified since came with the
    *   run — a person account's contact, a task a flow opened on insert — and
-   *   goes with it;
+   *   goes with it, unless someone else than the run's user made it
+   *   (`readWhoAdded`): a contact a colleague added under an account of the
+   *   run as it wrote went with the account, said nowhere;
    * - one added or modified since the run stays, unless the request includes
    *   what changed since the run. Editing a cloned record adds records of its
    *   own — a tracked change in its feed — and a request that asks for the
@@ -4456,7 +4510,9 @@ class DependentsCheck {
       if (asked) asked.byRemoval = true;
       return false;
     }
-    if (modified <= runEnd) return false;
+    if (modified <= runEnd && !(creator !== undefined && this.someoneElse.has(creator))) {
+      return false;
+    }
     // Created while the run went and last modified by a removal of it, as
     // its user, while that removal went: the org's answer to what the
     // removal deleted, not a change since the run. Deleting a quote line of

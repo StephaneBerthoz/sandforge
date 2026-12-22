@@ -3596,6 +3596,64 @@ describe('removeRunRecords', () => {
       expect(org.has('Contact', id('003', 9))).toBe(true);
     });
 
+    describe('with a task made under the account while the run wrote, by another user than the run’s', () => {
+      const MADE = '2026-09-20T10:00:03.000+0000';
+
+      /** The account of the run, and the task `UserType` made under it as the run wrote. */
+      function taskBy(userType: string): { org: FakeOrg; plan: ForgeRunObjectRecords[] } {
+        const { org, plan } = accountWithContacts();
+        org.add('User', { Id: COLLEAGUE, UserType: userType });
+        org.add('Task', {
+          Id: id('00T', 1),
+          WhatId: id('001', 1),
+          CreatedDate: MADE,
+          LastModifiedDate: MADE,
+          CreatedById: COLLEAGUE,
+          LastModifiedById: COLLEAGUE,
+        });
+        return { org, plan };
+      }
+
+      it('keeps a colleague’s, and the account it hangs from, unless told to include what changed', async () => {
+        const { org, plan } = taskBy('Standard');
+
+        const outcome = await removeRunRecords(org, plan, options({ runUserId: USER }));
+
+        expect(outcome.objects[1]).toMatchObject({
+          objectApiName: 'Account',
+          deleted: 0,
+          keptDependents: 1,
+          heldBy: ['Task'],
+        });
+        expect(org.has('Task', id('00T', 1))).toBe(true);
+
+        const asked = await removeRunRecords(
+          org,
+          [plan[1]],
+          options({ runUserId: USER, includeChanged: true }),
+        );
+        expect(asked.objects[0]).toMatchObject({ deleted: 1 });
+        expect(org.has('Task', id('00T', 1))).toBe(false);
+      });
+
+      it('lets go what the org’s own automation user made', async () => {
+        const { org, plan } = taskBy('AutomatedProcess');
+
+        const outcome = await removeRunRecords(org, plan, options({ runUserId: USER }));
+
+        expect(outcome.objects[1]).toMatchObject({ deleted: 1, keptDependents: 0 });
+      });
+
+      it('keeps it when the org does not say whose user that is', async () => {
+        const { org, plan } = taskBy('AutomatedProcess');
+        org.failingQueries.push(/ FROM User /);
+
+        const outcome = await removeRunRecords(org, plan, options({ runUserId: USER }));
+
+        expect(outcome.objects[1]).toMatchObject({ deleted: 0, keptDependents: 1 });
+      });
+    });
+
     it('keeps a parent someone else added a record under while the removal ran, and that record', async () => {
       // A colleague logs a task on the cloned account while the removal is
       // deleting its contacts: created once the removal started, and still
