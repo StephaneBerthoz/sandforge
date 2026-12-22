@@ -6,6 +6,7 @@ import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
 import { SasPathGuard, findRepoRoot } from './SasPathGuard.js';
 import { SasReferenceIdMappingStore } from './SasReferenceIdMappingStore.js';
+import { loadRecordsLeft } from './loadRecords.js';
 import {
   FrozenDatasetLoader,
   ReloadTakesAlongError,
@@ -275,3 +276,70 @@ describe('a Frozen reload that finds a record again but not what its lookup name
     expect(org.rows('Project__c').map((project) => project.Account__c)).toEqual(accounts);
   });
 });
+
+describe('a Frozen reload of records that share an identity key', () => {
+  it('finds each again apart, keeps them all and their children under each, and still names them as the load\'s', async () => {
+    // Matched on one account, the second was purged, both contacts went
+    // under the first, and the account kept was no longer named as created.
+    const dataset = ds({
+      Account: {
+        'Account-000001': { Name: 'Atlas Conseil' },
+        'Account-000002': { Name: 'Atlas Conseil' },
+      },
+      Contact: {
+        'Contact-000001': { LastName: 'Perrin', AccountId: 'Account-000001' },
+        'Contact-000002': { LastName: 'Renard', AccountId: 'Account-000002' },
+      },
+    });
+    const { org, deps, options } = await loadedOnce({ identityKeys: { Account: ['Name'] } }, dataset);
+    const accounts = org.rows('Account').map((account) => account.Id);
+
+    const report = await new FrozenDatasetLoader(deps).load({ ...options, reload: true });
+
+    expect(report.status).toBe('completed');
+    expect(org.rows('Account').map((account) => account.Id)).toEqual(accounts);
+    expect(org.rows('Contact').map((contact) => [contact.LastName, contact.AccountId])).toEqual([
+      ['Perrin', accounts[0]],
+      ['Renard', accounts[1]],
+    ]);
+    const last = (await deps.mappingStore.recordedLoads()).at(-1);
+    expect(loadRecordsLeft(last!).find((o) => o.objectApiName === 'Account')?.ids).toHaveLength(2);
+  });
+
+  it('inserts those the target holds fewer of, and gives none of the target\'s records to two', async () => {
+    const twoNamed = ds({
+      Account: {
+        'Account-000001': { Name: 'Atlas Conseil' },
+        'Account-000002': { Name: 'Atlas Conseil' },
+      },
+    });
+    const { org, deps, options } = await loadedOnce(
+      { identityKeys: { Account: ['Name'] } },
+      ds({ Account: { 'Account-000001': { Name: 'Atlas Conseil' } } }),
+    );
+    const [kept] = org.rows('Account').map((account) => account.Id);
+
+    const plan = await new FrozenDatasetLoader(deps).planLoad({
+      ...options,
+      dataset: twoNamed,
+      reload: true,
+    });
+    const report = await new FrozenDatasetLoader(deps).load({
+      ...options,
+      dataset: twoNamed,
+      reload: true,
+    });
+
+    expect(plan.perObject.find((o) => o.objectApiName === 'Account')).toMatchObject({
+      toInsert: 1,
+      reusedByKeys: 1,
+    });
+    expect(report.perObject.find((o) => o.objectApiName === 'Account')).toMatchObject({
+      inserted: 1,
+      reused: 1,
+    });
+    expect(org.rows('Account')).toHaveLength(2);
+    expect(org.rows('Account')[0].Id).toBe(kept);
+  });
+});
+

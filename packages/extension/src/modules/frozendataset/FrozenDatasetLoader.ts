@@ -170,6 +170,7 @@ import {
 import type { FrozenManifest } from './manifest.js';
 import { journalCallsOf } from './loadJournalCalls.js';
 import { refuseOnEarlierLoadOpen } from './earlierLoadOpen.js';
+import { findByKeys as findRecordsByKeys, type KeyedRecord } from './keyedLookup.js';
 import {
   ReloadTakesAlongError,
   foundUnderThePurge as readUnderThePurge,
@@ -962,17 +963,6 @@ function objectFromMappingKey(referenceId: string): string {
   }
   const dash = referenceId.lastIndexOf('-');
   return dash > 0 ? referenceId.slice(0, dash) : 'Unknown';
-}
-
-/** Quote a scalar dataset value for SOQL. */
-function soqlLiteral(value: unknown): string {
-  if (typeof value === 'number') {
-    return String(value);
-  }
-  if (typeof value === 'boolean') {
-    return value ? 'TRUE' : 'FALSE';
-  }
-  return `'${sanitizeSoqlValue(String(value))}'`;
 }
 
 /** Ids per `IN` list in the load's own reads of the target. */
@@ -1861,7 +1851,7 @@ export class FrozenDatasetLoader {
       // why. See `running.endOpenLine`.
       running.endOpenLine = (stoppedBy) =>
         emit(endOfACheck('reload', 10, 'Reference data not reused', stoppedBy));
-      await this.reuseByIdentityKeys(options, loading, mapping, reused);
+      await this.reuseByIdentityKeys(options, loading, mapping, reused, previousLoads);
       for (const key of reused) reusedByKeys.add(key);
       // Ended here, with what it reused, before the catalog is looked up; the
       // purge has a line of its own once the required fields are checked.
@@ -3606,7 +3596,9 @@ export class FrozenDatasetLoader {
     working: FrozenDataset,
     mapping: Map<string, string>,
     reused: Set<string>,
+    earlier: readonly PreviousLoad[],
   ): Promise<void> {
+    const wrote = new Map(earlier.flatMap((previous) => [...previous.mapping]));
     for (const [objectApiName, keyFields] of Object.entries(this.config.identityKeys ?? {})) {
       const records = working.objects.find((o) => o.objectApiName === objectApiName)?.records ?? [];
       for (const [referenceId, realId] of await this.findByKeys(
@@ -3614,6 +3606,8 @@ export class FrozenDatasetLoader {
         objectApiName,
         keyFields,
         records,
+        mapping,
+        wrote,
       )) {
         mapping.set(referenceId, realId);
         reused.add(referenceId);
@@ -3621,42 +3615,17 @@ export class FrozenDatasetLoader {
     }
   }
 
-  /**
-   * The target record each of `records` matches on every one of `keyFields`,
-   * by referenceId; a record leaving a key field empty is not looked up.
-   */
-  private async findByKeys(
+  /** What the target holds of `records` under `keyFields`: see {@link findRecordsByKeys}. */
+  private findByKeys(
     orgId: string,
     objectApiName: string,
     keyFields: readonly string[],
-    records: ReadonlyArray<{ referenceId: string; fields: Record<string, unknown> }>,
+    records: readonly KeyedRecord[],
+    mapping: ReadonlyMap<string, string>,
+    earlier?: ReadonlyMap<string, string>,
   ): Promise<Map<string, string>> {
-    const found = new Map<string, string>();
-    const candidates = records.filter((r) => keyFields.every((f) => !leftEmpty(r.fields[f])));
-    if (candidates.length === 0) return found;
-    const selectFields = ['Id', ...keyFields].map(assertSoqlIdentifier).join(', ');
-    const matched = new Map<string, string>(); // tupleKey → real Id
-    const CHUNK = 100;
-    for (let i = 0; i < candidates.length; i += CHUNK) {
-      const where = candidates
-        .slice(i, i + CHUNK)
-        .map(
-          (r) =>
-            `(${keyFields.map((f) => `${assertSoqlIdentifier(f)} = ${soqlLiteral(r.fields[f])}`).join(' AND ')})`,
-        )
-        .join(' OR ');
-      const soql = `SELECT ${selectFields} FROM ${assertSoqlIdentifier(objectApiName)} WHERE ${where}`;
-      for (const row of await this.deps.orgAccess.query(orgId, soql)) {
-        if (typeof row.Id === 'string') {
-          matched.set(tupleKey(keyFields.map((f) => row[f])), row.Id);
-        }
-      }
-    }
-    for (const record of candidates) {
-      const realId = matched.get(tupleKey(keyFields.map((f) => record.fields[f])));
-      if (realId) found.set(record.referenceId, realId);
-    }
-    return found;
+    const reads = { query: (soql: string) => this.deps.orgAccess.query(orgId, soql) };
+    return findRecordsByKeys(reads, objectApiName, keyFields, records, mapping, earlier);
   }
 
   /**
@@ -3824,7 +3793,7 @@ export class FrozenDatasetLoader {
         `${objectApiName}: ${empty.length} not looked up, ${fields.join(', ')} left empty`,
       );
     }
-    const found = await this.findByKeys(orgId, objectApiName, keyFields, asWritten);
+    const found = await this.findByKeys(orgId, objectApiName, keyFields, asWritten, mapping);
     for (const [referenceId, realId] of found) {
       mapping.set(referenceId, realId);
       reused.add(referenceId);
@@ -7031,11 +7000,6 @@ function findRecord(dataset: FrozenDataset, referenceId: string): FrozenRecord |
     }
   }
   return undefined;
-}
-
-/** Composite identity-key tuple as a stable string. */
-function tupleKey(values: unknown[]): string {
-  return JSON.stringify(values.map((v) => (v === undefined ? null : v)));
 }
 
 /** True when the DML errors match the configured native duplicate markers. */
