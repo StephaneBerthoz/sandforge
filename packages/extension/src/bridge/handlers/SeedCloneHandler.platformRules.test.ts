@@ -98,6 +98,7 @@ const KEY_PREFIX: Readonly<Record<string, string>> = {
   Order: '801',
   OrderItem: '802',
   Contract: '800',
+  Case: '500',
 };
 
 /** The statuses of an order or a contract, as `OrderStatus` and `ContractStatus` list them. */
@@ -287,7 +288,7 @@ async function clone(source: Org, target: Org, objects: string[]) {
   await handler.handle(message('seed:clone:execute', payload));
   const answers = vi
     .mocked(handlerDeps.broker.postToWebview)
-    .mock.calls.map(([posted]) => posted as { type: string; payload: unknown });
+    .mock.calls.map(([posted]) => posted as unknown as { type: string; payload: unknown });
   const answered = answers.find((posted) => posted.type === 'seed:clone:execute:response');
   if (!answered) throw new Error(`the clone gave no result: ${JSON.stringify(answers.at(-1))}`);
   const result = answered.payload as CloneExecutionResult;
@@ -531,6 +532,84 @@ describe('SeedCloneHandler, what a target takes of a copy', () => {
       const run = await clone(source(), { fields: orgFields(), rows: {} }, ['Contract', 'Order']);
 
       expect(run.preview.draftsFirst).toEqual(['Contract', 'Order']);
+    });
+  });
+
+  describe('record types, whose ids differ between two orgs', () => {
+    // The captured describe is of an org with no record type on Case.
+    const caseFields = (): Field[] => [
+      ...fieldsOf('Case', ['Subject']),
+      { ...custom('RecordTypeId'), type: 'reference', referenceTo: ['RecordType'] },
+    ];
+    const cases = (...types: Array<string | null>): Row[] =>
+      types.map((RecordTypeId, i) => ({
+        Id: `500S0000000000${i}AAA`,
+        Subject: `Case ${i}`,
+        RecordTypeId,
+      }));
+
+    it('go in under the one of the same API name in the target, and a case of no type without one', async () => {
+      const source: Org = {
+        fields: { Case: caseFields() },
+        rows: { Case: cases('012S00000000001AAA', '012S00000000002AAA', null) },
+        recordTypes: {
+          Case: [
+            recordType('012S00000000001AAA', 'Support'),
+            recordType('012S00000000002AAA', 'Billing'),
+          ],
+        },
+      };
+      const target: Org = {
+        fields: { Case: caseFields() },
+        rows: {},
+        recordTypes: {
+          Case: [
+            recordType('012T00000000008AAA', 'Billing'),
+            recordType('012T00000000009AAA', 'Support'),
+          ],
+        },
+      };
+
+      const run = await clone(source, target, ['Case']);
+
+      expect(run.result).toMatchObject({ status: 'success', totalInserted: 3, totalFailed: 0 });
+      expect(run.created('Case')).toEqual([
+        { Subject: 'Case 0', RecordTypeId: '012T00000000009AAA' },
+        { Subject: 'Case 1', RecordTypeId: '012T00000000008AAA' },
+        { Subject: 'Case 2' },
+      ]);
+    });
+
+    it('hold back only the records of a type the target lacks, and say which to create', async () => {
+      const source: Org = {
+        fields: { Case: caseFields() },
+        rows: { Case: cases('012S00000000001AAA', '012S00000000002AAA') },
+        recordTypes: {
+          Case: [
+            recordType('012S00000000001AAA', 'Support'),
+            recordType('012S00000000002AAA', 'Billing'),
+          ],
+        },
+      };
+      const target: Org = {
+        fields: { Case: caseFields() },
+        rows: {},
+        recordTypes: { Case: [recordType('012T00000000009AAA', 'Support')] },
+      };
+
+      const run = await clone(source, target, ['Case']);
+
+      expect(run.result).toMatchObject({ status: 'partial', totalInserted: 1, totalFailed: 1 });
+      expect(run.created('Case')).toHaveLength(1);
+      expect(run.of('Case')?.errors).toEqual([
+        {
+          sourceId: '500S00000000001AAA',
+          message:
+            'RECORD_TYPE_UNMAPPED: 1 Case record uses record type Billing, which has no active ' +
+            'Case record type of that API name in the target org. Create or activate record type ' +
+            'Billing on Case in the target org.',
+        },
+      ]);
     });
   });
 });

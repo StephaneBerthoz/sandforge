@@ -46,6 +46,7 @@ import { keepRunUser } from '../../modules/sync/runUser.js';
 import { CloneReferenceLinker } from '../../modules/seed/CloneReferenceLinker.js';
 import type { DescribeSObjectResultLike } from '../../modules/seed/CloneReferenceLinker.js';
 import { CloneDraftStatuses, startsAsDraft } from '../../modules/seed/cloneDraftStatuses.js';
+import { mapCloneRecordTypes } from '../../modules/seed/cloneRecordTypes.js';
 import {
   holdsPersonAccounts,
   leaveOutForAccountKind,
@@ -84,7 +85,7 @@ import {
   carriesRecordType,
   findUnavailableRecordTypes,
   parseRecordTypeInfos,
-  recordTypeBlockedMessage,
+  recordTypeBlockedMessageWithoutMapping,
   type RecordTypeAvailability,
 } from '../../core/metadata/recordTypeAvailability.js';
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
@@ -1502,6 +1503,8 @@ export class SeedCloneHandler implements DomainHandler {
       // org, as the preview does: the org's answer names neither.
       const describeMap = new Map<string, DescribeSObjectResultLike>();
       const sourceDescribes = new Map<string, DescribeSObjectResultLike>();
+      /** The source's record types, by object: the target's are matched to them by API name. */
+      const sourceRecordTypes = new Map<string, RecordTypeAvailability[]>();
       /** The target's fields, by object, as the contact points are found in them. */
       const targetFields = new Map<string, readonly FieldInfo[]>();
       for (const name of objectNames) {
@@ -1513,6 +1516,7 @@ export class SeedCloneHandler implements DomainHandler {
         checkApiLimits(sourceConn.limitInfo, `seed:clone:execute describe ${name} in the source`);
         describeMap.set(name, describe as DescribeSObjectResultLike);
         sourceDescribes.set(name, sourceDescribe as DescribeSObjectResultLike);
+        sourceRecordTypes.set(name, parseRecordTypeInfos(sourceDescribe.recordTypeInfos));
         targetFields.set(
           name,
           targetWriteFieldsOf(describe as unknown as Parameters<typeof targetWriteFieldsOf>[0])
@@ -2082,11 +2086,20 @@ export class SeedCloneHandler implements DomainHandler {
           globalIdMap,
         );
 
-        // A clone copies `RecordTypeId` as it read it, and a type closed to
-        // the running user in the target refuses every record carrying it with
-        // an INVALID_CROSS_REFERENCE_KEY that names the id and not the reason.
-        // A clone leaves a reference it cannot resolve for Salesforce to
-        // refuse rather than change it, so there is no default to fall back
+        /** The rows not sent, by their source id, with why: counted failed. */
+        const notSent = new Map<string, string>();
+        mapCloneRecordTypes(
+          objectApiName,
+          writeRecords,
+          sourceRecordTypes.get(objectApiName) ?? [],
+          targetObjects.get(objectApiName)?.recordTypes ?? [],
+        ).forEach((why, i) => {
+          if (why !== undefined) notSent.set(String(sourceRecords[i]?.['Id']), why);
+        });
+
+        // A type closed to the running user in the target refuses every
+        // record carrying it with an INVALID_CROSS_REFERENCE_KEY that names
+        // the id and not the reason. A clone has no other type to fall back
         // on: the object is held back whole, before any of it is written, with
         // what to change in the target.
         const heldBack = findUnavailableRecordTypes(
@@ -2109,7 +2122,7 @@ export class SeedCloneHandler implements DomainHandler {
               const first = sourceRecords.find((_, i) => carriesRecordType(writeRecords[i], [use]));
               return {
                 sourceId: typeof first?.['Id'] === 'string' ? first['Id'] : use.recordTypeId,
-                message: recordTypeBlockedMessage(use),
+                message: recordTypeBlockedMessageWithoutMapping(use),
               };
             }),
           });
@@ -2140,8 +2153,7 @@ export class SeedCloneHandler implements DomainHandler {
           writtenAs: (sourceId) => globalIdMap.get(sourceId),
           query: readTarget,
         });
-        /** The rows not sent, by their source id, with why: counted failed. */
-        const notSent = personContacts.heldBack;
+        for (const [id, why] of personContacts.heldBack) notSent.set(id, why);
         if (notSent.size > 0) {
           const sent = sourceRecords.map((record) => !notSent.has(String(record['Id'])));
           sourceRecords = sourceRecords.filter((_, i) => sent[i]);

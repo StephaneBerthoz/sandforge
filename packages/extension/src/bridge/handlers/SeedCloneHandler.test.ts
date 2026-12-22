@@ -700,7 +700,7 @@ describe('SeedCloneHandler', () => {
                   message:
                     'RECORD_TYPE_UNAVAILABLE: 1 Account record uses record type Partner, which the ' +
                     'running user cannot use in the target org. Give the running user access to ' +
-                    'record type Partner on Account, or map it to one they have.',
+                    'record type Partner on Account.',
                 },
               ],
             },
