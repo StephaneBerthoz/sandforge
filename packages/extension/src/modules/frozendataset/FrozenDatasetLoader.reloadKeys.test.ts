@@ -1,0 +1,277 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
+import { parseSoql, selectFrom } from '../../test/memorySoql.js';
+import { SasPathGuard, findRepoRoot } from './SasPathGuard.js';
+import { SasReferenceIdMappingStore } from './SasReferenceIdMappingStore.js';
+import {
+  FrozenDatasetLoader,
+  ReloadTakesAlongError,
+  type FrozenDatasetLoaderDeps,
+} from './FrozenDatasetLoader.js';
+import type { FrozenDataset } from './types.js';
+import type {
+  FrozenDmlWriter,
+  FrozenLoadConfig,
+  TargetFieldDescribe,
+  TargetObjectDescribe,
+} from './loadTypes.js';
+
+const repoRoot = findRepoRoot(process.cwd());
+const tmpDirs: string[] = [];
+
+afterEach(() => {
+  while (tmpDirs.length > 0) {
+    fs.rmSync(tmpDirs.pop() as string, { recursive: true, force: true });
+  }
+});
+
+type Row = Record<string, unknown>;
+
+/** The key prefix of each object's ids, as an org gives them. */
+const PREFIX: Readonly<Record<string, string>> = {
+  Account: '001',
+  Contact: '003',
+  Project__c: 'a01',
+};
+
+function field(overrides: Partial<TargetFieldDescribe>): TargetFieldDescribe {
+  return {
+    name: 'Field__c',
+    type: 'string',
+    createable: true,
+    nillable: true,
+    defaultedOnCreate: false,
+    ...overrides,
+  };
+}
+
+const DESCRIBES: Record<string, TargetObjectDescribe> = {
+  Account: {
+    name: 'Account',
+    fields: [field({ name: 'Name', nillable: false, nameField: true })],
+    // As an org lists what goes with an account: its contacts, not the
+    // records of a custom lookup, which the org empties.
+    cascadeChildren: [{ childSObject: 'Contact', field: 'AccountId' }],
+  },
+  Contact: {
+    name: 'Contact',
+    fields: [
+      field({ name: 'LastName', nillable: false }),
+      field({ name: 'Birthdate', type: 'date' }),
+      field({ name: 'AccountId', type: 'reference', referenceTo: ['Account'] }),
+    ],
+  },
+  Project__c: {
+    name: 'Project__c',
+    fields: [
+      field({ name: 'Name', nillable: false, nameField: true }),
+      field({ name: 'ExternalId__c' }),
+      field({ name: 'Account__c', type: 'reference', referenceTo: ['Account'] }),
+    ],
+  },
+};
+
+/**
+ * A target in memory that reads SOQL as an org does (`memorySoql`), refuses a
+ * reference compared to what is no id and a date compared to a quoted text,
+ * and deletes as an org does: an account's contacts go with it, and a
+ * custom lookup naming it is emptied.
+ */
+function keyedOrg() {
+  const rows = new Map<string, Row[]>();
+  const asked: string[] = [];
+  let counter = 0;
+  const rowsOf = (objectApiName: string): Row[] => {
+    const list = rows.get(objectApiName) ?? [];
+    rows.set(objectApiName, list);
+    return list;
+  };
+  const remove = (objectApiName: string, id: string): void => {
+    const list = rowsOf(objectApiName);
+    const at = list.findIndex((row) => row.Id === id);
+    if (at < 0) return;
+    list.splice(at, 1);
+    if (objectApiName !== 'Account') return;
+    for (const contact of rowsOf('Contact').filter((row) => row.AccountId === id)) {
+      remove('Contact', String(contact.Id));
+    }
+    for (const project of rowsOf('Project__c')) {
+      if (project.Account__c === id) project.Account__c = null;
+    }
+  };
+  const refuseAsTheOrg = (soql: string): void => {
+    const object = /FROM (\w+)/.exec(soql)?.[1] ?? '';
+    for (const f of DESCRIBES[object]?.fields ?? []) {
+      const compared = new RegExp(`\\b${f.name} = ('[^']*'|[^ )]+)`).exec(soql)?.[1];
+      if (compared === undefined) continue;
+      if (f.type === 'reference' && !/^'[a-zA-Z0-9]{15}([a-zA-Z0-9]{3})?'$/.test(compared)) {
+        throw new Error(`INVALID_QUERY_FILTER_OPERATOR: invalid ID field: ${compared}`);
+      }
+      if (f.type === 'date' && compared.startsWith("'")) {
+        throw new Error(
+          `INVALID_FIELD: value of filter criterion for field '${f.name}' must be of type date ` +
+            'and should not be enclosed in quotes',
+        );
+      }
+    }
+  };
+  const writer: FrozenDmlWriter = {
+    insert: vi.fn(async (_org: string, objectApiName: string, records: Row[]) =>
+      records.map((record) => {
+        const id = `${PREFIX[objectApiName] ?? 'a0X'}xx${String(++counter).padStart(10, '0')}AAA`;
+        rowsOf(objectApiName).push({ ...record, Id: id });
+        return { id, success: true, errors: [] };
+      }),
+    ),
+    update: vi.fn(async (_org: string, objectApiName: string, records: Row[]) =>
+      records.map((record) => {
+        const row = rowsOf(objectApiName).find((r) => r.Id === record.Id);
+        if (!row) return { id: String(record.Id), success: false, errors: ['ENTITY_IS_DELETED'] };
+        Object.assign(row, record);
+        return { id: String(record.Id), success: true, errors: [] };
+      }),
+    ),
+    delete: vi.fn(async (_org: string, objectApiName: string, ids: string[]) =>
+      ids.map((id) => {
+        remove(objectApiName, id);
+        return { id, success: true, errors: [] };
+      }),
+    ),
+  };
+  const query = async (_org: string, soql: string): Promise<Row[]> => {
+    asked.push(soql);
+    refuseAsTheOrg(soql);
+    const statement = parseSoql(soql);
+    return selectFrom(rowsOf(statement.object), statement).map((row) =>
+      Object.fromEntries((statement.columns ?? []).map((c) => [c, row[c] ?? null])),
+    );
+  };
+  return {
+    writer,
+    asked,
+    rows: (objectApiName: string): Row[] => rowsOf(objectApiName).map((row) => ({ ...row })),
+    writes: (): number =>
+      [writer.insert, writer.update, writer.delete].reduce(
+        (sum, call) => sum + vi.mocked(call).mock.calls.length,
+        0,
+      ),
+    deps(config: FrozenLoadConfig): FrozenDatasetLoaderDeps & { sasDir: string } {
+      const sasDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sandforge-reload-keys-'));
+      tmpDirs.push(sasDir);
+      return {
+        orgAccess: {
+          query: vi.fn(query),
+          count: vi.fn(async (_org: string, soql: string) => (await query(_org, soql)).length),
+          describe: vi.fn(async (_org: string, objectApiName: string) => {
+            const described = DESCRIBES[objectApiName];
+            if (!described) throw new Error(`sObject ${objectApiName} not found`);
+            return described;
+          }),
+          picklistValues: vi.fn(async () => []),
+        },
+        writer,
+        guard: new ProductionGuard(),
+        mockDetector: { areCalloutsMocked: vi.fn(async () => true) },
+        recordTypeResolver: { resolveByDeveloperName: vi.fn(async () => null) },
+        mappingStore: new SasReferenceIdMappingStore(sasDir, { guard: new SasPathGuard(repoRoot) }),
+        sasGuard: new SasPathGuard(repoRoot),
+        config,
+        sasDir,
+      };
+    },
+  };
+}
+
+/** A dataset of the records given per object, by referenceId. */
+function ds(objects: Record<string, Record<string, Row>>): FrozenDataset {
+  return {
+    datasetVersion: '1.0.0',
+    objects: Object.entries(objects).map(([objectApiName, records]) => ({
+      objectApiName,
+      records: Object.entries(records).map(([referenceId, fields]) => ({ referenceId, fields })),
+    })),
+    recordTypes: {},
+    personContactSidecar: [],
+  };
+}
+
+/** A load of `dataset` into a fresh target, then the options to load it there again. */
+async function loadedOnce(config: FrozenLoadConfig, dataset: FrozenDataset) {
+  const org = keyedOrg();
+  const deps = org.deps(config);
+  const options = {
+    orgId: '00D-target',
+    orgTier: 'development' as const,
+    dataset,
+    sasDir: deps.sasDir,
+  };
+  const first = await new FrozenDatasetLoader(deps).load(options);
+  expect(first.status).toBe('completed');
+  return { org, deps, options };
+}
+
+describe('a Frozen reload that finds a record again but not what its lookup names', () => {
+  const projects = ds({
+    Account: {
+      'Account-000001': { Name: 'Aster Conseil' },
+      'Account-000002': { Name: 'Delta SAS' },
+    },
+    Project__c: {
+      'Project__c-000001': { Name: 'P1', ExternalId__c: 'E-1', Account__c: 'Account-000001' },
+      'Project__c-000002': { Name: 'P2', ExternalId__c: 'E-2', Account__c: 'Account-000002' },
+    },
+  });
+
+  it('is refused before anything is written, in its dry run as in its run, and names the lookup', async () => {
+    // Found by its external id, each project was kept while the purge
+    // deleted the account it named, which the org emptied it of: the reload
+    // said completed, and the verification passed.
+    const { org, deps, options } = await loadedOnce(
+      { identityKeys: { Project__c: ['ExternalId__c'] } },
+      projects,
+    );
+    const before = org.writes();
+
+    await expect(
+      new FrozenDatasetLoader(deps).planLoad({ ...options, reload: true }),
+    ).rejects.toBeInstanceOf(ReloadTakesAlongError);
+    const outcome = await new FrozenDatasetLoader(deps)
+      .load({ ...options, reload: true })
+      .then((report) => report.status, (err: unknown) => err);
+
+    expect(outcome).toBeInstanceOf(ReloadTakesAlongError);
+    expect((outcome as Error).message).toBe(
+      'This reload finds in the target 2 record(s) whose lookup names a record its purge ' +
+        'deletes — Project__c (2, Account__c to Account): the target empties such a lookup, or ' +
+        'refuses the delete, and the reload does not find that record again, so they would ' +
+        'stand without it. Nothing was written. Give the records they name identity keys too, ' +
+        'so that the reload finds them again, or take the load back first with a removal, then ' +
+        'load the dataset again.',
+    );
+    expect(org.writes()).toBe(before);
+    expect(org.rows('Project__c').every((project) => typeof project.Account__c === 'string')).toBe(
+      true,
+    );
+  });
+
+  it('goes through once what the lookup names has identity keys too, the lookup kept', async () => {
+    const { org, deps, options } = await loadedOnce(
+      { identityKeys: { Project__c: ['ExternalId__c'] } },
+      projects,
+    );
+    const accounts = org.rows('Account').map((account) => account.Id);
+    const keyed = org.deps({ identityKeys: { Account: ['Name'], Project__c: ['ExternalId__c'] } });
+
+    const report = await new FrozenDatasetLoader({
+      ...keyed,
+      mappingStore: deps.mappingStore,
+    }).load({ ...options, reload: true });
+
+    expect(report.status).toBe('completed');
+    expect(org.rows('Account').map((account) => account.Id)).toEqual(accounts);
+    expect(org.rows('Project__c').map((project) => project.Account__c)).toEqual(accounts);
+  });
+});

@@ -170,6 +170,11 @@ import {
 import type { FrozenManifest } from './manifest.js';
 import { journalCallsOf } from './loadJournalCalls.js';
 import { refuseOnEarlierLoadOpen } from './earlierLoadOpen.js';
+import {
+  ReloadTakesAlongError,
+  foundUnderThePurge as readUnderThePurge,
+  type FoundUnderThePurge,
+} from './reloadTakesAlong.js';
 import type {
   FrozenDataset,
   FrozenRecord,
@@ -459,38 +464,7 @@ export class LoadRecordsExceededError extends Error {
   }
 }
 
-/**
- * What a reload finds in the target that its purge would have the target
- * delete along with a record of a load before it: per object, how many,
- * and the objects of the records they hang from.
- */
-export interface FoundUnderThePurge {
-  objectApiName: string;
-  count: number;
-  under: string[];
-}
-
-/**
- * Raised, before anything is written, when a reload's purge would have the
- * target delete along with what the loads before it created a record the
- * reload itself finds there: see `FrozenDatasetLoader.foundUnderThePurge`.
- */
-export class ReloadTakesAlongError extends Error {
-  constructor(readonly found: readonly FoundUnderThePurge[]) {
-    const total = found.reduce((sum, object) => sum + object.count, 0);
-    super(
-      `This reload finds in the target ${total} record(s) that its purge would delete along with ` +
-        `what the loads before it created — ${found
-          .map((o) => `${o.objectApiName} (${o.count}, under ${o.under.join(', ')})`)
-          .join('; ')}: the target deletes them with the record they hang from, which the reload ` +
-        'does not find again, and the load would then write against records no longer there. ' +
-        'Nothing was written. Give the records they hang from identity keys too, so that the ' +
-        'reload finds them again, or take the load back first with a removal, then load the ' +
-        'dataset again.',
-    );
-    this.name = 'ReloadTakesAlongError';
-  }
-}
+export { ReloadTakesAlongError, type FoundUnderThePurge };
 
 /**
  * The records a load would insert, as its preview counts them: the dataset's
@@ -4196,76 +4170,23 @@ export class FrozenDatasetLoader {
     }
   }
 
-  /**
-   * The records this reload finds in the target — by its identity keys, a
-   * natural key, the catalog — that hang from a record its purge deletes,
-   * through a relationship the target deletes along (`cascadeChildren`): the
-   * target would delete them with it, and the load would then write against
-   * records no longer there. Read before anything is written, by the
-   * describe of each object purged and the found records' own lookups.
-   *
-   * Found by its name, the quote a load before wrote under its opportunity
-   * was reused, the opportunity, which no key found, purged: the target
-   * deleted the quote with it, the reload wrote its lines under a quote no
-   * longer there, synced its opportunity with it, and said it was complete.
-   * The removal's own check of what hangs from a record does not tell it: a
-   * record that came with the load it replaces goes with it there.
-   *
-   * An object purged that the target will not describe is not read; a read
-   * of the found records that fails counts each of them as taken along.
-   *
-   * @returns What would go along, per object; empty when nothing would.
-   */
-  private async foundUnderThePurge(
+  /** What the purge of `residuals` would take along or cut loose: see {@link readUnderThePurge}. */
+  private foundUnderThePurge(
     orgId: string,
     residuals: ReadonlyMap<string, readonly string[]>,
     mapping: ReadonlyMap<string, string>,
     refIndex: ReadonlyMap<string, string>,
   ): Promise<FoundUnderThePurge[]> {
-    const purged = new Set([...residuals.values()].flat().map(recordKey));
-    const foundByObject = new Map<string, string[]>();
-    for (const [referenceId, id] of mapping) {
-      const objectApiName = refIndex.get(referenceId);
-      if (objectApiName === undefined || purged.has(recordKey(id))) continue;
-      foundByObject.set(objectApiName, [...(foundByObject.get(objectApiName) ?? []), id]);
-    }
-    if (purged.size === 0 || foundByObject.size === 0) return [];
-    const along = new Map<string, { keys: Set<string>; under: Set<string> }>();
-    const takenAlong = (objectApiName: string, id: string, under: string): void => {
-      const entry = along.get(objectApiName) ?? { keys: new Set(), under: new Set() };
-      entry.keys.add(recordKey(id));
-      entry.under.add(under);
-      along.set(objectApiName, entry);
-    };
-    for (const parent of residuals.keys()) {
-      let children: ReadonlyArray<{ childSObject: string; field: string }>;
-      try {
-        children = (await this.deps.orgAccess.describe(orgId, parent)).cascadeChildren ?? [];
-      } catch {
-        continue;
-      }
-      for (const { childSObject, field } of children) {
-        const found = foundByObject.get(childSObject);
-        if (!found) continue;
-        let rows: Array<Record<string, unknown>>;
-        try {
-          rows = await this.readRecords(orgId, childSObject, [field], found);
-        } catch {
-          for (const id of found) takenAlong(childSObject, id, parent);
-          continue;
-        }
-        for (const row of rows) {
-          const points = row[field];
-          if (typeof row.Id !== 'string' || typeof points !== 'string') continue;
-          if (purged.has(recordKey(points))) takenAlong(childSObject, row.Id, parent);
-        }
-      }
-    }
-    return [...along].map(([objectApiName, { keys, under }]) => ({
-      objectApiName,
-      count: keys.size,
-      under: [...under],
-    }));
+    return readUnderThePurge(
+      {
+        describe: (objectApiName) => this.deps.orgAccess.describe(orgId, objectApiName),
+        readRecords: (objectApiName, fields, ids) =>
+          this.readRecords(orgId, objectApiName, fields, ids),
+      },
+      residuals,
+      mapping,
+      refIndex,
+    );
   }
 
   /**
