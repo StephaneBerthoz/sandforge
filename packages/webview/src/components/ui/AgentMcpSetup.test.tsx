@@ -75,7 +75,7 @@ describe('AgentMcpSetup', () => {
       selected(chosen);
       const { unmount } = render(<AgentMcpSetup testId="agent" />);
 
-      const link = screen.getByRole('link', { name: 'Add to VS Code' });
+      const link = screen.getByRole('link', { name: 'Add to VS Code for GitHub Copilot' });
       const server = serverOf(link.getAttribute('href') ?? '', 'vscode');
       expect(
         `claude mcp add ${server.name} -- ${[server.command, ...server.args].join(' ')}`,
@@ -90,6 +90,17 @@ describe('AgentMcpSetup', () => {
       expect(screen.getByTestId('agent-copy-line')).toBeTruthy();
       expect(screen.getByTestId('agent-copy-json')).toBeTruthy();
       unmount();
+    }
+  });
+
+  it('says on the button, in every language, that it adds the server for GitHub Copilot', () => {
+    for (const locale of ['en', 'fr', 'de', 'es', 'pt-BR', 'ja']) {
+      const strings = JSON.parse(read(`packages/webview/src/i18n/locales/${locale}.json`)) as {
+        sidePanel: { agent: { addToVsCode: string } };
+      };
+
+      // VS Code's own MCP list, which Copilot reads; Claude Code reads the line and .mcp.json.
+      expect(strings.sidePanel.agent.addToVsCode, locale).toContain('GitHub Copilot');
     }
   });
 

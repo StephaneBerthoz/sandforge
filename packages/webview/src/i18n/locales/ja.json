@@ -6226,7 +6226,7 @@
     "agent": {
       "title": "AI エージェントから SandForge を使う",
       "desc": "AI エージェントは SandForge のコマンドラインツールを MCP サーバーとして呼び出します。書き込むツールには、組織のエイリアスをもう一度渡す必要があります。Node.js {{node}} 以降が必要です。",
-      "addToVsCode": "VS Code に追加",
+      "addToVsCode": "GitHub Copilot 用に VS Code に追加",
       "addHint": "VS Code は追加する前にサーバーを表示します。何も開かない場合は、下のコマンドか .mcp.json のエントリーをコピーしてください。",
       "copyClaude": "Claude Code のコマンドをコピー",
       "copyMcpJson": ".mcp.json 用にコピー",
