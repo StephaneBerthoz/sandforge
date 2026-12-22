@@ -1091,6 +1091,74 @@ describe('sandforge-clone --remove', () => {
       });
     });
 
+    it('reads its own removals file once the Bulk API job the run left under way has ended', async () => {
+      // The file names its run by the records it created: with those of the
+      // job, it was read as another run's, and what it kept was lost.
+      const JOB = '750000000000001AAA';
+      const cases = [SRC('500', 1), SRC('500', 2)];
+      const disk = memoryRunFile(
+        `${JSON.stringify({ run: { journalId: 'j', targetOrgId: TARGET_ORG, startedAt: '2026-10-01T10:00:00.000Z' } })}\n`,
+      );
+      const store = ForgeRunStore.open(disk);
+      store.beginPart(new Date('2026-10-01T10:00:00.000Z'));
+      store.setMapping('created', ACCOUNT, TGT('001', 1), 'Account');
+      store.setMapping('created', CONTACTS[0], TGT('003', 1), 'Contact');
+      store.setMapping('created', CONTACTS[1], TGT('003', 2), 'Contact');
+      const callId = insertCallsIn(store).sending(
+        'Case',
+        cases.map((sourceId, i) => ({
+          sourceId,
+          payload: { Status: 'New', Subject: `Case ${i + 1}` },
+        })),
+        undefined,
+        true,
+      );
+      store.jobOpened(callId ?? '', JOB);
+      store.flush();
+      const journal = file(disk.text(), 'killed-with-its-job.ndjson');
+      let state = 'InProgress';
+      const job = {
+        check: vi.fn(async () => ({
+          state,
+          numberRecordsProcessed: state === 'JobComplete' ? 2 : 0,
+          systemModstamp: '2026-10-01T10:00:20.000+0000',
+        })),
+        getSuccessfulResults: vi.fn(async () => []),
+        getAllResults: vi.fn(async () => ({
+          successfulResults: [
+            { sf__Id: TGT('500', 2), sf__Created: 'true', Status: 'New', Subject: 'Case 2' },
+            { sf__Id: TGT('500', 1), sf__Created: 'true', Status: 'New', Subject: 'Case 1' },
+          ],
+          failedResults: [],
+          unprocessedRecords: [],
+        })),
+        abort: vi.fn(async () => undefined),
+      };
+      vi.mocked(makeConn).mockReturnValue({
+        ...targetConn,
+        bulk2: { job: vi.fn(() => job) },
+      } as unknown as Connection);
+      vi.mocked(removeRunRecords)
+        .mockResolvedValueOnce(STOPPED_AFTER_CONTACTS)
+        .mockResolvedValueOnce({ ...TOOK_ALL, span: SECOND_SPAN });
+
+      expect(await run(['--remove', journal, '--target', 'TGT'])).toBe(3);
+      state = 'JobComplete';
+      await run(['--remove', journal, '--target', 'TGT']);
+
+      expect(printed.join('\n')).not.toContain('is of another run');
+      const [, second] = vi.mocked(removeRunRecords).mock.calls;
+      // The two contacts stay out of the plan; the cases of the job are in it.
+      expect(second?.[1]).toEqual([
+        { objectApiName: 'Case', ids: expect.arrayContaining([TGT('500', 1), TGT('500', 2)]) },
+        { objectApiName: 'Account', ids: [TGT('001', 1)] },
+      ]);
+      expect(second?.[2]).toMatchObject({
+        removalStamps: FIRST_STAMPS,
+        removalSpans: [FIRST_SPAN],
+      });
+    });
+
     it('says a job the run left open within its hour may still write, and no row of it as one that stays', async () => {
       // Run for real: killed as its job of cases opened, nothing processed;
       // the removal said the journal named none of the 2 522 rows that may be

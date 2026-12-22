@@ -1022,6 +1022,50 @@ export function writeWhole(path: string, value: unknown, ownerOnly = false): str
 }
 
 /**
+ * Keep a removals file its run's own once the run names more records: a Bulk
+ * API job of the run ended since the last removal, and what it wrote, found
+ * now, is the run's. The file names its run by the records it created, so it
+ * was then read as another run's, and replaced with all it said. The records
+ * found are added to those left to take. Says why it could not, or nothing.
+ */
+function keptOnWithMoreRecords(
+  file: string,
+  before: readonly ForgeRunObjectRecords[],
+  now: readonly ForgeRunObjectRecords[],
+): string | undefined {
+  const run = runKey(now);
+  if (run === runKey(before)) return undefined;
+  let text: string;
+  try {
+    text = savedText(file);
+  } catch {
+    // None there, or one the removal's own reading refuses.
+    return undefined;
+  }
+  const kept = readEarlierRemovals(text, runKey(before));
+  if ('refusal' in kept || !kept.earlier) return undefined;
+  const { removalLeft, ...rest } = kept.earlier;
+  const had = new Set(idsOf(before).map((id) => id.slice(0, 15)));
+  const found = idsOf(now).filter((id) => !had.has(id.slice(0, 15)));
+  const failure = writeWhole(
+    file,
+    {
+      tool: 'sandforge-clone',
+      version: 1,
+      run,
+      ...rest,
+      ...(removalLeft ? { removalLeft: [...removalLeft, ...found] } : {}),
+    } satisfies RunRemovals,
+    true,
+  );
+  return failure === undefined
+    ? undefined
+    : `What earlier removals left on the run's records could not be kept on in ${file} ` +
+        `(${failure}): this removal may keep a record they wrote to as changed since the run, ` +
+        'which --include-changed then takes.';
+}
+
+/**
  * Keep beside the journal of a run of one part what a removal of one of its
  * summaries took ({@link journalRemovalsAfter}), as the removal of the journal
  * keeps it there: what this machine left in the org is read from the
@@ -1219,10 +1263,13 @@ async function removeUnderItsLock(
     if (read.summary.targetOrgId !== undefined && !sameRecord(read.summary.targetOrgId, org.id)) {
       refuseBeforeAnyRead(otherOrgRefusal(read.summary.targetOrgId));
     }
-    const reconciled = await nodeRunJournal(journalDirOf()).reconcileAt(
-      journalOfRun,
-      inFlightTargetOf(conn),
-    );
+    const journals = nodeRunJournal(journalDirOf());
+    const planOfJournal = async (): Promise<ForgeRunObjectRecords[]> => {
+      const whole = await journals.readAt(journalOfRun, 'all');
+      return whole ? journalRemovalPlan(whole) : [];
+    };
+    const planned = { ofSummary: removalPlan(read.summary), ofJournal: await planOfJournal() };
+    const reconciled = await journals.reconcileAt(journalOfRun, inFlightTargetOf(conn));
     for (const line of inFlightLines(reconciled, args.target, 'removal')) say(line);
     // What a job that ended wrote is in the journal, whichever row each
     // record is: removed with the run's. Live, the line said the journal
@@ -1242,6 +1289,20 @@ async function removeUnderItsLock(
     if ('refusal' in read) {
       process.stderr.write(`--remove ${args.summaryPath} ${read.refusal}\n`);
       process.exit(2);
+    }
+    const files = new Map([
+      [
+        resolvePath(removalsPath(journalOfRun)),
+        [planned.ofJournal, await planOfJournal()] as const,
+      ],
+      [
+        resolvePath(removalsPath(args.summaryPath)),
+        [planned.ofSummary, removalPlan(read.summary)] as const,
+      ],
+    ]);
+    for (const [file, [had, has]] of files) {
+      const notKept = keptOnWithMoreRecords(file, had, has);
+      if (notKept !== undefined) process.stderr.write(`${notKept}\n`);
     }
   }
   let { summary } = read;
