@@ -47,7 +47,7 @@ import {
   type UsersTestOrgSetup,
 } from '../src/modules/users/usersOrg.fixtures.js';
 import type { CommandRunner } from './scriptRunner.js';
-import { makeConn, type SfOrg } from './sfSession.js';
+import { loadOrg, makeConn, type SfOrg } from './sfSession.js';
 import { main } from './sandforge-env.js';
 import { main as usersMain } from './sandforge-users.js';
 import { runnerWithCheckpoints } from './testing/envCheckpointWorld.js';
@@ -66,6 +66,8 @@ let world: EnvWorld;
 let runner: CommandRunner;
 /** Whether the org delivers all email. */
 let open = false;
+/** The next users apply fails to reach the org, before its run file is begun. */
+let failNextApply = false;
 
 const later = (ms: number): void => {
   vi.setSystemTime(Date.now() + ms);
@@ -121,6 +123,10 @@ function orgOf(setup: UsersTestOrgSetup = acmeSetup()): void {
   });
   runner = async (script, args, signal) => {
     if (script !== 'sandforge-users') return others(script, args, signal);
+    if (args[0] === 'apply' && failNextApply) {
+      failNextApply = false;
+      vi.mocked(loadOrg).mockRejectedValueOnce(new Error('ECONNRESET'));
+    }
     const ran = await runInProcess(() => usersMain(['node', 'sandforge-users.ts', ...args]));
     later(30_000);
     return ran;
@@ -133,6 +139,7 @@ beforeEach(() => {
   mkdirSync(join(dir, 'project', '.git'), { recursive: true });
   vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(dir, 'journal'));
   open = false;
+  failNextApply = false;
   orgRuns.objects = [];
   orgOf();
 });
@@ -189,6 +196,7 @@ const user = (id: string) => {
 const sets = (id: string): number => org.assignments.filter((a) => a.assigneeId === id).length;
 const PAUL = { username: 'paul.qa@acme.com', active: true, permissionSets: ['QA_Tools'] };
 const JANE = { username: 'jane.qa@acme.com', frozen: false };
+const ERP = { username: 'erp.integration@acme.com', frozen: true };
 
 describe('destroy --rewind of an environment with users', () => {
   it('puts each user back as it was, which no checkpoint holds, once the org is rewound', async () => {
@@ -351,5 +359,24 @@ describe('a users resource taken back while the org runs automation on User', ()
     });
     expect((await env('destroy', '--file', file, '--yes', '--accept-automation')).code).toBe(0);
     expect(user(ACME.users.paul).isActive).toBe(false);
+  });
+});
+
+describe('a users run that failed before it began', () => {
+  it('never takes up a later run of another environment, which the next apply would take back', async () => {
+    const a = write('uat-testers', { testers: users(JANE) });
+    const b = write('uat-bots', { bots: users(PAUL, ERP) });
+    failNextApply = true;
+    expect((await env('apply', '--file', a, '--yes')).code).toBe(1);
+    later(3_600_000);
+    expect((await env('apply', '--file', b, '--yes')).code).toBe(0);
+
+    expect((await env('apply', '--file', a, '--yes')).code).toBe(0);
+
+    expect({
+      paul: user(ACME.users.paul).isActive,
+      sets: sets(ACME.users.paul),
+      erpFrozen: user(ACME.users.erp).frozen,
+    }).toEqual({ paul: true, sets: 1, erpFrozen: true });
   });
 });

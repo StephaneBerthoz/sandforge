@@ -396,8 +396,9 @@ export function removalSubjectOf(
  * The run of `sandforge users` a run of a users resource is, by the number
  * the script gave it: the one its answer, kept as its summary, names; for a
  * run stopped before it answered, the one run file the script began on this
- * machine after the environment launched it that no other run of the
- * resource names, adopted; none, for a run its script refused before its
+ * machine after the environment launched it, and before it ended when its
+ * end is known, that no other run of the resource names, adopted; none, for
+ * a run its script refused before its
  * first write, which begins no run file; or, for any other, why nobody can
  * say which it was — never guessed.
  */
@@ -423,7 +424,7 @@ const usersRunBegunSchema = z
   .loose();
 
 export function usersRunOf(
-  run: Pick<EnvRun, 'n' | 'summary' | 'startedAt' | 'exitCode'>,
+  run: Pick<EnvRun, 'n' | 'summary' | 'startedAt' | 'exitCode' | 'endedAt'>,
   runs: ReadonlyArray<Pick<EnvRun, 'n' | 'summary'>>,
   where: Where,
   deps: Pick<EnvStepDeps, 'store' | 'journalDir'>,
@@ -453,6 +454,10 @@ export function usersRunOf(
     names = [];
   }
   const since = Date.parse(run.startedAt) - USERS_CLOCK_LEEWAY_MS;
+  // A run that ended began no run file after it: a later one is another
+  // environment's, or a run typed by hand, which this one never takes back.
+  const until =
+    run.endedAt !== undefined ? Date.parse(run.endedAt) + USERS_CLOCK_LEEWAY_MS : Infinity;
   const began = names.flatMap((name) => {
     const number = Number(USERS_RUN_FILE.exec(name)?.[1] ?? 0);
     if (number === 0 || claimed.has(number)) return [];
@@ -464,7 +469,8 @@ export function usersRunOf(
       return read.success &&
         read.data.run === number &&
         !takenBack &&
-        Date.parse(read.data.startedAt) >= since
+        Date.parse(read.data.startedAt) >= since &&
+        Date.parse(read.data.startedAt) <= until
         ? [{ run: number, file }]
         : [];
     } catch {
