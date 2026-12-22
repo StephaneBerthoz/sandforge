@@ -1265,6 +1265,67 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
         expect(writtenBy(first, second)).toEqual(EVERY_RECORD);
       });
 
+      it('names its journal again when the run that took it up stopped where it did, having written nothing, and the next one writes the rest once', async () => {
+        const first = withFakeOrgs({ target: { dieOn: 'Contact', dieWith: sessionExpired } });
+        expect(await run(argv('--json', '--yes'))).toBe(1);
+        const { journal } = JSON.parse(stdout.join('')) as { journal: string };
+
+        stdout = [];
+        stderr = [];
+        withFakeOrgs({ target: { firstId: 500, dieOn: 'Contact', dieWith: sessionExpired } });
+        expect(await run(argv('--json', '--yes', '--resume', journal))).toBe(1);
+
+        const again = JSON.parse(stdout.join('')) as { journal?: string };
+        expect(again.journal).toBe(journal);
+        expect(existsSync(journal)).toBe(true);
+        const said = stderr.join('');
+        expect(said).toContain(`--resume ${journal} writes what is left`);
+        expect(said).not.toContain('Then run the clone again.');
+
+        stdout = [];
+        const third = withFakeOrgs({ target: { firstId: 900 } });
+        expect(await run(argv('--json', '--yes', '--resume', journal))).toBeUndefined();
+        expect(writtenBy(first, third)).toEqual(EVERY_RECORD);
+      });
+
+      it('keeps the journal of a run whose call went without an answer before its session ended, and names it to take the run up', async () => {
+        let calls = 0;
+        const first = withFakeOrgs({
+          target: {
+            dieOn: 'Account',
+            dieWith: () =>
+              calls++ === 0
+                ? Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' })
+                : sessionExpired(),
+          },
+        });
+        expect(await run(argv('--json', '--yes'))).toBe(1);
+
+        const stopped = JSON.parse(stdout.join('')) as {
+          journal?: string;
+          result: {
+            successCount: number;
+            mayHaveBeenWritten?: Array<{ objectApiName: string; sourceIds: string[] }>;
+          };
+        };
+        expect(first.TGT.creates).toEqual([]);
+        expect(stopped.result.successCount).toBe(0);
+        expect(stopped.result.mayHaveBeenWritten).toEqual([
+          { objectApiName: 'Account', sourceIds: expect.any(Array) },
+        ]);
+        expect(stopped.result.mayHaveBeenWritten?.[0].sourceIds).toHaveLength(3);
+        const journal = String(stopped.journal);
+        expect(existsSync(journal)).toBe(true);
+        const said = stderr.join('');
+        expect(said).toContain(`--resume ${journal} writes what is left`);
+        expect(said).not.toContain('Then run the clone again.');
+
+        stdout = [];
+        const second = withFakeOrgs({ target: { firstId: 500 } });
+        expect(await run(argv('--json', '--yes', '--resume', journal))).toBeUndefined();
+        expect(writtenBy(second)).toEqual(EVERY_RECORD);
+      });
+
       it('goes on past a call the target refused whole, and is taken up for the records never sent', async () => {
         const first = withFakeOrgs({
           target: {

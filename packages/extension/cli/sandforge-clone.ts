@@ -7973,7 +7973,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     finishedAt: at.toISOString(),
     // The journal the run wrote as it went, and its part: where the ids are
     // past the bound, and what --resume takes the run up from.
-    ...(journalPath && journalStore ? { journal: journalPath } : {}),
+    ...(keptJournal() !== undefined ? { journal: keptJournal() } : {}),
     ...(journalPart() !== undefined ? { part: journalPart() } : {}),
     // Of a clone of the whole org, the Bulk API jobs the org was still writing
     // as the mute was given back: their records may have gone in unmuted.
@@ -8101,6 +8101,10 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   // or the journal of the run it takes up, gone on in as a part of its own.
   let journalStore: ForgeRunStore | undefined;
   let journalId: string | undefined;
+  // Deleted once a run of its own ended having written nothing: named no more.
+  let journalLetGo = false;
+  const keptJournal = (): string | undefined =>
+    journalPath && journalStore && !journalLetGo ? journalPath : undefined;
   if (journals && targetOrgId !== undefined) {
     if (journalPath && args.resume) {
       await journals.resumingAt(journalPath);
@@ -8181,6 +8185,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     try {
       if (!wrote && resumedEnd) await journals.stopAt(path, resumedEnd.status, resumedEnd.forgeId);
       else if (!wrote && !args.resume) {
+        journalLetGo = true;
         rmSync(path, { force: true });
         rmSync(path.replace(/\.ndjson$/, '.end.json'), { force: true });
         await releaseThePlan();
@@ -8537,6 +8542,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // looked up in the source; the records are more than --max-total, or
     // more than the target's data storage has left: said as it is, not as a
     // crash.
+    // A call whose answer was lost may have written its rows: the journal is
+    // what finds them again, by --resume.
     const wrote =
       stoppedPartial !== undefined && (wroteSome(stoppedPartial) || stoppedPartial.linkedCount > 0);
     await endJournal(cancelled ? 'cancelled' : 'failure', wrote);
@@ -8575,7 +8582,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       say(
         byTheUser
           ? interruptedLine(args.summary)
-          : targetLostLine(extractErrorMessage(err), args.target, wrote ? journalPath : undefined),
+          : targetLostLine(extractErrorMessage(err), args.target, keptJournal()),
       );
       process.exit(byTheUser ? stopExitCode(interrupted ?? 'SIGINT') : FAILED_EXIT);
     }
