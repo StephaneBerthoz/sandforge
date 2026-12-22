@@ -4259,7 +4259,7 @@
     "webSandbox": "Sandbox またはスクラッチ組織",
     "webDeveloper": "Developer Edition または本番",
     "webWhichHint": "Sandbox とスクラッチ組織は test.salesforce.com で、Developer Edition・Trailhead Playground・本番は login.salesforce.com でログインします。",
-    "webWaiting": "ブラウザーに Salesforce のログインページが開きます。そこでログインしてください。SandForge は最大 2 分間待ちます。",
+    "webWaiting": "ブラウザに Salesforce のログインページが開きます。そこでログインしてください。SandForge は最大 2 分間待ちます。",
     "webWaitingClosed": "ページを閉じた場合や、別の組織を選んだ場合は、キャンセルしてやり直してください。",
     "oauthWeb": "ブラウザでログイン",
     "oauthDevice": "OAuth（デバイス）",

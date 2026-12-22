@@ -78,11 +78,15 @@ export function runBrowserLogin(
         : spawn('sf', [...words], { ...start, detached: true });
     let stdout = '';
     let stderr = '';
-    child.stdout.setEncoding('utf8').on('data', (text: string) => (stdout += text));
-    child.stderr.setEncoding('utf8').on('data', (text: string) => (stderr += text));
+    const readOut = (text: string): void => void (stdout += text);
+    const readErr = (text: string): void => void (stderr += text);
+    child.stdout.setEncoding('utf8').on('data', readOut);
+    child.stderr.setEncoding('utf8').on('data', readErr);
 
     const settle = (run: BrowserLoginRun): void => {
       clearTimeout(limit);
+      child.stdout.off('data', readOut);
+      child.stderr.off('data', readErr);
       options.signal?.removeEventListener('abort', cancel);
       resolve(run);
     };
