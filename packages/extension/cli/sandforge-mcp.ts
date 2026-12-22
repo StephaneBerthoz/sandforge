@@ -112,6 +112,7 @@ import {
   type McpRun,
   type RunOnDisk,
   type RunSummaryRead,
+  type RunWriting,
 } from './mcpRuns.js';
 import {
   planWrittenRefusal,
@@ -377,6 +378,11 @@ interface ToolSpec<S extends z.ZodType<Record<string, unknown>>, P = undefined> 
   prepare?: (args: z.output<S>, context: ToolContext) => Promise<Prepared<P>>;
   /** The alias of the org a call writes to, which `confirm` names again; nothing for one that writes nothing. */
   writesTo?: (args: z.output<S>, prepared: P) => string | undefined;
+  /**
+   * The refusal of a call that writes to `target` while `busy`, a run of this
+   * server, writes to it or is about to; nothing when the two go together.
+   */
+  whileBusy?: (busy: RunWriting, target: string) => Refusal | undefined;
   /** What a call that writes does, as its refusal for want of `confirm` says it. */
   writes?: string;
   /** Where the person using the agent reads what a write would do, before agreeing to it. */
@@ -431,6 +437,7 @@ interface Call {
 /** A tool as this server serves it. */
 interface ServedTool {
   definition: ToolDefinition;
+  whileBusy?: (busy: RunWriting, target: string) => Refusal | undefined;
   writes?: string;
   readFirst?: string;
   flags: Readonly<Record<string, string>>;
@@ -471,6 +478,7 @@ function tool<S extends z.ZodType<Record<string, unknown>>, P = undefined>(
         ...(spec.readOnly ? {} : { destructiveHint: spec.destructive === true }),
       },
     },
+    ...(spec.whileBusy !== undefined ? { whileBusy: spec.whileBusy } : {}),
     ...(spec.writes !== undefined ? { writes: spec.writes } : {}),
     ...(spec.readFirst !== undefined ? { readFirst: spec.readFirst } : {}),
     flags: spec.flags ?? {},
@@ -2037,9 +2045,8 @@ function planGoneWords(id: string, why: string, receipt?: ClonePlanReceipt): str
 /**
  * What `clone_org` reads before it is confirmed: its plan as a run finds it,
  * and the runs of this server. Refused here, before any script runs, is a
- * plan gone or past its day, one already written (but by `resume`), a
- * resume with nothing to take up, and a target another run of this server
- * still writes.
+ * plan gone or past its day, one already written (but by `resume`), and a
+ * resume with nothing to take up.
  */
 async function planToWrite(
   args: { plan: string; resume?: true | undefined },
@@ -2083,19 +2090,6 @@ async function planToWrite(
           `clone_org: no run of plan "${id}" has written, and resume takes up a run that ` +
           `stopped part way. clone_org with plan "${id}" and confirm "${receipt.target}", ` +
           `without resume, writes it. ${nothing}`,
-      },
-    };
-  }
-  const busy = context.runs.busyWith(receipt.target);
-  if (busy) {
-    return {
-      refusal: {
-        code: 'TARGET_BUSY',
-        message:
-          `clone_org: ${receipt.target} is being written by run "${busy.handle}" of ` +
-          `${busy.meta.tool}, which this server runs: two runs writing one org at once could ` +
-          `not tell their records apart. run_status with run "${busy.handle}" says when it has ` +
-          `ended, and run_stop stops it. ${nothing}`,
       },
     };
   }
@@ -3024,6 +3018,7 @@ export const TOOLS: readonly ServedTool[] = [
       );
     },
     prepare: (args, context) => planToWrite(args, context),
+    whileBusy: targetBusyRefusal,
     writesTo: (_args, prepared) => prepared.receipt.target,
     writes: 'writes into it the records of the plan, and nothing else',
     readFirst: 'clone_org_plan says what it would write, with the question to answer',
@@ -3761,14 +3756,8 @@ export const TOOLS: readonly ServedTool[] = [
       .superRefine(refuseReplaySweep),
     // A replay this server handed back may still be writing into target: a
     // removal now would delete under it what it goes on creating.
-    prepare: (args, context) => {
-      const busy = context.runs.busyWith(args.target);
-      return Promise.resolve(
-        !listsOnly(args) && busy?.meta.tool === 'checkpoint_replay'
-          ? { refusal: replayUnderWayRefusal(busy, args.target) }
-          : { prepared: undefined },
-      );
-    },
+    whileBusy: (busy, target) =>
+      busy.meta.tool === 'checkpoint_replay' ? replayUnderWayRefusal(busy, target) : undefined,
     writesTo: (args) => (listsOnly(args) ? undefined : args.target),
     writes: 'deletes from it, into its recycle bin, what the replays of the checkpoint created',
     readFirst:
@@ -4881,8 +4870,20 @@ function runUnderWayRefusal(run: McpRun<ToolResult>, named: string): Refusal {
   };
 }
 
+/** The refusal of a clone of the whole org into `target`, which this server writes already. */
+function targetBusyRefusal(run: RunWriting, target: string): Refusal {
+  return {
+    code: 'TARGET_BUSY',
+    message:
+      `clone_org: ${target} is being written by run "${run.handle}" of ${run.meta.tool}, which ` +
+      'this server runs: two runs writing one org at once could not tell their records apart. ' +
+      `run_status with run "${run.handle}" says when it has ended, and run_stop stops it. ` +
+      'Refused: nothing was read or written.',
+  };
+}
+
 /** The refusal of the removal of a replay this server still runs into `target`. */
-function replayUnderWayRefusal(run: McpRun<ToolResult>, target: string): Refusal {
+function replayUnderWayRefusal(run: RunWriting, target: string): Refusal {
   return {
     code: 'RUN_UNDER_WAY',
     message:
@@ -5106,12 +5107,16 @@ export function serve(options: ServeOptions): Serving {
       // Before confirm: no agreement asked for a write this server may not make.
       const barred = writeRefusalOf(writeOrgs, served, call.writesTo);
       if (barred) return { result: completed(era, { ...refused(barred.code, barred.message) }) };
-      if (call.writesTo !== undefined && call.confirm !== call.writesTo) {
-        return {
-          result: completed(era, {
-            ...refused('CONFIRM', confirmRefusal(served, call.writesTo, call.confirm)),
-          }),
-        };
+      if (call.writesTo !== undefined) {
+        const other = runs.busyWith(call.writesTo);
+        const busy = other && served.whileBusy?.(other, call.writesTo);
+        if (busy) return { result: completed(era, { ...refused(busy.code, busy.message) }) };
+        if (call.confirm !== call.writesTo) {
+          const unconfirmed = confirmRefusal(served, call.writesTo, call.confirm);
+          return { result: completed(era, { ...refused('CONFIRM', unconfirmed) }) };
+        }
+        // Nothing awaited since the org was found free: a call sent with this one finds it taken.
+        runs.claim(handle, served.definition.name, call.writesTo);
       }
       if ('local' in call.run) {
         const answer = await bounded(handle, served, await call.run.local(context));
@@ -5119,6 +5124,7 @@ export function serve(options: ServeOptions): Serving {
       }
       return await runScript(id, era, served, call, call.run, launch);
     } finally {
+      runs.release(handle);
       calling.delete(id);
       cancelled.delete(id);
     }

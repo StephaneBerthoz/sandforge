@@ -403,9 +403,17 @@ export interface RunOnDisk {
   summary?: RunSummaryRead;
 }
 
+/** A run that writes to an org, or a call about to start one: its handle and its tool. */
+export interface RunWriting {
+  handle: string;
+  meta: { tool: string; target?: string };
+}
+
 /** The runs of the tools of one server: see the module's comment. */
 export class McpRuns<Final = unknown> {
   private readonly runs = new Map<string, McpRun<Final>>();
+  /** The calls about to start a run that writes to an org, by handle: see {@link claim}. */
+  private readonly claims = new Map<string, RunWriting>();
   private readonly now: () => Date;
 
   constructor(private readonly options: McpRunsOptions) {
@@ -447,6 +455,7 @@ export class McpRuns<Final = unknown> {
     );
     // Ended before it was kept, as a script that cannot start does: not kept.
     if (run.running) this.runs.set(run.handle, run);
+    this.release(run.handle);
     return run;
   }
 
@@ -502,9 +511,27 @@ export class McpRuns<Final = unknown> {
     return [...this.runs.values()];
   }
 
-  /** A run of this server still writing to `target`. */
-  busyWith(target: string): McpRun<Final> | undefined {
-    return this.all().find((run) => run.running && run.meta.target === target);
+  /** A run of this server still writing to `target`, or a call about to start one. */
+  busyWith(target: string): RunWriting | undefined {
+    return (
+      this.all().find((run) => run.running && run.meta.target === target) ??
+      [...this.claims.values()].find((claim) => claim.meta.target === target)
+    );
+  }
+
+  /**
+   * Say that the call `handle` is about to start a run that writes to
+   * `target`: {@link busyWith} names it from now on, until the run starts or
+   * the call ends ({@link release}). Two calls sent together both found the
+   * org free while each kept what it keeps before it starts, and both wrote.
+   */
+  claim(handle: string, tool: string, target: string): void {
+    this.claims.set(handle, { handle, meta: { tool, target } });
+  }
+
+  /** Let go of what the call `handle` claimed: its run has started, or it starts none. */
+  release(handle: string): void {
+    this.claims.delete(handle);
   }
 
   /** A run of this server still running whose summary names the journal `journal`. */

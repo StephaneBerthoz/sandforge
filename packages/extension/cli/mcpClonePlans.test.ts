@@ -513,6 +513,30 @@ describe('a plan as a run of it finds it', () => {
     expect(await openClonePlan(journalDir, receipt.id, NOW)).toMatchObject({ state: 'written' });
   });
 
+  it('keeps every run of calls sent together: the changes of one receipt go one after the other', async () => {
+    const receipt = await keptWhole();
+
+    const runs = await Promise.all([1, 2, 3, 4].map(() => started(receipt.id)));
+
+    const kept = (await readClonePlan(journalDir, receipt.id))?.runs.map((run) => run.run);
+    expect(kept?.sort()).toEqual(runs.map((run) => run.handle).sort());
+  });
+
+  it('changes a receipt after a change that failed', async () => {
+    const receipt = await keptWhole();
+    const refused = addClonePlanRun(journalDir, receipt.id, {
+      run: 'not a handle',
+      startedAt: NOW.toISOString(),
+      summary: 'x',
+      resume: false,
+    });
+    const next = started(receipt.id);
+
+    await expect(refused).rejects.toThrow();
+    const { handle } = await next;
+    expect((await readClonePlan(journalDir, receipt.id))?.runs).toMatchObject([{ run: handle }]);
+  });
+
   it('changes no receipt that is not there', async () => {
     expect(await markClonePlanDead(journalDir, stampedId('co', NOW), 'X')).toBeUndefined();
     expect(await readdir(journalDir)).toEqual([]);

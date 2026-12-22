@@ -411,17 +411,36 @@ export function clonePlanRunLine(
 
 // ─── What became of its runs ─────────────────────────────────────────────────
 
-/** Change the receipt of the plan `id` by `change`, as it is on disk now. */
+/** The changes of receipts under way, by file: see {@link changeReceipt}. */
+const changing = new Map<string, Promise<unknown>>();
+
+/**
+ * Change the receipt of the plan `id` by `change`, as it is on disk now. The
+ * changes of one receipt go one after the other: two made at once both read
+ * it as it was, and the last to write lost the run the other had added.
+ */
 async function changeReceipt(
   journalDir: string,
   id: string,
   change: (receipt: ClonePlanReceipt) => ClonePlanReceipt,
 ): Promise<ClonePlanReceipt | undefined> {
-  const receipt = await readClonePlan(journalDir, id);
-  if (!receipt) return undefined;
-  const changed = receiptSchema.parse(change(receipt));
-  await saveReceipt(journalDir, changed);
-  return changed;
+  if (!isPlanId(id)) return undefined;
+  const file = receiptPathOf(journalDir, id);
+  const changed = (changing.get(file) ?? Promise.resolve()).then(async () => {
+    const receipt = await readClonePlan(journalDir, id);
+    if (!receipt) return undefined;
+    const next = receiptSchema.parse(change(receipt));
+    await saveReceipt(journalDir, next);
+    return next;
+  });
+  // What fails is said to whoever asked for it, never to the change after it.
+  const settled = changed.catch(() => undefined);
+  changing.set(file, settled);
+  try {
+    return await changed;
+  } finally {
+    if (changing.get(file) === settled) changing.delete(file);
+  }
 }
 
 /**

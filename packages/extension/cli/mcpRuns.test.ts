@@ -271,6 +271,28 @@ describe('a run of a tool', () => {
     expect(await runs.underWayWith('/runs/j.ndjson')).toBeUndefined();
   });
 
+  it('holds the org of a call about to start a run, until the run starts or the call ends', async () => {
+    const runs = registry(10);
+    const { launch, end } = script();
+    const handle = runs.newHandle();
+
+    runs.claim(handle, 'clone_org', 'TGT');
+    expect(runs.busyWith('TGT')).toEqual({ handle, meta: { tool: 'clone_org', target: 'TGT' } });
+    expect(runs.busyWith('OTHER')).toBeUndefined();
+
+    const run = runs.start({ handle, tool: 'clone_org', target: 'TGT' }, launch);
+    expect(runs.busyWith('TGT')).toBe(run);
+    await runs.hold(run);
+    end({ code: 0, stdout: '', stderr: '' });
+    await run.ended;
+    expect(runs.busyWith('TGT')).toBeUndefined();
+
+    const never = runs.newHandle();
+    runs.claim(never, 'clone_org', 'TGT');
+    runs.release(never);
+    expect(runs.busyWith('TGT')).toBeUndefined();
+  });
+
   it('is stopped as Ctrl-C stops it, through the abort of its own', async () => {
     const runs = registry(10);
     const { launch, told } = script();

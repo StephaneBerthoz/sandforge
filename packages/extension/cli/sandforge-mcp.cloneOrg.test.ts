@@ -947,6 +947,53 @@ describe('the run of a plan taken up by resume, refused by its script', () => {
   });
 });
 
+describe('two calls sent together', () => {
+  it('writes a plan once, refusing the other call while the first one starts', async () => {
+    let started = 0;
+    const { run } = cloneScript(async (args) => {
+      if (args.includes('--dry-run') || args[0] === '--verify') return {};
+      const n = ++started;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      return { stdout: JSON.stringify(wroteAnswer({ journal: journalOnDisk(`run-${n}.jsonl`) })) };
+    });
+    const c = client(run);
+    const { id } = await planned(c);
+
+    const both = await Promise.all([
+      c.call('clone_org', { plan: id, confirm: 'TGT' }),
+      c.call('clone_org', { plan: id, confirm: 'TGT' }),
+    ]);
+
+    expect(started).toBe(1);
+    const codes = both.map((each) => each.structuredContent.refusal?.code);
+    expect(codes.filter((code) => code === undefined)).toHaveLength(1);
+    expect(codes.find((code) => code !== undefined)).toMatch(/^(TARGET_BUSY|PLAN_USED)$/);
+    expect((await readClonePlan(journalDir, id))?.runs).toHaveLength(1);
+    await c.close();
+  });
+
+  it('writes one of two plans of the same org, and lets the org go once the call has ended', async () => {
+    const { ran, run } = cloneScript();
+    const c = client(run);
+    const first = (await planned(c)).id;
+    const second = (await planned(c)).id;
+
+    const both = await Promise.all(
+      [first, second].map((plan) => c.call('clone_org', { plan, confirm: 'TGT' })),
+    );
+
+    const refused = both.map((each) => each.structuredContent.refusal?.code);
+    expect(refused.sort()).toEqual(['TARGET_BUSY', undefined]);
+    // A call refused for want of confirm holds nothing, nor does one that has ended.
+    await c.call('clone_org', { plan: second });
+    const left = both[0]?.structuredContent.refusal === undefined ? second : first;
+    const again = await c.call('clone_org', { plan: left, confirm: 'TGT' });
+    expect(again.structuredContent.refusal).toBeUndefined();
+    expect(ran.filter((each) => each.args.includes('--yes'))).toHaveLength(2);
+    await c.close();
+  });
+});
+
 describe('what an answer sends to', () => {
   it('names run_status for the run of a plan already written only when run_status knows it, and says how it ended otherwise', async () => {
     const { run } = cloneScript();
