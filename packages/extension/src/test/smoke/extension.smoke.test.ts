@@ -11,7 +11,11 @@
  *   pnpm --filter sandforge test:smoke
  */
 import * as assert from 'node:assert/strict';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import * as vscode from 'vscode';
+
+import { repositoryAbove, SasPathGuard } from '../../modules/frozendataset/SasPathGuard.js';
 
 /** The identifier the manifest publishes under. */
 const EXTENSION_ID = 'StephaneBerthoz.sandforge';
@@ -55,6 +59,21 @@ suite('SandForge in a real VS Code', () => {
       'workbench.view.extension.sandforge is not registered',
     );
     await vscode.commands.executeCommand('workbench.view.extension.sandforge');
+  });
+
+  test('Frozen’s folder is taken from wherever the extension host works', () => {
+    // On Windows that is the folder of the editor: no repository holds a
+    // user's, and Frozen, In this org and After a refresh ended there on
+    // "No repository root found".
+    if (process.platform === 'win32' && process.env.RUNNER_TEMP) {
+      assert.equal(
+        repositoryAbove(process.cwd()),
+        undefined,
+        `the editor of this run works from ${process.cwd()}, inside a repository`,
+      );
+    }
+    const sas = join(homedir(), '.sandforge-sas');
+    assert.equal(new SasPathGuard().assertOutsideRepo(sas), sas);
   });
 
   test('the panel opens on the page a command names', async () => {

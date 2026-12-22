@@ -144,7 +144,8 @@ Knip run from their own workflows. All of them run Node 24, which is what
   builds the whole workspace — the extension loads the shared package and the
   webview bundle, so a partial build has nothing to start — compiles
   `src/test/smoke/` through `tsconfig.smoke.json`, downloads a VS Code the
-  first time (into `packages/extension/.vscode-test/`, gitignored) and starts
+  first time (into `packages/extension/.vscode-test/`, gitignored; on a runner
+  outside the checkout, in `RUNNER_TEMP`, where a user's editor is) and starts
   it with the extension installed. It answers what every other suite mocks
   away: the extension activates, every contributed command reaches a handler,
   and the panel opens. On a headless machine, prefix it with `xvfb-run -a`, which is
