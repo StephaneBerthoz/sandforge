@@ -912,7 +912,8 @@ export const csvColumnMappingPayloadSchema = z
     // Empty string = column intentionally left unmapped (skipped on import).
     sfFieldApiName: z.string().max(80),
     sfFieldType: z.string().max(40),
-    sfFieldLength: z.number().int().positive().nullable(),
+    // 0 is the length a describe gives a number, a date or a checkbox.
+    sfFieldLength: z.number().int().nonnegative().nullable(),
   })
   .loose();
 
