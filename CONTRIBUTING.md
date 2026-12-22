@@ -287,6 +287,9 @@ deploy key that pushes the release commit and its tag, which CI then runs on.
    never under a name with its version: the README downloads
    `releases/latest/download/sandforge.vsix`, and `pnpm check:links` fails
    while the latest release does not carry it.
+6. The tag starts `npm-publish.yml`, which waits for the maintainer's approval.
+   `npm-behind.yml` fails on Mondays and Thursdays while npm is behind a
+   release more than a day old.
 
 Maintainers handle versioning (SemVer). Only they can create, move or delete a
 version tag (`v*`), and a published release is immutable: GitHub refuses any

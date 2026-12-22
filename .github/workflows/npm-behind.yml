@@ -1,0 +1,39 @@
+name: npm is at the release
+
+# Says when the npm packages are left behind the published release. npm-publish.yml
+# publishes them once a maintainer has approved its run in the environment `npm`,
+# and a run nobody approves ends without a word: 1.89.0 and 1.90.0 never reached
+# npm. A red run here is what tells the maintainer, by the mail GitHub sends for
+# a scheduled workflow that fails; a release less than a day old is left its time.
+#
+# Reads the latest release and the public registry, with no secret and no install.
+
+on:
+  schedule:
+    - cron: '41 6 * * 1,4'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-behind
+  cancel-in-progress: false
+
+jobs:
+  npm-behind:
+    name: npm packages against the latest release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Compare npm with the latest release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/npm-behind.mjs
