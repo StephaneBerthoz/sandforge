@@ -207,6 +207,7 @@ function appliedOf(one: Working): UsersAppliedUser {
     ...(one.alreadyGone.length > 0 ? { alreadyGone: one.alreadyGone } : {}),
     ...(one.address !== undefined ? { address: one.address } : {}),
     ...(one.refused.length > 0 ? { refused: one.refused } : {}),
+    ...(!one.planned.inFile ? { putBack: true as const } : {}),
   };
 }
 

@@ -566,9 +566,14 @@ export function usersRunCount(answer: UsersApplyAnswer): EnvRunCount {
   };
 }
 
-/** The users a run set up, by username and id alone: what `output` names. */
+/**
+ * The users a run set up, by username and id alone: what `output` names.
+ * Not those it put back, which the file no longer lists.
+ */
 export function usersSetUpOf(
   answer: UsersApplyAnswer,
 ): Array<{ username: string; userId: string }> {
-  return answer.users.map((user) => ({ username: user.username, userId: user.userId }));
+  return answer.users
+    .filter((user) => user.putBack !== true)
+    .map((user) => ({ username: user.username, userId: user.userId }));
 }

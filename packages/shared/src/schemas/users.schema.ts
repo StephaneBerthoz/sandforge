@@ -513,6 +513,12 @@ export const usersAppliedUserSchema = z
       )
       .max(USERS_MAX_CHANGES)
       .optional(),
+    /**
+     * A user the file no longer lists, the run having put back what the run
+     * before it set up: no user this run set up. Absent from the answers of
+     * the runs before it was given.
+     */
+    putBack: z.literal(true).optional(),
   })
   .superRefine((user, ctx) => {
     const found = new Set([

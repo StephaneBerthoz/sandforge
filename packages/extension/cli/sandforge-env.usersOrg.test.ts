@@ -286,3 +286,22 @@ describe('destroy puts back what the environment changed of a user, and nothing 
     expect(user(ACME.users.paul).isActive).toBe(true);
   });
 });
+
+describe('output of a users resource', () => {
+  it('names the users its last run set up, never one it put back as the file let him go', async () => {
+    expect(
+      (await env('apply', '--file', write('uat', { testers: users(JANE, PAUL) }), '--yes')).code,
+    ).toBe(0);
+    const file = write('uat', { testers: users(JANE) });
+    expect((await env('apply', '--file', file, '--yes')).code).toBe(0);
+    expect(user(ACME.users.paul).isActive).toBe(false);
+
+    const output = await env('output', '--file', file);
+
+    const resources = output.answer['resources'] as Record<
+      string,
+      { users?: Array<{ username: string }> }
+    >;
+    expect(resources['testers']?.users?.map((u) => u.username)).toEqual(['jane.qa@acme.com.uat']);
+  });
+});
