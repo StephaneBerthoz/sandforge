@@ -212,7 +212,13 @@ import {
 } from '@sandforge/shared';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { ACCOUNT, ACCOUNT_CONTACT_RELATION, CONTACT } from '../../core/common/platformRecords.js';
+import {
+  ACCOUNT,
+  ACCOUNT_CONTACT_RELATION,
+  CONTACT,
+  accountKindOf,
+  leftOutForAccountKind,
+} from '../../core/common/platformRecords.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
 import { fieldsGoneOf, type FieldsGone } from '../../core/metadata/fieldDefinitions.js';
 import { idLists, RECORDS_PER_CALL, workedObjects } from '../dataops/RecordRemoval.js';
@@ -1778,7 +1784,15 @@ async function diffObject(
           await spool('activatedContract').add({ Id: candidate.id });
           continue;
         }
-        const differ = compared.filter((field) => !sameValue(then[field], current[field]));
+        // What a give-back never writes is no difference to give back: with its
+        // first and last name masked since and left so, a person account's name,
+        // which the org makes of them, kept every rewind from ending.
+        const kind = objectApiName === ACCOUNT ? accountKindOf(then, false) : undefined;
+        const differ = compared.filter(
+          (field) =>
+            !sameValue(then[field], current[field]) &&
+            !(kind !== undefined && leftOutForAccountKind(ACCOUNT, field, kind)),
+        );
         if (differ.length > 0) {
           tally.fields += differ.length;
           const cleared = (candidate.cleared ?? []).filter(

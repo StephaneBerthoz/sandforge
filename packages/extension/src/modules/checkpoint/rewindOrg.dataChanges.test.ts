@@ -5,20 +5,27 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import {
   COLLEAGUE,
+  FIELDS,
   LONG_AGO,
   ORG_ID,
+  PERSON_FLAG,
   PREVIEWED,
+  RewindTestOrg,
   SINCE,
+  STAMP_FIELDS,
   T0,
   account,
+  baseRecords,
   clock,
   contact,
+  previewed,
   removeTaken,
   request,
   resultOf,
   rewound,
   stateOf,
   taken,
+  writable,
   type Taken,
 } from '../../test/rewindTestOrg.js';
 import { markDataChange } from './dataChangeMarks.js';
@@ -142,6 +149,47 @@ describe('rewindOrg after a masking since the checkpoint', () => {
     expect(result.status).toBe('success');
     const read = await t.store.read(t.checkpoint.checkpointId);
     expect(read?.checkpoint?.ignoredFields).toEqual([]);
+  });
+
+  it('ends clean on a person account whose first and last name were masked, its name being the org’s to make', async () => {
+    const fields = {
+      ...FIELDS,
+      Account: [
+        ...STAMP_FIELDS,
+        writable('Name'),
+        writable('FirstName'),
+        writable('LastName'),
+        PERSON_FLAG,
+      ],
+      Contact: [
+        ...STAMP_FIELDS,
+        writable('LastName'),
+        writable('AccountId', 'reference', { referenceTo: ['Account'] }),
+        PERSON_FLAG,
+      ],
+    };
+    const t = await taken((org) => {
+      baseRecords(org);
+      org.addPersonAccount(
+        { Id: account(9), Name: 'Ada Real', FirstName: 'Ada', LastName: 'Real' },
+        contact(9),
+      );
+    }, new RewindTestOrg({ fields }));
+    clock.now = SINCE;
+    t.org.edit(
+      'Account',
+      account(9),
+      { FirstName: 'Mask', LastName: 'Ed', Name: 'Mask Ed' },
+      COLLEAGUE,
+    );
+    await masking(t, ['Account.FirstName', 'Account.LastName'], SINCE + 1_000);
+
+    const diff = await previewed(t);
+    expect(diff.objects.find((o) => o.objectApiName === 'Account')?.toGiveBack.records).toBe(0);
+    const result = resultOf(await rewound(t, diff.previewId));
+
+    expect(result.status).toBe('success');
+    expect(t.org.updates).toEqual([]);
   });
 
   it('gives the values from before the masking back when asked to unmask', async () => {
