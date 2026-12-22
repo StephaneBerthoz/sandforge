@@ -509,6 +509,25 @@ describe('docs/mcp.md', () => {
     );
   });
 
+  it('says what the server leaves out of an answer, in the words the module puts in place of each value', () => {
+    const leaves = section('What leaves this machine');
+    const values = source('packages/extension/cli/withoutRecordValues.ts');
+
+    for (const name of ['VALUE_LEFT_OUT', 'MESSAGE_LEFT_OUT', 'EMAIL_LEFT_OUT', 'PHONE_LEFT_OUT']) {
+      const word = new RegExp(`export const ${name} = '([^']+)';`).exec(values)?.[1];
+      if (!word) throw new Error(`withoutRecordValues.ts declares ${name} otherwise: re-point`);
+      expect(leaves, name).toContain(`\`${word}\``);
+    }
+    expect(leaves).toContain('`valuesLeftOut.count`');
+    expect(leaves).toContain('`valuesLeftOut.file`');
+    expect(leaves).toContain('no tool reads it back unfiltered, `answer_read` included');
+    expect(leaves).toContain('not everything personal');
+    // Every answer of a call passes it, whatever the tool.
+    expect(SERVER).toContain(
+      'return valuesLeftOut(await callTool(id, params, era), params, context);',
+    );
+  });
+
   it('says what orgs and runs_left answer, as the orientation module holds it', () => {
     const orientation = section('The orgs, and what SandForge left in one');
     const words = /export const SF_ORG_LIST_ARGS: readonly string\[\] = \[([^\]]+)\]/.exec(

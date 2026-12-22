@@ -85,6 +85,7 @@ import { commandOf, nameOf, typedWord } from './invocation.js';
 import { journalDirOf } from './journalDir.js';
 import { CLONE_ORG_PLAN_RELAY, CLONE_ORG_RELAY } from './relayWords.js';
 import { attestedVerificationOf } from './mcpDataopsVerify.js';
+import { valuesLeftOut } from './withoutRecordValues.js';
 import {
   ANONYMIZED_SOURCE_WORDS,
   ANONYMIZE_WORDS,
@@ -5327,7 +5328,7 @@ export function serve(options: ServeOptions): Serving {
       case 'tools/list':
         return { result: completed(era, toolListOf(TOOLS, era, options.unattended)) };
       case 'tools/call':
-        return callTool(id, params, era);
+        return valuesLeftOut(await callTool(id, params, era), params, context);
     }
     return {
       error: {

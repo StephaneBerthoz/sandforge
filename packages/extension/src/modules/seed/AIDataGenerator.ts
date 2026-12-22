@@ -145,7 +145,7 @@ export function parseAIResponse(response: string): Record<string, unknown>[] {
  * part starts where a run of the characters it may hold starts, so a long run
  * with no '@' in it is read once and not once per character.
  */
-const EMAIL_ADDRESS =
+export const EMAIL_ADDRESS =
   /(?<![\p{L}\p{N}._%+-])([\p{L}\p{N}._%+-]+)@((?:[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?\.)+\p{L}{2,63})(?![\p{L}\p{N}-])/gu;
 
 /**
@@ -174,7 +174,7 @@ const WHOLE_PHONE = /^\+?[\d ()./-]+$/;
  * read as the amount or the identifier it is. None starts inside a word, an
  * email address or a longer run of digit groups.
  */
-const WRITTEN_PHONE =
+export const WRITTEN_PHONE =
   /(?<![\w+.@-])(?<!\d )(?:(?:\+\d+|\(\d{1,4}\)|0\d*)(?:[ ./-]?\(\d+\)|[ ./-]\d+|(?<=\))\d+)*|\d{3}[ .-]\d{3}[ .-]\d{4}|(?<![€$£¥] ?)(?:[6-9]\d{2}(?<sep>[ .-])\d{3}\k<sep>\d{3}|[6-9]\d{2} \d{2} \d{2} \d{2}|[1-9]{2} (?:9 ?)?\d{4}-\d{4})(?![ ./,-]?\d| ?[€$£¥%]))(?![\w@])/g;
 
 /** A date, which a national number's leading 0 and its separators would otherwise take for one. */
@@ -238,7 +238,7 @@ function reachNobodyIn(
 }
 
 /** Whether a match of {@link WRITTEN_PHONE} has a phone number's digits, and is not a date. */
-function isWrittenPhone(number: string): boolean {
+export function isWrittenPhone(number: string): boolean {
   const digits = number.replace(/\D/g, '').length;
   return digits >= PHONE_DIGITS.least && digits <= PHONE_DIGITS.most && !DATE.test(number);
 }

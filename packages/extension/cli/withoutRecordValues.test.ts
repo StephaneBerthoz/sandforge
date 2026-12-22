@@ -1,0 +1,253 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
+
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { HANDSHAKE_VERSIONS, serve, type CommandRunner } from './sandforge-mcp.js';
+import {
+  EMAIL_LEFT_OUT,
+  MESSAGE_LEFT_OUT,
+  PHONE_LEFT_OUT,
+  VALUE_LEFT_OUT,
+  withoutRecordValues,
+} from './withoutRecordValues.js';
+
+/*
+ * What the MCP server leaves out of an answer before the agent's model reads
+ * it: the values an org's words quote, the text its admins or its code wrote,
+ * and the email addresses and phone numbers left anywhere. Each marker below
+ * stands for a value of a record; none may reach an answer.
+ */
+
+const NONE: ReadonlySet<string> = new Set();
+const without = (text: string, kept: ReadonlySet<string> = NONE) =>
+  withoutRecordValues(text, kept).text;
+
+describe('withoutRecordValues: the values a message of the org quotes', () => {
+  it('leaves out the value the platform quotes, keeping its code, its field and the length it may have', () => {
+    const reasons = [
+      'STRING_TOO_LONG: Account Name: data value too large: MARKER-1 (max length=80) [Name]',
+      'INVALID_EMAIL_ADDRESS: Email: invalid email address: MARKER-2 [Email]',
+      'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: Industry: bad value for restricted picklist field: MARKER-3 [Industry]',
+      'INVALID_TYPE_ON_FIELD_IN_RECORD: Amount: value not of required type: MARKER-4 [Amount]',
+      'MALFORMED_ID: Account ID: id value of incorrect type: MARKER-5 [AccountId]',
+      'INVALID_FIELD: invalid date: MARKER-6 [CloseDate]',
+    ].join('; ');
+
+    const read = withoutRecordValues(reasons, NONE);
+
+    expect(read.text).not.toMatch(/MARKER/);
+    expect(read.left).toBe(6);
+    expect(read.text).toBe(
+      [
+        `STRING_TOO_LONG: Account Name: data value too large: ${VALUE_LEFT_OUT} (max length=80) [Name]`,
+        `INVALID_EMAIL_ADDRESS: Email: invalid email address: ${VALUE_LEFT_OUT} [Email]`,
+        `INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: Industry: bad value for restricted picklist field: ${VALUE_LEFT_OUT} [Industry]`,
+        `INVALID_TYPE_ON_FIELD_IN_RECORD: Amount: value not of required type: ${VALUE_LEFT_OUT} [Amount]`,
+        `MALFORMED_ID: Account ID: id value of incorrect type: ${VALUE_LEFT_OUT} [AccountId]`,
+        `INVALID_FIELD: invalid date: ${VALUE_LEFT_OUT} [CloseDate]`,
+      ].join('; '),
+    );
+  });
+
+  it("leaves out the words an org's admins or its code wrote, the trigger's name and event kept", () => {
+    const text =
+      'FIELD_CUSTOM_VALIDATION_EXCEPTION: Phone of MARKER-7 must be written as the rule says [Phone]; ' +
+      'INVALID_EMAIL_ADDRESS: Email: invalid email address [Email]\n' +
+      '  CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: AccountTrigger: execution of BeforeInsert caused by: MARKER-8';
+
+    expect(without(text)).toBe(
+      `FIELD_CUSTOM_VALIDATION_EXCEPTION: ${MESSAGE_LEFT_OUT} [Phone]; ` +
+        'INVALID_EMAIL_ADDRESS: Email: invalid email address [Email]\n' +
+        `  CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: AccountTrigger: execution of BeforeInsert ${MESSAGE_LEFT_OUT}`,
+    );
+  });
+
+  it('leaves out every email address and phone number but an address the call gave', () => {
+    const text =
+      'Owner jane.qa@acme.com (Jane Tester), mobile +33 6 12 34 56 78, office (415) 555-0134; ' +
+      'org ci+dev@example.com';
+
+    expect(without(text, new Set(['ci+dev@example.com']))).toBe(
+      `Owner ${EMAIL_LEFT_OUT} (Jane Tester), mobile ${PHONE_LEFT_OUT}, office ${PHONE_LEFT_OUT}; ` +
+        'org ci+dev@example.com',
+    );
+  });
+
+  it('keeps record Ids, dates, times, counts, sizes, aliases and journals as they are', () => {
+    const text = [
+      'refused 3 of 1,234 record(s) of Account (001000000000001, 001000000000001AAA, 003Dn00000AbCdE)',
+      'started 2026-12-22T23:27:00.000Z, took 0.25 s, 16 000 bytes, 1024 MB, version 1.91.0',
+      'journal em-20261222-232700-abcd, handle mr-20261222-232700-abcd, org DEV_SB.2',
+    ].join('\n');
+
+    expect(withoutRecordValues(text, NONE)).toEqual({ text, left: 0 });
+  });
+
+  it('reads a text it left values out of as it is: nothing more to leave out', () => {
+    const once = without('Email: invalid email address: MARKER-9 [Email], jane@acme.com');
+    expect(withoutRecordValues(once, NONE)).toEqual({ text: once, left: 0 });
+  });
+});
+
+describe('sandforge-mcp: no value of a record in an answer', () => {
+  const dirs: string[] = [];
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** A seed whose dry run met each message the org quotes a value in, on its lines and in its JSON. */
+  const refusingSeed: CommandRunner = () =>
+    Promise.resolve({
+      code: 3,
+      stderr:
+        'Contact: 2 refused\n' +
+        '  INVALID_EMAIL_ADDRESS: Email: invalid email address: MARKER-A@acme.com [Email]\n' +
+        '  FIELD_CUSTOM_VALIDATION_EXCEPTION: Call MARKER-B on +33 6 12 34 56 78 first [Phone]\n',
+      stdout: JSON.stringify({
+        tool: 'sandforge-seed',
+        target: 'ci+dev@example.com',
+        objects: [
+          {
+            objectApiName: 'Contact',
+            refused: 2,
+            reasons: [
+              'STRING_TOO_LONG: Last Name: data value too large: MARKER-C (max length=80) [LastName]',
+            ],
+            errors: [
+              {
+                statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+                message: 'MARKER-D is not allowed',
+                fields: ['Phone'],
+              },
+            ],
+          },
+        ],
+      }),
+    });
+
+  /** The server, called `requests` in order after the handshake: what each answered. */
+  async function answered(
+    runCommand: CommandRunner,
+    requests: (
+      previous: Array<Record<string, unknown>>,
+    ) => Array<Record<string, unknown> | undefined>,
+  ) {
+    const journalDir = mkdtempSync(join(tmpdir(), 'sandforge-mcp-values-'));
+    dirs.push(journalDir);
+    const input = new PassThrough();
+    const results: Array<Record<string, unknown>> = [];
+    const waiting = new Map<number, () => void>();
+    const serving = serve({
+      input,
+      send: (line) => {
+        const message = JSON.parse(line) as { id?: number; result?: Record<string, unknown> };
+        results.push(message.result ?? {});
+        if (typeof message.id === 'number') waiting.get(message.id)?.();
+      },
+      runCommand,
+      log: () => undefined,
+      journalDir,
+      holdMs: 10_000,
+    });
+    let id = 0;
+    const send = async (method: string, params: unknown) => {
+      id += 1;
+      const done = new Promise<void>((resolve) => waiting.set(id, resolve));
+      input.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
+      await done;
+      return results[results.length - 1] ?? {};
+    };
+    await send('initialize', {
+      protocolVersion: HANDSHAKE_VERSIONS[0],
+      capabilities: {},
+      clientInfo: { name: 't' },
+    });
+    const out: Array<Record<string, unknown>> = [];
+    for (const params of requests(out)) {
+      if (params) out.push(await send('tools/call', params));
+    }
+    // A second round, for what the first answers named.
+    for (const params of requests(out).slice(out.length)) {
+      if (params) out.push(await send('tools/call', params));
+    }
+    input.end();
+    await serving.done;
+    return out;
+  }
+
+  it('answers the seed with none of the values its org quoted, keeps them for the person, and says where', async () => {
+    const [seed] = await answered(refusingSeed, () => [
+      {
+        name: 'seed_run',
+        arguments: { org: 'ci+dev@example.com', template: 'prebuilt-crm-starter', dryRun: true },
+      },
+    ]);
+    const said = JSON.stringify(seed);
+
+    expect(said).not.toMatch(/MARKER|acme\.com|12 34 56 78/);
+    // The org the call named by its username stays: the agent gave it.
+    expect(said).toContain('ci+dev@example.com');
+    const structured = seed?.structuredContent as {
+      valuesLeftOut?: { count: number; file?: string };
+      answer?: { objects?: Array<{ errors?: Array<{ message: string }> }> };
+    };
+    // The email's value and the rule's text of the lines, the value too long and the rule's message of the JSON.
+    expect(structured.valuesLeftOut?.count).toBe(4);
+    expect(structured.answer?.objects?.[0]?.errors?.[0]?.message).toBe(MESSAGE_LEFT_OUT);
+    const text = (seed?.content as Array<{ text: string }>)[0]?.text ?? '';
+    expect(text).toContain(`invalid email address: ${VALUE_LEFT_OUT} [Email]`);
+    expect(text).toContain(
+      "value(s) read from the org left out of this answer: no record's value goes",
+    );
+    const file = structured.valuesLeftOut?.file ?? '';
+    expect(text).toContain(file);
+    // The person reads them on this machine, whole.
+    expect(existsSync(file)).toBe(true);
+    expect(readFileSync(file, 'utf8')).toContain('MARKER-A@acme.com');
+  });
+
+  it('gives none of them through answer_read of the answer it kept whole', async () => {
+    const out = await answered(refusingSeed, (previous) => {
+      const file = (previous[0]?.structuredContent as { valuesLeftOut?: { file?: string } })
+        ?.valuesLeftOut?.file;
+      const kept = /(mr-[^/\\]+)\.answer\.json$/.exec(file ?? '')?.[1];
+      return [
+        {
+          name: 'seed_run',
+          arguments: { org: 'DEV', template: 'prebuilt-crm-starter', dryRun: true },
+        },
+        kept !== undefined
+          ? { name: 'answer_read', arguments: { answer: kept, path: '' } }
+          : undefined,
+      ];
+    });
+
+    expect(out).toHaveLength(2);
+    const read = JSON.stringify(out[1]);
+    expect(read).not.toMatch(/MARKER|acme\.com|12 34 56 78/);
+    expect(read).toContain(VALUE_LEFT_OUT);
+  });
+
+  it('answers as before what quotes no value', async () => {
+    const [seed] = await answered(
+      () =>
+        Promise.resolve({
+          code: 0,
+          stdout: '{"tool":"sandforge-seed","created":3}',
+          stderr: 'created 3 record(s)\n',
+        }),
+      () => [
+        {
+          name: 'seed_run',
+          arguments: { org: 'DEV', template: 'prebuilt-crm-starter', dryRun: true },
+        },
+      ],
+    );
+
+    expect(seed?.structuredContent).not.toHaveProperty('valuesLeftOut');
+    expect(JSON.stringify(seed)).not.toContain('left out of this answer');
+  });
+});

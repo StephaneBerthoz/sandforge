@@ -1,0 +1,249 @@
+/**
+ * What the MCP server leaves out of an answer before it goes to the agent's
+ * model: the values of records an org's words quote.
+ *
+ * A tool answers counts, codes, field names and Ids, and relays the org's
+ * words in a refusal. Salesforce quotes the rejected value in some of them —
+ * an invalid email address, a value too long, a bad picklist value, a value
+ * of the wrong type, a malformed Id —, and a validation rule's message or an
+ * Apex trigger's error is free text an org's admins wrote, which can name
+ * anything. Those went to the model as they were.
+ *
+ * Here, every answer of `tools/call` is read once more: the value such a
+ * message quotes becomes `<value>`, the text an org's admins or code wrote
+ * `<message written in the org>`, and every email address and phone number
+ * left anywhere `<email>` or `<phone>`, but an address the call itself gave as
+ * an argument — an org named by its username. When anything was left out,
+ * the whole answer as the scripts gave it is kept on this machine, its
+ * owner's alone, a day, and the answer names that file for the person. The
+ * terminal's output does not change, and neither do the names of the people
+ * who last changed records, which a rewind's preview shows on purpose.
+ */
+
+import {
+  EMAIL_ADDRESS,
+  WRITTEN_PHONE,
+  isWrittenPhone,
+} from '../src/modules/seed/AIDataGenerator.js';
+import { keepAnswer } from './mcpRuns.js';
+
+/** What stands for a value the platform's own message quotes. */
+export const VALUE_LEFT_OUT = '<value>';
+
+/** What stands for the words an org's admins or its code wrote. */
+export const MESSAGE_LEFT_OUT = '<message written in the org>';
+
+/** What stands for an email address, and for a phone number. */
+export const EMAIL_LEFT_OUT = '<email>';
+export const PHONE_LEFT_OUT = '<phone>';
+
+/**
+ * Where a quoted value ends: before the field the reason names (` [Email]`),
+ * the next reason (`; CODE: `), a line's end or a JSON string's.
+ */
+const VALUE_END = String.raw`(?= \[[\w ,.]+\]|; [A-Z][A-Z0-9_]+: |\r|\n|"|$)`;
+
+/**
+ * The words before a value the platform quotes in its own messages: a value
+ * too long (`STRING_TOO_LONG`, its value before the length it may have), an
+ * invalid email address, a bad value of a restricted picklist, a value not of
+ * the field's type (a number, a date, a boolean), a malformed or mistyped Id.
+ */
+const QUOTED_VALUES: readonly RegExp[] = [
+  /(data value too large: )[^\n"]*?( \(max length=\d+\))/gi,
+  new RegExp(String.raw`(invalid email address: )[^\n"]*?${VALUE_END}`, 'gi'),
+  new RegExp(String.raw`(bad value for restricted picklist field: )[^\n"]*?${VALUE_END}`, 'gi'),
+  new RegExp(String.raw`(value not of required type: )[^\n"]*?${VALUE_END}`, 'gi'),
+  new RegExp(String.raw`(id value of incorrect type: )[^\n"]*?${VALUE_END}`, 'gi'),
+  new RegExp(String.raw`(malformed id:? )[^\n"]*?${VALUE_END}`, 'gi'),
+  new RegExp(
+    String.raw`(invalid (?:date|datetime|number|double|integer|currency|boolean|time)(?: format)?: )[^\n"]*?${VALUE_END}`,
+    'gi',
+  ),
+];
+
+/**
+ * The codes whose message an org's admins or its code wrote: a validation
+ * rule, an Apex `addError` (both `FIELD_CUSTOM_VALIDATION_EXCEPTION`), and a
+ * trigger that threw, whose name and event stay (`AccountTrigger: execution
+ * of BeforeInsert`), what it was caused by left out.
+ */
+const WRITTEN_IN_THE_ORG: readonly RegExp[] = [
+  new RegExp(String.raw`(FIELD_CUSTOM_VALIDATION_EXCEPTION[):]*:? )[^\n"]*?${VALUE_END}`, 'g'),
+  new RegExp(
+    String.raw`(CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY[):]*:? (?:[\w.]+: execution of \w+ )?)[^\n"]*?${VALUE_END}`,
+    'g',
+  ),
+];
+
+/** The codes whose whole message an org's admins or its code wrote, as a JSON error names them. */
+const WRITTEN_CODES: ReadonlySet<string> = new Set([
+  'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+  'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY',
+]);
+
+/** A run of digits a record Id can be, 15 or 18 of them: never a phone number. */
+const DIGITS_OF_AN_ID = /^\d{15}(?:\d{3})?$/;
+
+/** A text with the values of records it quotes left out, and how many were. */
+export function withoutRecordValues(
+  text: string,
+  kept: ReadonlySet<string>,
+): { text: string; left: number } {
+  let left = 0;
+  const leaveOut =
+    (by: string) =>
+    (whole: string, before: string, after?: unknown): string => {
+      const rest = typeof after === 'string' ? after : '';
+      if (whole === `${before}${by}${rest}`) return whole;
+      left += 1;
+      return `${before}${by}${rest}`;
+    };
+  let out = text;
+  for (const pattern of QUOTED_VALUES) out = out.replace(pattern, leaveOut(VALUE_LEFT_OUT));
+  for (const pattern of WRITTEN_IN_THE_ORG) out = out.replace(pattern, leaveOut(MESSAGE_LEFT_OUT));
+  out = out.replace(EMAIL_ADDRESS, (address: string) => {
+    if (kept.has(address.toLowerCase())) return address;
+    left += 1;
+    return EMAIL_LEFT_OUT;
+  });
+  out = out.replace(WRITTEN_PHONE, (number: string) => {
+    if (!isWrittenPhone(number) || DIGITS_OF_AN_ID.test(number)) return number;
+    left += 1;
+    return PHONE_LEFT_OUT;
+  });
+  return { text: out, left };
+}
+
+/** Every string of a value with the values of records it quotes left out, keys as they are. */
+function deepWithout(value: unknown, kept: ReadonlySet<string>, count: { left: number }): unknown {
+  if (typeof value === 'string') {
+    const read = withoutRecordValues(value, kept);
+    count.left += read.left;
+    return read.text;
+  }
+  if (Array.isArray(value)) return value.map((item) => deepWithout(item, kept, count));
+  if (value !== null && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    // An error as JSON gives its code beside its message: one an org wrote is left out whole.
+    const code = record.statusCode ?? record.code;
+    const written =
+      typeof code === 'string' && WRITTEN_CODES.has(code) && typeof record.message === 'string';
+    return Object.fromEntries(
+      Object.entries(record).map(([key, item]) => {
+        if (written && key === 'message' && item !== MESSAGE_LEFT_OUT) {
+          count.left += 1;
+          return [key, MESSAGE_LEFT_OUT];
+        }
+        return [key, deepWithout(item, kept, count)];
+      }),
+    );
+  }
+  return value;
+}
+
+/** The email addresses a call's arguments give, any depth, as they are compared. */
+function addressesGiven(value: unknown, into = new Set<string>()): Set<string> {
+  if (typeof value === 'string') {
+    for (const match of value.matchAll(EMAIL_ADDRESS)) into.add(match[0].toLowerCase());
+  } else if (Array.isArray(value)) {
+    for (const item of value) addressesGiven(item, into);
+  } else if (value !== null && typeof value === 'object') {
+    for (const item of Object.values(value)) addressesGiven(item, into);
+  }
+  return into;
+}
+
+/** What the server gives the reading: where whole answers are kept, its clock and its log. */
+export interface ValuesKeeping {
+  runs: { dir: string; newHandle: () => string };
+  now: () => Date;
+  log: (line: string) => void;
+}
+
+type CallResult = {
+  content?: Array<{ type: string; text: string }>;
+  structuredContent?: Record<string, unknown>;
+  isError?: boolean;
+} & Record<string, unknown>;
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * The outcome of a `tools/call` with the values of records its answer quotes
+ * left out; a refusal of the protocol, a call cancelled or an answer that
+ * quotes none as it is. When it quotes some, the answer as the scripts gave
+ * it is kept on this machine, and the answer says how many were left out and
+ * where the person reads them (`valuesLeftOut`).
+ *
+ * @param params - The request's params: the addresses of its arguments stay.
+ */
+export async function valuesLeftOut<O>(
+  outcome: O,
+  params: unknown,
+  keeping: ValuesKeeping,
+): Promise<O> {
+  if (!isObject(outcome) || !isObject(outcome.result)) return outcome;
+  const result = outcome.result as CallResult;
+  const kept = addressesGiven(isObject(params) ? params.arguments : undefined);
+  const count = { left: 0 };
+  const structured = isObject(result.structuredContent)
+    ? (deepWithout(result.structuredContent, kept, count) as Record<string, unknown>)
+    : undefined;
+  const content = (result.content ?? []).map((part, i) => {
+    // The JSON beside the lines is the structured content's own: written again from it.
+    if (
+      i > 0 &&
+      structured !== undefined &&
+      part.text === JSON.stringify(result.structuredContent)
+    ) {
+      return part;
+    }
+    const read = withoutRecordValues(part.text, kept);
+    count.left += read.left;
+    return { ...part, text: read.text };
+  });
+  if (count.left === 0) return outcome;
+  const tool = isObject(params) && typeof params.name === 'string' ? params.name : 'tools/call';
+  let file: string | undefined;
+  try {
+    file = await keepAnswer(keeping.runs.dir, {
+      answer: keeping.runs.newHandle(),
+      tool,
+      keptAt: keeping.now().toISOString(),
+      text: result.content?.[0]?.text ?? '',
+      structuredContent: result.structuredContent ?? {},
+      isError: result.isError === true,
+    });
+  } catch (err: unknown) {
+    keeping.log(
+      `sandforge mcp: the answer of ${tool} with its values could not be kept: ` +
+        `${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+  const said =
+    `${count.left} value(s) read from the org left out of this answer: no record's value goes ` +
+    "to the agent's model. " +
+    (file !== undefined
+      ? `The answer as the org said it is kept on this machine a day, for the person to read: ${file}.`
+      : 'The answer as the org said it could not be kept on this machine.');
+  const valuesLeft = { count: count.left, ...(file !== undefined ? { file } : {}) };
+  const structuredOut =
+    structured !== undefined ? { ...structured, valuesLeftOut: valuesLeft } : undefined;
+  const parts = content.map((part, i) =>
+    i === 0
+      ? { ...part, text: part.text === '' ? said : `${part.text}\n${said}` }
+      : structuredOut !== undefined && part.text === JSON.stringify(result.structuredContent)
+        ? { ...part, text: JSON.stringify(structuredOut) }
+        : part,
+  );
+  return {
+    ...outcome,
+    result: {
+      ...result,
+      content: parts,
+      ...(structuredOut !== undefined ? { structuredContent: structuredOut } : {}),
+    },
+  };
+}
