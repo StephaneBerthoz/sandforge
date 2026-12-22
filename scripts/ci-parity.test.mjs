@@ -272,6 +272,19 @@ test('every `check:*` / `audit:*` gate is reachable from something that runs', (
   );
 });
 
+/**
+ * What a package leaves out of its coverage run, each with the words a script
+ * has to say to run it: vitest takes the start of a path as a filter, so a
+ * pattern is run by what comes before its first `*`.
+ */
+const leftOutOfCoverage = (scripts) =>
+  [...(scripts['test:coverage'] ?? '').matchAll(/--exclude\s+(\S+)/g)].map(([, quoted]) => {
+    const glob = quoted.replaceAll('"', '');
+    const named = glob.split('*')[0];
+    assert.ok(named.length > 'src/'.length, `${glob} names no file a script could run`);
+    return { glob, named };
+  });
+
 test('a test left out of a coverage run still runs in `validate`', () => {
   // `validate` runs `test:coverage`, not `test`. A file a package excludes from
   // its coverage run therefore stops running locally at all — unless a script
@@ -283,10 +296,10 @@ test('a test left out of a coverage run still runs in `validate`', () => {
   for (const dir of ['shared', 'extension', 'webview']) {
     const scripts =
       JSON.parse(readFileSync(join(root, 'packages', dir, 'package.json'), 'utf8')).scripts ?? {};
-    for (const [, glob] of (scripts['test:coverage'] ?? '').matchAll(/--exclude\s+(\S+)/g)) {
+    for (const { glob, named } of leftOutOfCoverage(scripts)) {
       const rerun = Object.entries(scripts).some(
         ([name, body]) =>
-          name !== 'test:coverage' && validateGates.has(name) && body.includes(glob),
+          name !== 'test:coverage' && validateGates.has(name) && body.includes(named),
       );
       if (!rerun) dropped.push(`${dir}: ${glob}`);
     }
@@ -1459,8 +1472,8 @@ test('a test the coverage run leaves out runs by name on the ubuntu leg', () => 
   const bodies = ubuntuScriptBodies(packages);
   const dropped = [];
   for (const scripts of packages) {
-    for (const [, glob] of (scripts['test:coverage'] ?? '').matchAll(/--exclude\s+(\S+)/g)) {
-      if (!bodies.some((body) => body.includes(glob))) dropped.push(glob);
+    for (const { glob, named } of leftOutOfCoverage(scripts)) {
+      if (!bodies.some((body) => body.includes(named))) dropped.push(glob);
     }
   }
   assert.deepEqual(

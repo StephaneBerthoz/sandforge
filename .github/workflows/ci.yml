@@ -75,7 +75,7 @@ jobs:
       # minutes in 1.88.0), and the second pass runs every test the first one
       # does. The thresholds gate here only, once rather than per OS: vitest
       # configs define them about 5 points under the measured baseline. The
-      # file the extension leaves out of its coverage run runs by name after it.
+      # files the extension leaves out of its coverage run run by name after it.
       - name: Unit tests, with the coverage thresholds
         if: matrix.os == 'ubuntu-latest'
         env:

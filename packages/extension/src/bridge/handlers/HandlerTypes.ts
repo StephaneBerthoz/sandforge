@@ -303,7 +303,7 @@ export interface DomainHandler {
 // stamping is therefore the id of a message something is waiting on — which a
 // plain `BaseMessage` cannot prove: `{ id: '', type, timestamp }` and a fresh
 // UUID both type-check as one. These brands turn that proof into a type; the
-// gate in `handlerErrorChannels.test.ts` rejects the unsound ways around it.
+// gate in `src/test/correlationGate.ts` rejects the unsound ways around it.
 
 /** Phantom brand of {@link RequestId}: a type only, no value exists at runtime. */
 declare const requestIdBrand: unique symbol;
@@ -537,7 +537,7 @@ export type ErrorOrigin = InboundRequest | UncorrelatedOrigin;
  * The webview's `useMessageResponse` attributes an error with no
  * `correlationId` to whatever request of that domain is in flight, so this is
  * the documented exception, never a default. Every call site is pinned by the
- * gate in `handlerErrorChannels.test.ts`.
+ * gate in `src/test/correlationGate.ts`.
  *
  * @param reason - One of the listed {@link UncorrelatedReason}s.
  */

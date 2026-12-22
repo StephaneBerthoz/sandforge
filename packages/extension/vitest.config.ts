@@ -41,7 +41,8 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'lcov'],
       include: ['src/**/*.ts'],
-      exclude: ['src/**/*.test.ts', 'src/**/index.ts'],
+      // The correlation gate is run apart from the coverage run (package.json).
+      exclude: ['src/**/*.test.ts', 'src/**/index.ts', 'src/test/correlationGate.ts'],
       // Anti-regression gate, a couple of points under what is measured today:
       // statements 91.4 / branches 81.5 / functions 90.9 / lines 92.2. Those
       // numbers are on vitest 4's scale, which counts more branches than
