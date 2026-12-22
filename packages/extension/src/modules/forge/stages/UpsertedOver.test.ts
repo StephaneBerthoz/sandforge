@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { StatusCategories } from '../../../core/common/platformRecords.js';
 import { logger } from '../../../logger.js';
 import { fitToTheRecordsHeld, type UpsertedOverInput } from './UpsertedOver.js';
 
@@ -10,31 +11,43 @@ type Row = Record<string, unknown>;
 
 const KEY = { name: 'Ext__c', type: 'string', updateable: true };
 const NAME = { name: 'Name', type: 'string', updateable: true };
+const STATUS = { name: 'Status', type: 'picklist', updateable: true };
 /** The master of a detail record, which only its insert names. */
 const MASTER = { name: 'Site__c', type: 'reference', updateable: false };
+
+const STATUSES: StatusCategories = {
+  categoryOf: new Map([
+    ['Draft', 'Draft'],
+    ['Activated', 'Activated'],
+    ['Expired', 'Expired'],
+  ]),
+  draft: 'Draft',
+};
 
 /** Fit `rows` to a target that holds `held`, and the statements it was asked. */
 async function fit(rows: Row[], held: Row[], more: Partial<UpsertedOverInput> = {}) {
   const asked: string[] = [];
-  await fitToTheRecordsHeld({
+  const statuses = vi.fn(async (): Promise<StatusCategories | undefined> => STATUSES);
+  const statusAsSent = await fitToTheRecordsHeld({
     objectApiName: 'Lot__c',
     key: 'Ext__c',
     rows,
-    fields: [KEY, NAME, MASTER],
+    fields: [KEY, NAME, STATUS, MASTER],
+    statuses,
     query: async (soql) => {
       asked.push(soql);
       return held;
     },
     ...more,
   });
-  return { rows, asked };
+  return { rows, asked, statuses, statusAsSent: [...statusAsSent] };
 }
 
 beforeEach(() => vi.clearAllMocks());
 
 describe('fitToTheRecordsHeld', () => {
   it('takes what only an insert sets out of the rows the target holds, and of no other', async () => {
-    const { rows, asked } = await fit(
+    const { rows, asked, statuses } = await fit(
       [
         { Ext__c: 'L-1', Name: 'one', Site__c: 'a01T' },
         { Ext__c: "L'2", Name: 'two', Site__c: 'a01T' },
@@ -47,6 +60,7 @@ describe('fitToTheRecordsHeld', () => {
       { Ext__c: "L'2", Name: 'two', Site__c: 'a01T' },
     ]);
     expect(asked).toEqual(["SELECT Id, Ext__c FROM Lot__c WHERE Ext__c IN ('L-1', 'L\\'2')"]);
+    expect(statuses).not.toHaveBeenCalled();
   });
 
   it('tells keys apart by letter case only where the target does', async () => {
@@ -96,13 +110,14 @@ describe('fitToTheRecordsHeld', () => {
   });
 
   it('leaves the rows as they are, and says so, when the target refuses the read', async () => {
-    const { rows } = await fit([{ Ext__c: 'L-1', Site__c: 'a01T' }], [], {
+    const { rows, statusAsSent } = await fit([{ Ext__c: 'L-1', Site__c: 'a01T' }], [], {
       query: async () => {
         throw new Error('QUERY_TIMEOUT');
       },
     });
 
     expect(rows).toEqual([{ Ext__c: 'L-1', Site__c: 'a01T' }]);
+    expect(statusAsSent).toEqual([]);
     expect(vi.mocked(logger.warn).mock.calls).toEqual([
       [
         expect.stringMatching(
@@ -118,5 +133,44 @@ describe('fitToTheRecordsHeld', () => {
     const { asked } = await fit(rows, []);
 
     expect(asked).toHaveLength(3);
+  });
+
+  describe('of contracts, which the platform never sets back to Draft', () => {
+    const contracts = { objectApiName: 'Contract', fields: [KEY, NAME, STATUS] };
+    const sent = (Status: string) => [{ Ext__c: 'C-1', Name: 'one', Status }];
+    const held = (Status: string) => [{ Id: '800T1', Ext__c: 'C-1', Status }];
+
+    it('sends no status over one the target holds under the same', async () => {
+      const { rows, asked, statusAsSent } = await fit(
+        sent('Activated'),
+        held('Activated'),
+        contracts,
+      );
+
+      expect(asked).toEqual(["SELECT Id, Ext__c, Status FROM Contract WHERE Ext__c IN ('C-1')"]);
+      expect(rows).toEqual([{ Ext__c: 'C-1', Name: 'one' }]);
+      expect(statusAsSent).toEqual([0]);
+    });
+
+    it('sends the status the source moved it to, past Draft in both', async () => {
+      const { rows, statusAsSent } = await fit(sent('Expired'), held('Activated'), contracts);
+
+      expect(rows).toEqual(sent('Expired'));
+      expect(statusAsSent).toEqual([0]);
+    });
+
+    it('leaves the start as a draft to one the target holds as a draft, or does not hold', async () => {
+      for (const records of [held('Draft'), []]) {
+        const { rows, statusAsSent } = await fit(sent('Activated'), records, contracts);
+        expect(rows).toEqual(sent('Activated'));
+        expect(statusAsSent).toEqual([]);
+      }
+    });
+
+    it('asks nothing of drafts, nor of a target that will not say its statuses', async () => {
+      expect((await fit(sent('Draft'), [], contracts)).asked).toEqual([]);
+      const unread = { ...contracts, statuses: async () => undefined };
+      expect((await fit(sent('Activated'), [], unread)).asked).toEqual([]);
+    });
   });
 });

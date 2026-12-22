@@ -6,16 +6,26 @@
  * the master of a detail record, the order of an order item, an audit date —
  * with INVALID_FIELD_FOR_INSERT_UPDATE, the whole row with it: run a second
  * time with `--upsert`, a clone had every child of a master-detail refused.
+ * And the platform never sets a contract past Draft back to Draft: sent as
+ * the draft a new contract goes in as, an activated one was refused with
+ * FAILED_ACTIVATION.
  *
  * So the target is asked which of the keys it holds, before the write, and
  * only when that changes a row: the fields only an insert sets are taken out
- * of the rows it holds. The rows the upsert creates keep every field.
+ * of the rows it holds, and a contract it holds past Draft keeps its status,
+ * or goes straight to the one the source moved it to. The rows the upsert
+ * creates keep every field, and their start as a draft.
  */
 
 import type { FieldInfo } from '../ForgeExecutor.js';
 import { upsertKeyValue } from '../uniquePersonalFields.js';
 import { keyBatches, soqlLiteral } from '../../sync/SyncSimulation.js';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
+import {
+  DELETED_PAST_DRAFT,
+  draftStartOf,
+  type StatusCategories,
+} from '../../../core/common/platformRecords.js';
 import { assertSoqlIdentifier } from '../../../core/common/soqlValidator.js';
 import { logger } from '../../../logger.js';
 
@@ -31,6 +41,8 @@ export interface UpsertedOverInput {
   rows: Record<string, unknown>[];
   /** The object's fields as the target describes them; none when it would not. */
   fields: readonly Pick<FieldInfo, 'name' | 'type' | 'updateable' | 'caseSensitive'>[] | undefined;
+  /** The target's statuses of the object and their categories, for one whose status has a lifecycle. */
+  statuses: () => Promise<StatusCategories | undefined>;
   /** Query the target. */
   query: (soql: string) => Promise<Record<string, unknown>[]>;
 }
@@ -39,13 +51,22 @@ export interface UpsertedOverInput {
  * Take out of `rows` what the records the target holds would refuse: see the
  * module's header. A read the target refuses is logged, and the rows go as
  * they are: what it then refuses of them is reported as any refusal is.
+ *
+ * @returns The rows, by index, whose status goes as it now stands: they are
+ *   not to start as drafts, and owe no status.
  */
-export async function fitToTheRecordsHeld(input: UpsertedOverInput): Promise<void> {
+export async function fitToTheRecordsHeld(input: UpsertedOverInput): Promise<ReadonlySet<number>> {
   const { objectApiName, key, rows, fields } = input;
-  if (key === undefined || !fields) return;
+  const statusAsSent = new Set<number>();
+  if (key === undefined || !fields) return statusAsSent;
   const insertOnly = fields.filter((f) => f.updateable === false && f.name !== key);
-  const concerned = rows.filter((row) => insertOnly.some((f) => row[f.name] !== undefined));
-  if (concerned.length === 0) return;
+  const statuses = DELETED_PAST_DRAFT.has(objectApiName) ? await input.statuses() : undefined;
+  const pastDraft = (status: unknown): boolean =>
+    statuses !== undefined && draftStartOf(status, statuses) !== undefined;
+  const concerned = rows.filter(
+    (row) => insertOnly.some((f) => row[f.name] !== undefined) || pastDraft(row['Status']),
+  );
+  if (concerned.length === 0) return statusAsSent;
 
   const field = fields.find((f) => f.name === key);
   const isNumber = field?.type !== undefined && NUMBER_TYPES.has(field.type);
@@ -62,7 +83,7 @@ export async function fitToTheRecordsHeld(input: UpsertedOverInput): Promise<voi
   try {
     for (const batch of keyBatches(keys)) {
       const found = await input.query(
-        `SELECT Id, ${assertSoqlIdentifier(key)} ` +
+        `SELECT Id, ${assertSoqlIdentifier(key)}${statuses ? ', Status' : ''} ` +
           `FROM ${assertSoqlIdentifier(objectApiName)} ` +
           `WHERE ${key} IN (${batch.map(soqlLiteral).join(', ')})`,
       );
@@ -76,12 +97,17 @@ export async function fitToTheRecordsHeld(input: UpsertedOverInput): Promise<voi
       `[forge] upsert: which records of ${objectApiName} the target holds could not be read — ` +
         `its rows go as read: ${extractErrorMessage(err)}`,
     );
-    return;
+    return statusAsSent;
   }
 
-  for (const row of rows) {
+  rows.forEach((row, index) => {
     const value = compared(row[key]);
-    if (value === undefined || !held.has(value)) continue;
+    const record = value === undefined ? undefined : held.get(value);
+    if (!record) return;
     for (const { name } of insertOnly) delete row[name];
-  }
+    if (!pastDraft(row['Status']) || !pastDraft(record['Status'])) return;
+    statusAsSent.add(index);
+    if (row['Status'] === record['Status']) delete row['Status'];
+  });
+  return statusAsSent;
 }

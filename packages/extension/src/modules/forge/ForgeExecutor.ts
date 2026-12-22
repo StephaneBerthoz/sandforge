@@ -11120,12 +11120,14 @@ export class ForgeExecutor {
    * as a draft, so the status goes back once every node is written. Frozen
    * and Autopilot learnt the rule first; the target's own categories say
    * which statuses are drafts. A run that cannot read them, or cannot write
-   * the status back, or writes nothing, leaves the records as they are.
+   * the status back, or writes nothing, leaves the records as they are — and
+   * so are those of `statusAsSent`, by index, left (`fitToTheRecordsHeld`).
    */
   private async startAsDrafts(
     state: ExecutionState,
     objectApiName: string,
     records: Record<string, unknown>[],
+    statusAsSent?: ReadonlySet<number>,
   ): Promise<Map<number, string>> {
     const drafts = new Map<number, string>();
     if (state.config.dryRun) return drafts;
@@ -11133,7 +11135,7 @@ export class ForgeExecutor {
     if (!known) return drafts;
     records.forEach((record, index) => {
       const draft = draftStartOf(record['Status'], known);
-      if (!draft) return;
+      if (!draft || statusAsSent?.has(index)) return;
       drafts.set(index, String(record['Status']));
       record['Status'] = draft;
     });
@@ -20104,18 +20106,24 @@ export class ForgeExecutor {
 
       // An upsert over a record the target holds is an update, which refuses
       // what only an insert sets: see `fitToTheRecordsHeld`.
-      if (!config.dryRun) {
-        await fitToTheRecordsHeld({
-          objectApiName: node.objectApiName,
-          key: upsert.writerKey(fieldInfos, recordsToInsert, cleanedRecords),
-          rows: recordsToInsert,
-          fields: targetFields,
-          query: (soql) => this.deps.queryRecords(targetOrgId, soql),
-        });
-      }
+      const statusAsSent = config.dryRun
+        ? undefined
+        : await fitToTheRecordsHeld({
+            objectApiName: node.objectApiName,
+            key: upsert.writerKey(fieldInfos, recordsToInsert, cleanedRecords),
+            rows: recordsToInsert,
+            fields: targetFields,
+            statuses: () => this.lifecycleOf(state, node.objectApiName),
+            query: (soql) => this.deps.queryRecords(targetOrgId, soql),
+          });
       // An order past Draft goes in as a draft, and gets its status back once
       // every node is written: see `restoreStatuses`.
-      const startedAsDrafts = await this.startAsDrafts(state, node.objectApiName, recordsToInsert);
+      const startedAsDrafts = await this.startAsDrafts(
+        state,
+        node.objectApiName,
+        recordsToInsert,
+        statusAsSent,
+      );
       /**
        * The rows written as drafts whose status is not owed yet, by the row
        * the writer is handed: owed as the target takes each, with its record

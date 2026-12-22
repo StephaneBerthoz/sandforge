@@ -45,6 +45,7 @@ const lookup = (name: string, target: string, more: Partial<FieldInfo> = {}): Fi
 
 const KEY_PREFIX: Record<string, string> = {
   Account: '001',
+  Contract: '800',
   Lot__c: 'a02',
   Site__c: 'a01',
 };
@@ -91,6 +92,8 @@ const under = (parent: string, child: string): ForgeGraphEdge => ({
 });
 
 interface Rules {
+  /** The words the target refuses an update of `held` with; none, it takes it. */
+  refuseUpdate?: (object: string, sent: Row, held: Row) => string | undefined;
   /** Statements the target refuses. */
   refuseRead?: (soql: string) => boolean;
 }
@@ -126,8 +129,9 @@ function twoOrgs(
     if (createOnly.length > 0) {
       return `INVALID_FIELD_FOR_INSERT_UPDATE: Unable to create/update fields: ${createOnly.join(', ')}.`;
     }
-    Object.assign(held, sent);
-    return undefined;
+    const refusal = rules.refuseUpdate?.(object, sent, held);
+    if (refusal === undefined) Object.assign(held, sent);
+    return refusal;
   };
   const deps: ForgeExecutorDeps = {
     describeFields: async (_org, object) => fields[object] ?? [idField],
@@ -135,6 +139,13 @@ function twoOrgs(
       if (org === 'tgt') {
         asked.push(soql);
         if (rules.refuseRead?.(soql)) throw new Error('QUERY_TIMEOUT: the query ran too long');
+        if (soql === 'SELECT ApiName, StatusCode FROM ContractStatus') {
+          return [
+            { ApiName: 'Draft', StatusCode: 'Draft' },
+            { ApiName: 'Activated', StatusCode: 'Activated' },
+            { ApiName: 'Expired', StatusCode: 'Expired' },
+          ];
+        }
       }
       const statement = parseSoql(soql);
       const rows = org === 'tgt' ? heldIn(statement.object) : (source[statement.object] ?? []);
@@ -317,5 +328,84 @@ describe('ForgeExecutor, run again with --upsert, over records that hold a field
       "SELECT Id, Ext__c FROM Lot__c WHERE Ext__c IN ('L-1', 'L-2')",
       "SELECT Id, Ext__c FROM Lot__c WHERE Ext__c IN ('L-1', 'L-2')",
     ]);
+  });
+});
+
+describe('ForgeExecutor, run again with --upsert, over an activated contract', () => {
+  const account = idOf('Account', 'S', 1);
+  const fields = {
+    Account: [idField, text('Name'), key()],
+    Contract: [
+      idField,
+      key(),
+      lookup('AccountId', 'Account', { nillable: false }),
+      text('Status', { nillable: false }),
+      text('Description'),
+    ],
+  };
+  const contract = (n: number, status: string, description: string): Row => ({
+    Id: idOf('Contract', 'S', n),
+    Ext__c: `C-${n}`,
+    AccountId: account,
+    Status: status,
+    Description: description,
+  });
+  const graph = graphOf([node('Account'), node('Contract', 1)], [under('Account', 'Contract')]);
+  const rooted = { rootRecordId: account, rootObjectApiName: 'Account' };
+  /** As a sandbox answered: an activated contract is never a draft again. */
+  const neverADraftAgain: Rules = {
+    refuseUpdate: (object, sent, held) =>
+      object === 'Contract' && sent['Status'] === 'Draft' && held['Status'] !== 'Draft'
+        ? 'FAILED_ACTIVATION: Choose a valid contract status and save your changes.'
+        : undefined,
+  };
+
+  it('writes over it as it stands, and still brings a new one in as a draft it then activates', async () => {
+    const tables: Record<string, Row[]> = {
+      Account: [{ Id: account, Name: 'Acme', Ext__c: 'A-1' }],
+      Contract: [contract(1, 'Activated', 'one')],
+    };
+    const { clone, held, upserted } = twoOrgs(fields, tables, neverADraftAgain);
+    await clone(graph, rooted);
+    expect(held('Contract')[0]).toMatchObject({ Status: 'Activated', Description: 'one' });
+    tables['Contract'] = [contract(1, 'Activated', 'two'), contract(2, 'Activated', 'new')];
+
+    const { summary } = await clone(graph, rooted);
+
+    expect(summary.errors).toEqual([]);
+    expect(upserted.at(-1)?.rows.map((row) => row['Status'])).toEqual([undefined, 'Draft']);
+    expect(held('Contract')).toMatchObject([
+      { Status: 'Activated', Description: 'two' },
+      { Status: 'Activated', Description: 'new' },
+    ]);
+  });
+
+  it('gives it the status the source moved it to since, past Draft as well', async () => {
+    const tables: Record<string, Row[]> = {
+      Account: [{ Id: account, Name: 'Acme', Ext__c: 'A-1' }],
+      Contract: [contract(1, 'Activated', 'one')],
+    };
+    const { clone, held } = twoOrgs(fields, tables, neverADraftAgain);
+    await clone(graph, rooted);
+    tables['Contract'] = [contract(1, 'Expired', 'one')];
+
+    const { summary } = await clone(graph, rooted);
+
+    expect(summary.errors).toEqual([]);
+    expect(held('Contract')).toMatchObject([{ Status: 'Expired' }]);
+  });
+
+  it('activates one an earlier run left a draft', async () => {
+    const tables: Record<string, Row[]> = {
+      Account: [{ Id: account, Name: 'Acme', Ext__c: 'A-1' }],
+      Contract: [contract(1, 'Activated', 'one')],
+    };
+    const { clone, held } = twoOrgs(fields, tables, neverADraftAgain);
+    await clone(graph, rooted);
+    held('Contract')[0]['Status'] = 'Draft';
+
+    await clone(graph, rooted);
+
+    expect(held('Contract')).toMatchObject([{ Status: 'Activated' }]);
   });
 });
