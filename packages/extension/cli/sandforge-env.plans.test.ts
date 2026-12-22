@@ -36,7 +36,8 @@ vi.mock('../src/modules/forge/ForgeRunRemoval.js', async (original) => ({
 import { loadOrg } from './sfSession.js';
 import { OUTPUT_DESTROYED_WHY } from './env/envOutput.js';
 import { EnvWorld, type EnvWorldOptions } from './testing/envWorld.js';
-import { main, type EnvCliDeps } from './sandforge-env.js';
+import { main, parseArgs, type EnvCliDeps } from './sandforge-env.js';
+import { commandOf } from './invocation.js';
 
 /*
  * Saved plans and outputs on the command line, on the memory org: each verb
@@ -347,6 +348,50 @@ describe('plan --out', () => {
     expect(ran.code).toBe(2);
     expect(refusalOf(ran.answer).code).toBe('BAD_LINE');
     expect(loadOrg).not.toHaveBeenCalled();
+  });
+});
+
+describe('what a plan ends on', () => {
+  /** The words of the line the plan gives to run, after its command. */
+  const lineOf = (said: string): string[] => {
+    const line = said.trimEnd().split('\n').at(-1) ?? '';
+    expect(line.startsWith(`  ${commandOf('env')} `)).toBe(true);
+    return line.slice(commandOf('env').length + 3).split(' ');
+  };
+
+  it('gives the apply of the plan, its file, org and choices, which its own reading takes', async () => {
+    const planned = await run(['plan', '--org', 'TGT', '--accept-no-state', '--fail-on-change']);
+
+    const lines = planned.out.trimEnd().split('\n');
+    expect(lines.slice(-3, -1)).toEqual([
+      'Plan: nothing was written to TGT.',
+      'A real run would go. To run it:',
+    ]);
+    const words = lineOf(planned.out);
+    expect(words).toEqual(['apply', '--org', 'TGT', '--accept-no-state']);
+    expect(parseArgs(['node', 'sandforge-env.ts', ...words], project)).toMatchObject({
+      command: 'apply',
+      org: 'TGT',
+      acceptNoState: true,
+    });
+  });
+
+  it('gives apply --plan of the plan --out kept, on stderr under --json', async () => {
+    const planned = await planOut();
+
+    expect(lineOf(planned.said)).toEqual(['apply', '--org', 'TGT', '--json', '--plan', planFile]);
+  });
+
+  it('gives no line when an apply would be refused, but each reason under its code', async () => {
+    // A first apply to a Developer Edition, with no state kept: refused unless accepted.
+    const planned = await run(['plan', '--org', 'TGT']);
+
+    const lines = planned.out.trimEnd().split('\n');
+    const at = lines.indexOf('Plan: nothing was written to TGT.');
+    expect(at).toBeGreaterThan(-1);
+    expect(lines[at + 1]).toMatch(/^A real run would be refused, 1 reason:$/);
+    expect(lines[at + 2]).toMatch(/^ {2}[A-Z_]+: .*--accept-no-state/);
+    expect(planned.out).not.toContain('To run it');
   });
 });
 

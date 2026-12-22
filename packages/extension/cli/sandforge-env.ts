@@ -219,6 +219,8 @@ import {
   type EnvDryRun,
   type EnvRunPreview,
 } from './env/envPlan.js';
+import { envPlanVerdict } from './env/envPlanVerdict.js';
+import { sayDryRunVerdict } from './dryRunVerdict.js';
 import { planSummaryMarkdown, writePlanSummary } from './env/envPlanSummary.js';
 import { outputLines, outputOf, outputSetAsideLine, outputStateOf } from './env/envOutput.js';
 import { envRunsKept, recoverEnvState, recoverLines } from './env/envRecover.js';
@@ -2683,6 +2685,9 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
               (step !== undefined ? `, and to the job's step summary, ${step}` : ''),
           );
         }
+        // What it ends on, last on stderr under --json: whether an apply
+        // would go, and its line, or what would refuse it.
+        sayDryRunVerdict(envPlanVerdict(plan, argv.slice(2), args.out), say);
         answerJson(planAnswer(plan));
         const changed = args.failOnChange && planChanges(plan);
         const drifted = args.failOnDrift && planDrifts(plan);

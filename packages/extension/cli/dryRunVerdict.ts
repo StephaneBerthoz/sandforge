@@ -22,6 +22,8 @@ export interface DryRunObjectCount {
 
 /** What a dry run says last. */
 export interface DryRunVerdict {
+  /** What the command calls its dry run: `Dry run`, unless it is a plan. */
+  label?: string;
   /** The org the real run writes to, as its line names it. */
   target: string;
   /**
@@ -44,6 +46,8 @@ export interface DryRunVerdict {
   realRun: { tool: Tool; words: readonly string[] };
   /** What the line leaves out of the dry run's, and why, said under it. */
   notes?: readonly string[];
+  /** Said in place of the line when a real run would change nothing. */
+  nothingToDo?: string;
 }
 
 /** The objects a count names one by one; the rest are counted. */
@@ -124,7 +128,7 @@ export function realRunLine({ tool, words }: DryRunVerdict['realRun']): string {
  * lifts a refusal is named by the refusal's own words, for a person to decide.
  */
 export function dryRunVerdictLines(verdict: DryRunVerdict): string[] {
-  const lines = ['', `Dry run: nothing was written to ${verdict.target}.`];
+  const lines = ['', `${verdict.label ?? 'Dry run'}: nothing was written to ${verdict.target}.`];
   if (verdict.writes) lines.push(wouldWriteLine(verdict.writes));
   const { refusals } = verdict;
   const also = verdict.alsoRefused ?? [];
@@ -136,6 +140,7 @@ export function dryRunVerdictLines(verdict: DryRunVerdict): string[] {
   }
   if (refusals.length + also.length === 0) {
     if (verdict.unfinished !== undefined) return lines;
+    if (verdict.nothingToDo !== undefined) return [...lines, verdict.nothingToDo];
     lines.push(
       'A real run would go. To run it:',
       `  ${realRunLine(verdict.realRun)}`,
