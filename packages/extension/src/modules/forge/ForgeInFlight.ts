@@ -875,16 +875,26 @@ function byFingerprints(
  * target, to know whether a reconciliation has anything to look for.
  */
 export function callsInFlight(file: RunFile): number {
-  const open = new Set<string>();
+  return openCallsOf(file).size;
+}
+
+/** The objects of the calls {@link callsInFlight} counts, each once, in the order they went. */
+export function objectsInFlight(file: RunFile): string[] {
+  return [...new Set(openCallsOf(file).values())];
+}
+
+/** The calls the journal names no answer of, by id, each with the object it wrote. */
+function openCallsOf(file: RunFile): Map<string, string> {
+  const open = new Map<string, string>();
   for (const line of journalLines(file)) {
     const answered = answeredCallOf(line.text);
     if (answered !== undefined) open.delete(answered);
     else {
       const call = line.text.startsWith(`["${SENT_TAG}"`) ? sentCallOf(line.text) : undefined;
-      if (call) open.add(call.callId);
+      if (call) open.set(call.callId, call.objectApiName);
     }
   }
-  return open.size;
+  return open;
 }
 
 /**

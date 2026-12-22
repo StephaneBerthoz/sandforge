@@ -33,6 +33,7 @@ import {
 import type { RunRecords } from './ForgeRunRemoval.js';
 import {
   callsInFlight,
+  objectsInFlight,
   reconcileInFlight,
   type InFlightReconciliation,
   type InFlightTarget,
@@ -614,6 +615,13 @@ export class ForgeRunJournal {
      */
     jobEnded?: string;
     jobEndedInPart?: string;
+    /**
+     * When the calls that write records went, on the clock of the machine
+     * that wrote the journal: the first, and the latest time a line holds
+     * since. Of the part `part` alone, when asked of one. What dates a run
+     * that created no record.
+     */
+    calls?: { at: string; lastAt: string };
   } {
     const file = this.deps.openRunFile(filePath);
     try {
@@ -629,6 +637,7 @@ export class ForgeRunJournal {
       let lastAt = Number.NEGATIVE_INFINITY;
       let jobEnded = Number.NEGATIVE_INFINITY;
       let jobEndedInPart = Number.NEGATIVE_INFINITY;
+      let calls: { at: number; lastAt: number } | undefined;
       /** Each object the journal created records of, by the key prefix of their ids. */
       const objectOfPrefix = new Map<string, string>();
       for (const line of journalLines(file)) {
@@ -640,7 +649,13 @@ export class ForgeRunJournal {
         const ended = jobEndedTimesOf(line.text);
         for (const time of [at, sentAt, ended?.at]) {
           const epoch = time === undefined ? Number.NaN : Date.parse(time);
-          if (Number.isFinite(epoch)) lastAt = Math.max(lastAt, epoch);
+          if (!Number.isFinite(epoch)) continue;
+          lastAt = Math.max(lastAt, epoch);
+          if (part !== undefined && current !== part) continue;
+          // A line that begins a part is of the part after the one read.
+          if (calls && !line.text.startsWith('{"part":')) {
+            calls.lastAt = Math.max(calls.lastAt, epoch);
+          } else if (!calls && time === sentAt) calls = { at: epoch, lastAt: epoch };
         }
         if (ended) {
           const epoch = Date.parse(ended.orgAt);
@@ -696,6 +711,14 @@ export class ForgeRunJournal {
         ...(Number.isFinite(jobEnded) ? { jobEnded: new Date(jobEnded).toISOString() } : {}),
         ...(Number.isFinite(jobEndedInPart)
           ? { jobEndedInPart: new Date(jobEndedInPart).toISOString() }
+          : {}),
+        ...(calls
+          ? {
+              calls: {
+                at: new Date(calls.at).toISOString(),
+                lastAt: new Date(calls.lastAt).toISOString(),
+              },
+            }
           : {}),
       };
     } finally {
@@ -825,6 +848,16 @@ export class ForgeRunJournal {
     const file = this.deps.openRunFile(filePath);
     try {
       return callsInFlight(file);
+    } finally {
+      file.close();
+    }
+  }
+
+  /** The objects of those calls, each once, in the order they went. */
+  calledObjectsAt(filePath: string): string[] {
+    const file = this.deps.openRunFile(filePath);
+    try {
+      return objectsInFlight(file);
     } finally {
       file.close();
     }

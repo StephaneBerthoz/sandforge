@@ -69,6 +69,7 @@ import { extractErrorMessage } from '../../src/core/common/extractErrorMessage.j
 import type { MutedAutomation } from '@sandforge/shared';
 import { refusalOfSummary, refusedSummaryWords } from '../runRefused.js';
 import { commandOf } from '../invocation.js';
+import { calledObjectsOf } from './writtenOver.js';
 
 /** A 15- or 18-character Salesforce ID. */
 const SF_ID_RE = /^[A-Za-z0-9]{15}([A-Za-z0-9]{3})?$/;
@@ -1202,9 +1203,11 @@ export async function cliSweepInput(
     part,
     created: theirs,
   }));
+  const calledObjects = calledObjectsOf(summary);
   return {
     writtenBetween: summary.result.writtenBetween,
     created,
+    ...(calledObjects.length > 0 ? { calledObjects } : {}),
     remap: new Set(
       [...Object.values(summary.result.remapTable), ...otherPartIdsOf(ofTheRun)].map((id) =>
         id.slice(0, 15),

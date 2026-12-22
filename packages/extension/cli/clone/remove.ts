@@ -148,7 +148,12 @@ import {
   summarySweepTies,
   type RunInParts,
 } from '../removal/sweepCli.js';
+import { callWritesOf } from '../removal/writtenOver.js';
+import { writesWindow } from '../../src/modules/seed/seedRunSweep.js';
 import { type RemoveArgs, parseRemoveArgs } from './args.js';
+
+/** What a removal, and its preview, say of a run that created nothing. */
+const NOTHING_CREATED = 'The run created no record: there is nothing of it to remove.';
 
 /** The most objects a run's line names by name: a clone of the whole org copies hundreds. */
 const SUBJECT_OBJECTS_NAMED = 12;
@@ -1229,8 +1234,11 @@ async function removeUnderItsLock(
   };
 
   const created = removalPlan(summary);
-  if (created.length === 0) {
-    say('The run created no record: there is nothing of it to remove.');
+  // A sweep, or its listing, looks for what the target's automation made all
+  // the same: a run that only wrote over records, or lost the answer of its
+  // calls, ended here as a success, and nothing said it had listed nothing.
+  if (created.length === 0 && !args.sweep && !args.sweepList) {
+    say(NOTHING_CREATED);
     output('success', []);
     return;
   }
@@ -1308,7 +1316,8 @@ async function removeUnderItsLock(
   // of them: an earlier removal may have kept one as changed since the run,
   // which no plan names. Live, a set kept so stayed in the org, empty, and
   // the second removal, with --include-changed, said nothing was left.
-  const setsAgain = args.includeChanged && summary.result.runUserId !== undefined;
+  const setsAgain =
+    args.includeChanged && created.length > 0 && summary.result.runUserId !== undefined;
   // A sweep, or its listing, still has the run's window to look in.
   if (
     plan.length === 0 &&
@@ -1422,7 +1431,7 @@ async function removeUnderItsLock(
         'rules made of them are read again, and taken changed since the run',
     );
   } else {
-    say('nothing left of the run to remove');
+    say(created.length === 0 ? NOTHING_CREATED : 'nothing left of the run to remove');
   }
 
   // The sweep goes in three parts around the run's records, as the panel's
@@ -2155,8 +2164,8 @@ async function previewRemoval(
     );
   }
   const created = removalPlan(summary);
-  if (created.length === 0) {
-    notes.push('The run created no record: there is nothing of it to remove.');
+  if (created.length === 0 && !args.sweep) {
+    notes.push(NOTHING_CREATED);
     answer({ planned: 0, objects: [], userNames: {} }, []);
     return;
   }
@@ -2217,7 +2226,8 @@ async function previewRemoval(
   // Asked to take what changed since the run, the preview reads again the
   // sets the target's duplicate rules made of the run's records, as the
   // removal does (`setsAgain`).
-  const setsAgain = args.includeChanged && summary.result.runUserId !== undefined;
+  const setsAgain =
+    args.includeChanged && created.length > 0 && summary.result.runUserId !== undefined;
   // A sweep still has the run's window to look in.
   if (plan.length === 0 && leftByOtherParts.length === 0 && !args.sweep && !setsAgain) {
     notes.push('nothing left of the run to remove');
@@ -2290,7 +2300,7 @@ async function previewRemoval(
   }
   // Nothing of the run left, the sweep goes alone.
   if (plan.length === 0 && leftByOtherParts.length === 0 && !setsAgain) {
-    notes.push('nothing left of the run to remove');
+    notes.push(created.length === 0 ? NOTHING_CREATED : 'nothing left of the run to remove');
     answer({ planned: 0, objects: [], userNames: {} }, refusals, org.id);
     return;
   }
@@ -2440,7 +2450,10 @@ async function previewRemoval(
  * record its journal says it created was created to its last write — the last
  * record it created, or, later, the last it wrote to since, a lookup the
  * second pass filled in or a status given back, as that record was last
- * modified, no later than the journal's last line allows. Built from the
+ * modified, no later than the journal's last line allows. A run that created
+ * none, which only wrote over records or lost the answer of its calls, is
+ * dated by when its calls went, moved onto the org's clock (`writesWindow`):
+ * a sweep of it had no window to look in. Built from the
  * journal, a summary said no window, and `--remove <journal> --sweep` was
  * refused for want of one. Read from the recycle bin when the org holds none
  * of them live. A summary that says its window, or whose journal names no
@@ -2448,7 +2461,7 @@ async function previewRemoval(
  * Exported so it can be tested.
  */
 export async function datedFromItsJournal(
-  conn: Pick<Connection, 'query'>,
+  conn: Connection,
   summary: RunSummary,
   journals: ForgeRunJournal = nodeRunJournal(journalDirOf()),
 ): Promise<RunSummary> {
@@ -2463,7 +2476,10 @@ export async function datedFromItsJournal(
   };
   const writtenBetween =
     (await journals.writtenBetweenAt(summary.journal, conn)) ??
-    (await journals.writtenBetweenAt(summary.journal, inTheBin));
+    (await journals.writtenBetweenAt(summary.journal, inTheBin)) ??
+    (removalPlan(summary).length === 0
+      ? await writesWindow(callWritesOf(conn, summary, journals))
+      : undefined);
   if (!writtenBetween) return summary;
   return { ...summary, result: { ...summary.result, writtenBetween } };
 }

@@ -817,7 +817,38 @@ describe("a run's journal", () => {
       lastCreated: { objectApiName: 'Contact', id: NEW_CONTACT_A },
       lastUpdated: { objectApiName: 'Account', id: NEW_ACCOUNT_A },
       lastAt: '2026-10-13T10:05:00.000Z',
+      calls: { at: '2026-10-13T10:05:00.000Z', lastAt: '2026-10-13T10:05:00.000Z' },
     });
+  });
+
+  it('says when the calls of a run went, or those of one of its parts, and the objects of those without an answer', async () => {
+    const { deps } = memoryDisk();
+    const journal = new ForgeRunJournal(deps);
+    await journal.begin('calls', 'tgt-org', STARTED);
+    const store = journal.open('calls');
+    store.beginPart(new Date('2026-10-13T10:00:00.000Z'));
+    const answered = store.sent('Account', [], [], new Date('2026-10-13T10:01:00.000Z'));
+    store.answered(answered);
+    store.sent('Case', [], [], new Date('2026-10-13T10:02:00.000Z'));
+    store.beginPart(new Date('2026-10-13T11:00:00.000Z'));
+    store.sent('Contact', [], [], new Date('2026-10-13T11:01:00.000Z'));
+    store.sent('Case', [], [], new Date('2026-10-13T11:02:00.000Z'));
+    store.close();
+    const file = journal.pathOf('calls');
+
+    expect(journal.writeBoundsAt(file).calls).toEqual({
+      at: '2026-10-13T10:01:00.000Z',
+      lastAt: '2026-10-13T11:02:00.000Z',
+    });
+    expect(journal.writeBoundsAt(file, 0).calls).toEqual({
+      at: '2026-10-13T10:01:00.000Z',
+      lastAt: '2026-10-13T10:02:00.000Z',
+    });
+    expect(journal.writeBoundsAt(file, 1).calls).toEqual({
+      at: '2026-10-13T11:01:00.000Z',
+      lastAt: '2026-10-13T11:02:00.000Z',
+    });
+    expect(journal.calledObjectsAt(file)).toEqual(['Case', 'Contact']);
   });
 
   describe('dated as the target dated its writes', () => {
