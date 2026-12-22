@@ -29,6 +29,19 @@ export interface ValidationError {
   message: string;
 }
 
+/**
+ * A refusal as a run's result says it. A result is read away from the template:
+ * a message that names neither the object nor the field gets them in front.
+ */
+export function refusalText({ field, message }: ValidationError): string {
+  const at = /^objects\[([^\]]+)\](?:\.fieldRules\[([^\]]+)\]|\.(rows\[\d+\]))?/.exec(field);
+  if (!at) return message;
+  const [, object, rule, row] = at;
+  const inside = rule ?? row;
+  if (message.includes(object) && (rule === undefined || message.includes(rule))) return message;
+  return `${inside === undefined ? object : `${object}.${inside}`}: ${message}`;
+}
+
 /** A record id as an org writes one: 15 letters and digits, or 18. */
 const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
 

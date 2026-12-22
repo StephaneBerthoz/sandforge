@@ -100,12 +100,20 @@ function fakerMethodSelection(stored: unknown): { options: SelectOption[]; value
 /**
  * Whether a run can fill the field under a rule type. AI generation writes
  * text, which only a text field holds. Nothing computes a formula, and a run
- * reads no CSV: either left the field empty on every record.
+ * reads no CSV: either left the field empty on every record. A reference with
+ * no object to draw from and a random pick with no values are refused, and the
+ * step takes neither.
  */
 function canCarry(field: FieldConfig, ruleType: string): boolean {
   switch (ruleType) {
     case 'ai_generate':
       return acceptsGeneratedSentence(field.type);
+    case 'reference':
+      return (field.referenceTo?.length ?? 0) > 0 || field.config['referenceObject'] !== undefined;
+    case 'picklist_random':
+      return (
+        (field.picklistValues?.length ?? 0) > 0 || field.config['picklistValues'] !== undefined
+      );
     case 'formula':
     case 'from_csv':
       return false;

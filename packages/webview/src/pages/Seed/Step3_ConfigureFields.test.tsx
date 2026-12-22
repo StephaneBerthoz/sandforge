@@ -185,6 +185,50 @@ describe('Step3ConfigureFields', () => {
     expect(ruleChoices('field-Account-Total__c').disabled).toEqual(['formula']);
   });
 
+  it('offers a reference on lookups only, and a random pick on picklists only', () => {
+    const field = (overrides: Partial<FieldConfig>): FieldConfig => ({
+      fieldApiName: 'Name',
+      label: 'Name',
+      type: 'string',
+      required: false,
+      ruleType: 'static',
+      config: {},
+      ...overrides,
+    });
+    render(
+      <Step3ConfigureFields
+        objectConfigs={[
+          {
+            objectApiName: 'Contact',
+            objectLabel: 'Contact',
+            fields: [
+              field({}),
+              field({ fieldApiName: 'AccountId', type: 'reference', referenceTo: ['Account'] }),
+              field({ fieldApiName: 'LeadSource', type: 'picklist', picklistValues: ['Web'] }),
+              // A persona's own values, on a field the org declares none for.
+              field({
+                fieldApiName: 'Mood__c',
+                ruleType: 'picklist_random',
+                config: { picklistValues: ['Calm', 'Busy'] },
+              }),
+            ],
+          },
+        ]}
+        onChangeRule={vi.fn()}
+        onChangeConfig={vi.fn()}
+      />,
+    );
+
+    const offered = (name: string): string[] =>
+      ruleChoices(`field-Contact-${name}`).offered.filter(
+        (rule) => rule === 'reference' || rule === 'picklist_random',
+      );
+    expect(offered('Name')).toEqual([]);
+    expect(offered('AccountId')).toEqual(['reference']);
+    expect(offered('LeadSource')).toEqual(['picklist_random']);
+    expect(offered('Mood__c')).toEqual(['picklist_random']);
+  });
+
   it('should render the step', () => {
     render(
       <Step3ConfigureFields

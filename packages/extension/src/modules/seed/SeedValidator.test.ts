@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SeedValidator } from './SeedValidator';
+import { SeedValidator, refusalText } from './SeedValidator';
 import { PREBUILT_SEED_TEMPLATES } from '@sandforge/shared';
 import type { FieldRule, SeedRelation, SeedTemplate } from '@sandforge/shared';
 
@@ -915,5 +915,38 @@ describe('SeedValidator — rows and relations by key', () => {
     expect(messages(template)).toContain(
       'Account asks for 1 record(s) and names no field to fill: add at least one field rule',
     );
+  });
+});
+
+describe('refusalText', () => {
+  it('puts the object and the field before a message that names neither', () => {
+    expect(
+      refusalText({
+        field: 'objects[Account].recordCount',
+        message: 'Record count must be positive',
+      }),
+    ).toBe('Account: Record count must be positive');
+    expect(
+      refusalText({
+        field: 'objects[Case].fieldRules[Reason].config.picklistValues',
+        message: 'Picklist rule requires at least one value',
+      }),
+    ).toBe('Case.Reason: Picklist rule requires at least one value');
+    expect(
+      refusalText({ field: 'objects[Case].rows[2].key', message: 'A row is named by a key' }),
+    ).toBe('Case.rows[2]: A row is named by a key');
+  });
+
+  it('leaves a message that says where, or is about no object, as it is', () => {
+    for (const [field, message] of [
+      ['name', 'Template name is required'],
+      ['objects[]', 'Object API name is required'],
+      ['objects[Account].fieldRules', 'Account asks for 5 record(s) and names no field to fill'],
+      ['objects[Account].fieldRules[Fax].ruleType', 'The rule of Fax in objects[Account] is …'],
+      ['objects[Case].rows[9].parentKey', 'Case row "stray" is placed under Contact "c9", which …'],
+      ['relations[Contact.AccountId]', 'Contact has more than one relation'],
+    ]) {
+      expect(refusalText({ field, message })).toBe(message);
+    }
   });
 });

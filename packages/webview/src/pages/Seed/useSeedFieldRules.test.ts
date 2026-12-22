@@ -389,6 +389,28 @@ describe('useSeedFieldRules', () => {
     });
   });
 
+  it('gives a lookup the object it points at when its rule comes back to a reference', () => {
+    bridge.data = {
+      objectApiName: 'Contact',
+      objectLabel: 'Contact',
+      fields: [{ ...describedField('AccountId', 'reference'), referenceTo: ['Account'] }],
+    };
+    const { result } = renderHook(() => useSeedFieldRules('org-1', ['Contact'], 1));
+    const described = result.current.fieldConfigs[0].fields[0].config['referenceObject'];
+
+    act(() => {
+      result.current.handleChangeFieldRule('Contact', 'AccountId', 'static');
+    });
+    act(() => {
+      result.current.handleChangeFieldRule('Contact', 'AccountId', 'reference');
+    });
+
+    expect(result.current.fieldConfigs[0].fields[0].config).toMatchObject({
+      referenceObject: 'Account',
+    });
+    expect(described).toBe('Account');
+  });
+
   it('keeps every object a lookup points at, whatever rule the field is given', () => {
     // A relation fills the lookup from one of these; the rule keeps only the first.
     bridge.data = {

@@ -43,6 +43,11 @@ function configForRuleType(
   if (ruleType === 'picklist_random' && (field.picklistValues?.length ?? 0) > 0) {
     return { picklistValues: [...(field.picklistValues ?? [])], ...lengthOf(field) };
   }
+  // A reference names the object it draws from, as the described rule did: no
+  // field of the step takes it, and the run refuses a rule that names none.
+  if (ruleType === 'reference' && field.referenceTo?.[0] !== undefined) {
+    return { referenceObject: field.referenceTo[0], ...lengthOf(field) };
+  }
   const fakerMethod =
     ruleType === 'faker'
       ? defaultFakerMethod(field.type, field.fieldApiName, objectApiName)

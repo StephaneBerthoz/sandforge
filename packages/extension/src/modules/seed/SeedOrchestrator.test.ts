@@ -109,6 +109,23 @@ describe('SeedOrchestrator', () => {
       expect(result.objectResults[0].errors).toContain('Name is required');
     });
 
+    it('names the object and the field of a rule it refuses, once', async () => {
+      deps.validator = new SeedValidator();
+      const template = createTemplate();
+      template.objects[0].fieldRules = [
+        { fieldApiName: 'ParentId', ruleType: 'reference', config: {} },
+        { fieldApiName: 'Phone', ruleType: 'faker', config: { fakerMethod: 'nothing.known' } },
+      ];
+
+      const result = await orchestrator.execute(template, 'org-1');
+
+      expect(result.objectResults[0].errors).toEqual([
+        'Account.ParentId: Reference rule requires a referenceObject',
+        // The place is in the sentence already.
+        expect.stringMatching(/^Faker method "nothing\.known" in objects\[Account\]/),
+      ]);
+    });
+
     it('names the AI fields that received generated sentences in the object result', async () => {
       const refusingAi = {
         generate: vi.fn().mockResolvedValue([]),

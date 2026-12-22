@@ -28,7 +28,7 @@ import {
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { SaveErrorDetail } from '../../core/common/existingRecordMatch.js';
 import { addWrittenWithoutFields, fieldsLeftOutNote } from '../../core/common/refusedFields.js';
-import type { SeedValidator } from './SeedValidator';
+import { refusalText, type SeedValidator } from './SeedValidator.js';
 import type { DataPlanBuilder } from './DataPlanBuilder';
 import type { FieldMapper } from './FieldMapper';
 import type { ReferenceLinker } from './ReferenceLinker';
@@ -366,7 +366,7 @@ export class SeedOrchestrator {
       return buildFailureResult(
         template.id,
         operationId,
-        validation.errors.map((e) => e.message),
+        validation.errors.map(refusalText),
         this.deps.now(),
       );
     }
