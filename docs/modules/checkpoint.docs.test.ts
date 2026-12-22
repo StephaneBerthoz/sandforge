@@ -441,10 +441,15 @@ describe('docs/modules/checkpoint.md', () => {
     );
     expect(DOC).toContain('once the checkpoint is more than 15 days old');
     expect(DOC).toContain('It is offered for the last rewind of an org, for 15 days after it');
-    // The undo's window is fixed; only what the rewind deleted hangs on the bin.
+    // The undo's window is fixed, but for the checkpoint's expiry, which takes
+    // the journal with it; only what the rewind deleted hangs on the bin.
+    expect(STORE).toContain(
+      'return expiresAt !== null && Date.parse(expiresAt) < Date.parse(undoUntil)',
+    );
     expect(section(DOC, '## The preview')).toContain(
-      'so you can undo it for 15 days, and what it deletes comes back with the undo while the ' +
-        'recycle bin holds it: 15 days, less if it fills',
+      'so you can undo it for 15 days, or until the checkpoint expires when that comes first, ' +
+        'and what it deletes comes back with the undo while the recycle bin holds it: 15 days, ' +
+        'less if it fills',
     );
     expect(DOC).not.toContain('sooner if the recycle bin fills');
     expect(DOC).toContain("A preview's reads are kept a day.");
@@ -1142,11 +1147,18 @@ describe('docs/modules/checkpoint.md', () => {
     );
     expect(CLI).toContain('`  removed the journal of rewind ${gone.rewindId}');
 
+    // Anchor: one stopped part way is not taken up once another checkpoint of
+    // the org was rewound to after it, whose undo the list would keep offering.
+    expect(JOURNAL).toContain(
+      'if (isBefore(latest, input.otherRewindId) || isBefore(latest, closed)) continue;',
+    );
     expect(section(DOC, '## Where checkpoints are kept')).toContain(
       "Undo reaches an org's last rewind alone: once a rewind of the org has ended, the journals " +
         'of its earlier rewinds, which hold the values they wrote over, are deleted, each named in ' +
         "the log and in the command's output -- but for one stopped part way, which the next " +
-        'rewind of its checkpoint takes up.',
+        'rewind of its checkpoint takes up, unless the org was rewound to another checkpoint ' +
+        'since: that next one then starts afresh, and its Undo gives the org back as the other ' +
+        'left it.',
     );
     // Read as: they pile up until the checkpoint goes.
     expect(DOC).not.toContain('the journals of earlier rewinds stay with their checkpoint');
