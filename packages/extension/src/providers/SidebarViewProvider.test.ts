@@ -103,6 +103,12 @@ describe('SidebarViewProvider', () => {
     expect(mockWebview.html).toContain('window.__SANDFORGE_EDITOR_LANGUAGE__="ja"');
   });
 
+  it('announces the editor’s URI scheme to the sidebar shell once it is set', () => {
+    provider.setUriScheme('vscode-insiders');
+    provider.resolveWebviewView(mockWebviewView as never, {} as never, {} as never);
+    expect(mockWebview.html).toContain('window.__SANDFORGE_URI_SCHEME__="vscode-insiders"');
+  });
+
   it('executes correct command on sidebar:navigate message', () => {
     provider.resolveWebviewView(mockWebviewView as never, {} as never, {} as never);
     expect(messageHandler).toBeDefined();

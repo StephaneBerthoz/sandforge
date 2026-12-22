@@ -88,6 +88,8 @@ export class WebviewPanelManager {
   private readFile?: (uri: unknown) => string | undefined;
   /** The files each page needs before it paints, read once from the build. */
   private pagePreload?: ReadonlyMap<string, readonly string[]>;
+  /** The editor's URI scheme, announced to each shell (`setUriScheme`). */
+  private uriScheme?: string;
 
   /**
    * @param broker - MessageBroker for webview communication
@@ -228,6 +230,15 @@ export class WebviewPanelManager {
   setFileReader(read: (uri: unknown) => string | undefined): void {
     this.readFile = read;
     this.pagePreload = undefined;
+  }
+
+  /**
+   * Announce `scheme`, the editor's `vscode.env.uriScheme`, to the shell of
+   * each panel opened from now on: the page that offers VS Code's own install
+   * link of the MCP server builds it on that scheme.
+   */
+  setUriScheme(scheme: string): void {
+    this.uriScheme = scheme;
   }
 
   /** The files of `webview-dist` the page of `moduleId` needs before it paints. */
@@ -391,6 +402,7 @@ export class WebviewPanelManager {
       // two openPanel calls and each shell must announce the current one.
       lang: this.languageGetter?.(),
       editorLanguage: this.editorLanguageGetter?.(),
+      uriScheme: this.uriScheme,
       // The page's chunks, fetched as the shell is read rather than one round
       // of imports after another once index.js runs.
       preloadUris: this.preloadOf(moduleId).map((file) =>

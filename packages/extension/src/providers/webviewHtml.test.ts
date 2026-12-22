@@ -115,6 +115,21 @@ describe('buildWebviewHtml', () => {
     );
   });
 
+  it('announces the editor’s URI scheme before the bundle script, for its own install link', () => {
+    const html = build({ uriScheme: 'vscode-insiders' });
+    expect(html).toContain('window.__SANDFORGE_URI_SCHEME__="vscode-insiders"');
+    expect(html.indexOf('__SANDFORGE_URI_SCHEME__')).toBeLessThan(
+      html.indexOf('src="vscode-webview://test/index.js"'),
+    );
+  });
+
+  it('announces no URI scheme when the value is missing or not a scheme', () => {
+    expect(build()).not.toContain('__SANDFORGE_URI_SCHEME__');
+    expect(build({ uriScheme: 'vscode";alert(1);"' })).not.toContain('__SANDFORGE_URI_SCHEME__');
+    expect(build({ uriScheme: 'Vscode' })).not.toContain('__SANDFORGE_URI_SCHEME__');
+    expect(build({ uriScheme: 'x'.repeat(40) })).not.toContain('__SANDFORGE_URI_SCHEME__');
+  });
+
   it("links the page's chunks for the webview to fetch at once, on the scripts' nonce", () => {
     // Found one round of imports after another once index.js ran: Forge's
     // first paint waited on four rounds of fetches, a network round trip

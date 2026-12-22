@@ -6648,6 +6648,8 @@
     "agent": {
       "title": "Usar o SandForge a partir do seu agente de IA",
       "desc": "Seu agente de IA chama as ferramentas de linha de comando do SandForge como um servidor MCP: toda ferramenta que grava pede de novo o alias da org. Requer Node.js {{node}} ou posterior.",
+      "addToVsCode": "Adicionar ao VS Code",
+      "addHint": "O VS Code mostra o servidor antes de adicioná-lo. Se nada abrir, copie abaixo o comando ou a entrada do .mcp.json.",
       "copyClaude": "Copiar o comando do Claude Code",
       "copyMcpJson": "Copiar para .mcp.json",
       "mcpJsonHint": "O Claude Code e o GitHub Copilot no VS Code leem o .mcp.json na raiz do seu projeto.",

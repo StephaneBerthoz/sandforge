@@ -188,6 +188,17 @@ describe('WebviewPanelManager', () => {
       expect(lastCreatedPanel.webview.html).toContain('window.__SANDFORGE_EDITOR_LANGUAGE__="de"');
     });
 
+    it('should announce the editor’s URI scheme to the panel shell once it is set', () => {
+      managerWithUri.setUriScheme('vscode');
+      managerWithUri.openPanel({
+        viewType: 'sandforge.monitor',
+        title: 'Monitor',
+        moduleId: 'monitor',
+      });
+
+      expect(lastCreatedPanel.webview.html).toContain('window.__SANDFORGE_URI_SCHEME__="vscode"');
+    });
+
     it('should generate HTML with moduleId injection when moduleId is provided', () => {
       managerWithUri.openPanel({
         viewType: 'sandforge.monitor',

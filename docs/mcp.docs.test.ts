@@ -302,13 +302,17 @@ describe('docs/mcp.md', () => {
   it("says where a project's .mcp.json is read, and that the extension declares the server to no editor", () => {
     const file = section("Add it to a project's .mcp.json");
     const en = JSON.parse(source('packages/webview/src/i18n/locales/en.json')) as {
-      sidePanel: { agent: { title: string }; group: { automate: string } };
+      sidePanel: { agent: { title: string; addToVsCode: string }; group: { automate: string } };
     };
 
     expect(file).toContain('Claude Code asks each person before it starts a server');
     expect(file).toContain('The extension declares the server to no editor');
     expect(file).toContain(
       `**${en.sidePanel.agent.title}**, under the launcher's **${en.sidePanel.group.automate}**`,
+    );
+    // VS Code's own install link, which the panel offers in VS Code, by its label.
+    expect(file).toContain(
+      `In VS Code, its **${en.sidePanel.agent.addToVsCode}** opens VS Code's own page`,
     );
     // The promise the anchor holds stays whole beside it.
     expect(DOC).toContain('**The extension itself gives the model no tool**');

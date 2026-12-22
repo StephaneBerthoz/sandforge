@@ -287,6 +287,8 @@ export class SidebarViewProvider {
   private afterRefreshSubscription?: { dispose(): void };
   /** Whether a "New in your CLI" import is running: a click meanwhile imports nothing. */
   private importingCliOrg = false;
+  /** The editor's URI scheme, announced to the shell (`setUriScheme`). */
+  private uriScheme?: string;
 
   constructor(
     private extensionUri: vscode.Uri,
@@ -338,6 +340,15 @@ export class SidebarViewProvider {
     private cliOrgSource?: SidebarCliOrgSource,
   ) {
     this.afterRefreshSubscription = afterRefreshSource?.onDidChange(() => this.tellAfterRefresh());
+  }
+
+  /**
+   * Announce `scheme`, the editor's `vscode.env.uriScheme`, to the sidebar's
+   * shell: the launcher's agent row offers VS Code's own install link of the
+   * MCP server, built on that scheme.
+   */
+  setUriScheme(scheme: string): void {
+    this.uriScheme = scheme;
   }
 
   /**
@@ -772,6 +783,7 @@ export class SidebarViewProvider {
       // language — the i18n `languageChanged` listener keeps it in step after.
       lang: this.languageGetter?.(),
       editorLanguage: this.editorLanguageGetter?.(),
+      uriScheme: this.uriScheme,
     });
   }
 }

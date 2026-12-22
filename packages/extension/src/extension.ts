@@ -509,6 +509,8 @@ export function activate(context: vscode.ExtensionContext): void {
   // the first panel opens: its shell links those files for the webview to
   // fetch at once.
   panelManager.setFileReader((uri) => readFileSync((uri as vscode.Uri).fsPath, 'utf8'));
+  // VS Code's own install link of the MCP server opens on the editor's scheme.
+  panelManager.setUriScheme(vscode.env.uriScheme);
   // Each panel's tab is titled as the navigation names its module, in the
   // panels' language.
   panelManager.setTitleOf((moduleId) =>
@@ -634,6 +636,7 @@ export function activate(context: vscode.ExtensionContext): void {
       importOne: (username) => handlers.importCliOrg(username),
     },
   );
+  sidebarProvider.setUriScheme(vscode.env.uriScheme);
   const sidebarRegistration = vscode.window.registerWebviewViewProvider(
     SidebarViewProvider.viewType,
     sidebarProvider,

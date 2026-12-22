@@ -77,6 +77,33 @@ export function unaliasedOf(org: AgentOrg | undefined): string | undefined {
   return org !== undefined && agentMayWrite(org) && namedByUsername(org) ? org.username : undefined;
 }
 
+/** The server as an editor's install link names it: the command of the line and of the entry. */
+export const MCP_SERVER = {
+  name: 'sandforge',
+  command: 'npx',
+  args: ['-y', 'sandforge', 'mcp'],
+} as const;
+
+/** The editors whose own link adds an MCP server, by their URI schemes: VS Code and its Insiders. */
+const MCP_INSTALL_SCHEMES: ReadonlySet<string> = new Set(['vscode', 'vscode-insiders']);
+
+/**
+ * The link that has the editor add the server, `<scheme>:mcp/install?{json}`
+ * as VS Code documents it: the editor shows the server to the person, who
+ * adds it or not. A webview opens a link of the editor's own scheme, so the
+ * host relays nothing. None for another editor, whose scheme may route it
+ * nowhere.
+ */
+export function mcpInstallLink(scheme: unknown): string | undefined {
+  if (typeof scheme !== 'string' || !MCP_INSTALL_SCHEMES.has(scheme)) return undefined;
+  return `${scheme}:mcp/install?${encodeURIComponent(JSON.stringify(MCP_SERVER))}`;
+}
+
+/** The editor's URI scheme, as the webview's shell announces it (`vscode.env.uriScheme`). */
+function editorUriScheme(): unknown {
+  return (window as { __SANDFORGE_URI_SCHEME__?: unknown }).__SANDFORGE_URI_SCHEME__;
+}
+
 /** The guide to the server, at the address the README links it by. */
 export const MCP_DOCS_URL = 'https://github.com/StephaneBerthoz/sandforge/blob/master/docs/mcp.md';
 
@@ -96,6 +123,14 @@ const COPY_BUTTON = cn(
   'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--sf-accent)',
 );
 
+/** The look of the install link: the editor's primary button, the one gesture the panel leads with. */
+const INSTALL_LINK = cn(
+  'inline-flex items-center self-start rounded-sm px-2 py-1 text-[11px] font-medium leading-tight',
+  'bg-(--vscode-button-background,#0e639c) text-(--vscode-button-foreground,#fff)',
+  'hover:bg-(--vscode-button-hoverBackground,#1177bb) no-underline',
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sf-accent)',
+);
+
 /** Props of {@link AgentMcpSetup}. */
 export interface AgentMcpSetupProps {
   /** What the test ids of its parts begin with. */
@@ -103,9 +138,10 @@ export interface AgentMcpSetupProps {
 }
 
 /**
- * How an AI agent the user already has reaches SandForge: the line that adds
- * its MCP server to Claude Code and the entry of a project's `.mcp.json`, each
- * copied by a button, and the guide. The server's tools were reachable only
+ * How an AI agent the user already has reaches SandForge: in VS Code, the
+ * editor's own link that adds the MCP server for GitHub Copilot; the line
+ * that adds it to Claude Code and the entry of a project's `.mcp.json`, each
+ * copied by a button; and the guide. The server's tools were reachable only
  * by a person who found docs/mcp.md, while the panel offered the AI
  * Assistant's chat, which sees no org and no run.
  *
@@ -115,7 +151,8 @@ export interface AgentMcpSetupProps {
  * them.
  *
  * Nothing is declared to the editor: the extension gives a model no tool, and
- * the person adds the server to the agent of their choice. Nothing is claimed
+ * the person adds the server to the agent of their choice, VS Code's link
+ * included, which shows the server before it adds it. Nothing is claimed
  * copied when the host refuses the clipboard. The launcher draws it under
  * Automate, Home in a tile of its own: its words are in `sidePanel`, which
  * both load.
@@ -153,9 +190,26 @@ export const AgentMcpSetup: React.FC<AgentMcpSetupProps> = ({ testId }) => {
     [line, snippet],
   );
 
+  const installLink = mcpInstallLink(editorUriScheme());
+
   return (
     <div className="flex flex-col gap-2 text-xs" data-testid={testId}>
       <p className="text-text-secondary">{t('sidePanel.agent.desc', { node: MCP_NODE_FLOOR })}</p>
+      {installLink && (
+        <>
+          <a
+            href={installLink}
+            className={INSTALL_LINK}
+            aria-describedby={`${testId}-install-hint`}
+            data-testid={`${testId}-install`}
+          >
+            {t('sidePanel.agent.addToVsCode')}
+          </a>
+          <p id={`${testId}-install-hint`} className="text-[11px] text-text-secondary">
+            {t('sidePanel.agent.addHint')}
+          </p>
+        </>
+      )}
       <code
         className="block rounded-sm bg-surface-2 px-2 py-1 font-mono text-[11px] text-text-primary break-all"
         data-testid={`${testId}-line`}

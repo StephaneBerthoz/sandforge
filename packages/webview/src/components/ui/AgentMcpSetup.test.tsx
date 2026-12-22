@@ -13,6 +13,7 @@ import {
   MCP_NODE_FLOOR,
   MCP_WRITE_ORGS_URL,
   claudeMcpAddLineOf,
+  mcpInstallLink,
   mcpJsonSnippetOf,
   writeOrgOf,
 } from './AgentMcpSetup';
@@ -54,6 +55,45 @@ describe('AgentMcpSetup', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     selected(undefined);
+    delete (window as { __SANDFORGE_URI_SCHEME__?: unknown }).__SANDFORGE_URI_SCHEME__;
+  });
+
+  it('in VS Code, leads with the editor’s own link, which adds the server the line adds', () => {
+    (window as { __SANDFORGE_URI_SCHEME__?: unknown }).__SANDFORGE_URI_SCHEME__ = 'vscode';
+    render(<AgentMcpSetup testId="agent" />);
+
+    const link = screen.getByRole('link', { name: 'Add to VS Code' });
+    const href = link.getAttribute('href') ?? '';
+    expect(href).toBe(mcpInstallLink('vscode'));
+    expect(href.startsWith('vscode:mcp/install?')).toBe(true);
+    const server = JSON.parse(decodeURIComponent(href.slice('vscode:mcp/install?'.length))) as {
+      name: string;
+      command: string;
+      args: string[];
+    };
+    expect(`claude mcp add ${server.name} -- ${[server.command, ...server.args].join(' ')}`).toBe(
+      CLAUDE_MCP_ADD_LINE,
+    );
+    expect(document.getElementById(link.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+      'VS Code shows you the server before it adds it. If nothing opens, copy the command or the .mcp.json entry below.',
+    );
+    // The two copies stay, for what the link does not reach.
+    expect(screen.getByTestId('agent-copy-line')).toBeTruthy();
+    expect(screen.getByTestId('agent-copy-json')).toBeTruthy();
+  });
+
+  it('builds the link on the Insiders’ own scheme, and offers none in an editor whose scheme it does not know', () => {
+    expect(mcpInstallLink('vscode-insiders')?.startsWith('vscode-insiders:mcp/install?')).toBe(
+      true,
+    );
+    expect(mcpInstallLink('cursor')).toBeUndefined();
+    expect(mcpInstallLink(undefined)).toBeUndefined();
+
+    (window as { __SANDFORGE_URI_SCHEME__?: unknown }).__SANDFORGE_URI_SCHEME__ = 'cursor';
+    render(<AgentMcpSetup testId="agent" />);
+
+    expect(screen.queryByTestId('agent-install')).toBeNull();
+    expect(screen.getByTestId('agent-copy-line')).toBeTruthy();
   });
 
   it('shows the line it copies, and copies it, then the .mcp.json entry, saying each time once the host took it', async () => {
