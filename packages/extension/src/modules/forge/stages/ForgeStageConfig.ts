@@ -24,6 +24,7 @@ import { asId18 } from '../../../core/common/salesforceId.js';
 import type { RecordTypeMapping } from '../../sync/RecordTypeMapper.js';
 import type { ForgeRunAnonymization } from '../ForgeAnonymizer.js';
 import type { ForgeRunStore } from '../ForgeRunStore.js';
+import type { RunRetried } from '../runRetried.js';
 import { RunDecisions } from './RunDecisions.js';
 import { rootsCapOf, rootsReadTotalOf, type ForgeRootsOptions } from './QueryRoots.js';
 
@@ -35,10 +36,15 @@ import { rootsCapOf, rootsReadTotalOf, type ForgeRootsOptions } from './QueryRoo
  * in the journal the run writes to already.
  */
 export class WrittenBefore implements Iterable<[string, string]> {
+  private readonly heldBefore: ReadonlySet<string>;
+
   constructor(
     private readonly given: ReadonlyMap<string, string>,
     private readonly store?: ForgeRunStore,
-  ) {}
+    private readonly left?: RunRetried,
+  ) {
+    this.heldBefore = new Set(left?.linkedOnly ?? []);
+  }
 
   has(sourceId: string): boolean {
     return this.given.has(sourceId) || this.store?.mapping(sourceId)?.earlier === true;
@@ -47,6 +53,22 @@ export class WrittenBefore implements Iterable<[string, string]> {
   /** Whether the run this one retries wrote `sourceId`, as handed over: not an earlier part of this run. */
   retried(sourceId: string): boolean {
     return this.given.has(sourceId);
+  }
+
+  /**
+   * Whether `sourceId` maps onto a record the target held before the clone:
+   * linked to and never written, by the run retried or by an earlier part of
+   * this one, whose journal names the object of a row it linked. No later
+   * write is owed to it either: a retry gave it a lookup of the clone in
+   * place of its own.
+   */
+  linkedOnly(sourceId: string): boolean {
+    if (this.heldBefore.has(sourceId)) return true;
+    if (this.given.has(sourceId)) return false;
+    const stored = this.store?.mapping(sourceId);
+    return (
+      stored?.earlier === true && stored.kind === 'existing' && stored.objectApiName !== undefined
+    );
   }
 
   get(sourceId: string): string | undefined {
@@ -271,6 +293,7 @@ export function resolveStageConfig(options: ExecuteOptions | undefined): ForgeSt
     writtenBefore: new WrittenBefore(
       new Map(Object.entries(options?.writtenBefore ?? {})),
       options?.stream?.store,
+      options?.retried,
     ),
     beforeWrite: options?.beforeWrite,
     stream: options?.stream

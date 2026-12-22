@@ -160,6 +160,27 @@ describe('forge:execute, retrying a run', () => {
     } as unknown as ForgeOrchestrator);
   });
 
+  it('tells the clone which records the runs it is built on only linked to', async () => {
+    // The first run linked its contact to one the target held; the retry
+    // after it lists the account the first wrote among those too.
+    const [ACCOUNT, CONTACT] = Object.keys(WRITTEN);
+    data.set('forge:history', [
+      pastRun({
+        forgeId: 'forge-second',
+        retryOf: 'forge-partial',
+        idRemapTable: { ...WRITTEN, '003000000000002': '003000000000TG2' },
+        idRemapExisting: [ACCOUNT, CONTACT],
+      }),
+      pastRun({ idRemapExisting: [CONTACT] }),
+    ]);
+
+    await retry('forge-second');
+
+    expect(execute.mock.calls[0][2]).toMatchObject({
+      retried: { linkedOnly: [CONTACT], lookupsFilledIn: true },
+    });
+  });
+
   it('runs the clone against what the run it retries wrote, and names that run', async () => {
     data.set('forge:history', [pastRun()]);
 

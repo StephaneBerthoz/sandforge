@@ -298,6 +298,13 @@ import {
   writtenByThePlatformOf,
 } from '../../modules/forge/runResult.js';
 import {
+  leftBeforeTheRetry,
+  leftByTheLine,
+  lineOfRuns,
+  removedInItsLine,
+  type RunRetried,
+} from '../../modules/forge/runRetried.js';
+import {
   lookupsLeftEmptyByTheRun,
   RunVerifier,
   verificationTotals,
@@ -1245,13 +1252,9 @@ function checkpointOfTheLine(
   forgeId: string,
   history: readonly ForgeExecutionResult[],
 ): RunCheckpointTaken | undefined {
-  const seen = new Set<string>();
-  let run: ForgeExecutionResult | undefined = history.find((e) => e.forgeId === forgeId);
-  while (run && !seen.has(run.forgeId)) {
-    seen.add(run.forgeId);
-    if (run.checkpoint?.state === 'taken') return run.checkpoint;
-    const previous: string | undefined = run.retryOf;
-    run = previous === undefined ? undefined : history.find((e) => e.forgeId === previous);
+  const from = history.find((e) => e.forgeId === forgeId);
+  for (const run of lineOfRuns(from, history)) {
+    if (run?.checkpoint?.state === 'taken') return run.checkpoint;
   }
   return undefined;
 }
@@ -1270,26 +1273,6 @@ interface WriteGateCheckpoint {
   onTaken: (taken: RunCheckpointTaken) => void;
   /** The take's progress, as a share done: the run says it takes the checkpoint first. */
   onProgress?: (percentage: number) => void;
-}
-
-/**
- * The entry of `history` in the line of runs `entry` was built on — itself,
- * the run it retries or resumes, and so on — whose records a removal took,
- * or undefined when none was removed.
- */
-function removedInItsLine(
-  entry: ForgeExecutionResult,
-  history: readonly ForgeExecutionResult[],
-): ForgeExecutionResult | undefined {
-  const seen = new Set<string>();
-  let run: ForgeExecutionResult | undefined = entry;
-  while (run && !seen.has(run.forgeId)) {
-    seen.add(run.forgeId);
-    if (run.undo) return run;
-    const previous: string | undefined = run.retryOf;
-    run = previous === undefined ? undefined : history.find((e) => e.forgeId === previous);
-  }
-  return undefined;
 }
 
 /**
@@ -3035,6 +3018,10 @@ export class ForgeHandler implements DomainHandler {
     // that run wrote would be written a second time. Refused before the guard
     // is asked, as a file copy not accepted is.
     let writtenBefore: Record<string, string> | undefined;
+    /** What it left beside them: the records it only linked to, and the lookups it may have left empty. */
+    let retried =
+      resume &&
+      (await leftBeforeTheRetry(resume.forgeId, this.loadHistory(), (run) => this.withIdsOf(run)));
     /** Of a retry, the journal of the run it retries, which keeps the plan of its sample. */
     let retriedJournal: { journalId?: string } | undefined;
     /** Of a retry of a clone from records, the roots the run it retries wrote under. */
@@ -3063,6 +3050,7 @@ export class ForgeHandler implements DomainHandler {
         return;
       }
       writtenBefore = base.written;
+      retried = base.left;
       retriedJournal = base.journalId !== undefined ? { journalId: base.journalId } : {};
       retriedRoots = base.roots;
     }
@@ -4083,6 +4071,7 @@ export class ForgeHandler implements DomainHandler {
           anonymizationRules,
           files,
           writtenBefore,
+          ...(retried ? { retried } : {}),
           // Past the bound, the summary, the history entry and the removal
           // plan keep the counts, and the journal the ids: a run of a million
           // records put them all in the history, which the extension's global
@@ -4753,7 +4742,7 @@ export class ForgeHandler implements DomainHandler {
     forgeId: string,
     targetOrgId: string,
   ): Promise<
-    | { written: Record<string, string>; journalId?: string; roots?: StoredRoots }
+    | { written: Record<string, string>; left: RunRetried; journalId?: string; roots?: StoredRoots }
     | { refused: string }
   > {
     const history = this.loadHistory();
@@ -4773,19 +4762,13 @@ export class ForgeHandler implements DomainHandler {
           'The run to retry kept no record of what it wrote. Run the clone again from Review.',
       };
     }
-    const seen = new Set<string>();
-    let run: ForgeExecutionResult | undefined = entry;
-    while (run && !seen.has(run.forgeId)) {
-      seen.add(run.forgeId);
-      if (run.undo) {
-        return {
-          refused:
-            `The records ${run === entry ? 'the run to retry created' : 'a run it was built on created'} ` +
-            `were removed on ${run.undo.removedAt}: there is nothing to retry against. Run the clone again from Review.`,
-        };
-      }
-      const previous: string | undefined = run.retryOf;
-      run = previous === undefined ? undefined : history.find((e) => e.forgeId === previous);
+    const run = removedInItsLine(entry, history);
+    if (run?.undo) {
+      return {
+        refused:
+          `The records ${run === entry ? 'the run to retry created' : 'a run it was built on created'} ` +
+          `were removed on ${run.undo.removedAt}: there is nothing to retry against. Run the clone again from Review.`,
+      };
     }
     // A run past the bound wrote what its journal says, every part of it.
     const read = await this.withIdsOf(entry);
@@ -4795,6 +4778,7 @@ export class ForgeHandler implements DomainHandler {
     // Its journal, beside which the plan of its sample is kept while it is.
     return {
       written: read.entry.idRemapTable ?? {},
+      left: await leftByTheLine(lineOfRuns(entry, history), (run) => this.withIdsOf(run)),
       ...(entry.journalId !== undefined ? { journalId: entry.journalId } : {}),
       ...(roots ? { roots } : {}),
     };

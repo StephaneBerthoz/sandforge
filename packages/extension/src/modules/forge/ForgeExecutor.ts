@@ -349,6 +349,7 @@ import {
 } from './upsertWords.js';
 import { maskedEncryptedFields, viewsEncryptedDataOnce } from '../sync/encryptedFields.js';
 import { checkpointKey, type ForgeRunStore, type StoredOwedLookup } from './ForgeRunStore.js';
+import type { RunRetried } from './runRetried.js';
 import {
   SamplePlan,
   SamplePlanError,
@@ -842,6 +843,12 @@ export interface ExecuteOptions {
    * run writes what they name. Absent for a run that retries none.
    */
   writtenBefore?: Readonly<Record<string, string>>;
+  /**
+   * What the run this one retries left beside those ids: the records it only
+   * linked to, which no retry writes to either, and whether it filled in
+   * every lookup between the others. Given again when a retry is resumed.
+   */
+  retried?: RunRetried;
   /**
    * Handed every row the run is about to write, once all are read and before
    * the first is written — on a dry run too, which then writes none. What it
@@ -18229,7 +18236,8 @@ export class ForgeExecutor {
    * run writes it by: the row is there, and an update is all that reaches it
    * — one only an insert sets never can be, and sent, its update was refused
    * with the row's other lookups in it. One at an object the run does not
-   * write can never be filled in.
+   * write can never be filled in. A row the run retried only linked to is
+   * owed nothing: it was in the target before, with lookups of its own.
    *
    * @param updatable - The fields an update can set in the target, when it
    *   was described (`TargetFieldSets.updateable`).
@@ -18260,7 +18268,7 @@ export class ForgeExecutor {
       const sourceId = row['Id'];
       if (typeof sourceId !== 'string') continue;
       const newId = config.writtenBefore.get(sourceId);
-      if (!newId) continue;
+      if (!newId || config.writtenBefore.linkedOnly(sourceId)) continue;
       for (const field of lookups) {
         const value = row[field.name];
         if (typeof value !== 'string' || !value) continue;

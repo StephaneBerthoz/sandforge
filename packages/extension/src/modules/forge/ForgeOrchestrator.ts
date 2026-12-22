@@ -362,12 +362,12 @@ export class ForgeOrchestrator extends TypedEventEmitter<ForgeEvents> {
  * What a run is handed besides the user's config: the RecordType translation
  * table built by querying both orgs before a run, the method per PII category
  * Review holds, whether the files of the records are copied, for a retry,
- * what the run it retries wrote, what is to see every row before the first is
+ * what the run it retries wrote and left, what is to see every row before the first is
  * written, and how a run of whole tables is read page by page.
  */
 export type ForgeRunOptions = Pick<
   ExecuteOptions,
-  'recordTypeMappings' | 'writtenBefore' | 'beforeWrite' | 'stream'
+  'recordTypeMappings' | 'writtenBefore' | 'retried' | 'beforeWrite' | 'stream'
 > & {
   /**
    * Of a clone from records (`isRecordScoped`), what its caller hands over
@@ -491,6 +491,7 @@ export function forgeExecuteOptions(
       }
     : undefined;
   const writtenBefore = runOptions?.writtenBefore;
+  const retried = runOptions?.retried;
   const beforeWrite = runOptions?.beforeWrite;
   const wholeOrg = config.inputMode === 'org';
   // Read page by page when it reads whole tables: see `ExecuteOptions.stream`.
@@ -561,6 +562,7 @@ export function forgeExecuteOptions(
           keepContactPoints,
           files,
           writtenBefore,
+          retried,
           beforeWrite,
           stream,
           dryRun,
@@ -578,6 +580,7 @@ export function forgeExecuteOptions(
           keepContactPoints ||
           files ||
           writtenBefore ||
+          retried ||
           beforeWrite ||
           stream ||
           dryRun ||
@@ -599,6 +602,7 @@ export function forgeExecuteOptions(
             keepContactPoints,
             files,
             writtenBefore,
+            retried,
             beforeWrite,
             stream,
             dryRun,
