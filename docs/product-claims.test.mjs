@@ -5517,6 +5517,47 @@ test('the Forge reference says --sweep-late leaves the records of the runs it is
 });
 
 /*
+ * A command line refuses a second value of the flags it names as read once
+ * (`ONE_VALUE_FLAGS`), and of no other: `--config` or `--audit` given twice is
+ * read at its first. The page names those flags, every one the clone reads.
+ */
+test('the Forge reference names the flags a clone line may not give two values, each one the command line refuses so', () => {
+  const commandLine = read(...EXT, 'cli', 'commandLine.ts');
+  const list = /const ONE_VALUE_FLAGS[^=]*= new Set\(\[([^\]]*)\]\)/.exec(commandLine);
+  assert.ok(list, 'commandLine.ts no longer lists ONE_VALUE_FLAGS — re-point this gate');
+  const once = new Set([...list[1].matchAll(/'(--[a-z-]+)'/g)].map((match) => match[1]));
+  const cloneArgs = read(...EXT, 'cli', 'clone', 'args.ts');
+  const exitCodes = read('docs', 'forge-reference.md')
+    .split('\n')
+    .find((line) => line.startsWith("The clone's exit code is"));
+  assert.ok(
+    exitCodes,
+    "docs/forge-reference.md no longer has its paragraph on the clone's exit codes",
+  );
+  assert.doesNotMatch(
+    exitCodes,
+    /a flag of one value given two that differ/,
+    'the Forge reference still says any flag of one value given two values is refused',
+  );
+  const clause = /a misspelt `--dryrun` among them, ([^;]*?) given two values that differ,/.exec(
+    exitCodes,
+  );
+  assert.ok(clause, 'the Forge reference no longer names the flags refused with two values');
+  const named = new Set([...clause[1].matchAll(/`(--[a-z-]+)`/g)].map((match) => match[1]));
+  for (const flag of named) {
+    assert.ok(
+      once.has(flag),
+      `the Forge reference says ${flag} is refused with two values, which it is not`,
+    );
+  }
+  for (const flag of once) {
+    if (cloneArgs.includes(`'${flag}'`)) {
+      assert.ok(named.has(flag), `the Forge reference leaves out ${flag}, refused with two values`);
+    }
+  }
+});
+
+/*
  * A sample of the whole org copies what fits a target too small for every
  * record: the pages say what it keeps, how it is drawn and what it may take,
  * and each figure they give is read here from the code that applies it, so
