@@ -16607,11 +16607,20 @@ for (const theme of STATE_THEMES) {
       });
 
       // Refused at Validate, once mapped, as "Invalid payload — records: Too big".
-      await expect(page.getByTestId('csv-error')).toContainText(
+      await expect(page.getByTestId('csv-file-refusal')).toContainText(
         'This file holds more than 50,000 rows, the most CSV Upload takes at a time.',
         { timeout: 10_000 },
       );
       await expect(page.getByTestId('csv-preview')).toHaveCount(0);
+      await expect(page.getByTestId('csv-next-button')).toBeDisabled();
+
+      // The object chosen after the file leaves the refusal said.
+      await page.getByTestId('csv-object-selector').selectOption('Account');
+      await bridge.waitForMessage('seed:describe-object', { timeout: 10_000 });
+      await answerAll(page, 'seed:describe-object', 'seed:describe-object:response', {
+        fields: [],
+      });
+      await expect(page.getByTestId('csv-file-refusal')).toContainText('more than 50,000 rows');
       await expect(page.getByTestId('csv-next-button')).toBeDisabled();
 
       await expectReadable(page, theme);

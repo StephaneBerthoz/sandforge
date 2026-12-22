@@ -189,9 +189,9 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
         })}
       </nav>
 
-      {/* What stopped the import: a file past what one import takes, refused
-          as it is read, or a check or a write that failed. Said nowhere: a
-          failed check left its step empty. */}
+      {/* What stopped the import: an object whose fields could not be read,
+          or a check or a write that failed. Said nowhere: a failed check left
+          its step empty. */}
       {csv.error && (
         <ErrorBanner message={csv.error} code={null} module="seed" data-testid="csv-error" />
       )}
@@ -252,6 +252,11 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
               disabled={!csv.targetOrgId}
             />
 
+            {/* Why none of the file was kept, under the zone it was chosen in:
+                only another file clears it, not the object chosen after it. */}
+            {csv.fileRefusal && (
+              <ErrorBanner message={csv.fileRefusal} data-testid="csv-file-refusal" />
+            )}
             {csv.fileNotes.length > 0 && (
               <div
                 className="flex flex-col gap-1 text-xs text-status-warning"

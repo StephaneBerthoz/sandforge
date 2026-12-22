@@ -282,6 +282,40 @@ describe('CsvUploadWizard, from the file to the import', () => {
     expect(next().disabled).toBe(false);
   });
 
+  it('keeps saying why a file was refused once the object is chosen after it, until another file is chosen', async () => {
+    // Choosing the object emptied the message: no preview, Next off, and
+    // nothing on the page said why.
+    render(<CsvUploadWizard onBack={vi.fn()} />);
+    await pickOrg();
+    await pickFile('Name,City\nAcme,Lyon\n"Chez Paul" SARL,Paris\nBeta,Nice\n', /line 3/);
+    await pickObject('Account', [field('Name'), field('City')]);
+
+    expect(screen.getByText(/line 3/)).toBeDefined();
+    expect(screen.getByTestId('csv-file-refusal').textContent).toContain('line 3');
+    expect(next().disabled).toBe(true);
+
+    await pickFile('Name,City\nAcme,Lyon\n', 'Acme');
+    expect(screen.queryByTestId('csv-file-refusal')).toBeNull();
+    expect(next().disabled).toBe(false);
+  });
+
+  it('says why a file was refused and why an object could not be read, each apart, and clears each with its own choice', async () => {
+    render(<CsvUploadWizard onBack={vi.fn()} />);
+    await pickOrg();
+    await pickFile('Name,City\nAcme,Lyon\n"Chez Paul" SARL,Paris\n', /line 3/);
+    fireEvent.change(await screen.findByTestId('csv-object-selector'), {
+      target: { value: 'Account' },
+    });
+    await answer('seed:describe-object', { message: 'The org did not answer.' }, 'seed:error');
+
+    expect(screen.getByTestId('csv-file-refusal').textContent).toContain('line 3');
+    expect(screen.getByTestId('csv-error').textContent).toContain('The org did not answer.');
+
+    await pickObject('Account', [field('Name'), field('City')]);
+    expect(screen.queryByTestId('csv-error')).toBeNull();
+    expect(screen.getByTestId('csv-file-refusal').textContent).toContain('line 3');
+  });
+
   it('says above the preview which rows hold fewer cells than the header, and lets them through', async () => {
     render(<CsvUploadWizard onBack={vi.fn()} />);
     await pickOrg();

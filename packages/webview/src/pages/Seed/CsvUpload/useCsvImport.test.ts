@@ -381,7 +381,8 @@ describe('useCsvImport', () => {
     // Read and parsed once the hook holds its headers or says why it cannot:
     // a fixed 50 ms ran out on 50 000 rows under coverage.
     await waitFor(
-      () => expect(result.current.headers.length > 0 || result.current.error !== null).toBe(true),
+      () =>
+        expect(result.current.headers.length > 0 || result.current.fileRefusal !== null).toBe(true),
       { timeout: 10_000 },
     );
   }
@@ -449,9 +450,10 @@ describe('useCsvImport', () => {
 
     await readFile(result, ['Name', ...rows].join('\n'));
 
-    expect(result.current.error).toBe(
+    expect(result.current.fileRefusal).toBe(
       'This file holds more than 50,000 rows, the most CSV Upload takes at a time. Split it into files of 50,000 rows or fewer, and upload each.',
     );
+    expect(result.current.error).toBeNull();
     expect(result.current.headers).toEqual([]);
     expect(result.current.parsedRows).toEqual([]);
     expect(result.current.previewRows).toEqual([]);
@@ -466,7 +468,7 @@ describe('useCsvImport', () => {
 
     // Parsed twice, the second time whole: once is enough for the preview.
     expect(Papa.parse).toHaveBeenCalledTimes(1);
-    expect(result.current.error).toBeNull();
+    expect(result.current.fileRefusal).toBeNull();
     expect(result.current.parsedRows).toHaveLength(CSV_IMPORT_MAX_ROWS);
     expect(result.current.previewRows.map((row) => row.Name)).toEqual(rows.slice(0, 10));
   });

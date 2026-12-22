@@ -108,6 +108,12 @@ export interface CsvImportState {
   setKeepContactPoints: (keep: boolean) => void;
   /** What became of the checkpoint the last import took first, when its error says. */
   stoppedCheckpoint: RunCheckpointInfo | undefined;
+  /**
+   * Why none of the file chosen last was kept, or null: kept apart from
+   * {@link error}, as only another file clears it. Choosing the object
+   * after the file emptied it, and the page then said nothing of why.
+   */
+  fileRefusal: string | null;
   /** Error message from the last failed step, if any. */
   error: string | null;
   /** Current wizard step. */
@@ -283,6 +289,7 @@ export function useCsvImport(t: TFunction): CsvImportState {
   const [executionResult, setExecutionResult] = useState<CsvExecutionResult | null>(null);
   const [checkpointFirst, setCheckpointFirst] = useState(false);
   const [keepContactPoints, setKeepContactPoints] = useState(false);
+  const [fileRefusal, setFileRefusal] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<CsvImportStep>('upload');
 
@@ -315,7 +322,7 @@ export function useCsvImport(t: TFunction): CsvImportState {
         setPreviewRows([]);
         setParsedRows([]);
         setFileNotes([]);
-        setError(why);
+        setFileRefusal(why);
       };
       const reader = new FileReader();
       reader.onerror = () => refuse(t('seed.csv.wizard.unreadable'));
@@ -332,6 +339,7 @@ export function useCsvImport(t: TFunction): CsvImportState {
           refuse(refusalWords(t, read));
           return;
         }
+        setFileRefusal(null);
         setError(null);
         setHeaders(read.headers);
         setPreviewRows(read.rows.slice(0, 10));
@@ -358,6 +366,7 @@ export function useCsvImport(t: TFunction): CsvImportState {
       setTargetOrgId(orgId);
       setTargetObjectApiName(objectApiName);
       setDescribeFields([]);
+      // What the fields of the last object said; a file refused keeps its words.
       setError(null);
 
       describeMutation.mutate({ orgId, objectApiName });
@@ -519,6 +528,7 @@ export function useCsvImport(t: TFunction): CsvImportState {
     setParsedRows([]);
     setPreviewRows([]);
     setFileNotes([]);
+    setFileRefusal(null);
     setColumnMappings([]);
     setTargetOrgId('');
     setTargetObjectApiName('');
@@ -556,6 +566,7 @@ export function useCsvImport(t: TFunction): CsvImportState {
     keepContactPoints,
     setKeepContactPoints,
     stoppedCheckpoint,
+    fileRefusal,
     error,
     step,
     describeLoading: describeMutation.loading,
