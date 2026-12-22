@@ -395,6 +395,41 @@ test.describe('Module launcher', () => {
     ]);
   });
 
+  test('with no org and a scratch org in the CLI, one click imports that org alone and fills it', async ({
+    page,
+  }) => {
+    await sendExtensionMessage(page, {
+      type: 'org:list:response',
+      payload: { orgs: [], selectedOrgId: null },
+    });
+    await sendExtensionMessage(page, { type: 'sidebar:cliOrgs', payload: { count: 3 } });
+    await sendExtensionMessage(page, {
+      type: 'sidebar:newCliOrgs',
+      payload: {
+        orgs: [
+          { username: 'dev@acme.example', name: 'my-dev', presumed: 'developer' },
+          { username: 'scratch@acme.example', name: 'feature-x', presumed: 'scratch' },
+        ],
+      },
+    });
+
+    // The scratch org comes first, before a Developer Edition written since.
+    const fill = page.getByTestId('sidepanel-first-org-fill');
+    await expect(fill).toHaveText(/Import and fill feature-x\s*SCRATCH/);
+    await expect(page.getByTestId('sidepanel-first-org-import')).toHaveText(
+      'Import up to 3 orgs from Salesforce CLI',
+    );
+    expect(await posted(page, 'sidebar:importCliOrg')).toEqual([]);
+
+    await fill.click();
+
+    expect((await posted(page, 'sidebar:importCliOrg')).map((m) => m.payload)).toEqual([
+      { username: 'scratch@acme.example' },
+    ]);
+    await expect(fill).toBeDisabled();
+    await expect(fill).toContainText('Importing feature-x');
+  });
+
   test('the forge hero asks the extension to open Forge', async ({ page }) => {
     await expect(page.getByTestId('sidepanel-forge')).toBeVisible();
 
