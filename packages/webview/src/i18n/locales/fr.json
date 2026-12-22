@@ -8024,6 +8024,15 @@
       "found_other": "{{formatted}} intégrations de {{org}} nomment encore la production : ce qui s'exécute quand l'exécution écrit peut les appeler.",
       "unread": "Ce qui, des intégrations de {{org}}, nomme encore la production n'a pas pu être lu ({{reason}}).",
       "lookedFor": "Seuls {{hosts}} sont cherchés : un ERP ou un middleware se trouve avec sandforge env audit, à partir des productionHosts que liste un sandforge.yaml. SandForge n'en change aucun."
+    },
+    "smallerCalls": {
+      "title": "Envoyés en appels plus petits",
+      "hint": "Un déclencheur ou un Flow de l'org cible a dépassé une limite de Salesforce sur un gros appel, et l'org a refusé tout l'appel : ses enregistrements sont repartis en appels plus petits, qui coûtent des requêtes d'API.",
+      "write": {
+        "insert": "insertions :",
+        "update": "mises à jour :",
+        "delete": "suppressions :"
+      }
     }
   },
   "grappe": {

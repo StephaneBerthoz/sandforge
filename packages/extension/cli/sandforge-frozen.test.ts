@@ -2069,6 +2069,58 @@ describe('messageLines', () => {
     ]);
   });
 
+  it('says per object and kind of write what a limit of the target’s automation cost the load in smaller calls', () => {
+    // Said in the output channel alone, a load that wrote every record 50 a
+    // call read as one that sent them 200 a call.
+    const report = {
+      status: 'completed',
+      durationMs: 5,
+      alignment: { excludedObjects: [], removals: [], recordTypeIssues: [] },
+      placeholders: [],
+      perObject: [],
+      pass2: { resolved: 0, unresolved: [] },
+      purge: { deleted: {}, failures: [] },
+    };
+    const lines = messageLines({
+      type: 'frozen:load:response',
+      payload: {
+        report: {
+          ...report,
+          smallerCalls: [
+            {
+              objectApiName: 'Account',
+              write: 'insert',
+              notes: [
+                'Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a time, 19 calls more.',
+              ],
+            },
+            {
+              objectApiName: 'Contact',
+              write: 'delete',
+              notes: [
+                'Contact_Trigger (before delete) hit Too many SOQL queries on a call of 200.',
+                '200 not sent in smaller calls: the run had spent the 3 smaller calls it allows itself.',
+              ],
+            },
+          ],
+        },
+      },
+    });
+
+    const at = lines.findIndex((line) => line.startsWith('sent in smaller calls'));
+    expect(lines.slice(at, at + 3)).toEqual([
+      "sent in smaller calls, a Salesforce limit of the target's automation refusing a large call:",
+      '  Account, inserts: Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a ' +
+        'time, 19 calls more.',
+      "  Contact, purge's deletes: Contact_Trigger (before delete) hit Too many SOQL queries on a " +
+        'call of 200. 200 not sent in smaller calls: the run had spent the 3 smaller calls it ' +
+        'allows itself.',
+    ]);
+    expect(
+      messageLines({ type: 'frozen:load:response', payload: { report } }).join('\n'),
+    ).not.toContain('smaller calls');
+  });
+
   it("says per object the updates and the purge's deletes sent again for a record lock, and what became of them", () => {
     // Said of the inserts alone, a load whose pass 2 or purge met the lock
     // read as one that never met it: the writer's log alone said them.

@@ -48,6 +48,7 @@ import {
   type ReplayLine,
 } from './replayFacts';
 import { ReplayOwners } from './ReplayOwners';
+import { SmallerCallsList } from '../shared/SmallerCallsList';
 import { useReplayBridge, type ReplayErrorPayload } from './useReplayBridge';
 
 /** How a replay ended, in words, by the status of its load's report. */
@@ -724,6 +725,11 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
             {t(RESULT_STATUS_KEYS[report.status], { target: targetName })}
           </p>
           <ReportTable report={report} />
+          {/* The calls a limit of the target's automation refused, sent again smaller. */}
+          <SmallerCallsList
+            entries={report.smallerCalls}
+            testId="checkpoint-replay-result-smaller-calls"
+          />
           {resultInfo &&
             lineList(replayLines(resultInfo, targetName, t), 'checkpoint-replay-result-line')}
         </section>

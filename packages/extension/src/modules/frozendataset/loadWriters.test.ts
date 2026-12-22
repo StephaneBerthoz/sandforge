@@ -1,0 +1,124 @@
+import { describe, it, expect } from 'vitest';
+import type { Connection } from 'jsforce';
+import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
+import { limitTriggerOrg, type LimitTriggerOrg } from '../../test/limitTriggerOrg.js';
+import { createBulkDmlWriter } from './BulkDmlWriterAdapter.js';
+import { loadWriters, smallerCallsOf } from './loadWriters.js';
+
+/** The writers of a load over `org`, and what they logged. */
+function writersOver(org: LimitTriggerOrg, signal = new AbortController().signal) {
+  const logged: string[] = [];
+  const writers = loadWriters({
+    connection: org.connection as unknown as Connection,
+    threshold: 200,
+    bulkManager: new BulkApiManager(5),
+    retryConfig: { maxRetries: 0, initialDelay: 0, jitter: false },
+    signal,
+    log: (line) => logged.push(line),
+  });
+  return { writers, logged };
+}
+
+/** `count` accounts, each named by its place. */
+function accounts(count: number): Array<Record<string, unknown>> {
+  return Array.from({ length: count }, (_, i) => ({ Name: `Acme ${i}` }));
+}
+
+describe('loadWriters', () => {
+  it('writes every record of a load whose target’s trigger passes a limit on a call of 200, a Bulk API job’s included, and says what it cost', async () => {
+    const org = limitTriggerOrg({ above: 50 });
+    const { writers } = writersOver(org);
+    const load = createBulkDmlWriter(writers.writer);
+
+    const rest = await load.insert('org', 'Account', accounts(150));
+    const job = await load.insert('org', 'Contact', accounts(600));
+
+    expect(rest.every((outcome) => outcome.success)).toBe(true);
+    expect(job.every((outcome) => outcome.success)).toBe(true);
+    expect(org.written).toHaveLength(750);
+    expect(new Set(org.written.map(({ id }) => id)).size).toBe(750);
+    expect(writers.smallerCallsPart()).toEqual({
+      smallerCalls: [
+        {
+          objectApiName: 'Account',
+          write: 'insert',
+          notes: [
+            expect.stringMatching(
+              /^Ledger_Trigger hit Too many SOQL queries on a call of 150: sent \d+ at a time, \d+ calls more\.$/,
+            ),
+          ],
+        },
+        {
+          objectApiName: 'Contact',
+          write: 'insert',
+          notes: [
+            expect.stringMatching(
+              /^Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a time, \d+ calls more\.$/,
+            ),
+          ],
+        },
+      ],
+    });
+  });
+
+  it('holds both writers to one allowance, bounded by the load’s gate: the statuses given back pay out of what the load left', async () => {
+    const org = limitTriggerOrg({ above: 50 });
+    const { writers } = writersOver(org);
+
+    // 106 left for a load priced at 100: three smaller calls for the two.
+    writers.limitBy({ estimate: 100, remaining: 106 });
+    await createBulkDmlWriter(writers.writer).insert('org', 'Account', accounts(150));
+    const given = await createBulkDmlWriter(writers.restoring).update(
+      'org',
+      'Order',
+      Array.from({ length: 60 }, (_, i) => ({ Id: `801${i}`, Status: 'Activated' })),
+    );
+
+    // The record on its own, the two halves of 75 refused, nothing left to
+    // send them smaller, nor the statuses.
+    expect(org.rest).toEqual([150, 1, 75, 74, 60]);
+    expect(given.some((outcome) => outcome.success)).toBe(false);
+    const said = writers.smallerCallsPart().smallerCalls ?? [];
+    expect(said.map(({ objectApiName, write }) => `${write} ${objectApiName}`)).toEqual([
+      'insert Account',
+      'update Order',
+    ]);
+    expect(said[1]?.notes).toContain(
+      '60 not sent in smaller calls: the run had spent the 3 smaller calls it allows itself.',
+    );
+  });
+
+  it('gives the statuses back past the load’s cancel, which stops the load’s own writer', async () => {
+    const org = limitTriggerOrg({ above: 50 });
+    const stop = new AbortController();
+    const { writers } = writersOver(org, stop.signal);
+    stop.abort();
+
+    const inserted = await createBulkDmlWriter(writers.writer).insert(
+      'org',
+      'Account',
+      accounts(10),
+    );
+    const given = await createBulkDmlWriter(writers.restoring).update('org', 'Order', [
+      { Id: '8011', Status: 'Activated' },
+    ]);
+
+    expect(inserted).toEqual([]);
+    expect(given.map((outcome) => outcome.success)).toEqual([true]);
+    expect(org.rest).toEqual([1]);
+  });
+
+  it('says nothing when no limit refused a call', async () => {
+    const org = limitTriggerOrg({ above: 1_000 });
+    const { writers } = writersOver(org);
+
+    await createBulkDmlWriter(writers.writer).insert('org', 'Account', accounts(150));
+
+    expect(writers.smallerCallsPart()).toEqual({});
+    expect(
+      smallerCallsOf({
+        limitReports: () => [{ objectApiName: 'Account', op: 'upsert', notes: ['said'] }],
+      }),
+    ).toEqual([{ objectApiName: 'Account', write: 'insert', notes: ['said'] }]);
+  });
+});

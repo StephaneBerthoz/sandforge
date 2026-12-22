@@ -8024,6 +8024,15 @@
       "found_other": "{{formatted}} Integrationen von {{org}} verweisen noch auf die Produktion: Was beim Schreiben des Laufs ausgeführt wird, kann sie aufrufen.",
       "unread": "Welche Integrationen von {{org}} noch auf die Produktion verweisen, konnte nicht gelesen werden ({{reason}}).",
       "lookedFor": "Nur nach {{hosts}} wird gesucht: Ein ERP oder eine Middleware findet sandforge env audit anhand der productionHosts, die eine sandforge.yaml auflistet. SandForge ändert keine davon."
+    },
+    "smallerCalls": {
+      "title": "In kleineren Aufrufen gesendet",
+      "hint": "Ein Trigger oder ein Flow der Ziel-Org hat bei einem großen Aufruf ein Salesforce-Limit überschritten, und die Org hat den ganzen Aufruf abgelehnt: Seine Datensätze gingen in kleineren Aufrufen erneut, die API-Anfragen kosten.",
+      "write": {
+        "insert": "Einfügungen:",
+        "update": "Aktualisierungen:",
+        "delete": "Löschungen:"
+      }
     }
   },
   "grappe": {

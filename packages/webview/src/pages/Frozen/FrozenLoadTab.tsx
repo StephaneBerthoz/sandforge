@@ -63,6 +63,7 @@ import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
 import { RecordTypesGivenSection, stillRanOf } from '../shared/RecordTypeGivenLine';
 import { SentAgainForALockLine } from '../shared/SentAgainForALockLine';
+import { SmallerCallsList } from '../shared/SmallerCallsList';
 import { useMessageListener } from '../../hooks/useMessageBus';
 import { runCheckpointOf } from '../../utils/runCheckpoint';
 import { storageCountedWords } from '../../utils/storageCounted';
@@ -1890,6 +1891,12 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                   </ul>
                 </div>
               )}
+
+              {/* The calls a limit of the target's automation refused, sent again smaller. */}
+              <SmallerCallsList
+                entries={loadReport.smallerCalls}
+                testId="frozen-report-smaller-calls"
+              />
 
               {/* Each object the load did not send, and why: the target lacks it, or takes no insert of it. */}
               {loadReport.alignment.excludedObjects.length > 0 && (

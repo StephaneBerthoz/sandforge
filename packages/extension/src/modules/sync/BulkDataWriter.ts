@@ -211,13 +211,14 @@ export interface BulkDataWriterDeps {
    * limit goes again smaller, and the rows a Bulk API job's chunk was refused
    * so go again through REST (`sendSplittingOnLimits`), each call no larger
    * than the REST API's 200. Set by the writers of a Sync run, the panel's
-   * and the command line's, and of a CSV import, whose gate bounds the calls
-   * it may cost (`limitSmallerCallsBy`, `splitAllowance`) and whose result
-   * says them (`limitNotes`). Absent, a write goes in calls of its batch size
-   * and a refusal for a limit stays as the org gave it: a Frozen load, a
-   * clone from another org and a Realtime session hand their writers no such
-   * bound, and a Realtime session builds one for each write, which would pay
-   * the refused call, the record on its own and the halves again every time.
+   * and the command line's, of a CSV import and of a Frozen load
+   * (`loadWriters`), whose gate bounds the calls it may cost
+   * (`limitSmallerCallsBy`, `splitAllowance`) and whose result says them
+   * (`limitNotes`, `limitReports`). Absent, a write goes in calls of its batch
+   * size and a refusal for a limit stays as the org gave it: a clone from
+   * another org and a Realtime session hand their writers no such bound, and
+   * a Realtime session builds one for each write, which would pay the refused
+   * call, the record on its own and the halves again every time.
    */
   splitOnLimits?: boolean;
   /**
@@ -230,6 +231,15 @@ export interface BulkDataWriterDeps {
    * as a clone does. Read only with {@link splitOnLimits}.
    */
   splitAllowance?: number;
+  /**
+   * The sizes and the smaller calls this writer shares with the other writers
+   * of its run (`limitSplitting`): a Frozen load gives the statuses its purge
+   * set aside back through a writer of its own, which no cancel stops, and
+   * one run allows itself one allowance and learns one size per object and
+   * operation. Absent, the writer's own, of {@link splitAllowance}. Read only
+   * with {@link splitOnLimits}.
+   */
+  splitting?: LimitSplitting;
 }
 
 /** See {@link BulkDataWriterDeps.calls}. */
@@ -484,7 +494,7 @@ export class BulkDataWriter {
 
   /** @param deps - Injected writer dependencies. */
   constructor(private readonly deps: BulkDataWriterDeps) {
-    this.splitting = limitSplitting(deps.splitAllowance);
+    this.splitting = deps.splitting ?? limitSplitting(deps.splitAllowance);
     this.wait = deps.wait ?? ((ms) => waitUnlessStopped(ms, deps.signal));
     this.retryOp = new RetryableOperation({
       retryConfig: deps.retryConfig,
@@ -537,6 +547,19 @@ export class BulkDataWriter {
       else if (report.alone > 0) notes.push(GOVERNOR_LIMIT_ALONE);
     }
     return [...new Set(notes)];
+  }
+
+  /**
+   * {@link limitNotes} of each object and operation a limit of the target's
+   * automation refused a call of, in the order the first was refused: what a
+   * run that writes many objects through one writer says of them all. Those
+   * with nothing to say are left out.
+   */
+  limitReports(): Array<{ objectApiName: string; op: CallOp; notes: string[] }> {
+    return this.splitting.sizes.reports().flatMap(({ objectApiName, op }) => {
+      const notes = this.limitNotes(objectApiName, [op]);
+      return notes.length > 0 ? [{ objectApiName, op, notes }] : [];
+    });
   }
 
   /**

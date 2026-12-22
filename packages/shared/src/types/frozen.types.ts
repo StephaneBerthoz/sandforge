@@ -719,6 +719,31 @@ export interface FrozenSentAgainForALock extends SentAgainForALock {
 }
 
 /**
+ * Of one object and one kind of write of a load, what a limit of the
+ * target's automation cost it: a trigger that runs a query per record passes
+ * the 100 a transaction allows on a call of 200, the target refuses the whole
+ * call, and the load sends its records again in smaller calls.
+ */
+export interface FrozenSmallerCalls {
+  objectApiName: string;
+  /**
+   * `insert`: the records of the dataset and the technical placeholders;
+   * `update`: the load's updates — the links of its pass 2, the statuses set
+   * aside — and the statuses a reload's purge gives back; `delete`: the
+   * purge's deletes.
+   */
+  write: 'insert' | 'update' | 'delete';
+  /**
+   * Each a sentence of the writer's, in English as the org's refusals are:
+   * which trigger hit which limit on a call of how many, the size it went at
+   * and the calls more, and the records left refused once the smaller calls
+   * the load allows itself were spent, or because one sent on its own was
+   * refused too.
+   */
+  notes: string[];
+}
+
+/**
  * Of one object, what a load a cancel or a failure stopped had written to
  * its target before it stopped, as the error of that load carries it
  * (`frozen:load:error`, `writtenPerObject`): no report follows such a load,
@@ -811,6 +836,13 @@ export interface FrozenLoadReportInfo {
    * the lock, and from reports written before they were said.
    */
   sentAgainForALock?: FrozenSentAgainForALock[];
+  /**
+   * Per object and kind of write, what a limit of the target's automation
+   * cost the load in smaller calls, in the order it first refused one. Absent
+   * when no limit refused a call, and from reports written before they were
+   * said.
+   */
+  smallerCalls?: FrozenSmallerCalls[];
   pass2: {
     resolved: number;
     unresolved: Array<{

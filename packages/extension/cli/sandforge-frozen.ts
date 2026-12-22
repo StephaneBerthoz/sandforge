@@ -78,6 +78,7 @@ import type {
   FrozenSelectProgress,
   FrozenSelectionStop,
   FrozenSentAgainForALock,
+  FrozenSmallerCalls,
   FrozenWrittenBeforeStop,
   FrozenVerifyVerdict,
   OrgType,
@@ -1735,6 +1736,30 @@ function lockResentLines(entries: readonly FrozenSentAgainForALock[]): string[] 
   return [`sent again for a record lock, ${named}:`, ...lines];
 }
 
+/** What the lines of the calls sent again smaller call each kind of write. */
+const SMALLER_CALLS_WORDS: Record<FrozenSmallerCalls['write'], string> = {
+  insert: 'inserts',
+  update: 'updates',
+  delete: "purge's deletes",
+};
+
+/**
+ * What a limit of the target's automation cost a load, per object and kind
+ * of write, in the writer's sentences, under a line naming it: nothing when
+ * no limit refused a call. Said in the output channel alone, a load that
+ * wrote every record 50 a call read as one that sent them 200 a call.
+ */
+function smallerCallsLines(entries: readonly FrozenSmallerCalls[]): string[] {
+  if (entries.length === 0) return [];
+  return [
+    "sent in smaller calls, a Salesforce limit of the target's automation refusing a large call:",
+    ...entries.map(
+      ({ objectApiName, write, notes }) =>
+        `  ${objectApiName}, ${SMALLER_CALLS_WORDS[write]}: ${notes.join(' ')}`,
+    ),
+  ];
+}
+
 /**
  * What a load a cancel or a failure stopped had written per object before it,
  * as its error carries it, under a line naming it: no report follows such a
@@ -2004,6 +2029,7 @@ export function messageLines(
           };
         }>;
         sentAgainForALock?: FrozenSentAgainForALock[];
+        smallerCalls?: FrozenSmallerCalls[];
         pass2: {
           resolved: number;
           unresolved: Array<{ objectApiName: string; field: string; detail: string }>;
@@ -2209,6 +2235,8 @@ export function messageLines(
       // placeholders met the lock read as one that never met it. Those still
       // refused are among their step's refusals.
       lines.push(...lockResentLines(r.sentAgainForALock ?? []));
+      // The calls a limit of the target's automation refused, sent again smaller.
+      lines.push(...smallerCallsLines(r.smallerCalls ?? []));
       // What the target's automation made for each load replaced, swept
       // around the purge as a removal of that load sweeps it.
       for (const swept of (p.report as { sweeps?: FrozenReloadSweep[] }).sweeps ?? []) {

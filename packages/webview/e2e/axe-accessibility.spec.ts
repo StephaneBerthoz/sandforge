@@ -1032,6 +1032,16 @@ const FROZEN_LOAD_REPORT_WITH_LEFT_OUT = {
     { objectApiName: 'Account', write: 'placeholder', rows: 1, written: 1, stillLocked: 0 },
     { objectApiName: 'Opportunity', write: 'update', rows: 1, written: 0, stillLocked: 1 },
   ],
+  // The contacts a trigger refused 200 a call, sent again smaller.
+  smallerCalls: [
+    {
+      objectApiName: 'Contact',
+      write: 'insert',
+      notes: [
+        'Contact_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a time, 7 calls more.',
+      ],
+    },
+  ],
   pass2: {
     resolved: 1,
     unresolved: [
@@ -15328,6 +15338,10 @@ for (const theme of STATE_THEMES) {
       await expect(
         page.getByTestId('frozen-report-sentAgainForALock-placeholder-Account'),
       ).toBeVisible({ timeout: 10_000 });
+      // The calls a trigger refused for a limit, sent again smaller.
+      await expect(page.getByTestId('frozen-report-smaller-calls-insert-Contact')).toBeVisible({
+        timeout: 10_000,
+      });
       // The report closes on a checkpoint of the org the load filled.
       await expect(page.getByTestId('frozen-report-checkpoint-now')).toContainText(
         `keep ${QA_SANDBOX.alias} as it is now`,

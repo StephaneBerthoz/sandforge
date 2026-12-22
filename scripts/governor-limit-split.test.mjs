@@ -32,8 +32,8 @@ import ts from 'typescript';
  * BulkDataWriter, which Sync, Frozen, the CSV import, the clone from another
  * org and Realtime write through, splits only once built with
  * `splitOnLimits`: a writer that splits needs a gate that bounds the calls it
- * may cost and a result that says them, which a Sync run's and a CSV
- * import's have. The files that build one so are listed too
+ * may cost and a result that says them, which a Sync run's, a CSV import's
+ * and a Frozen load's have. The files that build one so are listed too
  * (`SPLITTING_CONSTRUCTORS`), and held
  * to the code. Any other file that names `splitOnLimits` is wrong, however
  * it is written: a first gate read `splitOnLimits: true` in the call alone,
@@ -57,8 +57,9 @@ import ts from 'typescript';
  * - a default export, or a function held in an exported object;
  * - a writer handed back in an object, through `?:`, under `as`, or assigned
  *   to a name after its declaration and then returned.
- * None of these is in the listed files today: they export no function that
- * hands a writer out.
+ * One is in the listed files today: `loadWriters` hands a Frozen load's two
+ * writers back in an object, to `FrozenDatasetHandler` alone, whose gate
+ * bounds them (`limitBy`) and whose report says what they cost.
  *
  * A file this gate names wrongly is the gate's mistake: write the code that
  * misled it as a sample of the test of the same kind below, and narrow the
@@ -119,10 +120,10 @@ export const WRITERS = [
     file: 'packages/extension/src/bridge/handlers/SeedCloneHandler.ts',
     writes: 'the lookups a clone from another org owes, through Forge’s second pass',
     exempt:
-      'The clone’s records go through a BulkDataWriter built without `splitOnLimits`, and its ' +
-      'second pass is handed no allowance (`patchCycleFkUpdates`, which splits only when given ' +
-      'one): neither splits, a change of the clone made with its tests, its gate bounding the ' +
-      'calls the split may cost and its result saying them.',
+      'The copy of records from another org may give way to Forge’s clone, whose writer splits ' +
+      'already: a second way of splitting is not built in a module that may go. Its records go ' +
+      'through a BulkDataWriter built without `splitOnLimits`, and its second pass is handed no ' +
+      'allowance (`patchCycleFkUpdates`, which splits only when given one).',
   },
   {
     module: 'Sync',
@@ -130,7 +131,8 @@ export const WRITERS = [
     writes:
       'the REST calls of Sync, Frozen, the CSV import, the clone and Realtime, and the rows a ' +
       'Bulk API job of theirs was refused for a limit, sent again by REST: split only for the ' +
-      'writers built with `splitOnLimits` (`SPLITTING_CONSTRUCTORS`), Sync’s and the CSV import’s',
+      'writers built with `splitOnLimits` (`SPLITTING_CONSTRUCTORS`): Sync’s, the CSV import’s ' +
+      'and Frozen’s',
   },
   {
     module: 'Sync',
@@ -155,10 +157,9 @@ export const WRITERS = [
     file: 'packages/extension/src/modules/frozendataset/FrozenDatasetLoader.ts',
     writes: 'the records of a frozen dataset, through Sync’s writer (`BulkDmlWriterAdapter`)',
     exempt:
-      'Its records go through a BulkDataWriter built without `splitOnLimits` ' +
-      '(`FrozenDatasetHandler`): a call a limit refused stays refused. Splitting it is a change ' +
-      'of the load made with its tests, its gate bounding the calls the split may cost and its ' +
-      'result saying them.',
+      'It sends no call of its own: its records, its updates and its purge’s deletes go through ' +
+      'the writers `loadWriters` builds to split on limits (`SPLITTING_CONSTRUCTORS`), which ' +
+      'split for it.',
   },
   {
     module: 'Autopilot',
@@ -180,17 +181,19 @@ export const WRITERS = [
 
 /**
  * The files that build a BulkDataWriter which splits a call a limit refused
- * (`splitOnLimits`): a Sync run's, the panel's and the command line's, and a
- * CSV import's, whose gate bounds the smaller calls by what the target has
- * left and whose result says what they cost. Frozen, the clone from another
- * org and Realtime build theirs without it: none hands its writer such a
- * bound or says the cost, and Realtime builds a writer for each write, which
- * would pay the refused call, the record on its own and the halves every time.
+ * (`splitOnLimits`): a Sync run's, the panel's and the command line's, a CSV
+ * import's and a Frozen load's, a checkpoint's replay among them, whose gate
+ * bounds the smaller calls by what the target has left and whose result says
+ * what they cost. The clone from another org and Realtime build theirs
+ * without it: the clone may give way to Forge's, and Realtime builds a writer
+ * for each write, which would pay the refused call, the record on its own and
+ * the halves every time.
  */
 export const SPLITTING_CONSTRUCTORS = [
   'packages/extension/cli/sandforge-sync.ts',
   'packages/extension/src/bridge/handlers/SyncOpsHandler.ts',
   'packages/extension/src/bridge/handlers/SeedCsvHandler.ts',
+  'packages/extension/src/modules/frozendataset/loadWriters.ts',
 ];
 
 /** What a BulkDataWriter's construction says to split on limits. */
@@ -551,7 +554,7 @@ test('every writer of records of Seed, Sync, Frozen and Autopilot is listed, and
   assert.deepEqual(offendersOf(WRITERS, sourceFiles(), readFromRoot), []);
 });
 
-test('BulkDataWriter splits a call a limit refused for the writers whose gate bounds the smaller calls alone: a Sync run’s and a CSV import’s', () => {
+test('BulkDataWriter splits a call a limit refused for the writers whose gate bounds the smaller calls alone: a Sync run’s, a CSV import’s and a Frozen load’s', () => {
   assert.deepEqual(
     splittingConstructorOffenders(SPLITTING_CONSTRUCTORS, sourceFiles(), readFromRoot),
     [],

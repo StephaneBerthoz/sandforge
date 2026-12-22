@@ -208,8 +208,7 @@ import { readOrgClassification, toolingReadOf } from '../../core/precheck/readOr
 import { currentUserName } from '../../core/connection/sfEnvironment.js';
 import { queryAll } from '../../core/common/soqlQueryHelper.js';
 import { TimeoutManager, TimeoutError } from '../../core/engine/TimeoutManager.js';
-import { BulkDataWriter } from '../../modules/sync/BulkDataWriter.js';
-import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
+import { loadWriters } from '../../modules/frozendataset/loadWriters.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
 import {
   DEFAULT_MAX_NODES,
@@ -4479,18 +4478,15 @@ export class FrozenDatasetHandler implements DomainHandler {
         this.deps.orgManager,
       );
       const robustnessConfig = robustnessConfigOf(this.deps);
-      const bulkManager = bulkManagerOf(this.deps);
-      const writerStoppedBy = (signal: AbortSignal | undefined): BulkDataWriter =>
-        new BulkDataWriter({
-          connection: conn,
-          bulkExecutor: new BulkApiExecutor(robustnessConfig.bulk.threshold),
-          bulkManager,
-          retryConfig: robustnessConfig.retry,
-          ...(signal ? { signal } : {}),
-          onProgress: () => undefined,
-          log: (message) => this.deps.log(message),
-        });
-      const bulkWriter = writerStoppedBy(abortController.signal);
+      // A call a limit of the target's automation refuses goes again smaller, within its gate.
+      const writers = loadWriters({
+        connection: conn,
+        threshold: robustnessConfig.bulk.threshold,
+        bulkManager: bulkManagerOf(this.deps),
+        retryConfig: robustnessConfig.retry,
+        signal: abortController.signal,
+        log: (message) => this.deps.log(message),
+      });
       // When no mock detection is configured the guard is explicitly
       // disabled (status surfaces mockDetectionConfigured=false) — the
       // remediation is always a config deploy, never a DML on the source.
@@ -4502,11 +4498,11 @@ export class FrozenDatasetHandler implements DomainHandler {
 
       const loader = new FrozenDatasetLoader({
         orgAccess,
-        writer: createBulkDmlWriter(bulkWriter),
+        writer: createBulkDmlWriter(writers.writer),
         // The statuses a reload's purge set to Draft are given back on its
         // way out, whatever stopped it: through the writer above, the cancel
         // that stopped the reload would stop that write too.
-        restoringWriter: createBulkDmlWriter(writerStoppedBy(undefined)),
+        restoringWriter: createBulkDmlWriter(writers.restoring),
         guard: productionGuard,
         mockDetector,
         recordTypeResolver: new TargetRecordTypeIdResolver(orgAccess),
@@ -4727,6 +4723,8 @@ export class FrozenDatasetHandler implements DomainHandler {
       if (apiJudged.refused) {
         throw new LoadBudgetStop(apiJudged.refused.message, apiJudged, parsed.targetOrgId);
       }
+      // Its smaller calls take no more than half of what the gate read is left past it.
+      writers.limitBy(apiJudged);
       // Its gates read: a Cancel that came meanwhile stops it here, before
       // anything is kept, taken or assigned for it.
       stopIfCancelled();
@@ -4916,6 +4914,7 @@ export class FrozenDatasetHandler implements DomainHandler {
             : {}),
           ...(automationJudged ? { automation: automationJudged } : {}),
           ...(apiJudged ? { apiRequests: apiJudged } : {}),
+          ...writers.smallerCallsPart(),
         },
         ...(replay ? replayPart(this.replayInfoOf(replay, linkedOfReport(report, dataset))) : {}),
       });

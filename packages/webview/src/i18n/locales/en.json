@@ -8024,6 +8024,15 @@
       "found_other": "{{formatted}} integrations of {{org}} still name production: what runs as the run writes may call them.",
       "unread": "What of the integrations of {{org}} still names production could not be read ({{reason}}).",
       "lookedFor": "Only {{hosts}} are looked for: an ERP or a middleware is found by sandforge env audit, from the productionHosts a sandforge.yaml lists. SandForge changes none of them."
+    },
+    "smallerCalls": {
+      "title": "Sent in smaller calls",
+      "hint": "A trigger or a Flow of the target org hit a Salesforce limit on a large call, and the org refused the whole call: its records went again in smaller calls, which cost API requests.",
+      "write": {
+        "insert": "inserts:",
+        "update": "updates:",
+        "delete": "deletes:"
+      }
     }
   },
   "grappe": {

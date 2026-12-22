@@ -7451,6 +7451,15 @@
       "found_other": "{{org}} の {{formatted}} 件の連携がまだ本番組織を指しています: 実行の書き込み時に動作するものがそれらを呼び出す場合があります。",
       "unread": "{{org}} の連携のうち、まだ本番組織を指しているものを読み取れませんでした ({{reason}})。",
       "lookedFor": "検索するのは {{hosts}} のみです: ERP やミドルウェアは、sandforge.yaml に記載した productionHosts をもとに sandforge env audit で見つかります。SandForge はどれも変更しません。"
+    },
+    "smallerCalls": {
+      "title": "より小さな呼び出しで送信",
+      "hint": "ターゲット組織のトリガまたはフローが大きな呼び出しで Salesforce の制限を超え、組織はその呼び出し全体を拒否しました。そのレコードはより小さな呼び出しで再送され、その分の API 要求を使いました。",
+      "write": {
+        "insert": "挿入:",
+        "update": "更新:",
+        "delete": "削除:"
+      }
     }
   },
   "grappe": {

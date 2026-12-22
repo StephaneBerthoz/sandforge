@@ -38,6 +38,7 @@ vi.mock('../../core/engine/ChunkedBulkExecutor.js', () => ({
 import { ChunkedBulkExecutor } from '../../core/engine/ChunkedBulkExecutor.js';
 import { mayHaveBeenWrittenWords } from '../../core/engine/brokenCall.js';
 import { PauseGate } from './PauseGate.js';
+import { limitSplitting } from '../../core/common/governorLimit.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
 
 /** Records above this count take the streaming path (STREAMING_THRESHOLD). */
@@ -1838,8 +1839,8 @@ describe("a Sync run's write into a target whose trigger passes a Salesforce lim
   }
 
   /**
-   * The writer Frozen, the clone from another org and Realtime build over
-   * `org`, with what `extra` sets: without `splitOnLimits`.
+   * The writer the clone from another org and Realtime build over `org`,
+   * with what `extra` sets: without `splitOnLimits`.
    */
   function writerOver(org: ReturnType<typeof limitOrg>, extra: Partial<BulkDataWriterDeps> = {}) {
     const logged: string[] = [];
@@ -1895,7 +1896,7 @@ describe("a Sync run's write into a target whose trigger passes a Salesforce lim
     };
   }
 
-  it('sends a REST call a limit refused no more once built without splitOnLimits, as Frozen, the clone and Realtime build it: the refusal stays as the org gave it', async () => {
+  it('sends a REST call a limit refused no more once built without splitOnLimits, as the clone and Realtime build it: the refusal stays as the org gave it', async () => {
     const org = limitOrg();
     const { writer, logged } = writerOver(org);
 
@@ -2140,6 +2141,50 @@ describe("a Sync run's write into a target whose trigger passes a Salesforce lim
     expect(writer.limitNotes('Account', ['insert'])[1]).toBe(
       '199 not sent in smaller calls: the run had spent the 1 smaller calls it allows itself.',
     );
+  });
+
+  it('shares its sizes and its smaller calls with a writer of the same run built on the same splitting', async () => {
+    const org = limitOrg();
+    const splitting = limitSplitting();
+    const { writer: first } = limitWriter(org, { splitting });
+    const { writer: second } = limitWriter(org, { splitting });
+
+    // The first pays the record on its own and the halves, out of the 3 the
+    // gate allows the run; the second, with nothing left, sends none.
+    first.limitSmallerCallsBy({ estimate: 100, remaining: 106 });
+    await first.insert('Account', accounts(200), 200);
+    await second.update(
+      'Account',
+      accounts(150).map((row, i) => ({ ...row, Id: `001${i}` })),
+      200,
+    );
+
+    expect(org.rest).toEqual([200, 1, 100, 99, 150]);
+    expect(second.limitNotes('Account', ['insert'])).toEqual(
+      first.limitNotes('Account', ['insert']),
+    );
+    expect(second.limitNotes('Account', ['update'])).toContain(
+      '150 not sent in smaller calls: the run had spent the 3 smaller calls it allows itself.',
+    );
+  });
+
+  it('lists what a limit cost each object and operation it refused a call of, in the order it was refused', async () => {
+    const org = limitOrg();
+    const { writer } = limitWriter(org);
+
+    await writer.insert('Contact', accounts(150, 'Doe'), 200);
+    await writer.insert('Account', accounts(50), 200);
+    await writer.delete(
+      'Account',
+      Array.from({ length: 200 }, (_, i) => `001${i}`),
+      200,
+    );
+
+    expect(writer.limitReports()).toEqual([
+      { objectApiName: 'Contact', op: 'insert', notes: writer.limitNotes('Contact', ['insert']) },
+      { objectApiName: 'Account', op: 'delete', notes: writer.limitNotes('Account', ['delete']) },
+    ]);
+    expect(writer.limitReports()[0]?.notes[0]).toMatch(/^Ledger_Trigger hit .* on a call of 150/);
   });
 
   it('leaves the object whole when the rows sent on their own are refused for the limit too', async () => {

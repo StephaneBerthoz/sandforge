@@ -1,0 +1,51 @@
+import React from 'react';
+import { useTranslation } from 'react-i18next';
+import type { FrozenSmallerCalls } from '@sandforge/shared';
+
+/** Props for {@link SmallerCallsList}. */
+export interface SmallerCallsListProps {
+  /** What a limit of the target's automation cost the run, per object and kind of write. */
+  entries: readonly FrozenSmallerCalls[] | undefined;
+  /** Test id of the list; each line's is it, then its write and its object. */
+  testId: string;
+}
+
+/** The word of each kind of write, before what it cost. */
+const WRITE_KEYS: Readonly<Record<FrozenSmallerCalls['write'], string>> = {
+  insert: 'runResults.smallerCalls.write.insert',
+  update: 'runResults.smallerCalls.write.update',
+  delete: 'runResults.smallerCalls.write.delete',
+};
+
+/**
+ * The calls of a Frozen load, or of a checkpoint's replay, a limit of the
+ * target's automation refused, sent again smaller, object by object: which
+ * trigger hit which limit, the size the records went at, the calls more, and
+ * the records still refused, in the run's own sentences. Said in the output
+ * channel alone, a load that wrote every record at 50 a call read as one that
+ * cost what a load at 200 does. Nothing when no limit refused a call.
+ */
+export const SmallerCallsList: React.FC<SmallerCallsListProps> = ({ entries, testId }) => {
+  const { t } = useTranslation();
+  if (!entries || entries.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-0.5" data-testid={testId}>
+      <span className="text-xs font-medium text-text-primary">
+        {t('runResults.smallerCalls.title')}
+      </span>
+      <p className="text-[11px] text-text-secondary">{t('runResults.smallerCalls.hint')}</p>
+      <ul className="flex flex-col gap-0.5">
+        {entries.map((entry) => (
+          <li
+            key={`${entry.write}-${entry.objectApiName}`}
+            className="text-[11px] text-text-secondary"
+            data-testid={`${testId}-${entry.write}-${entry.objectApiName}`}
+          >
+            <span className="font-medium text-text-primary">{entry.objectApiName}</span>{' '}
+            {t(WRITE_KEYS[entry.write])} {entry.notes.join(' ')}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+};
