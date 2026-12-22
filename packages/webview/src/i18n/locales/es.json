@@ -8172,6 +8172,8 @@
     "urgencySafe": "Seguro",
     "runFinished": "{{name}} terminado. Escritos: {{written}} de {{total}}.",
     "runStoppedWritten": "{{name}} detenido antes de terminar. Escritos: {{written}} de {{total}}.",
+    "simulationFinished": "Simulación de {{name}} terminada: no se escribió nada. Una ejecución real escribiría {{written}} de {{total}}.",
+    "simulationStopped": "Simulación de {{name}} detenida antes de terminar: no se escribió nada.",
     "runStopped": "{{name}} detenido al {{percent}} %.",
     "runOutcome": "{{outcome}}. Escritos: {{written}} de {{total}}.",
     "logErrors_one": "{{count}} error en los logs. Último: {{latest}}",

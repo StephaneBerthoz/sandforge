@@ -8172,6 +8172,8 @@
     "urgencySafe": "Unkritisch",
     "runFinished": "{{name}} abgeschlossen. Geschrieben: {{written}} von {{total}}.",
     "runStoppedWritten": "{{name}} vor dem Ende angehalten. Geschrieben: {{written}} von {{total}}.",
+    "simulationFinished": "Simulation von {{name}} abgeschlossen: nichts geschrieben. Eine echte Ausführung würde {{written}} von {{total}} schreiben.",
+    "simulationStopped": "Simulation von {{name}} vor dem Ende angehalten: nichts geschrieben.",
     "runStopped": "{{name}} bei {{percent}} % angehalten.",
     "runOutcome": "{{outcome}}. Geschrieben: {{written}} von {{total}}.",
     "logErrors_one": "{{count}} Fehler in den Protokollen. Zuletzt: {{latest}}",

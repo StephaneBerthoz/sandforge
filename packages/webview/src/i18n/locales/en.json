@@ -8172,6 +8172,8 @@
     "urgencySafe": "Safe",
     "runFinished": "{{name}} finished. Written: {{written}} of {{total}}.",
     "runStoppedWritten": "{{name}} stopped before its end. Written: {{written}} of {{total}}.",
+    "simulationFinished": "{{name}} simulation finished: nothing was written. A real run would write {{written}} of {{total}}.",
+    "simulationStopped": "{{name}} simulation stopped before its end: nothing was written.",
     "runStopped": "{{name}} stopped at {{percent}}%.",
     "runOutcome": "{{outcome}}. Written: {{written}} of {{total}}.",
     "logErrors_one": "{{count}} error in the logs. Latest: {{latest}}",

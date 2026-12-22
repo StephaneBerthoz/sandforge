@@ -1448,6 +1448,31 @@ describe('ForgeResults', () => {
       } as typeof mockResult;
     }
 
+    it('tells a screen reader nothing was written, never that it wrote what a real run would', () => {
+      simulation();
+      render(<ForgeResults />);
+
+      const said = screen.getByTestId('forge-results-status').textContent ?? '';
+      expect(said).toMatch(
+        /^Forge simulation finished: nothing was written\. A real run would write 7 of \d+\.$/,
+      );
+      expect(said).not.toMatch(/Written:/);
+    });
+
+    it('says a simulation an error stopped wrote nothing, and stopped', () => {
+      simulation();
+      mockResult = Object.assign(mockResult, { forgeId: 'forge-stopped' });
+      mockRunError = {
+        message: 'INVALID_SESSION_ID: Session expired or invalid',
+        stoppedRun: { forgeId: 'forge-stopped' },
+      };
+      render(<ForgeResults />);
+
+      expect(screen.getByTestId('forge-results-status').textContent).toBe(
+        'Forge simulation stopped before its end: nothing was written.',
+      );
+    });
+
     it('says nothing was written, what a real run would insert and how many gaps it found', () => {
       simulation();
       render(<ForgeResults />);

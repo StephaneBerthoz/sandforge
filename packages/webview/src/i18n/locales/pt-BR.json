@@ -8172,6 +8172,8 @@
     "urgencySafe": "Seguro",
     "runFinished": "{{name}} concluído. Gravados: {{written}} de {{total}}.",
     "runStoppedWritten": "{{name}} interrompido antes do fim. Gravados: {{written}} de {{total}}.",
+    "simulationFinished": "Simulação de {{name}} concluída: nada foi gravado. Uma execução real gravaria {{written}} de {{total}}.",
+    "simulationStopped": "Simulação de {{name}} interrompida antes do fim: nada foi gravado.",
     "runStopped": "{{name}} interrompido em {{percent}}%.",
     "runOutcome": "{{outcome}}. Gravados: {{written}} de {{total}}.",
     "logErrors_one": "{{count}} erro nos logs. Último: {{latest}}",

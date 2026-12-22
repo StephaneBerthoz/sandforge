@@ -7596,6 +7596,8 @@
     "urgencySafe": "安全",
     "runFinished": "{{name}} が完了しました。書き込み: {{total}} 件中 {{written}} 件。",
     "runStoppedWritten": "{{name}} は完了前に停止しました。書き込み: {{total}} 件中 {{written}} 件。",
+    "simulationFinished": "{{name}} のシミュレーションが完了しました。何も書き込まれていません。実際の実行では {{total}} 件中 {{written}} 件を書き込みます。",
+    "simulationStopped": "{{name}} のシミュレーションは完了前に停止しました。何も書き込まれていません。",
     "runStopped": "{{name}} は {{percent}}% で停止しました。",
     "runOutcome": "{{outcome}}。書き込み: {{total}} 件中 {{written}} 件。",
     "logErrors_other": "ログにエラーが {{count}} 件あります。最新: {{latest}}",

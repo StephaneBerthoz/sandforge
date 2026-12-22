@@ -1013,12 +1013,21 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
       <ProgressAnnouncer
         message={[
           // A run an error stopped did not finish: heard as "finished", what
-          // it had written read as the whole of it.
-          t(stoppedOn === null ? 'a11y.runFinished' : 'a11y.runStoppedWritten', {
-            name: t('nav.forge'),
-            written: inserted,
-            total: plannedRecords,
-          }),
+          // it had written read as the whole of it. A simulation wrote
+          // nothing: heard as "Written: 21 of 21", it read as a clone done.
+          simulation
+            ? stoppedOn === null
+              ? t('a11y.simulationFinished', {
+                  name: t('nav.forge'),
+                  written: inserted,
+                  total: plannedRecords,
+                })
+              : t('a11y.simulationStopped', { name: t('nav.forge') })
+            : t(stoppedOn === null ? 'a11y.runFinished' : 'a11y.runStoppedWritten', {
+                name: t('nav.forge'),
+                written: inserted,
+                total: plannedRecords,
+              }),
           // "Written: N of N" is of the records read: said alone, a run short
           // of an object it could not read was heard as complete.
           readFailedNote,
