@@ -730,6 +730,78 @@ describe('docs/mcp.md', () => {
   });
 });
 
+/** The line that adds the server to Claude Code, which every other way of adding it matches. */
+const ADD_LINE = 'claude mcp add sandforge -- npx -y sandforge mcp';
+
+/**
+ * The command each one-click link of a page has its editor add, as the line
+ * that adds it to Claude Code would write it: VS Code's through its
+ * vscode.dev redirect, Cursor's through its install page.
+ */
+function oneClickLines(page: string): { vscode: string[]; cursor: string[] } {
+  const links = [...page.matchAll(/\]\((https:\/\/[^)\s]+)\)/g)].map(
+    (m) => new URL(m[1] as string),
+  );
+  const vscode = links
+    .filter((link) => link.host === 'vscode.dev' && link.pathname === '/redirect')
+    .map((link) => {
+      const inner = link.searchParams.get('url') ?? '';
+      expect(inner.startsWith('vscode:mcp/install?'), inner).toBe(true);
+      const server = JSON.parse(decodeURIComponent(inner.slice('vscode:mcp/install?'.length))) as {
+        name: string;
+        command: string;
+        args: string[];
+      };
+      return `claude mcp add ${server.name} -- ${[server.command, ...server.args].join(' ')}`;
+    });
+  const cursor = links
+    .filter((link) => link.host === 'cursor.com' && link.pathname === '/install-mcp')
+    .map((link) => {
+      const server = JSON.parse(
+        Buffer.from(link.searchParams.get('config') ?? '', 'base64').toString('utf8'),
+      ) as { command: string; args: string[] };
+      return `claude mcp add ${link.searchParams.get('name') ?? ''} -- ${[server.command, ...server.args].join(' ')}`;
+    });
+  return { vscode, cursor };
+}
+
+describe('how a person adds the server', () => {
+  it('opens the guide on three requests and the ways to add the server, the reference after them', () => {
+    const opening = DOC.slice(0, DOC.indexOf('\n## '));
+    expect(opening.match(/^- "[^"]+"$/gm)).toHaveLength(3);
+    expect(opening).toContain(`\`\`\`sh\n${ADD_LINE}\n\`\`\``);
+    expect(opening).toContain('(#the-orgs-it-writes-to)');
+    expect(DOC.indexOf('`sandforge mcp` gives an AI agent')).toBeGreaterThan(
+      DOC.indexOf('\n## What it does\n'),
+    );
+  });
+
+  it('gives one-click links in the guide and on the npm page that add the command the line adds', () => {
+    for (const page of ['docs/mcp.md', 'packages/cli/README.md']) {
+      const { vscode, cursor } = oneClickLines(source(page));
+      expect(vscode, page).toEqual([ADD_LINE]);
+      expect(cursor, page).toEqual([ADD_LINE]);
+    }
+  });
+
+  it('gives the skill alone for any agent, beside the plugin, in the guide and on the npm page', () => {
+    const line = '```sh\nnpx skills add StephaneBerthoz/sandforge\n```';
+    const plugin = section('As a Claude Code plugin, or the skill alone');
+    expect(plugin).toContain('/plugin marketplace add StephaneBerthoz/sandforge');
+    expect(plugin).toContain(line);
+    expect(plugin).toContain('not the server');
+    expect(source('packages/cli/README.md')).toContain(line);
+  });
+
+  it('tells a person coming from Salesforce’s own server what SandForge does not replace', () => {
+    const coming = section('Coming from @salesforce/mcp');
+    for (const words of ['SOQL', 'deploy metadata', 'Apex tests', 'create orgs', 'dry run first']) {
+      expect(coming, words).toContain(words);
+    }
+    expect(coming).toContain('](https://github.com/forcedotcom/sf-skills)');
+  });
+});
+
 describe('the pages that send a reader to docs/mcp.md', () => {
   it('the README’s checkpoint paragraph, the checkpoint guide and the FAQ’s answer on what is sent', () => {
     const readme = source('README.md');

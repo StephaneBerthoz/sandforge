@@ -1,5 +1,21 @@
 # SandForge for AI agents (MCP)
 
+Your AI agent fills, copies and resets the data of your Salesforce sandboxes and scratch orgs through SandForge: a dry run first, shown to you, and never a write to production. Ask it, for example:
+
+- "Fill this scratch org to test the Case flow."
+- "Clone the records of this bug from UAT into my dev sandbox."
+- "Rewind the org to before the tests."
+
+With Node.js 20.19 or later, and the `sf` CLI signed in to your orgs, add the server to Claude Code:
+
+```sh
+claude mcp add sandforge -- npx -y sandforge mcp
+```
+
+Or in one click: [Install in VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522sandforge%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522-y%2522%252C%2522sandforge%2522%252C%2522mcp%2522%255D%257D), for GitHub Copilot, or [Add to Cursor](https://cursor.com/install-mcp?name=sandforge&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsInNhbmRmb3JnZSIsIm1jcCJdfQ%3D%3D). Each adds the same command; VS Code shows you the server before it adds it. To hold the agent to the orgs it may write to, add `--write-orgs` after `mcp`, as [the orgs it writes to](#the-orgs-it-writes-to) says.
+
+## What it does
+
 `sandforge mcp` gives an AI agent twenty-nine tools over the Model Context Protocol: the orgs the `sf` CLI holds and what SandForge left in one, Seed's templates and runs, Forge's clone of a record, of the records a query chooses and of the whole org -- or of a sample of it that fits the target, planned first --, the removal of a Seed, Forge or Sync run, the following and stopping of a run that goes on past its call, the reading of an answer too long for the agent's context, Checkpoints -- take, list, preview, rewind, undo, delete, and their replay into another org --, the emptying of objects or of a whole org -- preview, run, undo --, the [environments](environments.md) a `sandforge.yaml` declares -- plan, apply, destroy, and the audit of the org they fill --, the verification of a masking, and the plan of a pipeline the Automation page exported. "Fill this scratch org to test the Case flow", "clone the records of this bug", "clone the fifty newest energy accounts", "fill my dev sandbox with a sample of production that fits", "take back the last run", "what did SandForge leave in my sandbox?", "rewind the org to before the tests", "set the checkpoint of my sandbox up again now it is refreshed", "empty the cases of this sandbox", "put in this sandbox the data the repository declares", "what in this refreshed sandbox still names production?", "what would the nightly pipeline do?": each is one call, or a plan and its run, and each call runs the [command-line script](../ci-examples/README.md) of this repository that does the same, with its `--json`, so every guard of that script holds.
 
 It is a script of this repository, as the command-line scripts are, published with them as the `sandforge` npm package and run from a checkout as well: it is not in the VSIX. **The extension itself gives the model no tool**: nothing it ships hands the model of its AI Assistant a tool or acts on a tool call, which [`product-claims.test.mjs`](product-claims.test.mjs) holds against everything the extension ships (its test "anchor: nothing shipped gives the model tools or acts on a tool call"), and `scripts/mcp-server-not-shipped.test.mjs` checks that the files vsce packages into the VSIX hold none of `cli/`.
@@ -55,6 +71,29 @@ Held to the orgs an agent may write to, the entry names them on the server's lin
 ```
 
 Or it keeps them in its `env`, `"env": { "SANDFORGE_MCP_WRITE_ORGS": "DEV,SCRATCH" }`, and `"SANDFORGE_MCP_READ_ONLY": "1"` for none. Committed with the project, the list holds for everyone who starts the server from that file, each with their own aliases: a person whose org bears another alias is refused, never let through.
+
+## As a Claude Code plugin, or the skill alone
+
+In Claude Code, this repository is a plugin marketplace too. The plugin starts the server and adds a skill that tells the agent when to use SandForge, and to read its rules first:
+
+```sh
+/plugin marketplace add StephaneBerthoz/sandforge
+/plugin install sandforge@sandforge
+```
+
+The plugin starts the server with no list of the orgs it writes to: set `SANDFORGE_MCP_WRITE_ORGS`, or `SANDFORGE_MCP_READ_ONLY=1`, in the environment Claude Code starts from.
+
+The skill alone goes into any agent the [skills CLI](https://github.com/vercel-labs/skills) installs to. It adds the skill, not the server: add the server as above.
+
+```sh
+npx skills add StephaneBerthoz/sandforge
+```
+
+VS Code's [agent plugins](https://code.visualstudio.com/docs/agent-customization/agent-plugins) read the same plugin format; installing this plugin there is not yet proven.
+
+## Coming from @salesforce/mcp
+
+Salesforce ended its local MCP server, `@salesforce/mcp`, on November 2, 2026, and now delivers its tooling as skills, in [forcedotcom/sf-skills](https://github.com/forcedotcom/sf-skills). SandForge does not replace it: it does not run your SOQL queries, deploy metadata, run Apex tests or create orgs, which Salesforce's skills and `sf` do. It does the data of a sandbox: fill it from a template, clone a record and what it needs from another org, mask it, empty it, take a checkpoint and rewind to it, each with a dry run first. Both work side by side: the skill above tells the agent which tasks are SandForge's, and leaves the others to Salesforce's skills.
 
 ## The tools
 

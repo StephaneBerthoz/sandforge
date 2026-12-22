@@ -32,6 +32,8 @@ In Claude Code:
 claude mcp add sandforge -- npx -y sandforge mcp
 ```
 
+Or in one click: [Install in VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522sandforge%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522-y%2522%252C%2522sandforge%2522%252C%2522mcp%2522%255D%257D), for GitHub Copilot, or [Add to Cursor](https://cursor.com/install-mcp?name=sandforge&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsInNhbmRmb3JnZSIsIm1jcCJdfQ%3D%3D). Each adds the same command; VS Code shows you the server before it adds it.
+
 The tools, the `confirm` rule a write needs, and what each answer carries: [SandForge for AI agents](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/mcp.md).
 
 `confirm` is the model's to give. To hold the server to the orgs an agent may write to, name them where the client starts it, out of the model's reach:
@@ -57,6 +59,12 @@ In Claude Code, the repository is a plugin marketplace too: the plugin starts th
 ```sh
 /plugin marketplace add StephaneBerthoz/sandforge
 /plugin install sandforge@sandforge
+```
+
+The skill alone goes into any agent the [skills CLI](https://github.com/vercel-labs/skills) installs to; it adds the skill, not the server:
+
+```sh
+npx skills add StephaneBerthoz/sandforge
 ```
 
 The package's manifest names the server for the MCP registry, `mcpName`, and the build writes its `server.json` beside it, at the version of the package. From 1.92.0, the workflow that publishes a release to npm then lists the server at that version in the [MCP registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.StephaneBerthoz/sandforge), as `io.github.StephaneBerthoz/sandforge`, which MCP clients and directories read.
