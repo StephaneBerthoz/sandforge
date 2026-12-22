@@ -8675,7 +8675,7 @@
     },
     "frozenEarlierLoadOpen": {
       "explanation": "The load was refused before it wrote anything: an earlier load of this sas into this org stopped during a call nothing settled, whose records the org may hold in no file, and this load would write them a second time.",
-      "action": "Settle the call with the removal the message names: its --sweep-list, then --sweep, settle it once nothing of it is left in its window; when nothing of that load is left to date the window, --accept-unread-call settles it at your word. Then load again."
+      "action": "Open the removal card of that load (“Remove the last load” or “Remove an earlier load”) and remove it with “Sweep first” ticked: the sweep settles the call once nothing of it is left in its window. Then load again."
     },
     "checkpointRefused": {
       "explanation": "The run was refused before it wrote anything: the checkpoint it was to take first of the objects it writes was refused.",

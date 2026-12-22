@@ -8675,7 +8675,7 @@
     },
     "frozenEarlierLoadOpen": {
       "explanation": "A carga foi recusada antes de gravar qualquer coisa: uma carga anterior deste sas nesta org parou durante uma chamada que nada resolveu, cujos registros a org pode ter sem que nenhum arquivo os nomeie, e esta carga os gravaria uma segunda vez.",
-      "action": "Resolva a chamada com a remoção que a mensagem nomeia: seu --sweep-list, depois --sweep, a resolvem assim que nada dela resta na sua janela; quando nada dessa carga resta para datar a janela, --accept-unread-call a resolve sob sua palavra. Depois carregue de novo."
+      "action": "Abra o cartão de remoção dessa carga (“Remover a última carga” ou “Remover uma carga anterior”) e remova-a com “Varrer primeiro” marcado: a varredura resolve a chamada assim que nada dela resta na sua janela. Depois carregue de novo."
     },
     "checkpointRefused": {
       "explanation": "A execução foi recusada antes de gravar qualquer coisa: o ponto de verificação que ela devia criar primeiro dos objetos que grava foi recusado.",

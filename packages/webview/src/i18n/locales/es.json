@@ -8675,7 +8675,7 @@
     },
     "frozenEarlierLoadOpen": {
       "explanation": "La carga se rechazó antes de escribir nada: una carga anterior de este sas en esta org se detuvo durante una llamada que nada resolvió, cuyos registros la org puede tener sin que ningún archivo los nombre, y esta carga los escribiría por segunda vez.",
-      "action": "Resuelva la llamada con la eliminación que nombra el mensaje: su --sweep-list, luego --sweep, la resuelven en cuanto no queda nada de ella en su ventana; cuando no queda nada de esa carga para fechar la ventana, --accept-unread-call la resuelve bajo su palabra. Luego vuelva a cargar."
+      "action": "Abra la tarjeta de retiro de esa carga («Retirar la última carga» o «Retirar una carga anterior») y retírela con «Barrer primero» marcado: el barrido resuelve la llamada en cuanto no queda nada de ella en su ventana. Luego vuelva a cargar."
     },
     "checkpointRefused": {
       "explanation": "La ejecución se rechazó antes de escribir nada: el punto de control que debía tomar primero de los objetos que escribe se rechazó.",

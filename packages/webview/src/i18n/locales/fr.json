@@ -8675,7 +8675,7 @@
     },
     "frozenEarlierLoadOpen": {
       "explanation": "Le chargement a été refusé avant d'écrire quoi que ce soit : un chargement précédent de ce sas dans cette org s'est arrêté pendant un appel que rien n'a tranché, dont l'org peut tenir les enregistrements sans qu'aucun fichier les nomme, et ce chargement les écrirait une seconde fois.",
-      "action": "Tranchez l'appel par le retrait que nomme le message : son --sweep-list, puis --sweep, le tranchent dès qu'il n'en reste rien dans sa fenêtre ; quand rien de ce chargement ne reste pour dater la fenêtre, --accept-unread-call le tranche sur votre parole. Puis relancez le chargement."
+      "action": "Ouvrez la carte de retrait de ce chargement (« Retirer le dernier chargement » ou « Retirer un chargement antérieur ») et retirez-le avec « Balayer d’abord » coché : le balayage règle l’appel dès qu’il n’en reste rien dans sa fenêtre. Puis relancez le chargement."
     },
     "checkpointRefused": {
       "explanation": "L'exécution a été refusée avant d'écrire quoi que ce soit : le point de contrôle qu'elle devait prendre d'abord des objets qu'elle écrit a été refusé.",

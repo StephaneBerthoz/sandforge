@@ -8675,7 +8675,7 @@
     },
     "frozenEarlierLoadOpen": {
       "explanation": "Das Laden wurde abgelehnt, bevor es etwas geschrieben hat: Ein früheres Laden dieses Sas in diese Org hat während eines Aufrufs angehalten, den nichts geklärt hat; die Org kann dessen Datensätze enthalten, die keine Datei nennt, und dieses Laden würde sie ein zweites Mal schreiben.",
-      "action": "Klären Sie den Aufruf mit der Entfernung, die die Meldung nennt: Ihr --sweep-list, dann --sweep, klären ihn, sobald in seinem Zeitfenster nichts mehr davon übrig ist; ist von diesem Laden nichts mehr übrig, um das Zeitfenster zu datieren, klärt --accept-unread-call ihn auf Ihr Wort. Laden Sie dann erneut."
+      "action": "Öffnen Sie die Entfernungskarte dieses Ladevorgangs („Letzten Ladevorgang entfernen“ oder „Früheren Ladevorgang entfernen“) und entfernen Sie ihn mit angehaktem „Zuerst aufräumen“: Das Aufräumen erledigt den Aufruf, sobald in seinem Zeitfenster nichts mehr davon übrig ist. Laden Sie dann erneut."
     },
     "checkpointRefused": {
       "explanation": "Der Lauf wurde abgelehnt, bevor er etwas geschrieben hat: Der Prüfpunkt, den er zuerst von den Objekten nehmen sollte, die er schreibt, wurde abgelehnt.",
