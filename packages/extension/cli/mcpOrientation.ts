@@ -51,7 +51,7 @@ import {
   writeOrgsInstructions,
   type WriteOrgs,
 } from './mcpWriteOrgs.js';
-import { sfIsMissing } from './sfFailure.js';
+import { doctorSentence, sfIsMissing } from './sfFailure.js';
 import { isUndatedLoadCall, undatedLoadCallWords } from './undatedLoadCall.js';
 
 // ─── orgs ────────────────────────────────────────────────────────────────────
@@ -452,7 +452,7 @@ function unreadAnswer(
       `${SF_CLI_MISSING_MESSAGE} SandForge reaches each org through the Salesforce CLI: the ` +
         'person using you installs it with "npm install -g @salesforce/cli" ' +
         `(${SF_CLI_INSTALL_URL}) and signs in to an org with "sf org login web --alias ` +
-        '<alias>". Nothing was read.',
+        `<alias>". ${doctorSentence()} Nothing was read.`,
     );
   }
   const said = (text: string | undefined): string | undefined => {

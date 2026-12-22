@@ -14,7 +14,7 @@ import {
 import { commandOf } from './invocation.js';
 import { ORG_UNKNOWN, SESSION_REFUSED } from './jsonFailure.js';
 import type { OrgListRun } from './mcpOrientation.js';
-import { SfSessionError } from './sfFailure.js';
+import { SfSessionError, doctorSentence, sfDisplayFailure } from './sfFailure.js';
 
 /** The orgs of the fixtures, as `sf org list --json` gives them: what no pasted output may hold. */
 const DE = {
@@ -519,6 +519,24 @@ describe('sandforge doctor', () => {
         'fix   sf does not know acme-qa. Nothing was read from acme-qa.',
       );
       expect(said).toContain('        sf org login web --alias acme-qa');
+    });
+
+    it('says a refusal of sf without the sentence that sends its reader to this report', async () => {
+      await runDoctor(
+        { json: false, org: 'acme-qa' },
+        deps({
+          readOrg: async (alias) => {
+            throw sfDisplayFailure(
+              alias,
+              Object.assign(new Error('Command failed'), {
+                stdout: JSON.stringify({ name: 'NamedOrgNotFoundError', message: 'No auth' }),
+              }),
+            );
+          },
+        }),
+      );
+      expect(lineOf('does not know')).toMatch(/^fix {3}sf does not know acme-qa: /);
+      expect(said.join('\n')).not.toContain(doctorSentence());
     });
 
     it('fills its next line with the org it names once SandForge writes there, a sandbox too', async () => {

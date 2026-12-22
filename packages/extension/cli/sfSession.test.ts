@@ -254,7 +254,7 @@ describe('loadOrg', () => {
       'silent',
       'SF_SILENT',
       '"sf org display" ended without an error and printed nothing in 2.0 s.',
-      /^"sf org display" ended without an error and printed nothing in 2\.0 s\. Nothing was read from DEV\.$/,
+      /^"sf org display" ended without an error and printed nothing in 2\.0 s\. ".* doctor" checks the Salesforce CLI and lists the orgs it holds\. Nothing was read from DEV\.$/,
     ],
     [
       'timeout',

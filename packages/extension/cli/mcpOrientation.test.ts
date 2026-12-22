@@ -31,6 +31,7 @@ import {
   sfOrgListReader,
   type OrgListRun,
 } from './mcpOrientation.js';
+import { doctorSentence } from './sfFailure.js';
 
 /*
  * The two tools that say where an agent stands: the orgs of the CLI, read
@@ -299,6 +300,8 @@ describe('orgs: what the CLI holds, by alias', () => {
       code: 'SF_MISSING',
       message: expect.stringContaining('npm install -g @salesforce/cli') as string,
     });
+    // The person using the agent reads the rest of the machine with it.
+    expect(textOf(result)).toContain(doctorSentence());
   });
 
   it('refuses ORGS_UNREAD with what sf said of its failure, its usernames and home folder left out', async () => {

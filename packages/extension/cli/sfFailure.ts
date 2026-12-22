@@ -10,6 +10,7 @@
 import { SF_CLI_INSTALL_URL, SF_CLI_MISSING_MESSAGE } from '@sandforge/shared';
 import { sfDocumentOf } from '../src/core/connection/sfDocument.js';
 import { SfNoAnswerError, sfIsMissing } from '../src/core/connection/SfNoAnswerError.js';
+import { doctorCommand } from './invocation.js';
 import {
   noteRefusal,
   ORG_UNKNOWN,
@@ -55,6 +56,19 @@ export class SfSessionError extends Error {
 }
 
 /**
+ * The sentence a refusal of sf ends on: each says one thing that is wrong,
+ * and the command it names reads at once what else the machine lacks.
+ */
+export function doctorSentence(): string {
+  return `"${doctorCommand()}" checks the Salesforce CLI and lists the orgs it holds.`;
+}
+
+/** `reason`, closed as a sentence, then {@link doctorSentence}. */
+function withDoctor(reason: string): string {
+  return `${reason}${/[.!?]$/.test(reason) ? '' : '.'} ${doctorSentence()}`;
+}
+
+/**
  * Why `sf org display` gave nothing for `alias`, as a refusal that says what
  * to do. The command used to end on Node's "Command failed: sf org display
  * --target-org … --json" for an alias `sf` does not know, the reason in the
@@ -73,7 +87,7 @@ export function sfDisplayFailure(
   platform: NodeJS.Platform = process.platform,
 ): SfSessionError {
   if (err instanceof SfNoAnswerError && err.why === 'silent') {
-    return new SfSessionError(alias, err.message, SF_SILENT);
+    return new SfSessionError(alias, withDoctor(err.message), SF_SILENT);
   }
   if (err instanceof SfNoAnswerError && err.why === 'timeout') {
     return new SfSessionError(
@@ -87,9 +101,11 @@ export function sfDisplayFailure(
   if (err instanceof SfNoAnswerError || sfIsMissing(err, platform)) {
     return new SfSessionError(
       alias,
-      `${SF_CLI_MISSING_MESSAGE} SandForge reads each org through the Salesforce CLI: install it ` +
-        `with "npm install -g @salesforce/cli" (${SF_CLI_INSTALL_URL}), sign in to the org with ` +
-        `"sf org login web --alias ${alias}", and run again.`,
+      withDoctor(
+        `${SF_CLI_MISSING_MESSAGE} SandForge reads each org through the Salesforce CLI: install it ` +
+          `with "npm install -g @salesforce/cli" (${SF_CLI_INSTALL_URL}), sign in to the org with ` +
+          `"sf org login web --alias ${alias}", and run again.`,
+      ),
       SF_MISSING,
     );
   }
@@ -104,9 +120,11 @@ export function sfDisplayFailure(
   ) {
     return new SfSessionError(
       alias,
-      `sf does not know ${alias}: "sf org list" names the orgs it knows; ` +
-        `"sf org login web --alias ${alias}" adds it (in a CI job, "sf org login jwt" or ` +
-        '"sf org login sfdx-url").',
+      withDoctor(
+        `sf does not know ${alias}: "sf org list" names the orgs it knows; ` +
+          `"sf org login web --alias ${alias}" adds it (in a CI job, "sf org login jwt" or ` +
+          '"sf org login sfdx-url").',
+      ),
       ORG_UNKNOWN,
     );
   }
@@ -118,5 +136,5 @@ export function sfDisplayFailure(
     document?.message?.trim() ||
     stderrLine?.trim() ||
     (err instanceof Error ? err.message : String(err));
-  return new SfSessionError(alias, `sf could not show ${alias}: ${said}`);
+  return new SfSessionError(alias, withDoctor(`sf could not show ${alias}: ${said}`));
 }

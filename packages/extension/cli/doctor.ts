@@ -49,6 +49,7 @@ import {
   type OrgListReader,
   type OrgListRun,
 } from './mcpOrientation.js';
+import { doctorSentence } from './sfFailure.js';
 
 /** What a line says of what it read: fine, worth a look, or in the way of a run. */
 export type DoctorStatus = 'ok' | 'warn' | 'fix';
@@ -692,7 +693,11 @@ async function orgLine(
       },
     };
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
+    // A refusal of sf names this report, which needs not name itself.
+    const message = (err instanceof Error ? err.message : String(err)).replace(
+      ` ${doctorSentence()}`,
+      '',
+    );
     const code = (err as { code?: unknown } | null)?.code;
     const fix =
       code === 'SF_MISSING'

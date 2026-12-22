@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { SfNoAnswerError } from '../src/core/connection/SfNoAnswerError.js';
 import { failureAnswer } from './jsonFailure.js';
-import { SfSessionError, sfDisplayFailure, sfIsMissing } from './sfFailure.js';
+import { SfSessionError, doctorSentence, sfDisplayFailure, sfIsMissing } from './sfFailure.js';
+
+/** What each refusal of sf but its timeout ends on: the command that reads the whole machine. */
+const DOCTOR =
+  '"pnpm exec tsx packages/extension/cli/sandforge.ts doctor" checks the Salesforce CLI and ' +
+  'lists the orgs it holds.';
 
 /** What a run of `sf` that failed is handed as: its streams, as sf wrote them. */
 function sfFailed(stdout: string, stderr = ''): Error {
@@ -40,8 +45,8 @@ describe('what sf said when it could not show an org', () => {
     expect(refusal.stack).toBe(refusal.message);
     expect(refusal.message).toBe(
       'sf does not know DEV: "sf org list" names the orgs it knows; "sf org login web --alias ' +
-        'DEV" adds it (in a CI job, "sf org login jwt" or "sf org login sfdx-url"). Nothing was ' +
-        'read from DEV.',
+        `DEV" adds it (in a CI job, "sf org login jwt" or "sf org login sfdx-url"). ${DOCTOR} ` +
+        'Nothing was read from DEV.',
     );
     expect(refusal.message).not.toMatch(/Command failed/);
   });
@@ -77,13 +82,13 @@ describe('what sf said when it could not show an org', () => {
       ).message,
     ).toBe(
       'sf could not show DEV: Error authenticating with the refresh token due to: expired ' +
-        'access/refresh token Nothing was read from DEV.',
+        `access/refresh token. ${DOCTOR} Nothing was read from DEV.`,
     );
     expect(
       sfDisplayFailure('DEV', sfFailed('', 'Error: the config file is damaged\nat …')).reason,
-    ).toBe('sf could not show DEV: Error: the config file is damaged');
+    ).toBe(`sf could not show DEV: Error: the config file is damaged. ${DOCTOR}`);
     expect(sfDisplayFailure('DEV', sfFailed('', '')).reason).toBe(
-      'sf could not show DEV: Command failed: sf org display --target-org DEV --json',
+      `sf could not show DEV: Command failed: sf org display --target-org DEV --json. ${DOCTOR}`,
     );
   });
 
@@ -94,7 +99,7 @@ describe('what sf said when it could not show an org', () => {
       'Salesforce CLI (sf) not found on PATH. SandForge reads each org through the Salesforce ' +
         'CLI: install it with "npm install -g @salesforce/cli" ' +
         '(https://developer.salesforce.com/tools/salesforcecli), sign in to the org with ' +
-        '"sf org login web --alias DEV", and run again. Nothing was read from DEV.',
+        `"sf org login web --alias DEV", and run again. ${DOCTOR} Nothing was read from DEV.`,
     );
     expect(refusal.message).not.toMatch(/ENOENT/);
   });
@@ -112,7 +117,8 @@ describe('what sf said when it could not show an org', () => {
 
     expect([silent.code, slow.code, none.code]).toEqual(['SF_SILENT', 'SF_TIMEOUT', 'SF_MISSING']);
     expect(silent.message).toBe(
-      '"sf org display" ended without an error and printed nothing. Nothing was read from DEV.',
+      `"sf org display" ended without an error and printed nothing. ${DOCTOR} Nothing was read ` +
+        'from DEV.',
     );
     expect(slow.message).toBe(
       'sf did not answer within 30 s — check the Salesforce CLI. Run "sf org display ' +
@@ -139,6 +145,19 @@ describe('what sf said when it could not show an org', () => {
     expect(sfIsMissing(sfFailed('{}'), 'win32')).toBe(false);
     expect(sfDisplayFailure('DEV', cmdSaid, 'win32').reason).toMatch(
       /^Salesforce CLI \(sf\) not found/,
+    );
+  });
+
+  it('names sandforge doctor in each refusal of sf that it reads further, the one past its time aside', () => {
+    expect(doctorSentence()).toBe(DOCTOR);
+    const said = (err: unknown): string => sfDisplayFailure('DEV', err).reason;
+    expect(said(noSf())).toContain(DOCTOR);
+    expect(said(new SfNoAnswerError('silent', 'sf printed nothing.'))).toContain(DOCTOR);
+    expect(said(sfFailed(JSON.stringify({ name: 'NamedOrgNotFoundError' })))).toContain(DOCTOR);
+    expect(said(sfFailed(JSON.stringify({ message: 'expired token' })))).toContain(DOCTOR);
+    // Its own message says what to look at, and doctor would say it took as long.
+    expect(said(new SfNoAnswerError('timeout', 'sf did not answer within 30 s'))).not.toContain(
+      'doctor',
     );
   });
 

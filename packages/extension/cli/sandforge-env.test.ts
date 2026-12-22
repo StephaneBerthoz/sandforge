@@ -710,7 +710,9 @@ describe('asking before it writes', () => {
       message:
         'sf does not know admin@example.com: "sf org list" names the orgs it knows; "sf org ' +
         'login web --alias admin@example.com" adds it (in a CI job, "sf org login jwt" or "sf ' +
-        'org login sfdx-url"). Nothing was read from admin@example.com.',
+        'org login sfdx-url"). "pnpm exec tsx packages/extension/cli/sandforge.ts doctor" ' +
+        'checks the Salesforce CLI and lists the orgs it holds. Nothing was read from ' +
+        'admin@example.com.',
     });
     expect(world.records('Account')).toEqual([]);
   });
