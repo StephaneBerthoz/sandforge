@@ -112,6 +112,7 @@ const PREFIXES: Readonly<Record<string, string>> = {
 const STATUSES = [
   { ApiName: 'Draft', StatusCode: 'Draft' },
   { ApiName: 'Activated', StatusCode: 'Activated' },
+  { ApiName: 'Shipped', StatusCode: 'Activated' },
 ];
 
 /**

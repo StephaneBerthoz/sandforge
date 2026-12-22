@@ -71,24 +71,30 @@ function clones(org: Org, graph: () => ForgeGraph) {
   };
 }
 
-/** Stop a run as soon as the target took the rows of `object`. */
+/** Stop a run as soon as the target took the rows of `object`, created or updated. */
 async function stoppedAfter(
   org: Org,
   object: string,
   graph: () => ForgeGraph,
   options: ExecuteOptions = ROOT,
+  op: 'insert' | 'update' = 'insert',
 ): Promise<ExecutionSummary> {
-  const insert = org.deps.insertRecords;
+  const { insertRecords, updateRecords } = org.deps;
   const executor = new ForgeExecutor(org.deps);
   org.deps.insertRecords = async (at, name, rows) => {
-    const results = await insert(at, name, rows);
-    if (name === object) executor.abort();
+    const results = await insertRecords(at, name, rows);
+    if (op === 'insert' && name === object) executor.abort();
+    return results;
+  };
+  org.deps.updateRecords = async (at, name, rows) => {
+    const results = await updateRecords(at, name, rows);
+    if (op === 'update' && name === object) executor.abort();
     return results;
   };
   const stopped = await executor
     .execute(graph(), 'src', 'tgt', () => undefined, options)
     .catch((err: unknown) => partialSummaryOf(err));
-  org.deps.insertRecords = insert;
+  Object.assign(org.deps, { insertRecords, updateRecords });
   org.sent.length = 0;
   if (!stopped) throw new Error('The run held nothing when it stopped.');
   return stopped;
@@ -366,7 +372,8 @@ describe('ForgeExecutor, an order the run retried wrote and left a draft', () =>
     async (journal) => {
       const org = activatedOrder();
       const refuse = org.rules.update;
-      org.rules.update = () => 'FIELD_CUSTOM_VALIDATION_EXCEPTION: an order needs a billing address';
+      org.rules.update = () =>
+        'FIELD_CUSTOM_VALIDATION_EXCEPTION: an order needs a billing address';
       const { run } = clones(org, orderGraph);
       const first = await run();
       expect(finishedRunStatus(first)).toBe('partial');
@@ -388,6 +395,28 @@ describe('ForgeExecutor, an order the run retried wrote and left a draft', () =>
       expect(finishedRunStatus(second)).toBe('success');
     },
   );
+
+  it('gets it back once when the retry itself is stopped, then taken up', async () => {
+    const org = activatedOrder();
+    const first = await stoppedAfter(org, 'Order', orderGraph);
+    const file = memoryRunFile();
+    const inItsJournal = (store: ForgeRunStore) => ({ ...retryOf(first), stream: { store } });
+    await stoppedAfter(org, 'OrderItem', orderGraph, inItsJournal(ForgeRunStore.open(file)));
+
+    const store = ForgeRunStore.open(file);
+    store.beginPart(new Date());
+    const last = await clones(org, orderGraph).run({ ...ROOT, stream: { store } });
+
+    expect(org.sent).toEqual([
+      {
+        op: 'update',
+        objectApiName: 'Order',
+        rows: [{ Id: org.rowsOf('Order')[0]?.['Id'], Status: 'Activated' }],
+      },
+    ]);
+    expect(finishedRunStatus(last)).toBe('success');
+    expect(store.statusesOwed().size).toBe(0);
+  });
 
   it('is said, and given nothing, when the target would not tell its status', async () => {
     const org = activatedOrder();
@@ -428,7 +457,9 @@ describe('ForgeExecutor, an order the run retried wrote and left a draft', () =>
       if (object === 'Order') {
         return `DUPLICATE_VALUE: duplicate value found: Ext__c duplicates value on record with id: ${held.Id}`;
       }
-      return object === 'OrderItem' ? 'FIELD_CUSTOM_VALIDATION_EXCEPTION: no' : refuse?.(object, row);
+      return object === 'OrderItem'
+        ? 'FIELD_CUSTOM_VALIDATION_EXCEPTION: no'
+        : refuse?.(object, row);
     };
     const { run } = clones(org, orderGraph);
     const first = await run();
@@ -437,5 +468,122 @@ describe('ForgeExecutor, an order the run retried wrote and left a draft', () =>
     await run(retryOf(first));
 
     expect(held.Status).toBe('Draft');
+  });
+});
+
+describe('ForgeExecutor, the products of an order the run retried activated', () => {
+  /** The first run is refused one item, and activates the order on the other. */
+  async function oneItemRefused() {
+    const org = activatedOrder();
+    const allowed = org.rules.insert;
+    org.rules.insert = (object, row) =>
+      row['Description'] === 'bad'
+        ? 'FIELD_CUSTOM_VALIDATION_EXCEPTION: no'
+        : allowed?.(object, row);
+    const { run, said } = clones(org, orderGraph);
+    const first = await run();
+    org.rules.insert = allowed;
+    org.sent.length = 0;
+    const [order] = org.rowsOf('Order');
+    if (!order) throw new Error('The order was not written.');
+    expect(order['Status']).toBe('Activated');
+    return { org, run, said, first, order };
+  }
+  /** What the run sent, a line a call. */
+  const calls = (org: Org) =>
+    org.sent.map(({ op, objectApiName, rows }) =>
+      [op, objectApiName, ...rows.map((row) => String(row['Status'] ?? row['Description']))].join(
+        ' ',
+      ),
+    );
+
+  it.each([false, true])(
+    'go in under it set back to a draft, which then gets its status back (journal: %s)',
+    async (journal) => {
+      const { org, run, said, first, order } = await oneItemRefused();
+
+      const second = await run({
+        ...retryOf(first),
+        ...(journal ? { stream: { store: ForgeRunStore.open(memoryRunFile()) } } : {}),
+      });
+
+      expect(calls(org)).toEqual([
+        'update Order Draft',
+        'insert OrderItem bad',
+        'update Order Activated',
+      ]);
+      expect(order['Status']).toBe('Activated');
+      expect(finishedRunStatus(second)).toBe('success');
+      expect(said).toContain('Order: Set 1 Order record back to Draft to write OrderItem under it');
+    },
+  );
+
+  it('leave it the status someone gave it since', async () => {
+    const { org, run, first, order } = await oneItemRefused();
+    order['Status'] = 'Shipped';
+
+    await run(retryOf(first));
+
+    expect(calls(org).at(-1)).toBe('update Order Shipped');
+    expect(order['Status']).toBe('Shipped');
+  });
+
+  it('are refused when the target keeps it past Draft, with what to do about it', async () => {
+    const { org, run, first, order } = await oneItemRefused();
+    org.rules.update = () => 'FIELD_CUSTOM_VALIDATION_EXCEPTION: an invoiced order stays activated';
+
+    const second = await run(retryOf(first));
+
+    expect(calls(org)).toEqual(['update Order Draft', 'insert OrderItem bad']);
+    expect(order['Status']).toBe('Activated');
+    expect(finishedRunStatus(second)).toBe('partial');
+    const why = second.errors.find(({ stage }) => stage === 'scope')?.samples[0]?.messages ?? [];
+    expect(why[0]).toContain('an invoiced order stays activated');
+    expect(why[1]).toContain('set it to Draft in the target, retry');
+    // What it says to do works.
+    order['Status'] = 'Draft';
+    org.rules.update = undefined;
+    expect(finishedRunStatus(await run(retryOf(second, first)))).toBe('success');
+    expect(org.rowsOf('OrderItem')).toHaveLength(2);
+  });
+
+  it('are counted by a dry run, which sends nothing', async () => {
+    const { org, run, first } = await oneItemRefused();
+
+    const dry = await run({ ...retryOf(first), dryRun: true });
+
+    expect(org.sent).toEqual([]);
+    expect(dry.errors.flatMap(({ samples }) => samples.map((one) => one.recordSummary))).toEqual([
+      'Order (1 past Draft in the target)',
+    ]);
+  });
+
+  it('leave it alone when the retry has none to write', async () => {
+    const org = activatedOrder();
+    const { run } = clones(org, orderGraph);
+    const first = await run();
+    org.sent.length = 0;
+
+    await run(retryOf(first));
+
+    expect(org.sent).toEqual([]);
+  });
+
+  it('leave it its status when the retry is stopped before they went in, then taken up', async () => {
+    const { org, first, order } = await oneItemRefused();
+    const file = memoryRunFile();
+    const inItsJournal = { ...retryOf(first), stream: { store: ForgeRunStore.open(file) } };
+    const stopped = await stoppedAfter(org, 'Order', orderGraph, inItsJournal, 'update');
+    expect(order['Status']).toBe('Draft');
+    expect(stopped.errors).toEqual([
+      expect.objectContaining({ objectApiName: 'Order', failedCount: 1, leftDraft: true }),
+    ]);
+
+    const store = ForgeRunStore.open(file);
+    store.beginPart(new Date());
+    const last = await clones(org, orderGraph).run({ ...ROOT, stream: { store } });
+
+    expect(calls(org)).toEqual(['insert OrderItem bad', 'update Order Activated']);
+    expect(finishedRunStatus(last)).toBe('success');
   });
 });

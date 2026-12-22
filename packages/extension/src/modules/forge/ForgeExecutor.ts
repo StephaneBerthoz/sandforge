@@ -212,9 +212,11 @@ import {
   type WrittenWithoutFields,
 } from './stages/BatchWriter.js';
 import {
+  draftsAgainFor,
   draftsLeftByAStop,
-  statusesToGiveBackNote,
-  stillDrafts,
+  oweStatusesWrittenBefore,
+  StatusesLookedAt,
+  type StatusOrg,
   type StatusOwed,
 } from './stages/DraftStatuses.js';
 import { lookupsStillEmpty, lookupsToFillInNote } from './stages/RetriedRows.js';
@@ -2762,6 +2764,8 @@ interface ExecutionState {
    * `reportDraftsExclusionsLeave`.
    */
   readonly leftDrafts: Set<string>;
+  /** The records whose status the run looked at, so that it owes none twice. */
+  readonly statusesLookedAt: StatusesLookedAt;
   /**
    * The nodes the run adds for the status of their parent's records, by
    * object: of their rows, only those under a record past Draft are cloned.
@@ -6090,6 +6094,7 @@ export class ForgeExecutor {
       secondPassInStore: false,
       statusesGiven: false,
       leftDrafts: new Set<string>(),
+      statusesLookedAt: new StatusesLookedAt(),
       statusChildren: forStatuses.added,
       pastDraft: new Map<string, Map<string, string>>(),
       heldForExclusions: new Map<string, Map<string, HeldForExclusion>>(),
@@ -11145,48 +11150,6 @@ export class ForgeExecutor {
   }
 
   /**
-   * Owe its status to each row written before as a draft and never given it
-   * back.
-   *
-   * One a call under way when an earlier part stopped wrote, found in the
-   * target since (`reconcileInFlight`): the call's answer never came, and the
-   * status the row was owed was never kept with it — found and linked to, it
-   * stayed a draft. And one the run this one retries wrote, which stopped
-   * before it gave the statuses back, or was refused some: the target is
-   * asked which are still drafts, and one that is not is left as it is.
-   * Passed over, a retry wrote the lines of an order, left it a draft and
-   * ended a success. A dry run says how many it would give back.
-   */
-  private async oweStatusesOfRowsWrittenBefore(
-    state: ExecutionState,
-    objectApiName: string,
-    rows: readonly Record<string, unknown>[],
-  ): Promise<void> {
-    const { store, config } = state;
-    const found = (row: Record<string, unknown>): boolean =>
-      store?.wasFoundAfterStop(String(row['Id'])) === true;
-    const ofItsOwn = rows.filter(
-      (row) => found(row) || config.writtenBefore.byTheRunRetried(String(row['Id'])),
-    );
-    const known = ofItsOwn.length > 0 ? await this.lifecycleOf(state, objectApiName) : undefined;
-    if (!known) return;
-    const toAsk: StatusOwed[] = [];
-    for (const row of ofItsOwn) {
-      const id = config.writtenBefore.get(String(row['Id']));
-      if (!id || !draftStartOf(row['Status'], known)) continue;
-      const status = String(row['Status']);
-      if (found(row)) this.oweStatus(state, objectApiName, id, status);
-      else toAsk.push({ objectApiName, id, status });
-    }
-    const org = { queryRecords: this.deps.queryRecords, targetOrgId: state.targetOrgId };
-    const { drafts, unread } = await stillDrafts(org, objectApiName, toAsk, known);
-    if (unread) state.errors.push(unread);
-    if (drafts.length === 0) return;
-    if (config.dryRun) state.errors.push(statusesToGiveBackNote(objectApiName, drafts.length));
-    else for (const { id, status } of drafts) this.oweStatus(state, objectApiName, id, status);
-  }
-
-  /**
    * The target's statuses of an object with a status lifecycle, and their
    * categories, read once a run — or nothing when the run gives no record of
    * it a status back: the object has no lifecycle, the target will not say
@@ -11288,12 +11251,9 @@ export class ForgeExecutor {
     // Taken off: a run that stops from here on owes none of them.
     state.statusesGiven = true;
     const batches = new Map<string, OwedStatus[]>();
-    // Once each: a retry taken up owes again what the part before it owed.
-    const told = new Set<string>();
     for (const { objectApiName, id, status } of store.statusLines()) {
       // Given back already, by a part this one takes up.
-      if (state.leftDrafts.has(id) || store.statusGiven(id) || told.has(id)) continue;
-      told.add(id);
+      if (state.leftDrafts.has(id) || store.statusGiven(id)) continue;
       const batch = batches.get(objectApiName) ?? [];
       batch.push({ id, status });
       batches.set(objectApiName, batch);
@@ -18111,6 +18071,16 @@ export class ForgeExecutor {
     return marksIn(store);
   }
 
+  /** The target, as what looks at the statuses of its records asks it. */
+  private statusOrg(state: ExecutionState): StatusOrg {
+    return {
+      queryRecords: this.deps.queryRecords,
+      updateRecords: this.deps.updateRecords,
+      lifecycleOf: (objectApiName) => this.lifecycleOf(state, objectApiName),
+      oweStatus: (owed) => this.oweStatus(state, owed.objectApiName, owed.id, owed.status),
+    };
+  }
+
   /** Owe a record written as a draft its status: to the journal when the run keeps one. */
   private oweStatus(
     state: ExecutionState,
@@ -19292,7 +19262,7 @@ export class ForgeExecutor {
           fieldInfos,
           targetUpdatableSet,
         );
-        await this.oweStatusesOfRowsWrittenBefore(state, node.objectApiName, writtenBefore);
+        await oweStatusesWrittenBefore(state, this.statusOrg(state), node.objectApiName, writtenBefore);
         if (records.length === 0 && personContacts.size === 0) {
           if (!page) {
             onProgress({
@@ -20041,6 +20011,7 @@ export class ForgeExecutor {
         recordsToInsert,
         statusAsSent,
       );
+      await draftsAgainFor(state, this.statusOrg(state), node.objectApiName, cleanedRecords);
       /**
        * The rows written as drafts whose status is not owed yet, by the row
        * the writer is handed: owed as the target takes each, with its record

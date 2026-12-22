@@ -5,12 +5,21 @@
  * they are written as drafts, and each is owed the status it has in the
  * source until every record under it is written.
  */
-import type { StatusCategories } from '../../../core/common/platformRecords.js';
+import {
+  draftStartOf,
+  STATUS_NEEDS_CHILDREN,
+  type StatusCategories,
+} from '../../../core/common/platformRecords.js';
 import type {
   ExecutionErrorSample,
   ExecutionObjectError,
   ForgeExecutorDeps,
+  ForgeProgressEvent,
+  UpdateResult,
 } from '../ForgeExecutor.js';
+import type { ForgeRunStore } from '../ForgeRunStore.js';
+import { WRITE_API_MAX_BATCH } from './BatchWriter.js';
+import type { WrittenBefore } from './ForgeStageConfig.js';
 import { heldInTheTarget } from './RetriedRows.js';
 
 /** A status a record written as a draft is owed: the one it has in the source. */
@@ -126,4 +135,261 @@ export function statusesToGiveBackNote(objectApiName: string, count: number): Ex
       },
     ],
   };
+}
+
+/** What {@link draftsAgain} did, and what it has to say. */
+export interface DraftsAgain {
+  /** How many records it set back to a draft. */
+  count: number;
+  /** Those it left as they are, or, of a dry run, those a run would set back. */
+  report?: ExecutionObjectError;
+}
+
+/**
+ * Set back to a draft the records of the target `ids` that are past Draft, so
+ * that rows can be written under them: an activated order takes no product.
+ *
+ * A retry has to: the run it retries activated each order once some of its
+ * products were in, and those it was refused could never follow. Each record
+ * is owed the status it has now — someone may have moved it on since — and
+ * owed it before its call, as an update the target applied without answering
+ * is given its status back all the same. One the target will not take back to
+ * a draft keeps its status, and is said with the reason.
+ *
+ * @param input.childApiName - The object of the rows to write under them.
+ * @param input.owe - Told of each record before it is asked to be a draft.
+ * @param input.release - Told of each one the target refused.
+ */
+export async function draftsAgain(input: {
+  org: { queryRecords: ForgeExecutorDeps['queryRecords']; targetOrgId: string };
+  update: NonNullable<ForgeExecutorDeps['updateRecords']>;
+  objectApiName: string;
+  childApiName: string;
+  ids: readonly string[];
+  known: StatusCategories;
+  dryRun: boolean;
+  owe: (owed: StatusOwed) => void;
+  release: (owed: StatusOwed) => void;
+}): Promise<DraftsAgain> {
+  const { org, objectApiName, childApiName, known } = input;
+  const { draft } = known;
+  if (!draft || input.ids.length === 0) return { count: 0 };
+  const { held, unread, why } = await heldInTheTarget(org, objectApiName, input.ids, ['Status']);
+  const past: StatusOwed[] = [];
+  for (const row of held.values()) {
+    const category = known.categoryOf.get(String(row['Status']));
+    if (category === undefined || category === 'Draft') continue;
+    past.push({ objectApiName, id: String(row['Id']), status: String(row['Status']) });
+  }
+  const note = (samples: ExecutionErrorSample[]): ExecutionObjectError => ({
+    objectApiName,
+    stage: 'scope',
+    failedCount: 0,
+    attemptedCount: 0,
+    samples: samples.slice(0, 3),
+  });
+  if (input.dryRun) {
+    if (past.length === 0) return { count: 0 };
+    return {
+      count: 0,
+      report: note([
+        {
+          recordSummary: `${objectApiName} (${past.length} past Draft in the target)`,
+          messages: [
+            `Takes no ${childApiName} as it is: a retry sets it back to ${draft}, writes the ` +
+              `${childApiName} records the run retried could not, and gives it its status back.`,
+          ],
+        },
+      ]),
+    };
+  }
+  const left: ExecutionErrorSample[] = [];
+  const wayOut =
+    `It takes no ${childApiName} as it is: set it to ${draft} in the target, retry, ` +
+    'then give it its status back.';
+  if (unread.size > 0) {
+    left.push({
+      recordSummary: `${objectApiName} (${unread.size} not looked at)`,
+      messages: [
+        `The target did not say whether ${unread.size === 1 ? 'it is' : 'they are'} past Draft ` +
+          `(${why ?? 'no reason given'}): a ${childApiName} under one that is will be refused. ` +
+          'Retry once it answers.',
+      ],
+    });
+  }
+  let count = 0;
+  for (let at = 0; at < past.length; at += WRITE_API_MAX_BATCH.rest) {
+    const batch = past.slice(at, at + WRITE_API_MAX_BATCH.rest);
+    batch.forEach(input.owe);
+    let results: UpdateResult[];
+    try {
+      results = await input.update(
+        org.targetOrgId,
+        objectApiName,
+        batch.map(({ id }) => ({ Id: id, Status: draft })),
+      );
+    } catch {
+      // Perhaps applied: the rows under them say so, and the status goes back.
+      continue;
+    }
+    batch.forEach((entry, index) => {
+      if (results[index]?.success) {
+        count++;
+        return;
+      }
+      input.release(entry);
+      const reasons = results[index]?.errors ?? ['No result returned for the status update'];
+      left.push({ recordSummary: named(entry), messages: [...reasons, wayOut] });
+    });
+  }
+  return left.length > 0 ? { count, report: note(left) } : { count };
+}
+
+/** The records whose status a run looked at, so that it owes, or takes, none twice. */
+export class StatusesLookedAt {
+  /** The records looked at to be set back to a draft: a table is written a page at a time. */
+  readonly askedToBeDrafts = new Set<string>();
+  private owed?: Set<string>;
+
+  /**
+   * The records the journal owes their status, or gave it back: a retry taken
+   * up owes none of them again, which would send it twice. Read once a run,
+   * and only by one built on rows written before.
+   */
+  owedAlready(store: ForgeRunStore | undefined): ReadonlySet<string> {
+    if (!this.owed) {
+      this.owed = new Set();
+      for (const { id } of store?.statusLines() ?? []) this.owed.add(id);
+    }
+    return this.owed;
+  }
+}
+
+/** What the statuses of the rows a run writes, or was built on, need of it. */
+export interface StatusRun {
+  readonly targetOrgId: string;
+  readonly config: { readonly dryRun: boolean; readonly writtenBefore: WrittenBefore };
+  readonly store?: ForgeRunStore;
+  readonly deferredStatuses: StatusOwed[];
+  readonly statusesLookedAt: StatusesLookedAt;
+  readonly errors: ExecutionObjectError[];
+  readonly onProgress: (event: ForgeProgressEvent) => void;
+}
+
+/** The target, as the statuses of its records are asked and owed. */
+export interface StatusOrg {
+  queryRecords: ForgeExecutorDeps['queryRecords'];
+  updateRecords: ForgeExecutorDeps['updateRecords'];
+  /** The statuses of an object that has some to give back; nothing for any other. */
+  lifecycleOf(objectApiName: string): Promise<StatusCategories | undefined>;
+  oweStatus(owed: StatusOwed): void;
+}
+
+/**
+ * Owe its status to each row written before as a draft and never given it
+ * back.
+ *
+ * One a call under way when an earlier part stopped wrote, found in the
+ * target since (`ForgeRunStore.wasFoundAfterStop`): the call's answer never
+ * came, and the status the row was owed was never kept with it — found and
+ * linked to, it stayed a draft. And one the run retried wrote, which stopped
+ * before it gave the statuses back, or was refused some: the target is asked
+ * which are still drafts. Passed over, a retry wrote the lines of an order,
+ * left it a draft and ended a success. A dry run says how many it would give
+ * back.
+ */
+export async function oweStatusesWrittenBefore(
+  run: StatusRun,
+  org: StatusOrg,
+  objectApiName: string,
+  rows: readonly Record<string, unknown>[],
+): Promise<void> {
+  const { writtenBefore, dryRun } = run.config;
+  const found = (row: Record<string, unknown>): boolean =>
+    run.store?.wasFoundAfterStop(String(row['Id'])) === true;
+  const ofItsOwn = rows.filter(
+    (row) => found(row) || writtenBefore.byTheRunRetried(String(row['Id'])),
+  );
+  const known = ofItsOwn.length > 0 ? await org.lifecycleOf(objectApiName) : undefined;
+  if (!known) return;
+  const owedAlready = run.statusesLookedAt.owedAlready(run.store);
+  const toAsk: StatusOwed[] = [];
+  for (const row of ofItsOwn) {
+    const id = writtenBefore.get(String(row['Id']));
+    if (!id || owedAlready.has(id) || !draftStartOf(row['Status'], known)) continue;
+    const owed = { objectApiName, id, status: String(row['Status']) };
+    if (found(row)) org.oweStatus(owed);
+    else toAsk.push(owed);
+  }
+  const { queryRecords } = org;
+  const { drafts, unread } = await stillDrafts(
+    { queryRecords, targetOrgId: run.targetOrgId },
+    objectApiName,
+    toAsk,
+    known,
+  );
+  if (unread) run.errors.push(unread);
+  if (drafts.length === 0) return;
+  if (dryRun) run.errors.push(statusesToGiveBackNote(objectApiName, drafts.length));
+  else drafts.forEach((owed) => org.oweStatus(owed));
+}
+
+/**
+ * Set back to a draft the records past Draft the run retried wrote, when rows
+ * of `objectApiName` are about to be written under them ({@link draftsAgain}).
+ * They get the status they had back with the others, at the end. One the
+ * journal gave its status back already is left: it would not get it twice.
+ */
+export async function draftsAgainFor(
+  run: StatusRun,
+  org: StatusOrg,
+  objectApiName: string,
+  rows: ReadonlyArray<{ readonly source: Record<string, unknown> }>,
+): Promise<void> {
+  const { store, statusesLookedAt } = run;
+  const { writtenBefore, dryRun } = run.config;
+  const { queryRecords, updateRecords: update } = org;
+  if (!update || writtenBefore.size === 0) return;
+  for (const [parent, child] of Object.entries(STATUS_NEEDS_CHILDREN)) {
+    if (child.object !== objectApiName) continue;
+    const ids: string[] = [];
+    for (const { source } of rows) {
+      const sourceId = String(source[child.lookup]);
+      if (!writtenBefore.byTheRunRetried(sourceId)) continue;
+      const id = writtenBefore.get(sourceId);
+      if (!id || statusesLookedAt.askedToBeDrafts.has(id) || store?.statusGiven(id)) continue;
+      statusesLookedAt.askedToBeDrafts.add(id);
+      ids.push(id);
+    }
+    const known = ids.length > 0 ? await org.lifecycleOf(parent) : undefined;
+    if (!known) continue;
+    const owedAlready = statusesLookedAt.owedAlready(store);
+    const { count, report } = await draftsAgain({
+      org: { queryRecords, targetOrgId: run.targetOrgId },
+      update,
+      objectApiName: parent,
+      childApiName: objectApiName,
+      ids,
+      known,
+      dryRun,
+      owe: (owed) => {
+        if (!owedAlready.has(owed.id)) org.oweStatus(owed);
+      },
+      release: ({ id }) => {
+        store?.gaveStatus(parent, id);
+        const at = run.deferredStatuses.findIndex((owed) => owed.id === id);
+        if (at >= 0) run.deferredStatuses.splice(at, 1);
+      },
+    });
+    if (report) run.errors.push(report);
+    if (count === 0) continue;
+    run.onProgress({
+      objectName: parent,
+      status: 'running',
+      progress: 100,
+      message:
+        `Set ${count} ${parent} record${count === 1 ? '' : 's'} back to ${String(known.draft)} ` +
+        `to write ${objectApiName} under ${count === 1 ? 'it' : 'them'}`,
+    });
+  }
 }

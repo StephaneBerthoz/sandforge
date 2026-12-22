@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 
 import type { StatusCategories } from '../../../core/common/platformRecords.js';
 import {
+  draftsAgain,
   draftsLeftByAStop,
   statusesToGiveBackNote,
   stillDrafts,
@@ -28,15 +29,16 @@ describe('draftsLeftByAStop', () => {
   });
 });
 
+const known: StatusCategories = {
+  draft: 'Draft',
+  categoryOf: new Map([
+    ['Draft', 'Draft'],
+    ['Being written', 'Draft'],
+    ['Activated', 'Activated'],
+  ]),
+};
+
 describe('stillDrafts', () => {
-  const known: StatusCategories = {
-    draft: 'Draft',
-    categoryOf: new Map([
-      ['Draft', 'Draft'],
-      ['Being written', 'Draft'],
-      ['Activated', 'Activated'],
-    ]),
-  };
   const holding = (statuses: Record<string, string>) => ({
     targetOrgId: 'tgt',
     queryRecords: vi.fn(async () =>
@@ -84,5 +86,70 @@ describe('statusesToGiveBackNote', () => {
       stage: 'scope',
       samples: [{ recordSummary: 'Order (2 left as drafts)' }],
     });
+  });
+});
+
+describe('draftsAgain', () => {
+  const run = async (
+    update: Parameters<typeof draftsAgain>[0]['update'],
+    statuses: Record<string, string>,
+    ids = Object.keys(statuses),
+  ) => {
+    const owed: string[] = [];
+    const released: string[] = [];
+    const done = await draftsAgain({
+      org: {
+        targetOrgId: 'tgt',
+        queryRecords: async () => Object.entries(statuses).map(([Id, Status]) => ({ Id, Status })),
+      },
+      update,
+      objectApiName: 'Order',
+      childApiName: 'OrderItem',
+      ids,
+      known,
+      dryRun: false,
+      owe: ({ id, status }) => owed.push(`${id} ${status}`),
+      release: ({ id }) => released.push(id),
+    });
+    return { ...done, owed, released };
+  };
+
+  it('asks only those past Draft, and owes each its status before the call', async () => {
+    const update = vi.fn(async (_org: string, _object: string, rows: Record<string, unknown>[]) =>
+      rows.map((row) => ({ id: String(row['Id']), success: true, errors: [] })),
+    );
+
+    // The last status is one the target does not list: nothing says it is past Draft.
+    const done = await run(update, { a: 'Activated', b: 'Being written', c: 'Unlisted' });
+
+    expect(update).toHaveBeenCalledExactlyOnceWith('tgt', 'Order', [{ Id: 'a', Status: 'Draft' }]);
+    expect(done).toEqual({ count: 1, owed: ['a Activated'], released: [] });
+  });
+
+  it('keeps owing the statuses of a call that threw, which may have been applied', async () => {
+    const done = await run(
+      async () => {
+        throw new Error('ECONNRESET');
+      },
+      { a: 'Activated' },
+    );
+
+    expect(done).toEqual({ count: 0, owed: ['a Activated'], released: [] });
+  });
+
+  it('releases each the target refused, and says its reason and what to do', async () => {
+    const done = await run(
+      async (_org, _object, rows) =>
+        rows.map(({ Id }) => ({ id: String(Id), success: Id === 'a', errors: ['LOCKED: no'] })),
+      { a: 'Activated', b: 'Activated' },
+    );
+
+    expect(done).toMatchObject({ count: 1, released: ['b'] });
+    expect(done.report?.samples).toEqual([
+      {
+        recordSummary: 'Order b Status=Activated',
+        messages: ['LOCKED: no', expect.stringContaining('set it to Draft in the target, retry')],
+      },
+    ]);
   });
 });
