@@ -427,6 +427,35 @@ describe('a run taken up where it stopped', () => {
     });
   });
 
+  it('says with its end what a run taken up was begun with, which the history never held', async () => {
+    const begunWith = {
+      anonymizationRules: { phone: 'nullify' as const, name: 'redact' as const },
+      files: { maxFileSizeMB: 5, acceptedAsIs: true },
+    };
+    const first = windowRunning(cancelledAfterOne);
+    await send(first.handler, 'wv-execute', 'forge:execute', {
+      graph: GRAPH,
+      config: CONFIG,
+      ...begunWith,
+    });
+    const started = posted('forge:execute:error')[0];
+    expect(started?.payload.choices).toBeUndefined();
+    const stopped = started?.payload.result as ForgeExecutionResult;
+
+    // Taken up and stopped again, then taken up to its end.
+    const again = windowRunning(cancelledAfterOne);
+    await send(again.handler, 'wv-again', 'forge:resume-run', { forgeId: stopped.forgeId });
+    const second = refusal('wv-again');
+    expect(second?.choices).toEqual({ ...begunWith, muteAutomation: undefined });
+
+    const { handler } = windowRunning(async () => DONE);
+    await send(handler, 'wv-resume', 'forge:resume-run', {
+      forgeId: (second?.result as ForgeExecutionResult | undefined)?.forgeId ?? stopped.forgeId,
+    });
+    const answer = posted('forge:execute:response').find((m) => m.correlationId === 'wv-resume');
+    expect(answer?.payload.choices).toEqual({ ...begunWith, muteAutomation: undefined });
+  });
+
   it('takes a run that copies files up copying them, from the history or Monitor, which send no choice of files', async () => {
     const FILES = { maxFileSizeMB: 5, acceptedAsIs: false };
     const first = windowRunning(cancelledAfterOne);

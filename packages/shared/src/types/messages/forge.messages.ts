@@ -571,6 +571,15 @@ export interface ForgeAbortErrorMessage extends BaseMessage {
 }
 
 /**
+ * What a run taken up from its journal was begun with, beside its config: a
+ * page that resumed it from the history never held it, and its Retry goes by it.
+ */
+export type ForgeResumedChoices = Pick<
+  ForgeExecuteRequest['payload'],
+  'anonymizationRules' | 'files' | 'muteAutomation'
+>;
+
+/**
  * `forge:execute:response`. Extension -> WebView. Final execution result; of
  * the dry run of a clone of the whole org, what it says at the gate it
  * stopped at besides (`wholeOrgDryRun`), and of a sample, what it drew and
@@ -584,6 +593,8 @@ export interface ForgeExecuteResponse extends BaseMessage {
   payload: {
     result: ForgeExecutionResult;
     operationId: string;
+    /** Of a run taken up from its journal, what it was begun with. Absent of any other. */
+    choices?: ForgeResumedChoices;
     wholeOrgDryRun?: ForgeWholeOrgDryRun;
     /**
      * Of the dry run of a clone of every record of the whole org whose
@@ -628,6 +639,8 @@ export interface ForgeExecuteErrorMessage extends BaseMessage {
      * it stopped before it started writing.
      */
     result?: ForgeExecutionResult;
+    /** Beside the `result` of a run taken up from its journal, what it was begun with. */
+    choices?: ForgeResumedChoices;
     /**
      * Why the run stopped at its gate, before it wrote anything: refused, or
      * cancelled at a confirmation. Its code is the error's `code` too.

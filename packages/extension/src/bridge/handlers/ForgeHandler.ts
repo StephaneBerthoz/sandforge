@@ -22,6 +22,7 @@ import type {
   ForgeRehearsalProgress,
   ForgeWrittenBetween,
   ForgeWholeOrgDryRun,
+  ForgeResumedChoices,
   ForgeSamplingProgress,
   ForgeRunGateCode,
   WholeOrgSample,
@@ -2904,6 +2905,9 @@ export class ForgeHandler implements DomainHandler {
       : parsePayload(executePayloadSchema, msg, 'forge:execute:error', this.deps);
     if (!parsed) return;
     const { graph, anonymizationRules, files, reviewSkipped, muteAutomation } = parsed;
+    // Said with the end of a run its journal set up: resumed from the history,
+    // its Retry went with the page's defaults, no file, no mute, other methods.
+    const choices = { anonymizationRules, files, muteAutomation } satisfies ForgeResumedChoices;
     // A clone from the records a query chooses takes the most roots the page
     // named, or the setting's, filled in before anything reads the config:
     // its simulation and its run are fingerprinted alike, and its journal
@@ -4262,6 +4266,7 @@ export class ForgeHandler implements DomainHandler {
       const response = buildResponse(this.deps, msg, 'forge:execute:response', {
         result,
         operationId,
+        ...(resume ? { choices } : {}),
         // Held to the type the page reads it by: a field the gate renames or
         // retypes fails the build here rather than the page in the panel.
         ...(wholeOrgDryRun ? { wholeOrgDryRun: wholeOrgDryRun satisfies ForgeWholeOrgDryRun } : {}),
@@ -4473,6 +4478,7 @@ export class ForgeHandler implements DomainHandler {
                 result: journalAfter.keep
                   ? { ...stoppedRun, resumable: true as const }
                   : stoppedRun,
+                ...(resume ? { choices } : {}),
               },
             }
           : gate?.stop

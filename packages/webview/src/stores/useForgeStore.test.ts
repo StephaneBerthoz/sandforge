@@ -1131,6 +1131,52 @@ describe('useForgeStore', () => {
       expect(getState().history.map((r) => r.forgeId)).toEqual(['forge-answered']);
     });
 
+    // Resumed from the history after its window closed, the run's Retry went
+    // with no file, no mute, and other methods than its records had.
+    it.each(['forge:execute:response', 'forge:execute:error'] as const)(
+      'takes what a run resumed from the history was begun with, from its %s, for its retry',
+      (type) => {
+        runOnScreen();
+        getState().setMuteAutomation(false);
+        getState().setAnonymizationRules({ email: 'redact' });
+        const post = (correlationId: string): void => {
+          window.dispatchEvent(
+            new MessageEvent('message', {
+              data: {
+                id: 'host-resumed',
+                type,
+                timestamp: Date.now(),
+                correlationId,
+                payload: {
+                  result: createMockResult({ resumed: true }),
+                  operationId: 'forge-execute-1',
+                  message: 'Stopped',
+                  choices: {
+                    anonymizationRules: { phone: 'nullify' },
+                    files: { maxFileSizeMB: 25, acceptedAsIs: true },
+                    muteAutomation: true,
+                  },
+                },
+              },
+            }),
+          );
+        };
+
+        // Of another panel's run, nothing is taken.
+        post('wv-other');
+        expect(getState().muteAutomation).toBe(false);
+
+        post('wv-run-1');
+        expect(getState().anonymizationRules).toMatchObject({ phone: 'nullify', email: 'fake' });
+        expect(getState().fileCopy).toEqual({
+          enabled: true,
+          maxFileSizeMB: 25,
+          acceptedAsIs: true,
+        });
+        expect(getState().muteAutomation).toBe(true);
+      },
+    );
+
     // The dry run of a clone of the whole org stops at its gate: what it says
     // there comes beside its result, and the results show it.
     it('keeps what the dry run of a clone of the whole org said at its gate, until the next run', () => {

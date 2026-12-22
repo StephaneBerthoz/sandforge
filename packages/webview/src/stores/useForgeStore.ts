@@ -9,6 +9,7 @@ import type {
   ForgeTemplate,
   ForgePlan,
   ForgePlanResponse,
+  ForgeResumedChoices,
   ForgeAnonymizationCategory,
   ForgeMetadataDiffEntry,
   ForgeSampleOptions,
@@ -859,6 +860,12 @@ export interface ForgeState {
     wholeOrgDryRun?: ForgeWholeOrgDryRun,
     sampleOffer?: WholeOrgSampleBudget,
   ) => void;
+  /**
+   * Take what a run taken up from its journal was begun with: resumed from
+   * the history, the page held its config alone, and a retry of the run went
+   * without its files, its mute and its anonymization methods.
+   */
+  takeResumedChoices: (requestId: unknown, choices: ForgeResumedChoices | undefined) => void;
   /** Replace the template list with the one the extension keeps. */
   setTemplates: (templates: ForgeTemplate[]) => void;
   /** Add a saved template, or replace the one with the same id. */
@@ -1530,6 +1537,26 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
     });
   },
 
+  takeResumedChoices(requestId: unknown, choices: ForgeResumedChoices | undefined): void {
+    if (!choices) return;
+    const { anonymizationRules, files, muteAutomation } = choices;
+    set((state) =>
+      ofRunOnScreen(state, requestId)
+        ? {
+            anonymizationRules: { ...DEFAULT_ANONYMIZATION_RULES, ...anonymizationRules },
+            fileCopy: files
+              ? {
+                  enabled: true,
+                  maxFileSizeMB: files.maxFileSizeMB,
+                  acceptedAsIs: files.acceptedAsIs,
+                }
+              : { ...NO_FILE_COPY },
+            muteAutomation: muteAutomation === true,
+          }
+        : state,
+    );
+  },
+
   setTemplates(templates: ForgeTemplate[]): void {
     set({ templates });
   },
@@ -1870,8 +1897,14 @@ function takeRunMessage(event: MessageEvent): void {
   useForgeStore.setState((state) => ({ runsEnded: state.runsEnded + 1 }));
   if (data.type === 'forge:execute:response') {
     const payload = data.payload as
-      | { result?: ForgeExecutionResult; wholeOrgDryRun?: unknown; sampleOffer?: unknown }
+      | {
+          result?: ForgeExecutionResult;
+          choices?: ForgeResumedChoices;
+          wholeOrgDryRun?: unknown;
+          sampleOffer?: unknown;
+        }
       | undefined;
+    store.takeResumedChoices(data.correlationId, payload?.choices);
     store.finishRun(
       data.correlationId,
       payload?.result,
@@ -1883,8 +1916,10 @@ function takeRunMessage(event: MessageEvent): void {
       message?: unknown;
       code?: unknown;
       result?: unknown;
+      choices?: ForgeResumedChoices;
       checkpoint?: unknown;
     };
+    store.takeResumedChoices(data.correlationId, payload.choices);
     // The code says what kind of failure it was, whatever words the message
     // has: dropped here, nothing past the store could tell a refusal before
     // the run from a failure during it.
