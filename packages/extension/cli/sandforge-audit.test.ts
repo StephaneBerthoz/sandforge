@@ -470,7 +470,7 @@ describe('--left', () => {
     expect(process.exitCode ?? 0).toBe(0);
   });
 
-  it('says a clone at work runs now, with no line that takes it back, and how many run', async () => {
+  it('says a clone at work runs now, with no line that takes it back, and ends on 3, never on nothing left', async () => {
     const clone = await cloneRan(dir, 'clone-1', ORG, [['Account', fakeId('001', 1)]], false);
     const held = lockForgeRun(clone, { journalId: 'clone-1', ranFrom: 'commandLine' });
 
@@ -479,8 +479,12 @@ describe('--left', () => {
 
     expect(out).toContain('running now: never taken back while it runs');
     expect(out).not.toContain('take back:');
-    expect(out).toContain('1 run(s) running now: what they leave is known once they end.');
-    expect(process.exitCode ?? 0).toBe(0);
+    // What it leaves is not known yet: never nothing, never exit 0.
+    expect(out).not.toContain('Nothing left in TGT, as this machine keeps it.');
+    expect(out).toContain(
+      'Nothing left in TGT was found apart from 1 run(s) running now: what they leave is known once they end.',
+    );
+    expect(process.exitCode).toBe(3);
   });
 
   it('exits 1 on a clone killed during its first call, and says its removal looks for the call’s rows', async () => {

@@ -1609,3 +1609,15 @@ export function publicInventoryOf(held: HeldInventory): OrgInventory {
 export function leavesSome(row: Pick<InventoryRow, 'state'>): boolean {
   return row.state === 'ended' || row.state === 'unfinished';
 }
+
+/**
+ * What `audit --left` and `runs_left` say when nothing left was found but
+ * runs at work now: what they leave is not known until they end, and is
+ * never said to be nothing.
+ */
+export function runningApartWords(org: string, running: number): string {
+  return (
+    `Nothing left in ${org} was found apart from ${running} run(s) running now: what they leave ` +
+    'is known once they end.'
+  );
+}

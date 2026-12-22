@@ -39,7 +39,7 @@ import { readOutputFiles, type OutputFilePaths } from '../src/core/connection/sf
 import { sfChildEnv, withoutPersonalDetails } from '../src/core/connection/sfEnvironment.js';
 import { stopProcessTree } from '../src/core/connection/stopProcessTree.js';
 import { loadsElsewhereWords } from '../src/modules/audit/loadsElsewhere.js';
-import { leavesSome } from '../src/modules/audit/orgInventory.js';
+import { leavesSome, runningApartWords } from '../src/modules/audit/orgInventory.js';
 import { SF_ALIAS_RE } from './commandLine.js';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT } from './exitCodes.js';
 import { commandOf, typedWord } from './invocation.js';
@@ -1090,6 +1090,9 @@ export function runsLeftSettled(
     0,
   );
   const running = rows.filter((row) => row.state === 'running').length;
+  // What a run at work leaves is not known yet: never said to be nothing.
+  const apartFromRunning =
+    leaving.length === 0 && inventory.organizationIdKnown !== false && running > 0;
   const added = [
     `What SandForge left in ${org}, as this machine keeps it, newest first, each run with what ` +
       'takes it back:',
@@ -1098,11 +1101,13 @@ export function runsLeftSettled(
       ? inventory.organizationIdKnown === false
         ? `Nothing found under the name ${org} alone: what is filed under its Organization Id was ` +
           'not looked for.'
-        : inventory.unread?.length
-          ? `Nothing left in ${org} was found in what was read; what was not is below.`
-          : `Nothing left in ${org}, as this machine keeps it.`
+        : running > 0
+          ? runningApartWords(org, running)
+          : inventory.unread?.length
+            ? `Nothing left in ${org} was found in what was read; what was not is below.`
+            : `Nothing left in ${org}, as this machine keeps it.`
       : `Left: ${leaving.length} run(s), ${records} record(s).`,
-    ...(running > 0
+    ...(running > 0 && !apartFromRunning
       ? [`${running} run(s) running now: what they leave is known once they end.`]
       : []),
     ...(unreadRows > 0
@@ -1143,7 +1148,10 @@ export function runsLeftSettled(
       inventory.organizationIdKnown === false && !inventory.unread?.length
         ? `nothing left was found under the name ${org} alone: sf could not give its ` +
           'Organization Id, which most runs are filed under'
-        : 'a store of this machine could not be read, and nothing left was found in what was read',
+        : apartFromRunning && !inventory.unread?.length
+          ? `nothing left was found in ${org} apart from ${running} run(s) running now: what ` +
+            'they leave is known once they end'
+          : 'a store of this machine could not be read, and nothing left was found in what was read',
   };
   return {
     exitLine: `exit ${code}: ${exitWords[code] ?? 'ended on an error'}`,

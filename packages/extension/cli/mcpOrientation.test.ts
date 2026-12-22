@@ -940,18 +940,31 @@ describe('runs_left: what is left, counted as the audit counts it', () => {
     const count = audit.find((line) => /^(Left: |Nothing left in )/.test(line));
     const settled = runsLeftSettled('DEV', code, leftJson(inventory, 'DEV'), ANY_ORG, 'linux');
     if (!count || !settled) throw new Error('the audit or runs_left said no count');
-    return { code, audit: audit.join('\n'), count, said: settled.added };
+    return {
+      code,
+      audit: audit.join('\n'),
+      count,
+      said: settled.added,
+      exitLine: settled.exitLine,
+    };
   };
 
-  it('says nothing is left of a run still running, as the audit and its exit 0 say', () => {
-    const { code, count, said } = both([
+  it('never says nothing is left while a run still runs, as the audit and its exit 3 say', () => {
+    const { code, count, said, exitLine } = both([
       inventoryRow({ state: 'running', takeBack: { none: 'running' } }),
     ]);
 
-    expect(code).toBe(0);
-    expect(count).toBe('Nothing left in DEV, as this machine keeps it.');
+    expect(code).toBe(3);
+    expect(count).toBe(
+      'Nothing left in DEV was found apart from 1 run(s) running now: what they leave is known once they end.',
+    );
     expect(said).toContain(count);
     expect(said.join('\n')).not.toMatch(/^Left: /m);
+    expect(said.join('\n')).not.toContain('Nothing left in DEV, as this machine keeps it.');
+    expect(exitLine).toBe(
+      'exit 3: nothing left was found in DEV apart from 1 run(s) running now: what they leave ' +
+        'is known once they end',
+    );
   });
 
   it('counts a run whose cut call is all it left, as the audit and its exit 1 do', () => {

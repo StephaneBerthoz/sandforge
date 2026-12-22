@@ -4083,6 +4083,7 @@
       "nothingLeft": "Rien ne reste dans {{org}}, tel que cette machine le garde.",
       "nothingFound": "Rien trouvé sous les noms de {{org}} : son Organization Id n'est pas connu ici, et ce qui est classé dessous n'a pas été cherché. Reconnectez l'org pour qu'il soit lu.",
       "nothingInWhatWasRead": "Rien de laissé dans {{org}} n'a été trouvé dans ce qui a été lu ; ce qui ne l'a pas été est listé plus bas.",
+      "nothingButRunning": "Rien de laissé dans {{org}} n'a été trouvé, hormis les runs en cours ({{running}}) : ce qu'ils laissent se saura une fois qu'ils seront terminés.",
       "summary": "Reste dans {{org}}, tel que cette machine le garde — runs : {{runs}}, enregistrements : {{records}}.",
       "kinds": {
         "seed": "Runs de Seed",

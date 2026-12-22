@@ -4083,6 +4083,7 @@
       "nothingLeft": "Nothing left in {{org}}, as this machine keeps it.",
       "nothingFound": "Nothing found under the names of {{org}}: its Organization Id is not known here, and what is filed under it was not looked for. Connect the org again for it to be read.",
       "nothingInWhatWasRead": "Nothing left in {{org}} was found in what was read; what was not is listed below.",
+      "nothingButRunning": "Nothing left in {{org}} was found apart from the runs running now ({{running}}): what they leave is known once they end.",
       "summary": "Left in {{org}}, as this machine keeps it — runs: {{runs}}, records: {{records}}.",
       "kinds": {
         "seed": "Seed runs",

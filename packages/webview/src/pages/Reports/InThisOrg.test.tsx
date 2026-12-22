@@ -185,6 +185,26 @@ describe('InThisOrg', () => {
     expect(screen.queryByTestId('in-this-org-recount')).toBeNull();
   });
 
+  it('never says nothing is left while a run runs: nothing found apart from it, known once it ends', () => {
+    render(
+      <InThisOrg
+        {...props({
+          inventory: inventory({
+            rows: [
+              { ...cliSeed, runId: 'running', state: 'running', takeBack: { none: 'running' } },
+            ],
+          }),
+        })}
+      />,
+    );
+
+    const summary = screen.getByTestId('in-this-org-summary').textContent;
+    expect(summary).not.toContain('Nothing left in TGT, as this machine keeps it.');
+    expect(summary).toContain(
+      'Nothing left in TGT was found apart from the runs running now (1): what they leave is known once they end.',
+    );
+  });
+
   it('never offers to take back a run that runs, and says one of before a refresh is gone', () => {
     render(
       <InThisOrg

@@ -4083,6 +4083,7 @@
       "nothingLeft": "In {{org}} ist nichts verblieben, so wie dieser Rechner es aufbewahrt.",
       "nothingFound": "Unter den Namen von {{org}} wurde nichts gefunden: Ihre Organization Id ist hier nicht bekannt, und was darunter abgelegt ist, wurde nicht gesucht. Verbinden Sie die Org erneut, damit sie gelesen wird.",
       "nothingInWhatWasRead": "In dem, was gelesen wurde, wurde nichts gefunden, das in {{org}} zurückgeblieben ist; was nicht gelesen wurde, steht weiter unten.",
+      "nothingButRunning": "In {{org}} wurde nichts Verbliebenes gefunden, außer den Läufen, die gerade laufen ({{running}}): Was sie hinterlassen, steht erst fest, wenn sie beendet sind.",
       "summary": "In {{org}} verblieben, so wie dieser Rechner es aufbewahrt — Läufe: {{runs}}, Datensätze: {{records}}.",
       "kinds": {
         "seed": "Seed-Läufe",

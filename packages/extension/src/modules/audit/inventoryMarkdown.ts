@@ -135,6 +135,7 @@ function tableLines(row: InventoryRow, under = false): string[] {
 export function inventoryMarkdownOf(inventory: OrgInventory, org: string): string {
   const leaving = inventory.rows.filter(leavesSome);
   const records = leaving.reduce((sum, row) => sum + recordsOf(row), 0);
+  const running = inventory.rows.filter((row) => row.state === 'running').length;
   const lines = [
     `# What SandForge left in ${org}`,
     '',
@@ -148,9 +149,12 @@ export function inventoryMarkdownOf(inventory: OrgInventory, org: string): strin
     '',
     leaving.length === 0
       ? inventory.organizationIdKnown
-        ? inventory.unread.length > 0
-          ? '**Nothing left was found** in what was read: what was not is said below.'
-          : '**Nothing left**, as this machine keeps it.'
+        ? running > 0
+          ? `**Nothing left was found** apart from ${running} run(s) running now: what they ` +
+            'leave is known once they end.'
+          : inventory.unread.length > 0
+            ? '**Nothing left was found** in what was read: what was not is said below.'
+            : '**Nothing left**, as this machine keeps it.'
         : '**Nothing found** under its name alone: what is filed under its Organization Id was not looked for.'
       : `**Left: ${leaving.length} run(s), ${records} record(s).**`,
   ];

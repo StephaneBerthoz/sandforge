@@ -110,6 +110,23 @@ describe('inventoryMarkdownOf', () => {
     expect(text).toContain('| seed | cli | a\\|b\\\\ |');
   });
 
+  it('never says nothing is left while a run runs: nothing found apart from it, known once it ends', () => {
+    const text = inventoryMarkdownOf(
+      inventory({
+        rows: [{ ...seed, state: 'running', takeBack: { none: 'running' } }],
+        recount: undefined,
+        notTracked: [],
+        unread: [],
+      }),
+      'TGT',
+    );
+
+    expect(text).not.toContain('**Nothing left**, as this machine keeps it.');
+    expect(text).toContain(
+      '**Nothing left was found** apart from 1 run(s) running now: what they leave is known once they end.',
+    );
+  });
+
   it('says nothing is left when nothing is', () => {
     const text = inventoryMarkdownOf(
       inventory({ rows: [], recount: undefined, notTracked: [], unread: [] }),

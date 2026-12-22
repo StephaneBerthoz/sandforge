@@ -315,6 +315,8 @@ export const InThisOrg: React.FC<InThisOrgProps> = ({
   const leaving = inventory.rows.filter(
     (row) => row.state === 'ended' || row.state === 'unfinished',
   );
+  // What a run at work leaves is not known yet: never said to be nothing.
+  const running = inventory.rows.filter((row) => row.state === 'running').length;
   const records = leaving.reduce(
     (sum, row) => sum + row.objects.reduce((all, object) => all + object.left, 0),
     0,
@@ -332,10 +334,12 @@ export const InThisOrg: React.FC<InThisOrgProps> = ({
           ? t(
               !inventory.organizationIdKnown
                 ? 'reports.inThisOrg.nothingFound'
-                : inventory.unread.length > 0
-                  ? 'reports.inThisOrg.nothingInWhatWasRead'
-                  : 'reports.inThisOrg.nothingLeft',
-              { org },
+                : running > 0
+                  ? 'reports.inThisOrg.nothingButRunning'
+                  : inventory.unread.length > 0
+                    ? 'reports.inThisOrg.nothingInWhatWasRead'
+                    : 'reports.inThisOrg.nothingLeft',
+              { org, running },
             )
           : t('reports.inThisOrg.summary', { org, runs: leaving.length, records })}
       </p>

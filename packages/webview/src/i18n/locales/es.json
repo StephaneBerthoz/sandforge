@@ -4083,6 +4083,7 @@
       "nothingLeft": "No queda nada en {{org}}, tal como lo guarda esta máquina.",
       "nothingFound": "No se encontró nada con los nombres de {{org}}: aquí no se conoce su Organization Id, y lo archivado con él no se buscó. Vuelva a conectar la org para que se lea.",
       "nothingInWhatWasRead": "En lo que se leyó no se encontró nada que haya quedado en {{org}}; lo que no se leyó aparece más abajo.",
+      "nothingButRunning": "No se encontró nada que haya quedado en {{org}}, salvo las ejecuciones en curso ({{running}}): lo que dejan se sabrá cuando terminen.",
       "summary": "Queda en {{org}}, tal como lo guarda esta máquina — ejecuciones: {{runs}}, registros: {{records}}.",
       "kinds": {
         "seed": "Ejecuciones de Seed",
