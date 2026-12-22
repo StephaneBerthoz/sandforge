@@ -17,7 +17,7 @@ export const FAKER_METHOD_BY_FIELD_TYPE: Readonly<Record<string, FakerMethodName
   phone: 'phone',
   url: 'url',
   date: 'pastDate',
-  datetime: 'pastDate',
+  datetime: 'pastDateTime',
   int: 'integer',
   double: 'integer',
   currency: 'integer',
@@ -180,6 +180,12 @@ const FOLLOWS_ANOTHER_FIELD: Readonly<Record<string, RegExp>> = {
   quotelineitem: /^TotalPrice$/i,
 };
 
+/**
+ * When an email to a person came back: a date there tells the org the address
+ * is dead, and every contact seeded had one.
+ */
+const EMAIL_BOUNCED_DATE = /^(Person)?EmailBouncedDate$/i;
+
 /** Objects a record of which is born a draft: any other status is refused. */
 const BORN_DRAFT: ReadonlySet<string> = new Set(['order', 'contract']);
 
@@ -261,7 +267,10 @@ export function describedFieldRule(field: DescribedSeedField): {
     };
   }
   const object = field.objectApiName?.toLowerCase() ?? '';
-  if (FOLLOWS_ANOTHER_FIELD[object]?.test(field.fieldApiName)) {
+  if (
+    FOLLOWS_ANOTHER_FIELD[object]?.test(field.fieldApiName) ||
+    EMAIL_BOUNCED_DATE.test(field.fieldApiName)
+  ) {
     return { ruleType: 'static', config: {} };
   }
   if (field.type === 'picklist') {

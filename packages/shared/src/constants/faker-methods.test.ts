@@ -18,7 +18,13 @@ describe('resolveFakerMethod', () => {
   });
 
   it('generates what a meeting, a birth date and a case are written with', () => {
-    for (const method of ['futureDateTime', 'birthdate', 'caseSubject', 'caseComment']) {
+    for (const method of [
+      'pastDateTime',
+      'futureDateTime',
+      'birthdate',
+      'caseSubject',
+      'caseComment',
+    ]) {
       expect(resolveFakerMethod(method)).toBe(method);
     }
   });

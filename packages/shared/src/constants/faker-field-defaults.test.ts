@@ -34,7 +34,8 @@ describe('faker field defaults', () => {
     expect(defaultFakerMethod('phone', 'Phone')).toBe('phone');
     expect(defaultFakerMethod('url', 'Website')).toBe('url');
     expect(defaultFakerMethod('date', 'Signed__c')).toBe('pastDate');
-    expect(defaultFakerMethod('datetime', 'Closed__c')).toBe('pastDate');
+    // A day alone is no date and time.
+    expect(defaultFakerMethod('datetime', 'Closed__c')).toBe('pastDateTime');
     expect(defaultFakerMethod('currency', 'AnnualRevenue')).toBe('integer');
     expect(defaultFakerMethod('double', 'Score__c')).toBe('integer');
   });
@@ -278,6 +279,18 @@ describe('faker field defaults', () => {
         ruleType: 'static',
         config: {},
       });
+    });
+
+    it('gives no contact and no person account a date its email bounced on', () => {
+      for (const [objectApiName, name] of [
+        ['Contact', 'EmailBouncedDate'],
+        ['Account', 'PersonEmailBouncedDate'],
+      ]) {
+        expect(describedFieldRule(described(name, 'datetime', { objectApiName }))).toEqual({
+          ruleType: 'static',
+          config: {},
+        });
+      }
     });
 
     it('leaves a coordinate blank, which a number drawn up to 1000 put out of range', () => {

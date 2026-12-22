@@ -512,6 +512,7 @@ describe('FakerFallback', () => {
         createFakerRule('date.past', 'Signed'),
         createFakerRule('date.birthdate', 'Birthdate'),
         createFakerRule('futureDateTime', 'StartDateTime'),
+        createFakerRule('pastDateTime', 'ClosedAt'),
       ];
       const records = new FakerFallback('en_US', { random: seeded(7), today }).generate(rules, 300);
       const day = (value: unknown): number => new Date(String(value)).getTime();
@@ -529,6 +530,9 @@ describe('FakerFallback', () => {
         expect(start.getTime()).toBeGreaterThan(TODAY.getTime());
         expect(start.getUTCHours()).toBeGreaterThanOrEqual(8);
         expect(start.getUTCHours()).toBeLessThanOrEqual(16);
+        expect(String(r['ClosedAt'])).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:(00|30):00\.000Z$/);
+        expect(day(r['ClosedAt'])).toBeLessThan(TODAY.getTime());
+        expect(day(r['ClosedAt'])).toBeGreaterThan(TODAY.getTime() - 367 * DAY);
       }
     });
 

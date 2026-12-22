@@ -350,10 +350,12 @@ export class FakerFallback {
       case 'date':
       case 'pastDate':
         return this.pastDate();
+      case 'pastDateTime':
+        return this.workingTime(-(1 + this.below(PAST_DAYS)));
       case 'futureDate':
         return this.futureDate();
       case 'futureDateTime':
-        return this.futureDateTime();
+        return this.workingTime(1 + this.below(MEETING_DAYS));
       case 'birthdate':
         return this.birthdate();
       case 'number':
@@ -492,9 +494,9 @@ export class FakerFallback {
     return isoDate(this.daysFromToday(1 + this.below(FUTURE_DAYS)));
   }
 
-  /** A meeting time in the weeks to come, on the hour or the half hour of a working day, UTC. */
-  private futureDateTime(): string {
-    const day = this.daysFromToday(1 + this.below(MEETING_DAYS));
+  /** A day so many days from today, on the hour or the half hour of a working day, UTC. */
+  private workingTime(days: number): string {
+    const day = this.daysFromToday(days);
     day.setUTCHours(8 + this.below(9), this.below(2) * 30, 0, 0);
     return day.toISOString();
   }

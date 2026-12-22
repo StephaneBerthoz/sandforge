@@ -31,6 +31,7 @@ export const SUPPORTED_FAKER_METHODS = [
   'productDescription',
   'date',
   'pastDate',
+  'pastDateTime',
   'futureDate',
   'futureDateTime',
   'birthdate',
