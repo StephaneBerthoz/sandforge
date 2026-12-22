@@ -195,15 +195,18 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Windows reads and writes files several times slower than the others, and
     # ran the whole suite in 24 to 30 minutes where a part now has a quarter.
+    # macOS took 6 to 10 minutes a part in three: four parts and its build job
+    # are the five macOS jobs a free account runs at once.
     timeout-minutes: 40
     strategy:
       # Each OS reports its own result.
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, part: 1/3 }
-          - { os: macos-latest, part: 2/3 }
-          - { os: macos-latest, part: 3/3 }
+          - { os: macos-latest, part: 1/4 }
+          - { os: macos-latest, part: 2/4 }
+          - { os: macos-latest, part: 3/4 }
+          - { os: macos-latest, part: 4/4 }
           - { os: windows-latest, part: 1/4 }
           - { os: windows-latest, part: 2/4 }
           - { os: windows-latest, part: 3/4 }
