@@ -127,7 +127,7 @@ export interface CsvImportState {
   reset: () => void;
   /** Navigate to a specific step. */
   setStep: (step: CsvImportStep) => void;
-  /** Set target org ID. */
+  /** Choose the target org: the object is then chosen again, among that org's. */
   setTargetOrgId: (orgId: string) => void;
 }
 
@@ -248,6 +248,8 @@ export function useCsvImport(t: TFunction): CsvImportState {
     useBridgeMutation<SeedDescribeObjectResponse['payload']>('seed:describe-object');
   /** The answer {@link describeFields} was last read from. */
   const [describedFrom, setDescribedFrom] = useState<DescribedFields | null>(null);
+  /** The file and the object {@link columnMappings} were last built from. */
+  const [mappedFrom, setMappedFrom] = useState({ headers, describeFields });
   const validateMutation = useBridgeMutation<CsvValidationResult>('seed:csv:validate', {
     errorType: 'seed:csv:error',
   });
@@ -305,10 +307,21 @@ export function useCsvImport(t: TFunction): CsvImportState {
     [t],
   );
 
+  const handleOrgSelected = useCallback(
+    (orgId: string) => {
+      setTargetOrgId(orgId);
+      setTargetObjectApiName('');
+      setDescribeFields([]);
+      describeMutation.reset();
+    },
+    [describeMutation],
+  );
+
   const handleObjectSelected = useCallback(
     (orgId: string, objectApiName: string) => {
       setTargetOrgId(orgId);
       setTargetObjectApiName(objectApiName);
+      setDescribeFields([]);
 
       describeMutation.mutate({ orgId, objectApiName });
     },
@@ -318,11 +331,24 @@ export function useCsvImport(t: TFunction): CsvImportState {
   // React to describe response
   if (describeMutation.data && describeMutation.data.fields !== describedFrom) {
     setDescribedFrom(describeMutation.data.fields);
-    const fields = csvFieldsOf(describeMutation.data.fields);
-    setDescribeFields(fields);
-    if (headers.length > 0) {
-      setColumnMappings(autoMapColumns(headers, fields));
-    }
+    setDescribeFields(csvFieldsOf(describeMutation.data.fields));
+  }
+
+  // The columns are matched whichever of the file and the object comes last.
+  // Matched as the object was described alone, they stayed unmapped when it
+  // was chosen first, as the page asks, and kept the headers of a file
+  // replaced since. A header the same object's columns already held keeps
+  // what was chosen for it: a corrected file is not mapped again by hand.
+  if (mappedFrom.headers !== headers || mappedFrom.describeFields !== describeFields) {
+    setMappedFrom({ headers, describeFields });
+    const kept = new Map(
+      mappedFrom.describeFields === describeFields
+        ? columnMappings.map((mapping) => [mapping.csvHeader, mapping])
+        : [],
+    );
+    setColumnMappings(
+      autoMapColumns(headers, describeFields).map((auto) => kept.get(auto.csvHeader) ?? auto),
+    );
   }
 
   // React to validate response
@@ -480,6 +506,6 @@ export function useCsvImport(t: TFunction): CsvImportState {
     handleExecute,
     reset,
     setStep,
-    setTargetOrgId,
+    setTargetOrgId: handleOrgSelected,
   };
 }

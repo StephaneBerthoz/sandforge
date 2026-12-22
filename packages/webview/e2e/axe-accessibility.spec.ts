@@ -15768,7 +15768,6 @@ for (const theme of STATE_THEMES) {
 
     test('CSV validation panel listing an error', async ({ page }) => {
       await openCsvImport(bridge, page, theme);
-      // The file first: columns are mapped when the object's fields arrive.
       await page.getByTestId('file-input').setInputFiles({
         name: 'accounts.csv',
         mimeType: 'text/csv',

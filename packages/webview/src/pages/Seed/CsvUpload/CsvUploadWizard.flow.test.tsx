@@ -1,0 +1,183 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import '../../../i18n';
+import { useOrgStore } from '../../../stores/useOrgStore';
+import { developerOrg } from '../../Checkpoint/testing/checkpointFixtures';
+
+/*
+ * The import from the first step to the last, with the parser and the bridge
+ * hooks of the product: the file is read as a person drops it, and the
+ * extension answers each request it is sent.
+ */
+
+const sentMessages = vi.hoisted((): Array<Record<string, unknown>> => []);
+vi.mock('../../../hooks/useVSCodeApi', () => {
+  const api = {
+    postMessage: (envelope: { payload: Record<string, unknown> }) => {
+      sentMessages.push(envelope.payload);
+    },
+    getState: () => undefined,
+    setState: () => undefined,
+  };
+  return { useVSCodeApi: () => api, getVscodeApi: () => api };
+});
+
+import { CsvUploadWizard } from './CsvUploadWizard';
+
+/** The requests of one type, in the order they were sent. */
+function sent(type: string): Array<{ id: string; payload: Record<string, unknown> }> {
+  return sentMessages.filter((message) => message.type === type) as never;
+}
+
+/** Answer the last request of a type, as the extension does. */
+async function answer(type: string, payload: unknown): Promise<void> {
+  await waitFor(() => expect(sent(type).length).toBeGreaterThan(0));
+  const request = sent(type).at(-1);
+  await act(async () => {
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          id: `re-${request?.id}`,
+          type: `${type}:response`,
+          timestamp: 1,
+          correlationId: request?.id,
+          payload,
+        },
+      }),
+    );
+  });
+}
+
+/** One field as `seed:describe-object` answers it. */
+function field(fieldApiName: string, type = 'string', length = 80) {
+  return {
+    fieldApiName,
+    label: fieldApiName,
+    type,
+    required: false,
+    picklistValues: [],
+    referenceTo: [],
+    length,
+    integerDigits: 0,
+  };
+}
+
+const next = () => screen.getByTestId('csv-next-button') as HTMLButtonElement;
+
+async function pickOrg(id = 'org-dev'): Promise<void> {
+  fireEvent.change(screen.getByTestId('csv-org-selector'), { target: { value: id } });
+  await answer('seed:describe-global', {
+    objects: [
+      { apiName: 'Account', label: 'Account' },
+      { apiName: 'Contact', label: 'Contact' },
+    ],
+  });
+}
+
+async function pickObject(apiName: string, fields: unknown[]): Promise<void> {
+  fireEvent.change(await screen.findByTestId('csv-object-selector'), {
+    target: { value: apiName },
+  });
+  await answer('seed:describe-object', { objectApiName: apiName, objectLabel: apiName, fields });
+}
+
+/** Choose a file, and wait for its preview to show `shows`. */
+async function pickFile(content: BlobPart, shows: string): Promise<void> {
+  fireEvent.change(screen.getByTestId('file-input'), {
+    target: { files: [new File([content], 'export.csv', { type: 'text/csv' })] },
+  });
+  await screen.findByText(shows, undefined, { timeout: 10_000 });
+}
+
+/** Map a column to a field, or to none with ''. */
+function mapColumn(header: string, apiName: string): void {
+  const box = screen.getByTestId(`mapping-select-${header}`);
+  fireEvent.change(box, { target: { value: apiName } });
+  fireEvent.blur(box);
+}
+
+const mappedTo = (header: string) =>
+  (screen.getByTestId(`mapping-select-${header}`) as HTMLInputElement).value;
+
+beforeEach(() => {
+  sentMessages.length = 0;
+  useOrgStore.setState({ orgs: [developerOrg(), developerOrg({ id: 'org-two', alias: 'two' })] });
+});
+
+describe('CsvUploadWizard, from the file to the import', () => {
+  it('maps the columns when the object is chosen first and the file second, the order of the page', async () => {
+    render(<CsvUploadWizard onBack={vi.fn()} />);
+    await pickOrg();
+    await pickObject('Account', [field('Name'), field('Industry')]);
+    await pickFile('Name,Industry\nAcme,Energy\n', 'Acme');
+    fireEvent.click(next());
+
+    expect(mappedTo('Name')).toBe('Name');
+    expect(mappedTo('Industry')).toBe('Industry');
+    expect(next().disabled).toBe(false);
+  });
+
+  it('maps the columns of a second file in place of those of the first', async () => {
+    // Its rows were sent empty, under the headers of the file it replaced.
+    render(<CsvUploadWizard onBack={vi.fn()} />);
+    await pickOrg();
+    await pickFile('LastName\nDoe\n', 'Doe');
+    await pickObject('Contact', [field('LastName'), field('Title')]);
+    await pickFile('Title\nCEO\n', 'CEO');
+    fireEvent.click(next());
+    fireEvent.click(next());
+
+    await waitFor(() => expect(sent('seed:csv:validate')).toHaveLength(1));
+    expect(sent('seed:csv:validate')[0].payload).toMatchObject({
+      records: [{ Title: 'CEO' }],
+      columnMappings: [{ csvHeader: 'Title', sfFieldApiName: 'Title' }],
+    });
+  });
+
+  it('keeps what was mapped by hand when a corrected file of the same columns is chosen again', async () => {
+    render(<CsvUploadWizard onBack={vi.fn()} />);
+    await pickOrg();
+    await pickObject('Contact', [field('LastName'), field('Title')]);
+    await pickFile('Family,Title\nDoe,CEO\n', 'Doe');
+    fireEvent.click(next());
+    mapColumn('Family', 'LastName');
+    mapColumn('Title', '');
+    fireEvent.click(screen.getByTestId('csv-back-button'));
+    await pickFile('Family,Title\nRoe,CTO\n', 'Roe');
+    fireEvent.click(next());
+
+    expect(mappedTo('Family')).toBe('LastName');
+    expect(mappedTo('Title')).toBe('');
+  });
+
+  it('maps no column to the fields of an object it no longer imports into', async () => {
+    render(<CsvUploadWizard onBack={vi.fn()} />);
+    await pickOrg();
+    await pickFile('Title\nCEO\n', 'CEO');
+    await pickObject('Contact', [field('Title')]);
+    fireEvent.change(screen.getByTestId('csv-object-selector'), { target: { value: 'Account' } });
+    fireEvent.click(next());
+
+    // Account's fields are still being read: the check waits for them.
+    expect(next().disabled).toBe(true);
+    await answer('seed:describe-object', {
+      objectApiName: 'Account',
+      objectLabel: 'Account',
+      fields: [field('Name')],
+    });
+    expect(mappedTo('Title')).toBe('');
+    expect(next().disabled).toBe(true);
+  });
+
+  it('asks for the object again once another org is chosen, whose fields are not the first one’s', async () => {
+    render(<CsvUploadWizard onBack={vi.fn()} />);
+    await pickOrg();
+    await pickFile('Title\nCEO\n', 'CEO');
+    await pickObject('Contact', [field('Title')]);
+    expect(next().disabled).toBe(false);
+
+    await pickOrg('org-two');
+    expect((screen.getByTestId('csv-object-selector') as HTMLSelectElement).value).toBe('');
+    expect(next().disabled).toBe(true);
+  });
+});
