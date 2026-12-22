@@ -75,6 +75,15 @@ describe('SliceTable', () => {
 });
 
 describe('SliceSetRow', () => {
+  it('says how many archived tasks a backup in slices holds', () => {
+    const notes = [{ objectApiName: 'Task', archived: 2 }];
+    render(<SliceSetRow set={{ ...set, kind: 'backup', notes }} />);
+
+    expect(screen.getByTestId('backup-archived-set-1-Task').textContent).toBe(
+      'Task: archived records held too: 2.',
+    );
+  });
+
   it('says what took the set, what it holds and where it stands', () => {
     render(<SliceSetRow set={set} />);
 

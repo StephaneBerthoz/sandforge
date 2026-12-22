@@ -83,6 +83,11 @@ and **Delete**:
   SandForge connects as lacks View Encrypted Data, which the API answers
   masked: the Backups tab names it per object, and a restore leaves it as the
   org holds it. Kept, the mask was written back over the real value
+- A backup of tasks or events holds the ones the org has archived too, which
+  a plain query leaves out, and never those in the recycle bin. How many it
+  holds is said in the log, on the Backups tab, by `sandforge backup` and by
+  `--list`, and `--json` answers it as `archived`, per object. A restore reads
+  them the same way and writes back the ones changed since
 - A backup holds what the user SandForge connects as sees. Once it holds its
   rows, it asks the org, in one request more, whether that user has View All
   Data; without it, the backup says "the user SandForge reads <org> as has no

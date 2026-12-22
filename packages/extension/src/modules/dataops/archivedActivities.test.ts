@@ -3,6 +3,7 @@ import type { Connection } from 'jsforce';
 
 import {
   archivedAmong,
+  archivedIn,
   archivedWords,
   archivesRows,
   byIdReads,
@@ -28,6 +29,13 @@ describe('archivedActivities', () => {
     expect(['Task', 'event', 'TASK'].every(archivesRows)).toBe(true);
     expect(['Contact', 'Task__c', 'EventRelation'].some(archivesRows)).toBe(false);
     expect([...archivedAmong(['Contact', 'Task', 'Event'])]).toEqual(['Task', 'Event']);
+  });
+
+  it('counts the archived rows among those of an activity alone', () => {
+    const rows = [{ IsArchived: true }, { IsArchived: false }, {}];
+    expect(archivedIn('Task', rows)).toBe(1);
+    // A product has a flag of that name too, which hides it from no query.
+    expect(archivedIn('Product2', rows)).toBe(0);
   });
 
   it('reads a task through queryAll, with the options it was given, and follows its pages', async () => {

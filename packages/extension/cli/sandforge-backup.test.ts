@@ -871,6 +871,20 @@ describe('what a snapshot taken says', () => {
     });
   });
 
+  it('says how many of the tasks it holds the org has archived, a snapshot and a set of slices alike', () => {
+    const objects = [{ objectApiName: 'Task', recordCount: 3, archived: 1 }];
+    expect(snapshotTaken({ operationId: 'op-1', totalRecords: 3, objects })).toEqual({
+      line:
+        'snapshot op-1: 3 record(s) (--restore op-1 puts them back). Task: 1 archived record(s) ' +
+        'among them',
+      exitCode: 0,
+    });
+    const slices = { setId: 'set-1', size: 100, state: 'done', objects: [] } as never;
+    expect(snapshotTaken({ objects, slices }).line).toMatch(
+      /^set set-1: .*\. Task: 1 archived record\(s\) among them$/,
+    );
+  });
+
   it('says that no snapshot holds an object past a million records, and that --slices takes it whole, where it sent the user out to Data Export', () => {
     expect(
       snapshotTaken({

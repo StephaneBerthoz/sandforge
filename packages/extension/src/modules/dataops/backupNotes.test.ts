@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest';
+
+import { addNotes, countRows, listedNotes, notedObjects, notesWords } from './backupNotes.js';
+
+describe('what a backup says of the rows it holds', () => {
+  it('counts the archived tasks of each page', () => {
+    const read = { objectApiName: 'Task', recordCount: 0 };
+    countRows(read, [{ IsArchived: true }, { IsArchived: false }]);
+    countRows(read, [{ IsArchived: true }]);
+    expect(read).toEqual({ objectApiName: 'Task', recordCount: 3, archived: 2 });
+  });
+
+  it('adds up what the slices of a set say', () => {
+    const held = { objectApiName: 'Task' };
+    for (const slice of [{ archived: 2 }, {}, { archived: 1 }]) addNotes(held, slice);
+    expect(held).toEqual({ objectApiName: 'Task', archived: 3 });
+  });
+
+  it('is nothing for an object with nothing to say', () => {
+    const objects = [{ objectApiName: 'Contact' }, { objectApiName: 'Task', archived: 2 }];
+    expect(notedObjects(objects)).toEqual([{ objectApiName: 'Task', archived: 2 }]);
+    expect(notesWords(objects)).toEqual(['Task: 2 archived record(s) among them']);
+    expect(objects.map(listedNotes)).toEqual(['', '(2 archived)']);
+  });
+});

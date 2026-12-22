@@ -2395,6 +2395,7 @@
     "backupReadFailedUncounted": "{{object}} : {{read}} lignes lues — la lecture a échoué à cet endroit.",
     "backupNotReached": "{{object}} : non lu — la sauvegarde a échoué avant d'atteindre cet objet, et n'en contient aucune ligne.",
     "backupNotKeptEncrypted": "{{object}} : {{fields}} non conservés — champs chiffrés que l'utilisateur avec lequel SandForge se connecte voit masqués, faute de l'autorisation View Encrypted Data. Une restauration les laisse tels que l'org les contient.",
+    "backupArchived": "{{object}} : enregistrements archivés également conservés : {{n}}.",
     "restorePartialBadge": "Partielle",
     "backupExported": "Enregistrée dans {{path}}. Enregistrements par objet : {{records}}.",
     "restore": "Restaurer…",

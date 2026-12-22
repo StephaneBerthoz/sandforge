@@ -380,4 +380,49 @@ describe('DataOpsHandler — a backup of every field put back', () => {
       });
     });
   });
+
+  describe('the activities the org has archived', () => {
+    /** Three tasks, the last one archived by the org. */
+    async function backedUp(slices?: true): Promise<{ org: RestoreOrg; tasks: Row[] }> {
+      const tasks = [1, 2, 3].map((n) => ({
+        Id: `00T00000000000${n}AAA`,
+        Subject: 'as backed up',
+        IsArchived: n === 3,
+      }));
+      const org = new RestoreOrg([
+        new RestoreObject('Task', fieldsOf('Task', ['Id', 'Subject', 'IsArchived']), tasks),
+      ]);
+      await send('backup:execute', { objects: ['Task'], ...(slices ? { slices } : {}) }, 'bk-1');
+      return { org, tasks };
+    }
+
+    it.each([[undefined], [true as const]])(
+      'are held by a backup of tasks, which says how many (slices: %s)',
+      async (slices) => {
+        await backedUp(slices);
+        expect(last('dataops:backup:response')).toMatchObject({
+          totalRecords: 3,
+          objects: [{ objectApiName: 'Task', recordCount: 3, archived: 1 }],
+        });
+        expect(logged()).toContain('1 archived');
+      },
+    );
+
+    it('are put back when they changed since, and not written when they did not', async () => {
+      const { org, tasks } = await backedUp();
+      tasks[0].Subject = 'changed since';
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+      expect(org.sent.flatMap(({ rows }) => rows.map((row) => row.Id))).toEqual([tasks[0].Id]);
+      expect(last('dataops:rollback:response')).toMatchObject({ totalUnchanged: 2 });
+
+      tasks[2].Subject = 'changed since';
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-2');
+      expect(tasks[2].Subject).toBe('as backed up');
+      expect(last('dataops:rollback:response')).toMatchObject({
+        status: 'success',
+        totalRestored: 1,
+        totalUnchanged: 2,
+      });
+    });
+  });
 });

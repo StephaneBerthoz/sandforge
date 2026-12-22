@@ -1,11 +1,12 @@
 /**
- * The tasks and events an org archived, as a masking reads them.
+ * The tasks and events an org archived, as a masking and a backup read them.
  *
  * Salesforce archives activities by their age and leaves them out of a plain
  * query: a masking of every task masked the live ones alone, said it had
  * masked every record, and its verification, which read the same rows,
- * confirmed it. They are read through `queryAll`, which answers for the
- * recycle bin too: each statement keeps to the live rows.
+ * confirmed it; a backup of tasks held the live ones and said it held every
+ * record. They are read through `queryAll`, which answers for the recycle bin
+ * too: each statement keeps to the live rows.
  */
 import type { Connection } from 'jsforce';
 
@@ -29,6 +30,15 @@ export function archivesRows(objectApiName: string): boolean {
 /** Of `objects`, those a masking's snapshot reads through `queryAll`. */
 export function archivedAmong(objects: Iterable<string>): ReadonlySet<string> {
   return new Set([...objects].filter(archivesRows));
+}
+
+/** How many of `rows` of `objectApiName` the org has archived. */
+export function archivedIn(
+  objectApiName: string,
+  rows: ReadonlyArray<Record<string, unknown>>,
+): number {
+  if (!archivesRows(objectApiName)) return 0;
+  return rows.filter((row) => row.IsArchived === true).length;
 }
 
 /** `where`, kept to the live rows of a read through the recycle bin. */

@@ -26,6 +26,7 @@ import type {
 } from '@sandforge/shared';
 
 import type { ConfigStore } from '../../../core/storage/ConfigStore.js';
+import { notedObjects } from '../backupNotes.js';
 
 /** Key prefix of a set's manifest in the config store. */
 export const BACKUP_SET_PREFIX = 'backupSet:';
@@ -99,6 +100,8 @@ const objectSchema = z.object({
   done: z.boolean(),
   /** Rows past the last slice's end created while the run went on, said at its end. */
   tailLeft: countSchema.optional(),
+  /** Of a backup, the archived tasks or events among its slices' rows. */
+  archived: countSchema.optional(),
   slices: z.array(sliceSchema),
 });
 
@@ -249,6 +252,7 @@ export function backupSetSummaryOf(set: BackupSet): BackupSetSummary {
   const wheres = Object.fromEntries(
     set.objects.flatMap((o) => (o.where ? [[o.objectApiName, o.where] as const] : [])),
   );
+  const notes = notedObjects(set.objects);
   return {
     setId: set.setId,
     orgId: set.orgId,
@@ -263,6 +267,7 @@ export function backupSetSummaryOf(set: BackupSet): BackupSetSummary {
       o.slices.map((s) => sliceSummaryOf(o.objectApiName, s, set.size)),
     ),
     ...(Object.keys(wheres).length > 0 ? { wheres } : {}),
+    ...(notes.length > 0 ? { notes } : {}),
     ...(set.readAs ? { readAs: set.readAs } : {}),
   };
 }

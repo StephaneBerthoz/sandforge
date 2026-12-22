@@ -18,6 +18,7 @@ import { Icon } from '../../components/ui/Icon';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { ReadAsNotice } from '../../components/ui/ReadAsNotice';
 import { formatNumber, formatStoredDate, uiLocale } from '../../utils/formatters';
+import { BackupNotes } from './BackupNotes';
 import { RunStopControl } from './RunStopControl';
 import { SliceSetRow } from './SliceSetRow';
 import { DeleteQuestion } from './DeleteQuestion';
@@ -726,21 +727,7 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
                     <MaskingVerify orgId={orgId} backupId={backup.operationId} />
                   </div>
                 )}
-                {/* Kept, a mask was written back over the real value by a restore. */}
-                {backup.objectResults
-                  .filter((o) => (o.notKept ?? []).length > 0)
-                  .map((o) => (
-                    <p
-                      key={o.objectApiName}
-                      className="mt-2 text-xs text-status-warning"
-                      data-testid={`backup-not-kept-${backup.operationId}-${o.objectApiName}`}
-                    >
-                      {t('dataops.backupNotKeptEncrypted', {
-                        object: o.objectApiName,
-                        fields: (o.notKept ?? []).join(', '),
-                      })}
-                    </p>
-                  ))}
+                <BackupNotes id={backup.operationId} objects={backup.objectResults} />
               </CardBody>
             </Card>
             {onDelete &&

@@ -75,6 +75,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import {
   LIVE_ROWS,
   archivedAmong,
+  archivesRows,
   byIdReads,
   countArchived,
   liveRowsOf,
@@ -119,6 +120,7 @@ import {
 import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
 import type { SforceLimitInfo } from '../../core/common/sforceLimitParser.js';
 import { resolveOrgTier, getQueryLimits } from '../../core/common/queryLimits.js';
+import { addNotes, countRows, notesOf, notesWords } from '../../modules/dataops/backupNotes.js';
 import type { BackupRecord, BackupRecordStore } from '../../modules/dataops/BackupRecordStore.js';
 import { journalRootOf, orgNamesOf, readLocalCopies } from '../../modules/dataops/localCopies.js';
 import type { AnonymizationEngine } from '../../modules/dataops/AnonymizationEngine.js';
@@ -846,6 +848,7 @@ function heldOf(o: BackupObjectHeld): BackupObjectHeld & { truncated: boolean } 
     ...(o.orgCount !== undefined ? { orgCount: o.orgCount } : {}),
     ...(o.stoppedAt ? { stoppedAt: o.stoppedAt } : {}),
     ...(o.notKept && o.notKept.length > 0 ? { notKept: [...o.notKept] } : {}),
+    ...notesOf(o),
     ...(o.where ? { where: o.where } : {}),
   };
 }
@@ -1453,7 +1456,14 @@ interface SliceSnapshotAsk {
 
 /** What a slice's snapshot came to: the rows it holds and the last of them, or why it was not taken. */
 type SliceTaken =
-  | { rows: number; read: number; lastId?: string; sizeUsed: number; readSince?: string }
+  | {
+      rows: number;
+      read: number;
+      lastId?: string;
+      sizeUsed: number;
+      readSince?: string;
+      notes?: Partial<BackupObjectHeld>;
+    }
   | { failed: unknown; code: string; cancelled?: boolean };
 
 /**
@@ -2517,6 +2527,7 @@ export class DataOpsHandler implements DomainHandler {
           slice.sizeUsed = taken.sizeUsed;
           slice.takenAt = new Date().toISOString();
           slice.state = 'snapshotted';
+          addNotes(entry, taken.notes ?? {});
           keep();
           const step = `Backed up ${entry.objectApiName} slice ${index} (${taken.rows} records)`;
           sendOperationProgress(this.deps, operationId, 0, index, index, step);
@@ -2530,8 +2541,12 @@ export class DataOpsHandler implements DomainHandler {
         recordCount: o.slices.reduce((sum, sl) => sum + sl.rows, 0),
         truncated: !o.done,
         ...(o.done ? {} : { stoppedAt: 'failure' as const }),
+        ...notesOf(o),
         ...(o.where ? { where: o.where } : {}),
       }));
+      for (const words of notesWords(objects)) {
+        this.deps.log(`[INFO] backup ${operationId}: ${words}`);
+      }
       const totalRecords = objects.reduce((sum, o) => sum + o.recordCount, 0);
       const partial = set.state !== 'done';
       if (cancelled) {
@@ -2998,7 +3013,10 @@ export class DataOpsHandler implements DomainHandler {
             cap: slice?.size ?? cap,
             select: payload.fields?.get(safeObj),
             where,
-            scanAll: payload.scanAll?.has(safeObj) === true,
+            // A backup of every field holds the activities the org archived too.
+            scanAll:
+              payload.scanAll?.has(safeObj) === true ||
+              (payload.fields === undefined && archivesRows(safeObj)),
             ...(payload.origin === 'checkpoint' ? { stamp: CHECKPOINT_STAMP } : {}),
             whole: payload.failWhenTruncated === true || slice !== undefined,
             viewsEncrypted,
@@ -3040,6 +3058,9 @@ export class DataOpsHandler implements DomainHandler {
             `[WARN] backup of ${safeObj} stopped at the cap of ${cap} record(s): the object holds ` +
               `${read.orgCount ?? 'more'}.`,
           );
+        }
+        for (const words of slice ? [] : notesWords([read])) {
+          this.deps.log(`[INFO] backup ${operationId}: ${words}`);
         }
 
         report(
@@ -3442,7 +3463,7 @@ export class DataOpsHandler implements DomainHandler {
         if (typeof last === 'string') read.lastId = last;
         const kept = slice.skip ? rows.filter((row) => !slice.skip?.(row)) : rows;
         await writer.append(read.objectApiName, kept);
-        read.recordCount += kept.length;
+        countRows(read, kept);
         // Rows left out still count towards the slice's size: what it read.
         read.readCount = (read.readCount ?? 0) + rows.length;
         if (truncated || next === undefined) return;
@@ -3457,7 +3478,7 @@ export class DataOpsHandler implements DomainHandler {
         throw pastTheCap(safeObj, read.orgCount, limits.cap);
       }
       await writer.append(read.objectApiName, rows);
-      read.recordCount += rows.length;
+      countRows(read, rows);
       if (truncated) {
         read.truncated = true;
         read.stoppedAt = 'cap';
@@ -4624,6 +4645,12 @@ export class DataOpsHandler implements DomainHandler {
       let runForgotten = false;
       /** Per object, the records left as they are, changed since the Sync run. */
       const keptChanged: Array<{ objectApiName: string; count: number }> = [];
+      const orgRows = {
+        query: async (soql: string, options?: { scanAll?: boolean }) => {
+          const answer = await conn.query<Record<string, unknown>>(soql, options);
+          return { totalSize: answer.totalSize, records: answer.records };
+        },
+      };
       // Each part read once, by its own turn or by that of a part whose
       // records point at its own.
       const partsRead = new Map<RestorePart, Promise<PartRead>>();
@@ -4656,17 +4683,7 @@ export class DataOpsHandler implements DomainHandler {
           for await (const batch of batches) {
             for (const row of batch) if (typeof row.Id === 'string') ids.push(row.Id);
           }
-          const changed = await changedSinceRun(
-            {
-              query: async (soql, options) => {
-                const answer = await conn.query<Record<string, unknown>>(soql, options);
-                return { records: answer.records };
-              },
-            },
-            safeObj,
-            ids,
-            runEnd,
-          );
+          const changed = await changedSinceRun(orgRows, safeObj, ids, runEnd);
           if (changed.size > 0) {
             keptChanged.push({ objectApiName: safeObj, count: changed.size });
             batches = withoutRecords(batches, changed);
@@ -5921,6 +5938,7 @@ export class DataOpsHandler implements DomainHandler {
           ...(read?.lastId !== undefined ? { lastId: read.lastId } : {}),
           sizeUsed: size,
           ...(readSince !== undefined ? { readSince } : {}),
+          ...(read ? { notes: notesOf(read) } : {}),
         };
       }
       if (outcome.cancelled)

@@ -678,6 +678,26 @@ export interface SliceSummary {
   restoredAt?: string;
 }
 
+/**
+ * What a backup, or a set of slices, says of the rows it holds of an object,
+ * beside their count.
+ */
+export interface BackupObjectNotes {
+  objectApiName: string;
+  /**
+   * The classic encrypted fields of the object the user the backup read it as
+   * reads masked, lacking View Encrypted Data: not kept, so a restore leaves
+   * them as the org holds them. Kept, the mask was the value from before, and
+   * a restore wrote it back over the real one. Absent when none.
+   */
+  notKept?: string[];
+  /**
+   * Of tasks or events, how many of its rows the org has archived, which a
+   * plain query leaves out. Absent when none.
+   */
+  archived?: number;
+}
+
 /** A set of slices of an org, as the backup listing gives it: one row whatever its slices. */
 export interface BackupSetSummary {
   setId: string;
@@ -694,6 +714,8 @@ export interface BackupSetSummary {
   slices: SliceSummary[];
   /** Per object, the filter its rows were held to. */
   wheres?: Record<string, string>;
+  /** The objects a backup in slices has something to say of, beside their rows. */
+  notes?: BackupObjectNotes[];
   /** What DataOps erased of a person since the set began, as a backup's listing says it. */
   erasedSince?: RewindErasedSince;
   /**

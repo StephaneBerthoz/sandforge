@@ -193,6 +193,8 @@ describe('what a restore and a listing read of a set of slices, from the store a
         'to 100  240 record(s)  masking, done  expires 2026-12-02',
     );
     expect(setLine(set, 0)).toMatch(/kept \(--max-age-days 0\)$/);
+    const tasks = { ...set.objects[0], objectApiName: 'Task', where: undefined, archived: 2 };
+    expect(setLine({ ...set, objects: [tasks] }, 30)).toContain('  Task(2 archived)  ');
   });
 
   it('lists a backup in slices that is not done as partial, a masking set left open as open', () => {

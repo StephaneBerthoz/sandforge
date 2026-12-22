@@ -22,6 +22,7 @@ import {
   slicesOf,
   type BackupSet,
 } from '../src/modules/dataops/slices/backupSet.js';
+import { listedNotes } from '../src/modules/dataops/backupNotes.js';
 import { erasedSinceKept, erasuresOf } from '../src/modules/dataops/restoreErasure.js';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -372,7 +373,11 @@ export function setLine(set: BackupSet, days: number): string {
   const slices = slicesOf(set);
   const records = slices.reduce((sum, s) => sum + s.rows, 0);
   const objects = set.objects
-    .map((o) => `${o.objectApiName}${o.where !== undefined ? ` (where ${o.where})` : ''}`)
+    .map(
+      (o) =>
+        `${o.objectApiName}${listedNotes(o)}` +
+        (o.where !== undefined ? ` (where ${o.where})` : ''),
+    )
     .join(', ');
   const expires = setExpiresAt(set, days);
   return (

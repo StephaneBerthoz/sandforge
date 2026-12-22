@@ -4,6 +4,7 @@ import type { AutomaticMaskingPlan } from '../automaticMasking.types.js';
 import type { RunAnonymizationMode } from '../../utils/anonymization-mode.js';
 import type {
   AnonymizationTemplateRuleConfig,
+  BackupObjectNotes,
   BackupStatus,
   CleanupRecommendation,
   CleanupScanResult,
@@ -102,8 +103,7 @@ export interface BackupListResult extends BaseMessage {
 export type BackupStopReason = 'cap' | 'failure' | 'not_reached';
 
 /** One object of a backup, as the backup's metadata records it. */
-export interface BackupObjectHeld {
-  objectApiName: string;
+export interface BackupObjectHeld extends BackupObjectNotes {
   /** Rows the backup holds of it. */
   recordCount: number;
   /** Whether the object held more rows than the backup read, or the backup never read it. */
@@ -119,13 +119,6 @@ export interface BackupObjectHeld {
    * tier's bound (2,000 rows on a sandbox, 500 on production).
    */
   stoppedAt?: BackupStopReason;
-  /**
-   * The classic encrypted fields of the object the user the backup read it as
-   * reads masked, lacking View Encrypted Data: not kept, so a restore leaves
-   * them as the org holds them. Kept, the mask was the value from before, and
-   * a restore wrote it back over the real one. Absent when none.
-   */
-  notKept?: string[];
   /**
    * The filter the backup held the object's rows to: it holds the rows under
    * it, not the object, and a masking's coverage does not count it as

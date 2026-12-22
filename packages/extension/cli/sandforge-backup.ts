@@ -47,6 +47,7 @@ import {
 import { restoreErasureRefusal } from '../src/modules/dataops/restoreErasure.js';
 import { join } from 'node:path';
 import type {
+  BackupObjectNotes,
   BackupSetSummary,
   DataOpsAutomationAnswer,
   DataOpsWriteAccord,
@@ -64,6 +65,7 @@ import { loadOrg } from './sfSession.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { DataOpsHandler } from '../src/bridge/handlers/DataOpsHandler.js';
 import { BackupRecordStore, nodeBackupFiles } from '../src/modules/dataops/BackupRecordStore.js';
+import { listedNotes, notesWords } from '../src/modules/dataops/backupNotes.js';
 import { backupMaxAgeDays } from '../src/modules/dataops/backupRetention.js';
 import { backupSetSummaryOf, type BackupSet } from '../src/modules/dataops/slices/backupSet.js';
 import { fileRunKeys } from '../src/modules/dataops/slices/runKeyStore.js';
@@ -801,14 +803,15 @@ interface ListedSnapshot {
   origin?: string;
   /** Whether the user it read the org as held View All Data; absent from those kept before. */
   readAs?: ReadAs;
-  objects: Array<{
-    objectApiName: string;
-    recordCount: number;
-    orgCount?: number;
-    stoppedAt?: string;
-    /** The filter the snapshot held the object's records to. */
-    where?: string;
-  }>;
+  objects: Array<
+    BackupObjectNotes & {
+      recordCount: number;
+      orgCount?: number;
+      stoppedAt?: string;
+      /** The filter the snapshot held the object's records to. */
+      where?: string;
+    }
+  >;
 }
 
 /** Whether two Organization Ids name one org: the 15-character id and its 18-character form alike. */
@@ -840,6 +843,7 @@ function snapshotLine(meta: ListedSnapshot): string {
     (o) =>
       `${o.objectApiName}:${o.recordCount}` +
       (o.stoppedAt !== undefined ? `/${o.orgCount ?? '?'}(${o.stoppedAt})` : '') +
+      listedNotes(o) +
       (o.where !== undefined ? `(where ${o.where})` : ''),
   );
   const bound = readAsListed(meta.readAs);
@@ -917,22 +921,29 @@ interface TakenSnapshot {
   partial?: unknown;
   /** Of a backup in slices, its set. */
   slices?: SliceSetResult;
-  objects?: Array<{
-    objectApiName: string;
-    recordCount: number;
-    truncated?: boolean;
-    orgCount?: number;
-    stoppedAt?: string;
-  }>;
+  objects?: Array<
+    BackupObjectNotes & {
+      recordCount: number;
+      truncated?: boolean;
+      orgCount?: number;
+      stoppedAt?: string;
+    }
+  >;
 }
 
 /**
  * What a snapshot taken says, and the code it leaves: 3 when it holds fewer
  * records of an object than the org has — stopped at --max-records, or before
- * the object — since a restore of it puts back only those. Exported so it can
- * be tested.
+ * the object — since a restore of it puts back only those; and what there is
+ * to say of the records it holds. Exported so it can be tested.
  */
 export function snapshotTaken(payload: TakenSnapshot): { line: string; exitCode: number } {
+  const { line, exitCode } = heldByTaken(payload);
+  return { line: [line, ...notesWords(payload.objects ?? [])].join('. '), exitCode };
+}
+
+/** What a snapshot taken holds, and the code it leaves. */
+function heldByTaken(payload: TakenSnapshot): { line: string; exitCode: number } {
   const id = String(payload.operationId ?? '?');
   const short = (payload.objects ?? []).filter((o) => o.truncated === true);
   if (payload.slices !== undefined) return setTaken(payload.slices, short);

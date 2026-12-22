@@ -4,6 +4,7 @@ import type { BackupSetSummary, SliceState, SliceSummary } from '@sandforge/shar
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { formatNumber, formatStoredDate, uiLocale } from '../../utils/formatters';
+import { BackupNotes } from './BackupNotes';
 import { DeleteQuestion } from './DeleteQuestion';
 
 /** The word for where a slice stands, in the interface language. */
@@ -212,6 +213,7 @@ export const SliceSetRow: React.FC<SliceSetRowProps> = ({
           })}
         </p>
       )}
+      <BackupNotes id={set.setId} objects={set.notes ?? []} />
       {openRun && onRestore && (
         <p id={heldId} className="text-xs text-text-primary" data-testid={`${testId}-held`}>
           {t('dataops.slices.set.openHeld')}
