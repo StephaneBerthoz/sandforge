@@ -82,7 +82,7 @@ async function pickObject(apiName: string, fields: unknown[]): Promise<void> {
 }
 
 /** Choose a file, and wait for its preview to show `shows`. */
-async function pickFile(content: BlobPart, shows: string): Promise<void> {
+async function pickFile(content: BlobPart, shows: string | RegExp): Promise<void> {
   fireEvent.change(screen.getByTestId('file-input'), {
     target: { files: [new File([content], 'export.csv', { type: 'text/csv' })] },
   });
@@ -253,5 +253,43 @@ describe('CsvUploadWizard, from the file to the import', () => {
     expect(screen.getByTestId('csv-unlisted-values').textContent).toBe(
       "3 values are not in their picklist's list (LeadSource, Rating). These picklists take other values, so the import writes them as the file holds them.",
     );
+  });
+
+  it('refuses a file whose rows run together or are shifted, says the line, and takes it once corrected', async () => {
+    // Five rows of the first file were read as two, and nothing said so.
+    render(<CsvUploadWizard onBack={vi.fn()} />);
+    await pickOrg();
+    await pickObject('Account', [field('Name'), field('City')]);
+
+    await pickFile('Name,City\nAcme,Lyon\n"Chez Paul" SARL,Paris\nBeta,Nice\n', /line 3/);
+    expect(screen.queryByTestId('csv-preview')).toBeNull();
+    expect(next().disabled).toBe(true);
+
+    await pickFile('Name,City\nDupont, Fils et Cie,Paris\nBeta,Nice\n', /line 2/);
+    expect(screen.queryByTestId('csv-preview')).toBeNull();
+    expect(next().disabled).toBe(true);
+
+    await pickFile(
+      'Name,City\n"Dupont, Fils et Cie",Paris\n"""Chez Paul"" SARL",Paris\n',
+      '"Chez Paul" SARL',
+    );
+    expect(screen.queryByTestId('csv-error')).toBeNull();
+    expect(screen.getByText('Dupont, Fils et Cie')).toBeDefined();
+    expect(next().disabled).toBe(false);
+  });
+
+  it('says above the preview which rows hold fewer cells than the header, and lets them through', async () => {
+    render(<CsvUploadWizard onBack={vi.fn()} />);
+    await pickOrg();
+    await pickObject('Account', [field('Name'), field('City')]);
+    await pickFile('Name,City\nAcme\nBeta,Nice\n', 'Acme');
+
+    expect(screen.getByTestId('csv-file-notes').textContent).toBe(
+      '1 row holds fewer cells than the header (line 2): the missing cells are read as empty.',
+    );
+    expect(next().disabled).toBe(false);
+
+    await pickFile('Name,City\nGamma,Metz\n', 'Gamma');
+    expect(screen.queryByTestId('csv-file-notes')).toBeNull();
   });
 });

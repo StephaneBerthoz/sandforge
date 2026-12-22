@@ -12,29 +12,8 @@ import { CSV_IMPORT_MAX_COLUMNS, CSV_IMPORT_MAX_ROWS } from '@sandforge/shared';
 /* Mocks                                                                       */
 /* -------------------------------------------------------------------------- */
 
-vi.mock('papaparse', () => ({
-  default: {
-    parse: vi.fn((input: string, opts?: { preview?: number }) => {
-      const lines = input
-        .replace(/^\uFEFF/, '')
-        .split('\n')
-        .filter(Boolean);
-      const headerLine = lines[0] ?? '';
-      const fields = headerLine.split(',');
-      const dataLines = lines.slice(1);
-      const limited = opts?.preview ? dataLines.slice(0, opts.preview) : dataLines;
-      const data = limited.map((line) => {
-        const values = line.split(',');
-        const row: Record<string, string> = {};
-        fields.forEach((f, i) => {
-          row[f] = values[i] ?? '';
-        });
-        return row;
-      });
-      return { data, meta: { fields } };
-    }),
-  },
-}));
+// The parser of the product, its calls counted.
+vi.mock('papaparse', { spy: true });
 
 const mockMutate = vi.fn();
 const mockReset = vi.fn();

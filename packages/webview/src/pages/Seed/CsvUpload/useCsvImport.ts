@@ -1,6 +1,5 @@
 import { useState, useCallback, useMemo } from 'react';
 import type { TFunction } from 'i18next';
-import Papa from 'papaparse';
 import type {
   CsvColumnMapping,
   CsvValidationResult,
@@ -14,6 +13,8 @@ import { useBridgeMutation } from '../../../hooks/useBridgeMutation';
 import { useStoppedRunCheckpoint } from '../../../hooks/useStoppedRunCheckpoint';
 import { WRITE_RUN_TIMEOUT_MS } from '../../../hooks/writeRunTimeout';
 import { formatNumber } from '../../../utils/formatters';
+import { parseCsv } from './csvFile';
+import type { CsvFileRefusal, NamedRows } from './csvFile';
 
 /** Step in the CSV import wizard. */
 export type CsvImportStep = 'upload' | 'map' | 'validate' | 'execute';
@@ -67,6 +68,8 @@ export interface CsvImportState {
   headers: string[];
   /** All parsed rows from the CSV. */
   parsedRows: Record<string, string>[];
+  /** What the file holds that the import reads otherwise than one may expect, in words. */
+  fileNotes: string[];
   /** First 10 rows for preview display. */
   previewRows: Record<string, string>[];
   /** Column mappings between CSV headers and Salesforce fields. */
@@ -198,6 +201,20 @@ function csvFieldsOf(fields: DescribedFields): SeedFieldInfo[] {
   }));
 }
 
+/** The lines a message names, with a mark when there are others. */
+function linesSaid({ count, lines }: NamedRows): string {
+  return lines.join(', ') + (count > lines.length ? '…' : '');
+}
+
+/** Why none of a file is kept, and what to correct before choosing it again. */
+function refusalWords(t: TFunction, refusal: CsvFileRefusal): string {
+  if (refusal.refused === 'quotes') {
+    return t('seed.csv.wizard.brokenQuotes', { line: formatNumber(refusal.line) });
+  }
+  const { rows } = refusal;
+  return t('seed.csv.wizard.tooManyCells', { count: rows.count, lines: linesSaid(rows) });
+}
+
 /** The mappings of the columns mapped to a field: the only ones an import sends. */
 function mappedColumns(mappings: readonly CsvColumnMapping[]): CsvColumnMapping[] {
   return mappings.filter((mapping) => mapping.sfFieldApiName !== '');
@@ -232,6 +249,7 @@ export function useCsvImport(t: TFunction): CsvImportState {
   const [headers, setHeaders] = useState<string[]>([]);
   const [parsedRows, setParsedRows] = useState<Record<string, string>[]>([]);
   const [previewRows, setPreviewRows] = useState<Record<string, string>[]>([]);
+  const [fileNotes, setFileNotes] = useState<string[]>([]);
   const [columnMappings, setColumnMappings] = useState<CsvColumnMapping[]>([]);
   const [targetOrgId, setTargetOrgId] = useState('');
   const [targetObjectApiName, setTargetObjectApiName] = useState('');
@@ -274,33 +292,48 @@ export function useCsvImport(t: TFunction): CsvImportState {
 
         // Parsed once: the preview is the first rows of the whole parse. The
         // file was parsed twice, the second time whole.
-        const result = Papa.parse<Record<string, string>>(cleanText, {
-          header: true,
-          dynamicTyping: false,
-          skipEmptyLines: true,
-        });
+        const read = parseCsv(cleanText);
 
+        /** Keep none of the file, and say why. */
+        const refuse = (why: string): void => {
+          setHeaders([]);
+          setPreviewRows([]);
+          setParsedRows([]);
+          setFileNotes([]);
+          setError(why);
+        };
+        if ('refused' in read) {
+          refuse(refusalWords(t, read));
+          return;
+        }
         /*
          * A file past what one import takes is refused as it is read, in words.
          * The host refused it only at Validate, once every column had been
          * mapped, as "Invalid payload — records: Too big".
          */
-        if (result.data.length > CSV_IMPORT_MAX_ROWS) {
-          setHeaders([]);
-          setPreviewRows([]);
-          setParsedRows([]);
-          setError(
+        if (read.rows.length > CSV_IMPORT_MAX_ROWS) {
+          refuse(
             t('seed.csv.wizard.tooManyRows', {
-              rows: formatNumber(result.data.length),
+              rows: formatNumber(read.rows.length),
               max: formatNumber(CSV_IMPORT_MAX_ROWS),
             }),
           );
           return;
         }
         setError(null);
-        setHeaders(result.meta.fields ?? []);
-        setPreviewRows(result.data.slice(0, 10));
-        setParsedRows(result.data);
+        setHeaders(read.headers);
+        setPreviewRows(read.rows.slice(0, 10));
+        setParsedRows(read.rows);
+        setFileNotes(
+          read.shortRows
+            ? [
+                t('seed.csv.wizard.missingCells', {
+                  count: read.shortRows.count,
+                  lines: linesSaid(read.shortRows),
+                }),
+              ]
+            : [],
+        );
       };
       reader.readAsText(selectedFile);
     },
@@ -474,6 +507,7 @@ export function useCsvImport(t: TFunction): CsvImportState {
     setHeaders([]);
     setParsedRows([]);
     setPreviewRows([]);
+    setFileNotes([]);
     setColumnMappings([]);
     setTargetOrgId('');
     setTargetObjectApiName('');
@@ -496,6 +530,7 @@ export function useCsvImport(t: TFunction): CsvImportState {
     headers,
     parsedRows,
     previewRows,
+    fileNotes,
     columnMappings,
     columnsOverLimit,
     targetOrgId,

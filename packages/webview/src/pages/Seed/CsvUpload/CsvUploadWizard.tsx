@@ -252,6 +252,17 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
               disabled={!csv.targetOrgId}
             />
 
+            {csv.fileNotes.length > 0 && (
+              <div
+                className="flex flex-col gap-1 text-xs text-status-warning"
+                role="note"
+                data-testid="csv-file-notes"
+              >
+                {csv.fileNotes.map((note) => (
+                  <p key={note}>{note}</p>
+                ))}
+              </div>
+            )}
             {csv.previewRows.length > 0 && (
               <CsvPreview
                 headers={csv.headers}

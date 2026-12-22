@@ -1001,7 +1001,12 @@
         "writeDeclined": "Canceló la importación antes de que escribiera nada. No se escribió nada en la org de destino.",
         "keepContactPointsHint": "Desactivado, la importación escribe cada dirección de correo bajo .invalid y cada número de teléfono como uno ficticio, de modo que lo que la automatización de la org de destino les envía no llega a nadie. Eso no cubre a los propietarios de los registros, los registros que ya están en la org de destino ni una dirección que nombre una alerta.",
         "unlistedValues_one": "{{count}} valor no está en su lista de selección ({{fields}}). La lista acepta otros valores, así que la importación lo escribe tal como está en el archivo.",
-        "unlistedValues_other": "{{count}} valores no están en su lista de selección ({{fields}}). Estas listas aceptan otros valores, así que la importación los escribe tal como están en el archivo."
+        "unlistedValues_other": "{{count}} valores no están en su lista de selección ({{fields}}). Estas listas aceptan otros valores, así que la importación los escribe tal como están en el archivo.",
+        "brokenQuotes": "El archivo no se puede leer a partir de la línea {{line}}: hay unas comillas sin cerrar, o seguidas de texto, y las filas siguientes se mezclan. Dentro de un valor entre comillas, duplique cada comilla: \"Chez \"\"Paul\"\" SARL\". Corrija el archivo y selecciónelo de nuevo. No se ha conservado nada de él.",
+        "tooManyCells_one": "{{count}} fila contiene más celdas que columnas tiene el encabezado (línea {{lines}}). Es posible que un valor contenga el separador sin ir entre comillas, lo que desplaza una columna las celdas siguientes. Ponga ese valor entre comillas, o quite el separador sobrante, y seleccione de nuevo el archivo. No se ha conservado nada de él.",
+        "tooManyCells_other": "{{count}} filas contienen más celdas que columnas tiene el encabezado (líneas {{lines}}). Es posible que un valor contenga el separador sin ir entre comillas, lo que desplaza una columna las celdas siguientes. Ponga esos valores entre comillas, o quite los separadores sobrantes, y seleccione de nuevo el archivo. No se ha conservado nada de él.",
+        "missingCells_one": "{{count}} fila contiene menos celdas que el encabezado (línea {{lines}}): las celdas que faltan se leen como vacías.",
+        "missingCells_other": "{{count}} filas contienen menos celdas que el encabezado (líneas {{lines}}): las celdas que faltan se leen como vacías."
       }
     },
     "modeSelect": {

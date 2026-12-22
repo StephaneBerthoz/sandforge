@@ -1001,7 +1001,12 @@
         "writeDeclined": "Vous avez annulé l'import avant qu'il n'écrive quoi que ce soit. Rien n'a été écrit dans l'org cible.",
         "keepContactPointsHint": "Désactivé, l'import écrit chaque adresse e-mail sous .invalid et chaque numéro de téléphone sous la forme d'un numéro fictif : ce que l'automatisation de l'org cible leur envoie n'atteint personne. Cela ne couvre ni les propriétaires des enregistrements, ni les enregistrements déjà dans l'org cible, ni une adresse que nomme une alerte.",
         "unlistedValues_one": "{{count}} valeur n'est pas dans sa liste de sélection ({{fields}}). Cette liste accepte d'autres valeurs : l'import l'écrit telle qu'elle est dans le fichier.",
-        "unlistedValues_other": "{{count}} valeurs ne sont pas dans leur liste de sélection ({{fields}}). Ces listes acceptent d'autres valeurs : l'import les écrit telles qu'elles sont dans le fichier."
+        "unlistedValues_other": "{{count}} valeurs ne sont pas dans leur liste de sélection ({{fields}}). Ces listes acceptent d'autres valeurs : l'import les écrit telles qu'elles sont dans le fichier.",
+        "brokenQuotes": "Le fichier ne peut pas être lu à partir de la ligne {{line}} : un guillemet n'y est pas fermé, ou est suivi de texte, et les lignes suivantes se confondent. Dans une valeur entre guillemets, doublez chaque guillemet : \"Chez \"\"Paul\"\" SARL\". Corrigez le fichier, puis choisissez-le à nouveau. Rien n'en a été gardé.",
+        "tooManyCells_one": "{{count}} ligne contient plus de cellules que l'en-tête n'a de colonnes (ligne {{lines}}). Une valeur y contient peut-être le séparateur sans être entre guillemets, ce qui décale les cellules suivantes d'une colonne. Mettez cette valeur entre guillemets, ou retirez le séparateur en trop, puis choisissez à nouveau le fichier. Rien n'en a été gardé.",
+        "tooManyCells_other": "{{count}} lignes contiennent plus de cellules que l'en-tête n'a de colonnes (lignes {{lines}}). Une valeur y contient peut-être le séparateur sans être entre guillemets, ce qui décale les cellules suivantes d'une colonne. Mettez ces valeurs entre guillemets, ou retirez les séparateurs en trop, puis choisissez à nouveau le fichier. Rien n'en a été gardé.",
+        "missingCells_one": "{{count}} ligne contient moins de cellules que l'en-tête (ligne {{lines}}) : les cellules manquantes sont lues comme vides.",
+        "missingCells_other": "{{count}} lignes contiennent moins de cellules que l'en-tête (lignes {{lines}}) : les cellules manquantes sont lues comme vides."
       }
     },
     "modeSelect": {

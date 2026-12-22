@@ -1001,7 +1001,12 @@
         "writeDeclined": "Você cancelou a importação antes que ela gravasse qualquer coisa. Nada foi gravado na org de destino.",
         "keepContactPointsHint": "Desativado, a importação grava cada endereço de e-mail sob .invalid e cada número de telefone como um número fictício, para que o que a automação da org de destino lhes envia não alcance ninguém. Isso não cobre os proprietários dos registros, os registros que já estão na org de destino nem um endereço que um alerta nomeie.",
         "unlistedValues_one": "{{count}} valor não está na sua lista de opções ({{fields}}). A lista aceita outros valores, então a importação o grava como está no arquivo.",
-        "unlistedValues_other": "{{count}} valores não estão na sua lista de opções ({{fields}}). Essas listas aceitam outros valores, então a importação os grava como estão no arquivo."
+        "unlistedValues_other": "{{count}} valores não estão na sua lista de opções ({{fields}}). Essas listas aceitam outros valores, então a importação os grava como estão no arquivo.",
+        "brokenQuotes": "Não é possível ler o arquivo a partir da linha {{line}}: há aspas que não foram fechadas, ou seguidas de texto, e as linhas seguintes se misturam. Dentro de um valor entre aspas, duplique cada aspa: \"Chez \"\"Paul\"\" SARL\". Corrija o arquivo e escolha-o novamente. Nada dele foi mantido.",
+        "tooManyCells_one": "{{count}} linha tem mais células do que o cabeçalho tem colunas (linha {{lines}}). Um valor pode conter o separador sem estar entre aspas, o que desloca as células seguintes em uma coluna. Coloque esse valor entre aspas, ou remova o separador a mais, e escolha o arquivo novamente. Nada dele foi mantido.",
+        "tooManyCells_other": "{{count}} linhas têm mais células do que o cabeçalho tem colunas (linhas {{lines}}). Um valor pode conter o separador sem estar entre aspas, o que desloca as células seguintes em uma coluna. Coloque esses valores entre aspas, ou remova os separadores a mais, e escolha o arquivo novamente. Nada dele foi mantido.",
+        "missingCells_one": "{{count}} linha tem menos células do que o cabeçalho (linha {{lines}}): as células que faltam são lidas como vazias.",
+        "missingCells_other": "{{count}} linhas têm menos células do que o cabeçalho (linhas {{lines}}): as células que faltam são lidas como vazias."
       }
     },
     "modeSelect": {

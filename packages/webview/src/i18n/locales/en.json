@@ -1001,7 +1001,12 @@
         "writeDeclined": "You cancelled the import before it wrote anything. Nothing was written to the target org.",
         "keepContactPointsHint": "Off, the import writes every email address under .invalid and every phone number as a fictional one, so what the target org's automation sends to them reaches no one. That leaves out the records' owners, the records already in the target org and an address an alert names.",
         "unlistedValues_one": "{{count}} value is not in its picklist's list ({{fields}}). The picklist takes other values, so the import writes it as the file holds it.",
-        "unlistedValues_other": "{{count}} values are not in their picklist's list ({{fields}}). These picklists take other values, so the import writes them as the file holds them."
+        "unlistedValues_other": "{{count}} values are not in their picklist's list ({{fields}}). These picklists take other values, so the import writes them as the file holds them.",
+        "brokenQuotes": "The file cannot be read from line {{line}} on: a quotation mark there is not closed, or has text right after it, so the rows below run together. Inside a value between quotation marks, write each quotation mark twice: \"Chez \"\"Paul\"\" SARL\". Correct the file, then choose it again. Nothing of it was kept.",
+        "tooManyCells_one": "{{count}} row holds more cells than the header has columns (line {{lines}}). A value there may hold the separator with no quotation marks around it, which moves the cells after it one column over. Put that value between quotation marks, or remove the extra separator, then choose the file again. Nothing of it was kept.",
+        "tooManyCells_other": "{{count}} rows hold more cells than the header has columns (lines {{lines}}). A value there may hold the separator with no quotation marks around it, which moves the cells after it one column over. Put those values between quotation marks, or remove the extra separators, then choose the file again. Nothing of it was kept.",
+        "missingCells_one": "{{count}} row holds fewer cells than the header (line {{lines}}): the missing cells are read as empty.",
+        "missingCells_other": "{{count}} rows hold fewer cells than the header (lines {{lines}}): the missing cells are read as empty."
       }
     },
     "modeSelect": {
