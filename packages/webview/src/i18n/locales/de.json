@@ -2277,6 +2277,8 @@
       "unknownOperation": "Ausgelassen: „{{detail}}“ ist keine Operation von SFDMU, das es als Readonly liest.",
       "deletesElsewhere": "Ausgelassen: {{detail}} löscht in der Quell-Org oder entlang einer Hierarchie, und Sync tut beides nicht.",
       "mockAllFields": "Ausgelassen: SFDMU schreibt Fantasiewerte in alle seine Felder. Sync schreibt keine Fantasiewerte und würde die echten kopieren. Um das Objekt zu kopieren, nennen Sie in den mockFields des Exports nur die Felder, die wegbleiben sollen: Sync lässt sie beim Schreiben weg.",
+      "notCopied": "Ausgelassen: Sync kopiert dieses Objekt nicht. Keine Kopie schreibt Benutzer und ihre Zugriffe, Metadaten, den Verlauf eines Datensatzes, Feed- oder Freigabezeilen, Dateiobjekte oder die Datensätze, die die Plattform für sich behält. Der Datensatztyp der anderen Objekte wird weiterhin über seinen Namen gefunden.",
+      "csvSource": "Ausgelassen: Der Export liest seine Datensätze aus {{detail}} (useSourceCSVFile), Sync liest sie in der Quell-Org. Um die Datei in eine Org zu laden, nutzen Sie den CSV-Upload von Seed.",
       "duplicate": "Ein späterer Eintrag dieses Objekts, {{detail}}, wurde ausgelassen: Eine Sync-Konfiguration enthält ein Objekt nur einmal. Importieren Sie diesen Eintrag einzeln, um ihn auszuführen.",
       "delete": "{{detail}} wirkt hier anders. SFDMU löscht, was seine Query im Ziel auswählt. Sync löscht in den Papierkorb die Datensätze des Ziels, die die in der Quelle gelesenen IDs tragen. In Sync öffnen zeigt über Synchronisierung starten, was jedes Objekt tut: Lesen Sie es vor der Ausführung.",
       "updateKey": "Sync findet jeden zu aktualisierenden Datensatz über {{detail}}, wie SFDMU. Ein Datensatz, den das Ziel nicht oder doppelt hat, wird abgelehnt.",

@@ -122,6 +122,10 @@ function importNoteMessage(
       return t('migration.notes.deletesElsewhere', { detail });
     case 'mockAllFields':
       return t('migration.notes.mockAllFields');
+    case 'notCopied':
+      return t('migration.notes.notCopied');
+    case 'csvSource':
+      return t('migration.notes.csvSource', { detail });
     case 'duplicate':
       return t('migration.notes.duplicate', { detail });
     case 'delete':

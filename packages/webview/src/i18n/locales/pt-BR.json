@@ -2277,6 +2277,8 @@
       "unknownOperation": "Deixado de fora: “{{detail}}” não é uma operação do SFDMU, que o lê como Readonly.",
       "deletesElsewhere": "Deixado de fora: {{detail}} exclui na org de origem ou ao longo de uma hierarquia, e o Sync não faz nenhum dos dois.",
       "mockAllFields": "Deixado de fora: o SFDMU grava valores fictícios em todos os seus campos. O Sync não grava valores fictícios e copiaria os reais. Para copiar o objeto, nomeie nos mockFields da exportação apenas os campos a deixar de fora: o Sync os deixa fora da gravação.",
+      "notCopied": "Deixado de fora: o Sync não copia este objeto. Nenhuma cópia grava usuários e seus acessos, metadados, o histórico de um registro, linhas de feed ou de compartilhamento, objetos de arquivo, nem os registros que a plataforma guarda para si. O tipo de registro dos outros objetos continua sendo encontrado pelo nome.",
+      "csvSource": "Deixado de fora: a exportação lê os registros dele de {{detail}} (useSourceCSVFile), e o Sync os lê na org de origem. Para carregar o arquivo em uma org, use o Upload CSV do Seed.",
       "duplicate": "Uma entrada posterior deste objeto, {{detail}}, foi deixada de fora: uma configuração do Sync contém um objeto uma única vez. Importe essa entrada sozinha para executá-la.",
       "delete": "{{detail}} não age da mesma forma aqui. O SFDMU exclui o que sua query seleciona no destino. O Sync exclui, para a lixeira, os registros do destino que têm os ids lidos na origem. Abrir no Sync diz o que cada objeto faz acima de Executar a sincronização: leia antes de executar.",
       "updateKey": "O Sync encontra cada registro a atualizar por {{detail}}, como o SFDMU. Um registro que o destino não tem, ou tem duas vezes, é recusado.",

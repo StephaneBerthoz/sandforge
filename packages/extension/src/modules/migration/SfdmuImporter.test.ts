@@ -756,6 +756,36 @@ describe('SfdmuImporter', () => {
       expect(config.objects.map((object) => object.objectApiName)).toEqual(['Case']);
       expect(notes).toContainEqual({ code: 'noQuery', object: 'Account' });
     });
+
+    it('leaves out what Sync does not copy, and imports the rest', async () => {
+      // Kept, one record type in the export refused the whole configuration at
+      // the save, its accounts with it.
+      const { config, notes } = await importing([
+        { query: 'SELECT Id, DeveloperName FROM RecordType', operation: 'Upsert' },
+        { query: 'SELECT Id, IsoCode FROM CurrencyType', operation: 'Insert' },
+        { query: 'SELECT Id, Name FROM Account', operation: 'Insert' },
+      ]);
+
+      expect(config.objects.map((object) => object.objectApiName)).toEqual(['Account']);
+      expect(notes).toEqual([
+        { code: 'contactPoints' },
+        { code: 'notCopied', object: 'RecordType' },
+        { code: 'notCopied', object: 'CurrencyType' },
+      ]);
+    });
+
+    it('leaves out an object the export reads from a CSV file, not from the source org', async () => {
+      const { config, notes } = await importing([
+        { query: 'SELECT Id, Name FROM Account', operation: 'Insert', useSourceCSVFile: true },
+        { query: 'SELECT Id, LastName FROM Contact', operation: 'Insert', useSourceCSVFile: false },
+      ]);
+
+      expect(config.objects.map((object) => object.objectApiName)).toEqual(['Contact']);
+      expect(notes).toEqual([
+        { code: 'contactPoints' },
+        { code: 'csvSource', object: 'Account', detail: 'Account.csv' },
+      ]);
+    });
   });
 
   describe('a file it cannot import', () => {

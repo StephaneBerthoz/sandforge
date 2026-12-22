@@ -2277,6 +2277,8 @@
       "unknownOperation": "Left out: “{{detail}}” is no operation of SFDMU's, which reads it as Readonly.",
       "deletesElsewhere": "Left out: {{detail}} deletes in the source org or along a hierarchy, and Sync does neither.",
       "mockAllFields": "Left out: SFDMU writes fake values into all its fields. Sync writes no fake values, and would copy the real ones. To copy the object, name in the export's mockFields only the fields to keep out: Sync leaves those out of the write.",
+      "notCopied": "Left out: Sync does not copy this object. No copy writes users and their access, metadata, a record's history, feed or sharing rows, file objects, or the records the platform keeps for itself. The record type of the other objects' records is still matched by its name.",
+      "csvSource": "Left out: the export reads its records from {{detail}} (useSourceCSVFile), and Sync reads them in the source org. To load the file into an org, use Seed's CSV Upload.",
       "duplicate": "A later entry of this object, {{detail}}, was left out: a Sync configuration holds an object once. Import that entry on its own to run it.",
       "delete": "{{detail}} works differently here. SFDMU deletes what its query selects in the target. Sync deletes, into the recycle bin, the target records that hold the ids it reads in the source. Open in Sync says what each object does above Run the sync: read it before you run it.",
       "updateKey": "Sync finds each record to update by {{detail}}, as SFDMU does. A record the target does not hold, or holds twice, is refused.",

@@ -15,6 +15,7 @@ import {
   isSafeSoqlWhere,
   validateSoqlIdentifier,
 } from '../../core/common/soqlValidator.js';
+import { isNeverCopiedWhenPicked } from '../forge/excludedObjects.js';
 import { readSfdmuQuery, selectedFieldsOf } from './sfdmuQuery.js';
 import type { SfdmuQuery } from './sfdmuQuery.js';
 import {
@@ -91,6 +92,7 @@ const sfdmuScriptObjectSchema = z.looseObject({
   hardDelete: z.boolean().optional(),
   updateWithMockData: z.boolean().optional().default(false),
   mockFields: z.array(sfdmuMockFieldSchema).optional().default([]),
+  useSourceCSVFile: z.boolean().optional(),
   where: z.string().optional(),
   orderBy: z.string().optional(),
   limit: z.number().optional(),
@@ -381,6 +383,10 @@ function mockedFieldsOf(entry: SfdmuScriptObject): string[] {
  * it was, deleted in the org the export meant to leave alone. Sync has no fake
  * data either, and an object faked whole has no field list to leave out: its
  * real values would reach the target where the export hid them.
+ *
+ * An object no copy of Sync writes made the save refuse the whole
+ * configuration. An object read from a CSV file beside the export would have
+ * been read in the source org instead, where its records may be others.
  */
 function whyLeftOut(entry: ReadEntry): Pick<MigrationImportNote, 'code' | 'detail'> | undefined {
   const operation = entry.sfdmuOperation;
@@ -389,6 +395,8 @@ function whyLeftOut(entry: ReadEntry): Pick<MigrationImportNote, 'code' | 'detai
   if (!entry.query?.trim()) return { code: 'noQuery' };
   if (operation === undefined) return { code: 'unknownOperation', detail: entry.operation };
   if (operation === 'Readonly') return { code: 'readonly' };
+  if (isNeverCopiedWhenPicked(entry.object)) return { code: 'notCopied' };
+  if (entry.useSourceCSVFile) return { code: 'csvSource', detail: `${entry.object}.csv` };
   if (operation === 'DeleteSource' || operation === 'DeleteHierarchy') {
     return { code: 'deletesElsewhere', detail: operation };
   }
@@ -452,6 +460,7 @@ const OBJECT_KEYS_READ: ReadonlySet<string> = new Set([
   'hardDelete',
   'updateWithMockData',
   'mockFields',
+  'useSourceCSVFile',
   'where',
   'orderBy',
   'limit',

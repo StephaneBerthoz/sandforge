@@ -367,6 +367,8 @@ describe('MigrationPage — what the import did not carry over', () => {
     ['unknownOperation', 'Merge'],
     ['deletesElsewhere', 'DeleteSource'],
     ['mockAllFields', undefined],
+    ['notCopied', undefined],
+    ['csvSource', 'Account.csv'],
     ['duplicate', 'objectSets[0].objects[0]'],
     ['delete', 'HardDelete'],
     ['updateKey', 'Name'],

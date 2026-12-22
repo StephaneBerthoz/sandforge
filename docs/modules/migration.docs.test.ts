@@ -159,6 +159,8 @@ describe('docs/modules/migration.md', () => {
       'unknownOperation',
       'deletesElsewhere',
       'mockAllFields',
+      'notCopied',
+      'csvSource',
       'duplicate',
       'delete',
       'updateKey',
@@ -186,6 +188,8 @@ describe('docs/modules/migration.md', () => {
     expect(DOC).toContain('`DeleteSource`, `DeleteHierarchy`');
     expect(DOC).toContain('the fields are left out of the write rather than copied');
     expect(DOC).toContain('A key the import does not know never fails it');
+    expect(DOC).toContain('An object Sync does not copy: `RecordType`, `CurrencyType`');
+    expect(DOC).toContain('`useSourceCSVFile: true`');
   });
 
   it('says the fields written are those the query’s SELECT names, every field read all the same', () => {

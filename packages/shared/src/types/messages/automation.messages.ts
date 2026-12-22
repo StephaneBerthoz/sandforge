@@ -351,7 +351,9 @@ export type MigrationImportRefusal =
  * as SFDMU would, as a code the page words in the reader's language.
  *
  * An object left out of the configuration: `excluded`, `readonly`, `noQuery`,
- * `unknownOperation`, `deletesElsewhere`, `mockAllFields`, `duplicate`.
+ * `unknownOperation`, `deletesElsewhere`, `mockAllFields`, `duplicate`;
+ * `notCopied`, one no copy of Sync writes; `csvSource`, one whose records the
+ * export reads from a CSV file, its detail the file's name.
  *
  * An object kept, doing less or more than SFDMU would: `delete`,
  * `fieldMappingOff`, `valueRows`, `notMaster`, `limit`, `queryClause`,
@@ -376,6 +378,8 @@ export type MigrationImportNoteCode =
   | 'unknownOperation'
   | 'deletesElsewhere'
   | 'mockAllFields'
+  | 'notCopied'
+  | 'csvSource'
   | 'duplicate'
   | 'delete'
   | 'updateKey'
