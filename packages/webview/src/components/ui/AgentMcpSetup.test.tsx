@@ -51,6 +51,17 @@ const argsOf = (snippet: string): string[] =>
   (JSON.parse(snippet) as { mcpServers: Record<string, { args: string[] }> }).mcpServers.sandforge
     ?.args ?? [];
 
+/** The server an editor's install link adds, read back from the link. */
+function serverOf(href: string, scheme: string): { name: string; command: string; args: string[] } {
+  const prefix = `${scheme}:mcp/install?`;
+  expect(href.startsWith(prefix), href).toBe(true);
+  return JSON.parse(decodeURIComponent(href.slice(prefix.length))) as {
+    name: string;
+    command: string;
+    args: string[];
+  };
+}
+
 describe('AgentMcpSetup', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -58,28 +69,28 @@ describe('AgentMcpSetup', () => {
     delete (window as { __SANDFORGE_URI_SCHEME__?: unknown }).__SANDFORGE_URI_SCHEME__;
   });
 
-  it('in VS Code, leads with the editor’s own link, which adds the server the line adds', () => {
+  it('in VS Code, leads with the editor’s own link, which adds the server of the line it shows, a sandbox selected or none', () => {
     (window as { __SANDFORGE_URI_SCHEME__?: unknown }).__SANDFORGE_URI_SCHEME__ = 'vscode';
-    render(<AgentMcpSetup testId="agent" />);
+    for (const chosen of [undefined, org({ alias: 'DEV' })]) {
+      selected(chosen);
+      const { unmount } = render(<AgentMcpSetup testId="agent" />);
 
-    const link = screen.getByRole('link', { name: 'Add to VS Code' });
-    const href = link.getAttribute('href') ?? '';
-    expect(href).toBe(mcpInstallLink('vscode'));
-    expect(href.startsWith('vscode:mcp/install?')).toBe(true);
-    const server = JSON.parse(decodeURIComponent(href.slice('vscode:mcp/install?'.length))) as {
-      name: string;
-      command: string;
-      args: string[];
-    };
-    expect(`claude mcp add ${server.name} -- ${[server.command, ...server.args].join(' ')}`).toBe(
-      CLAUDE_MCP_ADD_LINE,
-    );
-    expect(document.getElementById(link.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
-      'VS Code shows you the server before it adds it. If nothing opens, copy the command or the .mcp.json entry below.',
-    );
-    // The two copies stay, for what the link does not reach.
-    expect(screen.getByTestId('agent-copy-line')).toBeTruthy();
-    expect(screen.getByTestId('agent-copy-json')).toBeTruthy();
+      const link = screen.getByRole('link', { name: 'Add to VS Code' });
+      const server = serverOf(link.getAttribute('href') ?? '', 'vscode');
+      expect(
+        `claude mcp add ${server.name} -- ${[server.command, ...server.args].join(' ')}`,
+        chosen?.alias ?? 'no org selected',
+      ).toBe(screen.getByTestId('agent-line').textContent);
+      expect(
+        document.getElementById(link.getAttribute('aria-describedby') ?? '')?.textContent,
+      ).toBe(
+        'VS Code shows you the server before it adds it. If nothing opens, copy the command or the .mcp.json entry below.',
+      );
+      // The two copies stay, for what the link does not reach.
+      expect(screen.getByTestId('agent-copy-line')).toBeTruthy();
+      expect(screen.getByTestId('agent-copy-json')).toBeTruthy();
+      unmount();
+    }
   });
 
   it('builds the link on the Insiders’ own scheme, and offers none in an editor whose scheme it does not know', () => {

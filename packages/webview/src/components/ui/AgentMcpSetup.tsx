@@ -5,7 +5,10 @@ import { SF_ALIAS_RE, guardTierOf, type SalesforceOrg } from '@sandforge/shared'
 import { cn } from '../../theme';
 import { selectSelectedOrg, useOrgStore } from '../../stores/useOrgStore';
 
-/** The words after `npx` that start the server, held to `writeOrg` when one is given. */
+/**
+ * The words after `npx` that start the server, held to `writeOrg` when one is
+ * given: those of the line, of the entry and of the editor's install link.
+ */
 function serverArgs(writeOrg: string | undefined): string[] {
   return ['-y', 'sandforge', 'mcp', ...(writeOrg !== undefined ? ['--write-orgs', writeOrg] : [])];
 }
@@ -77,26 +80,21 @@ export function unaliasedOf(org: AgentOrg | undefined): string | undefined {
   return org !== undefined && agentMayWrite(org) && namedByUsername(org) ? org.username : undefined;
 }
 
-/** The server as an editor's install link names it: the command of the line and of the entry. */
-export const MCP_SERVER = {
-  name: 'sandforge',
-  command: 'npx',
-  args: ['-y', 'sandforge', 'mcp'],
-} as const;
-
 /** The editors whose own link adds an MCP server, by their URI schemes: VS Code and its Insiders. */
 const MCP_INSTALL_SCHEMES: ReadonlySet<string> = new Set(['vscode', 'vscode-insiders']);
 
 /**
  * The link that has the editor add the server, `<scheme>:mcp/install?{json}`
  * as VS Code documents it: the editor shows the server to the person, who
- * adds it or not. A webview opens a link of the editor's own scheme, so the
- * host relays nothing. None for another editor, whose scheme may route it
- * nowhere.
+ * adds it or not. Its words are the line's (`serverArgs`), held to the same
+ * org, so the server the button adds is the one the panel shows under it. A
+ * webview opens a link of the editor's own scheme, so the host relays
+ * nothing. None for another editor, whose scheme may route it nowhere.
  */
-export function mcpInstallLink(scheme: unknown): string | undefined {
+export function mcpInstallLink(scheme: unknown, writeOrg?: string): string | undefined {
   if (typeof scheme !== 'string' || !MCP_INSTALL_SCHEMES.has(scheme)) return undefined;
-  return `${scheme}:mcp/install?${encodeURIComponent(JSON.stringify(MCP_SERVER))}`;
+  const server = { name: 'sandforge', command: 'npx', args: serverArgs(writeOrg) };
+  return `${scheme}:mcp/install?${encodeURIComponent(JSON.stringify(server))}`;
 }
 
 /** The editor's URI scheme, as the webview's shell announces it (`vscode.env.uriScheme`). */
@@ -190,7 +188,7 @@ export const AgentMcpSetup: React.FC<AgentMcpSetupProps> = ({ testId }) => {
     [line, snippet],
   );
 
-  const installLink = mcpInstallLink(editorUriScheme());
+  const installLink = mcpInstallLink(editorUriScheme(), writeOrg);
 
   return (
     <div className="flex flex-col gap-2 text-xs" data-testid={testId}>
