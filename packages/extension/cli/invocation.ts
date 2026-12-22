@@ -35,6 +35,15 @@ export function commandOf(tool: Tool): string {
 }
 
 /**
+ * The line that runs `sandforge doctor`, a word of the dispatcher and no
+ * script of its own: the dispatcher's file under tsx from a checkout,
+ * rewritten as {@link commandOf} is, to `npx -y sandforge@<its version> doctor`.
+ */
+export function doctorCommand(): string {
+  return `pnpm exec tsx packages/extension/cli/sandforge.ts doctor`;
+}
+
+/**
  * The name a sentence gives the script an identifier names: `sandforge seed`
  * for `sandforge-seed`, the name a runner starts it by and a summary's `tool`
  * keeps. Any other word is left as it is.

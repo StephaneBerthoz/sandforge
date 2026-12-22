@@ -1,0 +1,573 @@
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { SfNoAnswerError } from '../src/core/connection/SfNoAnswerError.js';
+import {
+  fitToPaste,
+  inCi,
+  runDoctor,
+  type DoctorAnswer,
+  type DoctorDeps,
+  type DoctorLine,
+} from './doctor.js';
+import { commandOf } from './invocation.js';
+import { ORG_UNKNOWN, SESSION_REFUSED } from './jsonFailure.js';
+import type { OrgListRun } from './mcpOrientation.js';
+import { SfSessionError } from './sfFailure.js';
+
+/** The orgs of the fixtures, as `sf org list --json` gives them: what no pasted output may hold. */
+const DE = {
+  alias: 'acme-dev',
+  username: 'dev.owner@example.com',
+  orgId: '00D000000000001AAA',
+  instanceUrl: 'https://acme-dev.my.salesforce.com',
+  isSandbox: false,
+  orgEdition: 'Developer Edition',
+};
+const UAT = {
+  alias: 'acme-uat',
+  username: 'uat.owner@example.com.uat',
+  orgId: '00D000000000002AAA',
+  instanceUrl: 'https://acme--uat.sandbox.my.salesforce.com',
+  isSandbox: true,
+};
+const PROD = {
+  alias: 'acme-prod',
+  username: 'prod.owner@example.com',
+  orgId: '00D000000000003AAA',
+  instanceUrl: 'https://acme.my.salesforce.com',
+  isSandbox: false,
+  orgEdition: 'Enterprise Edition',
+};
+const SCRATCH = {
+  alias: 'feature-1',
+  username: 'test-abc@example.com',
+  orgId: '00D000000000004AAA',
+  instanceUrl: 'https://scratch.my.salesforce.com',
+  devHubUsername: 'hub@example.com',
+};
+
+/** Whatever of an org a pasted output must never hold. */
+const PRIVATE = [DE, UAT, PROD, SCRATCH].flatMap((org) => [
+  org.alias,
+  org.username,
+  org.orgId,
+  new URL(org.instanceUrl).host,
+]);
+
+/** What `sf org list --json` prints for `orgs`. */
+function listOf(orgs: ReadonlyArray<Record<string, unknown>>): OrgListRun {
+  const scratch = orgs.filter((org) => 'devHubUsername' in org);
+  return {
+    stdout: JSON.stringify({
+      status: 0,
+      result: {
+        nonScratchOrgs: orgs.filter((org) => !scratch.includes(org)),
+        scratchOrgs: scratch,
+      },
+    }),
+    stderr: '',
+    ended: { exitCode: 0 },
+  };
+}
+
+const VERSION = '@salesforce/cli/2.159.7 linux-x64 node-v22.11.0';
+
+describe('sandforge doctor', () => {
+  let folder: string;
+  let said: string[];
+  let answered: string[];
+
+  /** A run whose every read is the test's own, a machine where all is in order unless `over` says otherwise. */
+  function deps(over: Partial<DoctorDeps> = {}): Partial<DoctorDeps> & Pick<DoctorDeps, 'version'> {
+    return {
+      version: '1.92.0',
+      node: { version: '22.11.0', path: join(folder, 'node', 'bin', 'node') },
+      env: { SANDFORGE_JOURNAL_DIR: join(folder, 'journal') },
+      cwd: folder,
+      terminal: true,
+      locate: async () => ({ sf: ['/usr/local/bin/sf'], node: [], runs: '/usr/local/bin/sf' }),
+      ask: async () => ({ stdout: `${VERSION}\n`, stderr: '', runs: 1 }),
+      listOrgs: async () => listOf([DE, UAT, PROD]),
+      readOrg: async () => 'developerEdition',
+      sfTimeoutMs: 30_000,
+      clock: () => 0,
+      say: (line) => said.push(line),
+      answer: (text) => answered.push(text),
+      ...over,
+    };
+  }
+
+  /** The line of a check, as printed. */
+  function lineOf(check: string): string {
+    return said.find((line) => line.includes(check)) ?? '';
+  }
+
+  /** The JSON answer of a run with `--json`. */
+  function answer(): DoctorAnswer {
+    expect(answered).toHaveLength(1);
+    return JSON.parse(answered[0] ?? '') as DoctorAnswer;
+  }
+
+  /** The statuses of the checks, by check. */
+  function statuses(): Record<string, string> {
+    return Object.fromEntries(answer().checks.map((line: DoctorLine) => [line.check, line.status]));
+  }
+
+  beforeEach(() => {
+    folder = mkdtempSync(join(tmpdir(), 'sandforge-doctor-'));
+    said = [];
+    answered = [];
+  });
+
+  afterEach(() => {
+    rmSync(folder, { recursive: true, force: true });
+  });
+
+  it('says each check ok and ends on a seed dry run into the Developer Edition org, on a terminal', async () => {
+    const code = await runDoctor({ json: false }, deps());
+
+    expect(code).toBe(0);
+    expect(said[0]).toMatch(/^sandforge doctor: what this machine lacks to run SandForge\./);
+    expect(said).toContain('ok    SandForge 1.92.0.');
+    expect(lineOf('Node.js')).toMatch(/^ok {4}Node\.js 22\.11\.0 \(/);
+    expect(lineOf('sf answered')).toBe(
+      `ok    sf answered in 0.0 s: ${VERSION} (/usr/local/bin/sf).`,
+    );
+    expect(lineOf('No proxy')).toMatch(/^ok /);
+    expect(lineOf('run files')).toMatch(/^ok .*made by its first run that writes\.$/);
+    expect(lineOf('sandforge.yaml')).toBe(
+      'ok    No sandforge.yaml in this folder: only sandforge env reads one.',
+    );
+    expect(lineOf('sf holds')).toBe(
+      'ok    sf holds 3 orgs: 1 Developer Edition org, 1 sandbox, 1 production org.',
+    );
+    // Each org under it, with what SandForge does there, and the warning before a paste.
+    expect(said.filter((line) => /^ {8}acme-/.test(line))).toEqual([
+      '        acme-dev   Developer Edition org  SandForge writes to it',
+      '        acme-prod  production org         SandForge writes nothing to it',
+      '        acme-uat   sandbox                SandForge writes to it',
+    ]);
+    expect(said).toContain(
+      '      Hide these aliases before you paste this in public: an alias can name a client.',
+    );
+    expect(said.slice(-3)).toEqual([
+      `next  ${commandOf('seed')} --target acme-dev --template prebuilt-minimal-demo --dry-run`,
+      '      A dry run of a seed into acme-dev: it writes nothing, and says what filling the org ' +
+        'from a demo template would write.',
+      'Nothing here blocks a run.',
+    ]);
+    expect(answered).toEqual([]);
+  });
+
+  it('answers --json with no alias, username, URL or Organization Id, its lines kept off stdout', async () => {
+    const code = await runDoctor({ json: true }, deps({ terminal: true }));
+
+    expect(code).toBe(0);
+    const json = answer();
+    expect(json.ready).toBe(true);
+    expect(json.sandforge).toBe('1.92.0');
+    expect(json.orgs).toEqual({
+      scratch: 0,
+      sandbox: 1,
+      developerEdition: 1,
+      production: 1,
+      unknown: 0,
+      noAlias: 0,
+    });
+    expect(json.next.line).toBe(
+      `${commandOf('seed')} --target <alias> --template prebuilt-minimal-demo --dry-run`,
+    );
+    expect(statuses()).toEqual({
+      sandforge: 'ok',
+      node: 'ok',
+      sf: 'ok',
+      variables: 'ok',
+      journal: 'ok',
+      envFile: 'ok',
+      orgs: 'ok',
+    });
+    const printed = `${answered.join('')}\n${said.join('\n')}`;
+    for (const secret of PRIVATE) expect(printed).not.toContain(secret);
+  });
+
+  it('names no alias off a terminal, and leaves the org of its next line to the person', async () => {
+    await runDoctor(
+      { json: false },
+      deps({ terminal: false, listOrgs: async () => listOf([SCRATCH, DE]) }),
+    );
+
+    expect(lineOf('sf holds')).toBe(
+      'ok    sf holds 2 orgs: 1 scratch org, 1 Developer Edition org. Their aliases are shown on ' +
+        'a terminal only.',
+    );
+    expect(lineOf('next')).toContain('--target <alias> ');
+    for (const secret of PRIVATE) expect(said.join('\n')).not.toContain(secret);
+  });
+
+  it('fills its next line with a scratch org first, and with no sandbox: the person chooses one', async () => {
+    await runDoctor({ json: false }, deps({ listOrgs: async () => listOf([DE, SCRATCH]) }));
+    expect(lineOf('next')).toContain('--target feature-1 ');
+
+    said = [];
+    const code = await runDoctor({ json: false }, deps({ listOrgs: async () => listOf([UAT]) }));
+    expect(code).toBe(0);
+    expect(lineOf('next')).toContain('--target <alias> ');
+    expect(said.at(-2)).toBe(
+      '      Put the alias of a sandbox, a scratch org or a Developer Edition org in place of ' +
+        '<alias>: the dry run writes nothing, and says what a run would write.',
+    );
+  });
+
+  it('says how to install sf where there is none, stops the list of orgs, and ends on 1', async () => {
+    let listing: AbortSignal | undefined;
+    const code = await runDoctor(
+      { json: true },
+      deps({
+        ask: async () => {
+          throw new SfNoAnswerError('missing', 'Salesforce CLI (sf) not found on PATH.');
+        },
+        locate: async () => ({ sf: [], node: [] }),
+        listOrgs: (stopping) => {
+          listing = stopping;
+          return new Promise((resolve) => {
+            stopping?.addEventListener('abort', () =>
+              resolve({ stdout: '', stderr: '', ended: { stopped: true } }),
+            );
+          });
+        },
+      }),
+    );
+
+    expect(code).toBe(1);
+    expect(listing?.aborted).toBe(true);
+    const json = answer();
+    expect(json.ready).toBe(false);
+    expect(json.checks.find((line) => line.check === 'sf')).toEqual({
+      check: 'sf',
+      status: 'fix',
+      said:
+        'The Salesforce CLI (sf) is not installed, or not on the PATH: SandForge reaches every ' +
+        'org through it (https://developer.salesforce.com/tools/salesforcecli).',
+      fix: 'npm install -g @salesforce/cli',
+    });
+    expect(json.checks.find((line) => line.check === 'orgs')?.status).toBe('warn');
+    expect(json.orgs).toBeUndefined();
+    expect(json.next.line).toBe('npm install -g @salesforce/cli');
+    expect(said.at(-1)).toBe('1 line marked fix blocks a run.');
+  });
+
+  it('says an sf that printed nothing, and one that ran past its limit, as lines to fix', async () => {
+    const silent = await runDoctor(
+      { json: false },
+      deps({
+        ask: async () => {
+          throw new SfNoAnswerError('silent', 'printed nothing');
+        },
+      }),
+    );
+    expect(silent).toBe(1);
+    expect(lineOf('printed nothing')).toBe(
+      'fix   sf (/usr/local/bin/sf) ended without an error and printed nothing, through a pipe ' +
+        'or to a file.',
+    );
+
+    said = [];
+    const late = await runDoctor(
+      { json: false },
+      deps({
+        sfTimeoutMs: 30_000,
+        ask: async () => {
+          throw new SfNoAnswerError('timeout', 'sf did not answer within 30 s');
+        },
+      }),
+    );
+    expect(late).toBe(1);
+    expect(lineOf('version within')).toBe(
+      'fix   sf (/usr/local/bin/sf) did not say its version within 30 s.',
+    );
+    expect(lineOf('Run "sf --version"')).toContain('"sf plugins"');
+  });
+
+  it('says a slow sf as a warning with the time it took, and goes on to the orgs', async () => {
+    const times = [0, 13_200];
+    const code = await runDoctor({ json: false }, deps({ clock: () => times.shift() ?? 13_200 }));
+
+    expect(code).toBe(0);
+    expect(lineOf('sf answered')).toBe(
+      `warn  sf answered in 13.2 s: ${VERSION} (/usr/local/bin/sf).`,
+    );
+    expect(lineOf('sf holds')).toMatch(/^ok /);
+  });
+
+  it('says an sf that answered only once its output went to a file, and an sf found in two folders', async () => {
+    await runDoctor(
+      { json: false },
+      deps({
+        ask: async () => ({ stdout: VERSION, stderr: '', runs: 2 }),
+        locate: async () => ({
+          sf: ['/usr/local/bin/sf', '/opt/sf/bin/sf'],
+          node: [],
+          runs: '/usr/local/bin/sf',
+        }),
+      }),
+    );
+
+    expect(lineOf('pipe')).toMatch(/^warn {2}sf printed nothing to a pipe, and answered once/);
+    expect(lineOf('folders of the PATH')).toBe(
+      'warn  sf is found in 2 folders of the PATH: /usr/local/bin, /opt/sf/bin. The first one runs.',
+    );
+  });
+
+  it('asks the person to sign in to an org when sf holds none, and ends on 1', async () => {
+    const code = await runDoctor(
+      { json: true },
+      deps({
+        listOrgs: async () => ({
+          stdout: JSON.stringify({ status: 1, name: 'noOrgsFound', message: 'No orgs found.' }),
+          stderr: '',
+          ended: { exitCode: 1 },
+        }),
+      }),
+    );
+
+    expect(code).toBe(1);
+    const orgs = answer().checks.find((line) => line.check === 'orgs');
+    expect(orgs?.status).toBe('fix');
+    expect(orgs?.said).toContain('sf holds no org a command can name.');
+    expect(orgs?.fix).toBe('sf org login web --alias DEV');
+    expect(answer().next.line).toBe('sf org login web --alias DEV');
+  });
+
+  it('calls no machine ready whose orgs are all production ones', async () => {
+    const code = await runDoctor({ json: false }, deps({ listOrgs: async () => listOf([PROD]) }));
+
+    expect(code).toBe(1);
+    expect(lineOf('sf holds')).toMatch(
+      /^fix {3}sf holds 1 org: 1 production org\. SandForge writes to none of them/,
+    );
+    expect(lineOf('next')).toBe('next  sf org login web --alias DEV');
+  });
+
+  it('says a list sf could not give in its own words, without the username or the host it named', async () => {
+    const code = await runDoctor(
+      { json: true },
+      deps({
+        listOrgs: async () => ({
+          stdout: JSON.stringify({
+            status: 1,
+            name: 'AuthDecryptError',
+            message: `Failed to decrypt the auth of ${PROD.username} at ${PROD.instanceUrl}`,
+          }),
+          stderr: '',
+          ended: { exitCode: 1 },
+        }),
+      }),
+    );
+
+    expect(code).toBe(1);
+    expect(answer().checks.find((line) => line.check === 'orgs')).toEqual({
+      check: 'orgs',
+      status: 'fix',
+      said:
+        '"sf org list" gave no list of orgs: it ended with exit 1: AuthDecryptError, Failed to ' +
+        'decrypt the auth of <username> at <url>.',
+      fix: 'Run "sf org list" in a terminal to see why.',
+    });
+  });
+
+  it('names the variables that change how sf reaches Salesforce, never their values', async () => {
+    await runDoctor(
+      { json: false },
+      deps({
+        env: {
+          SANDFORGE_JOURNAL_DIR: join(folder, 'journal'),
+          HTTPS_PROXY: 'http://someone:hunter2@proxy.internal:8080',
+          SF_ACCESS_TOKEN: 'a-session-token-value',
+          SF_EMPTY: '',
+        },
+      }),
+    );
+
+    expect(lineOf('by name')).toBe(
+      'ok    Variables that change how sf reaches Salesforce, by name: HTTPS_PROXY, SF_ACCESS_TOKEN.',
+    );
+    expect(said.join('\n')).not.toMatch(/hunter2|proxy\.internal|a-session-token-value/);
+  });
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'says a journal folder SandForge cannot write to, and the variable that names another',
+    async () => {
+      const journal = join(folder, 'journal');
+      const { mkdirSync } = await import('node:fs');
+      mkdirSync(journal);
+      chmodSync(journal, 0o500);
+      try {
+        const code = await runDoctor({ json: false }, deps());
+        expect(code).toBe(1);
+        expect(lineOf('run files')).toMatch(/^fix {3}SandForge cannot write to .*\(EACCES\)\.$/);
+        expect(said).toContain(
+          '        Give your user write access to it, or set SANDFORGE_JOURNAL_DIR to a folder it can write to.',
+        );
+      } finally {
+        chmodSync(journal, 0o700);
+      }
+    },
+  );
+
+  it('names the journal folder of the variable only on a terminal, where it may name a client', async () => {
+    const { mkdirSync } = await import('node:fs');
+    mkdirSync(join(folder, 'journal'));
+    await runDoctor({ json: true }, deps());
+    expect(answer().checks.find((line) => line.check === 'journal')?.said).toBe(
+      'SandForge keeps its run files in the folder SANDFORGE_JOURNAL_DIR names, and can write there.',
+    );
+  });
+
+  it('checks the sandforge.yaml of the folder as env validate does, its issue quoted on a terminal alone', async () => {
+    writeFileSync(join(folder, 'sandforge.yaml'), 'version: 9\nname: demo\n');
+    const code = await runDoctor({ json: false }, deps());
+    expect(code).toBe(1);
+    expect(lineOf('sandforge.yaml')).toMatch(
+      /^fix {3}The sandforge\.yaml of this folder does not validate, \d+ issues?: /,
+    );
+    expect(said).toContain(`        ${commandOf('env')} validate`);
+
+    said = [];
+    await runDoctor({ json: true }, deps());
+    expect(answer().checks.find((line) => line.check === 'envFile')?.said).toMatch(
+      /^The sandforge\.yaml of this folder does not validate, \d+ issues?\.$/,
+    );
+  });
+
+  it('says a valid sandforge.yaml, and the variables it reads that are not set', async () => {
+    writeFileSync(
+      join(folder, 'sandforge.yaml'),
+      JSON.stringify({
+        version: 1,
+        name: 'demo',
+        orgs: { uat: { alias: { env: 'SF_UAT_ALIAS' } } },
+        resources: {
+          accounts: {
+            kind: 'seed',
+            seed: 42,
+            objects: [
+              {
+                object: 'Account',
+                count: 2,
+                fields: [
+                  {
+                    fieldApiName: 'Name',
+                    ruleType: 'faker',
+                    config: { fakerMethod: 'company.name' },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      }),
+    );
+    const code = await runDoctor({ json: false }, deps());
+
+    expect(code).toBe(0);
+    expect(lineOf('sandforge.yaml')).toBe(
+      'warn  The sandforge.yaml of this folder is valid: 1 resource, and it reads a variable not ' +
+        'set here: SF_UAT_ALIAS.',
+    );
+  });
+
+  describe('--org', () => {
+    it('says a session sf refused, in its words, with the line that signs in again', async () => {
+      const code = await runDoctor(
+        { json: true, org: DE.alias },
+        deps({
+          readOrg: async (alias) => {
+            throw new SfSessionError(
+              alias,
+              `sf could not show ${alias}: Error authenticating with the refresh token of ` +
+                `${DE.username} due to: expired access/refresh token`,
+              SESSION_REFUSED,
+            );
+          },
+        }),
+      );
+
+      expect(code).toBe(1);
+      expect(answer().checks.find((line) => line.check === 'org')).toEqual({
+        check: 'org',
+        status: 'fix',
+        said:
+          'sf could not show <alias>: Error authenticating with the refresh token of <username> ' +
+          'due to: expired access/refresh token Nothing was read from <alias>.',
+        fix: 'sf org login web --alias <alias>',
+      });
+      for (const secret of PRIVATE) expect(answered.join('')).not.toContain(secret);
+    });
+
+    it('names the alias sf does not know on a terminal, with the line that adds it', async () => {
+      await runDoctor(
+        { json: false, org: 'acme-qa' },
+        deps({
+          readOrg: async (alias) => {
+            throw new SfSessionError(alias, `sf does not know ${alias}.`, ORG_UNKNOWN);
+          },
+        }),
+      );
+      expect(lineOf('does not know')).toBe(
+        'fix   sf does not know acme-qa. Nothing was read from acme-qa.',
+      );
+      expect(said).toContain('        sf org login web --alias acme-qa');
+    });
+
+    it('fills its next line with the org it names once SandForge writes there, a sandbox too', async () => {
+      const code = await runDoctor(
+        { json: false, org: UAT.alias },
+        deps({ readOrg: async () => 'sandbox' }),
+      );
+
+      expect(code).toBe(0);
+      expect(lineOf('session works')).toBe(
+        'ok    acme-uat: its session works; a sandbox, which SandForge writes to.',
+      );
+      expect(lineOf('next')).toContain('--target acme-uat ');
+    });
+
+    it('says a production org it names as one SandForge writes nothing to, and leaves it out of the next line', async () => {
+      const code = await runDoctor(
+        { json: false, org: PROD.alias },
+        deps({ readOrg: async () => 'production' }),
+      );
+
+      expect(code).toBe(0);
+      expect(lineOf('session works')).toBe(
+        'warn  acme-prod: its session works; a production org, which SandForge writes nothing ' +
+          'to; a clone can read it as its source.',
+      );
+      expect(lineOf('next')).toContain('--target acme-dev ');
+    });
+  });
+});
+
+describe('what a pasted line holds of what sf said', () => {
+  it('hides a username, a URL, an Organization Id, and each alias it is given', () => {
+    expect(
+      fitToPaste(
+        `acme-dev (${DE.username}, ${DE.orgId}) at ${DE.instanceUrl}/services: acme-dev2 stays`,
+        ['acme-dev'],
+      ),
+    ).toBe('<alias> (<username>, <org id>) at <url>: acme-dev2 stays');
+  });
+});
+
+describe('whether the output goes to a CI log', () => {
+  it('reads the variables CI services set, and takes CI=false for none', () => {
+    expect(inCi({ CI: 'true' })).toBe(true);
+    expect(inCi({ CI: '1' })).toBe(true);
+    expect(inCi({ TF_BUILD: 'True' })).toBe(true);
+    expect(inCi({ JENKINS_URL: 'http://jenkins' })).toBe(true);
+    expect(inCi({ CI: 'false' })).toBe(false);
+    expect(inCi({})).toBe(false);
+  });
+});

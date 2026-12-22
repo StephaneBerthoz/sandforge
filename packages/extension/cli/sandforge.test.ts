@@ -12,6 +12,7 @@ import {
   type Tool,
 } from './sandforge.js';
 import { commandOf } from './invocation.js';
+import { DOCTOR_HELP } from './doctor.js';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, UNSTABLE_EXIT } from './exitCodes.js';
 import { ORG_FLAG, ORG_WORDS } from './orgFlags.js';
 import { sfLine } from './sfPlugin.js';
@@ -338,6 +339,14 @@ describe('sandforge, the scripts of this folder under one command', () => {
       expect(out).toEqual([]);
     });
 
+    it('prints the help of doctor on stdout, ending on 0, and loads no script', async () => {
+      const load = vi.fn(async () => undefined);
+      await main(['/bin/node', 'sandforge.ts', 'doctor', '--help'], load);
+      expect(load).not.toHaveBeenCalled();
+      expect(out).toEqual([DOCTOR_HELP]);
+      expect(process.exitCode).toBeUndefined();
+    });
+
     it('prints the guide for agents, at the version it runs, and loads nothing', async () => {
       const load = vi.fn(async () => undefined);
       await main(['/bin/node', 'sandforge.ts', 'agents'], load);
@@ -406,6 +415,44 @@ describe('sandforge agents', () => {
 
   it('reads the guide of the npm package, beside the package README', () => {
     expect(agentsFile()).toBe(join(here, '..', '..', 'cli', 'AGENTS.md'));
+  });
+});
+
+describe('sandforge doctor', () => {
+  it('is a word of the dispatcher, not a command of its own, and reads --json and --org', () => {
+    expect(Object.keys(TOOLS)).not.toContain('doctor');
+    expect(dispatchOf(['doctor'])).toEqual({ kind: 'doctor', json: false });
+    expect(dispatchOf(['doctor', '--org', 'DEV', '--json'])).toEqual({
+      kind: 'doctor',
+      json: true,
+      org: 'DEV',
+    });
+    expect(dispatchOf(['doctor', '--json', '--help'])).toEqual({ kind: 'doctorHelp' });
+  });
+
+  it('refuses, before anything is loaded, a word it does not read, one given twice, and --org with no alias', () => {
+    expect(dispatchOf(['doctor', '--fix'])).toEqual({
+      kind: 'lineRefused',
+      reason:
+        '"--fix" is not a word sandforge doctor reads, or is given twice. Nothing was run. Run ' +
+        'sandforge doctor --help.',
+    });
+    expect(dispatchOf(['doctor', '--json', '--json']).kind).toBe('lineRefused');
+    for (const line of [
+      ['doctor', '--org'],
+      ['doctor', '--org', '--json'],
+    ]) {
+      expect(dispatchOf(line)).toEqual({
+        kind: 'lineRefused',
+        reason: '--org takes the sf alias of an org. Nothing was run. Run sandforge doctor --help.',
+      });
+    }
+  });
+
+  it('is named in the usage the help gives, beside the guide for an agent', () => {
+    expect(helpText()).toMatch(
+      /^ {2}sandforge doctor {16}what this machine lacks to run them, and the first line to run$/m,
+    );
   });
 });
 

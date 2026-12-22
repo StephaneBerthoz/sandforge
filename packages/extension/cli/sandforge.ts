@@ -19,7 +19,8 @@
  * one org flag before it is loaded (`orgFlags.ts`), as `sf sandforge` reads
  * them. `sandforge agents` prints the guide an AI agent reads first, the
  * package's `AGENTS.md`: a word of this dispatcher, which needs no npm
- * package of its own.
+ * package of its own. So is `sandforge doctor`, what the machine lacks to run
+ * the scripts (`doctor.ts`), loaded only when it is asked.
  */
 
 import { readFileSync } from 'node:fs';
@@ -58,11 +59,16 @@ const isTool = (word: string): word is Tool => Object.prototype.hasOwnProperty.c
 /** The word of the dispatcher that prints the guide for an AI agent. */
 const AGENTS = 'agents';
 
+/** The word of the dispatcher that says what this machine lacks to run the scripts. */
+const DOCTOR = 'doctor';
+
 /** What a line asks of `sandforge`. */
 export type Dispatch =
   | { kind: 'help' }
   | { kind: 'version' }
   | { kind: 'agents' }
+  | { kind: 'doctor'; json: boolean; org?: string }
+  | { kind: 'doctorHelp' }
   | { kind: 'run'; tool: Tool; args: string[] }
   | { kind: 'refused'; reason: string }
   /** A line of a command it names that the command would refuse: said whole, nothing loaded. */
@@ -92,6 +98,7 @@ export function dispatchOf(args: readonly string[]): Dispatch {
           reason: `sandforge ${AGENTS} takes no word after it: "${rest[0]}" is not read. Nothing was run.`,
         };
   }
+  if (first === DOCTOR) return doctorDispatchOf(rest);
   if (isTool(first)) {
     const line = orgLine(first, rest, 'sandforge');
     return 'refused' in line
@@ -110,6 +117,33 @@ export function dispatchOf(args: readonly string[]): Dispatch {
       ? `"${first}" is not a flag sandforge reads: name a command first.`
       : `"${first}" is not a command of sandforge.`,
   };
+}
+
+/** The words after `sandforge doctor`: `--json`, `--org <alias>` and `--help`, each once. */
+function doctorDispatchOf(words: readonly string[]): Dispatch {
+  let json = false;
+  let org: string | undefined;
+  const refused = (why: string): Dispatch => ({
+    kind: 'lineRefused',
+    reason: `${why} Nothing was run. Run sandforge ${DOCTOR} --help.`,
+  });
+  for (let at = 0; at < words.length; at++) {
+    const word = words[at] ?? '';
+    if (word === '--help' || word === '-h') return { kind: 'doctorHelp' };
+    if (word === '--json' && !json) {
+      json = true;
+    } else if (word === '--org' && org === undefined) {
+      const alias = words[at + 1];
+      if (alias === undefined || alias.startsWith('-') || alias === '') {
+        return refused('--org takes the sf alias of an org.');
+      }
+      org = alias;
+      at++;
+    } else {
+      return refused(`"${word}" is not a word sandforge ${DOCTOR} reads, or is given twice.`);
+    }
+  }
+  return { kind: 'doctor', json, ...(org !== undefined ? { org } : {}) };
 }
 
 /**
@@ -154,6 +188,7 @@ Usage:
   sandforge <command> [options]
   sandforge <command> --help      what the command does, its options and its exit codes
   sandforge ${AGENTS}                the rules and recipes for an AI agent that runs these commands
+  sandforge ${DOCTOR}                what this machine lacks to run them, and the first line to run
 
 Commands:
 ${lines.join('\n')}
@@ -233,6 +268,14 @@ export async function main(
     case 'agents':
       process.stdout.write(agentsGuide());
       return;
+    case 'doctorHelp':
+      process.stdout.write((await import('./doctor.js')).DOCTOR_HELP);
+      return;
+    case 'doctor': {
+      const { runDoctor } = await import('./doctor.js');
+      process.exitCode = await runDoctor(asked, { version: versionOf() });
+      return;
+    }
     case 'lineRefused':
       process.stderr.write(`${asked.reason}\n`);
       process.exitCode = 2;

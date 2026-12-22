@@ -150,6 +150,13 @@ export const REWRITES = [
     replace: (version) => `\`npx -y sandforge@${version} \${tool}\``,
   },
   {
+    // `sandforge doctor` is a word of the dispatcher, no script of its own.
+    name: 'the line that runs sandforge doctor',
+    file: 'invocation.ts',
+    find: /`pnpm exec tsx packages\/extension\/cli\/sandforge\.ts doctor`/g,
+    replace: (version) => `\`npx -y sandforge@${version} doctor\``,
+  },
+  {
     // Beside the package's README in a checkout, at the package's root once
     // built, where the build copies it.
     name: 'the guide sandforge agents prints',

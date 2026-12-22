@@ -28,7 +28,7 @@ const HOST_ONLY_VARIABLES = [
  * from the extension host (`removeDangerousEnvVariables`) and leaves it to a
  * terminal. Their presence is reported, never their value.
  */
-const WATCHED_VARIABLES = [
+export const WATCHED_VARIABLES = [
   'HTTP_PROXY',
   'HTTPS_PROXY',
   'NO_PROXY',

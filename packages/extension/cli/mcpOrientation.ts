@@ -278,7 +278,7 @@ const listSchema = z
   .loose();
 
 /** The JSON document of what `sf` printed, colour codes and any line before it left out. */
-function documentOf(stdout: string): z.infer<typeof listSchema> | undefined {
+export function documentOf(stdout: string): z.infer<typeof listSchema> | undefined {
   // eslint-disable-next-line no-control-regex -- the colour codes a CLI may print
   const plain = stdout.replace(/\u001b\[[0-9;]*m/g, '');
   const start = plain.indexOf('{');
