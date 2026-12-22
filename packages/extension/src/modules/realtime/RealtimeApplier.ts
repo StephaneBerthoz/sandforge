@@ -196,6 +196,8 @@ interface Change {
   full: boolean;
   /** A GAP event: the org sent no values, so the record is read back. */
   needsRead: boolean;
+  /** Fields the org sent as a difference: read back from the source record. */
+  diffFields: Set<string>;
   values: Record<string, unknown>;
   /** Earliest commit of the events it stands for. */
   commitTimestamp: number;
@@ -342,6 +344,7 @@ export class RealtimeApplier {
           seen.values = { ...seen.values, ...event.values };
           seen.full = seen.full || isWholeRecord(event.changeType);
           seen.needsRead = seen.needsRead || event.changeType.startsWith('GAP_');
+          for (const field of event.diffFields ?? []) seen.diffFields.add(field);
           seen.commitTimestamp = Math.min(seen.commitTimestamp, event.commitTimestamp);
           seen.replayId = Math.max(seen.replayId, event.replayId);
         } else {
@@ -351,6 +354,7 @@ export class RealtimeApplier {
             changeType: event.changeType,
             full: isWholeRecord(event.changeType),
             needsRead: event.changeType.startsWith('GAP_') && kind === 'upsert',
+            diffFields: new Set(event.diffFields ?? []),
             values: { ...event.values },
             commitTimestamp: event.commitTimestamp,
             replayId: event.replayId,
@@ -532,6 +536,9 @@ export class RealtimeApplier {
       report,
     );
     let pending = changes.filter((c) => !c.needsRead || c.full);
+    // A long text sent as a difference is read whole.
+    const read = await this.readDiffs(pending, report);
+    pending = pending.filter((c) => read.has(c.recordId));
 
     const keys = await this.keysOf(pending, report, false);
     pending = pending.filter((c) => keys.has(c.recordId));
@@ -868,6 +875,40 @@ export class RealtimeApplier {
       change.values = { ...withoutAttributes(row), ...change.values };
       change.full = true;
     }
+  }
+
+  /**
+   * Read from the source the fields each change got as a difference, into
+   * its values; a change whose record is gone is reported.
+   *
+   * @returns The ids of the changes left to write.
+   */
+  private async readDiffs(
+    changes: Change[],
+    report: (change: Change, result: ItemResult) => void,
+  ): Promise<Set<string>> {
+    const left = new Set(changes.map((c) => c.recordId));
+    const diffed = changes.filter((c) => c.diffFields.size > 0);
+    if (diffed.length === 0) return left;
+    const fields = [...new Set(diffed.flatMap((c) => [...c.diffFields]))].map(assertSoqlIdentifier);
+    const rows = await this.readSource(
+      diffed.map((c) => c.recordId),
+      ['Id', ...fields].join(', '),
+      false,
+    );
+    for (const change of diffed) {
+      const row = rows.get(change.recordId);
+      if (!row) {
+        report(change, {
+          outcome: 'failed',
+          error: 'The source record could not be read back: it was deleted since.',
+        });
+        left.delete(change.recordId);
+        continue;
+      }
+      for (const field of change.diffFields) change.values[field] = row[field] ?? null;
+    }
+    return left;
   }
 
   /** Source records by id. */

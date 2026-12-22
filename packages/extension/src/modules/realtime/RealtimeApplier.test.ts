@@ -603,6 +603,66 @@ describe('RealtimeApplier — what the target refused of a change', () => {
   });
 });
 
+describe('RealtimeApplier — a long text sent as a difference', () => {
+  const FIELDS: DescribedField[] = [
+    ...LEAD_FIELDS,
+    { name: 'Description', type: 'textarea', createable: true, updateable: true },
+  ];
+  const described = (rows: Array<Record<string, unknown>>) =>
+    Object.assign(new MemoryOrg(rows), { describe: async () => ({ fields: FIELDS }) });
+
+  it('reads the text whole from the source and writes it', async () => {
+    const source = described([{ ...sourceLead, Description: 'full new text' }]);
+    const { write, calls } = recordingWrite();
+    const applying = new RealtimeApplier(plan(), {
+      source,
+      target: described([targetTwin]),
+      write,
+      conflictStrategy: 'source_wins',
+      ownWrites: new OwnWriteLedger(),
+    });
+
+    const { results } = await applying.apply([
+      event({ changedFieldNames: ['Description', 'Title'], diffFields: ['Description'] }),
+    ]);
+
+    expect(results).toEqual([{ outcome: 'applied' }]);
+    expect(source.queries.map((q) => q.soql)).toContain(
+      "SELECT Id, Description FROM Lead WHERE Id IN ('00QSOURCE0000001AA')",
+    );
+    expect(calls[0].records).toEqual([
+      { Title: 'Buyer', Description: 'full new text', Ext__c: 'K1' },
+    ]);
+  });
+
+  it('says the change not written when the text cannot be read whole', async () => {
+    const { write, calls } = recordingWrite();
+    const applying = new RealtimeApplier(plan(), {
+      source: described([]),
+      target: described([targetTwin]),
+      write,
+      conflictStrategy: 'source_wins',
+      ownWrites: new OwnWriteLedger(),
+    });
+
+    const { results } = await applying.apply([
+      event({
+        changedFieldNames: ['Description'],
+        values: { Ext__c: 'K1' },
+        diffFields: ['Description'],
+      }),
+    ]);
+
+    expect(results).toEqual([
+      {
+        outcome: 'failed',
+        error: 'The source record could not be read back: it was deleted since.',
+      },
+    ]);
+    expect(calls).toEqual([]);
+  });
+});
+
 describe('RealtimeApplier — a target edited after the change', () => {
   const editedTwin = { ...targetTwin, LastModifiedDate: AFTER };
 

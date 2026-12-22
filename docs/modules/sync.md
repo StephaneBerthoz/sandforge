@@ -417,7 +417,8 @@ Before execution, the Review step shows:
   none of the fields it changed is not written, with the target's refusal of
   each. A held change decided the same way is not applied, and says why. A change the org
   could not describe in full arrives without its values and is read back from
-  the source; an overflow notice in its place is reported as not written, and a
+  the source, and so is a long text the org sends as a difference from its old
+  value rather than as the text; an overflow notice in its place is reported as not written, and a
   Sync run brings the target up to date.
 
 ### Simulation

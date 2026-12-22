@@ -100,6 +100,30 @@ describe('parseChangeEvent', () => {
     expect(listed.values).toEqual({ Phone: null, BillingCity: null });
   });
 
+  it('keeps a long text sent as a difference apart from the values, to be read whole', () => {
+    // A text of 1,000 characters or more may come as a unified diff of its
+    // old value, which written as it came would be the patch, or nothing.
+    const nested = parseChangeEvent(
+      '/data/LeadChangeEvent',
+      message(
+        { changedFields: ['Description', 'Title'] },
+        { Description: { diff: '--- \n+++ \n@@ -1 +1 @@\n-old\n+new' }, Title: 'Buyer' },
+      ),
+    );
+    const listed = parseChangeEvent(
+      '/data/LeadChangeEvent',
+      message(
+        { changedFields: ['Description'], diffFields: ['Description'] },
+        { Description: '--- \n+++ \n@@ -1 +1 @@\n-old\n+new' },
+      ),
+    );
+
+    expect(nested.values).toEqual({ Title: 'Buyer' });
+    expect(nested.diffFields).toEqual(['Description']);
+    expect(listed.values).toEqual({});
+    expect(listed.diffFields).toEqual(['Description']);
+  });
+
   it('reads a deletion, which carries no field', () => {
     const event = parseChangeEvent('/data/LeadChangeEvent', message({ changeType: 'DELETE' }));
     expect(event.changeType).toBe('DELETE');

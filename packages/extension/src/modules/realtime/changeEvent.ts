@@ -49,6 +49,13 @@ export interface ChangeEvent {
   changedFieldNames: string[];
   /** The field values the event carries, compound parts flattened; `null` is a cleared field. */
   values: Record<string, unknown>;
+  /**
+   * Fields the org sent as a difference from their old value rather than as
+   * the value — a long text of 1,000 characters or more may come so — and
+   * left out of `values`: the value is read from the source record. Absent
+   * when none was.
+   */
+  diffFields?: string[];
 }
 
 /** The header every change event carries. */
@@ -63,6 +70,7 @@ const changeEventHeaderSchema = z
     changeOrigin: z.string().optional(),
     changedFields: z.array(z.string()).optional(),
     nulledFields: z.array(z.string()).optional(),
+    diffFields: z.array(z.string()).optional(),
   })
   .loose();
 
@@ -123,6 +131,18 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 /**
+ * Whether a field's value is a difference, as CometD nests it: an object
+ * whose one key is `diff`, a unified diff of the old value. Salesforce's guide
+ * documents the shape ("Sending Data Differences for Fields of Updated
+ * Records"); no live event has shown it here yet.
+ */
+function isSentAsDiff(value: unknown): boolean {
+  return (
+    isPlainObject(value) && Object.keys(value).length === 1 && typeof value['diff'] === 'string'
+  );
+}
+
+/**
  * Read a change event off a CometD message.
  *
  * @param channel - The channel the message arrived on.
@@ -141,8 +161,13 @@ export function parseChangeEvent(channel: string, message: unknown): ChangeEvent
   const { ChangeEventHeader: header, ...fields } = parsed.data.payload;
 
   const values: Record<string, unknown> = {};
+  // A field sent as a difference is no value to write: the patch, written as
+  // it came, replaced the text, or the write went with the key alone.
+  const diffFields = new Set((header.diffFields ?? []).map(flattenFieldName));
   for (const [name, value] of Object.entries(fields)) {
-    if (isPlainObject(value)) {
+    if (isSentAsDiff(value)) {
+      diffFields.add(name);
+    } else if (isPlainObject(value)) {
       for (const [part, partValue] of Object.entries(value)) {
         values[compoundPartField(name, part)] = partValue;
       }
@@ -154,6 +179,7 @@ export function parseChangeEvent(channel: string, message: unknown): ChangeEvent
   for (const name of header.nulledFields ?? []) {
     values[flattenFieldName(name)] = null;
   }
+  for (const name of diffFields) delete values[name];
 
   return {
     channel,
@@ -167,6 +193,7 @@ export function parseChangeEvent(channel: string, message: unknown): ChangeEvent
     changeOrigin: header.changeOrigin ?? '',
     changedFieldNames: (header.changedFields ?? []).map(flattenFieldName),
     values,
+    ...(diffFields.size > 0 ? { diffFields: [...diffFields] } : {}),
   };
 }
 
