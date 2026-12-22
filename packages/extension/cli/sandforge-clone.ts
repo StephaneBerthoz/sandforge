@@ -497,6 +497,7 @@ import {
 import { fieldsNotWrittenLines } from './clone/fieldsNotWritten.js';
 import { gapDetail } from './clone/gapDetail.js';
 import { refuseOneOrgBothWays } from './clone/sameAlias.js';
+import { resumeRemovedRefusal } from './removal/resumeRemoved.js';
 import {
   neutralizedUpsertKeys,
   upsertKeyLines,
@@ -1232,7 +1233,8 @@ export function cliRunSetup(
 /**
  * Why the run the journal at `journalPath` keeps cannot be taken up by this
  * one, or nothing when it can: no journal there, one that does not say how
- * its run was set up, a run that ended, another target, another setup.
+ * its run was set up, a run that ended, one a removal took records of,
+ * another target, another setup.
  * Exported so it can be tested.
  *
  * A run of a sample of the whole org names its plan in its journal: taken up,
@@ -1289,6 +1291,8 @@ export async function resumeRefusal(
       message: `--resume ${journalPath}: the run ended, and there is nothing of it to take up.`,
     };
   }
+  const removed = await resumeRemovedRefusal(journals, journalPath);
+  if (removed) return removed;
   if (head.targetOrgId.slice(0, 15) !== run.targetOrgId.slice(0, 15)) {
     return {
       code: 'RESUME_TARGET_CHANGED',

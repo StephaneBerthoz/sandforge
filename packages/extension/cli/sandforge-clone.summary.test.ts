@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { Connection, DescribeSObjectResult } from 'jsforce';
 
@@ -34,6 +34,7 @@ import {
   uncertainRetryAt,
   withTheJournal,
 } from './sandforge-clone';
+import { keepBesideItsJournal } from './clone/remove.js';
 import { ForgeRunStore, memoryRunFile } from '../src/modules/forge/ForgeRunStore.js';
 import { ForgeStops } from '../src/modules/forge/ForgeStops.js';
 import { nodeRunJournal } from '../src/modules/forge/ForgeRunJournal.js';
@@ -851,6 +852,97 @@ describe('sandforge-clone --summary', () => {
         { objectApiName: 'Contact', ids: ['003000000000900AAA'] },
         { objectApiName: 'Account', ids: ['001000000000900AAA'] },
       ]);
+    });
+
+    describe('once a removal ran on it', () => {
+      /** What the stopped run created: its account. */
+      const WRITTEN = '001000000000900AAA';
+      const SPAN = {
+        first: '2026-11-09T10:20:00.000Z',
+        last: '2026-11-09T10:20:09.000Z',
+        userId: RUN_USER,
+      };
+
+      /** A clone Ctrl-C stopped once its account was written, and its journal. */
+      async function stoppedOnItsAccount(): Promise<string> {
+        const once = vi.spyOn(process, 'once');
+        let stop = true;
+        withOrgs(
+          fakeOrg([], (name) => {
+            if (name !== 'Account' || !stop) return;
+            stop = false;
+            (once.mock.calls.find(([event]) => event === 'SIGINT')?.[1] as () => void)();
+          }),
+        );
+        const first = join(dir, 'first.json');
+        expect(await run(argv('--summary', first))).toBe(130);
+        return String(documentOf(first).journal);
+      }
+
+      /** What `--remove` of the summary keeps beside the run's journal, once it took `gone`. */
+      const removed = async (
+        journal: string,
+        gone: string[],
+        stamps: Record<string, string> = {},
+      ): Promise<void> => {
+        const file = join(dir, 'first.removals.json');
+        const taken = { stamps, span: SPAN, gone, lastRemoval: undefined };
+        expect(await keepBesideItsJournal(journal, file, taken)).toBeUndefined();
+      };
+
+      it('refuses to take it up: the contact would go under an account that is gone, and the same clone without --resume writes both', async () => {
+        const journal = await stoppedOnItsAccount();
+        await removed(journal, [WRITTEN]);
+
+        expect(await run(argv('--resume', journal))).toBe(1);
+
+        expect(stderr).toContain(
+          `refused (RESUME_UNAVAILABLE): --resume ${journal}: a removal took records of this run ` +
+            `back (${SPAN.last}), and what is left to write goes under them. Run the clone again ` +
+            'without --resume. Nothing was written.',
+        );
+        expect(orgs.TGT.written).toEqual(['Account']);
+        expect(await run(argv())).toBeUndefined();
+        expect(orgs.TGT.written).toEqual(['Account', 'Account', 'Contact']);
+      });
+
+      it('asks for the rest of the run to be taken back first when the removal left some', async () => {
+        const journal = await stoppedOnItsAccount();
+        const store = nodeRunJournal(String(process.env['SANDFORGE_JOURNAL_DIR'])).open(
+          basename(journal).replace(/\.ndjson$/, ''),
+        );
+        store.setMapping('created', '003000000000002AAA', '003000000000902AAA', 'Contact');
+        store.close();
+        await removed(journal, ['003000000000902AAA']);
+
+        expect(await run(argv('--resume', journal))).toBe(1);
+
+        expect(stderr).toContain(
+          `Take the rest back with --remove ${typedWord(journal)}, then run the clone again without --resume.`,
+        );
+      });
+
+      it('takes it up when the removal took none of its records', async () => {
+        const journal = await stoppedOnItsAccount();
+        await removed(journal, [], { [WRITTEN]: SPAN.last });
+
+        expect(await run(argv('--resume', journal))).toBeUndefined();
+
+        expect(orgs.TGT.written).toEqual(['Account', 'Contact']);
+      });
+
+      it('does not take it up when what a removal took cannot be read', async () => {
+        const journal = await stoppedOnItsAccount();
+        writeFileSync(`${journal}.removals.json`, 'not a record of removals');
+
+        expect(await run(argv('--resume', journal))).toBe(1);
+
+        expect(stderr).toContain(
+          `refused (RESUME_UNAVAILABLE): --resume ${journal}: ${journal}.removals.json is not the ` +
+            'record of removals sandforge clone keeps there',
+        );
+        expect(orgs.TGT.written).toEqual(['Account']);
+      });
     });
 
     it('takes a muted run up muted, though --resume is given without --mute-automation', async () => {
