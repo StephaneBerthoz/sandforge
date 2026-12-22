@@ -28,7 +28,6 @@ import { recordTypesMixed } from './seedRecordTypeChoices';
 
 /** Draft state safe to persist (no credentials, no execution results, no PII). */
 interface SeedDraftState {
-  currentStep: number;
   selectedOrgId: string;
   selectedObjects: string[];
   volumes: Record<string, { count: number; batchSize: number }>;
@@ -163,7 +162,6 @@ export function useSeedWizardState(t: TFunction, start?: SeedWizardStart): SeedW
   const addNotification = useNotificationStore((s) => s.addNotification);
 
   const defaultSeedDraft: SeedDraftState = {
-    currentStep: 0,
     selectedOrgId: '',
     selectedObjects: [],
     volumes: {},
@@ -175,7 +173,6 @@ export function useSeedWizardState(t: TFunction, start?: SeedWizardStart): SeedW
   const initialDraft = useRef<SeedDraftState>(
     start
       ? {
-          currentStep: 0,
           selectedOrgId: start.orgId,
           selectedObjects: [...start.objects],
           volumes: {},
@@ -183,7 +180,10 @@ export function useSeedWizardState(t: TFunction, start?: SeedWizardStart): SeedW
       : draft,
   );
 
-  const [currentStep, setCurrentStep] = useState(initialDraft.current.currentStep);
+  // A draft reopens on the first step, whatever step it was left on: it keeps
+  // neither the field rules nor the relations, record types and locale, and
+  // reopened on Run it was one press from writing without them.
+  const [currentStep, setCurrentStep] = useState(0);
   const error = useSeedWizardStore((s) => s.error);
   const setError = useSeedWizardStore((s) => s.setError);
   const selectedPersona = useSeedWizardStore((s) => s.selectedPersona);
@@ -203,6 +203,7 @@ export function useSeedWizardState(t: TFunction, start?: SeedWizardStart): SeedW
     orgSelection.selectedOrgId,
     objectSelection.selectedObjects,
     currentStep,
+    initialDraft.current.volumes,
   );
   const relations = useSeedRelations(fieldConfig.fieldConfigs, fieldConfig.volumes);
   const execution = useSeedExecution(
@@ -242,18 +243,11 @@ export function useSeedWizardState(t: TFunction, start?: SeedWizardStart): SeedW
   /* Draft persistence — save on form state changes */
   useEffect(() => {
     setDraft({
-      currentStep,
       selectedOrgId: orgSelection.selectedOrgId,
       selectedObjects: objectSelection.selectedObjects,
       volumes: fieldConfig.volumes,
     });
-  }, [
-    currentStep,
-    orgSelection.selectedOrgId,
-    objectSelection.selectedObjects,
-    fieldConfig.volumes,
-    setDraft,
-  ]);
+  }, [orgSelection.selectedOrgId, objectSelection.selectedObjects, fieldConfig.volumes, setDraft]);
 
   /* ------------------------------------------------------------------ */
   /* Error aggregation                                                   */

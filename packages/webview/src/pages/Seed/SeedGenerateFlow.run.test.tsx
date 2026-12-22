@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '../../i18n';
 import { OrgSafetyTier } from '@sandforge/shared';
@@ -19,13 +19,17 @@ interface Posted {
   payload: Record<string, unknown>;
 }
 
-const page = vi.hoisted(() => ({ posted: [] as unknown[] }));
+const page = vi.hoisted(() => ({
+  posted: [] as unknown[],
+  /** What the panel kept from an earlier visit. */
+  kept: undefined as Record<string, unknown> | undefined,
+}));
 const vscodeApi = {
   postMessage: (message: { payload?: { type?: string } }) => {
     // A request goes in the envelope of the bridge, its own message inside.
     page.posted.push(message.payload?.type ? message.payload : message);
   },
-  getState: () => undefined,
+  getState: () => page.kept,
   setState: () => undefined,
 };
 vi.mock('../../hooks/useVSCodeApi', () => ({
@@ -293,5 +297,45 @@ describe('SeedGenerateFlow, another org chosen on the way back', () => {
     expect(useNotificationStore.getState().notifications.map((n) => n.message)).toEqual([
       'The field rules, record types and relations you set were for deva: they start again from what devb has.',
     ]);
+  });
+});
+
+describe('SeedGenerateFlow, reopened on the draft of an earlier visit', () => {
+  beforeEach(() => {
+    page.posted.length = 0;
+    page.kept = {
+      seedDraft: {
+        currentStep: 3,
+        selectedOrgId: 'org-1',
+        selectedObjects: ['Account'],
+        volumes: { Account: { count: 5, batchSize: 50 } },
+      },
+    };
+    useOrgStore.setState({ orgs: [org('org-1', 'deva')], selectedOrgId: null });
+  });
+  afterEach(() => {
+    page.kept = undefined;
+  });
+
+  it('opens on its first step, with the counts typed, and writes them', async () => {
+    // It opened on Run, every count back to 100, one press from the org.
+    render(<SeedGenerateFlow active onBack={vi.fn()} />);
+    await waitFor(() =>
+      expect(screen.getByTestId('seed-step-select').getAttribute('aria-current')).toBe('step'),
+    );
+    await answer('seed:describe-global', {
+      objects: [{ apiName: 'Account', label: 'Account', recordCount: 3, dependencies: [] }],
+    });
+    const count = await screen.findByTestId('volume-Account');
+    expect((count as HTMLInputElement).value).toBe('5');
+
+    await next();
+    await waitFor(() => expect(sent('seed:describe-object')).toHaveLength(1));
+    await answer('seed:describe-object', ACCOUNT);
+    await next();
+    fireEvent.click(await screen.findByTestId('seed-wizard-finish'));
+    await waitFor(() => expect(sent('seed:execute')).toHaveLength(1));
+    const { template } = sent('seed:execute')[0].payload;
+    expect((template as SeedTemplate).objects[0]).toMatchObject({ recordCount: 5, batchSize: 50 });
   });
 });

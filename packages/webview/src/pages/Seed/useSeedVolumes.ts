@@ -15,9 +15,11 @@ export interface SeedVolumesState {
  *
  * Provides handlers to update volume and batch size with sensible defaults
  * (100 records, batch size 200).
+ *
+ * @param initial - The volumes to start from: those of a draft reopened.
  */
-export function useSeedVolumes(): SeedVolumesState {
-  const [volumes, setVolumes] = useState<Record<string, { count: number; batchSize: number }>>({});
+export function useSeedVolumes(initial: SeedVolumesState['volumes'] = {}): SeedVolumesState {
+  const [volumes, setVolumes] = useState<SeedVolumesState['volumes']>(initial);
 
   const handleChangeVolume = useCallback((objectApiName: string, count: number) => {
     setVolumes((prev) => ({

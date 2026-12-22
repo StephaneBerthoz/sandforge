@@ -55,9 +55,10 @@ export function useSeedFieldConfig(
   selectedOrgId: string,
   selectedObjects: string[],
   currentStep: number,
+  initialVolumes?: SeedFieldConfigState['volumes'],
 ): SeedFieldConfigState {
   const fieldRules = useSeedFieldRules(selectedOrgId, selectedObjects, currentStep);
-  const volumeConfig = useSeedVolumes();
+  const volumeConfig = useSeedVolumes(initialVolumes);
 
   return useMemo(
     (): SeedFieldConfigState => ({

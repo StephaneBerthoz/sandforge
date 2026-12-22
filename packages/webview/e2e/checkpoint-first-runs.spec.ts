@@ -509,7 +509,6 @@ test('the wizard says what Start seeding does on its last step, and nothing besi
     };
     host.acquireVsCodeApi().setState({
       seedDraft: {
-        currentStep: 3,
         selectedOrgId: 'org-src-1',
         selectedObjects: ['Account'],
         volumes: { Account: { count: 5, batchSize: 200 } },
@@ -520,6 +519,30 @@ test('the wizard says what Start seeding does on its last step, and nothing besi
   await page.goto('/');
   await bridge.seedOrgs(MOCK_ORGS);
   await page.getByTestId('mode-card-generate').click();
+  // A draft reopens on the first step: on to Run, the object described on the way.
+  await page.getByTestId('seed-wizard-next').click();
+  const describe = await bridge.waitForMessage('seed:describe-object', { timeout: 10_000 });
+  await sendExtensionMessage(page, {
+    type: 'seed:describe-object:response',
+    id: 'described',
+    correlationId: String(describe.id),
+    payload: {
+      objectApiName: 'Account',
+      objectLabel: 'Account',
+      fields: [
+        {
+          fieldApiName: 'Name',
+          label: 'Account Name',
+          type: 'string',
+          required: true,
+          picklistValues: [],
+          referenceTo: [],
+          length: 255,
+        },
+      ],
+    },
+  });
+  await page.getByTestId('seed-wizard-next').click();
   await expect(page.getByTestId('seed-results-waiting')).toHaveText(
     'Nothing has been written yet: Start seeding starts the seed.',
   );

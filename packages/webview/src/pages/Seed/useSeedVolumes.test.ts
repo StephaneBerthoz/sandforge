@@ -10,6 +10,13 @@ describe('useSeedVolumes', () => {
     expect(result.current.volumes).toEqual({});
   });
 
+  it('starts from the volumes it is given', () => {
+    const kept = { Account: { count: 5, batchSize: 50 } };
+    const { result } = renderHook(() => useSeedVolumes(kept));
+
+    expect(result.current.volumes).toEqual(kept);
+  });
+
   it('should set volume with default batch size of 200', () => {
     const { result } = renderHook(() => useSeedVolumes());
 
