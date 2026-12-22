@@ -81,6 +81,7 @@ import {
   usersApplyAnswerSchema,
   usersPlanAnswerSchema,
   usersRemoveAnswerSchema,
+  type EnvAction,
   type EnvActionKind,
   type EnvCheckpointStepResult,
   type EnvPlan,
@@ -180,7 +181,13 @@ import {
   type MaskRunCount,
   type MaskStoreForgotten,
 } from './kinds/mask.js';
-import { REPLAY_SCRIPT, readReplayRun, replayPurgedWhole, replayRunCount } from './kinds/replay.js';
+import {
+  REPLAY_SCRIPT,
+  readReplayRun,
+  replayOfSummaryFile,
+  replayPurgedWhole,
+  replayRunCount,
+} from './kinds/replay.js';
 import {
   SEED_SCRIPT,
   readSeedRun,
@@ -502,6 +509,47 @@ export function usersReplacesOf(
   return unknown !== undefined ? { unknown } : {};
 }
 
+/** The checkpoint a replay's run replayed, by its id, from its summary or its payload; undefined when neither says. */
+export function replayedCheckpointOf(
+  run: EnvRun,
+  resource: string,
+  where: Where,
+  deps: Pick<EnvStepDeps, 'store' | 'journalDir'>,
+): string | undefined {
+  const subject = removalSubjectOf(run, where, deps, resource);
+  if (subject === undefined) return undefined;
+  try {
+    return replayOfSummaryFile(subject).checkpointId;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Whether a resource the plan replaces converges in one run of its script,
+ * as its kind's replace does (`replacesInOneRun`), from what the state holds
+ * of it. Not a replay whose live runs replayed another checkpoint than the
+ * one the plan resolved: a replay again purges the replays of its own
+ * checkpoint alone, and left the older one's records beside the newer's.
+ * Those runs are taken back first, by their removal, and it runs anew.
+ */
+export function replacesInOneRunOf(
+  resource: EnvFileResource,
+  kept: EnvResourceState | undefined,
+  where: Where,
+  deps: Pick<EnvStepDeps, 'store' | 'journalDir'>,
+): boolean {
+  if (!replacesInOneRun(resource.kind)) return false;
+  if (kept === undefined || resource.kind !== 'replay') return true;
+  const read = resource.checkpoint.read;
+  if (read === undefined || 'refusal' in read) return true;
+  return kept.runs.every((run) => {
+    if (run.takenBack === true) return true;
+    const replayed = replayedCheckpointOf(run, resource.name, where, deps);
+    return replayed === undefined || replayed === read.checkpointId;
+  });
+}
+
 /** How taking back one resource's runs ended. */
 export interface RemovalEnd {
   /** Every run taken back whole: nothing of the resource is left in the org. */
@@ -773,8 +821,17 @@ type ApplyStep =
   | { phase: 'remove'; resource: string; action: EnvActionKind }
   | { phase: 'run'; resource: string; action: EnvActionKind };
 
-/** The steps of a plan, in the order they run: see the module's comment. */
-export function applySteps(plan: EnvPlan, state: EnvState | undefined): ApplyStep[] {
+/**
+ * The steps of a plan, in the order they run: see the module's comment.
+ *
+ * @param inOneRun - Whether a resource replaced converges in one run of its
+ *   script (`replacesInOneRunOf`); by its kind alone when not given.
+ */
+export function applySteps(
+  plan: EnvPlan,
+  state: EnvState | undefined,
+  inOneRun: (action: EnvAction) => boolean = (action) => replacesInOneRun(action.kind),
+): ApplyStep[] {
   const byName = new Map(plan.actions.map((action) => [action.resource, action]));
   const live = new Set(liveResources(state).map(([name]) => name));
   // A frozen resource's replace is a reload: its run takes back what the
@@ -784,7 +841,7 @@ export function applySteps(plan: EnvPlan, state: EnvState | undefined): ApplySte
     plan.actions
       .filter(
         (a) =>
-          (a.action === 'delete' || (a.action === 'replace' && !replacesInOneRun(a.kind))) &&
+          (a.action === 'delete' || (a.action === 'replace' && !inOneRun(a))) &&
           live.has(a.resource),
       )
       .map((a) => a.resource),
@@ -1674,7 +1731,24 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
     exitCode: FAILED_EXIT,
   });
   if (plan.refusal !== undefined) return refused(plan.refusal, input.state, plan.refusalCodes);
-  const steps = applySteps(plan, input.state);
+  const resources = new Map(resolved.resources.map((resource) => [resource.name, resource]));
+  // Read before any step: a removal that goes first changes what the state holds of it.
+  const inOneRun = new Set(
+    plan.actions.flatMap((action) => {
+      const resource = resources.get(action.resource);
+      return action.action === 'replace' &&
+        resource !== undefined &&
+        replacesInOneRunOf(
+          resource,
+          input.state?.resources[action.resource],
+          { organizationId: target.organizationId, env },
+          deps,
+        )
+        ? [action.resource]
+        : [];
+    }),
+  );
+  const steps = applySteps(plan, input.state, (action) => inOneRun.has(action.resource));
   const beforeTake = plan.checkpoints?.find((c) => c.step === 'before');
   const afterTake = plan.checkpoints?.find((c) => c.step === 'after');
   if (steps.length === 0 && afterTake === undefined) {
@@ -1767,7 +1841,6 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
     const stopAt = (step: ApplyStep): void => {
       stoppedAt = step.phase === 'remove' ? `the removal of ${step.resource}` : step.resource;
     };
-    const resources = new Map(resolved.resources.map((resource) => [resource.name, resource]));
     /** The resources this apply ran the script of. */
     const runThisApply = new Set<string>();
     /** The steps that began, for an error to name those it kept from running. */
@@ -1911,7 +1984,7 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
         const readTooEarly = resource.dependsOn.some((dep) => runThisApply.has(dep));
         // A users resource replaced converges from its last run known.
         const replacesRun =
-          resource.kind === 'users' && step.action === 'replace'
+          resource.kind === 'users' && step.action === 'replace' && inOneRun.has(step.resource)
             ? usersReplacesOf(current.resources[step.resource], where, deps).run
             : undefined;
         deps.say(`${step.resource}: run ${n} (${step.action})`);
@@ -1923,7 +1996,7 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
           templateFile,
           dry: input.dryRuns[step.resource],
           readTooEarly,
-          replace: step.action === 'replace' && replacesInOneRun(resource.kind),
+          replace: step.action === 'replace' && inOneRun.has(step.resource),
           acceptAutomation:
             input.acceptAutomation ||
             resolved.checked.file.resources[step.resource]?.accept?.automation === true,

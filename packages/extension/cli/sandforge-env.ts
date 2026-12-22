@@ -66,6 +66,7 @@ import type {
   EnvPlanRefreshed,
   EnvRecoverResult,
   EnvRefusalAnswer,
+  EnvRun,
   EnvRunResult,
   EnvSavedPlan,
   EnvState,
@@ -96,6 +97,8 @@ import { SfSessionError } from './sfFailure.js';
 import {
   applyPlan,
   removalSubjectOf,
+  replacesInOneRunOf,
+  replayedCheckpointOf,
   runResultLines,
   usersReplacesOf,
   withEmailsAccepted,
@@ -1383,7 +1386,9 @@ async function previewRuns(
     // A run a removal took back whole holds nothing of the org's, and the
     // removal passes it over: read again, it cost a script and the org's
     // reads on every plan, one more at each replace.
-    for (const run of previewedRunsOf(resource.kind, resource.runs)) {
+    const replayedOf = (run: EnvRun): string | undefined =>
+      replayedCheckpointOf(run, name, where, prepared);
+    for (const run of previewedRunsOf(resource.kind, resource.runs, replayedOf)) {
       if (signal.aborted) break;
       const subject = removalSubjectOf(run, where, prepared, name);
       if (subject === undefined) {
@@ -1464,6 +1469,19 @@ async function drawsOf(
   return out;
 }
 
+/** Whether a resource the plan replaces converges in one run of its script, from what the state holds of it. */
+function inOneRunOf(prepared: Prepared, draft: Pick<EnvActionDraft, 'resource' | 'kind'>): boolean {
+  const { resolved, state, target } = prepared;
+  const resource = resolved.resources.find((each) => each.name === draft.resource);
+  if (resource === undefined) return replacesInOneRun(draft.kind);
+  return replacesInOneRunOf(
+    resource,
+    state?.resources[draft.resource],
+    { organizationId: target.organizationId, env: resolved.checked.file.name },
+    prepared,
+  );
+}
+
 /**
  * The ids of what the apply of `drafts` takes back before any run: the
  * records the last run of each live resource it deletes, or replaces in two
@@ -1479,7 +1497,7 @@ async function takenBackFirst(
   const ids: string[] = [];
   for (const draft of drafts) {
     const removed =
-      draft.action === 'delete' || (draft.action === 'replace' && !replacesInOneRun(draft.kind));
+      draft.action === 'delete' || (draft.action === 'replace' && !inOneRunOf(prepared, draft));
     if (!removed || !live.has(draft.resource)) continue;
     const created = await createdByResource(
       state,
@@ -1577,7 +1595,10 @@ async function dryRun(
         // What the apply takes back before any run holds nothing of a
         // reload's by then: a seed drawn under the loaded accounts, taken
         // back first, refused the dry run of the reload that replaced them.
-        if (action === 'replace' && replacesInOneRun(resource.kind)) {
+        if (
+          action === 'replace' &&
+          inOneRunOf(prepared, { resource: resource.name, kind: resource.kind })
+        ) {
           const goneFirst = await takenBackFirst(prepared, drafts);
           if (goneFirst.length > 0) {
             goneFirstFile = join(folder, `${resource.name}.gone-first.json`);
@@ -1596,7 +1617,10 @@ async function dryRun(
       // A users resource applied converges from its last run known: its plan
       // reads what the org holds against it.
       const replacesRun =
-        resource.kind === 'users' && action !== 'create'
+        resource.kind === 'users' &&
+        (action === 'keep' ||
+          (action === 'replace' &&
+            inOneRunOf(prepared, { resource: resource.name, kind: resource.kind })))
           ? usersReplacesOf(
               state?.resources[resource.name],
               { organizationId: target.organizationId, env },
@@ -1610,7 +1634,9 @@ async function dryRun(
           target: target.alias,
           templateFile,
           runId: envRunIdOf(env, resource.name, nextRunNumber(state?.resources[resource.name])),
-          replace: action === 'replace' && replacesInOneRun(resource.kind),
+          replace:
+            action === 'replace' &&
+            inOneRunOf(prepared, { resource: resource.name, kind: resource.kind }),
           // A reload's purge is held to it, as the apply's run will be.
           acceptAutomation:
             acceptAutomation ||

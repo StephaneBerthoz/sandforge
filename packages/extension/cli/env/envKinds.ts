@@ -312,8 +312,9 @@ export function objectsOfRun(run: EnvKindRun): Array<{ object: string; count?: n
  * that converges from the one before it (`--previous`), adding what is
  * missing and taking back what the file no longer names, never every user
  * taken back to be set up again; a replay's, a replay again (`--again`),
- * whose purge takes back what the replays before it created there first.
- * Every other kind's runs are taken back first, then it runs again.
+ * whose purge takes back what the replays of its checkpoint created there
+ * first. Every other kind's runs are taken back first, then it runs again;
+ * `replacesInOneRunOf` says it of a resource, from what the state holds.
  */
 export function replacesInOneRun(kind: EnvResourceKind): boolean {
   return kind === 'frozen' || kind === 'mask' || kind === 'users' || kind === 'replay';
@@ -871,18 +872,28 @@ export function readPreviewOf(kind: EnvResourceKind, stdout: string): EnvPreview
  * of: each, but for a frozen resource, whose removal takes the next load of
  * its sas whichever run asks — its last run not taken back alone, previewed
  * once, or the same load would be counted once per run —, and a replay,
- * whose removal takes the replay of its checkpoint into the org whichever
- * run asks, the same; and for a mask resource, none: a masking has no
- * removal, and its dry run reads what the org holds of it; nor for a users
- * resource, whose plan reads its users, the last run named.
+ * whose removal takes the replays of its checkpoint into the org whichever
+ * run asks: its last run of each checkpoint (`replayedOf`); and for a mask
+ * resource, none: a masking has no removal, and its dry run reads what the
+ * org holds of it; nor for a users resource, whose plan reads its users,
+ * the last run named.
  */
 export function previewedRunsOf<R extends { takenBack?: true }>(
   kind: EnvResourceKind,
   runs: readonly R[],
+  replayedOf: (run: R) => string | undefined = () => undefined,
 ): R[] {
   if (kind === 'mask' || kind === 'users') return [];
   const live = [...runs].reverse().filter((run) => run.takenBack !== true);
-  return kind === 'frozen' || kind === 'replay' ? live.slice(0, 1) : live;
+  if (kind === 'frozen') return live.slice(0, 1);
+  if (kind !== 'replay') return live;
+  const seen = new Set<string | undefined>();
+  return live.filter((run) => {
+    const checkpoint = replayedOf(run);
+    if (seen.has(checkpoint)) return false;
+    seen.add(checkpoint);
+    return true;
+  });
 }
 
 /**

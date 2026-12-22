@@ -409,6 +409,11 @@ function replayAnswer(args: readonly string[]): CommandRun {
       action: 'replay',
       status: 'success',
       objects: [object('Account', 3), object('Contact', 6)],
+      // A replay again purged the replays of its own checkpoint before it,
+      // whole: none of another checkpoint's.
+      ...(args.includes('--again')
+        ? { result: { purge: { failures: [], leftUnrecorded: {} } } }
+        : {}),
       replay,
     }),
     stderr: '',
@@ -909,11 +914,11 @@ describe('a replay resource', () => {
   }
 
   /** A checkpoint of another org, kept on this machine as a take leaves one. */
-  async function kept(): Promise<void> {
+  async function kept(checkpointId = CHECKPOINT): Promise<void> {
     const opened = openCheckpointStore({ root: join(journalDir, 'checkpoints'), locksDir });
     if ('refusal' in opened) throw new Error(opened.refusal.reason);
     await fabricateCheckpoint(opened.store, {
-      checkpointId: CHECKPOINT,
+      checkpointId,
       name: 'uat-before-refresh',
       org: { organizationId: FORMER_ID },
       objects: [
@@ -994,6 +999,44 @@ describe('a replay resource', () => {
     expect(replays.at(-1)).toEqual(
       expect.arrayContaining(['--checkpoint', CHECKPOINT, '--remove', '--yes', '--json']),
     );
+  });
+
+  it('takes back what an older checkpoint replayed before it replays the newer one the file names, which destroy then takes back alone', async () => {
+    const NEWER = 'ck-20261117-091400-b2c3';
+    await kept();
+    await kept(NEWER);
+    writeFile(replayFile({ id: CHECKPOINT }));
+    expect((await apply()).code).toBe(0);
+    writeFile(replayFile({ id: NEWER }));
+    const from = replays.length;
+    const steps = (lines: string[][]) =>
+      lines.map((line) => [
+        line[2],
+        ...line.filter((arg) => ['--dry-run', '--again', '--remove', '--preview'].includes(arg)),
+      ]);
+
+    const applied = await apply();
+
+    expect(applied.code, applied.said).toBe(0);
+    // A replay again purges the replays of its own checkpoint alone: the
+    // older checkpoint's records were left beside the newer's.
+    expect(steps(replays.slice(from))).toEqual([
+      [CHECKPOINT, '--remove', '--preview'],
+      [NEWER, '--dry-run'],
+      [CHECKPOINT, '--remove'],
+      [NEWER],
+    ]);
+    const runs = (await stateOf()).state?.resources['test-data']?.runs;
+    expect(runs?.map((run) => [run.n, run.takenBack === true])).toEqual([
+      [1, true],
+      [2, false],
+    ]);
+    const before = replays.length;
+    const destroyed = await destroy();
+    expect(destroyed.code, destroyed.said).toBe(0);
+    expect(steps(replays.slice(before)).filter((line) => !line.includes('--preview'))).toEqual([
+      [NEWER, '--remove'],
+    ]);
   });
 
   it('names per object what the replay refuses before anything is written, with its way out, counts the requests its dry run estimates, and ends the apply partial: exit 3', async () => {
