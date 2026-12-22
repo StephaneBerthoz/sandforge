@@ -5856,6 +5856,9 @@
       "done": "Simulação, nada foi gravado. Estes números são o que uma execução real inseriria, vincularia, reteria e faria falhar; o que o destino recusaria ou alteraria nos registros está listado na revisão.",
       "gapsFound": "Diferenças encontradas com o destino: {{gaps}}",
       "wouldInsert": "Seriam inseridos",
+      "wouldLinkExisting": "Seriam vinculados a existentes",
+      "wouldLinkToOwn": "Seriam vinculados a registros da execução",
+      "wouldBeWrittenByThePlatform": "Seriam gravados pela plataforma",
       "caption": "Verifica aqui cada registro, não envia nada.",
       "wholeOrg": "Para um clone da org inteira, Simular para no controle: além das contagens, só lê o que elas não dizem — os Ids dos registros que a execução reteria ou deixaria de lado e dos papéis de contato que a plataforma grava sozinha, e o tamanho dos e-mails e dos arquivos — e não grava nada, e diz o que a execução gravaria, tomaria das duas orgs e deixaria de fora. O ensaio não é oferecido: um ensaio mantém na memória cada linha que prepara."
     },
@@ -5914,7 +5917,81 @@
         "allowedValues": "Valores permitidos",
         "targetRecordTypes": "Tipos de registro do destino",
         "editOn": "Edição necessária em",
-        "readsUnreachable": "Lê o que a execução grava inalcançável (recusado, um registro volta com o endereço sob .test ou o telefone em outra escrita do mesmo número fictício, depois sem o campo)"
+        "readsUnreachable": "Lê o que a execução grava inalcançável (recusado, um registro volta com o endereço sob .test ou o telefone em outra escrita do mesmo número fictício, depois sem o campo)",
+        "accountsToAdd": "Contas a adicionar ao clone",
+        "action": "Na inserção",
+        "amountsConverted": "Valores convertidos",
+        "bypasses": "Exceto quando",
+        "calls": "Chamadas",
+        "colliding": "Valores que o destino já tem",
+        "controllingField": "Campo de controle",
+        "developerName": "Nome de API",
+        "digits": "Dígitos",
+        "estimate": "Estimativa",
+        "fields": "Campos",
+        "formula": "Fórmula",
+        "heldBypasses": "Silenciada por",
+        "length": "Tamanho do campo",
+        "longest": "Valor mais longo",
+        "max": "Solicitações de API por dia",
+        "message": "Mensagem",
+        "precision": "Dígitos no total",
+        "reads": "Leituras",
+        "reason": "Motivo",
+        "referenceTo": "Aponta para",
+        "remaining": "Solicitações de API restantes hoje",
+        "replacement": "Substituído por",
+        "rowsOfTheRun": "Linhas da execução que representam",
+        "rule": "Regra",
+        "scale": "Casas decimais",
+        "statusCode": "Código",
+        "targetContactsWithoutAccount": "Contatos do destino sem conta",
+        "type": "Tipo de campo",
+        "valueLength": "Valor recusado mais longo",
+        "values": "Valores",
+        "writes": "Gravações"
+      },
+      "detailSentence": {
+        "alert": {
+          "true": "A regra mostra um alerta",
+          "false": "A regra não mostra nenhum alerta"
+        },
+        "report": {
+          "true": "A regra adiciona o registro a um relatório",
+          "false": "A regra não o adiciona a nenhum relatório"
+        },
+        "optional": {
+          "true": "O campo pode ficar vazio",
+          "false": "O campo precisa ter um valor"
+        },
+        "filterOptional": {
+          "true": "Um usuário pode salvar apesar do filtro",
+          "false": "O filtro recusa todo registro que não permite"
+        },
+        "budgetRead": {
+          "true": "O orçamento diário de API foi lido",
+          "false": "Não foi possível ler o orçamento diário de API"
+        },
+        "amountsAsRead": {
+          "true": "Os valores vão como foram lidos",
+          "false": "Os valores são convertidos"
+        },
+        "linkedToTheRecordItNames": {
+          "true": "Cada linha é vinculada ao registro que o destino tem, sem gravar nada nele",
+          "false": "Nenhuma linha é vinculada ao registro que o destino tem"
+        },
+        "notLinked": {
+          "true": "Nenhuma linha é vinculada ao registro que tem o valor: a execução grava esse valor ela mesma, então o destino recusa cada linha, com o que depende dela",
+          "false": "Cada linha é vinculada ao registro que tem o valor"
+        },
+        "ignored": {
+          "true": "Informado, nunca aplicado",
+          "false": "Aplicado"
+        },
+        "writtenWithoutTheField": {
+          "true": "A execução grava a linha de novo sem o campo",
+          "false": "A linha não é gravada de novo sem o campo"
+        }
       },
       "byDefault": "Sem decisão: {{decision}}.",
       "lifted": "O silenciamento a libera ({{permission}}, em {{set}}).",

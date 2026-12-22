@@ -12,7 +12,12 @@ import type {
   ForgeGapSource,
   MutedAutomationAlsoLifted,
 } from '@sandforge/shared';
-import { adminChangesOf, gapAssignments, gapLiftedBy } from '@sandforge/shared';
+import {
+  adminChangesOf,
+  forgeGapDetailShown,
+  gapAssignments,
+  gapLiftedBy,
+} from '@sandforge/shared';
 import { AdminCopy } from '../../components/ui/AdminCopy';
 import { Button } from '../../components/ui/Button';
 import { cn } from '../../theme';
@@ -48,25 +53,28 @@ const SEVERITY_STYLES: Readonly<Record<ForgeGapSeverity, string>> = {
   info: 'bg-status-info/10 text-status-info',
 };
 
-/** Detail entries the tab says in its own words, or uses for a decision. */
-const DETAIL_KEYS: Readonly<Record<string, string>> = {
-  allowedValues: 'forgeRun.gaps.detail.allowedValues',
-  allowed: 'forgeRun.gaps.detail.allowedValues',
-  targetRecordTypes: 'forgeRun.gaps.detail.targetRecordTypes',
-  mapTo: 'forgeRun.gaps.detail.targetRecordTypes',
-  editOn: 'forgeRun.gaps.detail.editOn',
-  readsUnreachable: 'forgeRun.gaps.detail.readsUnreachable',
+/**
+ * Detail entries said under another's label: the same thing, as two reads
+ * name it.
+ */
+const DETAIL_LABEL_OF: Readonly<Record<string, string>> = {
+  allowed: 'allowedValues',
+  mapTo: 'targetRecordTypes',
 };
 
 /**
- * Detail entries the tab leaves out of a gap's detail: the permission sets
- * that would keep a validation rule quiet, shown in a part of their own with
- * the command that assigns one; and the other record types a package's record
- * type shares its name with (`sameDeveloperName`), which the tab reads a
- * decision back by — one kept under the bare name answers not the gap, shown
- * undecided — and which a name of the code would have said to the reader.
+ * The label of a detail entry, or the entry's own name for one no read gives
+ * (`FORGE_GAP_DETAIL_KEYS`). Left out of the detail, in a part of their own
+ * (`apart`): the permission sets that would keep a validation rule quiet,
+ * with the command that assigns one; and the other record types a package's
+ * record type shares its name with (`sameDeveloperName`), which the tab reads
+ * a decision back by. A yes or no is a sentence of its own (`sentence`).
  */
-const DETAIL_SHOWN_APART: ReadonlySet<string> = new Set(['assign', 'sameDeveloperName']);
+function detailLabel(t: TFunction, key: string): string {
+  return forgeGapDetailShown(key) === undefined
+    ? key
+    : t(`forgeRun.gaps.detail.${DETAIL_LABEL_OF[key] ?? key}`);
+}
 
 /** The select value that maps a record type to the object's default: no DeveloperName is. */
 const DEFAULT_RECORD_TYPE = '*';
@@ -397,7 +405,13 @@ const GapItem: React.FC<GapItemProps> = ({
     valueLabel(t, gap),
   ].filter((part): part is string => part !== null);
 
-  const details = Object.entries(gap.detail ?? {}).filter(([key]) => !DETAIL_SHOWN_APART.has(key));
+  const entries = Object.entries(gap.detail ?? {});
+  const said = (key: string, value: unknown): boolean =>
+    forgeGapDetailShown(key) === 'sentence' && typeof value === 'boolean';
+  const details = entries.filter(
+    ([key, value]) => forgeGapDetailShown(key) !== 'apart' && !said(key, value),
+  );
+  const sentences = entries.filter(([key, value]) => said(key, value));
   const assignments = gapAssignments(gap);
   const allowed = allowedValues(gap);
   const recordTypes = targetRecordTypes(gap);
@@ -439,12 +453,19 @@ const GapItem: React.FC<GapItemProps> = ({
         >
           {details.map(([key, value]) => (
             <React.Fragment key={key}>
-              <dt>{key in DETAIL_KEYS ? t(DETAIL_KEYS[key]) : key}</dt>
+              <dt>{detailLabel(t, key)}</dt>
               <dd className="text-text-primary">{detailText(value)}</dd>
             </React.Fragment>
           ))}
         </dl>
       )}
+      {/* A yes or no, said as a sentence: `notLinked true` reached the
+          reader as the code wrote it. */}
+      {sentences.map(([key, value]) => (
+        <p key={key} data-testid="gap-detail-sentence" className="text-text-secondary">
+          {t(`forgeRun.gaps.detailSentence.${key}.${String(value)}`)}
+        </p>
+      ))}
       {/* A rule a custom permission keeps quiet: the permission set that
           would give it to the user the run writes as, and the command,
           shown and never run. Named without what held it, the bypass was

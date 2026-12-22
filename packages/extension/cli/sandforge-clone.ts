@@ -1856,7 +1856,10 @@ function linkedLine(
             : `${own} to records the run created, the target refusing them as copies of those`,
         ]
       : []),
-    ...[...byWords].map(([words, rows]) => `${rows} written by the platform with ${words}`),
+    ...[...byWords].map(
+      ([words, rows]) =>
+        `${rows} ${dryRun ? 'would be written' : 'written'} by the platform with ${words}`,
+    ),
   ];
   return `linked:  ${summary.linkedCount} (${parts.join('; ')})`;
 }

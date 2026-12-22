@@ -238,6 +238,11 @@ const SEVERITY_RANK: Readonly<Record<ForgeGapSeverity, number>> = {
  * found by a simulation and confirmed by a rehearsal is one line: it keeps the
  * gravest severity and the most rows any read gave it, the source that gave
  * that severity, and the decisions of every read.
+ *
+ * A read that knows no row is linked (`notLinked`: the run writes the value
+ * itself) wins over one that saw the target name a record
+ * (`linkedToTheRecordItNames`), with the default that went with it: one line
+ * said both, and a blocking gap read as one the run goes on through.
  */
 export function mergeGaps(...lists: ReadonlyArray<readonly ForgeGap[]>): ForgeGap[] {
   const byId = new Map<string, ForgeGap>();
@@ -248,13 +253,20 @@ export function mergeGaps(...lists: ReadonlyArray<readonly ForgeGap[]>): ForgeGa
       continue;
     }
     const graver = SEVERITY_RANK[gap.severity] > SEVERITY_RANK[seen.severity];
-    byId.set(gap.id, {
+    const merged: ForgeGap = {
       ...seen,
       ...(graver ? { severity: gap.severity, source: gap.source } : {}),
       rows: Math.max(seen.rows, gap.rows),
       detail: { ...gap.detail, ...seen.detail },
       decisions: [...new Set([...seen.decisions, ...gap.decisions])],
-    });
+    };
+    if (merged.detail?.['notLinked'] === true) {
+      const detail = { ...merged.detail };
+      delete detail['linkedToTheRecordItNames'];
+      merged.detail = detail;
+      delete merged.defaultDecision;
+    }
+    byId.set(gap.id, merged);
   }
   return [...byId.values()].sort(
     (a, b) =>

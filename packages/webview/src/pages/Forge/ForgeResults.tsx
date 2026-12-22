@@ -1715,7 +1715,9 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
           {linked > 0 && (
             <KPICard
               icon="link"
-              label={t('forgeRun.linkedExisting')}
+              label={t(
+                simulation ? 'forgeRun.simulation.wouldLinkExisting' : 'forgeRun.linkedExisting',
+              )}
               value={linked}
               variant={countVariant}
             />
@@ -1725,17 +1727,22 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
           {linkedToOwn > 0 && (
             <KPICard
               icon="link"
-              label={t('forgeRun.linkedToOwn')}
+              label={t(simulation ? 'forgeRun.simulation.wouldLinkToOwn' : 'forgeRun.linkedToOwn')}
               value={linkedToOwn}
               variant={countVariant}
             />
           )}
           {/* And rows the platform wrote itself with the run's records, which
-              were never in the target before it. */}
+              were never in the target before it. A simulation's in the
+ conditional: it wrote nothing, nor did the platform. */}
           {byThePlatform > 0 && (
             <KPICard
               icon="link"
-              label={t('forgeRun.writtenByThePlatform')}
+              label={t(
+                simulation
+                  ? 'forgeRun.simulation.wouldBeWrittenByThePlatform'
+                  : 'forgeRun.writtenByThePlatform',
+              )}
               value={byThePlatform}
               variant={countVariant}
             />

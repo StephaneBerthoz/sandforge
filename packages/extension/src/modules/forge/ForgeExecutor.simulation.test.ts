@@ -410,6 +410,34 @@ describe('ForgeExecutor, a simulation through the write stage', () => {
     expect(JSON.stringify(summary.gaps)).not.toContain('TAKEN');
   });
 
+  it('offers to leave out a unique field the target lets a record leave empty, and a dry run that leaves it out finds the value no more', async () => {
+    const { deps, targetQueries } = fakeOrgs();
+    const optional = TARGET_ORDER_FIELDS.map((f) =>
+      f.name === 'Code__c' ? { ...f, nillable: true } : f,
+    );
+    deps.describeFields.mockImplementation(async (org: string, object: string) => {
+      if (object === 'Account') return ACCOUNT_FIELDS;
+      return org === 'tgt' ? optional : SHARED_FIELDS;
+    });
+    const collision = forgeGapId('unique_value_collision', 'Order__c', 'Code__c');
+
+    const { summary } = await run(deps, { ...OPTIONS, dryRun: true });
+    const asked = targetQueries.length;
+    const { summary: leftOut } = await run(deps, {
+      ...OPTIONS,
+      dryRun: true,
+      fieldExclusions: { Order__c: ['Code__c'] },
+    });
+
+    expect(gapOf(summary, collision)?.decisions).toEqual([
+      'leave_empty',
+      'exclude_object',
+      'ignore',
+    ]);
+    expect(gapOf(leftOut, collision)).toBeUndefined();
+    expect(targetQueries.slice(asked).some((soql) => soql.includes('Code__c IN'))).toBe(false);
+  });
+
   it('counts a row whose unique value the target holds as linked, as the run that links it to the record its refusal names', async () => {
     // A real target refuses the row "DUPLICATE_VALUE: duplicate value found:
     // Code__c duplicates value on record with id: <its id>", and the run

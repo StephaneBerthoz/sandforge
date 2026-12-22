@@ -85,11 +85,13 @@ const KIND_OF_CODE: ReadonlyMap<
     },
   ],
   [
-    // Not a row lost: the run's writer links a row a unique value refuses to
-    // the record the refusal names (`existingRecordMatch.ts`). Rehearsed on
-    // a live sandbox, the relation a contact's account gets from the platform
-    // itself came back refused this way, and the real run linked both rows.
-    // A warning, as the simulation gives the same gap.
+    // The run's writer links a row a unique value refuses to the record the
+    // refusal names (`existingRecordMatch.ts`) when it wrote the value as
+    // read; one it wrote itself — anonymized, cut, drawn — links no row, and
+    // each is refused with what hangs from it. The rehearsal sees the row as
+    // sent and cannot tell: a warning, as the simulation's gap of a value
+    // written as read, whose gap of a value the run writes wins on merge
+    // (`mergeGaps`).
     'DUPLICATE_VALUE',
     {
       kind: 'unique_value_collision',
@@ -258,12 +260,15 @@ function recordTypeOf(
 /**
  * The gap of a row the target refused for a record it holds, naming it: a
  * warning whether or not the refusal names the field, since the run's writer
- * links the row to that record and nothing hanging from it is lost. A unique
- * value's refusal is the collision the simulation reports
- * (`unique_value_collision`); the target's own unique index on an external
- * id named no field when a Developer Edition target refused a root account
- * so, and the rehearsal reported a blocking refusal of a row the real run
- * linked.
+ * links the row to that record when the row went with the values read — not
+ * when the refusal is on a value the run wrote itself, which names another
+ * person's record (`refusedOnAValueWritten`, `duplicateRuleMatch.ts`). A
+ * unique value's refusal is the collision the simulation reports
+ * (`unique_value_collision`), and the simulation's gap of a value the run
+ * writes, which links no row, wins on merge (`mergeGaps`); the target's own
+ * unique index on an external id named no field when a Developer Edition
+ * target refused a root account so, and the rehearsal reported a blocking
+ * refusal of a row the real run linked.
  */
 function linkedGapOf(
   refused: RefusedRow,

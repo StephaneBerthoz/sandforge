@@ -182,7 +182,7 @@ describe('ReviewGapsTab', () => {
       );
       expect(within(refused).getByTestId('gap-rows').textContent).toBe('12 rows');
       expect(within(refused).getByTestId('gap-detail').textContent).toBe(
-        'Allowed valuesGeneral, BillingreplacementGeneral',
+        'Allowed valuesGeneral, BillingReplaced byGeneral',
       );
       expect(within(refused).getByTestId('gap-source').textContent).toBe('Found by the simulation');
       expect(within(refused).getByTestId('gap-default').textContent).toBe(

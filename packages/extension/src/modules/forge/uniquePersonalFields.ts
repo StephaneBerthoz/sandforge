@@ -736,15 +736,22 @@ function keyShortAddressOf(address: string): string {
  * Such a gap will refuse rows, and the run does not go on through it unasked:
  * blocking, with no decision of its own, as every gap whose rows the target
  * refuses. A warning the run went on through by default (`ignore`) said of
- * rows it lost, and their children with them, that nothing changed.
+ * rows it lost, and their children with them, that nothing changed. A field
+ * the target lets a record leave empty may be left out, which saves the rows:
+ * offered, never chosen for the user.
+ *
+ * @param target - The target's field, or its name alone, which offers no
+ *   leaving it out.
  */
 export function collisionGapOf(
   objectApiName: string,
-  field: string,
+  target: string | { name: string; nillable?: boolean },
   found: { rows: number; colliding: number },
   written?: ReadonlySet<string>,
 ): FoundGap {
-  const gap = uniqueCollisionGapOf(objectApiName, field, found.rows, found.colliding);
+  const field = typeof target === 'string' ? target : target.name;
+  const optional = typeof target !== 'string' && target.nillable === true;
+  const gap = uniqueCollisionGapOf(objectApiName, field, found.rows, found.colliding, optional);
   if (written?.has(field) !== true) return gap;
   return {
     kind: gap.kind,

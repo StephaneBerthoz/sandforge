@@ -5856,6 +5856,9 @@
       "done": "Simulation, nothing was written. These counts are what a real run would insert, link, hold back and fail; what the target would refuse or change in the records is listed on Review.",
       "gapsFound": "Gaps found against the target: {{gaps}}",
       "wouldInsert": "Would be inserted",
+      "wouldLinkExisting": "Would be linked to existing",
+      "wouldLinkToOwn": "Would be linked to the run's records",
+      "wouldBeWrittenByThePlatform": "Would be written by the platform",
       "caption": "Checks every record here, sends nothing.",
       "wholeOrg": "For a clone of the whole org, Simulate stops at the gate: past the counts, it reads only what they cannot tell — the ids of the records the run would hold back or leave aside and of the contact roles the platform writes itself, and the size of the emails and files — and writes nothing, and says what the run would write, take of both orgs and leave out. Rehearse is not offered: a rehearsal holds every row it prepares."
     },
@@ -5914,7 +5917,81 @@
         "allowedValues": "Allowed values",
         "targetRecordTypes": "Target record types",
         "editOn": "Edit needed on",
-        "readsUnreachable": "Reads what the run writes unreachable (refused, a record goes again with an address under .test or the phone in another layout of the same fictional number, then without the field)"
+        "readsUnreachable": "Reads what the run writes unreachable (refused, a record goes again with an address under .test or the phone in another layout of the same fictional number, then without the field)",
+        "accountsToAdd": "Accounts to add to the clone",
+        "action": "On insert",
+        "amountsConverted": "Amounts converted",
+        "bypasses": "Not when",
+        "calls": "Calls",
+        "colliding": "Values the target already holds",
+        "controllingField": "Controlling field",
+        "developerName": "API name",
+        "digits": "Digits",
+        "estimate": "Estimate",
+        "fields": "Fields",
+        "formula": "Formula",
+        "heldBypasses": "Kept quiet by",
+        "length": "Field length",
+        "longest": "Longest value",
+        "max": "Daily API requests",
+        "message": "Message",
+        "precision": "Digits in all",
+        "reads": "Reads",
+        "reason": "Why",
+        "referenceTo": "Points to",
+        "remaining": "Daily API requests left",
+        "replacement": "Replaced by",
+        "rowsOfTheRun": "Rows of the run they stand for",
+        "rule": "Rule",
+        "scale": "Decimal places",
+        "statusCode": "Code",
+        "targetContactsWithoutAccount": "Target contacts without an account",
+        "type": "Field type",
+        "valueLength": "Longest value refused",
+        "values": "Values",
+        "writes": "Writes"
+      },
+      "detailSentence": {
+        "alert": {
+          "true": "The rule shows an alert",
+          "false": "The rule shows no alert"
+        },
+        "report": {
+          "true": "The rule adds the record to a report",
+          "false": "The rule adds it to no report"
+        },
+        "optional": {
+          "true": "The field may be left empty",
+          "false": "The field must hold a value"
+        },
+        "filterOptional": {
+          "true": "A user may save past the filter",
+          "false": "The filter refuses every record it does not allow"
+        },
+        "budgetRead": {
+          "true": "The daily API budget was read",
+          "false": "The daily API budget could not be read"
+        },
+        "amountsAsRead": {
+          "true": "The amounts go as read",
+          "false": "The amounts are converted"
+        },
+        "linkedToTheRecordItNames": {
+          "true": "Each row is linked to the record the target holds, nothing written to it",
+          "false": "No row is linked to the record the target holds"
+        },
+        "notLinked": {
+          "true": "No row is linked to the record holding the value: the run writes this value itself, so the target refuses each row, with what hangs from it",
+          "false": "Each row is linked to the record holding the value"
+        },
+        "ignored": {
+          "true": "Reported, never applied",
+          "false": "Applied"
+        },
+        "writtenWithoutTheField": {
+          "true": "The run writes the row again without the field",
+          "false": "The row is not written again without the field"
+        }
       },
       "byDefault": "If nothing is decided: {{decision}}.",
       "lifted": "The mute lifts it ({{permission}}, in {{set}}).",

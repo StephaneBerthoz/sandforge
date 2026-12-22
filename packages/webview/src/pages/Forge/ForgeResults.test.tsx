@@ -2886,6 +2886,29 @@ describe('ForgeResults', () => {
     }
   });
 
+  it('says the linked counts of a simulation in the conditional: it wrote nothing, nor did the platform', () => {
+    mockResult = {
+      ...makeMockResult(),
+      dryRun: true,
+      wouldInsertCount: 12,
+      linkedExistingCount: 9,
+      linkedToCreatedCount: 2,
+      writtenByThePlatformCount: 5,
+    } as typeof mockResult;
+    render(<ForgeResults />);
+
+    const cards = screen.getAllByTestId('kpi-card').map((card) => card.textContent);
+    expect(cards).toEqual(
+      expect.arrayContaining([
+        'Would be inserted12',
+        'Would be linked to existing2',
+        "Would be linked to the run's records2",
+        'Would be written by the platform5',
+      ]),
+    );
+    expect(screen.queryByText('Written by the platform')).toBeNull();
+  });
+
   it('shows no card of the records the platform wrote when it wrote none', () => {
     mockResult = {
       ...makeMockResult(),

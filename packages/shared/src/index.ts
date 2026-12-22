@@ -136,6 +136,12 @@ export {
   isAlreadyExistsError,
 } from './constants/duplicate-rules.js';
 export {
+  FORGE_GAP_DETAIL_KEYS,
+  forgeGapDetailShown,
+  type ForgeGapDetailKey,
+  type ForgeGapDetailShown,
+} from './constants/forge-gap-details.js';
+export {
   AUTO_ASSIGN_HEADER,
   forgeWriteHeaders,
   recordWriteHeaders,

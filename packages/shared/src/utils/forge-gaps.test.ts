@@ -269,6 +269,36 @@ describe('mergeGaps', () => {
     });
   });
 
+  it('says no row is linked when one read knows the run writes the value, whichever read came first', () => {
+    // The simulation knows the run writes the value; the rehearsal saw the
+    // target name a record. One line said both, and a blocking gap kept the
+    // rehearsal's default of going on through it.
+    const simulated = gap({
+      severity: 'blocking',
+      source: 'simulation',
+      detail: { colliding: 1, notLinked: true },
+      decisions: ['exclude_object', 'ignore'],
+    });
+    const rehearsed = gap({
+      severity: 'warning',
+      source: 'rehearsal',
+      detail: { statusCode: 'DUPLICATE_VALUE', linkedToTheRecordItNames: true },
+      decisions: ['leave_empty', 'exclude_object', 'ignore'],
+      defaultDecision: 'ignore',
+    });
+
+    for (const merged of [
+      mergeGaps([simulated], [rehearsed]),
+      mergeGaps([rehearsed], [simulated]),
+    ]) {
+      expect(merged).toHaveLength(1);
+      expect(merged[0]?.severity).toBe('blocking');
+      expect(merged[0]?.detail).toMatchObject({ notLinked: true, colliding: 1 });
+      expect(merged[0]?.detail).not.toHaveProperty('linkedToTheRecordItNames');
+      expect(merged[0]).not.toHaveProperty('defaultDecision');
+    }
+  });
+
   it('lists what will be refused first, then by object', () => {
     const merged = mergeGaps([
       gap({ id: 'a', objectApiName: 'Contact', severity: 'info' }),

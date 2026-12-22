@@ -603,12 +603,16 @@ export function currencyGapOf(
  * refused: that gap is blocking (`collisionGapOf`).
  *
  * @param colliding - How many distinct values the target already holds.
+ * @param optional - Whether the target lets a record leave the field empty:
+ *   leaving it out of the rows is then offered, as the rehearsal offers it
+ *   for the same refusal.
  */
 export function uniqueCollisionGapOf(
   objectApiName: string,
   field: string,
   rows: number,
   colliding: number,
+  optional = false,
 ): FoundGap {
   return {
     kind: 'unique_value_collision',
@@ -617,7 +621,9 @@ export function uniqueCollisionGapOf(
     field,
     rows,
     detail: { colliding, linkedToTheRecordItNames: true },
-    decisions: decisionsOf('unique_value_collision'),
+    decisions: optional
+      ? ['leave_empty', ...decisionsOf('unique_value_collision')]
+      : decisionsOf('unique_value_collision'),
     defaultDecision: 'ignore',
   };
 }

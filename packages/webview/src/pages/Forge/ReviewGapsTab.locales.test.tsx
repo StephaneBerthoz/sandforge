@@ -10,7 +10,7 @@ import type {
   ForgeGraphNode,
   MutedAutomationAlsoLifted,
 } from '@sandforge/shared';
-import { forgeGapId } from '@sandforge/shared';
+import { FORGE_GAP_DETAIL_KEYS, forgeGapId } from '@sandforge/shared';
 
 import en from '../../i18n/locales/en.json';
 import fr from '../../i18n/locales/fr.json';
@@ -206,6 +206,104 @@ describe("ReviewGapsTab — the list for the target's admin under the mute, in s
         rerender(tab([{ ...LIFTS, name: 'Phone_Format' }]));
         said();
       });
+    });
+  }
+});
+
+/** A unique value the target holds, the simulation knowing the run writes it, the rehearsal seeing a record named. */
+const COLLISION_ID = forgeGapId('unique_value_collision', 'Contact', 'Badge__c');
+const COLLIDES: ForgeGap = {
+  id: COLLISION_ID,
+  kind: 'unique_value_collision',
+  severity: 'blocking',
+  source: 'simulation',
+  objectApiName: 'Contact',
+  field: 'Badge__c',
+  rows: 2,
+  detail: { colliding: 1, notLinked: true },
+  decisions: ['leave_empty', 'exclude_object', 'ignore'],
+};
+const LINKED: ForgeGap = {
+  ...COLLIDES,
+  severity: 'warning',
+  source: 'rehearsal',
+  rows: 1,
+  detail: { statusCode: 'DUPLICATE_VALUE', rowsOfTheRun: 2, linkedToTheRecordItNames: true },
+  defaultDecision: 'ignore',
+};
+/** A lookup filter a user may save past, on a lookup the target requires. */
+const FILTERED: ForgeGap = {
+  id: forgeGapId('lookup_filter', 'Contact', 'AccountId'),
+  kind: 'lookup_filter',
+  severity: 'warning',
+  source: 'metadata',
+  objectApiName: 'Contact',
+  field: 'AccountId',
+  rows: 0,
+  detail: { referenceTo: ['Account'], optional: false, filterOptional: true },
+  decisions: ['ignore', 'exclude_object'],
+};
+
+describe('ReviewGapsTab — the detail of a gap, in six locales', () => {
+  beforeEach(() => {
+    cleanup();
+    useForgeStore.getState().reset();
+    useForgeStore.getState().setConfig(CONFIG);
+    useForgeStore.getState().setGraph(GRAPH);
+  });
+
+  for (const [locale, translation] of Object.entries(LOCALES)) {
+    it(`says every entry a read gives in words, a yes or no as a sentence, in ${locale}`, async () => {
+      await act(async () => {
+        await instance.changeLanguage(locale);
+      });
+      const gaps = translation.forgeRun.gaps as {
+        detail: Record<string, string>;
+        detailSentence: Record<string, { true: string; false: string }>;
+      };
+      for (const [key, shown] of Object.entries(FORGE_GAP_DETAIL_KEYS)) {
+        if (shown === 'label' && !['allowed', 'mapTo'].includes(key)) {
+          expect(gaps.detail[key], `${locale}: detail.${key}`).toBeTypeOf('string');
+        }
+        if (shown === 'sentence') {
+          expect(gaps.detailSentence[key]?.true, `${locale}: ${key} true`).toBeTypeOf('string');
+          expect(gaps.detailSentence[key]?.false, `${locale}: ${key} false`).toBeTypeOf('string');
+        }
+      }
+      act(() => {
+        useForgeStore.getState().setGaps('metadata', [FILTERED]);
+        useForgeStore.getState().setGaps('simulation', [COLLIDES]);
+        useForgeStore.getState().setGaps('rehearsal', [LINKED]);
+      });
+      render(tab());
+
+      const collision = screen.getByTestId(`gap-${COLLISION_ID}`);
+      const filter = screen.getByTestId(`gap-${FILTERED.id}`);
+      const said = [collision, filter].map((gap) => gap.textContent ?? '').join(' ');
+      for (const key of ['notLinked', 'linkedToTheRecordItNames', 'statusCode', 'rowsOfTheRun']) {
+        expect(said).not.toContain(key);
+      }
+      for (const key of ['referenceTo', 'filterOptional']) expect(said).not.toContain(key);
+      const terms = [collision, filter].flatMap((gap) =>
+        [...gap.querySelectorAll('dt')].map((dt) => dt.textContent),
+      );
+      for (const key of Object.keys(FORGE_GAP_DETAIL_KEYS)) expect(terms).not.toContain(key);
+      // The read that knows no row is linked wins over the one that saw a record named.
+      expect(
+        within(collision)
+          .getAllByTestId('gap-detail-sentence')
+          .map((p) => p.textContent),
+      ).toEqual([gaps.detailSentence.notLinked.true]);
+      expect(within(collision).getByTestId('gap-detail').textContent).toContain(
+        gaps.detail.colliding,
+      );
+      expect(within(collision).queryByTestId('gap-default')).toBeNull();
+      expect(within(collision).getByTestId('gap-leave-empty')).toBeTruthy();
+      expect(
+        within(filter)
+          .getAllByTestId('gap-detail-sentence')
+          .map((p) => p.textContent),
+      ).toEqual([gaps.detailSentence.optional.false, gaps.detailSentence.filterOptional.true]);
     });
   }
 });

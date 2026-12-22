@@ -19127,7 +19127,7 @@ export class ForgeExecutor {
         colliding++;
       }
       if (rows > 0) {
-        state.gaps?.add(collisionGapOf(objectApiName, field.name, { rows, colliding }, written));
+        state.gaps?.add(collisionGapOf(objectApiName, field, { rows, colliding }, written));
       }
       for (const payload of payloads) {
         const value = payload[field.name];

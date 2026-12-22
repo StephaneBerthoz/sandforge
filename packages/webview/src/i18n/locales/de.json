@@ -5856,6 +5856,9 @@
       "done": "Simulation, nichts wurde geschrieben. Diese Zahlen zeigen, was ein echter Lauf einfügen, verknüpfen, zurückhalten und verfehlen würde; was das Ziel an den Datensätzen ablehnen oder ändern würde, steht in der Überprüfung.",
       "gapsFound": "Gefundene Abweichungen zum Ziel: {{gaps}}",
       "wouldInsert": "Würden eingefügt",
+      "wouldLinkExisting": "Würden mit Vorhandenem verknüpft",
+      "wouldLinkToOwn": "Würden mit Datensätzen des Laufs verknüpft",
+      "wouldBeWrittenByThePlatform": "Würden von der Plattform geschrieben",
       "caption": "Prüft hier jeden Datensatz, sendet nichts.",
       "wholeOrg": "Bei einem Klon der gesamten Org hält Simulieren an der Prüfung an: Über die Zählungen hinaus liest es nur, was sie nicht sagen – die IDs der Datensätze, die der Lauf zurückhalten oder beiseitelassen würde, und der Kontaktrollen, die die Plattform selbst schreibt, sowie die Größe der E-Mails und Dateien –, und schreibt nichts, und es sagt, was der Lauf schreiben, beiden Orgs abverlangen und auslassen würde. Probelauf wird nicht angeboten: Er hält jede vorbereitete Zeile im Speicher."
     },
@@ -5914,7 +5917,81 @@
         "allowedValues": "Zulässige Werte",
         "targetRecordTypes": "Datensatztypen des Ziels",
         "editOn": "Bearbeitungsrecht nötig für",
-        "readsUnreachable": "Liest, was der Lauf unerreichbar schreibt (abgelehnt, geht ein Datensatz erneut mit der Adresse unter .test oder der Telefonnummer in einer anderen Schreibweise derselben fiktiven Nummer, dann ohne das Feld)"
+        "readsUnreachable": "Liest, was der Lauf unerreichbar schreibt (abgelehnt, geht ein Datensatz erneut mit der Adresse unter .test oder der Telefonnummer in einer anderen Schreibweise derselben fiktiven Nummer, dann ohne das Feld)",
+        "accountsToAdd": "Dem Klon hinzuzufügende Accounts",
+        "action": "Beim Einfügen",
+        "amountsConverted": "Umgerechnete Beträge",
+        "bypasses": "Außer wenn",
+        "calls": "Aufrufe",
+        "colliding": "Werte, die das Ziel bereits enthält",
+        "controllingField": "Steuerndes Feld",
+        "developerName": "API-Name",
+        "digits": "Ziffern",
+        "estimate": "Schätzung",
+        "fields": "Felder",
+        "formula": "Formel",
+        "heldBypasses": "Stummgeschaltet durch",
+        "length": "Feldlänge",
+        "longest": "Längster Wert",
+        "max": "API-Anfragen pro Tag",
+        "message": "Meldung",
+        "precision": "Ziffern insgesamt",
+        "reads": "Lesevorgänge",
+        "reason": "Grund",
+        "referenceTo": "Verweist auf",
+        "remaining": "Verbleibende API-Anfragen heute",
+        "replacement": "Ersetzt durch",
+        "rowsOfTheRun": "Zeilen des Laufs, für die sie stehen",
+        "rule": "Regel",
+        "scale": "Dezimalstellen",
+        "statusCode": "Code",
+        "targetContactsWithoutAccount": "Kontakte des Ziels ohne Account",
+        "type": "Feldtyp",
+        "valueLength": "Längster abgelehnter Wert",
+        "values": "Werte",
+        "writes": "Schreibvorgänge"
+      },
+      "detailSentence": {
+        "alert": {
+          "true": "Die Regel zeigt eine Warnung an",
+          "false": "Die Regel zeigt keine Warnung an"
+        },
+        "report": {
+          "true": "Die Regel fügt den Datensatz einem Bericht hinzu",
+          "false": "Die Regel fügt ihn keinem Bericht hinzu"
+        },
+        "optional": {
+          "true": "Das Feld darf leer bleiben",
+          "false": "Das Feld muss einen Wert enthalten"
+        },
+        "filterOptional": {
+          "true": "Ein Benutzer kann trotz des Filters speichern",
+          "false": "Der Filter lehnt jeden Datensatz ab, den er nicht zulässt"
+        },
+        "budgetRead": {
+          "true": "Das tägliche API-Budget wurde gelesen",
+          "false": "Das tägliche API-Budget konnte nicht gelesen werden"
+        },
+        "amountsAsRead": {
+          "true": "Die Beträge gehen wie gelesen",
+          "false": "Die Beträge werden umgerechnet"
+        },
+        "linkedToTheRecordItNames": {
+          "true": "Jede Zeile wird mit dem Datensatz verknüpft, den das Ziel enthält, ohne etwas hineinzuschreiben",
+          "false": "Keine Zeile wird mit dem Datensatz des Ziels verknüpft"
+        },
+        "notLinked": {
+          "true": "Keine Zeile wird mit dem Datensatz verknüpft, der den Wert enthält: Der Lauf schreibt diesen Wert selbst, daher lehnt das Ziel jede Zeile ab, samt allem, was daran hängt",
+          "false": "Jede Zeile wird mit dem Datensatz verknüpft, der den Wert enthält"
+        },
+        "ignored": {
+          "true": "Gemeldet, nie angewendet",
+          "false": "Angewendet"
+        },
+        "writtenWithoutTheField": {
+          "true": "Der Lauf schreibt die Zeile ohne das Feld erneut",
+          "false": "Die Zeile wird nicht ohne das Feld erneut geschrieben"
+        }
       },
       "byDefault": "Ohne Entscheidung: {{decision}}.",
       "lifted": "Das Stummschalten hebt sie auf ({{permission}}, im Satz {{set}}).",

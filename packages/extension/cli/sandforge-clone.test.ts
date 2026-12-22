@@ -620,6 +620,12 @@ describe('sandforge-clone summary', () => {
         summary({ linkedCount: 1, writtenByThePlatform: [{ objectApiName: 'Task', rows: 1 }] }),
       )[1],
     ).toBe('linked:  1 (1 written by the platform with their email)');
+    // A dry run wrote nothing, nor did the platform: said in the conditional.
+    expect(summaryLines(ran, true)[1]).toBe(
+      'linked:  4 (1 already in the target, not created; ' +
+        '2 would be written by the platform with their opportunity, for its owner; ' +
+        '1 would be written by the platform with their person account)',
+    );
     // The count a pipeline reads is the same; what of it the platform wrote is beside it.
     expect(jsonResult(ran)).toMatchObject({
       linkedCount: 4,

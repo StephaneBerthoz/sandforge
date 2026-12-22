@@ -5856,6 +5856,9 @@
       "done": "Simulation, rien n'a été écrit. Ces chiffres sont ce qu'un clonage réel insérerait, lierait, retiendrait et ferait échouer ; ce que la cible refuserait ou modifierait dans les enregistrements est listé dans la revue.",
       "gapsFound": "Écarts trouvés avec la cible : {{gaps}}",
       "wouldInsert": "Seraient insérés",
+      "wouldLinkExisting": "Seraient rattachés à l'existant",
+      "wouldLinkToOwn": "Seraient rattachés aux enregistrements de l'exécution",
+      "wouldBeWrittenByThePlatform": "Seraient écrits par la plateforme",
       "caption": "Vérifie ici chaque enregistrement, n'envoie rien.",
       "wholeOrg": "Pour un clonage de toute l'org, Simuler s'arrête au contrôle : au-delà des décomptes, il ne lit que ce qu'ils ne disent pas — les ID des enregistrements que le clonage retiendrait ou laisserait de côté et des rôles de contact que la plateforme écrit elle-même, et la taille des e-mails et des fichiers — et n'écrit rien, et dit ce que le clonage écrirait, ce qu'il prendrait aux deux orgs et ce qu'il écarterait. La répétition n'est pas proposée : elle garde en mémoire chaque ligne qu'elle prépare."
     },
@@ -5914,7 +5917,81 @@
         "allowedValues": "Valeurs autorisées",
         "targetRecordTypes": "Types d'enregistrement de la cible",
         "editOn": "Modification requise sur",
-        "readsUnreachable": "Lit ce que le run écrit injoignable (refusé, un enregistrement repart avec l'adresse sous .test ou le téléphone dans une autre écriture du même numéro fictif, puis sans le champ)"
+        "readsUnreachable": "Lit ce que le run écrit injoignable (refusé, un enregistrement repart avec l'adresse sous .test ou le téléphone dans une autre écriture du même numéro fictif, puis sans le champ)",
+        "accountsToAdd": "Comptes à ajouter au clone",
+        "action": "À l'insertion",
+        "amountsConverted": "Montants convertis",
+        "bypasses": "Sauf quand",
+        "calls": "Appels",
+        "colliding": "Valeurs que la cible détient déjà",
+        "controllingField": "Champ de contrôle",
+        "developerName": "Nom d'API",
+        "digits": "Chiffres",
+        "estimate": "Estimation",
+        "fields": "Champs",
+        "formula": "Formule",
+        "heldBypasses": "Mise en sourdine par",
+        "length": "Longueur du champ",
+        "longest": "Valeur la plus longue",
+        "max": "Requêtes d'API par jour",
+        "message": "Message",
+        "precision": "Chiffres au total",
+        "reads": "Lectures",
+        "reason": "Pourquoi",
+        "referenceTo": "Pointe vers",
+        "remaining": "Requêtes d'API restantes aujourd'hui",
+        "replacement": "Remplacée par",
+        "rowsOfTheRun": "Lignes du run qu'elles représentent",
+        "rule": "Règle",
+        "scale": "Décimales",
+        "statusCode": "Code",
+        "targetContactsWithoutAccount": "Contacts de la cible sans compte",
+        "type": "Type de champ",
+        "valueLength": "Valeur refusée la plus longue",
+        "values": "Valeurs",
+        "writes": "Écritures"
+      },
+      "detailSentence": {
+        "alert": {
+          "true": "La règle affiche une alerte",
+          "false": "La règle n'affiche aucune alerte"
+        },
+        "report": {
+          "true": "La règle ajoute l'enregistrement à un rapport",
+          "false": "La règle ne l'ajoute à aucun rapport"
+        },
+        "optional": {
+          "true": "Le champ peut rester vide",
+          "false": "Le champ doit contenir une valeur"
+        },
+        "filterOptional": {
+          "true": "Un utilisateur peut enregistrer malgré le filtre",
+          "false": "Le filtre refuse tout enregistrement qu'il n'autorise pas"
+        },
+        "budgetRead": {
+          "true": "Le budget d'API du jour a été lu",
+          "false": "Le budget d'API du jour n'a pas pu être lu"
+        },
+        "amountsAsRead": {
+          "true": "Les montants partent tels que lus",
+          "false": "Les montants sont convertis"
+        },
+        "linkedToTheRecordItNames": {
+          "true": "Chaque ligne est rattachée à l'enregistrement que détient la cible, sans rien y écrire",
+          "false": "Aucune ligne n'est rattachée à l'enregistrement que détient la cible"
+        },
+        "notLinked": {
+          "true": "Aucune ligne n'est rattachée à l'enregistrement qui détient la valeur : le run écrit lui-même cette valeur, donc la cible refuse chaque ligne, avec ce qui en dépend",
+          "false": "Chaque ligne est rattachée à l'enregistrement qui détient la valeur"
+        },
+        "ignored": {
+          "true": "Signalé, jamais appliqué",
+          "false": "Appliqué"
+        },
+        "writtenWithoutTheField": {
+          "true": "Le run réécrit la ligne sans le champ",
+          "false": "La ligne n'est pas réécrite sans le champ"
+        }
       },
       "byDefault": "Sans décision : {{decision}}.",
       "lifted": "Levée quand les automatisations sont rendues muettes ({{permission}}, dans {{set}}).",

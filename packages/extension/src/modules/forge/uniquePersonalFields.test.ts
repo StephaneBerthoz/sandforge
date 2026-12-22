@@ -450,6 +450,31 @@ describe('collisionGapOf', () => {
     expect(gap).not.toHaveProperty('defaultDecision');
   });
 
+  it('offers to leave out a field the target lets a record leave empty, and chooses it for no one', () => {
+    // Exclude the object or ignore was all a blocking gap offered: no choice
+    // saved the rows, which the rehearsal saved by leaving the field empty.
+    const written = new Set(['W_C__c']);
+    const optional = collisionGapOf(
+      'Contact',
+      { name: 'W_C__c', nillable: true },
+      { rows: 2, colliding: 1 },
+      written,
+    );
+    const required = collisionGapOf(
+      'Contact',
+      { name: 'W_C__c', nillable: false },
+      { rows: 2, colliding: 1 },
+      written,
+    );
+
+    expect(optional).toMatchObject({
+      severity: 'blocking',
+      decisions: ['leave_empty', 'exclude_object', 'ignore'],
+    });
+    expect(optional).not.toHaveProperty('defaultDecision');
+    expect(required.decisions).toEqual(['exclude_object', 'ignore']);
+  });
+
   it('keeps a warning the run goes on through for the rows it links by a field written as read', () => {
     const gap = collisionGapOf(
       'Contact',
