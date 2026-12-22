@@ -98,16 +98,32 @@ function fakerMethodSelection(stored: unknown): { options: SelectOption[]; value
 }
 
 /**
- * Rule types a field row offers. AI generation writes text, so it is offered
- * only on fields that hold text; the run refuses it on any other. A field that
- * already carries it keeps it listed, disabled, like an unknown faker method.
+ * Whether a run can fill the field under a rule type. AI generation writes
+ * text, which only a text field holds. Nothing computes a formula, and a run
+ * reads no CSV: either left the field empty on every record.
+ */
+function canCarry(field: FieldConfig, ruleType: string): boolean {
+  switch (ruleType) {
+    case 'ai_generate':
+      return acceptsGeneratedSentence(field.type);
+    case 'formula':
+    case 'from_csv':
+      return false;
+    default:
+      return true;
+  }
+}
+
+/**
+ * Rule types a field row offers: those a run can fill the field under. One the
+ * run refuses that the field already carries stays listed, disabled, like an
+ * unknown faker method.
  */
 function ruleOptionsFor(field: FieldConfig, ruleOptions: SelectOption[]): SelectOption[] {
-  if (acceptsGeneratedSentence(field.type)) return ruleOptions;
-  if (field.ruleType === 'ai_generate') {
-    return ruleOptions.map((o) => (o.value === 'ai_generate' ? { ...o, disabled: true } : o));
-  }
-  return ruleOptions.filter((o) => o.value !== 'ai_generate');
+  return ruleOptions.flatMap((option) => {
+    if (canCarry(field, option.value)) return [option];
+    return option.value === field.ruleType ? [{ ...option, disabled: true }] : [];
+  });
 }
 
 /**
@@ -223,17 +239,6 @@ const FieldRow = React.memo(function FieldRow({
           value={String(field.config['aiPrompt'] ?? '')}
           onChange={(e) =>
             onChangeConfig(objectApiName, field.fieldApiName, 'aiPrompt', e.target.value)
-          }
-          className="w-32"
-        />
-      )}
-      {field.ruleType === 'from_csv' && (
-        <Input
-          aria-label={valueLabel}
-          placeholder={t('seed.csvColumnPlaceholder', 'column_name')}
-          value={String(field.config['csvColumn'] ?? '')}
-          onChange={(e) =>
-            onChangeConfig(objectApiName, field.fieldApiName, 'csvColumn', e.target.value)
           }
           className="w-32"
         />

@@ -333,12 +333,13 @@ export const ENV_SCHEMA_DESCRIPTIONS: Readonly<Record<string, string>> = {
   'resources.<name>{seed}.objects[].fields[].ruleType':
     'How the field’s values are made: `static`, `staticValue` on every record; `random`, a ' +
     'whole number from `minValue` to `maxValue`; `sequence`, `sequencePrefix` then a number ' +
-    'counted from `sequenceStart` by `sequenceStep`; `formula`, the text of `formula`; ' +
-    '`reference`, a record of `referenceObject` the run wrote; `picklist_random`, one of ' +
+    'counted from `sequenceStart` by `sequenceStep`; `formula`, the text of `formula`, ' +
+    'which nothing computes; `reference`, a record of `referenceObject` the run wrote; ' +
+    '`picklist_random`, one of ' +
     '`picklistValues`; `faker`, a value `fakerMethod` draws; `regex`, `regexPattern` with ' +
     'each `#` a digit; `ai_generate`, AI Data Generation, for which the command line that ' +
-    'applies the file has no AI key, so give such a field `faker`; `from_csv`, a column of a ' +
-    'CSV the Seed panel uploads, which a file has none of.',
+    'applies the file has no AI key, so give such a field `faker`; `from_csv`, which ' +
+    'is refused: a run reads no CSV.',
   'resources.<name>{seed}.objects[].fields[].config':
     'The settings the rule’s `ruleType` reads, each named after it below. None by default.',
   'resources.<name>{seed}.objects[].fields[].config.staticValue':
@@ -355,9 +356,12 @@ export const ENV_SCHEMA_DESCRIPTIONS: Readonly<Record<string, string>> = {
   'resources.<name>{seed}.objects[].fields[].config.sequenceStep':
     'With `sequence`: what each record adds to the number, `1` by default.',
   'resources.<name>{seed}.objects[].fields[].config.sequencePrefix':
-    'With `sequence`: the text written before the number, as `INV-`; none by default.',
+    'With `sequence`: the text written before the number, as `INV-`, or around it where it ' +
+    'says `{n}`, as `INV-{n}-FR`; none by default.',
   'resources.<name>{seed}.objects[].fields[].config.formula':
-    'With `formula`: the value written on every record, as it is written here.',
+    'With `formula`, which needs it: the value written on every record, as it is written ' +
+    'here. Nothing computes it, so a text that names a field or calls a function, as ' +
+    '`TODAY()`, is refused.',
   'resources.<name>{seed}.objects[].fields[].config.referenceObject':
     'With `reference`, which needs it: the object the field points at, one of its records ' +
     'the run wrote, drawn at random.',
@@ -368,11 +372,11 @@ export const ENV_SCHEMA_DESCRIPTIONS: Readonly<Record<string, string>> = {
     'for each record.',
   'resources.<name>{seed}.objects[].fields[].config.regexPattern':
     'With `regex`, which needs it: the shape of the value, each `#` a digit and every other ' +
-    'character written as it is, as `INV-####`. A pattern in regex syntax, without `#`, is ' +
-    'written as it is.',
+    'character written as it is, as `INV-####`. A pattern in regex syntax, as ' +
+    '`[A-Z]{3}`, is refused.',
   'resources.<name>{seed}.objects[].fields[].config.csvColumn':
-    'With `from_csv`, which needs it: the column of the CSV the Seed panel uploads. A file ' +
-    'has no CSV: from the command line the field is left empty.',
+    'Accepted from a file an older Seed panel saved: a run reads no CSV, and `from_csv` is ' +
+    'refused.',
   'resources.<name>{seed}.objects[].fields[].config.minValue':
     'With `random`, or a `faker` method that draws a number: the smallest value, `0` by ' +
     'default.',

@@ -150,6 +150,41 @@ describe('Step3ConfigureFields', () => {
     expect(ruleSelect?.value).toBe('ai_generate');
   });
 
+  it('offers no rule the run cannot fill: neither a formula nor a column of a CSV', () => {
+    const field = (fieldApiName: string, ruleType: FieldConfig['ruleType']): FieldConfig => ({
+      fieldApiName,
+      label: fieldApiName,
+      type: 'string',
+      required: false,
+      ruleType,
+      config: {},
+    });
+    render(
+      <Step3ConfigureFields
+        objectConfigs={[
+          {
+            objectApiName: 'Account',
+            objectLabel: 'Account',
+            fields: [
+              field('Name', 'faker'),
+              field('Region__c', 'from_csv'),
+              field('Total__c', 'formula'),
+            ],
+          },
+        ]}
+        onChangeRule={vi.fn()}
+        onChangeConfig={vi.fn()}
+      />,
+    );
+
+    const name = ruleChoices('field-Account-Name');
+    expect([...name.offered, ...name.disabled]).not.toContain('formula');
+    expect([...name.offered, ...name.disabled]).not.toContain('from_csv');
+    // One a field already carries stays shown, so what the run refuses is seen.
+    expect(ruleChoices('field-Account-Region__c').disabled).toEqual(['from_csv']);
+    expect(ruleChoices('field-Account-Total__c').disabled).toEqual(['formula']);
+  });
+
   it('should render the step', () => {
     render(
       <Step3ConfigureFields

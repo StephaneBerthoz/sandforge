@@ -865,7 +865,6 @@
     "sequencePattern": "PREFIX-{n}",
     "regexPlaceholder": "ABC-####",
     "aiPromptPlaceholder": "Générer...",
-    "csvColumnPlaceholder": "nom_colonne",
     "stepSelect": "Objets",
     "stepConfigure": "Champs",
     "stepExecute": "Options",

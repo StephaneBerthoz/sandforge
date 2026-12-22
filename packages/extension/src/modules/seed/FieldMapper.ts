@@ -321,9 +321,6 @@ export function generateValue(
     case 'regex':
       return generatePatternValue(rule, index);
 
-    case 'from_csv':
-      return null;
-
     default:
       return null;
   }

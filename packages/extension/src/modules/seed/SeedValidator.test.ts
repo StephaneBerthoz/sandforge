@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SeedValidator } from './SeedValidator';
 import { PREBUILT_SEED_TEMPLATES } from '@sandforge/shared';
-import type { SeedRelation, SeedTemplate } from '@sandforge/shared';
+import type { FieldRule, SeedRelation, SeedTemplate } from '@sandforge/shared';
 
 function createValidTemplate(overrides?: Partial<SeedTemplate>): SeedTemplate {
   return {
@@ -474,21 +474,48 @@ describe('SeedValidator', () => {
       }
     });
 
-    it('should fail when from_csv rule has no csvColumn', () => {
-      const template = createValidTemplate({
-        objects: [
-          {
-            objectApiName: 'Account',
-            recordCount: 10,
-            fieldRules: [{ fieldApiName: 'Data', ruleType: 'from_csv', config: {} }],
-            excludedFields: [],
-            insertOrder: 0,
-            batchSize: 200,
-          },
-        ],
-      });
-      const result = validator.validate(template);
-      expect(result.valid).toBe(false);
+    /** What a run is told of a single rule on Account.Data__c. */
+    const refusalsOf = (ruleType: FieldRule['ruleType'], config: FieldRule['config']): string[] =>
+      validator
+        .validate(
+          createValidTemplate({
+            objects: [
+              {
+                objectApiName: 'Account',
+                recordCount: 10,
+                fieldRules: [{ fieldApiName: 'Data__c', ruleType, config }],
+                excludedFields: [],
+                insertOrder: 0,
+                batchSize: 200,
+              },
+            ],
+          }),
+        )
+        .errors.map((error) => error.message);
+
+    it('refuses a rule that takes a column of a CSV, which no run reads, and names CSV Upload', () => {
+      for (const config of [{}, { csvColumn: 'Region' }]) {
+        expect(refusalsOf('from_csv', config)).toEqual([
+          'The rule of Data__c in objects[Account] takes a column of a CSV, and a run reads no ' +
+            'file: the field would stay empty on every record. Import the file with CSV Upload ' +
+            'in the Seed panel, or give the field another rule. No record was written.',
+        ]);
+      }
+    });
+
+    it('refuses a formula with nothing to write, or one that waits to be computed', () => {
+      expect(refusalsOf('formula', {})).toEqual([
+        expect.stringContaining('The Formula rule of Data__c in objects[Account] holds no text'),
+      ]);
+      for (const formula of ['Qty__c * 2', '{!Account.Name}', 'TODAY() + 30', 'Owner__r.Name']) {
+        expect(refusalsOf('formula', { formula }), formula).toEqual([
+          expect.stringMatching(/nothing computes it.*static.*No record was written\.$/s),
+        ]);
+      }
+      // The text a file was told it may write as it stands.
+      for (const formula of ['CI account', 'A + B', 'Agence (Lyon)']) {
+        expect(refusalsOf('formula', { formula }), formula).toEqual([]);
+      }
     });
 
     it('should fail when object API name is empty', () => {

@@ -412,8 +412,8 @@
                               "regex",
                               "from_csv"
                             ],
-                            "markdownDescription": "How the field’s values are made: `static`, `staticValue` on every record; `random`, a whole number from `minValue` to `maxValue`; `sequence`, `sequencePrefix` then a number counted from `sequenceStart` by `sequenceStep`; `formula`, the text of `formula`; `reference`, a record of `referenceObject` the run wrote; `picklist_random`, one of `picklistValues`; `faker`, a value `fakerMethod` draws; `regex`, `regexPattern` with each `#` a digit; `ai_generate`, AI Data Generation, for which the command line that applies the file has no AI key, so give such a field `faker`; `from_csv`, a column of a CSV the Seed panel uploads, which a file has none of.",
-                            "description": "How the field’s values are made: `static`, `staticValue` on every record; `random`, a whole number from `minValue` to `maxValue`; `sequence`, `sequencePrefix` then a number counted from `sequenceStart` by `sequenceStep`; `formula`, the text of `formula`; `reference`, a record of `referenceObject` the run wrote; `picklist_random`, one of `picklistValues`; `faker`, a value `fakerMethod` draws; `regex`, `regexPattern` with each `#` a digit; `ai_generate`, AI Data Generation, for which the command line that applies the file has no AI key, so give such a field `faker`; `from_csv`, a column of a CSV the Seed panel uploads, which a file has none of."
+                            "markdownDescription": "How the field’s values are made: `static`, `staticValue` on every record; `random`, a whole number from `minValue` to `maxValue`; `sequence`, `sequencePrefix` then a number counted from `sequenceStart` by `sequenceStep`; `formula`, the text of `formula`, which nothing computes; `reference`, a record of `referenceObject` the run wrote; `picklist_random`, one of `picklistValues`; `faker`, a value `fakerMethod` draws; `regex`, `regexPattern` with each `#` a digit; `ai_generate`, AI Data Generation, for which the command line that applies the file has no AI key, so give such a field `faker`; `from_csv`, which is refused: a run reads no CSV.",
+                            "description": "How the field’s values are made: `static`, `staticValue` on every record; `random`, a whole number from `minValue` to `maxValue`; `sequence`, `sequencePrefix` then a number counted from `sequenceStart` by `sequenceStep`; `formula`, the text of `formula`, which nothing computes; `reference`, a record of `referenceObject` the run wrote; `picklist_random`, one of `picklistValues`; `faker`, a value `fakerMethod` draws; `regex`, `regexPattern` with each `#` a digit; `ai_generate`, AI Data Generation, for which the command line that applies the file has no AI key, so give such a field `faker`; `from_csv`, which is refused: a run reads no CSV."
                           },
                           "config": {
                             "type": "object",
@@ -449,13 +449,13 @@
                               },
                               "sequencePrefix": {
                                 "type": "string",
-                                "markdownDescription": "With `sequence`: the text written before the number, as `INV-`; none by default.",
-                                "description": "With `sequence`: the text written before the number, as `INV-`; none by default."
+                                "markdownDescription": "With `sequence`: the text written before the number, as `INV-`, or around it where it says `{n}`, as `INV-{n}-FR`; none by default.",
+                                "description": "With `sequence`: the text written before the number, as `INV-`, or around it where it says `{n}`, as `INV-{n}-FR`; none by default."
                               },
                               "formula": {
                                 "type": "string",
-                                "markdownDescription": "With `formula`: the value written on every record, as it is written here.",
-                                "description": "With `formula`: the value written on every record, as it is written here."
+                                "markdownDescription": "With `formula`, which needs it: the value written on every record, as it is written here. Nothing computes it, so a text that names a field or calls a function, as `TODAY()`, is refused.",
+                                "description": "With `formula`, which needs it: the value written on every record, as it is written here. Nothing computes it, so a text that names a field or calls a function, as `TODAY()`, is refused."
                               },
                               "referenceObject": {
                                 "type": "string",
@@ -474,13 +474,13 @@
                               },
                               "regexPattern": {
                                 "type": "string",
-                                "markdownDescription": "With `regex`, which needs it: the shape of the value, each `#` a digit and every other character written as it is, as `INV-####`. A pattern in regex syntax, without `#`, is written as it is.",
-                                "description": "With `regex`, which needs it: the shape of the value, each `#` a digit and every other character written as it is, as `INV-####`. A pattern in regex syntax, without `#`, is written as it is."
+                                "markdownDescription": "With `regex`, which needs it: the shape of the value, each `#` a digit and every other character written as it is, as `INV-####`. A pattern in regex syntax, as `[A-Z]{3}`, is refused.",
+                                "description": "With `regex`, which needs it: the shape of the value, each `#` a digit and every other character written as it is, as `INV-####`. A pattern in regex syntax, as `[A-Z]{3}`, is refused."
                               },
                               "csvColumn": {
                                 "type": "string",
-                                "markdownDescription": "With `from_csv`, which needs it: the column of the CSV the Seed panel uploads. A file has no CSV: from the command line the field is left empty.",
-                                "description": "With `from_csv`, which needs it: the column of the CSV the Seed panel uploads. A file has no CSV: from the command line the field is left empty."
+                                "markdownDescription": "Accepted from a file an older Seed panel saved: a run reads no CSV, and `from_csv` is refused.",
+                                "description": "Accepted from a file an older Seed panel saved: a run reads no CSV, and `from_csv` is refused."
                               },
                               "minValue": {
                                 "type": "number",

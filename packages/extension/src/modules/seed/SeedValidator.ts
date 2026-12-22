@@ -38,6 +38,12 @@ const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
  */
 const REGEX_SYNTAX = /\\[a-zA-Z.]|\[[^\]#]+\]|\{\d+(,\d*)?\}/;
 
+/**
+ * What a text holds when it waits to be computed: a merge field, a custom field
+ * by its API name or a function. A formula rule writes its text as it stands.
+ */
+const COMPUTED_TEXT = /\{!|\w__[cr]\b|\b[A-Z]{2,}\(/;
+
 /** All valid field rule types for validation checks */
 const VALID_RULE_TYPES: ReadonlySet<FieldRuleType> = new Set<FieldRuleType>([
   'static',
@@ -285,11 +291,16 @@ function validateFieldRule(rule: FieldRule, parentPrefix: string, errors: Valida
     });
   }
 
-  validateRuleConfig(rule, prefix, errors);
+  validateRuleConfig(rule, prefix, parentPrefix, errors);
 }
 
 /** Validate rule-specific configuration requirements */
-function validateRuleConfig(rule: FieldRule, prefix: string, errors: ValidationError[]): void {
+function validateRuleConfig(
+  rule: FieldRule,
+  prefix: string,
+  parentPrefix: string,
+  errors: ValidationError[],
+): void {
   switch (rule.ruleType) {
     case 'reference':
       if (!rule.config.referenceObject) {
@@ -359,13 +370,36 @@ function validateRuleConfig(rule: FieldRule, prefix: string, errors: ValidationE
       }
       break;
 
-    case 'from_csv':
-      if (!rule.config.csvColumn) {
+    case 'formula':
+      // Nothing computes a formula: the rule writes its text on every record.
+      if (!rule.config.formula) {
         errors.push({
-          field: `${prefix}.config.csvColumn`,
-          message: 'CSV rule requires a csvColumn',
+          field: `${prefix}.config.formula`,
+          message:
+            `The Formula rule of ${rule.fieldApiName} in ${parentPrefix} holds no text, and ` +
+            'nothing computes one: the field would stay empty on every record. Give the field ' +
+            'another rule, such as Static Value. No record was written.',
+        });
+      } else if (COMPUTED_TEXT.test(rule.config.formula)) {
+        errors.push({
+          field: `${prefix}.config.formula`,
+          message:
+            `The formula "${rule.config.formula}" of ${rule.fieldApiName} in ${parentPrefix} ` +
+            'would be written as it stands: nothing computes it. Give the field another rule: ' +
+            'static for one value on every record, random, sequence or faker for one that ' +
+            'changes. No record was written.',
         });
       }
+      break;
+
+    case 'from_csv':
+      errors.push({
+        field: `${prefix}.ruleType`,
+        message:
+          `The rule of ${rule.fieldApiName} in ${parentPrefix} takes a column of a CSV, and a run ` +
+          'reads no file: the field would stay empty on every record. Import the file with CSV ' +
+          'Upload in the Seed panel, or give the field another rule. No record was written.',
+      });
       break;
   }
 }

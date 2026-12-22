@@ -123,8 +123,6 @@ function generateSampleValue(rule: FieldRule, index: number): unknown {
       return `[formula:${rule.config.formula ?? ''}]`;
     case 'regex':
       return `[regex:${rule.config.regexPattern ?? ''}]`;
-    case 'from_csv':
-      return `[csv:${rule.config.csvColumn ?? ''}]`;
     default:
       return null;
   }

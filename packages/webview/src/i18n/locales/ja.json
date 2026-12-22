@@ -804,7 +804,6 @@
     "sequencePattern": "PREFIX-{n}",
     "regexPlaceholder": "ABC-####",
     "aiPromptPlaceholder": "生成...",
-    "csvColumnPlaceholder": "列名",
     "stepSelect": "オブジェクト",
     "stepConfigure": "項目",
     "stepExecute": "オプション",

@@ -687,15 +687,6 @@ describe('FieldMapper', () => {
       expect(generateValue(rule, 0, new Map())).toBe('A + B');
     });
 
-    it('should return null for from_csv rule', () => {
-      const rule: FieldRule = {
-        fieldApiName: 'X',
-        ruleType: 'from_csv',
-        config: { csvColumn: 'col1' },
-      };
-      expect(generateValue(rule, 0, new Map())).toBeNull();
-    });
-
     it('should return null for unknown rule type', () => {
       const rule = {
         fieldApiName: 'X',
