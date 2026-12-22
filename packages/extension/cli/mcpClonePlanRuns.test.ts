@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { refusedRunWords } from './mcpClonePlanRuns.js';
+import { planWrittenRefusal, refusedRunWords, type PlanWritten } from './mcpClonePlanRuns.js';
 import type { ClonePlanReceipt } from './mcpClonePlans.js';
 
 const JOURNAL = '/runs/run.ndjson';
@@ -81,5 +81,60 @@ describe('a run of a plan its script refused', () => {
       dead: false,
       words: [],
     });
+  });
+});
+
+describe('a plan a run of it wrote', () => {
+  const written = (over: Partial<PlanWritten> = {}): PlanWritten => ({
+    receipt,
+    run: {
+      run: 'mr-20261114-190012-a1b2',
+      startedAt: '2026-11-14T19:00:12.000Z',
+      summary: '/runs/s.json',
+      resume: false,
+      ended: { code: 3, wrote: true, journal: JOURNAL },
+    },
+    journal: JOURNAL,
+    under: false,
+    followed: false,
+    ...over,
+  });
+  const exitWords = (code: number): string => `words of ${code}`;
+
+  it('says how a run that left no handle ended, and names no run_status', () => {
+    const refusal = planWrittenRefusal(written(), false, exitWords);
+
+    expect(refusal?.code).toBe('PLAN_USED');
+    expect(refusal?.message).toContain(
+      `run "mr-20261114-190012-a1b2", which ended on 3 (words of 3), and whose journal is ${JOURNAL}`,
+    );
+    expect(refusal?.message).not.toContain('run_status');
+    expect(refusal?.message).toContain(RESUME);
+    expect(refusal?.message).toContain('Refused: nothing was read or written.');
+  });
+
+  it('names run_status for a run a server handed back, and run_stop while it runs, a resume refused then too', () => {
+    const followed = planWrittenRefusal(written({ followed: true }), false, exitWords);
+    const under = planWrittenRefusal(written({ followed: true, under: true }), true, exitWords);
+
+    expect(followed?.message).toContain('says how it ended');
+    expect(followed?.message).not.toContain('words of 3');
+    expect(under?.code).toBe('PLAN_USED');
+    expect(under?.message).toContain('follows it, and run_stop stops it');
+  });
+
+  it('takes a journal up, and says where to look when no run named one', () => {
+    expect(planWrittenRefusal(written(), true, exitWords)).toBeUndefined();
+    const none = written();
+    delete none.run.ended;
+    delete none.journal;
+
+    const refusal = planWrittenRefusal(none, true, exitWords);
+
+    expect(refusal?.code).toBe('NOTHING_TO_RESUME');
+    expect(refusal?.message).toContain('runs_left with org "TGT" says what');
+    expect(planWrittenRefusal(none, false, exitWords)?.message).toContain(
+      'whose end no server saw: a plan is written once',
+    );
   });
 });

@@ -32,6 +32,8 @@ const APPROVES = source('packages/extension/cli/mcpPersonApproves.ts');
 const DIGEST = source('packages/extension/cli/mcpAnswerDigest.ts');
 /** The tools that say where an agent stands: `orgs` and `runs_left`. */
 const ORIENTATION = source('packages/extension/cli/mcpOrientation.ts');
+/** What it says of a plan of clone_org a run already wrote. */
+const PLAN_RUNS = source('packages/extension/cli/mcpClonePlanRuns.ts');
 
 /** The keys of a set the digest module declares, as it declares them. */
 function digestKeys(name: string): string[] {
@@ -437,7 +439,9 @@ describe('docs/mcp.md', () => {
     // not name was one an agent's reader could not look up.
     const thrown = new Set([
       ...[...SERVER.matchAll(/refused\(\s*'([A-Z_]+)'/g)].map((m) => m[1] as string),
-      ...[...SERVER.matchAll(/\bcode: '([A-Z_]+)'/g)].map((m) => m[1] as string),
+      ...[SERVER, PLAN_RUNS].flatMap((text) =>
+        [...text.matchAll(/\bcode: '([A-Z_]+)'/g)].map((m) => m[1] as string),
+      ),
       ...writeRefusalCodes(),
       // answer_read's own, declared beside the cut it reads.
       ...[...DIGEST.matchAll(/\bcode: '([A-Z_]+)'/g)].map((m) => m[1] as string),

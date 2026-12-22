@@ -113,7 +113,12 @@ import {
   type RunOnDisk,
   type RunSummaryRead,
 } from './mcpRuns.js';
-import { refusedRunWords, takeBackWords } from './mcpClonePlanRuns.js';
+import {
+  planWrittenRefusal,
+  refusedRunWords,
+  takeBackWords,
+  type PlanWritten,
+} from './mcpClonePlanRuns.js';
 import {
   PLAN_ID,
   addClonePlanRun,
@@ -2059,38 +2064,17 @@ async function planToWrite(
   // every write meets: a resume, a plan already written, offered calls it refuses.
   if (!mayWriteTo(context.writeOrgs, receipt.target)) return { prepared: { receipt } };
   if (opened.state === 'written') {
-    const last = opened.run.run;
-    const under = context.runs.get(last)?.running === true;
-    const journal = opened.journal;
-    const removal =
-      journal !== undefined
-        ? `run_remove with module "forge", org "${receipt.target}" and run "${journal}" ` +
-          '(preview: true first) takes it back'
-        : `run_status with run "${last}" says what is known of it`;
-    if (args.resume !== true || under) {
-      return {
-        refusal: {
-          code: 'PLAN_USED',
-          message:
-            `clone_org: plan "${id}" ${under ? 'is being written by' : 'was written by'} run ` +
-            `"${last}"${journal !== undefined ? `, whose journal is ${journal}` : ''}: a plan ` +
-            `is written once. run_status with run "${last}" ` +
-            (under ? 'follows it, and run_stop stops it' : 'says how it ended') +
-            `; clone_org with plan "${id}", resume: true and confirm "${receipt.target}" takes ` +
-            `up a run of it that stopped part way; ${removal}. ${nothing}`,
-        },
-      };
-    }
-    if (journal === undefined) {
-      return {
-        refusal: {
-          code: 'NOTHING_TO_RESUME',
-          message:
-            `clone_org: run "${last}" of plan "${id}" named no journal, so nothing says what it ` +
-            `wrote and no resume takes it up. ${removal}. ${nothing}`,
-        },
-      };
-    }
+    const last = context.runs.get(opened.run.run);
+    const starting = context.runs.busyWith(receipt.target)?.handle;
+    const written: PlanWritten = {
+      receipt,
+      run: opened.run,
+      ...(opened.journal !== undefined ? { journal: opened.journal } : {}),
+      under: last?.running === true || starting === opened.run.run,
+      followed: last !== undefined || (await context.runs.readOnDisk(opened.run.run)) !== undefined,
+    };
+    const refusal = planWrittenRefusal(written, args.resume === true, exitWords);
+    if (refusal) return { refusal };
   } else if (args.resume === true) {
     return {
       refusal: {
@@ -2284,8 +2268,8 @@ function verificationWords(said: VerificationSaid, target: string): string {
     case 'UNSTABLE':
       return (
         `Verification: UNSTABLE — no two readings of ${target} agreed: something still writes ` +
-        `to the run's records (${counts}). run_status says it again, verified again, once ` +
-        'nothing does.'
+        `to the run's records (${counts}). The line "verified by:" below reads it back again ` +
+        'on a terminal, once nothing does: no tool verifies a run again.'
       );
     default:
       return (
@@ -4822,7 +4806,8 @@ function runUnknown(handle: string): ToolResult {
     'RUN_UNKNOWN',
     `No run "${handle}" on this machine: this server holds none by that handle, and no server ` +
       'before it left one. A call answers with the handle of its run only when it is still ' +
-      'running after its hold; the handle is in that answer.',
+      'running after its hold; the handle is in that answer. A run that ended within its hold ' +
+      'left none: the answer of its call is all there is of it.',
   );
 }
 

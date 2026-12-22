@@ -5,7 +5,7 @@
  * that answer.
  */
 
-import type { ClonePlanReceipt } from './mcpClonePlans.js';
+import type { ClonePlanReceipt, ClonePlanRun } from './mcpClonePlans.js';
 
 /** The call that takes a clone back, by its journal, ending on what it would delete. */
 export function takeBackWords(target: string, journal: string, what = 'it'): string {
@@ -115,4 +115,70 @@ export function refusedRunWords(
     };
   }
   return { dead: false, words: [] };
+}
+
+/** A plan a run of it wrote, as `clone_org` finds it again. */
+export interface PlanWritten {
+  receipt: ClonePlanReceipt;
+  /** The last run of it. */
+  run: ClonePlanRun;
+  journal?: string;
+  /** Whether this server still runs it. */
+  under: boolean;
+  /**
+   * Whether `run_status` has something to say of the run: held by this
+   * server, or handed back by one before it. A run that ended within its
+   * call left no handle, and `run_status` answered that it knows no such run.
+   */
+  followed: boolean;
+}
+
+/** The refusal of a plan already written, or of its resume with no journal to take up. */
+export function planWrittenRefusal(
+  written: PlanWritten,
+  resume: boolean,
+  exitWords: (code: number) => string,
+): { code: 'PLAN_USED' | 'NOTHING_TO_RESUME'; message: string } | undefined {
+  const { receipt, run, journal, under, followed } = written;
+  const { id, target } = receipt;
+  const nothing = 'Refused: nothing was read or written.';
+  // Its call gave its answer: how it ended is said here, from the receipt.
+  const ended =
+    under || followed
+      ? ''
+      : run.ended !== undefined
+        ? `, which ended on ${run.ended.code} (${exitWords(run.ended.code)})`
+        : ', whose end no server saw';
+  const removal =
+    journal !== undefined
+      ? `run_remove with module "forge", org "${target}" and run "${journal}" ` +
+        '(preview: true first) takes it back'
+      : followed
+        ? `run_status with run "${run.run}" says what is known of it`
+        : `runs_left with org "${target}" says what the runs of this machine left there`;
+  if (!resume || under) {
+    return {
+      code: 'PLAN_USED',
+      message:
+        `clone_org: plan "${id}" ${under ? 'is being written by' : 'was written by'} run ` +
+        `"${run.run}"${ended}` +
+        `${journal !== undefined ? `, ${ended !== '' ? 'and ' : ''}whose journal is ${journal}` : ''}: ` +
+        'a plan is written once. ' +
+        (under
+          ? `run_status with run "${run.run}" follows it, and run_stop stops it; `
+          : followed
+            ? `run_status with run "${run.run}" says how it ended; `
+            : '') +
+        `${resumeCall(receipt)} takes up a run of it that stopped part way; ${removal}. ${nothing}`,
+    };
+  }
+  if (journal === undefined) {
+    return {
+      code: 'NOTHING_TO_RESUME',
+      message:
+        `clone_org: run "${run.run}" of plan "${id}" named no journal, so nothing says what it ` +
+        `wrote and no resume takes it up. ${removal}. ${nothing}`,
+    };
+  }
+  return undefined;
 }

@@ -947,6 +947,54 @@ describe('the run of a plan taken up by resume, refused by its script', () => {
   });
 });
 
+describe('what an answer sends to', () => {
+  it('names run_status for the run of a plan already written only when run_status knows it, and says how it ended otherwise', async () => {
+    const { run } = cloneScript();
+    const c = client(run);
+    const { id } = await planned(c);
+    await c.call('clone_org', { plan: id, confirm: 'TGT' });
+
+    const again = await c.call('clone_org', { plan: id, confirm: 'TGT' });
+
+    expect(again.structuredContent.refusal?.code).toBe('PLAN_USED');
+    expect(textOf(again)).toContain('which ended on 0 (done), and whose journal is ');
+    for (const [, handle] of textOf(again).matchAll(/run_status with run "(mr-[^"]+)"/g)) {
+      const status = await c.call('run_status', { run: String(handle) });
+      expect(status.structuredContent.refusal).toBeUndefined();
+    }
+    await c.close();
+  });
+
+  it('gives the line that verifies an UNSTABLE clone again, which run_status does not', async () => {
+    const { ran, run } = cloneScript((args) =>
+      args[0] === '--verify'
+        ? {
+            code: 4,
+            stdout: JSON.stringify({
+              result: {
+                verdict: 'unstable',
+                objects: [{ objectApiName: 'Account', expected: 3, present: 3, deleted: 0 }],
+              },
+            }),
+          }
+        : {},
+    );
+    const c = client(run);
+    const { id } = await planned(c);
+
+    const text = textOf(await c.call('clone_org', { plan: id, confirm: 'TGT' }));
+
+    expect(text).toContain('Verification: UNSTABLE');
+    expect(text).not.toContain('run_status');
+    expect(text).toContain('The line "verified by:" below reads it back again on a terminal');
+    const journal = valueAfter(ran.at(-1)?.args ?? [], '--verify');
+    expect(/^verified by: .*--verify (\S+) /m.exec(text)?.[1]).toContain(
+      String(journal).split(/[\\/]/).at(-1),
+    );
+    await c.close();
+  });
+});
+
 describe('a call still running after its hold', () => {
   /**
    * A hold long enough for what ends at once — a dry run stood in for, a run
