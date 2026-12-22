@@ -7,8 +7,9 @@
  * for the real one keep this file as it is.
  */
 
-import { z } from 'zod';
 import { SF_CLI_INSTALL_URL, SF_CLI_MISSING_MESSAGE } from '@sandforge/shared';
+import { sfDocumentOf } from '../src/core/connection/sfDocument.js';
+import { sfIsMissing } from '../src/core/connection/SfNoAnswerError.js';
 import {
   noteRefusal,
   ORG_UNKNOWN,
@@ -16,6 +17,8 @@ import {
   SF_MISSING,
   type NotedCode,
 } from './jsonFailure.js';
+
+export { sfIsMissing };
 
 /** What `sf` could not do for an alias, as `--json` codes it. */
 export type SfSessionCode = Extract<NotedCode, 'SF_MISSING' | 'ORG_UNKNOWN' | 'SESSION_REFUSED'>;
@@ -44,44 +47,6 @@ export class SfSessionError extends Error {
     this.stack = this.message;
     noteRefusal(code, this.message, reason);
   }
-}
-
-/** The `--json` document `sf` prints as it fails: the error's name and its message. */
-const sfFailureSchema = z
-  .object({ name: z.string().optional(), message: z.string().optional() })
-  .loose();
-
-/** The document a stream of `sf` holds, colours and warnings before it left out; nothing when it holds none. */
-function sfDocumentOf(text: unknown): z.infer<typeof sfFailureSchema> | undefined {
-  if (typeof text !== 'string') return undefined;
-  // eslint-disable-next-line no-control-regex -- the colour codes a terminal's sf may print
-  const plain = text.replace(/\u001b\[[0-9;]*m/g, '');
-  const start = plain.indexOf('{');
-  if (start === -1) return undefined;
-  try {
-    const parsed = sfFailureSchema.safeParse(JSON.parse(plain.slice(start)));
-    return parsed.success ? parsed.data : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Whether `sf` could not be started at all. Node says ENOENT; on Windows the
- * line goes through `cmd.exe`, which starts, knows no `sf` and ends on 9009.
- */
-export function sfIsMissing(err: unknown, platform: NodeJS.Platform = process.platform): boolean {
-  const failed = (typeof err === 'object' && err !== null ? err : {}) as {
-    code?: unknown;
-    status?: unknown;
-    stderr?: unknown;
-  };
-  if (failed.code === 'ENOENT') return true;
-  return (
-    platform === 'win32' &&
-    (failed.status === 9009 ||
-      /is not recognized as an internal or external command/i.test(String(failed.stderr ?? '')))
-  );
 }
 
 /**

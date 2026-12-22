@@ -1,4 +1,3 @@
-import type { ChildProcess } from 'child_process';
 import type { Connection } from 'jsforce';
 import type { UUID } from '@sandforge/shared';
 import { SF_LIMITS } from '@sandforge/shared';
@@ -10,36 +9,12 @@ import { extractErrorMessage } from '../common/extractErrorMessage.js';
 import { isAuthError } from '../common/isAuthError.js';
 import { connectionCheck } from './connectionChecks.js';
 import { OrgConnectionError } from './OrgConnectionError.js';
-import { sfChildEnv } from './sfEnvironment.js';
+import { sfDocumentOf } from './sfDocument.js';
+import { SfNoAnswerError } from './SfNoAnswerError.js';
+import { askSf } from './sfRun.js';
 import { expiredScratchDate } from '@sandforge/shared';
 import { logger } from '../../logger.js';
 import { proxiedConnection } from './proxiedConnection.js';
-
-const MAX_BUFFER = 10 * 1024 * 1024;
-
-/**
- * Longest an `sf` CLI read may run before the child is killed. A cold CLI
- * start with plugins takes a few seconds and show-access-token may refresh
- * over the network; anything past this is a hung process, and without a bound
- * one stuck org held its caller (and the startup sweep behind it) forever.
- */
-const CLI_TIMEOUT_MS = 30_000;
-
-/**
- * Outer bound on one `sf` run, just past CLI_TIMEOUT_MS. The exec timeout kills
- * only the process exec started. On Windows that is the shell, and when sf's
- * own node child keeps the output pipe open, exec never calls back: every
- * caller outside the startup sweep waited forever. Past this deadline the
- * caller stops waiting and, on Windows, the whole process tree is killed.
- */
-const CLI_DEADLINE_MS = CLI_TIMEOUT_MS + 2_000;
-
-const CLI_DEADLINE_MESSAGE = `sf did not answer within ${CLI_TIMEOUT_MS / 1000} s — check the Salesforce CLI`;
-
-/** Whether `err` is an `sf` run that overran CLI_DEADLINE_MS. */
-function isCliDeadline(err: unknown): boolean {
-  return err instanceof Error && err.message === CLI_DEADLINE_MESSAGE;
-}
 
 /**
  * Longest an identity() round-trip may take. jsforce sets no request timeout
@@ -274,95 +249,35 @@ export async function refreshTokenViaCli(username: string): Promise<CliCredentia
   if (!/^[\w.@+-]+$/.test(username)) {
     throw new Error(`Invalid username format: "${username}"`);
   }
-  const { execFile, exec } = await import('child_process');
-  const { promisify } = await import('util');
-  const opts = {
-    maxBuffer: MAX_BUFFER,
-    // Kills the child past the bound; the rejection lands in the same catch
-    // blocks as a CLI failure. On Windows it kills only the shell exec
-    // spawns, which is why runInShell also has CLI_DEADLINE_MS.
-    timeout: CLI_TIMEOUT_MS,
-    windowsHide: true,
-    env: sfChildEnv(),
-  } as const;
-
-  // POSIX: argv-as-array via execFile — no shell, no interpolation.
-  const runDirect = (argsArray: string[]): Promise<{ stdout: string }> =>
-    withDeadline(
-      promisify(execFile)('sf', argsArray, opts) as Promise<{ stdout: string }>,
-      CLI_DEADLINE_MS,
-      CLI_DEADLINE_MESSAGE,
-    );
-
-  // Windows: `sf` resolves to `sf.cmd` which requires shell-based PATHEXT
-  // resolution, so keep exec there; the regex above is the injection defense.
-  // The callback form keeps the child, so a run past the deadline can have its
-  // whole process tree killed rather than just the shell.
-  const runInShell = (command: string): Promise<{ stdout: string }> => {
-    let answered = false;
-    let child: ChildProcess | undefined;
-    const pending = new Promise<{ stdout: string }>((resolve, reject) => {
-      child = exec(command, opts, (err, stdout) => {
-        answered = true;
-        if (err) reject(err);
-        else resolve({ stdout });
-      });
-    });
-    return withDeadline(pending, CLI_DEADLINE_MS, CLI_DEADLINE_MESSAGE).catch((err: unknown) => {
-      if (!answered && child?.pid !== undefined) {
-        execFile(
-          'taskkill',
-          ['/pid', String(child.pid), '/T', '/F'],
-          { windowsHide: true },
-          () => undefined,
-        );
-      }
-      throw err;
-    });
-  };
 
   /**
-   * The `sf` commands that answered, each one request to the org. One that
-   * failed is taken to have sent none: a CLI too old for show-access-token
-   * refuses the command before reaching any org.
+   * What the `sf` commands that answered sent the org: one request each time
+   * one ran. One that failed is taken to have sent none: a CLI too old for
+   * show-access-token refuses the command before reaching any org.
    */
   let sfRequests = 0;
-  const run = async (argsDisplay: string, argsArray: string[]): Promise<{ stdout: string }> => {
-    const answered = await (process.platform === 'win32'
-      ? runInShell(argsDisplay)
-      : runDirect(argsArray));
-    sfRequests++;
-    return answered;
-  };
-
-  const parseResult = (stdout: string, cmdLabel: string): Record<string, unknown> => {
-    // eslint-disable-next-line no-control-regex -- Intentional ANSI escape stripping
-    const stripped = stdout.replace(/\[[0-9;]*m/g, '');
-    const start = stripped.search(/[{[]/);
-    if (start === -1) {
+  const ask = async (command: string, orgFlag: string): Promise<Record<string, unknown>> => {
+    const answer = await askSf([...command.split(' '), orgFlag, username, '--json']);
+    const document = sfDocumentOf(answer.stdout);
+    // What sf said of its failure: Node's own words name the command line only.
+    if (answer.failure) throw new Error(document?.message?.trim() || answer.failure.message);
+    sfRequests += answer.runs;
+    if (!document) {
       throw new Error(
-        `Failed to parse "${cmdLabel}" output: no JSON found. Ensure Salesforce CLI (sf) is installed and the org is authenticated.`,
+        `Failed to parse "sf ${command}" output: no JSON found. Ensure Salesforce CLI (sf) is installed and the org is authenticated.`,
       );
     }
-    const parsed = JSON.parse(stripped.slice(start)) as { result?: Record<string, unknown> };
-    return parsed.result ?? {};
+    return (document.result ?? {}) as Record<string, unknown>;
   };
 
   // The org's current instance URL (local store read — token field ignored).
   let instanceUrl: string | undefined;
   try {
-    const { stdout } = await run(`sf org display -u "${username}" --json`, [
-      'org',
-      'display',
-      '-u',
-      username,
-      '--json',
-    ]);
-    const result = parseResult(stdout, 'sf org display');
+    const result = await ask('org display', '-u');
     instanceUrl = typeof result.instanceUrl === 'string' ? result.instanceUrl : undefined;
   } catch (err: unknown) {
-    // An sf that hung here would hang the same way on the two reads below.
-    if (isCliDeadline(err)) throw err;
+    // An sf that hung or said nothing here would do the same on the two reads below.
+    if (err instanceof SfNoAnswerError) throw err;
     // Non-fatal: the stored URL stays as fallback.
     instanceUrl = undefined;
   }
@@ -371,31 +286,16 @@ export async function refreshTokenViaCli(username: string): Promise<CliCredentia
   // fallback for old CLIs: display's stored token (may be stale — the
   // identity() revalidation in the caller is the safety net either way).
   try {
-    const { stdout } = await run(`sf org auth show-access-token -o "${username}" --json`, [
-      'org',
-      'auth',
-      'show-access-token',
-      '-o',
-      username,
-      '--json',
-    ]);
-    const result = parseResult(stdout, 'sf org auth show-access-token');
+    const result = await ask('org auth show-access-token', '-o');
     if (isUsableAccessToken(result.accessToken)) {
       return { accessToken: result.accessToken, instanceUrl, sfRequests };
     }
   } catch (err: unknown) {
-    if (isCliDeadline(err)) throw err;
+    if (err instanceof SfNoAnswerError) throw err;
     // Older CLI without `org auth show-access-token` — fall through to legacy.
   }
 
-  const { stdout } = await run(`sf org display -u "${username}" --json`, [
-    'org',
-    'display',
-    '-u',
-    username,
-    '--json',
-  ]);
-  const legacy = parseResult(stdout, 'sf org display');
+  const legacy = await ask('org display', '-u');
   // On a CLI that hides it, display's token is the placeholder. Returned as a
   // token, it cost a doomed identity call here, whose failure then stood as
   // the cause, and it would be stored as the token of an org being imported.

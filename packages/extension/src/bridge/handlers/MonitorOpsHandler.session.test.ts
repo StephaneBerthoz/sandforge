@@ -44,30 +44,26 @@ const sf = vi.hoisted(() => ({
 
 vi.mock('child_process', async (original) => {
   const actual = await original<typeof import('child_process')>();
-  const { promisify } = await import('util');
-  // POSIX: `execFile`, promisified. Windows: `exec` in its callback form,
-  // the command line split back into its words.
-  const execFile = Object.assign(
-    (...args: Parameters<typeof actual.execFile>) => actual.execFile(...args),
-    {
-      [promisify.custom]: (file: string, args: readonly string[]) =>
-        file === 'sf'
-          ? sf.answer(args).then((stdout) => ({ stdout, stderr: '' }))
-          : Promise.reject(new Error(`no ${file} here`)),
-    },
-  );
-  const exec = (
-    command: string,
-    _options: unknown,
-    callback: (err: Error | null, stdout: string, stderr: string) => void,
-  ) => {
-    const words = command.split(' ').map((word) => word.replace(/^"|"$/g, ''));
-    sf.answer(words.slice(1)).then(
-      (stdout) => callback(null, stdout, ''),
-      (err: Error) => callback(err, '', ''),
+  type Done = (err: Error | null, stdout: string, stderr: string) => void;
+  const answer = (args: readonly string[], done: Done) => {
+    sf.answer(args).then(
+      (stdout) => done(null, stdout, ''),
+      (err: Error) => done(err, '', ''),
     );
     return { pid: 4242 };
   };
+  // POSIX: `execFile`, its words apart. Windows: `exec`, the command line
+  // split back into its words.
+  const execFile = (_file: string, args: readonly string[], _options: unknown, done: Done) =>
+    answer(args, done);
+  const exec = (command: string, _options: unknown, done: Done) =>
+    answer(
+      command
+        .split(' ')
+        .slice(1)
+        .map((word) => word.replace(/^"|"$/g, '')),
+      done,
+    );
   return { ...actual, execFile, exec };
 });
 

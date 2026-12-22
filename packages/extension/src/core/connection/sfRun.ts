@@ -1,0 +1,410 @@
+/**
+ * How the extension and the command lines ask `sf` something: one bounded run,
+ * and a second one, its output sent to a file, when the first ended without a
+ * word.
+ *
+ * On a managed Windows laptop every `sf` the editor started ended without an
+ * error and printed nothing, where the same command answered in a terminal.
+ * `sf org list` learnt to read its answer from a file; the commands an import
+ * and a session's renewal run after it, and those of the command lines, did
+ * not, and failed there on "no JSON" or "Unexpected end of JSON input".
+ */
+
+import type { ChildProcess } from 'child_process';
+import { SF_CLI_MISSING_MESSAGE } from '@sandforge/shared';
+import { logger } from '../../logger.js';
+import { extractErrorMessage } from '../common/extractErrorMessage.js';
+import { firstLineOf, locateSf, sfChildEnv, withoutPersonalDetails } from './sfEnvironment.js';
+import { SfNoAnswerError, sfIsMissing } from './SfNoAnswerError.js';
+import { readOutputFiles } from './sfOutputFiles.js';
+
+/** The most one `sf` run may print. */
+export const MAX_BUFFER = 10 * 1024 * 1024; // 10 MB
+
+/**
+ * Longest a read of one org through `sf` may run: a CLI start with its
+ * plugins, a session refreshed over the network and one call to the org. Past
+ * it the process is hung, and without a bound one stuck org held its caller,
+ * and the startup sweep behind it, forever.
+ */
+export const SF_READ_TIMEOUT_MS = 30_000;
+
+/**
+ * How long past its limit a run may keep its caller waiting. The limit of
+ * `exec` stops only the process it started. On Windows that is the shell, and
+ * when sf's own node child keeps the output pipe open, `exec` never calls
+ * back. Past this the caller stops waiting and the whole process tree is
+ * stopped.
+ */
+const DEADLINE_GRACE_MS = 2_000;
+
+/**
+ * Characters `cmd.exe` still acts on inside double quotes: the quote ends the
+ * argument, `%` and `!` expand variables, and control characters end the line.
+ * None but `%` and `!` can appear in a Windows file name, and those two rarely do.
+ */
+// eslint-disable-next-line no-control-regex -- control characters are what this refuses
+const CMD_UNSAFE = /["%!\u0000-\u001f\u007f]/;
+
+/** `child_process`, imported once for the module: see {@link childProcessModule}. */
+let childProcessImport: Promise<typeof import('child_process')> | undefined;
+
+/**
+ * `child_process`, imported once and shared by every `sf` run of the
+ * extension. Imported by each run, two runs started together each resolved
+ * it on their own; under the test runner the second resolution escaped the
+ * module's stand-in, and a test started the real `sf`.
+ */
+export function childProcessModule(): Promise<typeof import('child_process')> {
+  childProcessImport ??= import('child_process');
+  return childProcessImport;
+}
+
+/**
+ * Execute a shell command asynchronously.
+ * Uses exec (with shell) so that .cmd/.ps1 shims resolve correctly on Windows.
+ * windowsHide prevents cmd.exe flash on Windows.
+ */
+export async function execAsync(
+  command: string,
+  options?: { timeout?: number; maxBuffer?: number },
+): Promise<{ stdout: string; stderr: string }> {
+  const { exec } = await childProcessModule();
+  const { promisify } = await import('util');
+  const result = await promisify(exec)(command, {
+    maxBuffer: MAX_BUFFER,
+    windowsHide: true,
+    env: sfChildEnv(),
+    ...options,
+  });
+  return { stdout: String(result.stdout), stderr: String(result.stderr) };
+}
+
+/**
+ * Quote one argument for the `cmd.exe` command line `exec` builds on Windows.
+ *
+ * @throws When the value holds a character cmd.exe would act on even inside
+ *   double quotes; the message names the value's role, never the value.
+ */
+export function quoteForCmd(arg: string, role: string): string {
+  if (CMD_UNSAFE.test(arg)) {
+    throw new Error(
+      `The ${role} cannot contain ", %, ! or control characters on Windows: the command prompt that runs sf would act on them.`,
+    );
+  }
+  return `"${arg}"`;
+}
+
+/**
+ * Quote one word for the `/bin/sh` command line `exec` builds on POSIX.
+ *
+ * @throws When the word holds a quote or a control character; the message
+ *   names its role, never the word.
+ */
+function quoteForSh(word: string, role: string): string {
+  // eslint-disable-next-line no-control-regex -- control characters are what this refuses
+  if (/['\u0000-\u001f\u007f]/.test(word)) {
+    throw new Error(
+      `The ${role} cannot contain a quote or control characters: the shell that runs sf would act on them.`,
+    );
+  }
+  return `'${word}'`;
+}
+
+/** Quote one word for the shell `exec` starts on this platform. */
+function quoteForShell(word: string, role: string): string {
+  return process.platform === 'win32' ? quoteForCmd(word, role) : quoteForSh(word, role);
+}
+
+/** What one `sf` run wrote to files in place of its pipes, as {@link readThroughFiles} read them. */
+export interface FileRun {
+  /** Whether the command was started: false when its files could not be made or named. */
+  ran: boolean;
+  stdout: string;
+  stderr: string;
+  ms: number;
+  /**
+   * Why it could not be started, or how it ended when not with exit code 0:
+   * its exit code, its limit, or its error's first line; never a personal path.
+   */
+  failure?: string;
+}
+
+/** How an `exec` run that rejected ended, in a few words. */
+function howItEnded(err: unknown, timeoutMs: number): string {
+  const execErr = err as { killed?: boolean; code?: unknown };
+  if (execErr.killed === true) return `its ${timeoutMs / 1000} s limit`;
+  if (typeof execErr.code === 'number') return `exit code ${execErr.code}`;
+  return firstLineOf(extractErrorMessage(err)) ?? 'an error that says nothing';
+}
+
+/**
+ * Run `command` again with its stdout and stderr sent to two files the shell
+ * opens ({@link readOutputFiles}), and read them.
+ *
+ * The CLI writes into the files, so what it prints no longer depends on the
+ * pipes the extension reads, nor on another process keeping them open. Node
+ * writes to such a file synchronously (a `SyncWriteStream`), as it does to a
+ * Windows pipe.
+ *
+ * @param command - An `sf` command line whose words are constant or checked,
+ *   without redirection.
+ */
+export async function readThroughFiles(command: string, timeoutMs: number): Promise<FileRun> {
+  const started = Date.now();
+  const quote = (path: string): string => quoteForShell(path, 'temporary folder path');
+  let ran = false;
+  try {
+    const files = await readOutputFiles(async (paths) => {
+      const line = `${command} > ${quote(paths.stdout)} 2> ${quote(paths.stderr)}`;
+      ran = true;
+      await execAsync(line, { timeout: timeoutMs });
+    });
+    // A non-zero exit still leaves what the CLI wrote in the files.
+    const failure =
+      files.failure === undefined
+        ? undefined
+        : ran
+          ? howItEnded(files.failure, timeoutMs)
+          : extractErrorMessage(files.failure);
+    return {
+      ran,
+      stdout: files.stdout,
+      stderr: files.stderr,
+      ms: Date.now() - started,
+      ...(failure ? { failure: withoutPersonalDetails(failure) } : {}),
+    };
+  } catch (err: unknown) {
+    return {
+      ran,
+      stdout: '',
+      stderr: '',
+      ms: Date.now() - started,
+      failure: withoutPersonalDetails(extractErrorMessage(err)),
+    };
+  }
+}
+
+/** What became of the run sent to files, for the report and the message. */
+export function fileRunSaid(second: FileRun): string {
+  if (!second.ran) return `could not be made (${(second.failure ?? '').slice(0, 200)})`;
+  const said = quoted(second.stderr);
+  return (
+    `ended with ${second.failure ?? 'exit code 0'} after ${seconds(second.ms)} s, with ` +
+    `${second.stdout.length} chars in its stdout file and ${second.stderr.length} in its ` +
+    `stderr file${said ? ` ("${said}")` : ''}`
+  );
+}
+
+/** `text`'s first line, without personal details and at most 200 characters, or undefined. */
+export function quoted(text: string): string | undefined {
+  const line = firstLineOf(text);
+  return line === undefined ? undefined : withoutPersonalDetails(line).slice(0, 200);
+}
+
+/** A duration in seconds, to the tenth. */
+export function seconds(ms: number): string {
+  return (ms / 1000).toFixed(1);
+}
+
+/** What `sf` answered, as {@link askSf} read it. */
+export interface SfAnswer {
+  stdout: string;
+  stderr: string;
+  /** How many times the command was run to read it: twice when its pipe brought nothing. */
+  runs: number;
+  /** How it failed, when it did: `sf` then says why in what it printed. */
+  failure?: SfRunFailure;
+}
+
+/** How one run failed: Node's words, its exit code, whether it was stopped at its limit. */
+interface SfRunFailure {
+  message: string;
+  /** Its exit code, or Node's code for a process that never started. */
+  code?: unknown;
+  killed?: boolean;
+}
+
+/** One run read through the extension's own pipes. */
+interface PipedRun {
+  stdout: string;
+  stderr: string;
+  ms: number;
+  failure?: SfRunFailure;
+}
+
+/** `sf <args>` as one command line, a word quoted when a shell could act on it. */
+function sfLine(args: readonly string[]): string {
+  return ['sf', ...args.map((w) => (/^[\w-]+$/.test(w) ? w : quoteForShell(w, 'argument')))].join(
+    ' ',
+  );
+}
+
+/**
+ * Run `sf` with `args` and read its pipes, however it ends.
+ *
+ * POSIX: `execFile` with argv, no shell. Windows: `sf` is `sf.cmd`, which
+ * needs a shell to be found and started, so the line goes through `exec`,
+ * each word quoted. A run past its deadline is stopped with its process tree.
+ */
+async function runThroughPipes(args: readonly string[], timeoutMs: number): Promise<PipedRun> {
+  const { exec, execFile } = await childProcessModule();
+  const started = Date.now();
+  return new Promise<PipedRun>((resolve) => {
+    const options = {
+      encoding: 'utf8' as const,
+      maxBuffer: MAX_BUFFER,
+      windowsHide: true,
+      timeout: timeoutMs,
+      env: sfChildEnv(),
+    };
+    const done = (error: Error | null, stdout: string, stderr: string): void => {
+      clearTimeout(deadline);
+      const { code, killed } = (error ?? {}) as { code?: unknown; killed?: boolean };
+      resolve({
+        stdout: String(stdout),
+        stderr: String(stderr),
+        ms: Date.now() - started,
+        ...(error ? { failure: { message: error.message, code, killed } } : {}),
+      });
+    };
+    let child: ChildProcess | undefined;
+    const deadline = setTimeout(() => {
+      resolve({
+        stdout: '',
+        stderr: '',
+        ms: Date.now() - started,
+        failure: { message: 'sf ran past its limit', killed: true },
+      });
+      if (process.platform === 'win32' && child?.pid !== undefined) {
+        execFile(
+          'taskkill',
+          ['/pid', String(child.pid), '/T', '/F'],
+          { windowsHide: true },
+          () => undefined,
+        );
+      }
+    }, timeoutMs + DEADLINE_GRACE_MS);
+    child =
+      process.platform === 'win32'
+        ? exec(sfLine(args), options, done)
+        : execFile('sf', [...args], options, done);
+    // Nothing the CLI might ask can hold the run open; one that ends before
+    // the pipe is closed breaks it, which is no news.
+    child?.stdin?.once('error', () => undefined);
+    child?.stdin?.end();
+  });
+}
+
+/**
+ * Whether a run ended on its own and said nothing at all: with exit code 0,
+ * or with another one and no reason on stderr either.
+ */
+function saidNothing(run: PipedRun): boolean {
+  if (run.stdout.trim() !== '') return false;
+  if (run.failure === undefined) return true;
+  return typeof run.failure.code === 'number' && run.stderr.trim() === '';
+}
+
+/**
+ * Whether this process reads `sf` through files from the start: set once a
+ * file held an answer its pipe did not bring. Each start of `sf` may take
+ * ten seconds and more where this happens, and the pipe would cost one more
+ * for every question.
+ */
+let readsFilesFirst = false;
+
+/** Go back to reading `sf` through its pipes first (for testing). */
+export function resetSfReading(): void {
+  readsFilesFirst = false;
+}
+
+/**
+ * What to say of an `sf` that ended without an error and printed nothing,
+ * even to a file: how long it ran, which `sf` it is, what it says its version
+ * is, and what to try.
+ */
+async function silenceSaid(
+  args: readonly string[],
+  piped: PipedRun | undefined,
+  filed: FileRun,
+): Promise<string> {
+  const [location, version] = await Promise.all([
+    locateSf(),
+    runThroughPipes(['--version'], SF_READ_TIMEOUT_MS),
+  ]);
+  const said = quoted(version.stdout);
+  const command = `sf ${args
+    .slice(
+      0,
+      args.findIndex((word) => word.startsWith('-')),
+    )
+    .join(' ')}`;
+  const which = process.platform === 'win32' ? 'where.exe sf' : 'which -a sf';
+  return (
+    `"${command}" ended without an error and printed nothing` +
+    `${piped ? ` in ${seconds(piped.ms)} s` : ''}. Run with its output sent to a file, it ` +
+    `${fileRunSaid(filed)}. ` +
+    `${location.runs ? `The sf it ran is ${location.runs}; its` : 'Its'} "sf --version" ` +
+    `${said ? `says ${said}` : 'printed nothing either'}. ` +
+    'Run "sf org list --json" in a terminal: if it prints nothing there either, install the ' +
+    'Salesforce CLI again with "npm install -g @salesforce/cli"; if it answers there, compare ' +
+    `the first line of "${which}" with this sf.`
+  );
+}
+
+/**
+ * Ask `sf` something that changes nothing, and read its answer: from its
+ * pipes, or, when they brought nothing, from a file a second run writes it
+ * to. A command that writes is never asked this way: it would run twice.
+ *
+ * An answer that failed is returned as it is, its reason in what it printed.
+ *
+ * @param args - The words after `sf`, its command first, then its flags.
+ * @throws {SfNoAnswerError} When there is no `sf`, when it printed nothing
+ *   either way, or when it was stopped at `timeoutMs`.
+ */
+export async function askSf(
+  args: readonly string[],
+  timeoutMs: number = SF_READ_TIMEOUT_MS,
+): Promise<SfAnswer> {
+  const piped = readsFilesFirst ? undefined : await runThroughPipes(args, timeoutMs);
+  if (piped?.failure !== undefined) {
+    if (sfIsMissing({ ...piped.failure, stderr: piped.stderr })) {
+      throw new SfNoAnswerError('missing', SF_CLI_MISSING_MESSAGE);
+    }
+    if (piped.failure.killed === true) {
+      throw new SfNoAnswerError(
+        'timeout',
+        `sf did not answer within ${timeoutMs / 1000} s — check the Salesforce CLI`,
+      );
+    }
+  }
+  if (piped !== undefined && !saidNothing(piped)) {
+    const { stdout, stderr, failure } = piped;
+    return { stdout, stderr, runs: 1, ...(failure ? { failure } : {}) };
+  }
+
+  const filed = await readThroughFiles(sfLine(args), timeoutMs);
+  readsFilesFirst = filed.stdout.trim() !== '';
+  const runs = piped === undefined ? 1 : 2;
+  if (readsFilesFirst) {
+    if (piped !== undefined) {
+      logger.warn(
+        `sf ${args[0]} ${args[1]} printed nothing on its pipe in ${seconds(piped.ms)} s; what it ` +
+          'wrote to a file was read instead, and is from now on.',
+      );
+    }
+    return {
+      stdout: filed.stdout,
+      stderr: filed.stderr,
+      runs,
+      ...(filed.failure !== undefined ? { failure: { message: filed.failure } } : {}),
+    };
+  }
+  // It failed without a word both times: its exit code is all it said.
+  if (piped?.failure !== undefined) {
+    return { stdout: '', stderr: filed.stderr, runs, failure: piped.failure };
+  }
+  throw new SfNoAnswerError('silent', await silenceSaid(args, piped, filed));
+}

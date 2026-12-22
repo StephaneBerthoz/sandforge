@@ -907,27 +907,23 @@ describe('SfdxBridge', () => {
 
       afterEach(() => {
         Object.defineProperty(process, 'platform', { value: realPlatform });
-        // An answer left unread must not reach the next test.
         mockExecFile.mockReset();
       });
 
       it('asks sf org auth show-access-token for the token, and stores the one it shows', async () => {
         listing(UAT);
-        mockExecFile
-          .mockResolvedValueOnce({
-            stdout: JSON.stringify({
-              status: 0,
-              result: { instanceUrl: UAT.instanceUrl, accessToken: REDACTED },
-            }),
-            stderr: '',
-          } as never)
-          .mockResolvedValueOnce({
-            stdout: JSON.stringify({
-              status: 0,
-              result: { accessToken: '00D000000000001AAA!live-session' },
-            }),
-            stderr: '',
-          } as never);
+        mockExecFile.mockImplementation(((
+          _file: string,
+          args: string[],
+          _options: unknown,
+          done: (err: null, stdout: string, stderr: string) => void,
+        ) => {
+          const result = args.includes('display')
+            ? { instanceUrl: UAT.instanceUrl, accessToken: REDACTED }
+            : { accessToken: '00D000000000001AAA!live-session' };
+          queueMicrotask(() => done(null, JSON.stringify({ status: 0, result }), ''));
+          return { pid: 4242 };
+        }) as never);
 
         const [imported] = await new SfdxBridge().listOrgs();
 
@@ -935,6 +931,7 @@ describe('SfdxBridge', () => {
           'sf',
           ['org', 'auth', 'show-access-token', '-o', 'admin@uat.example', '--json'],
           expect.objectContaining({ timeout: 30_000 }),
+          expect.any(Function),
         );
         expect(imported.credentials.accessToken).toBe('00D000000000001AAA!live-session');
       });

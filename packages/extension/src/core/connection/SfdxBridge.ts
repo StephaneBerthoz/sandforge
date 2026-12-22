@@ -14,19 +14,31 @@ import { isUsableAccessToken, refreshTokenViaCli, withDeadline } from './Connect
 import type { CliCredentials } from './ConnectionHelper.js';
 import {
   describeSfVariables,
-  firstLineOf,
   locateSf,
   sfChildEnv,
   withoutPersonalDetails,
 } from './sfEnvironment.js';
 import type { SfLocation } from './sfEnvironment.js';
-import { readOutputFiles } from './sfOutputFiles.js';
+import {
+  MAX_BUFFER,
+  SF_READ_TIMEOUT_MS,
+  askSf,
+  childProcessModule,
+  execAsync,
+  fileRunSaid,
+  quoteForCmd,
+  quoted,
+  readThroughFiles,
+  seconds,
+} from './sfRun.js';
+import type { FileRun } from './sfRun.js';
+import type { SfDocument } from './sfDocument.js';
+import { sfDocumentOf } from './sfDocument.js';
+import { SfNoAnswerError } from './SfNoAnswerError.js';
 import { homedir } from 'node:os';
 import { logger } from '../../logger.js';
 import { listCliOrgs, type CliOrgOnFile } from './sfCliOrgs.js';
 import { proxiedConnection } from './proxiedConnection.js';
-
-const MAX_BUFFER = 10 * 1024 * 1024; // 10 MB
 
 /** How long `sf --version` may take before the CLI is said to be missing. */
 const CLI_VERSION_TIMEOUT_MS = 30_000;
@@ -45,12 +57,6 @@ const CLI_LOGIN_TIMEOUT_MS = 60_000;
  * opens. The page that asked waits 180 s for the whole connection.
  */
 const CLI_WEB_LOGIN_TIMEOUT_MS = 120_000;
-
-/**
- * Longest `sf org display` may run: a CLI start, a session refresh and one
- * call to the org it shows, the same bound the token reads have.
- */
-const CLI_DISPLAY_TIMEOUT_MS = 30_000;
 
 /**
  * How many orgs may have their token read from the CLI at once. A read runs
@@ -75,14 +81,6 @@ const KIND_READ_TIMEOUT_MS = 15_000;
 const CLI_LOGIN_GRACE_MS = 2_000;
 
 /**
- * Characters `cmd.exe` still acts on inside double quotes: the quote ends the
- * argument, `%` and `!` expand variables, and control characters end the line.
- * None but `%` and `!` can appear in a Windows file name, and those two rarely do.
- */
-// eslint-disable-next-line no-control-regex -- control characters are what this refuses
-const CMD_UNSAFE = /["%!\u0000-\u001f\u007f]/;
-
-/**
  * The shape the CLI accepts for the client id and the refresh token of an
  * SFDX authorization URL (`AuthInfo.parseSfdxAuthUrl` in @salesforce/core).
  */
@@ -93,40 +91,6 @@ interface ExecError extends Error {
   stdout?: string;
   stderr?: string;
   code?: number;
-}
-
-/** `child_process`, imported once for the module: see {@link childProcessModule}. */
-let childProcessImport: Promise<typeof import('child_process')> | undefined;
-
-/**
- * `child_process`, imported once and shared by every `sf` run of this
- * module. Imported by each run, two runs started together each resolved it
- * on their own; under the test runner the second resolution escaped the
- * module's stand-in, and a test started the real `sf`.
- */
-function childProcessModule(): Promise<typeof import('child_process')> {
-  childProcessImport ??= import('child_process');
-  return childProcessImport;
-}
-
-/**
- * Execute a shell command asynchronously.
- * Uses exec (with shell) so that .cmd/.ps1 shims resolve correctly on Windows.
- * windowsHide prevents cmd.exe flash on Windows.
- */
-async function execAsync(
-  command: string,
-  options?: { timeout?: number; maxBuffer?: number },
-): Promise<{ stdout: string; stderr: string }> {
-  const { exec } = await childProcessModule();
-  const { promisify } = await import('util');
-  const result = await promisify(exec)(command, {
-    maxBuffer: MAX_BUFFER,
-    windowsHide: true,
-    env: sfChildEnv(),
-    ...options,
-  });
-  return { stdout: String(result.stdout), stderr: String(result.stderr) };
 }
 
 /** Why an `sf` run failed: a non-zero exit, a timeout (`killed`), or a process that never started. */
@@ -143,21 +107,6 @@ interface SfRun {
 }
 
 /**
- * Quote one argument for the `cmd.exe` command line `exec` builds on Windows.
- *
- * @throws When the value holds a character cmd.exe would act on even inside
- *   double quotes; the message names the value's role, never the value.
- */
-function quoteForCmd(arg: string, role: string): string {
-  if (CMD_UNSAFE.test(arg)) {
-    throw new Error(
-      `The ${role} cannot contain ", %, ! or control characters on Windows: the command prompt that runs sf would act on them.`,
-    );
-  }
-  return `"${arg}"`;
-}
-
-/**
  * Run `sf` with `args`, writing `input` to its stdin, and settle with what it
  * printed — even when it exits non-zero: with `--json` the CLI's error is a
  * JSON document on stdout, and its message is what the user should read.
@@ -169,7 +118,7 @@ function quoteForCmd(arg: string, role: string): string {
  * shell (CVE-2024-27980), so the command goes through `cmd.exe` as `exec`
  * builds it — the one place a command line is written, as ConnectionHelper
  * also does. Every argument is double-quoted after the characters cmd.exe
- * would still act on are refused (see {@link CMD_UNSAFE}).
+ * would still act on are refused ({@link quoteForCmd}).
  *
  * stdin is always ended: nothing the CLI might prompt for can hold the run
  * open. `input` is how a secret reaches the CLI without ever appearing on a
@@ -247,34 +196,13 @@ async function runSf(
   });
 }
 
-/** The `--json` document every sf command prints, on success and on failure alike. */
-const cliJsonSchema = z
-  .object({
-    status: z.number().optional(),
-    result: z.unknown().optional(),
-    message: z.string().optional(),
-    /** The error's name on a failure: `NamedOrgNotFoundError` for a user the CLI does not hold. */
-    name: z.string().optional(),
-  })
-  .loose();
-
-/** A `--json` document, or undefined when stdout holds none the CLI could have written. */
-function cliDocumentOf(run: SfRun): z.infer<typeof cliJsonSchema> | undefined {
-  try {
-    const parsed = cliJsonSchema.safeParse(JSON.parse(extractJson(run.stdout)));
-    return parsed.success ? parsed.data : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /**
  * Why a run failed, in the CLI's words when it gave any: its JSON message,
  * else that it ran out of time, else the first line of stderr.
  */
 function cliFailureOf(
   run: SfRun,
-  document: z.infer<typeof cliJsonSchema> | undefined,
+  document: SfDocument | undefined,
   command: string,
   timeoutMs: number,
 ): Error {
@@ -335,7 +263,14 @@ const cliLoginResultSchema = z
  * @param timeoutMs - How long the run was allowed, for the message when it ran out.
  */
 function readLogin(run: SfRun, command: string, timeoutMs = CLI_LOGIN_TIMEOUT_MS): CliLogin {
-  const document = cliDocumentOf(run);
+  const document = sfDocumentOf(run.stdout);
+  // A sign-in is never run again to be read: it may have gone through.
+  if (!run.failure && run.stdout.trim() === '') {
+    throw new Error(
+      `${command} ended without an error and printed nothing, so SandForge cannot tell which org ` +
+        'it signed in to. If the sign-in went through, "Import from Salesforce CLI" adds the org.',
+    );
+  }
   if (run.failure || document?.status !== 0) {
     throw cliFailureOf(run, document, command, timeoutMs);
   }
@@ -390,21 +325,6 @@ function extractJson(raw: string): string {
   return stripped.slice(start);
 }
 
-/**
- * Quote one path for the `/bin/sh` command line `exec` builds on POSIX.
- *
- * @throws When the path holds a quote or a control character.
- */
-function quoteForSh(path: string): string {
-  // eslint-disable-next-line no-control-regex -- control characters are what this refuses
-  if (/['\u0000-\u001f\u007f]/.test(path)) {
-    throw new Error(
-      'The temporary folder path cannot contain a quote or control characters: the shell that runs sf would act on them.',
-    );
-  }
-  return `'${path}'`;
-}
-
 /** An `sf` run that ended without an error and printed nothing on stdout. */
 interface BlankRun {
   /** How long it ran, in ms. */
@@ -412,97 +332,6 @@ interface BlankRun {
   /** Its stdout as read, blank. */
   stdout: string;
   stderr: string;
-}
-
-/** What one `sf` run wrote to files in place of its pipes, as {@link readThroughFiles} read them. */
-interface FileRun {
-  /** Whether the command was started: false when its files could not be made or named. */
-  ran: boolean;
-  stdout: string;
-  stderr: string;
-  ms: number;
-  /**
-   * Why it could not be started, or how it ended when not with exit code 0:
-   * its exit code, its limit, or its error's first line; never a personal path.
-   */
-  failure?: string;
-}
-
-/** How an `exec` run that rejected ended, in a few words. */
-function howItEnded(err: unknown, timeoutMs: number): string {
-  const execErr = err as ExecError & { killed?: boolean };
-  if (execErr.killed === true) return `its ${timeoutMs / 1000} s limit`;
-  if (typeof execErr.code === 'number') return `exit code ${execErr.code}`;
-  return firstLineOf(extractErrorMessage(err)) ?? 'an error that says nothing';
-}
-
-/**
- * Run `command` again with its stdout and stderr sent to two files the shell
- * opens ({@link readOutputFiles}), and read them.
- *
- * The CLI writes into the files, so what it prints no longer depends on the
- * pipes the extension reads, nor on another process keeping them open. Node
- * writes to such a file synchronously (a `SyncWriteStream`), as it does to a
- * Windows pipe.
- *
- * @param command - A constant `sf` command line, without redirection.
- */
-async function readThroughFiles(command: string, timeoutMs: number): Promise<FileRun> {
-  const started = Date.now();
-  const quote = (path: string): string =>
-    process.platform === 'win32' ? quoteForCmd(path, 'temporary folder path') : quoteForSh(path);
-  let ran = false;
-  try {
-    const files = await readOutputFiles(async (paths) => {
-      const line = `${command} > ${quote(paths.stdout)} 2> ${quote(paths.stderr)}`;
-      ran = true;
-      await execAsync(line, { timeout: timeoutMs });
-    });
-    // A non-zero exit still leaves what the CLI wrote in the files.
-    const failure =
-      files.failure === undefined
-        ? undefined
-        : ran
-          ? howItEnded(files.failure, timeoutMs)
-          : extractErrorMessage(files.failure);
-    return {
-      ran,
-      stdout: files.stdout,
-      stderr: files.stderr,
-      ms: Date.now() - started,
-      ...(failure ? { failure: withoutPersonalDetails(failure) } : {}),
-    };
-  } catch (err: unknown) {
-    return {
-      ran,
-      stdout: '',
-      stderr: '',
-      ms: Date.now() - started,
-      failure: withoutPersonalDetails(extractErrorMessage(err)),
-    };
-  }
-}
-
-/** What became of the run sent to files, for the report and the message. */
-function fileRunSaid(second: FileRun): string {
-  if (!second.ran) return `could not be made (${(second.failure ?? '').slice(0, 200)})`;
-  const said = quoted(second.stderr);
-  return (
-    `ended with ${second.failure ?? 'exit code 0'} after ${seconds(second.ms)} s, with ` +
-    `${second.stdout.length} chars in its stdout file and ${second.stderr.length} in its ` +
-    `stderr file${said ? ` ("${said}")` : ''}`
-  );
-}
-
-/** `text`'s first line, without personal details and at most 200 characters, or undefined. */
-function quoted(text: string): string | undefined {
-  const line = firstLineOf(text);
-  return line === undefined ? undefined : withoutPersonalDetails(line).slice(0, 200);
-}
-
-/** A duration in seconds, to the tenth. */
-function seconds(ms: number): string {
-  return (ms / 1000).toFixed(1);
 }
 
 /**
@@ -979,6 +808,8 @@ export class SfdxBridge {
     try {
       shown = await this.displayOrg(username);
     } catch (err: unknown) {
+      // No sf, or one that prints nothing, is so for every org: said once.
+      if (err instanceof SfNoAnswerError && err.why !== 'timeout') throw err;
       return leftOut(extractErrorMessage(err), 'notConnected');
     }
     if (!shown) return leftOut('the Salesforce CLI no longer holds this user', 'notConnected');
@@ -1002,20 +833,11 @@ export class SfdxBridge {
     if (!/^[\w.@+-]+$/.test(username) || username.startsWith('-')) {
       throw new Error(`Invalid username format: "${username}"`);
     }
-    const run = await runSf(
-      [
-        { value: 'org', role: 'command' },
-        { value: 'display', role: 'command' },
-        { value: '--target-org', role: 'flag' },
-        { value: username, role: 'username' },
-        { value: '--json', role: 'flag' },
-      ],
-      { timeoutMs: CLI_DISPLAY_TIMEOUT_MS },
-    );
-    const document = cliDocumentOf(run);
+    const run = await askSf(['org', 'display', '--target-org', username, '--json']);
+    const document = sfDocumentOf(run.stdout);
     if (document?.name === 'NamedOrgNotFoundError') return undefined;
     if (run.failure || document?.status !== 0) {
-      throw cliFailureOf(run, document, 'sf org display', CLI_DISPLAY_TIMEOUT_MS);
+      throw cliFailureOf(run, document, 'sf org display', SF_READ_TIMEOUT_MS);
     }
     const shown = cliDisplayResultSchema.safeParse(document.result);
     if (!shown.success) {

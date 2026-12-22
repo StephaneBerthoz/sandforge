@@ -13,6 +13,7 @@ import {
   sessionRenewalWords,
 } from './ConnectionHelper';
 import { OrgConnectionError } from './OrgConnectionError';
+import { resetSfReading } from './sfRun';
 import { connectionCheckRequests } from './connectionChecks';
 import type { OrgRegistry } from './OrgRegistry';
 import type { OrgManager } from './OrgManager';
@@ -46,14 +47,15 @@ const mockExec = vi.mocked(exec);
 const mockExecFile = vi.mocked(execFile);
 
 /**
- * Stands in for one `sf` run on Windows. There the helper calls `exec` in its
- * callback form, to keep the child it may have to kill, so `exec` is routed
- * through this promise-shaped mock and tests queue results the same way on
- * every platform.
+ * Stands in for one `sf` run: on Windows, `exec` with a command line; on
+ * POSIX, `execFile` with argv. Both are called in their callback form, to keep
+ * the child a run past its deadline has stopped, and are routed through these
+ * promise-shaped mocks, so tests queue results the same way on every platform.
  */
 const mockShellCall = vi.fn();
+const mockDirectCall = vi.fn();
 
-function routeExecThroughShellCall(): void {
+function routeStartsThroughMocks(): void {
   mockExec.mockImplementation(((
     command: string,
     options: unknown,
@@ -61,6 +63,22 @@ function routeExecThroughShellCall(): void {
   ) => {
     void Promise.resolve()
       .then(() => mockShellCall(command, options) as Promise<{ stdout: string; stderr: string }>)
+      .then((result) => callback(null, result.stdout, result.stderr))
+      .catch((err: unknown) => callback(err as Error, '', ''));
+    return { pid: 4242 };
+  }) as never);
+  mockExecFile.mockImplementation(((
+    file: string,
+    args: string[],
+    options: unknown,
+    callback: (err: Error | null, stdout: string, stderr: string) => void,
+  ) => {
+    // `taskkill`, which stops a run past its deadline, answers nothing.
+    if (file !== 'sf') return {};
+    void Promise.resolve()
+      .then(
+        () => mockDirectCall(file, args, options) as Promise<{ stdout: string; stderr: string }>,
+      )
       .then((result) => callback(null, result.stdout, result.stderr))
       .catch((err: unknown) => callback(err as Error, '', ''));
     return { pid: 4242 };
@@ -75,7 +93,7 @@ function routeExecThroughShellCall(): void {
  * Tests must mock the right one for the current platform; this helper
  * returns the active mock so individual tests stay platform-agnostic.
  */
-const mockCliInvoker = process.platform === 'win32' ? mockShellCall : mockExecFile;
+const mockCliInvoker = process.platform === 'win32' ? mockShellCall : mockDirectCall;
 
 function makeOrg(overrides: Partial<SalesforceOrg> = {}): SalesforceOrg {
   return {
@@ -161,7 +179,9 @@ describe('ConnectionHelper', () => {
     mockIdentity.mockReset();
     mockExec.mockReset();
     mockShellCall.mockReset();
-    routeExecThroughShellCall();
+    mockDirectCall.mockReset();
+    resetSfReading();
+    routeStartsThroughMocks();
     // Reset singleton pool and per-org circuit breakers between tests
     getConnectionPool().dispose();
     resetCircuitBreakers();
@@ -469,12 +489,12 @@ describe('ConnectionHelper', () => {
         );
       } else {
         // POSIX: argv-as-array execFile — no shell, no interpolation
-        expect(mockExecFile).toHaveBeenCalledWith(
+        expect(mockDirectCall).toHaveBeenCalledWith(
           'sf',
           ['org', 'display', '-u', 'admin@test.com', '--json'],
           expect.objectContaining({ maxBuffer: expect.any(Number) }),
         );
-        expect(mockExecFile).toHaveBeenCalledWith(
+        expect(mockDirectCall).toHaveBeenCalledWith(
           'sf',
           ['org', 'auth', 'show-access-token', '-o', 'admin@test.com', '--json'],
           expect.objectContaining({ maxBuffer: expect.any(Number) }),
@@ -1267,7 +1287,7 @@ describe('ConnectionHelper', () => {
       else process.env.ELECTRON_RUN_AS_NODE = savedElectron;
       if (savedPid === undefined) delete process.env.VSCODE_PID;
       else process.env.VSCODE_PID = savedPid;
-      mockExecFile.mockReset();
+      mockDirectCall.mockReset();
     });
 
     const answers = [
@@ -1276,7 +1296,7 @@ describe('ConnectionHelper', () => {
     ];
 
     it.each([
-      ['linux', () => mockExecFile, (call: unknown[]) => call[2]],
+      ['linux', () => mockDirectCall, (call: unknown[]) => call[2]],
       ['win32', () => mockShellCall, (call: unknown[]) => call[1]],
     ] as const)(
       'on %s, holds no VS Code variable and turns colours off',
