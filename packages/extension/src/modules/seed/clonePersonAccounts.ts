@@ -86,12 +86,16 @@ export interface PersonContactsFound {
  * held back, and so are all of them when the target cannot be asked: sent,
  * each would stand as a contact of its own.
  *
+ * @param copied - The objects of the clone: one that copies Account and did not
+ *   write the account had it refused or filtered out, and adding Account would
+ *   change nothing.
  * @param writtenAs - The target's id of a source record the clone wrote or linked.
  */
 export async function personContactsOfTheClone(input: {
   objectApiName: string;
   rows: readonly Record<string, unknown>[];
   target: Described | undefined;
+  copied: ReadonlySet<string>;
   writtenAs: (sourceId: string) => string | undefined;
   query: SoqlQuery;
 }): Promise<PersonContactsFound> {
@@ -115,22 +119,33 @@ export async function personContactsOfTheClone(input: {
     for (const { id } of persons) found.heldBack.set(id, contactNotLookedUp(why));
     return found;
   }
+  const notWritten = input.copied.has(ACCOUNT)
+    ? ACCOUNT_NOT_WRITTEN_BY_THE_CLONE
+    : ACCOUNT_NOT_COPIED;
   for (const { id, account, written } of persons) {
     const contact = contacts.get(account);
     if (contact !== undefined) found.linked.set(id, contact);
-    else if (!written) found.heldBack.set(id, ACCOUNT_NOT_WRITTEN);
+    else if (!written) found.heldBack.set(id, notWritten);
   }
   return found;
 }
 
-/** Why the contact of a person account the target does not hold is not sent. */
-const ACCOUNT_NOT_WRITTEN =
+/** Why a person account's contact is not sent when the clone does not copy Account. */
+const ACCOUNT_NOT_COPIED =
   'PERSON_ACCOUNT_NOT_WRITTEN: this is the contact of a person account that is not in the ' +
   'target. Salesforce creates it with its account and takes no copy of it alone. Add Account to ' +
   'the clone, with a filter that keeps that account, and preview again.';
+
+/** Why it is not sent when the clone copies Account and did not write that account. */
+const ACCOUNT_NOT_WRITTEN_BY_THE_CLONE =
+  'PERSON_ACCOUNT_NOT_WRITTEN: this is the contact of a person account this clone did not ' +
+  'write. Salesforce creates it with its account and takes no copy of it alone. Under Account, ' +
+  'these results say why the account was not written; if they do not name it, the filter on ' +
+  'Account left it out. Correct that, click Remove what this run created, then run the clone again.';
 
 /** Why no contact of a person account is sent when the target could not be asked. */
 const contactNotLookedUp = (why: string): string =>
   'PERSON_CONTACT_NOT_LOOKED_UP: this is the contact of a person account, which Salesforce ' +
   `creates with its account, and the one in the target could not be looked up (${why}). Sent, it ` +
-  'would stand beside it as a second contact. Remove what this clone created, then run it again.';
+  'would stand beside it as a second contact. Click Remove what this run created, then run the ' +
+  'clone again.';

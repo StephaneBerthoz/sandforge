@@ -269,10 +269,20 @@ function deps(): HandlerDeps {
 const message = (type: string, payload: unknown) =>
   inboundRequest({ id: `msg-${type}`, type, timestamp: 1, payload } as BaseMessage);
 
-/** Preview then run the clone of `objects` from `source` into `target`, and what it said and sent. */
-async function clone(source: Org, target: Org, objects: string[]) {
+/**
+ * Preview then run the clone of `objects` from `source` into `target`, and what it said and sent.
+ *
+ * @param rule - What the target's own rules refuse, before Salesforce's: a validation rule.
+ */
+async function clone(
+  source: Org,
+  target: Org,
+  objects: string[],
+  rule?: (objectApiName: string, row: Row) => SaveResult | null,
+) {
   const from = connectionTo(source);
-  const to = connectionTo(target, salesforceTakes(target));
+  const takes = salesforceTakes(target);
+  const to = connectionTo(target, (name, row) => rule?.(name, row) ?? takes(name, row));
   vi.mocked(getJsforceConnection).mockImplementation((async (id: string) =>
     id === 'src-org' ? from.conn : to.conn) as unknown as typeof getJsforceConnection);
   const handlerDeps = deps();
@@ -426,6 +436,51 @@ describe('SeedCloneHandler, what a target takes of a copy', () => {
         {
           sourceId: ADA_CONTACT,
           message: expect.stringContaining('Add Account to the clone') as string,
+        },
+      ]);
+    });
+
+    it('holds back the contact of a person account the target refused, and says why rather than to add the accounts', async () => {
+      const target: Org = {
+        fields: { Account: accountFields(), Contact: contactFields() },
+        rows: {},
+        recordTypes: types(),
+      };
+      const validationRule = (name: string, row: Row): SaveResult | null =>
+        name === 'Account' && row['LastName'] === 'Byron'
+          ? refusal('FIELD_CUSTOM_VALIDATION_EXCEPTION', 'A person account needs an email.')
+          : null;
+
+      const run = await clone(source(), target, ['Account', 'Contact'], validationRule);
+
+      expect(run.result).toMatchObject({ status: 'partial', totalInserted: 2, totalFailed: 2 });
+      expect(run.of('Account')?.errors).toEqual([
+        { sourceId: ADA, message: expect.stringContaining('A person account needs an email') },
+      ]);
+      const [held] = run.of('Contact')?.errors ?? [];
+      expect(held?.sourceId).toBe(ADA_CONTACT);
+      expect(held?.message).toMatch(/^PERSON_ACCOUNT_NOT_WRITTEN: /);
+      expect(held?.message).not.toContain('Add Account to the clone');
+      expect(held?.message).toContain('Under Account, these results say why');
+      expect(run.created('Contact').map((row) => row['LastName'])).toEqual(['Doe']);
+    });
+
+    it('says the same of a person account whose record type the target lacks', async () => {
+      const target: Org = {
+        fields: { Account: accountFields(), Contact: contactFields() },
+        rows: {},
+        recordTypes: { Account: [recordType(BUSINESS_TYPE, 'Business')] },
+      };
+
+      const run = await clone(source(), target, ['Account', 'Contact']);
+
+      expect(run.of('Account')?.errors).toEqual([
+        { sourceId: ADA, message: expect.stringMatching(/^RECORD_TYPE_UNMAPPED: /) },
+      ]);
+      expect(run.of('Contact')?.errors).toEqual([
+        {
+          sourceId: ADA_CONTACT,
+          message: expect.stringContaining('Under Account, these results say why') as string,
         },
       ]);
     });

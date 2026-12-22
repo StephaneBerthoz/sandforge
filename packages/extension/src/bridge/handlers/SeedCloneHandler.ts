@@ -2150,6 +2150,7 @@ export class SeedCloneHandler implements DomainHandler {
           objectApiName,
           rows: sourceRecords,
           target: describeMap.get(objectApiName),
+          copied: objectSet,
           writtenAs: (sourceId) => globalIdMap.get(sourceId),
           query: readTarget,
         });

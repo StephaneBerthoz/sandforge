@@ -69,6 +69,7 @@ describe('personContactsOfTheClone', () => {
       objectApiName: 'Contact',
       rows,
       target,
+      copied: new Set(['Account', 'Contact']),
       writtenAs: (id) => (id === '001a' ? '001T' : undefined),
       query,
     });
@@ -82,6 +83,7 @@ describe('personContactsOfTheClone', () => {
       objectApiName: 'Contact',
       rows,
       target,
+      copied: new Set(['Contact']),
       writtenAs: () => undefined,
       query: async () => [{ Id: '001a', PersonContactId: '003T' }],
     });
@@ -93,6 +95,7 @@ describe('personContactsOfTheClone', () => {
       objectApiName: 'Contact',
       rows,
       target,
+      copied: new Set(['Account', 'Contact']),
       writtenAs: () => '001T',
       query: async () => [{ Id: '001T', PersonContactId: null }],
     });
@@ -104,6 +107,7 @@ describe('personContactsOfTheClone', () => {
       objectApiName: 'Contact',
       rows,
       target,
+      copied: new Set(['Contact']),
       writtenAs: () => undefined,
       query: async () => [],
     });
@@ -115,6 +119,7 @@ describe('personContactsOfTheClone', () => {
       objectApiName: 'Contact',
       rows,
       target,
+      copied: new Set(['Account', 'Contact']),
       writtenAs: () => '001T',
       query: async () => {
         throw new Error('REQUEST_LIMIT_EXCEEDED');
@@ -125,9 +130,26 @@ describe('personContactsOfTheClone', () => {
     ]);
   });
 
+  it('says why the account is missing, not to add Account, when the clone copies Account and the target refused it', async () => {
+    const refused = await personContactsOfTheClone({
+      objectApiName: 'Contact',
+      rows,
+      target,
+      copied: new Set(['Account', 'Contact']),
+      writtenAs: () => undefined,
+      query: async () => [],
+    });
+    const [[id, why]] = [...refused.heldBack];
+    expect(id).toBe('003a');
+    expect(why).toMatch(/^PERSON_ACCOUNT_NOT_WRITTEN: /);
+    expect(why).not.toContain('Add Account to the clone');
+    expect(why).toContain('Under Account, these results say why the account was not written');
+    expect(why).toContain('Remove what this run created');
+  });
+
   it('asks nothing of a target without person accounts, nor for another object', async () => {
     const query = vi.fn(async () => []);
-    const said = { rows, writtenAs: () => undefined, query };
+    const said = { rows, copied: new Set(['Contact']), writtenAs: () => undefined, query };
     await personContactsOfTheClone({ ...said, objectApiName: 'Contact', target: without });
     await personContactsOfTheClone({ ...said, objectApiName: 'Case', target });
     expect(query).not.toHaveBeenCalled();
