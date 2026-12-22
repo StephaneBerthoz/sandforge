@@ -16617,6 +16617,53 @@ for (const theme of STATE_THEMES) {
       await expectReadable(page, theme);
     });
 
+    test('CSV file of Excel in Western Europe: how it was read above its preview, and before Execute the values in no picklist', async ({
+      page,
+    }) => {
+      await openCsvImport(bridge, page, theme);
+      await page.getByTestId('file-input').setInputFiles({
+        name: 'accounts.csv',
+        mimeType: 'text/csv',
+        buffer: Buffer.from('Name,Rating,City\nSociété,Lukewarm\nGlobex,Hot,Nice\n', 'latin1'),
+      });
+      await expect(page.getByTestId('csv-file-notes')).toContainText('Société', {
+        timeout: 10_000,
+      });
+      await expect(page.getByTestId('csv-file-notes')).toContainText('fewer cells than the header');
+      await expectReadable(page, theme);
+
+      await page.getByTestId('csv-object-selector').selectOption('Account');
+      await bridge.waitForMessage('seed:describe-object', { timeout: 10_000 });
+      await answerAll(page, 'seed:describe-object', 'seed:describe-object:response', {
+        fields: ['Name', 'Rating'].map((fieldApiName) => ({
+          fieldApiName,
+          label: fieldApiName,
+          type: fieldApiName === 'Rating' ? 'picklist' : 'string',
+          required: false,
+          picklistValues: [],
+          referenceTo: [],
+          length: 255,
+        })),
+      });
+      await expect(page.getByTestId('csv-next-button')).toBeEnabled({ timeout: 10_000 });
+      await page.getByTestId('csv-next-button').click();
+      await expect(page.getByTestId('mapping-select-Name')).toHaveValue('Name');
+      await page.getByTestId('csv-next-button').click();
+      await bridge.waitForMessage('seed:csv:validate', { timeout: 10_000 });
+      await answerAll(page, 'seed:csv:validate', 'seed:csv:validate:response', {
+        valid: true,
+        errors: [],
+        errorCount: 0,
+        errorRowCount: 0,
+        unlistedValues: [{ field: 'Rating', count: 1 }],
+        warningCount: 1,
+      });
+      await expect(page.getByTestId('csv-unlisted-values')).toContainText('(Rating)', {
+        timeout: 10_000,
+      });
+      await expectReadable(page, theme);
+    });
+
     test('CSV map step: one list of fields for every column, and more columns mapped than one import takes', async ({
       page,
     }) => {
