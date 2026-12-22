@@ -268,10 +268,11 @@ function conditionBlocker(
 /**
  * What keeps a Sync step from running, read as the extension reads it: a
  * saved configuration chosen, still saved, still valid, its orgs connected
- * here, a target Production Guard does not refuse, and an Approval step
- * before it when the guard would ask about the target.
+ * here, no retries, a target Production Guard does not refuse, and an
+ * Approval step before it when the guard would ask about the target.
  */
 function syncBlocker(
+  step: Pick<PipelineStep, 'retries'>,
   config: Record<string, unknown>,
   orgIds: ReadonlySet<string> | undefined,
   place: StepPlace | undefined,
@@ -279,11 +280,14 @@ function syncBlocker(
   const configId = config['configId'];
   if (typeof configId !== 'string' || configId.trim() === '') return 'syncNeedsConfig';
   const known = place?.syncConfigs;
-  if (!known) return undefined;
+  if (!known) return retriesBlocker(step);
   const saved = known.find((candidate) => candidate.id === configId);
   if (!saved) return 'syncConfigMissing';
   if (!saved.valid) return 'syncConfigInvalid';
-  const org = orgBlocker(saved.sourceOrgId, orgIds) ?? orgBlocker(saved.targetOrgId, orgIds);
+  const org =
+    orgBlocker(saved.sourceOrgId, orgIds) ??
+    orgBlocker(saved.targetOrgId, orgIds) ??
+    retriesBlocker(step);
   if (org) return org;
   if (saved.guard === 'refused') return 'syncGuardRefuses';
   const approved = place.steps.slice(0, place.index).some((earlier) => earlier.type === 'approval');
@@ -505,7 +509,7 @@ export function stepBlocker(
       return defect === 'message' ? 'approvalMessageTooLong' : undefined;
     }
     case 'sync':
-      return syncBlocker(config, orgIds, place);
+      return syncBlocker(step, config, orgIds, place);
     case 'seed':
       return seedBlocker(step, config, orgIds, place);
     case 'anonymize':

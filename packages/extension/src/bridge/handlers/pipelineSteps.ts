@@ -987,7 +987,14 @@ function checkSync(runners: PipelineStepRunners): StepCheck {
     const { config } = saved;
     const problem =
       orgProblem(runners, who, config.sourceOrgId, 'the source org of its configuration') ??
-      orgProblem(runners, who, config.targetOrgId, 'the target org of its configuration');
+      orgProblem(runners, who, config.targetOrgId, 'the target org of its configuration') ??
+      // A timed-out try is given up on, not settled: the next started beside
+      // it, and an insert of a job not yet answered was copied twice.
+      retriesProblem(
+        step,
+        who,
+        'a try that timed out may still be writing, and a second one would copy its records again',
+      );
     if (problem) return problem;
     const verdict = runners.syncGuard(config);
     if (verdict.decision === 'refused') {

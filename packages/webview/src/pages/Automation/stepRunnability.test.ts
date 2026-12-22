@@ -314,6 +314,13 @@ describe('stepBlocker', () => {
     it('leaves the rest to the extension until it has described the saved configurations', () => {
       expect(stepBlocker(sync('cfg-prod'), ORGS, { steps: [], index: 0 })).toBeUndefined();
     });
+
+    it('is never tried again: a try that timed out may still be writing', () => {
+      const retried = { ...sync('cfg-sbx'), retries: 1 };
+      expect(stepBlocker(retried, ORGS, { steps: [retried], index: 0, syncConfigs })).toBe(
+        'writeNoRetries',
+      );
+    });
   });
 
   it('takes any org id when it does not know the connected orgs: the extension checks it', () => {

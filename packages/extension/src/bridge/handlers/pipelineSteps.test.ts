@@ -429,6 +429,16 @@ describe('registerPipelineSteps', () => {
       expect(withSync(syncFlows({ decision: 'allowed' })).check(sync, alone)).toBeUndefined();
     });
 
+    it('refuses retries, where a try that timed out went on writing beside the next one', () => {
+      const own = withSync(syncFlows({ decision: 'allowed' }));
+
+      expect(own.check({ ...sync, retries: 1 }, alone)).toBe(
+        'Sync step "Step" is given retries, and is never tried again: a try that timed out may ' +
+          'still be writing, and a second one would copy its records again. Set its retries to 0.',
+      );
+      expect(own.check({ ...sync, retries: 0 }, alone)).toBeUndefined();
+    });
+
     it('refuses what the guard refuses, an Approval step before it or not', () => {
       const own = withSync(
         syncFlows({ decision: 'refused', reason: 'delete is not allowed on production org org-b' }),
@@ -722,13 +732,13 @@ describe('registerPipelineSteps', () => {
       );
     });
 
-    it('ends cancelled, without a retry, when its run is cancelled from Live Operations', async () => {
+    it('ends cancelled when its run is cancelled from Live Operations', async () => {
       const runSync = vi.fn(async () =>
         syncResult({ status: 'partial', cancelled: true, error: 'Cancelled by the user.' }),
       );
       const own = withSync(syncFlows({ decision: 'allowed' }, { runSync }));
 
-      const result = await own.execute({ ...sync, retries: 2 }, context());
+      const result = await own.execute(sync, context());
 
       expect(result.status).toBe('stopped');
       expect(runSync).toHaveBeenCalledTimes(1);
