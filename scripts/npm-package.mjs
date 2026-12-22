@@ -218,17 +218,21 @@ export function manifest(version, tools = toolNames()) {
     name: 'sandforge',
     version,
     description:
-      "SandForge's command lines, without the editor: seed, clone and sync Salesforce orgs, " +
-      'checkpoints and rewinds, masking, Frozen Datasets, sandforge.yaml environments, and an ' +
-      'MCP server for AI agents.',
+      'Fill, clone, mask and rewind data in Salesforce sandboxes and scratch orgs, from the ' +
+      'command line or an AI agent.',
     keywords: [
       'salesforce',
       'sandbox',
       'test data',
       'seed data',
+      'sandbox seeding',
       'data masking',
       'scratch org',
+      'salesforcedx',
       'sf',
+      // What npmjs.com and its search list the plugins of the Salesforce CLI by.
+      'sf-plugin',
+      'sfdx-plugin',
       'mcp',
       'cli',
     ],

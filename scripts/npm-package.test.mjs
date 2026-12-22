@@ -104,6 +104,17 @@ for (const check of REDIRECT_CHECKS) {
   });
 }
 
+test('the package is listed as an sf plugin on npm, and opens on what it does for whoever reads it', () => {
+  const { keywords, description } = manifest(packageVersion());
+  // How npmjs.com and its search list the plugins of the Salesforce CLI.
+  for (const word of ['sf-plugin', 'sfdx-plugin']) {
+    assert.ok(keywords.includes(word), `the keywords miss "${word}"`);
+  }
+  assert.equal(new Set(keywords).size, keywords.length, 'a keyword is given twice');
+  // A list of packages shows the first words alone: the verbs, before any name.
+  assert.match(description.slice(0, 50), /^Fill, clone, mask and rewind data in Salesforce/);
+});
+
 test('the package names the MCP server its server.json lists, and carries the guide for agents', () => {
   const server = JSON.parse(readFileSync(join(root, 'packages', 'cli', 'server.json'), 'utf8'));
   const published = manifest(packageVersion());
