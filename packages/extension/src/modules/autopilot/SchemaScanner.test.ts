@@ -704,8 +704,9 @@ describe('objects no copy can create', () => {
       // As the platform: a describe answers whatever the case, by the object's own name.
       org.describe = vi.fn((name: string) => describes(name === 'user' ? 'User' : name));
 
+      // Named as it was asked for: the selection is what the reader typed.
       await expect(scanner.scan(org, orgWithUsers(), ['Account', asked], true)).rejects.toThrow(
-        `No copy creates ${asked === 'user' ? 'User' : asked} in the target`,
+        `No copy creates ${asked} in the target`,
       );
 
       const rest = await scanner.scan(org, orgWithUsers(), ['Account'], true);
