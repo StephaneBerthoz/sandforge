@@ -48,14 +48,25 @@ describe('the two orgs of a run', () => {
     await expect(pair).rejects.toThrow('sf does not know src');
   });
 
-  it("says the source's failure without waiting for the target, and the target's once the source is loaded", async () => {
-    const stopped = loadOrgPair('src', 'tgt');
-    loads.get('src')?.fail(new Error('sf does not know src'));
-    await expect(stopped).rejects.toThrow('sf does not know src');
-
+  it("says a failure once both are over: the run ends on it, and would leave sf writing the other's token", async () => {
     const pair = loadOrgPair('src', 'tgt');
+    const refused = vi.fn();
+    pair.catch(refused);
+
+    loads.get('src')?.fail(new Error('sf does not know src'));
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(refused).not.toHaveBeenCalled();
+
+    loads.get('tgt')?.load();
+    await expect(pair).rejects.toThrow('sf does not know src');
+  });
+
+  it("says the target's failure once the source is loaded", async () => {
+    const pair = loadOrgPair('src', 'tgt');
+
     loads.get('src')?.load();
     loads.get('tgt')?.fail(new Error('sf does not know tgt'));
+
     await expect(pair).rejects.toThrow('sf does not know tgt');
   });
 

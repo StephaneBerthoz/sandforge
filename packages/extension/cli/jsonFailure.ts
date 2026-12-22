@@ -204,15 +204,17 @@ function refusalOf(
   const said = lines.filter(givesAReason).map((each) => each.trim());
   const coded = endingRefusal(said);
   if (coded) return { code: coded[1] ?? FAILED, message: coded[2] ?? line };
-  for (let at = noted.length - 1; at >= 0; at--) {
-    const note = noted[at];
-    if (note === undefined) continue;
-    const its = note.words.some((words) => {
-      const last = reasonOf(words.split('\n'));
-      return last !== undefined && line.includes(last);
-    });
-    if (its) return { code: note.code, message: note.words[0] ?? line };
-  }
+  const saysIt = (words: string): boolean => {
+    const last = reasonOf(words.split('\n'));
+    return last !== undefined && line.includes(last);
+  };
+  // By its message first: two orgs loaded at once may be refused for one
+  // reason, and the line says which of them the run ended on.
+  const latest = [...noted].reverse();
+  const note =
+    latest.find(({ words }) => words.slice(0, 1).some(saysIt)) ??
+    latest.find(({ words }) => words.some(saysIt));
+  if (note) return { code: note.code, message: note.words[0] ?? line };
   if (exitCode === 2) {
     return { code: NO_TERMINAL_WORDS.test(line) ? NO_TERMINAL : USAGE, message: line };
   }

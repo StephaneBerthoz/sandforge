@@ -1,7 +1,7 @@
 import { existsSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readOutputFiles } from './sfOutputFiles';
 import type { OutputFilePaths } from './sfOutputFiles';
 
@@ -49,6 +49,46 @@ describe('readOutputFiles', () => {
 
     expect(files).toEqual({ stdout: '{"status":1}', stderr: '', failure: refusal });
     expect(existsSync(folder)).toBe(false);
+  });
+
+  it('listens to the end of the process while a run writes there, and no longer', async () => {
+    const heard = (): number[] =>
+      ['exit', 'SIGINT', 'SIGTERM', 'SIGHUP'].map((event) => process.listenerCount(event));
+    const before = heard();
+    let end = (): void => undefined;
+    const waits = (): Promise<void> => new Promise((resolve) => (end = resolve));
+
+    const first = readOutputFiles(waits);
+    // Two at once are heard for by one listener.
+    await readOutputFiles(async () => undefined);
+    expect(heard()).toEqual(before.map((count) => count + 1));
+    end();
+    await first;
+
+    expect(heard()).toEqual(before);
+  });
+
+  it('removes its folder on a signal it cannot send itself again, as Windows a SIGHUP, and leaves the end to the system', async () => {
+    // Heard alone, as by a process that has no listener of its own on it.
+    const others = process.listeners('SIGHUP');
+    for (const listener of others) process.off('SIGHUP', listener);
+    const kill = vi.spyOn(process, 'kill').mockImplementation(() => {
+      throw Object.assign(new Error('kill ENOSYS'), { code: 'ENOSYS' });
+    });
+    let removed: boolean | undefined;
+    try {
+      const files = await readOutputFiles(async (paths) => {
+        process.emit('SIGHUP', 'SIGHUP');
+        removed = !existsSync(dirname(paths.stdout));
+      });
+
+      expect(files).toEqual({ stdout: '', stderr: '' });
+      expect(removed).toBe(true);
+      expect(kill).toHaveBeenCalledWith(process.pid, 'SIGHUP');
+    } finally {
+      kill.mockRestore();
+      for (const listener of others) process.on('SIGHUP', listener);
+    }
   });
 
   it('reads a file the run never wrote as nothing', async () => {

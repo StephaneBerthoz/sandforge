@@ -10,6 +10,7 @@ import {
   noteRefusal,
   ORG_UNKNOWN,
   PRODUCTION_TARGET,
+  SF_SILENT,
   type ExitingProcess,
 } from './jsonFailure.js';
 
@@ -163,6 +164,19 @@ describe('the code and the words of a failure', () => {
     expect(answer(1, 'sf does not know DEV. Nothing was read or deleted.\n', noted)).toEqual({
       code: 'ORG_UNKNOWN',
       message: 'sf does not know DEV. Nothing was read from DEV.',
+    });
+  });
+
+  it('names the org the run ended on, where two were refused for one reason', () => {
+    const reason = '"sf org display" ended without an error and printed nothing in 0.3 s.';
+    const noted: Parameters<typeof failureAnswer>[1] = ['SRC', 'DEV'].map((alias) => ({
+      code: SF_SILENT,
+      words: [`${reason} Nothing was read from ${alias}.`, reason],
+    }));
+
+    expect(answer(1, `${reason} Nothing was read from SRC.\n`, noted)).toEqual({
+      code: 'SF_SILENT',
+      message: `${reason} Nothing was read from SRC.`,
     });
   });
 

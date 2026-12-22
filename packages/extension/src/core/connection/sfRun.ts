@@ -140,6 +140,59 @@ function howItEnded(err: unknown, timeoutMs: number): string {
 }
 
 /**
+ * Run `line`, whose output goes to files, and stop it at its limit.
+ *
+ * On Windows the limit of `exec` stops the shell alone: sf's own Node process
+ * went on under it, held the files open, and Windows removes no file that is
+ * open. The whole tree is stopped there, and waited for, while its shell
+ * still runs to find it by.
+ */
+async function runIntoFiles(
+  line: string,
+  timeoutMs: number,
+  writtenBy: (pid: number | undefined) => void,
+): Promise<void> {
+  const { exec, execFile } = await childProcessModule();
+  const { promisify } = await import('util');
+  const running = promisify(exec)(line, {
+    maxBuffer: MAX_BUFFER,
+    windowsHide: true,
+    env: sfChildEnv(),
+  });
+  const { child } = running;
+  writtenBy(child?.pid);
+  await new Promise<void>((resolve, reject) => {
+    let late = false;
+    const limit = setTimeout(() => {
+      late = true;
+      let waiting: ReturnType<typeof setTimeout> | undefined;
+      const stopped = (): void => {
+        clearTimeout(waiting);
+        reject(Object.assign(new Error('sf ran past its limit'), { killed: true }));
+      };
+      if (process.platform === 'win32' && child?.pid !== undefined) {
+        waiting = setTimeout(stopped, DEADLINE_GRACE_MS);
+        stopProcessTree(child.pid, execFile, stopped);
+      } else {
+        child?.kill();
+        stopped();
+      }
+    }, timeoutMs);
+    running.then(
+      () => {
+        clearTimeout(limit);
+        resolve();
+      },
+      (err: unknown) => {
+        clearTimeout(limit);
+        // Stopped at its limit, it ends on an exit code of its own.
+        if (!late) reject(err as Error);
+      },
+    );
+  });
+}
+
+/**
  * Run `command` again with its stdout and stderr sent to two files the shell
  * opens ({@link readOutputFiles}), and read them.
  *
@@ -156,10 +209,10 @@ export async function readThroughFiles(command: string, timeoutMs: number): Prom
   const quote = (path: string): string => quoteForShell(path, 'temporary folder path');
   let ran = false;
   try {
-    const files = await readOutputFiles(async (paths) => {
+    const files = await readOutputFiles(async (paths, writtenBy) => {
       const line = `${command} > ${quote(paths.stdout)} 2> ${quote(paths.stderr)}`;
       ran = true;
-      await execAsync(line, { timeout: timeoutMs });
+      await runIntoFiles(line, timeoutMs, writtenBy);
     });
     // A non-zero exit still leaves what the CLI wrote in the files.
     const failure =

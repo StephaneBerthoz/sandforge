@@ -13,13 +13,14 @@ import { loadOrg, type SfOrg } from './sfSession.js';
  * both is loaded one time after the other: two `sf` that renew one session
  * together write the same file.
  *
- * @throws The source's failure first, as when they were loaded in turn,
- *   without waiting for the target; then the target's.
+ * @throws Once both are over, for the run ends on it, and an `sf` still
+ *   reading the other org may be renewing its session or writing its token:
+ *   the source's failure, as when they were loaded in turn; else the target's.
  */
 export async function loadOrgPair(source: string, target: string): Promise<[SfOrg, SfOrg]> {
   if (source === target) return [await loadOrg(source), await loadOrg(target)];
-  const loading = [loadOrg(source), loadOrg(target)] as const;
-  // Read below only once the source is loaded: until then its failure waits.
-  loading[1].catch(() => undefined);
-  return [await loading[0], await loading[1]];
+  const [read, written] = await Promise.allSettled([loadOrg(source), loadOrg(target)]);
+  if (read.status === 'rejected') throw read.reason;
+  if (written.status === 'rejected') throw written.reason;
+  return [read.value, written.value];
 }
