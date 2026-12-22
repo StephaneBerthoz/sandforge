@@ -130,6 +130,73 @@ describe('faker field defaults', () => {
     expect(defaultFakerMethod('base64', 'Body')).toBeUndefined();
   });
 
+  describe('describedFieldRule, of fields that hold together', () => {
+    const blank = { ruleType: 'static', config: {} };
+    const ruleOf = (
+      objectApiName: string,
+      name: string,
+      type: string,
+      picklistValues: string[] = [],
+    ) => describedFieldRule(described(name, type, { objectApiName, picklistValues }));
+
+    it('gives an event a start to come and a length, and leaves its end and its day to them', () => {
+      expect(ruleOf('Event', 'StartDateTime', 'datetime')).toEqual({
+        ruleType: 'faker',
+        config: { fakerMethod: 'futureDateTime' },
+      });
+      expect(ruleOf('Event', 'DurationInMinutes', 'int')).toEqual({
+        ruleType: 'faker',
+        config: { fakerMethod: 'integer', minValue: 30, maxValue: 90 },
+      });
+      for (const [name, type] of [
+        ['EndDateTime', 'datetime'],
+        ['ActivityDate', 'date'],
+        ['ActivityDateTime', 'datetime'],
+      ]) {
+        expect(ruleOf('Event', name, type)).toEqual(blank);
+      }
+      // A task is due on its day, which nothing else of it says.
+      expect(ruleOf('Task', 'ActivityDate', 'date').ruleType).toBe('faker');
+    });
+
+    it('leaves the repetition and the reminder of an event or a task blank', () => {
+      for (const object of ['Event', 'Task']) {
+        expect(ruleOf(object, 'RecurrenceInterval', 'int')).toEqual(blank);
+        expect(ruleOf(object, 'RecurrenceType', 'picklist', ['RecursDaily'])).toEqual(blank);
+        expect(ruleOf(object, 'RecurrenceEndDateOnly', 'date')).toEqual(blank);
+        expect(ruleOf(object, 'ReminderDateTime', 'datetime')).toEqual(blank);
+      }
+      // Custom fields, and the same names on other objects, are the org's own.
+      expect(ruleOf('Task', 'Reminder_Count__c', 'double').ruleType).toBe('faker');
+      expect(ruleOf('Case', 'ReminderDateTime', 'datetime').ruleType).toBe('faker');
+    });
+
+    it('gives a product line one of its two prices', () => {
+      for (const object of ['OpportunityLineItem', 'QuoteLineItem']) {
+        expect(ruleOf(object, 'TotalPrice', 'currency')).toEqual(blank);
+        expect(ruleOf(object, 'UnitPrice', 'currency').ruleType).toBe('faker');
+      }
+    });
+
+    it('starts an order and a contract as a draft with no end date', () => {
+      const statuses = ['Activated', 'Draft'];
+      for (const object of ['Order', 'Contract']) {
+        expect(ruleOf(object, 'EndDate', 'date')).toEqual(blank);
+        expect(ruleOf(object, 'Status', 'picklist', statuses)).toEqual({
+          ruleType: 'picklist_random',
+          config: { picklistValues: ['Draft'] },
+        });
+      }
+      // Statuses the org named its own way are all offered: none reads as the draft.
+      expect(ruleOf('Order', 'Status', 'picklist', ['New', 'Shipped']).config).toEqual({
+        picklistValues: ['New', 'Shipped'],
+      });
+      expect(ruleOf('Case', 'Status', 'picklist', statuses).config).toEqual({
+        picklistValues: statuses,
+      });
+    });
+  });
+
   describe('describedFieldRule', () => {
     it('gives a text field a faker rule with a method and the field length', () => {
       expect(describedFieldRule(described('LastName', 'string', { length: 80 }))).toEqual({

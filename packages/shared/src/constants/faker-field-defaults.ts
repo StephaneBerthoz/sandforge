@@ -143,6 +143,10 @@ function fakerMethodByName(
     if (!/name$/i.test(name)) return undefined;
     return person ? 'name' : 'company';
   }
+  // An event is planned: the calendar view shows those to come first.
+  if (type === 'datetime' && /^startdatetime$/i.test(name) && isEvent(objectApiName)) {
+    return 'futureDateTime';
+  }
   if (type === 'date') {
     // Every date was drawn before 2024: each seeded opportunity was already
     // past its close, and each contact born a year or two ago.
@@ -154,6 +158,33 @@ function fakerMethodByName(
     ? FAKER_METHOD_BY_FIELD_TYPE[type]
     : undefined;
 }
+
+/** Whether an object is the calendar's event. */
+const isEvent = (objectApiName: string | undefined): boolean =>
+  objectApiName?.toLowerCase() === 'event';
+
+/**
+ * Standard fields a rule of their own fills wrong, by object in lower case:
+ * each holds with another field of its record, and drawn apart the two
+ * contradict each other. An event has a start and a length, so its end and its
+ * day follow from them; a repetition or a reminder says something only when it
+ * is turned on; an order that ends before it starts is refused; and a line
+ * takes one of its two prices, the platform computing the other.
+ */
+const FOLLOWS_ANOTHER_FIELD: Readonly<Record<string, RegExp>> = {
+  event: /^(EndDateTime|ActivityDate|ActivityDateTime|(Recurrence|Reminder)[A-Za-z]*)$/i,
+  task: /^(Recurrence|Reminder)[A-Za-z]*$/i,
+  order: /^EndDate$/i,
+  contract: /^EndDate$/i,
+  opportunitylineitem: /^TotalPrice$/i,
+  quotelineitem: /^TotalPrice$/i,
+};
+
+/** Objects a record of which is born a draft: any other status is refused. */
+const BORN_DRAFT: ReadonlySet<string> = new Set(['order', 'contract']);
+
+/** The length of an event by default, in minutes, as the Leads template draws it. */
+const EVENT_MINUTES = { minValue: 30, maxValue: 90 };
 
 /** A createable field as `seed:describe-object` reports it. */
 export interface DescribedSeedField {
@@ -203,6 +234,18 @@ const DEFAULT_MOST = 1000;
 const COORDINATE_FIELD = /(latitude|longitude)(__s)?$/i;
 
 /**
+ * The values a picklist is drawn from: all of them, but the draft alone for
+ * the status of an order or a contract that has one.
+ */
+function startingValues(field: DescribedSeedField, object: string): string[] {
+  if (BORN_DRAFT.has(object) && /^Status$/i.test(field.fieldApiName)) {
+    const drafts = field.picklistValues.filter((value) => /^draft$/i.test(value));
+    if (drafts.length > 0) return drafts;
+  }
+  return [...field.picklistValues];
+}
+
+/**
  * The rule a described field starts with. A faker rule carries the field's
  * length, so a generated value longer than the field is cut before the
  * insert instead of failing it with STRING_TOO_LONG.
@@ -217,10 +260,18 @@ export function describedFieldRule(field: DescribedSeedField): {
       config: { referenceObject: field.referenceTo[0] },
     };
   }
+  const object = field.objectApiName?.toLowerCase() ?? '';
+  if (FOLLOWS_ANOTHER_FIELD[object]?.test(field.fieldApiName)) {
+    return { ruleType: 'static', config: {} };
+  }
   if (field.type === 'picklist') {
-    return field.picklistValues.length > 0
-      ? { ruleType: 'picklist_random', config: { picklistValues: [...field.picklistValues] } }
+    const values = startingValues(field, object);
+    return values.length > 0
+      ? { ruleType: 'picklist_random', config: { picklistValues: values } }
       : { ruleType: 'static', config: {} };
+  }
+  if (isEvent(object) && /^DurationInMinutes$/i.test(field.fieldApiName)) {
+    return { ruleType: 'faker', config: { fakerMethod: 'integer', ...EVENT_MINUTES } };
   }
   // A coordinate drawn like any other number lands past 90 or 180, and the
   // org refuses the record: in a real sandbox every account a wizard run wrote
