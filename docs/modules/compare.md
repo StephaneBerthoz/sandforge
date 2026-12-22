@@ -220,7 +220,9 @@ two orgs, the data of **Data** (`--op data`), and a validation
 (`--validate <Type:Name>`), check-only. None of them writes to either org.
 With no `--op`, it sends the first four -- what the page reads as it opens,
 the data aside; given no category, it leaves the diff out, as the page runs
-none with nothing ticked, says so and sends the other three.
+none with nothing ticked, says so and sends the other three. One org given
+twice, an alias and its username included, is refused, exit `2`, as the page
+keeps **Run** disabled for it.
 
 `--op data` prints what **Data** shows, each object the target holds none of
 on its line with the command that fills it from the source, a dry run first

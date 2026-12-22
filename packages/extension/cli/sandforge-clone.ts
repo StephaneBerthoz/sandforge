@@ -486,6 +486,7 @@ import {
   productionRefusal,
   writeWhole,
   removeMain,
+  typeRunOrg,
   datedFromItsJournal,
   sameRecord,
 } from './clone/remove.js';
@@ -498,6 +499,7 @@ import { fieldsNotWrittenLines } from './clone/fieldsNotWritten.js';
 import { mayHaveWritten, wroteSome } from '../src/modules/forge/wroteSome.js';
 import { gapDetail } from './clone/gapDetail.js';
 import { refuseOneOrgBothWays } from './clone/sameAlias.js';
+import { refuseOneOrgTwice } from './oneOrgTwice.js';
 import { resumeRemovedRefusal } from './removal/resumeRemoved.js';
 import { textNamedBy } from './savedText.js';
 import {
@@ -4998,7 +5000,7 @@ export async function verifyMain(argv: string[] = process.argv): Promise<void> {
   say(`sandforge clone --verify  ${args.summaryPath}  in ${args.target}`);
   const session = await loadOrg(args.target);
   const conn = makeConn(session);
-  const org = await typeOrg(conn);
+  const org = await typeRunOrg(conn, args.target, 'read');
   if (summary.targetOrgId !== undefined && !sameRecord(summary.targetOrgId, org.id)) {
     // Under its code, as the removal of the same summary is refused: it said
     // a sentence with no code on stderr and left stdout empty.
@@ -5671,6 +5673,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   const rootsPlan = await rootsPlanOf(args, t0);
 
   const [sourceOrg, targetOrg] = await loadOrgPair(args.source, args.target);
+  refuseOneOrgTwice(sourceOrg, targetOrg, 'a clone copies the records of one org into another');
   /**
    * How the run was set up and let through, as the panel's entry says it: its
    * anonymization, its contact points, its decisions, what fired as it

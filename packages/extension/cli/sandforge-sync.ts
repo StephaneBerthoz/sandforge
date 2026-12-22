@@ -195,6 +195,7 @@ import {
 } from '../src/modules/dataops/backupRetention.js';
 import { loadOrgPair } from './orgPair.js';
 import { loadOrg, makeConn } from './sfSession.js';
+import { refuseOneOrgTwice } from './oneOrgTwice.js';
 import { bothRecorders, memoryCreations, syncWrites, watchingCalls } from './syncRecorders.js';
 import { runFileStopOf, type RunFileStop } from './runFileStop.js';
 import {
@@ -2359,6 +2360,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   if (copiedAsHeld !== undefined) say(copiedAsHeld);
 
   const [sourceSession, targetSession] = await loadOrgPair(args.source, args.target);
+  refuseOneOrgTwice(sourceSession, targetSession, 'a sync copies records from one org to another');
   const sourceConn = makeConn(sourceSession);
   const targetConn = makeConn(targetSession);
   // Every request the command sends the target, from its first read to its

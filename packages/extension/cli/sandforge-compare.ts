@@ -66,6 +66,7 @@ import { commandLineGuard } from './commandLineGuard.js';
 import { openBackupStore, toolStoreOf } from './backupStore.js';
 import { DONE_EXIT, endWith, FAILED_EXIT, PARTIAL_EXIT } from './exitCodes.js';
 import { nameOf } from './invocation.js';
+import { ONE_ORG_EXIT, oneOrgTwiceRefusal } from './oneOrgTwice.js';
 import { NO_TERMINAL_EXIT, typed, type PromptStreams } from './prompt.js';
 import { onStopSignal, secondStopWords, stopExitCode, type StopSignal } from './stopSignals.js';
 import { productionTargetRefusal } from './targetKind.js';
@@ -1094,6 +1095,17 @@ async function runFromLine(
     return;
   }
   const { source, target } = orgs;
+  // An alias and the username of one org, which the line's words told apart.
+  const oneOrg = oneOrgTwiceRefusal(
+    { alias: args.source, orgId: source.orgId },
+    { alias: args.target, orgId: target.orgId },
+    'a comparison takes two',
+  );
+  if (oneOrg !== undefined) {
+    process.stderr.write(`${oneOrg}\n`);
+    process.exitCode = ONE_ORG_EXIT;
+    return;
+  }
   log(
     `sandforge compare  ${args.source} (${source.orgType}) -> ${args.target} (${target.orgType})`,
   );

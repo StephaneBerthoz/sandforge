@@ -48,6 +48,7 @@ import {
 } from '@sandforge/shared';
 import { loadOrgPair } from './orgPair.js';
 import { makeConn } from './sfSession.js';
+import { refuseOneOrgTwice } from './oneOrgTwice.js';
 import { isProductionTarget, refuseProductionTarget, typeTarget } from './targetKind.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
@@ -613,6 +614,11 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   log(`objects: ${args.objects.join(', ')}`);
 
   const [sourceSession, targetSession] = await loadOrgPair(args.source, args.target);
+  refuseOneOrgTwice(
+    sourceSession,
+    targetSession,
+    'Autopilot copies records from one org to another',
+  );
   const sourceConn = makeConn(sourceSession);
   const targetConn = makeConn(targetSession);
   // Refused before the scan on a production org, or one that will not say

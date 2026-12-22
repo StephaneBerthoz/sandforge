@@ -130,6 +130,8 @@ import {
   wouldBeRefusedLine,
   type RunRefusal,
 } from '../runRefused.js';
+import { ORG_UNTYPED } from '../jsonFailure.js';
+import { REFUSED_EXIT, untypedTargetRefusal } from '../targetKind.js';
 import { UNDELETABLE_NOT_LEFT, undeletableAnswer } from '../undeletableAnswer.js';
 import {
   targetAutomationReader,
@@ -296,6 +298,37 @@ export async function typeOrg(conn: Connection): Promise<TypedOrg> {
       : { id: row.Id, sandbox: false };
   } catch {
     return { id: row.Id, sandbox: false };
+  }
+}
+
+/**
+ * The org a run is removed from, previewed or verified in, typed by
+ * {@link typeOrg}. One that does not say what it is ends the command on a
+ * `refused (ORG_UNTYPED): …` line, exit {@link REFUSED_EXIT}, as a clone ends:
+ * what `typeOrg` threw ended it on "FATAL:" and the error's stack.
+ */
+export async function typeRunOrg(
+  conn: Connection,
+  alias: string,
+  does: 'delete' | 'read',
+): Promise<TypedOrg> {
+  try {
+    return await typeOrg(conn);
+  } catch (err: unknown) {
+    const words =
+      does === 'delete'
+        ? untypedTargetRefusal(alias, err, {
+            tool: 'sandforge clone --remove',
+            action: 'delete',
+            readOnly: '--preview',
+          })
+        : `${alias} did not say what org it is (${extractErrorMessage(err)}), and a run is read ` +
+          `in the org it wrote to only. "sf org display --target-org ${alias}" says what sf ` +
+          'holds for it. Nothing of the run was read.';
+    // On one line: jsforce says an org that answers a page of HTML in eight.
+    const message = words.replace(/\s*\n\s*/g, ' ');
+    process.stderr.write(`${refusedLine({ code: ORG_UNTYPED, message })}\n`);
+    return process.exit(REFUSED_EXIT);
   }
 }
 
@@ -1245,7 +1278,7 @@ async function removeUnderItsLock(
       const session = await loadOrg(args.target);
       const conn = makeConn(session);
       requestsSent = countRequests(conn);
-      reached = { session, conn, org: await typeOrg(conn) };
+      reached = { session, conn, org: await typeRunOrg(conn, args.target, 'delete') };
     }
     return reached;
   };
@@ -2345,7 +2378,7 @@ async function previewRemoval(
   const reach = async (): Promise<{ conn: Connection; org: TypedOrg }> => {
     if (reached) return reached;
     const conn = makeConn(await loadOrg(args.target));
-    const org = await typeOrg(conn);
+    const org = await typeRunOrg(conn, args.target, 'read');
     if (summary.targetOrgId !== undefined && !sameRecord(summary.targetOrgId, org.id)) {
       const refused = {
         code: OTHER_ORG,

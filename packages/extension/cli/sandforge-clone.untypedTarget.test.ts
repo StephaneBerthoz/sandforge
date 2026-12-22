@@ -44,7 +44,9 @@ function sfShowing(name: string, instanceUrl: string): string {
   mkdirSync(bin);
   writeFileSync(
     join(bin, 'sf'),
-    '#!/bin/sh\nprintf \'%s\\n\' \'{"status":0,"result":{"id":"00D000000000001AAA",' +
+    // `sf org display --target-org <alias> --json`: two aliases are two orgs.
+    '#!/bin/sh\ncase "$*" in *DEV*) n=2 ;; *) n=1 ;; esac\n' +
+      'printf \'%s%s%s\\n\' \'{"status":0,"result":{"id":"00D00000000000\' "$n" \'AAA",' +
       `"instanceUrl":"${instanceUrl}","username":"user@example.invalid",` +
       '"accessToken":"not-a-session"}}\'\n',
   );

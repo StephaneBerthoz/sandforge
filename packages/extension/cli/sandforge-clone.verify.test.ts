@@ -444,6 +444,22 @@ describe('sandforge-clone --verify', () => {
       expect(verifierCalls[0].run.runRecordedAt).toEqual(new Date('2026-10-01T10:00:06.000Z'));
     });
 
+    it('is refused under its code when the target does not say what org it is, where it ended on FATAL', async () => {
+      vi.mocked(makeConn).mockReturnValue({
+        query: vi.fn(async () => ({ totalSize: 0, done: true, records: [] })),
+      } as unknown as Connection);
+
+      expect(await run(['--verify', file(runSummary()), '--target', 'TGT'])).toBe(1);
+
+      expect(stderr.join('')).toContain(
+        'refused (ORG_UNTYPED): TGT did not say what org it is (The org gave no Organization ' +
+          'record: whether it is a sandbox cannot be told.), and a run is read in the org it ' +
+          'wrote to only. "sf org display --target-org TGT" says what sf holds for it. Nothing ' +
+          'of the run was read.',
+      );
+      expect(verifierCalls).toEqual([]);
+    });
+
     it('takes what an earlier removal of the summary kept beside it as no change since the run', async () => {
       const path = file(runSummary());
       const stamps = { [TGT('001', 1)]: '2026-10-01T11:00:07.000+0000' };

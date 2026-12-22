@@ -2247,6 +2247,26 @@ describe('sandforge-clone --remove', () => {
     });
   });
 
+  it('is refused under its code when the target does not say what org it is, its preview too, where it ended on FATAL', async () => {
+    vi.mocked(makeConn).mockReturnValue({
+      ...targetConn,
+      query: vi.fn(async () => page([])),
+    } as unknown as Connection);
+    const path = file(runSummary());
+
+    expect(await run(['--remove', path, '--target', 'TGT'])).toBe(1);
+    expect(stderr.join('')).toContain(
+      'refused (ORG_UNTYPED): TGT did not say what org it is (The org gave no Organization ' +
+        'record: whether it is a sandbox cannot be told.), and sandforge clone --remove deletes ' +
+        'from no org it cannot tell from a production one. Nothing was deleted.',
+    );
+
+    stderr.length = 0;
+    expect(await run(['--remove', path, '--target', 'TGT', '--preview'])).toBe(1);
+    expect(stderr.join('')).toContain('Nothing of the run was read.');
+    expect(removeRunRecords).not.toHaveBeenCalled();
+  });
+
   describe('its preview', () => {
     it('names --include-changed in its first line when given, as the plan below counts what it takes', async () => {
       vi.mocked(removeRunRecords).mockResolvedValue({
