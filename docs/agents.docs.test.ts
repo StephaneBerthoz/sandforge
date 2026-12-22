@@ -213,3 +213,53 @@ describe('the guide for an AI agent', () => {
     }
   });
 });
+
+/** The skill an agent picks SandForge by, at the folder its plugin is read from. */
+const MARKETPLACE = JSON.parse(
+  readFileSync(resolve(REPO_ROOT, '.claude-plugin', 'marketplace.json'), 'utf8'),
+) as { plugins: { name: string; source: string }[] };
+
+describe('the skill an agent picks SandForge by', () => {
+  const plugin = MARKETPLACE.plugins.find((each) => each.name === 'sandforge');
+  // Claude Code and the skills CLI both read a plugin's skills/ folder.
+  const file = resolve(REPO_ROOT, plugin?.source ?? '', 'skills', 'sandforge', 'SKILL.md');
+  const text = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+  const [, head = '', body = ''] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text) ?? [];
+  const field = (name: string): string =>
+    new RegExp(`^${name}: (.*)$`, 'm').exec(head)?.[1]?.trim() ?? '';
+  const description = field('description');
+
+  it('is the plugin’s own skill, named as the plugin is', () => {
+    expect(plugin?.source).toBe('./packages/cli');
+    expect(field('name')).toBe('sandforge');
+    // The Agent Skills format takes 1024 characters at most.
+    expect(description.length).toBeGreaterThan(0);
+    expect(description.length).toBeLessThanOrEqual(1024);
+  });
+
+  it('wakes on the requests a person types, not on the product’s name', () => {
+    const [trigger = '', notTrigger = ''] = description.split('DO NOT TRIGGER');
+    expect(trigger).toContain('TRIGGER when');
+    for (const words of [
+      'scratch org',
+      'sandbox',
+      'test data',
+      'from another org',
+      'mask',
+      'empty',
+      'rewind',
+      'undo',
+    ]) {
+      expect(trigger, words).toContain(words);
+    }
+    // What it leaves to other skills, and the org it never writes to.
+    for (const words of ['one record', 'SOQL', 'Apex test', 'metadata', 'production']) {
+      expect(notTrigger, words).toContain(words);
+    }
+  });
+
+  it('gives no command of its own but the one that prints the guide at its version', () => {
+    const commands = [...body.matchAll(/`([^`]*sandforge[^`]*)`/g)].map(([, span]) => span);
+    expect(commands).toEqual(['npx -y sandforge agents']);
+  });
+});
