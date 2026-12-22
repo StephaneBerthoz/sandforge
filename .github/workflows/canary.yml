@@ -112,20 +112,41 @@ jobs:
 
       - name: Run the canary
         if: steps.creds.outputs.ready == 'true'
+        env:
+          CANARY_VERDICT: ${{ runner.temp }}/canary-verdict.json
         run: pnpm canary
 
-      # One open issue at a time: a canary that keeps failing comments on it.
+      # One open issue at a time, named after the check that failed: a canary
+      # that keeps failing comments on it. Names and counts alone: the issue is
+      # public, and an org's own words stay in the run's masked summary.
       - name: Say so in an issue
         if: failure() && steps.creds.outputs.ready == 'true' && github.event_name == 'schedule'
         env:
           GH_TOKEN: ${{ github.token }}
+          CANARY_VERDICT: ${{ runner.temp }}/canary-verdict.json
         run: |
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          issue=$(node scripts/canary-report.mjs "$CANARY_VERDICT" "$run_url")
+          title=$(jq -r .title <<< "$issue")
+          body=$(jq -r .body <<< "$issue")
           gh label create canary --color B60205 --description "The weekly canary failed" 2> /dev/null || true
           open=$(gh issue list --label canary --state open --json number --jq '.[0].number')
           if [ -n "$open" ]; then
-            gh issue comment "$open" --body "Failed again: $run_url"
+            gh issue edit "$open" --title "$title"
+            gh issue comment "$open" --body "$body"
           else
-            gh issue create --label canary --title "Canary failed" \
-              --body "The weekly canary failed on the trap pair: $run_url (its summary says which step)."
+            gh issue create --label canary --title "$title" --body "$body"
           fi
+
+      # A run of master alone: one of a branch says nothing of what the issue
+      # is about. A close that fails leaves the run green, and the next closes it.
+      - name: Close the issue once a run passes
+        if: success() && steps.creds.outputs.ready == 'true' && github.ref == 'refs/heads/master'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          for open in $(gh issue list --label canary --state open --json number --jq '.[].number'); do
+            gh issue close "$open" --reason completed --comment "The run passed: $run_url"
+          done

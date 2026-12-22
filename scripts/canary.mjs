@@ -35,6 +35,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { maskIds, tableCell } from './canary-mask.mjs';
+import { moduleTable } from './canary-report.mjs';
 import {
   autopilotCreated,
   changedRows,
@@ -1236,12 +1237,17 @@ function dataopsAnonymize() {
 function dataopsCleanup(ids) {
   const byId = ids.length > 0 ? ` OR Id IN (${ids.map((id) => `'${id}'`).join(',')})` : '';
   const tagged = (label) =>
-    (
-      rows(label, SOURCE, `SELECT Id FROM Contact WHERE Department = '${DATAOPS_TAG}'${byId}`) ?? []
-    ).map((row) => row.Id);
-  destroy('dataops-clean', SOURCE, [...new Set([...ids, ...tagged('dataops-held')])]);
-  const left = tagged('dataops-left').length;
-  record('dataops cleanup', left === 0, `${left} of the canary's contact(s) left in the source`);
+    rows(label, SOURCE, `SELECT Id FROM Contact WHERE Department = '${DATAOPS_TAG}'${byId}`)?.map(
+      (row) => row.Id,
+    );
+  destroy('dataops-clean', SOURCE, [...new Set([...ids, ...(tagged('dataops-held') ?? [])])]);
+  const left = tagged('dataops-left')?.length;
+  record(
+    'dataops cleanup',
+    left === 0,
+    `${left ?? 'unknown'} of the canary's contact(s) left in the source`,
+    { left: left ?? null },
+  );
 }
 
 // ─── Sync ────────────────────────────────────────────────────────────────────
@@ -1602,22 +1608,23 @@ function sync(seed) {
  * account deleted before them takes their links and leaves them.
  */
 function syncCleanup() {
-  const held = (org, label) => ({
-    files: (
-      rows(
-        `${label}-files`,
-        org,
-        `SELECT Id FROM ContentDocument WHERE Title LIKE '${SYNC_TAG}%'`,
-      ) ?? []
-    ).map((row) => row.Id),
-    accounts: (
-      rows(
-        `${label}-accounts`,
-        org,
-        `SELECT Id FROM Account WHERE ${SYNC_KEY} LIKE '${SYNC_TAG}-%'`,
-      ) ?? []
-    ).map((row) => row.Id),
-  });
+  const held = (org, label) => {
+    const files = rows(
+      `${label}-files`,
+      org,
+      `SELECT Id FROM ContentDocument WHERE Title LIKE '${SYNC_TAG}%'`,
+    );
+    const accounts = rows(
+      `${label}-accounts`,
+      org,
+      `SELECT Id FROM Account WHERE ${SYNC_KEY} LIKE '${SYNC_TAG}-%'`,
+    );
+    return {
+      read: files !== undefined && accounts !== undefined,
+      files: (files ?? []).map((row) => row.Id),
+      accounts: (accounts ?? []).map((row) => row.Id),
+    };
+  };
   const strayed = held(TARGET, 'sync-strays');
   for (const [org, label, found] of [
     [TARGET, 'sync-clean-target', strayed],
@@ -1628,7 +1635,7 @@ function syncCleanup() {
   }
   const count = (org, label) => {
     const left = held(org, label);
-    return left.files.length + left.accounts.length;
+    return left.read ? left.files.length + left.accounts.length : undefined;
   };
   const leftSource = count(SOURCE, 'sync-left-source');
   const leftTarget = count(TARGET, 'sync-left-target');
@@ -1636,7 +1643,8 @@ function syncCleanup() {
   record(
     'sync cleanup',
     leftSource === 0 && leftTarget === 0,
-    `${leftSource} of the canary's record(s) and file(s) left in the source, ${leftTarget} in the target` +
+    `${leftSource ?? 'unknown'} of the canary's record(s) and file(s) left in the source, ` +
+      `${leftTarget ?? 'unknown'} in the target` +
       (stray > 0 ? ` (${stray} found there after the removal, and deleted)` : ''),
   );
 }
@@ -1679,11 +1687,11 @@ try {
 }
 
 const drift = baselineDrift();
-if (drift.length > 0) record('baseline', false, drift.join('; '));
 if (args.has('--update-baseline')) {
   writeFileSync(BASELINE, `${JSON.stringify(counts, null, 2)}\n`);
   console.log(`baseline written: ${Object.keys(counts).length} step(s)`);
 }
+if (drift.length > 0) record('baseline', false, drift.join('; '), { countsMoved: drift.length });
 
 const failed = steps.filter((s) => !s.ok);
 // Said beside the verdict: the CI job has a time limit, and each step added runs within it.
@@ -1692,6 +1700,8 @@ console.log(ran);
 const report = [
   `## Canary: ${failed.length === 0 ? 'every step held' : `${failed.length} step(s) failed`}, ${ran}`,
   '',
+  moduleTable(counts),
+  '',
   '| Step | Verdict | Detail |',
   '| --- | --- | --- |',
   ...steps.map((s) => `| ${s.name} | ${s.ok ? 'pass' : '**fail**'} | ${tableCell(s.detail)} |`),
@@ -1699,5 +1709,10 @@ const report = [
 ].join('\n');
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, report);
 writeFileSync(join(work, 'report.md'), report);
+// What the issue of a failed run is written from: names and counts, no detail.
+if (process.env.CANARY_VERDICT) {
+  const verdict = steps.map(({ name, ok }) => ({ name, ok, counts: counts[name] }));
+  writeFileSync(process.env.CANARY_VERDICT, JSON.stringify(verdict));
+}
 console.log(`\nfull output kept in ${work} (not printed: it can hold ids)`);
 process.exit(failed.length === 0 ? 0 : 1);

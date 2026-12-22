@@ -216,5 +216,6 @@ probes (about six minutes, and probe 17 takes one of the day's fifteen emails).
 
 `.github/workflows/canary.yml` runs it every Monday and on demand, logged in with the JWT bearer
 flow through an External Client App in each org; it names the secrets it needs and runs nothing
-without them. A scheduled run that fails opens an issue labelled `canary`, or comments on the one
-still open.
+without them. Its summary says, module by module, what was written and what the removal left. A
+scheduled run that fails opens an issue labelled `canary`, named after the check that failed, or
+comments on the one still open; the next run of `master` that passes closes it.
