@@ -5088,7 +5088,8 @@
     "stage": {
       "insert": "Insertion",
       "query": "Requête",
-      "scope": "Périmètre"
+      "scope": "Périmètre",
+      "leftDraft": "Statut non rendu"
     },
     "anonCategory": {
       "email": "E-mail",

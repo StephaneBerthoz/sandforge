@@ -3679,13 +3679,18 @@ describe('ForgeResults', () => {
 
     it("counts an object with two reports once in the red panel's header", () => {
       // Its rows refused at insert, and the statuses it was not given back.
-      const statusesNotGivenBack = { ...refused, failedCount: 1 };
+      const statusesNotGivenBack = { ...refused, failedCount: 1, leftDraft: true };
       mockResult = Object.assign(makeMockResult(), { errors: [refused, statusesNotGivenBack] });
       render(<ForgeResults />);
 
       const errors = screen.getByTestId('forge-errors-panel');
-      expect(within(errors).getAllByTestId('forge-errors-row')).toHaveLength(2);
+      const rows = within(errors).getAllByTestId('forge-errors-row');
+      expect(rows).toHaveLength(2);
       expect(errors.textContent).toContain('1 object · 3 records');
+      // The second is of records the target holds: not one of its inserts failed.
+      expect(rows[0].textContent).toContain(i18n.t('forgeRun.stage.insert'));
+      expect(rows[1].textContent).toContain(i18n.t('forgeRun.stage.leftDraft'));
+      expect(rows[1].textContent).not.toContain(i18n.t('forgeRun.stage.insert'));
     });
 
     it('lists reference data the target holds no match for among the notes, never with the failed records', () => {

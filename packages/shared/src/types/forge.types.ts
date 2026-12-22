@@ -1468,6 +1468,15 @@ export interface ForgeExecutionError {
    * Absent from every other report.
    */
   skipped?: boolean;
+  /**
+   * Set on the report of records written as drafts, as the platform wants an
+   * order or a contract, that the run could not give the status they have in
+   * the source: the target refused it, or the run stopped first. They are in
+   * the target and counted among the created: `failedCount` counts how many
+   * stay drafts, which the run counts as failed nowhere. Absent from every
+   * other report.
+   */
+  leftDraft?: boolean;
 }
 
 /**

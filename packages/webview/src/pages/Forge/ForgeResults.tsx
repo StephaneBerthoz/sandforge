@@ -2227,6 +2227,12 @@ const stageStyles: Record<ForgeExecutionError['stage'], { labelKey: string; cls:
   scope: { labelKey: 'forgeRun.stage.scope', cls: 'bg-status-warning/10 text-status-warning' },
 };
 
+/** Of records written as drafts, and left so: they are in the target, short of their status. */
+const LEFT_DRAFT_STYLE = {
+  labelKey: 'forgeRun.stage.leftDraft',
+  cls: 'bg-status-warning/10 text-status-warning',
+};
+
 /**
  * Structured errors panel — surfaces the failures of
  * `ForgeExecutionResult.errors` from the executor, and the objects it skipped
@@ -2308,7 +2314,7 @@ const ForgeErrorsPanel: React.FC<{ errors: ForgeExecutionError[] }> = ({ errors 
           // the stage do not tell the rows apart; their place in the list does.
           const key = `${err.objectApiName}__${err.stage}__${index}`;
           const isOpen = expanded.has(key);
-          const stage = stageStyles[err.stage];
+          const stage = err.leftDraft === true ? LEFT_DRAFT_STYLE : stageStyles[err.stage];
           return (
             <li key={key} data-testid="forge-errors-row" className="px-4 py-2">
               <button

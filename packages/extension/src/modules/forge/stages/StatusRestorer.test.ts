@@ -98,7 +98,39 @@ describe('StatusRestorer', () => {
             messages: [LIMIT, GOVERNOR_LIMIT_ALONE],
           },
         ],
+        leftDraft: true,
       },
+    ]);
+  });
+
+  it('reports those the target refused as left drafts, the last call with those before it, each object apart', async () => {
+    const update = vi.fn<Update>(async (_org, _object, rows) =>
+      rows.map((row) => refused(row, 'FIELD_CUSTOM_VALIDATION_EXCEPTION: not today')),
+    );
+    const errors: ExecutionObjectError[] = [];
+    const restorer = new StatusRestorer({
+      update,
+      targetOrgId: 'tgt',
+      splitting: limitSplitting(),
+    });
+    await restorer.give(ORDER, owed(200));
+    await restorer.give(ORDER, owed(1));
+    await restorer.give('Contract', [{ id: '800T00000000001AAA', status: 'Activated' }]);
+    restorer.finish(() => undefined, errors);
+
+    expect(errors).toEqual([
+      expect.objectContaining({
+        objectApiName: ORDER,
+        failedCount: 201,
+        attemptedCount: 201,
+        leftDraft: true,
+      }),
+      expect.objectContaining({
+        objectApiName: 'Contract',
+        failedCount: 1,
+        attemptedCount: 1,
+        leftDraft: true,
+      }),
     ]);
   });
 

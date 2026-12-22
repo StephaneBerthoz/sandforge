@@ -127,6 +127,22 @@ describe('finishedRunStatus', () => {
     );
   });
 
+  it('calls a run that left orders it activates as drafts partial, though every one was created', () => {
+    const drafts = {
+      objectApiName: 'Order',
+      stage: 'insert' as const,
+      failedCount: 1,
+      attemptedCount: 2,
+      samples: [],
+    };
+
+    expect(finishedRunStatus(summary({ errors: [{ ...drafts, leftDraft: true }] }))).toBe(
+      'partial',
+    );
+    // Left drafts for want of what the user excluded: their choice, and no mark.
+    expect(finishedRunStatus(summary({ errors: [drafts] }))).toBe('success');
+  });
+
   it('calls a run whose second pass left lookups empty partial, though no object counts a failure', () => {
     // Every record went in; two of the lookups owed after the insert did not.
     // The pass reports them under its own entry, in no object's failures, and

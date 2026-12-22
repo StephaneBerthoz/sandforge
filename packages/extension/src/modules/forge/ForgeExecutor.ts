@@ -211,6 +211,7 @@ import {
   type TableUpsertKeys,
   type WrittenWithoutFields,
 } from './stages/BatchWriter.js';
+import { draftsLeftByAStop, type StatusOwed } from './stages/DraftStatuses.js';
 import {
   ACCOUNT,
   ACCOUNT_CONTACT_RELATION,
@@ -1628,6 +1629,12 @@ export interface ExecutionObjectError {
    * every other report.
    */
   skipped?: boolean;
+  /**
+   * Set on the report of records written as drafts the run could not give
+   * their status back: see `ForgeExecutionError.leftDraft`. Absent from every
+   * other report.
+   */
+  leftDraft?: boolean;
 }
 
 /**
@@ -2720,7 +2727,7 @@ interface ExecutionState {
    * Records written as drafts, and the status each is still owed: given back
    * at the end of the run, or reported when the run stops before it.
    */
-  readonly deferredStatuses: Array<{ objectApiName: string; id: string; status: string }>;
+  readonly deferredStatuses: StatusOwed[];
   /**
    * The store of the run's journal, when the run keeps one: what it wrote,
    * read and owes is there instead of in the collections above. See
@@ -11348,35 +11355,13 @@ export class ForgeExecutor {
       if (state.statusesGiven) return;
       state.statusesGiven = true;
       for (const [objectApiName, { count, samples }] of state.store.statusesOwed()) {
-        state.errors.push({
-          objectApiName,
-          stage: 'insert',
-          failedCount: count,
-          attemptedCount: count,
-          samples: samples.map(({ id, status }) => ({
-            recordSummary: `${objectApiName} ${id} Status=${status}`,
-            messages: [
-              'Written as a draft, and the run stopped before giving it this status back: it stays a draft.',
-            ],
-          })),
-        });
+        state.errors.push(draftsLeftByAStop(objectApiName, count, samples));
       }
       return;
     }
     const owed = state.deferredStatuses.splice(0, state.deferredStatuses.length);
     for (const [objectApiName, entries] of statusesByObject(owed)) {
-      state.errors.push({
-        objectApiName,
-        stage: 'insert',
-        failedCount: entries.length,
-        attemptedCount: entries.length,
-        samples: entries.slice(0, 3).map(({ id, status }) => ({
-          recordSummary: `${objectApiName} ${id} Status=${status}`,
-          messages: [
-            'Written as a draft, and the run stopped before giving it this status back: it stays a draft.',
-          ],
-        })),
-      });
+      state.errors.push(draftsLeftByAStop(objectApiName, entries.length, entries));
     }
   }
 

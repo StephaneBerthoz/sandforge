@@ -5088,7 +5088,8 @@
     "stage": {
       "insert": "Einfügen",
       "query": "Abfrage",
-      "scope": "Umfang"
+      "scope": "Umfang",
+      "leftDraft": "Status nicht zurückgegeben"
     },
     "anonCategory": {
       "email": "E-Mail",

@@ -4790,7 +4790,8 @@
     "stage": {
       "insert": "挿入",
       "query": "クエリ",
-      "scope": "対象範囲"
+      "scope": "対象範囲",
+      "leftDraft": "ステータス未復元"
     },
     "anonCategory": {
       "email": "メールアドレス",

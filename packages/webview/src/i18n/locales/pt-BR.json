@@ -5088,7 +5088,8 @@
     "stage": {
       "insert": "Inserção",
       "query": "Consulta",
-      "scope": "Escopo"
+      "scope": "Escopo",
+      "leftDraft": "Status não devolvido"
     },
     "anonCategory": {
       "email": "E-mail",

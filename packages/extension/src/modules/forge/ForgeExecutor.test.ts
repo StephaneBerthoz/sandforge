@@ -2806,6 +2806,7 @@ describe('ForgeExecutor', () => {
             stage: 'insert',
             failedCount: 1,
             attemptedCount: 1,
+            leftDraft: true,
             samples: [
               {
                 recordSummary: 'Order Order:First Status=Live',
@@ -2922,6 +2923,7 @@ describe('ForgeExecutor', () => {
             stage: 'insert',
             failedCount: 1,
             attemptedCount: 1,
+            leftDraft: true,
             samples: [{ recordSummary: 'Order Order:First Status=Live', messages: [LEFT_A_DRAFT] }],
           },
         ]);
@@ -2971,6 +2973,7 @@ describe('ForgeExecutor', () => {
             stage: 'insert',
             failedCount: 1,
             attemptedCount: 1,
+            leftDraft: true,
             samples: [{ recordSummary: 'Order Order:First Status=Live', messages: [LEFT_A_DRAFT] }],
           },
         ]);
@@ -3350,6 +3353,7 @@ describe('ForgeExecutor', () => {
               stage: 'insert',
               failedCount: 1,
               attemptedCount: 1,
+              leftDraft: true,
               samples: [
                 { recordSummary: 'Order Order:First Status=Live', messages: [LEFT_A_DRAFT] },
               ],

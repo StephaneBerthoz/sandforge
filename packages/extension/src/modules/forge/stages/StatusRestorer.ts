@@ -31,6 +31,7 @@ import {
 } from '../../../core/common/governorLimit.js';
 import { whatTheWriteLeft } from '../../../core/common/thrownWrite.js';
 import { WRITE_API_MAX_BATCH } from './BatchWriter.js';
+import { leftDraft } from './DraftStatuses.js';
 import { UPDATE_SENDS, UpdateResends, refusedForALock } from './UpdateResends.js';
 
 /** A record written as a draft, by its id in the target, and the status it is owed. */
@@ -103,15 +104,7 @@ export class StatusRestorer {
           `Restored the status of ${owed - failed}/${owed} ` +
           `${objectApiName} records written as drafts`,
       });
-      if (failed > 0) {
-        errors.push({
-          objectApiName,
-          stage: 'insert',
-          failedCount: failed,
-          attemptedCount: owed,
-          samples,
-        });
-      }
+      if (failed > 0) errors.push(leftDraft(objectApiName, failed, owed, samples));
     }
   }
 

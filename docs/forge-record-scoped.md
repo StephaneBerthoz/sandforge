@@ -253,6 +253,14 @@ holds records of it — though its report may count none: the run ends partial
 or failed the same way, where it ended a success beside an audit entry naming
 the object skipped.
 
+An order or a contract the target will not take back past Draft once the rest
+is written stays the draft it was written as, and the run ends partial: the
+records are in the target, counted among the created, and an error of their
+object marked `leftDraft` counts them, names three with the status each had in
+the source, and gives the target's reason. Those left drafts because the run
+excludes what their status needs are named the same way, unmarked: the run
+does not end partial for what you chose.
+
 A run asked to copy files reads every object before it writes one, whatever
 its input mode: the files are measured against the target before anything is
 written, which needs every record read. A file is published on the first

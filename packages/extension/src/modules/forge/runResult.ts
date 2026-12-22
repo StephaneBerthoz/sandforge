@@ -32,7 +32,10 @@ export type ForgeRunStatus = ForgeExecutionResult['status'];
  * already held — did part of its job, not none of it. So did one whose second
  * pass left lookups empty: its records are in, without the links between them,
  * and the pass reports what it left as an `__pass2__` entry, counted in no
- * object's failures — read as none, such a run ended a success.
+ * object's failures — read as none, such a run ended a success. So did one
+ * that could not give the orders it wrote as drafts their status back: they
+ * are in, and not as the source has them. A draft the user's own exclusions
+ * leave is their choice, and its report bears no mark.
  */
 export function finishedRunStatus(
   summary: Pick<
@@ -46,11 +49,13 @@ export function finishedRunStatus(
   const lookupsLeftEmpty = errors.some(
     (error) => error.objectApiName === SECOND_PASS && error.failedCount > 0,
   );
+  const leftDrafts = errors.some((error) => error.leftDraft === true && error.failedCount > 0);
   if (
     summary.failedCount === 0 &&
     summary.failedReads.length === 0 &&
     !skippedWhole &&
-    !lookupsLeftEmpty
+    !lookupsLeftEmpty &&
+    !leftDrafts
   ) {
     return 'success';
   }

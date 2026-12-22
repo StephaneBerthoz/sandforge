@@ -2600,6 +2600,8 @@ export function jsonResult(summary: ExecutionSummary, readCeiling?: number) {
       // read. Left out, a CI job read either as the rows the run held back.
       ...(e.referenceData === true ? { referenceData: true } : {}),
       ...(e.skipped === true ? { skipped: true } : {}),
+      // Written, and counted so: left drafts, short of their source's status.
+      ...(e.leftDraft === true ? { leftDraft: true } : {}),
     })),
     // remapTable only included in JSON output for CI consumers; the
     // text output stays terse (use --remap-csv for the file dump).

@@ -578,7 +578,11 @@ export function runErrorsReportLines(reports: readonly ForgeExecutionError[]): s
     const message = report.samples.flatMap((sample) => sample.messages)[0];
     const cells = [
       reportCell(report.objectApiName),
-      report.skipped === true ? 'skipped whole' : report.stage,
+      report.skipped === true
+        ? 'skipped whole'
+        : report.leftDraft === true
+          ? 'left as drafts'
+          : report.stage,
       String(report.failedCount),
       String(report.attemptedCount),
       codes || '(no code)',

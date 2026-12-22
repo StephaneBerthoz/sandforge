@@ -1147,7 +1147,7 @@ describe('sandforge-clone summary', () => {
     expect(failedOutright(summary({ errors: [leftEmpty] }))).toBe(false);
   });
 
-  it('tells a CI job which errors are reference data unmatched and which an object skipped whole', () => {
+  it('tells a CI job which errors are reference data unmatched, an object skipped whole and orders left drafts', () => {
     // Dropped from each error, the two flags left a job reading unmatched
     // reference data as rows held back, and a skipped object counting none
     // as a note.
@@ -1175,10 +1175,20 @@ describe('sandforge-clone summary', () => {
       samples: [],
     };
 
-    expect(jsonResult(summary({ errors: [reference, skipped, held] })).errors).toEqual([
+    const drafts = {
+      objectApiName: 'Order',
+      stage: 'insert' as const,
+      failedCount: 1,
+      attemptedCount: 1,
+      leftDraft: true,
+      samples: [],
+    };
+
+    expect(jsonResult(summary({ errors: [reference, skipped, held, drafts] })).errors).toEqual([
       reference,
       skipped,
       held,
+      drafts,
     ]);
   });
 
