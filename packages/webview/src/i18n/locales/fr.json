@@ -2430,6 +2430,7 @@
     "applyAnonymization": "Appliquer",
     "resumeAnonymization": "Reprendre là où il s’est arrêté",
     "resumeHint": "L’exécution du {{date}} s’est arrêtée avant la fin. Reprendre ne masque que ce qu’elle a laissé ; Appliquer masque de nouveau chaque enregistrement.",
+    "resumeRefused": "Reprendre n’est pas proposé pour la dernière exécution de ce modèle. {{reason}}",
     "coverage": {
       "title": "Ce qu'une restauration peut rendre",
       "latestBackup": "Dernière sauvegarde de cette org : {{date}}. Une restauration rend les lignes qu'elle contient, et aucune autre.",

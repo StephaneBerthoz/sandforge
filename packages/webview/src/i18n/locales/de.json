@@ -2430,6 +2430,7 @@
     "applyAnonymization": "Anwenden",
     "resumeAnonymization": "Dort fortsetzen, wo er stoppte",
     "resumeHint": "Der Lauf vom {{date}} hat vor dem Ende gestoppt. Fortsetzen maskiert nur, was er übrig ließ; Anwenden maskiert jeden Datensatz erneut.",
+    "resumeRefused": "Fortsetzen wird für den letzten Lauf dieser Vorlage nicht angeboten. {{reason}}",
     "coverage": {
       "title": "Was eine Wiederherstellung zurückbringen kann",
       "latestBackup": "Letzte Sicherung dieser Org: {{date}}. Eine Wiederherstellung bringt die Zeilen zurück, die sie enthält, und keine anderen.",

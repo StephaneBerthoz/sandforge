@@ -2249,6 +2249,7 @@
     "applyAnonymization": "適用",
     "resumeAnonymization": "停止した箇所から再開",
     "resumeHint": "{{date}} の実行は最後まで終わらずに停止しました。再開は残りだけをマスクし、適用はすべてのレコードを再びマスクします。",
+    "resumeRefused": "このテンプレートの前回の実行は再開できません。{{reason}}",
     "coverage": {
       "title": "リストアで戻せる範囲",
       "latestBackup": "この組織の最新バックアップ: {{date}}。リストアで戻るのはバックアップに含まれる行だけです。",

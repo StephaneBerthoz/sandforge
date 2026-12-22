@@ -895,6 +895,12 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                     })}
                   </span>
                 )}
+                {/* Why no Resume stands beside Apply after a run that stopped. */}
+                {selectedCoverage?.resumeRefused !== undefined && !isApplying && (
+                  <span className="text-xs text-text-primary" data-testid="resume-refused">
+                    {t('dataops.resumeRefused', { reason: selectedCoverage.resumeRefused })}
+                  </span>
+                )}
                 {/* Said where Apply is: it waits on the run left open, which
                     Resume carries on and Abandon gives up. */}
                 {openSet && (

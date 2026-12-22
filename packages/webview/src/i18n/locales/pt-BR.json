@@ -2430,6 +2430,7 @@
     "applyAnonymization": "Aplicar",
     "resumeAnonymization": "Retomar de onde parou",
     "resumeHint": "A execução de {{date}} parou antes do fim. Retomar mascara apenas o que ela deixou; Aplicar mascara de novo cada registro.",
+    "resumeRefused": "Retomar não é oferecido para a última execução deste modelo. {{reason}}",
     "coverage": {
       "title": "O que uma restauração pode trazer de volta",
       "latestBackup": "Último backup desta org: {{date}}. Uma restauração traz de volta as linhas que ele contém, e nenhuma outra.",

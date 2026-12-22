@@ -440,9 +440,9 @@ mask:
   a run killed with no journal -- on a host that keeps no backups, or once
   its journal was given up on an error -- said nothing of where it got, and
   a resume of the run before it would mask again, over what it masked, the
-  records that run had left. The Masking tab then offers no resume, and a
-  resume is refused (`NOTHING_TO_RESUME`), naming that run and when it began
-  writing; Apply masks every record again. So is a resume whose journal does
+  records that run had left. The Masking tab then offers no resume and says
+  why, and a resume is refused (`NOTHING_TO_RESUME`), naming that run and
+  when it began writing; Apply masks every record again. So is a resume whose journal does
   not read, was given up by its run as it went on, is still written by a
   process alive, or could not be kept as a checkpoint: such a journal is
   never taken for a run that wrote nothing, nor for one to start over, and

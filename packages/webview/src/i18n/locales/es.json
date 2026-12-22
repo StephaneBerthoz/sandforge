@@ -2430,6 +2430,7 @@
     "applyAnonymization": "Aplicar",
     "resumeAnonymization": "Reanudar donde se detuvo",
     "resumeHint": "La ejecución del {{date}} se detuvo antes del final. Reanudar enmascara solo lo que dejó; Aplicar vuelve a enmascarar cada registro.",
+    "resumeRefused": "Reanudar no se ofrece para la última ejecución de esta plantilla. {{reason}}",
     "coverage": {
       "title": "Lo que una restauración puede devolver",
       "latestBackup": "Último respaldo de esta org: {{date}}. Una restauración devuelve las filas que contiene, y ninguna otra.",

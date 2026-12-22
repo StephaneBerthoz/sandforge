@@ -2430,6 +2430,7 @@
     "applyAnonymization": "Apply",
     "resumeAnonymization": "Resume where it stopped",
     "resumeHint": "The run of {{date}} stopped before the end. Resume masks only what it left; Apply masks every record again.",
+    "resumeRefused": "Resume is not offered for the last run of this template. {{reason}}",
     "coverage": {
       "title": "What a restore can bring back",
       "latestBackup": "Latest backup of this org: {{date}}. A restore brings back the rows it holds, and no others.",
