@@ -504,8 +504,16 @@ export class AnonymizationEngine {
       .digest('hex');
   }
 
+  /**
+   * Preserve format: each letter written `x`, each digit `0`, the rest kept.
+   *
+   * A letter or a digit of any script: with A to Z and 0 to 9 alone, a name
+   * written in Cyrillic or in Chinese went back as it was, and the accented
+   * letters of a French one stayed.
+   */
   private applyPreserveFormat(value: unknown): string {
-    const str = String(value ?? '');
-    return str.replace(/[a-zA-Z]/g, 'x').replace(/[0-9]/g, '0');
+    return String(value ?? '')
+      .replace(/\p{L}\p{M}*/gu, 'x')
+      .replace(/\p{N}/gu, '0');
   }
 }

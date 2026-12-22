@@ -497,6 +497,23 @@ describe('SmartAnonymizer', () => {
       expect(result[2]).toMatch(/[0-9]/);
     });
 
+    it.each([
+      ['Иванов', /^[A-Z][a-z]{5}$/],
+      ['李小龙', /^[a-z]{3}$/],
+      ['Émilie Müller', /^[A-Z][a-z]{5} [A-Z][a-z]{5}$/],
+      ['E\u0301milie', /^[A-Z][a-z]{5}$/],
+      ['٠١٢-٣٤٥', /^\d{3}-\d{3}$/],
+      // A letter outside the basic plane is one letter, not two halves kept.
+      ['𠮷野', /^[a-z]{2}$/],
+    ])('replaces the letters and digits of any script: %s', (value, written) => {
+      const records: Record<string, unknown>[] = [{ Id: '001', FirstName: value }];
+      const rules = [makeRule({ fieldApiName: 'FirstName', method: 'preserve_format' })];
+
+      anonymizer.anonymize(records, rules, 'Contact' as ApiName);
+
+      expect(records[0]['FirstName']).toMatch(written);
+    });
+
     it('gives the same output for the same salt', () => {
       const rules = [makeRule({ fieldApiName: 'Phone', method: 'preserve_format' })];
       const first: Record<string, unknown>[] = [{ Id: '001', Phone: '+33 6 12 34 56 78' }];

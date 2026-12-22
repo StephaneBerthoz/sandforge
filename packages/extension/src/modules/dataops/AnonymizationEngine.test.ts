@@ -384,6 +384,23 @@ describe('AnonymizationEngine', () => {
       expect(engine.applyRule('555-1234', rule)).toBe('000-0000');
     });
 
+    it.each([
+      ['Иванов', 'xxxxxx'],
+      ['李小龙', 'xxx'],
+      ['Émilie Müller', 'xxxxxx xxxxxx'],
+      // An accent written as a mark of its own goes with its letter.
+      ['E\u0301milie', 'xxxxxx'],
+      ['٠١٢-٣٤٥', '000-000'],
+    ])('preserve_format keeps no letter and no digit of any script: %s', (value, written) => {
+      const rule: DataOpsAnonymizationRule = {
+        objectApiName: 'Contact',
+        fieldApiName: 'LastName',
+        method: 'preserve_format',
+        config: {},
+      };
+      expect(engine.applyRule(value, rule)).toBe(written);
+    });
+
     it('should handle shuffle rule type', () => {
       const rule: DataOpsAnonymizationRule = {
         objectApiName: 'Contact',

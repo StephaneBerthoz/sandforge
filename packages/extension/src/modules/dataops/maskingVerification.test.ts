@@ -413,6 +413,20 @@ describe('verifyMasking', () => {
     expect(verified.verdict).toBe('clean');
   });
 
+  it('counts a name in another script that Preserve format left as it was as a value left', async () => {
+    const kept = [{ Id: ID_1, LastName: 'Иванов' }];
+    const rows = { [ID_1]: { Id: ID_1, LastName: 'Иванов' } };
+    const rules: MaskingRuleKept[] = [
+      { objectApiName: 'Contact', fieldApiName: 'LastName', method: 'preserve_format', config: {} },
+    ];
+    const org = orgOf(rows, { 'run-1-snapshot': kept });
+
+    const verified = await verifyMasking(org, snapshotOf(kept, rules), OPTIONS);
+
+    expect(verified.objects[0]!.fields[0]).toMatchObject({ left: 1, asItsRuleWrites: 0 });
+    expect(verified.verdict).toBe('left');
+  });
+
   it('reads whether a rule writes a value as it was from the caller when it is told how', async () => {
     // A writer whose method of the same name writes otherwise: its redaction
     // replaces the whole value, where a masking's redacts the text in place.
@@ -529,6 +543,7 @@ describe('asItsRuleWrites', () => {
     expect(asItsRuleWrites(rule('constant', { constantValue: 'x' }), 'x')).toBe(true);
     expect(asItsRuleWrites(rule('redact', {}), 'No personal data here.')).toBe(true);
     expect(asItsRuleWrites(rule('shuffle', {}), '1111')).toBe(true);
+    expect(asItsRuleWrites(rule('preserve_format', {}), 'x-0')).toBe(true);
   });
 
   it('says no where the rule changes the value, or its settings are no longer known', () => {
@@ -539,6 +554,7 @@ describe('asItsRuleWrites', () => {
     expect(asItsRuleWrites(rule('fake', {}), 'Jeanne')).toBe(false);
     expect(asItsRuleWrites(rule('constant'), 'x')).toBe(false);
     expect(asItsRuleWrites(rule('shuffle', {}), '1234')).toBe(false);
+    expect(asItsRuleWrites(rule('preserve_format', {}), 'Иванов')).toBe(false);
   });
 });
 

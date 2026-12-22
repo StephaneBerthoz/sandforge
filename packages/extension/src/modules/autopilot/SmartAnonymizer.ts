@@ -592,20 +592,23 @@ export class SmartAnonymizer {
    *
    * The sequence is seeded with the salt: seeded from the value alone, a phone
    * number or a national id is confirmed by running candidates through it.
+   *
+   * A letter or a digit of any script is replaced, by one from A to Z or 0 to
+   * 9: read as those alone, a name in Cyrillic was written as it was.
    */
   private applyPreserveFormat(value: string): string {
     let seed = keyedSeed(this.hashSalt, `preserve_format:${value}`);
-    return value
-      .split('')
+    // An accent written as a mark of its own goes with the letter it is on.
+    return [...value.replace(/(\p{L})\p{M}+/gu, '$1')]
       .map((ch) => {
         seed = (seed * 1664525 + 1013904223) & 0x7fffffff;
-        if (/[0-9]/.test(ch)) {
+        if (/\p{N}/u.test(ch)) {
           return String(seed % 10);
         }
-        if (/[A-Z]/.test(ch)) {
+        if (/\p{Lu}/u.test(ch)) {
           return String.fromCharCode(65 + (seed % 26));
         }
-        if (/[a-z]/.test(ch)) {
+        if (/\p{L}/u.test(ch)) {
           return String.fromCharCode(97 + (seed % 26));
         }
         return ch;
