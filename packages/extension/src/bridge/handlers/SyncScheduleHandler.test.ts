@@ -14,6 +14,7 @@ function createMockDeps(): HandlerDeps & {
 } {
   let idCounter = 0;
   const store = new Map<string, string>();
+  const categories = new Map<string, string>();
   const posted: Array<{ type: string; payload: unknown }> = [];
 
   const deps = {
@@ -31,18 +32,27 @@ function createMockDeps(): HandlerDeps & {
         const raw = store.get(key);
         return raw ? JSON.parse(raw) : undefined;
       }),
-      set: vi.fn((key: string, value: unknown) => {
+      set: vi.fn((key: string, value: unknown, category = 'general') => {
         store.set(key, JSON.stringify(value));
+        categories.set(key, category);
       }),
       delete: vi.fn((key: string) => {
         const existed = store.has(key);
         store.delete(key);
+        categories.delete(key);
         return existed;
       }),
       getKeysByPrefix: vi.fn((prefix: string) =>
         [...store.keys()].filter((k) => k.startsWith(prefix)),
       ),
-      getByCategory: vi.fn(() => ({})),
+      // The schedules are listed by category, as the real store lists them.
+      getByCategory: vi.fn((category: string) =>
+        Object.fromEntries(
+          [...store]
+            .filter(([key]) => categories.get(key) === category)
+            .map(([key, raw]) => [key, JSON.parse(raw) as unknown]),
+        ),
+      ),
       has: vi.fn((key: string) => store.has(key)),
     } as unknown as HandlerDeps['configStore'],
     secretVault: {} as unknown as HandlerDeps['secretVault'],

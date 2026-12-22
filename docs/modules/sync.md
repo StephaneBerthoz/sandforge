@@ -275,7 +275,9 @@ Before execution, the Review step shows:
 - The check runs every 60 seconds and fires each schedule whose cron time has
   passed, once, however long the editor was closed and however many VS Code
   windows are open: the windows of one machine share which of them makes each
-  run, as they do for pipeline triggers.
+  run, as they do for pipeline triggers. A schedule deleted, switched off or
+  edited in one window counts in the others from their next check, and a
+  change made while its run goes is kept once the run ends.
 - When the configuration a schedule names has since been deleted, the run is
   recorded as a failure at each of its run times, the next run time moves on, and
   -- if the schedule asks to be told about failures -- a notification says which

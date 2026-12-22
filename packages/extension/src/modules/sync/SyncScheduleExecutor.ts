@@ -60,6 +60,12 @@ export class SyncScheduleExecutor {
   private lastPrune = 0;
   /** Schedules whose run this window started and has not seen finish. */
   private readonly running = new Set<string>();
+  /**
+   * The stored next run of each schedule whose start another window claimed:
+   * this window moved on to the next one without saving it, and keeps it
+   * until that window saves its own.
+   */
+  private readonly passed = new Map<string, string>();
 
   /** @param deps - Injected dependencies for testability. */
   constructor(deps: SyncScheduleExecutorDeps) {
@@ -125,6 +131,53 @@ export class SyncScheduleExecutor {
     return corrected;
   }
 
+  /**
+   * The schedules as the store holds them now: one deleted, switched off or
+   * edited in another window counts from this window's next tick. Read once
+   * at the start, a schedule deleted or switched off in one window ran on in
+   * the others, which saved it back after the run.
+   */
+  private reload(now: number): void {
+    const stored = this.deps.scheduleStore.loadAll();
+    const ids = new Set(stored.map((entry) => entry.id));
+    for (const id of this.schedules.keys()) {
+      if (!ids.has(id)) this.schedules.delete(id);
+    }
+    for (const entry of stored) {
+      const mine = this.schedules.get(entry.id);
+      if (mine && entry.nextRunAt !== undefined && this.passed.get(entry.id) === entry.nextRunAt) {
+        this.schedules.set(entry.id, { ...entry, nextRunAt: mine.nextRunAt });
+        continue;
+      }
+      this.passed.delete(entry.id);
+      this.schedules.set(entry.id, this.withPlausibleNextRun(entry, now));
+    }
+  }
+
+  /**
+   * Save what a start came to into the schedule as it is stored now, its next
+   * run computed from the expression stored: an edit made in the meantime is
+   * kept, and a schedule deleted meanwhile is not saved back.
+   */
+  private settle(
+    id: string,
+    outcome: Pick<SyncScheduleEntry, 'lastRunAt' | 'lastResult' | 'updatedAt'>,
+  ): void {
+    const current = this.deps.scheduleStore.loadAll().find((entry) => entry.id === id);
+    if (!current) {
+      this.schedules.delete(id);
+      this.deps.log(`[SyncScheduleExecutor] ${id} was deleted while it ran: nothing saved`);
+      return;
+    }
+    const settled: SyncScheduleEntry = {
+      ...current,
+      ...outcome,
+      nextRunAt: this.computeNextRunAt(current.cron, current.timezone),
+    };
+    this.schedules.set(id, settled);
+    this.deps.scheduleStore.save(settled);
+  }
+
   /** Stop the tick loop. */
   stop(): void {
     if (this.checkInterval) {
@@ -152,6 +205,7 @@ export class SyncScheduleExecutor {
     }
 
     this.lastTickTime = currentTime;
+    this.reload(currentTime);
     if (currentTime - this.lastPrune >= PRUNE_INTERVAL_MS) {
       this.lastPrune = currentTime;
       this.claims.prune(CLAIM_LIFETIME_MS);
@@ -187,6 +241,7 @@ export class SyncScheduleExecutor {
         this.deps.log(
           `[SyncScheduleExecutor] ${schedule.id} due at ${schedule.nextRunAt} is run by another window`,
         );
+        this.passed.set(schedule.id, schedule.nextRunAt);
         schedule.nextRunAt = this.computeNextRunAt(schedule.cron, schedule.timezone);
         continue;
       }
@@ -200,11 +255,11 @@ export class SyncScheduleExecutor {
         this.deps.log(
           `[SyncScheduleExecutor] config not found for schedule ${schedule.id} (configId=${schedule.configId})`,
         );
-        schedule.lastRunAt = new Date(currentTime).toISOString();
-        schedule.lastResult = 'failure';
-        schedule.nextRunAt = this.computeNextRunAt(schedule.cron, schedule.timezone);
-        schedule.updatedAt = new Date(currentTime).toISOString();
-        this.deps.scheduleStore.save(schedule);
+        this.settle(schedule.id, {
+          lastRunAt: new Date(currentTime).toISOString(),
+          lastResult: 'failure',
+          updatedAt: new Date(currentTime).toISOString(),
+        });
 
         if (schedule.notifyOnFailure) {
           this.deps.notificationCenter.notify(
@@ -224,16 +279,16 @@ export class SyncScheduleExecutor {
       this.running.add(schedule.id);
       try {
         const result = await this.deps.onExecute(config);
-        schedule.lastRunAt = new Date(currentTime).toISOString();
-        // Stored as its status, a cancelled run read as partial on the
-        // schedule's badge, as though some of its records had been refused.
         // One refused for another run of its configuration still going made
         // no run, and none failed: that one copies what it would have.
         const skipped = result.refusedCode === SYNC_ALREADY_RUNNING;
-        schedule.lastResult = skipped ? 'skipped' : result.cancelled ? 'cancelled' : result.status;
-        schedule.nextRunAt = this.computeNextRunAt(schedule.cron, schedule.timezone);
-        schedule.updatedAt = new Date(currentTime).toISOString();
-        this.deps.scheduleStore.save(schedule);
+        this.settle(schedule.id, {
+          lastRunAt: new Date(currentTime).toISOString(),
+          // Stored as its status, a cancelled run read as partial on the
+          // schedule's badge, as though some of its records had been refused.
+          lastResult: skipped ? 'skipped' : result.cancelled ? 'cancelled' : result.status,
+          updatedAt: new Date(currentTime).toISOString(),
+        });
 
         // The engine answers a run that failed (connection, Bulk API) with a
         // failure-status result instead of rejecting, so it is reported here
@@ -283,11 +338,11 @@ export class SyncScheduleExecutor {
           this.deps.notificationCenter.notify('success', 'Sync schedule completed', schedule.name);
         }
       } catch (err: unknown) {
-        schedule.lastRunAt = new Date(currentTime).toISOString();
-        schedule.lastResult = 'failure';
-        schedule.nextRunAt = this.computeNextRunAt(schedule.cron, schedule.timezone);
-        schedule.updatedAt = new Date(currentTime).toISOString();
-        this.deps.scheduleStore.save(schedule);
+        this.settle(schedule.id, {
+          lastRunAt: new Date(currentTime).toISOString(),
+          lastResult: 'failure',
+          updatedAt: new Date(currentTime).toISOString(),
+        });
 
         if (schedule.notifyOnFailure) {
           const errorMsg = err instanceof Error ? err.message : String(err);

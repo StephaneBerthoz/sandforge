@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { SyncScheduleExecutor } from './SyncScheduleExecutor';
 import type { SyncScheduleExecutorDeps } from './SyncScheduleExecutor';
-import type { SyncScheduleStore } from './SyncScheduleStore';
+import { SyncScheduleStore } from './SyncScheduleStore';
+import { ConfigStore } from '../../core/storage/ConfigStore';
+import type { ConfigEntry } from '../../core/storage/ConfigStoreBackend';
 import type { SyncScheduleEntry, SyncConfig, SyncExecutionResult } from '@sandforge/shared';
 import { memoryTriggerClaims } from '../automation/TriggerClaims';
 
@@ -58,6 +60,26 @@ function createSuccessResult(): SyncExecutionResult {
     duration: 5000,
     timestamp: '2026-03-27T12:00:05Z',
   };
+}
+
+/** What the executor last saved of a schedule. */
+function lastSaved(deps: SyncScheduleExecutorDeps): SyncScheduleEntry | undefined {
+  return vi.mocked(deps.scheduleStore.save).mock.calls.at(-1)?.[0];
+}
+
+/** A store over data held in memory, as every window's store reads it, holding `entries`. */
+function storeHolding(entries: SyncScheduleEntry[]): SyncScheduleStore {
+  let data: Record<string, ConfigEntry> = {};
+  const store = new SyncScheduleStore(
+    new ConfigStore({
+      getData: () => data,
+      setData: (next: Record<string, ConfigEntry>) => {
+        data = next;
+      },
+    }),
+  );
+  for (const entry of entries) store.save(entry);
+  return store;
 }
 
 function createMockDeps(overrides?: Partial<SyncScheduleExecutorDeps>): SyncScheduleExecutorDeps {
@@ -385,6 +407,112 @@ describe('SyncScheduleExecutor', () => {
     });
   });
 
+  describe('two windows over the schedules they share', () => {
+    /** The data every window's store reads, and a window over it with the claims they share. */
+    function machine() {
+      let data: Record<string, ConfigEntry> = {};
+      const backend = {
+        getData: () => data,
+        setData: (next: Record<string, ConfigEntry>) => {
+          data = next;
+        },
+      };
+      const claims = memoryTriggerClaims();
+      const window = (onExecute: SyncScheduleExecutorDeps['onExecute']) => {
+        // One store per window, over the data they share.
+        const store = new SyncScheduleStore(new ConfigStore(backend));
+        const deps = createMockDeps({ scheduleStore: store, onExecute, claims });
+        return { store, executor: new SyncScheduleExecutor(deps) };
+      };
+      return { window };
+    }
+
+    it.each(['deleted', 'switched off'] as const)(
+      'runs nothing from another window once %s in one',
+      async (gesture) => {
+        const { window } = machine();
+        const runA = vi.fn(async () => createSuccessResult());
+        const runB = vi.fn(async () => createSuccessResult());
+        const a = window(runA);
+        const b = window(runB);
+        a.store.save(createScheduleEntry({ nextRunAt: '2026-03-27T09:00:00.000Z' }));
+        a.executor.start();
+        b.executor.start();
+
+        if (gesture === 'deleted') a.executor.delete('sched-1');
+        else a.executor.toggle('sched-1', false);
+        await a.executor.tick();
+        await b.executor.tick();
+        a.executor.stop();
+        b.executor.stop();
+
+        expect(runA).not.toHaveBeenCalled();
+        expect(runB).not.toHaveBeenCalled();
+        expect(b.store.list().map((e) => [e.id, e.enabled])).toEqual(
+          gesture === 'deleted' ? [] : [['sched-1', false]],
+        );
+        expect(b.executor.getSchedules().map((e) => e.id)).toEqual(
+          gesture === 'deleted' ? [] : ['sched-1'],
+        );
+      },
+    );
+
+    it('runs a schedule edited in another window at its new time', async () => {
+      const { window } = machine();
+      const run = vi.fn(async () => createSuccessResult());
+      const a = window(vi.fn(async () => createSuccessResult()));
+      const b = window(run);
+      a.store.save(createScheduleEntry({ nextRunAt: '2026-03-27T09:00:00.000Z' }));
+      a.executor.start();
+      b.executor.start();
+
+      // Moved to 13:00 in the first window, after 12:00 now: not due.
+      a.executor.upsert({ ...createScheduleEntry(), cron: '0 13 * * *' });
+      await b.executor.tick();
+      b.executor.stop();
+      a.executor.stop();
+
+      expect(run).not.toHaveBeenCalled();
+      expect(b.executor.getSchedule('sched-1')?.cron).toBe('0 13 * * *');
+    });
+
+    it('saves nothing of a run whose schedule was deleted while it went', async () => {
+      const { window } = machine();
+      let finish: (result: SyncExecutionResult) => void = () => {};
+      const a = window(() => new Promise((resolve) => (finish = resolve)));
+      a.store.save(createScheduleEntry({ nextRunAt: '2026-03-27T09:00:00.000Z' }));
+      a.executor.start();
+
+      const ticking = a.executor.tick();
+      a.executor.delete('sched-1');
+      finish(createSuccessResult());
+      await ticking;
+      a.executor.stop();
+
+      expect(a.store.list()).toEqual([]);
+      expect(a.executor.getSchedules()).toEqual([]);
+    });
+
+    it("keeps an edit made while its run went, with the run's result", async () => {
+      const { window } = machine();
+      let finish: (result: SyncExecutionResult) => void = () => {};
+      const a = window(() => new Promise((resolve) => (finish = resolve)));
+      const b = window(vi.fn(async () => createSuccessResult()));
+      a.store.save(createScheduleEntry({ nextRunAt: '2026-03-27T09:00:00.000Z' }));
+      a.executor.start();
+      b.executor.start();
+
+      const ticking = a.executor.tick();
+      b.executor.toggle('sched-1', false);
+      finish(createSuccessResult());
+      await ticking;
+      a.executor.stop();
+      b.executor.stop();
+
+      expect(a.store.load('sched-1')).toMatchObject({ enabled: false, lastResult: 'success' });
+    });
+  });
+
   describe('toggle', () => {
     it('should re-enable a schedule and recompute nextRunAt', () => {
       executor.upsert(createScheduleEntry({ enabled: false }));
@@ -538,7 +666,7 @@ describe('SyncScheduleExecutor', () => {
         'Sync schedule failed',
         'Daily Account Sync: INVALID_SESSION_ID',
       );
-      expect(entry.lastResult).toBe('failure');
+      expect(lastSaved(deps)?.lastResult).toBe('failure');
     });
 
     it('stays quiet about a failed run when only completion was asked for', async () => {
@@ -617,7 +745,7 @@ describe('SyncScheduleExecutor', () => {
         'Sync schedule completed with errors',
         'Daily Account Sync: REQUIRED_FIELD_MISSING: LastName',
       );
-      expect(entry.lastResult).toBe('partial');
+      expect(lastSaved(deps)?.lastResult).toBe('partial');
     });
 
     it('announces a run whose read of an object the bound cut as one that copied part, not as one whose records failed', async () => {
@@ -662,7 +790,7 @@ describe('SyncScheduleExecutor', () => {
             'to A sample that fits the target.',
         ],
       ]);
-      expect(entry.lastResult).toBe('partial');
+      expect(lastSaved(deps)?.lastResult).toBe('partial');
     });
 
     it.each([
@@ -748,7 +876,7 @@ describe('SyncScheduleExecutor', () => {
         ],
       ]);
       // Stored as its partial status, the schedule's badge read "Partial".
-      expect(entry.lastResult).toBe('cancelled');
+      expect(lastSaved(deps)?.lastResult).toBe('cancelled');
     });
   });
 
@@ -840,10 +968,9 @@ describe('SyncScheduleExecutor', () => {
     it('runs nothing on it, and has it computed again and saved, once', async () => {
       // `new Date('not a date')` is NaN, which no time is greater than: the
       // tick read the schedule as due and started a sync.
-      deps = createMockDeps();
-      vi.mocked(deps.scheduleStore.loadAll).mockReturnValue([
-        createScheduleEntry({ nextRunAt: 'not a date' }),
-      ]);
+      const store = storeHolding([createScheduleEntry({ nextRunAt: 'not a date' })]);
+      vi.spyOn(store, 'save');
+      deps = createMockDeps({ scheduleStore: store });
       executor = new SyncScheduleExecutor(deps);
       executor.start();
 
