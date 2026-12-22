@@ -35,7 +35,13 @@ import type { Connection } from 'jsforce';
 import { askSf } from '../src/core/connection/sfRun.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { SfSessionError } from './sfFailure.js';
-import { cleanupExitCode, cleanupSoql, main, sinceClause } from './sandforge-cleanup';
+import {
+  cleanupExitCode,
+  cleanupSoql,
+  main,
+  sinceClause,
+  type CleanupObject,
+} from './sandforge-cleanup';
 import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 
 const mockAskSf = vi.mocked(askSf);
@@ -242,6 +248,71 @@ describe('sandforge-cleanup', () => {
 
       expect(deletes).toEqual([200, 200, 50]);
       expect(printed).toContain(`  ${'Case'.padEnd(40)} 450  deleted 450`);
+    });
+
+    it.each([
+      // Broken once it was out, the call may have deleted what it sent.
+      ['ECONNRESET', { unconfirmed: 50 }, 'the 50 record(s) of that call may have been deleted'],
+      // Refused by the target, it deleted nothing.
+      ['INVALID_FIELD: no such field', {}, 'INVALID_FIELD: no such field'],
+    ])(
+      'counts the records deleted before a later call failed: %s',
+      async (thrown, uncertain, said) => {
+        const ids = Array.from({ length: 450 }, (_, i) => `500${String(i).padStart(12, '0')}AAA`);
+        const calls: number[] = [];
+        const before = trail().length;
+        org(
+          { IsSandbox: true },
+          (sent) => {
+            calls.push(sent.length);
+            if (calls.length === 3) throw new Error(thrown);
+            return sent.map((id) => ({ id, success: true, errors: [] }));
+          },
+          ids,
+        );
+
+        await run(argv('--objects', 'Case', '--max', '450', '--json'));
+
+        expect(process.exitCode).toBe(1);
+        process.exitCode = undefined;
+        expect(calls).toEqual([200, 200, 50]);
+        const answer = JSON.parse(stdout) as { deleted: number; objects: CleanupObject[] };
+        expect(answer.deleted).toBe(400);
+        expect(answer.objects[0]).toMatchObject({
+          found: 450,
+          deleted: 400,
+          failed: 0,
+          ...uncertain,
+        });
+        expect(answer.objects[0]?.error).toContain(said);
+        expect(trail().slice(before)).toMatchObject([{ objects: [{ deleted: 400 }] }]);
+      },
+    );
+
+    it('says how many records it never sent once a call failed', async () => {
+      const ids = Array.from({ length: 450 }, (_, i) => `500${String(i).padStart(12, '0')}AAA`);
+      org(
+        { IsSandbox: true },
+        () => {
+          throw new Error('ECONNRESET');
+        },
+        ids,
+      );
+
+      await run(argv('--objects', 'Case', '--max', '450', '--json'));
+      process.exitCode = undefined;
+
+      expect((JSON.parse(stdout) as { objects: CleanupObject[] }).objects[0]).toEqual({
+        objectApiName: 'Case',
+        found: 450,
+        deleted: 0,
+        failed: 0,
+        unconfirmed: 200,
+        notSent: 250,
+        error:
+          'ECONNRESET; the 200 record(s) of that call may have been deleted all the same; ' +
+          '250 record(s) were never sent',
+      });
     });
 
     /**

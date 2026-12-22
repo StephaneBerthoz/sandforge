@@ -32,6 +32,7 @@
  *     --target TARGET-DEV --since today --dry-run
  */
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../src/core/common/soqlValidator.js';
+import { whatTheWriteLeft } from '../src/core/common/thrownWrite.js';
 import { queryAllPages } from '../src/modules/forge/queryAllPages.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { refuseProductionTarget } from './targetKind.js';
@@ -334,8 +335,30 @@ export interface CleanupObject {
   notPresent?: true;
   /** It holds more than `--max` of them: the rest is left. */
   pastMax?: true;
+  /**
+   * Of a delete that stopped part way, the records of the call that failed
+   * once it was out: they may have been deleted, and are not counted so.
+   */
+  unconfirmed?: number;
+  /** Of a delete that stopped part way, the records never sent. */
+  notSent?: number;
   /** Why the object could not be read or deleted. */
   error?: string;
+}
+
+/** The most records one delete request takes: Salesforce refuses more. */
+const DELETES_PER_CALL = 200;
+
+/** Why a delete stopped, in the target's words, and what it left unknown or unsent. */
+function stoppedWords(err: unknown, outcome: CleanupObject): string {
+  const words = [(err instanceof Error ? err.message : String(err)).slice(0, 200)];
+  if (outcome.unconfirmed !== undefined) {
+    words.push(
+      `the ${outcome.unconfirmed} record(s) of that call may have been deleted all the same`,
+    );
+  }
+  if (outcome.notSent !== undefined) words.push(`${outcome.notSent} record(s) were never sent`);
+  return words.join('; ');
 }
 
 /** Reasons a refused delete prints; the others are counted. */
@@ -522,15 +545,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       const objectName = outcome.objectApiName;
       const ids = found.get(objectName);
       if (args.dryRun || !ids) continue;
-      try {
-        await deleteObject(objectName, ids, outcome);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        // Any other error leaves the object's records where they were, and the
-        // run did not do what it was asked: it printed a red line and exited 0.
-        outcome.error = msg;
-        say(`  ${objectName.padEnd(40)} ERROR: ${msg.slice(0, 200)}`);
-      }
+      await deleteObject(objectName, ids, outcome);
     }
   } finally {
     if (held) {
@@ -555,23 +570,44 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     );
   }
 
-  /** Delete one object's records, and say what became of them. */
+  /**
+   * Delete one object's records, 200 to a request, and say what became of
+   * them. Each answer is counted as it comes: handed to jsforce whole, the
+   * records of a call that failed took with them the answers of the calls
+   * before it, and 400 records deleted were said to be none.
+   */
   async function deleteObject(
     objectName: string,
     ids: string[],
     outcome: CleanupObject,
   ): Promise<void> {
-    // 200 to a request: jsforce sends every id in one unless it may split
-    // them, and Salesforce refuses a delete of more than 200 records.
-    const delResult = await conn.sobject(objectName).destroy(ids, { allowRecursive: true });
-    const arr = (Array.isArray(delResult) ? delResult : [delResult]) as DeleteAnswer[];
-    outcome.deleted = arr.filter((r) => r.success).length;
-    outcome.failed = arr.length - outcome.deleted;
-    const reasons = reasonsOf(arr);
+    const refused: DeleteAnswer[] = [];
+    for (let at = 0; at < ids.length && outcome.error === undefined; at += DELETES_PER_CALL) {
+      const part = ids.slice(at, at + DELETES_PER_CALL);
+      try {
+        const answer = await conn.sobject(objectName).destroy(part);
+        const answers = (Array.isArray(answer) ? answer : [answer]) as DeleteAnswer[];
+        for (const each of answers) {
+          if (each.success) outcome.deleted++;
+          else refused.push(each);
+        }
+      } catch (err: unknown) {
+        // The object's delete ends there: the next call would most likely
+        // meet the same end. What went before it stays counted.
+        if (whatTheWriteLeft(err) === 'may-have-written') outcome.unconfirmed = part.length;
+        const left = ids.length - at - part.length;
+        if (left > 0) outcome.notSent = left;
+        outcome.error = stoppedWords(err, outcome);
+      }
+    }
+    outcome.failed = refused.length;
+    const reasons = reasonsOf(refused);
     if (reasons.length > 0) outcome.reasons = reasons;
     const failTag = outcome.failed > 0 ? `  \x1b[31m(${outcome.failed} failed)\x1b[0m` : '';
     say(`  ${objectName.padEnd(40)} ${ids.length}  deleted ${outcome.deleted}${failTag}`);
     for (const reason of reasons) say(`      ${reason.slice(0, 200)}`);
+    // The run did not do what it was asked: the line names it, and it exits 1.
+    if (outcome.error !== undefined) say(`      ERROR: ${outcome.error}`);
   }
 
   const foundTotal = objects.reduce((sum, o) => sum + o.found, 0);
