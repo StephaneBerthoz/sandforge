@@ -49,7 +49,7 @@ import {
   type RewindErasedSince,
   type RewindMaskedSince,
 } from '@sandforge/shared';
-import { comparedFields } from './checkpointFields.js';
+import { comparedFields, spokenForFields } from './checkpointFields.js';
 import {
   CHECKPOINT_FILE_MODE,
   defaultCheckpointStoreRoot,
@@ -220,6 +220,12 @@ export function changedSince(
         `${object.objectApiName}.${field}`.toLowerCase(),
         `${object.objectApiName}.${field}`,
       );
+    }
+    // A masking of the total price of an opportunity product changed its unit
+    // price too, which is the one a rewind would write back.
+    for (const [other, field] of spokenForFields(object.objectApiName, object.fields)) {
+      const named = compared.get(`${object.objectApiName}.${field}`.toLowerCase());
+      if (named !== undefined) compared.set(`${object.objectApiName}.${other}`.toLowerCase(), named);
     }
   }
   const masked = new Set<string>();

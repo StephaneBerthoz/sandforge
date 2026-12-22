@@ -28,7 +28,7 @@
  */
 
 import * as z from 'zod';
-import type { CheckpointObject } from '@sandforge/shared';
+import { EXCLUSIVE_FIELD_GROUPS, type CheckpointObject } from '@sandforge/shared';
 import { CrudFlsGuard } from '../../core/metadata/CrudFlsGuard.js';
 import type { ObjectDescribe } from '../../core/metadata/describeTypes.js';
 import {
@@ -477,10 +477,38 @@ function isValueColumn(objectApiName: string, field: string): boolean {
 }
 
 /**
+ * The fields of a snapshot another one it holds speaks for, in lower case,
+ * each with that other: of an opportunity product's unit price and total
+ * price, the org works one out from the other and refuses a record sent with
+ * both.
+ *
+ * Told on all the snapshot holds, before any field is set aside: with the
+ * unit price left out because it was masked since, a total price written back
+ * would have the org work the real one out again.
+ */
+export function spokenForFields(
+  objectApiName: string,
+  snapshotFields: readonly string[],
+): ReadonlyMap<string, string> {
+  const spokenFor = new Map<string, string>();
+  for (const group of EXCLUSIVE_FIELD_GROUPS) {
+    if (group.objectApiName !== objectApiName) continue;
+    const [kept, ...others] = group.fields.flatMap((name) => {
+      const held = snapshotFields.find((field) => field.toLowerCase() === name.toLowerCase());
+      return held === undefined ? [] : [held];
+    });
+    if (kept === undefined) continue;
+    for (const other of others) spokenFor.set(other.toLowerCase(), kept);
+  }
+  return spokenFor;
+}
+
+/**
  * The fields of a snapshot a comparison with the org reads: its values, less
- * the stamps, the person flag and a file's witnesses, and less the fields its
- * owner chose not to compare — those an automation sets again on every save
- * would otherwise keep every rewind partial.
+ * the stamps, the person flag and a file's witnesses, less those another of
+ * its fields speaks for, and less the fields its owner chose not to compare —
+ * those an automation sets again on every save would otherwise keep every
+ * rewind partial.
  */
 export function comparedFields(
   objectApiName: string,
@@ -488,8 +516,12 @@ export function comparedFields(
   ignoredFields: readonly string[],
 ): string[] {
   const ignored = ignoredFieldsOf(objectApiName, ignoredFields);
+  const spokenFor = spokenForFields(objectApiName, snapshotFields);
   return snapshotFields.filter(
-    (field) => isValueColumn(objectApiName, field) && !ignored.has(field.toLowerCase()),
+    (field) =>
+      isValueColumn(objectApiName, field) &&
+      !spokenFor.has(field.toLowerCase()) &&
+      !ignored.has(field.toLowerCase()),
   );
 }
 
@@ -517,8 +549,8 @@ export interface RestoreAllowListInput {
 
 /**
  * The fields a rewind may write back to one object: those of the snapshot the
- * org still has, that the user may edit, that its owner did not choose to
- * stop comparing, and, of a classic encrypted field, only one the user reads
+ * org still has, that the user may edit, that no other field speaks for, that
+ * its owner did not choose to stop comparing, and, of a classic encrypted field, only one the user reads
  * in clear — read masked, its value now would be compared with the
  * checkpoint's as a difference, kept masked as the value from before the
  * rewind, and written back so by an undo.
@@ -529,11 +561,13 @@ export interface RestoreAllowListInput {
  */
 export async function restoreAllowList(input: RestoreAllowListInput): Promise<RestoreAllowList> {
   const ignored = ignoredFieldsOf(input.objectApiName, input.ignoredFields);
+  const spokenFor = spokenForFields(input.objectApiName, input.snapshotFields);
   const byName = fieldsByName(input.described);
   const notWritten: RestoreAllowList['notWritten'] = [];
   const present: string[] = [];
   for (const field of input.snapshotFields) {
     if (!isValueColumn(input.objectApiName, field)) continue;
+    if (spokenFor.has(field.toLowerCase())) continue;
     if (ignored.has(field.toLowerCase())) notWritten.push({ field, reason: 'ignored' });
     // Deleted since, or hidden since by field-level security: the describe
     // lists neither, and the org refuses a query or an update that names it.

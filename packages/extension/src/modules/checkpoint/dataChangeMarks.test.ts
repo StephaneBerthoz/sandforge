@@ -148,6 +148,21 @@ describe('changedSince', () => {
     expect(since.erasedSince).toBeUndefined();
   });
 
+  it('names the unit price of an opportunity product whose total price was masked, the org having worked it out again', () => {
+    const lines = {
+      ...checkpoint,
+      objects: [
+        { objectApiName: 'OpportunityLineItem', fields: ['Id', 'UnitPrice', 'TotalPrice'] },
+      ] as unknown as OrgCheckpoint['objects'],
+    };
+    const since = changedSince(
+      [masked('2026-11-21T10:00:00.000Z', ['OpportunityLineItem.TotalPrice'])],
+      lines,
+    );
+
+    expect(since.maskedSince?.fields).toEqual(['OpportunityLineItem.UnitPrice']);
+  });
+
   it('counts a masking that ended while the take read, which may have changed rows it read before', () => {
     const since = changedSince([masked(TAKEN_FROM, ['Contact.Email'])], checkpoint);
     expect(since.maskedSince).toBeUndefined();

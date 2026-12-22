@@ -476,6 +476,30 @@ describe('comparedFields', () => {
       'Status',
     ]);
   });
+
+  it('compares an opportunity product by its unit price alone, which the org refuses beside its total price', () => {
+    const snapshot = [...SNAPSHOT_STAMPS, 'Quantity', 'TotalPrice', 'UnitPrice'];
+
+    expect(comparedFields('OpportunityLineItem', snapshot, [])).toEqual(['Quantity', 'UnitPrice']);
+    // The pair is the opportunity product's: another object's fields of those names stay.
+    expect(comparedFields('Line__c', snapshot, [])).toEqual([
+      'Quantity',
+      'TotalPrice',
+      'UnitPrice',
+    ]);
+  });
+
+  it('compares the total price of a product whose snapshot holds no unit price', () => {
+    expect(comparedFields('OpportunityLineItem', ['Id', 'TotalPrice'], [])).toEqual(['TotalPrice']);
+  });
+
+  it('lets no total price through in place of a unit price set aside, which would work the same price out', () => {
+    expect(
+      comparedFields('OpportunityLineItem', ['Quantity', 'UnitPrice', 'TotalPrice'], [
+        'OpportunityLineItem.UnitPrice',
+      ]),
+    ).toEqual(['Quantity']);
+  });
 });
 
 describe('restoreAllowList', () => {
@@ -558,6 +582,22 @@ describe('restoreAllowList', () => {
 
     expect(fields).not.toContain('Ssn__c');
     expect(notWritten).toContainEqual({ field: 'Ssn__c', reason: 'encrypted' });
+  });
+
+  it('writes back one of the two prices of an opportunity product, never both', async () => {
+    const { fields, notWritten } = await restoreAllowList({
+      objectApiName: 'OpportunityLineItem',
+      snapshotFields: ['Id', 'TotalPrice', 'UnitPrice'],
+      described: described('OpportunityLineItem', [
+        writable('UnitPrice', 'currency'),
+        writable('TotalPrice', 'currency'),
+      ]),
+      ignoredFields: [],
+      viewsEncryptedData: true,
+    });
+
+    expect(fields).toEqual(['UnitPrice']);
+    expect(notWritten).toEqual([]);
   });
 
   it('matches the snapshot’s fields with the describe whatever their case', async () => {
