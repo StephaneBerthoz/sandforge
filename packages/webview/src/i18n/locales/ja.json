@@ -903,6 +903,12 @@
           "length_exceeded": "文字数超過",
           "duplicate_external_id": "外部 ID の重複",
           "invalid_picklist": "無効な選択リスト値"
+        },
+        "expected": {
+          "number": "数値は小数点にピリオドを使い、スペースなしで入力してください: 1234.56",
+          "date": "日付は年-月-日の形式で入力してください: 2026-12-31",
+          "datetime": "日時は 2026-12-31T14:30:00Z のように入力してください",
+          "checkbox": "true または false と入力してください"
         }
       },
       "wizard": {

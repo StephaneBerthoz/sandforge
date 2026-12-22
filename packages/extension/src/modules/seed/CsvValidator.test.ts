@@ -51,6 +51,66 @@ describe('CsvValidator', () => {
     expect(result.errors[0].row).toBe(1);
   });
 
+  it('refuses local numbers, dates and checkboxes the import would send as text, each under the form its field takes', () => {
+    // `parseFloat('12,5')` is 12, and no date or checkbox was read: all four
+    // were said valid, then refused by the org.
+    const types = {
+      AnnualRevenue: 'currency',
+      Qty__c: 'double',
+      CloseDate: 'date',
+      Due__c: 'datetime',
+      Active__c: 'boolean',
+    };
+    const fields = Object.entries(types).map(([name, type]) =>
+      makeField({ name, type, length: 0 }),
+    );
+    const mappings = Object.entries(types).map(([name, type]) => makeMapping(name, name, type, 0));
+    const records = [
+      {
+        AnnualRevenue: '1 234,56',
+        Qty__c: '12 rue X',
+        CloseDate: '31/12/2026',
+        Due__c: '2026-12-31 10:00',
+        Active__c: 'VRAI',
+      },
+      {
+        AnnualRevenue: '1234.56',
+        Qty__c: 'null',
+        CloseDate: '2026-12-31',
+        Due__c: '2026-12-31T10:00:00.000+0000',
+        Active__c: 'TRUE',
+      },
+    ];
+
+    const result = validator.validate(records, mappings, fields);
+
+    expect(result.errors.map((e) => [e.row, e.column, e.errorType, e.expected])).toEqual([
+      [1, 'AnnualRevenue', 'type_mismatch', 'number'],
+      [1, 'Qty__c', 'type_mismatch', 'number'],
+      [1, 'CloseDate', 'type_mismatch', 'date'],
+      [1, 'Due__c', 'type_mismatch', 'datetime'],
+      [1, 'Active__c', 'type_mismatch', 'checkbox'],
+    ]);
+    expect(result.errors[0].message).toContain('1234.56');
+  });
+
+  it('reads null as the import does, emptying the field: missing on a required one alone', () => {
+    const picklistValues = [{ value: 'Hot', active: true }];
+    const fields = [
+      makeField({ name: 'LastName', type: 'string', nillable: false }),
+      makeField({ name: 'Rating', type: 'picklist', picklistValues }),
+    ];
+    const mappings = [
+      makeMapping('LastName', 'LastName', 'string'),
+      makeMapping('Rating', 'Rating', 'picklist'),
+    ];
+
+    const result = validator.validate([{ LastName: 'null', Rating: 'null' }], mappings, fields);
+    expect(result.errors.map((e) => [e.column, e.errorType])).toEqual([
+      ['LastName', 'missing_required'],
+    ]);
+  });
+
   it('detects missing required fields', () => {
     const fields = [
       makeField({ name: 'Name', type: 'string', nillable: false, defaultValue: null }),

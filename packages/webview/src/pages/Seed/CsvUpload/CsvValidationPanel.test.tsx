@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '../../../i18n/index';
 import { CsvValidationPanel } from './CsvValidationPanel';
-import type { CsvValidationResult } from '@sandforge/shared';
+import type { CsvCellForm, CsvValidationResult } from '@sandforge/shared';
 
 describe('CsvValidationPanel', () => {
   const onBack = vi.fn();
@@ -63,6 +63,32 @@ describe('CsvValidationPanel', () => {
     expect(screen.getByText('Type Mismatch (2)')).toBeDefined();
     // Should show Missing Required group with count 1
     expect(screen.getByText('Missing Required (1)')).toBeDefined();
+  });
+
+  it('says in the page’s words how to write a number, a date and a checkbox the check refused', () => {
+    const misread = (row: number, expected: CsvCellForm, value: string) => ({
+      row,
+      column: 'Col',
+      field: 'Col__c',
+      errorType: 'type_mismatch' as const,
+      message: 'The words of the extension',
+      expected,
+      value,
+    });
+    render(
+      <CsvValidationPanel
+        validationResult={{
+          valid: false,
+          errors: [misread(1, 'number', '12,5'), misread(2, 'date', '31/12/2026')],
+          warningCount: 0,
+        }}
+        onBack={onBack}
+        onProceed={onProceed}
+      />,
+    );
+    expect(screen.getByText('Write the number with a dot and no spaces: 1234.56')).toBeDefined();
+    expect(screen.getByText('Write the date as year-month-day: 2026-12-31')).toBeDefined();
+    expect(screen.queryByText('The words of the extension')).toBeNull();
   });
 
   it('should show "Proceed Anyway" only when error rate is low', () => {

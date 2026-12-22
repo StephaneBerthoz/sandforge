@@ -72,6 +72,7 @@ import {
 } from './SeedOpsHandler.js';
 import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
 import { CsvValidator } from '../../modules/seed/CsvValidator.js';
+import { csvCellValue } from '../../modules/seed/csvCells.js';
 import type { DescribeField } from '../../modules/seed/describeField.js';
 import { BulkDataWriter } from '../../modules/sync/BulkDataWriter.js';
 import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
@@ -1075,7 +1076,7 @@ export class SeedCsvHandler implements DomainHandler {
  * Build a Salesforce record from a CSV row using the column mappings.
  * Unmapped columns (empty `sfFieldApiName`) and empty cells are skipped so
  * Salesforce defaults/required-field validation apply. Cell values are
- * coerced by {@link coerceCellValue} ('true'/'false'/'null'/numeric strings)
+ * coerced by {@link csvCellValue} ('true'/'false'/'null'/numeric strings)
  * so REST writes get proper JSON primitives.
  */
 function buildSalesforceRecord(
@@ -1087,41 +1088,7 @@ function buildSalesforceRecord(
     if (!mapping.sfFieldApiName) continue;
     const value = row[mapping.csvHeader];
     if (value === undefined || value === '') continue;
-    record[mapping.sfFieldApiName] = coerceCellValue(value, mapping.sfFieldType);
+    record[mapping.sfFieldApiName] = csvCellValue(value, mapping.sfFieldType);
   }
   return record;
-}
-
-/** The field types whose cells a REST write sends as JSON numbers. */
-const NUMBER_FIELD_TYPES: ReadonlySet<string> = new Set([
-  'double',
-  'int',
-  'integer',
-  'long',
-  'currency',
-  'percent',
-]);
-
-/**
- * Coerce a CSV cell string to a JSON primitive, by the type of the field it is
- * mapped to: a number for a number field, `true`/`false` for a checkbox, and
- * `null`, which empties the field, for any. Any other field — text, phone,
- * email, picklist — takes the text the file holds.
- *
- * Every cell that read as a number went as one, whatever its field: a phone
- * number written with no space (`+33612345678`, `0612345678`, the usual shape
- * of a Data Loader export) reached the neutralizer as a number, which it
- * leaves alone, and went in as the real one, its `+` or its leading 0 lost; a
- * postal code or an account number lost its leading zeros. A mapping that
- * names no type is coerced as it was.
- */
-function coerceCellValue(value: string, fieldType: string): unknown {
-  if (value === 'null') return null;
-  const type = fieldType.toLowerCase();
-  if (type !== '' && type !== 'boolean' && !NUMBER_FIELD_TYPES.has(type)) return value;
-  if (value === 'true') return true;
-  if (value === 'false') return false;
-  const num = Number(value);
-  if (!Number.isNaN(num) && value.trim() !== '') return num;
-  return value;
 }

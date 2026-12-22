@@ -1,11 +1,22 @@
-import type { CsvColumnMapping, CsvValidationError, CsvValidationResult } from '@sandforge/shared';
+import type {
+  CsvCellForm,
+  CsvColumnMapping,
+  CsvValidationError,
+  CsvValidationResult,
+} from '@sandforge/shared';
+import { misreadCsvCell } from './csvCells.js';
 import type { DescribeField } from './describeField.js';
 
 /** Maximum number of errors to collect before stopping validation. */
 const MAX_ERRORS = 100;
 
-/** Salesforce field types that represent numeric values. */
-const NUMERIC_TYPES = new Set(['double', 'currency', 'percent', 'int', 'integer']);
+/** Each form a field takes its cells in, in words. */
+const FORM_WORDS: Readonly<Record<CsvCellForm, string>> = {
+  number: 'a number with a dot and no spaces, such as 1234.56',
+  date: 'a date as year-month-day, such as 2026-12-31',
+  datetime: 'a date and time such as 2026-12-31T14:30:00Z',
+  checkbox: 'true or false',
+};
 
 /**
  * Validates CSV records against Salesforce field metadata.
@@ -19,7 +30,8 @@ export class CsvValidator {
    * Validate an array of CSV records against Salesforce field describe metadata.
    *
    * Validation rules applied per record per mapped column:
-   * 1. **Type mismatch** -- numeric field with non-parseable value.
+   * 1. **Type mismatch** -- number, date or checkbox field whose cell the import could not
+   *    write as one.
    * 2. **Missing required** -- non-nillable field with no default and empty value.
    * 3. **Length exceeded** -- value longer than field's `length` attribute.
    * 4. **Invalid picklist** -- value not in the field's picklist values (case-sensitive).
@@ -54,8 +66,11 @@ export class CsvValidator {
 
         const value = record[mapping.csvHeader] ?? '';
 
+        // The import empties the field of a cell that says `null`.
+        const empty = value === '' || value === 'null';
+
         // Missing required
-        if (value === '' && !field.nillable && field.defaultValue === null) {
+        if (empty && !field.nillable && field.defaultValue === null) {
           errors.push({
             row: rowIndex + 1,
             column: mapping.csvHeader,
@@ -67,21 +82,20 @@ export class CsvValidator {
           continue;
         }
 
-        if (value === '') continue;
+        if (empty) continue;
 
-        // Type mismatch for numeric fields
-        if (NUMERIC_TYPES.has(field.type.toLowerCase())) {
-          const parsed = parseFloat(value);
-          if (isNaN(parsed)) {
-            errors.push({
-              row: rowIndex + 1,
-              column: mapping.csvHeader,
-              field: mapping.sfFieldApiName,
-              errorType: 'type_mismatch',
-              message: `Expected numeric value for field "${mapping.sfFieldApiName}", got "${value}"`,
-              value,
-            });
-          }
+        // Type mismatch: read as the import reads the cell
+        const expected = misreadCsvCell(value, field.type);
+        if (expected) {
+          errors.push({
+            row: rowIndex + 1,
+            column: mapping.csvHeader,
+            field: mapping.sfFieldApiName,
+            errorType: 'type_mismatch',
+            message: `Field "${mapping.sfFieldApiName}" takes ${FORM_WORDS[expected]}, got "${value}"`,
+            expected,
+            value,
+          });
         }
 
         // Length exceeded

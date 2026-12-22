@@ -508,6 +508,9 @@ export interface CsvImportConfig {
   keepContactPoints?: boolean;
 }
 
+/** The form a field takes its cells in: a dot for a decimal, an ISO date, `true` or `false`. */
+export type CsvCellForm = 'number' | 'date' | 'datetime' | 'checkbox';
+
 /** Single validation error found in CSV data. */
 export interface CsvValidationError {
   row: number;
@@ -520,6 +523,8 @@ export interface CsvValidationError {
     | 'duplicate_external_id'
     | 'invalid_picklist';
   message: string;
+  /** Of a type mismatch, the form the field takes, which the page says in its language. */
+  expected?: CsvCellForm;
   value: string;
 }
 

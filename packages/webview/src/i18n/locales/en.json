@@ -968,6 +968,12 @@
           "length_exceeded": "Length Exceeded",
           "duplicate_external_id": "Duplicate External ID",
           "invalid_picklist": "Invalid Picklist Value"
+        },
+        "expected": {
+          "number": "Write the number with a dot and no spaces: 1234.56",
+          "date": "Write the date as year-month-day: 2026-12-31",
+          "datetime": "Write the date and time as in 2026-12-31T14:30:00Z",
+          "checkbox": "Write true or false"
         }
       },
       "wizard": {

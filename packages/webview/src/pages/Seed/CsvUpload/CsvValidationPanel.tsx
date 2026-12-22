@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, AlertTriangle } from 'lucide-react';
-import type { CsvValidationResult, CsvValidationError } from '@sandforge/shared';
+import type { CsvCellForm, CsvValidationResult, CsvValidationError } from '@sandforge/shared';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { Accordion } from '../../../components/ui/Accordion';
@@ -26,6 +26,14 @@ const ERROR_TYPE_KEYS: Record<CsvValidationError['errorType'], string> = {
   length_exceeded: 'seed.csv.validation.errorTypes.length_exceeded',
   duplicate_external_id: 'seed.csv.validation.errorTypes.duplicate_external_id',
   invalid_picklist: 'seed.csv.validation.errorTypes.invalid_picklist',
+};
+
+/** How to write a cell in the form its field takes: the extension's words are English. */
+const EXPECTED_KEYS: Record<CsvCellForm, string> = {
+  number: 'seed.csv.validation.expected.number',
+  date: 'seed.csv.validation.expected.date',
+  datetime: 'seed.csv.validation.expected.datetime',
+  checkbox: 'seed.csv.validation.expected.checkbox',
 };
 
 /**
@@ -104,7 +112,9 @@ export const CsvValidationPanel: React.FC<CsvValidationPanelProps> = ({
             >
               <Badge variant="default">{t('seed.csv.validation.row', { row: error.row })}</Badge>
               <span className="font-medium text-(--sf-text-primary)">{error.column}</span>
-              <span className="text-(--sf-text-secondary) truncate">{error.message}</span>
+              <span className="text-(--sf-text-secondary) truncate">
+                {error.expected ? t(EXPECTED_KEYS[error.expected]) : error.message}
+              </span>
               {/* bg-transparent: VS Code paints every <code> with textPreformat.background. */}
               {error.value && (
                 <code className="bg-transparent text-status-error text-[10px]">{error.value}</code>

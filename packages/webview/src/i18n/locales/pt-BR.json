@@ -968,6 +968,12 @@
           "length_exceeded": "Comprimento excedido",
           "duplicate_external_id": "ID externo duplicado",
           "invalid_picklist": "Valor de lista de opções inválido"
+        },
+        "expected": {
+          "number": "Escreva o número com ponto e sem espaços: 1234.56",
+          "date": "Escreva a data como ano-mês-dia: 2026-12-31",
+          "datetime": "Escreva a data e a hora como em 2026-12-31T14:30:00Z",
+          "checkbox": "Escreva true ou false"
         }
       },
       "wizard": {
