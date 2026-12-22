@@ -8,16 +8,12 @@ import type {
 } from '@sandforge/shared';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useFileSave } from '../../hooks/useFileSave';
-import { Badge } from '../../components/ui/Badge';
-import type { BadgeVariant } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
-import { Card, CardHeader, CardBody } from '../../components/ui/Card';
+import { RunOutcome, runOutcomeOf } from '../../components/ui/RunOutcome';
 import { SeedRunRemoval } from './SeedRunRemoval';
 import { PartBoundary } from '../../components/ui/PartBoundary';
-import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
-import { SeedOpenRecord } from './SeedOpenRecord';
-import { SeedObjectBadge, SeedWrittenByThePlatformLine } from './SeedObjectBadge';
-import { hasNotes, SeedObjectNotes } from './SeedObjectNotes';
+import { recordToOpen, SeedOpenRecord } from './SeedOpenRecord';
+import { SeedObjectsTable, SeedRefusals, seedOutcomeSentence } from './SeedOutcome';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
 import { TakeCheckpointNow } from '../../components/ui/TakeCheckpointNow';
 import type { ObjectLabels } from '../../utils/objectLabels';
@@ -35,12 +31,6 @@ const SeedRunVerify = lazy(() =>
     ['dataops', 'forge', 'forgeRun', 'seedVerify'],
   )().then((module) => ({ default: module.SeedRunVerify })),
 );
-
-const RESULTS_STATUS_VARIANT: Record<string, BadgeVariant> = {
-  success: 'success',
-  partial: 'warning',
-  failure: 'error',
-};
 
 /**
  * The CSV of a run's results, one row per object: the records the run asked
@@ -114,8 +104,9 @@ export interface SeedResultsStepProps {
 }
 
 /**
- * Step 4 (Run) of the Seed wizard, once the run has ended: summary,
- * per-object cards, actions.
+ * Step 4 (Run) of the Seed wizard, once the run has ended: one sentence of
+ * what it created, the refusals, the record to open, the next steps, then
+ * the objects in one table and the actions.
  *
  * The run starts from this step, on its Start seeding: it said "No data
  * available" before the run, through it, and beside the counts that fit once
@@ -182,34 +173,94 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
           </p>
         )
       ) : (
-        <>
-          {/* Summary table */}
-          <div className="flex items-center gap-3 text-xs" data-testid="result-summary">
-            {/* A seed the Cancel stopped reads as cancelled, not as partially
-                complete: what it inserted stays in the org, and is listed below. */}
-            {executionResult.cancelled ? (
-              <Badge variant="default">{t('home.opStatus.cancelled')}</Badge>
-            ) : (
-              <Badge variant={RESULTS_STATUS_VARIANT[executionResult.status]}>
-                {executionResult.status === 'success'
-                  ? t('seed.complete')
-                  : executionResult.status === 'partial'
-                    ? t('seed.partial')
-                    : t('seed.failed')}
-              </Badge>
-            )}
-            <span className="text-(--sf-text-primary)">
-              {t('seed.recordsCreated')}: <strong>{executionResult.totalRecordsCreated}</strong>
-            </span>
-            {executionResult.totalRecordsFailed > 0 && (
-              <span className="text-status-error">
-                {t('seed.recordsFailed')}: <strong>{executionResult.totalRecordsFailed}</strong>
-              </span>
-            )}
-            <span className="text-(--sf-text-secondary)">
-              {t('seed.executionTime')}: {(executionResult.duration / 1000).toFixed(1)}s
-            </span>
-          </div>
+        <RunOutcome
+          kind={runOutcomeOf({
+            status: executionResult.status,
+            stopped: executionResult.cancelled === true,
+            simulation: false,
+            written: executionResult.totalRecordsCreated,
+            shortfalls: 0,
+          })}
+          failed={executionResult.status === 'failure'}
+          sentence={seedOutcomeSentence(t, {
+            stopped: executionResult.cancelled === true,
+            created: executionResult.totalRecordsCreated,
+            failed: executionResult.totalRecordsFailed,
+            org: orgName,
+          })}
+          testId="seed-result"
+          refusals={<SeedRefusals results={executionResult.objectResults} />}
+          primary={
+            /* The seeded data, in the org: the payoff, first. */
+            recordToOpen(executionResult) && (
+              <SeedOpenRecord
+                result={executionResult}
+                orgName={orgName}
+                {...(objectLabels ? { objectLabels } : {})}
+              />
+            )
+          }
+          next={
+            /* What to do with what the run wrote: read it back, keep the org
+               as it now is, or take the run back. */
+            (executionResult.totalRecordsCreated > 0 ||
+              executionResult.checkpoint !== undefined) && (
+              <section
+                aria-labelledby="seed-next-steps-title"
+                className="flex flex-col gap-(--sf-space-2)"
+                data-testid="seed-result-next"
+              >
+                <h3
+                  id="seed-next-steps-title"
+                  className="text-xs font-semibold text-(--sf-text-primary)"
+                >
+                  {t('common.runOutcome.nextSteps')}
+                </h3>
+                {/* What the run wrote, read back from the org once it has
+                    settled: a seed's verdict was never said, its lookups
+                    having no source to be read against. */}
+                {executionResult.totalRecordsCreated > 0 && (
+                  <PartBoundary data-testid="seed-verify-failed">
+                    <Suspense fallback={<div aria-busy="true" />}>
+                      <SeedRunVerify
+                        runId={executionResult.operationId}
+                        testId="seed-result-verify"
+                      />
+                    </Suspense>
+                  </PartBoundary>
+                )}
+                {/* The org as the run filled it, kept before the testers start. */}
+                <TakeCheckpointNow
+                  orgId={orgId}
+                  wrote={executionResult.totalRecordsCreated > 0}
+                  testId="seed-checkpoint-now"
+                />
+                {/* What the run created, and its removal: the records stay in
+                    the org until it is taken back, as the command line could. */}
+                {executionResult.totalRecordsCreated > 0 && (
+                  <SeedRunRemoval runId={executionResult.operationId} />
+                )}
+                {/* Under the removal, which takes back what the run wrote
+                    alone: the rewind takes back everything since, whoever did it. */}
+                <RewindBeforeRun
+                  checkpoint={executionResult.checkpoint}
+                  orgId={orgId}
+                  beside="run"
+                  muted={executionResult.mutedAutomation !== undefined}
+                  testId="seed-result-checkpoint"
+                />
+              </section>
+            )
+          }
+        >
+          <SeedObjectsTable
+            results={executionResult.objectResults}
+            testIds={{
+              table: 'seed-result-objects',
+              notes: (objectApiName) => `seed-result-notes-${objectApiName}`,
+              writtenByThePlatform: () => 'seed-result-written-by-the-platform',
+            }}
+          />
 
           {/* What the run muted of the org's automation, when its box was ticked. */}
           <MutedAutomationResult
@@ -218,88 +269,31 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
             testId="seed-result-muted"
           />
 
-          {/* Per-object results */}
-          {executionResult.objectResults.map((obj) => (
-            <Card key={obj.objectApiName}>
-              <CardHeader title={obj.objectApiName} action={<SeedObjectBadge result={obj} />} />
-              {(obj.errors.length > 0 ||
-                obj.aiFallback ||
-                obj.writtenByThePlatform ||
-                hasNotes(obj)) && (
-                <CardBody>
-                  <div className="flex flex-col gap-1">
-                    {/* The contact roles linked to the one the platform wrote
-                        with their opportunity, which the counts above leave out. */}
-                    <SeedWrittenByThePlatformLine
-                      result={obj}
-                      testId="seed-result-written-by-the-platform"
-                    />
-                    {obj.aiFallback && (
-                      <p
-                        className="text-[10px] text-status-warning"
-                        data-testid="seed-result-ai-fallback"
-                      >
-                        {obj.aiFallback.reason === 'no-answer'
-                          ? t('seed.results.aiFallback', {
-                              fields: obj.aiFallback.fields.join(', '),
-                            })
-                          : t('seed.results.aiFallbackShort', {
-                              fields: obj.aiFallback.fields.join(', '),
-                            })}
-                      </p>
-                    )}
-                    {/* How a limit made the run cut its calls, and what that
-                        cost: no error, said apart from the refusals. */}
-                    <SeedObjectNotes
-                      result={obj}
-                      testId={`seed-result-notes-${obj.objectApiName}`}
-                    />
-                    <RecordErrorGroups
-                      objectApiName={obj.objectApiName}
-                      errors={obj.errors}
-                      recordsFailed={obj.recordsFailed}
-                      module="seed"
-                      testIdPrefix="seed-result"
-                    />
-                  </div>
-                </CardBody>
-              )}
-            </Card>
-          ))}
+          <div
+            className="flex flex-wrap items-center gap-3 text-xs text-(--sf-text-secondary)"
+            data-testid="result-summary"
+          >
+            <span>
+              {t('seed.recordsCreated')}:{' '}
+              <strong className="text-(--sf-text-primary)">
+                {executionResult.totalRecordsCreated}
+              </strong>
+            </span>
+            {executionResult.totalRecordsFailed > 0 && (
+              <span>
+                {t('seed.recordsFailed')}:{' '}
+                <strong className="text-(--sf-text-primary)">
+                  {executionResult.totalRecordsFailed}
+                </strong>
+              </span>
+            )}
+            <span>
+              {t('seed.executionTime')}: {(executionResult.duration / 1000).toFixed(1)}s
+            </span>
+          </div>
 
-          {/* What the run created, and its removal: the records stay in the org
-              until it is taken back, as the command line could. */}
-          {executionResult.totalRecordsCreated > 0 && (
-            <SeedRunRemoval runId={executionResult.operationId} />
-          )}
-          {/* What the run wrote, read back from the org once it has settled:
-              a seed's verdict was never said, its lookups having no source
-              to be read against. */}
-          {executionResult.totalRecordsCreated > 0 && (
-            <PartBoundary data-testid="seed-verify-failed">
-              <Suspense fallback={<div aria-busy="true" />}>
-                <SeedRunVerify runId={executionResult.operationId} testId="seed-result-verify" />
-              </Suspense>
-            </PartBoundary>
-          )}
-          {/* Under the removal, which takes back what the run wrote alone: the
-              rewind takes back everything since, whoever did it. */}
-          <RewindBeforeRun
-            checkpoint={executionResult.checkpoint}
-            orgId={orgId}
-            beside="run"
-            muted={executionResult.mutedAutomation !== undefined}
-            testId="seed-result-checkpoint"
-          />
-
-          {/* Action buttons: the seeded data in the org first, then Save,
-              Export CSV, Seed Again */}
-          <div className="flex flex-wrap gap-2 pt-2" data-testid="result-actions">
-            <SeedOpenRecord
-              result={executionResult}
-              orgName={orgName}
-              {...(objectLabels ? { objectLabels } : {})}
-            />
+          {/* What is kept of the run, and a new one: Save, Export CSV, Seed again. */}
+          <div className="flex flex-wrap gap-2" data-testid="result-actions">
             <Button
               variant="secondary"
               size="sm"
@@ -348,14 +342,7 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
 
           {/* The run as a file of the project, a line and a resource of sandforge.yaml. */}
           {template && <SeedResultAsCode template={template} orgId={orgId} />}
-
-          {/* The org as the run filled it, kept before the testers start. */}
-          <TakeCheckpointNow
-            orgId={orgId}
-            wrote={executionResult.totalRecordsCreated > 0}
-            testId="seed-checkpoint-now"
-          />
-        </>
+        </RunOutcome>
       )}
     </div>
   );

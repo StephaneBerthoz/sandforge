@@ -448,10 +448,13 @@ describe('SeedResultsStep', () => {
           template={seedTemplate()}
         />,
       );
-      const buttons = screen.getAllByRole('button').map((b) => b.getAttribute('data-testid'));
-      expect(buttons.indexOf('btn-seed-again')).toBeLessThan(
-        buttons.indexOf('seed-checkpoint-now-action'),
-      );
+      // Among the next steps, which come before the table and Seed again.
+      const offer = screen.getByTestId('seed-checkpoint-now');
+      expect(screen.getByTestId('seed-result-next').contains(offer)).toBe(true);
+      expect(
+        offer.compareDocumentPosition(screen.getByTestId('btn-seed-again')) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
       expect(screen.getByTestId('seed-checkpoint-now').textContent).toContain(
         'keep DEV-SB as it is now',
       );
@@ -677,7 +680,7 @@ describe('SeedResultsStep', () => {
     expect((screen.getByTestId('btn-export-csv') as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('calls a seed a cancel stopped cancelled, not partially complete, with what it created', () => {
+  it('says a seed a cancel stopped stopped, not partially complete, with what it created', () => {
     render(
       <SeedResultsStep
         orgName="dev1"
@@ -691,10 +694,54 @@ describe('SeedResultsStep', () => {
       />,
     );
 
-    const summary = screen.getByTestId('result-summary');
-    expect(summary.textContent).toContain('Cancelled');
-    expect(summary.textContent).not.toContain('Partially Complete');
-    expect(summary.textContent).toContain('10');
+    const sentence = screen.getByTestId('seed-result-sentence');
+    expect(sentence.textContent).toBe('Stopped after creating 10 records in dev1.');
+    expect(sentence.textContent).not.toContain('Partially');
+    expect(screen.getByTestId('result-summary').textContent).toContain('10');
+  });
+
+  it('opens on one sentence of what the run created and how many failed, then the refusals, the record to open and the next steps, the table under them', () => {
+    render(
+      <SeedResultsStep
+        orgName="dev1"
+        orgId="org-dev"
+        executionResult={{
+          ...executionResult([
+            objectResult({
+              recordsCreated: 8,
+              recordsFailed: 2,
+              createdIds: ['003000000000001AAA'],
+              errors: [
+                'REQUIRED_FIELD_MISSING: Required fields are missing: [LastName]',
+                'REQUIRED_FIELD_MISSING: Required fields are missing: [LastName]',
+              ],
+            }),
+          ]),
+          status: 'partial',
+          totalRecordsCreated: 8,
+          totalRecordsFailed: 2,
+        }}
+        onSeedAgain={vi.fn()}
+        template={seedTemplate()}
+      />,
+    );
+
+    const sentence = screen.getByTestId('seed-result-sentence');
+    expect(sentence.textContent).toBe('Created 8 of 10 records in dev1. 2 records failed.');
+    expect(screen.getByTestId('seed-result-header').getAttribute('data-tone')).toBe('short');
+    const order = [
+      sentence,
+      screen.getByTestId('seed-result-errors-Contact'),
+      screen.getByTestId('btn-seed-open-record'),
+      screen.getByTestId('seed-result-next'),
+      screen.getByTestId('seed-result-objects'),
+      screen.getByTestId('result-actions'),
+    ];
+    for (let at = 1; at < order.length; at += 1) {
+      expect(
+        order[at - 1].compareDocumentPosition(order[at]) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
   });
 
   it('names the fields that received generated sentences instead of AI values', () => {

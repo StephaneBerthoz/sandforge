@@ -21,7 +21,6 @@ export const SeedGenerateFlow = lazy(() =>
       'automationMute',
       'checkpointNotes',
       'grappe',
-      'home',
       'list',
       'orgAutomation',
       'productionEndpoints',
