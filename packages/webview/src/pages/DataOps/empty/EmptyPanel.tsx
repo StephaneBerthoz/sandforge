@@ -511,7 +511,6 @@ export const EmptyPanel: React.FC<EmptyPanelProps> = ({
           ? { of: answer.checkpoint, lead: t('dataopsEmpty.preview.checkpointLead') }
           : null
       }
-      foldDetails
       testId={`empty-${mode}-checkpoint`}
     />
   );

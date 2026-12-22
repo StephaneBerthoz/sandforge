@@ -941,7 +941,8 @@
       "startSeeding": "Seed starten",
       "backToGallery": "Zurück zur Galerie",
       "countIsRows": "ein Datensatz pro Zeile der Vorlage, oder 0, um es wegzulassen",
-      "otherTemplates": "Andere Vorlagen"
+      "otherTemplates": "Andere Vorlagen",
+      "changeCounts": "Anzahlen ändern"
     },
     "csv": {
       "dropzone": {
@@ -4389,7 +4390,7 @@
     },
     "seed": {
       "step1": "Klicken Sie unter Schnell-Seed aus Vorlage bei CRM-Starter, markiert mit Hier beginnen, auf Diese verwenden.",
-      "step2": "Wählen Sie die Org unter Ziel-Org auswählen, und prüfen Sie dann die Anzahlen unter Datensatzanzahl.",
+      "step2": "Wählen Sie die Org unter Ziel-Org auswählen; Anzahlen ändern legt die Anzahl je Objekt fest.",
       "step3": "Klicken Sie auf Seed starten und verfolgen Sie den Fortschritt jedes Objekts bis zu den Ergebnissen.",
       "step4": "Klicken Sie in den Ergebnissen auf Ersten erstellten Datensatz (Account) in Ihrer Org öffnen, um die Daten zu sehen.",
       "tip": "Vor Seed starten wird nichts geschrieben; danach macht Entfernen, was dieser Lauf erstellt hat (in den Ergebnissen oder unter Verlauf), den Seed rückgängig."

@@ -161,7 +161,6 @@ export const ReviewCheckpointFirst: React.FC<{ targetOrgId: string }> = ({ targe
         onChange={setCheckpointFirst}
         orgId={targetOrgId}
         costSaid="simulation"
-        foldDetails
         estimate={
           estimate
             ? { of: estimate, lead: t('runResults.checkpoint.estimate.lastSimulation') }

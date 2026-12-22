@@ -941,7 +941,8 @@
       "startSeeding": "Start seeding",
       "backToGallery": "Back to gallery",
       "countIsRows": "one record per row of the template, or 0 to leave it out",
-      "otherTemplates": "Other templates"
+      "otherTemplates": "Other templates",
+      "changeCounts": "Change the counts"
     },
     "csv": {
       "dropzone": {
@@ -4389,7 +4390,7 @@
     },
     "seed": {
       "step1": "Under Quick Seed from Template, press Use this on CRM Starter, marked Start here.",
-      "step2": "Pick the org under Select target org, then check the counts under Record Count.",
+      "step2": "Pick the org under Select target org; Change the counts sets each object's count.",
       "step3": "Press Start seeding and follow each object's progress until the results show.",
       "step4": "On the results, press Open a created Account in your org to see the records.",
       "tip": "Nothing is written before Start seeding; Remove what this run created, on the results or in History, takes the seed back."

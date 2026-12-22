@@ -156,7 +156,7 @@ export const ForgePage: React.FC = () => {
           />
         </Suspense>
       )}
-      <ModuleHowTo module="forge" />
+      <ModuleHowTo module="forge" pastFirstStep={phase !== 'input'} />
       {/* A finished run is spoken from the results screen. One an error or an
           abort stopped stays on the execution screen, which the page can
           leave and come back to: this region outlives it, and says where the

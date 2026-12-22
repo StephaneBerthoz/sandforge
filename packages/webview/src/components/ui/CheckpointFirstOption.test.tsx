@@ -240,6 +240,29 @@ describe('CheckpointFirstOption', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('keeps what it holds, its estimate and its recommendation in view, and folds the rest, on every page', () => {
+    // Unfolded, its five paragraphs put Seed's Start under the fold of a first fill.
+    render(
+      <CheckpointFirstOption
+        checked={false}
+        onChange={vi.fn()}
+        orgId="org-dev"
+        costSaid="question"
+        estimate={{ of: ESTIMATE, lead: 'At the last simulation:' }}
+        recommendation="Tick it: this run has no removal."
+        testId="option"
+      />,
+    );
+    const more = screen.getByTestId('option-more') as HTMLDetailsElement;
+    expect(more.open).toBe(false);
+    for (const part of ['option-leaves-out', 'option-on-machine']) {
+      expect(more.contains(screen.getByTestId(part)), part).toBe(true);
+    }
+    for (const part of ['option-holds', 'option-estimate', 'option-recommended']) {
+      expect(more.contains(screen.getByTestId(part)), part).toBe(false);
+    }
+  });
+
   it('reads its details as the description of its box', () => {
     render(
       <CheckpointFirstOption
@@ -265,7 +288,6 @@ describe('CheckpointFirstOption', () => {
         onChange={vi.fn()}
         orgId="org-dev"
         costSaid="simulation"
-        foldDetails
         testId="option"
       />,
     );

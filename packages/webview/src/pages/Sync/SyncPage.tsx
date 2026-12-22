@@ -461,7 +461,10 @@ export const SyncPage: React.FC = () => {
     <div className="flex flex-col gap-(--sf-space-4) p-(--sf-space-4)" data-testid="sync-page">
       <PageHeader title={t('nav.sync')} subtitle={t('moduleSummary.sync')} icon="sync" />
       {(headerSource || headerTarget) && <OrgRibbon source={headerSource} target={headerTarget} />}
-      <ModuleHowTo module="sync" />
+      <ModuleHowTo
+        module="sync"
+        pastFirstStep={quickSyncActive || currentStep !== SYNC_STEP.select}
+      />
 
       {error && (
         <ErrorBanner

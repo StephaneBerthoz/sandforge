@@ -100,6 +100,19 @@ describe('MODULE_HOW_TO', () => {
     },
   );
 
+  /* A first seed's steps send the reader to its confirmation's controls: its
+     counts went behind Change the counts, and a step that said to check them
+     under Record Count sent the reader to inputs that were closed. */
+  it.each(Object.entries(CATALOGUES))(
+    'names in %s the steps of a first seed by the labels its confirmation shows',
+    (_, catalogue) => {
+      const said = (key: string): string => at(catalogue, key) as string;
+      expect(said('howTo.seed.step2')).toContain(said('seed.quickSeed.selectOrg'));
+      expect(said('howTo.seed.step2')).toContain(said('seed.quickSeed.changeCounts'));
+      expect(said('howTo.seed.step3')).toContain(said('seed.quickSeed.startSeeding'));
+    },
+  );
+
   it('tells a module that has a how-to from an id that has none', () => {
     expect(hasHowTo('seed')).toBe(true);
     expect(hasHowTo('settings')).toBe(false);

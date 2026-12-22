@@ -288,6 +288,77 @@ describe('QuickSeedFlow', () => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
 
+    it('says the counts on one line, their inputs closed under Change the counts', () => {
+      // Seven inputs labelled with API names put Start under the fold of a first fill.
+      const quickSeed: QuickSeedState = {
+        ...baseQuickSeed,
+        phase: 'confirm',
+        selectedTemplate: mockTemplate,
+      };
+
+      render(<QuickSeedFlow quickSeed={quickSeed} orgs={mockOrgs} />);
+
+      expect(screen.getByTestId('quick-seed-counts-line').textContent).toBe(
+        'Record Count Account 50 · Contact 100',
+      );
+      const toggle = screen.getByRole('button', { name: 'Change the counts' });
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      const inputs = document.getElementById(toggle.getAttribute('aria-controls') ?? '');
+      expect(inputs?.hidden).toBe(true);
+      expect(inputs?.contains(screen.getByTestId('quick-seed-count-Account'))).toBe(true);
+
+      fireEvent.click(toggle);
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      expect(screen.getByTestId('quick-seed-count-Account').closest('[hidden]')).toBeNull();
+    });
+
+    it.each([
+      ['counts other than the template’s, a fit’s or typed', { customizedCounts: { Account: 20 } }],
+      ['no count left to write', { customizedCounts: { Account: 0, Contact: 0 } }],
+    ])('opens the counts by themselves for %s', (_what, state) => {
+      render(
+        <QuickSeedFlow
+          quickSeed={{
+            ...baseQuickSeed,
+            phase: 'confirm',
+            selectedTemplate: mockTemplate,
+            ...state,
+          }}
+          orgs={mockOrgs}
+        />,
+      );
+      expect(
+        screen.getByRole('button', { name: 'Change the counts' }).getAttribute('aria-expanded'),
+      ).toBe('true');
+      expect(screen.getByTestId('quick-seed-count-Account').closest('[hidden]')).toBeNull();
+    });
+
+    it('opens the counts by themselves back from a run the org refused, to set them by hand', () => {
+      const confirm: QuickSeedState = {
+        ...baseQuickSeed,
+        phase: 'confirm',
+        selectedTemplate: mockTemplate,
+        selectedOrgId: 'org-1',
+      };
+      const { rerender } = render(<QuickSeedFlow quickSeed={confirm} orgs={mockOrgs} />);
+      rerender(
+        <QuickSeedFlow
+          quickSeed={{
+            ...confirm,
+            phase: 'executing',
+            error: 'Refused.',
+            fitProposal: FIT_PROPOSAL,
+          }}
+          orgs={mockOrgs}
+        />,
+      );
+      rerender(<QuickSeedFlow quickSeed={confirm} orgs={mockOrgs} />);
+
+      expect(
+        screen.getByRole('button', { name: 'Change the counts' }).getAttribute('aria-expanded'),
+      ).toBe('true');
+    });
+
     it('asks for the org before the counts, which are the org’s to hold', () => {
       // The counts came first, the org under them.
       const quickSeed: QuickSeedState = {

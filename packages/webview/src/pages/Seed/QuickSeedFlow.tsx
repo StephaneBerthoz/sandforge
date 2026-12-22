@@ -1,5 +1,6 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ChevronDown } from 'lucide-react';
 import type { SalesforceOrg } from '@sandforge/shared';
 import { Select } from '../../components/ui/Select';
 import { Button } from '../../components/ui/Button';
@@ -29,6 +30,8 @@ import { SeedFitProposalCard, SeedFitResultLine } from './SeedFitProposal';
 import { ReportRunLink, ReviewOnceLine } from '../../components/ui/runReportParts';
 import { reportedObjectsOf } from '../../utils/issueUrl';
 import { orgDisplayName } from '@sandforge/shared';
+import { formatNumber } from '../../utils/formatters';
+import { cn } from '../../theme';
 
 /** Props for the QuickSeedFlow component. */
 export interface QuickSeedFlowProps {
@@ -82,6 +85,30 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
     written.map((obj) => [obj.objectApiName, countOf(obj.objectApiName, obj.recordCount)]),
   );
   const refused = refusedForEmails(automation, records, quickSeed.muteAutomation);
+
+  /*
+   * The counts are one line, each object's inputs behind Change the counts:
+   * seven inputs labelled with API names put Start under the fold of a first
+   * fill. They open by themselves when they are what to look at: counts other
+   * than the template's (a fit's, or typed), none left to write, or back from
+   * a run that was refused or ended.
+   */
+  const countsId = useId();
+  const [countsOpen, setCountsOpen] = useState(false);
+  const countsChanged =
+    template?.objects.some(
+      (obj) => countOf(obj.objectApiName, obj.recordCount) !== obj.recordCount,
+    ) ?? false;
+  const phaseBefore = useRef(quickSeed.phase);
+  const backFromRun = phaseBefore.current !== 'confirm' && quickSeed.phase === 'confirm';
+  useEffect(() => {
+    phaseBefore.current = quickSeed.phase;
+  }, [quickSeed.phase]);
+  const countsWanted =
+    quickSeed.phase === 'confirm' && (countsChanged || written.length === 0 || backFromRun);
+  useEffect(() => {
+    if (countsWanted) setCountsOpen(true);
+  }, [countsWanted]);
 
   /*
    * Each phase is drawn in place of the last, and the button that moved on —
@@ -165,36 +192,66 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
               />
 
               <div className="flex flex-col gap-1" data-testid="quick-seed-counts">
-                <span className="text-xs font-medium text-(--sf-text-primary)">
-                  {t('common.recordCountLabel')}
-                </span>
-                {template.objects.map((obj) => (
-                  <div key={obj.objectApiName} className="flex items-center gap-3 text-xs">
-                    <span className="w-40 truncate text-(--sf-text-primary)">
-                      {obj.objectApiName}
-                    </span>
-                    <Input
-                      type="number"
-                      min={0}
-                      max={obj.rows?.length}
-                      value={countOf(obj.objectApiName, obj.recordCount)}
-                      onChange={(e) =>
-                        quickSeed.setCount(obj.objectApiName, typedCount(e.target.value))
-                      }
-                      className="w-24"
-                      aria-label={t('a11y.recordCountFor', { object: obj.objectApiName })}
-                      data-testid={`quick-seed-count-${obj.objectApiName}`}
-                    />
-                    {obj.rows && (
-                      <span
-                        className="text-(--sf-text-secondary)"
-                        data-testid={`quick-seed-rows-${obj.objectApiName}`}
-                      >
-                        {t('seed.quickSeed.countIsRows')}
+                <p
+                  className="text-xs text-(--sf-text-primary)"
+                  data-testid="quick-seed-counts-line"
+                >
+                  <span className="font-medium">{t('common.recordCountLabel')}</span>{' '}
+                  <span className="text-(--sf-text-secondary)">
+                    {written
+                      .map(
+                        (obj) =>
+                          `${obj.objectApiName} ${formatNumber(countOf(obj.objectApiName, obj.recordCount))}`,
+                      )
+                      .join(' · ')}
+                  </span>
+                </p>
+                <button
+                  type="button"
+                  className="flex items-center gap-1 self-start text-xs text-(--sf-text-link) hover:underline"
+                  aria-expanded={countsOpen}
+                  aria-controls={countsId}
+                  onClick={() => setCountsOpen((was) => !was)}
+                  data-testid="quick-seed-counts-toggle"
+                >
+                  {t('seed.quickSeed.changeCounts')}
+                  <ChevronDown
+                    size={12}
+                    aria-hidden="true"
+                    className={cn('transition-transform', countsOpen && 'rotate-180')}
+                  />
+                </button>
+                {/* Hidden rather than left out: aria-controls names it, and
+                    the counts typed are kept while it is closed. */}
+                <div id={countsId} className="flex flex-col gap-1" hidden={!countsOpen}>
+                  {template.objects.map((obj) => (
+                    <div key={obj.objectApiName} className="flex items-center gap-3 text-xs">
+                      <span className="w-40 truncate text-(--sf-text-primary)">
+                        {obj.objectApiName}
                       </span>
-                    )}
-                  </div>
-                ))}
+                      <Input
+                        type="number"
+                        min={0}
+                        max={obj.rows?.length}
+                        value={countOf(obj.objectApiName, obj.recordCount)}
+                        onChange={(e) =>
+                          quickSeed.setCount(obj.objectApiName, typedCount(e.target.value))
+                        }
+                        className="w-24"
+                        aria-label={t('a11y.recordCountFor', { object: obj.objectApiName })}
+                        data-testid={`quick-seed-count-${obj.objectApiName}`}
+                      />
+                      {obj.rows && (
+                        <span
+                          className="text-(--sf-text-secondary)"
+                          data-testid={`quick-seed-rows-${obj.objectApiName}`}
+                        >
+                          {t('seed.quickSeed.countIsRows')}
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
 
               <SeedLocalePicker

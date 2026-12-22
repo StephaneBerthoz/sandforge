@@ -355,7 +355,12 @@ export const SeedPage: React.FC = () => {
         <PageHeader title={t('nav.seed')} subtitle={getPageSubtitle()} icon="sprout" />
       )}
 
-      {seedMode === 'start' && fillLanded && <ModuleHowTo module="seed" />}
+      {seedMode === 'start' && fillLanded && (
+        <ModuleHowTo
+          module="seed"
+          pastFirstStep={quickSeed.phase !== 'idle' || scenario !== null}
+        />
+      )}
 
       {/* The fill of an org, while its own objects are read */}
       {seedMode === 'start' && !fillLanded && (

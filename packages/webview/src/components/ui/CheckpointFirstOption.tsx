@@ -147,15 +147,6 @@ export interface CheckpointFirstOptionProps {
    * checkpoint is the only way to take it back (Autopilot).
    */
   recommendation?: string;
-  /**
-   * Keep what it holds and its estimate in view, and the rest behind a
-   * disclosure: in Forge's column of the run, five paragraphs pushed everything
-   * else out of it. A screen reader hears with the box what is in view and
-   * what the fold holds, from a hidden copy of it: Chromium describes a box by
-   * nothing a closed disclosure holds, and the box was described without what
-   * the checkpoint never holds, where it is kept and what refuses the run.
-   */
-  foldDetails?: boolean;
   /** Test id of the option; its checkbox takes `-toggle`. */
   testId: string;
   className?: string;
@@ -171,6 +162,14 @@ export interface CheckpointFirstOptionProps {
  * keeps it, and where its cost is said before anything is taken. A take
  * refused refuses the run, nothing written.
  *
+ * What it holds, its estimate, a refusal and the recommendation stay in view,
+ * the rest behind a disclosure: five paragraphs pushed everything else out of
+ * Forge's column of the run, and Seed's Start under the fold of a first fill.
+ * A screen reader hears with the box what is in view and what the fold holds,
+ * from a hidden copy of it: Chromium describes a box by nothing a closed
+ * disclosure holds, and the box was described without what the checkpoint
+ * never holds, where it is kept and what refuses the run.
+ *
  * Not offered on a target the registry does not call a sandbox, a scratch
  * org or a Developer Edition: the take would be refused there, and the box
  * is unticked and says why. A box ticked for one target and left for such
@@ -183,7 +182,6 @@ export const CheckpointFirstOption: React.FC<CheckpointFirstOptionProps> = ({
   costSaid,
   estimate,
   recommendation,
-  foldDetails = false,
   testId,
   className,
 }) => {
@@ -222,8 +220,8 @@ export const CheckpointFirstOption: React.FC<CheckpointFirstOptionProps> = ({
       testId={`${testId}-estimate`}
     />
   ) : null;
-  /** Folded and closed, the box is also described by a hidden copy of what the fold holds. */
-  const describedByFold = foldDetails && offered && !open;
+  /** Closed, the fold describes the box too, from a hidden copy of what it holds. */
+  const describedByFold = offered && !open;
   return (
     <div
       data-testid={testId}
@@ -265,32 +263,21 @@ export const CheckpointFirstOption: React.FC<CheckpointFirstOptionProps> = ({
             <p data-testid={`${testId}-holds`}>
               {t('runResults.checkpoint.option.holds', { org: name })}
             </p>
-            {foldDetails ? (
-              <>
-                {estimated}
-                <details
-                  data-testid={`${testId}-more`}
-                  onToggle={(event) => setOpen(event.currentTarget.open)}
-                >
-                  <summary className="cursor-pointer text-text-secondary">
-                    {t('runResults.checkpoint.option.more')}
-                  </summary>
-                  <div className="mt-1 flex flex-col gap-1">
-                    {leavesOut}
-                    {onMachine}
-                    {estimated ? null : costSaidLine}
-                    {refused}
-                  </div>
-                </details>
-              </>
-            ) : (
-              <>
+            {estimated}
+            <details
+              data-testid={`${testId}-more`}
+              onToggle={(event) => setOpen(event.currentTarget.open)}
+            >
+              <summary className="cursor-pointer text-text-secondary">
+                {t('runResults.checkpoint.option.more')}
+              </summary>
+              <div className="mt-1 flex flex-col gap-1">
                 {leavesOut}
                 {onMachine}
-                {estimated ?? costSaidLine}
+                {estimated ? null : costSaidLine}
                 {refused}
-              </>
-            )}
+              </div>
+            </details>
             {recommendation !== undefined && !checked && (
               <p data-testid={`${testId}-recommended`} className="font-medium">
                 {recommendation}

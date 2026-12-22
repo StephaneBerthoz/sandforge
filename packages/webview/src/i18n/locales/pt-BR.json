@@ -941,7 +941,8 @@
       "startSeeding": "Iniciar Seed",
       "backToGallery": "Voltar à galeria",
       "countIsRows": "um registro por linha do modelo, ou 0 para deixá-lo de fora",
-      "otherTemplates": "Outros modelos"
+      "otherTemplates": "Outros modelos",
+      "changeCounts": "Alterar os números"
     },
     "csv": {
       "dropzone": {
@@ -4389,7 +4390,7 @@
     },
     "seed": {
       "step1": "Em Seed rápido a partir de modelo, clique em Usar este no modelo Kit inicial de CRM, marcado Comece aqui.",
-      "step2": "Escolha a org em Selecionar org de destino e depois confira as quantidades em Quantidade de registros.",
+      "step2": "Escolha a org em Selecionar org de destino; Alterar os números define o de cada objeto.",
       "step3": "Clique em Iniciar Seed e acompanhe o progresso de cada objeto até os resultados aparecerem.",
       "step4": "Nos resultados, clique em Abrir o primeiro registro criado (Account) em sua org para ver os dados.",
       "tip": "Nada é gravado antes de Iniciar Seed; depois, Remover o que esta execução criou, nos resultados ou em Histórico, desfaz o seed."

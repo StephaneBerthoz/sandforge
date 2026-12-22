@@ -434,7 +434,7 @@ export const AutopilotWizard: React.FC<AutopilotWizardProps> = ({
       {currentStep > 0 && (
         <OrgRibbon source={ribbonOrg(orgs, sourceOrgId)} target={ribbonOrg(orgs, targetOrgId)} />
       )}
-      <ModuleHowTo module="autopilot" />
+      <ModuleHowTo module="autopilot" pastFirstStep={currentStep > 0} />
 
       <SeedWizard
         steps={AUTOPILOT_STEPS}

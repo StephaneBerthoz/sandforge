@@ -88,4 +88,27 @@ describe('ModuleHowTo', () => {
     expect(screen.getByTestId('how-to-sync-toggle')).toHaveAttribute('aria-expanded', 'true');
     expect(mockPersistedState.store[howToHiddenKey('sync')]).toBe('false');
   });
+
+  it('closes to its title once the page leaves its first step, and stores nothing', () => {
+    mockPersistedState.reset();
+    const { rerender } = render(<ModuleHowTo module="seed" />);
+    const toggle = () => screen.getByTestId('how-to-seed-toggle');
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+
+    rerender(<ModuleHowTo module="seed" pastFirstStep />);
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('how-to-steps-seed')).toBeNull();
+    expect(mockPersistedState.store[howToHiddenKey('seed')]).toBeUndefined();
+
+    // A click opens it for this visit, and stores nothing either.
+    fireEvent.click(toggle());
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+    expect(mockPersistedState.store[howToHiddenKey('seed')]).toBeUndefined();
+
+    // Back on the first step, it is as it was stored: open.
+    rerender(<ModuleHowTo module="seed" pastFirstStep={false} />);
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+    rerender(<ModuleHowTo module="seed" pastFirstStep />);
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+  });
 });

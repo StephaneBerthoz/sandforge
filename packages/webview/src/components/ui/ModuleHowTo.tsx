@@ -1,4 +1,4 @@
-import React, { useCallback, useId, useState } from 'react';
+import React, { useCallback, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, Lightbulb } from 'lucide-react';
 import { cn } from '../../theme';
@@ -49,22 +49,43 @@ export const HowToSteps: React.FC<HowToStepsProps> = ({ module, mark }) => {
   );
 };
 
+/** Props for ModuleHowTo. */
+export interface ModuleHowToProps extends HowToProps {
+  /**
+   * Whether the page has left its first step: the how-to closes to its title
+   * and stores nothing, and opens again as it was stored back on that step.
+   * Drawn through Seed's confirmation, it put Start under the fold.
+   */
+  pastFirstStep?: boolean;
+}
+
 /**
  * "How to" at the top of a module's page: the shortest path from opening the
  * page to the module's result, open until it is hidden, and remembered hidden
- * for that module from then on.
+ * for that module from then on. Past the page's first step it is closed to
+ * its title, and a click opens it for that visit alone.
  */
-export const ModuleHowTo: React.FC<HowToProps> = ({ module }) => {
+export const ModuleHowTo: React.FC<ModuleHowToProps> = ({ module, pastFirstStep = false }) => {
   const { t } = useTranslation();
   const panelId = useId();
-  const [open, setOpen] = useState(() => getPersistedItem(howToHiddenKey(module)) !== 'true');
+  const [stored, setStored] = useState(() => getPersistedItem(howToHiddenKey(module)) !== 'true');
+  /** Opened by a click past the first step: for that visit, never stored. */
+  const [openedPast, setOpenedPast] = useState(false);
+  useEffect(() => {
+    if (!pastFirstStep) setOpenedPast(false);
+  }, [pastFirstStep]);
+  const open = pastFirstStep ? openedPast : stored;
 
   const toggle = useCallback(() => {
-    setOpen((was) => {
+    if (pastFirstStep) {
+      setOpenedPast((was) => !was);
+      return;
+    }
+    setStored((was) => {
       setPersistedItem(howToHiddenKey(module), was ? 'true' : 'false');
       return !was;
     });
-  }, [module]);
+  }, [module, pastFirstStep]);
 
   return (
     <section

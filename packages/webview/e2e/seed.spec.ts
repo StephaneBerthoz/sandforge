@@ -45,6 +45,16 @@ async function openForge(page: Page, orgs: readonly unknown[] = MOCK_ORGS): Prom
   return bridge;
 }
 
+/**
+ * Open the inputs of a template's counts, folded under Change the counts on
+ * its confirmation; left as they are when already open.
+ */
+async function openCounts(page: Page): Promise<void> {
+  const toggle = page.getByTestId('quick-seed-counts-toggle');
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+}
+
 /** Every outgoing message of a type, unwrapped from the post envelope. */
 async function outgoing(page: Page, type: string): Promise<Record<string, unknown>[]> {
   return page.evaluate((msgType) => {
@@ -1124,6 +1134,7 @@ test.describe('Seed — the start, and a template seeded from its one confirmati
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByTestId('quick-seed-org-selector')).toHaveValue('org-src-1');
     await expect(page.getByRole('button', { name: 'Start seeding' })).toHaveCount(1);
+    await openCounts(page);
     await page.getByTestId('quick-seed-count-Contact').fill('10');
     // The cases a relation places under the contacts follow them; products
     // set to 0 are left out, with their prices and the line items on them.
@@ -1216,6 +1227,7 @@ test.describe('Seed — a template seeded again from its results', () => {
     const bridge = await openSeedStart(page);
     const cards = page.getByTestId('template-gallery').locator('[data-testid^="template-card-"]');
     await cards.first().getByTestId('btn-use-template').click();
+    await openCounts(page);
     await page.getByTestId('quick-seed-count-Contact').fill('10');
     await page.getByTestId('quick-seed-org-selector').selectOption('org-tgt-1');
     await page.getByTestId('btn-quick-seed-start').click();
@@ -1435,6 +1447,7 @@ test.describe('Seed — what the org runs, said before Start', () => {
     const reads = (await bridge.getMessages('seed:automation')).length;
 
     // Five contacts send fifteen: Start again, from the same read.
+    await openCounts(page);
     await page.getByTestId('quick-seed-count-Contact').fill('5');
     await expect(refused).toHaveCount(0);
     await expect(page.getByTestId('seed-automation-emails-SingleEmail')).toHaveText(
