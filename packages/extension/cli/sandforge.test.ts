@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -495,6 +495,22 @@ describe('the conventions the help opens its usage with', () => {
     )) {
       expect(orgs).toContain(flag);
     }
+  });
+
+  it('names the commands whose dry run ends on the line that runs it, and those alone', () => {
+    const line = conventions().find((each) => each.startsWith('  --dry-run')) ?? '';
+    const clause = /The dry runs of (.+), end on the line that runs them\./.exec(line)?.[1] ?? '';
+    const named = (Object.keys(TOOLS) as Tool[]).filter((tool) =>
+      new RegExp(`\\b${tool}\\b`).test(clause),
+    );
+    // The scripts whose dry run says its verdict, which ends on that line.
+    const saying = (Object.keys(TOOLS) as Tool[]).filter((tool) => {
+      const file = toolFile(tool, here, join(here, 'sandforge.ts'));
+      return existsSync(file) && readFileSync(file, 'utf8').includes('sayDryRunVerdict(');
+    });
+
+    expect(saying.length).toBeGreaterThan(0);
+    expect(named).toEqual(saying);
   });
 
   it('gives the exit codes of the table every command ends with', () => {
