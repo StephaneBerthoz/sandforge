@@ -70,7 +70,11 @@ const config = (extra: Partial<ForgeConfig> = {}): ForgeConfig => ({
 /** Discover then clone the account and what is under it. */
 async function clone(
   tasks: readonly FakeRow[],
-  { filter, cursor = true }: { filter?: string; cursor?: boolean } = {},
+  {
+    filter,
+    cursor = true,
+    dryRun = false,
+  }: { filter?: string; cursor?: boolean; dryRun?: boolean } = {},
 ) {
   const inserted: string[] = [];
   const graph = await new GraphDiscoveryService({
@@ -128,6 +132,7 @@ async function clone(
     rootRecordId: ACCOUNT,
     rootObjectApiName: 'Account',
     ...(filter ? { objectSoqlFilters: { Task: filter } } : {}),
+    ...(dryRun ? { dryRun: true } : {}),
   });
   const notes = summary.errors.flatMap((e) => e.samples.flatMap((s) => s.messages));
   return { graph, inserted, summary, notes };
@@ -149,6 +154,18 @@ describe('a clone of a record whose tasks the org archived', () => {
         'A filter on Task, IsArchived = false, leaves it out.',
     );
     expect(summary.failedCount).toBe(0);
+  });
+
+  it('says in a simulation that it would copy them, and writes none', async () => {
+    const { inserted, notes } = await clone([task(1, 'recent'), task(2, 'old', ARCHIVED)], {
+      dryRun: true,
+    });
+
+    expect(inserted).toEqual([]);
+    expect(notes).toContain(
+      '1 of the 2 Task records read is archived in the source org, and would be copied with the ' +
+        'others. A filter on Task, IsArchived = false, leaves it out.',
+    );
   });
 
   it('draws and takes the tasks of an account that has none but archived', async () => {

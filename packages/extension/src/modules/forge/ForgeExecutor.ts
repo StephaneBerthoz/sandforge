@@ -13938,7 +13938,7 @@ export class ForgeExecutor {
         );
       }
       if (config.stream?.everything !== true) {
-        sayArchivedActivities(state.errors, node.objectApiName, records);
+        sayArchivedActivities(state.errors, node.objectApiName, records, config);
       }
       this.keepWhatStatusesNeed(state, node, records, reached);
       const heldBack = this.holdBackWhatExclusionsCost(

@@ -30,6 +30,17 @@ describe('sayArchivedActivities', () => {
     ]);
   });
 
+  it('says that a simulation would copy them, which copies nothing', () => {
+    const notes: ExecutionObjectError[] = [];
+
+    sayArchivedActivities(notes, 'Task', [archived], { dryRun: true });
+
+    expect(notes[0]?.samples[0]?.messages[0]).toBe(
+      '1 of the 1 Task record read is archived in the source org, and would be copied with the ' +
+        'others. A filter on Task, IsArchived = false, leaves it out.',
+    );
+  });
+
   it('keeps one note for an object read page by page', () => {
     const notes: ExecutionObjectError[] = [];
 

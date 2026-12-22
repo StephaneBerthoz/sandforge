@@ -23,12 +23,13 @@ const tallies = new WeakMap<ExecutionObjectError[], Map<string, Tally>>();
 /**
  * Count the archived among `records`, tasks or events a run read, and keep
  * one note of them among its `notes`, brought up to date page after page. It
- * fails no record.
+ * fails no record. A simulation says it would copy them: it copies nothing.
  */
 export function sayArchivedActivities(
   notes: ExecutionObjectError[],
   objectApiName: string,
   records: ReadonlyArray<Readonly<Record<string, unknown>>>,
+  { dryRun = false }: { dryRun?: boolean } = {},
 ): void {
   if (!ARCHIVED_ACTIVITIES.has(objectApiName)) return;
   const ofTheRun = tallies.get(notes) ?? new Map<string, Tally>();
@@ -44,7 +45,8 @@ export function sayArchivedActivities(
       messages: [
         `${tally.archived} of the ${tally.read} ${objectApiName} ` +
           `${tally.read === 1 ? 'record' : 'records'} read ${tally.archived === 1 ? 'is' : 'are'} ` +
-          `archived in the source org, and copied with the others. A filter on ${objectApiName}, ` +
+          `archived in the source org, and ${dryRun ? 'would be ' : ''}copied with the others. ` +
+          `A filter on ${objectApiName}, ` +
           `IsArchived = false, leaves ${tally.archived === 1 ? 'it' : 'them'} out.`,
       ],
     },
