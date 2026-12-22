@@ -36,6 +36,11 @@ export interface QuickSeedFlowProps {
   quickSeed: QuickSeedState;
   /** Available orgs to select from. */
   orgs: SalesforceOrg[];
+  /**
+   * What the confirmation's way back to the gallery says: Back, or Other
+   * templates when a fill opened it and the gallery was never shown.
+   */
+  backLabel?: string;
 }
 
 /**
@@ -47,7 +52,7 @@ export interface QuickSeedFlowProps {
  * nothing, before a second step that asked for the org and had its own
  * "Start Seeding": two buttons of one name, of which the first was not one.
  */
-export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs }) => {
+export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, backLabel }) => {
   const { t } = useTranslation();
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
 
@@ -228,7 +233,7 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs })
                   onClick={quickSeed.reset}
                   data-testid="btn-quick-seed-back"
                 >
-                  {t('common.back')}
+                  {backLabel ?? t('common.back')}
                 </Button>
                 <Button
                   variant="primary"

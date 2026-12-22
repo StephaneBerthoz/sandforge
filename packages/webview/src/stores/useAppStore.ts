@@ -61,6 +61,11 @@ export interface NavigationIntent {
    * (`fillIntentOf`).
    */
   seedMode?: 'clone' | 'quick-seed' | 'csv' | 'fill';
+  /**
+   * With `fill`, its Fill again: the org was filled, and Seed opens on its
+   * gallery, where the first fill opens CRM Starter's confirmation.
+   */
+  fillAgain?: true;
   /** Org to read from (clone source, sync source). */
   sourceOrgId?: string;
   /** Org to write to (clone target, sync target), or the one a checkpoint is to be taken of. */

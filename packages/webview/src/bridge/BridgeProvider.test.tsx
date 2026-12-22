@@ -743,6 +743,29 @@ describe('BridgeProvider', () => {
     });
   });
 
+  it("opens Seed on the fill again the launcher's line of state named", () => {
+    useAppStore.setState({ currentRoute: 'home', navigationIntent: null });
+    render(
+      <BridgeProvider>
+        <div />
+      </BridgeProvider>,
+    );
+
+    fireMessage({
+      id: 'ext-intent-fill-again',
+      type: 'navigation:intent',
+      timestamp: Date.now(),
+      payload: { route: 'seed', seedMode: 'fill', targetOrgId: 'org-dev', fillAgain: true },
+    });
+
+    expect(useAppStore.getState().navigationIntent).toEqual({
+      route: 'seed',
+      seedMode: 'fill',
+      targetOrgId: 'org-dev',
+      fillAgain: true,
+    });
+  });
+
   it('takes no fill that names no org', () => {
     useAppStore.setState({ currentRoute: 'home', navigationIntent: null });
     render(

@@ -940,7 +940,8 @@
       "templateSelected": "Template: {{name}}",
       "startSeeding": "Start seeding",
       "backToGallery": "Back to gallery",
-      "countIsRows": "one record per row of the template, or 0 to leave it out"
+      "countIsRows": "one record per row of the template, or 0 to leave it out",
+      "otherTemplates": "Other templates"
     },
     "csv": {
       "dropzone": {

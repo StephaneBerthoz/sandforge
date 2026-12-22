@@ -926,7 +926,7 @@ describe('SeedPage', () => {
       expect(useAppStore.getState().navigationIntent).toBeNull();
     });
 
-    it('opens the gallery on the org named when its own objects all hold records', () => {
+    it("opens CRM Starter's confirmation on the org named when its own objects all hold records, Other templates beside Start", () => {
       mockOwnObjectsState = {
         ...mockOwnObjectsState,
         data: {
@@ -936,19 +936,76 @@ describe('SeedPage', () => {
       };
 
       render(<SeedPage />);
-      fireEvent.click(screen.getByTestId('mock-template-select'));
+      expect(screen.getByTestId('template-gallery').dataset.openTemplate).toBe(
+        'prebuilt-crm-starter',
+      );
+      fireEvent.click(screen.getByTestId('mock-open-named'));
 
       const selector = screen.getByTestId('quick-seed-org-selector') as HTMLSelectElement;
       expect(selector.value).toBe('org-2');
+      expect(screen.getByTestId('btn-quick-seed-back').textContent).toBe('Other templates');
+      // Nothing is written before Start.
+      expect(mockExecuteSeedMutate).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByTestId('btn-quick-seed-back'));
+      expect(screen.getByTestId('template-gallery').dataset.openTemplate).toBe('');
     });
 
-    it('opens the gallery when the org would not say what it holds', () => {
+    it('opens CRM Starter on an org that holds no object of its own', () => {
+      mockOwnObjectsState = { ...mockOwnObjectsState, data: { orgId: 'org-2', objects: [] } };
+
+      render(<SeedPage />);
+
+      expect(screen.getByTestId('template-gallery').dataset.openTemplate).toBe(
+        'prebuilt-crm-starter',
+      );
+    });
+
+    it('opens the gallery for a fill again: the org was filled', () => {
+      useAppStore.setState({
+        navigationIntent: {
+          route: 'seed',
+          seedMode: 'fill',
+          targetOrgId: 'org-2',
+          fillAgain: true,
+        },
+      });
+      mockOwnObjectsState = { ...mockOwnObjectsState, data: { orgId: 'org-2', objects: [] } };
+
+      render(<SeedPage />);
+
+      expect(screen.getByTestId('template-gallery').dataset.openTemplate).toBe('');
+      fireEvent.click(screen.getByTestId('mock-template-select'));
+      expect(screen.getByTestId('btn-quick-seed-back').textContent).toBe('Back');
+    });
+
+    it('opens the gallery when the org would not say what it holds: an unread org is never taken for empty', () => {
       mockOwnObjectsState = { ...mockOwnObjectsState, error: 'Session expired' };
 
       render(<SeedPage />);
 
       expect(screen.getByTestId('template-gallery')).toBeDefined();
+      expect(screen.getByTestId('template-gallery').dataset.openTemplate).toBe('');
       expect(screen.queryByTestId('seed-fill-reading')).toBeNull();
+    });
+
+    it('opens CRM Starter on the org a fill asked once the page is up, not on the org an earlier template was set on', () => {
+      useAppStore.setState({ navigationIntent: null });
+      mockOwnObjectsState = { ...mockOwnObjectsState, data: { orgId: 'org-2', objects: [] } };
+      render(<SeedPage />);
+      fireEvent.click(screen.getByTestId('mock-template-select'));
+      fireEvent.change(screen.getByTestId('quick-seed-org-selector'), {
+        target: { value: 'org-1' },
+      });
+      fireEvent.click(screen.getByTestId('btn-quick-seed-back'));
+
+      act(() => {
+        useAppStore.getState().navigate('seed', { seedMode: 'fill', targetOrgId: 'org-2' });
+      });
+      fireEvent.click(screen.getByTestId('mock-open-named'));
+
+      const selector = screen.getByTestId('quick-seed-org-selector') as HTMLSelectElement;
+      expect(selector.value).toBe('org-2');
     });
 
     it('takes a fill asked once the page is up, on its start with nothing under way', () => {

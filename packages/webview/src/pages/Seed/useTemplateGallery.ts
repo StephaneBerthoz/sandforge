@@ -11,7 +11,7 @@ import { useBridgeMutation } from '../../hooks/useBridgeMutation';
  * which a Developer Edition's 5 MB of data storage holds. Templates of
  * thousands of records came first; it is listed first and marked.
  */
-const FIRST_SEED_TEMPLATE_ID = 'prebuilt-crm-starter';
+export const FIRST_SEED_TEMPLATE_ID = 'prebuilt-crm-starter';
 
 /** Item shape for the template gallery grid. */
 export interface TemplateGalleryItem {

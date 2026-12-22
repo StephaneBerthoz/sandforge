@@ -226,17 +226,23 @@ export function heroFor({ orgs, selectedOrgId, afterRefresh = [], history }: Her
 export interface FillIntent {
   seedMode: 'fill';
   targetOrgId: string;
+  /** Fill again: the org was filled, and Seed opens on its gallery. */
+  fillAgain?: true;
 }
 
 /**
  * The fill of an org, as rule 4's hero and every "Fill <org> with demo data"
  * ask it: Seed reads the org's own objects and opens its wizard on those that
- * hold no record, else its gallery. CRM Starter filled accounts and contacts
- * beside a developer's invoices, which stayed empty. Seed decides, not the
- * button: the launcher cannot read the org.
+ * hold no record, else CRM Starter's confirmation, the template made for a
+ * first fill. CRM Starter filled accounts and contacts beside a developer's
+ * invoices, which stayed empty. Seed decides, not the button: the launcher
+ * cannot read the org. Fill again opens the gallery in CRM Starter's place:
+ * the org holds it already.
  */
-export function fillIntentOf(orgId: string): FillIntent {
-  return { seedMode: 'fill', targetOrgId: orgId };
+export function fillIntentOf(orgId: string, again = false): FillIntent {
+  return again
+    ? { seedMode: 'fill', targetOrgId: orgId, fillAgain: true }
+    : { seedMode: 'fill', targetOrgId: orgId };
 }
 
 /**

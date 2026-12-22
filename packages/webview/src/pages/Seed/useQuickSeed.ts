@@ -90,8 +90,12 @@ export interface QuickSeedState {
    */
   operationId: string | null;
 
-  /** Open the confirmation of a template, with the counts given or its own. */
-  startQuickSeed: (template: SeedTemplate, counts?: Record<string, number>) => void;
+  /**
+   * Open the confirmation of a template, with the counts given or its own;
+   * on `orgId` when it is still connected, else on the org the flow would
+   * preselect.
+   */
+  startQuickSeed: (template: SeedTemplate, counts?: Record<string, number>, orgId?: string) => void;
   /** Set how many records of an object the run writes. */
   setCount: (objectApiName: string, count: number) => void;
   /** Set the target org ID. */
@@ -220,7 +224,7 @@ export function useQuickSeed(options: QuickSeedOptions = {}): QuickSeedState {
   const initialOrgConsumedRef = useRef(false);
 
   const startQuickSeed = useCallback(
-    (template: SeedTemplate, counts: Record<string, number> = {}) => {
+    (template: SeedTemplate, counts: Record<string, number> = {}, orgId?: string) => {
       setSelectedTemplate(template);
       setCustomizedCounts(counts);
       setMuteAutomation(false);
@@ -235,7 +239,7 @@ export function useQuickSeed(options: QuickSeedOptions = {}): QuickSeedState {
       const orgs = useOrgStore.getState().orgs;
       const connected = (id: string | null | undefined): boolean =>
         !!id && orgs.some((org) => org.id === id && org.status === 'connected');
-      const named = initialOrgConsumedRef.current ? undefined : initialOrgId;
+      const named = orgId ?? (initialOrgConsumedRef.current ? undefined : initialOrgId);
       initialOrgConsumedRef.current = true;
       setSelectedOrgId((chosen) => {
         if (named && connected(named)) return named;

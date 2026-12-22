@@ -940,7 +940,8 @@
       "templateSelected": "Vorlage: {{name}}",
       "startSeeding": "Seed starten",
       "backToGallery": "Zurück zur Galerie",
-      "countIsRows": "ein Datensatz pro Zeile der Vorlage, oder 0, um es wegzulassen"
+      "countIsRows": "ein Datensatz pro Zeile der Vorlage, oder 0, um es wegzulassen",
+      "otherTemplates": "Andere Vorlagen"
     },
     "csv": {
       "dropzone": {

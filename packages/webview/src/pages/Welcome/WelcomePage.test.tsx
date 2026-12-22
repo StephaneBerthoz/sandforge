@@ -395,6 +395,7 @@ describe('WelcomePage', () => {
       expect(mockNavigate).toHaveBeenCalledWith('seed', {
         seedMode: 'fill',
         targetOrgId: CONNECTED_DEV.id,
+        fillAgain: true,
       });
     });
   });

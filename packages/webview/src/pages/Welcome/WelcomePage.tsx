@@ -516,7 +516,7 @@ function WelcomePageView(
                   </Button>
                   <Button
                     variant="secondary"
-                    onClick={() => openOn(hero.orgId, 'seed', fillIntentOf(hero.orgId))}
+                    onClick={() => openOn(hero.orgId, 'seed', fillIntentOf(hero.orgId, true))}
                     data-testid="welcome-fill-again-btn"
                   >
                     {t('home.hero.fillAgain')}

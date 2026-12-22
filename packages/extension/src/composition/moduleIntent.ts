@@ -6,8 +6,9 @@ import type { NavigationIntentMessage } from '@sandforge/shared';
  * opens. The launcher's first card, shown while no org is registered, opens
  * Organizations on an import from the Salesforce CLI or on the browser
  * sign-in. Its hero, with one org to fill connected alone, opens Seed on the
- * fill of that org: on the org's own objects that hold no record, else on the
- * gallery — the launcher cannot read the org, and Seed does. Its row under
+ * fill of that org: on the org's own objects that hold no record, else on
+ * CRM Starter's confirmation, or on the gallery for a fill again — the
+ * launcher cannot read the org, and Seed does. Its row under
  * Fill an org opens Seed on its test data for an Agentforce agent, which sat
  * under the template gallery with nothing outside Seed naming it. Its hero of
  * an org whose session ended opens Organizations on the Reconnect of that org,
@@ -18,7 +19,14 @@ import type { NavigationIntentMessage } from '@sandforge/shared';
 export const moduleIntentSchema = z.union([
   z.object({ orgAction: z.enum(['import-cli', 'login-web']) }).strict(),
   z.object({ reconnectOrgId: z.string().min(1).max(128) }).strict(),
-  z.object({ seedMode: z.literal('fill'), targetOrgId: z.string().min(1).max(128) }).strict(),
+  z
+    .object({
+      seedMode: z.literal('fill'),
+      targetOrgId: z.string().min(1).max(128),
+      // Fill again: the org was filled, and the gallery is what to choose from.
+      fillAgain: z.literal(true).optional(),
+    })
+    .strict(),
   z.object({ seedSection: z.enum(['scenario']) }).strict(),
 ]);
 

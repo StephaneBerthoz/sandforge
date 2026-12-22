@@ -96,6 +96,8 @@ export interface NavigationIntentMessage extends BaseMessage {
      */
     seedMode?: 'fill';
     targetOrgId?: string;
+    /** With the fill, its Fill again: Seed opens on its gallery, not on CRM Starter. */
+    fillAgain?: true;
     /** The part of Seed the launcher's row under Fill an org opens it on. */
     seedSection?: 'scenario';
   };

@@ -347,9 +347,13 @@ describe('SidePanel', () => {
       });
       mockPostMessage.mockClear();
       fireEvent.click(within(state).getByTestId('sidepanel-rewind-hero-fill'));
+      // Fill again: Seed opens on its gallery, the org filled already.
       expect(mockPostMessage).toHaveBeenCalledWith({
         type: 'sidebar:navigate',
-        payload: { route: 'seed', intent: { seedMode: 'fill', targetOrgId: 'org-1' } },
+        payload: {
+          route: 'seed',
+          intent: { seedMode: 'fill', targetOrgId: 'org-1', fillAgain: true },
+        },
       });
     });
 

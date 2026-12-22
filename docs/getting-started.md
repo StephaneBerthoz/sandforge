@@ -24,8 +24,8 @@ Other ways in: [Connecting orgs](connecting-orgs.md). The launcher, part by part
 
 No second org, no AI key, no field rule to write.
 
-1. Click **Fill \<alias\> with demo data** at the top of the launcher. Seed opens on its template gallery, or on **Generate data** when custom objects of the org's own hold no record.
-2. **CRM Starter**, marked _Start here_, comes first: 295 records, about 0.6 MB of a Developer Edition's 5 MB. Click **Use this**.
+1. Click **Fill \<alias\> with demo data** at the top of the launcher. Seed opens on the confirmation of **CRM Starter**, marked _Start here_, or on **Generate data** when custom objects of the org's own hold no record.
+2. CRM Starter writes 295 records, about 0.6 MB of a Developer Edition's 5 MB. **Other templates** goes back to the gallery, where **Use this** opens another.
 3. Check the counts and the org: the confirmation says what the org's automation runs and the emails it would send. Click **Start seeding**; nothing is written before.
 4. The results count the records per object and group what the org refused by what refused it.
 5. Once the seed has succeeded, the launcher and Home offer **Take a checkpoint of \<alias\> before you test**. Once it is taken, they read **Checkpoint of \<alias\> taken \<age\>**, with **Rewind…** and **Fill again**.

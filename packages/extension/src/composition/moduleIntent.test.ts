@@ -81,6 +81,25 @@ describe('intentMessageFor', () => {
     });
   });
 
+  it('hands Seed a fill again, which it opens on its gallery, and refuses any other value of it', () => {
+    expect(
+      intentMessageFor(
+        'seed',
+        { seedMode: 'fill', targetOrgId: '00DXX0000000001', fillAgain: true },
+        'intent-6b',
+      ),
+    ).toMatchObject({
+      payload: { route: 'seed', seedMode: 'fill', targetOrgId: '00DXX0000000001', fillAgain: true },
+    });
+    expect(
+      intentMessageFor(
+        'seed',
+        { seedMode: 'fill', targetOrgId: '00DXX0000000001', fillAgain: 'yes' },
+        'intent-6c',
+      ),
+    ).toBeUndefined();
+  });
+
   it('refuses a fill with no org, another mode, or any other key', () => {
     expect(intentMessageFor('seed', { seedMode: 'fill' }, 'intent-7')).toBeUndefined();
     expect(

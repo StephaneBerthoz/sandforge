@@ -586,7 +586,7 @@ export const HomePage: React.FC = () => {
               onRewind={() =>
                 openOn(hero.orgId, 'checkpoint', { previewCheckpointId: hero.checkpointId })
               }
-              onFillAgain={() => openOn(hero.orgId, 'seed', fillIntentOf(hero.orgId))}
+              onFillAgain={() => openOn(hero.orgId, 'seed', fillIntentOf(hero.orgId, true))}
             />
           )}
           {hero.kind === 'forge' && (

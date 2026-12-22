@@ -940,7 +940,8 @@
       "templateSelected": "Modelo: {{name}}",
       "startSeeding": "Iniciar Seed",
       "backToGallery": "Voltar à galeria",
-      "countIsRows": "um registro por linha do modelo, ou 0 para deixá-lo de fora"
+      "countIsRows": "um registro por linha do modelo, ou 0 para deixá-lo de fora",
+      "otherTemplates": "Outros modelos"
     },
     "csv": {
       "dropzone": {

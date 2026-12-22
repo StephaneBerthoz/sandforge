@@ -811,12 +811,12 @@ export const SidePanel: React.FC = () => {
    * where its take and its rewind are: the command that opens the page takes
    * no start of Checkpoints from the launcher.
    */
-  const openOn = (orgId: string, route: ModuleRoute): void => {
+  const openOn = (orgId: string, route: ModuleRoute, fillAgain = false): void => {
     if (orgId !== selectedOrgId) {
       selectOrg(orgId);
       vscodeApi.postMessage({ type: 'sidebar:selectOrg', payload: { orgId } });
     }
-    navigate(route, route === 'seed' ? fillIntentOf(orgId) : undefined);
+    navigate(route, route === 'seed' ? fillIntentOf(orgId, fillAgain) : undefined);
   };
 
   /** Open Home in an editor tab. */
@@ -1254,7 +1254,7 @@ export const SidePanel: React.FC = () => {
           hero={hero}
           compact={isCompact}
           onRewind={() => openOn(hero.orgId, 'checkpoint')}
-          onFillAgain={() => openOn(hero.orgId, 'seed')}
+          onFillAgain={() => openOn(hero.orgId, 'seed', true)}
         />
       )}
 

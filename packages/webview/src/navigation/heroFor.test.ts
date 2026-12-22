@@ -455,6 +455,14 @@ describe('fillIntentOf', () => {
   it('asks Seed to fill the org named, which then reads its own objects, rather than naming a page of Seed', () => {
     expect(fillIntentOf('org-uat')).toEqual({ seedMode: 'fill', targetOrgId: 'org-uat' });
   });
+
+  it('says a fill again, which Seed opens on its gallery', () => {
+    expect(fillIntentOf('org-uat', true)).toEqual({
+      seedMode: 'fill',
+      targetOrgId: 'org-uat',
+      fillAgain: true,
+    });
+  });
 });
 
 describe('afterRefreshOf', () => {

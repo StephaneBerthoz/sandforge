@@ -11,6 +11,7 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { Card, CardBody } from '../../components/ui/Card';
 import { PartBoundary } from '../../components/ui/PartBoundary';
 import { TemplateGallery } from './TemplateGallery';
+import { FIRST_SEED_TEMPLATE_ID } from './useTemplateGallery';
 import { useQuickSeed } from './useQuickSeed';
 import { useOwnObjects } from './useOwnObjects';
 import type { SeedWizardStart } from './useSeedWizardState';
@@ -95,27 +96,24 @@ export const SeedPage: React.FC = () => {
   const [seedMode, setSeedMode] = useState<SeedMode>(() => modeForIntent(intent));
   /*
    * The fill of an org, as its hero asks it: the org's own objects are read
-   * first, and the wizard opens on those that hold no record, ticked; else,
-   * or when the org would not say, the gallery does. CRM Starter filled a
-   * developer's accounts and contacts, and their own objects stayed empty.
+   * first, and the wizard opens on those that hold no record, ticked; else
+   * CRM Starter's confirmation opens on the org, the template made for a
+   * first fill, which the gallery marked and every guide said to click. A
+   * fill again, and an org that would not say what it holds, open the
+   * gallery. CRM Starter filled a developer's accounts and contacts, and
+   * their own objects stayed empty.
    */
   const [fillOrgId, setFillOrgId] = useState(() =>
     intent?.seedMode === 'fill' ? (intent.targetOrgId ?? '') : '',
+  );
+  const [fillAgain, setFillAgain] = useState(
+    () => intent?.seedMode === 'fill' && intent.fillAgain === true,
   );
   const fillRead = useOwnObjects(fillOrgId);
   /** Whether the fill landed, or none was asked: until then the page says it reads the org. */
   const [fillLanded, setFillLanded] = useState(fillOrgId === '');
   /** What the wizard opens on, the fill's org and objects, once one landed there. */
   const [generateStart, setGenerateStart] = useState<SeedWizardStart | undefined>(undefined);
-  useEffect(() => {
-    if (fillLanded || !fillRead.settled) return;
-    const empty = emptyOwnObjects(fillRead.objects ?? []);
-    if (empty.length > 0) {
-      setGenerateStart({ orgId: fillOrgId, objects: empty, ownObjects: fillRead.objects });
-      setSeedMode('generate');
-    }
-    setFillLanded(true);
-  }, [fillLanded, fillRead.settled, fillRead.objects, fillOrgId]);
   /**
    * The template a link opens the gallery on, until its confirmation opened
    * or it was found gone: back on the gallery, it is not opened again.
@@ -124,6 +122,20 @@ export const SeedPage: React.FC = () => {
     modeForIntent(intent) === 'start' ? intent?.seedTemplateId : undefined,
   );
   const templateOpened = useCallback(() => setTemplateToOpen(undefined), []);
+  /** The org CRM Starter's confirmation opens on, when a fill opened it. */
+  const fillTemplateOrg = useRef<string | null>(null);
+  useEffect(() => {
+    if (fillLanded || !fillRead.settled) return;
+    const empty = emptyOwnObjects(fillRead.objects ?? []);
+    if (empty.length > 0) {
+      setGenerateStart({ orgId: fillOrgId, objects: empty, ownObjects: fillRead.objects });
+      setSeedMode('generate');
+    } else if (fillRead.objects !== undefined && !fillAgain) {
+      fillTemplateOrg.current = fillOrgId;
+      setTemplateToOpen(FIRST_SEED_TEMPLATE_ID);
+    }
+    setFillLanded(true);
+  }, [fillLanded, fillRead.settled, fillRead.objects, fillOrgId, fillAgain]);
   /** Whether the wizard has been opened: from then on it stays mounted. */
   const [generateOpened, setGenerateOpened] = useState(false);
   useEffect(() => {
@@ -140,10 +152,17 @@ export const SeedPage: React.FC = () => {
   const startQuickSeed = quickSeed.startQuickSeed;
   /** The gallery card a template's run was started from. */
   const pickedTemplate = useRef<string | null>(null);
+  /** Whether the confirmation shown is CRM Starter's, opened by a fill: its Back says Other templates. */
+  const [confirmOfFill, setConfirmOfFill] = useState(false);
   const handleSelectTemplate = useCallback(
     (template: SeedTemplate) => {
       pickedTemplate.current = template.id;
-      startQuickSeed(template);
+      // The fill opened CRM Starter: its confirmation is on the org to fill,
+      // whatever org an earlier template was set on.
+      const fillOrg = template.id === FIRST_SEED_TEMPLATE_ID ? fillTemplateOrg.current : null;
+      fillTemplateOrg.current = null;
+      setConfirmOfFill(fillOrg !== null);
+      startQuickSeed(template, {}, fillOrg ?? undefined);
     },
     [startQuickSeed],
   );
@@ -253,6 +272,7 @@ export const SeedPage: React.FC = () => {
     clearNavigationIntent();
     if (seedMode !== 'start' || !quickSeedIdle || scenario !== null || generateOpened) return;
     setFillOrgId(pendingIntent.targetOrgId);
+    setFillAgain(pendingIntent.fillAgain === true);
     setFillLanded(false);
   }, [
     pendingIntent,
@@ -382,7 +402,11 @@ export const SeedPage: React.FC = () => {
         ) : quickSeed.phase !== 'idle' ? (
           <PartBoundary data-testid="seed-quick-failed">
             <Suspense fallback={FLOW_LOADING}>
-              <QuickSeedFlow quickSeed={quickSeed} orgs={orgs} />
+              <QuickSeedFlow
+                quickSeed={quickSeed}
+                orgs={orgs}
+                backLabel={confirmOfFill ? t('seed.quickSeed.otherTemplates') : undefined}
+              />
             </Suspense>
           </PartBoundary>
         ) : (
