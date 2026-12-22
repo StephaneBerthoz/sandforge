@@ -596,8 +596,16 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
     await store.write(recordOf(run, 'running', false));
   }
 
-  if (status !== 'cancelled') await readBack(org, working, duplicates);
+  // A read that fails once the writes are done leaves them done: said, the
+  // run partial, never a failure that wrote nothing.
+  let notReadBack: string | undefined;
+  if (status !== 'cancelled') {
+    await readBack(org, working, duplicates).catch((err: unknown) => {
+      notReadBack = (err instanceof Error ? err.message : String(err)).slice(0, 4_000) || 'no word';
+    });
+  }
   if (status !== 'cancelled' && working.some((one) => one.refused.length > 0)) status = 'partial';
+  if (status === 'success' && notReadBack !== undefined) status = 'partial';
   const record = recordOf(run, status, true);
   await store.write(record);
 
@@ -608,6 +616,7 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
     users: working.map(appliedOf),
     emailsToPeople: emailsSent,
     apiRequests: org.requests() - startedRequests,
+    ...(notReadBack !== undefined ? { notReadBack } : {}),
   };
   return { kind: 'applied', answer, record };
 }

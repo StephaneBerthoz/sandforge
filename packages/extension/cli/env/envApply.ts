@@ -1452,10 +1452,22 @@ async function runUsersStep(
   const answer =
     refusals === undefined ? answerOf(readUsersApply, ran.stdout, deps.say) : undefined;
   const count = answer !== undefined ? usersRunCount(answer) : undefined;
+  // Failed with no answer: it may have written all the same, once it began
+  // its run file, which it does before its first write.
+  const begun =
+    answer === undefined && refusals === undefined && ran.code === FAILED_EXIT
+      ? 'run' in
+        usersRunOf(
+          { n, startedAt, exitCode: FAILED_EXIT },
+          current.resources[resource.name]?.runs ?? [],
+          where,
+          deps,
+        )
+      : false;
   const wrote =
     answer !== undefined
       ? answer.users.some((user) => user.done.length > 0)
-      : refusals === undefined && ran.code !== FAILED_EXIT && ran.code !== 2;
+      : begun || (refusals === undefined && ran.code !== FAILED_EXIT && ran.code !== 2);
   const summary =
     answer !== undefined
       ? await deps.store
@@ -2239,6 +2251,12 @@ export function usersStepLines(step: EnvStepResult): string[] {
       const setUp = answer.data.users.filter((user) => user.done.length > 0).length;
       const refused = answer.data.users.filter((user) => (user.refused ?? []).length > 0).length;
       lines.push(`${head}  User ${setUp} set up${refused > 0 ? `, ${refused} refused` : ''}`);
+      if (answer.data.notReadBack !== undefined) {
+        lines.push(
+          `      ${step.resource}: its users were not read again once written ` +
+            `(${answer.data.notReadBack}): plan again reads them`,
+        );
+      }
       for (const user of answer.data.users) {
         if (user.address !== 'awaiting') continue;
         lines.push(

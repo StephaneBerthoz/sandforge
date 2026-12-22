@@ -783,6 +783,12 @@ function applyLines(answer: UsersApplyAnswer, alias: string): string[] {
       lines.push(`  ${user.username}: nothing to do`);
     }
   }
+  if (answer.notReadBack !== undefined) {
+    lines.push(
+      `the users were not read again once written (${answer.notReadBack}): each write is as the ` +
+        'org answered it, and the next plan reads them',
+    );
+  }
   lines.push(
     `taken back by: ${commandOf('users')} remove --org ${alias} --run ${answer.run} --yes`,
   );

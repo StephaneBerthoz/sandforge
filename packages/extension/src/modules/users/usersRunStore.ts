@@ -121,7 +121,8 @@ const removalSchema = z.strictObject({
   status: z.enum(['success', 'partial', 'failure', 'cancelled']),
   undone: countSchema,
   kept: countSchema,
-  codes: z.array(z.string().regex(/^[A-Z][A-Z_]{1,63}$/)).max(50),
+  // An org's code may hold digits: jsforce names a reply that is no JSON `ERROR_HTTP_503`.
+  codes: z.array(z.string().regex(/^[A-Z][A-Z0-9_]{1,63}$/)).max(50),
 });
 
 /** `run-<n>.json`. */

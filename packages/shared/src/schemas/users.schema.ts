@@ -556,6 +556,11 @@ export const usersApplyAnswerSchema = z.strictObject({
     .array(usersRefusalSchema)
     .max(USERS_MAX + 20)
     .optional(),
+  /**
+   * Why the users were not read again once written: the run is partial, each
+   * write as the org answered it, and the next plan reads them.
+   */
+  notReadBack: z.string().min(1).max(4_000).optional(),
 });
 
 export type UsersAppliedUser = z.infer<typeof usersAppliedUserSchema>;

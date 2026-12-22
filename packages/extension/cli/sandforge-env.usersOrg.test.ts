@@ -70,6 +70,9 @@ let open = false;
 let failNextApply = false;
 /** Every seed run fails before it writes. */
 let failSeed = false;
+/** Hears each read of the users' objects, and each delete of theirs: a test throws from it. */
+let onQuery: (soql: string) => void = () => undefined;
+let onDestroy: (object: string) => void = () => undefined;
 
 const later = (ms: number): void => {
   vi.setSystemTime(Date.now() + ms);
@@ -101,9 +104,23 @@ function orgOf(setup: UsersTestOrgSetup = acmeSetup()): void {
     return {
       ...conn,
       identity: users.identity,
-      query: (soql: string) => (USERS.test(soql) ? users.query(soql) : conn.query(soql)),
-      sobject: (name: string) =>
-        ['Account', 'Contact', 'Asset'].includes(name) ? conn.sobject(name) : users.sobject(name),
+      query: (soql: string) => {
+        if (!USERS.test(soql)) return conn.query(soql);
+        onQuery(soql);
+        return users.query(soql);
+      },
+      sobject: (name: string) => {
+        if (['Account', 'Contact', 'Asset'].includes(name)) return conn.sobject(name);
+        const of = users.sobject(name);
+        return {
+          create: of.create.bind(of),
+          update: of.update.bind(of),
+          destroy: (...rows: Parameters<typeof of.destroy>) => {
+            onDestroy(name);
+            return of.destroy(...rows);
+          },
+        };
+      },
       request: (request: string | { url: string }) => {
         const url = typeof request === 'string' ? request : request.url;
         if (url.startsWith('/tooling/executeAnonymous')) {
@@ -147,6 +164,7 @@ beforeEach(() => {
   open = false;
   failNextApply = false;
   failSeed = false;
+  onQuery = onDestroy = () => undefined;
   orgRuns.objects = [];
   orgOf();
 });
@@ -403,5 +421,45 @@ describe('an apply that put users back, then failed', () => {
       code: 3,
       status: 'partial',
     });
+  });
+});
+
+describe('a users run or removal that breaks after its writes', () => {
+  it('ends partial, exit 3, when the read after the writes fails, the user set up named', async () => {
+    let once = true;
+    onQuery = (soql) => {
+      if (once && soql.startsWith('SELECT Id, Email, IsActive, ProfileId FROM User WHERE Id IN')) {
+        once = false;
+        throw new Error('socket hang up');
+      }
+    };
+
+    const ran = await env('apply', '--file', write('uat', { testers: users(PAUL) }), '--yes');
+
+    expect({
+      active: user(ACME.users.paul).isActive,
+      code: ran.code,
+      status: ran.answer['status'],
+    }).toEqual({ active: true, code: 3, status: 'partial' });
+  });
+
+  it('ends partial, exit 3, when the org answers one delete HTTP 503', async () => {
+    const file = write('uat', { testers: users({ ...PAUL, groups: ['QA_Team'] }) });
+    expect((await env('apply', '--file', file, '--yes')).code).toBe(0);
+    let once = true;
+    onDestroy = (object) => {
+      if (once && object === 'GroupMember') {
+        once = false;
+        throw Object.assign(new Error('HTTP 503'), { errorCode: 'ERROR_HTTP_503' });
+      }
+    };
+
+    const ran = await env('destroy', '--file', file, '--yes');
+
+    expect({
+      active: user(ACME.users.paul).isActive,
+      code: ran.code,
+      status: ran.answer['status'],
+    }).toEqual({ active: false, code: 3, status: 'partial' });
   });
 });
