@@ -1224,6 +1224,40 @@ function unknownAliasSf(home, alias) {
   return bin;
 }
 
+/**
+ * A folder holding an `sf` of its own that says its version and holds one
+ * Developer Edition org, as `sf org list --json` lists it. No check runs the
+ * real `sf`.
+ */
+function doctorSf(home) {
+  const bin = join(home, 'doctor-sf-bin');
+  mkdirSync(bin, { recursive: true });
+  const version = '@salesforce/cli/2.159.7 check-x64 node-v22.0.0';
+  const list = JSON.stringify({
+    status: 0,
+    result: {
+      nonScratchOrgs: [
+        {
+          alias: 'CHECK-DE',
+          username: 'check@example.invalid',
+          isSandbox: false,
+          orgEdition: 'Developer Edition',
+        },
+      ],
+    },
+  });
+  writeFileSync(
+    join(bin, 'sf'),
+    `#!/bin/sh\nif [ "$1" = "--version" ]; then echo '${version}'; else echo '${list}'; fi\n`,
+  );
+  chmodSync(join(bin, 'sf'), 0o755);
+  writeFileSync(
+    join(bin, 'sf.cmd'),
+    `@if "%~1"=="--version" (echo ${version}) else (echo ${list})\r\n`,
+  );
+  return bin;
+}
+
 /** The line a script's own help opens on: the command as the package names it, not a checkout's file. */
 const HELP_HEAD = (tool) => `sandforge ${tool} — `;
 
@@ -1832,6 +1866,63 @@ export const CHECKS = [
       const printed = runBin(out, ['sandforge', 'agents'], { node });
       if (printed.code !== 0 || printed.stdout !== guide || printed.stderr !== '') {
         throw new Error(`sandforge agents ended on ${printed.code}: ${printed.stderr}`);
+      }
+    },
+  },
+  {
+    name: 'sandforge doctor says what a sealed home lacks, its lines at the version of the package, and a refusal of sf names it',
+    run: ({ out, node }) => {
+      const home = scratchFolder();
+      try {
+        const version = readJson(join(out, 'package.json')).version;
+        const env = sealedEnv(home);
+        const bare = runBin(out, ['sandforge', 'doctor', '--json'], { node, env, cwd: home });
+        const answer = JSON.parse(bare.stdout || '{}');
+        const sf = (answer.checks ?? []).find((line) => line.check === 'sf');
+        if (
+          bare.code !== 1 ||
+          answer.ready !== false ||
+          answer.sandforge !== version ||
+          sf?.status !== 'fix' ||
+          answer.next?.line !== 'npm install -g @salesforce/cli' ||
+          !bare.stderr.includes(`"npx -y sandforge@${version} doctor"`)
+        ) {
+          throw new Error(
+            `with no sf, sandforge doctor ended on ${bare.code}:\n${bare.stdout}${bare.stderr}`,
+          );
+        }
+        const held = runBin(out, ['sandforge', 'doctor'], {
+          node,
+          env: { ...env, PATH: `${doctorSf(home)}${delimiter}${env.PATH}` },
+          cwd: home,
+        });
+        const next = `next  npx -y sandforge@${version} seed --target <alias> --template prebuilt-minimal-demo --dry-run`;
+        if (
+          held.code !== 0 ||
+          !held.stdout.split('\n').includes(next) ||
+          /CHECK-DE|check@example\.invalid/.test(held.stdout + held.stderr)
+        ) {
+          throw new Error(
+            `with an sf of one org, sandforge doctor ended on ${held.code}:\n${held.stdout}${held.stderr}`,
+          );
+        }
+        const refused = runBin(out, ['sandforge', 'monitor', '--org', 'DEV'], {
+          node,
+          env,
+          cwd: home,
+        });
+        if (
+          !refused.stderr.includes(`"npx -y sandforge@${version} doctor" checks the Salesforce CLI`)
+        ) {
+          throw new Error(`with no sf, sandforge monitor does not name doctor: ${refused.stderr}`);
+        }
+        for (const words of CHECKOUT_WORDS) {
+          if (`${bare.stdout}${bare.stderr}${held.stdout}${refused.stderr}`.includes(words)) {
+            throw new Error(`sandforge doctor still says "${words}"`);
+          }
+        }
+      } finally {
+        rmSync(home, { recursive: true, force: true });
       }
     },
   },
