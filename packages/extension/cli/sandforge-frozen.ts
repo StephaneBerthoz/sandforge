@@ -1512,7 +1512,7 @@ export function commandLineOtherRuns(
       organizationId,
       alias: target,
       span: { from, to },
-      own: { ids: [] },
+      own: { ids: [], action: 'frozen_load' },
       ...(journalDir !== undefined ? { journalDir } : {}),
     });
     return [

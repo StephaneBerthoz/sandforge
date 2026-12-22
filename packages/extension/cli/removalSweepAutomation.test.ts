@@ -18,6 +18,8 @@ import { loadOrg, makeConn } from './sfSession.js';
 import { TargetAutomationReader } from '../src/modules/forge/TargetAutomationReader.js';
 import { memoryPermissionOrg } from '../src/test/memoryPermissionOrg.js';
 import { tiedTargetOrg, type TiedRow, type TiedTargetOrg } from '../src/test/tiedTargetOrg.js';
+import { nodeRunJournal } from '../src/modules/forge/ForgeRunJournal.js';
+import { auditCliRun } from './auditTrail.js';
 import { main as cloneMain } from './sandforge-clone.js';
 import { main as seedMain } from './sandforge-seed.js';
 import { main as syncMain } from './sandforge-sync.js';
@@ -570,6 +572,54 @@ describe.each(COMMANDS)('$name --remove --sweep', ({ name, main, summary }) => {
 
       expect(org.ids('Task')).toEqual([]);
       expect(org.ids('Contact')).toHaveLength(3);
+    });
+  });
+
+  describe('told to take what is tied to nothing while another run of this machine wrote in its window', () => {
+    /** A clone that wrote over a record of the target and created none. */
+    async function upsertAlone(over: string): Promise<void> {
+      const journals = nodeRunJournal(join(dir, 'journal'));
+      await journals.begin('upserts', ORG_ID, new Date('2026-10-01T10:00:01.000Z'));
+      const store = journals.open('upserts');
+      store.beginPart(new Date('2026-10-01T10:00:01.000Z'));
+      store.setMapping('updated', fakeId('001', 950), over, 'Account');
+      store.close();
+      const end = { status: 'success', forgeId: 'upserts#0', at: '2026-10-01T10:00:06.000Z' };
+      writeFileSync(
+        journals.pathOf('upserts').replace(/\.ndjson$/, '.end.json'),
+        `${JSON.stringify({ end })}\n`,
+      );
+    }
+
+    beforeEach(() => {
+      org.add('Task', rec(fakeId('00T', 1), 'Its task'));
+    });
+
+    it('takes none beside a clone that only wrote over records, a record of the run among them', async () => {
+      await upsertAlone(ACCOUNT);
+
+      expect(await remove('--sweep', '--sweep-untied', '--mute-automation')).toBe(3);
+
+      expect(org.ids('Task')).toHaveLength(1);
+    });
+
+    it('takes none beside a run the audit trail alone names, an Autopilot run', async () => {
+      auditCliRun(
+        {
+          action: 'autopilot_execute',
+          module: 'autopilot',
+          operationId: 'autopilot-1',
+          orgId: ORG_ID,
+          outcome: 'success',
+          objects: [],
+        },
+        new Map([[ORG_ID, { alias: 'TGT', username: '' }]]),
+        new Date('2026-10-01T10:00:04.000Z'),
+      );
+
+      expect(await remove('--sweep', '--sweep-untied', '--mute-automation')).toBe(3);
+
+      expect(org.ids('Task')).toHaveLength(1);
     });
   });
 

@@ -44,7 +44,8 @@ import {
   type SweepParts,
   type SweepTies,
 } from '../../src/modules/forge/ForgeRunSweep.js';
-import { inSweepWindow } from '../../src/bridge/handlers/removalSweep.js';
+import { auditedRunsOf, inSweepWindow } from '../../src/bridge/handlers/removalSweep.js';
+import { diskAuditTrail } from '../../src/modules/audit/diskAuditTrail.js';
 import type { EarlierRemovals } from '../../src/modules/forge/cloneRunRemovals.js';
 import {
   compositeConnectionOf,
@@ -66,7 +67,7 @@ import {
   withUnattributed,
 } from '../../src/modules/forge/ForgeRunJournal.js';
 import { extractErrorMessage } from '../../src/core/common/extractErrorMessage.js';
-import type { MutedAutomation } from '@sandforge/shared';
+import type { AuditAction, MutedAutomation } from '@sandforge/shared';
 import { refusalOfSummary, refusedSummaryWords } from '../runRefused.js';
 import { commandOf } from '../invocation.js';
 import { calledObjectsOf, callWritesOf, writtenOverOf } from './writtenOver.js';
@@ -1360,6 +1361,8 @@ export interface OwnRun {
   journal?: string;
   /** Its run id, for a Sync or a Seed run. */
   runId?: string;
+  /** Its action in the audit trail, for a run the trail alone names: a Frozen load. */
+  action?: AuditAction;
   /** The records it created: a run that created one of them is the same run. */
   ids: readonly string[];
   /**
@@ -1416,8 +1419,8 @@ function sameOrgId(a: string | undefined, b: string): boolean {
  * same org while the run did, or in the quarter of an hour after it a sweep
  * reads for what came late (`inSweepWindow`, as the panel's sweeps bound it),
  * each run's ids together (`SweepTies.otherRuns`): the clones whose journals
- * are kept in the journal folder, the Sync and Seed runs whose files are. A
- * sweep never takes them, and while one wrote in the run's window it takes
+ * are kept in the journal folder, the Sync and Seed runs whose files are, and
+ * what the audit trail alone names. A sweep never takes them, and while one wrote in the run's window it takes
  * nothing tied to nothing of the run, whose it is cannot be told: on an org
  * every session writes to as one user, two runs a minute apart, or the
  * resources of one environment applied back to back, swept each other's
@@ -1447,9 +1450,17 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
     span !== undefined &&
     (from > span.to + SWEEP_TRAIL_MS || Math.max(from, to) < span.from - SWEEP_LEAD_MS);
   const others: OtherRunKept[] = [];
-  const add = (ids: readonly string[], from: number, to: number): void => {
-    if (ids.length === 0 || ids.some((id) => ownKeys.has(id.slice(0, 15)))) return;
-    others.push({ ids: [...ids], ...(outside(from, to) ? { outsideWindow: true } : {}) });
+  const add = (
+    wrote: { created: readonly string[]; over?: readonly string[] },
+    from: number,
+    to: number,
+  ): void => {
+    // What it wrote over counts: a run that only updated wrote in the window
+    // as much as one that created. A record of the run it wrote over does not
+    // make it the run itself.
+    const ids = [...wrote.created, ...(wrote.over ?? [])];
+    if (ids.length === 0 || wrote.created.some((id) => ownKeys.has(id.slice(0, 15)))) return;
+    others.push({ ids, ...(outside(from, to) ? { outsideWindow: true } : {}) });
   };
 
   // The clones, each by its journal.
@@ -1474,7 +1485,16 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
       const to = Date.parse(end?.at ?? '') || statSync(path).mtimeMs;
       if (!inReach(from, to)) continue;
       const read = await journals.readAt(path, 'all');
-      add(read?.created.flatMap((object) => object.ids) ?? [], from, to);
+      if (!read) continue;
+      const over = (read.remap.updatedByObject ?? []).flatMap((object) => object.sourceIds);
+      add(
+        {
+          created: read.created.flatMap((object) => object.ids),
+          over: over.flatMap((id) => read.remap.table[id] ?? []),
+        },
+        from,
+        to,
+      );
     } catch {
       // A journal that does not read is passed over, as the removal's own reads it.
     }
@@ -1482,7 +1502,7 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
 
   // The run's other parts, each as a run of its own: see `OwnRun.otherParts`.
   for (const part of input.own.otherParts ?? []) {
-    if (inReach(part.from, part.to)) add(part.ids, part.from, part.to);
+    if (inReach(part.from, part.to)) add({ created: part.ids }, part.from, part.to);
   }
 
   // The Sync and Seed runs, each by its file.
@@ -1508,14 +1528,20 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
         ? Date.parse(run.end.at)
         : Date.parse(run.lastWriteAt ?? run.lastWrittenAt ?? '') || Date.now();
       if (!inReach(from, to)) continue;
-      // What it wrote over counts: a run that only updated wrote in the
-      // window as much as one that created.
-      add(
-        [...run.created, ...(run.overwritten ?? [])].flatMap((object) => object.ids),
-        from,
-        to,
-      );
+      const idsOf = (objects: SyncRunKept['created'] = []): string[] =>
+        objects.flatMap((object) => object.ids);
+      add({ created: idsOf(run.created), over: idsOf(run.overwritten) }, from, to);
     }
+  }
+
+  // What this machine's audit trail alone names — a Frozen load, an Autopilot
+  // run, a restore, a rewind —, dated by its end: its records are not named,
+  // and it counts all the same, as the panel counts it.
+  const entries = diskAuditTrail(joinPath(dir, 'audit'), () => undefined)
+    .read()
+    .filter((entry) => sameOrgId(entry.orgId, input.organizationId));
+  for (const { from, to } of auditedRunsOf(entries, input.own.action)) {
+    if (inReach(from, to)) others.push({ ids: [], idsUntold: true });
   }
   return others;
 }
