@@ -13,9 +13,12 @@ These are the scripts of the repository's `packages/extension/cli/`, bundled: th
 
 ```sh
 npx sandforge --help
+npx sandforge doctor
 npx sandforge clone --help
 npx sandforge seed --target DEV --template prebuilt-minimal-demo --dry-run
 ```
+
+`npx sandforge doctor` says what this machine lacks to run the commands, one line each — Node, the `sf` it finds and how long it takes to answer, the folder the runs keep their files in, the `sandforge.yaml` of the folder, the orgs `sf` holds by kind — and ends on the first line to run. It writes to no org, and reads one only when `--org <alias>` names it. Its aliases show on a terminal only; `--json` holds no alias, username, URL or Organization Id, fit to paste into an issue.
 
 `npx sandforge` alone prints the same help, on 0: it opens on four first steps, each a line that writes nothing — fill an empty org from a template, clone a record into a sandbox, mask a sandbox, apply a `sandforge.yaml`. Each command's `--help` opens on three examples, the one that writes nothing first.
 

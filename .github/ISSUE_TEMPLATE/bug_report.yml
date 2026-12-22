@@ -36,6 +36,12 @@ body:
       label: Salesforce CLI version
       description: Output of `sf version`.
       placeholder: '@salesforce/cli/2.x'
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `npx sandforge doctor --json`
+      description: What this machine holds to run SandForge. It names no alias, username, URL or Organization Id; read it before you paste it.
+      render: json
   - type: dropdown
     id: module
     attributes:
