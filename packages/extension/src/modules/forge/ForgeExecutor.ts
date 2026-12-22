@@ -137,6 +137,7 @@ import {
   type QuoteLineToPair,
 } from './stages/SyncedQuoteLines.js';
 import { inPagesOf, pagesOfStatement, readingInColumnGroups } from './stages/PagedRows.js';
+import { fitToTheRecordsHeld } from './stages/UpsertedOver.js';
 import { firstColumns, idsPerStatement } from '../../core/common/wideRead.js';
 import { FORGE_QUERY_MAX_RECORDS } from './queryAllPages.js';
 import {
@@ -20100,6 +20101,17 @@ export class ForgeExecutor {
             })
           : { linked: 0, given: 0 };
 
+      // An upsert over a record the target holds is an update, which refuses
+      // what only an insert sets: see `fitToTheRecordsHeld`.
+      if (!config.dryRun) {
+        await fitToTheRecordsHeld({
+          objectApiName: node.objectApiName,
+          key: upsert.writerKey(fieldInfos, recordsToInsert, cleanedRecords),
+          rows: recordsToInsert,
+          fields: targetFields,
+          query: (soql) => this.deps.queryRecords(targetOrgId, soql),
+        });
+      }
       // An order past Draft goes in as a draft, and gets its status back once
       // every node is written: see `restoreStatuses`.
       const startedAsDrafts = await this.startAsDrafts(state, node.objectApiName, recordsToInsert);

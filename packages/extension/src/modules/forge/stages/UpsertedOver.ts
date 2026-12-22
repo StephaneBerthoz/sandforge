@@ -1,0 +1,82 @@
+/**
+ * Fits the rows of an upsert to the records the target holds already.
+ *
+ * An upsert creates a record for a key the target holds none under, and is an
+ * update of the one it holds. An update refuses a field only an insert sets —
+ * the master of a detail record, the order of an order item, an audit date —
+ * with INVALID_FIELD_FOR_INSERT_UPDATE, the whole row with it: run a second
+ * time with `--upsert`, a clone had every child of a master-detail refused.
+ *
+ * So the target is asked which of the keys it holds, before the write, and
+ * only when that changes a row: the fields only an insert sets are taken out
+ * of the rows it holds. The rows the upsert creates keep every field.
+ */
+
+import type { FieldInfo } from '../ForgeExecutor.js';
+import { keyBatches, soqlLiteral } from '../../sync/SyncSimulation.js';
+import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
+import { assertSoqlIdentifier } from '../../../core/common/soqlValidator.js';
+import { logger } from '../../../logger.js';
+
+/** The rows of one upsert, and what their target says of itself. */
+export interface UpsertedOverInput {
+  objectApiName: string;
+  /** The external id the rows are upserted by; none, they are inserted. */
+  key: string | undefined;
+  /** The rows as they are to be sent: those the target holds are changed in place. */
+  rows: Record<string, unknown>[];
+  /** The object's fields as the target describes them; none when it would not. */
+  fields: readonly Pick<FieldInfo, 'name' | 'updateable' | 'caseSensitive'>[] | undefined;
+  /** Query the target. */
+  query: (soql: string) => Promise<Record<string, unknown>[]>;
+}
+
+/**
+ * Take out of `rows` what the records the target holds would refuse: see the
+ * module's header. A read the target refuses is logged, and the rows go as
+ * they are: what it then refuses of them is reported as any refusal is.
+ */
+export async function fitToTheRecordsHeld(input: UpsertedOverInput): Promise<void> {
+  const { objectApiName, key, rows, fields } = input;
+  if (key === undefined || !fields) return;
+  const insertOnly = fields.filter((f) => f.updateable === false && f.name !== key);
+  const concerned = rows.filter((row) => insertOnly.some((f) => row[f.name] !== undefined));
+  if (concerned.length === 0) return;
+
+  const field = fields.find((f) => f.name === key);
+  /** A value of the key as the target compares it: letter case counts only where it says so. */
+  const compared = (value: unknown): string | undefined => {
+    if (typeof value !== 'string' || value === '') return undefined;
+    return field?.caseSensitive === true ? value : value.toLowerCase();
+  };
+  const held = new Map<string, Record<string, unknown>>();
+  const values = concerned.flatMap((row) => {
+    const value = row[key];
+    return typeof value === 'string' && value !== '' ? [value] : [];
+  });
+  try {
+    for (const batch of keyBatches(values)) {
+      const found = await input.query(
+        `SELECT Id, ${assertSoqlIdentifier(key)} ` +
+          `FROM ${assertSoqlIdentifier(objectApiName)} ` +
+          `WHERE ${key} IN (${batch.map(soqlLiteral).join(', ')})`,
+      );
+      for (const record of found) {
+        const value = compared(record[key]);
+        if (value !== undefined) held.set(value, record);
+      }
+    }
+  } catch (err) {
+    logger.warn(
+      `[forge] upsert: which records of ${objectApiName} the target holds could not be read — ` +
+        `its rows go as read: ${extractErrorMessage(err)}`,
+    );
+    return;
+  }
+
+  for (const row of rows) {
+    const value = compared(row[key]);
+    if (value === undefined || !held.has(value)) continue;
+    for (const { name } of insertOnly) delete row[name];
+  }
+}
