@@ -798,6 +798,22 @@ describe('sandforge checkpoint replay', () => {
     expect(said).not.toMatch(/\bloads?\b|\breload|\bloaded\b|dataset/i);
   });
 
+  it('replays, lists and takes back from a folder no repository holds, in its own store and in one --store names', async () => {
+    // Refused there with "Name a store outside any repository with --store",
+    // which was refused the same way.
+    const world = await made();
+    vi.spyOn(process, 'cwd').mockReturnValue(world.dir);
+
+    for (const store of [[], ['--store', join(world.dir, 'checkpoints')]]) {
+      expect(await run(world, ...of(world, ...store, '--yes'))).toBe(0);
+      expect(held(world)).toEqual({ accounts: 3, contacts: 6 });
+      expect(await run(world, 'replays', ...store, '--json')).toBe(0);
+      expect(JSON.parse(stdout)).toMatchObject([{ inPlace: 9 }]);
+      expect(await run(world, ...of(world, ...store, '--remove', '--yes'))).toBe(0);
+      expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
+    }
+  });
+
   it('keeps the replays of a store --store names in that store, and names it in the command that takes them back', async () => {
     const world = await made();
     const store = join(world.dir, 'checkpoints');

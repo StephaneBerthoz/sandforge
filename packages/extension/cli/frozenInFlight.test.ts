@@ -1,10 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import type { ForgeSweepListing } from '@sandforge/shared';
 import type { StoppedCall } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
-import { findRepoRoot } from '../src/modules/frozendataset/SasPathGuard.js';
 import { jobWords } from '../src/modules/frozendataset/loadCallSettle.js';
 import {
   earlierLoadOpenOf,
@@ -13,7 +11,6 @@ import {
   loadCallLines,
   loadCallsOf,
   pastTheWindowWords,
-  sasGuardOf,
   settleLoadCall,
 } from './frozenInFlight.js';
 import { inFlightCallLine } from './inFlightCall.js';
@@ -359,25 +356,6 @@ describe('earlierLoadOpenOf', () => {
     expect(unread?.message).toContain('could not be read (EACCES: permission denied)');
     expect(unmade).toMatchObject({ code: 'FROZEN_EARLIER_LOAD_OPEN' });
     expect(unmade?.message).toContain('could not be read (Not an org id');
-  });
-});
-
-describe('sasGuardOf', () => {
-  it('holds no path inside a repository when no repository holds the folder the command runs from', () => {
-    const outside = mkdtempSync(join(tmpdir(), 'sandforge-no-repo-'));
-    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(outside);
-    try {
-      const guard = sasGuardOf();
-      expect(guard.isInsideRepo(join(outside, 'sas'))).toBe(false);
-      expect(guard.assertOutsideRepo(join(outside, 'sas'))).toBe(resolve(outside, 'sas'));
-    } finally {
-      cwd.mockRestore();
-      rmSync(outside, { recursive: true, force: true });
-    }
-  });
-
-  it('is the repository’s guard inside a checkout', () => {
-    expect(sasGuardOf().repoRoot).toBe(findRepoRoot(process.cwd()));
   });
 });
 

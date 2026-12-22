@@ -413,6 +413,18 @@ describe('the org', () => {
 });
 
 describe('a plan, and the dry run of an apply', () => {
+  it('plans from a folder no repository holds, where it stopped once the org was reached', async () => {
+    reach(acmeSetup());
+    vi.spyOn(process, 'cwd').mockReturnValue(journal);
+
+    expect(
+      await run('plan', '--org', 'uat', '--config', configFile(), '--accept-user-emails', '--json'),
+    ).toBe(0);
+
+    expect(answer()).toHaveProperty('users');
+    expect(stderr).not.toContain('No repository root found');
+  });
+
   it('answers with --json what a run would change, the contract’s answer and nothing else on stdout', async () => {
     const { org } = reach(acmeSetup());
 

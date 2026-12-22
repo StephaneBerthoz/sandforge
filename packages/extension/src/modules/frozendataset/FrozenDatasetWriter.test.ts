@@ -12,7 +12,7 @@ import {
 import { buildFrozenManifest } from './manifest.js';
 import { NonReidentificationControl } from './NonReidentificationControl.js';
 import { parsePseudonymRules } from './rulesFile.js';
-import { InsideRepoPathError, SasPathGuard } from './SasPathGuard.js';
+import { findRepoRoot, InsideRepoPathError, SasPathGuard } from './SasPathGuard.js';
 import { isValidSalesforceId18, to18 } from '../../core/common/salesforceId.js';
 import type { ExtractedDataset } from './types.js';
 
@@ -262,7 +262,7 @@ describe('FrozenDatasetWriter', () => {
     const { frozen, control, manifest } = runPipeline();
     const guard = new SasPathGuard();
     const writer = new FrozenDatasetWriter(guard);
-    const insideRepo = path.join(guard.repoRoot, 'frozen-dataset-out');
+    const insideRepo = path.join(findRepoRoot(process.cwd()), 'frozen-dataset-out');
     await expect(writer.write(insideRepo, frozen, manifest, control)).rejects.toThrow(
       InsideRepoPathError,
     );

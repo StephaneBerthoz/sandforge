@@ -747,6 +747,23 @@ describe('ReportsHandler — in this org', () => {
     expect(sent).not.toContain('admin@example.com.test');
   });
 
+  it('answers from a folder no repository holds, as an editor opened from the desktop starts in', async () => {
+    runFile(join(dir, 'storage'), 'seed-runs', 'panel-seed', { targetOrgId: ORG }, [
+      ['Account', [fakeId('001', 1)]],
+    ]);
+    const { handler, posted } = windowOf(ORG);
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(dir);
+    try {
+      await handler.handle(ask('reports:inventory', { orgId: ORG }));
+    } finally {
+      cwd.mockRestore();
+    }
+
+    expect(posted.map((message) => message.type)).toEqual(['reports:inventory:response']);
+    const { inventory } = (posted[0] as BaseMessage & { payload: InventoryPayload }).payload;
+    expect(inventory.rows.map((row) => row.runId)).toEqual(['panel-seed']);
+  });
+
   it('files a refreshed sandbox’s runs of before the refresh as gone with it', async () => {
     runFile(
       join(dir, 'journal'),

@@ -1,8 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { findRepoRoot, InsideRepoPathError, orgFileKey, SasPathGuard } from './SasPathGuard.js';
+import {
+  findRepoRoot,
+  InsideRepoPathError,
+  orgFileKey,
+  repositoryAbove,
+  SasPathGuard,
+} from './SasPathGuard.js';
 
 // Tests run with cwd = packages/extension → the repo root is two levels up.
 const repoRoot = findRepoRoot(process.cwd());
@@ -23,7 +29,18 @@ describe('findRepoRoot', () => {
   });
 });
 
+describe('repositoryAbove', () => {
+  it('names the repository a folder is in, and none for a folder in none', () => {
+    expect(repositoryAbove(process.cwd())).toBe(repoRoot);
+    expect(repositoryAbove(path.parse(repoRoot).root)).toBeUndefined();
+  });
+});
+
 describe('SasPathGuard', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   const guard = new SasPathGuard(repoRoot);
 
   it('refuses a path at the repo root', () => {
@@ -58,6 +75,20 @@ describe('SasPathGuard', () => {
   it('defaults to detecting the repo root from cwd', () => {
     const defaultGuard = new SasPathGuard();
     expect(defaultGuard.repoRoot).toBe(path.resolve(repoRoot));
+  });
+
+  it('refuses nothing when no repository holds the folder it was started from', () => {
+    // An editor opened from the desktop starts in its own folder, or at the
+    // root of the disk: the guard threw there, and with it whatever asked it.
+    const outside = path.parse(repoRoot).root;
+    vi.spyOn(process, 'cwd').mockReturnValue(outside);
+
+    const none = new SasPathGuard();
+
+    expect(none.repoRoot).toBeUndefined();
+    expect(none.isInsideRepo(outside)).toBe(false);
+    const sas = path.join(os.tmpdir(), 'sandforge-sas-test');
+    expect(none.assertOutsideRepo(sas)).toBe(path.resolve(sas));
   });
 });
 

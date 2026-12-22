@@ -10,7 +10,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuditLogEntry, ForgeExecutionResult } from '@sandforge/shared';
 
 import { organizationKey } from '../checkpoint/OrgCheckpointStore.js';
@@ -69,6 +69,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -511,6 +512,19 @@ describe('readOrgInventory: clones', () => {
 });
 
 describe('readOrgInventory: Frozen loads, users, environments, mutes', () => {
+  it('lists them from a folder no repository holds, as an editor opened from the desktop starts in', async () => {
+    frozenLoad(sas, ORG, { 'ref-1': fakeId('001', 1) });
+    usersRun(journal, ORG, 1, [{ id: fakeId('0Pa', 1), what: 'permissionSet' }]);
+    // With the guard it finds itself, as the panel and the command line ask it.
+    const asked = places({ guard: undefined });
+    vi.spyOn(process, 'cwd').mockReturnValue(dir);
+
+    const { rows, unread } = await readOrgInventory(org(), asked);
+
+    expect(rows.map((row) => row.kind).sort()).toEqual(['frozen', 'users']);
+    expect(unread).toEqual([]);
+  });
+
   it('lists a Frozen load by the records it created still mapped, not those it linked', async () => {
     frozenLoad(sas, ORG, { 'ref-1': fakeId('001', 1) }, { 'ref-2': fakeId('001', 2) });
     frozenLoad(sas, OTHER, { 'ref-1': fakeId('001', 3) });

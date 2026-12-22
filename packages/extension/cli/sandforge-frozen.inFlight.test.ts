@@ -344,7 +344,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       expect(stdout).not.toContain('could not be read');
     });
 
-    it('names the call of the load killed, where it said the journals could not be read', async () => {
+    it('previews the removal and names the call, as inside one', async () => {
       killedJournal(dir, [
         ...WROTE_ACCOUNT_AND_CASE,
         { at: CALL_AT, object: 'Contact', sending: 3 },
@@ -352,13 +352,9 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
 
       expect(await remove('--preview', '--json')).toBe(0);
 
-      expect(JSON.parse(stdout)).toMatchObject({ tool: 'sandforge-frozen', step: 'remove' });
-      expect(stderr).not.toContain('could not be read');
-      expect(stderr).toMatch(
-        new RegExp(
-          ` {2}the load of \\S+ stopped during a call of 3 Contact row\\(s\\), sent at ${CALL_AT.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: `,
-        ),
-      );
+      expect(JSON.parse(stdout)).toMatchObject({ preview: true, inFlightCall: CALL });
+      expect(stderr).toContain('Account: 1 to delete');
+      expect(stderr).toContain(`${CALL_LINE}\n`);
     });
   });
 

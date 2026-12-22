@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { InsideRepoPathError, SasPathGuard } from './SasPathGuard.js';
+import { findRepoRoot, InsideRepoPathError, SasPathGuard } from './SasPathGuard.js';
 import {
   readSelectionFromSas,
   SELECTION_FILE_NAME,
@@ -71,7 +71,7 @@ describe('selectionStore', () => {
 
   it('refuses to write the ID list inside the repository', async () => {
     const guard = new SasPathGuard();
-    const insideRepo = path.join(guard.repoRoot, 'frozen-export');
+    const insideRepo = path.join(findRepoRoot(process.cwd()), 'frozen-export');
     await expect(writeSelectionToSas(insideRepo, sampleSelection, guard)).rejects.toThrow(
       InsideRepoPathError,
     );
@@ -80,6 +80,8 @@ describe('selectionStore', () => {
 
   it('refuses to read a selection from inside the repository', async () => {
     const guard = new SasPathGuard();
-    await expect(readSelectionFromSas(guard.repoRoot, guard)).rejects.toThrow(InsideRepoPathError);
+    await expect(readSelectionFromSas(findRepoRoot(process.cwd()), guard)).rejects.toThrow(
+      InsideRepoPathError,
+    );
   });
 });

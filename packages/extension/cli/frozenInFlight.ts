@@ -16,7 +16,6 @@
  * is said apart, with where to look and how to stop it being named.
  */
 
-import { resolve } from 'node:path';
 import type { ForgeSweepListing } from '@sandforge/shared';
 import {
   FROZEN_EARLIER_LOAD_OPEN,
@@ -24,7 +23,6 @@ import {
   earlierLoadsOpen,
   type EarlierLoadCalls,
 } from '../src/modules/frozendataset/earlierLoadOpen.js';
-import { SasPathGuard } from '../src/modules/frozendataset/SasPathGuard.js';
 import {
   SasReferenceIdMappingStore,
   type StoppedCall,
@@ -426,37 +424,13 @@ export async function earlierLoadOpenOf(
 }
 
 /**
- * The guard of a sas the command reads itself: the repository's above the
- * folder it runs from, or, with no repository there, one that finds no path
- * inside one — there is none for the sas to be in, as the command's own
- * refusal of a sas in the repository reads it (`sasInRepositoryRefusal`).
- * Made with the repository's alone, a sas read outside a checkout was said
- * unread, and the call a load stopped during named nowhere.
- */
-export function sasGuardOf(): SasPathGuard {
-  try {
-    return new SasPathGuard();
-  } catch {
-    return {
-      repoRoot: '',
-      isInsideRepo: () => false,
-      assertOutsideRepo: (candidate: string) => resolve(candidate),
-    };
-  }
-}
-
-/**
  * The store of the loads of the sas into an org, as the command reads it
- * itself ({@link sasGuardOf}). The command registers the org by the id its
- * Organization record answers with now: what tells a mapping written before
- * a refresh, whose calls left nothing in the org it is now.
+ * itself. The command registers the org by the id its Organization record
+ * answers with now: what tells a mapping written before a refresh, whose
+ * calls left nothing in the org it is now.
  */
 export function sasStoreOf(sasDir: string, orgId: string): SasReferenceIdMappingStore {
-  return new SasReferenceIdMappingStore(sasDir, {
-    orgId,
-    guard: sasGuardOf(),
-    organizationId: orgId,
-  });
+  return new SasReferenceIdMappingStore(sasDir, { orgId, organizationId: orgId });
 }
 
 /**

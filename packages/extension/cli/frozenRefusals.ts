@@ -11,12 +11,7 @@
  * written in it, before the handler's guard refused it.
  */
 
-import { resolve } from 'node:path';
-import {
-  InsideRepoPathError,
-  SasPathGuard,
-  findRepoRoot,
-} from '../src/modules/frozendataset/SasPathGuard.js';
+import { SasPathGuard } from '../src/modules/frozendataset/SasPathGuard.js';
 import type { RunRefusal } from './runRefused.js';
 import { productionTargetRefusal } from './targetKind.js';
 
@@ -51,24 +46,22 @@ export function loadProductionRefusal(alias: string, org: TypedTargetOrg): RunRe
 /**
  * Why the command will not use `sasDir`: it is inside the repository the
  * command runs from, where the pairs of the source's records with the
- * target's it keeps would be versioned. Undefined outside it — and when no
- * repository holds the folder the command runs from: there is none for the
- * sas to be in. Asked so, the guard threw, and every step of a command run
- * outside a checkout ended on that error, exit 1, where it had run.
+ * target's it keeps would be versioned. Undefined outside it, and when no
+ * repository holds the folder the command runs from.
  *
  * @param guard - The repository's guard; found above the folder the command
  *   runs from unless given.
  */
 export function sasInRepositoryRefusal(
   sasDir: string,
-  guard?: SasPathGuard,
+  guard: SasPathGuard = new SasPathGuard(),
 ): RunRefusal | undefined {
-  const repository = guard ?? repositoryGuard();
-  if (repository === undefined || !repository.isInsideRepo(sasDir)) return undefined;
+  const refused = guard.refusalOf(sasDir);
+  if (refused === undefined) return undefined;
   return {
     code: SAS_PATH_REFUSED,
     message:
-      `${new InsideRepoPathError(resolve(sasDir), repository.repoRoot).message} Nothing was created ` +
+      `${refused.message} Nothing was created ` +
       'there: give --sas-dir, or the configuration’s sasDir, a folder outside it.',
   };
 }
@@ -86,25 +79,15 @@ export function sasInRepositoryRefusal(
  */
 export function datasetInRepositoryRefusal(
   datasetDir: string,
-  guard?: SasPathGuard,
+  guard: SasPathGuard = new SasPathGuard(),
 ): RunRefusal | undefined {
-  const repository = guard ?? repositoryGuard();
-  if (repository === undefined || !repository.isInsideRepo(datasetDir)) return undefined;
+  const refused = guard.refusalOf(datasetDir);
+  if (refused === undefined) return undefined;
   return {
     code: SAS_PATH_REFUSED,
     message:
-      `${new InsideRepoPathError(resolve(datasetDir), repository.repoRoot).message} Nothing was ` +
+      `${refused.message} Nothing was ` +
       'read or written there: give --dataset, or the configuration’s datasetDir, a folder ' +
       'outside it.',
   };
-}
-
-/** The guard of the repository above the folder the command runs from; undefined when there is none. */
-function repositoryGuard(): SasPathGuard | undefined {
-  try {
-    findRepoRoot(process.cwd());
-  } catch {
-    return undefined;
-  }
-  return new SasPathGuard();
 }

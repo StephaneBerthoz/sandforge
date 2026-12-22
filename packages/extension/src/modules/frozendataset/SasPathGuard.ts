@@ -12,13 +12,12 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 /**
- * Walk up from `startDir` to the repository root. A directory is the repo
- * root when it contains a `.git` entry (directory or worktree file) or a
- * `pnpm-workspace.yaml` (monorepo root marker).
- *
- * @throws {Error} When no repo root is found above `startDir`.
+ * Walk up from `startDir` to the repository root, or undefined when no
+ * repository holds it. A directory is the repo root when it contains a `.git`
+ * entry (directory or worktree file) or a `pnpm-workspace.yaml` (monorepo
+ * root marker).
  */
-export function findRepoRoot(startDir: string): string {
+export function repositoryAbove(startDir: string): string | undefined {
   let current = path.resolve(startDir);
   for (;;) {
     if (
@@ -28,11 +27,20 @@ export function findRepoRoot(startDir: string): string {
       return current;
     }
     const parent = path.dirname(current);
-    if (parent === current) {
-      throw new Error(`No repository root found above ${startDir}`);
-    }
+    if (parent === current) return undefined;
     current = parent;
   }
+}
+
+/**
+ * The repository {@link repositoryAbove} finds, where there has to be one.
+ *
+ * @throws {Error} When no repo root is found above `startDir`.
+ */
+export function findRepoRoot(startDir: string): string {
+  const root = repositoryAbove(startDir);
+  if (root === undefined) throw new Error(`No repository root found above ${startDir}`);
+  return root;
 }
 
 /** Normalize for comparison: resolve, and lowercase on case-insensitive filesystems. */
@@ -78,18 +86,22 @@ export class InsideRepoPathError extends Error {
 /**
  * Validates that output paths stay outside the repository. Instantiate
  * once per operation; the repo root defaults to the root found above the
- * current working directory and can be injected for tests.
+ * current working directory and can be injected for tests. With no repository
+ * above it there is none for a path to be in, and nothing is refused: an
+ * editor opened from the desktop starts in its own folder or at the root of
+ * the disk, never in the user's project.
  */
 export class SasPathGuard {
-  /** Absolute path of the repository root used for containment checks. */
-  readonly repoRoot: string;
+  /** Absolute path of the repository root used for containment checks; undefined when there is none. */
+  readonly repoRoot: string | undefined;
 
   constructor(repoRoot?: string) {
-    this.repoRoot = repoRoot ? path.resolve(repoRoot) : findRepoRoot(process.cwd());
+    this.repoRoot = repoRoot ? path.resolve(repoRoot) : repositoryAbove(process.cwd());
   }
 
   /** True when `candidate` resolves to the repo root itself or a path under it. */
   isInsideRepo(candidate: string): boolean {
+    if (this.repoRoot === undefined) return false;
     const root = normalizeForCompare(this.repoRoot);
     const resolved = normalizeForCompare(candidate);
     if (resolved === root) {
@@ -99,14 +111,20 @@ export class SasPathGuard {
     return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
   }
 
+  /** Why `candidate` is refused, or undefined when it is outside the repo. */
+  refusalOf(candidate: string): InsideRepoPathError | undefined {
+    return this.repoRoot !== undefined && this.isInsideRepo(candidate)
+      ? new InsideRepoPathError(path.resolve(candidate), this.repoRoot)
+      : undefined;
+  }
+
   /**
    * Return the absolute resolved form of `candidate` when it is outside
    * the repo; throw {@link InsideRepoPathError} otherwise.
    */
   assertOutsideRepo(candidate: string): string {
-    if (this.isInsideRepo(candidate)) {
-      throw new InsideRepoPathError(path.resolve(candidate), this.repoRoot);
-    }
+    const refused = this.refusalOf(candidate);
+    if (refused) throw refused;
     return path.resolve(candidate);
   }
 }

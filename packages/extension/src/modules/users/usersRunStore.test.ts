@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { SasPathGuard, findRepoRoot } from '../frozendataset/SasPathGuard.js';
 import { ACME } from './usersOrg.fixtures.js';
@@ -18,6 +18,7 @@ import { UsersRunStore, defaultUsersStoreRoot, type UsersRunRecord } from './use
 const dirs: string[] = [];
 
 afterEach(() => {
+  vi.restoreAllMocks();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -70,6 +71,16 @@ describe('where the runs are kept', () => {
     expect(
       () => new UsersRunStore({ root: join(findRepoRoot(process.cwd()), 'users'), guard }),
     ).toThrow(/inside the repository/);
+  });
+
+  it('keeps them when it is started from a folder no repository holds', async () => {
+    const outside = scratch();
+    vi.spyOn(process, 'cwd').mockReturnValue(outside);
+
+    const store = new UsersRunStore({ root: join(outside, 'users') });
+    await store.begin(ACME.organizationId, running());
+
+    expect((await store.list(ACME.organizationId)).map((run) => run.run)).toEqual([1]);
   });
 
   it('keeps each run its owner’s alone, in a folder of the org', async () => {

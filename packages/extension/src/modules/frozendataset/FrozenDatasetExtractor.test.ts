@@ -11,7 +11,7 @@ import {
   RT_MAP_FILE_NAME,
   type FrozenExtractionOptions,
 } from './FrozenDatasetExtractor.js';
-import { InsideRepoPathError, SasPathGuard } from './SasPathGuard.js';
+import { findRepoRoot, InsideRepoPathError, SasPathGuard } from './SasPathGuard.js';
 import { DeterministicPseudonymizer } from './DeterministicPseudonymizer.js';
 import { FrozenDatasetAnonymizer } from './FrozenDatasetAnonymizer.js';
 import { parsePseudonymRules } from './rulesFile.js';
@@ -355,7 +355,7 @@ describe('FrozenDatasetExtractor', () => {
 
   it('refuses a sas directory inside the repository', async () => {
     const repoGuard = new SasPathGuard();
-    const insideRepo = path.join(repoGuard.repoRoot, 'frozen-sas');
+    const insideRepo = path.join(findRepoRoot(process.cwd()), 'frozen-sas');
     const extractor = new FrozenDatasetExtractor(buildDeps([]));
     await expect(
       extractor.extract({ ...makeOptions('', []), sasDir: insideRepo, guard: repoGuard }),

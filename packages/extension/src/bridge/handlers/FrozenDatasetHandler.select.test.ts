@@ -8,6 +8,7 @@ import type {
   FrozenProjectConfig,
   FrozenSelectProgress,
   FrozenSelectionSummary,
+  FrozenStatusInfo,
 } from '@sandforge/shared';
 import { FrozenDatasetHandler } from './FrozenDatasetHandler.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
@@ -97,6 +98,7 @@ function caseSelection(
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   for (const dir of sasDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -116,6 +118,27 @@ describe('a selection on an org shaped like a large one', () => {
         heaviest: expect.any(Array),
       }),
     ]);
+  });
+
+  it('is kept, and shown by the page, from a folder no repository holds', async () => {
+    // An editor opened from the desktop starts there: the selection ended on
+    // "No repository root found above …", and the page showed none.
+    const { conn } = countingConnection(largeOrg({ cases: 12 }));
+    vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
+    const config = caseSelection(1, 1);
+    vi.spyOn(process, 'cwd').mockReturnValue(config.sasDir);
+    const deps = depsWith(config);
+    const handler = new FrozenDatasetHandler(deps);
+
+    await handler.handle(selectMsg());
+    await handler.handle(
+      inboundRequest({ id: 'status-1', type: 'frozen:status', timestamp: Date.now() }),
+    );
+
+    expect(posted(deps, 'frozen:select:error')).toEqual([]);
+    expect(posted(deps, 'frozen:select:response')).toHaveLength(1);
+    const [{ status }] = posted<{ status: FrozenStatusInfo }>(deps, 'frozen:status:response');
+    expect(status.selection).toMatchObject({ rootCount: 1 });
   });
 
   it('describes each object once for the whole selection, however many candidates it probes', async () => {

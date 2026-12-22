@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CheckpointReplayChoices } from '@sandforge/shared';
 
 import { SasPathGuard, findRepoRoot } from '../../frozendataset/SasPathGuard.js';
@@ -48,6 +48,7 @@ const CHOICES: CheckpointReplayChoices = {
 const dirs: string[] = [];
 
 afterEach(() => {
+  vi.restoreAllMocks();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -86,6 +87,17 @@ describe('where replays are kept', () => {
     expect(defaultReplayStoreRoot({})).toBe(join(homedir(), '.sandforge', 'replays'));
   });
 
+  it('keeps them when it is started from a folder no repository holds', async () => {
+    const outside = scratch();
+    vi.spyOn(process, 'cwd').mockReturnValue(outside);
+
+    const store = new ReplayStore({ root: join(outside, 'replays') });
+    await store.record(CHECKPOINT, { organizationId: TARGET, name: 'DEV2' }, CHOICES);
+    await loaded(store, TARGET, { 'Account-000001': '001000000000001AAA' });
+
+    expect(await store.list()).toHaveLength(1);
+  });
+
   it('keeps a checkpoint’s replays outside its folder, its owner’s alone, and never inside a repository', async () => {
     const dir = scratch();
     const store = storeIn(dir);
@@ -98,9 +110,9 @@ describe('where replays are kept', () => {
       expect(statSync(folder.dir).mode & 0o777).toBe(0o700);
       expect(statSync(join(folder.dir, REPLAY_RECORD_FILE)).mode & 0o777).toBe(0o600);
     }
-    expect(() => new ReplayStore({ root: join(guard.repoRoot, 'replays'), guard })).toThrow(
-      /inside the repository/,
-    );
+    expect(
+      () => new ReplayStore({ root: join(findRepoRoot(process.cwd()), 'replays'), guard }),
+    ).toThrow(/inside the repository/);
   });
 
   it('names every file of a replay by the Organization Id the other org answered with, in its 18 characters', async () => {

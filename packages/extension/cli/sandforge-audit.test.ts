@@ -426,6 +426,16 @@ describe('--left', () => {
     expect(process.exitCode ?? 0).toBe(0);
   });
 
+  it('says so from a folder no repository holds too, where it said none was found and exited 1', async () => {
+    // Exit 1 is what a pipeline reads as something left in the org.
+    vi.spyOn(process, 'cwd').mockReturnValue(dir);
+
+    await main(argv('--org', 'TGT', '--left'), deps());
+
+    expect(out).toContain('Nothing left in TGT, as this machine keeps it.');
+    expect(process.exitCode ?? 0).toBe(0);
+  });
+
   it('exits 3 when a store could not be read and nothing left was found in the others', async () => {
     const folder = join(dir, 'env', organizationKey(ORG), 'broken');
     mkdirSync(folder, { recursive: true });

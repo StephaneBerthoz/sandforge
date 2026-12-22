@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { loadTokensFromSas, QueryTemplateError, renderQueryTemplate } from './queryTemplates.js';
-import { InsideRepoPathError, SasPathGuard } from './SasPathGuard.js';
+import { findRepoRoot, InsideRepoPathError, SasPathGuard } from './SasPathGuard.js';
 
 const tmpDirs: string[] = [];
 
@@ -58,7 +58,7 @@ describe('loadTokensFromSas', () => {
   it('refuses a token file inside the repository', async () => {
     const guard = new SasPathGuard();
     await expect(
-      loadTokensFromSas(path.join(guard.repoRoot, 'packages'), 'tokens.json', guard),
+      loadTokensFromSas(path.join(findRepoRoot(process.cwd()), 'packages'), 'tokens.json', guard),
     ).rejects.toThrow(InsideRepoPathError);
   });
 

@@ -275,6 +275,20 @@ describe('RecoveryHandler — where the sandbox stands', () => {
     expect(getJsforceConnection).not.toHaveBeenCalled();
   });
 
+  it('answers them from a folder no repository holds, its own stores of users and replays opened', async () => {
+    const deps = depsOf();
+    vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(dir, 'journal'));
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(dir);
+    try {
+      const status = await statusOf(new RecoveryHandler(deps), deps);
+      expect(status.steps[0]).toMatchObject({ id: 'refresh', status: 'done' });
+    } finally {
+      cwd.mockRestore();
+      vi.unstubAllEnvs();
+    }
+    expect(errorOf(deps)).toBeUndefined();
+  });
+
   it('refuses the frozen load of a sandbox marked Staging, and the launcher never counts it done', async () => {
     orgs.set('entry-uat', sandbox({ staging: true }));
     const datasetDir = join(dir, 'sas', 'dataset');

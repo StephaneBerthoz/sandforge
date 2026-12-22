@@ -264,8 +264,7 @@ describe('frozen:load, after a load of its sas killed during a call', () => {
   /*
    * The store the check reads is made from the sas under a guard that finds
    * the repository: made outside the load's own steps, a sas inside the
-   * repository, or a folder no repository holds, threw out of the handler,
-   * and the panel was answered nothing.
+   * repository threw out of the handler, and the panel was answered nothing.
    */
   describe('whose store cannot be made', () => {
     afterEach(() => {
@@ -287,15 +286,19 @@ describe('frozen:load, after a load of its sas killed during a call', () => {
       expect(org.writes).toEqual([]);
     });
 
-    it('answers a folder no repository holds under LOAD_ERROR, as before the check', async () => {
+    it('loads from a folder no repository holds, as an editor opened from the desktop starts in', async () => {
+      // The guard found no repository and threw: every load of such an editor
+      // ended on LOAD_ERROR, "No repository root found above …".
       vi.spyOn(process, 'cwd').mockReturnValue(tempDir('frozen-no-repo-'));
-      const org = target();
+      target();
+      loaderLoad.mockRejectedValue(new Error('the loader was asked'));
 
       await load();
 
-      expect(posted('frozen:load:error')[0]?.payload).toMatchObject({ code: 'LOAD_ERROR' });
-      expect(loaderLoad).not.toHaveBeenCalled();
-      expect(org.writes).toEqual([]);
+      expect(loaderLoad).toHaveBeenCalledTimes(1);
+      expect(posted('frozen:load:error')[0]?.payload).toMatchObject({
+        message: 'the loader was asked',
+      });
     });
   });
 });

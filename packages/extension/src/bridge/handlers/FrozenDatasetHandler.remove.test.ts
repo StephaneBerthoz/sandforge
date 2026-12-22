@@ -315,6 +315,23 @@ describe('frozen:remove', () => {
     expect(errors()).toEqual([]);
   });
 
+  it('removes the load, and shows it on the page first, from a folder no repository holds', async () => {
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(sasDir);
+    try {
+      await handler.handle(buildMsg('frozen:status'));
+      await remove();
+    } finally {
+      cwd.mockRestore();
+    }
+
+    const [{ payload }] = posted<BaseMessage & { payload: { status: FrozenStatusInfo } }>(
+      'frozen:status:response',
+    );
+    expect(payload.status.loadRecords?.map((load) => load.loadedAt)).toEqual([LOAD_ENDED]);
+    expect(errors()).toEqual([]);
+    expect(answer()).toMatchObject({ status: 'success' });
+  });
+
   describe('after a load into another org', () => {
     // One mapping per sas, a load into a second org replaced the first org's:
     // the first load's records could no longer be removed, nor purged by a

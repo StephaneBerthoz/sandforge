@@ -98,15 +98,13 @@ describe('sasInRepositoryRefusal', () => {
       for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
     });
 
-    it('refuses nothing with the guard it finds itself, where it threw and ended every step', () => {
-      // Asked of a repository above the folder the command runs from, the
-      // guard threw "No repository root found above …" outside a checkout.
+    it('refuses neither a sas nor a dataset with the guard it finds itself', () => {
       const outside = mkdtempSync(join(tmpdir(), 'sandforge-no-repo-'));
       made.push(outside);
       vi.spyOn(process, 'cwd').mockReturnValue(outside);
 
-      expect(() => new SasPathGuard()).toThrow('No repository root found above');
       expect(sasInRepositoryRefusal(join(outside, 'sas'))).toBeUndefined();
+      expect(datasetInRepositoryRefusal(join(outside, 'dataset'))).toBeUndefined();
     });
   });
 });
