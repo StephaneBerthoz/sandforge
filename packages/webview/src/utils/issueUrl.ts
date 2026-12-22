@@ -36,7 +36,11 @@ export const ISSUE_FORM_FIELDS: readonly string[] = [
   'actual',
 ];
 
-/** The modules of the bug form's list, as it spells them. */
+/**
+ * The modules of the bug form's list, as it spells them. Back into service is
+ * listed with what it is for, not by its name alone: the gate of the built
+ * panel tells the English of the navigation by that name.
+ */
 const FORM_MODULES = [
   'Forge',
   'Seed',
@@ -49,7 +53,7 @@ const FORM_MODULES = [
   'SFDMU Import',
   'Autopilot',
   'Checkpoints',
-  'Back into service',
+  'Back into service (after a refresh)',
   'AI Assistant',
   'Orgs / connection',
   'Reports',

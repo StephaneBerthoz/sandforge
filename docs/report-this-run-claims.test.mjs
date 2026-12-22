@@ -137,7 +137,11 @@ test('the link takes for each list exactly the options the bug form offers', () 
 });
 
 /** The modules of the page whose name on screen is not the form's. */
-const FORM_NAMES = { compare: 'Compare', orgs: 'Orgs / connection' };
+const FORM_NAMES = {
+  compare: 'Compare',
+  orgs: 'Orgs / connection',
+  recovery: 'Back into service (after a refresh)',
+};
 /** The tools of the panel, which are no module to report: the form's Other. */
 const TOOLS = new Set(['home', 'help', 'settings']);
 

@@ -52,7 +52,7 @@ body:
         - SFDMU Import
         - Autopilot
         - Checkpoints
-        - Back into service
+        - Back into service (after a refresh)
         - AI Assistant
         - Orgs / connection
         - Reports
