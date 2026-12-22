@@ -248,6 +248,7 @@ import {
   assertLoadTier,
   TargetRecordTypeIdResolver,
   VolumetryBudgetExceededError,
+  frozenDatasetDigest,
   buildFrozenManifest,
   contractCountsLoad,
   countingContractPath,
@@ -928,6 +929,12 @@ const CONFIG_KEY = 'frozen:config';
 /** ConfigStore key of the last load run pointers, whichever org it went to (status). */
 const LAST_RUN_KEY = 'frozen:lastRun';
 
+/** What a verification says before it judges a load whose dataset was extracted again since. */
+const EXTRACTED_SINCE =
+  'The dataset was extracted again since this load: the load is verified by its counting ' +
+  'contract alone, its presence keys and person accounts are not checked, and the new ' +
+  "dataset's manifest is left as it is. Load the new dataset to verify it.";
+
 /**
  * ConfigStore key of the last load run pointers of each target org, by its
  * registered id (verify). Kept for the last load alone, a load into another
@@ -1031,6 +1038,8 @@ interface FrozenLastRun {
   targetOrgId: string;
   status: string;
   at: string;
+  /** The dataset's digest once loaded: what tells one extracted again into its folder since. */
+  datasetDigest?: string;
 }
 
 /**
@@ -4883,6 +4892,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       // A replay's last load is read from its mapping, never from the
       // project's: kept here, it would stand for the project's dataset.
       if (datasetDir !== undefined && manifestPath !== undefined) {
+        const digest = await frozenDatasetDigest(datasetDir).catch(() => undefined);
         const lastRun: FrozenLastRun = {
           contractPath: report.contractPath,
           datasetDir,
@@ -4890,6 +4900,7 @@ export class FrozenDatasetHandler implements DomainHandler {
           targetOrgId: parsed.targetOrgId,
           status,
           at: new Date().toISOString(),
+          ...(digest === undefined ? {} : { datasetDigest: digest }),
         };
         this.recordLastRun(lastRun);
       }
@@ -5932,15 +5943,26 @@ export class FrozenDatasetHandler implements DomainHandler {
         );
         return;
       }
+      // A dataset extracted again into the load's folder since is not the one
+      // it loaded: judged by it, a load was failed for keys it never had, and
+      // the verdict went into the new dataset's manifest. Verified by the
+      // load's counting contract alone, and said so.
+      const now = lastRun ? await frozenDatasetDigest(lastRun.datasetDir).catch(() => '') : '';
+      const extractedSince = lastRun?.datasetDigest !== undefined && now !== '' && now !== lastRun.datasetDigest;
+      if (extractedSince) {
+        throttledProgress({ phase: 'verify', status: 'done', progress: 0, message: EXTRACTED_SINCE });
+      }
       // A replay's records are told by its checkpoint converted again, as the
       // replay asked: its person accounts' contacts are checked with them.
-      const { dataset } = lastRun
-        ? await this.readFrozenDataset(lastRun.datasetDir, guard)
-        : await source.read(guard);
+      const { dataset } = extractedSince
+        ? { dataset: undefined }
+        : lastRun
+          ? await this.readFrozenDataset(lastRun.datasetDir, guard)
+          : await source.read(guard);
       await this.runVerification(msg, {
         orgId: parsed.targetOrgId,
         contractPath,
-        ...(lastRun ? { manifestPath: lastRun.manifestPath } : {}),
+        ...(lastRun && !extractedSince ? { manifestPath: lastRun.manifestPath } : {}),
         dataset,
         mappingStore,
         config,
@@ -5971,7 +5993,8 @@ export class FrozenDatasetHandler implements DomainHandler {
     contractPath: string;
     /** The manifest the verdict is written into: none for a replay. */
     manifestPath?: string;
-    dataset: FrozenDataset;
+    /** What the presence keys and person accounts are checked by: none for a dataset extracted since. */
+    dataset: FrozenDataset | undefined;
     mappingStore: SasReferenceIdMappingStore;
     config: FrozenProjectConfig;
     onProgress: (event: FrozenLoadProgressEvent) => void;
@@ -5985,7 +6008,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       const verdict = await verifier.verify({
         orgId: args.orgId,
         contractPath: args.contractPath,
-        dataset: args.dataset,
+        ...(args.dataset ? { dataset: args.dataset } : {}),
         mapping,
         mandatoryLookups: args.config.mandatoryLookups,
         presenceKeys: args.config.presenceKeys,

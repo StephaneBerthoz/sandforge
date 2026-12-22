@@ -1220,6 +1220,46 @@ describe('FrozenDatasetHandler', () => {
         );
       });
 
+      it('judges a load whose dataset was extracted again since by its counting contract alone, and says so', async () => {
+        // Judged by the new dataset, the load was failed for presence keys it
+        // never had, or passed into the manifest of a dataset never loaded.
+        const { config, sasDir } = writeDataset();
+        wire(config);
+        loadWritesInto(sasDir, 'org-a', STARTED_A, '001000000000001AAA');
+        await handler.handle(buildMsg('frozen:load', { targetOrgId: 'org-a' }));
+        const verify = vi.spyOn(PostLoadVerifier.prototype, 'verify').mockResolvedValue({
+          status: 'passed',
+          checks: [],
+          attempts: 2,
+          objects: [],
+          measuredAt: '2026-09-02T12:00:00.000Z',
+        });
+        onTestFinished(() => verify.mockRestore());
+
+        await handler.handle(buildMsg('frozen:verify', { targetOrgId: 'org-a' }));
+        fs.writeFileSync(
+          path.join(sasDir, 'dataset', 'data', 'Account.json'),
+          JSON.stringify({ objectApiName: 'Account', records: [{ referenceId: 'A9', fields: {} }] }),
+        );
+        vi.mocked(deps.broker.postToWebview).mockClear();
+        await handler.handle(buildMsg('frozen:verify', { targetOrgId: 'org-a' }));
+
+        const [asLoaded, extractedSince] = verify.mock.calls.map(([args]) => args);
+        expect(asLoaded.dataset).toBeDefined();
+        expect(asLoaded.manifestPath).toBe(path.join(sasDir, 'dataset', 'manifest.json'));
+        expect(extractedSince.dataset).toBeUndefined();
+        expect(extractedSince.manifestPath).toBeUndefined();
+        expect(extractedSince.contractPath).toBe(path.join(sasDir, 'counting-contract.org-a.json'));
+        expect(
+          posted(deps, 'frozen:load:progress').map((line) => (line.payload as { message: string }).message),
+        ).toContain(
+          'The dataset was extracted again since this load: the load is verified by its counting ' +
+            'contract alone, its presence keys and person accounts are not checked, and the new ' +
+            "dataset's manifest is left as it is. Load the new dataset to verify it.",
+        );
+        expect(posted(deps, 'frozen:verify:result')).toHaveLength(1);
+      });
+
       it('refuses to verify an org no load went into', async () => {
         const { config, sasDir } = writeDataset();
         wire(config);
