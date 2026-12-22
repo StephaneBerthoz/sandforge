@@ -105,6 +105,19 @@ test('says so when the run ended before its checks were through', () => {
   }
 });
 
+test('promises nothing a person has to do: no comment to wait for, no word on the installed version', () => {
+  // Nothing in the run writes such a comment, so a week without one would
+  // read as "your version is fine".
+  for (const steps of [undefined, [{ name: 'forge clone', ok: false }]]) {
+    const { body } = failureIssue(steps, RUN);
+    assert.doesNotMatch(body, /\bcomment|\baffected\b|says so|will (?:say|tell|post|reply)/i);
+    assert.match(
+      body,
+      /It runs the code on `master`, which can differ from the version you installed, and writes to no other org\. The issue closes on the next run that passes\.$/,
+    );
+  }
+});
+
 test('lets no text of the org into the issue: words are left out, an id is masked', () => {
   const { title, body } = failureIssue(
     [

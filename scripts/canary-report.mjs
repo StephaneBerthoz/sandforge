@@ -108,9 +108,9 @@ export function failureIssue(steps, runUrl) {
       return `- **${name}**${line ? `: ${line}` : ''}`;
     }),
     ...(failed.length > 0 ? [''] : []),
-    'It runs the code on `master`, not the version you installed, and writes to no other org. ' +
-      'If the version you installed is affected, a comment here says so. ' +
-      'The issue closes on the next run that passes.',
+    // Only what stays true with nobody acting: no person is promised to answer.
+    'It runs the code on `master`, which can differ from the version you installed, ' +
+      'and writes to no other org. The issue closes on the next run that passes.',
   ].join('\n');
   return { title: maskIds(title), body: maskIds(body) };
 }
