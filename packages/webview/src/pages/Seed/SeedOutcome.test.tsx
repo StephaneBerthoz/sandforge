@@ -1,0 +1,146 @@
+import { describe, it, expect } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import type { SeedObjectResult } from '@sandforge/shared';
+import i18n from '../../i18n';
+import { SeedObjectsTable, SeedRefusals, seedOutcomeSentence } from './SeedOutcome';
+
+const t = i18n.t.bind(i18n);
+
+/** An object of a seed that created what it sent. */
+function object(overrides: Partial<SeedObjectResult> = {}): SeedObjectResult {
+  return {
+    objectApiName: 'Account',
+    recordsCreated: 25,
+    recordsFailed: 0,
+    createdIds: [],
+    errors: [],
+    ...overrides,
+  };
+}
+
+/** The test ids Quick Seed gives the table. */
+const TEST_IDS = {
+  table: 'objects',
+  notes: (name: string) => `notes-${name}`,
+  writtenByThePlatform: (name: string) => `platform-${name}`,
+};
+
+describe('seedOutcomeSentence', () => {
+  it('says what a seed that created all it sent created, and where', () => {
+    expect(seedOutcomeSentence(t, { stopped: false, created: 150, failed: 0, org: 'dev1' })).toBe(
+      'Created 150 records in dev1.',
+    );
+    expect(seedOutcomeSentence(t, { stopped: false, created: 1, failed: 0, org: 'dev1' })).toBe(
+      'Created 1 record in dev1.',
+    );
+  });
+
+  it('says of how many, and how many failed, for a seed the org refused records of', () => {
+    expect(seedOutcomeSentence(t, { stopped: false, created: 147, failed: 3, org: 'dev1' })).toBe(
+      'Created 147 of 150 records in dev1. 3 records failed.',
+    );
+  });
+
+  it('says nothing was created by a seed that created nothing', () => {
+    expect(seedOutcomeSentence(t, { stopped: false, created: 0, failed: 25, org: 'dev1' })).toBe(
+      'Nothing was created in dev1. 25 records failed.',
+    );
+  });
+
+  it('says a seed a cancel stopped stopped, after how many', () => {
+    expect(seedOutcomeSentence(t, { stopped: true, created: 20, failed: 0, org: 'dev1' })).toBe(
+      'Stopped after creating 20 records in dev1.',
+    );
+    expect(seedOutcomeSentence(t, { stopped: true, created: 0, failed: 0, org: 'dev1' })).toBe(
+      'Stopped: nothing was created in dev1.',
+    );
+  });
+
+  it('names the org in words when the page does not know its name', () => {
+    expect(seedOutcomeSentence(t, { stopped: false, created: 2, failed: 0, org: '' })).toBe(
+      'Created 2 records in the org.',
+    );
+  });
+});
+
+describe('SeedRefusals', () => {
+  it('groups by reason the refusals of each object that has some, named with its count', () => {
+    render(
+      <SeedRefusals
+        results={[
+          object(),
+          object({
+            objectApiName: 'Contact',
+            recordsCreated: 20,
+            recordsFailed: 5,
+            errors: Array.from(
+              { length: 5 },
+              () => 'REQUIRED_FIELD_MISSING: Required fields are missing: [LastName]',
+            ),
+          }),
+        ]}
+      />,
+    );
+
+    const refusals = screen.getByTestId('seed-result-refusals');
+    expect(refusals.textContent).toContain('Contact');
+    expect(refusals.textContent).toContain('20/25');
+    expect(refusals.textContent).not.toContain('Account');
+    expect(within(refusals).getByTestId('seed-result-error-group-Contact-0').textContent).toContain(
+      '5 × REQUIRED_FIELD_MISSING (LastName)',
+    );
+  });
+
+  it('draws nothing for a seed the org refused nothing of', () => {
+    render(<SeedRefusals results={[object()]} />);
+    expect(screen.queryByTestId('seed-result-refusals')).toBeNull();
+  });
+});
+
+describe('SeedObjectsTable', () => {
+  it('gives each object one row with its count, in place of a card each', () => {
+    render(
+      <SeedObjectsTable
+        results={[object(), object({ objectApiName: 'Contact', recordsCreated: 50 })]}
+        testIds={TEST_IDS}
+      />,
+    );
+
+    const rows = screen.getAllByTestId('objects-row');
+    expect(rows.map((row) => row.textContent)).toEqual(['Account25/25', 'Contact50/50']);
+    expect(screen.getAllByRole('row')).toHaveLength(3);
+  });
+
+  it('opens under an object the notes of how it was written, and only under one that has some', () => {
+    render(
+      <SeedObjectsTable
+        results={[
+          object(),
+          object({
+            objectApiName: 'Case',
+            notes: ['Written one record at a time once a flow refused a batch.'],
+          }),
+        ]}
+        testIds={TEST_IDS}
+      />,
+    );
+
+    expect(screen.getByTestId('notes-Case').textContent).toBe(
+      'Written one record at a time once a flow refused a batch.',
+    );
+    expect(screen.queryByTestId('notes-Account')).toBeNull();
+    // Two objects, one line of notes, and the heading.
+    expect(screen.getAllByRole('row')).toHaveLength(4);
+  });
+
+  it('says under an object the fields that got a generated sentence instead of an AI value', () => {
+    render(
+      <SeedObjectsTable
+        results={[object({ aiFallback: { fields: ['Description'], reason: 'no-answer' } })]}
+        testIds={TEST_IDS}
+      />,
+    );
+
+    expect(screen.getByTestId('seed-result-ai-fallback').textContent).toContain('Description');
+  });
+});

@@ -182,7 +182,8 @@
     "seeInReports": "Ver em Relatórios",
     "stepSkipped": "Pulada",
     "runOutcome": {
-      "detail": "O que a execução fez, em detalhe"
+      "detail": "O que a execução fez, em detalhe",
+      "nextSteps": "Próximas etapas"
     }
   },
   "status": {
@@ -1222,7 +1223,19 @@
       "title": "Resultados",
       "exportTemplate": "Exportar modelo…",
       "asCodeFileLine": "A linha lê o arquivo do modelo, {{file}}: exporte-o com Exportar modelo… para a pasta de onde você executa a linha.",
-      "asCodeFileBoth": "A linha e o recurso leem o arquivo do modelo, {{file}}: exporte-o com Exportar modelo… para a pasta do seu sandforge.yaml."
+      "asCodeFileBoth": "A linha e o recurso leem o arquivo do modelo, {{file}}: exporte-o com Exportar modelo… para a pasta do seu sandforge.yaml.",
+      "outcome": {
+        "theOrg": "de destino",
+        "created_one": "{{formatted}} registro criado na org {{org}}.",
+        "created_other": "{{formatted}} registros criados na org {{org}}.",
+        "createdOf": "{{created}} de {{total}} registros criados na org {{org}}.",
+        "nothing": "Nada foi criado na org {{org}}.",
+        "stopped_one": "Parada após criar {{formatted}} registro na org {{org}}.",
+        "stopped_other": "Parada após criar {{formatted}} registros na org {{org}}.",
+        "stoppedNothing": "Parada: nada foi criado na org {{org}}.",
+        "failed_one": "{{formatted}} registro com falha.",
+        "failed_other": "{{formatted}} registros com falha."
+      }
     },
     "sampleRecordCount_one": "{{count}} registro de amostra",
     "sampleRecordCount_other": "{{count}} registros de amostra",

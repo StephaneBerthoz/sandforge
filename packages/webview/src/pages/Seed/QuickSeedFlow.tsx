@@ -5,6 +5,7 @@ import { Select } from '../../components/ui/Select';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardHeader, CardBody } from '../../components/ui/Card';
+import { RunOutcome, runOutcomeOf } from '../../components/ui/RunOutcome';
 import { CheckpointFirstOption } from '../../components/ui/CheckpointFirstOption';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
@@ -15,17 +16,14 @@ import { useFocusOnChange } from '../../hooks/useFocusOnChange';
 import { orgOptionLabel } from '../../utils/orgFormatters';
 import { Step7Execute } from './Step7_Execute';
 import { SeedRunRemoval } from './SeedRunRemoval';
-import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
-import { SeedOpenRecord } from './SeedOpenRecord';
-import { SeedObjectBadge, SeedWrittenByThePlatformLine } from './SeedObjectBadge';
-import { hasNotes, SeedObjectNotes } from './SeedObjectNotes';
+import { recordToOpen, SeedOpenRecord } from './SeedOpenRecord';
+import { SeedObjectsTable, SeedRefusals, seedOutcomeSentence } from './SeedOutcome';
 import { TakeCheckpointNow } from '../../components/ui/TakeCheckpointNow';
 import { SeedAutomationNotice } from './SeedAutomationNotice';
 import { SeedLocalePicker } from './SeedLocalePicker';
 import { refusedForEmails, useSeedAutomation } from './useSeedAutomation';
 import type { QuickSeedState } from './useQuickSeed';
 import { typedCount, templateWithCounts } from './templateCounts';
-import type { BadgeVariant } from '../../components/ui/Badge';
 import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult';
 import { SeedFitProposalCard, SeedFitResultLine } from './SeedFitProposal';
 import { ReportRunLink, ReviewOnceLine } from '../../components/ui/runReportParts';
@@ -39,13 +37,6 @@ export interface QuickSeedFlowProps {
   /** Available orgs to select from. */
   orgs: SalesforceOrg[];
 }
-
-/** Status badge variant mapping. */
-const RESULTS_STATUS_VARIANT: Record<string, BadgeVariant> = {
-  success: 'success',
-  partial: 'warning',
-  failure: 'error',
-};
 
 /**
  * Renders the Quick Seed flow based on current phase: one confirmation of the
@@ -316,104 +307,148 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs })
       {quickSeed.phase === 'results' && (
         <div className="flex flex-col gap-(--sf-space-3)" data-testid="quick-seed-results">
           <ProgressAnnouncer message={outcomeSpoken} immediate testId="quick-seed-result-status" />
-          {quickSeed.executionResult ? (
-            <>
-              <div
-                ref={showsPhase}
-                tabIndex={-1}
-                role="group"
-                aria-label={t('seed.results.title')}
-                className="flex items-center gap-3 text-xs"
-                data-testid="quick-seed-result-summary"
-              >
-                {/* A seed a cancel stopped reads as cancelled, as on the wizard. */}
-                {quickSeed.executionResult.cancelled ? (
-                  <Badge variant="default">{t('home.opStatus.cancelled')}</Badge>
-                ) : (
-                  <Badge variant={RESULTS_STATUS_VARIANT[quickSeed.executionResult.status]}>
-                    {quickSeed.executionResult.status === 'success'
-                      ? t('seed.complete')
-                      : quickSeed.executionResult.status === 'partial'
-                        ? t('seed.partial')
-                        : t('seed.failed')}
-                  </Badge>
-                )}
-                <span className="text-(--sf-text-primary)">
-                  {t('seed.recordsCreated')}:{' '}
-                  <strong>{quickSeed.executionResult.totalRecordsCreated}</strong>
-                </span>
-                {quickSeed.executionResult.totalRecordsFailed > 0 && (
-                  <span className="text-status-error">
-                    {t('seed.recordsFailed')}:{' '}
-                    <strong>{quickSeed.executionResult.totalRecordsFailed}</strong>
-                  </span>
-                )}
-                <span className="text-(--sf-text-secondary)">
-                  {t('seed.executionTime')}:{' '}
-                  {(quickSeed.executionResult.duration / 1000).toFixed(1)}s
-                </span>
-              </div>
-
-              {/* The counts the run set out with, when they came from a fit. */}
-              {quickSeed.fitApplied && (
-                <SeedFitResultLine
-                  fitted={quickSeed.fitApplied}
-                  org={runOrgName}
-                  testId="quick-seed-result-fitted"
-                />
-              )}
+          {result ? (
+            <RunOutcome
+              kind={runOutcomeOf({
+                status: result.status,
+                stopped: result.cancelled === true,
+                simulation: false,
+                written: result.totalRecordsCreated,
+                shortfalls: 0,
+              })}
+              failed={result.status === 'failure'}
+              sentence={seedOutcomeSentence(t, {
+                stopped: result.cancelled === true,
+                created: result.totalRecordsCreated,
+                failed: result.totalRecordsFailed,
+                org: runOrgName,
+              })}
+              headingRef={showsPhase}
+              testId="quick-seed-result"
+              lines={
+                /* The counts the run set out with, when they came from a fit. */
+                quickSeed.fitApplied && (
+                  <SeedFitResultLine
+                    fitted={quickSeed.fitApplied}
+                    org={runOrgName}
+                    testId="quick-seed-result-fitted"
+                  />
+                )
+              }
+              refusals={
+                (result.objectResults.some((obj) => obj.errors.length > 0) ||
+                  (!result.cancelled && result.status !== 'success')) && (
+                  <div className="flex flex-col gap-2">
+                    <SeedRefusals results={result.objectResults} />
+                    {/* A run that did not do all it set out to, reported in a
+                        click with its counts and codes. */}
+                    {!result.cancelled && result.status !== 'success' && (
+                      <ReportRunLink
+                        facts={{
+                          module: 'Seed',
+                          outcome: result.status === 'partial' ? 'partial' : 'failed',
+                          orgType: runOrg?.orgType,
+                          objects: reportedObjectsOf(result.objectResults),
+                        }}
+                        testId="quick-seed-result-report"
+                      />
+                    )}
+                  </div>
+                )
+              }
+              primary={
+                /* The seeded data, in the org: the payoff, first. */
+                recordToOpen(result) && (
+                  <>
+                    <SeedOpenRecord result={result} orgName={runOrgName} />
+                    {/* A fill that worked, asked about once. */}
+                    {!result.cancelled &&
+                      result.status === 'success' &&
+                      result.totalRecordsCreated > 0 && (
+                        <ReviewOnceLine
+                          runId={result.operationId}
+                          testId="quick-seed-result-review"
+                        />
+                      )}
+                  </>
+                )
+              }
+              next={
+                /* What to do with what the run wrote: keep the org as it now
+                   is, or take the run back. A run that wrote nothing and took
+                   no checkpoint has none. */
+                (result.totalRecordsCreated > 0 || result.checkpoint !== undefined) && (
+                  <section
+                    aria-labelledby="quick-seed-next-steps-title"
+                    className="flex flex-col gap-(--sf-space-2)"
+                    data-testid="quick-seed-result-next"
+                  >
+                    <h3
+                      id="quick-seed-next-steps-title"
+                      className="text-xs font-semibold text-(--sf-text-primary)"
+                    >
+                      {t('common.runOutcome.nextSteps')}
+                    </h3>
+                    {/* The org as the template filled it, kept before the testers start. */}
+                    <TakeCheckpointNow
+                      orgId={quickSeed.selectedOrgId}
+                      wrote={result.totalRecordsCreated > 0}
+                      testId="quick-seed-checkpoint-now"
+                    />
+                    {result.totalRecordsCreated > 0 && (
+                      <SeedRunRemoval runId={result.operationId} />
+                    )}
+                    {/* Under the removal, which takes back what the run wrote alone. */}
+                    <RewindBeforeRun
+                      checkpoint={result.checkpoint}
+                      orgId={quickSeed.selectedOrgId}
+                      beside="run"
+                      muted={result.mutedAutomation !== undefined}
+                      testId="quick-seed-result-checkpoint"
+                    />
+                  </section>
+                )
+              }
+            >
+              <SeedObjectsTable
+                results={result.objectResults}
+                testIds={{
+                  table: 'quick-seed-result-objects',
+                  notes: (objectApiName) => `quick-seed-result-notes-${objectApiName}`,
+                  writtenByThePlatform: (objectApiName) =>
+                    `quick-seed-result-written-by-the-platform-${objectApiName}`,
+                }}
+              />
 
               {/* What the run muted of the org's automation, when its box was ticked. */}
               <MutedAutomationResult
-                muted={quickSeed.executionResult.mutedAutomation}
+                muted={result.mutedAutomation}
                 org={runOrgName}
                 testId="quick-seed-result-muted"
               />
 
-              {quickSeed.executionResult.objectResults.map((obj) => (
-                <Card key={obj.objectApiName}>
-                  <CardHeader title={obj.objectApiName} action={<SeedObjectBadge result={obj} />} />
-                  {(obj.errors.length > 0 || obj.writtenByThePlatform || hasNotes(obj)) && (
-                    <CardBody>
-                      {/* The contact roles linked to the one the platform wrote
-                          with their opportunity, which the badge alone said. */}
-                      <SeedWrittenByThePlatformLine
-                        result={obj}
-                        testId={`quick-seed-result-written-by-the-platform-${obj.objectApiName}`}
-                      />
-                      <SeedObjectNotes
-                        result={obj}
-                        testId={`quick-seed-result-notes-${obj.objectApiName}`}
-                      />
-                      {obj.errors.length > 0 && (
-                        <RecordErrorGroups
-                          objectApiName={obj.objectApiName}
-                          errors={obj.errors}
-                          recordsFailed={obj.recordsFailed}
-                          module="seed"
-                          testIdPrefix="seed-result"
-                        />
-                      )}
-                    </CardBody>
-                  )}
-                </Card>
-              ))}
+              <div
+                className="flex flex-wrap items-center gap-3 text-xs text-(--sf-text-secondary)"
+                data-testid="quick-seed-result-summary"
+              >
+                <span>
+                  {t('seed.recordsCreated')}:{' '}
+                  <strong className="text-(--sf-text-primary)">{result.totalRecordsCreated}</strong>
+                </span>
+                {result.totalRecordsFailed > 0 && (
+                  <span>
+                    {t('seed.recordsFailed')}:{' '}
+                    <strong className="text-(--sf-text-primary)">
+                      {result.totalRecordsFailed}
+                    </strong>
+                  </span>
+                )}
+                <span>
+                  {t('seed.executionTime')}: {(result.duration / 1000).toFixed(1)}s
+                </span>
+              </div>
 
-              {quickSeed.executionResult.totalRecordsCreated > 0 && (
-                <SeedRunRemoval runId={quickSeed.executionResult.operationId} />
-              )}
-              {/* Under the removal, which takes back what the run wrote alone. */}
-              <RewindBeforeRun
-                checkpoint={quickSeed.executionResult.checkpoint}
-                orgId={quickSeed.selectedOrgId}
-                beside="run"
-                muted={quickSeed.executionResult.mutedAutomation !== undefined}
-                testId="quick-seed-result-checkpoint"
-              />
-
-              <div className="flex flex-wrap gap-2 pt-2" data-testid="quick-seed-result-actions">
-                {/* The seeded data, in the org: the payoff, first. */}
-                <SeedOpenRecord result={quickSeed.executionResult} orgName={runOrgName} />
+              <div className="flex flex-wrap gap-2" data-testid="quick-seed-result-actions">
                 <Button
                   variant="secondary"
                   size="sm"
@@ -433,38 +468,7 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs })
                   {t('seed.seedAgain')}
                 </Button>
               </div>
-
-              {/* A run that did not do all it set out to, reported in a click with
-                  its counts and codes; a fill that worked, asked about once. */}
-              {!quickSeed.executionResult.cancelled &&
-                quickSeed.executionResult.status !== 'success' && (
-                  <ReportRunLink
-                    facts={{
-                      module: 'Seed',
-                      outcome:
-                        quickSeed.executionResult.status === 'partial' ? 'partial' : 'failed',
-                      orgType: runOrg?.orgType,
-                      objects: reportedObjectsOf(quickSeed.executionResult.objectResults),
-                    }}
-                    testId="quick-seed-result-report"
-                  />
-                )}
-              {!quickSeed.executionResult.cancelled &&
-                quickSeed.executionResult.status === 'success' &&
-                quickSeed.executionResult.totalRecordsCreated > 0 && (
-                  <ReviewOnceLine
-                    runId={quickSeed.executionResult.operationId}
-                    testId="quick-seed-result-review"
-                  />
-                )}
-
-              {/* The org as the template filled it, kept before the testers start. */}
-              <TakeCheckpointNow
-                orgId={quickSeed.selectedOrgId}
-                wrote={quickSeed.executionResult.totalRecordsCreated > 0}
-                testId="quick-seed-checkpoint-now"
-              />
-            </>
+            </RunOutcome>
           ) : (
             <div className="text-center py-8 text-xs text-(--sf-text-secondary)">
               {t('common.noData')}

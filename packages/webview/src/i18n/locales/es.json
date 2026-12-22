@@ -182,7 +182,8 @@
     "seeInReports": "Ver en Informes",
     "stepSkipped": "Omitido",
     "runOutcome": {
-      "detail": "Lo que hizo la ejecución, en detalle"
+      "detail": "Lo que hizo la ejecución, en detalle",
+      "nextSteps": "Próximos pasos"
     }
   },
   "status": {
@@ -1222,7 +1223,19 @@
       "title": "Resultados",
       "exportTemplate": "Exportar plantilla…",
       "asCodeFileLine": "La línea lee el archivo de la plantilla, {{file}}: expórtelo con Exportar plantilla… a la carpeta desde la que ejecuta la línea.",
-      "asCodeFileBoth": "La línea y el recurso leen el archivo de la plantilla, {{file}}: expórtelo con Exportar plantilla… a la carpeta de su sandforge.yaml."
+      "asCodeFileBoth": "La línea y el recurso leen el archivo de la plantilla, {{file}}: expórtelo con Exportar plantilla… a la carpeta de su sandforge.yaml.",
+      "outcome": {
+        "theOrg": "la org",
+        "created_one": "Se creó {{formatted}} registro en {{org}}.",
+        "created_other": "Se crearon {{formatted}} registros en {{org}}.",
+        "createdOf": "Se crearon {{created}} de {{total}} registros en {{org}}.",
+        "nothing": "No se creó nada en {{org}}.",
+        "stopped_one": "Detenida tras crear {{formatted}} registro en {{org}}.",
+        "stopped_other": "Detenida tras crear {{formatted}} registros en {{org}}.",
+        "stoppedNothing": "Detenida: no se creó nada en {{org}}.",
+        "failed_one": "{{formatted}} registro fallido.",
+        "failed_other": "{{formatted}} registros fallidos."
+      }
     },
     "sampleRecordCount_one": "{{count}} registro de muestra",
     "sampleRecordCount_other": "{{count}} registros de muestra",

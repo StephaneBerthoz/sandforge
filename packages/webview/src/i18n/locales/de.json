@@ -182,7 +182,8 @@
     "seeInReports": "In Berichten ansehen",
     "stepSkipped": "Übersprungen",
     "runOutcome": {
-      "detail": "Was der Lauf getan hat, im Detail"
+      "detail": "Was der Lauf getan hat, im Detail",
+      "nextSteps": "Nächste Schritte"
     }
   },
   "status": {
@@ -1222,7 +1223,19 @@
       "title": "Ergebnisse",
       "exportTemplate": "Vorlage exportieren…",
       "asCodeFileLine": "Die Zeile liest die Datei der Vorlage, {{file}}: Exportieren Sie sie mit Vorlage exportieren… in den Ordner, aus dem Sie die Zeile ausführen.",
-      "asCodeFileBoth": "Die Zeile und die Ressource lesen die Datei der Vorlage, {{file}}: Exportieren Sie sie mit Vorlage exportieren… in den Ordner Ihrer sandforge.yaml."
+      "asCodeFileBoth": "Die Zeile und die Ressource lesen die Datei der Vorlage, {{file}}: Exportieren Sie sie mit Vorlage exportieren… in den Ordner Ihrer sandforge.yaml.",
+      "outcome": {
+        "theOrg": "der Org",
+        "created_one": "{{formatted}} Datensatz in {{org}} erstellt.",
+        "created_other": "{{formatted}} Datensätze in {{org}} erstellt.",
+        "createdOf": "{{created}} von {{total}} Datensätzen in {{org}} erstellt.",
+        "nothing": "In {{org}} wurde nichts erstellt.",
+        "stopped_one": "Gestoppt, nachdem {{formatted}} Datensatz in {{org}} erstellt wurde.",
+        "stopped_other": "Gestoppt, nachdem {{formatted}} Datensätze in {{org}} erstellt wurden.",
+        "stoppedNothing": "Gestoppt: In {{org}} wurde nichts erstellt.",
+        "failed_one": "{{formatted}} Datensatz fehlgeschlagen.",
+        "failed_other": "{{formatted}} Datensätze fehlgeschlagen."
+      }
     },
     "sampleRecordCount_one": "{{count}} Beispieldatensatz",
     "sampleRecordCount_other": "{{count}} Beispieldatensätze",

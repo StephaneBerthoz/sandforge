@@ -808,7 +808,7 @@ describe('QuickSeedFlow', () => {
       expect(execute).not.toHaveBeenCalled();
     });
 
-    it('names the outcome and its figures in sentence case, as the rest of the results', () => {
+    it('opens on one sentence of what it created, where, and how many failed, its figures under the table', () => {
       render(
         <QuickSeedFlow
           quickSeed={{
@@ -819,8 +819,17 @@ describe('QuickSeedFlow', () => {
         />,
       );
 
+      const sentence = screen.getByTestId('quick-seed-result-sentence');
+      expect(sentence.tagName).toBe('H2');
+      expect(sentence.textContent).toBe('Created 150 of 153 records in dev1. 3 records failed.');
+      expect(screen.getByTestId('quick-seed-result-header').getAttribute('data-tone')).toBe(
+        'short',
+      );
       const summary = screen.getByTestId('quick-seed-result-summary');
-      expect(summary.textContent).toContain('Partially complete');
+      expect(
+        screen.getByTestId('quick-seed-result-objects').compareDocumentPosition(summary) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
       expect(summary.textContent).toContain('Records created: 150');
       expect(summary.textContent).toContain('Records failed: 3');
       expect(summary.textContent).toContain('Execution time: 5.0s');
@@ -830,9 +839,14 @@ describe('QuickSeedFlow', () => {
       // The payoff was one step away and not offered: nothing led to the data.
       render(<QuickSeedFlow quickSeed={results} orgs={mockOrgs} />);
 
-      const actions = screen.getByTestId('quick-seed-result-actions');
-      const open = within(actions).getAllByRole('button')[0];
+      const primary = screen.getByTestId('quick-seed-result-primary');
+      const open = within(primary).getAllByRole('button')[0];
       expect(open.textContent).toBe('Open a created Account in dev1');
+      // Right under the sentence, before the next steps.
+      expect(
+        open.compareDocumentPosition(screen.getByTestId('quick-seed-result-next')) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
       fireEvent.click(open);
 
       expect(posted('seed:open-record').map((m) => m.payload)).toEqual([
@@ -849,10 +863,7 @@ describe('QuickSeedFlow', () => {
       it('offers, under the run’s next steps, a checkpoint of the org the template filled', () => {
         render(<QuickSeedFlow quickSeed={results} orgs={mockOrgs} />);
         const offer = screen.getByTestId('quick-seed-checkpoint-now');
-        expect(
-          screen.getByTestId('quick-seed-result-actions').compareDocumentPosition(offer) &
-            Node.DOCUMENT_POSITION_FOLLOWING,
-        ).toBeTruthy();
+        expect(screen.getByTestId('quick-seed-result-next').contains(offer)).toBe(true);
         expect(offer.textContent).toContain('keep dev1 as it is now');
         fireEvent.click(screen.getByTestId('quick-seed-checkpoint-now-action'));
         expect(useAppStore.getState().navigationIntent).toEqual({
@@ -956,7 +967,7 @@ describe('QuickSeedFlow', () => {
       );
     });
 
-    it('calls a quick seed a cancel stopped cancelled, not partially complete', () => {
+    it('says a quick seed a cancel stopped stopped, not partially complete', () => {
       render(
         <QuickSeedFlow
           quickSeed={{
@@ -967,9 +978,9 @@ describe('QuickSeedFlow', () => {
         />,
       );
 
-      const summary = screen.getByTestId('quick-seed-result-summary');
-      expect(summary.textContent).toContain('Cancelled');
-      expect(summary.textContent).not.toContain('Partially Complete');
+      const sentence = screen.getByTestId('quick-seed-result-sentence');
+      expect(sentence.textContent).toBe('Stopped after creating 150 records in dev1.');
+      expect(sentence.textContent).not.toContain('Partially');
     });
 
     describe('Report this run, and the review asked once', () => {
@@ -1207,10 +1218,8 @@ describe('QuickSeedFlow', () => {
           orgs={mockOrgs}
         />,
       );
-      expect(document.activeElement).toBe(screen.getByTestId('quick-seed-result-summary'));
-      expect(screen.getByRole('group', { name: 'Results' })).toBe(
-        screen.getByTestId('quick-seed-result-summary'),
-      );
+      // The sentence of the run, which says how it went.
+      expect(document.activeElement).toBe(screen.getByTestId('quick-seed-result-sentence'));
     });
 
     it('says how the run ended from the results, the execution screen gone with its announcer', async () => {

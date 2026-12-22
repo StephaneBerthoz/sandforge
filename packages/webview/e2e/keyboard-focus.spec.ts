@@ -202,7 +202,8 @@ test.describe('Keyboard and screen reader — the one-click Seed', () => {
         timestamp: '2026-10-21T08:00:00.000Z',
       },
     });
-    await expect(page.getByTestId('quick-seed-result-summary')).toBeFocused();
+    // The sentence that says how the run went.
+    await expect(page.getByTestId('quick-seed-result-sentence')).toBeFocused();
     await expect(page.getByTestId('quick-seed-result-status')).toHaveText(
       /^Seed complete\. Written: 10 of \d+\.$/,
     );
