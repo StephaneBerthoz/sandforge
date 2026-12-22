@@ -184,6 +184,8 @@ describe('CsvUploadWizard, from the file to the import', () => {
   /** What the extension answers of one value outside its restricted picklist. */
   const oneError = {
     valid: false,
+    errorCount: 1,
+    errorRowCount: 1,
     warningCount: 0,
     errors: [
       {
@@ -198,11 +200,11 @@ describe('CsvUploadWizard, from the file to the import', () => {
   };
 
   /** The wizard on its map step, two columns mapped onto Account. */
-  async function openMapStep(): Promise<void> {
+  async function openMapStep(moreRows = 0): Promise<void> {
     render(<CsvUploadWizard onBack={vi.fn()} />);
     await pickOrg();
     await pickObject('Account', [field('Name'), field('Industry', 'picklist')]);
-    await pickFile('Name,Industry\nAcme,Nope\n', 'Acme');
+    await pickFile(`Name,Industry\nAcme,Nope\n${'Globex,Energy\n'.repeat(moreRows)}`, 'Acme');
     fireEvent.click(next());
   }
 
@@ -233,5 +235,23 @@ describe('CsvUploadWizard, from the file to the import', () => {
 
     fireEvent.click(next());
     await waitFor(() => expect(sent('seed:csv:validate')).toHaveLength(2));
+  });
+
+  it('offers Proceed Anyway for one bad row of a long file, and says before Execute which values are in no list', async () => {
+    await openMapStep(99);
+    fireEvent.click(next());
+    await answer('seed:csv:validate', {
+      ...oneError,
+      warningCount: 3,
+      unlistedValues: [
+        { field: 'LeadSource', count: 2 },
+        { field: 'Rating', count: 1 },
+      ],
+    });
+    fireEvent.click(screen.getByTestId('proceed-anyway-button'));
+
+    expect(screen.getByTestId('csv-unlisted-values').textContent).toBe(
+      "3 values are not in their picklist's list (LeadSource, Rating). These picklists take other values, so the import writes them as the file holds them.",
+    );
   });
 });

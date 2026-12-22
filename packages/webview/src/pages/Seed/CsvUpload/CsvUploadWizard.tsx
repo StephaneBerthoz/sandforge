@@ -95,6 +95,7 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
   );
 
   const currentIndex = STEP_INDEX[csv.step];
+  const unlisted = csv.validationResult?.unlistedValues ?? [];
 
   /** Navigate to previous step. */
   const handleBack = () => {
@@ -307,6 +308,7 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
             ) : csv.validationResult ? (
               <CsvValidationPanel
                 validationResult={csv.validationResult}
+                totalRows={csv.parsedRows.length}
                 onBack={() => csv.setStep('map')}
                 onProceed={() => csv.setStep('execute')}
               />
@@ -325,6 +327,19 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
                 <Badge variant="default">
                   {t('common.recordCount', { count: csv.parsedRows.length })}
                 </Badge>
+                {/* What the check let through though no list names it. */}
+                {unlisted.length > 0 && (
+                  <p
+                    className="text-xs text-status-warning max-w-md"
+                    role="note"
+                    data-testid="csv-unlisted-values"
+                  >
+                    {t('seed.csv.wizard.unlistedValues', {
+                      count: unlisted.reduce((total, { count }) => total + count, 0),
+                      fields: unlisted.map(({ field }) => field).join(', '),
+                    })}
+                  </p>
+                )}
                 {/* The import's question says its cost, before anything is taken. */}
                 <CheckpointFirstOption
                   checked={csv.checkpointFirst}

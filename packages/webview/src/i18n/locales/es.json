@@ -974,7 +974,8 @@
           "date": "Escriba la fecha como año-mes-día: 2026-12-31",
           "datetime": "Escriba la fecha y la hora como en 2026-12-31T14:30:00Z",
           "checkbox": "Escriba true o false"
-        }
+        },
+        "listed": "Los primeros {{shown}} se muestran a continuación."
       },
       "wizard": {
         "stepUpload": "Subir",
@@ -998,7 +999,9 @@
         "tooManyRows": "Este archivo contiene {{rows}} filas; Subir CSV admite {{max}} a la vez. Divídalo en archivos de {{max}} filas como máximo y suba cada uno.",
         "tooManyColumns": "Hay {{columns}} columnas mapeadas; Subir CSV admite {{max}} a la vez. Deje sin mapear las columnas que no necesite o divida el archivo por columnas.",
         "writeDeclined": "Canceló la importación antes de que escribiera nada. No se escribió nada en la org de destino.",
-        "keepContactPointsHint": "Desactivado, la importación escribe cada dirección de correo bajo .invalid y cada número de teléfono como uno ficticio, de modo que lo que la automatización de la org de destino les envía no llega a nadie. Eso no cubre a los propietarios de los registros, los registros que ya están en la org de destino ni una dirección que nombre una alerta."
+        "keepContactPointsHint": "Desactivado, la importación escribe cada dirección de correo bajo .invalid y cada número de teléfono como uno ficticio, de modo que lo que la automatización de la org de destino les envía no llega a nadie. Eso no cubre a los propietarios de los registros, los registros que ya están en la org de destino ni una dirección que nombre una alerta.",
+        "unlistedValues_one": "{{count}} valor no está en su lista de selección ({{fields}}). La lista acepta otros valores, así que la importación lo escribe tal como está en el archivo.",
+        "unlistedValues_other": "{{count}} valores no están en su lista de selección ({{fields}}). Estas listas aceptan otros valores, así que la importación los escribe tal como están en el archivo."
       }
     },
     "modeSelect": {

@@ -15812,10 +15812,13 @@ for (const theme of STATE_THEMES) {
             column: 'NumberOfEmployees',
             field: 'NumberOfEmployees',
             errorType: 'type_mismatch',
-            message: 'Expected a whole number',
+            message: 'Field "NumberOfEmployees" takes a number with a dot and no spaces',
+            expected: 'number',
             value: 'twelve',
           },
         ],
+        errorCount: 1,
+        errorRowCount: 1,
         warningCount: 0,
       });
       await expect(page.getByText('twelve', { exact: true })).toBeVisible({ timeout: 10_000 });

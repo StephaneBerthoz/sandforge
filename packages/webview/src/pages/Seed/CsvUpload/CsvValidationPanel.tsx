@@ -10,6 +10,8 @@ import { Accordion } from '../../../components/ui/Accordion';
 export interface CsvValidationPanelProps {
   /** Validation result from the extension backend. */
   validationResult: CsvValidationResult;
+  /** The rows of the file, which the share in error is taken on. */
+  totalRows: number;
   /** Callback to return to the mapping step for corrections. */
   onBack: () => void;
   /** Callback to proceed with execution despite errors. */
@@ -44,6 +46,7 @@ const EXPECTED_KEYS: Record<CsvCellForm, string> = {
  */
 export const CsvValidationPanel: React.FC<CsvValidationPanelProps> = ({
   validationResult,
+  totalRows,
   onBack,
   onProceed,
 }) => {
@@ -61,20 +64,8 @@ export const CsvValidationPanel: React.FC<CsvValidationPanelProps> = ({
     return groups;
   }, [validationResult.errors]);
 
-  /** Determine total unique rows with errors. */
-  const errorRowCount = useMemo(() => {
-    const rows = new Set(validationResult.errors.map((e) => e.row));
-    return rows.size;
-  }, [validationResult.errors]);
-
-  /** Estimate total row count (errors + valid rows). */
-  const estimatedTotalRows = useMemo(() => {
-    const maxRow = validationResult.errors.reduce((max, e) => Math.max(max, e.row), 0);
-    return Math.max(maxRow, 1);
-  }, [validationResult.errors]);
-
-  const errorRate = estimatedTotalRows > 0 ? errorRowCount / estimatedTotalRows : 0;
-  const canProceedAnyway = !validationResult.valid && errorRate < 0.1;
+  const canProceedAnyway =
+    !validationResult.valid && validationResult.errorRowCount / Math.max(totalRows, 1) < 0.1;
 
   if (validationResult.valid) {
     return (
@@ -85,7 +76,7 @@ export const CsvValidationPanel: React.FC<CsvValidationPanelProps> = ({
             className="text-sm font-medium text-status-success"
             data-testid="validation-success"
           >
-            {t('seed.csv.validation.valid', { count: estimatedTotalRows })}
+            {t('seed.csv.validation.valid', { count: totalRows })}
           </span>
         </div>
         <Button variant="primary" size="sm" onClick={onProceed} data-testid="proceed-button">
@@ -143,9 +134,14 @@ export const CsvValidationPanel: React.FC<CsvValidationPanelProps> = ({
           className="text-sm font-medium text-status-error"
           data-testid="validation-error-count"
         >
-          {t('seed.csv.validation.errors', { count: validationResult.errors.length })}
+          {t('seed.csv.validation.errors', { count: validationResult.errorCount })}
         </span>
       </div>
+      {validationResult.errorCount > validationResult.errors.length && (
+        <span className="text-xs text-(--sf-text-secondary)" data-testid="validation-listed">
+          {t('seed.csv.validation.listed', { shown: validationResult.errors.length })}
+        </span>
+      )}
 
       {/* Error groups accordion */}
       <Accordion items={accordionItems} data-testid="error-accordion" />

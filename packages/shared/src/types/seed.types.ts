@@ -528,10 +528,22 @@ export interface CsvValidationError {
   value: string;
 }
 
-/** Result of validating CSV data against Salesforce metadata. */
+/** Result of validating CSV data against Salesforce metadata: every row is read. */
 export interface CsvValidationResult {
   valid: boolean;
+  /** The first errors, as the page lists them. */
   errors: CsvValidationError[];
+  /** Every error found, listed or not. */
+  errorCount: number;
+  /** The rows holding at least one error. */
+  errorRowCount: number;
+  /**
+   * The values outside the list of a picklist that takes others, by field:
+   * the import writes them, so they are counted and refuse nothing. Absent
+   * when there is none.
+   */
+  unlistedValues?: { field: string; count: number }[];
+  /** The values {@link unlistedValues} counts. */
   warningCount: number;
 }
 

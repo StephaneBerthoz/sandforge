@@ -974,7 +974,8 @@
           "date": "Write the date as year-month-day: 2026-12-31",
           "datetime": "Write the date and time as in 2026-12-31T14:30:00Z",
           "checkbox": "Write true or false"
-        }
+        },
+        "listed": "The first {{shown}} are listed below."
       },
       "wizard": {
         "stepUpload": "Upload",
@@ -998,7 +999,9 @@
         "tooManyRows": "This file holds {{rows}} rows; CSV Upload takes {{max}} at a time. Split it into files of {{max}} rows or fewer, and upload each.",
         "tooManyColumns": "{{columns}} columns are mapped; CSV Upload takes {{max}} at a time. Leave the columns you do not need unmapped, or split the file by columns.",
         "writeDeclined": "You cancelled the import before it wrote anything. Nothing was written to the target org.",
-        "keepContactPointsHint": "Off, the import writes every email address under .invalid and every phone number as a fictional one, so what the target org's automation sends to them reaches no one. That leaves out the records' owners, the records already in the target org and an address an alert names."
+        "keepContactPointsHint": "Off, the import writes every email address under .invalid and every phone number as a fictional one, so what the target org's automation sends to them reaches no one. That leaves out the records' owners, the records already in the target org and an address an alert names.",
+        "unlistedValues_one": "{{count}} value is not in its picklist's list ({{fields}}). The picklist takes other values, so the import writes it as the file holds it.",
+        "unlistedValues_other": "{{count}} values are not in their picklist's list ({{fields}}). These picklists take other values, so the import writes them as the file holds them."
       }
     },
     "modeSelect": {

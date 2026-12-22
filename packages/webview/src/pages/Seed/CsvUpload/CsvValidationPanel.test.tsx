@@ -11,6 +11,8 @@ describe('CsvValidationPanel', () => {
   const validResult: CsvValidationResult = {
     valid: true,
     errors: [],
+    errorCount: 0,
+    errorRowCount: 0,
     warningCount: 0,
   };
 
@@ -42,20 +44,32 @@ describe('CsvValidationPanel', () => {
         value: '',
       },
     ],
+    errorCount: 3,
+    errorRowCount: 3,
     warningCount: 0,
   };
 
   it('should show success state when validation passes', () => {
     render(
-      <CsvValidationPanel validationResult={validResult} onBack={onBack} onProceed={onProceed} />,
+      <CsvValidationPanel
+        validationResult={validResult}
+        totalRows={3}
+        onBack={onBack}
+        onProceed={onProceed}
+      />,
     );
-    expect(screen.getByTestId('validation-success')).toBeDefined();
+    expect(screen.getByTestId('validation-success').textContent).toBe('All 3 rows are valid');
     expect(screen.getByTestId('proceed-button')).toBeDefined();
   });
 
   it('should group errors by type in accordion sections', () => {
     render(
-      <CsvValidationPanel validationResult={errorResult} onBack={onBack} onProceed={onProceed} />,
+      <CsvValidationPanel
+        validationResult={errorResult}
+        totalRows={3}
+        onBack={onBack}
+        onProceed={onProceed}
+      />,
     );
     expect(screen.getByTestId('csv-validation-panel')).toBeDefined();
     expect(screen.getByTestId('validation-error-count')).toBeDefined();
@@ -80,8 +94,11 @@ describe('CsvValidationPanel', () => {
         validationResult={{
           valid: false,
           errors: [misread(1, 'number', '12,5'), misread(2, 'date', '31/12/2026')],
+          errorCount: 2,
+          errorRowCount: 2,
           warningCount: 0,
         }}
+        totalRows={3}
         onBack={onBack}
         onProceed={onProceed}
       />,
@@ -91,59 +108,67 @@ describe('CsvValidationPanel', () => {
     expect(screen.queryByText('The words of the extension')).toBeNull();
   });
 
-  it('should show "Proceed Anyway" only when error rate is low', () => {
-    // errorResult has errors on rows 1,2,3 out of max row 3 = 100% error rate
-    render(
-      <CsvValidationPanel validationResult={errorResult} onBack={onBack} onProceed={onProceed} />,
-    );
-    // With 3 error rows out of 3 total = 100% error rate, should NOT show proceed anyway
-    expect(screen.queryByTestId('proceed-anyway-button')).toBeNull();
+  /** One error on each of `rows` rows, the first 100 of them listed. */
+  const errorsOn = (rows: number): CsvValidationResult => ({
+    valid: false,
+    errors: Array.from({ length: Math.min(rows, 100) }, (_, i) => ({
+      row: i + 1,
+      column: 'Name',
+      field: 'Name',
+      errorType: 'missing_required' as const,
+      message: 'Required',
+      value: '',
+    })),
+    errorCount: rows,
+    errorRowCount: rows,
+    warningCount: 0,
   });
 
-  it('should show "Proceed Anyway" when error rate is below 10%', () => {
-    const lowErrorResult: CsvValidationResult = {
-      valid: false,
-      errors: [
-        {
-          row: 1,
-          column: 'Name',
-          field: 'Name',
-          errorType: 'missing_required',
-          message: 'Required',
-          value: '',
-        },
-      ],
-      warningCount: 0,
-    };
-    // Only 1 row with error, max row = 1, but we need to simulate many rows
-    // Use higher row numbers to simulate a large dataset
-    const bigDataError: CsvValidationResult = {
-      valid: false,
-      errors: [
-        {
-          row: 5,
-          column: 'Name',
-          field: 'Name',
-          errorType: 'missing_required',
-          message: 'Required',
-          value: '',
-        },
-      ],
-      warningCount: 0,
-    };
-    // Suppress unused var warning
-    void lowErrorResult;
+  it.each([
+    [499, 5_000, true],
+    [500, 5_000, false],
+    [1, 11, true],
+    [1, 5, false],
+  ])(
+    'offers Proceed Anyway below 10% of the rows of the file: %i of %i rows, %s',
+    (rows, totalRows, offered) => {
+      // The rate was taken on the last row in error: one error on row 3 of
+      // 5 000 read as a third of the file.
+      render(
+        <CsvValidationPanel
+          validationResult={errorsOn(rows)}
+          totalRows={totalRows}
+          onBack={onBack}
+          onProceed={onProceed}
+        />,
+      );
+      expect(screen.queryByTestId('proceed-anyway-button') !== null).toBe(offered);
+    },
+  );
 
+  it('says every error found, and that the first ones alone are listed', () => {
     render(
-      <CsvValidationPanel validationResult={bigDataError} onBack={onBack} onProceed={onProceed} />,
+      <CsvValidationPanel
+        validationResult={errorsOn(250)}
+        totalRows={5_000}
+        onBack={onBack}
+        onProceed={onProceed}
+      />,
     );
-    // 1 error row out of max row 5 = 20% -- still over 10%
-    expect(screen.queryByTestId('proceed-anyway-button')).toBeNull();
+    expect(screen.getByTestId('validation-error-count').textContent).toBe('250 errors found');
+    expect(screen.getByTestId('validation-listed').textContent).toBe(
+      'The first 100 are listed below.',
+    );
   });
 
   it('should call onBack when "Fix and Re-validate" is clicked', () => {
     render(
-      <CsvValidationPanel validationResult={errorResult} onBack={onBack} onProceed={onProceed} />,
+      <CsvValidationPanel
+        validationResult={errorResult}
+        totalRows={3}
+        onBack={onBack}
+        onProceed={onProceed}
+      />,
     );
     fireEvent.click(screen.getByTestId('back-button'));
     expect(onBack).toHaveBeenCalled();
@@ -151,7 +176,12 @@ describe('CsvValidationPanel', () => {
 
   it('should call onProceed when proceed button is clicked in success state', () => {
     render(
-      <CsvValidationPanel validationResult={validResult} onBack={onBack} onProceed={onProceed} />,
+      <CsvValidationPanel
+        validationResult={validResult}
+        totalRows={3}
+        onBack={onBack}
+        onProceed={onProceed}
+      />,
     );
     fireEvent.click(screen.getByTestId('proceed-button'));
     expect(onProceed).toHaveBeenCalled();

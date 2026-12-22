@@ -152,6 +152,45 @@ describe('CsvValidator', () => {
     expect(result.errors[0].errorType).toBe('invalid_picklist');
   });
 
+  it('takes a value outside a picklist that is not restricted, as the org does, and counts it by field', () => {
+    const picklistValues = [{ value: 'Web', active: true }];
+    const fields = [
+      makeField({
+        name: 'LeadSource',
+        type: 'picklist',
+        restrictedPicklist: false,
+        picklistValues,
+      }),
+      makeField({ name: 'Region__c', type: 'picklist', restrictedPicklist: true, picklistValues }),
+    ];
+    const mappings = [
+      makeMapping('Source', 'LeadSource', 'picklist'),
+      makeMapping('Region', 'Region__c', 'picklist'),
+    ];
+    const records = [
+      { Source: 'Trade show', Region: 'Web' },
+      { Source: 'Partner', Region: 'North' },
+      { Source: 'Web', Region: 'Web' },
+    ];
+
+    const result = validator.validate(records, mappings, fields);
+    expect(result.errors.map((e) => [e.row, e.field, e.errorType])).toEqual([
+      [2, 'Region__c', 'invalid_picklist'],
+    ]);
+    expect(result.unlistedValues).toEqual([{ field: 'LeadSource', count: 2 }]);
+    expect(result.warningCount).toBe(2);
+  });
+
+  it('takes an empty cell of a required field the org fills itself on create', () => {
+    // OwnerId, as a describe gives it: the user who imports owns the row.
+    const fields = [
+      makeField({ name: 'OwnerId', type: 'reference', nillable: false, defaultedOnCreate: true }),
+    ];
+    const mappings = [makeMapping('Owner', 'OwnerId', 'reference')];
+
+    expect(validator.validate([{ Owner: '' }], mappings, fields).valid).toBe(true);
+  });
+
   it('detects duplicate external IDs', () => {
     const fields = [makeField({ name: 'ExtId__c', type: 'string', externalId: true })];
     const mappings = [makeMapping('ExtId', 'ExtId__c', 'string')];
@@ -164,14 +203,25 @@ describe('CsvValidator', () => {
     expect(dupError?.row).toBe(3);
   });
 
-  it('caps error collection at 100', () => {
-    const fields = [makeField({ name: 'Revenue', type: 'currency' })];
-    const mappings = [makeMapping('Revenue', 'Revenue', 'currency')];
-    const records = Array.from({ length: 200 }, () => ({ Revenue: 'bad' }));
+  it('lists the first 100 errors, and counts every error and every row that holds one', () => {
+    const fields = [
+      makeField({ name: 'Revenue', type: 'currency' }),
+      makeField({ name: 'Seats', type: 'int' }),
+    ];
+    const mappings = [
+      makeMapping('Revenue', 'Revenue', 'currency'),
+      makeMapping('Seats', 'Seats', 'int'),
+    ];
+    const records = [
+      ...Array.from({ length: 200 }, () => ({ Revenue: 'bad', Seats: 'bad' })),
+      { Revenue: '1', Seats: '2' },
+    ];
 
     const result = validator.validate(records, mappings, fields);
     expect(result.valid).toBe(false);
     expect(result.errors).toHaveLength(100);
+    expect(result.errorCount).toBe(400);
+    expect(result.errorRowCount).toBe(200);
   });
 
   it('skips unmapped columns', () => {

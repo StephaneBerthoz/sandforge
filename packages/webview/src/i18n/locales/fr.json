@@ -974,7 +974,8 @@
           "date": "Écrivez la date sous la forme année-mois-jour : 2026-12-31",
           "datetime": "Écrivez la date et l’heure comme dans 2026-12-31T14:30:00Z",
           "checkbox": "Écrivez true ou false"
-        }
+        },
+        "listed": "Les {{shown}} premières sont listées ci-dessous."
       },
       "wizard": {
         "stepUpload": "Charger",
@@ -998,7 +999,9 @@
         "tooManyRows": "Ce fichier contient {{rows}} lignes ; l'import CSV en prend {{max}} à la fois. Découpez-le en fichiers de {{max}} lignes au plus, et importez-les un par un.",
         "tooManyColumns": "{{columns}} colonnes sont mappées ; l'import CSV en prend {{max}} à la fois. Laissez non mappées les colonnes inutiles, ou découpez le fichier par colonnes.",
         "writeDeclined": "Vous avez annulé l'import avant qu'il n'écrive quoi que ce soit. Rien n'a été écrit dans l'org cible.",
-        "keepContactPointsHint": "Désactivé, l'import écrit chaque adresse e-mail sous .invalid et chaque numéro de téléphone sous la forme d'un numéro fictif : ce que l'automatisation de l'org cible leur envoie n'atteint personne. Cela ne couvre ni les propriétaires des enregistrements, ni les enregistrements déjà dans l'org cible, ni une adresse que nomme une alerte."
+        "keepContactPointsHint": "Désactivé, l'import écrit chaque adresse e-mail sous .invalid et chaque numéro de téléphone sous la forme d'un numéro fictif : ce que l'automatisation de l'org cible leur envoie n'atteint personne. Cela ne couvre ni les propriétaires des enregistrements, ni les enregistrements déjà dans l'org cible, ni une adresse que nomme une alerte.",
+        "unlistedValues_one": "{{count}} valeur n'est pas dans sa liste de sélection ({{fields}}). Cette liste accepte d'autres valeurs : l'import l'écrit telle qu'elle est dans le fichier.",
+        "unlistedValues_other": "{{count}} valeurs ne sont pas dans leur liste de sélection ({{fields}}). Ces listes acceptent d'autres valeurs : l'import les écrit telles qu'elles sont dans le fichier."
       }
     },
     "modeSelect": {

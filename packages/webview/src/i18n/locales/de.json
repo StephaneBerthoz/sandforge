@@ -974,7 +974,8 @@
           "date": "Schreiben Sie das Datum als Jahr-Monat-Tag: 2026-12-31",
           "datetime": "Schreiben Sie Datum und Uhrzeit wie in 2026-12-31T14:30:00Z",
           "checkbox": "Schreiben Sie true oder false"
-        }
+        },
+        "listed": "Die ersten {{shown}} sind unten aufgelistet."
       },
       "wizard": {
         "stepUpload": "Hochladen",
@@ -998,7 +999,9 @@
         "tooManyRows": "Diese Datei enthält {{rows}} Zeilen; der CSV-Upload nimmt {{max}} auf einmal. Teilen Sie sie in Dateien mit höchstens {{max}} Zeilen auf und laden Sie jede hoch.",
         "tooManyColumns": "{{columns}} Spalten sind zugeordnet; der CSV-Upload nimmt {{max}} auf einmal. Lassen Sie die nicht benötigten Spalten unzugeordnet oder teilen Sie die Datei nach Spalten auf.",
         "writeDeclined": "Sie haben den Import abgebrochen, bevor er etwas geschrieben hat. In die Ziel-Org wurde nichts geschrieben.",
-        "keepContactPointsHint": "Aus: Der Import schreibt jede E-Mail-Adresse unter .invalid und jede Telefonnummer als fiktive Nummer, sodass das, was die Automatisierung der Ziel-Org an sie sendet, niemanden erreicht. Das gilt nicht für die Inhaber der Datensätze, die bereits in der Ziel-Org vorhandenen Datensätze und eine Adresse, die eine Benachrichtigung nennt."
+        "keepContactPointsHint": "Aus: Der Import schreibt jede E-Mail-Adresse unter .invalid und jede Telefonnummer als fiktive Nummer, sodass das, was die Automatisierung der Ziel-Org an sie sendet, niemanden erreicht. Das gilt nicht für die Inhaber der Datensätze, die bereits in der Ziel-Org vorhandenen Datensätze und eine Adresse, die eine Benachrichtigung nennt.",
+        "unlistedValues_one": "{{count}} Wert steht nicht in seiner Auswahlliste ({{fields}}). Die Auswahlliste nimmt andere Werte an, daher schreibt der Import ihn so, wie er in der Datei steht.",
+        "unlistedValues_other": "{{count}} Werte stehen nicht in ihrer Auswahlliste ({{fields}}). Diese Auswahllisten nehmen andere Werte an, daher schreibt der Import sie so, wie sie in der Datei stehen."
       }
     },
     "modeSelect": {

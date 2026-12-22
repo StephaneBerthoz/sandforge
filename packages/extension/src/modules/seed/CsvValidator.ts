@@ -7,8 +7,8 @@ import type {
 import { misreadCsvCell } from './csvCells.js';
 import type { DescribeField } from './describeField.js';
 
-/** Maximum number of errors to collect before stopping validation. */
-const MAX_ERRORS = 100;
+/** The errors listed, at most: past them they are counted alone. */
+const MAX_LISTED_ERRORS = 100;
 
 /** Each form a field takes its cells in, in words. */
 const FORM_WORDS: Readonly<Record<CsvCellForm, string>> = {
@@ -18,12 +18,19 @@ const FORM_WORDS: Readonly<Record<CsvCellForm, string>> = {
   checkbox: 'true or false',
 };
 
+/** The values a picklist takes, or undefined for a field that lists none. */
+function listedValues(field: DescribeField): ReadonlySet<string> | undefined {
+  if (field.type.toLowerCase() !== 'picklist' || !field.picklistValues?.length) return undefined;
+  return new Set(field.picklistValues.map((pv) => pv.value));
+}
+
 /**
  * Validates CSV records against Salesforce field metadata.
  *
  * Checks for type mismatches, missing required fields, length violations,
- * invalid picklist values, and duplicate external IDs. Error collection
- * is capped at {@link MAX_ERRORS} to avoid memory issues on large files.
+ * invalid picklist values, and duplicate external IDs. Every row is read and
+ * every error counted, the first {@link MAX_LISTED_ERRORS} listed: a file is
+ * judged on the share of its rows in error.
  */
 export class CsvValidator {
   /**
@@ -32,9 +39,10 @@ export class CsvValidator {
    * Validation rules applied per record per mapped column:
    * 1. **Type mismatch** -- number, date or checkbox field whose cell the import could not
    *    write as one.
-   * 2. **Missing required** -- non-nillable field with no default and empty value.
+   * 2. **Missing required** -- empty value of a non-nillable field the org gives no value itself.
    * 3. **Length exceeded** -- value longer than field's `length` attribute.
-   * 4. **Invalid picklist** -- value not in the field's picklist values (case-sensitive).
+   * 4. **Invalid picklist** -- value not in the values of a restricted picklist (case-sensitive).
+   *    One outside the list of a picklist that takes others is counted, and refuses nothing.
    *
    * Additionally, if `externalIdField` is provided, checks for duplicate values across all rows.
    *
@@ -42,7 +50,7 @@ export class CsvValidator {
    * @param columnMappings - Mappings from CSV headers to Salesforce fields.
    * @param describeFields - Salesforce field metadata from describe call.
    * @param externalIdField - Optional external ID field to check for duplicates.
-   * @returns Validation result with all errors found (capped at 100).
+   * @returns Validation result, with the first errors found and the count of all.
    */
   validate(
     records: Record<string, string>[],
@@ -51,46 +59,50 @@ export class CsvValidator {
     externalIdField?: string,
   ): CsvValidationResult {
     const errors: CsvValidationError[] = [];
+    let errorCount = 0;
+    const errorRows = new Set<number>();
+    const report = (error: CsvValidationError): void => {
+      errorCount++;
+      errorRows.add(error.row);
+      if (errors.length < MAX_LISTED_ERRORS) errors.push(error);
+    };
+    /** The values outside the list of a picklist that takes others, by field. */
+    const unlisted = new Map<string, number>();
+
     const fieldMap = new Map(describeFields.map((f) => [f.name, f]));
+    const columns = columnMappings.flatMap((mapping) => {
+      const field = fieldMap.get(mapping.sfFieldApiName);
+      return field ? [{ mapping, field, listed: listedValues(field) }] : [];
+    });
 
     // Per-row, per-column validation
-    for (let rowIndex = 0; rowIndex < records.length && errors.length < MAX_ERRORS; rowIndex++) {
+    for (let rowIndex = 0; rowIndex < records.length; rowIndex++) {
       const record = records[rowIndex];
 
-      for (const mapping of columnMappings) {
-        if (errors.length >= MAX_ERRORS) break;
-        if (!mapping.sfFieldApiName) continue;
-
-        const field = fieldMap.get(mapping.sfFieldApiName);
-        if (!field) continue;
-
+      for (const { mapping, field, listed } of columns) {
         const value = record[mapping.csvHeader] ?? '';
-
+        const at = { row: rowIndex + 1, column: mapping.csvHeader, field: mapping.sfFieldApiName };
         // The import empties the field of a cell that says `null`.
         const empty = value === '' || value === 'null';
 
         // Missing required
-        if (empty && !field.nillable && field.defaultValue === null) {
-          errors.push({
-            row: rowIndex + 1,
-            column: mapping.csvHeader,
-            field: mapping.sfFieldApiName,
-            errorType: 'missing_required',
-            message: `Required field "${mapping.sfFieldApiName}" is empty`,
-            value,
-          });
+        if (empty) {
+          if (!field.nillable && !field.defaultedOnCreate && field.defaultValue === null) {
+            report({
+              ...at,
+              errorType: 'missing_required',
+              message: `Required field "${mapping.sfFieldApiName}" is empty`,
+              value,
+            });
+          }
           continue;
         }
-
-        if (empty) continue;
 
         // Type mismatch: read as the import reads the cell
         const expected = misreadCsvCell(value, field.type);
         if (expected) {
-          errors.push({
-            row: rowIndex + 1,
-            column: mapping.csvHeader,
-            field: mapping.sfFieldApiName,
+          report({
+            ...at,
             errorType: 'type_mismatch',
             message: `Field "${mapping.sfFieldApiName}" takes ${FORM_WORDS[expected]}, got "${value}"`,
             expected,
@@ -100,10 +112,8 @@ export class CsvValidator {
 
         // Length exceeded
         if (field.length && field.length > 0 && value.length > field.length) {
-          errors.push({
-            row: rowIndex + 1,
-            column: mapping.csvHeader,
-            field: mapping.sfFieldApiName,
+          report({
+            ...at,
             errorType: 'length_exceeded',
             message: `Value exceeds max length ${field.length} for field "${mapping.sfFieldApiName}" (got ${value.length})`,
             value,
@@ -111,17 +121,12 @@ export class CsvValidator {
         }
 
         // Invalid picklist
-        if (
-          field.type.toLowerCase() === 'picklist' &&
-          field.picklistValues &&
-          field.picklistValues.length > 0
-        ) {
-          const validValues = field.picklistValues.map((pv) => pv.value);
-          if (!validValues.includes(value)) {
-            errors.push({
-              row: rowIndex + 1,
-              column: mapping.csvHeader,
-              field: mapping.sfFieldApiName,
+        if (listed && !listed.has(value)) {
+          if (field.restrictedPicklist === false) {
+            unlisted.set(field.name, (unlisted.get(field.name) ?? 0) + 1);
+          } else {
+            report({
+              ...at,
               errorType: 'invalid_picklist',
               message: `Invalid picklist value "${value}" for field "${mapping.sfFieldApiName}"`,
               value,
@@ -132,39 +137,39 @@ export class CsvValidator {
     }
 
     // Duplicate external ID check
-    if (externalIdField && errors.length < MAX_ERRORS) {
-      const extMapping = columnMappings.find((m) => m.sfFieldApiName === externalIdField);
-      if (extMapping) {
-        const seen = new Map<string, number>();
-        for (
-          let rowIndex = 0;
-          rowIndex < records.length && errors.length < MAX_ERRORS;
-          rowIndex++
-        ) {
-          const value = records[rowIndex][extMapping.csvHeader] ?? '';
-          if (value === '') continue;
+    const extMapping = externalIdField
+      ? columnMappings.find((m) => m.sfFieldApiName === externalIdField)
+      : undefined;
+    if (extMapping) {
+      const seen = new Map<string, number>();
+      for (let rowIndex = 0; rowIndex < records.length; rowIndex++) {
+        const value = records[rowIndex][extMapping.csvHeader] ?? '';
+        if (value === '') continue;
 
-          const prevRow = seen.get(value);
-          if (prevRow !== undefined) {
-            errors.push({
-              row: rowIndex + 1,
-              column: extMapping.csvHeader,
-              field: externalIdField,
-              errorType: 'duplicate_external_id',
-              message: `Duplicate external ID "${value}" (also in row ${prevRow})`,
-              value,
-            });
-          } else {
-            seen.set(value, rowIndex + 1);
-          }
+        const prevRow = seen.get(value);
+        if (prevRow !== undefined) {
+          report({
+            row: rowIndex + 1,
+            column: extMapping.csvHeader,
+            field: extMapping.sfFieldApiName,
+            errorType: 'duplicate_external_id',
+            message: `Duplicate external ID "${value}" (also in row ${prevRow})`,
+            value,
+          });
+        } else {
+          seen.set(value, rowIndex + 1);
         }
       }
     }
 
+    const unlistedValues = [...unlisted].map(([field, count]) => ({ field, count }));
     return {
-      valid: errors.length === 0,
+      valid: errorCount === 0,
       errors,
-      warningCount: 0,
+      errorCount,
+      errorRowCount: errorRows.size,
+      ...(unlistedValues.length > 0 ? { unlistedValues } : {}),
+      warningCount: unlistedValues.reduce((total, { count }) => total + count, 0),
     };
   }
 }

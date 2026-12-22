@@ -11,6 +11,10 @@ export interface DescribeField {
   type: string;
   nillable: boolean;
   defaultValue: unknown;
+  /** Whether the org gives the field a value on create when the row has none. */
+  defaultedOnCreate?: boolean;
+  /** False for a picklist that takes values outside its list. */
+  restrictedPicklist?: boolean;
   picklistValues?: Array<{ value: string; active: boolean }>;
   referenceTo?: string[];
   unique: boolean;
