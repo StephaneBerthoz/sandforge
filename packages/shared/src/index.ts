@@ -497,6 +497,7 @@ export {
   syncMatchKeyOf,
   syncMatchKeyRefusal,
 } from './utils/sync-match-key.js';
+export { groupImportNotes, type GroupedImportNote } from './utils/import-notes.js';
 export {
   freeSyncConfigName,
   syncConfigNameRefused,

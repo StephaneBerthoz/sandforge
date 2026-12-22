@@ -7,7 +7,8 @@ import type {
   MigrationPickFileResponse,
   MigrationSaveSyncConfigResponse,
 } from '@sandforge/shared';
-import { syncConfigSchema } from '@sandforge/shared';
+import { groupImportNotes, syncConfigSchema, syncMatchKeyRefusal } from '@sandforge/shared';
+import type { SyncObjectConfig } from '@sandforge/shared';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
@@ -21,7 +22,7 @@ import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { JsonViewer } from '../../components/ui/JsonViewer';
 import { ObjectSetEditor } from '../Sync/ObjectSetEditor';
 import type { ObjectSetEntry } from '../Sync/ObjectSetEditor';
-import { configObjects, objectSetEntryOf } from '../Sync/objectSetEntries';
+import { configObjects, objectOfEntry, objectSetEntryOf } from '../Sync/objectSetEntries';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
 import { orgOptionLabel } from '../../utils/orgFormatters';
 
@@ -105,7 +106,7 @@ function importFailureMessage(
 
 /** What an import did not carry over as SFDMU would, in the page's language. */
 function importNoteMessage(
-  { code, detail }: MigrationImportNote,
+  { code, detail }: Pick<MigrationImportNote, 'code' | 'detail'>,
   t: (key: string, options?: Record<string, unknown>) => string,
 ): string {
   switch (code) {
@@ -128,11 +129,15 @@ function importNoteMessage(
     case 'updateKey':
       return t('migration.notes.updateKey', { detail });
     case 'defaultKey':
-      return t('migration.notes.defaultKey');
+      return t('migration.notes.defaultKey', { detail });
     case 'upsertKey':
       return t('migration.notes.upsertKey', { detail });
+    case 'personNameKey':
+      return t('migration.notes.personNameKey');
     case 'unusableKey':
       return t('migration.notes.unusableKey', { detail });
+    case 'parentKey':
+      return t('migration.notes.parentKey', { detail });
     case 'fieldMappingOff':
       return t('migration.notes.fieldMappingOff', { detail });
     case 'valueRows':
@@ -192,9 +197,10 @@ type EditProblem =
 
 /**
  * What keeps the edited config from being saved for Sync: no object left, an
- * upsert with no External ID field to match on (the extension refuses one
- * keyed on `Id`, which the target has never issued), or anything else Sync's
- * own schema refuses, by its first issue.
+ * upsert with no key, neither fields to match on nor an External ID (the
+ * extension refuses one keyed on `Id`, which the target has never issued),
+ * fields no run can match on, four of them for one, or anything else Sync's own
+ * schema refuses, by its first issue.
  */
 function editProblem(config: Record<string, unknown>): EditProblem | null {
   const objects = configObjects(config);
@@ -202,13 +208,19 @@ function editProblem(config: Record<string, unknown>): EditProblem | null {
   const unkeyed = objects.find(
     (obj) =>
       obj.operation === 'upsert' &&
+      obj.matchKey === undefined &&
       (typeof obj.externalIdField !== 'string' ||
         obj.externalIdField.trim() === '' ||
         obj.externalIdField === 'Id'),
   );
   if (unkeyed) return { kind: 'upsertNeedsKey', objectApiName: String(unkeyed.objectApiName) };
   const checked = editedConfigSchema.safeParse(config);
-  if (checked.success) return null;
+  if (checked.success) {
+    const refused = objects
+      .map((obj) => syncMatchKeyRefusal(obj as unknown as SyncObjectConfig))
+      .find((reason) => reason !== undefined);
+    return refused === undefined ? null : { kind: 'invalid', reason: refused };
+  }
   const [issue] = checked.error.issues;
   return {
     kind: 'invalid',
@@ -221,8 +233,8 @@ function editProblem(config: Record<string, unknown>): EditProblem | null {
  *
  * The import itself is non-destructive: the extension reads the file,
  * converts it to a SandForge SyncConfig and returns it for preview. The
- * objects can be edited here (operation, External ID, batch size, filter, or
- * left out), on a copy of the converted config: what the editor does not show
+ * objects can be edited here (operation, key, batch size, filter, or left
+ * out), on a copy of the converted config: what the editor does not show
  * (field mappings, excluded and add-on fields, transform rules, query, order)
  * is kept as the import gave it. Handing the config to the Sync wizard instead
  * would have lost those, which its draft does not hold.
@@ -297,10 +309,19 @@ export const MigrationPage: React.FC = () => {
   const [edited, setEdited] = useState<{
     source: Record<string, unknown>;
     config: Record<string, unknown>;
+    /**
+     * The rows changed, by object, as they read: the fields typed to match on
+     * go into the configuration as a list, from which `Name,` would come back
+     * without its comma.
+     */
+    rows: Record<string, ObjectSetEntry>;
   } | null>(null);
   const importedConfig = successResult?.config;
-  const workingConfig =
-    importedConfig && edited?.source === importedConfig ? edited.config : importedConfig;
+  const editedHere = importedConfig && edited?.source === importedConfig ? edited : null;
+  const workingConfig = editedHere ? editedHere.config : importedConfig;
+  /** The row of an object: as it was typed, or as the import gave it. */
+  const rowOf = (obj: Record<string, unknown>): ObjectSetEntry =>
+    editedHere?.rows[String(obj.objectApiName)] ?? objectSetEntryOf(obj);
   const configName =
     workingConfig && typeof workingConfig.name === 'string' ? workingConfig.name : undefined;
   const workingObjects = workingConfig ? configObjects(workingConfig) : [];
@@ -324,35 +345,40 @@ export const MigrationPage: React.FC = () => {
   };
 
   /** Replace the copy's objects, every other key of the config as imported. */
-  const writeObjects = (objects: Array<Record<string, unknown>>): void => {
+  const writeObjects = (
+    objects: Array<Record<string, unknown>>,
+    rows: Record<string, ObjectSetEntry> = editedHere?.rows ?? {},
+  ): void => {
     if (!importedConfig || !workingConfig) return;
-    setEdited({ source: importedConfig, config: { ...workingConfig, objects } });
+    setEdited({ source: importedConfig, config: { ...workingConfig, objects }, rows });
   };
 
   /**
-   * Write one edited field back into its object. An empty External ID or
-   * filter is no key and no filter, not an empty one; every key the editor
-   * does not show is left as it was.
+   * Write one edited field back into its object (`objectOfEntry`); every key
+   * the editor does not show is left as it was.
    */
   const handleObjectChange = (
     index: number,
     field: keyof ObjectSetEntry,
     value: string | number,
   ): void => {
+    const obj = workingObjects[index];
+    if (!obj) return;
+    const row = { ...rowOf(obj), [field]: value };
     writeObjects(
-      workingObjects.map((obj, i) => {
-        if (i !== index) return obj;
-        const next: Record<string, unknown> = { ...obj, [field]: value };
-        if ((field === 'externalIdField' || field === 'where') && String(value).trim() === '') {
-          delete next[field];
-        }
-        return next;
-      }),
+      workingObjects.map((kept, i) => (i === index ? objectOfEntry(kept, row) : kept)),
+      { ...editedHere?.rows, [String(obj.objectApiName)]: row },
     );
   };
 
   const handleObjectRemove = (index: number): void => {
-    writeObjects(workingObjects.filter((_, i) => i !== index));
+    const left = workingObjects[index]?.objectApiName;
+    // Put back, an object is as imported: what its row held goes with it.
+    const rows = Object.entries(editedHere?.rows ?? {}).filter(([name]) => name !== left);
+    writeObjects(
+      workingObjects.filter((_, i) => i !== index),
+      Object.fromEntries(rows),
+    );
   };
 
   /** The imported objects left out, which can be put back as imported. */
@@ -606,12 +632,13 @@ export const MigrationPage: React.FC = () => {
               {/* The objects as Sync will run them, edited on a copy of the import. */}
               <div data-testid="migration-edit">
                 <ObjectSetEditor
-                  entries={workingObjects.map(objectSetEntryOf)}
+                  entries={workingObjects.map(rowOf)}
                   availableObjects={removedObjects.map((obj) => String(obj.objectApiName))}
                   onAdd={handleObjectAdd}
                   onRemove={handleObjectRemove}
                   onChange={handleObjectChange}
                   rowDetail={objectDetail}
+                  matchOnFields
                 />
               </div>
               {problemMessage !== null && (
@@ -633,11 +660,13 @@ export const MigrationPage: React.FC = () => {
                     {t('migration.notes.title')}
                   </div>
                   <ul className="flex list-disc flex-col gap-1 pl-4 text-xs text-text-secondary">
-                    {importNotes.map((note, i) => (
-                      <li key={`${note.code}-${note.object ?? ''}-${i}`}>
-                        {note.object !== undefined && (
+                    {groupImportNotes(importNotes).map((note, i) => (
+                      <li key={`${note.code}-${note.objects.join(',')}-${i}`}>
+                        {note.objects.length > 0 && (
                           <span className="font-medium text-text-primary">
-                            {t('migration.notes.onObject', { object: note.object })}{' '}
+                            {t('migration.notes.onObject', {
+                              object: note.objects.join(', '),
+                            })}{' '}
                           </span>
                         )}
                         {importNoteMessage(note, t)}

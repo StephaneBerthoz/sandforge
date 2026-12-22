@@ -111,15 +111,15 @@ describe('SfdmuImporter', () => {
       expect(result.objects[1].operation).toBe('insert');
     });
 
-    it('should map externalId correctly', async () => {
+    it('matches an upsert on its key, and keeps the key of an insert on its row', async () => {
       const exportData = createRealisticSfdmuExport();
       const reader = createMockFileReader(JSON.stringify(exportData));
       const importer = new SfdmuImporter(reader);
 
       const { config: result } = await importer.import('/path/to/export.json');
 
-      expect(result.objects[0].externalIdField).toBe('Name');
-      expect(result.objects[1].externalIdField).toBe('Email');
+      expect(result.objects[0]).toMatchObject({ operation: 'upsert', matchKey: ['Name'] });
+      expect(result.objects[1]).toMatchObject({ operation: 'insert', externalIdField: 'Email' });
     });
 
     it('should convert field mappings to FieldMapping[]', async () => {
@@ -538,13 +538,18 @@ describe('SfdmuImporter', () => {
       const { config, notes } = await importing('simple');
 
       expect(config.objects).toMatchObject([
-        { objectApiName: 'Contact', operation: 'upsert', externalIdField: 'LastName' },
+        { objectApiName: 'Contact', operation: 'upsert', matchKey: ['LastName'] },
         {
           objectApiName: 'Account',
           operation: 'upsert',
-          externalIdField: 'Name',
+          matchKey: ['Name'],
           where: "Name = 'John Smith'",
         },
+      ]);
+      // One key or the other: beside an External ID, the run would refuse it.
+      expect(config.objects.map((object) => object.externalIdField)).toEqual([
+        undefined,
+        undefined,
       ]);
       // The slave object is read whole by Sync: said, not lost.
       expect(notesOn(notes, 'Contact')).toEqual([['upsertKey', 'LastName'], ['notMaster']]);
@@ -563,6 +568,29 @@ describe('SfdmuImporter', () => {
         expect(checked.error?.issues).toBeUndefined();
       },
     );
+
+    it.each([
+      'simple',
+      'lookups',
+      'mock-fields',
+      'field-mapping-csv',
+      'values-mapping',
+      'object-sets',
+      'sfdmu-test-suite',
+    ])('carries the key of every object of the %s example that needs one', async (name) => {
+      const { config, notes } = await importing(name);
+
+      // Imported, most of them stopped at their first run: "matches on Name,
+      // which the target org does not match an upsert on".
+      expect(
+        notes.filter((note) => note.code === 'unusableKey' || note.code === 'parentKey'),
+      ).toEqual([]);
+      for (const object of config.objects) {
+        if (object.operation !== 'upsert' && object.operation !== 'update') continue;
+        expect(object.matchKey ?? object.externalIdField, object.objectApiName).toBeDefined();
+        expect(object.externalIdField ?? '__c', object.objectApiName).toMatch(/__c$/);
+      }
+    });
 
     it('imports objects related by lookups in the order of the file, each with its key', async () => {
       const { config } = await importing('lookups');
@@ -636,12 +664,13 @@ describe('SfdmuImporter', () => {
         'TestObject5__c',
       ]);
       expect(config.objects[0]).toMatchObject({
-        externalIdField: 'Name',
+        matchKey: ['Name'],
         fieldMappings: [{ sourceField: 'Id', targetField: 'ExternalID__c', type: 'rename' }],
         where: "(Name LIKE 'ACC_%') OR (Name LIKE 'Rams%')",
       });
-      // A composite key is no key for Sync: the object goes in without one.
-      expect(config.objects[4].externalIdField).toBeUndefined();
+      // An insert finds no record: its composite key is none, and nothing to say.
+      expect(config.objects[4]).toMatchObject({ operation: 'insert' });
+      expect(config.objects[4].matchKey).toBeUndefined();
 
       expect(notes).toContainEqual({
         code: 'settings',
@@ -658,10 +687,7 @@ describe('SfdmuImporter', () => {
         ['deleteOldData'],
         ['mockFields', 'Name, an__c, Date__c, Test__c'],
       ]);
-      expect(notesOn(notes, 'TestObject_Description__c')).toEqual([
-        ['unusableKey', 'Language__r.LangCode__c;TestObject__r.Name'],
-        ['deleteOldData'],
-      ]);
+      expect(notesOn(notes, 'TestObject_Description__c')).toEqual([['deleteOldData']]);
       expect(notesOn(notes, 'Attachment')).toEqual([['excluded']]);
       expect(notesOn(notes, 'Note')).toEqual([['excluded']]);
     });
@@ -991,24 +1017,85 @@ describe('SfdmuImporter', () => {
       });
     });
 
-    it('says an update finds its record by Id, not by the key SFDMU matches on', async () => {
-      const { notes } = await importingObject({ operation: 'Update', externalId: 'Name' });
+    it('matches an update on the key SFDMU matches it on, and says what is refused', async () => {
+      // It went by the source record's Id, which another org does not hold.
+      const { config, notes } = await importingObject({ operation: 'Update', externalId: 'Name' });
 
+      expect(config.objects[0]).toMatchObject({ operation: 'update', matchKey: ['Name'] });
       expect(notes).toContainEqual({ code: 'updateKey', object: 'Account', detail: 'Name' });
     });
 
-    it('leaves a composite key out, for the object’s row to ask for one', async () => {
-      const { config, notes } = await importingObject({
-        operation: 'Upsert',
-        externalId: 'Name;Phone',
+    it('carries a composite key, through a parent of the export too', async () => {
+      const { config, notes } = await importing({
+        objects: [
+          { query: 'SELECT Id, Name FROM Account', operation: 'Upsert', externalId: 'Name;Phone' },
+          { query: 'SELECT Id, Name FROM Region__c', operation: 'Upsert', externalId: 'Name' },
+          {
+            query: 'SELECT Id, Name FROM Site__c',
+            operation: 'Upsert',
+            externalId: 'Region__r.Name;Name',
+          },
+        ],
       });
 
-      expect(config.objects[0].externalIdField).toBeUndefined();
+      expect(config.objects.map((object) => object.matchKey)).toEqual([
+        ['Name', 'Phone'],
+        ['Name'],
+        ['Region__c', 'Name'],
+      ]);
+      expect(notes).toContainEqual({ code: 'upsertKey', object: 'Account', detail: 'Name, Phone' });
+      expect(notes).toContainEqual({
+        code: 'upsertKey',
+        object: 'Site__c',
+        detail: 'Region__c, Name',
+      });
+      expect(syncConfigPayloadSchema.safeParse(config).error?.issues).toBeUndefined();
+    });
+
+    it('leaves out a key Sync cannot hold, named as the file writes it, for the row to ask for one', async () => {
+      const { config, notes } = await importing({
+        objects: [
+          {
+            query: 'SELECT Id, Name FROM Account',
+            operation: 'Upsert',
+            externalId: 'Name;Phone;Fax;Site',
+          },
+          {
+            query: 'SELECT Id, Name FROM Site__c',
+            operation: 'Update',
+            externalId: 'Region__r.Name',
+          },
+        ],
+      });
+
+      for (const object of config.objects) {
+        expect(object.externalIdField).toBeUndefined();
+        expect(object.matchKey).toBeUndefined();
+      }
       expect(notes).toContainEqual({
         code: 'unusableKey',
         object: 'Account',
-        detail: 'Name;Phone',
+        detail: 'Name;Phone;Fax;Site',
       });
+      expect(notes).toContainEqual({
+        code: 'parentKey',
+        object: 'Site__c',
+        detail: 'Region__r.Name',
+      });
+    });
+
+    it('matches a contact keyed on Name on its two names, and says why', async () => {
+      const { config, notes } = await importingObject({
+        query: 'SELECT Id, Email FROM Contact',
+        operation: 'Upsert',
+        externalId: 'Name',
+      });
+
+      expect(config.objects[0].matchKey).toEqual(['LastName', 'FirstName']);
+      expect(notes.filter((note) => note.object === 'Contact')).toEqual([
+        { code: 'upsertKey', object: 'Contact', detail: 'LastName, FirstName' },
+        { code: 'personNameKey', object: 'Contact' },
+      ]);
     });
 
     it('says nothing of a custom External ID on an upsert', async () => {
@@ -1190,13 +1277,15 @@ describe('SfdmuImporter', () => {
     // and deleteFromSource, `this.externalId = defaultExternalId` from
     // _getDefaultExternalId: the name field, an auto-number, a unique field.
     it.each(['Update', 'Upsert'])(
-      'says an %s with no externalId matches on the name field in SFDMU, and Sync does not',
+      'matches an %s with no externalId on the name field, as SFDMU does, and says so',
       async (operation) => {
         const { config, notes } = await importingObject({ operation });
 
-        expect(config.objects[0].externalIdField).toBeUndefined();
-        expect(notes).toContainEqual({ code: 'defaultKey', object: 'Account' });
-        expect(notes.filter((note) => note.code === 'updateKey')).toEqual([]);
+        expect(config.objects[0].matchKey).toEqual(['Name']);
+        expect(notes).toContainEqual({ code: 'defaultKey', object: 'Account', detail: 'Name' });
+        expect(
+          notes.filter((note) => note.code === 'updateKey' || note.code === 'upsertKey'),
+        ).toEqual([]);
       },
     );
 

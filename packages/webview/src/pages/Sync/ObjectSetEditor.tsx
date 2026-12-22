@@ -202,7 +202,8 @@ export const ObjectSetEditor: React.FC<ObjectSetEditorProps> = ({
                               placeholder={t('syncParts.matchKeyPlaceholder')}
                               value={entry.matchKey ?? ''}
                               onChange={(e) => onChange(i, 'matchKey', e.target.value)}
-                              className="w-36"
+                              // As wide as the fields it names, up to three of them.
+                              className="field-sizing-content w-auto min-w-36 max-w-80"
                               aria-label={rowLabel(t('syncParts.matchKey'), entry.objectApiName)}
                               data-testid={`match-key-${entry.objectApiName}`}
                             />

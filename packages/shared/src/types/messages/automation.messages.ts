@@ -353,12 +353,18 @@ export type MigrationImportRefusal =
  * An object left out of the configuration: `excluded`, `readonly`, `noQuery`,
  * `unknownOperation`, `deletesElsewhere`, `mockAllFields`, `duplicate`.
  *
- * An object kept, doing less or more than SFDMU would: `delete`, `updateKey`,
- * `defaultKey`, `upsertKey`, `unusableKey`, `fieldMappingOff`, `valueRows`,
- * `notMaster`, `limit`, `queryClause`, `queryUnread`, `whereRefused`,
- * `deleteOldData`, `mockFields`, `nameDiffers`, `settings`, and `everyField`,
- * whose query's SELECT names no list of fields: its detail is what it names
- * instead, `Id`, `all`, `FIELDS(ALL)` or another of SFDMU's keywords.
+ * An object kept, doing less or more than SFDMU would: `delete`,
+ * `fieldMappingOff`, `valueRows`, `notMaster`, `limit`, `queryClause`,
+ * `queryUnread`, `whereRefused`, `deleteOldData`, `mockFields`, `nameDiffers`,
+ * `settings`, and `everyField`, whose query's SELECT names no list of fields:
+ * its detail is what it names instead, `Id`, `all`, `FIELDS(ALL)` or another of
+ * SFDMU's keywords.
+ *
+ * How an object kept finds its records in the target: `updateKey` and
+ * `upsertKey`, on fields, its detail their names; `defaultKey`, the same where
+ * the export names no key; `personNameKey`, beside one of these, `Name` of a
+ * contact or a lead being its last and first names; `unusableKey` and
+ * `parentKey`, a key not carried, as the file writes it.
  *
  * The file as a whole: `contactPoints`, `objectSets`, `mappingFileUnread`,
  * and `settings` when it names no object.
@@ -375,7 +381,9 @@ export type MigrationImportNoteCode =
   | 'updateKey'
   | 'defaultKey'
   | 'upsertKey'
+  | 'personNameKey'
   | 'unusableKey'
+  | 'parentKey'
   | 'fieldMappingOff'
   | 'valueRows'
   | 'notMaster'

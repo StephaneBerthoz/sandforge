@@ -370,9 +370,11 @@ describe('MigrationPage — what the import did not carry over', () => {
     ['duplicate', 'objectSets[0].objects[0]'],
     ['delete', 'HardDelete'],
     ['updateKey', 'Name'],
-    ['defaultKey', undefined],
+    ['defaultKey', 'Name'],
     ['upsertKey', 'Name'],
-    ['unusableKey', 'Name;Phone'],
+    ['personNameKey', undefined],
+    ['unusableKey', 'Name;Phone;Fax;Site'],
+    ['parentKey', 'Region__r.Name'],
     ['fieldMappingOff', '2'],
     ['valueRows', 'Rating (Cold)'],
     ['notMaster', undefined],
@@ -394,6 +396,22 @@ describe('MigrationPage — what the import did not carry over', () => {
     const text = screen.getByTestId('migration-notes').textContent ?? '';
     expect(text).not.toContain('migration.notes');
     if (detail !== undefined) expect(text).toContain(detail);
+  });
+
+  it('says once, of every object, what it says of several', () => {
+    imported([
+      { code: 'upsertKey', object: 'Account', detail: 'Name' },
+      { code: 'upsertKey', object: 'Region__c', detail: 'Name' },
+      { code: 'upsertKey', object: 'Contact', detail: 'LastName, FirstName' },
+    ]);
+
+    const items = within(screen.getByTestId('migration-notes')).getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Account, Region__c: Sync matches on Name, as SFDMU does. Where two records hold the ' +
+        'same values there, Sync refuses them rather than picking one: Simulate counts them ' +
+        'before you run.',
+      expect.stringMatching(/^Contact: Sync matches on LastName, FirstName, as SFDMU does\./),
+    ]);
   });
 
   it('says, of what is not carried, what the product does instead', () => {
@@ -587,8 +605,66 @@ describe('MigrationPage — saving the import and opening it in Sync', () => {
     ]);
   });
 
+  it('shows the fields an import matches on, and saves them as they are', () => {
+    // The page asked for an External ID, which an account's Name is not, and
+    // had no control to match on fields, though its guide said to set it.
+    const onName = { ...account, externalIdField: undefined, matchKey: ['Name', 'Phone'] };
+    importState = mutationState({
+      success: true,
+      config: { ...sfdmuConfig, objects: [onName, contact] },
+    });
+    render(<MigrationPage />);
+
+    expect((screen.getByTestId('match-mode-Account') as HTMLSelectElement).value).toBe('fields');
+    expect((screen.getByTestId('match-key-Account') as HTMLInputElement).value).toBe('Name, Phone');
+    expect(screen.queryByTestId('migration-edit-problem')).toBeNull();
+
+    expect(saveAndRead().config.objects).toEqual([onName, contact]);
+  });
+
+  it('matches an object on the fields typed on its row, in place of its External ID', () => {
+    render(<MigrationPage />);
+    fireEvent.change(screen.getByTestId('match-mode-Account'), { target: { value: 'fields' } });
+    // No key yet: the External ID the row no longer shows is not kept for it.
+    expect(screen.getByTestId('migration-edit-problem').textContent).toMatch(
+      /^An upsert of Account needs a key/,
+    );
+
+    const typed = (value: string): HTMLInputElement => {
+      const box = screen.getByTestId('match-key-Account') as HTMLInputElement;
+      fireEvent.change(box, { target: { value } });
+      return screen.getByTestId('match-key-Account') as HTMLInputElement;
+    };
+    // As typed: a comma waits for the field after it.
+    expect(typed('Name,').value).toBe('Name,');
+    expect(typed('Name, Phone, Fax, Site').value).toBe('Name, Phone, Fax, Site');
+    expect(screen.getByTestId('migration-edit-problem').textContent).toContain(
+      'Account is matched on 4 fields: a key holds 3 at most.',
+    );
+    typed('Name, Phone');
+    expect(screen.queryByTestId('migration-edit-problem')).toBeNull();
+
+    const [sent] = saveAndRead().config.objects;
+    expect(sent).toMatchObject({ operation: 'upsert', matchKey: ['Name', 'Phone'] });
+    expect(sent).not.toHaveProperty('externalIdField');
+    expect(sent).not.toHaveProperty('keyMode');
+  });
+
+  it('gives a row its External ID back when it goes back to it', () => {
+    render(<MigrationPage />);
+    const mode = (value: string): void => {
+      fireEvent.change(screen.getByTestId('match-mode-Account'), { target: { value } });
+    };
+    mode('fields');
+    fireEvent.change(screen.getByTestId('match-key-Account'), { target: { value: 'Name' } });
+    mode('externalId');
+
+    expect(saveAndRead().config.objects).toEqual([account, contact]);
+  });
+
   it('puts a removed object back as imported, where it stood', () => {
     render(<MigrationPage />);
+    fireEvent.change(screen.getByTestId('match-mode-Account'), { target: { value: 'fields' } });
     fireEvent.click(screen.getByTestId('remove-obj-Account'));
 
     const addRow = screen.getByTestId('add-object-row');
@@ -653,7 +729,7 @@ describe('MigrationPage — saving the import and opening it in Sync', () => {
     fireEvent.change(screen.getByLabelText('Operation — Contact'), { target: { value: 'upsert' } });
     expect(save().disabled).toBe(true);
     expect(screen.getByTestId('migration-edit-problem').textContent).toBe(
-      'An upsert of Contact needs an External ID field both orgs share: matching on Id cannot work. Name one, or set the operation to insert.',
+      'An upsert of Contact needs a key: an External ID both orgs share, or fields to match on. Name one on its row, or set the operation to insert.',
     );
     fireEvent.click(save());
     expect(saveState.mutate).not.toHaveBeenCalled();

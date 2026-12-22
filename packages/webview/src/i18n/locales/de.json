@@ -2279,10 +2279,12 @@
       "mockAllFields": "Ausgelassen: SFDMU schreibt Fantasiewerte in alle seine Felder. Sync schreibt keine Fantasiewerte und würde die echten kopieren. Um das Objekt zu kopieren, nennen Sie in den mockFields des Exports nur die Felder, die wegbleiben sollen: Sync lässt sie beim Schreiben weg.",
       "duplicate": "Ein späterer Eintrag dieses Objekts, {{detail}}, wurde ausgelassen: Eine Sync-Konfiguration enthält ein Objekt nur einmal. Importieren Sie diesen Eintrag einzeln, um ihn auszuführen.",
       "delete": "{{detail}} wirkt hier anders. SFDMU löscht, was seine Query im Ziel auswählt. Sync löscht in den Papierkorb die Datensätze des Ziels, die die in der Quelle gelesenen IDs tragen. In Sync öffnen zeigt über Synchronisierung starten, was jedes Objekt tut: Lesen Sie es vor der Ausführung.",
-      "updateKey": "SFDMU findet jeden zu aktualisierenden Datensatz über {{detail}}. Sync aktualisiert über die Id des Quelldatensatzes, die eine andere Org nicht hat: Stellen Sie die Operation auf Upsert über eine External ID.",
-      "defaultKey": "Kein externalId angegeben: SFDMU findet dann jeden Datensatz über das Namensfeld des Objekts, bei den meisten Objekten Name, sonst über ein Feld mit automatischer Nummerierung oder ein eindeutiges Feld. Sync hat keinen solchen Standard: Ein Update geht über die Id des Quelldatensatzes, die eine andere Org nicht hat, und ein Upsert braucht eine in seiner Zeile genannte External ID.",
-      "upsertKey": "SFDMU gleicht über jedes beliebige Feld ab. Salesforce führt Upserts nur über ein External-ID- oder Id-Lookup-Feld aus: Ist {{detail}} keines von beiden, wird die Ausführung abgelehnt, also benennen Sie eines in seiner Zeile.",
-      "unusableKey": "Sein Schlüssel {{detail}} wird nicht übernommen: Sync gleicht über ein einzelnes Feld des Objekts ab, nicht über einen zusammengesetzten Schlüssel oder ein Feld eines übergeordneten Objekts. Ein Upsert muss eines in seiner Zeile benennen.",
+      "updateKey": "Sync findet jeden zu aktualisierenden Datensatz über {{detail}}, wie SFDMU. Ein Datensatz, den das Ziel nicht oder doppelt hat, wird abgelehnt.",
+      "defaultKey": "Der Export nennt keine externalId: SFDMU richtet sich dann nach dem Namen des Datensatzes, und Sync gleicht über {{detail}} ab. Für ein Objekt ohne Name, etwa Kundenvorgang, nennen Sie in seiner Zeile ein anderes Feld.",
+      "upsertKey": "Sync gleicht über {{detail}} ab, wie SFDMU. Haben zwei Datensätze dort dieselben Werte, lehnt Sync sie ab, statt einen auszuwählen: Simulieren zählt sie vor dem Lauf.",
+      "personNameKey": "Der Export gleicht über Name ab, den Salesforce aus Vor- und Nachname bildet und den niemand schreiben kann. Sync gleicht stattdessen über LastName und FirstName ab und lehnt einen Datensatz ohne Vornamen ab.",
+      "unusableKey": "Sein Schlüssel {{detail}} wird nicht übernommen: Sync gleicht über ein bis drei Felder des Objekts ab, nie über Id. Stellen Sie in seiner Zeile Finden über auf Über Felder abgleichen und nennen Sie sie. Ohne sie wird ein Upsert nicht gespeichert, und ein Update geht über die Id des Quelldatensatzes.",
+      "parentKey": "Sein Schlüssel {{detail}} wird nicht übernommen: Er geht über ein übergeordnetes Objekt, das dieser Export nicht über dasselbe Feld abgleicht. Stellen Sie in seiner Zeile Finden über auf Über Felder abgleichen und nennen Sie Felder des Objekts, auch ein Lookup-Feld. Ohne sie wird ein Upsert nicht gespeichert, und ein Update geht über die Id des Quelldatensatzes.",
       "fieldMappingOff": "useFieldMapping ist aus: SFDMU ignoriert seine Feldzuordnungen ({{detail}}), und dieser Import auch.",
       "valueRows": "Diese Zeilen von ValueMapping.csv werden nicht angewendet, denn eine Wertezuordnungsregel ordnet einen exakten Wert einem anderen zu, ohne regulären Ausdruck, ohne eval und ohne leeren Wert (#N/A, null, NULL, undefined), den SFDMU als leeres Feld schreibt: {{detail}}.",
       "notMaster": "master ist false: SFDMU kopiert nur die Datensätze, die die anderen Objekte brauchen. Sync kennt diese Einschränkung nicht und liest jeden Datensatz, den sein Filter auswählt. Autopilot kopiert nur die Datensätze, auf die die angekreuzten Objekte verweisen: Lassen Sie dieses Objekt dort unangekreuzt, und kreuzen Sie die an, die darauf verweisen.",
@@ -2324,7 +2326,7 @@
     },
     "edit": {
       "noObjects": "Behalten Sie mindestens ein Objekt: Ein Lauf ohne Objekt würde nichts übertragen.",
-      "upsertNeedsKey": "Ein Upsert von {{object}} braucht ein External-ID-Feld, das beide Orgs teilen: Ein Abgleich über Id kann nicht funktionieren. Benennen Sie eines oder stellen Sie die Operation auf Insert.",
+      "upsertNeedsKey": "Ein Upsert von {{object}} braucht einen Schlüssel: eine Externe ID, die beide Orgs teilen, oder Abgleichsfelder. Benennen Sie ihn in seiner Zeile oder stellen Sie die Operation auf Insert.",
       "invalid": "Diese Konfiguration kann so bearbeitet nicht laufen — {{reason}}"
     },
     "saveSync": {
@@ -4374,7 +4376,7 @@
     "migration": {
       "step1": "Klicken Sie auf Durchsuchen… und wählen Sie Ihre SFDMU-export.json, oder fügen Sie ihren absoluten Pfad unter Dateipfad ein.",
       "step2": "Klicken Sie auf Importieren: SandForge liest die Datei und schreibt in keine Org.",
-      "step3": "Prüfen Sie unter Objektgruppe für jedes Objekt die Operation, die Externe ID, die Stapelgröße und die WHERE-Klausel.",
+      "step3": "Prüfen Sie unter Objektgruppe für jedes Objekt die Operation, worüber es abgeglichen wird (Externe ID oder Felder), die Stapelgröße und die WHERE-Klausel.",
       "step4": "Wählen Sie die Quell-Org und die Ziel-Org, benennen Sie sie und klicken Sie auf Als Sync-Konfiguration speichern.",
       "step5": "Klicken Sie auf In Sync öffnen: Simulieren prüft sie dort, Synchronisierung starten schreibt sie.",
       "tip": "Eine CSV-Datei mit Datensätzen gehört in den CSV-Upload von Seed, der ihre Zeilen lädt. Nur Sync schreibt, nachdem Production Guard den Lauf beurteilt hat."

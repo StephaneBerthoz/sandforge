@@ -2279,10 +2279,12 @@
       "mockAllFields": "Left out: SFDMU writes fake values into all its fields. Sync writes no fake values, and would copy the real ones. To copy the object, name in the export's mockFields only the fields to keep out: Sync leaves those out of the write.",
       "duplicate": "A later entry of this object, {{detail}}, was left out: a Sync configuration holds an object once. Import that entry on its own to run it.",
       "delete": "{{detail}} works differently here. SFDMU deletes what its query selects in the target. Sync deletes, into the recycle bin, the target records that hold the ids it reads in the source. Open in Sync says what each object does above Run the sync: read it before you run it.",
-      "updateKey": "SFDMU finds each record to update by {{detail}}. Sync updates by the source record's Id, which another org does not hold: set the operation to upsert on an External ID.",
-      "defaultKey": "It names no externalId: SFDMU then finds each record by the object's name field, Name on most objects, or else by an auto-number or unique field. Sync has no such default: an update goes by the source record's Id, which another org does not hold, and an upsert needs an External ID named on its row.",
-      "upsertKey": "SFDMU matches on any field. Salesforce upserts on an External ID or Id Lookup field only: if {{detail}} is neither, the run is refused, so name one on its row.",
-      "unusableKey": "Its key {{detail}} is not carried: Sync matches on one field of the object, not on a composite key or a parent's field. An upsert has to name one on its row.",
+      "updateKey": "Sync finds each record to update by {{detail}}, as SFDMU does. A record the target does not hold, or holds twice, is refused.",
+      "defaultKey": "The export names no externalId, so SFDMU goes by the record's name, and Sync matches on {{detail}}. For an object with no Name, such as Case, name another field on its row.",
+      "upsertKey": "Sync matches on {{detail}}, as SFDMU does. Where two records hold the same values there, Sync refuses them rather than picking one: Simulate counts them before you run.",
+      "personNameKey": "The export matches on Name, which Salesforce makes from the first and last names and lets nobody write. Sync matches on LastName and FirstName instead, and refuses a record with no first name.",
+      "unusableKey": "Its key {{detail}} is not carried: Sync matches on one to three fields of the object, and never on Id. On its row, set Match by to Match on fields and name them. Without them, an upsert is not saved, and an update goes by the source record's Id.",
+      "parentKey": "Its key {{detail}} is not carried: it goes through a parent, and this export does not match that parent on the same field. On its row, set Match by to Match on fields and name fields of the object, a lookup included. Without them, an upsert is not saved, and an update goes by the source record's Id.",
       "fieldMappingOff": "useFieldMapping is off: SFDMU ignores its field mappings ({{detail}}), and so did this import.",
       "valueRows": "These rows of ValueMapping.csv are not applied, as a value mapping rule maps one exact value to another, with no regular expression, no eval and no empty value (#N/A, null, NULL, undefined), which SFDMU writes as an empty field: {{detail}}.",
       "notMaster": "master is false: SFDMU copies only the records the other objects need. Sync has no such narrowing and reads every record its filter selects. Autopilot copies only the records the objects you tick point at: leave this object unticked there, and tick those that point at it.",
@@ -2324,7 +2326,7 @@
     },
     "edit": {
       "noObjects": "Keep at least one object: a run with none would move nothing.",
-      "upsertNeedsKey": "An upsert of {{object}} needs an External ID field both orgs share: matching on Id cannot work. Name one, or set the operation to insert.",
+      "upsertNeedsKey": "An upsert of {{object}} needs a key: an External ID both orgs share, or fields to match on. Name one on its row, or set the operation to insert.",
       "invalid": "This configuration cannot run as edited — {{reason}}"
     },
     "saveSync": {
@@ -4374,7 +4376,7 @@
     "migration": {
       "step1": "Press Browse… and pick your SFDMU export.json, or paste its absolute path in File path.",
       "step2": "Press Import: SandForge reads the file and writes nothing to any org.",
-      "step3": "Under Object Set, check each object's operation, External ID, batch size and WHERE clause.",
+      "step3": "Under Object Set, check each object's operation, what it is matched on (External ID or fields), batch size and WHERE clause.",
       "step4": "Pick the Source org and the Target org, name it, and press Save as a Sync configuration.",
       "step5": "Press Open in Sync: Simulate checks it there, and Run the sync writes it.",
       "tip": "A CSV file of records goes to Seed's CSV Upload, which loads its rows. Only Sync writes, once Production Guard has judged the run."

@@ -1,0 +1,159 @@
+/**
+ * How Sync finds the target's records of an object of an SFDMU export, from
+ * the `externalId` the export gives it.
+ *
+ * SFDMU matches on any field, on several joined by `;`, and on a parent's
+ * field written as a path (`Account.Name`). The import carried one plain
+ * field as an External ID, on which Salesforce upserts only when the field is
+ * one, and dropped every other key: most exports were refused at their first
+ * run, or could not be saved.
+ */
+
+import { SYNC_MATCH_KEY_MAX_FIELDS } from '@sandforge/shared';
+import { validateSoqlIdentifier } from '../../core/common/soqlValidator.js';
+
+/** What the key of an entry is read from. */
+export interface SfdmuKeyedEntry {
+  object: string;
+  /** SFDMU's operation, as the importer reads it. */
+  sfdmuOperation: string;
+  externalId?: string | undefined;
+  /** The name a field mapping gives a field in the target, or the field's own. */
+  targetNameOf: (field: string) => string;
+}
+
+/** The key of an object, as its Sync configuration holds it. */
+export interface SfdmuKey {
+  externalIdField?: string;
+  matchKey?: string[];
+  /** The export names no key: SFDMU goes by the name field. */
+  byDefault?: true;
+  /** `Name` became `LastName` and `FirstName`, on a contact or a lead. */
+  personName?: true;
+  /**
+   * The key is not carried: `fields`, Sync has no such key; `parent`, it goes
+   * through a parent the export does not match on that field.
+   */
+  notCarried?: 'fields' | 'parent';
+}
+
+/** The field SFDMU keys an object on when its entry names none. */
+const DEFAULT_KEY = 'Name';
+
+/**
+ * The objects whose `Name` is made of the first and last names: the org lets
+ * no one write it, so no key can hold it.
+ */
+const PERSON_NAMED: ReadonlySet<string> = new Set(['contact', 'lead']);
+
+/** A parent's field, one relationship away: `Account.Name`, `Account__r.Name`. */
+const PARENT_PATH = /^([A-Za-z][A-Za-z0-9_]*)\.([A-Za-z][A-Za-z0-9_]*)$/;
+
+const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+
+/** Whether SFDMU finds an entry's records in the target by its key. */
+function matches(entry: SfdmuKeyedEntry): boolean {
+  return entry.sfdmuOperation === 'Update' || entry.sfdmuOperation === 'Upsert';
+}
+
+/** The parts of an entry's key, `Name;Phone` in two, or SFDMU's default. */
+function partsOf(entry: SfdmuKeyedEntry): string[] {
+  const parts = (entry.externalId ?? '')
+    .split(';')
+    .map((part) => part.trim())
+    .filter((part) => part !== '');
+  return parts.length > 0 ? parts : [DEFAULT_KEY];
+}
+
+/** The fields of a parent a key names through one relationship. */
+function askedOf(relationship: string, parts: readonly string[]): string[] {
+  return parts.flatMap((part) => {
+    const path = PARENT_PATH.exec(part);
+    return path && same(path[1], relationship) ? [path[2]] : [];
+  });
+}
+
+/**
+ * The lookup a relationship goes by, when the export upserts or updates the
+ * parent it points at by those fields, alone or among others: the record the
+ * lookup is then pointed at holds them, so it is one SFDMU would have found by
+ * them. Undefined otherwise, the object itself as its own parent included,
+ * whose lookup is set only once its records are written.
+ *
+ * The export describes no lookup, so the parent is told by its name alone:
+ * `Product2` for `Product2.Name` and `Product.Name`; `Region__c`, or else
+ * `Region`, for `Region__r.Name`.
+ */
+function lookupThrough(
+  relationship: string,
+  fields: readonly string[],
+  entry: SfdmuKeyedEntry,
+  entries: readonly SfdmuKeyedEntry[],
+): string | undefined {
+  const custom = /^(.+)__r$/i.exec(relationship)?.[1];
+  const name = custom ?? relationship;
+  const parent = [...(custom === undefined ? [] : [`${custom}__c`]), name, `${name}2`]
+    .map((object) => entries.find((other) => same(other.object, object)))
+    .find((found) => found !== undefined);
+  if (!parent || parent === entry || !matches(parent)) return undefined;
+  const key = partsOf(parent);
+  if (!fields.every((field) => key.some((part) => same(part, field)))) return undefined;
+  return entry.targetNameOf(custom === undefined ? `${relationship}Id` : `${custom}__c`);
+}
+
+/**
+ * The key an entry's configuration takes, by the target's names.
+ *
+ * - An upsert on one custom field keeps it as its External ID, which most
+ *   exports made for SFDMU create for it.
+ * - Any other field, and up to three of them, are fields to match on
+ *   (`SyncObjectConfig.matchKey`), an update's custom field included: Sync's
+ *   update has no External ID.
+ * - A parent's field is the lookup to that parent: see `lookupThrough`.
+ * - `Id` is no key, as SFDMU's own default for an insert or a delete.
+ *
+ * @param entries - Every entry the configuration takes, the parents among them.
+ */
+export function sfdmuKeyOf(entry: SfdmuKeyedEntry, entries: readonly SfdmuKeyedEntry[]): SfdmuKey {
+  const written = entry.externalId?.trim() ?? '';
+  if (!matches(entry)) {
+    const field = entry.targetNameOf(written);
+    return field !== 'Id' && validateSoqlIdentifier(field) ? { externalIdField: field } : {};
+  }
+  const parts = partsOf(entry);
+  if (parts.length === 1 && same(parts[0], 'Id')) return {};
+
+  const byDefault = written === '' ? { byDefault: true as const } : {};
+  // The one key an upsert has beside fields to match on.
+  const asExternalId = entry.sfdmuOperation === 'Upsert' && parts.length === 1 && written !== '';
+  const fields: string[] = [];
+  let personName = false;
+  // Counted before a parent is looked for: with three lookups found, a key of
+  // four parts is still none.
+  const asked = new Set(parts.map((part) => (PARENT_PATH.exec(part)?.[1] ?? part).toLowerCase()));
+  if (asked.size > SYNC_MATCH_KEY_MAX_FIELDS) return { notCarried: 'fields' };
+  for (const part of parts) {
+    const relationship = PARENT_PATH.exec(part)?.[1];
+    if (relationship !== undefined) {
+      const lookup = lookupThrough(relationship, askedOf(relationship, parts), entry, entries);
+      if (lookup === undefined) return { notCarried: 'parent' };
+      fields.push(lookup);
+      continue;
+    }
+    const field = entry.targetNameOf(part);
+    if (!validateSoqlIdentifier(field) || same(field, 'Id')) return { notCarried: 'fields' };
+    if (same(field, 'Name') && PERSON_NAMED.has(entry.object.toLowerCase())) {
+      personName = true;
+      fields.push('LastName', 'FirstName');
+    } else if (asExternalId && /__c$/i.test(field)) {
+      return { externalIdField: field };
+    } else {
+      fields.push(field);
+    }
+  }
+  const matchKey = fields.filter(
+    (field, at) => fields.findIndex((other) => same(other, field)) === at,
+  );
+  if (matchKey.length > SYNC_MATCH_KEY_MAX_FIELDS) return { notCarried: 'fields' };
+  return { matchKey, ...byDefault, ...(personName ? { personName: true as const } : {}) };
+}

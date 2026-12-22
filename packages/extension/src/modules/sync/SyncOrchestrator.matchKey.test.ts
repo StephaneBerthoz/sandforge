@@ -9,6 +9,7 @@ import { ConflictResolver } from './ConflictResolver.js';
 import { syncRemapTable } from './SyncRunVerifier.js';
 import { unwritableRefusal } from './SyncRunGate.js';
 import type { SyncLinkPair } from './SyncIdMap.js';
+import { SfdmuImporter } from '../migration/SfdmuImporter.js';
 
 /*
  * A catalogue synced again into a scratch org that shares no id with the
@@ -442,5 +443,57 @@ describe('what keeps the found records apart from the created ones', () => {
     expect(remap[S(1)]).toBe(T(1));
     // Not read as a record of the source's own id.
     expect(remap[T(1)]).toBeUndefined();
+  });
+});
+
+describe('an SFDMU export run as it was imported', () => {
+  /** The configuration an export.json of these objects imports as. */
+  const imported = async (objects: unknown[]): Promise<SyncConfig> => {
+    const importer = new SfdmuImporter({
+      readFile: async (path) => {
+        if (path.endsWith('.json')) return JSON.stringify({ objects });
+        throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+      },
+    });
+    return { ...(await importer.import('/path/to/export.json')).config, keepContactPoints: true };
+  };
+
+  it('updates on its second run the records the first wrote, a child found through its parent’s key', async () => {
+    // Its keys were carried as External IDs, or not at all: the first run was
+    // refused, "matches on ProductCode, which the target org does not match an
+    // upsert on", and the child could not be saved for want of a key.
+    const run = await imported([
+      {
+        query: 'SELECT Id, Name, ProductCode, Description FROM Product2',
+        operation: 'Upsert',
+        externalId: 'ProductCode',
+      },
+      {
+        query: 'SELECT Id, Name, Level__c FROM Feature__c',
+        operation: 'Upsert',
+        externalId: 'Product__r.ProductCode;Name',
+      },
+    ]);
+    const target = targetOrg();
+    const simulated = await orchestrator(target).orchestrated.simulate(run);
+    expect(simulated.objects.map((o) => [o.objectApiName, o.matchKey?.found, o.refused])).toEqual([
+      ['Product2', 4, 0],
+      ['Feature__c', 1, 0],
+    ]);
+
+    const first = await orchestrator(target).orchestrated.execute(run);
+    expect(first.objectResults.map((o) => [o.objectApiName, o.success, o.failed])).toEqual([
+      ['Product2', 5, 0],
+      ['Feature__c', 2, 0],
+    ]);
+    const held = () => [target.held.Product2.length, target.held.Feature__c.length];
+    expect(held()).toEqual([5, 2]);
+
+    const second = await orchestrator(target).orchestrated.execute(run);
+    expect(second.objectResults.map((o) => o.upsertSplit)).toEqual([
+      { created: 0, updated: 5 },
+      { created: 0, updated: 2 },
+    ]);
+    expect(held()).toEqual([5, 2]);
   });
 });

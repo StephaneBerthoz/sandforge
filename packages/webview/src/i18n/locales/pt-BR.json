@@ -2279,10 +2279,12 @@
       "mockAllFields": "Deixado de fora: o SFDMU grava valores fictícios em todos os seus campos. O Sync não grava valores fictícios e copiaria os reais. Para copiar o objeto, nomeie nos mockFields da exportação apenas os campos a deixar de fora: o Sync os deixa fora da gravação.",
       "duplicate": "Uma entrada posterior deste objeto, {{detail}}, foi deixada de fora: uma configuração do Sync contém um objeto uma única vez. Importe essa entrada sozinha para executá-la.",
       "delete": "{{detail}} não age da mesma forma aqui. O SFDMU exclui o que sua query seleciona no destino. O Sync exclui, para a lixeira, os registros do destino que têm os ids lidos na origem. Abrir no Sync diz o que cada objeto faz acima de Executar a sincronização: leia antes de executar.",
-      "updateKey": "O SFDMU encontra cada registro a atualizar por {{detail}}. O Sync atualiza pelo Id do registro de origem, que outra org não tem: mude a operação para upsert em um External ID.",
-      "defaultKey": "Não informa nenhum externalId: o SFDMU então encontra cada registro pelo campo de nome do objeto, Name na maioria dos objetos, ou então por um campo de numeração automática ou único. O Sync não tem esse padrão: uma atualização vai pelo Id do registro de origem, que outra org não tem, e um upsert precisa de um External ID informado na linha dele.",
-      "upsertKey": "O SFDMU corresponde por qualquer campo. O Salesforce só faz upsert em um campo External ID ou Id Lookup: se {{detail}} não for nenhum dos dois, a execução é recusada, então informe um na linha dele.",
-      "unusableKey": "Sua chave {{detail}} não é levada: o Sync corresponde por um único campo do objeto, não por uma chave composta nem por um campo de um pai. Um upsert deve informar um na linha dele.",
+      "updateKey": "O Sync encontra cada registro a atualizar por {{detail}}, como o SFDMU. Um registro que o destino não tem, ou tem duas vezes, é recusado.",
+      "defaultKey": "A exportação não informa nenhum externalId: o SFDMU então se guia pelo nome do registro, e o Sync corresponde por {{detail}}. Para um objeto sem Name, como Case, informe outro campo na linha dele.",
+      "upsertKey": "O Sync corresponde por {{detail}}, como o SFDMU. Quando dois registros têm ali os mesmos valores, o Sync os recusa em vez de escolher um: Simular os conta antes da execução.",
+      "personNameKey": "A exportação corresponde por Name, que o Salesforce compõe com o nome e o sobrenome e que ninguém pode gravar. O Sync corresponde por LastName e FirstName no lugar, e recusa um registro sem primeiro nome.",
+      "unusableKey": "Sua chave {{detail}} não é levada: o Sync corresponde por um a três campos do objeto, e nunca por Id. Na linha dele, defina Encontrar por como Corresponder por campos e informe-os. Sem eles, um upsert não é salvo, e uma atualização vai pelo Id do registro de origem.",
+      "parentKey": "Sua chave {{detail}} não é levada: ela passa por um pai que esta exportação não corresponde pelo mesmo campo. Na linha dele, defina Encontrar por como Corresponder por campos e informe campos do objeto, inclusive um campo de pesquisa. Sem eles, um upsert não é salvo, e uma atualização vai pelo Id do registro de origem.",
       "fieldMappingOff": "useFieldMapping está desligado: o SFDMU ignora seus mapeamentos de campos ({{detail}}), e esta importação também.",
       "valueRows": "Estas linhas de ValueMapping.csv não são aplicadas, pois uma regra de mapeamento de valores associa um valor exato a outro, sem expressão regular, sem eval e sem valor vazio (#N/A, null, NULL, undefined), que o SFDMU grava como um campo vazio: {{detail}}.",
       "notMaster": "master é false: o SFDMU copia apenas os registros de que os outros objetos precisam. O Sync não tem essa restrição e lê todos os registros que seu filtro seleciona. O Autopilot copia apenas os registros para os quais apontam os objetos que você marca: deixe este objeto desmarcado lá, e marque os que apontam para ele.",
@@ -2324,7 +2326,7 @@
     },
     "edit": {
       "noObjects": "Mantenha pelo menos um objeto: uma execução sem objetos não moveria nada.",
-      "upsertNeedsKey": "Um upsert de {{object}} precisa de um campo External ID que as duas orgs compartilhem: corresponder por Id não funciona. Informe um, ou mude a operação para insert.",
+      "upsertNeedsKey": "Um upsert de {{object}} precisa de uma chave: um ID externo que as duas orgs compartilhem, ou campos de correspondência. Informe-a na linha dele, ou mude a operação para insert.",
       "invalid": "Esta configuração não pode ser executada como foi editada — {{reason}}"
     },
     "saveSync": {
@@ -4374,7 +4376,7 @@
     "migration": {
       "step1": "Clique em Procurar… e escolha seu export.json do SFDMU, ou cole o caminho absoluto em Caminho do arquivo.",
       "step2": "Clique em Importar: o SandForge lê o arquivo e não grava em nenhuma org.",
-      "step3": "Em Conjunto de objetos, confira a operação, o ID externo, o tamanho do lote e a Cláusula WHERE de cada objeto.",
+      "step3": "Em Conjunto de objetos, confira a operação de cada objeto, pelo que ele é correspondido (ID externo ou campos), o tamanho do lote e a Cláusula WHERE.",
       "step4": "Escolha a Org de origem e a Org de destino, dê um nome e clique em Salvar como configuração do Sync.",
       "step5": "Clique em Abrir no Sync: Simular a verifica lá, e Executar a sincronização a grava.",
       "tip": "Um arquivo CSV de registros vai para o Upload CSV do Seed, que carrega suas linhas. Só o Sync grava, depois que o Production Guard avalia a execução."

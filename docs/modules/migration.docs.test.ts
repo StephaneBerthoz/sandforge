@@ -129,6 +129,27 @@ describe('docs/modules/migration.md', () => {
     expect(DOC).toContain('Under `useValuesMapping`, the rows of `ValueMapping.csv`');
   });
 
+  it('says how each key of an export finds the records, and where the row sets another', () => {
+    const KEYS = source('packages/extension/src/modules/migration/sfdmuKeys.ts');
+    const PAGE = source('packages/webview/src/pages/Migration/MigrationPage.tsx');
+    const EN = JSON.parse(source('packages/webview/src/i18n/locales/en.json')) as {
+      syncParts: { matchMode: Record<string, string> };
+    };
+    // Positive control: the key the importer reads, and the control the page
+    // shows: the guide sent its reader to one the page did not have.
+    expect(SFDMU_IMPORTER).toContain('matchKey: obj.key.matchKey');
+    expect(KEYS).toContain("fields.push('LastName', 'FirstName');");
+    expect(PAGE).toMatch(/<ObjectSetEditor[^/]*matchOnFields/);
+    expect(EN.syncParts.matchMode.label).toBe('Match by');
+    expect(EN.syncParts.matchMode.fields).toBe('Match on fields');
+
+    expect(DOC).toContain('set **Match by** to **Match on fields** and name one to three fields');
+    expect(DOC).toContain('is matched on as the lookup to that parent, `AccountId` or `Region__c`');
+    expect(DOC).toContain('Kept, matched on `LastName` and `FirstName`');
+    expect(DOC).toContain('**Simulate** counts them first');
+    expect(DOC).not.toContain('Not carried yet');
+  });
+
   it('lists what is not carried, each row of it one the importer says', () => {
     // Positive control: each note the table promises is one the importer emits.
     for (const code of [
@@ -143,7 +164,9 @@ describe('docs/modules/migration.md', () => {
       'updateKey',
       'defaultKey',
       'upsertKey',
+      'personNameKey',
       'unusableKey',
+      'parentKey',
       'fieldMappingOff',
       'valueRows',
       'notMaster',
@@ -184,7 +207,7 @@ describe('docs/modules/migration.md', () => {
     );
 
     expect(DOC).toContain(
-      "Sync writes the fields the query's SELECT names, as SFDMU does, with the External ID an upsert matches on",
+      "Sync writes the fields the query's SELECT names, as SFDMU does, with the fields each object is matched on",
     );
     expect(DOC).toContain("though Sync still reads every field the source org's describe lists");
     expect(DOC).toContain(

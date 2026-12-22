@@ -24,6 +24,8 @@ import {
   readValueMappingRows,
 } from './sfdmuMappingFiles.js';
 import type { FieldMappingRow, ValueMappingRow } from './sfdmuMappingFiles.js';
+import { sfdmuKeyOf } from './sfdmuKeys.js';
+import type { SfdmuKey, SfdmuKeyedEntry } from './sfdmuKeys.js';
 
 // ── SFDMU Zod Schemas ─────────────────────────────────────
 
@@ -278,7 +280,7 @@ type ReadEntry = SfdmuScriptObject & {
 type TakenEntry = ReadEntry & { sfdmuOperation: CarriedOperation };
 
 /** An entry the configuration takes, with the mappings SFDMU would apply to it. */
-type KeptEntry = TakenEntry & {
+type MappedEntry = TakenEntry & {
   /** The entries of its `fieldMapping` SFDMU ignores, with `useFieldMapping` off. */
   fieldMappingsIgnored: number;
   /** The fields SFDMU writes fake values into, which `excludedFields` now holds. */
@@ -286,6 +288,9 @@ type KeptEntry = TakenEntry & {
   /** Rows of `ValueMapping.csv` a Map Value rule cannot apply, as `Field (raw value)`. */
   valueRowsLeft: string[];
 };
+
+/** An entry the configuration takes, with how Sync finds its records in the target. */
+type KeptEntry = MappedEntry & { key: SfdmuKey };
 
 /**
  * The object an entry selects from. SFDMU blanks `name` as it loads a file and
@@ -485,9 +490,7 @@ function notesOf(entry: KeptEntry): MigrationImportNote[] {
   const add = (code: MigrationImportNoteCode, detail?: string): void => {
     notes.push({ code, object: entry.object, ...(detail === undefined ? {} : { detail }) });
   };
-  const { read, sfdmuOperation: operation } = entry;
-  const asked = targetKeyOf(entry);
-  const key = asked ?? 'Id';
+  const { read, sfdmuOperation: operation, key } = entry;
   const deletes = operation === 'Delete' || operation === 'HardDelete';
 
   if (read.object === undefined) add('queryUnread');
@@ -500,13 +503,15 @@ function notesOf(entry: KeptEntry): MigrationImportNote[] {
   const named = entry.name || entry.objectName;
   if (named && named.toLowerCase() !== entry.object.toLowerCase()) add('nameDiffers', named);
   if (deletes) add('delete', entry.hardDelete ? 'HardDelete' : operation);
-  // SFDMU keys an object that names no key on its name field, past an Insert.
-  if (asked === undefined && (operation === 'Update' || operation === 'Upsert')) {
-    add('defaultKey');
+  // Which fields find each record, and what Sync does of two that share them.
+  if (key.matchKey) {
+    const fields = key.matchKey.join(', ');
+    if (key.byDefault) add('defaultKey', fields);
+    else add(operation === 'Update' ? 'updateKey' : 'upsertKey', fields);
+    if (key.personName) add('personNameKey');
+  } else if (key.notCarried) {
+    add(key.notCarried === 'parent' ? 'parentKey' : 'unusableKey', entry.externalId?.trim());
   }
-  if (operation === 'Update' && key !== 'Id') add('updateKey', key);
-  if (key !== 'Id' && !validateSoqlIdentifier(key)) add('unusableKey', key);
-  else if (operation === 'Upsert' && key !== 'Id' && !key.endsWith('__c')) add('upsertKey', key);
   if (entry.fieldMappingsIgnored > 0) add('fieldMappingOff', String(entry.fieldMappingsIgnored));
   if (entry.valueRowsLeft.length > 0) add('valueRows', entry.valueRowsLeft.join(', '));
   if (entry.master === false) add('notMaster');
@@ -542,16 +547,20 @@ function mapsAnything(item: SfdmuFieldMappingItem): boolean {
 }
 
 /**
- * The field the target matches an entry on, or `undefined` when the export
- * names none: its `externalId`, under the name a field mapping gives that
- * field in the target, as SFDMU matches it (`getMappedExternalIdFieldName`).
- * Carried under its source name, a key a mapping renames named a field the
- * mapped record no longer holds, and the run refused the object for it.
+ * The entry as its key is read. A field is matched on under the name a field
+ * mapping gives it in the target, as SFDMU matches it
+ * (`getMappedExternalIdFieldName`): under its source name, a key a mapping
+ * renames named a field the mapped record no longer holds, and the run
+ * refused the object for it.
  */
-function targetKeyOf(entry: KeptEntry): string | undefined {
-  const key = entry.externalId;
-  if (key === undefined || key.trim() === '') return undefined;
-  return fieldPairsOf(entry.fieldMapping).find((m) => m.sourceField === key)?.targetField ?? key;
+function keyedEntryOf(entry: MappedEntry): SfdmuKeyedEntry {
+  const pairs = fieldPairsOf(entry.fieldMapping);
+  return {
+    object: entry.object,
+    sfdmuOperation: entry.sfdmuOperation,
+    externalId: entry.externalId,
+    targetNameOf: (field) => pairs.find((m) => m.sourceField === field)?.targetField ?? field,
+  };
 }
 
 /**
@@ -571,7 +580,7 @@ function fieldPairsOf(mapping: readonly SfdmuFieldMappingItem[]) {
  * configuration takes counts, by the mapping SFDMU would apply to it: with
  * `useFieldMapping` off it applies none, so nothing goes anywhere else.
  */
-function objectsSentElsewhere(entries: readonly KeptEntry[]): string[] {
+function objectsSentElsewhere(entries: readonly MappedEntry[]): string[] {
   return entries.flatMap((entry) => {
     const target = entry.fieldMapping.flatMap((item) => item.targetObject || []).at(-1);
     if (target === undefined || target.toLowerCase() === entry.object.toLowerCase()) return [];
@@ -602,7 +611,7 @@ function csvDelimiterOf(script: SfdmuExport): string {
  *
  * Maps:
  * - ScriptObject to SyncObjectConfig, named by the FROM of its query
- * - externalId to SyncObjectConfig.externalIdField
+ * - externalId to SyncObjectConfig.externalIdField, or matchKey (`sfdmuKeyOf`)
  * - the query's WHERE and ORDER BY to SyncObjectConfig.where and orderBy
  * - fieldMapping and FieldMapping.csv to FieldMapping[], under useFieldMapping
  * - ValueMapping.csv and valuesMapping to TransformRule[] (map_value)
@@ -648,9 +657,15 @@ export class SfdmuImporter {
     }
 
     const beside = await this.readMappingFiles(filePath, script, taken);
-    const kept = taken.map((entry) => withMappings(entry, beside));
-    const refused = objectsSentElsewhere(kept);
+    const mapped = taken.map((entry) => withMappings(entry, beside));
+    const refused = objectsSentElsewhere(mapped);
     if (refused.length > 0) throw new SfdmuTargetObjectError(refused);
+    // A key through a parent is read with the parents beside it.
+    const keyed = mapped.map(keyedEntryOf);
+    const kept = mapped.map((entry, at): KeptEntry => ({
+      ...entry,
+      key: sfdmuKeyOf(keyed[at], keyed),
+    }));
 
     const onTheFile: MigrationImportNote[] = [...beside.notes];
     // SFDMU makes a set of `objects`, and runs each set apart.
@@ -784,9 +799,9 @@ export class SfdmuImporter {
    * Convert a single SFDMU ScriptObject to SyncObjectConfig.
    *
    * The filter and the order come from the query, where a real export holds
-   * them. A key that is no field name, an SFDMU composite or a parent's path,
-   * is not carried: Sync's boundary would refuse the whole configuration for
-   * it, and the object's row asks for one where it needs one.
+   * them. A key Sync cannot hold is not carried: its boundary would refuse the
+   * whole configuration for it, and the object's row asks for one where it
+   * needs one.
    *
    * @param obj - The entry, read, with its mappings
    * @param index - Insertion order index
@@ -796,12 +811,11 @@ export class SfdmuImporter {
     const fieldMappings = this.convertFieldMappings(obj.fieldMapping);
     const transformRules = this.convertValuesMapping(obj.valuesMapping, fieldMappings);
     const orderBy = obj.orderBy ?? obj.read.orderBy;
-    const key = targetKeyOf(obj);
 
     return {
       objectApiName: obj.object,
-      externalIdField:
-        key !== undefined && key !== 'Id' && validateSoqlIdentifier(key) ? key : undefined,
+      externalIdField: obj.key.externalIdField,
+      ...(obj.key.matchKey ? { matchKey: obj.key.matchKey } : {}),
       operation: mapOperation(obj.sfdmuOperation),
       query: obj.query,
       fieldMappings,
@@ -890,7 +904,7 @@ interface MappingFiles {
  * fake data, and carried as read they would put real values in the target
  * where the export hid them. The note says so, and the file can take them out.
  */
-function withMappings(entry: TakenEntry, files: MappingFiles): KeptEntry {
+function withMappings(entry: TakenEntry, files: MappingFiles): MappedEntry {
   const isItsRow = (row: { object: string }): boolean =>
     row.object.toLowerCase() === entry.object.toLowerCase();
 

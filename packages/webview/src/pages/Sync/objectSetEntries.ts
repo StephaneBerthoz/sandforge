@@ -46,3 +46,30 @@ export function matchKeyOfEntry(entry: ObjectSetEntry): string[] | undefined {
     .filter((field) => field !== '');
   return fields.length > 0 ? fields : undefined;
 }
+
+/**
+ * An object of a configuration with what its row now shows: the operation,
+ * the batch size, the filter, and the one key the row is on — the fields it is
+ * matched on, or its External ID, as the extension takes one or the other.
+ * A box left empty is no key and no filter; every other key of the object
+ * stays as it was.
+ */
+export function objectOfEntry(
+  obj: Record<string, unknown>,
+  entry: ObjectSetEntry,
+): Record<string, unknown> {
+  const onFields =
+    entry.keyMode === 'fields' && (entry.operation === 'update' || entry.operation === 'upsert');
+  const next: Record<string, unknown> = {
+    ...obj,
+    operation: entry.operation,
+    batchSize: entry.batchSize,
+    externalIdField: onFields ? undefined : entry.externalIdField.trim() || undefined,
+    matchKey: matchKeyOfEntry(entry),
+    where: entry.where.trim() === '' ? undefined : entry.where,
+  };
+  for (const field of ['externalIdField', 'matchKey', 'where']) {
+    if (next[field] === undefined) delete next[field];
+  }
+  return next;
+}

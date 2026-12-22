@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { configObjects, matchKeyOfEntry, objectSetEntryOf } from './objectSetEntries';
+import {
+  configObjects,
+  matchKeyOfEntry,
+  objectSetEntryOf,
+  objectOfEntry,
+} from './objectSetEntries';
 
 describe('configObjects', () => {
   it('keeps the objects that name their object, and reads no list as none', () => {
@@ -68,5 +73,47 @@ describe('objectSetEntryOf', () => {
       batchSize: 200,
       where: '',
     });
+  });
+});
+
+describe('objectOfEntry', () => {
+  const imported = {
+    objectApiName: 'Account',
+    operation: 'upsert',
+    externalIdField: 'Ext__c',
+    query: 'SELECT Id, Name FROM Account',
+    fieldMappings: [],
+    batchSize: 200,
+    where: "Type = 'Customer'",
+  };
+
+  it('keeps everything its row does not show, and the row as it is', () => {
+    expect(objectOfEntry(imported, objectSetEntryOf(imported))).toEqual(imported);
+  });
+
+  it('holds one key: the fields matched on, or the External ID, never both', () => {
+    const row = objectSetEntryOf(imported);
+    const matched = objectOfEntry(imported, { ...row, keyMode: 'fields', matchKey: 'Name, Phone' });
+    expect(matched).toMatchObject({ matchKey: ['Name', 'Phone'] });
+    expect(matched).not.toHaveProperty('externalIdField');
+
+    // On fields with none typed, it has no key: the row shows no External ID.
+    const none = objectOfEntry(imported, { ...row, keyMode: 'fields' });
+    expect(none).not.toHaveProperty('matchKey');
+    expect(none).not.toHaveProperty('externalIdField');
+
+    const back = objectOfEntry(matched, { ...row, keyMode: 'externalId', matchKey: 'Name, Phone' });
+    expect(back).toMatchObject({ externalIdField: 'Ext__c' });
+    expect(back).not.toHaveProperty('matchKey');
+  });
+
+  it('reads an empty box as no key and no filter', () => {
+    const emptied = objectOfEntry(imported, {
+      ...objectSetEntryOf(imported),
+      externalIdField: ' ',
+      where: '  ',
+    });
+    expect(emptied).not.toHaveProperty('externalIdField');
+    expect(emptied).not.toHaveProperty('where');
   });
 });

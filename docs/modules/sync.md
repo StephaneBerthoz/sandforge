@@ -102,7 +102,7 @@ A run's results say what the API answered, not what the target holds once its fl
 - Configure batch size per object
 - Available objects are loaded from the source org schema, without the objects no copy writes -- the list Forge and Autopilot read: users and their access, metadata, files and the links to them, a record's history, feed or sharing rows, the platform's jobs and logs. A configuration naming one is refused before it runs. A managed package's objects, such as Vlocity's, which Forge's discovery does not walk into, are offered: a sync copies only the objects it is given
 - A per-object WHERE filter may only filter: a clause carrying `LIMIT`, `OFFSET`, `ORDER BY`, `FOR UPDATE`, a subquery, a comment or a semicolon is refused, including one imported from an SFDMU `export.json`
-- An upsert key (external ID) is a single field API name; an SFDMU composite key such as `Name;Parent.Name` is refused, and SFDMU Import leaves one out and says so. An empty External ID box counts as no key
+- An upsert key (external ID) is a single field API name; two or three fields go in **Match on fields**, where [SFDMU Import](migration.md) puts a composite key such as `Name;Phone`. An empty External ID box counts as no key
 
 ### Fields
 

@@ -376,8 +376,13 @@ describe('MigrationHandler', () => {
       expect(lastAnswer().payload).toMatchObject({ success: true, name: 'From simple' });
       const [saved] = new SyncConfigStore(store).list();
       expect(saved.objects).toMatchObject([
-        { objectApiName: 'Contact', operation: 'upsert', externalIdField: 'LastName' },
-        { objectApiName: 'Account', operation: 'upsert', where: "Name = 'John Smith'" },
+        { objectApiName: 'Contact', operation: 'upsert', matchKey: ['LastName'] },
+        {
+          objectApiName: 'Account',
+          operation: 'upsert',
+          matchKey: ['Name'],
+          where: "Name = 'John Smith'",
+        },
       ]);
       // What a run of it, or a schedule, is checked with.
       expect(syncConfigPayloadSchema.safeParse(saved).success).toBe(true);
@@ -420,18 +425,23 @@ describe('MigrationHandler', () => {
       expect(contactPointsOfRun(byName.get('From lookups') ?? {})).toBeUndefined();
     });
 
-    it('leaves a composite key for the row to name: the save asks for none of Sync’s refusals', async () => {
-      // Carried, `Language__r.LangCode__c;…` would have been refused at the save
-      // for an insert that needs no key: "Invalid Salesforce API name".
-      await importAndSave('sfdmu-test-suite', (config) => ({
-        ...config,
-        objects: (config.objects as Array<Record<string, unknown>>).map((object) =>
-          object.operation === 'upsert' ? { ...object, externalIdField: 'Legacy_Key__c' } : object,
-        ),
-      }));
+    it('saves SFDMU’s own test suite as it was imported, no row edited: keys on Name, and a composite one no insert needs', async () => {
+      // `Language__r.LangCode__c;…` is the key of an insert, which finds no
+      // record by it: carried, it was refused at the save as no field's name.
+      await importAndSave('sfdmu-test-suite');
 
       expect(lastAnswer().payload).toMatchObject({ success: true });
-      expect(new SyncConfigStore(store).list()[0].objects).toHaveLength(8);
+      const [saved] = new SyncConfigStore(store).list();
+      expect(saved.objects).toHaveLength(8);
+      expect(
+        saved.objects
+          .filter((object) => object.operation === 'upsert')
+          .map((object) => [object.objectApiName, object.externalIdField, object.matchKey]),
+      ).toEqual([
+        ['Account', undefined, ['Name']],
+        ['Language__c', undefined, ['Name']],
+      ]);
+      expect(syncConfigPayloadSchema.safeParse(saved).success).toBe(true);
     });
 
     it('holds a mapping file beside the export to the size an import takes', async () => {
