@@ -28,6 +28,11 @@ export interface QuickSyncFlowState {
   /** Whether sync is currently executing. */
   isExecuting: boolean;
   /**
+   * Whether a run was under way when the page that sent it closed: it goes on
+   * in the extension, and this page hears no end of it.
+   */
+  leftRunning: boolean;
+  /**
    * The id the extension runs the sync under once it has been sent, for its
    * Pause and Cancel; null while the run is prepared, and once it is over.
    */
@@ -144,16 +149,21 @@ export function useQuickSyncFlow(): QuickSyncFlowActions {
   const muteAsked = useRef(false);
   const checkpointAsked = useRef(false);
 
+  const [leftRunning, setLeftRunning] = useState(false);
+
   /**
-   * A persisted `executing` step is a corpse from a webview killed mid-run:
-   * the operation is gone (`isExecuting` is intentionally not persisted), so
-   * restore the flow at its initial step instead of a dead execution screen.
+   * A persisted `executing` step is of a page closed while its run was under
+   * way: its progress is gone from here (`isExecuting` is intentionally not
+   * persisted), so the flow starts at its initial step instead of a dead
+   * execution screen, and says that the run may still be writing. It said
+   * nothing, and the same run started again inserted its records twice.
    */
   // Mount-only: reacting to later `step` changes would cancel live runs, so
   // the restored step is read through a ref instead of a dependency.
   const buryDeadStep = useLatestRef(() => {
     if (step === 'executing') {
       setStep('orgs');
+      setLeftRunning(true);
     }
   });
   useEffect(() => {
@@ -208,13 +218,15 @@ export function useQuickSyncFlow(): QuickSyncFlowActions {
     }
   }, [prepareMutation.data]);
 
-  // Prepare-step failures surface on quicksync:error
+  // Prepare-step failures surface on quicksync:error. Back on the preview,
+  // which holds Go: `executing` is kept for a run under way.
   useEffect(() => {
     if (prepareMutation.error) {
       setError(prepareMutation.error, prepareMutation.errorCode ?? null);
       setIsExecuting(false);
+      setStep('preview');
     }
-  }, [prepareMutation.error, prepareMutation.errorCode, setError, setIsExecuting]);
+  }, [prepareMutation.error, prepareMutation.errorCode, setError, setIsExecuting, setStep]);
 
   // Sync execution mutation response into state
   useEffect(() => {
@@ -226,6 +238,7 @@ export function useQuickSyncFlow(): QuickSyncFlowActions {
     if (syncMutation.error) {
       setError(syncMutation.error, syncMutation.errorCode ?? null);
       setIsExecuting(false);
+      setStep('preview');
     }
   }, [
     syncMutation.data,
@@ -329,6 +342,7 @@ export function useQuickSyncFlow(): QuickSyncFlowActions {
     muteAsked.current = muteAutomation;
     checkpointAsked.current = checkpointFirst;
     setIsExecuting(true);
+    setLeftRunning(false);
     setError(null);
     setStep('executing');
     prepareMutation.mutate({
@@ -347,6 +361,7 @@ export function useQuickSyncFlow(): QuickSyncFlowActions {
     setPreview(null);
     setResult(null);
     setIsExecuting(false);
+    setLeftRunning(false);
     setError(null);
     setMuteAutomation(false);
     setCheckpointFirst(false);
@@ -374,6 +389,7 @@ export function useQuickSyncFlow(): QuickSyncFlowActions {
     preview,
     result,
     isExecuting,
+    leftRunning,
     runOperationId: syncMutation.loading ? syncMutation.requestId : null,
     error,
     errorCode,

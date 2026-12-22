@@ -198,12 +198,12 @@ vi.mock('./syncPanels', async () => {
   const { QuickSyncFlow } = await import('./QuickSync/QuickSyncFlow');
   const { useEffect, useState } = await import('react');
   const BreakingFlow = ({
-    onRunningChange,
+    onRunChange,
   }: React.ComponentProps<typeof QuickSyncFlow>): React.ReactElement => {
     const [broken, setBroken] = useState(false);
     useEffect(() => {
-      onRunningChange?.(quickSyncBreaks.running === true);
-    }, [onRunningChange]);
+      onRunChange?.(quickSyncBreaks.running === true ? 'sent' : 'none');
+    }, [onRunChange]);
     if (broken) throw new Error('The flow stopped on an error');
     return (
       <button type="button" data-testid="quick-sync-break" onClick={() => setBroken(true)}>

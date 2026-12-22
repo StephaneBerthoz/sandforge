@@ -179,6 +179,28 @@ describe('useQuickSyncFlow', () => {
     expect(persistedValues['quickSyncStep']).toBe('orgs');
   });
 
+  it('says a run was under way on that page, until another one starts or the flow is reset', () => {
+    persistedValues = { quickSyncStep: 'executing', quickSyncDraft: filledDraft };
+    const { result } = renderHook(() => useQuickSyncFlow());
+    expect(result.current.state.leftRunning).toBe(true);
+    act(() => result.current.execute());
+    expect(result.current.state.leftRunning).toBe(false);
+
+    persistedValues = { quickSyncStep: 'executing', quickSyncDraft: filledDraft };
+    const other = renderHook(() => useQuickSyncFlow());
+    expect(other.result.current.state.leftRunning).toBe(true);
+    act(() => other.result.current.reset());
+    expect(other.result.current.state.leftRunning).toBe(false);
+  });
+
+  it('says nothing of a run on a step that has none', () => {
+    persistedValues = { quickSyncStep: 'preview', quickSyncPreview: fakePreview };
+    const { result } = renderHook(() => useQuickSyncFlow());
+
+    expect(result.current.state.leftRunning).toBe(false);
+    expect(mockSetStep).not.toHaveBeenCalled();
+  });
+
   it('keeps a persisted non-executing step on mount', () => {
     persistedValues = { quickSyncStep: 'objects' };
 
@@ -533,6 +555,8 @@ describe('useQuickSyncFlow', () => {
 
     expect(result.current.state.error).toBe('Quick Sync failed');
     expect(result.current.state.isExecuting).toBe(false);
+    // No run goes on: the step a page reopened on takes for one is left.
+    expect(persistedValues['quickSyncStep']).toBe('preview');
   });
 
   it('surfaces a sync execution error and stops executing', () => {
@@ -541,6 +565,7 @@ describe('useQuickSyncFlow', () => {
 
     expect(result.current.state.error).toBe('sync timed out');
     expect(result.current.state.isExecuting).toBe(false);
+    expect(persistedValues['quickSyncStep']).toBe('preview');
   });
 
   it('keeps the code a refusal came with, which the flow words it by', () => {

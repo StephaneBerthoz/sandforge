@@ -56,6 +56,7 @@ const OBJECTS: QuickSyncFlowState = {
   preview: null,
   result: null,
   isExecuting: false,
+  leftRunning: false,
   runOperationId: null,
   error: null,
   errorCode: null,
@@ -94,26 +95,24 @@ describe('QuickSyncFlow between its screens', () => {
     expect(onPairChange).toHaveBeenCalledTimes(2);
   });
 
-  it('tells the page when its run is under way in the extension, from its sending to its end', () => {
-    const onRunningChange = vi.fn();
-    const { rerender } = render(
-      <QuickSyncFlow onBack={vi.fn()} onRunningChange={onRunningChange} />,
-    );
-    expect(onRunningChange).toHaveBeenLastCalledWith(false);
+  it('tells the page where its run is, prepared, sent, then over', () => {
+    const onRunChange = vi.fn();
+    const { rerender } = render(<QuickSyncFlow onBack={vi.fn()} onRunChange={onRunChange} />);
+    expect(onRunChange).toHaveBeenLastCalledWith('none');
 
     // Prepared, not sent yet: no run in the extension.
     flowState = { ...OBJECTS, step: 'executing', isExecuting: true };
-    rerender(<QuickSyncFlow onBack={vi.fn()} onRunningChange={onRunningChange} />);
-    expect(onRunningChange).toHaveBeenLastCalledWith(false);
+    rerender(<QuickSyncFlow onBack={vi.fn()} onRunChange={onRunChange} />);
+    expect(onRunChange).toHaveBeenLastCalledWith('preparing');
 
     flowState = { ...OBJECTS, step: 'executing', isExecuting: true, runOperationId: 'op-1' };
-    rerender(<QuickSyncFlow onBack={vi.fn()} onRunningChange={onRunningChange} />);
-    expect(onRunningChange).toHaveBeenLastCalledWith(true);
+    rerender(<QuickSyncFlow onBack={vi.fn()} onRunChange={onRunChange} />);
+    expect(onRunChange).toHaveBeenLastCalledWith('sent');
 
     flowState = { ...OBJECTS, step: 'results' };
-    rerender(<QuickSyncFlow onBack={vi.fn()} onRunningChange={onRunningChange} />);
-    expect(onRunningChange).toHaveBeenLastCalledWith(false);
-    expect(onRunningChange).toHaveBeenCalledTimes(3);
+    rerender(<QuickSyncFlow onBack={vi.fn()} onRunChange={onRunChange} />);
+    expect(onRunChange).toHaveBeenLastCalledWith('none');
+    expect(onRunChange).toHaveBeenCalledTimes(4);
   });
 
   it('draws the arrow of its back link and the chevrons between its steps', () => {

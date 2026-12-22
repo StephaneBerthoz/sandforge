@@ -1,0 +1,213 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import '@testing-library/jest-dom/vitest';
+import '../../i18n';
+import { sandboxOrg, settle } from '../../hooks/testing/hostDouble';
+import { useAppStore } from '../../stores/useAppStore';
+import { useOrgStore } from '../../stores/useOrgStore';
+import { SyncPage } from './SyncPage';
+
+/*
+ * Quick Sync on the page, with the hooks that ask the extension and keep the
+ * panel's state: what becomes of its run when the page shows something else.
+ */
+const host = await vi.hoisted(async () =>
+  (await import('../../hooks/testing/hostDouble')).createHostDouble(),
+);
+vi.mock('../../hooks/useVSCodeApi', () => ({
+  useVSCodeApi: () => host.api,
+  getVscodeApi: () => host.api,
+}));
+
+const PREVIEW = {
+  objects: [
+    { objectApiName: 'Account', recordCount: 12, estimatedApiCalls: 1, isParentDependency: false },
+  ],
+  totalRecords: 12,
+  totalApiCalls: 1,
+  estimatedDurationSec: 2,
+};
+
+const CONFIG = {
+  id: 'cfg-1',
+  name: 'Quick Sync',
+  sourceOrgId: 'org-1',
+  targetOrgId: 'org-2',
+  direction: 'source_to_target',
+  mode: 'full',
+  objects: [{ objectApiName: 'Account', operation: 'insert' }],
+  conflictStrategy: 'source_wins',
+};
+
+const RESULT = {
+  configId: 'cfg-1',
+  operationId: 'op-1',
+  status: 'success',
+  objectResults: [],
+  totalProcessed: 12,
+  totalSuccess: 12,
+  totalFailed: 0,
+  totalSkipped: 0,
+  duration: 1200,
+  timestamp: '2026-01-01T00:00:00Z',
+};
+
+/** The page, Quick Sync open on its estimate. */
+async function openOnPreview(step = 'preview'): Promise<void> {
+  host.persisted = {
+    quickSyncDraft: {
+      sourceOrgId: 'org-1',
+      targetOrgId: 'org-2',
+      selectedObjects: ['Account'],
+      parentObjects: [],
+    },
+    quickSyncStep: step,
+    quickSyncPreview: PREVIEW,
+  };
+  render(<SyncPage />);
+  fireEvent.click(screen.getByTestId('quick-sync-start-btn'));
+  await settle();
+}
+
+/** Go pressed and the configuration prepared: the run is sent. */
+function startRun(): void {
+  fireEvent.click(screen.getByTestId('quick-sync-go-btn'));
+  host.answerLast('quicksync:execute', 'quicksync:execute:response', {
+    syncConfig: CONFIG,
+    objectCount: 1,
+  });
+}
+
+describe('SyncPage with a Quick Sync run under way', () => {
+  beforeEach(() => {
+    host.clear();
+    useOrgStore.setState({
+      orgs: [sandboxOrg('org-1', 'uat'), sandboxOrg('org-2', 'dev')],
+      selectedOrgId: null,
+    });
+    useAppStore.setState({ currentRoute: 'sync', navigationIntent: null });
+  });
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('finds the run again, and its result, after another tab was opened', async () => {
+    await openOnPreview();
+    startRun();
+    expect(host.sent('sync:execute')).toHaveLength(1);
+
+    fireEvent.click(screen.getByTestId('tab-history'));
+    await settle();
+    expect(screen.getByTestId('quick-sync-executing')).not.toBeVisible();
+    fireEvent.click(screen.getByTestId('tab-sync'));
+    await settle();
+    expect(screen.getByTestId('quick-sync-executing')).toBeVisible();
+    expect(screen.queryByTestId('quick-sync-go-btn')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('tab-history'));
+    host.answerLast('sync:execute', 'sync:execute:response', RESULT);
+    fireEvent.click(screen.getByTestId('tab-sync'));
+    await settle();
+
+    expect(screen.getByTestId('quick-sync-result-summary').textContent).toContain(
+      'Total success: 12',
+    );
+    expect(host.sent('sync:execute')).toHaveLength(1);
+  });
+
+  it('sends the run it said it started, the tab left while it was prepared', async () => {
+    await openOnPreview();
+    fireEvent.click(screen.getByTestId('quick-sync-go-btn'));
+    fireEvent.click(screen.getByTestId('tab-history'));
+    await settle();
+
+    host.answerLast('quicksync:execute', 'quicksync:execute:response', {
+      syncConfig: CONFIG,
+      objectCount: 1,
+    });
+
+    expect(host.sent('sync:execute')).toHaveLength(1);
+  });
+
+  it('says why the run stopped, the tab left meanwhile', async () => {
+    await openOnPreview();
+    startRun();
+    fireEvent.click(screen.getByTestId('tab-history'));
+    host.answerLast('sync:execute', 'sync:error', { message: 'The target refused the login' });
+    fireEvent.click(screen.getByTestId('tab-sync'));
+    await settle();
+
+    expect(within(screen.getByTestId('sync-quick')).getByRole('alert').textContent).toContain(
+      'The target refused the login',
+    );
+    // Back on the estimate, with Go for another try.
+    expect(screen.getByTestId('quick-sync-go-btn')).toBeEnabled();
+  });
+
+  it('offers no way back to the wizard over a run, and one again once it ended', async () => {
+    await openOnPreview();
+    expect(screen.getByTestId('quick-sync-back-to-wizard')).toBeVisible();
+
+    fireEvent.click(screen.getByTestId('quick-sync-go-btn'));
+    expect(screen.queryByTestId('quick-sync-back-to-wizard')).toBeNull();
+    host.answerLast('quicksync:execute', 'quicksync:execute:response', {
+      syncConfig: CONFIG,
+      objectCount: 1,
+    });
+    expect(screen.queryByTestId('quick-sync-back-to-wizard')).toBeNull();
+
+    host.answerLast('sync:execute', 'sync:execute:response', RESULT);
+    expect(screen.getByTestId('quick-sync-back-to-wizard')).toBeVisible();
+  });
+
+  it('offers no Open of a saved configuration over the run, which Open would put away', async () => {
+    await openOnPreview();
+    startRun();
+    fireEvent.click(screen.getByTestId('tab-schedules'));
+    await settle();
+    host.answerLast('sync:config:list', 'sync:config:list:response', {
+      configs: [
+        { id: 'cfg-saved', name: 'Nightly', description: '', updatedAt: '2026-01-01T00:00:00Z' },
+      ],
+    });
+    await settle();
+    expect(screen.getByTestId('open-saved-config-cfg-saved')).toBeDisabled();
+
+    host.answerLast('sync:execute', 'sync:execute:response', RESULT);
+    await settle();
+    expect(screen.getByTestId('open-saved-config-cfg-saved')).toBeEnabled();
+  });
+
+  it('says a run may still be writing once its page was closed, and leads to Live Operations', async () => {
+    await openOnPreview();
+    startRun();
+    cleanup();
+
+    render(<SyncPage />);
+    fireEvent.click(screen.getByTestId('quick-sync-start-btn'));
+    await settle();
+
+    const left = screen.getByTestId('quick-sync-left-running');
+    expect(left.textContent).toContain('may still be writing');
+    // Said up to the button that would start it again, and gone once it is.
+    fireEvent.click(screen.getByTestId('quick-sync-org-next'));
+    expect(screen.getByTestId('quick-sync-left-running')).toBeVisible();
+
+    fireEvent.click(screen.getByTestId('quick-sync-left-running-monitor'));
+    expect(useAppStore.getState().currentRoute).toBe('monitor');
+  });
+
+  it('says nothing of a run on a page closed after its run was refused', async () => {
+    await openOnPreview();
+    startRun();
+    host.answerLast('sync:execute', 'sync:error', { message: 'Refused' });
+    cleanup();
+
+    render(<SyncPage />);
+    fireEvent.click(screen.getByTestId('quick-sync-start-btn'));
+    await settle();
+
+    expect(screen.queryByTestId('quick-sync-left-running')).toBeNull();
+    expect(screen.getByTestId('quick-sync-go-btn')).toBeEnabled();
+  });
+});

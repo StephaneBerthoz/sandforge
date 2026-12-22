@@ -46,6 +46,7 @@ import {
   SyncHistoryPanel,
   SyncSchedulePanel,
 } from './syncPanels';
+import type { QuickSyncRunPhase } from './QuickSync/QuickSyncFlow';
 import { PartBoundary } from '../../components/ui/PartBoundary';
 import { useConflictStore } from '../../stores/useConflictStore';
 // Listens to the extension from the moment it loads: the real-time changes and
@@ -223,8 +224,10 @@ export const SyncPage: React.FC = () => {
   const selectedOrgId = useOrgStore((s) => s.selectedOrgId);
   const navigate = useAppStore((s) => s.navigate);
   const [quickSyncActive, setQuickSyncActive] = React.useState(false);
-  /** Whether Quick Sync's run is under way, as its flow says: what its boundary says if it breaks. */
-  const [quickSyncRunning, setQuickSyncRunning] = React.useState(false);
+  /** Where Quick Sync's run is, as its flow says: what its boundary says if it breaks. */
+  const [quickSyncRun, setQuickSyncRun] = React.useState<QuickSyncRunPhase>('none');
+  /** Whether its flow stays behind the other tabs: from Go until this tab has shown how the run ended. */
+  const [quickSyncHeld, setQuickSyncHeld] = React.useState(false);
   /** The orgs Quick Sync copies between, as its flow reports them: what the header names while it is open. */
   const [quickSyncPair, setQuickSyncPair] = React.useState<{
     sourceOrgId: string;
@@ -377,6 +380,10 @@ export const SyncPage: React.FC = () => {
     ]
       .filter(Boolean)
       .join(' ') || undefined;
+
+  React.useEffect(() => {
+    if (activeTab === 'sync' && quickSyncRun === 'none') setQuickSyncHeld(false);
+  }, [activeTab, quickSyncRun]);
 
   // Quick Sync's flow comes in a chunk of its own: fetched once the Sync tab
   // has painted, it is in by the time its card is clicked.
@@ -539,7 +546,8 @@ export const SyncPage: React.FC = () => {
                 renderConfigImport={(saved, disabled) => (
                   <SyncConfigImport saved={saved} disabled={disabled} />
                 )}
-                runDisabled={busy}
+                // Quick Sync's run too: Open puts its flow away.
+                runDisabled={busy || (quickSyncActive && quickSyncRun !== 'none')}
               />
             </Suspense>
           </PartBoundary>
@@ -564,32 +572,41 @@ export const SyncPage: React.FC = () => {
           <QuickSyncCard onStart={() => setQuickSyncActive(true)} />
         )}
 
-        {activeTab === 'sync' && quickSyncActive && (
-          <PartBoundary
-            note={quickSyncRunning ? t('errorBoundary.runGoesOn') : undefined}
-            data-testid="sync-quick-failed"
-          >
-            <Suspense fallback={<Skeleton variant="rect" height="140px" />}>
-              <QuickSyncFlow
-                onBack={() => setQuickSyncActive(false)}
-                onRunningChange={setQuickSyncRunning}
-                onPairChange={(source, target) =>
-                  setQuickSyncPair({ sourceOrgId: source, targetOrgId: target })
-                }
-                // What it picked, onto the wizard's first step, where each object
-                // takes a filter: Back to wizard leaves them behind.
-                onOpenInWizard={(pick) => {
-                  handleTakeQuickSync(pick);
-                  setQuickSyncActive(false);
-                }}
-                // The run's entry on the History tab: what it wrote, and its removal.
-                onOpenHistory={(operationId) => {
-                  useSyncHistoryStore.getState().openRun(operationId);
-                  setActiveTab('history');
-                }}
-              />
-            </Suspense>
-          </PartBoundary>
+        {/* Kept behind the other tabs while it runs, not put away with this
+          one: the run's progress, Pause, Cancel and end are in it alone.
+          Another tab opened meanwhile lost all four, and offered the same
+          run again. */}
+        {quickSyncActive && (activeTab === 'sync' || quickSyncHeld) && (
+          <div hidden={activeTab !== 'sync'} data-testid="sync-quick">
+            <PartBoundary
+              note={quickSyncRun === 'sent' ? t('errorBoundary.runGoesOn') : undefined}
+              data-testid="sync-quick-failed"
+            >
+              <Suspense fallback={<Skeleton variant="rect" height="140px" />}>
+                <QuickSyncFlow
+                  onBack={() => setQuickSyncActive(false)}
+                  onRunChange={(phase) => {
+                    setQuickSyncRun(phase);
+                    if (phase !== 'none') setQuickSyncHeld(true);
+                  }}
+                  onPairChange={(source, target) =>
+                    setQuickSyncPair({ sourceOrgId: source, targetOrgId: target })
+                  }
+                  // What it picked, onto the wizard's first step, where each object
+                  // takes a filter: Back to wizard leaves them behind.
+                  onOpenInWizard={(pick) => {
+                    handleTakeQuickSync(pick);
+                    setQuickSyncActive(false);
+                  }}
+                  // The run's entry on the History tab: what it wrote, and its removal.
+                  onOpenHistory={(operationId) => {
+                    useSyncHistoryStore.getState().openRun(operationId);
+                    setActiveTab('history');
+                  }}
+                />
+              </Suspense>
+            </PartBoundary>
+          </div>
         )}
 
         {activeTab === 'sync' && !quickSyncActive && (

@@ -53,6 +53,7 @@ const INITIAL: QuickSyncFlowState = {
   preview: null,
   result: null,
   isExecuting: false,
+  leftRunning: false,
   runOperationId: null,
   error: null,
   errorCode: null,

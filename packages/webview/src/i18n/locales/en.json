@@ -8109,6 +8109,7 @@
     "objects": "Objects",
     "openHistory": "See this run in History",
     "againInserts": "Run again, a Quick Sync inserts these records a second time: remove what this run created first, or upsert them on an External ID in the full wizard.",
+    "leftRunning": "A Quick Sync was under way when this page closed, and may still be writing. Look at Live Operations on Monitor, or at the History tab, before you start it again: a second run inserts the same records twice.",
     "syncInto": "Sync into {{target}}",
     "insertsNeutralized": "Inserts every record; emails and phone numbers are neutralized.",
     "readCut": "{{read}} of the {{held}} records the source org holds: the rest is not copied.",

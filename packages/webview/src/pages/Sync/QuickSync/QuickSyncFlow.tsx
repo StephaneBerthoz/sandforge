@@ -6,13 +6,21 @@ import { QuickSyncObjectStep } from './QuickSyncObjectStep';
 import { QuickSyncPreviewStep } from './QuickSyncPreviewStep';
 import { QuickSyncRefusal, type QuickSyncPick } from './QuickSyncRefusal';
 import { Badge } from '../../../components/ui/Badge';
+import { Button } from '../../../components/ui/Button';
 import { Icon } from '../../../components/ui/Icon';
 import { ProgressAnnouncer } from '../../../components/ui/ProgressBar';
 import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
 import { useFocusOnChange } from '../../../hooks/useFocusOnChange';
 import { useLatestRef } from '../../../hooks/useLatestRef';
+import { useAppStore } from '../../../stores/useAppStore';
 import { useOrgStore } from '../../../stores/useOrgStore';
 import { orgDisplayName } from '@sandforge/shared';
+
+/**
+ * Where the flow's run is: none, prepared since Go was pressed, or sent, from
+ * when it goes on in the extension whatever becomes of the page.
+ */
+export type QuickSyncRunPhase = 'none' | 'preparing' | 'sent';
 
 /** Props for the QuickSyncFlow component. */
 export interface QuickSyncFlowProps {
@@ -31,10 +39,10 @@ export interface QuickSyncFlowProps {
    */
   onOpenInWizard?: (pick: QuickSyncPick) => void;
   /**
-   * Whether the flow's run is under way in the extension, from the moment it
-   * is sent to its end: what the page says if the flow breaks meanwhile.
+   * Where the flow's run is, from Go to its end: what the page keeps from
+   * being opened over it, and what it says if the flow breaks meanwhile.
    */
-  onRunningChange?: (running: boolean) => void;
+  onRunChange?: (phase: QuickSyncRunPhase) => void;
 }
 
 /**
@@ -48,7 +56,7 @@ export const QuickSyncFlow: React.FC<QuickSyncFlowProps> = ({
   onOpenHistory,
   onPairChange,
   onOpenInWizard,
-  onRunningChange,
+  onRunChange,
 }) => {
   const { t } = useTranslation();
   const flow = useQuickSyncFlow();
@@ -63,13 +71,15 @@ export const QuickSyncFlow: React.FC<QuickSyncFlowProps> = ({
   useEffect(() => {
     pairChanged.current?.(state.sourceOrgId, state.targetOrgId);
   }, [pairChanged, state.sourceOrgId, state.targetOrgId]);
-  // The run goes on in the extension whatever becomes of this flow: the page
-  // says so where the flow was, should the flow break while it runs.
-  const running = state.runOperationId !== null;
-  const runningChanged = useLatestRef(onRunningChange);
+  // Once sent, the run goes on in the extension whatever becomes of this flow:
+  // the page says so where the flow was, should the flow break while it runs.
+  const runPhase: QuickSyncRunPhase =
+    state.runOperationId !== null ? 'sent' : state.isExecuting ? 'preparing' : 'none';
+  const runChanged = useLatestRef(onRunChange);
   useEffect(() => {
-    runningChanged.current?.(running);
-  }, [runningChanged, running]);
+    runChanged.current?.(runPhase);
+  }, [runChanged, runPhase]);
+  const navigate = useAppStore((s) => s.navigate);
   /** The target, as the box that mutes its automation names it. */
   const target = useOrgStore((s) => s.orgs.find((o) => o.id === state.targetOrgId));
   const targetOrgName = orgDisplayName(target, state.targetOrgId);
@@ -124,16 +134,38 @@ export const QuickSyncFlow: React.FC<QuickSyncFlowProps> = ({
   return (
     <div ref={flowRef} className="flex flex-col gap-4" data-testid="quick-sync-flow">
       <ProgressAnnouncer message={spoken} immediate testId="quick-sync-status" />
-      {/* Back to wizard link */}
-      <button
-        type="button"
-        onClick={onBack}
-        className="inline-flex items-center gap-1 text-xs text-(--sf-text-link) hover:underline focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-(--sf-accent) self-start"
-        data-testid="quick-sync-back-to-wizard"
-      >
-        <Icon name="arrow-left" />
-        {t('quickSync.backToWizard')}
-      </button>
+      {/* Back to wizard link: not offered over a run, whose progress, Pause
+          and Cancel are here alone. */}
+      {!state.isExecuting && (
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-1 text-xs text-(--sf-text-link) hover:underline focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-(--sf-accent) self-start"
+          data-testid="quick-sync-back-to-wizard"
+        >
+          <Icon name="arrow-left" />
+          {t('quickSync.backToWizard')}
+        </button>
+      )}
+
+      {/* A run this page no longer follows, said until another one starts. */}
+      {state.leftRunning && (
+        <div
+          role="alert"
+          className="flex flex-col items-start gap-2 rounded-sm border border-status-warning p-3 text-xs text-text-primary"
+          data-testid="quick-sync-left-running"
+        >
+          <p>{t('quickSync.leftRunning')}</p>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => navigate('monitor')}
+            data-testid="quick-sync-left-running-monitor"
+          >
+            {t('seed.removal.historyOpenLiveOps')}
+          </Button>
+        </div>
+      )}
 
       {/* Step indicator */}
       <div className="flex items-center gap-2" data-testid="quick-sync-step-indicator">

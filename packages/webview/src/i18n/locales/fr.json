@@ -8109,6 +8109,7 @@
     "objects": "Objets",
     "openHistory": "Voir cette exécution dans l'historique",
     "againInserts": "Relancé, un Sync rapide insère ces enregistrements une seconde fois : retirez d'abord ce que cette exécution a créé, ou faites un upsert sur un ID externe dans l'assistant complet.",
+    "leftRunning": "Un Sync rapide était en cours quand cette page s'est fermée, et il écrit peut-être encore. Regardez les Opérations en cours du Moniteur, ou l'onglet Historique, avant de le relancer : une seconde exécution insère les mêmes enregistrements deux fois.",
     "syncInto": "Synchroniser vers {{target}}",
     "insertsNeutralized": "Insère chaque enregistrement ; les e-mails et les numéros de téléphone sont neutralisés.",
     "readCut": "{{read}} des {{held}} enregistrements de l'org source : le reste n'est pas copié.",
