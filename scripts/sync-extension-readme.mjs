@@ -16,7 +16,8 @@
  *     is dropped: the logo the listing header already shows, and what only a
  *     contributor needs (building from source, the architecture, the commands);
  *   - in the badge block `sync-readme-badges.mjs` writes into the root README,
- *     the CI badge is dropped and the version badge links to the listing;
+ *     the badges of its workflows are dropped and the version badge links to the
+ *     listing;
  *   - a relative image becomes a raw.githubusercontent.com URL, and a relative
  *     link a github.com `blob/` URL for a file or `tree/` URL for a directory:
  *     the Marketplace resolves a relative path against packages/extension/,
@@ -93,12 +94,16 @@ export function dropGithubOnly(markdown) {
   return out.join('\n');
 }
 
+/** A badge GitHub draws from the last run of a workflow. */
+const WORKFLOW_BADGE = /^\[!\[[^\]]*\]\(https:\/\/github\.com\/[^)\s]+\/badge\.svg[^)\s]*\)/;
+
 /**
- * The badge block as the listing shows it. The CI badge is left out: it reports
- * the repository's build, which is a contributor's question, while the listing
- * describes the release a visitor installs — and the listing shows a broken
- * image whenever GitHub does not serve the badge anonymously. The version badge
- * links to the listing itself. Nothing outside the block is touched.
+ * The badge block as the listing shows it. The badge of a workflow, CI's or
+ * the weekly run's, is left out: it reports the repository's branch, which is
+ * a contributor's question, while the listing describes the release a visitor
+ * installs — and the listing shows a broken image whenever GitHub does not
+ * serve the badge anonymously. The version badge links to the listing itself.
+ * Nothing outside the block is touched.
  */
 export function marketplaceBadges(markdown) {
   const start = markdown.indexOf(BADGES_START);
@@ -107,7 +112,7 @@ export function marketplaceBadges(markdown) {
   const block = markdown
     .slice(start, end)
     .split('\n')
-    .filter((line) => !/^\[!\[CI\]\(/.test(line.trim()))
+    .filter((line) => !WORKFLOW_BADGE.test(line.trim()))
     .map((line) => {
       const version = /^!\[Version\]\(([^)\s]+)\)$/.exec(line.trim());
       return version ? `[![Version](${version[1]})](${MARKETPLACE})` : line;

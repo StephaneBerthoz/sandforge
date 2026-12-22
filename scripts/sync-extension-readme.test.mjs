@@ -129,12 +129,13 @@ test('an unpaired github-only marker is an error', () => {
   );
 });
 
-test('the listing drops the CI badge and links the version badge to itself', () => {
+test("the listing drops the badges of the repository's workflows and links the version badge to itself", () => {
   const block = [
     '<!-- badges:start -->',
     '',
     '![Version](https://img.shields.io/badge/version-1.2.3-blue)',
     '[![CI](https://github.com/o/r/actions/workflows/ci.yml/badge.svg)](https://github.com/o/r/actions/workflows/ci.yml)',
+    '[![Weekly real-org run](https://github.com/o/r/actions/workflows/canary.yml/badge.svg?event=schedule)](https://github.com/o/r/actions/workflows/canary.yml)',
     '![License](https://img.shields.io/badge/license-MIT-green)',
     '',
     '<!-- badges:end -->',

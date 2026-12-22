@@ -74,6 +74,8 @@ Two orgs, one holding real records (a UAT or partial-copy sandbox, say) and one 
 5. **Rehearse when the target has validation rules or triggers.** The target judges the rows in calls it rolls back, every row when the run creates 200 or fewer; platform events published immediately and callouts already made are not rolled back.
 6. **Remove a run from Results.** **Remove the records this run created** deletes them into the target's recycle bin, and keeps what someone changed since; **Checkpoint first** lets you rewind instead.
 
+Every Monday, the code on `master` seeds, clones, masks, syncs and takes back its own records on two Developer Editions kept for it: [the runs](https://github.com/StephaneBerthoz/sandforge/actions/workflows/canary.yml).
+
 ---
 
 ## Modules
