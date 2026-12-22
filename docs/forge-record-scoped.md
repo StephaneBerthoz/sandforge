@@ -682,10 +682,12 @@ without: a contact role, under a deal and a contact. Clone the deal, and its
 roles are the records you asked for, whoever holds them. The roles under the
 root record are all read, and a contact no read took — one of another account —
 is read by its id, once every other record is, with nothing under it: not its
-account, its cases, nor its other roles. The role is written on it. A dry run
-counts it: `[dry-run] Contact: 1 more record(s) would be inserted, which the
-OpportunityContactRole records cannot be written without: read by id, nothing
-read under them`.
+account, its cases, nor its other roles. The role is written on it. That
+contact is a record the target did not have, written without its account: a
+contact with no account is private, seen only by its owner and the
+administrators. A dry run counts it: `[dry-run] Contact: 1 more record(s) would
+be inserted, which the OpportunityContactRole records cannot be written without:
+read by id, nothing read under them`.
 
 Only the records under the root itself bring the parent they lack. One found
 under another record of the clone — the role of the account's contact on

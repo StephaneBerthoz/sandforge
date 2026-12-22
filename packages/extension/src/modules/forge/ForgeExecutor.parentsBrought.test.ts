@@ -235,6 +235,14 @@ describe('ForgeExecutor, a record under the root whose other required parent the
     expect(names('Opportunity')).toEqual(['deal']);
   });
 
+  it('writes the contact it brings without its account, which the clone does not hold', async () => {
+    const { inserted } = await clone(DEAL_GRAPH(), FROM_THE_DEAL);
+
+    const contacts = new Map(inserted['Contact'].map((row) => [row['Name'], row]));
+    expect(contacts.get('own')?.['AccountId']).toEqual(expect.any(String));
+    expect(contacts.get('partner')?.['AccountId'] ?? null).toBeNull();
+  });
+
   it('counts the contact in a dry run, and says which records need it', async () => {
     const { said, summary, inserted } = await clone(DEAL_GRAPH(), {
       ...FROM_THE_DEAL,
