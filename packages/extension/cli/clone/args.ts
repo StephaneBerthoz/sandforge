@@ -823,7 +823,7 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
                          The summary counts them: owners kept, and given to
                          the user the clone writes as, with why; a dry run
                          of --depth all reads no record, and counts none.
-  --filter <obj=where>   per-object SOQL WHERE filter (repeatable)
+  --filter <obj=where>   per-object SOQL WHERE filter (repeatable, once an object)
                          e.g. --filter "Case=Status = 'Open' AND CreatedDate > LAST_N_DAYS:30"
                          Lets BAs narrow a clone to a subset without changing
                          graph topology. Filter is appended via AND (...) to
@@ -1333,6 +1333,23 @@ function maxOrphansArg(
     process.exit(2);
   }
   return n;
+}
+
+/**
+ * What reads a repeatable flag that names a key and its value, and stops the
+ * line, exit 2 with `refusal`, once it gives one key two values: the last one
+ * was kept, and the first dropped without a word.
+ */
+function oneValueEach(): (key: string, value: string, refusal: string) => void {
+  const given = new Map<string, string>();
+  return (key, value, refusal) => {
+    const first = given.get(key);
+    if (first !== undefined && first !== value) {
+      process.stderr.write(`${refusal}\n`);
+      process.exit(2);
+    }
+    given.set(key, value);
+  };
 }
 
 /**
@@ -2335,6 +2352,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     if (!excludedObjects.includes(obj)) excludedObjects.push(obj);
   }
   const ownerMappings: Record<string, string> = { ...fileChoices.ownerMappings };
+  const oneOwner = oneValueEach();
   for (const raw of collectRepeated('--owner-map')) {
     const eqIdx = raw.indexOf('=');
     if (eqIdx <= 0 || eqIdx === raw.length - 1) {
@@ -2349,6 +2367,11 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
       );
       process.exit(2);
     }
+    oneOwner(
+      src.slice(0, 15),
+      tgt.slice(0, 15),
+      `--owner-map gives the records of ${src} to two users: give one of them.`,
+    );
     ownerMappings[src] = tgt;
   }
   // Whose the records go in as past the owners mapped: the flag's, else the
@@ -2363,6 +2386,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
   }
   const owners: ForgeOwnersChoice | undefined = ownersRaw;
   const objectSoqlFilters: Record<string, string> = { ...fileChoices.objectSoqlFilters };
+  const oneFilter = oneValueEach();
   for (const raw of collectRepeated('--filter')) {
     const eqIdx = raw.indexOf('=');
     if (eqIdx <= 0 || eqIdx === raw.length - 1) {
@@ -2381,6 +2405,11 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
       );
       process.exit(2);
     }
+    oneFilter(
+      obj.toLowerCase(),
+      where,
+      `--filter names ${obj} twice: join the two conditions with AND, in one --filter.`,
+    );
     objectSoqlFilters[obj] = where;
   }
   // The condition given with an --object is that table's filter, over the
@@ -2411,6 +2440,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
   const fieldMappings: Record<string, Record<string, string>> = Object.fromEntries(
     Object.entries(fileChoices.fieldMappings ?? {}).map(([obj, renames]) => [obj, { ...renames }]),
   );
+  const oneRename = oneValueEach();
   for (const raw of collectRepeated('--map')) {
     const dotIdx = raw.indexOf('.');
     const eqIdx = raw.indexOf('=');
@@ -2429,6 +2459,11 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
       );
       process.exit(2);
     }
+    oneRename(
+      `${obj}.${src}`.toLowerCase(),
+      tgt.toLowerCase(),
+      `--map renames ${obj}.${src} twice: give the one field it is written to.`,
+    );
     (fieldMappings[obj] ??= {})[src] = tgt;
   }
   const customDepth = customDepthRaw ? Number(customDepthRaw) : 5;

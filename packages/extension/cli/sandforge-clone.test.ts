@@ -135,6 +135,43 @@ describe('sandforge-clone flag validation', () => {
     expect(stderr).not.toBe('');
   });
 
+  it.each([
+    [
+      '--filter',
+      "Case=Status = 'Open'",
+      'Case=CreatedDate = LAST_N_DAYS:30',
+      '--filter names Case twice: join the two conditions with AND, in one --filter.',
+    ],
+    [
+      '--map',
+      'Account.Region__c=Region__pc',
+      'Account.Region__c=Zone__c',
+      '--map renames Account.Region__c twice: give the one field it is written to.',
+    ],
+    [
+      '--owner-map',
+      '005000000000001AAA=005000000000002AAA',
+      '005000000000001=005000000000003AAA',
+      '--owner-map gives the records of 005000000000001 to two users: give one of them.',
+    ],
+  ])(
+    'refuses a %s that gives one key two values, of which the last alone was kept',
+    async (flag, first, second, said) => {
+      expect(await run(argv(flag, first, flag, second))).toBe(2);
+      expect(stderr).toBe(`${said}\n`);
+      // The same one twice is one value.
+      expect(await run(argv(flag, first, flag, first))).toBeInstanceOf(Error);
+    },
+  );
+
+  it('runs two conditions on one object joined with AND, as the refusal of two --filter says', () => {
+    const joined = "Status = 'Open' AND CreatedDate = LAST_N_DAYS:30";
+
+    expect(parseArgs(argv('--filter', `Case=${joined}`)).objectSoqlFilters).toEqual({
+      Case: joined,
+    });
+  });
+
   it('refuses --depth all given a record, which a clone of the whole org starts from none of, before any org is loaded', async () => {
     expect(await run(argv('--depth', 'all'))).toBe(2);
 
