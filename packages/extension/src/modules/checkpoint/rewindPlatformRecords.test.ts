@@ -64,6 +64,66 @@ describe('platformRecordsOf', () => {
     expect(theirs.values([], () => true)).toEqual([]);
   });
 
+  it('inserts only the records the platform did not write, the journal told of them first', async () => {
+    const theirs = await platformRecordsOf(answering(direct), RELATION, batch, Recreated.none);
+    const told: string[][] = [];
+    const writer = {
+      create: vi.fn(async () => {
+        expect(told).toEqual([['07k000000000099AAA']]);
+        return [{ success: true, id: written(2) }];
+      }),
+      update: vi.fn(),
+    };
+
+    const answers = await theirs.create(
+      writer,
+      ['07k000000000098AAA', '07k000000000099AAA'],
+      async (ids) => {
+        told.push(ids);
+      },
+    );
+
+    expect(writer.create).toHaveBeenCalledWith(RELATION, [batch[1]]);
+    expect(answers).toEqual([
+      { success: true, id: written(1) },
+      { success: true, id: written(2) },
+    ]);
+  });
+
+  it('sends no insert when the platform wrote every record of the batch', async () => {
+    const both = [...direct, { Id: written(2), AccountId: account, ContactId: contact(2) }];
+    const theirs = await platformRecordsOf(answering(both), RELATION, batch, Recreated.none);
+    const writer = { create: vi.fn(), update: vi.fn() };
+
+    const answers = await theirs.create(writer, ['a', 'b'], async () => undefined);
+
+    expect(writer.create).not.toHaveBeenCalled();
+    expect(answers.map((answer) => answer?.id)).toEqual([written(1), written(2)]);
+  });
+
+  it('gives the platform’s records their values, and says what the org refused of it', async () => {
+    const theirs = await platformRecordsOf(answering(direct), RELATION, batch, Recreated.none);
+    const writer = {
+      create: vi.fn(),
+      update: vi.fn(async () => [
+        {
+          success: false,
+          errors: [{ statusCode: 'INVALID_FIELD', message: 'Roles is not valid' }],
+        },
+      ]),
+    };
+
+    expect(await theirs.giveValues(writer, ['Roles'], () => true)).toEqual([
+      'INVALID_FIELD: Roles is not valid',
+    ]);
+    expect(writer.update).toHaveBeenCalledWith(RELATION, [
+      { Id: written(1), Roles: 'Decision Maker' },
+    ]);
+    writer.update.mockClear();
+    expect(await theirs.giveValues(writer, ['Roles'], () => false)).toEqual([]);
+    expect(writer.update).not.toHaveBeenCalled();
+  });
+
   it('leaves out a relation that already stands for a record of the checkpoint', async () => {
     const made = Recreated.of([{ from: id('07k', 9), to: written(1) }]);
     const theirs = await platformRecordsOf(answering(direct), RELATION, batch, made);

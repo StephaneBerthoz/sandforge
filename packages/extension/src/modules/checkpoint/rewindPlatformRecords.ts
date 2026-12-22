@@ -28,6 +28,7 @@ import {
 import { sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import type { CountedPage, OrgRow } from './compositeQueries.js';
 import type { CheckpointFolder } from './OrgCheckpointStore.js';
+import { saveAnswersOf, type SaveAnswer } from './saveAnswers.js';
 import { Recreated, SnapshotIndex, type RecreatedPair } from './snapshotIndex.js';
 
 /** What the reads need of the org: a query and its next pages. */
@@ -36,11 +37,10 @@ export interface PlatformRecordsOrg {
   queryMore(nextRecordsUrl: string): Promise<CountedPage>;
 }
 
-/** What an insert answered for a record, as the remake reads it. */
-interface MadeAnswer {
-  success: boolean;
-  id?: string;
-  error?: string;
+/** What the writes need of the org: a collection insert and update. */
+export interface PlatformRecordsWriter {
+  create(objectApiName: string, records: Array<Record<string, unknown>>): Promise<unknown>;
+  update(objectApiName: string, records: Array<Record<string, unknown>>): Promise<unknown>;
 }
 
 /** A batch of records a rewind is about to make again, and those of it the platform wrote already. */
@@ -65,12 +65,44 @@ export class PlatformRecords {
   }
 
   /** An answer a record of the batch, in its order, from the `inserted` ones of {@link others}. */
-  among(inserted: readonly MadeAnswer[]): Array<MadeAnswer | undefined> {
+  among(inserted: readonly SaveAnswer[]): Array<SaveAnswer | undefined> {
     let next = 0;
     return this.records.map((_, place) => {
       const id = this.found.get(place);
       return id === undefined ? inserted[next++] : { success: true, id };
     });
+  }
+
+  /**
+   * Insert the records of the batch the platform did not write, once
+   * `recreating` was told the checkpoint's Ids of them, and give the answer
+   * of each record of the batch, in its order: the platform's as made.
+   */
+  async create(
+    org: PlatformRecordsWriter,
+    from: readonly string[],
+    recreating: (ids: string[]) => Promise<void>,
+  ): Promise<Array<SaveAnswer | undefined>> {
+    const sent = this.others(this.records);
+    await recreating(this.others(from));
+    if (sent.length === 0) return this.among([]);
+    return this.among(saveAnswersOf(await org.create(this.objectApiName, sent)));
+  }
+
+  /**
+   * Give the platform's records the values the checkpoint holds
+   * ({@link values}), and the org's words for each update it refused.
+   */
+  async giveValues(
+    org: PlatformRecordsWriter,
+    updateable: readonly string[],
+    isNew: (id: string) => boolean,
+  ): Promise<string[]> {
+    const values = this.values(updateable, isNew);
+    if (values.length === 0) return [];
+    return saveAnswersOf(await org.update(this.objectApiName, values)).flatMap(
+      ({ success, error }) => (success ? [] : [error ?? 'The org gave no answer for it.']),
+    );
   }
 
   /**

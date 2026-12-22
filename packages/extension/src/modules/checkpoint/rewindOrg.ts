@@ -271,8 +271,9 @@ import {
   PERSON_ACCOUNT_FLAG,
   checkpointDescribeSchema,
   comparedFields,
+  insertFieldsFrom,
   rowToWriteBack,
-  setAsideFields,
+  type InsertFields,
 } from './checkpointFields.js';
 import {
   anchorOf,
@@ -380,6 +381,7 @@ import {
   type RewindPlanLeftReason,
 } from './rewindPlan.js';
 import { platformRecordsOf, withPersonContacts } from './rewindPlatformRecords.js';
+import { saveAnswersOf } from './saveAnswers.js';
 import {
   NotInBin,
   Recreated,
@@ -2784,7 +2786,9 @@ class Rewind {
         unread,
         passes: second ? 2 : 1,
         leftToday: remaining,
-        ...(undoable ? { undo: { until: undoEndsAt(undoUntil, expiresAt), cannot: undoCannot } } : {}),
+        ...(undoable
+          ? { undo: { until: undoEndsAt(undoUntil, expiresAt), cannot: undoCannot } }
+          : {}),
         removedJournals,
         carriers,
         draftsLeft,
@@ -3614,17 +3618,11 @@ class Rewind {
 
   /**
    * The fields a record of `objectApiName` is made again with, as its
-   * describe says now: of those the checkpoint compares, the ones the org
-   * still has and lets the user set on a new record; and of them, the
-   * lookups, whose value names a record that may have been made again, and
-   * those the user may change on a record that exists; and of the checkpoint's
-   * fields, those the rewind sets aside, which it goes without.
+   * describe says now (`insertFieldsFrom`).
    *
    * @throws When the org would not describe it.
    */
-  private async insertFieldsOf(
-    objectApiName: string,
-  ): Promise<{ fields: string[]; lookups: string[]; updateable: string[]; aside: string[] }> {
+  private async insertFieldsOf(objectApiName: string): Promise<InsertFields> {
     let body = this.kept.bodies.get(objectApiName);
     if (body === undefined) {
       const answer = await this.kept.reader.describe(objectApiName);
@@ -3632,18 +3630,11 @@ class Rewind {
     }
     const parsed = checkpointDescribeSchema.safeParse(body);
     if (!parsed.success) throw new Error(`The org gave no describe of ${objectApiName}.`);
-    const byName = new Map(parsed.data.fields.map((field) => [field.name.toLowerCase(), field]));
     const held = this.request.checkpoint.objects.find(
       (object) => object.objectApiName === objectApiName,
     );
     const { ignoredFields } = this.request.checkpoint;
-    const settable = (field: string): boolean =>
-      byName.get(field.toLowerCase())?.createable === true;
-    const fields = comparedFields(objectApiName, held?.fields ?? [], ignoredFields).filter(settable);
-    const aside = setAsideFields(objectApiName, held?.fields ?? [], ignoredFields).filter(settable);
-    const lookups = fields.filter((field) => byName.get(field.toLowerCase())?.type === 'reference');
-    const updateable = fields.filter((field) => byName.get(field.toLowerCase())?.updateable);
-    return { fields: fields.map(assertSoqlIdentifier), lookups, updateable, aside };
+    return insertFieldsFrom(objectApiName, held?.fields ?? [], ignoredFields, parsed.data);
   }
 
   /**
@@ -3696,7 +3687,7 @@ class Rewind {
         tally.cancelled = true;
         continue;
       }
-      let insert: Awaited<ReturnType<typeof this.insertFieldsOf>>;
+      let insert: InsertFields;
       const people: RecreatedPair[] = [];
       try {
         insert = await this.insertFieldsOf(objectApiName);
@@ -3801,10 +3792,8 @@ class Rewind {
           // What the platform wrote with a record made before is there already.
           const theirs = await platformRecordsOf(this.org, objectApiName, records, made);
           if (theirs.unread !== undefined) addReason(result.reasons, theirs.unread);
-          const sent = theirs.others(records);
-          await journal.recreating(objectApiName, theirs.others(from));
-          const answers = theirs.among(
-            sent.length > 0 ? saveAnswersOf(await this.org.create(objectApiName, sent)) : [],
+          const answers = await theirs.create(this.org, from, (ids) =>
+            journal.recreating(objectApiName, ids),
           );
           const pairs: RecreatedPair[] = [];
           batch.forEach((row, place) => {
@@ -3812,7 +3801,9 @@ class Rewind {
             if (answer?.success === true && typeof answer.id === 'string') {
               pairs.push({ objectApiName, from: from[place], to: answer.id });
               const without = insert.aside.filter((field) => (row[field] ?? null) !== null);
-              if (without.length > 0) addRecreated(result, { ...emptyRecreated(objectApiName), without });
+              if (without.length > 0) {
+                addRecreated(result, { ...emptyRecreated(objectApiName), without });
+              }
               if (objectApiName === ACCOUNT && isPersonAccountRow(row)) {
                 people.push({ objectApiName, from: from[place], to: answer.id });
               }
@@ -3843,10 +3834,9 @@ class Rewind {
             for (const pair of pairs) madeNow.add(pair.from.slice(0, 15));
             made = await Recreated.read(folder);
           }
-          const values = theirs.values(insert.updateable, (id) => madeNow.has(heldKeyOf(id)));
-          const given = values.length > 0 ? await this.org.update(objectApiName, values) : [];
-          for (const { success, error } of saveAnswersOf(given)) {
-            if (!success) addReason(result.reasons, error ?? 'The org gave no answer for it.');
+          const isNew = (id: string): boolean => madeNow.has(heldKeyOf(id));
+          for (const refused of await theirs.giveValues(this.org, insert.updateable, isNew)) {
+            addReason(result.reasons, refused);
           }
         }
         tally.recreate(result);
@@ -5096,52 +5086,4 @@ function withoutLeft<T extends Record<string, unknown>>(
     if (field !== 'Id' && left.has(field.toLowerCase())) delete row[field];
   }
   return row;
-}
-
-/** One record's answer to an insert or an update, as the org gives it in a collection call. */
-interface SaveAnswer {
-  success: boolean;
-  id?: string;
-  /** The org's words, `CODE: message`, for a record it refused. */
-  error?: string;
-}
-
-const saveAnswerSchema = z
-  .object({
-    success: z.boolean(),
-    id: z.string().nullish(),
-    errors: z
-      .array(
-        z.union([
-          z.string(),
-          z.object({ statusCode: z.string().optional(), message: z.string().optional() }).loose(),
-        ]),
-      )
-      .optional(),
-  })
-  .loose();
-
-/**
- * The answers of a collection insert or update, one per record in their
- * order; an answer that is not one reads as a refusal without words.
- */
-function saveAnswersOf(answer: unknown): SaveAnswer[] {
-  const list = Array.isArray(answer) ? answer : [answer];
-  return list.map((item): SaveAnswer => {
-    const parsed = saveAnswerSchema.safeParse(item);
-    if (!parsed.success) return { success: false };
-    const { success, id, errors } = parsed.data;
-    const words = (errors ?? [])
-      .map((error) =>
-        typeof error === 'string'
-          ? error
-          : [error.statusCode, error.message].filter((part) => part).join(': '),
-      )
-      .filter((word) => word !== '');
-    return {
-      success,
-      ...(typeof id === 'string' ? { id } : {}),
-      ...(words.length > 0 ? { error: words.join('; ') } : {}),
-    };
-  });
 }

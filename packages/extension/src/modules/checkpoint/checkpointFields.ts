@@ -29,6 +29,7 @@
 
 import * as z from 'zod';
 import { EXCLUSIVE_FIELD_GROUPS, type CheckpointObject } from '@sandforge/shared';
+import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { CrudFlsGuard } from '../../core/metadata/CrudFlsGuard.js';
 import type { ObjectDescribe } from '../../core/metadata/describeTypes.js';
 import {
@@ -539,6 +540,36 @@ export function setAsideFields(
   return comparedFields(objectApiName, snapshotFields, []).filter((field) =>
     ignored.has(field.toLowerCase()),
   );
+}
+
+/** The fields a rewind makes a record of an object again with, as its describe says now. */
+export interface InsertFields {
+  /** Of those the checkpoint compares, the ones the org still has and lets the user set on a new record. */
+  fields: string[];
+  /** Of them, the lookups, whose value names a record that may have been made again. */
+  lookups: string[];
+  /** Of them, those the user may change on a record that exists. */
+  updateable: string[];
+  /** Of the snapshot's fields the user may set, those the rewind sets aside: made again without them. */
+  aside: string[];
+}
+
+/** The fields a record of `objectApiName` is made again with, `described` as the org describes it now. */
+export function insertFieldsFrom(
+  objectApiName: string,
+  snapshotFields: readonly string[],
+  ignoredFields: readonly string[],
+  described: CheckpointDescribe,
+): InsertFields {
+  const byName = fieldsByName(described);
+  const settable = (field: string): boolean => byName.get(field.toLowerCase())?.createable === true;
+  const fields = comparedFields(objectApiName, snapshotFields, ignoredFields).filter(settable);
+  return {
+    fields: fields.map(assertSoqlIdentifier),
+    lookups: fields.filter((field) => byName.get(field.toLowerCase())?.type === 'reference'),
+    updateable: fields.filter((field) => byName.get(field.toLowerCase())?.updateable === true),
+    aside: setAsideFields(objectApiName, snapshotFields, ignoredFields).filter(settable),
+  };
 }
 
 /** Why a rewind does not write a field of a snapshot back. */

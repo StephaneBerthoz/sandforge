@@ -10,6 +10,7 @@ import {
   checkpointDescribeSchema,
   comparedFields,
   ignoredFieldsOf,
+  insertFieldsFrom,
   isPersonContact,
   objectCapture,
   readModeOf,
@@ -496,9 +497,11 @@ describe('comparedFields', () => {
 
   it('lets no total price through in place of a unit price set aside, which would work the same price out', () => {
     expect(
-      comparedFields('OpportunityLineItem', ['Quantity', 'UnitPrice', 'TotalPrice'], [
-        'OpportunityLineItem.UnitPrice',
-      ]),
+      comparedFields(
+        'OpportunityLineItem',
+        ['Quantity', 'UnitPrice', 'TotalPrice'],
+        ['OpportunityLineItem.UnitPrice'],
+      ),
     ).toEqual(['Quantity']);
   });
 });
@@ -506,13 +509,41 @@ describe('comparedFields', () => {
 describe('setAsideFields', () => {
   it('names what the snapshot holds of the fields a rewind sets aside, never a stamp or a field it does not hold', () => {
     expect(
-      setAsideFields('Case', [...SNAPSHOT_STAMPS, 'Subject', 'Status'], [
-        'Case.subject',
-        'Case.CreatedDate',
-        'Case.Origin',
-        'Account.Status',
-      ]),
+      setAsideFields(
+        'Case',
+        [...SNAPSHOT_STAMPS, 'Subject', 'Status'],
+        ['Case.subject', 'Case.CreatedDate', 'Case.Origin', 'Account.Status'],
+      ),
     ).toEqual(['Subject']);
+  });
+});
+
+describe('insertFieldsFrom', () => {
+  const described = {
+    name: 'Contact',
+    fields: [
+      { name: 'Id', type: 'id' },
+      { name: 'LastName', type: 'string', createable: true, updateable: true },
+      { name: 'AccountId', type: 'reference', createable: true, updateable: false },
+      { name: 'Department', type: 'string', createable: true, updateable: true },
+      { name: 'Description', type: 'textarea', createable: false, updateable: true },
+    ],
+  };
+
+  it('makes a record again with what the user may set on a new one, and names what it goes without', () => {
+    expect(
+      insertFieldsFrom(
+        'Contact',
+        [...SNAPSHOT_STAMPS, 'LastName', 'AccountId', 'Department', 'Description', 'Gone__c'],
+        ['Contact.Department', 'Contact.Description'],
+        described,
+      ),
+    ).toEqual({
+      fields: ['LastName', 'AccountId'],
+      lookups: ['AccountId'],
+      updateable: ['LastName'],
+      aside: ['Department'],
+    });
   });
 });
 
