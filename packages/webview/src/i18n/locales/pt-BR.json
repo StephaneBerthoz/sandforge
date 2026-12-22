@@ -4081,6 +4081,7 @@
       "header": "Como esta máquina guarda. As execuções de outras máquinas, de jobs de CI e de colegas não estão aqui.",
       "unreadable": "Não foi possível ler o que restou na org: {{error}}",
       "nothingLeft": "Nada restou em {{org}}, como esta máquina guarda.",
+      "nothingFound": "Nada encontrado com os nomes de {{org}}: o Organization Id dela não é conhecido aqui, e o que está arquivado com ele não foi procurado. Conecte a org de novo para que ele seja lido.",
       "summary": "Restou em {{org}}, como esta máquina guarda — execuções: {{runs}}, registros: {{records}}.",
       "kinds": {
         "seed": "Execuções de Seed",
@@ -4090,6 +4091,7 @@
         "frozen": "Cargas do Dataset congelado",
         "users": "Execuções de sandforge users",
         "environment": "Ambientes",
+        "replay": "Reproduções de pontos de verificação",
         "mute": "Atribuições que um silenciamento criou e não desfez"
       },
       "states": {
@@ -4109,6 +4111,8 @@
       "inFlightCallPage": "A remoção da sua página, com Varrer primeiro marcado, a resolve quando a varredura não encontra mais nada dela na janela da chamada; até lá, ela continua citada aqui.",
       "inFlightCallPageSync": "A remoção da sua página, com Varrer primeiro marcado, lista o que o usuário da execução criou naquele momento; quando nada dela resta na janela da chamada, a chamada fica resolvida e não é mais citada.",
       "undatedCallLine": "Nada do seu carregamento resta na org para datar a janela da chamada, e nenhuma varredura pode verificá-la. Procure seus registros entre os que o usuário do carregamento criou desde então; feito isso, a remoção com --accept-unread-call {{call}} a resolve sob sua palavra, sem excluir nada.",
+      "forgeCall": "A remoção do clone procura primeiro essas linhas na org e leva as que encontra com o resto.",
+      "replayCallLine": "Nenhum registro que ela nomeou resta na org. Procure os registros dela entre os que o usuário da reprodução criou desde então; feito isso, exclua o arquivo referenceid-mapping.*.load-*.ndjson da pasta {{folder}}, em replays/ da pasta do SandForge desta máquina: a chamada deixa de ser citada.",
       "brokenCall": "Uma chamada de {{object}} caiu depois de enviada — linhas: {{rows}}, enviada em {{at}}. O que a org aceitou dela não está em nenhum arquivo.",
       "jobUnanswered": "Job de Bulk API {{job}} de {{object}} — linhas: {{rows}}, enviado em {{at}}, não relido. O que ele gravou não está em nenhum arquivo.",
       "jobLine": "Sua remoção relê primeiro o job pelo seu Id e leva o que ele criou.",

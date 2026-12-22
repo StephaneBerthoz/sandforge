@@ -44,6 +44,7 @@ const KINDS: readonly InventoryKind[] = [
   'frozen',
   'users',
   'environment',
+  'replay',
   'mute',
 ];
 
@@ -158,16 +159,22 @@ const RunRow: React.FC<{
               {/* A Frozen load that leaves no record, killed during its first
                   call or taken back whole since: nothing of it dates the
                   call's window, no sweep can check it, and the words of a
-                  call a sweep settles were false of it. */}
-              {row.module === 'frozen' && row.objects.length === 0
-                ? t('reports.inThisOrg.undatedCallLine', {
-                    call: `${row.inFlightCall.objectApiName}@${row.inFlightCall.at}`,
-                  })
-                : take.page
-                  ? row.module === 'sync'
-                    ? t('reports.inThisOrg.inFlightCallPageSync')
-                    : t('reports.inThisOrg.inFlightCallPage')
-                  : t('reports.inThisOrg.inFlightCallLine')}
+                  call a sweep settles were false of it. A replay is such a
+                  load, whose removal takes no word. A clone's removal looks
+                  for the rows of its call in the org itself. */}
+              {row.module === 'forge'
+                ? t('reports.inThisOrg.forgeCall')
+                : row.kind === 'replay' && row.objects.length === 0
+                  ? t('reports.inThisOrg.replayCallLine', { folder: row.runId })
+                  : row.module === 'frozen' && row.objects.length === 0
+                    ? t('reports.inThisOrg.undatedCallLine', {
+                        call: `${row.inFlightCall.objectApiName}@${row.inFlightCall.at}`,
+                      })
+                    : take.page
+                      ? row.module === 'sync'
+                        ? t('reports.inThisOrg.inFlightCallPageSync')
+                        : t('reports.inThisOrg.inFlightCallPage')
+                      : t('reports.inThisOrg.inFlightCallLine')}
             </span>
           )}
         </p>
@@ -188,7 +195,11 @@ const RunRow: React.FC<{
           </span>
           {!under && (
             <span>
-              {take.page ? t('reports.inThisOrg.jobPage') : t('reports.inThisOrg.jobLine')}
+              {row.module === 'forge'
+                ? t('reports.inThisOrg.forgeCall')
+                : take.page
+                  ? t('reports.inThisOrg.jobPage')
+                  : t('reports.inThisOrg.jobLine')}
             </span>
           )}
         </p>
@@ -318,7 +329,12 @@ export const InThisOrg: React.FC<InThisOrgProps> = ({
       </p>
       <p className="text-sm font-medium text-text-primary" data-testid="in-this-org-summary">
         {leaving.length === 0
-          ? t('reports.inThisOrg.nothingLeft', { org })
+          ? t(
+              inventory.organizationIdKnown
+                ? 'reports.inThisOrg.nothingLeft'
+                : 'reports.inThisOrg.nothingFound',
+              { org },
+            )
           : t('reports.inThisOrg.summary', { org, runs: leaving.length, records })}
       </p>
       <div className="flex flex-wrap gap-2">

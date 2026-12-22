@@ -66,6 +66,76 @@ const show = (rows: InventoryRow[]) =>
     />,
   );
 
+describe('InThisOrg, a clone and a replay stopped during a call', () => {
+  const call = { objectApiName: 'Contact', rows: 150, at: '2026-12-04T10:01:00.000Z' };
+  const inFlight = (kind: string) => screen.getByTestId(`in-this-org-row-${kind}-in-flight`);
+
+  it('says of a clone’s call, and of its job, that the removal looks for the rows in the org', () => {
+    show([
+      {
+        kind: 'forge',
+        module: 'forge',
+        surface: 'panel',
+        runId: 'clone-1',
+        state: 'unfinished',
+        objects: [],
+        inFlightCall: call,
+        jobsUnanswered: [{ job: '750000000000001AAA', ...call }],
+        takeBack: { page: 'forge' },
+      },
+    ]);
+
+    for (const text of [
+      inFlight('forge').textContent,
+      screen.getByTestId('in-this-org-row-forge-job').textContent,
+    ]) {
+      expect(text).toContain('The removal of the clone looks for those rows in the org first');
+      expect(text).not.toContain('Nothing in the panel settles it');
+    }
+  });
+
+  it('lists the replays of a checkpoint, and says of a call alone the file that names it', () => {
+    show([
+      {
+        kind: 'replay',
+        module: 'checkpoint',
+        runId: 'ck-20261110-091400-a1b2',
+        state: 'unfinished',
+        objects: [],
+        inFlightCall: call,
+        takeBack: {},
+      },
+    ]);
+
+    const section = screen.getByTestId('in-this-org-kind-replay');
+    expect(within(section).getByText('Checkpoint replays')).toBeTruthy();
+    expect(inFlight('replay').textContent).toContain(
+      'delete the referenceid-mapping.*.load-*.ndjson file of the folder ck-20261110-091400-a1b2',
+    );
+  });
+});
+
+describe('InThisOrg, an org whose Organization Id is not known', () => {
+  it('never says nothing is left: nothing was found under its names', () => {
+    render(
+      <InThisOrg
+        org="TGT"
+        inventory={{ ...inventory([]), organizationIdKnown: false }}
+        loading={false}
+        onRetry={vi.fn()}
+        recounting={false}
+        onRecount={vi.fn()}
+        onExport={vi.fn()}
+        onOpen={vi.fn()}
+      />,
+    );
+
+    const summary = screen.getByTestId('in-this-org-summary').textContent;
+    expect(summary).toContain('Nothing found under the names of TGT');
+    expect(summary).not.toContain('Nothing left');
+  });
+});
+
 describe('InThisOrg, a Frozen load nothing of which dates its call', () => {
   it('names the call, says no sweep can check it, and gives the word that settles it, never --sweep-list', () => {
     for (const row of [

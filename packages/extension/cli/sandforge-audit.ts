@@ -43,6 +43,7 @@ import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import { endWith, FAILED_EXIT, PARTIAL_EXIT } from './exitCodes.js';
 import { commandOf, typedWord } from './invocation.js';
+import { cloneCallWords, isCloneCall } from './cloneOpenCall.js';
 import { isUndatedLoadCall, undatedLoadCallWords } from './undatedLoadCall.js';
 import { journalDirOf } from './journalDir.js';
 import { ACCEPT_UNREAD_JOB } from './jobLines.js';
@@ -140,29 +141,34 @@ contacted, nothing is written.
 
 --left reads what each module keeps of what its runs created, in that folder:
 the seeds and syncs by their run files, the clones by their journals, the
-Frozen loads in ~/.sandforge-sas, the runs of sandforge users, the environments
-not destroyed, with the runs they applied under them, and the permission set
-assignments a mute made that no release took back, which --release-mute takes
-back. The removal of a sync of a saved configuration is given the store
-folder its file names while that folder still holds the configuration, for it
-to be told what the removal took. A run of a seed or a sync stopped during a
-call names the call, whose records no file names, with the listing its removal
-makes of what the run's user created then; each Bulk API job its file names
-that no line of it answers is named by its id and counted, its removal reading
-it back first. A Frozen load killed during its first call, before it named a
-record it created, or taken back whole since, is listed by the call nothing
-settled: nothing of the load dates its window, which no sweep can check; once
-what the org took of it is dealt with, the word of its removal settles it,
-deleting nothing. A lease whose run stopped as it assigned a set, or is
-assigning one that instant, and that names no assignment of it, is listed with
-its count unknown. It asks sf for the org's Organization Id, which those stores
-are filed under, and reads no record; a run the org cannot be told of is
-looked for under the alias alone, and said.
-An Autopilot copy keeps no Id of what it created: it is listed apart, with the
-dry run of a cleanup of its day. It is this machine's word: the runs of the VS
-Code panel, of another machine, of a CI job or a teammate are not here, and a
-record deleted by hand since, or a clone taken back from its summary before
-1.89.0 or once its journal was gone from this machine, still reads as left.
+Frozen loads in ~/.sandforge-sas, the replays of checkpoints, the runs of
+sandforge users, the environments not destroyed, with the runs they applied
+under them, and the permission set assignments a mute made that no release took
+back, which --release-mute takes back. The replays of a checkpoint kept in
+another store are beside it, and not read here. The removal of a sync of a
+saved configuration is given the store folder its file names while that folder
+still holds the configuration, for it to be told what the removal took. A run
+of a seed or a sync stopped during a call names the call, whose records no file
+names, with the listing its removal makes of what the run's user created then;
+each Bulk API job its file names that no line of it answers is named by its id
+and counted, its removal reading it back first. A clone stopped during a call,
+its first one included, names the call too, and its removal looks for the rows
+of it in the org. A run at work now is said so, and counted apart. A Frozen
+load killed during its first call, before it named a record it created, or
+taken back whole since, is listed by the call nothing settled: nothing of the
+load dates its window, which no sweep can check; once what the org took of it
+is dealt with, the word of its removal settles it, deleting nothing. A lease
+whose run stopped as it assigned a set, or is assigning one that instant, and
+that names no assignment of it, is listed with its count unknown. It asks sf
+for the org's Organization Id, which those stores are filed under, and reads no
+record; without it the runs are looked for under the alias alone, which it
+says, and nothing found so ends on 3, never 0: --org with that Id, 15 or 18
+characters, looks for them all. An Autopilot copy keeps no Id of what it
+created: it is listed apart, with the dry run of a cleanup of its day. It is
+this machine's word: the runs of the VS Code panel, of another machine, of a CI
+job or a teammate are not here, and a record deleted by hand since, or a clone
+taken back from its summary before 1.89.0 or once its journal was gone from
+this machine, still reads as left.
 Only --recount reads records, at most --max-requests requests, the newest runs
 first; what it does not reach is said not recounted. Without --release-mute it
 writes nothing to the org, and nothing on this machine but --out.
@@ -185,12 +191,13 @@ had an admin assigned it to that user since, theirs goes with it.
 Exit codes: 0 the trail was read, whatever it holds — with --left, nothing is
 left; with --release-mute, nothing that ended is left assigned; 1 a file of the
 trail is there and could not be read, named on stderr — with --left, something
-is left; with --release-mute, refused or not confirmed, nothing deleted; 2 a bad
-command line, or no terminal to ask on without --yes; 3 with --left, a store
-could not be read, or --recount stopped at its budget, and nothing left was
-found in what was read; with --release-mute, something that ended is still
-assigned: an assignment the org would not delete or look up, another user's,
-one that ended while the question waited, or a journal that could not be used.
+is left; with --release-mute, refused or not confirmed, nothing deleted; 2 a
+bad command line, or no terminal to ask on without --yes; 3 with --left, a
+store could not be read, sf could not give the org's Organization Id, or
+--recount stopped at its budget, and nothing left was found in what was read;
+with --release-mute, something that ended is still assigned: an assignment the
+org would not delete or look up, another user's, one that ended while the
+question waited, or a journal that could not be used.
 `;
 
 /** Everything the command line settled. */
@@ -444,7 +451,15 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
   if (row.inFlightCall && isUndatedLoadCall(row)) {
     // Nothing of the load dates the call's window, which no sweep can check:
     // said with --sweep-list, the line named a listing that shows nothing of it.
-    lines.push(`${pad}${undatedLoadCallWords(row.inFlightCall, row.endedAt !== undefined)}`);
+    lines.push(
+      `${pad}${undatedLoadCallWords(
+        row.inFlightCall,
+        row.endedAt !== undefined,
+        row.kind === 'replay' ? row.runId : undefined,
+      )}`,
+    );
+  } else if (row.inFlightCall && isCloneCall(row)) {
+    lines.push(`${pad}${cloneCallWords(row.inFlightCall)}`);
   } else if (row.inFlightCall) {
     const call = row.inFlightCall;
     const what = call.broke
@@ -534,10 +549,18 @@ export function leftLines(inventory: OrgInventory, org: string, journal: string)
   for (const row of inventory.rows) lines.push(...rowLines(row, org), '');
   lines.push(
     leaving.length === 0
-      ? `Nothing left in ${org}, as this machine keeps it.`
+      ? inventory.organizationIdKnown
+        ? `Nothing left in ${org}, as this machine keeps it.`
+        : `Nothing found under the name ${org} alone: what is filed under its Organization Id was ` +
+          'not looked for. --org with that Id, 15 or 18 characters, looks for it, as this line ' +
+          'does once sf signs in to the org again.'
       : `Left: ${leaving.length} run(s), ${records} record(s)` +
           `${jobs > 0 ? `, ${jobs} job(s) not read back` : ''}.`,
   );
+  const running = inventory.rows.filter((row) => row.state === 'running').length;
+  if (running > 0) {
+    lines.push(`${running} run(s) running now: what they leave is known once they end.`);
+  }
   const before = inventory.rows.filter((row) => row.state === 'beforeRefresh').length;
   if (before > 0) {
     lines.push(
@@ -624,11 +647,17 @@ export function leftJson(inventory: OrgInventory, org: string): Record<string, u
 
 /**
  * The exit code of `--left`: 1 something left; 3 nothing left was found in
- * what was read, and something was not; 0 nothing left.
+ * what was read, and something was not — a store, or what is filed under an
+ * Organization Id sf did not give; 0 nothing left.
  */
 export function leftExitCode(inventory: OrgInventory): number {
   if (inventory.rows.some(leavesSome)) return FAILED_EXIT;
-  if (inventory.unread.length > 0 || inventory.recount?.stoppedByBudget) return PARTIAL_EXIT;
+  if (
+    !inventory.organizationIdKnown ||
+    inventory.unread.length > 0 ||
+    inventory.recount?.stoppedByBudget
+  )
+    return PARTIAL_EXIT;
   return 0;
 }
 

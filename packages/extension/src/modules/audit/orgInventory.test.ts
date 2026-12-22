@@ -15,6 +15,7 @@ import type { AuditLogEntry, ForgeExecutionResult } from '@sandforge/shared';
 
 import { organizationKey } from '../checkpoint/OrgCheckpointStore.js';
 import { nodeRunJournal } from '../forge/ForgeRunJournal.js';
+import { lockForgeRun } from '../forge/ForgeRunLock.js';
 import { SasPathGuard, findRepoRoot } from '../frozendataset/SasPathGuard.js';
 import {
   leavesSome,
@@ -25,6 +26,7 @@ import {
   type InventoryPlaces,
 } from './orgInventory.js';
 import {
+  cloneKilledDuringCall,
   cloneRan,
   envSeeded,
   fakeId,
@@ -33,6 +35,7 @@ import {
   muteJournal,
   takenBackLoad,
   removedFromJournal,
+  replayed,
   runFile,
   savedConfigFolder,
   usersRun,
@@ -462,6 +465,78 @@ describe('readOrgInventory: clones', () => {
     expect((await read()).rows).toEqual([]);
   });
 
+  it('says a clone at work runs now, and offers no line to take it back', async () => {
+    const path = await cloneRan(journal, 'clone-now', ORG, [['Account', fakeId('001', 1)]], false);
+    const held = lockForgeRun(path, {
+      journalId: 'clone-now',
+      ranFrom: 'commandLine',
+      target: 'TGT',
+    });
+    if (!('lock' in held)) throw new Error('the journal is held');
+
+    const [row] = (await read()).rows;
+    held.lock.release();
+    const [once] = (await read()).rows;
+
+    expect(row).toMatchObject({ state: 'running', takeBack: { none: 'running' } });
+    expect(once).toMatchObject({
+      state: 'unfinished',
+      takeBack: {
+        command: { tool: 'clone', words: ['--remove', path, '--target', 'TGT', '--preview'] },
+      },
+    });
+  });
+
+  it('says a clone under removal as before, its records going', async () => {
+    const path = await cloneRan(journal, 'clone-going', ORG, [['Account', fakeId('001', 1)]]);
+    const held = lockForgeRun(path, {
+      journalId: 'clone-going',
+      ranFrom: 'commandLine',
+      removes: true,
+    });
+    if (!('lock' in held)) throw new Error('the journal is held');
+
+    const [row] = (await read()).rows;
+    held.lock.release();
+
+    expect(row?.state).toBe('ended');
+  });
+
+  it('says a clone of the panel at work runs now: one begun, and one taken up again', async () => {
+    const begun = await cloneRan(
+      storage,
+      'forge-begun',
+      ORG,
+      [['Account', fakeId('001', 1)]],
+      false,
+    );
+    const resumed = await cloneRan(storage, 'forge-resumed', ORG, [['Account', fakeId('001', 2)]]);
+    const history = [
+      {
+        forgeId: 'forge-earlier',
+        journalId: 'forge-resumed',
+        targetOrgId: ORG,
+        timestamp: '2026-12-02T10:00:00.000Z',
+        duration: 60_000,
+        status: 'partial',
+        remapInJournal: true,
+        idRemapByObject: [{ objectApiName: 'Account', created: 1, linked: 0 }],
+      },
+    ] as unknown as ForgeExecutionResult[];
+    const locks = [
+      lockForgeRun(begun, { journalId: 'forge-begun', ranFrom: 'editor' }),
+      lockForgeRun(resumed, { journalId: 'forge-resumed', ranFrom: 'editor', resumes: true }),
+    ];
+
+    const { rows } = await read({ panelStorage: storage, panelForgeHistory: history });
+    for (const held of locks) if ('lock' in held) held.lock.release();
+
+    expect(rows.map((row) => [row.runId, row.state, row.takeBack])).toEqual([
+      ['forge-earlier', 'running', { none: 'running' }],
+      ['forge-begun', 'running', { none: 'running' }],
+    ]);
+  });
+
   it('counts the panel’s clones as its history and its plans keep them, a run whose ids are in a journal gone left out', async () => {
     const history = [
       {
@@ -511,6 +586,175 @@ describe('readOrgInventory: clones', () => {
       ['older', [{ objectApiName: 'Contact', left: 2 }], { page: 'forge' }],
     ]);
     expect(rows[0]?.until).toEqual({ at: '2026-12-02T09:59:50.000Z', clock: 'org' });
+  });
+});
+
+describe('readOrgInventory: a clone stopped during a call', () => {
+  const CALL = { objectApiName: 'Account', rows: 200, at: '2026-12-02T09:01:30.000Z' };
+
+  it('lists a clone killed during its first call, no record in its journal, with the removal that looks for its rows', async () => {
+    const path = await cloneKilledDuringCall(journal, 'clone-first', ORG, CALL);
+    const before = readFileSync(path, 'utf8');
+
+    const { rows } = await read();
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      runId: 'clone-first',
+      state: 'unfinished',
+      objects: [],
+      inFlightCall: CALL,
+      takeBack: {
+        command: { tool: 'clone', words: ['--remove', path, '--target', 'TGT', '--preview'] },
+      },
+    });
+    expect(rows[0] && leavesSome(rows[0])).toBe(true);
+    expect(readFileSync(path, 'utf8')).toBe(before);
+  });
+
+  it('names the call beside the records of a clone killed later, a Bulk API job by its id', async () => {
+    const job = fakeId('750', 1);
+    await cloneKilledDuringCall(journal, 'clone-call', ORG, CALL, [['Account', fakeId('001', 1)]]);
+    await cloneKilledDuringCall(journal, 'clone-job', ORG, { ...CALL, job }, [
+      ['Account', fakeId('001', 2)],
+    ]);
+
+    const { rows } = await read();
+    const call = rows.find((row) => row.runId === 'clone-call');
+    const sent = rows.find((row) => row.runId === 'clone-job');
+
+    expect(call).toMatchObject({
+      objects: [{ objectApiName: 'Account', left: 1 }],
+      inFlightCall: CALL,
+    });
+    expect(call).not.toHaveProperty('jobsUnanswered');
+    expect(sent).toMatchObject({ jobsUnanswered: [{ job, ...CALL }] });
+    expect(sent).not.toHaveProperty('inFlightCall');
+  });
+
+  it('names no call of a clone that ended, nor of one of the org before its refresh', async () => {
+    await cloneRan(journal, 'clone-ended', ORG, [['Account', fakeId('001', 1)]]);
+    await cloneKilledDuringCall(journal, 'clone-former', FORMER, CALL);
+
+    const { rows } = await read({}, org({ formerOrganizationIds: [FORMER] }));
+
+    expect(rows.map((row) => row.runId)).toEqual(['clone-ended']);
+    expect(rows[0]).not.toHaveProperty('inFlightCall');
+  });
+
+  it('lists the panel’s clone killed during its first call, before and after the Forge page took it in', async () => {
+    await cloneKilledDuringCall(storage, 'panel-first', ORG, CALL);
+    const interrupted = {
+      forgeId: 'panel-first',
+      journalId: 'panel-first',
+      targetOrgId: ORG,
+      timestamp: '2026-12-02T09:00:00.000Z',
+      duration: 0,
+      status: 'partial',
+      interrupted: true,
+      idRemapTable: {},
+      idRemapExisting: [],
+      idRemapCreated: [],
+    } as unknown as ForgeExecutionResult;
+
+    const left = (await read({ panelStorage: storage })).rows;
+    const takenIn = (await read({ panelStorage: storage, panelForgeHistory: [interrupted] })).rows;
+
+    for (const rows of [left, takenIn]) {
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        runId: 'panel-first',
+        state: 'unfinished',
+        objects: [],
+        inFlightCall: CALL,
+        takeBack: { page: 'forge' },
+      });
+    }
+  });
+});
+
+describe('readOrgInventory: the replays of a checkpoint', () => {
+  const CHECKPOINT = 'ck-20261110-091400-a1b2';
+
+  it('lists what the replays of a checkpoint created, with the removal that takes them all back', async () => {
+    replayed(journal, OTHER, CHECKPOINT, ORG, {
+      Account: [fakeId('001', 1), fakeId('001', 2)],
+      Contact: [fakeId('003', 1)],
+    });
+    replayed(journal, OTHER, 'ck-20261111-091400-a1b2', FORMER, { Account: [fakeId('001', 9)] });
+
+    const { rows, unread } = await read();
+
+    expect(unread).toEqual([]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      kind: 'replay',
+      module: 'checkpoint',
+      runId: CHECKPOINT,
+      state: 'ended',
+      startedAt: '2026-12-02T14:59:00.000Z',
+      endedAt: '2026-12-02T15:00:00.000Z',
+      objects: [
+        { objectApiName: 'Account', left: 2 },
+        { objectApiName: 'Contact', left: 1 },
+      ],
+      takeBack: {
+        command: {
+          tool: 'checkpoint',
+          words: ['replay', '--checkpoint', CHECKPOINT, '--target', 'TGT', '--remove', '--preview'],
+        },
+      },
+    });
+    // The ids, for a recount to read.
+    expect(rows[0]?.ids.get('Account')).toEqual([fakeId('001', 1), fakeId('001', 2)]);
+  });
+
+  it('says a replay into the org before its refresh gone with it, and lists none taken back whole', async () => {
+    replayed(journal, OTHER, CHECKPOINT, FORMER, { Account: [fakeId('001', 1)] });
+    replayed(journal, OTHER, 'ck-20261111-091400-a1b2', ORG, { Account: [] });
+
+    const { rows } = await read({}, org({ formerOrganizationIds: [FORMER] }));
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      runId: CHECKPOINT,
+      state: 'beforeRefresh',
+      takeBack: { none: 'beforeRefresh' },
+    });
+  });
+
+  it('lists a replay killed during its first call by that call, until the file that names it is deleted', async () => {
+    const folder = replayed(journal, OTHER, CHECKPOINT, ORG, {});
+    rmSync(join(folder, `referenceid-mapping.${organizationKey(ORG)}.json`));
+    const file = killedLoadJournal(folder, ORG, '2026-12-03T10:00:00.000Z', [
+      { at: '2026-12-03T10:01:00.000Z', object: 'Contact', sending: 150 },
+    ]);
+
+    const { rows } = await read();
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      kind: 'replay',
+      state: 'unfinished',
+      objects: [],
+      inFlightCall: { objectApiName: 'Contact', rows: 150, at: '2026-12-03T10:01:00.000Z' },
+      takeBack: {},
+    });
+    expect(rows[0]).not.toHaveProperty('endedAt');
+    rmSync(file);
+    expect((await read()).rows).toEqual([]);
+  });
+
+  it('says once, by the folder of them all, that a replay does not read, the others listed', async () => {
+    const broken = replayed(journal, OTHER, CHECKPOINT, ORG, { Account: [fakeId('001', 1)] });
+    writeFileSync(join(broken, `referenceid-mapping.${ORG}.json`), '{ not json');
+    replayed(journal, OTHER, 'ck-20261111-091400-a1b2', ORG, { Account: [fakeId('001', 2)] });
+
+    const { rows, unread } = await read();
+
+    expect(rows.map((row) => row.runId)).toEqual(['ck-20261111-091400-a1b2']);
+    expect(unread).toHaveLength(1);
+    expect(unread[0]).toMatchObject({ store: 'replays', folder: join(journal, 'replays') });
   });
 });
 
@@ -702,6 +946,49 @@ describe('readOrgInventory: Frozen loads, users, environments, mutes', () => {
     expect(rows.filter((row) => row.runId === 'env-seed-1')).toEqual([]);
     expect(rows.find((row) => row.runId === 'gone')).toBeUndefined();
     expect(rows.filter((row) => row.runId === 'env-seed-2')).toEqual([]);
+  });
+
+  it('lists a clone an environment applied under it and nowhere else, one still at work and one of the org before its refresh among them', async () => {
+    const clonedIn = async (organizationId: string, env: string, ended: boolean) => {
+      const path = await cloneRan(
+        journal,
+        `clone-${env}`,
+        organizationId,
+        [['Account', fakeId('001', 1)]],
+        ended,
+      );
+      envSeeded(journal, organizationId, env, 'none', 'applied');
+      const folder = join(journal, 'env', organizationKey(organizationId), env);
+      const state = JSON.parse(readFileSync(join(folder, 'state.json'), 'utf8')) as {
+        resources: Record<string, { kind: string; runs: Array<Record<string, unknown>> }>;
+      };
+      const resource = state.resources['contacts'];
+      if (!resource) throw new Error('no resource');
+      resource.kind = 'forge';
+      const [run] = resource.runs;
+      const summary = 'runs/contacts/1.summary.json';
+      Object.assign(run ?? {}, { script: 'sandforge-clone', summary });
+      mkdirSync(join(folder, 'runs', 'contacts'), { recursive: true });
+      writeFileSync(join(folder, 'state.json'), JSON.stringify(state));
+      writeFileSync(join(folder, summary), JSON.stringify({ journal: path }));
+      return path;
+    };
+    const path = await clonedIn(ORG, 'now', false);
+    await clonedIn(FORMER, 'before', true);
+    const held = lockForgeRun(path, { journalId: 'clone-now', ranFrom: 'commandLine' });
+
+    const { rows } = await read({}, org({ formerOrganizationIds: [FORMER] }));
+    if ('lock' in held) held.lock.release();
+
+    expect(
+      rows.map((row) => [row.kind, row.runId, row.runs?.map((run) => [run.runId, run.state])]),
+    ).toEqual([
+      ['environment', 'now', [['clone-now', 'running']]],
+      ['environment', 'before', [['clone-before', 'beforeRefresh']]],
+    ]);
+    expect(JSON.stringify(publicInventoryOf({ ...(await read()), rows }))).not.toContain(
+      '"journal"',
+    );
   });
 
   it('never lists the run of an environment destroyed as a run of the command line, its removal kept by the environment', async () => {

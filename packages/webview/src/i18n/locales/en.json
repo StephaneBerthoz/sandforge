@@ -4081,6 +4081,7 @@
       "header": "As this machine keeps it. Runs of other machines, CI jobs and teammates are not here.",
       "unreadable": "What is left in the org could not be read: {{error}}",
       "nothingLeft": "Nothing left in {{org}}, as this machine keeps it.",
+      "nothingFound": "Nothing found under the names of {{org}}: its Organization Id is not known here, and what is filed under it was not looked for. Connect the org again for it to be read.",
       "summary": "Left in {{org}}, as this machine keeps it — runs: {{runs}}, records: {{records}}.",
       "kinds": {
         "seed": "Seed runs",
@@ -4090,6 +4091,7 @@
         "frozen": "Frozen Dataset loads",
         "users": "Runs of sandforge users",
         "environment": "Environments",
+        "replay": "Checkpoint replays",
         "mute": "Assignments a mute made and did not take back"
       },
       "states": {
@@ -4109,6 +4111,8 @@
       "inFlightCallPage": "Its page's removal, with Sweep first ticked, settles it once its sweep finds nothing of it left in the call's window; until then it stays named here.",
       "inFlightCallPageSync": "Its page's removal, with Sweep first ticked, lists what the run's user created then; once nothing of it is left in the call's window, the call is settled and named no more.",
       "undatedCallLine": "Nothing of its load is left in the org to date the call's window, and no sweep can check it. Look for its records among those the load's user created from then; once that is done, its removal with --accept-unread-call {{call}} settles it at your word, deleting nothing.",
+      "forgeCall": "The removal of the clone looks for those rows in the org first, and takes the ones it finds with the rest.",
+      "replayCallLine": "No record it named is left in the org. Look for its records among those the replay's user created from then; once that is done, delete the referenceid-mapping.*.load-*.ndjson file of the folder {{folder}}, in replays/ of this machine's SandForge folder: the call is then named no more.",
       "brokenCall": "A call of {{object}} broke once it was out — rows: {{rows}}, sent {{at}}. What the org took of it is in no file.",
       "jobUnanswered": "Bulk API job {{job}} of {{object}} — rows: {{rows}}, sent {{at}}, not read back. What it wrote is in no file.",
       "jobLine": "Its removal reads the job back by its id first, and takes what it created.",

@@ -8,6 +8,7 @@ import {
   fingerprintFields,
   inFlightLines,
   inFlightTargetOf,
+  openCallsOf,
   reconcileInFlight,
   rowFingerprint,
   uncertainRows,
@@ -605,6 +606,29 @@ describe('the upsert calls a journal names no answer of, looked for by their ext
 
   it('counts an upsert call under way among the calls a journal names no answer of', () => {
     expect(callsInFlight(memoryRunFile(upsertJournal([1, 2])))).toBe(1);
+  });
+});
+
+describe('the calls a journal names no answer of', () => {
+  it('names each by its object, the rows no record is named of, and when it went; an answered one, or none, is none', () => {
+    expect(openCallsOf(memoryRunFile(journalOf([1], [2, 3])))).toEqual([
+      { objectApiName: 'Contact', rows: 2, at: SENT_AT },
+    ]);
+    expect(openCallsOf(memoryRunFile(journalOf([1], [2, 3], true)))).toEqual([]);
+    expect(openCallsOf(memoryRunFile(HEAD))).toEqual([]);
+  });
+
+  it('leaves out a row named since, and a call every row of which is', () => {
+    const disk = memoryRunFile(journalOf([], [1, 2]));
+    const store = ForgeRunStore.open(disk);
+    store.beginPart(new Date(SENT_AT));
+    store.setMapping('created', source(1), target(1), 'Contact');
+    store.flush();
+    expect(openCallsOf(disk)).toMatchObject([{ rows: 1 }]);
+
+    store.setMapping('created', source(2), target(2), 'Contact');
+    store.flush();
+    expect(openCallsOf(disk)).toEqual([]);
   });
 });
 

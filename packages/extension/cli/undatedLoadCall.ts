@@ -8,6 +8,9 @@
  * their word with the removal's `--accept-unread-call`, which deletes
  * nothing. Said in the words of a call a sweep settles, a line pointed at a
  * `--sweep-list` that shows nothing of it.
+ *
+ * The replay of a checkpoint is such a load, whose removal takes no such
+ * word: its call is named until the journal it was stopped in is deleted.
  */
 
 import { ACCEPT_UNREAD_CALL, callWord } from '../src/modules/sync/inFlightCall.js';
@@ -22,7 +25,11 @@ export function isUndatedLoadCall(row: {
   objects: readonly unknown[];
   inFlightCall?: unknown;
 }): boolean {
-  return row.module === 'frozen' && row.objects.length === 0 && row.inFlightCall !== undefined;
+  return (
+    (row.module === 'frozen' || row.module === 'checkpoint') &&
+    row.objects.length === 0 &&
+    row.inFlightCall !== undefined
+  );
 }
 
 /** A date to the minute, by this machine's clock, as the audit prints one. */
@@ -37,11 +44,23 @@ function minute(at: string): string {
  *
  * @param named - Whether the load named records before they were all taken
  *   back (a row with an end), or none (killed during its first call).
+ * @param replayOf - Of a replay, the checkpoint it is of, whose folder keeps it.
  */
 export function undatedLoadCallWords(
   call: { rows: number; objectApiName: string; at: string },
   named: boolean,
+  replayOf?: string,
 ): string {
+  if (replayOf !== undefined) {
+    return (
+      `stopped during a call of ${call.rows} ${call.objectApiName} row(s), ${minute(call.at)}, ` +
+      'and no record it named is left in the org: what the org took of that call is named ' +
+      `nowhere; look for it among the ${call.objectApiName} records the replay's user created ` +
+      'from then, and once that is done, delete the referenceid-mapping.*.load-*.ndjson file of ' +
+      `the folder ${replayOf}, in replays/ of this machine's SandForge folder, for the call to ` +
+      'be named no more'
+    );
+  }
   return (
     `stopped during a call of ${call.rows} ${call.objectApiName} row(s), ${minute(call.at)}, ` +
     (named

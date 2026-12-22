@@ -43,9 +43,13 @@ export interface RunFile {
  */
 export const RUN_FILE_MODE = 0o600;
 
-/** A journal file on disk, at `filePath`: created when it is not there, added to when it is. */
-export function nodeRunFile(filePath: string): RunFile {
-  const fd = openSync(filePath, 'a+', RUN_FILE_MODE);
+/**
+ * A journal file on disk, at `filePath`: created when it is not there, added
+ * to when it is. `readOnly` opens it as it is, for a reading that writes
+ * nothing: one that is not there is then an error.
+ */
+export function nodeRunFile(filePath: string, options: { readOnly?: true } = {}): RunFile {
+  const fd = options.readOnly ? openSync(filePath, 'r') : openSync(filePath, 'a+', RUN_FILE_MODE);
   let size = fstatSync(fd).size;
   return {
     size: () => size,

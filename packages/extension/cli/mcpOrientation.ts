@@ -52,6 +52,7 @@ import {
   type WriteOrgs,
 } from './mcpWriteOrgs.js';
 import { doctorSentence, sfIsMissing } from './sfFailure.js';
+import { cloneCallWords, isCloneCall } from './cloneOpenCall.js';
 import { isUndatedLoadCall, undatedLoadCallWords } from './undatedLoadCall.js';
 
 // ─── orgs ────────────────────────────────────────────────────────────────────
@@ -606,9 +607,10 @@ export const RUNS_LEFT_TOOL = {
   title: 'What SandForge left in an org',
   description:
     'What SandForge left in org, as this machine keeps it: each run of Seed, Forge, Sync, ' +
-    'Frozen, sandforge users, an environment or a mute that left something there, as ' +
+    'Frozen, sandforge users, a checkpoint replay, an environment or a mute that left something ' +
+    'there, as ' +
     'sandforge audit --left --json says it, with the call that takes it back (takeBack): ' +
-    'run_remove, preview: true first, then confirm; or the line a ' +
+    'run_remove, or checkpoint_replay_remove, preview: true first, then confirm; or the line a ' +
     'terminal takes it back by. ' +
     "Reads this machine, and asks sf for the org's id; reads no record, writes nothing.",
   args: z.strictObject({
@@ -732,7 +734,7 @@ export function removalOfLine(
 
 /** A call of a tool of this server, as `tools/call` takes it. */
 export interface CallOffer {
-  name: 'run_remove';
+  name: 'run_remove' | 'checkpoint_replay_remove';
   arguments: Record<string, unknown>;
 }
 
@@ -740,7 +742,7 @@ export interface CallOffer {
 export interface RunTakeBack {
   runId: string;
   module: string;
-  /** The call that says what its removal would take, deleting nothing: a Seed or a Forge run. */
+  /** The call that says what its removal would take, deleting nothing: a Seed or a Forge run, a replay. */
   preview?: CallOffer;
   /** The call that takes it back, once the person using you agrees; never one this server refuses. */
   remove?: CallOffer;
@@ -900,24 +902,55 @@ export function rowTakeBack(
       lines: [head, `  A run of the VS Code panel: its ${panel} page takes it back there.`],
     };
   }
-  if (line === undefined) {
-    return { takeBack: base, lines: [head, '  The audit names nothing that takes it back.'] };
-  }
-  const removal = REMOVED_BY_RUN_REMOVE.has(row.module) ? removalOfLine(line, platform) : undefined;
   const call = row.inFlightCall;
   // A Frozen load nothing of which dates its call's window, which no sweep
   // can check: the words of a call a sweep settles sent an agent to a
   // --sweep-list that shows nothing of it.
   const callWords =
     call !== undefined && isUndatedLoadCall(row)
-      ? `  It ${undatedLoadCallWords(call, row.endedAt !== undefined)}.`
-      : call !== undefined
-        ? `  It stopped during a call of ${call.rows} ${call.objectApiName} row(s), ` +
-          `${minute(call.at)}: what the org took of it is in no file; --sweep-list of its removal ` +
-          "shows what the run's user created then, and --sweep takes what it ties to the run, in " +
-          'a terminal: no tool of this server sweeps.'
-        : undefined;
+      ? `  It ${undatedLoadCallWords(
+          call,
+          row.endedAt !== undefined,
+          row.kind === 'replay' ? row.runId : undefined,
+        )}.`
+      : call !== undefined && isCloneCall(row)
+        ? `  It ${cloneCallWords(call)}.`
+        : call !== undefined
+          ? `  It stopped during a call of ${call.rows} ${call.objectApiName} row(s), ` +
+            `${minute(call.at)}: what the org took of it is in no file; --sweep-list of its removal ` +
+            "shows what the run's user created then, and --sweep takes what it ties to the run, in " +
+            'a terminal: no tool of this server sweeps.'
+          : undefined;
+  if (line === undefined) {
+    return {
+      takeBack: base,
+      lines: [head, callWords ?? '  The audit names nothing that takes it back.'],
+    };
+  }
   const barred = mayWriteTo(writeOrgs, org) ? undefined : barredOfferOf(writeOrgs, org);
+  if (row.kind === 'replay' && RUN_ARGUMENT.test(row.runId)) {
+    const named = { checkpoint: row.runId, target: org };
+    const said = `checkpoint_replay_remove with checkpoint "${row.runId}" and target "${org}"`;
+    return {
+      takeBack: {
+        ...base,
+        preview: { name: 'checkpoint_replay_remove', arguments: { ...named, preview: true } },
+        ...(barred === undefined
+          ? { remove: { name: 'checkpoint_replay_remove', arguments: { ...named, confirm: org } } }
+          : { barred }),
+      },
+      lines: [
+        head,
+        ...(callWords !== undefined ? [callWords] : []),
+        `  ${said}, and preview: true, says what its removal would delete, deleting nothing` +
+          (barred === undefined
+            ? `; the same call with confirm "${org}" in place of preview takes it back, once the ` +
+              'person using you has agreed.'
+            : '.'),
+        ...(barred !== undefined ? [`  ${barred}`] : []),
+      ],
+    };
+  }
   if (row.kind === 'environment') {
     // Its file is the person's to name: no call is offered with a file made up.
     const plan =
@@ -935,6 +968,7 @@ export function rowTakeBack(
       ],
     };
   }
+  const removal = REMOVED_BY_RUN_REMOVE.has(row.module) ? removalOfLine(line, platform) : undefined;
   if (
     removal === undefined ||
     removal.switches.includes('--sweep-list') ||
@@ -1043,13 +1077,20 @@ export function runsLeftSettled(
     (sum, row) => sum + row.objects.reduce((all, object) => all + object.left, 0),
     0,
   );
+  const running = rows.filter((row) => row.state === 'running').length;
   const added = [
     `What SandForge left in ${org}, as this machine keeps it, newest first, each run with what ` +
       'takes it back:',
     ...taken.flatMap((each) => each.lines),
     leaving.length === 0
-      ? `Nothing left in ${org}, as this machine keeps it.`
+      ? inventory.organizationIdKnown === false
+        ? `Nothing found under the name ${org} alone: what is filed under its Organization Id was ` +
+          'not looked for.'
+        : `Nothing left in ${org}, as this machine keeps it.`
       : `Left: ${leaving.length} run(s), ${records} record(s).`,
+    ...(running > 0
+      ? [`${running} run(s) running now: what they leave is known once they end.`]
+      : []),
     ...(unreadRows > 0
       ? [
           `${unreadRows} row(s) of the audit's answer could not be read here: its answer holds them.`,
@@ -1066,7 +1107,8 @@ export function runsLeftSettled(
     ...(inventory.organizationIdKnown === false
       ? [
           `sf could not give the Organization Id of ${org}: only the runs filed under ${org} ` +
-            'were looked for.',
+            'were looked for. Once the person using you has signed in to it again (sf org login ' +
+            'web), runs_left looks for the rest.',
         ]
       : []),
     ...(inventory.panelRead === false
@@ -1080,7 +1122,10 @@ export function runsLeftSettled(
     [DONE_EXIT]: `nothing is left in ${org}, as this machine keeps it`,
     [FAILED_EXIT]: `something is left in ${org}: each run below, with what takes it back`,
     [PARTIAL_EXIT]:
-      'a store of this machine could not be read, and nothing left was found in what was read',
+      inventory.organizationIdKnown === false && !inventory.unread?.length
+        ? `nothing left was found under the name ${org} alone: sf could not give its ` +
+          'Organization Id, which most runs are filed under'
+        : 'a store of this machine could not be read, and nothing left was found in what was read',
   };
   return {
     exitLine: `exit ${code}: ${exitWords[code] ?? 'ended on an error'}`,

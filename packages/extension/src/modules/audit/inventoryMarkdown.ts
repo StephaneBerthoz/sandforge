@@ -42,6 +42,7 @@ const VERB_OF: Readonly<Record<string, string>> = {
   frozen: 'sandforge frozen remove',
   users: 'sandforge users remove',
   env: 'sandforge env destroy',
+  checkpoint: 'sandforge checkpoint replay --remove',
   audit: 'sandforge audit --left --release-mute',
 };
 
@@ -87,7 +88,8 @@ function takeBackWords(row: InventoryRow): string {
       ? [`\`${VERB_OF[take.command.tool] ?? `sandforge ${take.command.tool}`}\``]
       : []),
   ];
-  return ways.length > 0 ? ways.join(' or ') : 'its environment';
+  if (ways.length > 0) return ways.join(' or ');
+  return row.kind === 'replay' ? 'no command: looked for by hand' : 'its environment';
 }
 
 /** The records a row leaves, summed. */
@@ -144,7 +146,9 @@ export function inventoryMarkdownOf(inventory: OrgInventory, org: string): strin
         : ' The org’s Organization Id could not be read: the runs filed under it are not looked for.'),
     '',
     leaving.length === 0
-      ? '**Nothing left**, as this machine keeps it.'
+      ? inventory.organizationIdKnown
+        ? '**Nothing left**, as this machine keeps it.'
+        : '**Nothing found** under its name alone: what is filed under its Organization Id was not looked for.'
       : `**Left: ${leaving.length} run(s), ${records} record(s).**`,
   ];
   if (inventory.rows.length > 0) {

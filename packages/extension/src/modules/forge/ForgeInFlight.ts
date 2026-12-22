@@ -875,26 +875,75 @@ function byFingerprints(
  * target, to know whether a reconciliation has anything to look for.
  */
 export function callsInFlight(file: RunFile): number {
-  return openCallsOf(file).size;
+  return unansweredCalls(file).size;
 }
 
 /** The objects of the calls {@link callsInFlight} counts, each once, in the order they went. */
 export function objectsInFlight(file: RunFile): string[] {
-  return [...new Set(openCallsOf(file).values())];
+  return [...new Set([...unansweredCalls(file).values()].map(({ call }) => call.objectApiName))];
 }
 
-/** The calls the journal names no answer of, by id, each with the object it wrote. */
-function openCallsOf(file: RunFile): Map<string, string> {
-  const open = new Map<string, string>();
+/** The calls the journal names no answer of, by id, each with the Bulk API job it went as, if one. */
+function unansweredCalls(file: RunFile): Map<string, { call: SentCall; job?: string }> {
+  const open = new Map<string, { call: SentCall; job?: string }>();
   for (const line of journalLines(file)) {
     const answered = answeredCallOf(line.text);
-    if (answered !== undefined) open.delete(answered);
-    else {
-      const call = line.text.startsWith(`["${SENT_TAG}"`) ? sentCallOf(line.text) : undefined;
-      if (call) open.set(call.callId, call.objectApiName);
+    if (answered !== undefined) {
+      open.delete(answered);
+      continue;
     }
+    const job = jobOf(line.text);
+    if (job) {
+      const sent = open.get(job.callId);
+      if (sent) sent.job = job.jobId;
+      continue;
+    }
+    const call = line.text.startsWith(`["${SENT_TAG}"`) ? sentCallOf(line.text) : undefined;
+    if (call) open.set(call.callId, { call });
   }
   return open;
+}
+
+/** An insert or upsert call a run sent that its journal names no answer of: see {@link openCallsOf}. */
+export interface OpenInsertCall {
+  objectApiName: string;
+  /** Its rows that no line of the journal names a record of. */
+  rows: number;
+  /** When it went, by the clock of the machine that sent it. */
+  at: string;
+  /** The Bulk API job it went as, when it went as one. */
+  job?: string;
+}
+
+/**
+ * The insert calls the journal `file` names no answer of, in the order they
+ * went, each with the rows of it no record is named of: what the target may
+ * hold of the run that no list of its records counts. A call whose every row
+ * is named, the run stopped before it closed it, leaves nothing unknown.
+ */
+export function openCallsOf(file: RunFile): OpenInsertCall[] {
+  const open = unansweredCalls(file);
+  if (open.size === 0) return [];
+  const unnamed = new Set(
+    [...open.values()].flatMap(({ call }) => call.rows.map((row) => row.sourceId)),
+  );
+  for (const line of journalLines(file)) {
+    const mapping = mappingOf(line.text);
+    if (mapping) unnamed.delete(mapping.sourceId);
+  }
+  return [...open.values()].flatMap(({ call, job }) => {
+    const rows = call.rows.filter((row) => unnamed.has(row.sourceId)).length;
+    return rows > 0
+      ? [
+          {
+            objectApiName: call.objectApiName,
+            rows,
+            at: new Date(call.at).toISOString(),
+            ...(job !== undefined ? { job } : {}),
+          },
+        ]
+      : [];
+  });
 }
 
 /**

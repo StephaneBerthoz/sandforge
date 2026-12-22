@@ -4081,6 +4081,7 @@
       "header": "Tel que cette machine le garde. Les runs d'autres machines, des jobs de CI et des collègues n'y sont pas.",
       "unreadable": "Ce qui reste dans l'org n'a pas pu être lu : {{error}}",
       "nothingLeft": "Rien ne reste dans {{org}}, tel que cette machine le garde.",
+      "nothingFound": "Rien trouvé sous les noms de {{org}} : son Organization Id n'est pas connu ici, et ce qui est classé dessous n'a pas été cherché. Reconnectez l'org pour qu'il soit lu.",
       "summary": "Reste dans {{org}}, tel que cette machine le garde — runs : {{runs}}, enregistrements : {{records}}.",
       "kinds": {
         "seed": "Runs de Seed",
@@ -4090,6 +4091,7 @@
         "frozen": "Chargements du jeu de données figé",
         "users": "Runs de sandforge users",
         "environment": "Environnements",
+        "replay": "Rejeux de points de contrôle",
         "mute": "Affectations qu'une mise en sourdine a faites et n'a pas reprises"
       },
       "states": {
@@ -4109,6 +4111,8 @@
       "inFlightCallPage": "Le retrait de sa page, Balayer d'abord coché, le tranche une fois que son balayage n'en trouve plus rien dans la fenêtre de l'appel ; d'ici là, il reste nommé ici.",
       "inFlightCallPageSync": "Le retrait de sa page, Balayer d'abord coché, liste ce que l'utilisateur du run a créé à ce moment-là ; une fois que plus rien n'en reste dans la fenêtre de l'appel, l'appel est tranché et n'est plus nommé.",
       "undatedCallLine": "Plus rien de son chargement ne reste dans l'org pour dater la fenêtre de l'appel, et aucun balayage ne peut la vérifier. Cherchez ses enregistrements parmi ceux que l'utilisateur du chargement a créés depuis ; cela fait, son retrait avec --accept-unread-call {{call}} le tranche sur votre parole, sans rien supprimer.",
+      "forgeCall": "Le retrait du clone cherche d'abord ces lignes dans l'org, et prend celles qu'il y trouve avec le reste.",
+      "replayCallLine": "Plus aucun enregistrement qu'il a nommé ne reste dans l'org. Cherchez les siens parmi ceux que l'utilisateur du rejeu a créés depuis ; cela fait, supprimez le fichier referenceid-mapping.*.load-*.ndjson du dossier {{folder}}, dans replays/ du dossier SandForge de cette machine : l'appel n'est alors plus nommé.",
       "brokenCall": "Un appel de {{object}} a cassé une fois parti — lignes : {{rows}}, envoyé le {{at}}. Ce que l'org en a pris n'est dans aucun fichier.",
       "jobUnanswered": "Job Bulk API {{job}} de {{object}} — lignes : {{rows}}, envoyé le {{at}}, non relu. Ce qu'il a écrit n'est dans aucun fichier.",
       "jobLine": "Son retrait relit d'abord le job par son Id, et prend ce qu'il a créé.",

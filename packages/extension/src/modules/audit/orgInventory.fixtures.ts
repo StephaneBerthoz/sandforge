@@ -118,6 +118,69 @@ export async function cloneRan(
 }
 
 /**
+ * A clone's journal under `root` whose process was killed during a call: its
+ * head, the records it created before, and the call sent, no answer to it —
+ * as a Bulk API job when `job` names one.
+ */
+export async function cloneKilledDuringCall(
+  root: string,
+  journalId: string,
+  target: string,
+  call: { objectApiName: string; rows: number; at: string; job?: string },
+  created: Array<[string, string]> = [],
+): Promise<string> {
+  const path = await cloneRan(root, journalId, target, created, false);
+  const store = nodeRunJournal(root).open(journalId);
+  const callId = store.sent(
+    call.objectApiName,
+    ['Name'],
+    Array.from({ length: call.rows }, (_, i) => ({
+      sourceId: fakeId('001', 5000 + i),
+      fingerprint: 'abcdefghijklmnop',
+    })),
+    new Date(call.at),
+  );
+  if (call.job !== undefined) store.jobOpened(callId, call.job);
+  store.flush();
+  store.close();
+  return path;
+}
+
+/**
+ * The replays of a checkpoint into `key` as their store keeps them under
+ * `root` (`<journal>/replays`): the folder of the checkpoint, and a load of it
+ * that created `records`, by object. The folder's path.
+ */
+export function replayed(
+  root: string,
+  source: string,
+  checkpointId: string,
+  key: string,
+  records: Record<string, string[]>,
+): string {
+  const folder = join(root, 'replays', organizationKey(source), checkpointId);
+  mkdirSync(folder, { recursive: true });
+  const keyed = Object.entries(records).flatMap(([object, ids]) =>
+    ids.map((id, n) => ({ object, key: `${object}-${n}`, id })),
+  );
+  writeFileSync(
+    join(folder, `referenceid-mapping.${organizationKey(key)}.json`),
+    JSON.stringify({
+      version: 1,
+      orgId: organizationKey(key),
+      updatedAt: '2026-12-02T15:00:00.000Z',
+      mapping: Object.fromEntries(keyed.map((each) => [each.key, each.id])),
+      created: Object.keys(records).map((object) => ({
+        objectApiName: object,
+        referenceIds: keyed.filter((each) => each.object === object).map((each) => each.key),
+      })),
+      load: { startedAt: '2026-12-02T14:59:00.000Z', endedAt: '2026-12-02T15:00:00.000Z' },
+    }),
+  );
+  return folder;
+}
+
+/**
  * What `sandforge clone --remove <journal>` keeps beside the journal once it
  * left `left`, and, when it kept records changed since the run, how it ended.
  */

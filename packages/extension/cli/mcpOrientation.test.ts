@@ -685,6 +685,71 @@ describe('runs_left: the call that takes each run back', () => {
     expect(lines.join('\n')).toContain('env_plan of the sandforge.yaml that declares it');
   });
 
+  it('says of a clone stopped during a call that its removal looks for the rows, and offers its preview', () => {
+    const { takeBack, lines } = taken({
+      kind: 'forge',
+      module: 'forge',
+      state: 'unfinished',
+      objects: [],
+      inFlightCall: { objectApiName: 'Account', rows: 200, at: '2026-12-01T10:03:00.000Z' },
+      takeBack: {
+        line: `${commandOf('clone')} --remove /j/forge-runs/c.ndjson --target DEV --preview`,
+      },
+    });
+
+    expect(lines.join('\n')).toContain('its removal looks for those rows in the org first');
+    expect(lines.join('\n')).not.toContain('--sweep');
+    expect(takeBack.preview?.arguments).toEqual({
+      module: 'forge',
+      org: 'DEV',
+      run: '/j/forge-runs/c.ndjson',
+      preview: true,
+    });
+  });
+
+  const REPLAY = {
+    kind: 'replay',
+    module: 'checkpoint',
+    surface: undefined,
+    runId: 'ck-20261110-091400-a1b2',
+    objects: [{ objectApiName: 'Account', left: 37 }],
+    takeBack: {
+      line: `${commandOf('checkpoint')} replay --checkpoint ck-20261110-091400-a1b2 --target DEV --remove --preview`,
+    },
+  };
+
+  it('takes the replays of a checkpoint back by checkpoint_replay_remove, its preview first', () => {
+    const { takeBack, lines } = taken(REPLAY);
+    const named = { checkpoint: 'ck-20261110-091400-a1b2', target: 'DEV' };
+
+    expect(takeBack.preview).toEqual({
+      name: 'checkpoint_replay_remove',
+      arguments: { ...named, preview: true },
+    });
+    expect(takeBack.remove).toEqual({
+      name: 'checkpoint_replay_remove',
+      arguments: { ...named, confirm: 'DEV' },
+    });
+    expect(lines.join('\n')).toContain('Account 37');
+
+    const held = taken(REPLAY, READ_ONLY);
+    expect(held.takeBack.remove).toBeUndefined();
+    expect(held.takeBack.barred).toContain('READ_ONLY');
+  });
+
+  it('says where to look for the call of a replay that names nothing left, and offers no call', () => {
+    const { takeBack, lines } = taken({
+      ...REPLAY,
+      state: 'unfinished',
+      objects: [],
+      inFlightCall: { objectApiName: 'Contact', rows: 150, at: '2026-12-01T10:03:00.000Z' },
+      takeBack: {},
+    });
+
+    expect(takeBack).toEqual({ runId: REPLAY.runId, module: 'checkpoint' });
+    expect(lines.join('\n')).toContain('look for it among the Contact records');
+  });
+
   it('says a run of the panel, a run still running and one before the refresh, and offers no call', () => {
     expect(taken({ takeBack: { panel: 'seed' } }).takeBack).toEqual({
       runId: 'seed-1',
@@ -777,6 +842,23 @@ describe('runs_left: the answer', () => {
     expect(said).toContain('Reports -> In this org lists them with these.');
   });
 
+  it('never says nothing is left when the org’s Id could not be told: nothing found by its name alone', () => {
+    const settled = runsLeftSettled(
+      'DEV',
+      3,
+      inventory([], { organizationIdKnown: false }),
+      ANY_ORG,
+      'linux',
+    );
+
+    expect(settled?.exitLine).toBe(
+      'exit 3: nothing left was found under the name DEV alone: sf could not give its ' +
+        'Organization Id, which most runs are filed under',
+    );
+    expect(settled?.added.join('\n')).not.toContain('Nothing left in DEV');
+    expect(settled?.added.join('\n')).toContain('Nothing found under the name DEV alone');
+  });
+
   it('names every kind of run the audit lists, those of sandforge users among them', () => {
     for (const kind of [
       'Seed',
@@ -784,6 +866,7 @@ describe('runs_left: the answer', () => {
       'Sync',
       'Frozen',
       'sandforge users',
+      'checkpoint replay',
       'environment',
       'mute',
     ]) {

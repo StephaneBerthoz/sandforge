@@ -17,18 +17,21 @@ import {
 } from './sandforge-audit.js';
 import { appendDiskAuditEntry } from '../src/modules/audit/diskAuditTrail.js';
 import {
+  cloneKilledDuringCall,
   cloneRan,
   envSeeded,
   fakeId,
   frozenLoad,
   muteJournal,
   removedFromJournal,
+  replayed,
   runFile,
   usersRun,
 } from '../src/modules/audit/orgInventory.fixtures.js';
 import { readOrgInventory } from '../src/modules/audit/orgInventory.js';
 import { journalRemovalPlan } from '../src/modules/forge/cloneRunRemovals.js';
 import { nodeRunJournal } from '../src/modules/forge/ForgeRunJournal.js';
+import { lockForgeRun } from '../src/modules/forge/ForgeRunLock.js';
 import { organizationKey } from '../src/modules/checkpoint/OrgCheckpointStore.js';
 import {
   parseRemoveArgs as cloneRemoveArgs,
@@ -40,6 +43,7 @@ import { parseRemoveArgs as syncRemoveArgs } from './sandforge-sync.js';
 import { parseArgs as frozenArgs } from './sandforge-frozen.js';
 import { parseArgs as usersArgs } from './sandforge-users.js';
 import { parseArgs as envArgs } from './sandforge-env.js';
+import { parseArgs as checkpointArgs } from './sandforge-checkpoint.js';
 
 const TARGET = '00D000000000001AAA';
 const OTHER = '00D000000000002AAA';
@@ -451,6 +455,87 @@ describe('--left', () => {
 
     expect(out).toContain('Nothing left in TGT, as this machine keeps it.');
     expect(process.exitCode ?? 0).toBe(0);
+  });
+
+  it('says a clone at work runs now, with no line that takes it back, and how many run', async () => {
+    const clone = await cloneRan(dir, 'clone-1', ORG, [['Account', fakeId('001', 1)]], false);
+    const held = lockForgeRun(clone, { journalId: 'clone-1', ranFrom: 'commandLine' });
+
+    await main(argv('--org', 'TGT', '--left'), deps());
+    if ('lock' in held) held.lock.release();
+
+    expect(out).toContain('running now: never taken back while it runs');
+    expect(out).not.toContain('take back:');
+    expect(out).toContain('1 run(s) running now: what they leave is known once they end.');
+    expect(process.exitCode ?? 0).toBe(0);
+  });
+
+  it('exits 1 on a clone killed during its first call, and says its removal looks for the call’s rows', async () => {
+    const clone = await cloneKilledDuringCall(dir, 'clone-1', ORG, {
+      objectApiName: 'Account',
+      rows: 200,
+      at: '2026-12-02T09:01:30.000Z',
+    });
+
+    await main(argv('--org', 'TGT', '--left'), deps());
+
+    expect(out).toContain(
+      'stopped during a call of 200 Account row(s), 2026-12-02 09:01, whose answer never came ' +
+        'back: its removal looks for those rows in the org first',
+    );
+    expect(out).not.toContain('--sweep-list');
+    expect(out).toContain(
+      `take back: ${takeBackLine({ tool: 'clone', words: ['--remove', clone, '--target', 'TGT', '--preview'] })}`,
+    );
+    expect(out).toContain('Left: 1 run(s), 0 record(s).');
+    expect(process.exitCode).toBe(1);
+    // The line is one the removal takes: the journal names no record, and is read.
+    const summary = await runSummaryOfFile(clone, readFileSync(clone, 'utf8'), 'TGT');
+    expect(summary).not.toHaveProperty('refusal');
+  });
+
+  it('exits 1 on what the replays of a checkpoint left, with the line that takes them back', async () => {
+    const checkpointId = 'ck-20261110-091400-a1b2';
+    replayed(dir, OTHER, checkpointId, ORG, {
+      Account: Array.from({ length: 37 }, (_, i) => fakeId('001', i + 1)),
+    });
+
+    await main(argv('--org', 'TGT', '--left'), deps());
+
+    expect(out).toContain('left: Account 37');
+    const line = {
+      tool: 'checkpoint' as const,
+      words: ['replay', '--checkpoint', checkpointId, '--target', 'TGT', '--remove', '--preview'],
+    };
+    expect(out).toContain(`take back: ${takeBackLine(line)}`);
+    expect(checkpointArgs(argv(...line.words))).toMatchObject({
+      replay: { action: 'remove', checkpoint: checkpointId, target: 'TGT', preview: true },
+    });
+    expect(process.exitCode).toBe(1);
+  });
+
+  it('never says nothing is left when sf could not give the Organization Id: nothing found by the name alone, exit 3', async () => {
+    await cloneRan(dir, 'clone-1', ORG, [['Account', fakeId('001', 1)]]);
+
+    await main(
+      argv('--org', 'TGT', '--left'),
+      deps({
+        organizationIdOf: () => Promise.reject(new Error('No authorization information found')),
+      }),
+    );
+
+    expect(out).not.toContain('Nothing left');
+    expect(out).toContain(
+      'Nothing found under the name TGT alone: what is filed under its Organization Id was not looked for.',
+    );
+    expect(process.exitCode).toBe(3);
+
+    // The way it names: the org's own id finds the clone.
+    out = '';
+    process.exitCode = undefined;
+    await main(argv('--org', ORG, '--left'), deps());
+    expect(out).toContain('clone-1');
+    expect(process.exitCode).toBe(1);
   });
 
   it('exits 3 when a store could not be read and nothing left was found in the others', async () => {

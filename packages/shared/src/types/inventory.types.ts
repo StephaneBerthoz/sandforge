@@ -26,6 +26,8 @@ export type InventoryKind =
   | 'users'
   /** An environment applied by `sandforge env`, the runs it applied under it. */
   | 'environment'
+  /** The replays of a checkpoint into the org, all together: one removal takes them all back. */
+  | 'replay'
   /** The permission set assignments a run's mute of the org's automation made, and did not take back. */
   | 'mute';
 
@@ -60,10 +62,11 @@ export interface InventoryObject {
 
 /**
  * A command of the `sandforge` package that takes a run back: `audit` takes
- * back the assignments of a mute that no longer holds (`--release-mute`).
+ * back the assignments of a mute that no longer holds (`--release-mute`), and
+ * `checkpoint` the replays of a checkpoint (`replay --remove`).
  */
 export type InventoryTool =
-  'seed' | 'sync' | 'clone' | 'frozen' | 'users' | 'env' | 'cleanup' | 'audit';
+  'seed' | 'sync' | 'clone' | 'frozen' | 'users' | 'env' | 'checkpoint' | 'cleanup' | 'audit';
 
 /** How a row is taken back, by its module's own removal: never all at once. */
 export interface InventoryTakeBack {
@@ -102,7 +105,7 @@ export interface InventoryJobUnanswered {
 /** One run, or one environment, and what it left. */
 export interface InventoryRow {
   kind: InventoryKind;
-  /** The module that wrote it: `seed`, `sync`, `forge`, `frozen`, `users`, `env`. */
+  /** The module that wrote it: `seed`, `sync`, `forge`, `frozen`, `users`, `env`, `checkpoint`. */
   module: string;
   /**
    * Where it was started; absent where the store does not say: a Frozen sas
@@ -111,8 +114,8 @@ export interface InventoryRow {
   surface?: InventorySurface;
   /**
    * The run as its store names it — its run id, its journal's, the name of
-   * an environment, the number of a run of `sandforge users` —, never a
-   * record Id.
+   * an environment, the number of a run of `sandforge users`, the id of the
+   * checkpoint replayed —, never a record Id.
    */
   runId: string;
   /** Of a Seed run, the way it wrote: a CSV import, a clone from another org. */
@@ -134,11 +137,12 @@ export interface InventoryRow {
   /** Of a run of `sandforge users` a removal took back in part: how it ended, and the changes it kept. */
   lastRemoval?: { status: string; kept: number };
   /**
-   * Of a Seed or Sync run that stopped during a REST call: the call's object,
-   * its rows and when it went, by this machine's clock. What the org took of
-   * it is in no file, and `--sweep-list` shows what the run's user created
-   * then; once a sweep, or its listing, finds nothing of it left in its
-   * window, the run names it no more.
+   * Of a run that stopped during a REST call: the call's object, its rows and
+   * when it went, by this machine's clock. What the org took of it is in no
+   * file. Of a Seed or Sync run, `--sweep-list` shows what the run's user
+   * created then; once a sweep, or its listing, finds nothing of it left in
+   * its window, the run names it no more. A clone's removal looks for the
+   * rows of the call in the org itself, and of several names the first.
    */
   inFlightCall?: {
     objectApiName: string;
@@ -151,7 +155,7 @@ export interface InventoryRow {
     broke?: true;
   };
   /**
-   * Of a Seed or Sync run: the Bulk API jobs the org opened for it that no
+   * Of a Seed or Sync run, or a clone: the Bulk API jobs the org opened for it that no
    * line of its file answers, whether it ended or not — killed, or ended by
    * an error, while one ran. A job runs on to its end on the org's side, and
    * what it wrote is in no file: its removal reads it back by its id first,

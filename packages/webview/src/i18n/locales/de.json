@@ -4081,6 +4081,7 @@
       "header": "So, wie dieser Rechner es aufbewahrt. Läufe anderer Rechner, von CI-Jobs und Kollegen sind hier nicht enthalten.",
       "unreadable": "Was in der Org verblieben ist, konnte nicht gelesen werden: {{error}}",
       "nothingLeft": "In {{org}} ist nichts verblieben, so wie dieser Rechner es aufbewahrt.",
+      "nothingFound": "Unter den Namen von {{org}} wurde nichts gefunden: Ihre Organization Id ist hier nicht bekannt, und was darunter abgelegt ist, wurde nicht gesucht. Verbinden Sie die Org erneut, damit sie gelesen wird.",
       "summary": "In {{org}} verblieben, so wie dieser Rechner es aufbewahrt — Läufe: {{runs}}, Datensätze: {{records}}.",
       "kinds": {
         "seed": "Seed-Läufe",
@@ -4090,6 +4091,7 @@
         "frozen": "Ladevorgänge des eingefrorenen Datasets",
         "users": "Läufe von sandforge users",
         "environment": "Umgebungen",
+        "replay": "Wiedergaben von Prüfpunkten",
         "mute": "Zuweisungen, die eine Stummschaltung angelegt und nicht zurückgenommen hat"
       },
       "states": {
@@ -4109,6 +4111,8 @@
       "inFlightCallPage": "Die Entfernung auf seiner Seite klärt ihn, mit Zuerst aufräumen angehakt, sobald ihr Aufräumen im Fenster des Aufrufs nichts mehr davon findet; bis dahin bleibt er hier genannt.",
       "inFlightCallPageSync": "Die Entfernung auf seiner Seite listet, mit Zuerst aufräumen angehakt, was der Benutzer des Laufs damals erstellt hat; sobald im Fenster des Aufrufs nichts mehr davon übrig ist, ist der Aufruf geklärt und wird nicht mehr genannt.",
       "undatedCallLine": "Von seinem Ladevorgang ist in der Org nichts mehr übrig, das das Fenster des Aufrufs datiert, und kein Aufräumen kann es prüfen. Suchen Sie seine Datensätze unter denen, die der Benutzer des Ladevorgangs seitdem erstellt hat; danach klärt seine Entfernung mit --accept-unread-call {{call}} ihn auf Ihr Wort, ohne etwas zu löschen.",
+      "forgeCall": "Die Entfernung des Klons sucht diese Zeilen zuerst in der Org und nimmt die gefundenen mit dem Rest zurück.",
+      "replayCallLine": "Von den Datensätzen, die sie benannt hat, ist in der Org keiner mehr übrig. Suchen Sie die übrigen unter denen, die der Benutzer der Wiedergabe seitdem erstellt hat; danach löschen Sie die Datei referenceid-mapping.*.load-*.ndjson im Ordner {{folder}}, unter replays/ im SandForge-Ordner dieses Rechners: Der Aufruf wird dann nicht mehr genannt.",
       "brokenCall": "Ein Aufruf von {{object}} brach nach dem Senden ab — Zeilen: {{rows}}, gesendet {{at}}. Was die Org davon übernommen hat, steht in keiner Datei.",
       "jobUnanswered": "Bulk-API-Job {{job}} von {{object}} — Zeilen: {{rows}}, gesendet {{at}}, nicht zurückgelesen. Was er geschrieben hat, steht in keiner Datei.",
       "jobLine": "Seine Entfernung liest den Job zuerst über seine Id zurück und nimmt, was er erstellt hat.",

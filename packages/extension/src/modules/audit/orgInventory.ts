@@ -21,6 +21,7 @@
  * <sas>/referenceid-mapping.<org>.json        the Frozen loads
  * <journal>/users/<Organization Id>/run-<n>.json        sandforge users
  * <journal>/env/<Organization Id>/<env>/state.json      sandforge env, its runs under it
+ * <journal>/replays/<Organization Id>/<checkpoint>/     the replays of a checkpoint, as Frozen loads
  * <mute leases>/<Organization Id>-<User Id>.json        the assignments a mute made
  * ```
  *
@@ -36,8 +37,10 @@
  */
 
 import { readdir, readFile, stat } from 'node:fs/promises';
+import { hostname } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
+  checkpointIdSchema,
   envStateSchema,
   forgeRemovalPlanCountsLeft,
   forgeRemovalPlanLeft,
@@ -62,9 +65,13 @@ import {
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import type { ConfigEntry } from '../../core/storage/ConfigStoreBackend.js';
 import { organizationKey } from '../checkpoint/OrgCheckpointStore.js';
+import { REPLAYS_FOLDER } from '../checkpoint/replay/replayStore.js';
 import { peekMuteLeases } from '../forge/AutomationMuteLease.js';
 import { ForgeRemovalPlanStore } from '../forge/ForgeRemovalPlanStore.js';
+import { openCallsOf, type OpenInsertCall } from '../forge/ForgeInFlight.js';
 import { nodeRunJournal, withUnattributed } from '../forge/ForgeRunJournal.js';
+import { forgeRunWriting } from '../forge/ForgeRunLock.js';
+import { nodeRunFile } from '../forge/ForgeRunStore.js';
 import {
   journalRemovalPlan,
   readEarlierRemovals,
@@ -140,6 +147,8 @@ export interface HeldRow extends Omit<InventoryRow, 'runs'> {
   ids: ReadonlyMap<string, readonly string[]>;
   /** When the run last wrote, and on which clock: what a record modified since is told by. */
   until?: { at: string; clock: 'org' | 'machine' };
+  /** Of a clone of the command line, its journal: what an environment that ran it names. */
+  journal?: string;
   runs?: HeldRow[];
 }
 
@@ -280,6 +289,58 @@ function isRunning(run: SyncRunKept, self: RunWriterHost, checks: RunWriterCheck
   if (run.end !== undefined || run.writer === undefined) return false;
   if (run.writer.pid === self.pid && run.writer.hostStartedAt === self.startedAt) return true;
   return writtenElsewhere(run, self, checks);
+}
+
+/**
+ * Whether the clone that writes the journal at `path` is at work now, begun or
+ * taken up again: it holds the journal's lock. A removal holds it too, and a
+ * run it takes back is no run at work. A lock that does not read says nothing.
+ */
+function cloneAtWork(path: string, self: RunWriterHost, checks: RunWriterChecks): boolean {
+  try {
+    const holder = forgeRunWriting(path, { self: { host: hostname(), ...self }, checks });
+    return holder !== undefined && !holder.removes;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The insert calls the clone's journal at `path` names no answer of, read
+ * without a write: none of a journal that is not there.
+ */
+function cloneCallsOpen(path: string): OpenInsertCall[] {
+  try {
+    const file = nodeRunFile(path, { readOnly: true });
+    try {
+      return openCallsOf(file);
+    } finally {
+      file.close();
+    }
+  } catch (err: unknown) {
+    if (absent(err)) return [];
+    throw err;
+  }
+}
+
+/**
+ * How a clone's row names the calls it left open: the first that went as a
+ * call, and each that went as a Bulk API job, by its id. Its removal looks
+ * for the rows of them all in the org before it plans (`reconcileInFlight`).
+ */
+function openCallsOnRow(
+  open: readonly OpenInsertCall[],
+): Pick<InventoryRow, 'inFlightCall' | 'jobsUnanswered'> {
+  const call = open.find((each) => each.job === undefined);
+  const jobs = open.flatMap(({ job, objectApiName, rows, at }) =>
+    job !== undefined ? [{ job, objectApiName, rows, at }] : [],
+  );
+  return {
+    ...(call
+      ? { inFlightCall: { objectApiName: call.objectApiName, rows: call.rows, at: call.at } }
+      : {}),
+    ...(jobs.length > 0 ? { jobsUnanswered: jobs } : {}),
+  };
 }
 
 /** The surface an entry of this machine's trail says a run was started from, by the run's id. */
@@ -482,7 +543,11 @@ async function runFileRows(
 async function cliForgeRows(
   journalRoot: string,
   org: InventoryOrg,
-  surfaces: Map<string, InventorySurface>,
+  context: {
+    surfaces: Map<string, InventorySurface>;
+    self: RunWriterHost;
+    checks: RunWriterChecks;
+  },
   unread: InventoryUnread[],
 ): Promise<HeldRow[]> {
   const folder = join(journalRoot, 'forge-runs');
@@ -519,26 +584,38 @@ async function cliForgeRows(
         removalLeft: 'refusal' in earlier ? undefined : earlier.earlier?.removalLeft,
       });
       const { objects, ids } = objectsOf(left);
-      if (objects.length === 0) continue;
+      const end = await journals.lastEndAt(path);
+      const state =
+        matched === 'before'
+          ? 'beforeRefresh'
+          : cloneAtWork(path, context.self, context.checks)
+            ? 'running'
+            : end
+              ? 'ended'
+              : 'unfinished';
+      // A call the run stopped during leaves rows its journal may not name:
+      // the clone is still to take back, its first call or not.
+      const open =
+        state === 'beforeRefresh' || end?.status === 'success' ? [] : cloneCallsOpen(path);
+      if (objects.length === 0 && open.length === 0) continue;
       // A removal that kept records changed since the run asks, the next
       // time, what its plan said takes them: its line asks it too.
       const last = 'refusal' in earlier ? undefined : earlier.earlier?.lastRemoval;
-      const end = await journals.lastEndAt(path);
       const until = end?.at ?? (await stat(path)).mtime.toISOString();
-      const state = matched === 'before' ? 'beforeRefresh' : end ? 'ended' : 'unfinished';
       rows.push({
         kind: 'forge',
         module: 'forge',
-        surface: surfaces.get(read.journalId) ?? 'cli',
+        surface: context.surfaces.get(read.journalId) ?? 'cli',
         runId: read.journalId,
         startedAt: read.startedAt,
         ...(end?.at !== undefined ? { endedAt: end.at } : {}),
         state,
         objects,
         ...(last ? { lastRemoval: { status: last.status, kept: last.keptChanged } } : {}),
+        ...(state === 'running' ? {} : openCallsOnRow(open)),
         takeBack:
-          state === 'beforeRefresh'
-            ? { none: 'beforeRefresh' }
+          state === 'beforeRefresh' || state === 'running'
+            ? { none: state }
             : {
                 command: {
                   tool: 'clone',
@@ -553,6 +630,7 @@ async function cliForgeRows(
                 },
               },
         ids,
+        journal: path,
         until: { at: until, clock: 'machine' },
       });
     } catch (err: unknown) {
@@ -574,6 +652,7 @@ async function panelForgeRows(
   storage: string,
   history: readonly ForgeExecutionResult[],
   org: InventoryOrg,
+  context: { self: RunWriterHost; checks: RunWriterChecks },
   unread: InventoryUnread[],
 ): Promise<HeldRow[]> {
   let failed: string | undefined;
@@ -610,26 +689,50 @@ async function panelForgeRows(
   }
   const rows: HeldRow[] = [];
   const listed = new Set<string>();
+  const atWork = (journalId: string | undefined): boolean =>
+    journalId !== undefined &&
+    cloneAtWork(journals.pathOf(journalId), context.self, context.checks);
+  /** The calls a run that did not end a success left open, in its journal when it kept one. */
+  const openOf = (journalId: string): OpenInsertCall[] => {
+    try {
+      return cloneCallsOpen(journals.pathOf(journalId));
+    } catch (err: unknown) {
+      unread.push({
+        store: 'forge-runs',
+        folder: join(storage, 'forge-runs'),
+        reason: reasonOf(err),
+      });
+      return [];
+    }
+  };
   const row = (
-    of: Pick<ForgeExecutionResult, 'forgeId' | 'timestamp' | 'duration' | 'writtenBetween'>,
+    of: Pick<
+      ForgeExecutionResult,
+      'forgeId' | 'timestamp' | 'duration' | 'writtenBetween' | 'status' | 'interrupted'
+    >,
     counts: Array<{ objectApiName: string; count: number }>,
     records: ForgeRunObjectRecords[] | undefined,
+    journalId: string | undefined,
   ): void => {
     const objects = counts
       .filter(({ count }) => count > 0)
       .map(({ objectApiName, count }) => ({ objectApiName, left: count }));
-    if (objects.length === 0) return;
+    const open = journalId !== undefined && of.status !== 'success' ? openOf(journalId) : [];
+    if (objects.length === 0 && open.length === 0) return;
     const began = Date.parse(of.timestamp) - (of.duration || 0);
+    // A run of the history taken up again writes on, in its journal.
+    const running = atWork(journalId);
     rows.push({
       kind: 'forge',
       module: 'forge',
       surface: 'panel',
       runId: of.forgeId,
       startedAt: Number.isFinite(began) ? new Date(began).toISOString() : of.timestamp,
-      endedAt: of.timestamp,
-      state: 'ended',
+      ...(running || of.interrupted ? {} : { endedAt: of.timestamp }),
+      state: running ? 'running' : of.interrupted ? 'unfinished' : 'ended',
       objects,
-      takeBack: { page: 'forge' },
+      ...(running ? {} : openCallsOnRow(open)),
+      takeBack: running ? { none: 'running' } : { page: 'forge' },
       ids: records ? objectsOf(records).ids : new Map(),
       until: of.writtenBetween
         ? { at: of.writtenBetween.last, clock: 'org' }
@@ -647,6 +750,7 @@ async function panelForgeRows(
         ({ objectApiName, count }) => ({ objectApiName, count }),
       ),
       entry.remapInJournal ? undefined : forgeRunRecordsLeft(entry),
+      entry.journalId,
     );
   }
   for (const plan of kept) {
@@ -661,6 +765,7 @@ async function panelForgeRows(
         ...(journalGone ? { journalGone: true as const } : {}),
       }),
       plan.inJournal ? undefined : forgeRemovalPlanLeft(plan),
+      plan.inJournal?.journalId,
     );
   }
   // A run a closed window left: its journal, which the Forge page takes in
@@ -669,16 +774,19 @@ async function panelForgeRows(
     for (const read of await journals.leftOver()) {
       if (listed.has(read.journalId) || !byPanelId(org, read.targetOrgId)) continue;
       const { objects, ids } = objectsOf(withUnattributed(read.created, read.unattributed));
-      if (objects.length === 0) continue;
+      const open = cloneCallsOpen(journals.pathOf(read.journalId));
+      if (objects.length === 0 && open.length === 0) continue;
+      const running = atWork(read.journalId);
       rows.push({
         kind: 'forge',
         module: 'forge',
         surface: 'panel',
         runId: read.journalId,
         startedAt: read.startedAt,
-        state: 'unfinished',
+        state: running ? 'running' : 'unfinished',
         objects,
-        takeBack: { page: 'forge' },
+        ...(running ? {} : openCallsOnRow(open)),
+        takeBack: running ? { none: 'running' } : { page: 'forge' },
         ids,
         until: { at: read.partStartedAt, clock: 'machine' },
       });
@@ -821,6 +929,109 @@ async function frozenRows(
     unread.push({ store: 'sas', folder: sasDir, reason: reasonOf(err) });
   }
   return rows;
+}
+
+/**
+ * The replays of checkpoints into the org, the panel's and the command line's
+ * alike: a row per checkpoint, its replays together, as one removal takes
+ * them all back (`checkpoint replay --remove`), the checkpoint kept or not.
+ * Each folder is read as a sas is: a replay is a Frozen load. Left out, a
+ * replay of thousands of records read as nothing left. Those an environment
+ * made are kept with its checkpoints, and counted under it; those of a
+ * checkpoint kept with `--store` are beside it, and not read here.
+ */
+async function replayRows(
+  journalRoot: string,
+  org: InventoryOrg,
+  guard: SasPathGuard,
+  unread: InventoryUnread[],
+): Promise<HeldRow[]> {
+  const root = join(journalRoot, REPLAYS_FOLDER);
+  const rows: HeldRow[] = [];
+  const failed: InventoryUnread[] = [];
+  try {
+    for (const source of await namesIn(root)) {
+      for (const checkpointId of await namesIn(join(root, source))) {
+        if (!checkpointIdSchema.safeParse(checkpointId).success) continue;
+        const loads = await frozenRows(join(root, source, checkpointId), org, guard, false, failed);
+        for (const before of [false, true]) {
+          const row = replayRow(
+            checkpointId,
+            loads.filter((load) => (load.state === 'beforeRefresh') === before),
+            org.lineAlias,
+          );
+          if (row) rows.push(row);
+        }
+      }
+    }
+  } catch (err: unknown) {
+    failed.push({ store: REPLAYS_FOLDER, folder: root, reason: reasonOf(err) });
+  }
+  // Said once, by the folder of them all: a replay's own is named after an org.
+  const [first] = failed;
+  if (first) unread.push({ store: REPLAYS_FOLDER, folder: root, reason: first.reason });
+  return rows;
+}
+
+/** The replays of a checkpoint into the org, each a load of its folder, as one row. */
+function replayRow(
+  checkpointId: string,
+  loads: readonly HeldRow[],
+  alias: string,
+): HeldRow | undefined {
+  if (loads.length === 0) return undefined;
+  const objects = summed(loads.map((load) => load.objects));
+  const ids = new Map<string, string[]>();
+  for (const load of loads) {
+    for (const [object, some] of load.ids) ids.set(object, [...(ids.get(object) ?? []), ...some]);
+  }
+  const ascending = (dates: Array<string | undefined>): string[] =>
+    dates.filter((date): date is string => date !== undefined).sort();
+  const startedAt = ascending(loads.map((load) => load.startedAt))[0];
+  const endedAt = ascending(loads.map((load) => load.endedAt)).at(-1);
+  const until = loads
+    .flatMap((load) => (load.until ? [load.until] : []))
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+    .at(-1);
+  const inFlightCall = loads.find((load) => load.inFlightCall)?.inFlightCall;
+  const state = loads.some((load) => load.state === 'beforeRefresh')
+    ? 'beforeRefresh'
+    : loads.some((load) => load.state === 'unfinished')
+      ? 'unfinished'
+      : 'ended';
+  return {
+    kind: 'replay',
+    module: 'checkpoint',
+    runId: checkpointId,
+    ...(startedAt !== undefined ? { startedAt } : {}),
+    ...(endedAt !== undefined && state !== 'unfinished' ? { endedAt } : {}),
+    state,
+    objects,
+    ...(inFlightCall ? { inFlightCall } : {}),
+    // A replay of which nothing named is left has only its call to look for,
+    // by hand: its removal would say there is nothing to take back.
+    takeBack:
+      state === 'beforeRefresh'
+        ? { none: 'beforeRefresh' }
+        : objects.length === 0
+          ? {}
+          : {
+              command: {
+                tool: 'checkpoint',
+                words: [
+                  'replay',
+                  '--checkpoint',
+                  checkpointId,
+                  '--target',
+                  alias,
+                  '--remove',
+                  '--preview',
+                ],
+              },
+            },
+    ids,
+    ...(until ? { until } : {}),
+  };
 }
 
 /** What a run of `sandforge users` holds, by the object of each access it created. */
@@ -992,10 +1203,10 @@ async function environmentRows(
           const journal = (await summaryOf(stateDir, run.summary))?.['journal'];
           if (typeof journal !== 'string') return undefined;
           const path = resolve(journal);
-          return take(found.clones, (row) => {
-            const words = row.takeBack.command?.words ?? [];
-            return words[0] === '--remove' && resolve(words[1] ?? '') === path;
-          });
+          return take(
+            found.clones,
+            (row) => row.journal !== undefined && resolve(row.journal) === path,
+          );
         }
         if (run.script === 'sandforge-users') {
           const number = (await summaryOf(stateDir, run.summary))?.['run'];
@@ -1213,13 +1424,19 @@ export async function readOrgInventory(
   const cliRuns = await runFileRows(places.journalRoot, false, org, context, unread);
   const found: Found = {
     seeds: cliRuns.filter((row) => row.module === 'seed'),
-    clones: await cliForgeRows(places.journalRoot, org, context.surfaces, unread),
+    clones: await cliForgeRows(places.journalRoot, org, context, unread),
     users: await usersRows(places.journalRoot, org, guard, unread),
   };
   const environments = await environmentRows(places.journalRoot, org, found, guard, unread);
   const panelClones =
     places.panelStorage !== undefined
-      ? await panelForgeRows(places.panelStorage, places.panelForgeHistory ?? [], org, unread)
+      ? await panelForgeRows(
+          places.panelStorage,
+          places.panelForgeHistory ?? [],
+          org,
+          context,
+          unread,
+        )
       : [];
   const loads: HeldRow[] = [];
   for (const sasDir of [...new Set(places.sasDirs.map((dir) => resolve(dir)))]) {
@@ -1232,6 +1449,7 @@ export async function readOrgInventory(
     ...found.clones,
     ...panelClones,
     ...loads,
+    ...(await replayRows(places.journalRoot, org, guard, unread)),
     ...found.users.values(),
     ...environments,
     ...(await muteRows(places.muteLeasesDir, org, places.checks, unread)),
@@ -1256,9 +1474,10 @@ export async function readOrgInventory(
 
 /** A row as it leaves the extension: counts, objects and dates, the ids it holds left behind. */
 function publicRow(row: HeldRow): InventoryRow {
-  const { ids: _ids, until: _until, runs, ...rest } = row;
+  const { ids: _ids, until: _until, journal: _journal, runs, ...rest } = row;
   void _ids;
   void _until;
+  void _journal;
   return { ...rest, ...(runs ? { runs: runs.map(publicRow) } : {}) };
 }
 

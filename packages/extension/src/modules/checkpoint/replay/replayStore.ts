@@ -56,7 +56,7 @@ import {
 } from '../../frozendataset/SasReferenceIdMappingStore.js';
 
 /** The folder the replays are kept in, inside the commands' own. */
-const REPLAYS_FOLDER = 'replays';
+export const REPLAYS_FOLDER = 'replays';
 
 /** A replay's own file, in its folder. */
 export const REPLAY_RECORD_FILE = 'replay.json';

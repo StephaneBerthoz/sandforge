@@ -4081,6 +4081,7 @@
       "header": "Tal como lo guarda esta máquina. Las ejecuciones de otras máquinas, de jobs de CI y de compañeros no están aquí.",
       "unreadable": "No se pudo leer lo que queda en la org: {{error}}",
       "nothingLeft": "No queda nada en {{org}}, tal como lo guarda esta máquina.",
+      "nothingFound": "No se encontró nada con los nombres de {{org}}: aquí no se conoce su Organization Id, y lo archivado con él no se buscó. Vuelva a conectar la org para que se lea.",
       "summary": "Queda en {{org}}, tal como lo guarda esta máquina — ejecuciones: {{runs}}, registros: {{records}}.",
       "kinds": {
         "seed": "Ejecuciones de Seed",
@@ -4090,6 +4091,7 @@
         "frozen": "Cargas del Dataset congelado",
         "users": "Ejecuciones de sandforge users",
         "environment": "Entornos",
+        "replay": "Reproducciones de puntos de control",
         "mute": "Asignaciones que un silenciamiento hizo y no retiró"
       },
       "states": {
@@ -4109,6 +4111,8 @@
       "inFlightCallPage": "La retirada de su página, con Barrer primero marcado, la resuelve cuando su barrido ya no encuentra nada de ella en la ventana de la llamada; hasta entonces, sigue nombrada aquí.",
       "inFlightCallPageSync": "La retirada de su página, con Barrer primero marcado, lista lo que el usuario de la ejecución creó entonces; cuando ya no queda nada de ella en la ventana de la llamada, la llamada queda resuelta y no se nombra más.",
       "undatedCallLine": "No queda nada de su carga en la org que fije la ventana de la llamada, y ningún barrido puede comprobarla. Busque sus registros entre los que el usuario de la carga creó desde entonces; hecho esto, su retirada con --accept-unread-call {{call}} la resuelve bajo su palabra, sin eliminar nada.",
+      "forgeCall": "La retirada del clon busca primero esas filas en la org y toma las que encuentra con el resto.",
+      "replayCallLine": "No queda en la org ningún registro que ella nombrara. Busque los suyos entre los que el usuario de la reproducción creó desde entonces; hecho esto, elimine el archivo referenceid-mapping.*.load-*.ndjson de la carpeta {{folder}}, en replays/ de la carpeta de SandForge de esta máquina: la llamada deja de nombrarse.",
       "brokenCall": "Una llamada de {{object}} se cortó una vez enviada — filas: {{rows}}, enviada el {{at}}. Lo que la org tomó de ella no está en ningún archivo.",
       "jobUnanswered": "Job de Bulk API {{job}} de {{object}} — filas: {{rows}}, enviado el {{at}}, no releído. Lo que escribió no está en ningún archivo.",
       "jobLine": "Su retirada relee primero el job por su Id y toma lo que creó.",

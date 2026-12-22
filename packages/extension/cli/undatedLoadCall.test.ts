@@ -34,4 +34,16 @@ describe('the call of a Frozen load that nothing of the load dates', () => {
     );
     for (const words of [first, gone]) expect(words).not.toContain('--sweep-list');
   });
+
+  it('says of a replay’s call where to look and the file that names it, never a word its removal does not take', () => {
+    expect(isUndatedLoadCall({ module: 'checkpoint', objects: [], inFlightCall: CALL })).toBe(true);
+
+    const words = undatedLoadCallWords(CALL, false, 'ck-20261110-091400-a1b2');
+
+    expect(words).toContain('stopped during a call of 150 Contact row(s), 2026-12-01 10:02');
+    expect(words).toContain('referenceid-mapping.*.load-*.ndjson');
+    expect(words).toContain('the folder ck-20261110-091400-a1b2');
+    expect(words).not.toContain('--accept-unread-call');
+    expect(words).not.toContain('--sweep-list');
+  });
 });
