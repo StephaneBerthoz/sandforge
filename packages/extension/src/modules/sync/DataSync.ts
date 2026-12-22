@@ -30,6 +30,7 @@ import {
 } from './syncRowPreparation.js';
 import { syncMatchKeyOf } from '@sandforge/shared';
 import {
+  createOnlyFieldsOf,
   matchKeyFieldsOf,
   targetAccessOf,
   targetRefusalMessage,
@@ -516,17 +517,12 @@ export class DataSync {
           matchKeyRefusedReadMessage(config.objectApiName, key, err),
         );
       }
-      const updatable = target.updatable;
+      const createOnly = createOnlyFieldsOf(target);
       resolution.rows.forEach((found, k) => {
         const payload = prepared.payloads[k];
         if ('found' in found) {
           payload['Id'] = found.found;
-          if (!updatable) return;
-          for (const field of Object.keys(payload)) {
-            if (field !== 'Id' && target?.creatable.has(field) && !updatable.has(field)) {
-              delete payload[field];
-            }
-          }
+          for (const field of createOnly) delete payload[field];
         } else if ('refused' in found) {
           keyRefused.set(payload, { success: false, errors: [found.message] });
         } else if (config.operation === 'update') {
@@ -646,6 +642,7 @@ export class DataSync {
             fieldOf: unreachableFieldsOf(target.fields.filter((field) => !asRead.has(field.name))),
           }
         : undefined,
+      config.operation === 'upsert' && target ? createOnlyFieldsOf(target) : undefined,
     );
     if (run) for (const owner of retried.ownersRefused) run.links.noteOwnerRefused(owner);
 
@@ -955,6 +952,12 @@ export class DataSync {
    * form, and once more without those every form of which was refused; what
    * it went in with is counted on the run's neutralizer, field by field.
    *
+   * A row of an upsert whose key found a record the target holds is refused
+   * for the fields it takes only as a record is created (`createOnly`) — a
+   * line's opportunity and price —, whatever their value. It goes again
+   * without them, the record keeping its own: refused, every run after the
+   * first failed on each record it had created.
+   *
    * A cancel that stops a write sent again is answered, not thrown:
    * `cancelled` says so, and the outcomes and notes are those of every record
    * the writes sent. So is any other error of such a write: it only ever sent
@@ -985,6 +988,7 @@ export class DataSync {
       neutralizer: ContactPointNeutralizer;
       fieldOf: (field: string) => UnreachableField | undefined;
     },
+    createOnly: ReadonlySet<string> = new Set(),
   ): Promise<{
     outcomes: OperationOutcome[];
     notes: string[];
@@ -998,7 +1002,7 @@ export class DataSync {
     /** Each row as it was last sent. */
     const current = [...records];
     /** Per row, the kinds of refusal it was sent again for. */
-    const tried = records.map(() => new Set<'lookup' | 'fields'>());
+    const tried = records.map(() => new Set<'lookup' | 'fields' | 'createOnly'>());
     /** Per row, the lookups and the named fields it went without. */
     const lookupsLeft = records.map(() => [] as string[]);
     const fieldsLeft = records.map(() => [] as FieldToLeaveOut[]);
@@ -1010,16 +1014,31 @@ export class DataSync {
 
     /** The owners a refusal named `OwnerId` for, as the rows were first sent. */
     const ownersNamed = new Set<string>();
-    // A lookup's pass, a pass for the fields, one for each other form of a
-    // phone, and one without the fields none of whose forms was taken.
-    for (let pass = 0; pass < 2 + PHONE_FORMS && !cancelledAt; pass++) {
+    // A pass for the fields taken only as a record is created, a lookup's, a
+    // pass for the fields, one for each other form of a phone, and one without
+    // the fields none of whose forms was taken.
+    for (let pass = 0; pass < 3 + PHONE_FORMS && !cancelledAt; pass++) {
       const failedAt: number[] = [];
       const again: Record<string, unknown>[] = [];
-      /** For each row sent again: the fields a refusal named, or `null` for a lookup's. */
-      const named: Array<FieldToLeaveOut[] | null> = [];
+      /** For each row sent again, why: the fields a refusal named, or which of the other two kinds. */
+      const named: SentAgainFor[] = [];
       merged.forEach((outcome, index) => {
         if (outcome.success) return;
         const record = current[index];
+        if (
+          !tried[index].has('createOnly') &&
+          outcome.errors.some((m) => m.includes(NOT_WRITABLE_CODE)) &&
+          Object.keys(record).some((field) => createOnly.has(field) && field !== key)
+        ) {
+          failedAt.push(index);
+          again.push(
+            Object.fromEntries(
+              Object.entries(record).filter(([f]) => f === key || !createOnly.has(f)),
+            ),
+          );
+          named.push('createOnly');
+          return;
+        }
         const kept = settled[index] ?? new Set<string>();
         if (outcome.errors.some((m) => isCrossReferenceFailure(m))) {
           const owner = records[index]?.[OWNER_FIELD];
@@ -1051,7 +1070,7 @@ export class DataSync {
           if (!leftOut) return;
           failedAt.push(index);
           again.push(stripped);
-          named.push(null);
+          named.push('lookup');
           return;
         }
         // Sent again for its fields once, and again while its last send gave
@@ -1091,12 +1110,12 @@ export class DataSync {
       second.forEach((outcome, position) => {
         const at = failedAt[position];
         const fields = named[position];
-        tried[at].add(fields === null ? 'lookup' : 'fields');
-        if (fields === null) {
+        tried[at].add(typeof fields === 'string' ? fields : 'fields');
+        if (fields === 'lookup') {
           lookupsLeft[at].push(
             ...Object.keys(current[at]).filter((field) => !(field in again[position])),
           );
-        } else {
+        } else if (fields !== 'createOnly') {
           fieldsLeft[at].push(...fields);
         }
         current[at] = again[position];
@@ -1235,6 +1254,19 @@ function isCrossReferenceFailure(message: string): boolean {
   );
 }
 
+/**
+ * The code Salesforce refuses a row with for a field its call may not write:
+ * of a record it already holds, one it takes only as the record is created.
+ */
+const NOT_WRITABLE_CODE = 'INVALID_FIELD_FOR_INSERT_UPDATE';
+
+/**
+ * What a refused row is sent again for: the fields its refusal named, a lookup
+ * at a record the target does not have, or the fields the target takes only as
+ * a record is created.
+ */
+type SentAgainFor = FieldToLeaveOut[] | 'lookup' | 'createOnly';
+
 /** The owner a row carries from the source. */
 const OWNER_FIELD = 'OwnerId';
 
@@ -1291,25 +1323,35 @@ function couldNotSendAgain(
   failedAt: readonly number[],
   current: readonly Record<string, unknown>[],
   again: readonly Record<string, unknown>[],
-  named: ReadonlyArray<FieldToLeaveOut[] | null>,
+  named: readonly SentAgainFor[],
   err: unknown,
 ): string[] {
   const reason = err instanceof Error ? err.message : String(err);
   const lookups = new Set<string>();
+  const createOnly = new Set<string>();
   const fields = new Set<string>();
   let lookupRows = 0;
+  let createOnlyRows = 0;
   named.forEach((kind, position) => {
-    if (kind === null) {
-      lookupRows++;
+    if (typeof kind === 'string') {
+      if (kind === 'lookup') lookupRows++;
+      else createOnlyRows++;
       const sent = again[position];
       for (const field of Object.keys(current[failedAt[position]])) {
-        if (!(field in sent)) lookups.add(field);
+        if (!(field in sent)) (kind === 'lookup' ? lookups : createOnly).add(field);
       }
     } else {
       for (const { field } of kind) fields.add(field);
     }
   });
   return [
+    ...(createOnlyRows > 0
+      ? [
+          `${createOnlyRows} record(s) the target already holds could not be written again ` +
+            `without ${[...createOnly].sort().join(', ')}, which it takes only as a record is ` +
+            `created: ${reason}`,
+        ]
+      : []),
     ...(lookupRows > 0
       ? [
           `${lookupRows} record(s) the target refused for a lookup it does not have could not ` +
@@ -1318,7 +1360,7 @@ function couldNotSendAgain(
       : []),
     ...(fields.size > 0
       ? [
-          `${failedAt.length - lookupRows} record(s) the target refused on fields it named ` +
+          `${failedAt.length - lookupRows - createOnlyRows} record(s) the target refused on fields it named ` +
             `could not be written again without ${[...fields].sort().join(', ')}: ${reason}`,
         ]
       : []),

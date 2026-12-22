@@ -179,6 +179,20 @@ export function targetWriteFieldsOf(described: {
 }
 
 /**
+ * The fields the target takes only as a record is created — a line's
+ * opportunity, a price's product, the parent of a detail that may not move —:
+ * creatable, and not updatable. A write to a record it already holds is
+ * refused for any of them, at whatever value. None when the describe did not
+ * say what may be edited.
+ */
+export function createOnlyFieldsOf(
+  target: Pick<TargetWriteFields, 'creatable' | 'updatable'>,
+): ReadonlySet<string> {
+  const { creatable, updatable } = target;
+  return new Set(updatable ? [...creatable].filter((field) => !updatable.has(field)) : []);
+}
+
+/**
  * How a key field's values are compared and written in a statement, by the
  * field's type: text in any case, as the org compares it; a lookup by its
  * record id; a number, a checkbox and a date by value, bare.

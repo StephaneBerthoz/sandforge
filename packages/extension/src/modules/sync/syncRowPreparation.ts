@@ -52,7 +52,11 @@ import { recordTypeNameOf } from '../../core/metadata/recordTypeNames.js';
 import { namesMasterRecordType } from './RecordTypeMapper.js';
 import { mapFields } from './FieldMapping.js';
 import type { SyncRecordTypes } from './syncRecordTypes.js';
-import type { MatchKeyField, TargetWriteFields } from './targetWriteFields.js';
+import {
+  createOnlyFieldsOf,
+  type MatchKeyField,
+  type TargetWriteFields,
+} from './targetWriteFields.js';
 import type { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
 import {
   CURRENCY_FIELD,
@@ -598,6 +602,17 @@ export function prepareSyncRows(input: PrepareSyncRowsInput): PreparedSyncRows {
   const key = addressedBy(config);
   const infos = target?.recordTypes ?? [];
   const references = target?.references ?? new Set<string>();
+  // An update goes to a record the target holds, by its id: a field it takes
+  // only as a record is created had every row refused. One matched on fields
+  // keeps them until its key, which they may be part of, is read.
+  const createOnly =
+    target && config.operation === 'update' && syncMatchKeyOf(config) === undefined
+      ? createOnlyFieldsOf(target)
+      : new Set<string>();
+  const carried =
+    target && createOnly.size > 0
+      ? new Set([...target.creatable].filter((field) => !createOnly.has(field)))
+      : (target?.creatable ?? null);
   const prepared: PreparedSyncRows = {
     payloads: [],
     sentAt: [],
@@ -655,7 +670,7 @@ export function prepareSyncRows(input: PrepareSyncRowsInput): PreparedSyncRows {
       record,
       config.fieldMappings,
       config.addOnFields,
-      target?.creatable ?? null,
+      carried,
       key,
     );
     if (config.operation === 'delete') {
