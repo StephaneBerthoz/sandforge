@@ -30,6 +30,7 @@ import { askSf, type SfAnswer } from '../src/core/connection/sfRun.js';
 import { SF_ALIAS_RE } from './commandLine.js';
 import { sfDisplayFailure, SfSessionError } from './sfFailure.js';
 import { proxyFor } from '../src/core/connection/proxyFor.js';
+import { withTokenFreeIdentity } from '../src/core/connection/tokenFreeIdentity.js';
 import { startFirstCountAt } from '../src/core/precheck/orgKindLive.js';
 
 /** An authenticated org, as the `sf` CLI knows it. */
@@ -245,7 +246,7 @@ export function makeConn(org: SfOrg, env: NodeJS.ProcessEnv = process.env): Conn
     sentLoading.delete(org);
     startFirstCountAt(conn, loading);
   }
-  return conn;
+  return withTokenFreeIdentity(conn);
 }
 
 /**

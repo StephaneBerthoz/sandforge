@@ -1,3 +1,5 @@
+import { withoutSecrets } from './withoutSecrets.js';
+
 /**
  * Salesforce / jsforce error codes are `SCREAMING_SNAKE` (`INVALID_SESSION_ID`,
  * `ERROR_HTTP_503`) or, for the OAuth token endpoint, `lower_snake`
@@ -120,10 +122,19 @@ function readRawMessage(err: unknown): string {
  * `data`). An error that carries no text at all degrades to its code rather
  * than to an empty notification.
  *
+ * No secret comes with it ({@link withoutSecrets}): what is read here is shown
+ * in the panel, printed in the log of a CI job, or kept in a run's file, and
+ * an error of the network quotes the address it failed on, whatever is in it.
+ *
  * @param err - The caught error value (may be anything).
  * @returns A string message suitable for logging or user-facing display.
  */
 export function extractErrorMessage(err: unknown): string {
+  return withoutSecrets(errorText(err));
+}
+
+/** The text of {@link extractErrorMessage}, as the error holds it. */
+function errorText(err: unknown): string {
   const aggregated = readAggregatedApiErrors(err);
   if (aggregated !== undefined) return aggregated;
 

@@ -7,7 +7,7 @@ vi.mock('../src/core/connection/ConnectionHelper.js', async (importOriginal) => 
 }));
 
 import { createServer, type IncomingMessage } from 'node:http';
-import { connect, type AddressInfo, type Socket } from 'node:net';
+import { connect, createServer as createTcpServer, type AddressInfo, type Socket } from 'node:net';
 import { refreshTokenViaCli } from '../src/core/connection/ConnectionHelper.js';
 import { SfNoAnswerError } from '../src/core/connection/SfNoAnswerError.js';
 import { askSf, type SfAnswer } from '../src/core/connection/sfRun.js';
@@ -446,6 +446,43 @@ describe('the proxy a connection goes through', () => {
       setRequestDefaults(loaded);
       relay.close();
       org.close();
+    }
+  });
+});
+
+describe('the identity call of a connection', () => {
+  it('fails without the token it asked with, for a script that prints the error whole', async () => {
+    // The identity address the org names does not speak HTTP: the call fails
+    // at once, where a closed port is tried again for fifteen seconds.
+    const broken = createTcpServer((socket) => {
+      socket.once('data', () => socket.end('not http\r\n\r\n'));
+    });
+    await new Promise<void>((resolve) => broken.listen(0, '127.0.0.1', resolve));
+    const { port } = broken.address() as AddressInfo;
+    const org = createServer((_request, response) => {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({ identity: `http://127.0.0.1:${port}/id/org/user` }));
+    });
+    await new Promise<void>((resolve) => org.listen(0, '127.0.0.1', resolve));
+    try {
+      const conn = makeConn(
+        {
+          alias: 'DEV',
+          username: 'user@example.com',
+          instanceUrl: `http://127.0.0.1:${(org.address() as AddressInfo).port}`,
+          // Made up, as those of withoutSecrets.test.ts are.
+          accessToken: '00Dxx0000000001!AQfake.session.for.tests_only',
+        },
+        {},
+      );
+      const err = (await conn.identity().catch((e: unknown) => e)) as Error;
+
+      expect(err.message).toMatch(/oauth_token=<token> failed, reason: /);
+      expect(err.stack).not.toContain('AQfake');
+    } finally {
+      org.closeAllConnections();
+      org.close();
+      broken.close();
     }
   });
 });

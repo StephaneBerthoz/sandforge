@@ -36,6 +36,19 @@ describe('extractErrorMessage', () => {
     expect(extractErrorMessage({ key: 'value' })).toBe('[object Object]');
   });
 
+  it('leaves out the access token of an address the error quotes, wherever it holds it', () => {
+    // Made up, as those of withoutSecrets.test.ts are.
+    const address =
+      'https://example.com/id?oauth_token=00Dxx0000000001!AQfake.session.for.tests_only';
+    expect(extractErrorMessage(new Error(`request to ${address} failed`))).toBe(
+      'request to https://example.com/id?oauth_token=<token> failed',
+    );
+    expect(extractErrorMessage(address)).not.toContain('AQfake');
+    expect(
+      extractErrorMessage({ data: [{ errorCode: 'UNKNOWN_EXCEPTION', message: address }] }),
+    ).not.toContain('AQfake');
+  });
+
   describe('Salesforce error codes (jsforce keeps them off `message`)', () => {
     it('prefixes the API error code jsforce mirrors onto name/errorCode', () => {
       // Shape of jsforce HttpApiError: name === errorCode, message = API text.

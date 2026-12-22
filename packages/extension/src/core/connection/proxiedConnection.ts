@@ -17,6 +17,7 @@
 
 import type { Connection, ConnectionConfig } from 'jsforce';
 import { proxyFor } from './proxyFor.js';
+import { withTokenFreeIdentity } from './tokenFreeIdentity.js';
 
 /** The address a connection reaches first: its instance, else where it signs in. */
 const LOGIN_URL = 'https://login.salesforce.com';
@@ -38,5 +39,5 @@ export async function proxiedConnection(
     ...(proxy !== undefined ? { httpProxy: proxy } : {}),
   });
   if (proxy === undefined) conn._transport = new HttpProxyTransport('');
-  return conn;
+  return withTokenFreeIdentity(conn);
 }
