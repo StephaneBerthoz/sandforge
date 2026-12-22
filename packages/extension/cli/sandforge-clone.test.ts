@@ -150,6 +150,21 @@ describe('sandforge-clone flag validation', () => {
     );
   });
 
+  it.each([
+    [['--max', ''], '--max takes a whole number of records, 1 or more.'],
+    [['--max-nodes', ''], '--max-nodes takes a whole number of objects, 1 or more.'],
+    [
+      ['--depth', 'custom', '--custom-depth', ''],
+      '--custom-depth takes a whole number of levels, 1 or more.',
+    ],
+  ])(
+    'refuses %j, an unset variable of a pipeline, rather than read no cap',
+    async (flags, said) => {
+      expect(await run(argv(...flags))).toBe(2);
+      expect(stderr).toBe(`${said}\n`);
+    },
+  );
+
   it('refuses --files with --anonymize until the files are accepted as they are', async () => {
     expect(await run(argv('--anonymize', '--files'))).toBe(2);
 

@@ -2268,6 +2268,17 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     },
   ]);
 
+  // Given empty, as an unset variable of a pipeline gives it, a cap read as
+  // no cap at all.
+  for (const [flag, counted] of [
+    ['--custom-depth', 'levels'],
+    ['--max', 'records'],
+    ['--max-nodes', 'objects'],
+  ] as const) {
+    if (get(flag)?.trim() !== '') continue;
+    process.stderr.write(`${flag} takes a whole number of ${counted}, 1 or more.\n`);
+    process.exit(2);
+  }
   // A template's depth and caps, each unless its flag is given.
   const depthRaw = get('--depth') ?? template?.config.depth ?? 'custom';
   const customDepthRaw =
