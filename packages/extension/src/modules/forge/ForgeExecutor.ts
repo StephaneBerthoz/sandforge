@@ -211,7 +211,12 @@ import {
   type TableUpsertKeys,
   type WrittenWithoutFields,
 } from './stages/BatchWriter.js';
-import { draftsLeftByAStop, type StatusOwed } from './stages/DraftStatuses.js';
+import {
+  draftsLeftByAStop,
+  statusesToGiveBackNote,
+  stillDrafts,
+  type StatusOwed,
+} from './stages/DraftStatuses.js';
 import { lookupsStillEmpty, lookupsToFillInNote } from './stages/RetriedRows.js';
 import {
   ACCOUNT,
@@ -11140,30 +11145,45 @@ export class ForgeExecutor {
   }
 
   /**
-   * Owe its status to each row a call under way when an earlier part stopped
-   * wrote as a draft, found in the target since (`reconcileInFlight`): the
-   * call's answer never came, and the status the row was owed was never kept
-   * with it — found and linked to, it stayed a draft.
+   * Owe its status to each row written before as a draft and never given it
+   * back.
+   *
+   * One a call under way when an earlier part stopped wrote, found in the
+   * target since (`reconcileInFlight`): the call's answer never came, and the
+   * status the row was owed was never kept with it — found and linked to, it
+   * stayed a draft. And one the run this one retries wrote, which stopped
+   * before it gave the statuses back, or was refused some: the target is
+   * asked which are still drafts, and one that is not is left as it is.
+   * Passed over, a retry wrote the lines of an order, left it a draft and
+   * ended a success. A dry run says how many it would give back.
    */
-  private async oweStatusesFoundAfterStop(
+  private async oweStatusesOfRowsWrittenBefore(
     state: ExecutionState,
     objectApiName: string,
     rows: readonly Record<string, unknown>[],
   ): Promise<void> {
-    const { store } = state;
-    if (!store) return;
-    const found = rows.filter((row) => {
-      const id = row['Id'];
-      return typeof id === 'string' && store.wasFoundAfterStop(id);
-    });
-    if (found.length === 0) return;
-    const known = await this.lifecycleOf(state, objectApiName);
+    const { store, config } = state;
+    const found = (row: Record<string, unknown>): boolean =>
+      store?.wasFoundAfterStop(String(row['Id'])) === true;
+    const ofItsOwn = rows.filter(
+      (row) => found(row) || config.writtenBefore.byTheRunRetried(String(row['Id'])),
+    );
+    const known = ofItsOwn.length > 0 ? await this.lifecycleOf(state, objectApiName) : undefined;
     if (!known) return;
-    for (const row of found) {
-      if (!draftStartOf(row['Status'], known)) continue;
-      const targetId = state.config.writtenBefore.get(String(row['Id']));
-      if (targetId) this.oweStatus(state, objectApiName, targetId, String(row['Status']));
+    const toAsk: StatusOwed[] = [];
+    for (const row of ofItsOwn) {
+      const id = config.writtenBefore.get(String(row['Id']));
+      if (!id || !draftStartOf(row['Status'], known)) continue;
+      const status = String(row['Status']);
+      if (found(row)) this.oweStatus(state, objectApiName, id, status);
+      else toAsk.push({ objectApiName, id, status });
     }
+    const org = { queryRecords: this.deps.queryRecords, targetOrgId: state.targetOrgId };
+    const { drafts, unread } = await stillDrafts(org, objectApiName, toAsk, known);
+    if (unread) state.errors.push(unread);
+    if (drafts.length === 0) return;
+    if (config.dryRun) state.errors.push(statusesToGiveBackNote(objectApiName, drafts.length));
+    else for (const { id, status } of drafts) this.oweStatus(state, objectApiName, id, status);
   }
 
   /**
@@ -11268,9 +11288,12 @@ export class ForgeExecutor {
     // Taken off: a run that stops from here on owes none of them.
     state.statusesGiven = true;
     const batches = new Map<string, OwedStatus[]>();
+    // Once each: a retry taken up owes again what the part before it owed.
+    const told = new Set<string>();
     for (const { objectApiName, id, status } of store.statusLines()) {
       // Given back already, by a part this one takes up.
-      if (state.leftDrafts.has(id) || store.statusGiven(id)) continue;
+      if (state.leftDrafts.has(id) || store.statusGiven(id) || told.has(id)) continue;
+      told.add(id);
       const batch = batches.get(objectApiName) ?? [];
       batch.push({ id, status });
       batches.set(objectApiName, batch);
@@ -19269,7 +19292,7 @@ export class ForgeExecutor {
           fieldInfos,
           targetUpdatableSet,
         );
-        await this.oweStatusesFoundAfterStop(state, node.objectApiName, writtenBefore);
+        await this.oweStatusesOfRowsWrittenBefore(state, node.objectApiName, writtenBefore);
         if (records.length === 0 && personContacts.size === 0) {
           if (!page) {
             onProgress({

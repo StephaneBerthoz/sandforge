@@ -13,6 +13,7 @@ import {
 import { ForgeExecutor } from './ForgeExecutor.js';
 import type { ExecuteOptions, ExecutionSummary, ForgeProgressEvent } from './ForgeExecutor.js';
 import { ForgeRunStore, memoryRunFile, type RunFile } from './ForgeRunStore.js';
+import { partialSummaryOf } from './interruptedRun.js';
 import { finishedRunStatus } from './runResult.js';
 import { whatTheLineLeft } from './runRetried.js';
 
@@ -68,6 +69,29 @@ function clones(org: Org, graph: () => ForgeGraph) {
         options,
       ),
   };
+}
+
+/** Stop a run as soon as the target took the rows of `object`. */
+async function stoppedAfter(
+  org: Org,
+  object: string,
+  graph: () => ForgeGraph,
+  options: ExecuteOptions = ROOT,
+): Promise<ExecutionSummary> {
+  const insert = org.deps.insertRecords;
+  const executor = new ForgeExecutor(org.deps);
+  org.deps.insertRecords = async (at, name, rows) => {
+    const results = await insert(at, name, rows);
+    if (name === object) executor.abort();
+    return results;
+  };
+  const stopped = await executor
+    .execute(graph(), 'src', 'tgt', () => undefined, options)
+    .catch((err: unknown) => partialSummaryOf(err));
+  org.deps.insertRecords = insert;
+  org.sent.length = 0;
+  if (!stopped) throw new Error('The run held nothing when it stopped.');
+  return stopped;
 }
 
 const contactGraph = () =>
@@ -261,5 +285,157 @@ describe('ForgeExecutor, a lookup between two records the run retried wrote', ()
         ],
       }),
     ]);
+  });
+});
+
+const ORDER = '801000000000001AAA';
+const GOOD_ITEM = '802000000000001AAA';
+const BAD_ITEM = '802000000000002AAA';
+
+const orderGraph = () =>
+  graphOf(
+    [graphNode('Account', 0), graphNode('Order', 1), graphNode('OrderItem', 2)],
+    [graphEdge('Account', 'Order', true), graphEdge('Order', 'OrderItem', true)],
+  );
+
+/**
+ * An account, an activated order and its two items, against a target that
+ * refuses what the platform refuses: an item under an order past Draft, and
+ * an order past Draft without an item.
+ */
+function activatedOrder(): Org {
+  const org: Org = keptTargetOrg(
+    {
+      Account: [idField, textField('Name')],
+      Order: [
+        idField,
+        textField('Name'),
+        lookupField('AccountId', 'Account', { nillable: false }),
+        textField('Status', { nillable: false }),
+      ],
+      OrderItem: [
+        idField,
+        textField('Description'),
+        lookupField('OrderId', 'Order', { nillable: false }),
+      ],
+    },
+    {
+      Account: [{ Id: ACCOUNT, Name: 'Acme' }],
+      Order: [{ Id: ORDER, Name: 'First', AccountId: ACCOUNT, Status: 'Activated' }],
+      OrderItem: [
+        { Id: GOOD_ITEM, Description: 'good', OrderId: ORDER },
+        { Id: BAD_ITEM, Description: 'bad', OrderId: ORDER },
+      ],
+    },
+    {
+      insert: (object, row) => {
+        const order = org.rowsOf('Order').find((held) => held['Id'] === row['OrderId']);
+        return object === 'OrderItem' && order?.['Status'] !== 'Draft'
+          ? 'FIELD_INTEGRITY_EXCEPTION: the order is activated'
+          : undefined;
+      },
+      update: (object, row, held) =>
+        object === 'Order' &&
+        row['Status'] === 'Activated' &&
+        !org.rowsOf('OrderItem').some((item) => item['OrderId'] === held['Id'])
+          ? 'FAILED_ACTIVATION: an order needs a product'
+          : undefined,
+    },
+  );
+  return org;
+}
+
+describe('ForgeExecutor, an order the run retried wrote and left a draft', () => {
+  it('gets its status back once the retry of a cancelled run wrote its items', async () => {
+    const org = activatedOrder();
+    const first = await stoppedAfter(org, 'Order', orderGraph);
+    expect(org.rowsOf('Order')[0]?.['Status']).toBe('Draft');
+
+    const second = await clones(org, orderGraph).run({
+      ...retryOf(first),
+      retried: { lookupsFilledIn: false },
+    });
+
+    expect(org.rowsOf('OrderItem')).toHaveLength(2);
+    expect(org.rowsOf('Order')[0]?.['Status']).toBe('Activated');
+    expect(finishedRunStatus(second)).toBe('success');
+  });
+
+  it.each([false, true])(
+    'gets it back when the target refused it at first (journal: %s)',
+    async (journal) => {
+      const org = activatedOrder();
+      const refuse = org.rules.update;
+      org.rules.update = () => 'FIELD_CUSTOM_VALIDATION_EXCEPTION: an order needs a billing address';
+      const { run } = clones(org, orderGraph);
+      const first = await run();
+      expect(finishedRunStatus(first)).toBe('partial');
+      org.rules.update = refuse;
+      org.sent.length = 0;
+
+      const second = await run({
+        ...retryOf(first),
+        ...(journal ? { stream: { store: ForgeRunStore.open(memoryRunFile()) } } : {}),
+      });
+
+      expect(org.sent).toEqual([
+        {
+          op: 'update',
+          objectApiName: 'Order',
+          rows: [{ Id: org.rowsOf('Order')[0]?.['Id'], Status: 'Activated' }],
+        },
+      ]);
+      expect(finishedRunStatus(second)).toBe('success');
+    },
+  );
+
+  it('is said, and given nothing, when the target would not tell its status', async () => {
+    const org = activatedOrder();
+    const first = await stoppedAfter(org, 'OrderItem', orderGraph);
+    const query = org.deps.queryRecords;
+    org.deps.queryRecords = async (at, soql) => {
+      if (at === 'tgt' && soql.includes('FROM Order ')) throw new Error('SERVER_UNAVAILABLE: no');
+      return query(at, soql);
+    };
+
+    const second = await clones(org, orderGraph).run(retryOf(first));
+
+    expect(org.sent).toEqual([]);
+    expect(second.errors).toEqual([
+      expect.objectContaining({ objectApiName: 'Order', failedCount: 1, leftDraft: true }),
+    ]);
+    expect(finishedRunStatus(second)).toBe('partial');
+  });
+
+  it('is counted by a dry run, which gives none its status back', async () => {
+    const org = activatedOrder();
+    const first = await stoppedAfter(org, 'OrderItem', orderGraph);
+
+    const dry = await clones(org, orderGraph).run({ ...retryOf(first), dryRun: true });
+
+    expect(org.sent).toEqual([]);
+    expect(dry.errors.flatMap(({ samples }) => samples.map((one) => one.recordSummary))).toEqual([
+      'Order (1 left as a draft)',
+    ]);
+  });
+
+  it('is left as the target had it when the run only linked to it', async () => {
+    const org = activatedOrder();
+    const held = { Id: '801T99999999999IAA', Name: 'First', Status: 'Draft' };
+    org.rowsOf('Order').push(held);
+    const refuse = org.rules.insert;
+    org.rules.insert = (object, row) => {
+      if (object === 'Order') {
+        return `DUPLICATE_VALUE: duplicate value found: Ext__c duplicates value on record with id: ${held.Id}`;
+      }
+      return object === 'OrderItem' ? 'FIELD_CUSTOM_VALIDATION_EXCEPTION: no' : refuse?.(object, row);
+    };
+    const { run } = clones(org, orderGraph);
+    const first = await run();
+    org.rules.insert = refuse;
+
+    await run(retryOf(first));
+
+    expect(held.Status).toBe('Draft');
   });
 });
