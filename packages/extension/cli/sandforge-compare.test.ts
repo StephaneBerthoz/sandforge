@@ -135,6 +135,38 @@ describe('parseArgs', () => {
     expect(refuse('--source', 'S', '--target', 'T', '--read-budget', '2000').code).toBe(2);
   });
 
+  it('gates the settings with --fail-on-drift only when --op drift is named, not when the default sends it', () => {
+    const named = parseArgs(
+      argv('--source', 'SRC', '--target', 'TGT', '--op', 'drift', '--fail-on-drift'),
+    );
+    expect(named.driftGated).toBe(true);
+    const byDefault = parseArgs(
+      argv('--source', 'SRC', '--target', 'TGT', '--type', 'ApexClass', '--fail-on-drift'),
+    );
+    expect(byDefault.operations).toContain('drift');
+    expect(byDefault.driftGated).toBe(false);
+    expect(parseArgs(argv('--source', 'SRC', '--target', 'TGT', '--op', 'drift')).driftGated).toBe(
+      false,
+    );
+  });
+
+  it('refuses --fail-on-drift beside permissions or snapshots alone, which it gates nothing of', () => {
+    for (const op of ['permissions', 'snapshots']) {
+      const { code, message } = refuse(
+        '--source',
+        'S',
+        '--target',
+        'T',
+        '--op',
+        op,
+        '--fail-on-drift',
+      );
+      expect(code).toBe(2);
+      expect(message).toContain('--fail-on-drift gates a diff (execute), the data (data)');
+      expect(message).toContain('--op drift');
+    }
+  });
+
   it('refuses a category the page does not offer', () => {
     expect(refuse('--source', 'S', '--target', 'T', '--type', 'CustomSetting').code).toBe(2);
   });
@@ -688,6 +720,25 @@ describe('the exit code of a comparison', () => {
         true,
       ),
     ).toBe(0);
+  });
+
+  /** A drift answer with `driftCount` settings held differently and `missingCount` one org lacks. */
+  const drift = (driftCount: number, missingCount = 0) => [
+    {
+      op: 'drift' as const,
+      answer: answered('compare:drift:response', {
+        drift: { items: [], totalChecked: 5, driftCount, matchCount: 5 - driftCount, missingCount },
+      }),
+    },
+  ];
+
+  it('exits 3 on settings the two orgs hold differently with --fail-on-drift and --op drift named, where it exited 0 whatever they held', () => {
+    expect(compareExitCode(drift(7), true, true)).toBe(3);
+    expect(compareExitCode(drift(0, 1), true, true)).toBe(3);
+    expect(compareExitCode(drift(0), true, true)).toBe(0);
+    // Sent by default beside a diff, the settings are read and said, not gated.
+    expect(compareExitCode(drift(7), true, false)).toBe(0);
+    expect(compareExitCode(drift(7))).toBe(0);
   });
 
   it('refuses --validate=Type:Name, which it dropped, and a misspelt flag', () => {

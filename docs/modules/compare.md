@@ -231,7 +231,12 @@ each feature, currency, record type and custom setting the target lacks with
 the setting that changes it. With `--json`, `gaps` beside its answer counts
 them: `emptyObjects`, `features`, `currencies`, `recordTypes`,
 `customSettings` and their `total`. `--fail-on-drift` exits `3` when that
-total is above zero, as it does when a diff found a difference. [Command line & CI](../../ci-examples/README.md) lists
+total is above zero, as it does when a diff found a difference. The settings
+`--op drift` reads count only when it is named: then `--fail-on-drift` exits
+`3` on a setting the two orgs hold differently or one lacks; sent by default
+beside a diff, they are read and said. Beside `--op permissions` or
+`--op snapshots` alone, which it gates nothing of, the flag is refused, exit
+`2`. [Command line & CI](../../ci-examples/README.md) lists
 its flags and its exit codes.
 
 The diff is signed as the page signs it: + for a component only the source

@@ -44,6 +44,7 @@ import {
 } from '@sandforge/shared';
 import type {
   CompareDataComparison,
+  CompareDriftResponse,
   CompareItem,
   CompareResult,
   DeploymentComponentRef,
@@ -144,7 +145,9 @@ Options:
                          target lacks: an object or a custom setting the
                          source holds records of and the target none, a
                          feature, a currency or a record type the source's
-                         records need                                (default: off)
+                         records need, or, with --op drift named, a setting
+                         the two orgs hold differently or one lacks. Refused
+                         beside permissions or snapshots alone (default: off)
   --json                 emit what the page would receive, every other line on
                          stderr. Its messages name a component only the source
                          holds "removed" and one only the target holds "added";
@@ -181,8 +184,9 @@ was refused or was not answered in time; 2 a bad command line, or --deploy
 with no terminal to type the alias on and no --yes; 3 a validation or a
 deployment came back with no success, a component error or a failed test (a
 deployment rolled back leaves nothing in the target), or --fail-on-drift and
-a diff found differences, or data found what the target lacks; 130, 143,
-129 a run stopped by a Ctrl-C, a SIGTERM or a SIGHUP.
+a diff found differences, data found what the target lacks, or --op drift,
+named, found a setting that differs; 130, 143, 129 a run stopped by a Ctrl-C,
+a SIGTERM or a SIGHUP.
 `;
 
 /**
@@ -302,6 +306,8 @@ interface CliArgs {
   json: boolean;
   /** Exit 3 when a diff finds a component in one org only, or modified. */
   failOnDrift: boolean;
+  /** With --fail-on-drift, the settings' drift counts too: --op drift was named. */
+  driftGated: boolean;
 }
 
 /** What the line reads. */
@@ -384,6 +390,7 @@ export function parseArgs(argv: string[]): CliArgs {
       waitMs: parseWait(get, refuse),
       json: args.includes('--json'),
       failOnDrift: false,
+      driftGated: false,
     };
   }
   for (const flag of ['--yes', '--dry-run']) {
@@ -437,6 +444,22 @@ export function parseArgs(argv: string[]): CliArgs {
   if (readBudget !== undefined && !operations.includes('execute')) {
     refuse('--read-budget goes with a diff (execute), which this run does not send.');
   }
+  const failOnDrift = args.includes('--fail-on-drift');
+  // The settings count only when drift is asked for by name: sent by default
+  // beside a diff, they would fail an existing gate on an org's name.
+  const driftGated = failOnDrift && asked.includes('drift');
+  if (
+    failOnDrift &&
+    !driftGated &&
+    !operations.includes('execute') &&
+    !operations.includes('data')
+  ) {
+    // Permissions and snapshots are read and said: the gate passed whatever they held.
+    refuse(
+      '--fail-on-drift gates a diff (execute), the data (data) or the settings (--op drift), ' +
+        'none of which this run sends: permissions and snapshots are read and said.',
+    );
+  }
 
   return {
     source: source as string,
@@ -450,7 +473,8 @@ export function parseArgs(argv: string[]): CliArgs {
     storeDir: get('--store') ?? toolStoreOf('compare'),
     waitMs: parseWait(get, refuse),
     json: args.includes('--json'),
-    failOnDrift: args.includes('--fail-on-drift'),
+    failOnDrift,
+    driftGated,
   };
 }
 
@@ -883,7 +907,8 @@ export function describeAnswer(
  * validation or a deployment came back with no success, a component error or
  * a failed test, or, with `--fail-on-drift`, when a diff found a component
  * in one org only, or modified, or a comparison of the data found what the
- * target lacks of the source's; 0 otherwise. A diff is read, and said,
+ * target lacks of the source's, or, `--op drift` named (`driftGated`), a
+ * setting differs; 0 otherwise. A diff is read, and said,
  * whatever it found.
  *
  * The run exited 0 whatever it received: a check-only deployment that failed
@@ -893,6 +918,7 @@ export function describeAnswer(
 export function compareExitCode(
   results: ReadonlyArray<{ op: Sent; answer: PanelAnswer }>,
   failOnDrift = false,
+  driftGated = false,
 ): number {
   if (results.some(({ answer }) => answer.outcome !== 'answered')) return FAILED_EXIT;
   const payloadOf = (answer: PanelAnswer): Record<string, unknown> =>
@@ -907,6 +933,10 @@ export function compareExitCode(
     if (op === 'data') {
       const data = payloadOf(answer).data as CompareDataComparison | undefined;
       return data !== undefined && compareDataGaps(data).total > 0;
+    }
+    if (op === 'drift') {
+      const drift = payloadOf(answer).drift as CompareDriftResponse['payload']['drift'] | undefined;
+      return driftGated && drift !== undefined && drift.driftCount + drift.missingCount > 0;
     }
     if (op !== 'execute') return false;
     const summary = (payloadOf(answer) as unknown as Partial<CompareResult>).summary;
@@ -1250,7 +1280,7 @@ async function compareFromLine(run: CompareRun): Promise<void> {
   }
 
   answerJson();
-  endWith(compareExitCode(results, args.failOnDrift));
+  endWith(compareExitCode(results, args.failOnDrift, args.driftGated));
 }
 
 /**
