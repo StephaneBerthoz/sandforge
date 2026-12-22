@@ -4622,15 +4622,13 @@ export class SyncOrchestrator {
       if (conflicts.length > 0) {
         const resolved = this.deps.conflictResolver.resolve(conflicts, config.conflictStrategy);
 
-        const resolvedMap = new Map(resolved.map((r) => [r.recordId, r.resolvedValues]));
-
+        // What the target keeps is left out of the row, never copied into it:
+        // see `ResolvedRecord.leftToTarget`.
+        const keptBy = new Map(resolved.map((r) => [r.recordId, new Set(r.leftToTarget)]));
         finalRecords = recordsWithAddOns.map((record) => {
-          const key = String(record[addressedField] ?? '');
-          const resolvedValues = resolvedMap.get(key);
-          if (resolvedValues) {
-            return { ...record, ...resolvedValues };
-          }
-          return record;
+          const kept = keptBy.get(String(record[addressedField] ?? ''));
+          if (!kept || kept.size === 0) return record;
+          return Object.fromEntries(Object.entries(record).filter(([field]) => !kept.has(field)));
         });
       }
     }

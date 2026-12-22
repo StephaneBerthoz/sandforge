@@ -1,9 +1,17 @@
 import type { ConflictRecord, SyncConflictStrategy } from '@sandforge/shared';
 
-/** A record after conflict resolution with chosen values */
+/** How a conflict was settled. */
 export interface ResolvedRecord {
   recordId: string;
-  resolvedValues: Record<string, unknown>;
+  /**
+   * The fields settled on the target's value, which the write leaves out: the
+   * record the target holds keeps them as they are. Their values were copied
+   * into the row, and what a run does to a source's record on its way — its
+   * emails and phone numbers made fictional, its amounts converted — it did
+   * to the values the target was to keep. The other fields of the conflict go
+   * as the source holds them.
+   */
+  leftToTarget: string[];
   strategy: SyncConflictStrategy;
 }
 
@@ -20,8 +28,8 @@ export interface ResolvedRecord {
  */
 export class ConflictResolver {
   /**
-   * Resolve a list of conflicts using the specified strategy.
-   * Returns resolved records with the chosen values for each conflict.
+   * Resolve a list of conflicts using the specified strategy: for each, the
+   * fields the target keeps.
    *
    * @throws {Error} For a strategy that is not one of the four.
    */
@@ -90,24 +98,22 @@ function resolveConflict(conflict: ConflictRecord, strategy: SyncConflictStrateg
 
   switch (effectiveStrategy) {
     case 'source_wins':
-      return {
-        recordId: conflict.recordId,
-        resolvedValues: { ...conflict.sourceValues },
-        strategy: effectiveStrategy,
-      };
+      return settled(conflict, effectiveStrategy, () => false);
 
     case 'target_wins':
-      return {
-        recordId: conflict.recordId,
-        resolvedValues: { ...conflict.targetValues },
-        strategy: effectiveStrategy,
-      };
+      return settled(conflict, effectiveStrategy, () => true);
 
-    case 'newest_wins':
-      return resolveByNewest(conflict, effectiveStrategy);
+    case 'newest_wins': {
+      const targetWins = targetIsNewer(conflict);
+      return settled(conflict, effectiveStrategy, () => targetWins);
+    }
 
     case 'merge':
-      return resolveMerge(conflict, effectiveStrategy);
+      // The source's values, and the target's where the source has none.
+      return settled(conflict, effectiveStrategy, (field) => {
+        const value = conflict.sourceValues[field];
+        return value === null || value === undefined;
+      });
 
     default:
       // Reached only by a value from outside the types — a stored config
@@ -121,47 +127,30 @@ function resolveConflict(conflict: ConflictRecord, strategy: SyncConflictStrateg
 }
 
 /**
- * Resolve by choosing whichever side has the newest LastModifiedDate.
- * Falls back to source if dates are unavailable or equal.
+ * `conflict` settled field by field. The record's own id is never left out:
+ * the two orgs' differ, it is not written, and what names the source's record
+ * goes by it.
  */
-function resolveByNewest(conflict: ConflictRecord, strategy: SyncConflictStrategy): ResolvedRecord {
-  const sourceDate = parseDate(conflict.sourceValues.LastModifiedDate);
-  const targetDate = parseDate(conflict.targetValues.LastModifiedDate);
-
-  if (sourceDate && targetDate && targetDate > sourceDate) {
-    return {
-      recordId: conflict.recordId,
-      resolvedValues: { ...conflict.targetValues },
-      strategy,
-    };
-  }
-
+function settled(
+  conflict: ConflictRecord,
+  strategy: SyncConflictStrategy,
+  toTarget: (field: string) => boolean,
+): ResolvedRecord {
   return {
     recordId: conflict.recordId,
-    resolvedValues: { ...conflict.sourceValues },
+    leftToTarget: conflict.conflictFields.filter((field) => field !== 'Id' && toTarget(field)),
     strategy,
   };
 }
 
 /**
- * Merge strategy: source values for conflicting fields, target values for non-conflicting.
- * Non-null source values take precedence over null target values.
+ * Whether the target's side has the newest LastModifiedDate. The source's
+ * wins when a date is unavailable, or when they are equal.
  */
-function resolveMerge(conflict: ConflictRecord, strategy: SyncConflictStrategy): ResolvedRecord {
-  const merged: Record<string, unknown> = { ...conflict.targetValues };
-
-  for (const field of conflict.conflictFields) {
-    const sourceVal = conflict.sourceValues[field];
-    if (sourceVal !== null && sourceVal !== undefined) {
-      merged[field] = sourceVal;
-    }
-  }
-
-  return {
-    recordId: conflict.recordId,
-    resolvedValues: merged,
-    strategy,
-  };
+function targetIsNewer(conflict: ConflictRecord): boolean {
+  const sourceDate = parseDate(conflict.sourceValues.LastModifiedDate);
+  const targetDate = parseDate(conflict.targetValues.LastModifiedDate);
+  return sourceDate !== null && targetDate !== null && targetDate > sourceDate;
 }
 
 /**

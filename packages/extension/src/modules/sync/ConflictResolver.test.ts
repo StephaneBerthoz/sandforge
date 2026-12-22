@@ -21,62 +21,53 @@ describe('ConflictResolver', () => {
   });
 
   describe('resolve', () => {
-    it('should resolve with source values for source_wins strategy', () => {
-      const conflicts = [createConflict()];
-      const results = resolver.resolve(conflicts, 'source_wins');
+    it('leaves nothing to the target under source wins', () => {
+      const results = resolver.resolve([createConflict()], 'source_wins');
 
-      expect(results[0].resolvedValues.Name).toBe('Acme Source');
-      expect(results[0].strategy).toBe('source_wins');
+      expect(results[0]).toEqual({
+        recordId: 'EXT-001',
+        strategy: 'source_wins',
+        leftToTarget: [],
+      });
     });
 
-    it('should resolve with target values for target_wins strategy', () => {
-      const conflicts = [createConflict()];
-      const results = resolver.resolve(conflicts, 'target_wins');
+    it('leaves every field that differs to the target under target wins, but the id', () => {
+      const results = resolver.resolve(
+        [createConflict({ conflictFields: ['Id', 'Name', 'Email'] })],
+        'target_wins',
+      );
 
-      expect(results[0].resolvedValues.Name).toBe('Acme Target');
+      expect(results[0].leftToTarget).toEqual(['Name', 'Email']);
       expect(results[0].strategy).toBe('target_wins');
     });
 
-    it('should resolve with newest values for newest_wins when target is newer', () => {
+    it.each([
+      ['the target is newer', '2026-01-01T00:00:00Z', '2026-02-01T00:00:00Z', true],
+      ['the source is newer', '2026-02-01T00:00:00Z', '2026-01-01T00:00:00Z', false],
+      ['neither is', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', false],
+      ['a date is missing', undefined, '2026-02-01T00:00:00Z', false],
+    ])('settles newest wins on one side whole when %s', (_when, source, target, targetWins) => {
       const conflict = createConflict({
-        sourceValues: { Name: 'Old', LastModifiedDate: '2026-01-01T00:00:00Z' },
-        targetValues: { Name: 'New', LastModifiedDate: '2026-02-01T00:00:00Z' },
+        sourceValues: { Name: 'Acme Source', LastModifiedDate: source },
+        targetValues: { Name: 'Acme Target', LastModifiedDate: target },
+        conflictFields: ['Name', 'LastModifiedDate'],
       });
 
-      const results = resolver.resolve([conflict], 'newest_wins');
+      const [result] = resolver.resolve([conflict], 'newest_wins');
 
-      expect(results[0].resolvedValues.Name).toBe('New');
+      expect(result.leftToTarget).toEqual(targetWins ? ['Name', 'LastModifiedDate'] : []);
     });
 
-    it('should resolve with source values for newest_wins when source is newer', () => {
+    it('leaves the target under merge what the source has no value for, and nothing else', () => {
       const conflict = createConflict({
-        sourceValues: { Name: 'New', LastModifiedDate: '2026-02-01T00:00:00Z' },
-        targetValues: { Name: 'Old', LastModifiedDate: '2026-01-01T00:00:00Z' },
-      });
-
-      const results = resolver.resolve([conflict], 'newest_wins');
-
-      expect(results[0].resolvedValues.Name).toBe('New');
-    });
-
-    it('should fall back to source for newest_wins when dates are missing', () => {
-      const conflict = createConflict();
-      const results = resolver.resolve([conflict], 'newest_wins');
-
-      expect(results[0].resolvedValues.Name).toBe('Acme Source');
-    });
-
-    it('should merge non-null source values over target for merge strategy', () => {
-      const conflict = createConflict({
-        sourceValues: { Name: 'Source Name', Industry: null },
-        targetValues: { Name: 'Target Name', Industry: 'Tech' },
-        conflictFields: ['Name', 'Industry'],
+        sourceValues: { Name: 'Source Name', Industry: null, Active__c: false, Count__c: 0 },
+        targetValues: { Name: 'Target Name', Industry: 'Tech', Active__c: true, Count__c: 3 },
+        conflictFields: ['Name', 'Industry', 'Active__c', 'Count__c', 'Only_In_Target__c'],
       });
 
       const results = resolver.resolve([conflict], 'merge');
 
-      expect(results[0].resolvedValues.Name).toBe('Source Name');
-      expect(results[0].resolvedValues.Industry).toBe('Tech');
+      expect(results[0].leftToTarget).toEqual(['Industry', 'Only_In_Target__c']);
     });
 
     it('refuses manual rather than answering it with the source values', () => {
@@ -91,7 +82,7 @@ describe('ConflictResolver', () => {
       const conflict = createConflict({ resolution: 'target_wins' });
       const results = resolver.resolve([conflict], 'source_wins');
 
-      expect(results[0].resolvedValues.Name).toBe('Acme Target');
+      expect(results[0].leftToTarget).toEqual(['Name']);
       expect(results[0].strategy).toBe('target_wins');
     });
 
@@ -162,6 +153,22 @@ describe('ConflictResolver', () => {
 
       expect(conflicts[0].sourceValues).toEqual({ Name: 'A' });
       expect(conflicts[0].targetValues).toEqual({ Name: 'B' });
+    });
+
+    it('matches a key as written before one written in another case', () => {
+      const source = [
+        { ExtId: 'k1', Name: 'Lower' },
+        { ExtId: 'K2', Name: 'Upper' },
+      ];
+      const target = [
+        { ExtId: 'K1', Name: 'Another record' },
+        { ExtId: 'k1', Name: 'Lower' },
+        { ExtId: 'k2', Name: 'Edited' },
+      ];
+
+      const conflicts = resolver.detectConflicts(source, target, 'ExtId');
+
+      expect(conflicts.map((c) => [c.recordId, c.targetValues.Name])).toEqual([['K2', 'Edited']]);
     });
 
     it('should skip records with empty match field', () => {

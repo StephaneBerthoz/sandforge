@@ -177,6 +177,40 @@ describe('the target record a row finds, on a bidirectional run', () => {
     expect(sent[0]).not.toMatchObject({ Name: null });
   });
 
+  it.each([
+    ['target_wins', 'jane@acme.com', '2026-10-02T10:00:00.000+0000'],
+    ['newest_wins', 'jane@acme.com', '2026-10-02T10:00:00.000+0000'],
+    ['merge', null, '2026-09-01T10:00:00.000+0000'],
+  ] as const)(
+    '%s leaves the email the target holds as it is, never made fictional',
+    async (conflictStrategy, email, changed) => {
+      // The run neutralizes the emails it writes: the tester's own address,
+      // copied into the row to be kept, went back in as a fictional one.
+      const { orchestrator, sent } = wired(
+        [source({ Email__c: email })],
+        [held({ Email__c: 'tester@corp.example.org', LastModifiedDate: changed })],
+      );
+
+      const result = await orchestrator.execute(config({ conflictStrategy }));
+
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).not.toHaveProperty('Email__c');
+      expect(sent[0]).toMatchObject({ Ext_Id__c: 'K1' });
+      expect(result.contactPoints?.values ?? 0).toBe(0);
+    },
+  );
+
+  it('still makes fictional the email the source gives it', async () => {
+    const { orchestrator, sent } = wired(
+      [source({ Email__c: 'jane@acme.com', LastModifiedDate: '2026-11-01T10:00:00.000+0000' })],
+      [held({ Email__c: 'tester@corp.example.org' })],
+    );
+
+    await orchestrator.execute(config({ conflictStrategy: 'newest_wins' }));
+
+    expect(sent[0].Email__c).toBe('jane@acme.com.invalid');
+  });
+
   it('is read by the keys of the rows about to be written, and nothing else of the target', async () => {
     const rows = Array.from({ length: 450 }, (_, n) =>
       source({ Id: fakeId('001', n + 1), Ext_Id__c: `K${n + 1}` }),
