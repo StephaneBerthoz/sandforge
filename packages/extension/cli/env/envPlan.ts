@@ -866,7 +866,7 @@ function usersDraft(
       held.objects,
     );
   }
-  return draft('drifted', usersDriftWhy(name, held.drift), held.objects);
+  return draft('drifted', usersDriftWhy(name, held.drift, held.refused), held.objects);
 }
 
 /** Where a plan says a mask resource's store is, and the org a restore of it would name. */

@@ -167,6 +167,17 @@ function write(name: string, resources: object, more: object = {}): string {
 }
 
 const users = (...list: object[]) => ({ kind: 'users', users: list });
+const seed = (count: number) => ({
+  kind: 'seed',
+  seed: 1,
+  objects: [
+    {
+      object: 'Account',
+      count,
+      fields: [{ fieldApiName: 'Name', ruleType: 'static', config: { staticValue: 'Demo' } }],
+    },
+  ],
+});
 const user = (id: string) => {
   const found = org.users.find((each) => each.id === id);
   if (found === undefined) throw new Error(`no user ${id}`);
@@ -191,5 +202,44 @@ describe('destroy --rewind of an environment with users', () => {
       sets: sets(ACME.users.paul),
       frozen: user(ACME.users.jane).frozen,
     }).toEqual({ active: false, sets: 0, frozen: true });
+  });
+});
+
+describe('a users resource kept', () => {
+  it('blocks no other resource once the link its last run sent expired, in an org that now delivers all email', async () => {
+    const testers = users({ ...JANE, email: 'restore' });
+    const first = write('uat', { testers, accounts: seed(1) });
+    expect((await env('apply', '--file', first, '--yes', '--accept-user-emails')).code).toBe(0);
+    later(80 * 3_600_000);
+    open = true;
+
+    const ran = await env('apply', '--file', write('uat', { testers, accounts: seed(2) }), '--yes');
+
+    expect({
+      code: ran.code,
+      codes: ran.answer['refusalCodes'],
+      accounts: world.records('Account').length,
+    }).toEqual({ code: 0, codes: undefined, accounts: 2 });
+  });
+
+  it('is drift for plan --fail-on-drift once a user was deactivated, though no license is left to set him up again', async () => {
+    const file = write('uat', { testers: users(PAUL) });
+    expect((await env('apply', '--file', file, '--yes')).code).toBe(0);
+    user(ACME.users.paul).isActive = false;
+    expect((await env('plan', '--file', file, '--fail-on-drift')).code).toBe(3);
+    org.users.push({
+      id: '005000000000009AAA',
+      username: 'new@acme.com.uat',
+      email: 'n@acme.com',
+      isActive: true,
+      profileId: ACME.profiles.platform,
+    });
+
+    const planned = await env('plan', '--file', file, '--fail-on-drift');
+
+    expect(planned.code).toBe(3);
+    const [testers] = planned.answer['actions'] as Array<{ action: string; why: string }>;
+    expect(testers?.action).toBe('drifted');
+    expect(testers?.why).toContain('USERS_LICENSE');
   });
 });

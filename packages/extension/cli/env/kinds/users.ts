@@ -444,20 +444,39 @@ export function usersDryRunCount(answer: UsersDryRunAnswer): EnvDryRunCount {
 }
 
 /**
+ * The codes of what refuses the run that would set the users up again, each
+ * user read and every change counted all the same: a license taken, the org
+ * delivering the emails it would send, what fires as they are written.
+ */
+const RUN_ALONE_REFUSALS: ReadonlySet<string> = new Set([
+  'USERS_LICENSE',
+  'USERS_EMAILS_OPEN',
+  'USERS_EMAILS_NOT_ACCEPTED',
+  'AUTOMATION_NOT_ACCEPTED',
+]);
+
+/**
  * What the org holds of a users resource applied, read by its plan now with
  * the last run named (`--previous`): a user the org holds as that run left
  * it has nothing to change, and is kept; one a run would change again —
  * frozen again, an assignment taken away, a profile changed back — is
- * drift, named with what a run would do. A plan refused leaves it unread.
+ * drift, named with what a run would do, and what would refuse that run
+ * now (`refused`). A plan refused for anything else leaves it unread: a user
+ * not found, a name the org does not hold.
  */
 export function usersHeldOf(answer: UsersDryRunAnswer): {
   objects: EnvPlanObject[];
   users: number;
   drift?: string;
+  refused?: string;
   unread?: string;
 } {
   const refusals = answer.refusals ?? [];
-  if (refusals.length > 0) {
+  const said = refusals.map((r) => `${r.message} (${r.code})`).join(' ');
+  if (
+    refusals.length > 0 &&
+    (answer.users.length === 0 || refusals.some((r) => !RUN_ALONE_REFUSALS.has(r.code)))
+  ) {
     return { objects: [], users: 0, unread: refusals.map((r) => r.message).join(' ') };
   }
   const changing = toSetUp(answer);
@@ -469,6 +488,7 @@ export function usersHeldOf(answer: UsersDryRunAnswer): {
     objects: [{ object: 'User', present: held }],
     users: held,
     ...(drift.length > 0 ? { drift: drift.join('; ') } : {}),
+    ...(drift.length > 0 && refusals.length > 0 ? { refused: said } : {}),
   };
 }
 
@@ -477,8 +497,18 @@ export function usersKeptWhy(users: number): string {
   return `applied, and the org holds its ${users} user(s) as the last run left them`;
 }
 
-/** Why a users resource whose users moved since is drifted, and how to set them up again. */
-export function usersDriftWhy(resource: string, drift: string): string {
+/**
+ * Why a users resource whose users moved since is drifted, and how to set
+ * them up again; or what would refuse that now, and the other resources of
+ * the file applied all the same.
+ */
+export function usersDriftWhy(resource: string, drift: string, refused?: string): string {
+  if (refused !== undefined) {
+    return (
+      `its users changed since it was applied: ${drift}. Left as they are, the other resources ` +
+      `applied all the same: setting them up again would be refused now: ${refused}`
+    );
+  }
   return (
     `its users changed since it was applied: ${drift}. Left as they are: --replace ${resource} ` +
     'or --replace-drifted sets them up again, converging from what the last run left'

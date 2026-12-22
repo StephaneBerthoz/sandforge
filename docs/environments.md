@@ -731,6 +731,8 @@ $ echo $?
 
 `--replace testers`, or `--replace-drifted`, sets the users up again, converging from what the last run left.
 
+A user to set up again that the run would be refused for -- no license left (`USERS_LICENSE`), an org that now delivers all email (`USERS_EMAILS_OPEN`), automation not accepted -- is drift all the same: the plan says what would refuse the run, and the other resources of the file apply. Only `--replace` or `--replace-drifted` runs it, and the plan blocks that run until the way out it names is taken.
+
 `output` names the users it set up, by username and Id:
 
 <!-- replay: then -->

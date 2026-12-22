@@ -372,6 +372,18 @@ describe('what the script answers', () => {
         ),
       ),
     ).toEqual({ objects: [], users: 0, unread: 'no Manage Users' });
+    // A license taken refuses the run that would set the user up again, read all the same.
+    const full = usersHeldOf(
+      readUsersPlan(
+        planOf({ refusals: [{ code: 'USERS_LICENSE', message: 'Salesforce Platform: 3 of 3' }] }),
+      ),
+    );
+    expect(full).toEqual({ ...moved, refused: 'Salesforce Platform: 3 of 3 (USERS_LICENSE)' });
+    expect(usersDriftWhy('testers', full.drift ?? '', full.refused)).toBe(
+      `its users changed since it was applied: ${moved.drift}. Left as they are, the other ` +
+        'resources applied all the same: setting them up again would be refused now: ' +
+        'Salesforce Platform: 3 of 3 (USERS_LICENSE)',
+    );
   });
 
   it('says every change in the words of a line', () => {
