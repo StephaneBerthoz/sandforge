@@ -2,6 +2,7 @@ import type {
   ConflictStrategy,
   FieldResolution,
   RealTimeEventOutcome,
+  RealTimeFieldLeftOut,
   RealTimeSyncMetrics,
 } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
@@ -24,6 +25,8 @@ export interface FeedEvent {
   applied: boolean;
   outcome: RealTimeEventOutcome;
   error?: string;
+  /** The fields an applied change was written without, the target having refused them. */
+  leftOut?: RealTimeFieldLeftOut[];
 }
 
 /** What a session asks of the writer of one object. */
@@ -415,5 +418,6 @@ function feedEvent(event: ChangeEvent, result: EventResult): FeedEvent {
     applied: result.outcome === 'applied',
     outcome: result.outcome,
     ...(result.error ? { error: result.error } : {}),
+    ...(result.leftOut?.length ? { leftOut: result.leftOut } : {}),
   };
 }

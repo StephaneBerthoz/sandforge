@@ -157,6 +157,29 @@ describe('CDCEventFeed', () => {
     expect(row.textContent).toContain('Not written: ENTITY_IS_LOCKED: the record is locked');
   });
 
+  it('says which fields a change was written without, and why', () => {
+    useCDCLiveStore.getState().pushEvents([
+      makeMockEvent(1, {
+        outcome: 'applied',
+        applied: true,
+        leftOut: [
+          { field: 'Status', reason: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad' },
+          { field: 'AccountId' },
+        ],
+      }),
+    ]);
+
+    render(<CDCEventFeed />);
+    const row = screen.getByTestId('cdc-event-row-0');
+    const words =
+      'Written to the target without Status (INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad), ' +
+      'AccountId (the record it names is not in the target)';
+    const drawn = row.querySelector('[data-testid="cdc-event-outcome-icon"]');
+    expect(drawn?.getAttribute('title')).toBe(words);
+    expect(drawn?.querySelector('svg[data-testid="icon-info"]')).not.toBeNull();
+    expect(row.textContent).toContain(words);
+  });
+
   it('keeps events of two objects apart when their replay ids meet', () => {
     // A replay id counts within its channel: Lead and Contact can each send a
     // 42. Keyed on the id alone, React takes the two rows for one and may

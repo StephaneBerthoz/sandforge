@@ -26,10 +26,18 @@ export interface RealTimeApplyObject {
   applyDeletes: boolean;
 }
 
+/** A field a change was written without. */
+export interface RealTimeFieldLeftOut {
+  /** API name of the field in the target. */
+  field: string;
+  /** Why the target refused it, in its words; absent for a lookup at a record it does not have. */
+  reason?: string;
+}
+
 /**
  * What became of one change event.
  *
- * - `applied`: written to the target.
+ * - `applied`: written to the target; `leftOut` names the fields it went without.
  * - `failed`: not written; `error` says why.
  * - `watched`: the object is watched without being applied.
  * - `kept-target`: the target record was edited after the change was made,
@@ -177,6 +185,8 @@ export interface RealTimeEventsBatchMessage extends BaseMessage {
       applied: boolean;
       outcome: RealTimeEventOutcome;
       error?: string;
+      /** The fields an applied change was written without; absent when it was written whole. */
+      leftOut?: RealTimeFieldLeftOut[];
     }>;
   };
 }

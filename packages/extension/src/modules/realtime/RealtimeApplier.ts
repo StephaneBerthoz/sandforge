@@ -4,6 +4,7 @@ import type {
   FieldMapping,
   FieldResolution,
   RealTimeEventOutcome,
+  RealTimeFieldLeftOut,
   SyncObjectConfig,
   TransformRule,
 } from '@sandforge/shared';
@@ -140,6 +141,8 @@ export interface ApplierDeps {
 export interface EventResult {
   outcome: RealTimeEventOutcome;
   error?: string;
+  /** The fields its write went without, the target having refused them. */
+  leftOut?: RealTimeFieldLeftOut[];
 }
 
 /** A change held back for a decision, because the target record was edited after it. */
@@ -411,7 +414,15 @@ export class RealtimeApplier {
         return { success: false, resolvedValues: {}, error: outcome.errors[0] ?? 'Write refused.' };
       }
       await this.rememberWrites([outcome.id ?? change.targetId]);
-      return { success: true, resolvedValues: record };
+      const written = this.writtenOf(record, outcome);
+      if (written.outcome === 'failed') {
+        return { success: false, resolvedValues: {}, error: written.error ?? 'Write refused.' };
+      }
+      const out = new Set((written.leftOut ?? []).map(({ field }) => field));
+      return {
+        success: true,
+        resolvedValues: Object.fromEntries(Object.entries(record).filter(([f]) => !out.has(f))),
+      };
     } catch (err: unknown) {
       return { success: false, resolvedValues: {}, error: extractErrorMessage(err) };
     }
@@ -464,6 +475,29 @@ export class RealtimeApplier {
       }
     }
     return result;
+  }
+
+  /**
+   * What a write the target took came to for a change: a record sent again
+   * without the fields it refused went in without them, and one left with its
+   * key alone wrote nothing of the change.
+   */
+  private writtenOf(record: Record<string, unknown>, outcome: OperationOutcome): ItemResult {
+    const leftOut = outcome.leftOut ?? [];
+    if (leftOut.length === 0) return { outcome: 'applied' };
+    const out = new Set(leftOut.map(({ field }) => field));
+    const kept = Object.keys(record).filter((f) => f !== this.plan.keyField && !out.has(f));
+    if (kept.length > 0) return { outcome: 'applied', leftOut };
+    const named = leftOut
+      .map(
+        ({ field, reason }) => `${field} (${reason ?? 'the record it names is not in the target'})`,
+      )
+      .join(', ');
+    return {
+      outcome: 'failed',
+      error: `The target refused every field of this change: ${named}.`,
+      leftOut,
+    };
   }
 
   private async writeOne(
@@ -596,7 +630,7 @@ export class RealtimeApplier {
     toWrite.forEach((w, i) => {
       const outcome = outcomes[i];
       if (outcome?.success) {
-        report(w.change, { outcome: 'applied' });
+        report(w.change, this.writtenOf(w.record, outcome));
         const id = outcome.id ?? w.targetId;
         if (id) written.push(id);
       } else {
@@ -928,11 +962,15 @@ function summarize(results: ItemResult[]): EventResult {
   const failed = results.find((r) => r.outcome === 'failed');
   if (failed) return failed;
   if (results.some((r) => r.outcome === 'held')) return { outcome: 'held' };
+  const leftOut = new Map<string, RealTimeFieldLeftOut>();
+  for (const left of results.flatMap((r) => r.leftOut ?? [])) leftOut.set(left.field, left);
   if (results.length > 0 && results.every((r) => r.outcome === 'kept-target')) {
     return { outcome: 'kept-target' };
   }
   if (results.length > 0 && results.every((r) => r.outcome === 'deletes-off')) {
     return { outcome: 'deletes-off' };
   }
-  return { outcome: 'applied' };
+  return leftOut.size > 0
+    ? { outcome: 'applied', leftOut: [...leftOut.values()] }
+    : { outcome: 'applied' };
 }

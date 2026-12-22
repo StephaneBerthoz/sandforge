@@ -1684,7 +1684,9 @@
       "eventCount_one": "{{count}} event",
       "eventCount_other": "{{count}} events",
       "contactPointsHint": "Every email address a change writes goes in under .invalid and every phone number as a fictional one, so what the target org's automation sends to them reaches no one. That leaves out the records' owners, the records already in the target org and an address an alert names. An object found by the mapping of a saved Sync configuration follows that configuration's choice.",
-      "kept": "What a session writes is kept as it writes it: once it has stopped, Earlier sessions, below, lists it, and its removal gives back what it wrote over, brings back from the recycle bin what it deleted, and deletes what it created."
+      "kept": "What a session writes is kept as it writes it: once it has stopped, Earlier sessions, below, lists it, and its removal gives back what it wrote over, brings back from the recycle bin what it deleted, and deletes what it created.",
+      "writtenWithout": "Written to the target without {{fields}}",
+      "lookupNotInTarget": "the record it names is not in the target"
     },
     "tabs": {
       "sync": "Sync",

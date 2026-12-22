@@ -161,6 +161,15 @@ export interface OperationOutcome {
    * (`BulkDataWriter.locksAgain`). Its result says it, written or refused.
    */
   lockResends?: number;
+  /**
+   * On a record written once sent again without some of its fields: each
+   * field it went without, with the target's refusal of it, `STATUS_CODE:
+   * message`; a lookup left out for naming a record the target does not have
+   * comes without one. What a writer reads to say a record went in without
+   * them; the result says it of the object too (`writtenWithoutFields`,
+   * `lookupsLeftOut`).
+   */
+  leftOut?: Array<{ field: string; reason?: string }>;
 }
 
 /**
@@ -1152,6 +1161,11 @@ export class DataSync {
           fields: fieldsLeft[index].map((field) => ({ ...field, rows: 1 })),
         });
       }
+      const leftOut = [
+        ...fieldsLeft[index].map(({ field, reason }) => ({ field, reason })),
+        ...lookupsLeft[index].map((field) => ({ field })),
+      ];
+      if (leftOut.length > 0) merged[index] = { ...outcome, leftOut };
       if (unreachable && tried[index].has('fields')) {
         unreachable.neutralizer.countForms(
           config.objectApiName,

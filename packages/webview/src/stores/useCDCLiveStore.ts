@@ -5,6 +5,7 @@ import type {
   ConflictType,
   RealTimeApplyObject,
   RealTimeEventOutcome,
+  RealTimeFieldLeftOut,
   RealTimeMatch,
 } from '@sandforge/shared';
 import { sendBridgeMessage } from '../bridge/sendBridgeMessage';
@@ -43,6 +44,8 @@ export interface CDCFeedEvent {
   outcome?: RealTimeEventOutcome;
   /** Error message if application failed */
   error?: string;
+  /** The fields a change written went without, the target having refused them. */
+  leftOut?: RealTimeFieldLeftOut[];
 }
 
 /** Per-object auto-sync configuration. */

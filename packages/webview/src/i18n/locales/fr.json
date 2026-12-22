@@ -1684,7 +1684,9 @@
       "eventCount_one": "{{count}} événement",
       "eventCount_other": "{{count}} événements",
       "contactPointsHint": "Chaque adresse e-mail qu'un changement écrit passe sous .invalid et chaque numéro de téléphone devient fictif, pour que ce que l'automatisation de l'org cible leur envoie n'atteigne personne. Cela ne couvre ni les propriétaires des enregistrements, ni les enregistrements déjà dans l'org cible, ni une adresse que nomme une alerte. Un objet trouvé par le mapping d'une sync enregistrée suit le choix de cette configuration.",
-      "kept": "Ce qu'une session écrit est conservé à mesure qu'elle l'écrit : une fois arrêtée, Sessions précédentes, plus bas, la liste, et son retrait rend ce qu'elle a écrasé, rétablit depuis la corbeille ce qu'elle a supprimé et supprime ce qu'elle a créé."
+      "kept": "Ce qu'une session écrit est conservé à mesure qu'elle l'écrit : une fois arrêtée, Sessions précédentes, plus bas, la liste, et son retrait rend ce qu'elle a écrasé, rétablit depuis la corbeille ce qu'elle a supprimé et supprime ce qu'elle a créé.",
+      "writtenWithout": "Écrit dans la cible sans {{fields}}",
+      "lookupNotInTarget": "l'enregistrement qu'il désigne n'est pas dans la cible"
     },
     "tabs": {
       "sync": "Sync",

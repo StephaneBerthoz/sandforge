@@ -9,7 +9,8 @@ import {
   type OrgReader,
 } from './RealtimeApplier';
 import type { ChangeEvent } from './changeEvent';
-import type { OperationOutcome } from '../sync/DataSync';
+import { DataSync, type OperationOutcome } from '../sync/DataSync';
+import { targetWriteFieldsOf } from '../sync/targetWriteFields';
 
 /** The fields of a Lead as a describe reports them, trimmed to what the tests use. */
 const LEAD_FIELDS: DescribedField[] = [
@@ -429,6 +430,176 @@ describe('RealtimeApplier — writing a change', () => {
     expect(results).toEqual([{ outcome: 'applied' }, { outcome: 'applied' }]);
     expect(calls).toHaveLength(1);
     expect(calls[0].records).toEqual([{ Title: 'Second', Company: 'Acme 2', Ext__c: 'K1' }]);
+  });
+});
+
+describe('RealtimeApplier — what the target refused of a change', () => {
+  /** Lead's fields with a restricted picklist and a lookup. */
+  const FIELDS: DescribedField[] = [
+    ...LEAD_FIELDS,
+    { name: 'Status', type: 'picklist', createable: true, updateable: true },
+    { name: 'Partner__c', type: 'reference', createable: true, updateable: true },
+  ];
+  const described = (rows: Array<Record<string, unknown>>) =>
+    Object.assign(new MemoryOrg(rows), { describe: async () => ({ fields: FIELDS }) });
+
+  /**
+   * Sync's real write path over a target that refuses a row holding `Status`
+   * on the picklist, and one holding `Partner__c` on a record it does not have.
+   */
+  function refusingTarget() {
+    const sent: Array<Record<string, unknown>[]> = [];
+    const answer = async (rows: Record<string, unknown>[]): Promise<OperationOutcome[]> => {
+      sent.push(rows);
+      return rows.map((row) =>
+        'Status' in row
+          ? {
+              success: false,
+              errors: ['INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value'],
+              errorDetails: [
+                {
+                  statusCode: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST',
+                  message: 'bad value',
+                  fields: ['Status'],
+                },
+              ],
+            }
+          : 'Partner__c' in row
+            ? {
+                success: false,
+                errors: ['INVALID_CROSS_REFERENCE_KEY: invalid cross reference id'],
+              }
+            : { id: '00QTARGET0000001AA', success: true, errors: [] },
+      );
+    };
+    const sync = new DataSync({
+      insert: async (_o, rows) => answer(rows),
+      update: async (_o, rows) => answer(rows),
+      upsert: async (_o, _k, rows) => answer(rows),
+      delete: async () => [],
+      describeTargetFields: async () => targetWriteFieldsOf({ name: 'Lead', fields: FIELDS }),
+    });
+    return {
+      sent,
+      write: (config: SyncObjectConfig, rows: Record<string, unknown>[]) =>
+        sync.write(config, rows),
+    };
+  }
+
+  it('says a change not written when the target refused the only field it changed', async () => {
+    const { sent, write } = refusingTarget();
+    const applying = new RealtimeApplier(plan(), {
+      source: described([sourceLead]),
+      target: described([targetTwin]),
+      write,
+      conflictStrategy: 'source_wins',
+      ownWrites: new OwnWriteLedger(),
+    });
+
+    const { results } = await applying.apply([
+      event({ changedFieldNames: ['Status'], values: { Status: 'New one' } }),
+    ]);
+
+    // Sent again without the field, the write carried the key alone.
+    expect(sent).toEqual([[{ Status: 'New one', Ext__c: 'K1' }], [{ Ext__c: 'K1' }]]);
+    expect(results).toEqual([
+      {
+        outcome: 'failed',
+        error:
+          'The target refused every field of this change: Status ' +
+          '(INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value).',
+        leftOut: [
+          { field: 'Status', reason: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value' },
+        ],
+      },
+    ]);
+  });
+
+  it('names the fields a change written in part went without', async () => {
+    const { write } = refusingTarget();
+    const applying = new RealtimeApplier(plan(), {
+      source: described([sourceLead]),
+      target: described([targetTwin]),
+      write,
+      conflictStrategy: 'source_wins',
+      ownWrites: new OwnWriteLedger(),
+    });
+
+    const { results } = await applying.apply([
+      event({
+        changedFieldNames: ['Status', 'Title'],
+        values: { Status: 'New one', Title: 'Buyer' },
+      }),
+    ]);
+
+    expect(results).toEqual([
+      {
+        outcome: 'applied',
+        leftOut: [
+          { field: 'Status', reason: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value' },
+        ],
+      },
+    ]);
+  });
+
+  it('names the lookup a record created went without, its record not in the target', async () => {
+    const { sent, write } = refusingTarget();
+    const applying = new RealtimeApplier(plan(), {
+      source: described([sourceLead]),
+      target: described([]),
+      write,
+      conflictStrategy: 'source_wins',
+      ownWrites: new OwnWriteLedger(),
+    });
+
+    const { results } = await applying.apply([
+      event({
+        changeType: 'CREATE',
+        changedFieldNames: [],
+        values: { Ext__c: 'K1', LastName: 'Doe', Partner__c: '001SOURCE0000001AA' },
+      }),
+    ]);
+
+    expect(sent[1]).toEqual([{ LastName: 'Doe', Ext__c: 'K1' }]);
+    expect(results).toEqual([{ outcome: 'applied', leftOut: [{ field: 'Partner__c' }] }]);
+  });
+
+  it('says a decision not applied when the target refused every field it picked', async () => {
+    const { write } = refusingTarget();
+    const applying = new RealtimeApplier(plan(), {
+      source: described([sourceLead]),
+      target: described([targetTwin]),
+      write,
+      conflictStrategy: 'manual',
+      ownWrites: new OwnWriteLedger(),
+    });
+    const change = {
+      conflictId: 'Lead:00QSOURCE0000001AA:10',
+      objectApiName: 'Lead',
+      recordId: '00QSOURCE0000001AA',
+      replayId: 10,
+      changeType: 'UPDATE',
+      kind: 'upsert' as const,
+      record: { Status: 'New one', Title: 'Buyer', Ext__c: 'K1' },
+      targetId: '00QTARGET0000001AA',
+      targetValues: { Status: 'Open', Title: 'Old' },
+      targetLastModified: AFTER,
+    };
+
+    const only = await applying.resolve(change, 'manual', {
+      Status: { value: 'New one', source: 'source' },
+    });
+    const both = await applying.resolve(change, 'source_wins');
+
+    expect(only).toEqual({
+      success: false,
+      resolvedValues: {},
+      error:
+        'The target refused every field of this change: Status ' +
+        '(INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value).',
+    });
+    // What was written is what the target took.
+    expect(both).toEqual({ success: true, resolvedValues: { Title: 'Buyer', Ext__c: 'K1' } });
   });
 });
 

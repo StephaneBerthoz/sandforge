@@ -593,7 +593,8 @@ describe('DataSync — a lookup the target does not have', () => {
 
     expect(stopped).toBeInstanceOf(WriteCancelledError);
     expect((stopped as WriteCancelledError).written).toEqual([
-      { id: '001AGAIN', success: true, errors: [] },
+      // Written again without its lookup, it says so.
+      { id: '001AGAIN', success: true, errors: [], leftOut: [{ field: 'Key_Contact__c' }] },
       { id: '001KEPT', success: true, errors: [] },
       crossRef,
     ]);

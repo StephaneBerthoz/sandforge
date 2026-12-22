@@ -51,7 +51,21 @@ const EventRow: React.FC<{ event: CDCFeedEvent; index: number }> = ({ event, ind
   const visibleIds = event.recordIds.slice(0, MAX_VISIBLE_IDS);
   const hiddenCount = event.recordIds.length - MAX_VISIBLE_IDS;
   const outcome = outcomeOf(event);
-  const outcomeLabel = t(`sync.realtime.outcome.${outcome}`);
+  // A change written without fields the target refused says which, and why.
+  const leftOut = event.leftOut ?? [];
+  const partly = outcome === 'applied' && leftOut.length > 0;
+  const outcomeLabel = partly
+    ? t('sync.realtime.writtenWithout', {
+        fields: leftOut
+          .map(
+            ({ field, reason }) => `${field} (${reason ?? t('sync.realtime.lookupNotInTarget')})`,
+          )
+          .join(', '),
+      })
+    : t(`sync.realtime.outcome.${outcome}`);
+  const icon = partly
+    ? { icon: 'info' as const, className: 'text-status-warning' }
+    : OUTCOME_ICONS[outcome];
 
   return (
     <div
@@ -89,12 +103,12 @@ const EventRow: React.FC<{ event: CDCFeedEvent; index: number }> = ({ event, ind
       {/* What became of it: an icon, its words for a screen reader, the reason on hover */}
       <span className="w-[60px] shrink-0 text-center">
         <span
-          className={OUTCOME_ICONS[outcome].className}
+          className={icon.className}
           title={event.error ?? outcomeLabel}
           aria-hidden="true"
           data-testid="cdc-event-outcome-icon"
         >
-          <Icon name={OUTCOME_ICONS[outcome].icon} />
+          <Icon name={icon.icon} />
         </span>
         <span className="sr-only">
           {event.error ? `${outcomeLabel}: ${event.error}` : outcomeLabel}

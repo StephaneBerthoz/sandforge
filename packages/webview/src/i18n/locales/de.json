@@ -1684,7 +1684,9 @@
       "eventCount_one": "{{count}} Ereignis",
       "eventCount_other": "{{count}} Ereignisse",
       "contactPointsHint": "Jede E-Mail-Adresse, die eine Änderung schreibt, kommt unter .invalid und jede Telefonnummer als fiktive Nummer an, sodass das, was die Automatisierung der Ziel-Org an sie sendet, niemanden erreicht. Das gilt nicht für die Inhaber der Datensätze, die bereits in der Ziel-Org vorhandenen Datensätze und eine Adresse, die eine Benachrichtigung nennt. Ein Objekt, das über die Zuordnung einer gespeicherten Sync gefunden wird, folgt der Wahl dieser Konfiguration.",
-      "kept": "Was eine Sitzung schreibt, wird beim Schreiben aufbewahrt: Sobald sie gestoppt ist, führt „Frühere Sitzungen“ weiter unten sie auf, und ihr Entfernen gibt zurück, was sie überschrieben hat, stellt aus dem Papierkorb wieder her, was sie gelöscht hat, und löscht, was sie erstellt hat."
+      "kept": "Was eine Sitzung schreibt, wird beim Schreiben aufbewahrt: Sobald sie gestoppt ist, führt „Frühere Sitzungen“ weiter unten sie auf, und ihr Entfernen gibt zurück, was sie überschrieben hat, stellt aus dem Papierkorb wieder her, was sie gelöscht hat, und löscht, was sie erstellt hat.",
+      "writtenWithout": "Ohne {{fields}} in das Ziel geschrieben",
+      "lookupNotInTarget": "der Datensatz, auf den es verweist, ist nicht im Ziel"
     },
     "tabs": {
       "sync": "Sync",

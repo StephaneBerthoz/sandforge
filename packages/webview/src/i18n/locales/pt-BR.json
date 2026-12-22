@@ -1684,7 +1684,9 @@
       "eventCount_one": "{{count}} evento",
       "eventCount_other": "{{count}} eventos",
       "contactPointsHint": "Cada endereço de e-mail que uma alteração grava vai sob .invalid e cada número de telefone como um fictício, para que o que a automação da org de destino lhes envia não alcance ninguém. Isso não cobre os proprietários dos registros, os registros que já estão na org de destino nem um endereço que um alerta nomeie. Um objeto encontrado pelo mapeamento de uma configuração salva segue a escolha dessa configuração.",
-      "kept": "O que uma sessão grava é guardado à medida que ela grava: depois que ela para, Sessões anteriores, mais abaixo, a lista, e removê-la devolve o que ela sobrescreveu, recupera da lixeira o que ela excluiu e exclui o que ela criou."
+      "kept": "O que uma sessão grava é guardado à medida que ela grava: depois que ela para, Sessões anteriores, mais abaixo, a lista, e removê-la devolve o que ela sobrescreveu, recupera da lixeira o que ela excluiu e exclui o que ela criou.",
+      "writtenWithout": "Gravado no destino sem {{fields}}",
+      "lookupNotInTarget": "o registro ao qual aponta não está no destino"
     },
     "tabs": {
       "sync": "Sync",

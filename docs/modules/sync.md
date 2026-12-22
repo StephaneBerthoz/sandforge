@@ -399,7 +399,12 @@ Before execution, the Review step shows:
   times at most, before the session stops in error with the org's answer.
 - The feed says what became of each change: written, not written (with the
   target's refusal), watched only, target edit kept, held for a decision,
-  deletion left alone, or the session's own write coming back. A change the org
+  deletion left alone, or the session's own write coming back. A change the
+  target took without some of its fields -- a value a restricted picklist or a
+  validation rule refused, a lookup at a record the target does not have -- is
+  written without them, and the feed names each with its reason; one left with
+  none of the fields it changed is not written, with the target's refusal of
+  each. A held change decided the same way is not applied, and says why. A change the org
   could not describe in full arrives without its values and is read back from
   the source; an overflow notice in its place is reported as not written, and a
   Sync run brings the target up to date.

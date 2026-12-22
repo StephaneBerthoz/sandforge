@@ -219,6 +219,21 @@ describe('RealtimeSession', () => {
     });
   });
 
+  it('shows in the feed the fields a change was written without', async () => {
+    const leftOut = [{ field: 'Status', reason: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad' }];
+    const applier = applying(async (events) => ({
+      results: events.map(() => ({ outcome: 'applied' as const, leftOut })),
+      held: [],
+    }));
+    const { subject, transport, out } = session({ appliers: new Map([['Lead', applier]]) });
+    await subject.start();
+
+    transport.send('/data/LeadChangeEvent', wire(1));
+    await vi.advanceTimersByTimeAsync(150);
+
+    expect(out.batches[0][0]).toMatchObject({ outcome: 'applied', applied: true, leftOut });
+  });
+
   it('never applies a change its own write caused', async () => {
     const applier = applying(async (events) => ({
       results: events.map(() => ({ outcome: 'applied' as const })),
