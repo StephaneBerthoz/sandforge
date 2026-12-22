@@ -871,6 +871,19 @@ describe('what a snapshot taken says', () => {
     });
   });
 
+  it('names the encrypted fields a snapshot, or a set of slices, did not keep, and exits 0: every record is held', () => {
+    const objects = [{ objectApiName: 'Contact', recordCount: 2, notKept: ['SSN__c'] }];
+    const slices = { setId: 'set-1', size: 100, state: 'done', objects: [] } as never;
+    for (const taken of [
+      snapshotTaken({ operationId: 'op-1', totalRecords: 2, objects }),
+      snapshotTaken({ objects, slices }),
+    ]) {
+      expect(taken.line).toContain('. Contact: SSN__c not kept, encrypted fields');
+      expect(taken.line).toContain('View Encrypted Data');
+      expect(taken.exitCode).toBe(0);
+    }
+  });
+
   it('says how many of the tasks it holds the org has archived, a snapshot and a set of slices alike', () => {
     const objects = [{ objectApiName: 'Task', recordCount: 3, archived: 1 }];
     expect(snapshotTaken({ operationId: 'op-1', totalRecords: 3, objects })).toEqual({

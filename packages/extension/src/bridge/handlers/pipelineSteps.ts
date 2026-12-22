@@ -54,6 +54,7 @@ import {
 } from '../../modules/automation/StepExecutor.js';
 import type { HealthSignal } from '../../modules/monitor/HealthCheck.js';
 import type { HealthSignalName } from '../../modules/monitor/MonitorOpsFactory.js';
+import { notesWords } from '../../modules/dataops/backupNotes.js';
 import { historyRunSentence } from '../../modules/dataops/maskingHistory.js';
 import { attestationOf } from '../../modules/dataops/maskingAttestation.js';
 import { historyStillHeld, pipelineMaskingAsked, verificationWords } from './anonymizePipeline.js';
@@ -592,7 +593,10 @@ function backupHandler(runners: PipelineStepRunners): StepHandler {
       (cut.length > 0
         ? `; only part of ${cut.join(', ')}: the org holds more rows than one backup reads.`
         : '.') +
-      (bound !== undefined ? ` ${bound}` : '');
+      (bound !== undefined ? ` ${bound}` : '') +
+      notesWords(taken.objects)
+        .map((words) => ` ${words}.`)
+        .join('');
     return completed(
       step,
       startTime,

@@ -81,8 +81,11 @@ and **Delete**:
   ([In slices from the command line](#in-slices-from-the-command-line))
 - A classic encrypted field (`encryptedstring`) is not kept when the user
   SandForge connects as lacks View Encrypted Data, which the API answers
-  masked: the Backups tab names it per object, and a restore leaves it as the
-  org holds it. Kept, the mask was written back over the real value
+  masked: the Backups tab names it per object, of a backup and of a set of
+  slices, and so do the log, `sandforge backup`, its `--list` and a pipeline
+  step's summary; `--json` answers it as `notKept`, per object. A restore
+  leaves it as the org holds it. Kept, the mask was written back over the
+  real value
 - A backup of tasks or events holds the ones the org has archived too, which
   a plain query leaves out, and never those in the recycle bin. How many it
   holds is said in the log, on the Backups tab, by `sandforge backup` and by

@@ -847,7 +847,6 @@ function heldOf(o: BackupObjectHeld): BackupObjectHeld & { truncated: boolean } 
     truncated: o.truncated === true,
     ...(o.orgCount !== undefined ? { orgCount: o.orgCount } : {}),
     ...(o.stoppedAt ? { stoppedAt: o.stoppedAt } : {}),
-    ...(o.notKept && o.notKept.length > 0 ? { notKept: [...o.notKept] } : {}),
     ...notesOf(o),
     ...(o.where ? { where: o.where } : {}),
   };

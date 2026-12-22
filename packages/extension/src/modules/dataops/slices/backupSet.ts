@@ -100,6 +100,8 @@ const objectSchema = z.object({
   done: z.boolean(),
   /** Rows past the last slice's end created while the run went on, said at its end. */
   tailLeft: countSchema.optional(),
+  /** Of a backup, the encrypted fields its slices did not keep: see `BackupObjectNotes`. */
+  notKept: z.array(z.string().max(255)).optional(),
   /** Of a backup, the archived tasks or events among its slices' rows. */
   archived: countSchema.optional(),
   slices: z.array(sliceSchema),

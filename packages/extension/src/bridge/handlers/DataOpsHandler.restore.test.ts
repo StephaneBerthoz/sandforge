@@ -381,6 +381,39 @@ describe('DataOpsHandler — a backup of every field put back', () => {
     });
   });
 
+  it.each([[undefined], [true as const]])(
+    'names the encrypted fields its user reads masked, which it does not keep (slices: %s)',
+    async (slices) => {
+      const encrypted = { type: 'encryptedstring', createable: true, updateable: true };
+      new RestoreOrg([
+        new RestoreObject(
+          'Contact',
+          [
+            ...fieldsOf('Contact', ['Id', 'LastName']),
+            { name: 'SSN__c', ...encrypted, permissionable: true },
+          ],
+          [{ Id: '003000000000001AAA', LastName: 'Lee', SSN__c: '***-**-1234' }],
+        ),
+      ]);
+
+      await send('backup:execute', { objects: ['Contact'], ...(slices ? { slices } : {}) }, 'bk-1');
+
+      expect(last('dataops:backup:response')).toMatchObject({
+        status: 'completed',
+        objects: [{ objectApiName: 'Contact', recordCount: 1, notKept: ['SSN__c'] }],
+      });
+      expect(logged()).toContain('Contact: SSN__c not kept');
+      await send('backup:list', {}, 'list-1');
+      const { backups, sets } = last('backup:list:result') as {
+        backups: Array<{ objectResults: unknown[] }>;
+        sets?: Array<{ notes?: unknown[] }>;
+      };
+      expect(slices ? sets?.[0]?.notes : backups[0].objectResults).toMatchObject([
+        { objectApiName: 'Contact', notKept: ['SSN__c'] },
+      ]);
+    },
+  );
+
   describe('the activities the org has archived', () => {
     /** Three tasks, the last one archived by the org. */
     async function backedUp(slices?: true): Promise<{ org: RestoreOrg; tasks: Row[] }> {

@@ -75,10 +75,16 @@ describe('SliceTable', () => {
 });
 
 describe('SliceSetRow', () => {
-  it('says how many archived tasks a backup in slices holds', () => {
-    const notes = [{ objectApiName: 'Task', archived: 2 }];
+  it('names the encrypted fields a backup in slices did not keep, and how many archived tasks it holds', () => {
+    const notes = [
+      { objectApiName: 'Contact', notKept: ['SSN__c'] },
+      { objectApiName: 'Task', archived: 2 },
+    ];
     render(<SliceSetRow set={{ ...set, kind: 'backup', notes }} />);
 
+    expect(screen.getByTestId('backup-not-kept-set-1-Contact').textContent).toContain(
+      'Contact: SSN__c not kept — encrypted fields',
+    );
     expect(screen.getByTestId('backup-archived-set-1-Task').textContent).toBe(
       'Task: archived records held too: 2.',
     );

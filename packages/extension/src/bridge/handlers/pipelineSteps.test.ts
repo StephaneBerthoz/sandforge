@@ -849,6 +849,22 @@ describe('registerPipelineSteps', () => {
       expect(result.output).toMatchObject({ readAs: { viewAllData: false } });
     });
 
+    it('names in its summary the encrypted fields the snapshot did not keep', async () => {
+      flows.backup = vi.fn(async (request) => {
+        const taken = snapshot(request.operationId, [['Contact', 3]]);
+        return { ...taken, objects: taken.objects.map((o) => ({ ...o, notKept: ['SSN__c'] })) };
+      });
+      const result = await executor.execute(
+        step('backup', { orgId: 'org-a', objects: ['Contact'] }),
+        context(),
+      );
+
+      expect(result.status).toBe('completed');
+      expect(result.summary).toMatch(
+        /^Backed up 3 records of 1 object from uat\. Contact: SSN__c not kept, encrypted .*\.$/,
+      );
+    });
+
     it('takes a new snapshot on each retry, as DataOps refuses an id it has seen', async () => {
       flows.backup = vi
         .fn()

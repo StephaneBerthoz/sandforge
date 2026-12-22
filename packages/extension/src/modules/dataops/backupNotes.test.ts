@@ -16,6 +16,17 @@ describe('what a backup says of the rows it holds', () => {
     expect(held).toEqual({ objectApiName: 'Task', archived: 3 });
   });
 
+  it('names the encrypted fields it did not keep, once for all the slices of a set', () => {
+    const held = { objectApiName: 'Contact' };
+    for (const slice of [{ notKept: ['SSN__c'] }, { notKept: ['SSN__c'] }]) addNotes(held, slice);
+    expect(notedObjects([held])).toEqual([{ objectApiName: 'Contact', notKept: ['SSN__c'] }]);
+    expect(notesWords([held])).toEqual([
+      'Contact: SSN__c not kept, encrypted fields the user SandForge connects as reads masked, ' +
+        'lacking View Encrypted Data: a restore leaves them as the org holds them',
+    ]);
+    expect(listedNotes(held)).toBe('(without SSN__c)');
+  });
+
   it('is nothing for an object with nothing to say', () => {
     const objects = [{ objectApiName: 'Contact' }, { objectApiName: 'Task', archived: 2 }];
     expect(notedObjects(objects)).toEqual([{ objectApiName: 'Task', archived: 2 }]);
