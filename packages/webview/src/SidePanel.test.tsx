@@ -441,13 +441,104 @@ describe('SidePanel', () => {
       });
     });
 
-    it('is not named while no org is registered: the first card offers the import', () => {
+    it('is not named while no org is registered: the first card offers its import and fill', () => {
       render(<SidePanel />);
       deliverOrgs([]);
       fromExtension({ type: 'sidebar:newCliOrgs', payload: { orgs: [NEW_ORG] } });
 
       expect(screen.getByTestId('sidepanel-first-org')).toBeInTheDocument();
+      expect(screen.getByTestId('sidepanel-first-org-fill')).toBeInTheDocument();
       expect(screen.queryByTestId('sidepanel-new-cli-org')).toBeNull();
+    });
+  });
+
+  describe('the first card, with an org of the CLI to fill', () => {
+    const SCRATCH = { username: 'scratch@acme.test', name: 'feature-x', presumed: 'scratch' };
+    const DEVELOPER = { username: 'dev@acme.test', name: 'my-dev', presumed: 'developer' };
+
+    it('leads with the import and fill of that org, its kind beside it, and imports it alone on one click', () => {
+      render(<SidePanel />);
+      deliverOrgs([]);
+      fromExtension({ type: 'sidebar:cliOrgs', payload: { count: 3 } });
+      fromExtension({ type: 'sidebar:newCliOrgs', payload: { orgs: [SCRATCH] } });
+
+      const buttons = screen.getByTestId('sidepanel-first-org').querySelectorAll('button');
+      expect([...buttons].map((button) => button.getAttribute('data-testid'))).toEqual([
+        'sidepanel-first-org-fill',
+        'sidepanel-first-org-import',
+        'sidepanel-first-org-login',
+      ]);
+      expect(buttons[0]).toHaveTextContent('sidePanel.firstOrg.importAndFill');
+      expect(buttons[0]).toHaveTextContent('common.orgType.scratch');
+      expect(mockPostMessage).not.toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'sidebar:importCliOrg' }),
+      );
+
+      fireEvent.click(buttons[0]);
+      expect(mockPostMessage).toHaveBeenCalledWith({
+        type: 'sidebar:importCliOrg',
+        payload: { username: 'scratch@acme.test' },
+      });
+      expect(screen.getByTestId('sidepanel-first-org-fill')).toBeDisabled();
+    });
+
+    it('offers a scratch org before a Developer Edition written since', () => {
+      render(<SidePanel />);
+      deliverOrgs([]);
+      fromExtension({ type: 'sidebar:newCliOrgs', payload: { orgs: [DEVELOPER, SCRATCH] } });
+
+      fireEvent.click(screen.getByTestId('sidepanel-first-org-fill'));
+      expect(mockPostMessage).toHaveBeenCalledWith({
+        type: 'sidebar:importCliOrg',
+        payload: { username: 'scratch@acme.test' },
+      });
+    });
+
+    it("keeps today's card when the CLI holds no org to fill: only sandboxes or production orgs", () => {
+      render(<SidePanel />);
+      deliverOrgs([]);
+      fromExtension({ type: 'sidebar:cliOrgs', payload: { count: 2 } });
+      fromExtension({ type: 'sidebar:newCliOrgs', payload: { orgs: [] } });
+
+      expect(screen.queryByTestId('sidepanel-first-org-fill')).toBeNull();
+      const buttons = screen.getByTestId('sidepanel-first-org').querySelectorAll('button');
+      expect(buttons[0]).toHaveAttribute('data-testid', 'sidepanel-first-org-import');
+    });
+
+    it('says why the import failed on the card, and the click tries again', () => {
+      render(<SidePanel />);
+      deliverOrgs([]);
+      fromExtension({ type: 'sidebar:newCliOrgs', payload: { orgs: [SCRATCH] } });
+      fireEvent.click(screen.getByTestId('sidepanel-first-org-fill'));
+
+      fromExtension({
+        type: 'sidebar:cliOrgImported',
+        payload: { username: 'scratch@acme.test', error: 'no access token' },
+      });
+
+      expect(screen.getByTestId('sidepanel-first-org-fill-failed')).toHaveTextContent(
+        'sidePanel.newCliOrg.failed',
+      );
+      expect(screen.getByTestId('sidepanel-first-org-fill')).toBeEnabled();
+    });
+
+    it('still says an org imported from the card was not filled, once the line takes its place', () => {
+      render(<SidePanel />);
+      deliverOrgs([]);
+      fromExtension({ type: 'sidebar:newCliOrgs', payload: { orgs: [SCRATCH] } });
+      fireEvent.click(screen.getByTestId('sidepanel-first-org-fill'));
+
+      // The extension tells the org list first, then how the import ended.
+      deliverOrgs([{ ...mockOrg, id: 'org-new', orgType: 'Production' }], 'org-new');
+      fromExtension({
+        type: 'sidebar:cliOrgImported',
+        payload: { username: 'scratch@acme.test', orgId: 'org-new', filling: false },
+      });
+
+      expect(screen.queryByTestId('sidepanel-first-org')).toBeNull();
+      expect(screen.getByTestId('sidepanel-new-cli-org-not-filled')).toHaveTextContent(
+        'sidePanel.newCliOrg.notFilled',
+      );
     });
   });
 

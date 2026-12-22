@@ -6784,6 +6784,7 @@
     "firstOrg": {
       "title": "Connectez votre première org",
       "desc": "Importez les orgs que la Salesforce CLI connaît déjà, ou connectez-vous depuis votre navigateur.",
+      "importAndFill": "Importer et remplir {{name}}",
       "importCount_one": "Importer jusqu'à {{count}} org depuis la Salesforce CLI",
       "importCount_other": "Importer jusqu'à {{count}} orgs depuis la Salesforce CLI",
       "import": "Importer depuis la Salesforce CLI",

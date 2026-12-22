@@ -16,6 +16,8 @@ In VS Code, open Extensions (`Ctrl+Shift+X`), search for **SandForge**, then cli
 
 Click the SandForge flame in the Activity Bar to open the launcher. Its **Connect your first org** card offers to import the orgs `sf` already holds, or to **Log in with your browser**, on the Organizations page.
 
+When `sf` holds a scratch org or a Developer Edition, **Import and fill \<name\>** comes first: it imports that org alone and opens Seed on it.
+
 Other ways in: [Connecting orgs](connecting-orgs.md). The launcher, part by part: [The launcher and Home](launcher-and-home.md).
 
 ## One empty org: fill it with Seed

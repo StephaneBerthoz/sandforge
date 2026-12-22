@@ -22,6 +22,8 @@ import {
 } from 'lucide-react';
 import { BrandMark } from './components/ui/BrandMark';
 import { NewCliOrgLine } from './components/org/NewCliOrgLine';
+import { FirstOrgFillButton } from './components/org/FirstOrgFillButton';
+import { firstOrgToFill, useNewCliOrgImport } from './components/org/useNewCliOrgImport';
 import { MODULE_ITEMS, NAV_GROUPS, TOOL_ITEMS, isNavItemShown } from './navigation/navGroups';
 import type { NavItem } from './navigation/navGroups';
 import { AgentSetupRow, AgentforceTestDataRow } from './navigation/launcherRows';
@@ -567,6 +569,13 @@ export const SidePanel: React.FC = () => {
    */
   const [cliOrgCount, setCliOrgCount] = useState<number | null>(null);
   /**
+   * The scratch orgs and Developer Editions of the CLI SandForge does not
+   * hold, and the import of one: the first card offers one, then the "New in
+   * your CLI" line the next. Held here so what the card started is still said
+   * once the org it registered puts the line in its place.
+   */
+  const cliImport = useNewCliOrgImport();
+  /**
    * The extension's last answer for the line under Checkpoints. Shown only
    * while it is of the org selected: an answer for the org before is let be.
    */
@@ -829,6 +838,12 @@ export const SidePanel: React.FC = () => {
     history,
   });
   const noOrgYet = hero.kind === 'firstOrg';
+  /**
+   * The org of the CLI the first card offers to import and fill: a scratch
+   * org, else a Developer Edition. None when the CLI holds only sandboxes and
+   * production orgs, which are never filled from the launcher.
+   */
+  const orgToFill = noOrgYet ? firstOrgToFill(cliImport.orgs) : undefined;
   const listed = listedIn(orgs.some((org) => org.orgType === 'Sandbox'));
   // A star kept for a module no longer listed (Grappe's retired page, starred
   // in 1.82) drew a Favorites heading over nothing.
@@ -1061,7 +1076,7 @@ export const SidePanel: React.FC = () => {
 
       {/* An org of the Salesforce CLI SandForge does not hold yet, once one is
           registered: its import and fill, on a click and nothing before. */}
-      <NewCliOrgLine shown={orgsLoaded && orgs.length > 0} />
+      <NewCliOrgLine shown={orgsLoaded && orgs.length > 0} cliImport={cliImport} />
 
       {/* First org: the way to connect, at the top. It was the last entry of
           the org dropdown, under 0/0 counters and a hero that opened Forge. */}
@@ -1078,7 +1093,27 @@ export const SidePanel: React.FC = () => {
             <p className="text-xs text-text-secondary leading-snug">
               {t('sidePanel.firstOrg.desc')}
             </p>
-            {cliOrgCount === 0 ? (
+            {orgToFill !== undefined ? (
+              <>
+                <FirstOrgFillButton org={orgToFill} cliImport={cliImport} />
+                <FirstOrgButton
+                  icon={<Download className="w-3.5 h-3.5" />}
+                  label={
+                    cliOrgCount === null
+                      ? t('sidePanel.firstOrg.import')
+                      : t('sidePanel.firstOrg.importCount', { count: cliOrgCount })
+                  }
+                  onClick={() => navigate('orgs', { orgAction: 'import-cli' })}
+                  testId="sidepanel-first-org-import"
+                />
+                <FirstOrgButton
+                  icon={<Globe className="w-3.5 h-3.5" />}
+                  label={t('sidePanel.firstOrg.loginWeb')}
+                  onClick={() => navigate('orgs', { orgAction: 'login-web' })}
+                  testId="sidepanel-first-org-login"
+                />
+              </>
+            ) : cliOrgCount === 0 ? (
               <>
                 <FirstOrgButton
                   primary

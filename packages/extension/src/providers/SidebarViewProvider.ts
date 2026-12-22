@@ -197,9 +197,9 @@ export type SidebarOutboundMessage =
       type: 'sidebar:newCliOrgs';
       /**
        * The orgs of the CLI SandForge does not hold, taken for a scratch org
-       * or a Developer Edition, newest written first: told with the
-       * org list once one org is registered, and after each import from the
-       * line. A scratch org past its date is not among them.
+       * or a Developer Edition, newest written first: told with the org
+       * list, and after each import from the line or the first card. A
+       * scratch org past its date, and a Dev Hub, are not among them.
        */
       payload: { orgs: SidebarNewCliOrg[] };
     }
@@ -335,7 +335,8 @@ export class SidebarViewProvider {
     private lastRunGetter?: (orgId: string) => SidebarLastRun | undefined,
     /**
      * The orgs of the Salesforce CLI and the import of one of them: the
-     * launcher's "New in your CLI" line, once an org is registered.
+     * launcher's first card while no org is registered, then its "New in
+     * your CLI" line.
      */
     private cliOrgSource?: SidebarCliOrgSource,
   ) {
@@ -448,9 +449,10 @@ export class SidebarViewProvider {
             .then((count) => this.postMessage({ type: 'sidebar:cliOrgs', payload: { count } }))
             .catch(() => undefined);
         }
-        // Once an org is registered: the orgs of the CLI it does not hold yet,
-        // for the "New in your CLI" line. Nothing is imported here.
-        if (orgs.length > 0) void this.tellNewCliOrgs();
+        // The orgs of the CLI SandForge does not hold yet: the first card
+        // offers one to import and fill, as the "New in your CLI" line does
+        // once an org is registered. Nothing is imported here.
+        void this.tellNewCliOrgs();
         // The view is recreated at every reveal: the hero is told again with
         // the orgs it reads the list against.
         this.tellAfterRefresh();
@@ -494,8 +496,8 @@ export class SidebarViewProvider {
         }
       }
 
-      // The click on "Import and fill" of the "New in your CLI" line: the
-      // only thing that imports an org from it.
+      // The click on "Import and fill" of the "New in your CLI" line or of
+      // the first card: the only thing that imports an org from them.
       if (type === 'sidebar:importCliOrg') {
         const username = payload?.username;
         if (typeof username === 'string' && username !== '') {
@@ -562,14 +564,15 @@ export class SidebarViewProvider {
    * The orgs of the CLI SandForge does not hold — by Organization Id or by
    * username — taken for a scratch org or a Developer Edition, newest written
    * first. The line fills what it imports: a sandbox or an org taken for
-   * production is never offered, and the import from Organizations lists it.
+   * production is never offered, nor a Dev Hub, which holds the developer's
+   * own work; the import from Organizations lists them.
    */
   private async newCliOrgs(): Promise<SidebarNewCliOrg[]> {
     const source = this.cliOrgSource;
     if (!source) return [];
     const held = registeredIn(this.orgGetter?.() ?? []);
     return (await source.list()).flatMap((org) =>
-      !OFFERED_KINDS.has(org.presumed) || held(org)
+      !OFFERED_KINDS.has(org.presumed) || org.devHub === true || held(org)
         ? []
         : [
             {

@@ -21,7 +21,13 @@ vi.mock('../../hooks/useVSCodeApi', () => {
   return { useVSCodeApi: () => api, getVscodeApi: () => api };
 });
 
-import { NewCliOrgLine, cliOrgImportedOf, newCliOrgsOf } from './NewCliOrgLine';
+import { NewCliOrgLine } from './NewCliOrgLine';
+import { useNewCliOrgImport } from './useNewCliOrgImport';
+
+/** The line as the launcher draws it, with the import state it holds for the card and the line. */
+function Line({ shown }: { shown: boolean }) {
+  return <NewCliOrgLine shown={shown} cliImport={useNewCliOrgImport()} />;
+}
 
 /** A message from the extension, as the launcher receives it. */
 function fromExtension(type: string, payload: unknown): void {
@@ -41,16 +47,16 @@ describe('NewCliOrgLine', () => {
   });
 
   it('says nothing until the extension tells an org, and nothing while no org is registered', () => {
-    const { rerender } = render(<NewCliOrgLine shown />);
+    const { rerender } = render(<Line shown />);
     expect(screen.queryByTestId('sidepanel-new-cli-org')).toBeNull();
 
-    rerender(<NewCliOrgLine shown={false} />);
+    rerender(<Line shown={false} />);
     fromExtension('sidebar:newCliOrgs', { orgs: [FRESH] });
     expect(screen.queryByTestId('sidepanel-new-cli-org')).toBeNull();
   });
 
   it('names the newest org told, with what it is taken for, and imports nothing on its own', () => {
-    render(<NewCliOrgLine shown />);
+    render(<Line shown />);
     fromExtension('sidebar:newCliOrgs', { orgs: [FRESH, OLDER] });
 
     const line = screen.getByTestId('sidepanel-new-cli-org');
@@ -62,7 +68,7 @@ describe('NewCliOrgLine', () => {
   });
 
   it('imports the org on the click, and holds the button while it runs', () => {
-    render(<NewCliOrgLine shown />);
+    render(<Line shown />);
     fromExtension('sidebar:newCliOrgs', { orgs: [FRESH] });
 
     fireEvent.click(screen.getByTestId('sidepanel-new-cli-org-import'));
@@ -77,7 +83,7 @@ describe('NewCliOrgLine', () => {
   });
 
   it('lets the line go once the org is imported and Seed opens on it, the org selected', () => {
-    render(<NewCliOrgLine shown />);
+    render(<Line shown />);
     fromExtension('sidebar:newCliOrgs', { orgs: [FRESH] });
     fireEvent.click(screen.getByTestId('sidepanel-new-cli-org-import'));
 
@@ -93,7 +99,7 @@ describe('NewCliOrgLine', () => {
   });
 
   it('says an org that did not say it is a scratch org or a Developer Edition was imported and not filled', () => {
-    render(<NewCliOrgLine shown />);
+    render(<Line shown />);
     fromExtension('sidebar:newCliOrgs', { orgs: [FRESH] });
     fireEvent.click(screen.getByTestId('sidepanel-new-cli-org-import'));
 
@@ -112,7 +118,7 @@ describe('NewCliOrgLine', () => {
   });
 
   it('says why an import failed', () => {
-    render(<NewCliOrgLine shown />);
+    render(<Line shown />);
     fromExtension('sidebar:newCliOrgs', { orgs: [FRESH] });
     fireEvent.click(screen.getByTestId('sidepanel-new-cli-org-import'));
 
@@ -128,7 +134,7 @@ describe('NewCliOrgLine', () => {
   });
 
   it('hides an org on Not now for good, and names the next one', () => {
-    const { unmount } = render(<NewCliOrgLine shown />);
+    const { unmount } = render(<Line shown />);
     fromExtension('sidebar:newCliOrgs', { orgs: [FRESH, OLDER] });
 
     fireEvent.click(screen.getByRole('button', { name: 'Not now: hide feature-x' }));
@@ -139,40 +145,8 @@ describe('NewCliOrgLine', () => {
     expect(webview.posted).toEqual([]);
     // The view is recreated at every reveal: the choice is kept.
     unmount();
-    render(<NewCliOrgLine shown />);
+    render(<Line shown />);
     fromExtension('sidebar:newCliOrgs', { orgs: [FRESH] });
     expect(screen.queryByTestId('sidepanel-new-cli-org')).toBeNull();
-  });
-});
-
-describe('newCliOrgsOf', () => {
-  it('reads the orgs the extension tells', () => {
-    expect(newCliOrgsOf({ orgs: [FRESH, OLDER] })).toEqual([FRESH, OLDER]);
-  });
-
-  it.each([
-    ['no list', {}],
-    ['an org taken for production', { orgs: [{ ...FRESH, presumed: 'production' }] }],
-    ['a sandbox', { orgs: [{ ...FRESH, presumed: 'sandbox' }] }],
-    ['an org with no user', { orgs: [{ ...FRESH, username: '' }] }],
-    ['an org with no name', { orgs: [{ ...FRESH, name: 7 }] }],
-  ])('reads nothing of %s', (_what, payload) => {
-    expect(newCliOrgsOf(payload)).toBeUndefined();
-  });
-});
-
-describe('cliOrgImportedOf', () => {
-  it('reads how an import ended, and nothing of what is no answer', () => {
-    expect(cliOrgImportedOf({ username: 'a@b.test', orgId: 'o', filling: true })).toEqual({
-      username: 'a@b.test',
-      orgId: 'o',
-      filling: true,
-    });
-    expect(cliOrgImportedOf({ username: 'a@b.test', notNew: true })).toEqual({
-      username: 'a@b.test',
-      notNew: true,
-    });
-    expect(cliOrgImportedOf({ orgId: 'o' })).toBeUndefined();
-    expect(cliOrgImportedOf(null)).toBeUndefined();
   });
 });

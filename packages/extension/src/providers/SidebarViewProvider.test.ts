@@ -760,14 +760,55 @@ describe('SidebarViewProvider', () => {
       expect(cli.importOne).not.toHaveBeenCalled();
     });
 
-    it('tells nothing while no org is registered: the first card offers the import', async () => {
+    it('tells them while no org is registered too, for the first card, and imports nothing', async () => {
       const { cli } = providerOn({}, []);
 
       messageHandler!({ type: 'sidebar:requestOrgs' });
-      await new Promise((resolve) => setImmediate(resolve));
 
-      expect(postedOn('sidebar:newCliOrgs')).toEqual([]);
-      expect(cli.list).not.toHaveBeenCalled();
+      await vi.waitFor(() => expect(postedOn('sidebar:newCliOrgs')).toHaveLength(1));
+      expect(postedOn('sidebar:newCliOrgs')).toEqual([
+        {
+          orgs: [
+            { username: 'scratch@acme.test', name: 'feature-x', presumed: 'scratch' },
+            { username: 'dev@acme.test', name: '00Ddev0000000002AAA', presumed: 'developer' },
+            // Held by nothing now: of the kinds offered, and new.
+            { username: 'other@acme.test', name: '00Dreg0000000001AAA', presumed: 'scratch' },
+            { username: 'ADMIN@acme.test', name: '00Dref0000000003AAA', presumed: 'developer' },
+          ],
+        },
+      ]);
+      expect(cli.importOne).not.toHaveBeenCalled();
+    });
+
+    it('tells an empty list while no org is registered and the CLI holds only a sandbox', async () => {
+      providerOn({ list: vi.fn(async () => [FILES[1], FILES[5]]) }, []);
+
+      messageHandler!({ type: 'sidebar:requestOrgs' });
+
+      await vi.waitFor(() => expect(postedOn('sidebar:newCliOrgs')).toHaveLength(1));
+      expect(postedOn('sidebar:newCliOrgs')).toEqual([{ orgs: [] }]);
+    });
+
+    it('never offers a Dev Hub, and imports none whatever the click names', async () => {
+      const hub = onFile('hub@acme.test', 'developer', {
+        alias: 'my-hub',
+        orgId: '00Dhub0000000005AAA',
+        devHub: true,
+      });
+      const { cli } = providerOn({ list: vi.fn(async () => [hub, FILES[0]]) }, []);
+
+      messageHandler!({ type: 'sidebar:requestOrgs' });
+      await vi.waitFor(() => expect(postedOn('sidebar:newCliOrgs')).toHaveLength(1));
+      expect(postedOn('sidebar:newCliOrgs')).toEqual([
+        { orgs: [{ username: 'scratch@acme.test', name: 'feature-x', presumed: 'scratch' }] },
+      ]);
+
+      messageHandler!({ type: 'sidebar:importCliOrg', payload: { username: 'hub@acme.test' } });
+      await vi.waitFor(() => expect(postedOn('sidebar:cliOrgImported')).toHaveLength(1));
+      expect(postedOn('sidebar:cliOrgImported')).toEqual([
+        { username: 'hub@acme.test', notNew: true },
+      ]);
+      expect(cli.importOne).not.toHaveBeenCalled();
     });
 
     it('imports the org clicked, alone, selects it, and opens Seed on its fill', async () => {

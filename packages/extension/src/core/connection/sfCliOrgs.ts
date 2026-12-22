@@ -33,6 +33,12 @@ export interface CliOrgOnFile {
   /** The host of the org's instance, lower-cased, bare: '' when the file names none. */
   host: string;
   presumed: CliOrgPresumedKind;
+  /**
+   * Set when a file of the org says it is a Dev Hub (`isDevHub`), which the
+   * CLI writes at the sign-in: a Developer Edition that holds the
+   * developer's own work, never one to fill with demo data.
+   */
+  devHub?: true;
   /** When the CLI last wrote the file, in epoch milliseconds. */
   writtenAt: number;
 }
@@ -48,6 +54,7 @@ interface AuthFileFields {
   orgEdition?: unknown;
   devHubUsername?: unknown;
   expirationDate?: unknown;
+  isDevHub?: unknown;
 }
 
 /**
@@ -118,8 +125,11 @@ export async function listCliOrgs(
     const alias = aliases.get(file.fields.username);
     const kept = byOrg.get(file.fields.orgId);
     // The aliased user names the org; the first by name otherwise.
+    // A Dev Hub is one whatever user of it the CLI signed in as.
+    const devHub = file.fields.isDevHub === true || kept?.devHub === true;
     if (kept && (kept.alias !== undefined || alias === undefined)) {
       kept.writtenAt = Math.max(kept.writtenAt, file.writtenAt);
+      if (devHub) kept.devHub = true;
       continue;
     }
     byOrg.set(file.fields.orgId, {
@@ -128,6 +138,7 @@ export async function listCliOrgs(
       ...(alias !== undefined ? { alias } : {}),
       host: hostOf(file.fields.instanceUrl) ?? '',
       presumed: presumedKindOf(file.fields),
+      ...(devHub ? { devHub: true as const } : {}),
       writtenAt: Math.max(file.writtenAt, kept?.writtenAt ?? 0),
     });
   }
@@ -293,6 +304,7 @@ async function authFileAt(
         orgEdition: file.orgEdition,
         devHubUsername: file.devHubUsername,
         expirationDate,
+        isDevHub: file.isDevHub,
       },
       writtenAt: info.mtimeMs,
     };

@@ -1,75 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2, Sparkles, X } from 'lucide-react';
 import { cn } from '../../theme';
-import { useVSCodeApi } from '../../hooks/useVSCodeApi';
-import { useOrgStore } from '../../stores/useOrgStore';
 import { getPersistedItem, setPersistedItem } from '../../utils/webviewStorage';
-
-/** The kinds an org the line offers may be taken for: an empty org of the developer's own. */
-const OFFERED_KINDS = ['scratch', 'developer'] as const;
-
-/** An org of the Salesforce CLI that SandForge does not hold, as the extension tells it. */
-export interface NewCliOrg {
-  username: string;
-  /** Its alias, else its Organization Id: never its username alone. */
-  name: string;
-  presumed: (typeof OFFERED_KINDS)[number];
-}
-
-/** How the line's import of one org ended, as the extension tells it. */
-export interface CliOrgImported {
-  username: string;
-  orgId?: string;
-  filling?: boolean;
-  error?: string;
-  notNew?: true;
-}
+import { NEW_CLI_ORG_KIND_KEYS, type NewCliOrgImport } from './useNewCliOrgImport';
 
 /** Where the orgs a "Not now" hid are kept, in the launcher's own state. */
 const NOT_NOW_KEY = 'sf-new-cli-org-not-now';
 
 /** At most this many hidden orgs are kept: the oldest go first. */
 const NOT_NOW_KEPT = 50;
-
-/** The badge word of each kind, from the launcher's catalogue. */
-const KIND_KEYS: Record<NewCliOrg['presumed'], string> = {
-  scratch: 'common.orgType.scratch',
-  developer: 'common.orgType.developer',
-};
-
-/**
- * The orgs `sidebar:newCliOrgs` carries, each with the fields the line reads;
- * undefined when it is not one, the whole of it, so the line keeps what it had.
- */
-export function newCliOrgsOf(payload: unknown): NewCliOrg[] | undefined {
-  const orgs = (payload as { orgs?: unknown } | null | undefined)?.orgs;
-  if (!Array.isArray(orgs)) return undefined;
-  const read: NewCliOrg[] = [];
-  for (const org of orgs as unknown[]) {
-    const { username, name, presumed } = (org ?? {}) as Record<string, unknown>;
-    if (typeof username !== 'string' || username === '' || typeof name !== 'string') {
-      return undefined;
-    }
-    if (!(OFFERED_KINDS as readonly unknown[]).includes(presumed)) return undefined;
-    read.push({ username, name, presumed: presumed as NewCliOrg['presumed'] });
-  }
-  return read;
-}
-
-/** The answer `sidebar:cliOrgImported` carries, or undefined when it is not one. */
-export function cliOrgImportedOf(payload: unknown): CliOrgImported | undefined {
-  if (typeof payload !== 'object' || payload === null) return undefined;
-  const { username, orgId, filling, error, notNew } = payload as Record<string, unknown>;
-  if (typeof username !== 'string' || username === '') return undefined;
-  return {
-    username,
-    ...(typeof orgId === 'string' && orgId !== '' ? { orgId } : {}),
-    ...(filling === true ? { filling: true } : {}),
-    ...(typeof error === 'string' ? { error } : {}),
-    ...(notNew === true ? { notNew: true as const } : {}),
-  };
-}
 
 /** The usernames a "Not now" hid, as this launcher kept them. */
 function readNotNow(): string[] {
@@ -81,16 +21,12 @@ function readNotNow(): string[] {
   }
 }
 
-/** What the line says of the import it started. */
-type ImportState =
-  | { username: string; name: string; state: 'importing' }
-  | { username: string; name: string; state: 'failed'; reason: string }
-  | { username: string; name: string; state: 'notFilled' };
-
 /** Props for {@link NewCliOrgLine}. */
 interface NewCliOrgLineProps {
   /** Whether an org is registered: with none, the launcher's first card offers the import. */
   shown: boolean;
+  /** The orgs of the CLI and the import of one, held by the launcher for the card and the line. */
+  cliImport: NewCliOrgImport;
 }
 
 /**
@@ -101,56 +37,20 @@ interface NewCliOrgLineProps {
  *
  * The extension reads the CLI's files and compares them with the registry. It
  * tells only scratch orgs and Developer Editions: never a sandbox, which may
- * be a copy of production, nor a production org, nor a scratch org past its
- * date. Nothing is imported until the click, which imports that org alone,
+ * be a copy of production, nor a production org, nor a Dev Hub, nor a scratch
+ * org past its date. Nothing is imported until the click, which imports that org alone,
  * selects it, and opens Seed on its fill when it said it is a scratch org or
  * a Developer Edition — nothing is written before Seed's own Start.
  * "Not now" hides an org in this launcher for good; the next one shows.
  */
-export const NewCliOrgLine: React.FC<NewCliOrgLineProps> = ({ shown }) => {
+export const NewCliOrgLine: React.FC<NewCliOrgLineProps> = ({ shown, cliImport }) => {
   const { t } = useTranslation();
-  const vscodeApi = useVSCodeApi();
-  const [orgs, setOrgs] = useState<NewCliOrg[]>([]);
+  const { orgs, importing, start: importOrg, dismiss } = cliImport;
   const [notNow, setNotNow] = useState<string[]>(readNotNow);
-  const [importing, setImporting] = useState<ImportState | null>(null);
-
-  useEffect(() => {
-    const onMessage = (event: MessageEvent): void => {
-      // SECURITY: only messages from the VS Code webview host.
-      if (event.origin && !event.origin.startsWith('vscode-webview://')) return;
-      const msg = event.data as { type?: string; payload?: unknown } | null;
-      if (msg?.type === 'sidebar:newCliOrgs') {
-        const told = newCliOrgsOf(msg.payload);
-        if (told) setOrgs(told);
-      }
-      if (msg?.type === 'sidebar:cliOrgImported') {
-        const ended = cliOrgImportedOf(msg.payload);
-        if (!ended) return;
-        setImporting((current) => {
-          if (current?.username !== ended.username) return current;
-          if (ended.error !== undefined) {
-            return { ...current, state: 'failed', reason: ended.error };
-          }
-          if (ended.orgId !== undefined && !ended.filling) {
-            return { ...current, state: 'notFilled' };
-          }
-          return null;
-        });
-        // The org imported is the one every surface is on now.
-        if (ended.orgId !== undefined) useOrgStore.getState().selectOrg(ended.orgId);
-      }
-    };
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, []);
 
   const offered = orgs.find((org) => !notNow.includes(org.username));
   if (!shown || (offered === undefined && importing === null)) return null;
 
-  const importOrg = (org: NewCliOrg): void => {
-    setImporting({ username: org.username, name: org.name, state: 'importing' });
-    vscodeApi.postMessage({ type: 'sidebar:importCliOrg', payload: { username: org.username } });
-  };
   const hide = (username: string): void => {
     const next = [...notNow.filter((kept) => kept !== username), username].slice(-NOT_NOW_KEPT);
     setNotNow(next);
@@ -178,7 +78,7 @@ export const NewCliOrgLine: React.FC<NewCliOrgLineProps> = ({ shown }) => {
             type="button"
             className="shrink-0 rounded-sm p-0.5 text-text-secondary hover:text-text-primary focus-visible:outline-2 focus-visible:outline-(--sf-accent)"
             aria-label={t('common.close')}
-            onClick={() => setImporting(null)}
+            onClick={dismiss}
             data-testid="sidepanel-new-cli-org-close"
           >
             <X className="w-3.5 h-3.5" aria-hidden="true" />
@@ -236,7 +136,7 @@ export const NewCliOrgLine: React.FC<NewCliOrgLineProps> = ({ shown }) => {
             {org.name}
           </span>
           <span className="shrink-0 text-[10px] font-bold uppercase text-text-secondary">
-            {t(KIND_KEYS[org.presumed])}
+            {t(NEW_CLI_ORG_KIND_KEYS[org.presumed])}
           </span>
         </div>
         <button

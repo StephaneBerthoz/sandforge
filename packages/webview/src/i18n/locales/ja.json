@@ -6345,6 +6345,7 @@
     "firstOrg": {
       "title": "最初の組織を接続",
       "desc": "Salesforce CLI に登録済みの組織を取り込むか、ブラウザでログインします。",
+      "importAndFill": "{{name}} をインポートして満たす",
       "importCount_other": "Salesforce CLI から最大 {{count}} 個の組織をインポート",
       "import": "Salesforce CLI からインポート",
       "loginWeb": "ブラウザでログイン"

@@ -196,6 +196,30 @@ describe('listCliOrgs', () => {
     await expect(countCliOrgs(home, now)).resolves.toBe(2);
   });
 
+  it('says which org is a Dev Hub, whichever of its users the CLI marked one', async () => {
+    await authFile('hub@example.com', {
+      orgId: 'org-hub',
+      orgEdition: 'Developer Edition',
+      isDevHub: true,
+    });
+    await authFile('second@example.com', { orgId: 'org-hub', orgEdition: 'Developer Edition' });
+    await cliFile('alias.json', { orgs: { hub: 'second@example.com' } });
+    await authFile('dev@example.com', {
+      orgId: 'org-dev',
+      orgEdition: 'Developer Edition',
+      isDevHub: false,
+    });
+
+    const orgs = await listCliOrgs(home);
+
+    expect(orgs.find((org) => org.orgId === 'org-hub')).toMatchObject({
+      username: 'second@example.com',
+      presumed: 'developer',
+      devHub: true,
+    });
+    expect(orgs.find((org) => org.orgId === 'org-dev')).not.toHaveProperty('devHub');
+  });
+
   it('never carries a token, or the path and query of the instance URL', async () => {
     await authFile('admin@example.com', {
       orgId: 'org-a',
