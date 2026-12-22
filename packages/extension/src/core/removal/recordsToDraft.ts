@@ -63,6 +63,9 @@ export function setBackToDraftOf(objects: readonly string[]): string[] {
  * @param goes - Whether the record is still in the org and not kept as changed.
  * @param held - Of some records of an object about to be set to Draft, the
  *   keys of those records that stay hang from: they stay too, as they are.
+ * @param drafting - Told of the records about to be set to Draft, before the
+ *   org is asked: where a journal keeps the status each had. Stopped by then,
+ *   the org is not asked.
  */
 export async function backToDraft(
   org: Pick<DeletionOrg, 'query' | 'update'>,
@@ -71,6 +74,7 @@ export async function backToDraft(
   goes: (objectApiName: string, id: string) => boolean,
   stopped: () => boolean,
   held: (objectApiName: string, candidates: readonly string[]) => Promise<ReadonlySet<string>>,
+  drafting?: (records: readonly Drafted[]) => Promise<void>,
 ): Promise<{ drafted: Drafted[]; cancelled: boolean }> {
   const query = queryOf(org);
   const drafted: Drafted[] = [];
@@ -104,6 +108,10 @@ export async function backToDraft(
       for (let at = 0; at < pastDraft.length; at += RECORDS_PER_CALL) {
         if (stopped()) return { drafted, cancelled: true };
         const batch = pastDraft.slice(at, at + RECORDS_PER_CALL);
+        if (drafting) {
+          await drafting(batch);
+          if (stopped()) return { drafted, cancelled: true };
+        }
         // Kept before the call: an update the org applied without answering is
         // put back all the same.
         drafted.push(...batch);

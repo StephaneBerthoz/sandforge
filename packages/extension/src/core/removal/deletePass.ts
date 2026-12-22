@@ -64,6 +64,8 @@ export interface DeletePassOptions {
    * back the status of those the pass leaves: true when absent (P8).
    */
   toDraft?: boolean;
+  /** Told of the records about to be set to Draft, before the org is asked: see {@link backToDraft}. */
+  onDrafting?: (records: readonly Drafted[]) => Promise<void>;
   /** Told how many records are settled, after each delete. */
   onProgress?: (settled: number, total: number, objectApiName: string) => void;
   /**
@@ -309,6 +311,7 @@ export async function deletePass(
       stopped,
       // Nothing is held: every record of the pass goes.
       async () => new Set<string>(),
+      options.onDrafting,
     );
     drafted = drafting.drafted;
     if (drafting.cancelled) return end(true);

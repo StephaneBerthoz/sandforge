@@ -101,6 +101,31 @@ describe('the journal of an emptying', () => {
     expect(lines[0].gone).toEqual([id(99_999)]);
   });
 
+  it('keeps the last status each record had before it was set back to Draft, on lines that name nothing deleted', async () => {
+    const journal = await begun(new EmptyJournalStore(root));
+    const order = { objectApiName: 'Order', draft: 'Draft' };
+    const drafted = Array.from({ length: IDS_PER_LINE + 1 }, (_, n) => ({
+      ...order,
+      id: id(n + 1),
+      status: 'Activated',
+    }));
+    await journal.attempt(false, new Date());
+    await journal.drafting(drafted);
+    // A resume sets again what the attempt before it had given back its status, changed since.
+    await journal.drafting([{ ...order, id: id(1), status: 'Shipped' }]);
+
+    const kept = await journal.drafted();
+    expect(kept).toHaveLength(IDS_PER_LINE + 1);
+    expect(kept.slice(0, 2)).toEqual([
+      { ...order, id: id(1), status: 'Shipped' },
+      { ...order, id: id(2), status: 'Activated' },
+    ]);
+    expect(await journal.state()).toMatchObject({ deletedAny: false });
+    for await (const line of journal.settledOf('Order')) {
+      expect([...line.deleted, ...line.gone]).toEqual([]);
+    }
+  });
+
   it('drops its last line when a stop of the process cut it short, and refuses one damaged before it', async () => {
     const store = new EmptyJournalStore(root);
     const journal = await begun(store);

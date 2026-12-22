@@ -338,11 +338,21 @@ function firedWords({ kind, name }: Pick<ForgeFiredOnRemovalStep, 'kind' | 'name
   return `Apex trigger ${name}`;
 }
 
+/** What an act's update of a record is, for the acts whose update is no masking. */
+const UPDATE_WORDS: Readonly<Partial<Record<DataOpsAct, string>>> = {
+  restore: 'as its values are put back',
+  emptyUndo: 'as its status is given back',
+};
+
 /** What the record a step writes goes through as it fires, and when. */
 function stepWords(act: DataOpsAct, entry: ForgeFiredOnRemovalStep): string {
   if (entry.step === 'delete') return DELETE_WHEN[entry.when];
   if (entry.step === 'bringBack') return 'as it comes back from the recycle bin';
-  return `${act === 'restore' ? 'as its values are put back' : 'as it is masked'}, ${SAVE_WHEN[entry.when]}`;
+  const update =
+    entry.step === 'setToDraft'
+      ? 'as it is set back to Draft'
+      : (UPDATE_WORDS[act] ?? 'as it is masked');
+  return `${update}, ${SAVE_WHEN[entry.when]}`;
 }
 
 /** The first letter of a sentence, in capitals. */
@@ -660,9 +670,9 @@ export interface DataOpsActInput {
    * `dataOpsWrittenOf`): the steps what fires is read on, and the records
    * its emails are counted on. An emptying sets its activated orders back to
    * Draft before it deletes, an update of those orders alone; its undo brings
-   * records back from the recycle bin and puts no value back, where a restore
-   * does both and would be asked about the org's "on update" automation it
-   * never fires.
+   * records back from the recycle bin and gives those orders alone their
+   * status back, where a restore puts values back on all it writes and would
+   * be asked about "on update" automation the undo never fires.
    */
   writes?: { steps: ForgeRemovalSteps; written: readonly WrittenRecords[] };
 }

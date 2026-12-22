@@ -1666,7 +1666,10 @@ org refuses as it is opened without the permission.
 deleted, parents first, while the bin holds them, and names what could not
 come back: records emptied from the bin since, records only Modify All Data
 brings back, and, once the run went through, what its simulation said no undo
-would bring back. It reaches the org's last emptying alone: once a run ends,
+would bring back. An activated order, set back to Draft before its delete, is
+given its status back once everything is back, an update the org's automation
+fires on, asked about first as the rest is; one the org will not take back is
+named, and the undo ends **partial**. It reaches the org's last emptying alone: once a run ends,
 the journals of the org's earlier ones go. It is refused for a run that
 deleted for good.
 

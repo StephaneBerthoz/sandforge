@@ -434,6 +434,48 @@ describe('a run, and its undo', () => {
     expect(!again.ran && again.refusal.code).toBe('UNDO_UNAVAILABLE');
   });
 
+  it.each([
+    ['orders', ['Order']],
+    ['accounts, their orders going along', ['Account']],
+  ])(
+    'gives an activated order its status back as it undoes an emptying of %s',
+    async (_of, objects) => {
+      // No case: gone alone before its account, it would not come back, and the undo be partial.
+      const org = new MemoryEmptyOrg(
+        emptySalesSpecs().map((spec) => (spec.name === 'Case' ? { ...spec, rows: [] } : spec)),
+      );
+      const context = contextOf(org);
+      const kept = await previewed(context, { mode: 'objects', objects });
+      const run = await runEmptyAct(context, { confirmed: kept, accord: {}, acceptNoUndo: true });
+      if (!run.ran) throw new Error(run.refusal.message);
+      expect(org.live('Order')).not.toContain(SALES.activatedOrder);
+
+      const fires = (names: readonly string[]): ForgeTargetAutomation => ({
+        ...NOTHING_FIRES(names),
+        objects: [
+          {
+            objectApiName: 'Order',
+            flows: [],
+            triggers: [{ name: 'OrderTrigger', events: ['beforeUpdate'] as never }],
+          },
+        ],
+      });
+      const asked = await undoEmptyAct(contextOf(org, { automation: quietOrg(fires) }), {
+        runId: run.result.runId,
+        accord: {},
+      });
+      expect(!asked.ran && asked.refusal.message).toContain(
+        'Order: Apex trigger OrderTrigger (as its status is given back, before save)',
+      );
+
+      const undone = await undoEmptyAct(context, { runId: run.result.runId, accord: {} });
+      if (!undone.ran) throw new Error(undone.refusal.message);
+      const order = org.memory.all('Order').find((row) => row.Id === SALES.activatedOrder);
+      expect(order?.Status).toBe('Activated');
+      expect(undone.result.status).toBe('success');
+    },
+  );
+
   it('calls its undo an undo that brings records back, never a restore of a backup', async () => {
     const org = new MemoryEmptyOrg(emptySalesSpecs());
     const kept = await previewed(contextOf(org), { mode: 'objects', objects: ['Contact'] });

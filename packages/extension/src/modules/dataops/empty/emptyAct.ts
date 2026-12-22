@@ -113,7 +113,7 @@ import {
 import { previewEmpty, type EmptyPreview } from './emptyPreview.js';
 import { emptyPasses } from './emptyRun.js';
 import type { EmptyScopeRequest } from './emptyScope.js';
-import { undoCallsOf, undoEmpty } from './emptyUndo.js';
+import { undoCallsOf, undoEmpty, undoWritesOf } from './emptyUndo.js';
 
 /** What refuses a run once it stands before its first delete. */
 const NOTHING_DELETED = 'Nothing was deleted.';
@@ -1344,10 +1344,7 @@ export async function undoEmptyAct(
   const writing = await context.runWriting?.(organizationId);
   const refusals: DataOpsEmptyRefusal[] = [];
   if (writing !== undefined) refusals.push({ code: 'RUN_WRITING', message: writing });
-  const objects = journal.head.passes.map((pass) => ({
-    objectApiName: pass.objectApiName,
-    records: pass.records ?? 0,
-  }));
+  const { objects, ...writes } = await undoWritesOf(journal);
   const answer = await readDataOpsAct({
     act: 'emptyUndo',
     target: orgName,
@@ -1357,8 +1354,7 @@ export async function undoEmptyAct(
     mayMute: true,
     ...(context.muteLeases ? { muteLeases: context.muteLeases } : {}),
     ...(context.voice ? { voice: context.voice } : {}),
-    // It brings records back, and puts no value back.
-    writes: { steps: { bringBack: objects.map((object) => object.objectApiName) }, written: [] },
+    writes,
   });
   const stop = dataOpsStop(answer.answer);
   if (stop) refusals.push({ code: stop.code, message: stop.message }, ...stop.alsoRefused);

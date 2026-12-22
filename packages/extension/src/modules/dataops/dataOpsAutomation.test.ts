@@ -197,6 +197,16 @@ describe('what the command line says of what fires', () => {
     ).toBe('  nothing fires on the 1 object(s) it deletes records of');
   });
 
+  it('says an order set back to Draft, or given its status back, as such, never as masked', () => {
+    const fires = automationOf({ Order: { flows: [flow('Order Changed', 'update')] } });
+    expect(dataOpsAutomationLines(fires, 'TGT', 'empty', { setToDraft: ['Order'] })[1]).toBe(
+      '  Order: as it is set back to Draft, after save: flow "Order Changed"',
+    );
+    expect(dataOpsAutomationLines(fires, 'TGT', 'emptyUndo', { giveBack: ['Order'] })[1]).toBe(
+      '  Order: as its status is given back, after save: flow "Order Changed"',
+    );
+  });
+
   it('calls an emptying an emptying and its undo an undo, never "this cleanup" nor a restore', () => {
     const fires = automationOf({ Case: { flows: [flow('Guard Delete', 'delete')] } });
     expect(dataOpsStepsOf('empty', ['Case'])).toEqual({ delete: ['Case'] });

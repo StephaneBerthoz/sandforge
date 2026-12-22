@@ -41,6 +41,12 @@
  * an undo said `partial` naming an entitlement and a case alone, the
  * opportunity, the orders, the quote and their lines left unsaid.
  *
+ * **A draft gets its status back.** An activated order was set back to Draft
+ * so that it could go, and comes back a draft: once everything is back, its
+ * products with it, it is given the status the journal kept of it, an update
+ * the org's automation fires on. One the org will not take back is named, and
+ * the undo is partial.
+ *
  * Stop reaches it between two calls; an undo stopped part way is taken up by
  * the next one, which finds back in the org what this one brought back.
  */
@@ -54,16 +60,20 @@ import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js
 import { assertSoqlIdentifier } from '../../../core/common/soqlValidator.js';
 import { idLists, RECORDS_PER_CALL } from '../RecordRemoval.js';
 import type { UndeleteCall } from '../../sync/SyncRunUndelete.js';
+import type { DeletionOrg } from '../../../core/removal/deleteRecords.js';
+import {
+  namedDraftNote,
+  putBackStatuses,
+  type Drafted,
+} from '../../../core/removal/recordsToDraft.js';
 import { EMPTYING } from '../../../core/removal/tableIds.js';
 import { IdSpool, RecordKeySet } from '../../checkpoint/spooledRunRecords.js';
+import type { WrittenRecords } from '../../checkpoint/rewindEmails.js';
 import { UNDO_CALLS_PER_BATCH } from './emptyCost.js';
 import type { EmptyJournal } from './emptyJournal.js';
 
-/** What an undo reads the org through: queries, and queries of its recycle bin too. */
-export interface EmptyUndoOrg {
-  query(soql: string): Promise<{ records: unknown[] }>;
-  queryDeleted(soql: string): Promise<{ records: unknown[] }>;
-}
+/** What an undo reads the org through — queries, and queries of its recycle bin too —, and gives statuses back. */
+export type EmptyUndoOrg = Pick<DeletionOrg, 'query' | 'queryDeleted' | 'update'>;
 
 /** What an undo is given. */
 export interface EmptyUndoDeps {
@@ -246,9 +256,10 @@ function previewedLostOf(journal: EmptyJournal): DataOpsEmptyUndoLost[] {
 /**
  * The calls an undo of `journal` sends past its reads: {@link UNDO_CALLS_PER_BATCH}
  * for each 200 ids of each page it reads — what the journal names deleted,
- * and of a pass an unended attempt read, its spool —, and a read again of
+ * and of a pass an unended attempt read, its spool —, a read again of
  * each 200 the preview said would not come back of an object its passes
- * sent, which the bin answers it does not hold.
+ * sent, which the bin answers it does not hold, and two for each 200 records
+ * given their status back.
  */
 export async function undoCallsOf(journal: EmptyJournal): Promise<number> {
   const start = await undoStartOf(journal);
@@ -270,7 +281,98 @@ export async function undoCallsOf(journal: EmptyJournal): Promise<number> {
       .reduce((sum, entry) => sum + (entry.records ?? 0), 0);
     calls += Math.ceil(Math.min(lost, planned) / RECORDS_PER_CALL);
   }
+  // The status of each draft read, then given back.
+  for (const { records } of countsOf(await journal.drafted())) {
+    calls += Math.ceil(records / RECORDS_PER_CALL) * 2;
+  }
   return calls;
+}
+
+/** `drafted` as how many there are of each object. */
+function countsOf(drafted: readonly Drafted[]): Array<{ objectApiName: string; records: number }> {
+  const counts = new Map<string, number>();
+  for (const { objectApiName } of drafted) {
+    counts.set(objectApiName, (counts.get(objectApiName) ?? 0) + 1);
+  }
+  return [...counts].map(([objectApiName, records]) => ({ objectApiName, records }));
+}
+
+/**
+ * What an undo of `journal` writes, as what fires and its emails are read on
+ * it: the records it brings back, which puts no value back, and the update of
+ * those it gives their status back.
+ */
+export async function undoWritesOf(journal: EmptyJournal): Promise<{
+  objects: Array<{ objectApiName: string; records: number }>;
+  steps: { bringBack: string[]; giveBack?: string[] };
+  written: WrittenRecords[];
+}> {
+  const passes = journal.head.passes.map(({ objectApiName, records }) => ({
+    objectApiName,
+    records: records ?? 0,
+  }));
+  const given = countsOf(await journal.drafted());
+  const names = passes.map((pass) => pass.objectApiName);
+  return {
+    // An order that went along with its account has no pass of its own.
+    objects: [...passes, ...given.filter((each) => !names.includes(each.objectApiName))],
+    steps: {
+      bringBack: names,
+      ...(given.length > 0 ? { giveBack: given.map((each) => each.objectApiName) } : {}),
+    },
+    written: given.map((each) => ({ ...each, write: 'update' as const })),
+  };
+}
+
+/**
+ * Give the records the run set back to Draft the status they had: see the
+ * module's comment.
+ *
+ * @returns How many times a record, or an object's, was left in Draft.
+ */
+async function giveStatusesBack(
+  { journal, org }: EmptyUndoDeps,
+  drafted: readonly Drafted[],
+  cancelled: boolean,
+  notes: string[],
+): Promise<number> {
+  if (drafted.length === 0) {
+    if (journal.head.keepsStatuses === true) return 0;
+    const unkept = journal.head.toDraftAlong.map((along) => along.objectApiName);
+    if (unkept.length === 0) return 0;
+    notes.push(
+      `${unkept.join(', ')}: the records past Draft were set back to Draft for the delete by a ` +
+        'version of SandForge that did not keep the status each had. They come back as drafts: ' +
+        'give them their status back in the org.',
+    );
+    return unkept.length;
+  }
+  if (cancelled) {
+    for (const { objectApiName, records } of countsOf(drafted)) {
+      notes.push(
+        `${objectApiName}: ${records.toLocaleString('en-US')} record(s) set back to Draft for ` +
+          'the delete get their status back once this undo is through: run it again.',
+      );
+    }
+    return 0;
+  }
+  let left = 0;
+  const back = new Map<string, number>();
+  await putBackStatuses(org, drafted, {
+    note: (objectApiName, reason, failed, record) => {
+      if (failed) {
+        left++;
+        notes.push(namedDraftNote(objectApiName, reason, record, drafted));
+      } else back.set(objectApiName, (back.get(objectApiName) ?? 0) + 1);
+    },
+  });
+  for (const [objectApiName, records] of back) {
+    notes.push(
+      `${objectApiName}: ${records.toLocaleString('en-US')} record(s) set back to Draft for the ` +
+        'delete have the status they had before it again.',
+    );
+  }
+  return left;
 }
 
 /** Bring back what the run deleted: see the module's comment. */
@@ -412,6 +514,11 @@ export async function undoEmpty(deps: EmptyUndoDeps): Promise<EmptyUndoOutcome> 
     }
   }
 
+  const drafted = await journal.drafted();
+  // Stopped before the statuses are given back, the undo is not through.
+  if (drafted.length > 0 && stopped()) cancelled = true;
+  const leftInDraft = await giveStatusesBack(deps, drafted, cancelled, notes);
+
   // What the preview said would not come back, the run having gone through:
   // no undelete names it, and it is not back all the same.
   const previewedLost = start.wentThrough ? previewedLostOf(journal) : [];
@@ -420,7 +527,9 @@ export async function undoEmpty(deps: EmptyUndoDeps): Promise<EmptyUndoOutcome> 
     objects.reduce(
       (sum, o) => sum + o.notInBin + o.othersDeletion + o.refused + (o.notReached ?? 0),
       0,
-    ) + previewedLost.length;
+    ) +
+    previewedLost.length +
+    leftInDraft;
   const status: DataOpsEmptyStatus = cancelled
     ? 'cancelled'
     : left === 0

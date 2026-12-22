@@ -46,6 +46,23 @@ async function journalOf(
 }
 
 describe('emptyPasses', () => {
+  it('sets no order back to Draft when the disk will not keep the status it had', async () => {
+    const org = new MemoryEmptyOrg(emptySalesSpecs());
+    const journal = await journalOf(org, [{ objectApiName: 'Order', records: 2 }]);
+    vi.spyOn(journal, 'drafting').mockRejectedValue(new Error('ENOSPC'));
+
+    const outcome = await emptyPasses({
+      org: { deletion: org, ids: org },
+      journal,
+      resumed: false,
+    });
+
+    expect(outcome.status).toBe('failure');
+    expect(outcome.notes.join()).toContain('could not be written (ENOSPC)');
+    expect(org.memory.updates).toEqual([]);
+    expect(org.live('Order')).toHaveLength(2);
+  });
+
   it('reads each pass at its turn, writes its ids and every answer to the journal', async () => {
     const org = new MemoryEmptyOrg(emptySalesSpecs());
     const journal = await journalOf(
@@ -75,6 +92,8 @@ describe('emptyPasses', () => {
     expect(kinds).toEqual([
       'head',
       'attempt',
+      // The status of the activated order, before it is set back to Draft.
+      'settled',
       'spooled',
       'settled',
       'spooled',

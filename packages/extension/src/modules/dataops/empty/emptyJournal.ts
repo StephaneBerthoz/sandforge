@@ -26,7 +26,12 @@
  *   those it said were gone (`ENTITY_IS_DELETED`), which a parent deleted
  *   before took along or someone deleted since. Written once the org
  *   answered: a stop of the process in between leaves those deletes unnamed,
- *   and its Undo then reads them back from the pass's ids (`undoIdsOf`);
+ *   and its Undo then reads them back from the pass's ids (`undoIdsOf`).
+ *   One that names no id carries the records about to be set back to Draft,
+ *   which the org deletes in no other status, each with the status it had:
+ *   its Undo gives it back. Kept on a line of this kind, which a SandForge
+ *   from before it reads as nothing deleted, as both keep their journals in
+ *   one folder;
  * - `end`: an attempt ended, with its status and what each pass did;
  * - `undo`: its Undo ended.
  *
@@ -45,6 +50,7 @@ import { join, resolve } from 'node:path';
 import * as z from 'zod';
 import { sanitizeSoqlObjectName, type DataOpsEmptyPassResult } from '@sandforge/shared';
 import { fileLines } from '../../../core/common/fileLines.js';
+import type { Drafted } from '../../../core/removal/recordsToDraft.js';
 import {
   CHECKPOINT_FILE_MODE,
   makePrivateDir,
@@ -151,6 +157,8 @@ const headSchema = z.object({
       reason: z.enum(['restricted', 'customPrices']),
     }),
   ),
+  /** That the journal keeps the status of each record set back to Draft: absent from one begun before it did. */
+  keepsStatuses: z.literal(true).optional(),
   /**
    * What the preview said no undo would bring back, as it counted it: its
    * Undo names them. Absent from a journal begun before it was kept.
@@ -191,6 +199,13 @@ const settledSchema = z.object({
   objectApiName: objectSchema,
   deleted: idsSchema,
   gone: idsSchema,
+  drafted: z
+    .object({
+      /** The Draft status they are set to. */
+      draft: z.string(),
+      records: z.array(z.object({ id: idSchema, status: z.string() })).max(IDS_PER_LINE),
+    })
+    .optional(),
 });
 
 const passResultSchema = z.object({
@@ -271,9 +286,9 @@ export class EmptyJournal {
   /** Begin a run's journal: its folder, and its head, flushed. */
   static async begin(
     dir: string,
-    head: Omit<EmptyJournalHead, 'v' | 'kind'>,
+    head: Omit<EmptyJournalHead, 'v' | 'kind' | 'keepsStatuses'>,
   ): Promise<EmptyJournal> {
-    const line = headSchema.parse({ v: 1, kind: 'head', ...head });
+    const line = headSchema.parse({ v: 1, kind: 'head', keepsStatuses: true, ...head });
     await makePrivateDir(dir);
     const journal = new EmptyJournal(dir, line);
     await journal.write(line, 'wx');
@@ -338,6 +353,36 @@ export class EmptyJournal {
         gone: gone.slice(at, at + IDS_PER_LINE),
       });
     }
+  }
+
+  /** Records about to be set back to Draft, with the status each has: written before the org is asked. */
+  async drafting(records: readonly Drafted[]): Promise<void> {
+    for (let at = 0; at < records.length; at += IDS_PER_LINE) {
+      const line = records.slice(at, at + IDS_PER_LINE);
+      await this.write({
+        kind: 'settled',
+        objectApiName: line[0].objectApiName,
+        deleted: [],
+        gone: [],
+        drafted: {
+          draft: line[0].draft,
+          records: line.map(({ id, status }) => ({ id, status })),
+        },
+      });
+    }
+  }
+
+  /** The records the run set back to Draft, each once, with the last status it had before. */
+  async drafted(): Promise<Drafted[]> {
+    const records = new Map<string, Drafted>();
+    for await (const line of this.lines()) {
+      if (line.kind !== 'settled' || !line.drafted) continue;
+      const { objectApiName, drafted } = line;
+      for (const record of drafted.records) {
+        records.set(record.id, { objectApiName, draft: drafted.draft, ...record });
+      }
+    }
+    return [...records.values()];
   }
 
   /** An attempt ended. */
@@ -479,7 +524,7 @@ export class EmptyJournalStore {
   /** Begin the journal of a new run of the org. */
   begin(
     organizationId: string,
-    head: Omit<EmptyJournalHead, 'v' | 'kind' | 'organizationId'>,
+    head: Omit<EmptyJournalHead, 'v' | 'kind' | 'keepsStatuses' | 'organizationId'>,
   ): Promise<EmptyJournal> {
     return EmptyJournal.begin(join(this.orgDir(organizationId), head.runId), {
       ...head,

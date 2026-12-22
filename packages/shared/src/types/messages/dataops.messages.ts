@@ -556,8 +556,8 @@ export type DataOpsPageAct = 'masking' | 'restore' | 'cleanup';
 /**
  * Every DataOps act whose automation is read: the page's three, and an
  * emptying (`empty`), which deletes as a cleanup does, and its undo
- * (`emptyUndo`), which brings records back from the recycle bin and puts no
- * value back. Each is named by its own words in what it says and refuses: an
+ * (`emptyUndo`), which brings records back from the recycle bin and gives the
+ * orders the emptying set back to Draft their status back. Each is named by its own words in what it says and refuses: an
  * emptying was told what "this cleanup" fires, an act nobody asked for.
  */
 export type DataOpsAct = DataOpsPageAct | 'empty' | 'emptyUndo';

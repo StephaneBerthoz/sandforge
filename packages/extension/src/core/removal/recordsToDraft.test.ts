@@ -93,6 +93,28 @@ describe('backToDraft', () => {
     expect(org.updates).toEqual([]);
   });
 
+  it('tells of the records and their status before the org is asked, which it is not when that stops it', async () => {
+    const org = orders();
+    const told: string[] = [];
+
+    const outcome = await backToDraft(
+      org,
+      [{ objectApiName: 'Order' }],
+      pages,
+      () => true,
+      () => told.length > 0,
+      async () => new Set(),
+      async (records) => {
+        expect(org.updates).toEqual([]);
+        told.push(...records.map(({ id, status }) => `${id} ${status}`));
+      },
+    );
+
+    expect(told).toEqual([`${ORDERS[0]} Activated`, `${ORDERS[1]} Activated`]);
+    expect(outcome).toEqual({ drafted: [], cancelled: true });
+    expect(org.updates).toEqual([]);
+  });
+
   it('names the objects whose records past Draft go back to it: an order, never a contract the org deletes as it stands', () => {
     expect(setBackToDraftOf(['Account', 'Order', 'Contract'])).toEqual(['Order']);
   });

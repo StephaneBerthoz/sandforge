@@ -378,6 +378,16 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
     });
   };
 
+  /** Keep the status of records about to be set back to Draft, or stop before the org is asked. */
+  const drafting = async (records: readonly Drafted[]): Promise<void> => {
+    try {
+      await journal.drafting(records);
+    } catch (err: unknown) {
+      journalFailed = extractErrorMessage(err);
+      internal.abort();
+    }
+  };
+
   // The records going along that are past Draft, set back first.
   const draftedAlong: Drafted[] = [];
   for (const [at, along] of head.toDraftAlong.entries()) {
@@ -393,6 +403,7 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
       () => true,
       stopped,
       async () => new Set<string>(),
+      drafting,
     );
     draftedAlong.push(...drafted);
   }
@@ -403,6 +414,7 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
     ...(deps.splitting ? { splitting: deps.splitting } : {}),
     ...(deps.wait ? { wait: deps.wait } : {}),
     onSettled: journalOf,
+    onDrafting: drafting,
     onProgress: (done, _planned, objectApiName) => {
       const of = Math.max(done, toSettle());
       deps.onProgress?.({
