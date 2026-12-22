@@ -392,6 +392,11 @@ export interface ForgeRunJournalRead {
     createdByObject: Array<{ objectApiName: string; sourceIds: string[] }>;
     linked: string[];
     /**
+     * Of `linked`, those an upsert matched by their external id and wrote
+     * over, per object. Absent when none was.
+     */
+    updatedByObject?: Array<{ objectApiName: string; sourceIds: string[] }>;
+    /**
      * Of `linked`, those the platform wrote with a record the run created,
      * which go with it — a person account's contact, an email's task — as the
      * parts read marked them (`ForgeRunStore.withTheirRecord`): what a run's
@@ -1348,7 +1353,10 @@ export class ForgeRunJournal {
     let endBefore: ForgeRunJournalRead['lastEnd'];
     let partStartedAt: string | undefined;
     /** The last part's records, by source id: the latest word on each. */
-    let table = new Map<string, { targetId: string; object: string; created: boolean }>();
+    let table = new Map<
+      string,
+      { targetId: string; object: string; created: boolean; updated?: boolean }
+    >();
     /** The records a job wrote that no row was matched to, by object, of the parts read. */
     let unattributed = new Map<string, Set<string>>();
     /** The source ids the parts read marked written with a record of the run. */
@@ -1428,6 +1436,7 @@ export class ForgeRunJournal {
           object:
             typeof object === 'string' && objectSchema.safeParse(object).success ? object : '',
           created: tag === 'c',
+          updated: tag === 'u',
         });
         continue;
       }
@@ -1462,22 +1471,21 @@ export class ForgeRunJournal {
     const checkpoint = await this.checkpointAt(filePath);
     const idRemapTable: Record<string, string> = {};
     const byObject = new Map<string, string[]>();
+    const updatedOf = new Map<string, string[]>();
     const linked: string[] = [];
-    for (const [sourceId, { targetId, object, created }] of table) {
+    for (const [sourceId, { targetId, object, created, updated }] of table) {
       if (!object) continue;
       idRemapTable[sourceId] = targetId;
-      if (!created) {
-        linked.push(sourceId);
-        continue;
-      }
-      const ids = byObject.get(object) ?? [];
+      if (!created) linked.push(sourceId);
+      const kept = created ? byObject : updated ? updatedOf : undefined;
+      if (!kept) continue;
+      const ids = kept.get(object) ?? [];
       ids.push(sourceId);
-      byObject.set(object, ids);
+      kept.set(object, ids);
     }
-    const createdByObject = [...byObject].map(([objectApiName, sourceIds]) => ({
-      objectApiName,
-      sourceIds,
-    }));
+    const listed = (kept: ReadonlyMap<string, string[]>) =>
+      [...kept].map(([objectApiName, sourceIds]) => ({ objectApiName, sourceIds }));
+    const createdByObject = listed(byObject);
     // A record a reconciliation matched to its row afterwards is among the
     // records created already: never taken twice. One a row was linked to
     // since — refused as its copy — is the job's all the same, so the run's.
@@ -1513,6 +1521,7 @@ export class ForgeRunJournal {
         table: idRemapTable,
         createdByObject,
         linked,
+        ...(updatedOf.size > 0 ? { updatedByObject: listed(updatedOf) } : {}),
         ...(linked.some((sourceId) => withTheirRecord.has(sourceId))
           ? { withTheirRecord: linked.filter((sourceId) => withTheirRecord.has(sourceId)) }
           : {}),

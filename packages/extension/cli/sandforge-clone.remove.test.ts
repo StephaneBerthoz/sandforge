@@ -331,6 +331,7 @@ describe('sandforge-clone --remove', () => {
     }),
     queryMore: vi.fn(async () => page([])),
     identity: vi.fn(async () => ({ user_id: '005000000000001AAA' })),
+    describeGlobal: vi.fn(async () => ({ sobjects: [{ name: 'Contact', keyPrefix: '003' }] })),
     tooling,
     // A Tooling composite, each of its subrequests answered as the Tooling API
     // answers it alone: a flow version retrieved by id comes whole, and a
@@ -2664,6 +2665,8 @@ describe('sandforge-clone --remove', () => {
           muted: MUTED,
           removalBegan: FIRST_SPAN.first,
           madeEarlier: [MADE_TASK],
+          // What --upsert wrote over: what automation made under it is the run's too.
+          writtenOver: [{ objectApiName: 'Contact', ids: [TGT('003', 3)] }],
         });
         // The sweep's counts go five to a composite.
         const [sweptOrg] = vi.mocked(sweepParts).mock.calls[0];

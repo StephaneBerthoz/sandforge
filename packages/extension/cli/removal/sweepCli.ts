@@ -69,7 +69,8 @@ import { extractErrorMessage } from '../../src/core/common/extractErrorMessage.j
 import type { MutedAutomation } from '@sandforge/shared';
 import { refusalOfSummary, refusedSummaryWords } from '../runRefused.js';
 import { commandOf } from '../invocation.js';
-import { calledObjectsOf } from './writtenOver.js';
+import { calledObjectsOf, callWritesOf, writtenOverOf } from './writtenOver.js';
+import { writtenSince } from '../../src/modules/seed/seedRunSweep.js';
 
 /** A 15- or 18-character Salesforce ID. */
 const SF_ID_RE = /^[A-Za-z0-9]{15}([A-Za-z0-9]{3})?$/;
@@ -213,6 +214,17 @@ const runSummarySchema = z.object({
     remapTable: z.record(summaryIdSchema, summaryIdSchema),
     existingSourceIds: z.array(summaryIdSchema),
     updatedSourceIds: z.array(summaryIdSchema),
+    // Of `existingSourceIds`, what --upsert wrote over, per object, as the
+    // run's journal names it: what a sweep ties a record to beside what the
+    // run created.
+    updatedByObject: z
+      .array(
+        z.object({
+          objectApiName: z.string().regex(API_NAME_RE, 'not an API name'),
+          sourceIds: z.array(summaryIdSchema),
+        }),
+      )
+      .optional(),
     createdByObject: z.array(
       z.object({
         objectApiName: z.string().regex(API_NAME_RE, 'not an API name'),
@@ -311,6 +323,7 @@ export async function runSummaryOfFile(
         remapTable: kept.remap.table,
         existingSourceIds: kept.remap.linked,
         updatedSourceIds: [],
+        updatedByObject: kept.remap.updatedByObject,
         createdByObject: kept.remap.createdByObject,
         ...(kept.remap.withTheirRecord
           ? { withTheirRecordSourceIds: kept.remap.withTheirRecord }
@@ -402,6 +415,7 @@ async function runSummaryOfJournal(
       remapTable: read.remap.table,
       existingSourceIds: read.remap.linked,
       updatedSourceIds: [],
+      updatedByObject: read.remap.updatedByObject,
       createdByObject: read.remap.createdByObject,
       // What the platform wrote with the run's records goes with them, as a
       // summary says it: said to stay, it was ten person accounts' contacts.
@@ -1162,10 +1176,11 @@ function partsBeside(run: Pick<RunInParts, 'parts' | 'part'> | undefined): RunPa
  * to, matched or written over — the user it kept it wrote as, and what the
  * target's automation creates as the run's objects are written, read now;
  * and what ties a record to the run (`SweepTies`), so that the sweep takes
- * only what is tied to it. Of a run cut and taken up (`ofTheRun`), its id map
- * is every part's (`otherPartIdsOf`), and what points at a record another
- * part created is that part's (`SweepInput.otherParts`). Exported so it can
- * be tested.
+ * only what is tied to it: to what --upsert wrote over too, whose window is
+ * then that of the run's calls (`callWritesOf`). Of a run cut and taken up
+ * (`ofTheRun`), its id map is every part's (`otherPartIdsOf`), and what
+ * points at a record another part created is that part's
+ * (`SweepInput.otherParts`). Exported so it can be tested.
  */
 export async function cliSweepInput(
   conn: Connection,
@@ -1187,14 +1202,21 @@ export async function cliSweepInput(
     automation?: ForgeTargetAutomation;
   } = {},
 ): Promise<SweepInput> {
+  let writtenOver: Awaited<ReturnType<typeof writtenOverOf>> = [];
+  /** Why the records it wrote over could not be told by object, once they could not. */
+  let untold: string | undefined;
+  try {
+    writtenOver = await writtenOverOf(conn, summary);
+  } catch (err: unknown) {
+    untold = `the objects of what the run wrote over: ${extractErrorMessage(err)}`;
+  }
   let automation: ForgeTargetAutomation | { error: string };
   try {
     automation =
       read ??
-      (await targetAutomationReader(conn).read(
-        target,
-        created.map((object) => object.objectApiName),
-      ));
+      (await targetAutomationReader(conn).read(target, [
+        ...new Set([...created, ...writtenOver].map((object) => object.objectApiName)),
+      ]));
   } catch (err: unknown) {
     automation = { error: extractErrorMessage(err) };
   }
@@ -1204,8 +1226,14 @@ export async function cliSweepInput(
     created: theirs,
   }));
   const calledObjects = calledObjectsOf(summary);
+  const told = sweepAutomationOf(automation);
   return {
-    writtenBetween: summary.result.writtenBetween,
+    // What the run wrote over, it may have written before its first creation
+    // or after its last, which the target's dates of its creations do not say.
+    writtenBetween:
+      writtenOver.length > 0
+        ? await writtenSince(summary.result.writtenBetween, callWritesOf(conn, summary))
+        : summary.result.writtenBetween,
     created,
     ...(calledObjects.length > 0 ? { calledObjects } : {}),
     remap: new Set(
@@ -1214,9 +1242,20 @@ export async function cliSweepInput(
       ),
     ),
     ...(otherParts.length > 0 ? { otherParts } : {}),
-    automation: sweepAutomationOf(automation),
+    automation:
+      untold === undefined
+        ? told
+        : {
+            ...told,
+            gaps: {
+              flowsNotRead: 0,
+              triggers: 0,
+              ...told.gaps,
+              error: [told.gaps?.error, untold].filter(Boolean).join('; '),
+            },
+          },
     ...(runUserId ? { runUserId } : {}),
-    ties,
+    ties: writtenOver.length > 0 ? { ...ties, writtenOver } : ties,
     ...(signal ? { signal } : {}),
   };
 }

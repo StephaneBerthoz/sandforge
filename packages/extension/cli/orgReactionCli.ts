@@ -311,7 +311,8 @@ export function runFileReactionInput(ask: {
  * `--remove` reads a summary, its ids from its journal past the bound; what
  * the target runs on its objects, as its gate read it; the other runs of this
  * machine in its window and its mute (`summarySweepTies`). The window is the
- * one the run read back from the target: no request dates it.
+ * one the run read back from the target; what --upsert wrote over widens it
+ * to the run's calls, which takes one request for the org's clock.
  */
 export function cloneReactionInput(ask: {
   conn: Connection;

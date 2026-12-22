@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
@@ -88,6 +88,12 @@ describe('sandforge-clone --remove of a run whose --upsert wrote over records of
         /\bFROM Organization\b/.test(soql)
           ? { records: [{ Id: ORG_ID, IsSandbox: true }] }
           : org.conn.query(soql, options),
+      describeGlobal: async () => ({
+        sobjects: (await org.conn.describeGlobal()).sobjects.map((object) => ({
+          ...object,
+          keyPrefix: { Account: '001', Contact: '003', Opportunity: '006' }[object.name] ?? null,
+        })),
+      }),
     } as unknown as Connection);
     vi.spyOn(TargetAutomationReader.prototype, 'read').mockImplementation(
       async (_org, objects) =>
@@ -263,6 +269,82 @@ describe('sandforge-clone --remove of a run whose --upsert wrote over records of
       expect(removed.result?.status).toBe('success');
       expect(makeConn).not.toHaveBeenCalled();
       expect(stderr).toContain('The run created no record: there is nothing of it to remove.');
+    });
+  });
+
+  describe('and that created records too', () => {
+    it('ties to the run what was made under a record it wrote over before its first creation, from its journal and from its summary', async () => {
+      const journal = await upserted();
+      // Made by the target's automation as it updated the account.
+      org.add('Contact', made(fakeId('003', 1), '10:00:02', { AccountId: TARGET.account }));
+
+      for (const file of [journal, summaryOf(journal)]) {
+        const listed = await remove(file, '--sweep-list');
+
+        expect(listed.listing?.found).toMatchObject([
+          { objectApiName: 'Contact', count: 1, classes: { madeOver: 1 } },
+        ]);
+        expect(listed.listing?.handWork).toEqual([]);
+      }
+    });
+
+    it('tells the objects of what it wrote over by the ids once its journal is gone', async () => {
+      await upserted();
+      org.add('Contact', made(fakeId('003', 1), '10:00:04', { AccountId: TARGET.account }));
+
+      const listed = await remove(summaryOf(undefined), '--sweep-list');
+
+      expect(listed.listing?.found).toMatchObject([
+        { objectApiName: 'Contact', count: 1, classes: { madeOver: 1 } },
+      ]);
+      expect(listed.listing?.handWork).toEqual([]);
+    });
+
+    it('says that what it wrote over could not be told by object when the org will not list its objects', async () => {
+      await upserted();
+      const conn = vi.mocked(makeConn)({} as never) as unknown as Record<string, unknown>;
+      conn.describeGlobal = async () => {
+        throw new Error('REQUEST_LIMIT_EXCEEDED');
+      };
+
+      const listed = await remove(summaryOf(undefined), '--sweep-list');
+
+      expect(listed.listing?.automationGaps?.error).toBe(
+        'the objects of what the run wrote over: REQUEST_LIMIT_EXCEEDED',
+      );
+    });
+
+    it('takes it with --sweep, and leaves the record the run wrote over', async () => {
+      const journal = await upserted();
+      org.add('Contact', made(fakeId('003', 1), '10:00:02', { AccountId: TARGET.account }));
+
+      const removed = await remove(journal, '--sweep');
+
+      expect(removed.exit).toBeUndefined();
+      expect(removed.result?.sweep?.objects).toMatchObject([
+        { objectApiName: 'Contact', deleted: 1 },
+      ]);
+      expect(org.ids('Contact')).toEqual([]);
+      expect(org.ids('Opportunity')).toEqual([]);
+      expect(org.ids('Account')).toEqual([TARGET.account]);
+    });
+
+    it('leaves the window of a run that wrote over nothing to its creations', async () => {
+      const journal = await upserted();
+      const path = summaryOf(undefined);
+      const summary = JSON.parse(readFileSync(path, 'utf8')) as {
+        result: { updatedSourceIds: string[]; remapTable: Record<string, string> };
+      };
+      summary.result.updatedSourceIds = [];
+      delete summary.result.remapTable[SOURCE.account];
+      writeFileSync(path, JSON.stringify(summary));
+
+      const listed = await remove(path, '--sweep-list');
+
+      expect(listed.listing?.window?.from).toBe('2026-10-01T10:00:03Z');
+      expect((await remove(journal, '--sweep-list')).listing?.window?.from).toBe(
+        '2026-10-01T10:00:00Z',
+      );
     });
   });
 
