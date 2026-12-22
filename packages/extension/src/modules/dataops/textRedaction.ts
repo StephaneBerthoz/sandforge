@@ -447,6 +447,16 @@ const DIGITS_AND_SIGNS = /(?<![\p{L}\p{N}+])(?:\+ ?)?\(?\d(?:[ \t./()\-\u2013]{0
  */
 const PHONE_MOST_DIGITS = 16;
 
+/** Whether the bracket a text opens with is closed within it. */
+function closesItsBracket(text: string): boolean {
+  let depth = 0;
+  for (const char of text) {
+    if (char === '(') depth++;
+    else if (char === ')' && --depth === 0) return true;
+  }
+  return false;
+}
+
 /** Where one of the record's phones stands in a text. */
 interface HeldPhone {
   start: number;
@@ -503,9 +513,11 @@ export function heldPhonesIn(text: string, keys: ReadonlySet<string>): HeldPhone
         from--;
         count += groups[from][1] - groups[from][0];
       }
-      // The run's `+`, or the bracket opened before an area code, goes with it.
+      // The run's `+`, or the bracket opened before an area code, goes with it;
+      // a bracket it does not close is the text's, "(06 12 34 56 78)".
       let start = from === 0 ? run.index : groups[from][0];
       if (text.charAt(start - 1) === '(') start--;
+      if (text.charAt(start) === '(' && !closesItsBracket(text.slice(start, end))) start++;
       const core = groups[first][0];
       if (inLink(start) || inLink(core)) continue;
       if (DATE_SHAPES.some((shape) => shape.test(text.slice(start, end)))) continue;

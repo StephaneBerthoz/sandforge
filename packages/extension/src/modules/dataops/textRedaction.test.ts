@@ -222,6 +222,27 @@ describe('redactText', () => {
     ).toBe(`Card ${REDACTION_TOKENS.card} / *************5678`);
   });
 
+  it('keeps the brackets a text writes around the record’s phone, and takes those of its area code', () => {
+    const german: KnownValue[] = [
+      { original: '+49 171 1234567', masked: '**********4567', field: 'Phone' },
+    ];
+    const redact = (text: string, known: readonly KnownValue[] = CONTACT): string =>
+      redactText(text, { known, digest });
+
+    expect(redact('Jean Dupont (06 12 34 56 78) a appelé')).toBe(
+      'Alex Ashbury (*************5678) a appelé',
+    );
+    expect(redact('Rappel (06.12.34.56.78)')).toBe('Rappel (*************5678)');
+    expect(redact('Anruf (0171/1234567) morgen', german)).toBe('Anruf (**********4567) morgen');
+    expect(redact('Anruf (+49 171 1234567) morgen', german)).toBe('Anruf (**********4567) morgen');
+    expect(redact('Anruf (+49 (0)171 1234567) morgen', german)).toBe(
+      'Anruf (**********4567) morgen',
+    );
+    // Closed within the number, the bracket is its area code's, replaced with it.
+    expect(redact('Anruf (0171) 1234567 morgen', german)).toBe('Anruf **********4567 morgen');
+    expect(redact('Anruf +49 (0)171 1234567 morgen', german)).toBe('Anruf **********4567 morgen');
+  });
+
   it('leaves a number the record does not hold that a slash splits, a reference or a date', () => {
     const text = 'Ref 2024/1105/0001, Tel. 0171/7654321, on 06/12/2024 at 14 30.';
 

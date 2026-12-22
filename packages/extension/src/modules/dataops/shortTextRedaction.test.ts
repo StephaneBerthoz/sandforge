@@ -123,6 +123,17 @@ describe('redactShortText', () => {
     expect(redact('Ref 2024/1105/0001')).toBe('Ref 2024/1105/0001');
   });
 
+  it('keeps the brackets a text writes around the record’s phone', () => {
+    const redact = (text: string): string =>
+      redactShortText(text, { known: KNOWN, digest, length: 80 });
+
+    expect(redact('Bureau (04 98 76 54 32)')).toBe('Bureau (+33639981234)');
+    expect(redact('Bureau (04/98/76/54/32)')).toBe('Bureau (+33639981234)');
+    expect(redact('Bureau (+33 4 98 76 54 32)')).toBe('Bureau (+33639981234)');
+    // Closed within the number, the bracket is its area code's.
+    expect(redact('Bureau +33 (0)4 98 76 54 32')).toBe('Bureau +33639981234');
+  });
+
   it('reads a no-break, a narrow or a thin space as a space, as a page copied from the web writes them', () => {
     const redact = (text: string): string =>
       redactShortText(text, { known: KNOWN, digest, length: 80 });
