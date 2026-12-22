@@ -559,6 +559,8 @@ export const realtimeStartPayloadSchema = z
           objectApiName: sfApiNameSchema,
           match: realtimeMatchPayloadSchema,
           applyDeletes: z.boolean(),
+          // Each object's own: absent, the session's below.
+          conflictStrategy: conflictStrategyPayloadSchema.optional(),
         }),
       )
       .max(MAX_OBJECTS_PER_REQUEST),

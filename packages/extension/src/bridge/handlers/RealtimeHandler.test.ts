@@ -752,6 +752,38 @@ describe('RealtimeHandler', () => {
     expect(writes[0].records).toEqual([{ Title: 'Agreed', Ext__c: 'K1' }]);
   });
 
+  it('settles a collision of each object by the strategy picked for it', async () => {
+    const { handler, transport, writes, ofType } = setup({
+      targetRows: [
+        {
+          Id: '00QTARGET0000001AA',
+          Ext__c: 'K1',
+          Title: 'Edited',
+          LastModifiedDate: '2026-09-23T11:00:00.000+0000',
+        },
+      ],
+    });
+    await handler.handle(
+      start({
+        apply: [
+          {
+            objectApiName: 'Lead',
+            match: { kind: 'externalId', field: 'Ext__c' },
+            applyDeletes: false,
+            conflictStrategy: 'source_wins',
+          },
+        ],
+        // The session's, for an object that names none.
+        conflictStrategy: 'manual',
+      }),
+    );
+    transport.send('/data/LeadChangeEvent', leadUpdate(9, 'Buyer'));
+    await vi.advanceTimersByTimeAsync(150);
+
+    expect(ofType('realtime:conflict')).toEqual([]);
+    expect(writes[0].records).toEqual([{ Title: 'Buyer', Ext__c: 'K1' }]);
+  });
+
   it('cannot decide a change once no session holds it', async () => {
     const { handler, ofType } = setup();
 

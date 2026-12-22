@@ -382,7 +382,8 @@ Before execution, the Review step shows:
   key; one no longer there is reported as not written, with that reason.
 - **A target edited after the change** -- Before writing, the target record is
   read. When it was edited after the change was made, and not by the session,
-  the change collides with that edit and the conflict strategy decides: source
+  the change collides with that edit and the conflict strategy picked for its
+  object decides: source
   wins writes it; target wins keeps the edit, and so does newest wins, since
   the target's edit is the newer one; merge writes only what the source did not
   clear; manual holds the change under Conflicts, below the panel, to be

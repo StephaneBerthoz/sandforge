@@ -192,20 +192,11 @@ function resetRingBuffer(): void {
 }
 
 /**
- * The single conflict strategy `realtime:start` can carry for a whole session.
- *
- * The panel collects one strategy per auto-synced object; `RealTimeStartRequest`
- * has room for exactly one (realtime.messages.ts:4-14). This reads the session
- * value back out of what the user actually picked:
- *
- * - every auto-synced watched object agreeing on a strategy — the case the
- *   panel is normally driven into — makes that strategy the session strategy;
- * - objects disagreeing means no single value is what the user asked for, so
- *   the session degrades to 'manual': the only option that resolves nothing by
- *   itself and hands the collision back, rather than applying to one object a
- *   rule that was chosen for another;
- * - nothing auto-synced means no automatic replication was asked for, hence no
- *   automatic resolution either — 'manual' again.
+ * The session's conflict strategy on `realtime:start`: what the host falls
+ * back to for an applied object that names none of its own. Each object the
+ * panel applies carries the strategy picked for it (`applyEntries`), so this
+ * decides nothing for them; it is that strategy when every auto-synced watched
+ * object agrees, and 'manual', which settles nothing by itself, otherwise.
  *
  * Only objects still in `watchedObjects` count: unticking an object leaves its
  * `autoSyncObjects` entry behind, and that stale choice is not part of the
@@ -236,7 +227,14 @@ function applyEntries(
   return watchedObjects.flatMap((objectApiName) => {
     const config = autoSyncObjects[objectApiName];
     return config?.enabled && config.match
-      ? [{ objectApiName, match: config.match, applyDeletes: config.applyDeletes }]
+      ? [
+          {
+            objectApiName,
+            match: config.match,
+            applyDeletes: config.applyDeletes,
+            conflictStrategy: config.conflictStrategy,
+          },
+        ]
       : [];
   });
 }
@@ -361,9 +359,8 @@ export const useCDCLiveStore = create<CDCLiveState>((set, get) => ({
       targetOrgId: state.targetOrgId ?? '',
       watchedObjects: state.watchedObjects,
       apply: applyEntries(state.watchedObjects, state.autoSyncObjects),
-      // The strategy the user picked in the panel, not a constant: this field
-      // decides which org's data survives a collision, so a hardcoded
-      // 'source_wins' made every selector in the panel a decoration.
+      // Each applied object carries its own strategy; this one is the host's
+      // fallback for an object that names none.
       conflictStrategy: sessionConflictStrategy(state.watchedObjects, state.autoSyncObjects),
       flushIntervalMs: 150,
       maxBatchSize: 100,

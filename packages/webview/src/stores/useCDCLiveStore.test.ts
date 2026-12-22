@@ -148,7 +148,31 @@ describe('useCDCLiveStore', () => {
         objectApiName: 'Account',
         match: { kind: 'externalId', field: 'Ext__c' },
         applyDeletes: true,
+        conflictStrategy: 'source_wins',
       },
+    ]);
+  });
+
+  it('asks each object written for the conflict strategy picked for it', () => {
+    const store = useCDCLiveStore.getState();
+    store.setOrgs('org-src', 'org-tgt');
+    store.setWatchedObjects(['Account', 'Contact']);
+    store.toggleAutoSync('Account', { kind: 'id' });
+    store.toggleAutoSync('Contact', { kind: 'id' });
+    store.setConflictStrategy('Contact', 'target_wins');
+
+    store.startStream();
+
+    const sent = (mockPostMessage.mock.calls[0][0] as PostedEnvelope).payload.payload;
+    // Two strategies used to put the whole session in manual, without a word.
+    expect(
+      (sent?.apply as Array<{ objectApiName: string; conflictStrategy: string }>).map((a) => [
+        a.objectApiName,
+        a.conflictStrategy,
+      ]),
+    ).toEqual([
+      ['Account', 'source_wins'],
+      ['Contact', 'target_wins'],
     ]);
   });
 

@@ -1,5 +1,5 @@
 import type { BaseMessage } from './base.messages.js';
-import type { RealTimeSyncMetrics } from '../sync.types.js';
+import type { ConflictStrategy, RealTimeSyncMetrics } from '../sync.types.js';
 
 /**
  * How a real-time session finds, in the target org, the record a change is
@@ -24,6 +24,8 @@ export interface RealTimeApplyObject {
   match: RealTimeMatch;
   /** Whether a record deleted in the source is deleted in the target too. */
   applyDeletes: boolean;
+  /** What a collision with a newer target edit comes to for this object; absent, the session's. */
+  conflictStrategy?: ConflictStrategy;
 }
 
 /** A field a change was written without. */
@@ -73,6 +75,7 @@ export interface RealTimeStartRequest extends BaseMessage {
     watchedObjects: string[];
     /** Watched objects whose changes are written to the target; the others are only shown. */
     apply: RealTimeApplyObject[];
+    /** What a collision comes to for an applied object that names no strategy of its own. */
     conflictStrategy: string;
     flushIntervalMs: number;
     maxBatchSize: number;

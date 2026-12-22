@@ -617,14 +617,17 @@ export class RealtimeHandler implements DomainHandler {
         viewsEncryptedDataOnce((soql) => source.query(soql)),
         (objectApiName) => source.describe(objectApiName),
       );
+      // Each object settles a collision by the strategy picked for it: one
+      // value for the session put two objects that disagreed in manual.
       const appliers = new Map(
-        plans.map((plan) => [
+        plans.map((plan, at) => [
           plan.objectApiName,
           new RealtimeApplier(plan, {
             source,
             target,
             write,
-            conflictStrategy: parsed.conflictStrategy as ConflictStrategy,
+            conflictStrategy: (parsed.apply[at]?.conflictStrategy ??
+              parsed.conflictStrategy) as ConflictStrategy,
             ownWrites,
             contactPoints,
             maskedSourceFields,
