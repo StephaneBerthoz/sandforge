@@ -91,6 +91,10 @@ describe('runs_left, a Sync run of a saved configuration', () => {
       {
         runId: 'sandforge-sync-1',
         module: 'sync',
+        preview: {
+          name: 'run_remove',
+          arguments: { module: 'sync', org: 'TGT', run: file, preview: true },
+        },
         remove: {
           name: 'run_remove',
           arguments: { module: 'sync', org: 'TGT', run: file, store, confirm: 'TGT' },
@@ -99,7 +103,8 @@ describe('runs_left, a Sync run of a saved configuration', () => {
     ]);
     expect(settled.added.join('\n')).toContain(
       `  run_remove with module "sync", org "TGT", run "${file}" and store "${store}" and ` +
-        'confirm "TGT" takes it back',
+        'preview: true says what its removal would give back, bring back and delete, writing ' +
+        'nothing; the same call with confirm "TGT" in place of preview takes it back',
     );
     expect(settled.added.join('\n')).not.toContain('No tool of this server takes it back');
   });

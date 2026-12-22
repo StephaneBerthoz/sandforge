@@ -1331,12 +1331,14 @@ describe("sandforge-mcp: a script's answer", () => {
     await c.close();
   });
 
-  it('previews a removal of a Seed or Forge run without confirm, as --preview, and refuses it for a Sync run', async () => {
+  it('previews a removal of a Seed, Forge or Sync run without confirm, as --preview', async () => {
+    // Refused for a Sync run, an agent asked to take one back had to give
+    // values back and delete to learn what the removal would do.
     const { ran, run } = scripts(() => ({ stdout: '{}' }));
     const c = client(run);
     await c.initialized();
 
-    for (const module of ['seed', 'forge']) {
+    for (const module of ['seed', 'forge', 'sync']) {
       const previewed = await c.call('run_remove', {
         module,
         org: 'DEV',
@@ -1345,27 +1347,20 @@ describe("sandforge-mcp: a script's answer", () => {
       });
       expect(previewed.isError, module).toBe(false);
     }
-    const sync = await c.call('run_remove', {
-      module: 'sync',
-      org: 'DEV',
-      run: 'run.json',
-      preview: true,
-    });
     const unconfirmed = await c.call('run_remove', {
-      module: 'forge',
+      module: 'sync',
       org: 'DEV',
       run: 'run.json',
     });
 
-    expect(sync.structuredContent).toMatchObject({ refusal: { code: 'ARGUMENTS' } });
-    expect(textOf(sync)).toContain('preview goes with module "seed" or "forge"');
     expect(textOf(unconfirmed)).toContain(
-      'Before it, run_remove with preview: true (a Seed or Forge run) says what it would delete',
+      'Before it, run_remove with preview: true says what it would delete, writing nothing',
     );
     const line = ['--remove', 'run.json', '--target', 'DEV', '--preview', '--json'];
     expect(ran).toEqual([
       { script: 'sandforge-seed', args: line },
       { script: 'sandforge-clone', args: line },
+      { script: 'sandforge-sync', args: line },
     ]);
     await c.close();
   });
@@ -1387,7 +1382,7 @@ describe("sandforge-mcp: a script's answer", () => {
     });
 
     expect(textOf(removed)).toContain(
-      "--preview, named above, is this tool's preview: true, for a Seed or Forge run",
+      "--preview, named above, is this tool's preview: true: it says what the removal would do",
     );
     await c.close();
   });

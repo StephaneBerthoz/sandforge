@@ -21,7 +21,7 @@
  * `runs_left` runs `sandforge audit --org <org> --left --json`, the
  * inventory the command line and Reports read, and reads the line that takes
  * each run back as the calls of this server that do the same: `run_remove`
- * with `preview: true` first for a Seed or a Forge run, then with `confirm`.
+ * with `preview: true` first, then with `confirm`.
  * A write the server may not make (`--write-orgs`, `--read-only`) is never
  * offered: the line that says why stands in its place.
  */
@@ -608,7 +608,7 @@ export const RUNS_LEFT_TOOL = {
     'What SandForge left in org, as this machine keeps it: each run of Seed, Forge, Sync, ' +
     'Frozen, sandforge users, an environment or a mute that left something there, as ' +
     'sandforge audit --left --json says it, with the call that takes it back (takeBack): ' +
-    'run_remove, preview: true first for a Seed or Forge run, then confirm; or the line a ' +
+    'run_remove, preview: true first, then confirm; or the line a ' +
     'terminal takes it back by. ' +
     "Reads this machine, and asks sf for the org's id; reads no record, writes nothing.",
   args: z.strictObject({
@@ -865,8 +865,8 @@ const RUN_ARGUMENT = /^[^-\r\n][^\r\n]*$/;
 /**
  * How a row is taken back, and the lines that say it. A Seed, Forge or Sync
  * run of the command line, of a pipeline or of this server is taken back by
- * `run_remove`, from the file its take-back line names: a preview first for
- * Seed and Forge, and the removal itself, which needs confirm. Its write is
+ * `run_remove`, from the file its take-back line names: a preview first, a
+ * Sync run's too, and the removal itself, which needs confirm. Its write is
  * offered only where this server may write; elsewhere the line that says
  * why stands in its place, the preview still offered. A run whose call is
  * all it left takes the listing its line names (`--sweep-list`), which no
@@ -957,13 +957,10 @@ export function rowTakeBack(
   const store = removal.store !== undefined ? { store: removal.store } : {};
   const named = { module, org, run: removal.run };
   const changed = removal.switches.includes('--include-changed');
-  const preview: CallOffer | undefined =
-    module === 'sync'
-      ? undefined
-      : {
-          name: 'run_remove',
-          arguments: { ...named, preview: true, ...(changed ? { includeChanged: true } : {}) },
-        };
+  const preview: CallOffer = {
+    name: 'run_remove',
+    arguments: { ...named, preview: true, ...(changed ? { includeChanged: true } : {}) },
+  };
   const remove: CallOffer = {
     name: 'run_remove',
     arguments: { ...named, ...store, confirm: org },
@@ -974,33 +971,31 @@ export function rowTakeBack(
         `"${removal.store}"`
       : `run_remove with module "${module}", org "${org}" and run "${removal.run}"`;
   const lines = [head, ...(callWords !== undefined ? [callWords] : [])];
-  if (preview !== undefined) {
+  // A Sync removal gives values back and brings records back too: its preview says it.
+  const does =
+    module === 'sync'
+      ? 'would give back, bring back and delete, writing nothing'
+      : 'would delete, deleting nothing';
+  lines.push(
+    `  ${said} and preview: true${changed ? ', includeChanged: true' : ''} says what its ` +
+      `removal ${does}` +
+      (barred === undefined
+        ? `; the same call with confirm "${org}" in place of preview takes it back, once the ` +
+          'person using you has agreed.'
+        : '.'),
+  );
+  if (changed) {
     lines.push(
-      `  ${said} and preview: true${changed ? ', includeChanged: true' : ''} says what its ` +
-        'removal would delete, deleting nothing' +
-        (barred === undefined
-          ? `; the same call with confirm "${org}" in place of preview takes it back, once the ` +
-            'person using you has agreed.'
-          : '.'),
-    );
-    if (changed) {
-      lines.push(
-        '  Its last removal kept records changed since the run: includeChanged: true takes ' +
-          'them too, others’ work on a shared sandbox, only once the person using you has ' +
-          'accepted it.',
-      );
-    }
-  } else if (barred === undefined) {
-    lines.push(
-      `  ${said} and confirm "${org}" takes it back, once the person using you has agreed: a ` +
-        'Sync removal has no preview, and says what it gives back as it does it.',
+      '  Its last removal kept records changed since the run: includeChanged: true takes ' +
+        'them too, others’ work on a shared sandbox, only once the person using you has ' +
+        'accepted it.',
     );
   }
   if (barred !== undefined) lines.push(`  ${barred}`);
   return {
     takeBack: {
       ...base,
-      ...(preview !== undefined ? { preview } : {}),
+      preview,
       ...(barred === undefined ? { remove } : { barred }),
     },
     lines,

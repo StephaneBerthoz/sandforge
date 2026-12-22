@@ -3132,9 +3132,10 @@ export const TOOLS: readonly ServedTool[] = [
       'a Sync run also gives the records it wrote over their values back. run is the summary ' +
       "file the run's --json was saved to, its run file or journal, or, for Seed and Sync, its " +
       'run id. Records changed since the run are kept, unless includeChanged. A production org ' +
-      'is refused. preview: true, for a Seed or Forge run, says per object what it would delete, ' +
-      'what is gone already, what changed since and who changed it, and what a removal would be ' +
-      'refused for, deleting nothing and needing no confirm; otherwise it needs confirm, the ' +
+      'is refused. preview: true says per object what it would delete, what is gone already, ' +
+      'what changed since and who changed it, what a Sync removal gives back and brings back at ' +
+      'most, and what a removal would be refused for, writing nothing and needing no confirm; ' +
+      'otherwise it needs confirm, the ' +
       'alias of org. A run of this server still running is refused: run_stop stops it first. ' +
       'acceptAutomation lets it delete although ' +
       'the org runs automation as the records go; muteAutomation keeps that automation quiet ' +
@@ -3193,21 +3194,15 @@ export const TOOLS: readonly ServedTool[] = [
               'started. The person using you names it.',
           ),
         preview: acceptance(
-          'module "seed" or "forge": say what the removal would do, and do nothing — per object ' +
-            'the records it would delete, those gone already, those changed since the run and ' +
-            'who changed them, and what a removal now would be refused for. It reads the org, ' +
-            'deletes nothing, and takes no confirm.',
+          'Say what the removal would do, and do nothing — per object the records it would ' +
+            'delete, those gone already, those changed since the run and who changed them, of a ' +
+            'Sync run what it gives back and brings back at most, and what a removal now would ' +
+            'be refused for. It reads the org, writes nothing, and takes no confirm.',
         ),
       })
       .refine((args) => args.store === undefined || args.module === 'sync', {
         message: 'store goes with module "sync": a Seed or Forge run keeps no configuration',
         path: ['store'],
-      })
-      .refine((args) => args.preview !== true || args.module !== 'sync', {
-        message:
-          'preview goes with module "seed" or "forge": the removal of a Sync run has none, and ' +
-          'says what it gives back as it does it',
-        path: ['preview'],
       }),
     // A removal under way of a run still writing would delete what the run
     // goes on writing under it. The script refuses that itself (RUN_WRITING),
@@ -3219,9 +3214,7 @@ export const TOOLS: readonly ServedTool[] = [
     },
     writesTo: (args) => (args.preview === true ? undefined : args.org),
     writes: 'deletes the records the run created, into the recycle bin',
-    readFirst:
-      'run_remove with preview: true (a Seed or Forge run) says what it would delete, deleting ' +
-      'nothing',
+    readFirst: 'run_remove with preview: true says what it would delete, writing nothing',
     flags: {
       '--include-changed': 'includeChanged',
       '--accept-automation': 'acceptAutomation',
@@ -3233,8 +3226,7 @@ export const TOOLS: readonly ServedTool[] = [
         "is this tool's store: the directory of the run's saved configuration, as the person " +
         'using you names it.',
       '--preview':
-        "is this tool's preview: true, for a Seed or Forge run: it says what the removal would " +
-        'delete, and deletes nothing.',
+        "is this tool's preview: true: it says what the removal would do, and writes nothing.",
     },
     run: (args) => ({
       script: REMOVAL_SCRIPT[args.module],

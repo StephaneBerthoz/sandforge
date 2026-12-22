@@ -572,21 +572,31 @@ describe('runs_left: the call that takes each run back', () => {
     expect(lines.join('\n')).toContain('includeChanged: true takes them too');
   });
 
-  it('offers a Sync run its removal alone, which has no preview', () => {
+  it('offers a Sync run its preview first, then its removal, as a Seed run', () => {
+    // Offered the removal alone, an agent had to give values back and delete
+    // to learn what taking a Sync run back would do.
     const { takeBack, lines } = taken({
       kind: 'sync',
       module: 'sync',
-      takeBack: { line: `${commandOf('sync')} --remove /j/sync-runs/s.ndjson --target DEV` },
+      takeBack: {
+        line: `${commandOf('sync')} --remove /j/sync-runs/s.ndjson --target DEV --preview`,
+      },
     });
 
-    expect(takeBack.preview).toBeUndefined();
+    expect(takeBack.preview).toEqual({
+      name: 'run_remove',
+      arguments: { module: 'sync', org: 'DEV', run: '/j/sync-runs/s.ndjson', preview: true },
+    });
     expect(takeBack.remove?.arguments).toEqual({
       module: 'sync',
       org: 'DEV',
       run: '/j/sync-runs/s.ndjson',
       confirm: 'DEV',
     });
-    expect(lines.join('\n')).toContain('a Sync removal has no preview');
+    expect(lines.join('\n')).toContain(
+      'preview: true says what its removal would give back, bring back and delete, writing nothing',
+    );
+    expect(lines.join('\n')).not.toContain('no preview');
   });
 
   it('never offers a removal the server would refuse: the line that says why stands in its place, the preview kept', () => {
@@ -604,9 +614,14 @@ describe('runs_left: the call that takes each run back', () => {
     expect(seed.takeBack.preview?.arguments).toMatchObject({ preview: true });
     expect(seed.takeBack.barred).toContain('so a write to DEV is refused (ORG_NOT_ALLOWED)');
     expect(seed.lines.join('\n')).not.toContain('confirm "DEV"');
+    // Its preview writes nothing: offered as a Seed run's is.
     expect(sync.takeBack).toEqual({
       runId: 'seed-1',
       module: 'sync',
+      preview: {
+        name: 'run_remove',
+        arguments: { module: 'sync', org: 'DEV', run: '/j/sync-runs/s.ndjson', preview: true },
+      },
       barred: expect.stringContaining('refused (READ_ONLY)') as string,
     });
     expect(sync.lines.join('\n')).not.toContain('confirm "DEV"');

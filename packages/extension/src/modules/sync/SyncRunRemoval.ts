@@ -623,8 +623,8 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
  * removals stamped and when they ran — and nothing written, to the org or to
  * where what the run's removals did is kept (`RunRemovalOptions.previewOnly`).
  * What it would give back of the records the run wrote over, and bring back
- * of those it deleted, is not read: a Seed run, the one previewed so far,
- * only creates.
+ * of those it deleted, is not read here: a Sync run's preview counts them
+ * from its plan, as the most a removal would write (`previewRemoval`).
  *
  * @returns The removal's outcome, its `preview` set unless it was stopped,
  *   and how many records it sets out to take.

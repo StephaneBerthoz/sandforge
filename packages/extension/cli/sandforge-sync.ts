@@ -118,6 +118,7 @@ import { cliEarlierRuns } from './syncEarlierRuns.js';
 import { syncRunLockIn } from '../src/modules/sync/syncRunLock.js';
 import { typeDryRunTarget } from './dryRunTarget.js';
 import { statusLeavingRunOpen } from '../src/modules/sync/removalLeftOpen.js';
+import { previewRemoval } from './removal/previewRemoval.js';
 import { withBrokenCallsOfRunFile } from './summaryBrokenCalls.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import type { InsertFn, OperationOutcome, UpdateOptions } from '../src/modules/sync/DataSync.js';
@@ -135,7 +136,7 @@ import {
   setsRefusedLines,
   statusWithSetsTaken,
 } from '../src/modules/seed/seedRunSweep.js';
-import { listSweep, sweepParts } from '../src/modules/forge/ForgeRunSweep.js';
+import { listSweep, sweepParts, type SweepInput } from '../src/modules/forge/ForgeRunSweep.js';
 import { withSweepFinds } from '../src/bridge/handlers/removalSweep.js';
 import { keepRunUser, RUN_USER_REQUESTS } from '../src/modules/sync/runUser.js';
 import { countRequests } from '../src/core/precheck/orgKindLive.js';
@@ -182,6 +183,7 @@ import {
   orgClock,
   restCallUnderWay,
   type InFlightCall,
+  type OrgClock,
 } from './inFlightCall.js';
 import { writtenElsewhere } from '../src/modules/sync/runWriter.js';
 import {
@@ -555,7 +557,7 @@ Run a saved configuration:
 ${SFDMU_HELP}
 Remove what a run created:
   pnpm exec tsx packages/extension/cli/sandforge-sync.ts \\
-    --remove <summary.json | run file | run id> --target <alias>
+    --remove <summary.json | run file | run id> --target <alias> [--preview]
     [--include-changed] [--accept-automation] [--store <dir>]
     [--sweep | --sweep-list] [--sweep-late] [--sweep-untied] [--json]
 
@@ -589,6 +591,16 @@ Remove what a run created:
                          sandbox or a Developer Edition org; elsewhere,
                          --accept-unread-call alone settles a call at your
                          word, and nothing of the run is taken back there.
+  --preview              say what the removal would do, and do nothing: what it
+                         brings back from the recycle bin and gives back of
+                         what the run wrote over, at most — which of those
+                         were changed since, or left the bin, is not read —,
+                         per object the records it would delete, keep as
+                         changed since and who changed them, find gone, or
+                         leave for the user may not delete them, what the
+                         target runs as it writes, and what a removal would
+                         be refused for (refusalCodes with --json). It writes
+                         nothing and asks nothing; exit 0 once it has said it
   --include-changed      remove also the records changed since the run, which
                          are kept otherwise, and give back their values from
                          before the run to the records it wrote over that
@@ -3622,12 +3634,15 @@ export interface RemoveArgs extends SweepClassArgs, AcceptedArgs {
   sweepList: boolean;
   /** Remove the rest when the user may not delete some of the run's objects; else stop. */
   leaveUndeletable: boolean;
+  /** Say what the removal would do, and do nothing. Absent unless given. */
+  preview?: true;
 }
 
 /** The flags a removal reads. */
 const REMOVE_FLAGS: ReadonlySet<string> = new Set([
   '--remove',
   '--target',
+  '--preview',
   '--include-changed',
   '--accept-automation',
   '--mute-automation',
@@ -3650,10 +3665,19 @@ export function parseRemoveArgs(argv: string[]): RemoveArgs {
       i++;
       continue;
     }
+    if (arg === '--dry-run') {
+      // A removal that ignored it would give back and delete for real.
+      process.stderr.write(
+        '--remove does not take --dry-run: a removal that did not read it would write for ' +
+          'real. --preview says what the removal would do, and writes nothing. Run with --help.\n',
+      );
+      process.exit(2);
+    }
     if (!REMOVE_FLAGS.has(arg)) {
       process.stderr.write(
-        `--remove takes --target, --include-changed, --accept-automation, --mute-automation, ` +
-          `--store, --sweep, --sweep-late, --sweep-untied, --sweep-list, --leave-undeletable, ` +
+        `--remove takes --target, --preview, --include-changed, --accept-automation, ` +
+          `--mute-automation, --store, --sweep, --sweep-late, --sweep-untied, --sweep-list, ` +
+          `--leave-undeletable, ` +
           `${ACCEPT_FLAGS.join(', ')} and --json, not "${arg}". Run with --help.\n`,
       );
       process.exit(2);
@@ -3684,6 +3708,13 @@ export function parseRemoveArgs(argv: string[]): RemoveArgs {
     );
     process.exit(2);
   }
+  if (args.includes('--preview') && args.includes('--sweep-list')) {
+    process.stderr.write(
+      '--preview writes nothing, and --sweep-list lists what a sweep would take: give ' +
+        '--preview without it, or with --sweep. Run with --help.\n',
+    );
+    process.exit(2);
+  }
   const classes = sweepClassArgsOf(args);
   if ('refusal' in classes) {
     process.stderr.write(`${classes.refusal} Run with --help.\n`);
@@ -3692,6 +3723,7 @@ export function parseRemoveArgs(argv: string[]): RemoveArgs {
   return {
     summaryPath,
     target,
+    ...(args.includes('--preview') ? { preview: true as const } : {}),
     includeChanged: args.includes('--include-changed'),
     acceptAutomation: args.includes('--accept-automation'),
     muteAutomation: args.includes('--mute-automation'),
@@ -4217,6 +4249,97 @@ async function subjectOfRunFile(file: string, args: RemoveArgs): Promise<Removal
 }
 
 /**
+ * What a sweep of a Sync run's removal is told: the records the run created
+ * read back for its window, as the panel's sweep reads them, and what the
+ * target's flows create on their objects and on those whose records it wrote
+ * over. A run that created nothing is dated by its writes, and its user read
+ * from the records it wrote over, before their values are put back. Read for
+ * a sweep, its listing, and a preview asked with one.
+ */
+async function syncRemovalSweepInput(
+  conn: ReturnType<typeof makeConn>,
+  target: string,
+  organizationId: string,
+  run: SyncRunKept,
+  subject: Pick<RemovalSubject, 'earlier' | 'muted' | 'runUserId'>,
+  clock: OrgClock,
+  signal?: AbortSignal,
+): Promise<SweepInput> {
+  const { earlier } = subject;
+  let automation: ForgeTargetAutomation | { error: string };
+  try {
+    automation = await targetAutomationReader(conn).read(target, [
+      ...new Set(
+        [...run.created, ...(run.overwritten ?? [])]
+          .map((object) => object.objectApiName)
+          .filter((name) => !SYNC_FILE_OBJECTS.includes(name)),
+      ),
+    ]);
+  } catch (err: unknown) {
+    automation = { error: err instanceof Error ? err.message : String(err) };
+  }
+  const removal = removalOrg(conn, 'sandforge sync --sweep');
+  // What tells the records tied to the run from the rest of what its user
+  // created in its window: the other runs of this machine that wrote to
+  // the org meanwhile, its mute, when its first removal began, what its
+  // earlier sweeps found made for it. The records it wrote over are added by
+  // the input itself, as `madeOver`.
+  const ties = commandSweepTies({
+    otherRuns: await otherRunsOf({
+      organizationId,
+      alias: target,
+      span: syncRunSpanOf(run),
+      own: { runId: run.runId, ids: run.created.flatMap((object) => object.ids) },
+    }),
+    ...(subject.muted ? { muted: subject.muted } : {}),
+    ...(earlier?.removalSpans ? { removalSpans: earlier.removalSpans } : {}),
+    ...(earlier?.madeEarlier ? { made: earlier.madeEarlier } : {}),
+    ...(earlier?.lateEarlier ? { late: earlier.lateEarlier } : {}),
+  });
+  // From the run's first write to its own last, as the panel's sweep looks:
+  // an update before its first creation or after its last is the run's
+  // too, and so is the call it stopped during.
+  return sweepInputOfRun(run, clock, removal, async (serverTime) =>
+    seedSweepInput(
+      removal,
+      run.created,
+      automation,
+      signal,
+      runWrites(run, serverTime),
+      run.overwritten ?? [],
+      { ...(subject.runUserId ? { runUserId: subject.runUserId } : {}), ties },
+    ),
+  );
+}
+
+/**
+ * What the backup store still keeps of the records the run wrote over, which
+ * its removal gives back before anything is deleted: the retention of
+ * sandforge-backup takes a run's at its age. The store opened, or why it
+ * could not be.
+ */
+function backupsOfRun(run: SyncRunKept): {
+  kept: PutBackKept;
+  backups?: BackupRecordStore;
+  refused?: string;
+} {
+  const back = syncRestorePlan(run);
+  if (back.length === 0) return { kept: { kept: [], notKept: 0 } };
+  const backupDir = defaultBackupStoreOf();
+  const refused = openBackupStore(backupDir);
+  if (refused !== undefined) return { kept: { kept: [...back], notKept: 0 }, refused };
+  const listed = fileConfigStore(join(backupDir, 'snapshots.json'));
+  return {
+    kept: putBackKept(
+      back,
+      (backup) => listed.get<BackupTaken>(`backup:${backup}`),
+      BACKUP_MAX_AGE_DAYS_DEFAULT,
+    ),
+    backups: new BackupRecordStore(nodeBackupFiles(backupDir)),
+  };
+}
+
+/**
  * Remove from its target what a run created, from the summary the run printed
  * with `--json`, or from its file — the file's path, or the run's id — which
  * a run killed, stopped or ended by an error leaves too: the removal the
@@ -4278,6 +4401,31 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
         `The run is still writing, in process ${run.writer?.pid ?? '?'}: remove it once it has ` +
         'ended. Nothing was deleted.',
     });
+  }
+  // What it would give back, bring back and delete, read and said; nothing written.
+  if (args.preview) {
+    const { kept, refused } = backupsOfRun(run);
+    return previewRemoval(
+      {
+        tool: 'sandforge-sync',
+        name: 'sandforge sync',
+        productionRefusal: (target, org) => removalRefusal(target, org),
+        sweepInput: (conn, orgId, clock) =>
+          syncRemovalSweepInput(conn, args.target, orgId, run, subject, clock),
+        back: {
+          giveBack: kept.kept,
+          notKept: kept.notKept,
+          ...(kept.keptUntil !== undefined ? { keptUntil: kept.keptUntil } : {}),
+          bringBack: syncUndeletePlan(run),
+          ...(refused !== undefined ? { unread: refused } : {}),
+        },
+      },
+      args,
+      subject,
+      run,
+      say,
+      t0,
+    );
   }
 
   /** The REST call the run stopped during, until a sweep looks through its window. */
@@ -4416,59 +4564,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   // REST call, whose records the org gave no id of before the run stopped.
   if (call && !call.settled) say(inFlightCallLine(call, args.target));
   const plan = syncRemovalPlan(run);
-  /**
-   * What a sweep is told: the records the run created read back for its
-   * window, as the panel's sweep reads them, and what the target's flows
-   * create on their objects and on those whose records it wrote over. A run
-   * that created nothing is dated by its writes, and its user read from the
-   * records it wrote over, before their values are put back.
-   */
-  const sweepInput = async (signal?: AbortSignal) => {
-    let automation: ForgeTargetAutomation | { error: string };
-    try {
-      automation = await targetAutomationReader(conn).read(args.target, [
-        ...new Set(
-          [...run.created, ...(run.overwritten ?? [])]
-            .map((object) => object.objectApiName)
-            .filter((name) => !SYNC_FILE_OBJECTS.includes(name)),
-        ),
-      ]);
-    } catch (err: unknown) {
-      automation = { error: err instanceof Error ? err.message : String(err) };
-    }
-    const removal = removalOrg(conn, 'sandforge sync --sweep');
-    // What tells the records tied to the run from the rest of what its user
-    // created in its window: the other runs of this machine that wrote to
-    // the org meanwhile, its mute, when its first removal began, what its
-    // earlier sweeps found made for it. The records it wrote over are added by
-    // the input itself, as `madeOver`.
-    const ties = commandSweepTies({
-      otherRuns: await otherRunsOf({
-        organizationId: org.id,
-        alias: args.target,
-        span: syncRunSpanOf(run),
-        own: { runId: run.runId, ids: run.created.flatMap((object) => object.ids) },
-      }),
-      ...(subject.muted ? { muted: subject.muted } : {}),
-      ...(earlier?.removalSpans ? { removalSpans: earlier.removalSpans } : {}),
-      ...(earlier?.madeEarlier ? { made: earlier.madeEarlier } : {}),
-      ...(earlier?.lateEarlier ? { late: earlier.lateEarlier } : {}),
-    });
-    // From the run's first write to its own last, as the panel's sweep looks:
-    // an update before its first creation or after its last is the run's
-    // too, and so is the call it stopped during.
-    return sweepInputOfRun(run, clock, removal, async (serverTime) =>
-      seedSweepInput(
-        removal,
-        run.created,
-        automation,
-        signal,
-        runWrites(run, serverTime),
-        run.overwritten ?? [],
-        { ...(subject.runUserId ? { runUserId: subject.runUserId } : {}), ties },
-      ),
-    );
-  };
+  const sweepInput = (signal?: AbortSignal) =>
+    syncRemovalSweepInput(conn, args.target, org.id, run, subject, clock, signal);
 
   if (args.sweepList) {
     // What a sweep would delete, read and said; nothing is deleted, the
@@ -4519,23 +4616,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   // What the run wrote over, given back before anything is deleted, from
   // the backup store it was kept in.
   const back = syncRestorePlan(run);
-  let backups: BackupRecordStore | undefined;
-  /** What the backup store still keeps of it: the retention of sandforge-backup takes a run's at its age. */
-  let kept: PutBackKept = { kept: [...back], notKept: 0 };
-  if (back.length > 0) {
-    const backupDir = defaultBackupStoreOf();
-    const refused = openBackupStore(backupDir);
-    if (refused !== undefined) say(refused);
-    else {
-      backups = new BackupRecordStore(nodeBackupFiles(backupDir));
-      const listed = fileConfigStore(join(backupDir, 'snapshots.json'));
-      kept = putBackKept(
-        back,
-        (backup) => listed.get<BackupTaken>(`backup:${backup}`),
-        BACKUP_MAX_AGE_DAYS_DEFAULT,
-      );
-    }
-  }
+  const { kept, backups, refused: backupsRefused } = backupsOfRun(run);
+  if (backupsRefused !== undefined) say(backupsRefused);
   say(`sandforge sync --remove  ${args.summaryPath}  from ${args.target}`);
   for (const { objectApiName, ids } of kept.kept) {
     say(`  ${objectApiName}: ${ids.length} to give back their values from before the run`);
@@ -4653,7 +4735,11 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     process.stderr.write(`${refusedLine(refused)}\n`);
     if (args.json) {
       const head = { tool: 'sandforge-sync', summary: args.summaryPath, target: args.target };
-      const answer = refusedRemovalSummary({ ...head, elapsedMs: Date.now() - t0 }, refused);
+      const action = args.preview ? { action: 'remove-preview' as const } : {};
+      const answer = refusedRemovalSummary(
+        { ...head, ...action, elapsedMs: Date.now() - t0 },
+        refused,
+      );
       process.stdout.write(withSettledJobs(answer, jobs));
     }
     return process.exit(1);

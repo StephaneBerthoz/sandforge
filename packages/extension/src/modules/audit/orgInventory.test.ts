@@ -249,10 +249,13 @@ describe('readOrgInventory: Seed and Sync runs', () => {
     const { rows } = await read();
 
     expect(rows.find((row) => row.runId === 'saved')?.takeBack).toEqual({
-      command: { tool: 'sync', words: ['--remove', saved, '--target', 'TGT', '--store', store] },
+      command: {
+        tool: 'sync',
+        words: ['--remove', saved, '--target', 'TGT', '--store', store, '--preview'],
+      },
     });
     expect(rows.find((row) => row.runId === 'line')?.takeBack).toEqual({
-      command: { tool: 'sync', words: ['--remove', line, '--target', 'TGT'] },
+      command: { tool: 'sync', words: ['--remove', line, '--target', 'TGT', '--preview'] },
     });
   });
 
@@ -846,7 +849,9 @@ describe('readOrgInventory: a run stopped during a call', () => {
     expect(rows[0]).toMatchObject({
       objects: [{ objectApiName: 'Contact', left: 1 }],
       inFlightCall: { objectApiName: 'Task', rows: 20 },
-      takeBack: { command: { tool: 'sync', words: ['--remove', file, '--target', 'TGT'] } },
+      takeBack: {
+        command: { tool: 'sync', words: ['--remove', file, '--target', 'TGT', '--preview'] },
+      },
     });
   });
 

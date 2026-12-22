@@ -363,7 +363,12 @@ describe('sandforge-mcp: runs_left, each run with the call that takes it back', 
       run: seed,
       preview: true,
     });
-    expect(of('sync')?.preview).toBeUndefined();
+    expect(of('sync')?.preview?.arguments).toEqual({
+      module: 'sync',
+      org: 'DEV',
+      run: sync,
+      preview: true,
+    });
     expect(of('sync')?.remove?.arguments).toEqual({
       module: 'sync',
       org: 'DEV',
@@ -380,7 +385,12 @@ describe('sandforge-mcp: runs_left, each run with the call that takes it back', 
 
     // Each offer made as it is given: run_remove takes it, and runs the audit's line.
     run.mockClear();
-    for (const offer of [of('seed')?.preview, of('seed')?.remove, of('forge')?.preview]) {
+    for (const offer of [
+      of('seed')?.preview,
+      of('seed')?.remove,
+      of('forge')?.preview,
+      of('sync')?.preview,
+    ]) {
       if (!offer) throw new Error('an offer is missing');
       const made = await c.call(offer.name, offer.arguments);
       expect(made.isError, textOf(made)).toBe(false);
@@ -392,6 +402,7 @@ describe('sandforge-mcp: runs_left, each run with the call that takes it back', 
         'sandforge-clone',
         ['--remove', clone, '--target', 'DEV', '--preview', '--include-changed', '--json'],
       ],
+      ['sandforge-sync', ['--remove', sync, '--target', 'DEV', '--preview', '--json']],
     ]);
     await c.close();
   });

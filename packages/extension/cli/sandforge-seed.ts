@@ -73,13 +73,9 @@ import { splitAllowanceAnswerOf } from '../src/core/common/governorLimit.js';
 import { ACCOUNT } from '../src/core/common/platformRecords.js';
 import { parseRecordTypeInfos } from '../src/core/metadata/recordTypeAvailability.js';
 import { LOCALE_DATA } from '../src/modules/seed/LocaleData.js';
-import {
-  removalOrg,
-  setBackToDraftOf,
-  type RemovalPreviewObject,
-  type UndeletableObject,
-} from '../src/modules/forge/ForgeRunRemoval.js';
-import { previewSyncRun, removeSyncRun } from '../src/modules/sync/SyncRunRemoval.js';
+import { removalOrg, setBackToDraftOf } from '../src/modules/forge/ForgeRunRemoval.js';
+import { removeSyncRun } from '../src/modules/sync/SyncRunRemoval.js';
+import { previewRemoval } from './removal/previewRemoval.js';
 import {
   nodeSyncRunCreations,
   readRemovalState,
@@ -128,7 +124,12 @@ import { nothingToFill, optionalRules, rulesFromDescribe } from './seedObjectRul
 export { rulesFromDescribe } from './seedObjectRules.js';
 import { countRequests } from '../src/core/precheck/orgKindLive.js';
 import { OWNER_ONLY_FILE_MODE, shutOwnerOnlySync } from '../src/core/storage/ownerOnlyFiles.js';
-import { isProductionTarget, refuseProductionTarget, typeTarget } from './targetKind.js';
+import {
+  isProductionTarget,
+  refuseProductionTarget,
+  typeTarget,
+  type TypedTarget,
+} from './targetKind.js';
 import { typeDryRunTarget } from './dryRunTarget.js';
 import { refuseTwoValues, refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { ownOptionWords, relayTakes, relayedBy } from './relayWords.js';
@@ -147,7 +148,7 @@ import {
   wouldBeRefusedLine,
   type RunRefusal,
 } from './runRefused.js';
-import { UNDELETABLE_NOT_LEFT, undeletableAnswer } from './undeletableAnswer.js';
+import { undeletableAnswer } from './undeletableAnswer.js';
 import {
   SeedOrchestrator,
   type InsertResult,
@@ -247,12 +248,7 @@ import {
   type HeldMute,
   type RunMute,
 } from '../src/modules/forge/AutomationMuteLease.js';
-import {
-  removalStepsWithSweep,
-  removalStepsWrites,
-  sweepTakenObjects,
-  type MutedAutomation,
-} from '@sandforge/shared';
+import { removalStepsWithSweep, removalStepsWrites, type MutedAutomation } from '@sandforge/shared';
 import {
   nodeSeedRunCreations,
   SEED_RUNS_DIR,
@@ -270,7 +266,6 @@ import {
   objectsRemovedWithSets,
   seedSweepInput,
   setsRefusedLines,
-  setsTakenAfterPreviewed,
   statusWithSetsTaken,
 } from '../src/modules/seed/seedRunSweep.js';
 import { listSweep, sweepParts, type SweepInput } from '../src/modules/forge/ForgeRunSweep.js';
@@ -286,7 +281,6 @@ import {
   commandSweepTies,
   journalDirOf,
   otherRunsOf,
-  platformCopiesWords,
   runMuteSchema,
   runUserIdOf,
   sweepClassArgsOf,
@@ -3723,7 +3717,21 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
         'ended. Nothing was deleted.',
     });
   }
-  if (args.preview) return previewRemoval(args, subject, run, say, t0);
+  if (args.preview) {
+    const sweepInput = (conn: ReturnType<typeof makeConn>, orgId: string, clock: OrgClock) =>
+      seedRemovalSweepInput(conn, args.target, orgId, run, subject, clock);
+    const productionRefusal = (target: string, org: TypedTarget) =>
+      removalRefusal(target, org, 'sandforge seed');
+    const command = { tool: 'sandforge-seed' as const, name: 'sandforge seed' };
+    return previewRemoval(
+      { ...command, productionRefusal, sweepInput },
+      args,
+      subject,
+      run,
+      say,
+      t0,
+    );
+  }
 
   /** The REST call the run stopped during, until a sweep looks through its window. */
   let call: InFlightCall | undefined = restCallUnderWay(run);
@@ -4164,326 +4172,13 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   if (status !== 'success') process.exit(RECORDS_LEFT_EXIT);
 }
 
-// ─── --remove --preview ──────────────────────────────────────────────────────
-
-/** What `--remove --preview` says a removal of the run would do. */
-export interface SeedRemovalPreview {
-  /** The run's records a removal would set out to take. */
-  planned: number;
-  /** Per object, in the order a removal would take them: children before their parents. */
-  objects: RemovalPreviewObject[];
-  /** The objects whose records the user may not delete, with how many are in the org. */
-  undeletable?: UndeletableObject[];
-  /** The names of the users who changed records of the run since, by user Id. */
-  userNames: Record<string, string>;
-}
-
-/**
- * What a preview never reads, said with each: what the target's automation
- * does as the records go, and what hangs from them, which a removal reads
- * record by record at each object's turn.
- */
-export const PREVIEW_UNREAD =
-  "not read by a preview: what the target's automation does as the records go — a trigger " +
-  'or a flow that deletes, keeps or creates other records — and what hangs from them, which a ' +
-  'removal reads at each object’s turn: a record kept for records that stay is counted with ' +
-  'those to delete';
-
-/** What `--remove --preview --json` prints: one JSON document, alone on stdout. */
-export function removalPreviewJson(answer: {
-  summary: string;
-  target: string;
-  includeChanged: boolean;
-  preview: SeedRemovalPreview;
-  /**
-   * What a removal run now would be refused for, each in its own words under
-   * `refusals`, and beside them, in their order, the code a removal is
-   * refused with under `refusalCodes`.
-   */
-  refusals: readonly RunRefusal[];
-  notes: readonly string[];
-  elapsedMs: number;
-  /** With `--sweep`, what the sweep would take, as `--sweep-list` lists it. */
-  sweepListing?: ForgeSweepListing;
-  /** The REST call the run stopped during, whose records its file does not name. */
-  inFlightCall?: InFlightCall;
-}): string {
-  return `${JSON.stringify(
-    {
-      tool: 'sandforge-seed',
-      action: 'remove-preview',
-      summary: answer.summary,
-      target: answer.target,
-      includeChanged: answer.includeChanged,
-      ...inFlightCallJson(answer.inFlightCall),
-      preview: answer.preview,
-      ...(answer.sweepListing ? { sweepListing: answer.sweepListing } : {}),
-      refusals: answer.refusals.map(({ message }) => message),
-      refusalCodes: answer.refusals.map(({ code }) => code),
-      notes: answer.notes,
-      elapsedMs: answer.elapsedMs,
-    },
-    null,
-    2,
-  )}\n`;
-}
-
-/** What `--remove --preview` prints without `--json`. Exported so it can be tested. */
-export function removalPreviewLines(
-  preview: SeedRemovalPreview,
-  refusals: readonly RunRefusal[],
-  notes: readonly string[],
-  includeChanged: boolean,
-): string[] {
-  const named = (userId: string): string => preview.userNames[userId] ?? userId;
-  const lines = ['preview: what a removal would do; nothing was written'];
-  for (const o of preview.objects) {
-    const counts = [
-      o.toDelete > 0 ? `${o.toDelete} to delete` : '',
-      includeChanged && o.changedSince > 0 ? `${o.changedSince} of them changed since the run` : '',
-      o.alreadyGone > 0 ? `${o.alreadyGone} gone already` : '',
-      o.notVisible > 0 ? `${o.notVisible} not visible` : '',
-      o.keptChanged > 0 ? `${o.keptChanged} kept, changed since the run` : '',
-      o.undeletable > 0 ? `${o.undeletable} left, the user may not delete them` : '',
-      o.unread > 0 ? `${o.unread} left, not read` : '',
-    ].filter(Boolean);
-    lines.push(
-      `  ${o.objectApiName}: ${counts.join(', ') || 'nothing'} of ${o.planned}${platformCopiesWords(o)}`,
-    );
-    const by = Object.entries(o.changedBy).sort((a, b) => b[1] - a[1]);
-    if (by.length > 0) {
-      lines.push(
-        `      last changed by: ${by.map(([userId, n]) => `${named(userId)} ${n}`).join(' · ')}`,
-      );
-    }
-    for (const reason of o.reasons) lines.push(`      ${reason}`);
-  }
-  for (const refusal of refusals) lines.push(wouldBeRefusedLine(refusal, 'a removal'));
-  return [...lines, ...notes];
-}
-
-/**
- * Say what a removal of the run would do, and do nothing (`--preview`): the
- * removal's own reading of the run's records before its first write
- * (`previewSyncRun`), what the target runs as they go, and what a removal
- * would be refused for, each under the code the removal is refused with — a
- * production org, that automation without `--accept-automation`, objects the
- * user may not delete without `--leave-undeletable`. Nothing is written to
- * the org, nor beside the summary or the run's file, and nothing is asked. A
- * preview only reads, so a production org is read and the refusal a removal
- * would meet is said; an org that is not the one the run wrote to is
- * refused, exit 1, as the removal refuses it, under `OTHER_ORG`.
- *
- * With `--sweep`, what the sweep would take is listed as `--sweep-list` lists
- * it, and what fires as its records go is read with the run's own: previewed
- * without it, `sandforge-env destroy --sweep` blocked nothing, and the
- * removal then refused the sweep's automation, the destroy stopped part way.
- */
-async function previewRemoval(
-  args: RemoveArgs,
-  subject: RemovalSubject,
-  run: SyncRunKept,
-  say: (line: string) => void,
-  t0: number,
-): Promise<void> {
-  const plan = syncRemovalPlan(run);
-  const notes: string[] = [];
-  /** With --sweep, what the sweep would take, once read. */
-  let sweepListing: ForgeSweepListing | undefined;
-  /** The REST call the run stopped during: a preview names it, and settles nothing. */
-  const call = restCallUnderWay(run);
-  const listingWords = sweepOptionWords('--sweep-list');
-  // A Bulk API job the run's file names that no line of it answers: a
-  // removal reads it back into the file first. A preview writes no file.
-  const jobs = subject.runs !== undefined ? (run.jobs ?? []).length : 0;
-  if (jobs > 0) {
-    notes.push(
-      `the run's file names ${jobs} Bulk API job(s) no line of it answers: a removal reads ` +
-        'back what they created first and removes it with the rest; this preview counts only ' +
-        'what the file holds',
-    );
-  }
-  const answer = (preview: SeedRemovalPreview, refusals: readonly RunRefusal[]): void => {
-    notes.push(PREVIEW_UNREAD);
-    if (args.json) {
-      process.stdout.write(
-        removalPreviewJson({
-          summary: args.summaryPath,
-          target: args.target,
-          includeChanged: args.includeChanged,
-          preview,
-          refusals,
-          notes,
-          elapsedMs: elapsedSince(t0),
-          ...(sweepListing ? { sweepListing } : {}),
-          ...(call ? { inFlightCall: call } : {}),
-        }),
-      );
-      return;
-    }
-    say('');
-    for (const line of removalPreviewLines(preview, refusals, notes, args.includeChanged)) {
-      say(line);
-    }
-    say(`\ndone in ${elapsedSince(t0)}ms`);
-  };
-
-  say(`sandforge seed --remove  ${args.summaryPath}  --preview  of ${args.target}`);
-  // A sweep still has the run's window to look in.
-  if (plan.length === 0 && !args.sweep) {
-    const removedAt = subject.earlier?.undo?.removedAt;
-    const accepted = acceptedJobsIn(subject.runs, run.runId);
-    const said = nothingToRemoveLines(removedAt, call, args.target, listingWords, jobs, accepted);
-    notes.push(...said.map((line) => line.trim()));
-    answer({ planned: 0, objects: [], userNames: {} }, []);
-    return;
-  }
-  if (call) notes.push(inFlightCallLine(call, args.target, listingWords).trim());
-
-  const session = await loadOrg(args.target);
-  const conn = makeConn(session);
-  const org = await typeTarget(conn);
-  if (
-    subject.targetOrgId !== undefined &&
-    subject.targetOrgId.slice(0, 15) !== org.id.slice(0, 15)
-  ) {
-    const refused = {
-      code: OTHER_ORG,
-      message:
-        `${args.target} is not the org the run wrote to (${subject.targetOrgId}): its records ` +
-        'are read in that org only. Nothing of the run was read.',
-    };
-    process.stderr.write(`${refusedLine(refused)}\n`);
-    if (args.json) {
-      process.stdout.write(
-        refusedRemovalSummary(
-          {
-            tool: 'sandforge-seed',
-            action: 'remove-preview',
-            summary: args.summaryPath,
-            target: args.target,
-            elapsedMs: elapsedSince(t0),
-          },
-          refused,
-        ),
-      );
-    }
-    process.exit(1);
-  }
-  const refusals: RunRefusal[] = [];
-  const production = removalRefusal(args.target, org, 'sandforge seed');
-  if (production) refusals.push({ code: 'PRODUCTION_TARGET', message: production });
-  // With --sweep, what it would take, listed as the removal lists it before
-  // its first delete; nothing is deleted.
-  if (args.sweep) {
-    sweepListing = await listSweep(
-      sweepOrgOf(conn, 'sandforge seed --remove --preview --sweep'),
-      await seedRemovalSweepInput(conn, args.target, org.id, run, subject, orgClock()),
-      subject.earlier?.removalSpans ?? [],
-    );
-    say('');
-    for (const line of sweepListingLines(sweepListing, args.target, args, true)) say(line);
-  }
-  // What the target runs as a removal takes the run back, and as its sweep
-  // deletes, read and said as the removal says it before its first delete:
-  // the sets its deletes would leave empty among them, read as it reads them.
-  const sets = await duplicateSetsOfRemoval(
-    removalOrg(conn, 'sandforge seed --remove --preview'),
-    run.created,
-  );
-  const removed = [...new Set(plan.map(({ objectApiName }) => objectApiName))];
-  const steps: ForgeRemovalSteps = removalStepsWithSweep(
-    {
-      setToDraft: setBackToDraftOf(removed),
-      delete: objectsRemovedWithSets(removed, sets, { userKept: subject.runUserId !== undefined }),
-    },
-    sweepListing ? sweepTakenObjects(sweepListing, args) : [],
-  );
-  const automation = await targetAutomationReader(conn).read(args.target, steps.delete ?? []);
-  say('');
-  for (const line of removalStepsAutomationLines(automation, args.target, steps)) say(line);
-  const automationStop = removalStepsAutomationRefusal(automation, args.target, {
-    steps,
-    assign: bypassesToAssign(automation, removalStepsBypassesOf(automation, steps)),
-    mayMute: !args.muteAutomation && relayTakes('--mute-automation'),
-  });
-  if (automationStop && !args.acceptAutomation) {
-    refusals.push({ code: 'AUTOMATION_NOT_ACCEPTED', message: automationStop });
-  }
-  // Nothing of the run left, the sweep goes alone.
-  if (plan.length === 0) {
-    notes.push('nothing left of the run to remove');
-    answer({ planned: 0, objects: [], userNames: {} }, refusals);
-    return;
-  }
-
-  // Ctrl-C stops the reads before the next one; nothing is said of a preview
-  // stopped part way.
-  const stop = new AbortController();
-  let stoppedBy: StopSignal | undefined;
-  const releaseStop = onStopSignal((signal) => {
-    stoppedBy = signal;
-    stop.abort();
-  });
-  let read: Awaited<ReturnType<typeof previewSyncRun>>;
-  try {
-    read = await previewSyncRun({
-      run,
-      org: removalOrg(conn, 'sandforge seed --remove --preview'),
-      includeChanged: args.includeChanged,
-      // The user the run wrote as: the sets the target's duplicate rules made
-      // of its records, which a removal deletes with them, are counted among
-      // what it would delete. The preview said "Lead: 2 to delete of 2", and
-      // the removal that followed deleted the set too.
-      ...(subject.runUserId ? { runUserId: subject.runUserId } : {}),
-      signal: stop.signal,
-    });
-  } finally {
-    releaseStop();
-  }
-  const preview = read.outcome.preview;
-  if (!preview) {
-    process.stderr.write(
-      'interrupted: the preview stopped before it was through, and wrote nothing\n',
-    );
-    process.exit(stopExitCode(stoppedBy ?? 'SIGINT'));
-  }
-  const undeletable = read.outcome.undeletable ?? [];
-  if (undeletable.length > 0 && !args.leaveUndeletable) {
-    const named = undeletable.map((o) => `${o.objectApiName} (${o.records} records)`).join(', ');
-    refusals.push({
-      code: UNDELETABLE_NOT_LEFT,
-      message:
-        `The user SandForge connects as may not delete the records of ${named} in ` +
-        `${args.target}: a removal stops before its first delete, unless given ` +
-        '--leave-undeletable, which removes the rest and leaves those.',
-    });
-  }
-  // The sets the pass after its deletes takes, on a line of their own, last,
-  // as the removal's result counts them: the preview counted the run's
-  // records alone, and the removal that followed deleted the sets too. A run
-  // that kept its user has its removal take its own sets itself, counted
-  // among its copies above, and the pass the others its deletes leave empty.
-  // Each set is judged by the records it names, as the preview sends or
-  // keeps each.
-  const takenAfter = await setsTakenAfterPreviewed(sets, run.created, preview.objects, {
-    kept: read.outcome.previewKept ?? new Set<string>(),
-    ...(read.outcome.duplicateSets ? { taken: read.outcome.duplicateSets } : {}),
-  });
-  if (takenAfter.note) notes.push(takenAfter.note);
-  const objects = takenAfter.object ? [...preview.objects, takenAfter.object] : preview.objects;
-  answer(
-    {
-      // The sum of its lines, the duplicate record sets the removal takes
-      // among them, as the clone's preview counts it.
-      planned: objects.reduce((sum, object) => sum + object.planned, 0),
-      objects,
-      ...(undeletable.length > 0 ? { undeletable } : {}),
-      userNames: preview.userNames,
-    },
-    refusals,
-  );
-}
+// The preview of a removal, Sync's too, lives in its own module; given on as it was.
+export {
+  PREVIEW_UNREAD,
+  removalPreviewJson,
+  removalPreviewLines,
+  type RunRemovalPreview as SeedRemovalPreview,
+} from './removal/previewRemoval.js';
 
 // `tsx` runs this file directly; the check keeps it silent under test.
 if (process.argv[1]?.includes('sandforge-seed')) {

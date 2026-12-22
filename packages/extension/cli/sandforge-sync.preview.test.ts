@@ -1,0 +1,274 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { existsSync, readdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Connection } from 'jsforce';
+import type { SyncConfig, SyncExecutionResult } from '@sandforge/shared';
+import type { SyncOrchestratorDeps } from '../src/modules/sync/SyncOrchestrator.js';
+import { MemoryRestoreOrg } from '../src/test/memoryRestoreOrg.js';
+import { SYNC_RUNS_DIR } from '../src/modules/sync/SyncRunCreations.js';
+
+vi.mock('../src/logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+vi.mock('./sfSession.js', () => ({
+  loadOrg: vi.fn(async (alias: string) => ({ alias })),
+  makeConn: vi.fn(),
+}));
+vi.mock('../src/modules/forge/ForgeRunRemoval.js', async (original) => ({
+  ...(await original<typeof import('../src/modules/forge/ForgeRunRemoval.js')>()),
+  removalOrg: vi.fn(),
+}));
+/** What the target runs as a removal writes, as it reads it: nothing. */
+const automationRead = vi.fn(async (..._args: unknown[]) => ({
+  objectsRead: [],
+  objects: [],
+  unread: [],
+}));
+vi.mock('./sandforge-clone.js', async (original) => ({
+  ...(await original<typeof import('./sandforge-clone.js')>()),
+  targetAutomationReader: vi.fn(() => ({ read: automationRead })),
+}));
+
+/** What each run handed the engine, and what the engine does with it. */
+const engine = vi.hoisted(() => ({
+  run: undefined as
+    undefined | ((deps: SyncOrchestratorDeps, config: SyncConfig) => Promise<SyncExecutionResult>),
+}));
+vi.mock('../src/modules/sync/SyncOrchestrator.js', () => ({
+  SyncOrchestrator: vi.fn(function (this: unknown, deps: SyncOrchestratorDeps) {
+    return {
+      execute: (config: SyncConfig) => {
+        if (!engine.run) throw new Error('no engine run set');
+        return engine.run(deps, config);
+      },
+    };
+  }),
+}));
+
+import { makeConn } from './sfSession.js';
+import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
+import { PREVIEW_BACK_UNREAD, PREVIEW_UNREAD } from './removal/previewRemoval.js';
+import { main, parseRemoveArgs } from './sandforge-sync.js';
+
+/*
+ * `sandforge sync --remove … --preview`: what a removal of a Sync run would
+ * give back, bring back and delete, said with nothing written. Sync's was the
+ * one removal of the four with no preview, and the one that writes the most.
+ */
+
+/** A fake id: the object's prefix and a counter, the length of a real one. */
+const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+
+const ORG_ID = '00D000000000002AAA';
+/** The account the run wrote over: in the target before it, found by its key. */
+const HELD = fakeId('001', 7);
+/** The account the run created: none held its key. */
+const MADE = fakeId('001', 8);
+
+const argv = (...args: string[]): string[] => ['node', 'sandforge-sync.ts', ...args];
+const journal = (): string => process.env['SANDFORGE_JOURNAL_DIR'] ?? '';
+const runsDir = (): string => join(journal(), SYNC_RUNS_DIR);
+const backupsDir = (): string => join(journal(), 'backups');
+
+describe('sandforge-sync --remove --preview', () => {
+  let stdout: string;
+  let stderr: string;
+  let target: MemoryRestoreOrg;
+  /** What the target says it is: a Developer Edition unless a test makes it production. */
+  let edition: string;
+
+  beforeEach(() => {
+    rmSync(runsDir(), { recursive: true, force: true });
+    rmSync(backupsDir(), { recursive: true, force: true });
+    target = new MemoryRestoreOrg();
+    vi.mocked(removalOrg).mockReturnValue(target);
+    edition = 'Developer Edition';
+    vi.mocked(makeConn).mockReturnValue({
+      query: vi.fn(async (soql: string) => {
+        if (soql.startsWith('SELECT Id, IsSandbox')) {
+          return { records: [{ Id: ORG_ID, IsSandbox: false }], totalSize: 1, done: true };
+        }
+        if (soql.startsWith('SELECT OrganizationType')) {
+          return { records: [{ OrganizationType: edition }], totalSize: 1, done: true };
+        }
+        if (
+          soql.startsWith(
+            'SELECT Id, Ext__c, Name, LastModifiedDate, LastModifiedById FROM Account WHERE Ext__c IN',
+          )
+        ) {
+          return {
+            records: soql.includes("'K-1'") ? [{ Id: HELD, Ext__c: 'K-1', Name: 'Before' }] : [],
+            totalSize: 1,
+            done: true,
+          };
+        }
+        return { records: [{ Id: ORG_ID }], totalSize: 1, done: true };
+      }),
+      queryMore: vi.fn(),
+      sobject: vi.fn(() => ({
+        describe: async () => ({
+          name: 'Account',
+          fields: [
+            { name: 'Name', type: 'string', createable: true, queryable: true },
+            { name: 'Ext__c', type: 'string', createable: true, queryable: true },
+          ],
+        }),
+        // K-1 is the record the target held, written over; K-2 is created.
+        upsert: async (batch: Array<Record<string, unknown>>) =>
+          batch.map((row) =>
+            row.Ext__c === 'K-1'
+              ? { id: HELD, success: true, created: false }
+              : { id: MADE, success: true, created: true },
+          ),
+      })),
+    } as unknown as Connection);
+    stdout = '';
+    stderr = '';
+    vi.spyOn(process.stdout, 'write').mockImplementation(((chunk: string) => {
+      stdout += chunk;
+      return true;
+    }) as never);
+    vi.spyOn(process.stderr, 'write').mockImplementation(((chunk: string) => {
+      stderr += chunk;
+      return true;
+    }) as never);
+    vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+      throw new Error(`exit ${code}`);
+    }) as never);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    engine.run = undefined;
+  });
+
+  /** A run that wrote over one account and created another, the target as it left it. */
+  async function runThatWroteOver(): Promise<string> {
+    engine.run = async (deps, config) => {
+      const result = await deps.dataSync.sync(config.objects[0], [
+        { Id: fakeId('001', 90), Ext__c: 'K-1', Name: 'After' },
+        { Id: fakeId('001', 91), Ext__c: 'K-2', Name: 'Made' },
+      ]);
+      return {
+        configId: config.id,
+        operationId: 'op-1',
+        status: 'success',
+        objectResults: [result],
+        totalProcessed: 2,
+        totalSuccess: 2,
+        totalFailed: 0,
+        totalSkipped: 0,
+        duration: 10,
+        timestamp: new Date().toISOString(),
+      };
+    };
+    await main(argv('--source', 'SRC', '--target', 'TGT', '--object', 'Account:Ext__c', '--json'));
+    const [name] = readdirSync(runsDir()).filter((file) => file.endsWith('.ndjson'));
+    // As the run left the target, written a minute ago.
+    const at = new Date(Date.now() - 60_000).toISOString();
+    target.add('Account', { Id: HELD, Name: 'After', Ext__c: 'K-1' }, at);
+    target.add('Account', { Id: MADE, Name: 'Made', Ext__c: 'K-2' }, at);
+    stdout = '';
+    stderr = '';
+    return name.replace(/\.ndjson$/, '');
+  }
+
+  it('says what the removal would give back and delete, writes nothing, and the removal then does as said', async () => {
+    const runId = await runThatWroteOver();
+
+    await main(argv('--remove', runId, '--target', 'TGT', '--preview', '--json'));
+
+    const answer = JSON.parse(stdout) as {
+      tool: string;
+      action: string;
+      preview: {
+        planned: number;
+        objects: Array<{ objectApiName: string; toDelete: number }>;
+        giveBack: { objects: Array<{ objectApiName: string; upTo: number }>; notKept: number };
+      };
+      refusals: string[];
+      notes: string[];
+    };
+    expect(answer).toMatchObject({ tool: 'sandforge-sync', action: 'remove-preview' });
+    expect(answer.preview.planned).toBe(1);
+    expect(answer.preview.objects).toEqual([
+      expect.objectContaining({ objectApiName: 'Account', toDelete: 1 }),
+    ]);
+    expect(answer.preview.giveBack).toMatchObject({
+      objects: [{ objectApiName: 'Account', upTo: 1 }],
+      notKept: 0,
+    });
+    expect(answer.refusals).toEqual([]);
+    // What it does not read is said: its counts to give back are the most.
+    expect(answer.notes).toEqual([PREVIEW_BACK_UNREAD, PREVIEW_UNREAD]);
+    // Nothing was written: the target as the run left it, no mark beside the run's file.
+    expect(target.all('Account')).toEqual([
+      expect.objectContaining({ Id: HELD, Name: 'After' }),
+      expect.objectContaining({ Id: MADE, Name: 'Made' }),
+    ]);
+    expect(target.updates).toEqual([]);
+    expect(existsSync(join(runsDir(), `${runId}.removal.json`))).toBe(false);
+    // What fires as it writes is read as the removal reads it: undeletes too.
+    expect(automationRead).toHaveBeenLastCalledWith('TGT', ['Account'], { undeletes: true });
+
+    stdout = '';
+    await main(argv('--remove', runId, '--target', 'TGT', '--json'));
+
+    const removed = JSON.parse(stdout) as {
+      result: {
+        planned: number;
+        objects: Array<{ objectApiName: string; deleted: number }>;
+        restored: Array<{ objectApiName: string; restored: number }>;
+      };
+    };
+    // What the preview said, the removal did.
+    expect(removed.result.planned).toBe(answer.preview.planned);
+    expect(removed.result.objects).toEqual([
+      expect.objectContaining({ objectApiName: 'Account', deleted: 1 }),
+    ]);
+    expect(removed.result.restored).toEqual([
+      expect.objectContaining({ objectApiName: 'Account', restored: 1 }),
+    ]);
+    expect(target.all('Account')).toEqual([expect.objectContaining({ Id: HELD, Name: 'Before' })]);
+  });
+
+  it('says it on lines without --json, giving back before deleting', async () => {
+    const runId = await runThatWroteOver();
+
+    await main(argv('--remove', runId, '--target', 'TGT', '--preview'));
+
+    expect(stdout).toContain(`sandforge sync --remove  ${runId}  --preview  of TGT`);
+    expect(stdout).toContain('preview: what a removal would do; nothing was written');
+    expect(stdout).toContain(
+      '  Account: up to 1 to give back their values from before the run, fewer if changed since',
+    );
+    expect(stdout).toContain('  Account: 1 to delete of 1');
+    expect(stdout.indexOf('to give back')).toBeLessThan(stdout.indexOf('to delete of'));
+  });
+
+  it('reads a production org and says what a removal would be refused for, writing nothing', async () => {
+    const runId = await runThatWroteOver();
+    edition = 'Enterprise Edition';
+
+    await main(argv('--remove', runId, '--target', 'TGT', '--preview', '--json'));
+
+    const answer = JSON.parse(stdout) as { refusalCodes: string[]; refusals: string[] };
+    expect(answer.refusalCodes).toEqual(['PRODUCTION_TARGET']);
+    expect(answer.refusals[0]).toContain('TGT is a production org');
+    expect(target.all('Account')).toHaveLength(2);
+  });
+
+  it('refuses --dry-run, naming --preview, and --preview beside --sweep-list', () => {
+    expect(() =>
+      parseRemoveArgs(argv('--remove', 'run.json', '--target', 'TGT', '--dry-run')),
+    ).toThrow('exit 2');
+    expect(stderr).toContain('--preview says what the removal would do, and writes nothing');
+    expect(() =>
+      parseRemoveArgs(argv('--remove', 'run.json', '--target', 'TGT', '--preview', '--sweep-list')),
+    ).toThrow('exit 2');
+    expect(stderr).toContain('give --preview without it, or with --sweep');
+    expect(parseRemoveArgs(argv('--remove', 'run.json', '--target', 'TGT', '--preview'))).toEqual(
+      expect.objectContaining({ preview: true }),
+    );
+  });
+});

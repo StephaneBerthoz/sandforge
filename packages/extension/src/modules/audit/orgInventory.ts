@@ -385,12 +385,11 @@ function runFileRow(
             : {
                 command: {
                   tool: module,
-                  // A seed's removal says first what it would take; a Sync
-                  // run's has no preview: it names what the target runs as
-                  // its records go, and writes nothing without the flag that
-                  // accepts it. A run whose call is all it left is offered
-                  // the listing of what its user created in the call's
-                  // window, which deletes nothing, --sweep taking then what
+                  // A removal says first what it would take, a Sync run's
+                  // what it gives back and brings back too. A run whose
+                  // call is all it left is offered the listing of what its
+                  // user created in the call's window, which deletes
+                  // nothing, --sweep taking then what
                   // it ties to the run: once nothing of the call is left
                   // there, it is settled in the run's file, which names it
                   // no more.
@@ -404,7 +403,7 @@ function runFileRow(
                     '--target',
                     context.org.lineAlias,
                     ...(configStore !== undefined ? ['--store', configStore] : []),
-                    ...(callAlone ? ['--sweep-list'] : module === 'seed' ? ['--preview'] : []),
+                    ...(callAlone ? ['--sweep-list'] : ['--preview']),
                   ],
                 },
               },

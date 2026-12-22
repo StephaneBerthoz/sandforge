@@ -215,8 +215,10 @@ describe('audit --left, of a Sync run of a configuration kept in a store of its 
     );
     const words = rows[0]?.takeBack.command?.words ?? [];
     expect(rows[0]?.takeBack.command?.tool).toBe('sync');
+    // A preview first, as a seed's: the same line without it takes the run back.
+    expect(words.at(-1)).toBe('--preview');
     stdout = '';
-    await sync(['node', 'sandforge-sync.ts', ...words, '--json']);
+    await sync(['node', 'sandforge-sync.ts', ...words.slice(0, -1), '--json']);
 
     expect(org.all('Account')).toEqual([]);
     expect(JSON.parse(stdout)).toMatchObject({ result: { status: 'success' } });
@@ -274,10 +276,11 @@ describe('audit --left, of a Sync run of a configuration kept in a store of its 
       away();
       const words = await ofTheLine();
       expect(words).not.toContain('--store');
+      expect(words.at(-1)).toBe('--preview');
 
       stdout = '';
       stderr = '';
-      await sync(['node', 'sandforge-sync.ts', ...words, '--json']);
+      await sync(['node', 'sandforge-sync.ts', ...words.slice(0, -1), '--json']);
 
       expect(org.all('Account')).toEqual([]);
       expect(JSON.parse(stdout)).toMatchObject({ result: { status: 'success' } });
@@ -311,7 +314,7 @@ describe('audit --left, of a Sync run of a configuration kept in a store of its 
       muteLeasesDir: () => join(dir, 'mute-leases'),
     });
 
-    expect(stdout).toContain(`--remove ${typedWord(file)} --target TGT\n`);
+    expect(stdout).toContain(`--remove ${typedWord(file)} --target TGT --preview\n`);
     expect(stdout).not.toContain('--store');
   });
 });
