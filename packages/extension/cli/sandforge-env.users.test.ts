@@ -180,6 +180,9 @@ class UsersScript {
       const at = args.indexOf(flag);
       return at >= 0 ? args[at + 1] : undefined;
     };
+    if (args[0] === 'remove' && args.includes('--preview')) {
+      return this.preview(Number(value('--run')));
+    }
     if (args[0] === 'remove') return this.remove(Number(value('--run')));
     const config = JSON.parse(readFileSync(value('--config') ?? '', 'utf8')) as UsersConfig;
     const replaces = value('--replaces') !== undefined ? Number(value('--replaces')) : undefined;
@@ -265,6 +268,27 @@ class UsersScript {
     });
     return { code: 0, stdout: JSON.stringify(applied), stderr: '' };
   };
+
+  /** What a removal would be refused for, nothing written: here, nothing fires. */
+  private preview(number: number): CommandRun {
+    const run = this.runs.get(number);
+    if (run === undefined || run.replacedBy !== undefined) {
+      return {
+        code: 1,
+        stdout: '',
+        stderr: `sandforge users: run ${number} cannot be taken back\n`,
+      };
+    }
+    const answer = usersRemoveAnswerSchema.parse({
+      org: this.org,
+      run: number,
+      status: 'success',
+      users: [],
+      apiRequests: 2,
+      preview: true,
+    });
+    return { code: 0, stdout: JSON.stringify(answer), stderr: '' };
+  }
 
   private remove(number: number): CommandRun {
     const run = this.runs.get(number);
@@ -598,7 +622,8 @@ async function stateOf(organizationId = ORG_ID) {
 }
 
 /** The lines of `sandforge users` that write: applies and removals. */
-const usersWrites = (): string[][] => users.lines.filter((line) => line[0] !== 'plan');
+const usersWrites = (): string[][] =>
+  users.lines.filter((line) => line[0] !== 'plan' && !line.includes('--preview'));
 
 // ─── A users resource ────────────────────────────────────────────────────────
 
@@ -757,9 +782,10 @@ describe('a users resource', () => {
         'user put back as it was before; an address asked back stays, and no user is deleted, ' +
         'after every other resource',
     );
-    // The seed's preview and removal, then the users': taken back last.
+    // Each removal's preview, then the seed's removal, then the users': taken back last.
     expect(calls.filter((call) => call.endsWith(' remove') || call.includes('--remove'))).toEqual([
       'sandforge-seed --remove',
+      'sandforge-users remove',
       'sandforge-seed --remove',
       'sandforge-users remove',
     ]);

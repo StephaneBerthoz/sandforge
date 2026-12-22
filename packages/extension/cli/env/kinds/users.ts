@@ -223,6 +223,27 @@ export function usersRemoveLine(input: {
   ];
 }
 
+/**
+ * The line of that removal's preview: what it would be refused for now —
+ * what the org runs as the users are put back —, nothing written.
+ */
+export function usersPreviewLine(input: {
+  target: string;
+  run: number;
+  acceptAutomation?: boolean;
+}): string[] {
+  return [
+    'remove',
+    '--org',
+    valueOf('--org', input.target),
+    '--run',
+    runNumberOf('--run', input.run),
+    ...(input.acceptAutomation === true ? ['--accept-automation'] : []),
+    '--preview',
+    '--json',
+  ];
+}
+
 /** What of a run's summary names it: the number the script gave it. */
 const summaryRunSchema = z.object({ run: z.number().int().positive().max(RUN_MAX) }).loose();
 
@@ -300,6 +321,35 @@ export interface UsersRemovalAnswer {
   /** What it kept, per user, with why. */
   kept: Array<{ username: string; change: UsersChange; why: string }>;
   answer: UsersRemoveAnswer;
+}
+
+/**
+ * A removal preview of a users run, as every kind's is read: what the
+ * removal would be refused for now, with their codes. It counts no record:
+ * the plan reads what the org holds of the users by their own plan.
+ */
+export interface UsersPreviewAnswer {
+  tool: typeof USERS_SCRIPT;
+  preview: { planned: number; objects: []; userNames: Record<string, string> };
+  refusals: string[];
+  refusalCodes?: string[];
+}
+
+/** What a users run's removal preview printed, read: see {@link UsersPreviewAnswer}. */
+export function readUsersPreview(stdout: string): UsersPreviewAnswer {
+  const answer = readAnswer(
+    USERS_SCRIPT,
+    'the preview of a removal',
+    usersRemoveAnswerSchema,
+    stdout,
+  );
+  const refusals = answer.refusals ?? [];
+  return {
+    tool: USERS_SCRIPT,
+    preview: { planned: 0, objects: [], userNames: {} },
+    refusals: refusals.map((refusal) => refusal.message),
+    ...(refusals.length > 0 ? { refusalCodes: refusals.map((refusal) => refusal.code) } : {}),
+  };
 }
 
 /** The object a change of an access is a record of; none for a change of the user itself. */

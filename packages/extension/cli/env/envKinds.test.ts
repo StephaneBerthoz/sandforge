@@ -573,7 +573,7 @@ describe('a users resource', () => {
     ).toContain('--accept-automation');
   });
 
-  it('replaces in one run that converges, previews no removal, and takes a run back by the number its summary names', () => {
+  it('replaces in one run that converges, previews what its removal would be refused for, and takes a run back by the number its summary names', () => {
     expect(replacesInOneRun('users')).toBe(true);
     const runs: Array<{ n: number; takenBack?: true }> = [{ n: 1 }, { n: 2 }];
     expect(previewedRunsOf('users', runs)).toEqual([]);
@@ -603,9 +603,10 @@ describe('a users resource', () => {
       '--yes',
       '--json',
     ]);
-    expect(() => previewLineOf('users', removal)).toThrow(
-      'sandforge users previews no removal: its plan reads what the org holds of its users',
-    );
+    expect(previewLineOf('users', { ...removal, acceptAutomation: true })).toEqual({
+      script: 'sandforge-users',
+      args: ['remove', '--org', 'TGT', '--run', '3', '--accept-automation', '--preview', '--json'],
+    });
     const unnamed = summaryFile('testers.4.summary.json', { status: 'failure' });
     expect(() => removeLineOf('users', { ...removal, subject: unnamed, sweep: false })).toThrow(
       'names no run of sandforge users',

@@ -66,6 +66,7 @@ import type {
   EnvPlanRefreshed,
   EnvRecoverResult,
   EnvRefusalAnswer,
+  EnvResourceState,
   EnvRun,
   EnvRunResult,
   EnvSavedPlan,
@@ -101,6 +102,7 @@ import {
   replayedCheckpointOf,
   runResultLines,
   usersReplacesOf,
+  usersRunOf,
   withEmailsAccepted,
   type EnvStepDeps,
 } from './env/envApply.js';
@@ -1355,7 +1357,10 @@ async function reachOrg(alias: string): Promise<Reached> {
  * `sweep`, each preview reads what the sweep a destroy asks would take, and
  * what fires as its records go: read without it, the plan of a destroy
  * `--sweep` blocked nothing, and a removal then refused the sweep's automation
- * part way, the resources before it gone.
+ * part way, the resources before it gone. A users resource's last run known
+ * is previewed when it is taken back — gone from the file, or `whole`, a
+ * destroy —: what the org runs as its users are put back refused it once
+ * the resources before it were deleted.
  */
 async function previewRuns(
   prepared: Prepared,
@@ -1364,6 +1369,7 @@ async function previewRuns(
     acceptAutomation: boolean;
     refresh: boolean;
     sweep?: boolean;
+    whole?: boolean;
   },
   say: (line: string) => void,
   signal: AbortSignal,
@@ -1388,9 +1394,21 @@ async function previewRuns(
     // reads on every plan, one more at each replace.
     const replayedOf = (run: EnvRun): string | undefined =>
       replayedCheckpointOf(run, name, where, prepared);
-    for (const run of previewedRunsOf(resource.kind, resource.runs, replayedOf)) {
+    const users =
+      resource.kind === 'users' &&
+      (options.whole === true || resolved.checked.file.resources[name]?.kind !== 'users')
+        ? usersRunToTakeBack(resource, where, prepared)
+        : undefined;
+    const previewed =
+      resource.kind === 'users'
+        ? users !== undefined
+          ? [users.run]
+          : []
+        : previewedRunsOf(resource.kind, resource.runs, replayedOf);
+    for (const run of previewed) {
       if (signal.aborted) break;
-      const subject = removalSubjectOf(run, where, prepared, name);
+      const subject =
+        users !== undefined ? users.file : removalSubjectOf(run, where, prepared, name);
       if (subject === undefined) {
         runs.push({ n: run.n, nothing: true });
         continue;
@@ -1437,6 +1455,20 @@ async function previewRuns(
     previews[name] = runs;
   }
   return previews;
+}
+
+/** A users resource's last live run whose run of the script is known, with that run's file. */
+function usersRunToTakeBack(
+  resource: EnvResourceState,
+  where: { organizationId: string; env: string },
+  prepared: Prepared,
+): { run: EnvRun; file: string } | undefined {
+  for (const run of [...resource.runs].reverse()) {
+    if (run.takenBack === true) continue;
+    const of = usersRunOf(run, resource.runs, where, prepared);
+    if ('run' in of) return { run, file: of.file };
+  }
+  return undefined;
 }
 
 /**
@@ -2717,6 +2749,7 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
               acceptAutomation: args.acceptAutomation,
               refresh: false,
               sweep: args.sweep,
+              whole: true,
             },
             say,
             signal,

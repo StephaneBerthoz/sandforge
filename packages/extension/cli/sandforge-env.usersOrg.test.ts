@@ -4,13 +4,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
 
+/** What the org runs as records are written, per object: none unless a test says. */
+const orgRuns = vi.hoisted(() => ({ objects: [] as Array<{ objectApiName: string }> }));
 vi.mock('../src/modules/forge/TargetAutomationReader.js', async (original) => ({
   ...(await original<typeof import('../src/modules/forge/TargetAutomationReader.js')>()),
   TargetAutomationReader: class {
     read = (_: string, objects: string[]) =>
       Promise.resolve({
         objectsRead: objects,
-        objects: [],
+        objects: orgRuns.objects.filter((object) => objects.includes(object.objectApiName)),
         unread: [],
         conditionsNotRead: 0,
         conditionsBound: 0,
@@ -131,6 +133,7 @@ beforeEach(() => {
   mkdirSync(join(dir, 'project', '.git'), { recursive: true });
   vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(dir, 'journal'));
   open = false;
+  orgRuns.objects = [];
   orgOf();
 });
 
@@ -303,5 +306,50 @@ describe('output of a users resource', () => {
       { users?: Array<{ username: string }> }
     >;
     expect(resources['testers']?.users?.map((u) => u.username)).toEqual(['jane.qa@acme.com.uat']);
+  });
+});
+
+describe('a users resource taken back while the org runs automation on User', () => {
+  const trigger = {
+    objectApiName: 'User',
+    flows: [],
+    triggers: [{ name: 'UserTrigger', events: ['beforeUpdate', 'afterUpdate'] }],
+  };
+
+  it('blocks the plan before anything is deleted when the resource leaves the file', async () => {
+    orgRuns.objects = [trigger];
+    const first = write('uat', {
+      testers: { ...users(PAUL), accept: { automation: true } },
+      accounts: seed(2),
+    });
+    expect((await env('apply', '--file', first, '--yes')).code).toBe(0);
+    const file = write('uat', { others: seed(1) });
+
+    const planned = await env('plan', '--file', file);
+    const applied = await env('apply', '--file', file, '--yes');
+
+    const totals = planned.answer['totals'] as { blocked: number };
+    expect(totals.blocked).toBe(1);
+    expect(applied.answer['refusalCodes']).toContain('AUTOMATION_NOT_ACCEPTED');
+    expect({ code: applied.code, accounts: world.records('Account').length }).toEqual({
+      code: 1,
+      accounts: 2,
+    });
+  });
+
+  it('blocks destroy before anything is deleted, the first apply having accepted it on the line', async () => {
+    orgRuns.objects = [trigger];
+    const file = write('uat', { testers: users(PAUL), accounts: seed(2) });
+    expect((await env('apply', '--file', file, '--yes', '--accept-automation')).code).toBe(0);
+
+    const gone = await env('destroy', '--file', file, '--yes');
+
+    expect(gone.answer['refusalCodes']).toContain('AUTOMATION_NOT_ACCEPTED');
+    expect({ code: gone.code, accounts: world.records('Account').length }).toEqual({
+      code: 1,
+      accounts: 2,
+    });
+    expect((await env('destroy', '--file', file, '--yes', '--accept-automation')).code).toBe(0);
+    expect(user(ACME.users.paul).isActive).toBe(false);
   });
 });

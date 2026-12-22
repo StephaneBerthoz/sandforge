@@ -1233,4 +1233,34 @@ describe('a removal', () => {
       0,
     );
   });
+
+  it('previews what a removal would be refused for, writing nothing, and says when nothing refuses it', async () => {
+    const { org } = reach(acmeSetup());
+    expect(
+      await run('apply', '--org', 'uat', '--config', configFile(), '--yes', '--accept-user-emails'),
+    ).toBe(0);
+    const writes = org.writes.length;
+
+    expect(await run('remove', '--org', 'uat', '--run', '1', '--preview', '--json')).toBe(0);
+    expect(usersRemoveAnswerSchema.parse(answer())).toMatchObject({
+      run: 1,
+      status: 'success',
+      users: [],
+      preview: true,
+    });
+    expect(stderr).toContain('Run 1 of the users of uat can be taken back. Nothing was written.');
+    orgRuns.objects = [
+      {
+        objectApiName: 'User',
+        flows: [],
+        triggers: [{ name: 'UserTrigger', events: ['afterUpdate'] }],
+      },
+    ];
+    expect(await run('remove', '--org', 'uat', '--run', '1', '--preview', '--json')).toBe(1);
+    expect((answer()['refusals'] as Array<{ code: string }>)[0]?.code).toBe(
+      'AUTOMATION_NOT_ACCEPTED',
+    );
+    expect(org.writes).toHaveLength(writes);
+    expect(await run('remove', '--org', 'uat', '--run', '1', '--preview', '--yes')).toBe(2);
+  });
 });

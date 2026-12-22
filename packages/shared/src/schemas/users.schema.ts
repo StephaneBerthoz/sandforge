@@ -592,6 +592,8 @@ export const usersRemoveAnswerSchema = z.strictObject({
     .array(usersRefusalSchema)
     .max(USERS_MAX + 20)
     .optional(),
+  /** `--preview`: what the removal would be refused for now, nothing written. */
+  preview: z.literal(true).optional(),
 });
 
 export type UsersRemoveAnswer = z.infer<typeof usersRemoveAnswerSchema>;

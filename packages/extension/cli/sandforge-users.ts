@@ -157,6 +157,10 @@ Required:
 Options:
   --dry-run              (apply) the plan, nothing written: what the run would
                          change and the requests it would send
+  --preview              (remove) what the removal would be refused for now —
+                         what the org runs as the users are put back —,
+                         nothing written: what sandforge env reads before it
+                         takes a users resource back
   --yes                  (apply, remove) do not ask; without it and with no
                          terminal, stop at the question, exit 2
   --replaces <n>         (plan, apply) the run this one replaces, which
@@ -268,6 +272,7 @@ export const USERS_FLAGS: CommandFlags = {
     '--accept-emails',
     '--accept-automation',
     '--include-changed',
+    '--preview',
   ],
   values: ['--org', '--config', '--run', '--replaces'],
 };
@@ -286,7 +291,15 @@ const PLAN_FLAGS = [
 const VERB_FLAGS: Readonly<Record<Verb, readonly string[]>> = {
   plan: PLAN_FLAGS,
   apply: [...PLAN_FLAGS, '--dry-run', '--yes'],
-  remove: ['--org', '--run', '--include-changed', '--accept-automation', '--yes', '--json'],
+  remove: [
+    '--org',
+    '--run',
+    '--include-changed',
+    '--accept-automation',
+    '--preview',
+    '--yes',
+    '--json',
+  ],
 };
 
 /** What a line asks. */
@@ -303,6 +316,8 @@ export interface UsersArgs {
   acceptEmails: boolean;
   acceptAutomation: boolean;
   includeChanged: boolean;
+  /** remove: what it would be refused for, nothing written. */
+  preview: boolean;
 }
 
 /** Stop the command, exit 2, before any org is reached. */
@@ -368,6 +383,9 @@ export function parseArgs(words: readonly string[]): UsersArgs {
   if (asked === 'apply' && on.has('--dry-run') && on.has('--yes')) {
     refuseLine('--dry-run writes nothing and --yes writes: give one of them.');
   }
+  if (on.has('--preview') && on.has('--yes')) {
+    refuseLine('--preview writes nothing and --yes writes: give one of them.');
+  }
   return {
     verb: asked,
     org,
@@ -381,6 +399,7 @@ export function parseArgs(words: readonly string[]): UsersArgs {
     acceptEmails: on.has('--accept-emails'),
     acceptAutomation: on.has('--accept-automation'),
     includeChanged: on.has('--include-changed'),
+    preview: on.has('--preview'),
   };
 }
 
@@ -958,18 +977,20 @@ async function remove(args: UsersArgs): Promise<void> {
     if (automation.kind !== 'none') {
       for (const line of automationLines(automation, args.org, 'users are put back')) say(line);
     }
-    if (refused !== undefined) {
+    if (refused !== undefined || args.preview) {
       const answer: UsersRemoveAnswer = {
         org: organization,
         run,
-        status: 'failure',
+        status: refused !== undefined ? 'failure' : 'success',
         users: [],
         apiRequests: reached.typingRequests + org.requests() + automationRequestsOf(automation),
-        refusals: [refused],
+        ...(refused !== undefined ? { refusals: [refused] } : {}),
+        ...(args.preview ? { preview: true as const } : {}),
       };
-      process.stderr.write(`${refusedLine(refused)}\n`);
+      if (refused !== undefined) process.stderr.write(`${refusedLine(refused)}\n`);
+      else say(`Run ${run} of the users of ${args.org} can be taken back. Nothing was written.`);
       if (args.json) printAnswer(answer);
-      endWith(FAILED_EXIT);
+      endWith(refused !== undefined ? FAILED_EXIT : DONE_EXIT);
       return;
     }
     if (!args.yes && !(await confirm(`Take back run ${run} of the users of ${args.org}?`))) {

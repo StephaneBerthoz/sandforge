@@ -122,18 +122,21 @@ import {
 import {
   USERS_SCRIPT,
   readUsersPlan,
+  readUsersPreview,
   readUsersRemoval,
   usersApplyLine,
   usersConfigOf,
   usersDryRunCount,
   usersDryRunLine,
   usersObjectsOf,
+  usersPreviewLine,
   usersRemoveLine,
   usersRunOfResource,
   usersRunOfSummaryFile,
   usersWritten,
   type EnvUsersRun,
   type UsersDryRunAnswer,
+  type UsersPreviewAnswer,
   type UsersRemovalAnswer,
 } from './kinds/users.js';
 import { nameOf } from '../invocation.js';
@@ -170,7 +173,11 @@ export type EnvDryRunAnswer =
 
 /** A removal preview's answer, as its kind's script printed it. */
 export type EnvPreviewAnswer =
-  SeedPreviewAnswer | ForgePreviewAnswer | FrozenPreviewAnswer | ReplayPreviewAnswer;
+  | SeedPreviewAnswer
+  | ForgePreviewAnswer
+  | FrozenPreviewAnswer
+  | UsersPreviewAnswer
+  | ReplayPreviewAnswer;
 
 /** A removal's answer, as its kind's script printed it. */
 export type EnvRemovalAnswer =
@@ -797,16 +804,6 @@ function replayRemovalOf(
 }
 
 /**
- * A users run's removal has no preview: its plan, with the run named, reads
- * what the org holds of its users, and a destroy says what it puts back.
- */
-function noUsersPreview(script: EnvKindScript): never {
-  throw new Error(
-    `${nameOf(script)} previews no removal: its plan reads what the org holds of its users`,
-  );
-}
-
-/**
  * The script and line of a removal's preview: with the sweep a destroy asks,
  * what that sweep would take and what fires on it are read too.
  */
@@ -842,7 +839,16 @@ export function previewLineOf(
     case DATAOPS_SCRIPT:
       return noRemoval(script);
     case USERS_SCRIPT:
-      return noUsersPreview(script);
+      // What it would be refused for alone: its plan, the run named, reads
+      // what the org holds of its users.
+      return {
+        script,
+        args: usersPreviewLine({
+          target: context.target,
+          run: usersRunOfSummaryFile(context.subject),
+          acceptAutomation: context.acceptAutomation,
+        }),
+      };
     case REPLAY_SCRIPT:
       return { script, args: replayPreviewLine(replayRemovalOf(context)) };
   }
@@ -861,7 +867,7 @@ export function readPreviewOf(kind: EnvResourceKind, stdout: string): EnvPreview
     case DATAOPS_SCRIPT:
       return noRemoval(script);
     case USERS_SCRIPT:
-      return noUsersPreview(script);
+      return readUsersPreview(stdout);
     case REPLAY_SCRIPT:
       return readReplayPreview(stdout);
   }

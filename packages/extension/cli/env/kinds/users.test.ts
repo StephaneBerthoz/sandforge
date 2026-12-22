@@ -19,6 +19,7 @@ import {
   usersHeldOf,
   usersKeptWhy,
   usersObjectsOf,
+  usersPreviewLine,
   usersRemoveLine,
   usersRunCount,
   usersRunNumberOf,
@@ -228,6 +229,7 @@ describe('the lines of a users resource', () => {
       acceptEmails: false,
       acceptAutomation: true,
       includeChanged: false,
+      preview: false,
     });
     expect(parseUsersLine(usersDryRunLine(line))).toMatchObject({
       verb: 'plan',
@@ -250,6 +252,9 @@ describe('the lines of a users resource', () => {
       includeChanged: true,
       acceptAutomation: true,
     });
+    expect(
+      parseUsersLine(usersPreviewLine({ target: 'TGT', run: 3, acceptAutomation: true })),
+    ).toMatchObject({ verb: 'remove', run: 3, yes: false, preview: true, acceptAutomation: true });
   });
 
   it('takes a run back by its number, a profile changed since only with --include-changed', () => {
