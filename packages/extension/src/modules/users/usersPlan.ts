@@ -971,6 +971,7 @@ export function usersPlanAnswerOf(
       ...(one.address !== undefined ? { address: one.address } : {}),
       changes: one.changes,
       ...(one.emailsToPeople > 0 ? { emailsToPeople: one.emailsToPeople } : {}),
+      ...(!one.inFile ? { putBack: true as const } : {}),
     })),
     ...(plan.licenses.length > 0 ? { licenses: plan.licenses } : {}),
     emailsToPeople: plan.emailsToPeople,

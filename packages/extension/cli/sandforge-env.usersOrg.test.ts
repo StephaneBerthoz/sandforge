@@ -563,3 +563,58 @@ describe('a saved plan of a users resource', () => {
     );
   });
 });
+
+describe('two users resources of one file', () => {
+  it('refuses a user moved to a resource applied before his, before anything is written, naming the two applies', async () => {
+    const first = write('uat', { qa: users(JANE), support: users(PAUL, ERP) });
+    expect((await env('apply', '--file', first, '--yes')).code).toBe(0);
+    const writes = org.writes.length;
+
+    const ran = await env(
+      'apply',
+      '--file',
+      write('uat', { qa: users(JANE, PAUL), support: users(ERP) }),
+      '--yes',
+    );
+
+    expect(ran.code).toBe(1);
+    expect(ran.answer['refusalCodes']).toContain('USERS_MOVED');
+    expect(org.writes).toHaveLength(writes);
+    expect({ active: user(ACME.users.paul).isActive, sets: sets(ACME.users.paul) }).toEqual({
+      active: true,
+      sets: 1,
+    });
+  });
+
+  it('refuses the licenses both take past what the org has free, before the first write', async () => {
+    const setup = acmeSetup();
+    orgOf({
+      ...setup,
+      users: [
+        ...setup.users,
+        {
+          id: '005000000000005AAA',
+          username: 'sam.support@acme.com.uat',
+          email: 'sam.support@acme.com.invalid',
+          isActive: false,
+          profileId: ACME.profiles.platform,
+          name: 'Sam Support',
+          loginId: '060000000000005AAA',
+        },
+      ],
+    });
+    const file = write('uat', {
+      qa: users({ username: 'paul.qa@acme.com', active: true }),
+      support: users({ username: 'sam.support@acme.com', active: true }),
+      accounts: seed(1),
+    });
+
+    const planned = await env('plan', '--file', file);
+    const applied = await env('apply', '--file', file, '--yes');
+
+    expect(planned.answer['refusalCodes']).toContain('USERS_LICENSE');
+    expect(applied.code).toBe(1);
+    expect(user(ACME.users.paul).isActive).toBe(false);
+    expect(world.records('Account')).toHaveLength(0);
+  });
+});

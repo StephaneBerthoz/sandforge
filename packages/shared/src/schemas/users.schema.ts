@@ -425,6 +425,11 @@ export const usersPlanUserSchema = z.strictObject({
   changes: z.array(usersChangeSchema).max(USERS_MAX_CHANGES),
   /** The emails Salesforce would send to this person: the link of an address asked back. */
   emailsToPeople: countSchema.optional(),
+  /**
+   * A user the file no longer lists, whom the run before set up: put back as
+   * he was. Absent from the plans of the runs before it was given.
+   */
+  putBack: z.literal(true).optional(),
 });
 
 /**

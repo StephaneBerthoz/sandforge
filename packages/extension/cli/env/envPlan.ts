@@ -125,6 +125,7 @@ import { sandboxMyDomainOf } from './envTargetHost.js';
 import { nameOf } from '../invocation.js';
 import { withoutRecordIds } from '../relayedLines.js';
 import { wouldBeRefusedJson, type RunRefusal } from '../runRefused.js';
+import { usersLicenseRefusals, usersMovedRefusals } from './envUsersTogether.js';
 
 /**
  * What a resource's own verification of its last run found, where its kind
@@ -1326,7 +1327,19 @@ export function envPlan(input: EnvPlanInput): EnvPlan {
     input.acceptUserEmails === true,
   );
   const alias = input.org.alias ?? input.org.organizationId;
-  const summed = summedRefusals(gates, alias).map(({ message }) => message);
+  // What the users resources of the file meet together, which no plan of one reads.
+  for (const [name, moved] of usersMovedRefusals(actions)) {
+    const action = actions.find((each) => each.resource === name);
+    if (action === undefined || action.action === 'blocked') continue;
+    action.action = 'blocked';
+    action.refusal = moved.message;
+    action.refusalCodes = [moved.code];
+  }
+  const summedAll = [
+    ...summedRefusals(gates, alias),
+    ...usersLicenseRefusals(actions, input.dryRuns),
+  ];
+  const summed = summedAll.map(({ message }) => message);
   // Those blocked by their own refusal, before the sums block the others.
   const blockedOwn = actions.filter((action) => action.action === 'blocked');
   if (summed.length > 0) {
@@ -1359,10 +1372,7 @@ export function envPlan(input: EnvPlanInput): EnvPlan {
     input.refusal !== undefined
       ? [...(input.refusalCodes ?? [])]
       : summed.length > 0
-        ? [
-            ...blockedOwn.flatMap(codesOfBlocked),
-            ...summedRefusals(gates, alias).map(({ code }) => code),
-          ]
+        ? [...blockedOwn.flatMap(codesOfBlocked), ...summedAll.map(({ code }) => code)]
         : blocked.length > 0
           ? blocked.flatMap(codesOfBlocked)
           : people !== undefined

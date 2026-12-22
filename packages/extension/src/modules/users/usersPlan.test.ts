@@ -929,6 +929,7 @@ describe('a run that replaces another', () => {
           { what: 'active', from: true, to: false },
           { what: 'group', name: 'QA_Team', type: 'Regular', to: 'removed' },
         ],
+        putBack: true,
       },
     ]);
     expect(plan.users[0].before).toEqual({
