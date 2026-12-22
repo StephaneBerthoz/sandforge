@@ -9298,7 +9298,8 @@
       },
       "recreated": {
         "title": "In {{org}} neu angelegt, mit neuen Ids",
-        "line": "{{object}}: {{created}} von {{planned}} neu angelegt"
+        "line": "{{object}}: {{created}} von {{planned}} neu angelegt",
+        "without": "Angelegt ohne {{fields}}, die dieses Zurücksetzen beiseite gelassen hat. Vergleichen Sie diese Felder wieder oder schreiben Sie die Werte von vor der Maskierung zurück, und setzen Sie erneut zurück, um sie zu schreiben."
       },
       "carriers": {
         "title": "Kurz aus dem Papierkorb von {{org}} zurückgeholt, um die Datensätze des Prüfpunkts zurückzuholen, die sie mitgenommen hatten",

@@ -9298,7 +9298,8 @@
       },
       "recreated": {
         "title": "Recriados em {{org}}, com Ids novos",
-        "line": "{{object}}: {{created}} de {{planned}} recriados"
+        "line": "{{object}}: {{created}} de {{planned}} recriados",
+        "without": "Recriados sem {{fields}}, que este retrocesso deixou de lado. Volte a comparar estes campos, ou devolva os valores de antes do mascaramento, e retroceda de novo para gravá-los."
       },
       "carriers": {
         "title": "Recuperados por um momento da lixeira de {{org}}, para recuperar os registros do ponto de verificação que tinham levado junto",

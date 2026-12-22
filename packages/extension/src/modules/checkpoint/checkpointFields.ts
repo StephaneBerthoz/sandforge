@@ -525,6 +525,22 @@ export function comparedFields(
   );
 }
 
+/**
+ * The fields of a snapshot a rewind sets aside, `ignoredFields` naming them:
+ * a record made again goes without what it holds of them, which nothing in
+ * the org says.
+ */
+export function setAsideFields(
+  objectApiName: string,
+  snapshotFields: readonly string[],
+  ignoredFields: readonly string[],
+): string[] {
+  const ignored = ignoredFieldsOf(objectApiName, ignoredFields);
+  return comparedFields(objectApiName, snapshotFields, []).filter((field) =>
+    ignored.has(field.toLowerCase()),
+  );
+}
+
 /** Why a rewind does not write a field of a snapshot back. */
 export type NotWrittenReason = 'ignored' | 'notPresent' | 'notUpdateable' | 'fls' | 'encrypted';
 

@@ -1775,6 +1775,12 @@ export interface RewindRecreatedObject {
   notReached?: number;
   /** The org's reasons, a few at most. */
   reasons: string[];
+  /**
+   * The fields the checkpoint holds a value of that the records were made
+   * without: its owner stopped comparing them, or a masking since wrote over
+   * them. Absent when there is none.
+   */
+  without?: string[];
 }
 
 /** What a rewind, or an undo of one, did, object by object. */

@@ -2696,12 +2696,15 @@ describe('rewindLines, undoLines and resultJson', () => {
           created: 2,
           refused: 1,
           reasons: ['FIELD_CUSTOM_VALIDATION_EXCEPTION: A phone is required'],
+          without: ['Email'],
         },
       ],
     });
 
-    expect(rewindLines('DEV-SB', checkpoint, result)).toContain(
-      '  made again 2 record(s) the recycle bin no longer held, with new Ids',
+    const lines = rewindLines('DEV-SB', checkpoint, result);
+    expect(lines).toContain('  made again 2 record(s) the recycle bin no longer held, with new Ids');
+    expect(lines).toContain(
+      '  made again without Contact.Email: not compared, or masked since, and so not written',
     );
     const json = resultJson('rewind', 'DEV-SB', checkpoint, result);
     expect(json.recreated).toEqual({ planned: 3, done: 2, left: 1 });

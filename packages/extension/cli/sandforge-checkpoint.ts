@@ -3314,6 +3314,14 @@ export function rewindLines(
       `  made again ${count(remade.done)} record(s) the recycle bin no longer held, with new Ids`,
     );
   }
+  const without = (result.recreated ?? []).flatMap((o) =>
+    (o.without ?? []).map((field) => `${o.objectApiName}.${field}`),
+  );
+  if (without.length > 0) {
+    lines.push(
+      `  made again without ${someOf(without)}: not compared, or masked since, and so not written`,
+    );
+  }
   // Stopped between their insert and their status: drafts, named by their new Ids.
   for (const drafts of result.draftsLeft ?? []) {
     lines.push(

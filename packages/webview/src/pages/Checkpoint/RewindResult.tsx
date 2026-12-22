@@ -154,6 +154,13 @@ const RecreatedResult: React.FC<{
                 (object.reasons[0] ? ` (${object.reasons[0]})` : '')}
             {(object.notReached ?? 0) > 0 &&
               ` · ${t('checkpoint.result.notReached', { n: formatNumber(object.notReached ?? 0) })}`}
+            {(object.without?.length ?? 0) > 0 && (
+              <span className="block">
+                {t('checkpoint.result.recreated.without', {
+                  fields: listWords(object.without ?? [], t),
+                })}
+              </span>
+            )}
           </li>
         ))}
       </ul>

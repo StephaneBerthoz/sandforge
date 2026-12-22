@@ -193,6 +193,27 @@ describe('RewindResult', () => {
     );
   });
 
+  it('names the fields the records made again went without, and how to have them written', () => {
+    renderResult(
+      rewindResult({
+        recreated: [
+          {
+            objectApiName: 'Account',
+            planned: 1,
+            created: 1,
+            refused: 0,
+            reasons: [],
+            without: ['Industry', 'Rating'],
+          },
+        ],
+      }),
+    );
+    expect(screen.getByTestId('checkpoint-result-recreated-Account').textContent).toBe(
+      'Account: 1 of 1 made again' +
+        'Made without Industry and Rating, which this rewind left aside. Compare them again, or give back the values from before the masking, and rewind again to write them.',
+    );
+  });
+
   it('says what each left, and names records changed by someone else during the rewind as theirs', () => {
     renderResult(
       rewindResult({

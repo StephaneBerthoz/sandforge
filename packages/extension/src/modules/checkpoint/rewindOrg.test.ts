@@ -1359,6 +1359,39 @@ describe('rewindOrg: records the recycle bin no longer gives back, made again un
     );
   });
 
+  it('names the fields its owner stopped comparing that a record is made again without, and writes them once they are compared again', async () => {
+    const t = await taken();
+    const compares = async (ignoredFields: string[]): Promise<Taken> => ({
+      ...t,
+      checkpoint: await t.store.update(t.checkpoint.checkpointId, (held) => ({
+        ...held,
+        ignoredFields,
+      })),
+    });
+    const without = await compares(['Account.Industry', 'Account.Site']);
+    clock.now = SINCE;
+    t.org.trash('Account', account(3), COLLEAGUE);
+    t.org.purge(account(3));
+
+    const diff = await previewed(without);
+    const result = resultOf(
+      await rewound(without, diff.previewId, { request: { acceptRecreate: true } }),
+    );
+
+    expect(result.status).toBe('success');
+    expect(result.recreated).toEqual([
+      expect.objectContaining({ objectApiName: 'Account', created: 1, without: ['Industry'] }),
+    ]);
+
+    const whole = await compares([]);
+    clock.now += 60_000;
+    const again = await previewed(whole);
+    resultOf(await rewound(whole, again.previewId));
+    expect(t.org.all('Account').find((row) => row.Name === 'Account three')).toMatchObject({
+      Industry: 'Energy',
+    });
+  });
+
   it('names a record the org refuses to make, in its words, the rest made', async () => {
     const t = await taken();
     emptiedFromTheBin(t.org);

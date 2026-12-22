@@ -16,6 +16,7 @@ import {
   restoreAllowList,
   restrictParentsOf,
   rowToWriteBack,
+  setAsideFields,
   withRefusedParents,
   type CheckpointDescribe,
   type CheckpointField,
@@ -499,6 +500,19 @@ describe('comparedFields', () => {
         'OpportunityLineItem.UnitPrice',
       ]),
     ).toEqual(['Quantity']);
+  });
+});
+
+describe('setAsideFields', () => {
+  it('names what the snapshot holds of the fields a rewind sets aside, never a stamp or a field it does not hold', () => {
+    expect(
+      setAsideFields('Case', [...SNAPSHOT_STAMPS, 'Subject', 'Status'], [
+        'Case.subject',
+        'Case.CreatedDate',
+        'Case.Origin',
+        'Account.Status',
+      ]),
+    ).toEqual(['Subject']);
   });
 });
 

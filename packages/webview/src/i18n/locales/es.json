@@ -9298,7 +9298,8 @@
       },
       "recreated": {
         "title": "Creados de nuevo en {{org}}, con Id nuevos",
-        "line": "{{object}}: {{created}} de {{planned}} creados de nuevo"
+        "line": "{{object}}: {{created}} de {{planned}} creados de nuevo",
+        "without": "Creados sin {{fields}}, que este retroceso dejó aparte. Vuelva a comparar estos campos, o devuelva los valores de antes del enmascaramiento, y retroceda de nuevo para escribirlos."
       },
       "carriers": {
         "title": "Recuperados un momento de la papelera de {{org}}, para recuperar los registros del punto de control que se habían llevado",

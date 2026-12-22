@@ -9298,7 +9298,8 @@
       },
       "recreated": {
         "title": "Recréés dans {{org}}, avec de nouveaux Id",
-        "line": "{{object}} : {{created}} sur {{planned}} recréés"
+        "line": "{{object}} : {{created}} sur {{planned}} recréés",
+        "without": "Recréés sans {{fields}}, que ce retour arrière a laissé de côté. Comparez ces champs de nouveau, ou rendez les valeurs d'avant le masquage, puis revenez à ce point de nouveau pour les écrire."
       },
       "carriers": {
         "title": "Rétablis un instant depuis la corbeille de {{org}}, pour rétablir les enregistrements du point de contrôle qu'ils avaient emportés",

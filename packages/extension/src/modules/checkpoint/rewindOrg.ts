@@ -272,6 +272,7 @@ import {
   checkpointDescribeSchema,
   comparedFields,
   rowToWriteBack,
+  setAsideFields,
 } from './checkpointFields.js';
 import {
   anchorOf,
@@ -1353,6 +1354,7 @@ function addRecreated(into: RewindRecreatedObject, from: RewindRecreatedObject):
   into.refused += from.refused;
   if (from.notReached) into.notReached = (into.notReached ?? 0) + from.notReached;
   for (const reason of from.reasons) addReason(into.reasons, reason);
+  if (from.without) into.without = [...new Set([...(into.without ?? []), ...from.without])];
 }
 
 function addDeleted(into: ForgeUndoObjectResult, from: ForgeUndoObjectResult): void {
@@ -3612,13 +3614,14 @@ class Rewind {
    * describe says now: of those the checkpoint compares, the ones the org
    * still has and lets the user set on a new record; and of them, the
    * lookups, whose value names a record that may have been made again, and
-   * those the user may change on a record that exists.
+   * those the user may change on a record that exists; and of the checkpoint's
+   * fields, those the rewind sets aside, which it goes without.
    *
    * @throws When the org would not describe it.
    */
   private async insertFieldsOf(
     objectApiName: string,
-  ): Promise<{ fields: string[]; lookups: string[]; updateable: string[] }> {
+  ): Promise<{ fields: string[]; lookups: string[]; updateable: string[]; aside: string[] }> {
     let body = this.kept.bodies.get(objectApiName);
     if (body === undefined) {
       const answer = await this.kept.reader.describe(objectApiName);
@@ -3630,14 +3633,14 @@ class Rewind {
     const held = this.request.checkpoint.objects.find(
       (object) => object.objectApiName === objectApiName,
     );
-    const fields = comparedFields(
-      objectApiName,
-      held?.fields ?? [],
-      this.request.checkpoint.ignoredFields,
-    ).filter((field) => byName.get(field.toLowerCase())?.createable === true);
+    const { ignoredFields } = this.request.checkpoint;
+    const settable = (field: string): boolean =>
+      byName.get(field.toLowerCase())?.createable === true;
+    const fields = comparedFields(objectApiName, held?.fields ?? [], ignoredFields).filter(settable);
+    const aside = setAsideFields(objectApiName, held?.fields ?? [], ignoredFields).filter(settable);
     const lookups = fields.filter((field) => byName.get(field.toLowerCase())?.type === 'reference');
     const updateable = fields.filter((field) => byName.get(field.toLowerCase())?.updateable);
-    return { fields: fields.map(assertSoqlIdentifier), lookups, updateable };
+    return { fields: fields.map(assertSoqlIdentifier), lookups, updateable, aside };
   }
 
   /**
@@ -3690,7 +3693,7 @@ class Rewind {
         tally.cancelled = true;
         continue;
       }
-      let insert: { fields: string[]; lookups: string[]; updateable: string[] };
+      let insert: Awaited<ReturnType<typeof this.insertFieldsOf>>;
       const people: RecreatedPair[] = [];
       try {
         insert = await this.insertFieldsOf(objectApiName);
@@ -3805,6 +3808,8 @@ class Rewind {
             const answer = answers[place];
             if (answer?.success === true && typeof answer.id === 'string') {
               pairs.push({ objectApiName, from: from[place], to: answer.id });
+              const without = insert.aside.filter((field) => (row[field] ?? null) !== null);
+              if (without.length > 0) addRecreated(result, { ...emptyRecreated(objectApiName), without });
               if (objectApiName === ACCOUNT && isPersonAccountRow(row)) {
                 people.push({ objectApiName, from: from[place], to: answer.id });
               }
