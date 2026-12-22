@@ -71,6 +71,27 @@ export class WrittenBefore implements Iterable<[string, string]> {
     );
   }
 
+  /**
+   * Whether the run this one retries wrote `sourceId`: handed over, or, once
+   * the retry itself was stopped and taken up, registered in its journal as
+   * it was handed over, without its object.
+   */
+  byTheRunRetried(sourceId: string): boolean {
+    if (this.linkedOnly(sourceId)) return false;
+    if (this.given.has(sourceId)) return true;
+    const stored = this.store?.mapping(sourceId);
+    return stored?.earlier === true && stored.kind === 'existing';
+  }
+
+  /**
+   * Whether a lookup between two records the run retried wrote may be empty
+   * in the target: its second pass was refused some, or never ran
+   * (`RunRetried.lookupsFilledIn`).
+   */
+  get lookupsMayBeEmpty(): boolean {
+    return this.left?.lookupsFilledIn !== true;
+  }
+
   get(sourceId: string): string | undefined {
     const given = this.given.get(sourceId);
     if (given !== undefined) return given;

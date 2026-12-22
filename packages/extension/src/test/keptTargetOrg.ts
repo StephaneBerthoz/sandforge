@@ -141,7 +141,13 @@ export function keptTargetOrg(
     describeFields: async (_org: string, objectApiName: string): Promise<FieldInfo[]> =>
       fields[objectApiName] ?? [idField],
     queryRecords: async (org: string, soql: string): Promise<Record<string, unknown>[]> => {
-      if (org === 'src') return selectRows(tables, soql);
+      if (org === 'src') {
+        // A run of whole tables names no row: every one of the object's, in one page.
+        const whole = /^SELECT .+ FROM (\w+)(?: ORDER BY Id)?$/.exec(soql)?.[1];
+        return whole
+          ? (tables[whole] ?? []).map((row) => ({ ...row }))
+          : selectRows(tables, soql.replace(/ ORDER BY Id$/, ''));
+      }
       asked.push(soql);
       if (/ FROM (Order|Contract)Status\b/.test(soql)) return STATUSES.map((row) => ({ ...row }));
       if (!/ WHERE Id IN \(/.test(soql)) return [];

@@ -212,6 +212,7 @@ import {
   type WrittenWithoutFields,
 } from './stages/BatchWriter.js';
 import { draftsLeftByAStop, type StatusOwed } from './stages/DraftStatuses.js';
+import { lookupsStillEmpty, lookupsToFillInNote } from './stages/RetriedRows.js';
 import {
   ACCOUNT,
   ACCOUNT_CONTACT_RELATION,
@@ -18239,16 +18240,21 @@ export class ForgeExecutor {
    * write can never be filled in. A row the run retried only linked to is
    * owed nothing: it was in the target before, with lookups of its own.
    *
+   * One between two rows it wrote was filled in by its second pass, unless
+   * that pass was refused it or never ran: then the target is asked which are
+   * still empty (`lookupsStillEmpty`), and those alone are owed. Skipped as
+   * filled in, they stayed empty for good, and the retry ended a success.
+   *
    * @param updatable - The fields an update can set in the target, when it
    *   was described (`TargetFieldSets.updateable`).
    */
-  private oweLookupsOfRowsWrittenBefore(
+  private async oweLookupsOfRowsWrittenBefore(
     state: ExecutionState,
     node: ForgeGraphNode,
     rows: readonly Record<string, unknown>[],
     fieldInfos: readonly FieldInfo[],
     updatable: ReadonlySet<string> | undefined,
-  ): void {
+  ): Promise<void> {
     const { config } = state;
     const written = new Set(
       state.graph.nodes.filter((n) => n.included).map((n) => n.objectApiName),
@@ -18264,11 +18270,22 @@ export class ForgeExecutor {
         (f.referenceTo ?? []).some((object) => written.has(object)),
     );
     if (lookups.length === 0) return;
+    const owe = (owed: PendingFkUpdate): void => {
+      if (state.secondPassInStore && state.store) state.store.owe(owed, true);
+      else state.owedToRowsWrittenBefore.push(owed);
+    };
+    /** The lookups the target is asked about first. */
+    const asked: PendingFkUpdate[] = [];
     for (const row of rows) {
       const sourceId = row['Id'];
       if (typeof sourceId !== 'string') continue;
       const newId = config.writtenBefore.get(sourceId);
       if (!newId || config.writtenBefore.linkedOnly(sourceId)) continue;
+      const untold = state.store?.owesUntold(sourceId) === true;
+      const ask =
+        !untold &&
+        config.writtenBefore.lookupsMayBeEmpty &&
+        config.writtenBefore.byTheRunRetried(sourceId);
       for (const field of lookups) {
         const value = row[field.name];
         if (typeof value !== 'string' || !value) continue;
@@ -18277,7 +18294,7 @@ export class ForgeExecutor {
         // stopped, found since, whose call never said what it went in
         // without (a journal of 1.61). One whose call said it owes that
         // alone, kept beside it as it was found (`reconcileInFlight`).
-        if (config.writtenBefore.has(value) && !state.store?.owesUntold(sourceId)) continue;
+        if (config.writtenBefore.has(value) && !untold && !ask) continue;
         const [owed] = this.withoutSyncedQuotes(state, [
           {
             objectApiName: node.objectApiName,
@@ -18288,9 +18305,22 @@ export class ForgeExecutor {
           },
         ]);
         if (!owed) continue;
-        if (state.secondPassInStore && state.store) state.store.owe(owed, true);
-        else state.owedToRowsWrittenBefore.push(owed);
+        if (ask) asked.push(owed);
+        else owe(owed);
       }
+    }
+    const org = { queryRecords: this.deps.queryRecords, targetOrgId: state.targetOrgId };
+    const { owed, unread } = await lookupsStillEmpty(
+      org,
+      node.objectApiName,
+      asked,
+      (id) => !config.writtenBefore.has(id),
+    );
+    owed.forEach(owe);
+    if (unread) state.errors.push(unread);
+    const toFillIn = owed.filter(({ sourceRefId }) => config.writtenBefore.has(sourceRefId)).length;
+    if (config.dryRun && toFillIn > 0) {
+      state.errors.push(lookupsToFillInNote(node.objectApiName, toFillIn));
     }
   }
 
@@ -19232,7 +19262,7 @@ export class ForgeExecutor {
         // target already held is, and the rate counts them as the clone's.
         state.linkedCount += writtenBefore.length;
         if (page) page.writtenBefore += writtenBefore.length;
-        this.oweLookupsOfRowsWrittenBefore(
+        await this.oweLookupsOfRowsWrittenBefore(
           state,
           node,
           writtenBefore,

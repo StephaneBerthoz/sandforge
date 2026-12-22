@@ -33,20 +33,23 @@ type Org = ReturnType<typeof keptTargetOrg>;
 
 const ROOT: ExecuteOptions = { rootRecordId: ACCOUNT, rootObjectApiName: 'Account' };
 
-/** What the handler hands a retry of `first`: its ids, and what it left beside them. */
-function retryOf(first: ExecutionSummary): ExecuteOptions {
+/**
+ * What the handler hands a retry of `last`, built on the runs `before` it, the
+ * latest first: its ids, and what the line left beside them.
+ */
+function retryOf(last: ExecutionSummary, ...before: ExecutionSummary[]): ExecuteOptions {
   return {
     ...ROOT,
-    writtenBefore: first.remapTable,
-    retried: whatTheLineLeft([
-      {
-        status: finishedRunStatus(first),
-        idRemapTable: first.remapTable,
-        idRemapExisting: first.existingSourceIds,
-        errors: first.errors,
-        lookupsLeftEmptyByFilter: first.lookupsLeftEmptyByFilter,
-      },
-    ]),
+    writtenBefore: last.remapTable,
+    retried: whatTheLineLeft(
+      [last, ...before].map((run) => ({
+        status: finishedRunStatus(run),
+        idRemapTable: run.remapTable,
+        idRemapExisting: run.existingSourceIds,
+        errors: run.errors,
+        lookupsLeftEmptyByFilter: run.lookupsLeftEmptyByFilter,
+      })),
+    ),
   };
 }
 
@@ -137,5 +140,126 @@ describe('ForgeExecutor, a record the run retried only linked to', () => {
     await run({ ...ROOT, stream: { store } });
 
     expect(held).toEqual(before);
+  });
+});
+
+describe('ForgeExecutor, a lookup between two records the run retried wrote', () => {
+  /** The first run writes both contacts, and its second pass is lost, refused or never reached. */
+  async function secondPassCut(how: 'lost' | 'refused') {
+    const org = reportAndBoss();
+    const { run, said } = clones(org, contactGraph);
+    const update = org.deps.updateRecords;
+    if (how === 'lost') {
+      org.deps.updateRecords = async () => {
+        throw new Error('ECONNRESET');
+      };
+    } else {
+      org.rules.update = () => 'FIELD_FILTER_VALIDATION_EXCEPTION: the boss must be a manager';
+    }
+    const first = await run();
+    org.deps.updateRecords = update;
+    org.rules.update = undefined;
+    org.sent.length = 0;
+    org.asked.length = 0;
+    return { org, run, said, first };
+  }
+  const bossOf = (org: Org) => org.rowsOf('Contact').find((row) => row['LastName'] === 'Boss');
+  const reportOf = (org: Org) => org.rowsOf('Contact').find((row) => row['LastName'] === 'Report');
+
+  it.each(['lost', 'refused'] as const)(
+    'is filled in by the retry when the second pass was %s, and nothing else is written',
+    async (how) => {
+      const { org, run, first } = await secondPassCut(how);
+      expect(finishedRunStatus(first)).toBe('partial');
+      expect(reportOf(org)?.['ReportsToId']).toBeUndefined();
+
+      const second = await run(retryOf(first));
+
+      expect(org.sent).toEqual([
+        {
+          op: 'update',
+          objectApiName: 'Contact',
+          rows: [{ Id: reportOf(org)?.['Id'], ReportsToId: bossOf(org)?.['Id'] }],
+        },
+      ]);
+      expect(finishedRunStatus(second)).toBe('success');
+    },
+  );
+
+  it('is filled in with a journal too, read a page at a time', async () => {
+    const { org, run, first } = await secondPassCut('lost');
+
+    const { writtenBefore, retried } = retryOf(first);
+    const second = await run({
+      writtenBefore,
+      retried,
+      stream: { store: ForgeRunStore.open(memoryRunFile()) },
+    });
+
+    expect(reportOf(org)?.['ReportsToId']).toBe(bossOf(org)?.['Id']);
+    expect(finishedRunStatus(second)).toBe('success');
+  });
+
+  it('is left as it is when someone filled it in since', async () => {
+    const { org, run, first } = await secondPassCut('refused');
+    const report = reportOf(org);
+    if (report) report['ReportsToId'] = '003T00000000HANAAA';
+
+    const second = await run(retryOf(first));
+
+    expect(org.sent).toEqual([]);
+    expect(report?.['ReportsToId']).toBe('003T00000000HANAAA');
+    expect(finishedRunStatus(second)).toBe('success');
+  });
+
+  it('is not asked for of a run whose second pass filled in every one', async () => {
+    const org = reportAndBoss();
+    const { run } = clones(org, contactGraph);
+    const first = await run();
+    org.asked.length = 0;
+
+    await run(retryOf(first));
+
+    expect(org.asked).toEqual([]);
+  });
+
+  it('is said when the target would not tell whether it is empty, and the run ends partial', async () => {
+    const { org, run, first } = await secondPassCut('lost');
+    const query = org.deps.queryRecords;
+    org.deps.queryRecords = async (at, soql) => {
+      if (at === 'tgt' && soql.includes('FROM Contact')) throw new Error('SERVER_UNAVAILABLE: no');
+      return query(at, soql);
+    };
+
+    const second = await run(retryOf(first));
+
+    expect(org.sent).toEqual([]);
+    // The account of each contact, and the boss of one.
+    expect(second.errors).toEqual([
+      expect.objectContaining({ objectApiName: '__pass2__', stage: 'query', failedCount: 3 }),
+    ]);
+    expect(finishedRunStatus(second)).toBe('partial');
+    // The next retry finds it empty, and fills it in.
+    org.deps.queryRecords = query;
+    await run(retryOf(second, first));
+    expect(reportOf(org)?.['ReportsToId']).toBe(bossOf(org)?.['Id']);
+  });
+
+  it('is counted by a dry run, which fills none in', async () => {
+    const { org, run, first } = await secondPassCut('lost');
+
+    const dry = await run({ ...retryOf(first), dryRun: true });
+
+    expect(org.sent).toEqual([]);
+    expect(dry.errors).toEqual([
+      expect.objectContaining({
+        objectApiName: 'Contact',
+        stage: 'scope',
+        failedCount: 0,
+        samples: [
+          expect.objectContaining({ recordSummary: 'Contact (1 lookup empty in the target)' }),
+        ],
+      }),
+    ]);
   });
 });
