@@ -317,8 +317,8 @@ export class BackupSetStore {
       .filter((set) => orgId === undefined || set.orgId === orgId);
   }
 
-  /** The masking set of a template left open on an org, if one is. */
-  openFor(orgId: string, templateId: string): BackupSet | undefined {
+  /** The masking set of a template left open, if one is: on an org, or on any when none is named. */
+  openFor(orgId: string | undefined, templateId: string): BackupSet | undefined {
     return this.list(orgId).find(
       (set) => set.kind === 'masking' && set.state === 'open' && set.templateId === templateId,
     );

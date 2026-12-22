@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -41,6 +41,7 @@ import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js
 import { SlicedOrg, type SlicedRow } from '../src/test/slicedOrg.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { typedWord } from './invocation.js';
+import { AnonymizationTemplateStore } from '../src/modules/dataops/AnonymizationTemplateStore.js';
 import { BackupSetStore } from '../src/modules/dataops/slices/backupSet.js';
 import {
   main,
@@ -251,6 +252,23 @@ describe('sandforge-dataops in slices', () => {
       }
     });
 
+    it('reads the set --abandon names, alone, and refuses it with the rules of a run, which it needs none of', () => {
+      expect(parseArgs(argv('anonymize', '--org', 'O', '--abandon', 'set-1'))).toMatchObject({
+        mode: 'abandon',
+        abandonId: 'set-1',
+      });
+      for (const flag of [
+        ['--template', 'tpl-ccpa-california'],
+        ['--rules', 'rules.json'],
+        ['--object', 'Contact'],
+      ]) {
+        stderr = '';
+        const { code, message } = refuse('anonymize', '--org', 'O', '--abandon', 'set-1', ...flag);
+        expect(code).toBe(2);
+        expect(message).toContain(`--abandon set-1 names the set itself: drop ${flag[0]}.`);
+      }
+    });
+
     it('refuses a restore given what only a run takes', () => {
       for (const flag of [['--slices'], ['--max-requests', '10'], ['--abandon']]) {
         stderr = '';
@@ -389,6 +407,85 @@ describe('sandforge-dataops in slices', () => {
       expect(await run(org, ...line('--abandon', '--yes'))).toBe(1);
       expect(stdout + stderr).toContain('there is nothing to give up');
       expect(await run(org, ...line('--slices', '--yes'))).toBeUndefined();
+    });
+
+    describe('of a rules file edited since', () => {
+      let file: string;
+      /** The line of a run in slices of the file's rules. */
+      const ofFile = (...more: string[]): string[] => [
+        ...['anonymize', '--org', 'ORG', '--object', 'Contact', '--rules', file],
+        ...['--max-records', '100', ...more],
+      ];
+      const write = (...fields: string[]): void =>
+        writeFileSync(
+          file,
+          JSON.stringify({
+            name: 'Ours',
+            rules: fields.map((field) => ({ fieldPattern: `Contact.${field}`, ruleType: 'hash' })),
+          }),
+        );
+      /** The templates the store keeps, by name. */
+      const saved = (): string[] =>
+        new AnonymizationTemplateStore(fileConfigStore(join(store, 'snapshots.json')))
+          .list()
+          .map((t) => t.name);
+
+      /** A run of the file stopped after its first slice, the file edited since. */
+      async function leftOpen(): Promise<SlicedOrg> {
+        file = join(store, 'ours.json');
+        write('Email');
+        const org = new SlicedOrg(contactsOf(250));
+        expect(await run(org, ...ofFile('--slices', '--max-requests', '7', '--yes'))).toBe(3);
+        expect(sets()[0]?.state).toBe('open');
+        write('Email', 'Phone');
+        return org;
+      }
+
+      it('stops a run on it, masks nothing, saves no second template, and names what gives the set up: exit 1', async () => {
+        const org = await leftOpen();
+        const updates = org.journal.filter((call) => call.kind === 'update').length;
+
+        expect(await run(org, ...ofFile('--slices', '--yes'))).toBe(1);
+
+        const setId = sets()[0]?.setId;
+        expect(stdout + stderr).toContain(`"Ours" was not deleted: set ${setId}`);
+        expect(stdout + stderr).toContain(`--abandon ${setId}`);
+        expect(saved()).toEqual(['Ours']);
+        expect(org.journal.filter((call) => call.kind === 'update')).toHaveLength(updates);
+
+        // A dry run says it too, and exits 1.
+        expect(await run(org, ...ofFile('--slices', '--dry-run'))).toBe(1);
+        expect(stdout + stderr).toContain('a run would be refused');
+
+        // The way out: the set named alone, then the same line masks all.
+        expect(
+          await run(org, 'anonymize', '--org', 'ORG', '--abandon', String(setId), '--yes'),
+        ).toBeUndefined();
+        expect(sets()[0]?.state).toBe('abandoned');
+        expect(await run(org, ...ofFile('--slices', '--yes'))).toBeUndefined();
+        expect(saved()).toEqual(['Ours']);
+      });
+
+      it('gives its set up with the line that left it open, whatever its rules are now', async () => {
+        const org = await leftOpen();
+
+        expect(await run(org, ...ofFile('--abandon', '--yes'))).toBeUndefined();
+
+        expect(sets()[0]?.state).toBe('abandoned');
+        expect(stdout).toContain(`Set ${sets()[0]?.setId} given up`);
+        expect(saved()).toEqual(['Ours']);
+      });
+
+      it('says that no such set is open, or that a set ended already: exit 1', async () => {
+        const org = new SlicedOrg(contactsOf(5));
+        expect(await run(org, 'anonymize', '--org', 'ORG', '--abandon', 'nope', '--yes')).toBe(1);
+        expect(stdout + stderr).toContain('This store keeps no masking set "nope" of ORG');
+
+        expect(await run(org, ...line('--slices', '--yes'))).toBeUndefined();
+        const setId = String(sets()[0]?.setId);
+        expect(await run(org, 'anonymize', '--org', 'ORG', '--abandon', setId, '--yes')).toBe(1);
+        expect(stdout + stderr).toContain(`Set ${setId} is not open`);
+      });
     });
 
     it('puts back one slice of a set with --slice, then the rest with the set alone, every value as it was', async () => {

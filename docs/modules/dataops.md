@@ -705,8 +705,8 @@ object(s): Contact 2, Case 1 (…)`), and `--json` names them per object
   Sandbox Data Scrub, the first three digits HIPAA keeps of a postal code. A
   name another template already goes by is refused.
 - A saved template is kept in extension storage on this machine, listed after
-  the ones that ship, marked as saved, and applied like them. It can be deleted;
-  a template that ships cannot.
+  the ones that ship, marked as saved, and applied like them. It can be deleted,
+  once no run of it in slices is left open; a template that ships cannot.
 - **What a template leaves.** Beside the template on screen, **Find the fields
   it leaves** runs the personal data inventory (see
   [Personal data](#personal-data-gdprccpa)) over the objects the template
@@ -917,6 +917,10 @@ sends no Bulk API batch.
   checkpoint go: a new Apply masks with another key, and the same address
   gets another digest. Abandon writes nothing to the org, and is refused
   while the run still goes in this window
+- **Its template stays until then.** A saved template is not deleted while a
+  set of it is open, on whatever org (`SLICE_RUN_OPEN`): the refusal names the
+  set and the org. Resume the run to its end or abandon it, then delete the
+  template
 - **Its hold on the org lives in this window alone.** From its first backup
   to its end, the run holds the org's backups and restores in this window, so
   that no restore writes the values back over a slice said masked: another
@@ -982,6 +986,7 @@ npx sandforge dataops anonymize --org <alias> --object Contact --template tpl-cc
 npx sandforge dataops anonymize --org <alias> --object Contact --template tpl-ccpa-california --slices --max-requests 200000 --yes
 npx sandforge dataops anonymize --org <alias> --object Contact --template tpl-ccpa-california --resume --yes
 npx sandforge dataops anonymize --org <alias> --object Contact --template tpl-ccpa-california --abandon
+npx sandforge dataops anonymize --org <alias> --abandon <set>
 npx sandforge dataops anonymize --org <alias> --restore <set> --slice 2 --yes
 npx sandforge backup --org <alias> --object Contact --where "Contact:CreatedDate >= 2025-01-01T00:00:00Z" --slices
 ```
@@ -1004,7 +1009,13 @@ npx sandforge backup --org <alias> --object Contact --where "Contact:CreatedDate
   same store, with the key the store keeps in `keys/`, one file per set that
   only its owner reads, removed once the set is done, given up or removed
 - **`--abandon`** gives the set up, after a question unless `--yes`, and
-  writes nothing to the org
+  writes nothing to the org. It takes the set the template or the rules file
+  left open, whatever the rules are now, or the set it names, `--abandon <set>`,
+  alone
+- **A `--rules` file edited while its set is open** stops the next run, exit
+  `1`, and its dry run too: nothing is masked, no second template is saved.
+  Give the file its first rules back and end the set with `--resume`, or give
+  it up with `--abandon <set>`, then run the same line again
 - **`--restore <set>`** puts back every slice not put back yet, the object
   masked last first, and the same line after a stop puts back the rest; `--slice <k[,k]>`
   those slices alone, again if they were; `--rewrite-all` every slice again.

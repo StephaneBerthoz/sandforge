@@ -126,6 +126,7 @@ import {
 } from '../../modules/dataops/restoreDiff.js';
 import { forgetRunsPutBack, RUN_FORGOTTEN } from '../../modules/dataops/restoredRuns.js';
 import { leftMaskedByOrder, slicesToRestore } from '../../modules/dataops/slices/restoreOrder.js';
+import { templateInUseMessage } from '../../modules/dataops/slices/templateInUse.js';
 import {
   maskingListedOf,
   maskingOfSnapshot,
@@ -2625,7 +2626,12 @@ export class DataOpsHandler implements DomainHandler {
           code: 'SLICE_NOT_FOUND',
           message:
             `Set ${set.setId} holds no slice ${unknown.join(', ')}: its slices are ` +
-            `${taken.map((t) => t.slice.index).sort((a, b) => a - b).join(', ') || 'none'}. ` +
+            `${
+              taken
+                .map((t) => t.slice.index)
+                .sort((a, b) => a - b)
+                .join(', ') || 'none'
+            }. ` +
             'Nothing was written.',
         },
       };
@@ -6460,6 +6466,15 @@ export class DataOpsHandler implements DomainHandler {
         );
         return;
       }
+      // Before the template is looked for: its set is given up once it is gone.
+      if (payload.abandon === true) {
+        await this.abandonSliceSet(
+          this.sliceSets.openFor(payload.orgId, payload.templateId),
+          payload,
+          replies,
+        );
+        return;
+      }
       // The automatic template's rules: those of the stopped run it resumes,
       // or those Preview showed, read from the org if it showed none. The
       // next run reads the org again.
@@ -6494,10 +6509,6 @@ export class DataOpsHandler implements DomainHandler {
        * checkpoint that says where it stopped.
        */
       const openSet = sets.openFor(payload.orgId, payload.templateId);
-      if (payload.abandon === true) {
-        await this.abandonSliceSet(openSet, payload, replies);
-        return;
-      }
       /** What a checkpoint of a run over these objects is good for, in slices of `size` when given. */
       const rulesOfRun = template.rules;
       const fingerprintOf = (objects: readonly string[], size?: number): string =>
@@ -8707,6 +8718,25 @@ export class DataOpsHandler implements DomainHandler {
       return;
     }
     try {
+      const inUse = this.sliceSets.openFor(undefined, templateId);
+      const kept = inUse && this.savedTemplates.load(templateId);
+      if (kept) {
+        sendHandlerError(
+          this.deps,
+          'dataops:anonymization-template:delete',
+          'dataops:error',
+          msg,
+          new Error(
+            templateInUseMessage(
+              kept.name,
+              { setId: inUse.setId, orgName: this.orgNameOf(inUse.orgId) },
+              this.onCommandLine ? undefined : this.sliceWays(undefined),
+            ),
+          ),
+          { code: SLICE_REFUSAL.runOpen },
+        );
+        return;
+      }
       const deleted = this.savedTemplates.delete(templateId);
       const response = buildResponse(
         this.deps,

@@ -59,7 +59,7 @@ import {
 import { DataOpsTemplateHandler } from '../src/bridge/handlers/DataOpsTemplateHandler.js';
 import { anonymizationTemplateSavePayloadSchema } from '../src/bridge/validatePayload.js';
 import { BackupRecordStore, nodeBackupFiles } from '../src/modules/dataops/BackupRecordStore.js';
-import { BackupSetStore } from '../src/modules/dataops/slices/backupSet.js';
+import { BackupSetStore, type BackupSet } from '../src/modules/dataops/slices/backupSet.js';
 import { fileRunKeys } from '../src/modules/dataops/slices/runKeyStore.js';
 import { bytesWords, diskNeeded } from '../src/modules/dataops/slices/slicePlan.js';
 import { nodeSyncRunCreations } from '../src/modules/sync/SyncRunCreations.js';
@@ -141,6 +141,8 @@ Usage:
     [--include-changed] [--accept-erased] [--store <dir>] [--yes]
   pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize \\
     --org <alias> (--template <id> | --rules <file>) --abandon [--store <dir>] [--yes]
+  pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize \\
+    --org <alias> --abandon <set> [--store <dir>] [--yes]
   pnpm exec tsx packages/extension/cli/sandforge-dataops.ts verify \\
     --org <alias> --backup <snapshot or set> [--out <file.md|file.json>]
     [--max-requests <n>] [--store <dir>] [--json]
@@ -216,8 +218,9 @@ Options:
                          resume would do, by object: the records of the call it
                          stopped during read back by Id, the refused ones tried
                          again, those past where it stopped masked
-  --abandon              give up the set of slices of the template left open on the
-                         org: nothing more is masked, and no resume carries it on.
+  --abandon [<set>]      give up the set of slices of the template left open on the
+                         org, or the set named, with no --template nor --rules:
+                         nothing more is masked, and no resume carries it on.
                          Its slices stay masked, each with its snapshot, which
                          --restore puts back until the retention removes them; the
                          records no slice reached keep their values. It writes
@@ -398,6 +401,8 @@ interface CliArgs {
   rulesFile?: string;
   where?: string;
   restoreId?: string;
+  /** The set `--abandon` names, when it names one: its template is then not asked for. */
+  abandonId?: string;
   /** With a restore: every row of the snapshot written back, the unchanged ones too. */
   rewriteAll: boolean;
   /** With a restore of a Sync run's snapshot: the records changed since the run put back too. */
@@ -518,6 +523,13 @@ export function parseArgs(
         '--org … Run with --help.',
     );
   }
+  // The set after --abandon, which takes one or none: taken out of the line
+  // before the rest is read.
+  const setAt = args.indexOf('--abandon') + 1;
+  const abandonId =
+    setAt > 0 && args[setAt] !== undefined && !args[setAt].startsWith('--')
+      ? args.splice(setAt, 1)[0]
+      : undefined;
   // `--dry-run=true` or `--dryrun` dropped without a word masked for real.
   refuseUnreadArguments(args, FLAGS);
   const get = (flag: string): string | undefined => {
@@ -648,6 +660,19 @@ export function parseArgs(
     );
     if (extra.length > 0) {
       refuseLine(`--abandon gives a set of slices up and masks nothing: drop ${extra.join(', ')}.`);
+    }
+    if (abandonId !== undefined) {
+      const ofRun = [
+        '--template',
+        '--rules',
+        '--object',
+        '--where',
+        ANONYMIZE_EVERYTHING_FLAG,
+      ].filter((flag) => args.includes(flag));
+      if (ofRun.length > 0) {
+        refuseLine(`--abandon ${abandonId} names the set itself: drop ${ofRun.join(', ')}.`);
+      }
+      return { ...common, mode: 'abandon', abandonId };
     }
   }
 
@@ -1805,6 +1830,74 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // store, or the rules file saved as one the way the panel's editor saves it.
   const listed = await send('dataops:anonymization-templates', {});
   const templates = (listed.payload?.templates as Listed[] | undefined) ?? [];
+  const noTemplate = (): string =>
+    `No template "${args.templateId ?? ''}". Templates: ` +
+    templates.map((t) => `${t.id}${t.saved ? ` (saved: ${t.name})` : ''}`).join(', ');
+  if (args.mode === 'abandon') {
+    // Giving a set up needs no rules: the set named, or the one left open of
+    // the template the line names, whatever the rules of its file are now.
+    // Read from the store alone: its slices stay to be restored.
+    const sets = new BackupSetStore(configStore);
+    const fileName = args.rules?.name.trim().toLowerCase();
+    const ofLine = templates.find((t) =>
+      fileName !== undefined ? t.name.trim().toLowerCase() === fileName : t.id === args.templateId,
+    );
+    const templateId = ofLine?.id ?? args.templateId;
+    let open: BackupSet | undefined;
+    if (args.abandonId !== undefined) {
+      open = sets.get(args.abandonId);
+      if (open?.kind !== 'masking' || open.orgId !== args.org) {
+        fail(
+          `This store keeps no masking set "${args.abandonId}" of ${args.org} (${args.storeDir}).`,
+        );
+        return;
+      }
+      if (open.state !== 'open') {
+        fail(`Set ${open.setId} is not open (${open.state}): there is nothing to give up.`);
+        return;
+      }
+    } else if (templateId !== undefined) {
+      open = sets.openFor(args.org, templateId);
+    }
+    if (!open && !ofLine) {
+      fail(
+        args.rules
+          ? `No template "${args.rules.name}" is saved in ${args.storeDir}: there is nothing to give up.`
+          : noTemplate(),
+      );
+      return;
+    }
+    const name =
+      templates.find((t) => t.id === open?.templateId)?.name ?? 'a template deleted since';
+    if (open && !args.yes) {
+      const masked = open.objects
+        .flatMap((o) => o.slices)
+        .filter((s) => s.state === 'masked').length;
+      const total = open.objects.reduce((sum, o) => sum + o.slices.length, 0);
+      if (
+        !(await confirm(
+          `Give up set ${open.setId} of ${name} on ${args.org}, ${masked} of ${total} ` +
+            `slice(s) masked, last moved ${open.lastActivityAt}? Nothing more is masked and no ` +
+            'resume carries it on; its slices stay masked, each with its snapshot, which ' +
+            `--restore ${open.setId} puts back until the retention removes them.`,
+        ))
+      ) {
+        log('Nothing given up.');
+        return;
+      }
+    }
+    // Refused by the handler when no set of the template is open: nothing to give up.
+    const answer = await send('dataops:anonymize', {
+      orgId: args.org,
+      templateId: open?.templateId ?? templateId,
+      abandon: true,
+    });
+    emit('abandon');
+    for (const line of resultLines(answer.payload ?? {}, restoreLine)) log(line);
+    if (failed(answer)) process.exitCode = FAILED_EXIT;
+    return;
+  }
+
   let template: Listed | undefined;
   /** The name a run saves the rules of `--rules` under, when a dry run holds them unsaved. */
   let savedAs: string | undefined;
@@ -1830,6 +1923,15 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       // A dry run saves nothing: the rules are held by the handlers for this
       // command alone, and the line says what a run saves. It saved them in
       // the store, and replaced a saved template of the same name.
+      const inUse = same && new BackupSetStore(configStore).openFor(undefined, same.id);
+      if (inUse) {
+        fail(
+          `a run would be refused: set ${inUse.setId} of template "${same.name}" is still open on ` +
+            `${inUse.orgId}, masked with the rules this file held before. Give the file those ` +
+            `rules back and end it with --resume, or give it up with --abandon ${inUse.setId}`,
+        );
+        return;
+      }
       const named = fileRules.name.trim().toLowerCase();
       if (templates.some((t) => t.saved !== true && t.name.trim().toLowerCase() === named)) {
         fail(
@@ -1860,8 +1962,16 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       );
     } else {
       if (same) {
-        // Its rules were edited since: a checkpoint of the old ones resumes nothing.
-        await send('dataops:anonymization-template:delete', { templateId: same.id });
+        // Its rules were edited since: a checkpoint of the old ones resumes
+        // nothing. Refused while its run in slices is open: a second template
+        // of its name would leave the set with no line to end it by.
+        const deleted = await send('dataops:anonymization-template:delete', {
+          templateId: same.id,
+        });
+        if (failed(deleted)) {
+          fail(reason(deleted));
+          return;
+        }
       }
       const saved = await send('dataops:anonymization-template:save', {
         name: fileRules.name,
@@ -1877,10 +1987,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   } else {
     template = templates.find((t) => t.id === args.templateId);
     if (!template) {
-      fail(
-        `No template "${args.templateId ?? ''}". Templates: ` +
-          templates.map((t) => `${t.id}${t.saved ? ` (saved: ${t.name})` : ''}`).join(', '),
-      );
+      fail(noTemplate());
       return;
     }
   }
@@ -1907,35 +2014,6 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       (args.where !== undefined ? `  where: ${args.where}` : '') +
       (args.slices ? '  in slices' : ''),
   );
-
-  if (args.mode === 'abandon') {
-    // Read from the store alone, before the question: the set the handler
-    // gives up, whose slices stay to be restored.
-    const open = new BackupSetStore(configStore).openFor(args.org, template.id);
-    if (open && !args.yes) {
-      const masked = open.objects
-        .flatMap((o) => o.slices)
-        .filter((s) => s.state === 'masked').length;
-      const total = open.objects.reduce((sum, o) => sum + o.slices.length, 0);
-      if (
-        !(await confirm(
-          `Give up set ${open.setId} of ${template.name} on ${args.org}, ${masked} of ${total} ` +
-            `slice(s) masked, last moved ${open.lastActivityAt}? Nothing more is masked and no ` +
-            'resume carries it on; its slices stay masked, each with its snapshot, which ' +
-            `--restore ${open.setId} puts back until the retention removes them.`,
-        ))
-      ) {
-        log('Nothing given up.');
-        return;
-      }
-    }
-    // Refused by the handler when no set of the template is open: nothing to give up.
-    const answer = await send('dataops:anonymize', { ...scope, abandon: true });
-    emit('abandon');
-    for (const line of resultLines(answer.payload ?? {}, restoreLine)) log(line);
-    if (failed(answer)) process.exitCode = FAILED_EXIT;
-    return;
-  }
 
   // What a run would mask, as the panel shows it before Apply: the records
   // under the filter, the checkpoint a resume would carry on from, the set of

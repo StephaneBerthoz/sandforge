@@ -13,6 +13,7 @@ import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBacken
 import { inboundRequest } from '../../test/mockFactories.js';
 import { BackupRecordStore } from '../../modules/dataops/BackupRecordStore.js';
 import { AnonymizationEngine } from '../../modules/dataops/AnonymizationEngine.js';
+import { AnonymizationTemplateStore } from '../../modules/dataops/AnonymizationTemplateStore.js';
 import { BackupSetStore } from '../../modules/dataops/slices/backupSet.js';
 import type { RunKeyStore } from '../../modules/dataops/slices/runKeyStore.js';
 import { MaskingCheckpointStore } from '../../modules/dataops/MaskingCheckpointStore.js';
@@ -712,6 +713,68 @@ describe('DataOpsHandler — masking in slices', () => {
     // Without slices, a count the org gives up on refuses the run, as it did.
     await send('dataops:anonymize', { ...MASK, slices: undefined }, 'run-2');
     expect(String(last('dataops:error')?.payload.message)).toContain('give --slices');
+  });
+
+  describe('of a template the user saved', () => {
+    const RULES = [
+      { fieldPattern: 'Contact.LastName', ruleType: 'fake' },
+      { fieldPattern: 'Contact.Email', ruleType: 'fake' },
+    ];
+
+    /** Save the rules as a template, and mask with it until its first slice is masked. */
+    async function leftOpen(): Promise<{ org: SlicedOrg; templateId: string }> {
+      settings['backup.maxRecordsPerObject'] = 100;
+      await send('dataops:anonymization-template:save', { name: 'mine', rules: RULES }, 'save-1');
+      const saved = last('dataops:anonymization-template:save:response')?.payload.template;
+      const templateId = (saved as { id: string }).id;
+      let updates = 0;
+      const org = orgOf(contactsOf(250), {
+        afterUpdate: () => {
+          updates += 1;
+          if (updates === 1) registry.abort('run-1');
+        },
+      });
+      await send('dataops:anonymize', { ...MASK, templateId, snapshot: true, slices: true });
+      expect(new BackupSetStore(config).get('run-1')?.state).toBe('open');
+      return { org, templateId };
+    }
+
+    it('refuses to delete it while its set is open, on whatever org, naming the set, the org and the way out', async () => {
+      const { templateId } = await leftOpen();
+
+      await send('dataops:anonymization-template:delete', { templateId }, 'delete-1');
+
+      const error = last('dataops:error')?.payload;
+      expect(error).toMatchObject({ code: 'SLICE_RUN_OPEN' });
+      expect(String(error?.message)).toMatch(/"mine" was not deleted: set run-1 .* on ORG/);
+      expect(String(error?.message)).toContain('--abandon');
+      await send('dataops:anonymization-templates', {}, 'list-1');
+      expect(JSON.stringify(last('dataops:anonymization-templates:response')?.payload)).toContain(
+        templateId,
+      );
+
+      // The way out it names, then the delete.
+      await send('dataops:anonymize', { orgId: 'org-1', templateId, abandon: true }, 'abandon-1');
+      expect(new BackupSetStore(config).get('run-1')?.state).toBe('abandoned');
+      await send('dataops:anonymization-template:delete', { templateId }, 'delete-2');
+      expect(last('dataops:anonymization-template:delete:response')?.payload).toEqual({
+        templateId,
+        deleted: true,
+      });
+    });
+
+    it('gives its set up once the template is gone, and the values it kept can be put back', async () => {
+      const { org, templateId } = await leftOpen();
+      // Deleted by a version that did not look for an open set.
+      new AnonymizationTemplateStore(config).delete(templateId);
+
+      await send('dataops:anonymize', { orgId: 'org-1', templateId, abandon: true }, 'abandon-1');
+      expect(last('dataops:anonymize:response')?.payload).toMatchObject({ abandoned: true });
+
+      await send('dataops:rollback', { orgId: 'org-1', operationId: 'run-1' }, 'restore-1');
+      expect(last('dataops:rollback:response')?.payload).toMatchObject({ status: 'success' });
+      expect(org.row(idOf(1))?.Email).toBe(contactsOf(1)[0].Email);
+    });
   });
 
   it('refuses a new run while its set is open, naming the resume and the abandon; abandoned, keeps its snapshots and forgets its key (T12)', async () => {
