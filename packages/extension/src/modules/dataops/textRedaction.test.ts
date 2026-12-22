@@ -151,6 +151,53 @@ describe('redactText', () => {
     expect(redacted).toBe('Reached him on *************5678 and on *************5678.');
   });
 
+  it('reads a no-break, a narrow or a thin space as a space and a no-break hyphen as a hyphen, as a page copied from the web writes them', () => {
+    const nbsp = (groups: string): string => groups.replace(/ /g, '\u00a0');
+    const narrow = (groups: string): string => groups.replace(/ /g, '\u202f');
+
+    expect(
+      redactText(`Appeler le ${nbsp('06 12 34 56 78')} demain`, { known: CONTACT, digest }),
+    ).toBe('Appeler le *************5678 demain');
+    expect(redactText(`Mobile ${narrow('06 12 34 56 78')}`, { known: CONTACT, digest })).toBe(
+      'Mobile *************5678',
+    );
+    expect(redactText('Fixe 06\u201112\u201134\u201156\u201178', { known: CONTACT, digest })).toBe(
+      'Fixe *************5678',
+    );
+    expect(redactText(`Portable ${nbsp('+33 7 98 76 54 32')}`, { digest })).toMatch(
+      /^Portable \+3363998\d{4}$/,
+    );
+    expect(
+      redactText(
+        `IBAN ${nbsp('FR14 2004 1010 0505 0001 3M02 606')}, NIR ${nbsp('1 84 12 76 451 089 46')}, ` +
+          `carte ${narrow('4111 1111 1111 1111')}, Tel.\u2009${'01\u200923\u200945\u200967\u200989'}.`,
+        { digest },
+      ),
+    ).toMatch(
+      new RegExp(
+        `^IBAN \\${REDACTION_TOKENS.iban}, NIR \\${REDACTION_TOKENS.ssn}, ` +
+          `carte \\${REDACTION_TOKENS.card}, Tel\\.\u2009\\+3363998\\d{4}\\.$`,
+      ),
+    );
+    // What stands around what it replaces keeps its no-break spaces.
+    expect(
+      redactText('Rappel\u00a0: 06\u00a012\u00a034\u00a056\u00a078\u00a0!', {
+        known: CONTACT,
+        digest,
+      }),
+    ).toBe('Rappel\u00a0: *************5678\u00a0!');
+  });
+
+  it('leaves an amount whose thousands a no-break or a thin space splits, as French typography writes one', () => {
+    for (const text of [
+      'Budget de 12\u00a0500\u00a0000\u00a0€ validé',
+      'Budget de 12\u202f500\u202f000\u202f€ validé',
+      'Budget of 125\u2009000\u2009000 EUR',
+    ]) {
+      expect(redactText(text, { known: CONTACT, digest }), text).toBe(text);
+    }
+  });
+
   it('writes a fixed token where the run empties the field a value came from', () => {
     const redacted = redactText('Born 1984-03-09, assistant Marie Curry.', {
       known: [
@@ -309,6 +356,13 @@ describe('knownValuesLeftIn', () => {
   it('names each value of the record a text still holds, as redact finds it, and none of a text redact went through', () => {
     expect(knownValuesLeftIn(text, CONTACT)).toEqual(CONTACT);
     expect(knownValuesLeftIn(redactText(text, { known: CONTACT, digest }), CONTACT)).toEqual([]);
+  });
+
+  it('finds the record’s phone split by no-break spaces, as redact replaces it', () => {
+    const pasted = 'Rappeler au 06\u00a012\u00a034\u00a056\u00a078.';
+
+    expect(knownValuesLeftIn(pasted, CONTACT)).toEqual([CONTACT[3]]);
+    expect(knownValuesLeftIn(redactText(pasted, { known: CONTACT, digest }), CONTACT)).toEqual([]);
   });
 
   it('takes no word within another word, nor a phone within a link, for the value', () => {

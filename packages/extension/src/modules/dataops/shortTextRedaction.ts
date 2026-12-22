@@ -20,10 +20,12 @@
  * - a number written after its country code, of eight digits or more;
  * - a value the run writes over on the record — a name, an email, a phone —,
  *   a phone in any layout by its last eight digits.
- * An identifier takes the token of what proved it — a card `[CARD NUMBER]`,
- * never `[SSN]` for a test Amex a long text's shapes read again as a social
- * security number without its key —; an address, a phone and a value of the
- * record take what a long text takes there (`redactText`). Anything else
+ * A no-break, a narrow or a thin space is read as a space, a no-break hyphen
+ * as a hyphen: a card pasted from a page stayed in clear. An identifier takes
+ * the token of what proved it — a card `[CARD NUMBER]`, never `[SSN]` for a
+ * test Amex a long text's shapes read again as a social security number
+ * without its key —; an address, a phone and a value of the record take what
+ * a long text takes there (`redactText`). Anything else
  * stays as it was read: a number of any other length and layout, two numbers
  * side by side whose digits together would pass Luhn, and the name of someone
  * the record does not hold. An IMEI carries a Luhn check digit by
@@ -55,6 +57,7 @@ import {
   REDACTION_TOKENS,
   isContactPointValue,
   redactText,
+  withPlainSeparators,
   withinLength,
   type KnownValue,
   type RedactionOptions,
@@ -283,9 +286,12 @@ function besideADate(
   return true;
 }
 
-/** A value found as whole words whatever their case, any spacing between them. */
+/**
+ * A value found as whole words whatever their case, any spacing between them,
+ * written as the text is read ({@link withPlainSeparators}).
+ */
 function wordsPattern(original: string): RegExp {
-  const words = original
+  const words = withPlainSeparators(original)
     .split(/\s+/)
     .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
     .join('\\s+');
@@ -588,7 +594,9 @@ function provenSpans(text: string, known: readonly KnownValue[], names: readonly
 export function redactShortText(text: string, options: RedactionOptions): string {
   if (text.trim() === '') return text;
   const known = lookedFor(options.known ?? []);
-  const spans = provenSpans(text, known, namesBeside(options.known ?? []));
+  // Read with its spaces and hyphens written as such, one character for one:
+  // a card or an IBAN pasted with no-break spaces stayed in clear.
+  const spans = provenSpans(withPlainSeparators(text), known, namesBeside(options.known ?? []));
   if (spans.length === 0) return text;
   let redacted = '';
   let at = 0;

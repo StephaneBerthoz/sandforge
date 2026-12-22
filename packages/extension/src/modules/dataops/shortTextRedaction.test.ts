@@ -110,6 +110,22 @@ describe('redactShortText', () => {
     expect(redact('555-123-4567')).toBe('555-123-4567');
   });
 
+  it('reads a no-break, a narrow or a thin space as a space, as a page copied from the web writes them', () => {
+    const redact = (text: string): string =>
+      redactShortText(text, { known: KNOWN, digest, length: 80 });
+    const nbsp = (groups: string): string => groups.replace(/ /g, '\u00a0');
+
+    expect(redact(`Card ${nbsp('4111 1111 1111 1111')}`)).toBe('Card [CARD NUMBER]');
+    expect(redact('Card 4111\u202f1111\u202f1111\u202f1111')).toBe('Card [CARD NUMBER]');
+    expect(redact(`IBAN ${nbsp('FR14 2004 1010 0505 0001 3M02 606')}`)).toBe('IBAN [IBAN]');
+    expect(redact(`NIR ${nbsp('1 85 05 78 006 084 91')}`)).toBe('NIR [SSN]');
+    expect(redact(`Tel ${nbsp('04 98 76 54 32')}`)).toBe('Tel +33639981234');
+    expect(redact('Tel 04\u201198\u201176\u201154\u201132')).toBe('Tel +33639981234');
+    expect(redact(`Call ${nbsp('+33 7 12 34 56 78')}`)).toMatch(/^Call \+3363998\d{4}$/);
+    // Read so, a number the record does not hold stays as read, as with plain spaces.
+    expect(redact(nbsp('SIRET 732 829 320 00074'))).toBe(nbsp('SIRET 732 829 320 00074'));
+  });
+
   it('proves a card by its shape: digits run together, or card groups split by a space, a dot or a dash', () => {
     const redact = (text: string): string =>
       redactShortText(text, { known: KNOWN, digest, length: 80 });

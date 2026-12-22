@@ -561,7 +561,11 @@ mask:
   writes there, so that "Call Jean at jean@example.org" names the record's
   made-up person and address; where the run empties the field, the value
   becomes `[REDACTED]`. A name is found as a whole word, whatever its case; a
-  phone by its last eight digits, whatever its layout. Under one key, the same
+  phone by its last eight digits, whatever its layout. A no-break, a narrow
+  or a thin space, as French typography and a page copied from the web write
+  them, is read as a space, and a no-break hyphen as a hyphen: a phone, an
+  IBAN or a card pasted so is replaced as when typed, and an amount whose
+  thousands such a space splits stays. Under one key, the same
   address or number gets the same replacement wherever it appears in the run,
   and another in the next window, as Fake and Hash. The markup of a rich text
   stays as it is, and the values of its attributes are redacted as its text
@@ -586,7 +590,9 @@ mask:
   social security number of fifteen characters whose key holds, a US one as
   it is written, a card number of fifteen to nineteen digits that passes
   Luhn, written as a card is -- run together, or in a card's groups split by
-  spaces, dots or dashes, of one kind or several, `4111-1111 1111.1111`; a
+  spaces, dots or dashes, of one kind or several, `4111-1111 1111.1111`, a
+  no-break or a thin space read as a space and a no-break hyphen as a
+  hyphen, as in a long text; a
   date, an expiry and a cryptogram written beside it stay as read,
   `[CARD NUMBER] 12/27`, `[CARD NUMBER] 1227 123` (a card is looked for in
   a longer number only beside them -- nine digits at most, in groups of two

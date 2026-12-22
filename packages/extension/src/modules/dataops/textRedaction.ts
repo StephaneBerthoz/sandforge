@@ -24,9 +24,10 @@
  * otherwise: the detector tells a field's kind from a whole value, and its
  * phone pattern takes any run of eight characters among digits, spaces and
  * dashes, a date included. In a text, each occurrence is found where it
- * stands, an IBAN written in groups of four, a number given in any layout;
- * and a date, a year range, an amount, a case number or the digits of a link
- * are left alone.
+ * stands, an IBAN written in groups of four, a number given in any layout,
+ * its groups split by no-break or thin spaces as by spaces, by no-break
+ * hyphens as by hyphens; and a date, a year range, an amount, a case number
+ * or the digits of a link are left alone.
  *
  * What it does not recognize stays: the name of someone the record does not
  * hold, a street written in the text. A field that is personal as a whole is
@@ -165,6 +166,33 @@ const NIR_IN_TEXT =
 const NUMBER_IN_TEXT =
   /(?<![\p{L}\p{N}+])(?:\+ ?)?(?:\(\d{1,4}\) ?)?\d(?:[ .-]?\d|[ .-]?\(\d{1,4}\)[ .-]?\d)*(?![\p{L}\p{N}])/gu;
 
+/**
+ * The spaces a text may write between the groups of a number besides the
+ * space: a no-break, a narrow no-break or a thin space, as French typography
+ * and a page copied from the web write them; and the hyphens besides the
+ * hyphen-minus: a hyphen, a no-break hyphen, a figure dash.
+ */
+const OTHER_SPACES_AND_HYPHENS = /[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\u2010-\u2012]/g;
+
+/**
+ * A text with each of those written as a space or a hyphen, one character for
+ * one, so that what is found in it stands at the same place in the text: read
+ * as written, a phone, a card or an IBAN pasted with no-break spaces stayed in
+ * clear.
+ */
+export function withPlainSeparators(text: string): string {
+  return text.replace(OTHER_SPACES_AND_HYPHENS, (sign) =>
+    sign >= '\u2010' && sign <= '\u2012' ? '-' : ' ',
+  );
+}
+
+/**
+ * Thousands split by a no-break, a narrow or a thin space: an amount as
+ * French typography writes one, "12 500 000 €". Read as split by spaces, it
+ * became a phone number.
+ */
+const AMOUNT_IN_THOUSANDS = /^\d{1,3}(?:[\u00a0\u202f\u2007\u2009]\d{3})+$/;
+
 /** A link: its digits are its own, never a phone. */
 const LINK_IN_TEXT = /\b(?:https?:\/\/|www\.)[^\s<>"']+/gi;
 
@@ -247,9 +275,13 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** A value found as whole words whatever their case, any spacing between them: a street on two lines. */
+/**
+ * A value found as whole words whatever their case, any spacing between them:
+ * a street on two lines. Looked for in a text whose hyphens are written as
+ * one ({@link withPlainSeparators}), and so written itself.
+ */
 function wordsPattern(original: string): RegExp {
-  const words = original.split(/\s+/).map(escapeRegExp).join('\\s+');
+  const words = withPlainSeparators(original).split(/\s+/).map(escapeRegExp).join('\\s+');
   return new RegExp(`(?<![\\p{L}\\p{N}])${words}(?![\\p{L}\\p{N}])`, 'giu');
 }
 
@@ -283,14 +315,16 @@ function* matchesOf(pattern: RegExp, text: string): Generator<{ index: number; f
  * that is no personal data — a date, a year range, a count, an amount, a case
  * number — or a short one.
  *
- * @param number - The number as written.
+ * @param number - The number, its spaces and hyphens written as such ({@link withPlainSeparators}).
  * @param before - The text just before it, where the words that name an account are.
+ * @param asWritten - The number as the text writes it.
  */
 function numberReplacement(
   number: string,
   before: string,
   known: Known,
   digest: (input: string) => string,
+  asWritten: string,
 ): string | undefined {
   if (DATE_SHAPES.some((shape) => shape.test(number))) return undefined;
   if (US_SSN.test(number)) return REDACTION_TOKENS.ssn;
@@ -299,6 +333,7 @@ function numberReplacement(
   if (digits.length < 8) return undefined;
   const held = known.phones.get(phoneKey(digits));
   if (held !== undefined) return held;
+  if (AMOUNT_IN_THOUSANDS.test(asWritten)) return undefined;
   const written = number.startsWith('+') || /[ .()-]/.test(number);
   if (!number.startsWith('+') && !number.includes('(') && digits.length >= 13) {
     if (digits.length <= 19 && passesLuhn(digits)) return REDACTION_TOKENS.card;
@@ -319,7 +354,11 @@ function linksOf(text: string): Array<[number, number]> {
   ]);
 }
 
-/** Whether a text holds one value of the record where redact would find it. */
+/**
+ * Whether a text holds one value of the record where redact would find it.
+ *
+ * @param text - Its spaces and hyphens written as such ({@link withPlainSeparators}).
+ */
 function holdsValue(text: string, value: KnownValue): boolean {
   const original = value.original.trim();
   if (original.length < 2 || original === value.masked) return false;
@@ -358,12 +397,16 @@ export function knownValuesLeftIn<V extends KnownValue>(text: string, values: re
       rest = rest.split(value.masked).join(' ');
     }
   }
-  return values.filter((value) => holdsValue(rest, value));
+  const plain = withPlainSeparators(rest);
+  return values.filter((value) => holdsValue(plain, value));
 }
 
 /** Redact a text with no markup in it, or the value of an attribute. */
-function redactPlain(text: string, known: Known, digest: (input: string) => string): string {
-  if (text.trim() === '') return text;
+function redactPlain(written: string, known: Known, digest: (input: string) => string): string {
+  if (written.trim() === '') return written;
+  // Looked for with its spaces and hyphens written as such, each found where
+  // it stands in what is written.
+  const text = withPlainSeparators(written);
   const links = linksOf(text);
   const inLink = (index: number): boolean =>
     links.some(([start, end]) => index >= start && index < end);
@@ -396,10 +439,11 @@ function redactPlain(text: string, known: Known, digest: (input: string) => stri
   for (const { index, found: number } of matchesOf(NUMBER_IN_TEXT, text)) {
     if (inLink(index)) continue;
     const before = text.slice(Math.max(0, index - ACCOUNT_LOOKBACK), index);
-    const replacement = numberReplacement(number, before, known, digest);
+    const asWritten = written.slice(index, index + number.length);
+    const replacement = numberReplacement(number, before, known, digest, asWritten);
     if (replacement !== undefined) add(index, number.length, 4, replacement);
   }
-  if (found.length === 0) return text;
+  if (found.length === 0) return written;
 
   // The first to start wins, the longest of those, then the surest kind: an
   // address holds a name, a number in an IBAN is the IBAN's.
@@ -408,10 +452,10 @@ function redactPlain(text: string, known: Known, digest: (input: string) => stri
   let at = 0;
   for (const each of found) {
     if (each.start < at) continue;
-    redacted += text.slice(at, each.start) + each.replacement;
+    redacted += written.slice(at, each.start) + each.replacement;
     at = each.end;
   }
-  return redacted + text.slice(at);
+  return redacted + written.slice(at);
 }
 
 /** A tag with the values of its attributes redacted, its names and its layout kept. */
