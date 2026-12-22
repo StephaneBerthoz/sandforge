@@ -444,7 +444,8 @@ export class FakerFallback {
   /**
    * A text no other record holds: this generator's token, which sets a run
    * apart from the one before, and the record's place, which sets its records
-   * apart. A field too short for both keeps the place whole and the token cut.
+   * apart. A field too short for both keeps the place whole and the token cut:
+   * at four characters or fewer none of it is left, and every run writes the same.
    */
   private uniqueText(index: number, maxLength: number | undefined): string {
     const token = this.usernameToken.toUpperCase();
@@ -457,7 +458,8 @@ export class FakerFallback {
   /**
    * A whole number no other record holds, within the field's digits: the
    * record's place, counted from a start this generator's token gives, so the
-   * next run counts from somewhere else.
+   * next run counts from somewhere else, which on a field of few digits may
+   * cross the values of the one before.
    */
   private uniqueNumber(index: number, { minValue = 1, maxValue }: FieldRuleConfig): number {
     const span = Math.max(1, (maxValue ?? 999_999_999) - minValue + 1);

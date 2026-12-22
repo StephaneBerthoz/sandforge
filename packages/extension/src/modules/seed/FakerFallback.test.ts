@@ -144,7 +144,7 @@ describe('FakerFallback', () => {
       expect(resolveFakerMethod('internet.userName')).toBe('username');
     });
 
-    it('gives each record a text and a number no other holds, in a seed or in the next', () => {
+    it('gives each record a text and a number no other holds, in a seed or in the next, on a field with room for the token', () => {
       const rules: FieldRule[] = [
         { ...createFakerRule('uniqueText', 'Code'), config: { fakerMethod: 'uniqueText' } },
         {
@@ -174,6 +174,30 @@ describe('FakerFallback', () => {
       const values = new FakerFallback().generate([rule], 1500).map((r) => r['TestField']);
       expect(new Set(values).size).toBe(1500);
       expect(values.every((value) => String(value).length === 3)).toBe(true);
+    });
+
+    it('lets the next seed repeat the values of a field of few characters or digits, never twice in one seed', () => {
+      const rules: FieldRule[] = [
+        {
+          ...createFakerRule('uniqueText', 'Code'),
+          config: { fakerMethod: 'uniqueText', maxLength: 4 },
+        },
+        {
+          ...createFakerRule('uniqueNumber', 'Score'),
+          config: { fakerMethod: 'uniqueNumber', maxValue: 9 },
+        },
+      ];
+      const first = new FakerFallback().generate(rules, 9);
+      const second = new FakerFallback().generate(rules, 9);
+
+      // Four characters hold the record's place and nothing of the run's token.
+      expect(second.map((record) => record['Code'])).toEqual(first.map((record) => record['Code']));
+      // One digit holds nine values: two seeds of nine write the same ones.
+      const scores = (records: typeof first) =>
+        records.map((r) => Number(r['Score'])).sort((a, b) => a - b);
+      expect(scores(second)).toEqual(scores(first));
+      expect(new Set(first.map((record) => record['Code'])).size).toBe(9);
+      expect(new Set(scores(first)).size).toBe(9);
     });
 
     it('counts a unique number within the digits of the field, and past them comes round', () => {

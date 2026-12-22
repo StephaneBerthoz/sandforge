@@ -107,7 +107,8 @@ const PERSON_ACCOUNT_FIELD = /^Person[A-Z]|__pc$/;
  * other text field, which nothing in its name reads, gets a sentence.
  *
  * @param unique - Whether the org refuses a value another record holds: the
- *   method is then one that repeats none, in the run or from one to the next.
+ *   method is then one that repeats none in the run, and rarely one of an
+ *   earlier run, which a field of few characters or digits leaves little room.
  */
 export function defaultFakerMethod(
   fieldType: string,
