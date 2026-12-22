@@ -916,9 +916,36 @@ describe('RealtimeHandler', () => {
   it('forgets where an org’s channels were read to', async () => {
     const { handler, configStore } = setup();
     configStore.set('realtime:replay:org-source', { '/data/LeadChangeEvent': 5 }, 'realtime');
+    configStore.set(
+      'realtime:replay:org-source:org-target',
+      { '/data/LeadChangeEvent': 6 },
+      'realtime',
+    );
 
     handler.forgetOrg('org-source');
 
     expect(configStore.get('realtime:replay:org-source')).toBeUndefined();
+    expect(configStore.get('realtime:replay:org-source:org-target')).toBeUndefined();
+  });
+
+  it('resumes a session from where the last one writing to the same org stopped', async () => {
+    const { handler, transport, configStore } = setup();
+    await handler.handle(start());
+    transport.send('/data/LeadChangeEvent', leadUpdate(9, 'Buyer'));
+    await vi.advanceTimersByTimeAsync(150);
+    await handler.handle(request('realtime:stop', { sessionId: '' }));
+    // A session that writes nothing reads on its own points.
+    await handler.handle(start({ apply: [] }));
+    transport.send('/data/LeadChangeEvent', leadUpdate(10, 'Owner'));
+    await vi.advanceTimersByTimeAsync(150);
+    await handler.handle(request('realtime:stop', { sessionId: '' }));
+
+    expect(configStore.get('realtime:replay:org-source:org-target')).toEqual({
+      '/data/LeadChangeEvent': 9,
+      'since:/data/LeadChangeEvent': expect.any(Number),
+    });
+    expect(configStore.get('realtime:replay:org-source:watch')).toMatchObject({
+      '/data/LeadChangeEvent': 10,
+    });
   });
 });

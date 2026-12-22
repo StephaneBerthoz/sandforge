@@ -396,11 +396,12 @@ Before execution, the Review step shows:
   again, so a session between one org and itself, or two sessions writing
   toward each other, do not echo forever.
 - **Stopping and resuming** -- After each batch the session stores, per
-  channel, where it got to. The next session on the same source org resumes
-  right after it, so changes made while nothing was listening are replayed --
-  for an object that had no change yet, from when a session first listened to
-  it;
-  what was received and not yet written when a session stopped is replayed
+  channel, where it got to. The next session from the same source org to the
+  same target resumes right after it, whatever other sessions of the source ran
+  in between, so changes made while nothing was listening are replayed; a
+  session that writes nothing resumes where the last such session stopped. An
+  object that had no change yet resumes from when a session first listened to
+  it. What was received and not yet written when a session stopped is replayed
   too. The org keeps change events for three days: a resume point it no longer
   holds is replaced by every change it still holds, and the tab says so. A
   sandbox refresh forgets the stored points.

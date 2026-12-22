@@ -242,6 +242,7 @@ describe('RealtimeSession', () => {
         get: <T>(key: string) => data.get(key) as T | undefined,
         set: (key: string, value: unknown) => void data.set(key, value),
         delete: (key: string) => data.delete(key),
+        getByCategory: () => Object.fromEntries(data),
       },
       'org-source',
     );

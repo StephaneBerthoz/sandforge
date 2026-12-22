@@ -683,7 +683,13 @@ export class RealtimeHandler implements DomainHandler {
         },
         {
           openTransport: () => this.access.openTransport(parsed.sourceOrgId),
-          replayStore: new ReplayStore(this.deps.configStore, parsed.sourceOrgId),
+          // Where the last session writing to the same org stopped; one that
+          // writes nothing reads on its own points.
+          replayStore: new ReplayStore(
+            this.deps.configStore,
+            parsed.sourceOrgId,
+            plans.length > 0 ? parsed.targetOrgId : 'watch',
+          ),
           sink: {
             events: (batch) => this.pushEvents(batch),
             conflict: (change) => this.pushConflict(change),

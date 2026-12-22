@@ -1,6 +1,10 @@
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
 
-/** Key prefix of the stored resume points, one entry per source org. */
+/**
+ * Key prefix of the stored resume points: one entry per source org and what
+ * it is read for, `realtime:replay:<source>:<target>`. Before, one per source
+ * org, `realtime:replay:<source>`, which is still read as a fallback.
+ */
 const REPLAY_KEY_PREFIX = 'realtime:replay:';
 
 /** Config store category of the stored resume points. */
@@ -19,6 +23,11 @@ const SINCE_PREFIX = 'since:';
  * refused, held or skipped — so the next session on the same org resumes right
  * after it, and the changes made while nothing was listening are replayed
  * instead of lost. The org keeps them three days.
+ *
+ * The points are kept per target org, and apart for the sessions that write
+ * nothing: shared by every session of the source org, a session that only
+ * watched, or wrote to another org, moved them on past changes the first
+ * target never got.
  */
 export class ReplayStore {
   /**
@@ -26,16 +35,23 @@ export class ReplayStore {
    * @param sourceOrgId - The registered org the channels belong to.
    */
   constructor(
-    private readonly configStore: Pick<ConfigStore, 'get' | 'set' | 'delete'>,
+    private readonly configStore: Pick<ConfigStore, 'get' | 'set' | 'delete' | 'getByCategory'>,
     private readonly sourceOrgId: string,
+    /** The target org the session writes to, or `watch` for one that writes nothing. */
+    private readonly readFor?: string,
   ) {}
 
-  private get key(): string {
+  /** The key of the whole source org, as earlier versions kept it. */
+  private get orgKey(): string {
     return `${REPLAY_KEY_PREFIX}${this.sourceOrgId}`;
   }
 
-  private read(): Record<string, number> {
-    const stored = this.configStore.get<Record<string, unknown>>(this.key);
+  private get key(): string {
+    return this.readFor === undefined ? this.orgKey : `${this.orgKey}:${this.readFor}`;
+  }
+
+  private read(key = this.key): Record<string, number> {
+    const stored = this.configStore.get<Record<string, unknown>>(key);
     const positions: Record<string, number> = {};
     if (!stored || typeof stored !== 'object') return positions;
     for (const [channel, replayId] of Object.entries(stored)) {
@@ -44,9 +60,15 @@ export class ReplayStore {
     return positions;
   }
 
-  /** The replay id `channel` was last read to, or `undefined` when it never was. */
+  /**
+   * The replay id `channel` was last read to, or `undefined` when it never was.
+   * Never read for this target, the point an earlier version kept for the
+   * whole source org.
+   */
   get(channel: string): number | undefined {
-    return this.read()[channel];
+    const own = this.read()[channel];
+    if (own !== undefined || this.readFor === undefined) return own;
+    return this.read(this.orgKey)[channel];
   }
 
   /**
@@ -77,8 +99,14 @@ export class ReplayStore {
     );
   }
 
-  /** Forget every resume point of the org, as after a sandbox refresh made it another org. */
+  /**
+   * Forget every resume point of the org, whatever it was read for, as after
+   * a sandbox refresh made it another org.
+   */
   forget(): void {
-    this.configStore.delete(this.key);
+    for (const key of Object.keys(this.configStore.getByCategory(REPLAY_CATEGORY))) {
+      if (key === this.orgKey || key.startsWith(`${this.orgKey}:`)) this.configStore.delete(key);
+    }
+    this.configStore.delete(this.orgKey);
   }
 }
