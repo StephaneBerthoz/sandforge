@@ -3059,6 +3059,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
           target: args.target,
           ...(targetOrgId ? { targetOrgId } : {}),
           dryRun: args.dryRun,
+          // Of a dry run, what a real run would create: `result` counts it as created.
+          ...(args.dryRun ? { wouldCreate: result.totalRecordsCreated } : {}),
           seed,
           startedAt,
           finishedAt: new Date().toISOString(),

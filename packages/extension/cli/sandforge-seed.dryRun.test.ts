@@ -305,7 +305,11 @@ describe('what a seed’s dry run ends on', () => {
 
     await main(argv('--json'));
 
-    expect(JSON.parse(stdout)).toMatchObject({ tool: 'sandforge-seed', dryRun: true });
+    expect(JSON.parse(stdout)).toMatchObject({
+      tool: 'sandforge-seed',
+      dryRun: true,
+      wouldCreate: 10,
+    });
     expect(stderr.trimEnd().split('\n').at(-1)).toBe(
       `  ${commandOf('seed')} --target TGT --object Asset:10 --locale en_US --seed 7 --json`,
     );

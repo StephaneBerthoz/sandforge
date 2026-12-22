@@ -257,6 +257,8 @@ describe('a seed run without the environment’s lines', () => {
     target: 'TGT',
     ...(dryRun ? {} : { targetOrgId: '00D000000000002AAA' }),
     dryRun,
+    // What a real run would create, which `result` counts as created.
+    ...(dryRun ? { wouldCreate: 3 } : {}),
     seed: 7,
     startedAt: '2026-10-01T09:00:00.000Z',
     finishedAt: '2026-10-01T09:00:00.000Z',
