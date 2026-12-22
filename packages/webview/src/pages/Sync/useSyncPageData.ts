@@ -876,6 +876,11 @@ export function useSyncPageData(): SyncPageData {
     fingerprint: string;
     name: string;
   } | null>(null);
+  // What the configuration carries of the mappings: those of each object of
+  // the set, as `buildConfig` sends them. The list on screen is one object's.
+  const sentMappings = objectEntries.map(
+    (entry) => mappingsByObject[entry.objectApiName] ?? EMPTY_MAPPINGS,
+  );
   const configFingerprint = JSON.stringify({
     sourceOrgId,
     targetOrgId,
@@ -887,7 +892,7 @@ export function useSyncPageData(): SyncPageData {
     anonymize,
     conflictStrategy: sentStrategy,
     objectEntries,
-    mappings,
+    mappings: sentMappings,
     transforms,
   });
 

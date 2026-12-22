@@ -192,6 +192,51 @@ describe('useSyncPageData', () => {
     expect(result.current.overallPercent).toBe(25);
   });
 
+  describe('what the page says of a configuration changed since', () => {
+    /** The two orgs and the objects picked, on the first step. */
+    function picked(...objects: string[]) {
+      const hook = renderHook(() => useSyncPageData());
+      act(() => {
+        hook.result.current.handleSourceOrgChange('org-src');
+        hook.result.current.handleTargetOrgChange('org-dev1');
+        objects.forEach((name) => hook.result.current.handleAddObject(name));
+      });
+      return hook;
+    }
+
+    it('no longer says it is saved once the mapping of an object not on screen changed', () => {
+      const { result, rerender } = picked('Account', 'Contact');
+      act(() => result.current.handleSaveConfig('Nightly'));
+      const id = (saving.mutate.mock.calls[0][0] as { config: { id: string } }).config.id;
+      saving.data = { success: true, id };
+      rerender();
+      expect(result.current.configSaved).toBe(true);
+
+      // Showing another object changes nothing of what was saved.
+      act(() => result.current.setMappedObject('Contact'));
+      expect(result.current.configSaved).toBe(true);
+
+      act(() => result.current.handleAddMapping('Email', 'Email'));
+      act(() => result.current.setMappedObject('Account'));
+
+      expect(result.current.configSaved).toBe(false);
+    });
+
+    it('keeps it saved when a mapping drawn is taken away again', () => {
+      const { result, rerender } = picked('Account');
+      act(() => result.current.handleSaveConfig('Nightly'));
+      const id = (saving.mutate.mock.calls[0][0] as { config: { id: string } }).config.id;
+      saving.data = { success: true, id };
+      rerender();
+
+      act(() => result.current.handleAddMapping('Name', 'Name'));
+      expect(result.current.configSaved).toBe(false);
+      act(() => result.current.handleRemoveMapping(0));
+
+      expect(result.current.configSaved).toBe(true);
+    });
+  });
+
   it('mutes the target’s automation for the run only once the box beside Run is ticked', () => {
     const { result } = renderHook(() => useSyncPageData());
     act(() => {
