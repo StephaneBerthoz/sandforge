@@ -215,6 +215,69 @@ describe('whose the records go in as (owners)', () => {
     expect(inactive.lookupsNotCarried).toEqual(['OwnerId']);
   });
 
+  describe('of a lookup at a user a field map writes under another name', () => {
+    const sameUser = (id: string) => (id === SOURCE_BEN ? TARGET_BEN : undefined);
+    const renamed = (overrides: Partial<CleanNodeRecordsInput> = {}) =>
+      cleanNodeRecords(
+        casesOf({
+          records: [
+            { Id: '500A', Subject: 'a', Approver__c: SOURCE_BEN },
+            { Id: '500B', Subject: 'b', Approver__c: SOURCE_CY },
+          ],
+          fieldRename: { Approver__c: 'Reviewer__c' },
+          targetLookups: new Set(['Reviewer__c']),
+          ...overrides,
+        }),
+      ).map((row) => row.cleaned);
+
+    it('sends the same user of the target, and never the id of a user of the source', () => {
+      // The map wrote the id as read, which another org holds no user under:
+      // the target refused every row of the object for it.
+      expect(renamed({ owners: { choice: 'same', sameOwner, sameUser } })).toEqual([
+        { Subject: 'a', Reviewer__c: TARGET_BEN },
+        { Subject: 'b' },
+      ]);
+      expect(renamed({ owners: { choice: 'me' } })).toEqual([{ Subject: 'a' }, { Subject: 'b' }]);
+    });
+
+    it('goes without it, in a run of whole tables, only where the target holds no such user', () => {
+      expect(
+        renamed({
+          referenceFallback: 'keep',
+          targetLacks: new Set([SOURCE_CY]),
+          owners: { choice: 'me' },
+        }),
+      ).toEqual([{ Subject: 'a', Reviewer__c: SOURCE_BEN }, { Subject: 'b' }]);
+    });
+
+    it('sends the id as read into a field that is no lookup, or that the target would not describe', () => {
+      const asRead = [
+        { Subject: 'a', Reviewer__c: SOURCE_BEN },
+        { Subject: 'b', Reviewer__c: SOURCE_CY },
+      ];
+      expect(renamed({ targetLookups: new Set() })).toEqual(asRead);
+      expect(renamed({ targetLookups: undefined })).toEqual(asRead);
+    });
+
+    it('sends an owner mapped, found the same, or none under the name the map gives', () => {
+      const owned = (overrides: Partial<CleanNodeRecordsInput>) =>
+        renamed({
+          records: [{ Id: '500A', Subject: 'a', OwnerId: SOURCE_BEN }],
+          fieldRename: { OwnerId: 'Reviewer__c' },
+          ...overrides,
+        })[0];
+      expect(owned({ ownerMappings: { [SOURCE_BEN]: MAPPED_TO } })).toEqual({
+        Subject: 'a',
+        Reviewer__c: MAPPED_TO,
+      });
+      expect(owned({ owners: { choice: 'same', sameOwner, sameUser } })).toEqual({
+        Subject: 'a',
+        Reviewer__c: TARGET_BEN,
+      });
+      expect(owned({ owners: { choice: 'me' } })).toEqual({ Subject: 'a' });
+    });
+  });
+
   it('keeps under same, of a run of whole tables, a lookup at a user the target lacks under its Id for the same user, and counts every lookup at a user', () => {
     const asked: string[] = [];
     const [asRead, found, empty] = cleanNodeRecords(

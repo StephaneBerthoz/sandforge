@@ -446,7 +446,11 @@ describe('ForgeExecutor, whose the records of a run of whole tables go in as', (
     const sent: Record<string, Row[]> = {};
     let created = 0;
     const deps = {
-      describeFields: vi.fn(async (_org: string, object: string) => TABLE_FIELDS[object] ?? []),
+      describeFields: vi.fn(async (org: string, object: string) => [
+        ...(TABLE_FIELDS[object] ?? []),
+        // What the target alone has: where a field map may send the approver.
+        ...(org === 'tgt' && object === 'Account' ? [lookup('Reviewer__c', 'User')] : []),
+      ]),
       queryRecords: vi.fn(async (org: string, soql: string) => {
         (org === 'src' ? read : asked).push(soql);
         return answer(org === 'src' ? source : target, soql);
@@ -521,6 +525,24 @@ describe('ForgeExecutor, whose the records of a run of whole tables go in as', (
           reasons: { notInTarget: 0, inactive: 0, queueMissing: 0 },
           userLookups: { kept: 1, leftEmpty: 0 },
         });
+      });
+
+      it('sends the same user of the target into a lookup a field map gives another name', async () => {
+        const { sent } = await copyTables(
+          MADE_APART,
+          {
+            Account: [
+              { Id: '001SRC000000001AAA', Name: 'Acme', Approver__c: SOURCE_ADA },
+              { Id: '001SRC000000002AAA', Name: 'Gone', Approver__c: SOURCE_GONE },
+            ],
+          },
+          { ...options, fieldMappings: { Account: { Approver__c: 'Reviewer__c' } } },
+        );
+
+        expect(sent['Account']).toEqual([
+          { Name: 'Acme', Reviewer__c: TARGET_ADA },
+          { Name: 'Gone' },
+        ]);
       });
 
       it('keeps a queue of another Id under its developer name, and a user under its username, the sandbox name changed', async () => {

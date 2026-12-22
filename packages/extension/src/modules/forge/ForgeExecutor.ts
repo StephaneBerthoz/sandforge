@@ -19761,7 +19761,11 @@ export class ForgeExecutor {
       // The users and queues a run that carries such ids as read names that
       // the target holds no record of, and the records outside the run it
       // holds none of: a row goes without the lookup, rather than be refused
-      // for it.
+      // for it. One a field map writes to a lookup of the target is asked of
+      // as one kept under its name.
+      const targetLookups = new Set(
+        targetFields?.flatMap((field) => (field.isReference ? [field.name] : [])),
+      );
       const targetLacks =
         config.referenceFallback === 'keep'
           ? await this.idsTheTargetLacks(
@@ -19769,9 +19773,10 @@ export class ForgeExecutor {
               fieldInfos,
               toWrite,
               (field) =>
-                effectiveCreatableSet.has(field) &&
                 !excludedFields.has(field) &&
-                fieldRename[field] === undefined,
+                (fieldRename[field] === undefined
+                  ? effectiveCreatableSet.has(field)
+                  : targetLookups.has(fieldRename[field])),
             )
           : undefined;
       // Under `same`, of those, the users and queues looked for under their
@@ -19841,6 +19846,7 @@ export class ForgeExecutor {
             : {}),
         excludedFields,
         fieldRename,
+        targetLookups,
         creatableFields: effectiveCreatableSet,
         updatableFields: targetUpdatableSet,
         picklistValuesByField: targetPicklistValuesByField,

@@ -358,6 +358,13 @@ export interface CleanNodeRecordsInput {
   /** Source→target field rename map resolved for this node. */
   fieldRename: Record<string, string>;
   /**
+   * The object's lookups in the target, from its describe: a source lookup
+   * renamed to one of them is one there too, and is decided as a lookup kept
+   * under its name. Renamed to any other field, a text that keeps the
+   * source's id for one, it goes as read — as each does when this is absent.
+   */
+  targetLookups?: ReadonlySet<string>;
+  /**
    * Effective createable set — source describe intersected with the target
    * describe when available (schema-drift defense).
    */
@@ -483,6 +490,7 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
     owners,
     excludedFields,
     fieldRename,
+    targetLookups,
     creatableFields,
     updatableFields,
     picklistValuesByField,
@@ -731,17 +739,27 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
       // field — the executor doesn't validate the target side; that's
       // the user's responsibility per the field-map contract). No value is
       // no value under either name: a lookup emptied for the second pass
-      // went as an explicit `null`.
+      // went as an explicit `null`. A lookup the target has as one too is
+      // decided below, as one kept under its name: written as read, one at a
+      // user carried the id of a user of the source, and the target refused
+      // every row of the object for it.
       const renamedTo = fieldRename[key];
       if (renamedTo) {
-        if (remapped[key] !== null) cleaned[renamedTo] = remapped[key];
         renamed.add(renamedTo);
-        continue;
-      }
-      if (!creatableFields.has(key)) continue;
+        if (
+          key === 'RecordTypeId' ||
+          !lookupNames.has(key) ||
+          targetLookups?.has(renamedTo) !== true
+        ) {
+          if (remapped[key] !== null) cleaned[renamedTo] = remapped[key];
+          continue;
+        }
+      } else if (!creatableFields.has(key)) continue;
+      /** The name the target has the field under. */
+      const name = renamedTo || key;
       // A target id the run found itself, which no rule below second-guesses.
       if (resolved?.[key] !== undefined) {
-        cleaned[key] = resolved[key];
+        cleaned[name] = resolved[key];
         continue;
       }
       /*
@@ -783,7 +801,7 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
         // of a user the target holds no record of under its Id, as of an
         // owner above.
         const named = remapped[key];
-        const sameUser = key !== 'OwnerId' ? owners?.sameUser : undefined;
+        const sameUser = name !== 'OwnerId' ? owners?.sameUser : undefined;
         const userNamed =
           sameUser && typeof named === 'string' && named.startsWith(USER_KEY_PREFIX)
             ? named
@@ -795,7 +813,7 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
         ) {
           const user = sameUser(userNamed);
           if (user !== undefined) {
-            cleaned[key] = user;
+            cleaned[name] = user;
             userLookups.kept++;
             continue;
           }
@@ -804,10 +822,10 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
         if (referenceFallback !== 'keep') continue;
         // Under `me`, the owner goes to the user the run writes as, whatever
         // the target holds of the one read.
-        if (key === 'OwnerId' && owners?.choice === 'me') continue;
+        if (name === 'OwnerId' && owners?.choice === 'me') continue;
         const value = remapped[key];
         if (typeof value === 'string' && targetLacks?.has(value)) {
-          lookupsNotCarried.push(key);
+          lookupsNotCarried.push(name);
           continue;
         }
         // An owner the target holds inactive, which the user the run writes
@@ -820,7 +838,7 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
         // owners among its notes. A lookup at a user other than the owner — an
         // approver — goes as read: only the owner is refused so. An owner
         // mapped is not here (`ownerResolved` above).
-        if (key === 'OwnerId' && typeof value === 'string' && inactiveOwners?.has(value)) {
+        if (name === 'OwnerId' && typeof value === 'string' && inactiveOwners?.has(value)) {
           ownerInactive = value;
           continue;
         }
@@ -847,10 +865,10 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
       // A field only a person account holds goes with none else, and a
       // person account's computed `Name` with no write: see
       // `leftOutForAccountKind`.
-      if (leftOutForAccountKind(objectApiName, key, kind)) continue;
+      if (!renamedTo && leftOutForAccountKind(objectApiName, key, kind)) continue;
       const value = remapped[key];
       if (value === null) continue;
-      cleaned[key] = value;
+      cleaned[name] = value;
     }
     // Picklist values the target would refuse at insert, with
     // INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: checked once the row is whole,
