@@ -41,6 +41,7 @@ import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js
 import { sanitizeSoqlValue } from '../../../core/common/soqlValidator.js';
 import { whatTheWriteLeft } from '../../../core/common/thrownWrite.js';
 import type { InsertCallJournal } from './BatchWriter.js';
+import type { WrittenBefore } from './ForgeStageConfig.js';
 
 /** The objects a file's content is read from and written to, and the field holding it. */
 export const FILE_BODY_FIELDS = {
@@ -378,6 +379,24 @@ export interface FileCopiedBefore {
   targetId: string;
 }
 
+/**
+ * What the run a retry retries made of the file `sourceId`: its ids come
+ * without their objects, which the id of the copy says.
+ */
+export function copiedByTheRunRetried(
+  writtenBefore: Pick<WrittenBefore, 'byTheRunRetried' | 'get'>,
+  sourceId: string,
+): FileCopiedBefore | undefined {
+  if (!writtenBefore.byTheRunRetried(sourceId)) return undefined;
+  const targetId = writtenBefore.get(sourceId);
+  if (!targetId) return undefined;
+  const objects: Readonly<Record<string, string>> = {
+    '069': 'ContentDocument',
+    '068': 'ContentVersion',
+  };
+  return { objectApiName: objects[targetId.slice(0, 3)] ?? 'Attachment', targetId };
+}
+
 /** The files of a run that takes up another, once what that one copied is set apart. */
 export interface FilesTakenUp {
   /**
@@ -393,7 +412,8 @@ export interface FilesTakenUp {
 
 /**
  * Of the files a run is to copy, set apart those an earlier part of the run
- * copied — the run this one takes up where it stopped: none is copied again.
+ * copied — the run this one takes up where it stopped, or retries: none is
+ * copied again.
  * A copy is linked to the records it lacks, read from its links in the target,
  * and a version the earlier part kept without its document — the process was
  * killed before the document was read back — has its document read back now,
@@ -486,7 +506,7 @@ export async function takeUpFilesCopiedBefore(input: {
     if (!document) {
       notTakenUp(
         file,
-        `Copied as ContentVersion ${made.targetId} by the run this one takes up, and its ` +
+        `Copied as ContentVersion ${made.targetId} by the run this one is built on, and its ` +
           'document still cannot be read back' +
           (versionsUnread ? ` (${versionsUnread})` : '') +
           ': the file is not copied again, nor linked to the records it lacks.',
@@ -496,7 +516,7 @@ export async function takeUpFilesCopiedBefore(input: {
     if (linksUnread) {
       notTakenUp(
         file,
-        `Copied by the run this one takes up; its links could not be read (${linksUnread}): ` +
+        `Copied by the run this one is built on; its links could not be read (${linksUnread}): ` +
           'it is not linked to the records it lacks.',
       );
       continue;
@@ -637,6 +657,8 @@ export interface FileCopyInput {
   onProgress: (event: ForgeProgressEvent) => void;
   /** Told of each file once it and its links are written: what Sync keeps to not copy it twice. */
   onCopied?: (file: FileToCopy, copy: CopiedFile) => void;
+  /** Told of each file whose insert was never answered: the target may hold it all the same. */
+  onAnswerLost?: (file: FileToCopy) => void;
   /**
    * Where each file's insert is kept before it goes, and closed once the
    * file is registered: the run's journal, as for its records
@@ -950,6 +972,7 @@ export async function copyFiles(input: FileCopyInput): Promise<number> {
     } catch (err) {
       // One that may have written the file stays open, for a run taken up to look for it.
       if (whatTheWriteLeft(err) !== 'may-have-written') answered();
+      else input.onAnswerLost?.(file);
       failFile(file, 'insert', extractErrorMessage(err));
       continue;
     }

@@ -4798,6 +4798,41 @@ describe('a clone of the whole org, read page by page whatever it holds', () => 
       expect(done.files.map(({ object }) => object)).toEqual(['Attachment']);
     });
 
+    it('copies, when retried, the files it could not, under the records the run retried created', async () => {
+      const { schema, graph } = withFiles();
+      const orgs = withFileDeps(schema);
+      const options: ExecuteOptions = {
+        files: { maxFileBytes: MAX, acceptedAsIs: true },
+        stream: { everything: true },
+      };
+      const read = orgs.deps.readFileBody;
+      Object.assign(orgs.deps, {
+        readFileBody: async (org: string, object: 'ContentVersion' | 'Attachment', id: string) => {
+          if (object === 'Attachment') throw new Error('ECONNRESET');
+          return read?.(org, object, id);
+        },
+      });
+      const first = await orgs.executor.execute(graph, 'src', 'tgt', () => {}, options);
+      expect(orgs.files.map(({ object }) => object)).toEqual(['ContentVersion']);
+      Object.assign(orgs.deps, { readFileBody: read });
+      orgs.files.length = 0;
+
+      await new ForgeExecutor(orgs.deps).execute(graph, 'src', 'tgt', () => {}, {
+        ...options,
+        writtenBefore: first.remapTable,
+      });
+
+      expect(orgs.files).toEqual([
+        {
+          object: 'Attachment',
+          record: expect.objectContaining({
+            Name: 'scan.png',
+            ParentId: first.remapTable[sourceId('Account', 2)],
+          }),
+        },
+      ]);
+    });
+
     it('asks a page of files again when the source did not answer, after a wait', async () => {
       const { schema, graph } = withFiles();
       const orgs = withFileDeps(schema);

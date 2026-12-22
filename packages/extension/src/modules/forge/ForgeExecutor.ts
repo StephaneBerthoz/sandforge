@@ -312,6 +312,7 @@ import {
 } from '../../core/common/governorLimit.js';
 import {
   bytesOf,
+  copiedByTheRunRetried,
   copyFiles,
   dryRunLine,
   filesRunError,
@@ -323,6 +324,7 @@ import {
   storageShortfall,
   takeUpFilesCopiedBefore,
   type FileCopyDeps,
+  type FileCopyInput,
   type FileHost,
   type FileToCopy,
 } from './stages/FileCopier.js';
@@ -4927,6 +4929,17 @@ function entryOfFiles(
 }
 
 /**
+ * Whether the files of the record `sourceId` are the run's to copy: it
+ * created the record, whichever part of it did, or the run it retries did —
+ * which may have been refused some of its files, or have stopped before them.
+ */
+function takesFiles(state: ExecutionState, sourceId: string): boolean {
+  return (
+    state.remapper.wasCreated(sourceId) || state.config.writtenBefore.byTheRunRetried(sourceId)
+  );
+}
+
+/**
  * Of a page of attachments a clone of the whole org reads, those under a
  * record the run created, each as the file to copy under it. One under a
  * record the run did not create — the target held it, or refused it — is not
@@ -4941,7 +4954,7 @@ function attachmentsOnTheRunsRecords(
     const id = attachment['Id'];
     const parent = attachment['ParentId'];
     if (typeof id !== 'string' || typeof parent !== 'string') continue;
-    if (!state.remapper.wasCreated(parent)) continue;
+    if (!takesFiles(state, parent)) continue;
     const named = attachment['Name'];
     const name = typeof named === 'string' && named !== '' ? named : id;
     const type = attachment['ContentType'];
@@ -12554,26 +12567,27 @@ export class ForgeExecutor {
   }
 
   /**
-   * The files to copy, of a run that takes up another where it stopped: those
-   * an earlier part copied set apart, each as a copy to link to the records
-   * it lacks (`takeUpFilesCopiedBefore`). The others, and every file of a run
-   * that takes none up, as they were.
+   * The files to copy, of a run that takes up another where it stopped, or
+   * retries it: those an earlier part, or the run retried, copied set apart,
+   * each as a copy to link to the records it lacks
+   * (`takeUpFilesCopiedBefore`). The others, and every file of any other run,
+   * as they were.
    */
   private async filesCopiedBefore(
     state: ExecutionState,
     files: FileToCopy[],
     deps: FileCopyDeps,
   ): Promise<FileToCopy[]> {
-    const { store } = state;
-    if (!store || state.config.dryRun) return files;
+    const { store, config } = state;
+    if (config.writtenBefore.size === 0 && (!store || config.dryRun)) return files;
     const taken = await takeUpFilesCopiedBefore({
       files,
       targetOrgId: state.targetOrgId,
       copiedBefore: (sourceId) => {
-        const mapping = store.mapping(sourceId);
+        const mapping = store?.mapping(sourceId);
         return mapping?.earlier && mapping.kind === 'created' && mapping.objectApiName
           ? { objectApiName: mapping.objectApiName, targetId: mapping.targetId }
-          : undefined;
+          : copiedByTheRunRetried(config.writtenBefore, sourceId);
       },
       queryRecords: deps.queryRecords,
     });
@@ -12581,29 +12595,43 @@ export class ForgeExecutor {
     return taken.files;
   }
 
+  /**
+   * The ids a copy of files reads, and adds to. A file hangs on the records
+   * of the run, whichever part wrote them (`takesFiles`): a part that takes
+   * up a run stopped before its files copies them onto the records that run
+   * wrote.
+   */
+  private remapperOfFiles(state: ExecutionState): FileCopyInput['remapper'] {
+    const { remapper } = state;
+    return {
+      isCreated: (sourceId) => takesFiles(state, sourceId),
+      get: (sourceId) => remapper.get(sourceId),
+      add: (sourceId, targetId, objectApiName) => remapper.add(sourceId, targetId, objectApiName),
+      persist: () => remapper.persist(),
+    };
+  }
+
+  /** A file whose insert was never answered: the target may hold it, as it may the rows of such a call. */
+  private noteAnswerLost(state: ExecutionState, { body, sourceId }: FileToCopy): void {
+    const lost = state.mayHaveBeenWritten.get(body.objectApiName) ?? [];
+    state.mayHaveBeenWritten.set(body.objectApiName, [...lost, sourceId]);
+  }
+
   /** Write the files chosen before the write pass, after the records they hang on. */
   private async writeFiles(state: ExecutionState, files: FileToCopy[]): Promise<void> {
     const deps = this.fileCopyDeps();
     if (!deps || !state.files) return;
-    const { remapper } = state;
     state.failedCount += await copyFiles({
       files,
       sourceOrgId: state.sourceOrgId,
       targetOrgId: state.targetOrgId,
-      // A file hangs on the records of the run, whichever part wrote them: a
-      // part that takes up a run stopped before its files copies them onto
-      // the records that run wrote.
-      remapper: {
-        isCreated: (sourceId) => remapper.wasCreated(sourceId),
-        get: (sourceId) => remapper.get(sourceId),
-        add: (sourceId, targetId, objectApiName) => remapper.add(sourceId, targetId, objectApiName),
-        persist: () => remapper.persist(),
-      },
+      remapper: this.remapperOfFiles(state),
       deps,
       report: state.files,
       errors: state.errors,
       waitIfPaused: () => this.waitIfPaused(),
       onProgress: state.onProgress,
+      onAnswerLost: (file) => this.noteAnswerLost(state, file),
       // Each file's insert kept before it goes, as the run's records are.
       ...(state.store ? { calls: insertCallsIn(state.store) } : {}),
     });
@@ -12703,13 +12731,7 @@ export class ForgeExecutor {
             files: takenUp,
             sourceOrgId: state.sourceOrgId,
             targetOrgId: state.targetOrgId,
-            remapper: {
-              isCreated: (sourceId) => state.remapper.wasCreated(sourceId),
-              get: (sourceId) => state.remapper.get(sourceId),
-              add: (sourceId, targetId, objectApiName) =>
-                state.remapper.add(sourceId, targetId, objectApiName),
-              persist: () => state.remapper.persist(),
-            },
+            remapper: this.remapperOfFiles(state),
             deps,
             report,
             errors: state.errors,
@@ -12717,6 +12739,7 @@ export class ForgeExecutor {
             // Its lines said here, a page at a time: told per call, every
             // 200 files would end the object again.
             onProgress: () => {},
+            onAnswerLost: (file) => this.noteAnswerLost(state, file),
             ...(state.store ? { calls: insertCallsIn(state.store) } : {}),
           });
           const entry = entryOfFiles(report, counted);
@@ -12869,7 +12892,7 @@ export class ForgeExecutor {
         const document = link['ContentDocumentId'];
         const host = link['LinkedEntityId'];
         if (typeof document !== 'string' || typeof host !== 'string') continue;
-        if (!state.remapper.wasCreated(host)) continue;
+        if (!takesFiles(state, host)) continue;
         const hosts = hostsOf.get(document) ?? [];
         if (hosts.some((known) => known.id === host)) continue;
         const shareType = link['ShareType'];
@@ -14124,15 +14147,16 @@ export class ForgeExecutor {
 
       // The records whose files the run copies: the ones it read to clone,
       // never those of an object mapped by name or of the standard book —
-      // nor a row the run it retries wrote, whose files came with it or were
-      // reported with it: copied again, they would be there twice. A row an
-      // earlier part of this run wrote keeps its files: that part may have
-      // stopped before it copied them, and what it copied its journal says
+      // nor a row the run it retries only linked to, whose files the target
+      // had, or not, before it. A row that run, or an earlier part of this
+      // one, wrote keeps its files: some may have been refused, or the run
+      // stopped before it copied them, and those it copied are known
       // (`filesCopiedBefore`). A clone of the whole org finds its files from
       // the files, once every record is written (`copyFilesOfTheOrg`).
       if (config.files && config.stream?.everything !== true) {
-        const ids = records.flatMap((r) =>
-          typeof r['Id'] === 'string' && !config.writtenBefore.retried(r['Id']) ? [r['Id']] : [],
+        const { writtenBefore: before } = config;
+        const ids = records.flatMap(({ Id: id }) =>
+          typeof id === 'string' && !(before.retried(id) && before.linkedOnly(id)) ? [id] : [],
         );
         state.fileScope.set(node.objectApiName, ids);
       }

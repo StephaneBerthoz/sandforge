@@ -12,6 +12,7 @@ import type {
 import { ForgeFilesRefusedError } from './stages/FileCopier.js';
 import { ForgeRunStore, memoryRunFile, type RunFile } from './ForgeRunStore.js';
 import { callsInFlight } from './ForgeInFlight.js';
+import { partialSummaryOf } from './interruptedRun.js';
 import { finishedRunStatus } from './runResult.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 
@@ -702,12 +703,27 @@ describe('ForgeExecutor, copying the files of the records it clones', () => {
   it('copies on a retry the files of the rows it writes, and none of a row the run it retries wrote', async () => {
     // The account and the key contact went in with the run retried, and the
     // contract on them with it: copied again, it would be there twice.
+    const contract = id('069', 401);
     const { deps, writes, sent, readable } = fakeOrgs();
+    const holdingTheContract: ForgeExecutorDeps = {
+      ...deps,
+      queryRecords: async (org, soql) =>
+        org === 'tgt' && soql.includes('FROM ContentDocumentLink')
+          ? [id('001', 401), id('003', 401)].map((host) => ({
+              ContentDocumentId: contract,
+              LinkedEntityId: host,
+            }))
+          : deps.queryRecords(org, soql),
+    };
 
-    await new ForgeExecutor(deps).execute(GRAPH, 'src', 'tgt', () => undefined, {
+    await new ForgeExecutor(holdingTheContract).execute(GRAPH, 'src', 'tgt', () => undefined, {
       ...SCOPED,
       files: FILES,
-      writtenBefore: { [ACCOUNT]: id('001', 401), [KEY_CONTACT]: id('003', 401) },
+      writtenBefore: {
+        [ACCOUNT]: id('001', 401),
+        [KEY_CONTACT]: id('003', 401),
+        [DOCUMENT]: contract,
+      },
     });
 
     expect(writes).toEqual(['insert Contact', 'file Attachment']);
@@ -715,7 +731,7 @@ describe('ForgeExecutor, copying the files of the records it clones', () => {
   });
 });
 
-describe('ForgeExecutor, taking up a run that copied files when its process was killed', () => {
+describe('ForgeExecutor, built on a run that did not copy every file', () => {
   /**
    * The orgs above, with what a part taking a run up reads of the files the
    * run copied: the documents of its versions, and their links — the record
@@ -858,5 +874,129 @@ describe('ForgeExecutor, taking up a run that copied files when its process was 
     // which a removal of that run takes with its document.
     expect(resumed.createdByObject.map((created) => created.objectApiName)).toEqual(['Attachment']);
     expect(orgs.named(resumed.remapTable[DOCUMENT])).toBe('ContentVersion:1');
+  });
+
+  describe('retrying it', () => {
+    const options: ExecuteOptions = { ...SCOPED, files: FILES };
+    const run = (deps: ForgeExecutorDeps, more: ExecuteOptions = {}) =>
+      new ForgeExecutor(deps).execute(GRAPH, 'src', 'tgt', () => undefined, {
+        ...options,
+        ...more,
+      });
+
+    it.each([false, true])(
+      'copies the file it could not download, and none it copied (journal: %s)',
+      async (journal) => {
+        const orgs = takenUpOrgs();
+        const { readFileBody } = orgs.deps;
+        orgs.deps.readFileBody = async (org, object, recordId) => {
+          if (object === 'Attachment') throw new Error('ECONNRESET');
+          return (await readFileBody?.(org, object, recordId)) ?? '';
+        };
+        const first = await run(orgs.deps);
+        expect(finishedRunStatus(first)).toBe('partial');
+        orgs.deps.readFileBody = readFileBody;
+        orgs.writes.length = 0;
+
+        const second = await run(orgs.deps, {
+          writtenBefore: first.remapTable,
+          ...(journal ? { stream: { store: ForgeRunStore.open(memoryRunFile()) } } : {}),
+        });
+
+        expect(orgs.writes).toEqual(['file Attachment']);
+        expect(orgs.readable(orgs.sent[orgs.sent.length - 1].record)).toMatchObject({
+          Name: 'note.txt',
+          ParentId: 'Contact:Other',
+        });
+        expect(second.files?.objects).toEqual([
+          { objectApiName: 'Attachment', planned: 1, plannedBytes: 3, copied: 1, failed: 0 },
+        ]);
+        expect(finishedRunStatus(second)).toBe('success');
+      },
+    );
+
+    it('copies every file when it was stopped before the first, and a dry run lists them', async () => {
+      const orgs = takenUpOrgs();
+      const { insertRecords } = orgs.deps;
+      const executor = new ForgeExecutor(orgs.deps);
+      orgs.deps.insertRecords = async (org, object, rows) => {
+        if (object === 'Contact') executor.abort();
+        return insertRecords(org, object, rows);
+      };
+      const first = await executor
+        .execute(GRAPH, 'src', 'tgt', () => undefined, options)
+        .catch((err: unknown) => partialSummaryOf(err));
+      orgs.deps.insertRecords = insertRecords;
+      expect(orgs.writes).toEqual(['insert Account', 'insert Contact']);
+      orgs.writes.length = 0;
+      const writtenBefore = first?.remapTable;
+
+      const dry = await run(orgs.deps, { writtenBefore, dryRun: true });
+      expect(orgs.writes).toEqual([]);
+      expect(dry.files?.wouldCopy?.map(({ name }) => name)).toEqual(['Contract', 'note.txt']);
+
+      const second = await run(orgs.deps, { writtenBefore });
+      expect(orgs.writes).toEqual([
+        'file ContentVersion',
+        'insert ContentDocumentLink',
+        'file Attachment',
+      ]);
+      expect(second.files?.leftOut).toEqual([]);
+      expect(finishedRunStatus(second)).toBe('success');
+    });
+
+    it('links the file it copied to the record it was refused, rather than copy it again', async () => {
+      const orgs = takenUpOrgs();
+      const { insertRecords } = orgs.deps;
+      orgs.deps.insertRecords = async (org, object, rows) => {
+        const results = await insertRecords(org, object, rows);
+        return rows.map((row, at) =>
+          row['LastName'] === 'Key' ? { id: '', success: false, errors: ['NO'] } : results[at],
+        );
+      };
+      const first = await run(orgs.deps);
+      orgs.deps.insertRecords = insertRecords;
+      orgs.writes.length = 0;
+
+      await run(orgs.deps, { writtenBefore: first.remapTable });
+
+      expect(orgs.writes).toEqual(['insert Contact', 'insert ContentDocumentLink']);
+      expect(orgs.readable(orgs.sent[orgs.sent.length - 1].record)).toMatchObject({
+        ContentDocumentId: 'ContentDocument:1',
+        LinkedEntityId: 'Contact:Key',
+      });
+    });
+
+    it('copies none onto a record it only linked to', async () => {
+      const orgs = takenUpOrgs();
+
+      await run(orgs.deps, {
+        writtenBefore: {
+          [ACCOUNT]: id('001', 401),
+          [KEY_CONTACT]: id('003', 401),
+          [OTHER_CONTACT]: id('003', 402),
+        },
+        retried: { linkedOnly: [ACCOUNT, KEY_CONTACT, OTHER_CONTACT] },
+      });
+
+      expect(orgs.writes).toEqual([]);
+    });
+  });
+
+  it('counts a file whose insert was never answered among what the target may hold', async () => {
+    const { deps } = fakeOrgs();
+    deps.insertFile.mockRejectedValueOnce(
+      Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }),
+    );
+
+    const summary = await new ForgeExecutor(deps).execute(GRAPH, 'src', 'tgt', () => undefined, {
+      ...SCOPED,
+      files: FILES,
+    });
+
+    expect(summary.failedCount).toBe(1);
+    expect(summary.mayHaveBeenWritten).toEqual([
+      { objectApiName: 'ContentVersion', sourceIds: [DOCUMENT] },
+    ]);
   });
 });

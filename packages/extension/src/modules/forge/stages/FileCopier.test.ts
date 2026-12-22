@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { describe, it, expect, vi } from 'vitest';
 import type { ForgeFilesReport } from '@sandforge/shared';
 import {
+  copiedByTheRunRetried,
   copyFiles,
   fileFingerprint,
   lookupFailure,
@@ -889,6 +890,26 @@ describe('copyFiles', () => {
   });
 });
 
+describe('copiedByTheRunRetried', () => {
+  it('says what each copy is by its id, and nothing of a file the run retried did not copy', () => {
+    const copies = new Map([
+      [DOC_A, id('069', 401)],
+      [DOC_B, id('068', 402)],
+      [id('00P', 1), id('00P', 403)],
+    ]);
+    const before = {
+      byTheRunRetried: (sourceId: string) => copies.has(sourceId),
+      get: (sourceId: string) => copies.get(sourceId),
+    };
+
+    expect(
+      [DOC_A, DOC_B, id('00P', 1), DOC_OUTSIDE].map(
+        (sourceId) => copiedByTheRunRetried(before, sourceId)?.objectApiName,
+      ),
+    ).toEqual(['ContentDocument', 'ContentVersion', 'Attachment', undefined]);
+  });
+});
+
 describe('takeUpFilesCopiedBefore', () => {
   const VERSION = id('068', 7);
   const DOCUMENT = id('069', 7);
@@ -951,7 +972,7 @@ describe('takeUpFilesCopiedBefore', () => {
 
     expect(taken.files).toEqual([]);
     expect(taken.errors[0]?.samples[0]?.messages[0]).toContain(
-      `Copied as ContentVersion ${VERSION} by the run this one takes up, and its document ` +
+      `Copied as ContentVersion ${VERSION} by the run this one is built on, and its document ` +
         'still cannot be read back (The target did not answer.)',
     );
   });
