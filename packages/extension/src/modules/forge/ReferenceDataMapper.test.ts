@@ -59,6 +59,52 @@ describe('ReferenceDataMapper', () => {
     expect(result.unmatched).toEqual([{ sourceId: '01mSRC002', matchValue: 'Custom' }]);
   });
 
+  describe('when the target holds several rows of one name', () => {
+    const S1 = '0OHS00000000001AAA';
+    const S2 = '0OHS00000000002AAA';
+    const resolve = (target: Array<{ Id: string; Name: string }>, name = 'Standard') =>
+      new ReferenceDataMapper(async () => target).resolve(
+        'OperatingHours',
+        [{ Id: S1, Name: name }],
+        'tgt',
+      );
+
+    it('takes the one of the same id, a sandbox copy keeping the ids of its source', async () => {
+      const result = await resolve([
+        { Id: S1, Name: 'Standard' },
+        { Id: S2, Name: 'Standard' },
+      ]);
+
+      expect(result.mappings.map((m) => m.targetId)).toEqual([S1]);
+      expect(result.unmatched).toEqual([]);
+    });
+
+    it('takes none when neither has its id, and says how many there are', async () => {
+      const result = await resolve([
+        { Id: '0OHT00000000001AAA', Name: 'Standard' },
+        { Id: '0OHT00000000002AAA', Name: 'Standard' },
+      ]);
+
+      expect(result.mappings).toEqual([]);
+      expect(result.unmatched).toEqual([{ sourceId: S1, matchValue: 'Standard', sameName: 2 }]);
+    });
+
+    it('takes the one spelled alike over one in another case', async () => {
+      const result = await resolve([
+        { Id: '0OHT00000000001AAA', Name: 'STANDARD' },
+        { Id: '0OHT00000000002AAA', Name: 'Standard' },
+      ]);
+
+      expect(result.mappings.map((m) => m.targetId)).toEqual(['0OHT00000000002AAA']);
+    });
+
+    it('takes a name in another case, which the org reads as the same', async () => {
+      const result = await resolve([{ Id: S2, Name: 'NIGHT' }], 'Night');
+
+      expect(result.mappings.map((m) => m.targetId)).toEqual([S2]);
+    });
+  });
+
   it('honours an explicit matchField override', async () => {
     const query = vi.fn().mockResolvedValue([{ Id: '012TGT', DeveloperName: 'CaseStandard' }]);
     const mapper = new ReferenceDataMapper(query);

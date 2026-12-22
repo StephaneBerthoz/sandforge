@@ -26,8 +26,19 @@ export interface ReferenceDataMapping {
 export interface ReferenceDataResolveResult {
   /** Resolved mappings (one per source record matched on target). */
   mappings: ReferenceDataMapping[];
-  /** Source records that had no matching target row. */
-  unmatched: Array<{ sourceId: string; matchValue: string | null }>;
+  /** Source records that had no matching target row, or several and none to prefer. */
+  unmatched: UnmatchedReferenceData[];
+}
+
+/** A reference-data row of the source linked to none of the target's. */
+export interface UnmatchedReferenceData {
+  sourceId: string;
+  matchValue: string | null;
+  /**
+   * Set when the target holds several rows of that name, and nothing says
+   * which one the source's stands for: how many.
+   */
+  sameName?: number;
 }
 
 /** Function signature for executing a SOQL query (one-shot). */
@@ -110,7 +121,11 @@ export class ReferenceDataMapper {
     const frameLength = uriLength(`${prefix})`);
     const separatorLength = uriLength(', ');
 
-    const targetByValue = new Map<string, string>();
+    // Every row of a name, by the name in lower case: the org matches names
+    // whatever their case, and one name can be held by several rows. Kept as
+    // one row by name, the last one read, it linked records to a row picked
+    // by the order of an answer, and missed a name spelled in another case.
+    const targetByValue = new Map<string, Map<string, string>>();
     let batch: string[] = [];
     let length = frameLength;
 
@@ -123,7 +138,9 @@ export class ReferenceDataMapper {
         const id = r['Id'];
         const value = r[field];
         if (typeof id === 'string' && typeof value === 'string') {
-          targetByValue.set(value, id);
+          const key = value.toLowerCase();
+          const rows = targetByValue.get(key) ?? new Map<string, string>();
+          targetByValue.set(key, rows.set(id, value));
         }
       }
     };
@@ -145,15 +162,39 @@ export class ReferenceDataMapper {
     await runBatch();
 
     const mappings: ReferenceDataMapping[] = [];
-    const unmatched: Array<{ sourceId: string; matchValue: string | null }> = [];
+    const unmatched: UnmatchedReferenceData[] = [];
     for (const [sourceId, value] of valueByRecord) {
-      const targetId = targetByValue.get(value);
-      if (targetId) {
+      const [targetId, ...others] = standingFor(
+        sourceId,
+        value,
+        targetByValue.get(value.toLowerCase()),
+      );
+      if (targetId !== undefined && others.length === 0) {
         mappings.push({ sourceId, targetId, matchedBy: field, matchValue: value });
       } else {
-        unmatched.push({ sourceId, matchValue: value });
+        unmatched.push({
+          sourceId,
+          matchValue: value,
+          ...(others.length > 0 ? { sameName: others.length + 1 } : {}),
+        });
       }
     }
     return { mappings, unmatched };
   }
+}
+
+/**
+ * The rows of the target a source's row may stand for, by its name: the one
+ * of its own id, which a sandbox copied from the source keeps; else those
+ * whose name is spelled alike; else those that hold it in another case.
+ */
+function standingFor(
+  sourceId: string,
+  value: string,
+  rows: ReadonlyMap<string, string> | undefined,
+): string[] {
+  if (!rows) return [];
+  if (rows.has(sourceId)) return [sourceId];
+  const alike = [...rows].filter(([, name]) => name === value);
+  return (alike.length > 0 ? alike : [...rows]).map(([id]) => id);
 }

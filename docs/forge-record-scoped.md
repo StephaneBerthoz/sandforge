@@ -505,7 +505,7 @@ object they reach is read from its whole table, nor held to 200 rows.
 | `referenceFallback`    | `'nullify'` (scoped) / `'keep'` (legacy) | what to do with FK fields whose value isn't in the IdRemapper (see below)      |
 | `recordTypeMappings`   | built by the extension before each run   | array of `{ sourceId, targetId, developerName }`; built via `RecordTypeMapper` |
 | `maxRecordsPerObject`  | — (no cap)                               | `LIMIT N+1` on every query; a row past N names it in `cappedObjects`           |
-| `referenceDataObjects` | `['BusinessHours', 'OperatingHours']`    | objects to map by Name instead of cloning                                      |
+| `referenceDataObjects` | `['BusinessHours', 'OperatingHours']`    | objects to map by Name, any case, or by the same id, instead of cloning        |
 | `files`                | — (no file read)                         | `{ maxFileBytes, acceptedAsIs }`: copy the files of the cloned records         |
 | `keepContactPoints`    | `false`                                  | write email addresses and phone numbers as read; off, each is neutralized      |
 | `stream`               | — (every node read whole)                | a run of whole tables read and written page by page; see below                 |

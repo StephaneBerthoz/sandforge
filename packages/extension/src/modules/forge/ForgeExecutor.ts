@@ -126,6 +126,7 @@ import { bringsItsParentAlone, scopeOfTheRun } from './stages/ParentsBrought.js'
 import { sayWhatIsLeftOut } from './stages/LeftOutOfScope.js';
 import { leaveOutRootsNotRead } from './stages/RootsRead.js';
 import { sayArchivedActivities } from './stages/ArchivedActivities.js';
+import { referenceDataUnmatchedSamples } from './stages/ReferenceDataReport.js';
 import { OrphanExpander } from './stages/OrphanExpander.js';
 import {
   OPPORTUNITY_LINE_OBJECT,
@@ -3407,51 +3408,6 @@ class SampleTooLargeError extends SampleRefusedError {
   ) {
     super('SAMPLE_TOO_LARGE', message);
   }
-}
-
-/** The rows of reference data its report details one by one; the others are named in one more line. */
-const REFERENCE_DATA_DETAILED = 3;
-
-/**
- * What the report of reference data the target holds no match for says of
- * each row: the name it was looked for by, that the records pointing at it
- * are not linked to one, and what links them — a record of that name made
- * in the target's Setup, where business hours and operating hours are set
- * up, or one of the target's renamed to it. Past the rows it details, the
- * other names in one line.
- *
- * Each said "Reference-data row not found on target org" alone, three at
- * most: neither the name the target lacked nor what to make there.
- */
-function referenceDataUnmatchedSamples(
-  objectApiName: string,
-  unmatched: ReadonlyArray<{ sourceId: string; matchValue: string | null }>,
-): ExecutionErrorSample[] {
-  const samples = unmatched
-    .slice(0, REFERENCE_DATA_DETAILED)
-    .map(({ sourceId, matchValue }): ExecutionErrorSample => ({
-      recordSummary: `Id=${sourceId} matchValue=${matchValue ?? 'null'}`,
-      messages: [
-        matchValue === null
-          ? `This ${objectApiName} has no name to find it by in the target org: the records ` +
-            'that point at it are not linked to one.'
-          : `No ${objectApiName} of the target org is named "${matchValue}": the records that ` +
-            `point at it are not linked to one. Create a ${objectApiName} of that name in the ` +
-            'target’s Setup, or rename one of the target’s to it, then run again.',
-      ],
-    }));
-  const rest = unmatched.slice(REFERENCE_DATA_DETAILED);
-  if (rest.length === 0) return samples;
-  const names = rest.map(({ matchValue }) => (matchValue === null ? 'no name' : `"${matchValue}"`));
-  const listed =
-    names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`;
-  return [
-    ...samples,
-    {
-      recordSummary: `${rest.length} more`,
-      messages: [`No ${objectApiName} of the target org is named ${listed} either.`],
-    },
-  ];
 }
 
 /** The summary's `orphanParentsCapped`: the parents from outside the run past the most it copies. */
