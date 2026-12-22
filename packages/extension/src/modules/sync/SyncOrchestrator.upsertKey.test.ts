@@ -464,7 +464,9 @@ describe('unwritableRefusal', () => {
     expect(said).toContain(
       'Account (3 records): its upsert matches on Name, neither an External ID nor an idLookup field in TGT',
     );
-    expect(said).toContain('Leave it out of the run, or match on an External ID field of TGT.');
+    expect(said).toContain(
+      'Leave it out of the run, or match on an External ID field of TGT or on other fields.',
+    );
     expect(said).not.toContain('access');
   });
 
@@ -480,7 +482,7 @@ describe('unwritableRefusal', () => {
 
     expect(said).toContain(
       'Leave them out of the run, give the user SandForge writes as access to Invoice__c and ' +
-        'Case in TGT, or match Account on an External ID field of TGT.',
+        'Case in TGT, or match Account on an External ID field of TGT or on other fields.',
     );
     expect(said).toMatch(/Nothing was written\.$/);
   });

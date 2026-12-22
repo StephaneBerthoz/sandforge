@@ -1348,8 +1348,8 @@ export function unwritableRefusal(
     objects.map(({ objectApiName }) => objectApiName).join(' and ');
   const access = `give the user SandForge writes as access to ${mixed ? namesOf(closed) : pronoun} in ${org}`;
   const key =
-    `match ${mixed ? `${namesOf(keyed)} ` : ''}on an External ID field of ${org}` +
-    (keyed.some(({ why }) => why === 'notAMatchKey') ? ' or on other fields' : '');
+    `match ${mixed ? `${namesOf(keyed)} ` : ''}on an External ID field of ${org} ` +
+    'or on other fields';
   const way = mixed ? `${access}, or ${key}` : keyed.length > 0 ? `or ${key}` : `or ${access}`;
   const leftOut = new Set(unwritable.map(({ objectApiName }) => objectApiName));
   const whose = ({ parent, field }: { parent: string; field: string }): string =>

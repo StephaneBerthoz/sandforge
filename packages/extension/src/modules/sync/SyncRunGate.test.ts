@@ -1327,8 +1327,8 @@ describe('gateSyncWrite', () => {
           'TRAP would take no record of one object the sync writes — Account (2 records): its ' +
           'upsert matches on Name, neither an External ID nor an idLookup field in TRAP. Left ' +
           'out, it holds back 4 Contact records, whose AccountId names an Account record left ' +
-          'out. Leave it out of the run, or match on an External ID field of TRAP. Nothing was ' +
-          'written.',
+          'out. Leave it out of the run, or match on an External ID field of TRAP or on other ' +
+          'fields. Nothing was written.',
       });
     }
     expect(confirm).not.toHaveBeenCalled();
