@@ -282,7 +282,7 @@ describe('SeedRunHistory', () => {
     expect(screen.queryByTestId('seed-run-history-unfinished-op-1')).toBeNull();
   });
 
-  it('says the call a seed had under way when it stopped: what the org took of it is not in its count', () => {
+  it('says the REST call a seed had under way when it stopped is settled by its removal with Sweep first ticked, as no answer ever comes', () => {
     render(<SeedRunHistory />);
     answer('seed:removal:list', 'seed:removal:list:response', {
       runs: [
@@ -303,12 +303,34 @@ describe('SeedRunHistory', () => {
     });
 
     expect(screen.getByTestId('seed-run-history-in-flight-op-cut').textContent).toBe(
-      'It stopped while it was writing 1 Contact record: if the org took it, it is not in this count, and a removal takes it only once the call has answered.',
+      'It stopped while it was writing 1 Contact record: if the org took it, it is not in this count. ' +
+        "Remove this seed with “Sweep first” ticked: the sweep looks for it in the call's window, " +
+        'and settles the call once nothing of it is left there.',
     );
     expect(screen.getByTestId('seed-run-history-in-flight-op-more').textContent).toBe(
-      'It stopped while it was writing 200 Case records: those the org took are not in this count, and a removal takes them only once the call has answered.',
+      'It stopped while it was writing 200 Case records: those the org took are not in this count. ' +
+        "Remove this seed with “Sweep first” ticked: the sweep looks for them in the call's window, " +
+        'and settles the call once nothing of it is left there.',
     );
     expect(screen.queryByTestId('seed-run-history-in-flight-op-none')).toBeNull();
+  });
+
+  it('says a Bulk API job a seed had under way is taken once it has answered, read back by its id', () => {
+    render(<SeedRunHistory />);
+    answer('seed:removal:list', 'seed:removal:list:response', {
+      runs: [
+        {
+          ...RUNS[1],
+          runId: 'op-job',
+          unfinished: true,
+          inFlight: { objectApiName: 'Case', rows: 200, job: true },
+        },
+      ],
+    });
+
+    expect(screen.getByTestId('seed-run-history-in-flight-op-job').textContent).toBe(
+      'It stopped while it was writing 200 Case records: those the org took are not in this count, and a removal takes them only once the call has answered.',
+    );
   });
 
   it('says a call that broke once out of a seed that ended as broken, not as a stop', () => {

@@ -168,11 +168,16 @@ export const SeedRunHistory: React.FC = () => {
                         className="text-status-warning"
                         data-testid={`seed-run-history-in-flight-${run.runId}`}
                       >
-                        {/* A call that broke once out, the run gone on or ended: no stop. */}
+                        {/* A call that broke once out, the run gone on or ended: no stop.
+                            A REST call cut by the stop never answers: its
+                            removal's sweep settles it. A Bulk API job is read
+                            back by its id. */}
                         {t(
                           run.inFlight.broke
                             ? 'seed.removal.historyBroken'
-                            : 'seed.removal.historyInFlight',
+                            : run.inFlight.job
+                              ? 'seed.removal.historyInFlight'
+                              : 'seed.removal.historyInFlightCall',
                           {
                             count: run.inFlight.rows,
                             formatted: formatNumber(run.inFlight.rows),

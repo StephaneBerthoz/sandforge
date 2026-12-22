@@ -1254,6 +1254,8 @@
       "historyUnfinished": "parcial: el seed se detuvo antes de terminar — se cerró su ventana o se detuvo la extensión — y lista lo que la org había confirmado hasta entonces: los registros de una llamada aún en curso pueden estar en la org sin aparecer",
       "historyInFlight_one": "Se detuvo mientras escribía {{formatted}} registro de {{object}}: si la org lo aceptó, no está en este recuento, y una eliminación solo lo quita cuando la llamada haya respondido.",
       "historyInFlight_other": "Se detuvo mientras escribía {{formatted}} registros de {{object}}: los que la org aceptó no están en este recuento, y una eliminación solo los quita cuando la llamada haya respondido.",
+      "historyInFlightCall_one": "Se detuvo mientras escribía {{formatted}} registro de {{object}}: si la org lo aceptó, no está en este recuento. Quite este seed con «Barrer primero» marcado: el barrido lo busca en la ventana de la llamada y resuelve la llamada cuando ya no queda nada de ella.",
+      "historyInFlightCall_other": "Se detuvo mientras escribía {{formatted}} registros de {{object}}: los que la org aceptó no están en este recuento. Quite este seed con «Barrer primero» marcado: el barrido los busca en la ventana de la llamada y resuelve la llamada cuando ya no queda nada de ella.",
       "historyBroken_one": "Una llamada de {{formatted}} registro de {{object}} se cortó una vez enviada, su respuesta nunca volvió: si la org lo aceptó, no está en este recuento y ningún archivo lo nombra.",
       "historyBroken_other": "Una llamada de {{formatted}} registros de {{object}} se cortó una vez enviada, su respuesta nunca volvió: los que la org aceptó no están en este recuento y ningún archivo los nombra.",
       "historyShow": "Mostrar",

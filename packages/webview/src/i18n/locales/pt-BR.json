@@ -1254,6 +1254,8 @@
       "historyUnfinished": "parcial: o seed parou antes de terminar — a janela foi fechada ou a extensão parou — e lista o que a org tinha confirmado até então: os registros de uma chamada ainda em andamento podem estar na org sem aparecer",
       "historyInFlight_one": "Ele parou enquanto gravava {{formatted}} registro de {{object}}: se a org o aceitou, ele não está nesta contagem, e uma remoção só o inclui depois que a chamada responder.",
       "historyInFlight_other": "Ele parou enquanto gravava {{formatted}} registros de {{object}}: os que a org aceitou não estão nesta contagem, e uma remoção só os inclui depois que a chamada responder.",
+      "historyInFlightCall_one": "Ele parou enquanto gravava {{formatted}} registro de {{object}}: se a org o aceitou, ele não está nesta contagem. Remova este seed com “Varrer primeiro” marcado: a varredura o procura na janela da chamada e resolve a chamada quando nada dela resta lá.",
+      "historyInFlightCall_other": "Ele parou enquanto gravava {{formatted}} registros de {{object}}: os que a org aceitou não estão nesta contagem. Remova este seed com “Varrer primeiro” marcado: a varredura os procura na janela da chamada e resolve a chamada quando nada dela resta lá.",
       "historyBroken_one": "Uma chamada de {{formatted}} registro de {{object}} caiu depois de enviada, sem resposta: se a org o aceitou, ele não está nesta contagem, e nenhum arquivo o nomeia.",
       "historyBroken_other": "Uma chamada de {{formatted}} registros de {{object}} caiu depois de enviada, sem resposta: os que a org aceitou não estão nesta contagem, e nenhum arquivo os nomeia.",
       "historyShow": "Mostrar",

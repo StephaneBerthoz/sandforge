@@ -1254,6 +1254,8 @@
       "historyUnfinished": "partial: the seed stopped before it ended — its window closed, or the extension stopped — and lists what the org had confirmed by then: records of a call still under way may be in the org unlisted",
       "historyInFlight_one": "It stopped while it was writing {{formatted}} {{object}} record: if the org took it, it is not in this count, and a removal takes it only once the call has answered.",
       "historyInFlight_other": "It stopped while it was writing {{formatted}} {{object}} records: those the org took are not in this count, and a removal takes them only once the call has answered.",
+      "historyInFlightCall_one": "It stopped while it was writing {{formatted}} {{object}} record: if the org took it, it is not in this count. Remove this seed with “Sweep first” ticked: the sweep looks for it in the call's window, and settles the call once nothing of it is left there.",
+      "historyInFlightCall_other": "It stopped while it was writing {{formatted}} {{object}} records: those the org took are not in this count. Remove this seed with “Sweep first” ticked: the sweep looks for them in the call's window, and settles the call once nothing of it is left there.",
       "historyBroken_one": "A call of {{formatted}} {{object}} record broke once it was out, its answer never back: if the org took it, it is not in this count, and no file names it.",
       "historyBroken_other": "A call of {{formatted}} {{object}} records broke once it was out, its answer never back: those the org took are not in this count, and no file names them.",
       "historyShow": "Show",
