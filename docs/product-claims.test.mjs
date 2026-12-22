@@ -5470,6 +5470,53 @@ test('the Forge reference and the exit codes say a --sweep-list a sweep would be
 });
 
 /*
+ * A sweep leaves out the records of the other runs it is told the ids of: the
+ * clones, Sync and Seed runs of this machine's command lines. The runs the
+ * audit trail alone names come with no ids, so what they wrote under the
+ * run's records minutes later is made late all the same, and --sweep-late
+ * takes it.
+ */
+test('the Forge reference says --sweep-late leaves the records of the runs it is told the ids of, not those the audit trail alone names', () => {
+  const removalSweep = read(...EXT, 'src', 'bridge', 'handlers', 'removalSweep.ts');
+  for (const action of [
+    'autopilot_execute',
+    'backup_restore',
+    'checkpoint_rewind',
+    'frozen_load',
+  ]) {
+    assert.match(
+      removalSweep,
+      new RegExp(`WRITES_WITH_NO_RUN_FILE[^;]*'${action}'`),
+      `${action} is no longer a run the audit trail alone names — re-point this gate`,
+    );
+  }
+  assert.match(
+    exportedFunction(removalSweep, 'removalSweep.ts', 'auditedRunsOf'),
+    /ids: \[\], idsUntold: true/,
+    'the runs the audit trail alone names now come with their ids — re-point this gate',
+  );
+  const sweep = read('docs', 'forge-reference.md')
+    .split('\n')
+    .find((line) => line.startsWith('`--sweep` precedes the removal'));
+  assert.ok(sweep, 'docs/forge-reference.md no longer has its paragraph on --sweep');
+  assert.doesNotMatch(
+    sweep,
+    /`--sweep-late` takes the first, never a record another run of this machine wrote/,
+    'the Forge reference still says --sweep-late never takes what another run of this machine wrote',
+  );
+  assert.match(
+    sweep,
+    /`--sweep-late` takes the first, but not what a clone, a Sync or a Seed run of this machine's command lines wrote/,
+    'the Forge reference no longer says which runs --sweep-late leaves the records of',
+  );
+  assert.match(
+    sweep,
+    /an Autopilot copy, a restore, a rewind or a Frozen load[^.]*the audit trail names them without their records[^.]*takes/,
+    'the Forge reference no longer says --sweep-late takes what the runs the audit trail alone names wrote',
+  );
+});
+
+/*
  * A sample of the whole org copies what fits a target too small for every
  * record: the pages say what it keeps, how it is drawn and what it may take,
  * and each figure they give is read here from the code that applies it, so
