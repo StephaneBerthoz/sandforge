@@ -1,4 +1,5 @@
 import { isCataloguedErrorCode, translateError } from '@sandforge/shared';
+import type { AuthMethod, ConnectionSymptoms } from '@sandforge/shared';
 
 /**
  * The bug form of the repository (`.github/ISSUE_TEMPLATE/bug_report.yml`),
@@ -9,14 +10,18 @@ const ISSUE_FORM_URL = 'https://github.com/StephaneBerthoz/sandforge/issues/new'
 /** Where a run that worked is said, in the repository's Discussions. */
 export const DISCUSSIONS_URL = 'https://github.com/StephaneBerthoz/sandforge/discussions';
 
+/** What to check when no org connects: the first thing the page points at, before a report. */
+export const CONNECTION_HELP_URL =
+  'https://github.com/StephaneBerthoz/sandforge/blob/master/docs/faq.md#cannot-connect-to-org';
+
 /** The reviews of the extension's Marketplace page. */
 export const MARKETPLACE_REVIEW_URL =
   'https://marketplace.visualstudio.com/items?itemName=StephaneBerthoz.sandforge&ssr=false#review-details';
 
 /**
  * The only parameters the address ever carries: the form, its title, and the
- * fields of the bug form a run can fill. A field outside this list never
- * reaches the address, whatever a caller passes.
+ * fields of the bug form a run or a failed connection can fill. A field
+ * outside this list never reaches the address, whatever a caller passes.
  */
 export const ISSUE_FORM_FIELDS: readonly string[] = [
   'template',
@@ -27,6 +32,7 @@ export const ISSUE_FORM_FIELDS: readonly string[] = [
   'sfcli',
   'module',
   'orgtype',
+  'steps',
   'actual',
 ];
 
@@ -40,11 +46,14 @@ const FORM_MODULES = [
   'Compare',
   'DataOps',
   'Automation',
-  'Migration',
+  'SFDMU Import',
   'Autopilot',
+  'Checkpoints',
+  'Back into service',
   'AI Assistant',
   'Orgs / connection',
   'Reports',
+  'Command line or MCP',
   'Other',
 ] as const;
 
@@ -98,6 +107,54 @@ export interface ReportHost {
   os?: string;
   sfcli?: string;
 }
+
+/** What the host adds for a connection that failed: a count, and a yes or no. */
+export interface ConnectionHost extends ReportHost {
+  sfInstalls?: number;
+  proxy?: boolean;
+}
+
+/** What a report may say of a connection that failed. Its message stays out. */
+export interface ConnectionReportFacts extends Partial<ConnectionSymptoms> {
+  /** The way in that was tried; none when the CLI was missing before a click. */
+  method?: AuthMethod | null;
+  code?: string | null;
+  /** Codes read in the org's words: kept only when the error catalogue explains them. */
+  codesRead?: readonly string[];
+}
+
+/**
+ * The codes a connection fails with that the report may name. SandForge
+ * writes them and the error catalogue holds none of them, so the filter that
+ * keeps an alias in capitals out dropped them too.
+ */
+const CONNECTION_CODES: readonly string[] = [
+  'SFDX_IMPORT_FAILED',
+  'OAUTH_WEB_FAILED',
+  'OAUTH_DEVICE_FAILED',
+  'JWT_LOGIN_FAILED',
+  'AUTH_FAILED',
+  'SF_CLI_NOT_FOUND',
+  'SF_CLI_TIMED_OUT',
+  'REQUEST_TIMED_OUT',
+];
+
+/**
+ * Whether a connection that failed is one to report: a code of the list, or
+ * none. Any other refuses what was typed, and says how to type it.
+ */
+export function isConnectionFailure(code: string | null | undefined): boolean {
+  return code === undefined || code === null || CONNECTION_CODES.includes(code);
+}
+
+/** The buttons of the Organizations page, in the form's language. */
+const METHOD_BUTTONS: Readonly<Record<AuthMethod, string>> = {
+  sfdx_import: 'Import from Salesforce CLI',
+  oauth_web: 'Log in with your browser',
+  usernamePassword: 'Username / Password',
+  jwt: 'JWT Bearer',
+  oauth_device: 'OAuth (Device)',
+};
 
 /** A version as VS Code and the extension print it. */
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
@@ -237,6 +294,11 @@ export function issueUrlOf(facts: RunReportFacts, host: ReportHost, version?: st
     ['orgtype', oneOf(facts.orgType, FORM_ORG_TYPES)],
     ['actual', body.join('\n')],
   ];
+  return addressOf(fields);
+}
+
+/** The form's address with the fields that hold something and are of its list. */
+function addressOf(fields: ReadonlyArray<[string, string | undefined]>): string {
   const url = new URL(ISSUE_FORM_URL);
   for (const [field, value] of fields) {
     if (value !== undefined && ISSUE_FORM_FIELDS.includes(field)) {
@@ -244,6 +306,65 @@ export function issueUrlOf(facts: RunReportFacts, host: ReportHost, version?: st
     }
   }
   return url.toString();
+}
+
+/** A yes, a no, or that it was not read. */
+function yesOrNo(value: boolean | undefined): string {
+  return value === undefined ? 'not read' : value === true ? 'yes' : 'no';
+}
+
+/**
+ * The address of the bug form for a connection that failed: the page where
+ * people stop has nothing to count, and the reports that came of it lacked
+ * the three answers that find the cause. They are asked in the steps, the
+ * first filled in when a button was clicked. The rest is enumerated facts, a
+ * number and a yes or no: never the message, which names folders and users.
+ *
+ * @param facts - The failure, as the page knows it.
+ * @param host - What the extension host says of itself; empty until it answers.
+ * @param version - The extension's version.
+ */
+export function connectionIssueUrlOf(
+  facts: ConnectionReportFacts,
+  host: ConnectionHost,
+  version?: string,
+): string {
+  const code =
+    oneOf(facts.code, CONNECTION_CODES) ??
+    cataloguedOf([...(facts.code ? [facts.code] : []), ...(facts.codesRead ?? [])])[0];
+  const button = facts.method ? METHOD_BUTTONS[facts.method] : undefined;
+  const installs = host.sfInstalls;
+  return addressOf([
+    ['template', 'bug_report.yml'],
+    ['title', `[Bug]: connection failed${code ? ` (${code})` : ''}`],
+    ['version', shaped(version, VERSION)],
+    ['vscode', shaped(host.vscode, EDITOR_VERSION)],
+    ['os', oneOf(host.os, FORM_SYSTEMS)],
+    ['sfcli', shaped(host.sfcli, SF_CLI_VERSION)],
+    ['module', 'Orgs / connection'],
+    [
+      'steps',
+      [
+        `1. Which button did you click? ${button ?? ''}`.trimEnd(),
+        '2. In a terminal of this same window (Terminal > New Terminal), does "sf org list" show your orgs? yes / no',
+        '3. Is there a company proxy, or a security tool that watches programs, on this machine? yes / no / not sure',
+      ].join('\n'),
+    ],
+    [
+      'actual',
+      [
+        'The connection failed.',
+        ...(code ? [`Error code: ${code}`] : []),
+        `Folders of the PATH that hold sf: ${installs === undefined ? 'not read' : countOf(installs)}`,
+        `The CLI printed nothing: ${yesOrNo(facts.noOutput)}`,
+        `A time limit was reached: ${yesOrNo(facts.timeLimit)}`,
+        `A proxy variable is set: ${yesOrNo(host.proxy)}`,
+        '',
+        'Filled by SandForge\'s "Report this connection problem": no path, org alias, username or ' +
+          'error message was put in this form; add the error message if it holds nothing you would not share.',
+      ].join('\n'),
+    ],
+  ]);
 }
 
 /**

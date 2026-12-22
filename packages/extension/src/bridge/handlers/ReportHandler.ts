@@ -1,5 +1,6 @@
 import type { HandlerDeps, DomainHandler, InboundRequest } from './HandlerTypes.js';
 import { buildResponse } from './HandlerTypes.js';
+import { hasProxyVariable, locateSf, sfInstallsIn } from '../../core/connection/sfEnvironment.js';
 import { OnboardingService } from '../../core/onboarding/OnboardingService.js';
 
 /** Message types handled by ReportHandler. */
@@ -36,6 +37,10 @@ export interface ReportHostFacts {
   keptCliLine: () => string | undefined;
   /** The connection's check of the CLI, which keeps the line it printed. */
   checkCli: () => Promise<unknown>;
+  /** In how many folders of the window's PATH an `sf` is found. */
+  sfInstalls: () => Promise<number>;
+  /** Whether a proxy variable is set where the extension runs. */
+  proxySet: () => boolean;
   /** Where the review's ask is recorded on the machine; undefined when nowhere. */
   globalState: () => GlobalStateSlice | undefined;
 }
@@ -58,15 +63,17 @@ function hostFactsOf(deps: HandlerDeps): ReportHostFacts {
     },
     keptCliLine: () => deps.sfdxBridge.cliVersionLine(),
     checkCli: () => deps.sfdxBridge.isCliAvailable(),
+    sfInstalls: async () => sfInstallsIn(await locateSf()),
+    proxySet: () => hasProxyVariable(),
     globalState: () => deps.services?.context.globalState,
   };
 }
 
-/** Whether the request asks for an answer that waits for the CLI's line. */
-function waitsForCli(msg: InboundRequest): boolean {
+/** Whether the request asks for more than the host says at once: the CLI's line, or a connection's facts. */
+function asks(msg: InboundRequest, wanted: 'cli' | 'connection'): boolean {
   const payload = 'payload' in msg ? msg.payload : undefined;
-  return typeof payload === 'object' && payload !== null && 'cli' in payload
-    ? payload.cli === true
+  return typeof payload === 'object' && payload !== null && wanted in payload
+    ? (payload as Record<string, unknown>)[wanted] === true
     : false;
 }
 
@@ -84,6 +91,8 @@ function waitsForCli(msg: InboundRequest): boolean {
  * line. One answer waited for the CLI, which took 13 s to say its version on
  * a managed laptop: a click in the meantime opened the form without the
  * editor's version and the system, which it requires and the host knows.
+ * Asked with `connection: true`, it adds how many `sf` the window's PATH
+ * holds and whether a proxy variable is set, by a count and a yes or no.
  *
  * `report:review:claim` answers yes once on the machine — recorded in the
  * global state, which stays on it — and no ever after, from any window.
@@ -145,17 +154,28 @@ export class ReportHandler implements DomainHandler {
     return this.knownCliLine();
   }
 
+  /** What tells the causes of a failed connection apart; nothing of a search that could not run. */
+  private async connectionFacts(): Promise<{ sfInstalls?: number; proxy?: boolean }> {
+    const sfInstalls = await this.facts.sfInstalls().catch(() => undefined);
+    return {
+      ...(sfInstalls !== undefined ? { sfInstalls } : {}),
+      proxy: this.facts.proxySet(),
+    };
+  }
+
   private async handleContext(msg: InboundRequest): Promise<void> {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
-    const [vscode, sfcli] = await Promise.all([
+    const [vscode, sfcli, connection] = await Promise.all([
       this.facts.editorVersion().catch(() => undefined),
-      waitsForCli(msg) ? this.cliLine() : this.knownCliLine(),
+      asks(msg, 'cli') ? this.cliLine() : this.knownCliLine(),
+      asks(msg, 'connection') ? this.connectionFacts() : {},
     ]);
     const os = FORM_SYSTEMS[this.facts.platform];
     const response = buildResponse(this.deps, msg, 'report:context:response', {
       ...(vscode ? { vscode } : {}),
       ...(os ? { os } : {}),
       ...(sfcli ? { sfcli } : {}),
+      ...connection,
     });
     this.deps.broker.replyToRequester(response);
     this.deps.log(`[TX] ${response.type} id=${response.id}`);

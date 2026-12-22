@@ -102,7 +102,7 @@ const issueUrl = read(...ISSUE_URL);
 
 test('the bug form is read: its lists and their options', () => {
   // A reader that found nothing would let every comparison below pass.
-  for (const id of ['version', 'vscode', 'os', 'sfcli', 'module', 'orgtype', 'actual']) {
+  for (const id of ['version', 'vscode', 'os', 'sfcli', 'module', 'orgtype', 'steps', 'actual']) {
     assert.ok(form.has(id), `the form declares ${id}`);
   }
   assert.ok(form.get('module').options.length > 5);
@@ -136,6 +136,42 @@ test('the link takes for each list exactly the options the bug form offers', () 
   }
 });
 
+/** The modules of the page whose name on screen is not the form's. */
+const FORM_NAMES = { compare: 'Compare', orgs: 'Orgs / connection' };
+/** The tools of the panel, which are no module to report: the form's Other. */
+const TOOLS = new Set(['home', 'help', 'settings']);
+
+test('the bug form lists every module of the panel, and the command line', () => {
+  // Checkpoints and Back into service had their page, and no option here.
+  const routes = [
+    ...read('packages', 'webview', 'src', 'navigation', 'navGroups.tsx').matchAll(
+      /\bid: '([a-z]+)',\s+labelKey: 'nav\.([a-z]+)'/g,
+    ),
+  ].map((found) => found[2]);
+  assert.ok(routes.includes('checkpoint') && routes.includes('recovery') && routes.length > 12);
+  const names = JSON.parse(read('packages', 'webview', 'src', 'i18n', 'locales', 'en.json')).nav;
+  const options = form.get('module').options;
+  const missing = routes
+    .filter((route) => !TOOLS.has(route))
+    .map((route) => FORM_NAMES[route] ?? names[route])
+    .filter((name) => !options.includes(name));
+  assert.deepEqual(missing, [], `modules the bug form does not list: ${missing}`);
+  assert.ok(options.includes('Command line or MCP'));
+});
+
+test('the connection report names each button as the Organizations page does', () => {
+  const auth = JSON.parse(read('packages', 'webview', 'src', 'i18n', 'locales', 'en.json')).auth;
+  assert.deepEqual(
+    sorted(valuesOf(issueUrl, 'METHOD_BUTTONS')),
+    sorted([auth.sfdxImport, auth.oauthWeb, auth.usernamePassword, auth.jwt, auth.oauthDevice]),
+  );
+});
+
+test('the connection report opens the FAQ at an entry it has', () => {
+  assert.match(issueUrl, /docs\/faq\.md#cannot-connect-to-org/);
+  assert.match(read('docs', 'faq.md'), /^### Cannot connect to org$/m);
+});
+
 test('the extension names the systems as the bug form lists them', () => {
   const said = valuesOf(read(...REPORT_HANDLER), 'FORM_SYSTEMS');
   assert.deepEqual(sorted(said), sorted(form.get('os').options));
@@ -156,11 +192,15 @@ const LOCALES = {
 
 test('the note beside the link says nothing is published, not that nothing is sent', () => {
   for (const [locale, words] of Object.entries(LOCALES)) {
-    const note = JSON.parse(read('packages', 'webview', 'src', 'i18n', 'locales', `${locale}.json`))
-      .report?.thisRunNote;
-    assert.equal(typeof note, 'string', `${locale}: report.thisRunNote`);
-    assert.doesNotMatch(note, words.before, `${locale}: ${note}`);
-    assert.match(note, words.now, `${locale}: ${note}`);
+    const { report } = JSON.parse(
+      read('packages', 'webview', 'src', 'i18n', 'locales', `${locale}.json`),
+    );
+    for (const key of ['thisRunNote', 'connectionNote']) {
+      const note = report?.[key];
+      assert.equal(typeof note, 'string', `${locale}: report.${key}`);
+      assert.doesNotMatch(note, words.before, `${locale}: ${note}`);
+      assert.match(note, words.now, `${locale}: ${note}`);
+    }
   }
 });
 

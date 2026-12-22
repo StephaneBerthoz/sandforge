@@ -836,10 +836,10 @@ test('the connect step names only the badges an org card shows, in six languages
     const file = `connect-org${locale === 'en' ? '' : `.nls.${locale}`}.md`;
     const body = read(...EXT, 'walkthrough', file);
     // The badges are named in capitals, in the parenthesis after the badge's word.
-    // UAT is a sandbox's use, in the production sentence, not a badge.
+    // UAT is a sandbox's use, in the production sentence, not a badge, and VS is VS Code.
     const named = [...body.matchAll(/\b[A-Z]{2,}(?: PRO)?\b/g)]
       .map((m) => m[0])
-      .filter((word) => !['PATH', 'CLI', 'OAuth', 'SF', 'UAT'].includes(word));
+      .filter((word) => !['PATH', 'CLI', 'OAuth', 'SF', 'UAT', 'VS'].includes(word));
     const unknown = named.filter((word) => !badges.includes(word));
     if (unknown.length > 0) offenders.push(`${file}: ${[...new Set(unknown)].join(', ')}`);
     if (!named.includes('DEVELOPER'))
@@ -859,9 +859,15 @@ test('the connect step names only the badges an org card shows, in six languages
  */
 test('anchor: the browser login refuses without the CLI, like the import does', () => {
   const handler = read(...EXT, 'src', 'bridge', 'handlers', 'OrgHandler.ts');
-  const refusals = handler.match(/failConnect\(\s*msg,\s*SF_CLI_MISSING_MESSAGE/g) ?? [];
-  assert.ok(
-    refusals.length >= 2,
+  // Every way in that runs the CLI refuses through one check, which says it is missing.
+  assert.match(handler, /failConnect\(\s*msg,\s*SF_CLI_MISSING_MESSAGE/);
+  const refusing = [
+    'Importing orgs from the CLI needs it.',
+    'OAuth web login runs through it.',
+  ].filter((why) => handler.includes(`requireCli(msg, '${why}')`));
+  assert.equal(
+    refusing.length,
+    2,
     'only one path refuses for want of the CLI now — if OAuth no longer needs it, the ' +
       'prerequisite below applies to the import alone and has to be rewritten',
   );
@@ -869,11 +875,6 @@ test('anchor: the browser login refuses without the CLI, like the import does', 
     read('packages', 'shared', 'src', 'constants', 'defaults.ts'),
     /SF_CLI_MISSING_MESSAGE = 'Salesforce CLI \(sf\) not found on PATH\.'/,
     'the refusal both paths share no longer says the CLI is missing — re-read this anchor',
-  );
-  assert.match(
-    handler,
-    /OAuth web login runs through it/,
-    'the OAuth path no longer says it needs the CLI — re-read this anchor',
   );
 });
 

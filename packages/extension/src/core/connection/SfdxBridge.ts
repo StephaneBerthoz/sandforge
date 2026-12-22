@@ -17,6 +17,7 @@ import {
   describeSfVariables,
   locateSf,
   sfChildEnv,
+  sfInstallsIn,
   withoutPersonalDetails,
 } from './sfEnvironment.js';
 import type { SfLocation } from './sfEnvironment.js';
@@ -407,8 +408,7 @@ function emptyOrgListMessage(
 ): string {
   const said = quoted(first.stderr);
   const which = process.platform === 'win32' ? 'where.exe sf' : 'which -a sf';
-  // npm puts sf, sf.cmd and sf.ps1 side by side: one install, counted once.
-  const folders = new Set(location.sf.map((path) => path.replace(/[\\/][^\\/]*$/, ''))).size;
+  const folders = sfInstallsIn(location);
   const runs = location.runs
     ? `This window runs ${location.runs}${
         folders > 1 ? ` (sf is found in ${folders} folders of its PATH)` : ''

@@ -90,6 +90,13 @@ export function describeSfVariables(hostEnv: NodeJS.ProcessEnv = process.env): s
   );
 }
 
+/** Whether the host holds a proxy variable, in capitals or not, which `sf` goes through. */
+export function hasProxyVariable(hostEnv: NodeJS.ProcessEnv = process.env): boolean {
+  return Object.entries(hostEnv).some(
+    ([name, value]) => /^(?:HTTPS?|ALL)_PROXY$/i.test(name) && (value ?? '') !== '',
+  );
+}
+
 /** The name the user signed in to the machine with, or '' when it cannot be read. */
 export function currentUserName(): string {
   try {
@@ -154,6 +161,14 @@ export interface SfLocation {
   runs?: string;
   /** Why the search could not run, when it could not. */
   failure?: string;
+}
+
+/**
+ * In how many folders an `sf` was found. npm puts sf, sf.cmd and sf.ps1 side
+ * by side: one install, counted once.
+ */
+export function sfInstallsIn(location: Pick<SfLocation, 'sf'>): number {
+  return new Set(location.sf.map((path) => path.replace(/[\\/][^\\/]*$/, ''))).size;
 }
 
 /** The first of `paths` the shell would start, as {@link SfLocation.runs} says. */

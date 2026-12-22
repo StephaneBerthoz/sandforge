@@ -3,6 +3,8 @@ import {
   DISCUSSIONS_URL,
   ISSUE_FORM_FIELDS,
   MARKETPLACE_REVIEW_URL,
+  connectionIssueUrlOf,
+  isConnectionFailure,
   issueUrlOf,
   reportedObjectsOf,
   type RunReportFacts,
@@ -94,7 +96,7 @@ describe('issueUrlOf', () => {
     expect(query.sfcli).toBe(line);
   });
 
-  it('lists the form, its title and the seven fields it fills, and no other parameter', () => {
+  it('lists the form, its title and the eight fields it fills, and no other parameter', () => {
     // That each is a field of the bug form, and each list option one of its
     // options, is read from the form itself by docs/report-this-run-claims.test.mjs.
     expect([...ISSUE_FORM_FIELDS].sort()).toEqual(
@@ -104,6 +106,7 @@ describe('issueUrlOf', () => {
         'orgtype',
         'os',
         'sfcli',
+        'steps',
         'template',
         'title',
         'version',
@@ -232,5 +235,83 @@ describe('the review links', () => {
     expect(MARKETPLACE_REVIEW_URL).toBe(
       'https://marketplace.visualstudio.com/items?itemName=StephaneBerthoz.sandforge&ssr=false#review-details',
     );
+  });
+});
+
+/*
+ * A connection that failed: only the closed codes, a count and yes or no. The
+ * hostile facts are what the page and the host could be made to hand over.
+ */
+describe('connectionIssueUrlOf', () => {
+  it('asks the three questions, the button filled in, and says the facts by a count and a yes or no', () => {
+    const query = queryOf(
+      connectionIssueUrlOf(
+        { method: 'oauth_web', code: 'OAUTH_WEB_FAILED', noOutput: true, timeLimit: false },
+        { vscode: '1.106.0', os: 'Windows', sfInstalls: 2, proxy: true },
+        '1.91.0',
+      ),
+    );
+    expect(Object.keys(query).every((key) => ISSUE_FORM_FIELDS.includes(key))).toBe(true);
+    expect(query).toMatchObject({
+      template: 'bug_report.yml',
+      title: '[Bug]: connection failed (OAUTH_WEB_FAILED)',
+      version: '1.91.0',
+      vscode: '1.106.0',
+      os: 'Windows',
+      module: 'Orgs / connection',
+    });
+    const steps = query.steps.split('\n');
+    expect(steps).toHaveLength(3);
+    expect(steps[0]).toBe('1. Which button did you click? Log in with your browser');
+    expect(steps[1]).toContain('terminal of this same window');
+    expect(steps[1]).toContain('"sf org list"');
+    expect(steps[2]).toContain('proxy');
+    expect(query.actual).toContain('Folders of the PATH that hold sf: 2');
+    expect(query.actual).toContain('The CLI printed nothing: yes');
+    expect(query.actual).toContain('A time limit was reached: no');
+    expect(query.actual).toContain('A proxy variable is set: yes');
+  });
+
+  it('names each code a connection fails with, which the catalogue does not hold', () => {
+    for (const code of [
+      'SFDX_IMPORT_FAILED',
+      'OAUTH_WEB_FAILED',
+      'OAUTH_DEVICE_FAILED',
+      'JWT_LOGIN_FAILED',
+      'AUTH_FAILED',
+      'SF_CLI_NOT_FOUND',
+      'SF_CLI_TIMED_OUT',
+      'REQUEST_TIMED_OUT',
+    ]) {
+      expect(queryOf(connectionIssueUrlOf({ code }, {})).actual).toContain(`Error code: ${code}`);
+      expect(isConnectionFailure(code)).toBe(true);
+    }
+    // A login URL typed wrong is refused with how to type it: nothing to report.
+    expect(isConnectionFailure('INVALID_LOGIN_URL')).toBe(false);
+  });
+
+  it('lets no alias, username, path or Id into the address, whatever it is handed', () => {
+    const path = 'C:\\Users\\jane\\AppData\\sf.cmd';
+    const url = connectionIssueUrlOf(
+      { code: 'ACME_UAT_FULL', codesRead: [ALIAS, ACCOUNT], method: path as never },
+      {
+        ...hostileHost,
+        sfInstalls: path as unknown as number,
+        proxy: 'http://jane@proxy' as unknown as boolean,
+      },
+      `1.91.0 ${EMAIL}`,
+    );
+    const readable = readableOf(url);
+    for (const word of [...HOSTILE, 'Users', 'proxy:', 'http://jane']) {
+      expect(readable).not.toContain(word);
+    }
+    expect(queryOf(url).title).toBe('[Bug]: connection failed');
+    expect(queryOf(url).steps.split('\n')[0]).toBe('1. Which button did you click?');
+  });
+
+  it('leaves what was not read said as not read', () => {
+    const query = queryOf(connectionIssueUrlOf({ code: 'SFDX_IMPORT_FAILED' }, {}));
+    expect(query.actual).toContain('Folders of the PATH that hold sf: not read');
+    expect(query.actual).toContain('A proxy variable is set: not read');
   });
 });

@@ -10261,6 +10261,9 @@
   "report": {
     "thisRun": "Relatar esta execução",
     "thisRunNote": "O GitHub abre o formulário de bug; o endereço leva versões, contagens e códigos de erro, nenhum valor da sua org, e nada é publicado até você enviá-lo.",
+    "connectionHelp": "Ainda não conecta? Veja o que verificar",
+    "connection": "Relatar este problema de conexão",
+    "connectionNote": "O GitHub abre o formulário de bug com três perguntas. O endereço leva versões, o código do erro, quantos sf foram encontrados e se há um proxy, nunca a mensagem nem um caminho, e nada é publicado até você enviar.",
     "worked": "Funcionou na sua org?",
     "discussions": "Conte nas Discussions",
     "marketplace": "Avalie o SandForge no Marketplace"

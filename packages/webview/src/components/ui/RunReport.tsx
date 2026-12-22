@@ -1,12 +1,18 @@
 import React, { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ExternalLink } from 'lucide-react';
+import { connectionSymptomsOf, translateError } from '@sandforge/shared';
+import type { AuthMethod } from '@sandforge/shared';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { cn } from '../../theme';
 import {
+  CONNECTION_HELP_URL,
   DISCUSSIONS_URL,
   MARKETPLACE_REVIEW_URL,
+  connectionIssueUrlOf,
+  isConnectionFailure,
   issueUrlOf,
+  type ConnectionHost,
   type ReportHost,
   type RunReportFacts,
 } from '../../utils/issueUrl';
@@ -73,6 +79,68 @@ export const ReportRunLink: React.FC<ReportRunLinkProps> = ({ facts, testId, cla
     </p>
   );
 };
+
+/** Props of {@link ConnectionHelp}. */
+export interface ConnectionHelpProps {
+  /** The failure as the host answered it: read for its signs here, never put in the address. */
+  message?: string | null;
+  code?: string | null;
+  /** The way in that was tried, when one was. */
+  method?: AuthMethod | null;
+  testId: string;
+  className?: string;
+}
+
+/** The ask of a connection's facts, with the CLI's version: both start a process. */
+const WITH_CONNECTION = { cli: true, connection: true };
+
+/** The two links, for a failure that is one to report. */
+const ConnectionHelpLinks: React.FC<ConnectionHelpProps> = ({
+  message,
+  code,
+  method,
+  testId,
+  className,
+}) => {
+  const { t } = useTranslation();
+  const atOnce = useBridgeQuery<ConnectionHost>('report:context');
+  const withConnection = useBridgeQuery<ConnectionHost>('report:context', WITH_CONNECTION, {
+    timeoutMs: HOST_ANSWER_MS,
+  });
+  const read = message ? translateError(message)?.code : undefined;
+  const href = connectionIssueUrlOf(
+    { method, code, codesRead: read ? [read] : [], ...connectionSymptomsOf(message, code) },
+    { ...atOnce.data, ...withConnection.data },
+    __APP_VERSION__,
+  );
+  return (
+    <div
+      className={cn('flex flex-col gap-1 text-xs text-text-secondary', className)}
+      data-testid={testId}
+    >
+      <p>
+        <OutLink href={CONNECTION_HELP_URL} testId={`${testId}-check`}>
+          {t('report.connectionHelp')}
+        </OutLink>
+      </p>
+      <p>
+        <OutLink href={href} testId={`${testId}-link`}>
+          {t('report.connection')}
+        </OutLink>{' '}
+        {t('report.connectionNote')}
+      </p>
+    </div>
+  );
+};
+
+/**
+ * Under a connection that failed: what to check, then "Report this connection
+ * problem". The reports that came of the page where people stop lacked what
+ * finds the cause, and the page offered no way to report at all. A refusal of
+ * what was typed says how to type it, and has neither.
+ */
+export const ConnectionHelp: React.FC<ConnectionHelpProps> = (props) =>
+  isConnectionFailure(props.code) ? <ConnectionHelpLinks {...props} /> : null;
 
 /** Props of {@link ReviewOnceLine}. */
 export interface ReviewOnceLineProps {

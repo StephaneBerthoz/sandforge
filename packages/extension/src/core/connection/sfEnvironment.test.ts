@@ -2,9 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   describeSfVariables,
   firstLineOf,
+  hasProxyVariable,
   isHostOnlyVariable,
   locateSf,
   sfChildEnv,
+  sfInstallsIn,
   withoutPersonalDetails,
 } from './sfEnvironment';
 
@@ -139,6 +141,32 @@ describe('describeSfVariables', () => {
 
   it('does not count a variable set to nothing as set', () => {
     expect(describeSfVariables({ HTTPS_PROXY: '' })).toContain('set: none of');
+  });
+});
+
+describe('hasProxyVariable', () => {
+  it('sees a proxy variable in capitals or not, and none that is empty', () => {
+    expect(hasProxyVariable(HOST_ENV)).toBe(true);
+    expect(hasProxyVariable({ https_proxy: 'http://proxy.example:8080' })).toBe(true);
+    expect(hasProxyVariable({ HTTPS_PROXY: '', NO_PROXY: 'localhost', PATH: '/usr/bin' })).toBe(
+      false,
+    );
+  });
+});
+
+describe('sfInstallsIn', () => {
+  it('counts the folders, not the three files npm puts in one', () => {
+    expect(
+      sfInstallsIn({
+        sf: [
+          'C:\\Program Files\\sf\\bin\\sf.cmd',
+          '~\\AppData\\Roaming\\npm\\sf',
+          '~\\AppData\\Roaming\\npm\\sf.cmd',
+        ],
+      }),
+    ).toBe(2);
+    expect(sfInstallsIn({ sf: ['/usr/local/bin/sf'] })).toBe(1);
+    expect(sfInstallsIn({ sf: [] })).toBe(0);
   });
 });
 

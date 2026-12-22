@@ -230,6 +230,41 @@ describe('ReportHandler', () => {
     }
   });
 
+  it('says for a connection how many sf were found and whether a proxy is set, and only then', async () => {
+    const sfInstalls = vi.fn().mockResolvedValue(2);
+    handler = build({ sfInstalls, proxySet: () => true });
+    const panel = webview();
+    panel.ask('req-run', 'report:context');
+    await settled();
+    expect(sfInstalls).not.toHaveBeenCalled();
+
+    panel.ask('req-connection', 'report:context', { cli: true, connection: true });
+    await settled();
+    const said = panel.posted.at(-1) as BaseMessage & { payload: unknown };
+    expect(said.payload).toEqual({
+      vscode: '1.106.0',
+      os: 'Linux',
+      sfcli: WSL_CLI_LINE,
+      sfInstalls: 2,
+      proxy: true,
+    });
+  });
+
+  it('leaves the count out when the search for sf cannot run', async () => {
+    handler = build({
+      sfInstalls: () => Promise.reject(new Error('where is not found')),
+      proxySet: () => false,
+    });
+    const panel = webview();
+    panel.ask('req', 'report:context', { connection: true });
+    await settled();
+    expect(answerOf(panel, 'report:context:response')).toEqual({
+      vscode: '1.106.0',
+      os: 'Linux',
+      proxy: false,
+    });
+  });
+
   it('answers without the CLI when the connection cannot be asked', async () => {
     handler = build({
       keptCliLine: () => {

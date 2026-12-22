@@ -9539,6 +9539,9 @@
   "report": {
     "thisRun": "この実行を報告",
     "thisRunNote": "GitHub のバグ報告フォームが開きます。そのアドレスに載るのはバージョン・件数・エラーコードで、組織の値は含まれません。送信するまで何も公開されません。",
+    "connectionHelp": "まだ接続できない場合: 確認すること",
+    "connection": "この接続の問題を報告",
+    "connectionNote": "GitHub のバグ報告フォームが、3 つの質問とともに開きます。アドレスに含まれるのは、バージョン、エラーコード、見つかった sf の数、プロキシ設定の有無だけです。メッセージやパスは含まれず、送信するまで何も公開されません。",
     "worked": "お使いの組織でうまく動きましたか？",
     "discussions": "Discussions で伝える",
     "marketplace": "Marketplace で SandForge を評価する"

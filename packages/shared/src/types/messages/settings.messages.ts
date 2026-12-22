@@ -143,21 +143,31 @@ export interface WhatsNewShowMessage extends BaseMessage {
  * extension host: VS Code's version, the system the host runs on, the first
  * line of `sf --version`. Asked by the link as it shows; nothing of an org.
  * Answered at once, with the CLI's line only when the connection has already
- * read it; with `cli: true`, once the CLI has said its version.
+ * read it; with `cli: true`, once the CLI has said its version. With
+ * `connection: true`, asked by the report of a connection that failed, the
+ * answer also says what tells its causes apart.
  */
 export interface ReportContextRequest extends BaseMessage {
   type: 'report:context';
-  payload?: { cli?: boolean };
+  payload?: { cli?: boolean; connection?: boolean };
 }
 
 /**
  * Each field only when it has the shape the bug form asks for, left out
  * otherwise: `sfcli` when the CLI answered, `os` on the three systems the
- * form lists.
+ * form lists. `sfInstalls` and `proxy` only when asked for a connection: how
+ * many folders of the window's PATH hold an `sf`, and whether a proxy
+ * variable is set. A count and a yes or no: never a path, never a value.
  */
 export interface ReportContextResponse extends BaseMessage {
   type: 'report:context:response';
-  payload: { vscode?: string; os?: 'Windows' | 'macOS' | 'Linux'; sfcli?: string };
+  payload: {
+    vscode?: string;
+    os?: 'Windows' | 'macOS' | 'Linux';
+    sfcli?: string;
+    sfInstalls?: number;
+    proxy?: boolean;
+  };
 }
 
 /**

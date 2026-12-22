@@ -49,6 +49,7 @@ import { DisconnectBackups, DisconnectCheckpoints, useKeptListing } from './Disc
 import { canFill, orgToFill } from '../../utils/orgToFill';
 import { fillIntentOf } from '../../navigation/heroFor';
 import { ErrorExplanation } from '../../components/ui/ErrorExplanation';
+import { ConnectionHelp } from '../../components/ui/runReportParts';
 import { useRecoveryLeads } from '../Home/useRecoveryLeads';
 import { CliOrgPicker, cliOrgChoicesOf } from '../../components/org/CliOrgPicker';
 
@@ -482,12 +483,12 @@ export const OrgManagerPage: React.FC = () => {
   const cliHoldsNoOrg = cli.state === 'found' && cli.orgCount === 0;
   const connectError =
     cliRefusal === undefined ? (connectMutation.error ?? deviceMutation.error) : null;
-  const connectHint = connectError
-    ? bannerHintOf(
-        connectError,
-        connectMutation.error ? connectMutation.errorCode : deviceMutation.errorCode,
-      )
-    : null;
+  const connectErrorCode = connectMutation.error
+    ? connectMutation.errorCode
+    : deviceMutation.errorCode;
+  const connectHint = connectError ? bannerHintOf(connectError, connectErrorCode) : null;
+  /** The way in last tried: a report of its failure names its button. */
+  const [triedMethod, setTriedMethod] = useState<AuthMethod | null>(null);
 
   const connectMutate = connectMutation.mutate;
   const connectReset = connectMutation.reset;
@@ -528,6 +529,7 @@ export const OrgManagerPage: React.FC = () => {
         .getState()
         .orgs.every((org) => org.status !== 'connected');
       setJustConnectedId(null);
+      setTriedMethod(payload.authMethod);
       // The request that is not starting is cleared, so an earlier failure of
       // one method never sits in the banner above an attempt with the other —
       // and a device sign-in still waiting (the empty state and Reconnect can
@@ -945,7 +947,17 @@ export const OrgManagerPage: React.FC = () => {
             checking={cli.checking}
             stillMissing={cli.checkedAgain || cliRefusal !== undefined}
             onCheck={cli.check}
-          />
+          >
+            {/* Once asking again has not helped: the first look at it says
+                what to install, and nothing to report. */}
+            {(cli.checkedAgain || cliRefusal !== undefined) && !cli.checking && (
+              <ConnectionHelp
+                code={cliTrouble === 'timedOut' ? 'SF_CLI_TIMED_OUT' : 'SF_CLI_NOT_FOUND'}
+                method={triedMethod}
+                testId="org-cli-help"
+              />
+            )}
+          </CliStatusNotice>
         )}
         {/* A CLI holding no org is how a first run starts, not a failure:
             said as information, before a click when the CLI already said
@@ -994,6 +1006,13 @@ export const OrgManagerPage: React.FC = () => {
                 Enabled, is refused as soon as SandForge calls it: said by
                 the error catalogue, with what to do. */}
             {connectHint && <ErrorExplanation hint={connectHint} className="mt-1.5" />}
+            <ConnectionHelp
+              message={connectError}
+              code={connectErrorCode}
+              method={triedMethod}
+              testId="org-connect-help"
+              className="mt-1.5"
+            />
           </div>
         )}
 

@@ -23,6 +23,8 @@ The page says which of the two it is: no `sf` was found, with a link to Salesfor
 
 **Check again** asks once more, and the page asks by itself when you come back to it. Just installed the CLI and it is still missing? Quit VS Code completely and open it again: this window started before the install, and keeps the PATH it had then. On Windows, SandForge also looks where Salesforce's installer puts `sf`, so the restart is often not needed.
 
+When a connection still fails, the page links to [what to check](faq.md#cannot-connect-to-org), then to **Report this connection problem**, which opens the bug form on GitHub with the facts that find the cause and three questions to answer. Nothing is published until you submit it.
+
 ## Login URL and My Domain
 
 Log in with your browser, Username/Password, JWT and Device Flow log in through `login.salesforce.com` or `test.salesforce.com`, picked in **Login URL**. For an org that blocks both, pick **Custom domain (My Domain)…** and type its login URL, as Setup → My Domain shows it (for example `https://yourcompany--uat.sandbox.my.salesforce.com`).

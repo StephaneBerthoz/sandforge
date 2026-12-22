@@ -10261,6 +10261,9 @@
   "report": {
     "thisRun": "Diesen Lauf melden",
     "thisRunNote": "GitHub öffnet sein Fehlerformular; seine Adresse enthält Versionen, Anzahlen und Fehlercodes, keinen Wert Ihrer Org, und nichts wird veröffentlicht, bevor Sie es absenden.",
+    "connectionHelp": "Immer noch keine Verbindung? Das können Sie prüfen",
+    "connection": "Dieses Verbindungsproblem melden",
+    "connectionNote": "GitHub öffnet sein Fehlerformular mit drei Fragen. Die Adresse enthält Versionen, den Fehlercode, wie viele sf gefunden wurden und ob ein Proxy gesetzt ist, nie die Meldung oder einen Pfad, und nichts wird veröffentlicht, bevor Sie es absenden.",
     "worked": "Hat es in Ihrer Org funktioniert?",
     "discussions": "Sagen Sie es in Discussions",
     "marketplace": "Bewerten Sie SandForge im Marketplace"

@@ -49,11 +49,14 @@ body:
         - Compare
         - DataOps
         - Automation
-        - Migration
+        - SFDMU Import
         - Autopilot
+        - Checkpoints
+        - Back into service
         - AI Assistant
         - Orgs / connection
         - Reports
+        - Command line or MCP
         - Other
     validations:
       required: true

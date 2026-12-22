@@ -1,7 +1,7 @@
 import { lazy, Suspense, type FC } from 'react';
 import { withEnglish } from '../../i18n/englishNamespaces';
 import { PartBoundary } from './PartBoundary';
-import type { ReportRunLinkProps, ReviewOnceLineProps } from './RunReport';
+import type { ConnectionHelpProps, ReportRunLinkProps, ReviewOnceLineProps } from './RunReport';
 
 /*
  * The report of a run and the review asked once, each fetched with its words
@@ -16,6 +16,12 @@ const LoadedReportRunLink = lazy(() =>
   })),
 );
 
+const LoadedConnectionHelp = lazy(() =>
+  withEnglish(() => import('./RunReport'), ['report'])().then((module) => ({
+    default: module.ConnectionHelp,
+  })),
+);
+
 const LoadedReviewOnceLine = lazy(() =>
   withEnglish(() => import('./RunReport'), ['report'])().then((module) => ({
     default: module.ReviewOnceLine,
@@ -27,6 +33,15 @@ export const ReportRunLink: FC<ReportRunLinkProps> = (props) => (
   <PartBoundary>
     <Suspense fallback={null}>
       <LoadedReportRunLink {...props} />
+    </Suspense>
+  </PartBoundary>
+);
+
+/** Under a connection that failed: what to check, and the bug form with the questions that find the cause. */
+export const ConnectionHelp: FC<ConnectionHelpProps> = (props) => (
+  <PartBoundary>
+    <Suspense fallback={null}>
+      <LoadedConnectionHelp {...props} />
     </Suspense>
   </PartBoundary>
 );

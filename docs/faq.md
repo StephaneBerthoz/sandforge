@@ -52,6 +52,8 @@ Monitor's anomaly scan sends nothing. Telemetry is off by default and, turned on
 
 **Report this run**, under a Seed template run that failed or partly failed, opens the repository's bug form on GitHub in your browser, filled with the extension's, VS Code's and the CLI's versions, the system, the module, the org's type, the error codes and the records written and failed by object: no value, record Id, org alias, username or custom object name, and nothing of the error's message. These are in the address your browser opens, so github.com receives them as it serves the page, as it would from any link; nothing is published until you submit the form there. The CLI's version is the one the extension read when it last checked the CLI; when it has not checked it yet in the window, the link has it run `sf --version`, once per window. The first template run that works on a machine asks once, **Worked on your org?**, with a link to Discussions and one to the Marketplace; VS Code's global state keeps, on the machine, that it was asked, and it is never asked again.
 
+**Report this connection problem**, under a connection that failed on the Organizations page, works the same way with other facts, listed under [Cannot connect to org](#cannot-connect-to-org).
+
 ### How do I update SandForge?
 
 VSCode auto-updates extensions from the Marketplace. For manual updates, go to Extensions (`Ctrl+Shift+X`), find SandForge, and click Update. If you installed from a `.vsix` file, download the latest version and reinstall.
@@ -296,11 +298,15 @@ Yes. SandForge uses Salesforce CLI (`sf`) for authentication and supports all or
 **Solutions:**
 
 1. The page says the Salesforce CLI does not answer, and you have just installed it: click **Check again**. If it is still missing, quit VS Code completely and open it again: this window started before the install, and keeps the PATH it had then. In a WSL, SSH or container window, install the CLI there
-2. Verify your Salesforce CLI is authenticated: `sf org list` should show your org
-3. Re-authenticate if needed: `sf org login web --alias my-sandbox`
-4. For **Import from Salesforce CLI**: make sure the CLI session is not expired. Run `sf org open --target-org my-sandbox` to refresh.
-5. For Username/Password auth: verify your security token is correct (check your email for the token from Salesforce)
-6. Check that your org is accessible (not locked or deactivated)
+2. Open a terminal in the same VS Code window (`Terminal > New Terminal`) and run `sf org list`. If your org is not there, sign in with `sf org login web --alias my-sandbox`, or with **Log in with your browser** on the page
+3. The terminal lists your orgs and SandForge finds none, or says that `sf` printed nothing: VS Code may run another `sf` than the terminal does. Run `where.exe sf` (Windows) or `which -a sf` (macOS, Linux) there. More than one folder means more than one install: remove the old one, or put the right folder first in your PATH, then quit VS Code completely and open it again
+4. Only one `sf`, and it still prints nothing or takes too long: a company proxy or a security tool may stand between VS Code and the CLI. `sf` reaches Salesforce through `HTTPS_PROXY` when that variable is set where VS Code starts. For a security tool, ask who runs it to allow `sf` and `node` when VS Code starts them
+5. Update SandForge to 1.73.1 or later: from that version on, an org list that came back empty is read again another way, and the error names the `sf` that answered
+6. For **Import from Salesforce CLI**: make sure the CLI session is not expired. Run `sf org open --target-org my-sandbox` to refresh
+7. For Username/Password auth: verify your security token is correct (check your email for the token from Salesforce)
+8. Check that your org is accessible (not locked or deactivated)
+
+Still no org? **Report this connection problem**, under the error on the page, opens the bug form with three questions to answer and the facts that find the cause: the versions, the error code, how many `sf` were found, whether the CLI printed nothing or ran out of time, and whether a proxy variable is set. The error message, the paths and your username are not in it.
 
 ### Bulk operations failing
 
