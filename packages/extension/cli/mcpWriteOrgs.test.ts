@@ -120,27 +120,53 @@ describe('writeOrgsOf: what the server is started with', () => {
     );
   });
 
-  it("starts the Claude Code plugin's server on the orgs its person names, none included", () => {
-    const plugin = JSON.parse(
+  /** The Claude Code plugin's manifest, and the line it starts the server with for an answer. */
+  function plugin() {
+    const manifest = JSON.parse(
       readFileSync(join(__dirname, '..', '..', 'cli', '.claude-plugin', 'plugin.json'), 'utf8'),
     ) as {
       userConfig?: Record<string, Record<string, unknown>>;
       mcpServers: Record<string, { args: string[] }>;
     };
-    const args = plugin.mcpServers.sandforge?.args ?? [];
+    const args = manifest.mcpServers.sandforge?.args ?? [];
     const line = (answer: string) =>
       args
         .slice(args.indexOf('mcp') + 1)
         .map((arg) => arg.replace('${user_config.write_orgs}', answer));
+    return { plugin: manifest, args, line };
+  }
 
-    expect(plugin.userConfig?.write_orgs).toMatchObject({ type: 'string', required: true });
-    expect(String(plugin.userConfig?.write_orgs?.description)).toContain(`or ${NO_ORG_WORD}`);
+  it("starts the Claude Code plugin's server on the orgs its person names, none included", () => {
+    const { plugin: manifest, args, line } = plugin();
+
+    expect(manifest.userConfig?.write_orgs).toMatchObject({ type: 'string', required: true });
+    expect(String(manifest.userConfig?.write_orgs?.description)).toContain(`or ${NO_ORG_WORD}`);
     expect(args).toContain('${user_config.write_orgs}');
     expect(read(line('DEV, SCRATCH')).writeOrgs).toMatchObject({
       kind: 'listed',
       orgs: ['DEV', 'SCRATCH'],
     });
     expect(read(line('none')).writeOrgs).toMatchObject({ kind: 'none', why: 'readOnly' });
+  });
+
+  it("says the plugin's setting has no answer when its value came empty or not at all, and where to give it", () => {
+    const { plugin: manifest, line } = plugin();
+    const title = String(manifest.userConfig?.write_orgs?.title);
+
+    // A client that gives no answer: the reference left as the manifest writes it, or nothing.
+    for (const unanswered of ['${user_config.write_orgs}', '']) {
+      const refusal = refusalOf(line(unanswered));
+      expect(refusal, JSON.stringify(unanswered)).toContain(`"${title}" has no answer.`);
+      expect(refusal).toContain('Give it in /config:');
+      expect(refusal).toContain(`separated by commas, or ${NO_ORG_WORD}.`);
+      expect(refusal).toContain(
+        `claude mcp add sandforge -- npx -y sandforge mcp ${WRITE_ORGS_FLAG} <aliases>`,
+      );
+      expect(refusal).toMatch(/The server did not start\.$/);
+    }
+    expect(refusalOf(line('${user_config.write_orgs}'))).not.toContain("no org's alias");
+    // The line the refusal names starts a server that writes where it says.
+    expect(read([WRITE_ORGS_FLAG, 'DEV']).writeOrgs).toMatchObject({ orgs: ['DEV'] });
   });
 
   it('reads the variables as it reads the flags', () => {

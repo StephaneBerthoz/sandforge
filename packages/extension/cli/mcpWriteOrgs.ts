@@ -87,6 +87,18 @@ export interface WriteOrgsRead {
 
 const NOT_STARTED = 'The server did not start.';
 
+/** The title of the Claude Code plugin's setting whose answer it gives `--write-orgs`. */
+const PLUGIN_WRITE_ORGS_TITLE = 'Orgs the agent may write to';
+
+/** How the plugin's setting reaches the line when its client substituted no answer. */
+const PLUGIN_REFERENCE = '${user_config.';
+
+/** Where the person answers the plugin's setting, or starts the server without the plugin. */
+const PLUGIN_ANSWER =
+  'Give it in /config: the aliases of the sandboxes the agent may write to, separated by ' +
+  `commas, or ${NO_ORG_WORD}. A client that does not ask for it adds the server itself: ` +
+  `claude mcp add sandforge -- npx -y sandforge mcp ${WRITE_ORGS_FLAG} <aliases>.`;
+
 /** `DEV`, `DEV and SB`, `DEV, SB and UAT`. */
 function listed(words: readonly string[]): string {
   return words.length < 2
@@ -111,6 +123,14 @@ function namesNoOrg(list: string): boolean {
 
 /** The orgs a list names, each once, in its order: or why it is refused. */
 function orgsOf(lists: readonly string[], named: string): { orgs: string[] } | { refusal: string } {
+  // A client that started the plugin's server without asking its setting, or before it was answered.
+  if (lists.some((list) => list.includes(PLUGIN_REFERENCE))) {
+    return {
+      refusal:
+        `The SandForge plugin's setting "${PLUGIN_WRITE_ORGS_TITLE}" has no answer. ` +
+        `${PLUGIN_ANSWER} ${NOT_STARTED}`,
+    };
+  }
   const orgs: string[] = [];
   for (const word of lists.flatMap((list) => list.split(','))) {
     const org = word.trim();
@@ -133,9 +153,15 @@ function orgsOf(lists: readonly string[], named: string): { orgs: string[] } | {
     if (!orgs.includes(org)) orgs.push(org);
   }
   if (orgs.length === 0) {
+    // The plugin gives its setting on the line: an answer its client left empty reads so.
+    const fromPlugin =
+      named === WRITE_ORGS_FLAG
+        ? `If the SandForge plugin started the server, its setting "${PLUGIN_WRITE_ORGS_TITLE}" ` +
+          `has no answer. ${PLUGIN_ANSWER} Otherwise, name`
+        : 'Name';
     return {
       refusal:
-        `${named} names no org: name the aliases of the orgs the server may write to, ` +
+        `${named} names no org. ${fromPlugin} the aliases of the orgs the server may write to, ` +
         `separated by commas, or give ${READ_ONLY_FLAG} (${READ_ONLY_VARIABLE}=1) for none. ` +
         NOT_STARTED,
     };
