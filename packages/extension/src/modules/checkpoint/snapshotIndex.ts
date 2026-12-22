@@ -59,7 +59,7 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { open, readFile, rename, rm, stat, type FileHandle } from 'node:fs/promises';
+import { open, readFile, rename, rm, stat, truncate, type FileHandle } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import * as z from 'zod';
 import { canonicalRecordId } from '../../core/common/existingRecordMatch.js';
@@ -631,6 +631,52 @@ async function syncFolder(dir: string): Promise<void> {
   }
 }
 
+/** Bytes read back from the end of a list to find where its last whole line ends: a line takes 200 at most. */
+const LIST_TAIL_BYTES = 4_096;
+
+/**
+ * Cut off what a crash left of a line at the end of `file`: the next line
+ * added would join it, and the two read as one that is damaged, which refused
+ * every preview, rewind and undo of the checkpoint after it.
+ */
+async function dropTornLine(file: string): Promise<void> {
+  let handle: FileHandle;
+  try {
+    handle = await open(file, 'r');
+  } catch (err: unknown) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
+    throw err;
+  }
+  let whole: number;
+  try {
+    const { size } = await handle.stat();
+    const tail = Buffer.alloc(Math.min(size, LIST_TAIL_BYTES));
+    const { bytesRead } = await handle.read(tail, 0, tail.length, size - tail.length);
+    const end = tail.subarray(0, bytesRead).lastIndexOf('\n') + 1;
+    // A line longer than the tail is no line of a list: its read says so.
+    if (end === tail.length || (end === 0 && size > tail.length)) return;
+    whole = size - tail.length + end;
+  } finally {
+    await handle.close();
+  }
+  await truncate(file, whole);
+}
+
+/** Add whole lines to a list of a checkpoint's folder, flushed to the disk, its owner's alone to read. */
+async function appendLines(file: string, text: string): Promise<void> {
+  await dropTornLine(file);
+  const handle = await open(file, 'a', CHECKPOINT_FILE_MODE);
+  let made = false;
+  try {
+    made = (await handle.stat()).size === 0;
+    await handle.appendFile(text, 'utf8');
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+  if (made) await syncFolder(dirname(file));
+}
+
 /**
  * The records of a checkpoint's snapshot a rewind made again, each Id it had
  * paired with the Id it has now, every object together: an Id names one
@@ -706,20 +752,10 @@ export class Recreated {
    */
   static async add(folder: CheckpointFolder, pairs: readonly RecreatedPair[]): Promise<void> {
     if (pairs.length === 0) return;
-    const file = recreatedFileOf(folder);
     const text = pairs
       .map(({ objectApiName, from, to }) => `${JSON.stringify({ objectApiName, from, to })}\n`)
       .join('');
-    const handle = await open(file, 'a', CHECKPOINT_FILE_MODE);
-    let made = false;
-    try {
-      made = (await handle.stat()).size === 0;
-      await handle.appendFile(text, 'utf8');
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
-    if (made) await syncFolder(dirname(file));
+    await appendLines(recreatedFileOf(folder), text);
   }
 
   /** Whether no record was made again. */
@@ -823,18 +859,8 @@ export class NotInBin {
     ids: readonly string[],
   ): Promise<void> {
     if (ids.length === 0) return;
-    const file = notInBinFileOf(folder);
     const text = ids.map((id) => `${JSON.stringify({ objectApiName, id })}\n`).join('');
-    const handle = await open(file, 'a', CHECKPOINT_FILE_MODE);
-    let made = false;
-    try {
-      made = (await handle.stat()).size === 0;
-      await handle.appendFile(text, 'utf8');
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
-    if (made) await syncFolder(dirname(file));
+    await appendLines(notInBinFileOf(folder), text);
   }
 
   /** Whether the org answered of `id`, an id or a key, that it is no longer in the recycle bin. */

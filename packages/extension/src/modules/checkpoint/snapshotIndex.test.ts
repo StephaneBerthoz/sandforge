@@ -599,6 +599,26 @@ describe('records a rewind made again, under new Ids', () => {
     expect(await rejection(Recreated.read(folder))).toMatchObject({ code: 'damaged' });
   });
 
+  it('adds a pair after a line a crash cut short, which goes, the pairs before it kept', async () => {
+    const folder = await folderOf();
+    const file = recreatedFileOf(folder);
+    const pair = { objectApiName: 'Account', from: made, to: madeNow };
+    const next = { objectApiName: 'Account', from: kept, to: accountId(41) };
+    await Recreated.add(folder, [pair]);
+    await appendFile(file, '{"objectApiName":"Account","from":"001');
+
+    await Recreated.add(folder, [next]);
+
+    const read = await Recreated.read(folder);
+    expect(read.currentOf(made.slice(0, 15))).toBe(madeNow);
+    expect(read.currentOf(kept.slice(0, 15))).toBe(accountId(41));
+
+    // Cut short on its very first line.
+    writeFileSync(file, '{"objectApiName":"Acc');
+    await Recreated.add(folder, [next]);
+    expect((await Recreated.read(folder)).currentOf(kept.slice(0, 15))).toBe(accountId(41));
+  });
+
   it('reads none when no record was made again', async () => {
     const folder = await folderOf();
     const none = await Recreated.read(folder);
@@ -609,6 +629,17 @@ describe('records a rewind made again, under new Ids', () => {
 });
 
 describe('records the org answered are no longer in the recycle bin', () => {
+  it('keeps one added after a line a crash cut short', async () => {
+    const folder = await folderOf();
+    await NotInBin.add(folder, 'Account', [accountId(4)]);
+    await appendFile(notInBinFileOf(folder), '{"objectApiName":"Account","id":"00');
+
+    await NotInBin.add(folder, 'Account', [accountId(5)]);
+
+    const held = await NotInBin.read(folder);
+    expect([held.has(accountId(4)), held.has(accountId(5))]).toEqual([true, true]);
+  });
+
   it('keeps them by key, every object together, in a file of its owner’s alone, and reads none when none was refused', async () => {
     const folder = await folderOf();
     expect([...(await NotInBin.read(folder)).keys()]).toEqual([]);
