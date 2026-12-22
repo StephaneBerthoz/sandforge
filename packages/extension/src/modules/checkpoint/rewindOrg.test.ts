@@ -1945,23 +1945,23 @@ describe('rewindOrg: stopped, and taken up again', () => {
 
   it('stopped part way, then run again after the org was rewound to another checkpoint, is the one Undo is offered for, and its undo gives the org back as that other rewind left it', async () => {
     const t = await taken();
-    changedSince(t.org);
+    clock.now = SINCE;
+    t.org.edit('Account', account(1), { Name: 'Renamed' }, COLLEAGUE);
+    t.org.add('Account', { Id: account(4), Name: 'New one', LastModifiedById: COLLEAGUE });
     clock.now += 1_000;
     const beside = await takenBeside(t, 'After the import');
     const now = (): Date => new Date(clock.now);
     const controller = new AbortController();
+    // Stopped once the name is given back: the account added since is not reached.
+    const update = t.org.update.bind(t.org);
+    vi.spyOn(t.org, 'update').mockImplementationOnce(async (objectApiName, records) => {
+      const answer = await update(objectApiName, records);
+      controller.abort();
+      return answer;
+    });
     const stopped = resultOf(
       await rewound(t, (await previewed(t)).previewId, {
-        deps: {
-          now,
-          signal: controller.signal,
-          // Stopped once the account is back: the rest is not reached.
-          undelete: async (ids) => {
-            const answer = await t.org.undelete(ids);
-            controller.abort();
-            return answer;
-          },
-        },
+        deps: { now, signal: controller.signal },
       }),
     );
     expect(stopped.status).toBe('cancelled');
@@ -1981,6 +1981,7 @@ describe('rewindOrg: stopped, and taken up again', () => {
       undo ? [[checkpointId, undo.rewindId]] : [],
     );
     expect(offered).toEqual([[t.checkpoint.checkpointId, again.rewindId]]);
+    expect(again.rewindId).not.toBe(stopped.rewindId);
     clock.now += 60_000;
     await undone(t, again.rewindId);
     expect(stateOf(t.org).live).toEqual(afterOther.live);

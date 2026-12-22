@@ -85,6 +85,7 @@ import {
   type CheckpointObject,
   type ForgeRunObjectRecords,
   type ForgeUndoStatus,
+  type OrgCheckpoint,
 } from '@sandforge/shared';
 import { BackupRecordStore, nodeBackupFiles } from '../dataops/BackupRecordStore.js';
 import { isRunRecords, type RunRecords, type RunRemovalOutcome } from '../forge/ForgeRunRemoval.js';
