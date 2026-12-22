@@ -111,9 +111,14 @@ export const SeedGenerateFlow: React.FC<SeedGenerateFlowProps> = ({ active, onBa
    * AUTO_ADVANCE_THRESHOLD objects, skip Configure and go directly to Execute (2).
    * The selected-object count is read from the store at call time so this
    * callback stays memoised across wizard state changes.
+   *
+   * Leaving the results, by Seed again or by a step of the list, leaves the
+   * run they are of: the last step is then where the next one is started.
    */
+  const { isFinished, startAgain } = state;
   const handleStepChange = useCallback(
     (nextStep: number) => {
+      if (isFinished) startAgain();
       const movingForwardFromSelect = prevStepRef.current === 0 && nextStep === 1;
       const selectedCount = useSeedWizardStore.getState().selectedObjects.length;
       if (movingForwardFromSelect && selectedCount < AUTO_ADVANCE_THRESHOLD) {
@@ -127,7 +132,7 @@ export const SeedGenerateFlow: React.FC<SeedGenerateFlowProps> = ({ active, onBa
       }
       prevStepRef.current = nextStep;
     },
-    [setCurrentStep],
+    [setCurrentStep, isFinished, startAgain],
   );
 
   /** Customize link on the Execute step: back to Configure, clear the skipped flag. */
@@ -137,9 +142,7 @@ export const SeedGenerateFlow: React.FC<SeedGenerateFlowProps> = ({ active, onBa
   }, [setCurrentStep]);
 
   /** "Seed again" on the Results step: restart at the Select step. */
-  const handleSeedAgain = useCallback(() => {
-    setCurrentStep(0);
-  }, [setCurrentStep]);
+  const handleSeedAgain = useCallback(() => handleStepChange(0), [handleStepChange]);
 
   /**
    * Stop a running seed. `execution:abort` is the channel that reaches the

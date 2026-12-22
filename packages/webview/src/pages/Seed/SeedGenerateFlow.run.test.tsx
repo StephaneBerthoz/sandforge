@@ -1,0 +1,208 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import '../../i18n';
+import { OrgSafetyTier } from '@sandforge/shared';
+import type { SalesforceOrg, SeedTemplate } from '@sandforge/shared';
+import { useOrgStore } from '../../stores/useOrgStore';
+import { SeedGenerateFlow } from './SeedGenerateFlow';
+
+/*
+ * The wizard on its real hooks and steps, only the extension faked: what a
+ * run sends, and what the page says of it, over several runs.
+ */
+
+interface Posted {
+  id: string;
+  type: string;
+  payload: Record<string, unknown>;
+}
+
+const page = vi.hoisted(() => ({ posted: [] as unknown[] }));
+const vscodeApi = {
+  postMessage: (message: { payload?: { type?: string } }) => {
+    // A request goes in the envelope of the bridge, its own message inside.
+    page.posted.push(message.payload?.type ? message.payload : message);
+  },
+  getState: () => undefined,
+  setState: () => undefined,
+};
+vi.mock('../../hooks/useVSCodeApi', () => ({
+  useVSCodeApi: () => vscodeApi,
+  getVscodeApi: () => vscodeApi,
+}));
+
+function sent(type: string): Posted[] {
+  return (page.posted as Posted[]).filter((message) => message.type === type);
+}
+
+/** The extension's answer to the last request of this type. */
+async function answer(type: string, payload: unknown): Promise<void> {
+  const last = sent(type).at(-1);
+  if (!last) throw new Error(`no ${type} was sent`);
+  await act(async () => {
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          id: `answer-${last.id}`,
+          type: `${type}:response`,
+          correlationId: last.id,
+          timestamp: 1,
+          payload,
+        },
+      }),
+    );
+  });
+}
+
+function org(id: string, alias: string): SalesforceOrg {
+  return {
+    id,
+    alias,
+    username: `user@${alias}.test`,
+    instanceUrl: `https://${alias}.example.com`,
+    orgId: '00D000000000001',
+    orgType: 'Sandbox',
+    authMethod: 'oauth_web',
+    safetyTier: OrgSafetyTier.LOW,
+    appearance: { color: '#0070d2', icon: 'cloud', position: 0 },
+    metadata: { apiVersion: '59.0', edition: 'Developer Edition' },
+    status: 'connected',
+    lastConnected: '2024-01-01T00:00:00Z',
+    tags: [],
+  };
+}
+
+function field(fieldApiName: string, required = false): Record<string, unknown> {
+  return {
+    fieldApiName,
+    label: fieldApiName,
+    type: 'string',
+    required,
+    picklistValues: [],
+    referenceTo: [],
+    length: 80,
+  };
+}
+
+const ACCOUNT = {
+  objectApiName: 'Account',
+  objectLabel: 'Account',
+  fields: [field('Name', true)],
+};
+
+function runResult(created: number): Record<string, unknown> {
+  return {
+    templateId: 'tpl-1',
+    operationId: 'op-1',
+    status: 'success',
+    totalRecordsCreated: created,
+    totalRecordsFailed: 0,
+    duration: 1000,
+    timestamp: '2026-12-01T00:00:00.000Z',
+    objectResults: [
+      {
+        objectApiName: 'Account',
+        recordsCreated: created,
+        recordsFailed: 0,
+        createdIds: [],
+        errors: [],
+      },
+    ],
+  };
+}
+
+/** Next, once the step lets it be pressed. */
+async function next(): Promise<void> {
+  await waitFor(() =>
+    expect(screen.getByTestId('seed-wizard-next').getAttribute('aria-disabled')).not.toBe('true'),
+  );
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('seed-wizard-next'));
+  });
+}
+
+/** From the first step to Run, below five objects: Fields is passed over. */
+async function toRun(): Promise<void> {
+  await next();
+  await waitFor(() =>
+    expect(screen.getByTestId('seed-step-execute').getAttribute('aria-current')).toBe('step'),
+  );
+  await next();
+  await waitFor(() =>
+    expect(screen.getByTestId('seed-step-results').getAttribute('aria-current')).toBe('step'),
+  );
+}
+
+/** A first run of 100 accounts, started and answered. */
+async function firstRun(options: { checkpointFirst?: boolean } = {}): Promise<void> {
+  render(
+    <SeedGenerateFlow
+      active
+      onBack={vi.fn()}
+      start={{ orgId: 'org-1', objects: ['Account'], ownObjects: [] }}
+    />,
+  );
+  await next();
+  await waitFor(() => expect(sent('seed:describe-object')).toHaveLength(1));
+  await answer('seed:describe-object', ACCOUNT);
+  if (options.checkpointFirst) {
+    fireEvent.click(await screen.findByRole('checkbox', { name: /checkpoint/i }));
+  }
+  await next();
+  fireEvent.click(await screen.findByTestId('seed-wizard-finish'));
+  await waitFor(() => expect(sent('seed:execute')).toHaveLength(1));
+  await answer('seed:execute', runResult(100));
+  await screen.findByTestId('btn-seed-again');
+}
+
+describe('SeedGenerateFlow, one run after another', () => {
+  beforeEach(() => {
+    page.posted.length = 0;
+    useOrgStore.setState({
+      orgs: [org('org-1', 'deva'), org('org-2', 'devb')],
+      selectedOrgId: null,
+    });
+  });
+
+  it('starts a second run after Seed again, and says nothing of the first one on its way there', async () => {
+    // The first run's result stood on the last step, with no button to start
+    // the second: "Seed complete" for a run that had never been sent.
+    await firstRun();
+
+    fireEvent.click(screen.getByTestId('btn-seed-again'));
+    await screen.findByTestId('seed-wizard-next');
+    await toRun();
+
+    expect(screen.queryByTestId('btn-seed-again')).toBeNull();
+    fireEvent.click(await screen.findByTestId('seed-wizard-finish'));
+    await waitFor(() => expect(sent('seed:execute')).toHaveLength(2));
+    await answer('seed:execute', runResult(7));
+    expect((await screen.findByTestId('seed-step-content')).textContent).toContain('7');
+    expect(screen.getByTestId('btn-seed-again')).toBeDefined();
+  });
+
+  it('starts a second run when the steps are gone back to from the results', async () => {
+    await firstRun();
+
+    fireEvent.click(screen.getByTestId('seed-step-execute'));
+    await next();
+
+    expect(await screen.findByTestId('seed-wizard-finish')).toBeDefined();
+    expect(screen.queryByTestId('btn-seed-again')).toBeNull();
+  });
+
+  it('takes a checkpoint before a second run only when it is asked again', async () => {
+    await firstRun({ checkpointFirst: true });
+    expect(sent('seed:execute')[0].payload).toHaveProperty('checkpointFirst');
+
+    fireEvent.click(screen.getByTestId('btn-seed-again'));
+    await screen.findByTestId('seed-wizard-next');
+    await toRun();
+    fireEvent.click(await screen.findByTestId('seed-wizard-finish'));
+
+    await waitFor(() => expect(sent('seed:execute')).toHaveLength(2));
+    const second = sent('seed:execute')[1].payload;
+    expect(second).not.toHaveProperty('checkpointFirst');
+    expect((second['template'] as SeedTemplate).objects[0].recordCount).toBe(100);
+  });
+});

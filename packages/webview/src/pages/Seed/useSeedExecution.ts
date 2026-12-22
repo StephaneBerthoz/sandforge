@@ -84,6 +84,12 @@ export interface SeedExecutionState {
    * proposal, or nothing fits.
    */
   seedFitted: () => void;
+  /**
+   * Forget the run that ended — its result, its fit, and the mute and the
+   * checkpoint, which are a choice of each run — so the wizard can start
+   * another one.
+   */
+  startAgain: () => void;
 }
 
 /** No relations, and no record types chosen: one of each, so a run's sources compare by reference. */
@@ -263,6 +269,7 @@ export function useSeedExecution(
 
     setStartedAt(Date.now());
     setLastTemplate(template);
+    setExecutionResult(undefined);
     setFitApplied(null);
     setSentFrom({
       orgId: selectedOrgId,
@@ -336,6 +343,7 @@ export function useSeedExecution(
     };
     setStartedAt(Date.now());
     setLastTemplate(template);
+    setExecutionResult(undefined);
     setFitApplied(fitted);
     executeSeedMutation.mutate({
       orgId: selectedOrgId,
@@ -354,6 +362,20 @@ export function useSeedExecution(
     checkpointFirst,
     executeSeedMutation,
   ]);
+
+  // The result of a run stood on the last step for every run after it: Seed
+  // again led back to "Seed complete", with no button to start anything.
+  const resetExecution = executeSeedMutation.reset;
+  const startAgain = useCallback(() => {
+    setExecutionResult(undefined);
+    setExecutionCompletedStep(null);
+    setLastTemplate(null);
+    setSentFrom(null);
+    setFitApplied(null);
+    setMuteAutomation(false);
+    setCheckpointFirst(false);
+    resetExecution();
+  }, [resetExecution]);
 
   // Live figures from the extension, for this run only: SeedOpsHandler uses the
   // request id as the operationId, and every panel receives every run's events.
@@ -420,5 +442,6 @@ export function useSeedExecution(
     fitProposal,
     fitApplied,
     seedFitted,
+    startAgain,
   };
 }

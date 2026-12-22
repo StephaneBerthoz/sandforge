@@ -131,6 +131,8 @@ export interface SeedWizardState {
   fitApplied: SeedExecutionState['fitApplied'];
   /** Send the refused run again at the counts that fit. */
   seedFitted: () => void;
+  /** Forget the run that ended, so another can be started. */
+  startAgain: () => void;
 
   /* Persona */
   /** Currently selected AI persona, or null. */
