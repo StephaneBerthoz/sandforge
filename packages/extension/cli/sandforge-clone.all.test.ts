@@ -260,6 +260,9 @@ function fakeOrg({
   refuse = new Set<string>(),
   extra = [],
   interruptOn,
+  dieOn,
+  dieWith = () => new Error('The org is gone.'),
+  dieOnce = false,
   firstId = 0,
 }: {
   id: string;
@@ -272,9 +275,16 @@ function fakeOrg({
   extra?: Array<Record<string, string>>;
   /** The object whose first create a Ctrl-C comes during, as a person stops the run. */
   interruptOn?: string;
+  /** The object whose first create the org never answers, nor any write after it, throwing `dieWith()`. */
+  dieOn?: string;
+  dieWith?: () => Error;
+  /** Whether the org answers again after that one call. */
+  dieOnce?: boolean;
   /** Where the ids the org gives start: a second run gives ids of its own. */
   firstId?: number;
 }) {
+  let dead = false;
+  let diedBefore = false;
   const read: string[] = [];
   const creates: Array<{ name: string; rows: Array<Record<string, unknown>> }> = [];
   const jobs: Array<{ object: string; operation: string; rows: number }> = [];
@@ -288,11 +298,15 @@ function fakeOrg({
     sobject: (name: string) => ({
       describe: async () => DESCRIBES[name],
       create: async (records: Array<Record<string, unknown>>) => {
-        creates.push({ name, rows: records });
+        const died = !dead && name === dieOn && !diedBefore;
+        diedBefore ||= died;
+        dead ||= died && !dieOnce;
+        if (!dead && !died) creates.push({ name, rows: records });
         if (name === interruptOn && !interrupted) {
           interrupted = true;
           process.emit('SIGINT', 'SIGINT');
         }
+        if (dead || died) throw dieWith();
         return records.map((record) =>
           refuse.has(String(record['LastName']))
             ? {
@@ -302,8 +316,10 @@ function fakeOrg({
             : { id: idOf(name), success: true, errors: [] },
         );
       },
-      update: async (records: Array<Record<string, unknown>>) =>
-        records.map((record) => ({ id: record['Id'], success: true, errors: [] })),
+      update: async (records: Array<Record<string, unknown>>) => {
+        if (dead) throw dieWith();
+        return records.map((record) => ({ id: record['Id'], success: true, errors: [] }));
+      },
     }),
     describe$: async (name: string) => DESCRIBES[name],
     describeGlobal: async () => ({ sobjects: globalOf(withLegacy) }),
@@ -1182,6 +1198,102 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
           'Ticket__c:Ticket 2',
         ].sort(),
       );
+    });
+
+    describe('when its target goes away part way', () => {
+      const sessionExpired = () =>
+        Object.assign(new Error('Session expired or invalid'), { errorCode: 'INVALID_SESSION_ID' });
+      /** Every record of the source, as a run that nothing stops writes them. */
+      const EVERY_RECORD = [
+        'Account:One',
+        'Account:Two',
+        'Account:Three',
+        'Contact:A',
+        'Contact:B',
+        'Contact:C',
+        'Contact:D',
+        'ns__Policy__c:P1',
+        'ns__Policy__c:P2',
+        'Ticket__c:Ticket 1',
+        'Ticket__c:Ticket 2',
+      ].sort();
+      const writtenBy = (...orgs: Array<ReturnType<typeof withFakeOrgs>>): string[] =>
+        orgs
+          .flatMap(({ TGT }) => TGT.creates)
+          .flatMap((call) =>
+            call.rows.map((row) => `${call.name}:${String(row['Name'] ?? row['LastName'])}`),
+          )
+          .sort();
+
+      it('stops there, says what it wrote and how it goes on, and the run it is taken up by writes the rest', async () => {
+        const first = withFakeOrgs({ target: { dieOn: 'Contact', dieWith: sessionExpired } });
+
+        expect(await run(argv('--json', '--yes'))).toBe(1);
+
+        const stopped = JSON.parse(stdout.join('')) as {
+          journal: string;
+          error: string;
+          result: { successCount: number };
+        };
+        expect(stopped.error).toContain('Session expired or invalid');
+        expect(stopped.result.successCount).toBe(writtenBy(first).length);
+        const said = stderr.join('');
+        expect(said).toContain('sf org login web --alias TGT');
+        expect(said).toContain(`--resume ${stopped.journal}`);
+        expect(said).not.toContain('FATAL');
+
+        stdout = [];
+        const second = withFakeOrgs({ target: { firstId: 500 } });
+        expect(await run(argv('--json', '--yes', '--resume', stopped.journal))).toBeUndefined();
+
+        const taken = JSON.parse(stdout.join('')) as { result: { status: string } };
+        expect(taken.result.status).toBe('success');
+        expect(writtenBy(first, second)).toEqual(EVERY_RECORD);
+      });
+
+      it('leaves every record it did not write to the run it is taken up by, stopped by Ctrl-C as its session ended', async () => {
+        const first = withFakeOrgs({
+          target: { dieOn: 'Contact', dieWith: sessionExpired, interruptOn: 'Contact' },
+        });
+
+        expect(await run(argv('--json', '--yes'))).toBe(130);
+
+        const { journal } = JSON.parse(stdout.join('')) as { journal: string };
+        stdout = [];
+        const second = withFakeOrgs({ target: { firstId: 500 } });
+        expect(await run(argv('--json', '--yes', '--resume', journal))).toBeUndefined();
+        expect(writtenBy(first, second)).toEqual(EVERY_RECORD);
+      });
+
+      it('goes on past a call the target refused whole, and is taken up for the records never sent', async () => {
+        const first = withFakeOrgs({
+          target: {
+            dieOn: 'Contact',
+            dieOnce: true,
+            dieWith: () =>
+              Object.assign(new Error('Your request ran too long'), {
+                errorCode: 'REQUEST_RUNNING_TOO_LONG',
+              }),
+          },
+        });
+
+        expect(await run(argv('--json', '--yes'))).toBe(3);
+
+        const partial = JSON.parse(stdout.join('')) as {
+          journal: string;
+          result: { status: string };
+        };
+        expect(partial.result.status).toBe('partial');
+        expect(stderr.join('')).toContain(
+          'Contact: a call to TGT failed, and the records after it were never sent. ' +
+            `The same line with --resume ${partial.journal} sends them, and nothing twice.`,
+        );
+
+        stdout = [];
+        const second = withFakeOrgs({ target: { firstId: 500 } });
+        expect(await run(argv('--json', '--yes', '--resume', partial.journal))).toBeUndefined();
+        expect(writtenBy(first, second)).toEqual(EVERY_RECORD);
+      });
     });
 
     it('keeps the user it wrote as in its journal and its summary, and the removal of its journal takes the duplicate record sets the target made of its records', async () => {

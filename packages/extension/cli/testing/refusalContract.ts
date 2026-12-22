@@ -144,6 +144,7 @@ export const NOT_REFUSAL_CLASSES: Readonly<Record<string, string>> = {
   WholeOrgDryRunStop:
     'the end of a dry run of the whole org at its write gate, which answers what it counted',
   ForgeAbortedError: 'a clone the user stopped',
+  ForgeTargetLostError: 'a clone stopped part way, its target gone, with what it wrote',
   RehearsalNotRolledBackError: 'a rehearsal call the target committed: its records stay',
   RehearsalCancelledError: 'a rehearsal stopped by its signal',
   DiscoveryCancelled: 'a discovery stopped by its signal',

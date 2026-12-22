@@ -173,7 +173,7 @@ export const WRITE_API_MAX_BATCH: Readonly<Record<ResolvedBatchStrategy['api'], 
  * org is unavailable: the target holds none of its rows, so none can be
  * written twice. See `whatTheWriteLeft`.
  */
-const RESENDS_OF_AN_UNREACHED_CALL = 3;
+export const RESENDS_OF_AN_UNREACHED_CALL = 3;
 
 /**
  * Times a row is sent again that the target refused for a record it could not
@@ -562,6 +562,11 @@ export interface BatchWriteResult {
    * the target.
    */
   mayHaveBeenWritten?: string[];
+  /**
+   * Set when a call threw, whatever it left in the target: the node stopped
+   * there, and rows of it were never sent.
+   */
+  cutShort?: true;
 }
 
 /**
@@ -2148,6 +2153,7 @@ export class BatchWriter {
   ): void {
     const { tally } = write;
     const why = extractErrorMessage(threw.thrown);
+    tally.cutShort = true;
     tally.failureCount += rows.length + after;
     if (threw.left === 'may-have-written') {
       const sourceIds = rows

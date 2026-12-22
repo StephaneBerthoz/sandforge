@@ -351,6 +351,7 @@ import {
   heldByTheirWhy,
 } from './privateContacts.js';
 import { AnonymizedAsWritten } from './anonymizedAsWritten.js';
+import { TargetWatch } from './targetWatch.js';
 import {
   updatedNote,
   wouldBeWritten,
@@ -1969,6 +1970,8 @@ export interface ExecutionSummary {
    * call was answered.
    */
   mayHaveBeenWritten?: Array<{ objectApiName: string; sourceIds: string[] }>;
+  /** The objects a call of which threw: rows of them were never sent, or never answered. Absent when none. */
+  cutShort?: string[];
   /**
    * Set when the run mapped more source ids than `stream.summaryBound`: the
    * ids are in its journal, and `remapTable`, `createdByObject`,
@@ -2119,6 +2122,8 @@ interface NodeCursor {
   lastId?: string;
   /** Whether a read of one of its pages failed. */
   failed?: boolean;
+  /** Whether a call of one of its pages threw, rows of it never sent: its checkpoint stays before them. */
+  cutShort?: true;
   /** The source fields its first read described, kept for the pages after. */
   described?: FieldInfo[];
   /** The target describe its first read started, kept for the pages after. */
@@ -3048,6 +3053,8 @@ interface ExecutionState {
   readonly decisionsApplied: DecisionTally;
   /** Per object, the rows of calls whose answer never came back, by source id. */
   readonly mayHaveBeenWritten: Map<string, string[]>;
+  /** See {@link ExecutionSummary.cutShort}. */
+  readonly cutShort: Set<string>;
   /**
    * The record types of objects in the source, read once a run each from the
    * describe the run holds, for the name of one the target has no counterpart
@@ -5599,6 +5606,8 @@ export class ForgeExecutor {
   private sampling = new AbortController();
   /** The run `execute` has under way, for {@link summarySoFar}; null between runs. */
   private running: ExecutionState | null = null;
+  /** Whether the target still takes the run's writes, asked after each of them. */
+  private readonly target = new TargetWatch();
 
   /**
    * @param deps - Injected dependencies for org data operations. Their reads
@@ -5606,7 +5615,7 @@ export class ForgeExecutor {
    *   (`readingInColumnGroups`).
    */
   constructor(deps: ForgeExecutorDeps) {
-    this.deps = readingInColumnGroups(deps);
+    this.deps = this.target.watching(readingInColumnGroups(deps));
   }
 
   /**
@@ -5903,6 +5912,7 @@ export class ForgeExecutor {
     this.isAborted = false;
     this.isPaused = false;
     this.pauseResolve = null;
+    this.target.begin();
     // Before the first describe of the objects the run adds: every request
     // from here on is the run's.
     const requestsBefore = this.deps.requestsSent?.();
@@ -6176,6 +6186,7 @@ export class ForgeExecutor {
       gaps: config.dryRun ? new SimulationGaps() : null,
       decisionsApplied: new DecisionTally(),
       mayHaveBeenWritten: new Map<string, string[]>(),
+      cutShort: new Set<string>(),
       sourceRecordTypes: new Map<string, Promise<RecordTypeAvailability[]>>(),
       recordTypeRows,
       successCount: 0,
@@ -6848,6 +6859,7 @@ export class ForgeExecutor {
         if (node.objectApiName === TASK) await this.writeEmailsAfterTheirTask(state);
       } else {
         if (await this.readNode(node, state, false, true)) await this.writeNode(node, state);
+        this.target.stopIfGone();
         state.turnsEnded.add(node.objectApiName);
         // The emails that wait for the task each names go in once the task
         // node has had its turn: see `writeEmailsAfterTheirTask`.
@@ -6908,6 +6920,7 @@ export class ForgeExecutor {
         );
       } else if (await this.readNode(node, state, false, true)) {
         await this.writeNode(node, state);
+        this.target.stopIfGone();
         state.turnsEnded.add(node.objectApiName);
         this.releaseRows(state, node.objectApiName);
       }
@@ -7037,6 +7050,7 @@ export class ForgeExecutor {
         // rows read of the node are known too.
         if (await this.skipForFailedParent(node, state, read.fieldInfos, read.records)) continue;
         await this.writeNode(node, state);
+        this.target.stopIfGone();
         if (node.objectApiName === TASK) await this.writeEmailsAfterTheirTask(state);
         if (node.objectApiName === ACCOUNT) await this.mapContactsOfPersonAccounts(state);
         state.pendingFkUpdates.push(...this.owedNowWritten(state));
@@ -7109,6 +7123,7 @@ export class ForgeExecutor {
         'Forge execution was aborted by user request. Remaining objects were not processed.',
       );
     }
+    this.target.stopIfUnreached();
 
     // Files come after the records they hang on: a file is published on the
     // record the run created, and there is nothing to publish it on before.
@@ -7118,10 +7133,13 @@ export class ForgeExecutor {
       await this.copyFilesOfTheOrg(state, config.files.maxFileBytes);
     }
 
+    this.target.stopIfUnreached();
+
     // Statuses come back last, once everything the records carry is written —
     // save those the user's exclusions leave no rows under, which stay drafts.
     this.reportDraftsExclusionsLeave(state);
     await this.restoreStatuses(state);
+    this.target.stopIfUnreached();
 
     // The last write is through: the bypass the gate's lease holds is held no
     // longer, and what follows only reads.
@@ -10340,7 +10358,7 @@ export class ForgeExecutor {
       const keys = pass ? undefined : await this.keysOfTheTable(state, node, cursor);
       if (keys) cursor.carry.tableKeys = keys;
       for (;;) {
-        if (this.isAborted) {
+        if (this.isAborted || this.target.gone) {
           // Stopped between two pages: the object ends on a line that says
           // what it wrote, and what it never read to send — or, its count all
           // read, as an object written whole ends, before the run stops.
@@ -10354,6 +10372,7 @@ export class ForgeExecutor {
               this.endOfAStreamedNode(state, object, pass),
             );
           }
+          if (!this.isAborted) this.target.stopIfGone();
           throw new ForgeAbortedError(
             'Forge execution was aborted by user request. Remaining objects were not processed.',
           );
@@ -10362,6 +10381,8 @@ export class ForgeExecutor {
         // A pass writes the rows its read kept, as the emails that waited.
         const kept = pass ? (state.preread.get(object)?.records ?? []) : undefined;
         await this.writeNode(node, state, kept, cursor.carry);
+        // The page did not all go: where the object stands stays before it.
+        if (this.target.gone) continue;
         // The contacts the platform wrote with the person accounts of the page.
         if (object === ACCOUNT) await this.mapContactsOfPersonAccounts(state);
         // The tasks the platform wrote with the emails of the page.
@@ -10374,7 +10395,7 @@ export class ForgeExecutor {
       await cursor.pages?.return(undefined);
     }
     // Read to its end: a run that resumes this one reads nothing more of it.
-    if (state.store && cursor.ended && !cursor.failed && cursor.lastId !== undefined) {
+    if (state.store && cursor.ended && !cursor.failed && !cursor.cutShort && cursor.lastId) {
       state.store.checkpoint(
         object,
         { lastId: cursor.lastId, read: cursor.read, done: true },
@@ -10883,7 +10904,9 @@ export class ForgeExecutor {
     node: ForgeGraphNode,
     cursor: NodeCursor,
   ): Promise<void> {
-    if (state.store && cursor.lastId !== undefined) {
+    // Past rows a call that threw never sent, a run that takes this one up
+    // would leave them out: it reads from before them, and writes none twice.
+    if (state.store && cursor.lastId !== undefined && !cursor.cutShort) {
       state.store.checkpoint(
         node.objectApiName,
         { lastId: cursor.lastId, read: cursor.read },
@@ -10904,7 +10927,7 @@ export class ForgeExecutor {
     await onPage({
       objectApiName: node.objectApiName,
       // Where a pass stands is no checkpoint of the object's read.
-      ...(cursor.lastId !== undefined && !cursor.pass
+      ...(cursor.lastId !== undefined && !cursor.pass && !cursor.cutShort
         ? { checkpoint: { lastId: cursor.lastId, read: cursor.read } }
         : {}),
       created,
@@ -12305,6 +12328,7 @@ export class ForgeExecutor {
         ? { decisionsApplied: state.decisionsApplied.list() }
         : {}),
       ...(mayHaveBeenWritten.length > 0 ? { mayHaveBeenWritten } : {}),
+      ...(state.cutShort.size > 0 ? { cutShort: [...state.cutShort] } : {}),
       ...sampleResultOrNothing(this.sampleResultOf(state)),
       ...(state.roots ? { roots: this.rootsResultOf(state, state.roots) } : {}),
       ...(state.roots && state.readRequests !== undefined
@@ -12612,9 +12636,13 @@ export class ForgeExecutor {
   }
 
   /** A file whose insert was never answered: the target may hold it, as it may the rows of such a call. */
-  private noteAnswerLost(state: ExecutionState, { body, sourceId }: FileToCopy): void {
+  private noteAnswerLost(
+    state: ExecutionState,
+    { objectApiName, body, sourceId }: FileToCopy,
+  ): void {
     const lost = state.mayHaveBeenWritten.get(body.objectApiName) ?? [];
     state.mayHaveBeenWritten.set(body.objectApiName, [...lost, sourceId]);
+    state.cutShort.add(objectApiName);
   }
 
   /** Write the files chosen before the write pass, after the records they hang on. */
@@ -12629,7 +12657,7 @@ export class ForgeExecutor {
       deps,
       report: state.files,
       errors: state.errors,
-      waitIfPaused: () => this.waitIfPaused(),
+      waitIfPaused: () => this.waitIfPaused().then(() => this.target.stopIfGone()),
       onProgress: state.onProgress,
       onAnswerLost: (file) => this.noteAnswerLost(state, file),
       // Each file's insert kept before it goes, as the run's records are.
@@ -12735,7 +12763,7 @@ export class ForgeExecutor {
             deps,
             report,
             errors: state.errors,
-            waitIfPaused: () => this.waitIfPaused(),
+            waitIfPaused: () => this.waitIfPaused().then(() => this.target.stopIfGone()),
             // Its lines said here, a page at a time: told per call, every
             // 200 files would end the object again.
             onProgress: () => {},
@@ -12749,10 +12777,11 @@ export class ForgeExecutor {
         // reads it again — what this one copied of it then linked, not copied
         // twice (`filesCopiedBefore`).
         if (!linksRead) break;
+        this.target.stopIfUnreached();
         read += page.length;
         const last = page[page.length - 1]?.['Id'];
         if (typeof last === 'string') lastId = last;
-        if (lastId !== undefined) {
+        if (lastId !== undefined && !state.cutShort.has(counted)) {
           state.store?.checkpoint(
             counted,
             { lastId, read, ...(ended ? { done: true as const } : {}) },
@@ -14755,6 +14784,7 @@ export class ForgeExecutor {
       // when they all waited: see `endOfTheEmails`.
       state.emailsAllWaiting = undefined;
       await this.writeNode(node, state, emails);
+      this.target.stopIfGone();
     }
     // Emails that waited and were not written — the run stopped first —
     // leave the line said before them to end the node, with the emails
@@ -18137,6 +18167,11 @@ export class ForgeExecutor {
         ...written.mayHaveBeenWritten,
       ]);
     }
+    if (written.cutShort) {
+      state.cutShort.add(objectApiName);
+      const cursor = state.cursors.get(objectApiName);
+      if (cursor) cursor.cutShort = true;
+    }
     state.linkedCount += written.linkedExistingCount;
     state.linkedToCreatedCount += written.linkedToCreatedCount ?? 0;
     state.failedCount += written.failureCount;
@@ -19286,7 +19321,12 @@ export class ForgeExecutor {
           fieldInfos,
           targetUpdatableSet,
         );
-        await oweStatusesWrittenBefore(state, this.statusOrg(state), node.objectApiName, writtenBefore);
+        await oweStatusesWrittenBefore(
+          state,
+          this.statusOrg(state),
+          node.objectApiName,
+          writtenBefore,
+        );
         if (records.length === 0 && personContacts.size === 0) {
           if (!page) {
             onProgress({

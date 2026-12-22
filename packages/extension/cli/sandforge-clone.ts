@@ -61,8 +61,9 @@ import {
 } from './relayWords.js';
 import { elapsedSince } from './elapsedSince.js';
 import { confirm } from './prompt.js';
-import { runExitCode } from './exitCodes.js';
+import { FAILED_EXIT, runExitCode } from './exitCodes.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
+import { cutShortLine, targetLostLine } from './cloneTakeUp.js';
 import { valuesOfSummary, verifyValuesOfRun } from './cloneValues.js';
 import { auditOutcomeOf } from '../src/modules/dataops/maskingVerification.js';
 import { cloneMaskingAuditDetails } from '../src/modules/forge/forgeMaskingVerify.js';
@@ -258,6 +259,7 @@ import {
 import { refusedFormsLines } from '../src/modules/forge/stages/contactPointForms.js';
 import { ForgeRunAudit } from '../src/modules/forge/forgeRunAudit.js';
 import { finishedRunStatus, type ForgeRunStatus } from '../src/modules/forge/runResult.js';
+import { ForgeTargetLostError } from '../src/modules/forge/targetWatch.js';
 import {
   answerOf,
   automationLines,
@@ -8552,10 +8554,15 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       endRefused(refused, gate ? alsoRefusedAtGate : [], sampleRefusalExit(refusedBefore.code));
     }
     const partial = stoppedPartial;
-    if (partial && (interrupted !== undefined || err instanceof ForgeAbortedError)) {
-      const document = runDocument(withRecordTypeCalls(partial), new Date(), {
-        interrupted: true,
-      });
+    const byTheUser = interrupted !== undefined || err instanceof ForgeAbortedError;
+    // Its target gone part way, the run says what it wrote as a cancelled one
+    // does, and how it is taken up: a stack trace said neither.
+    if (partial && (byTheUser || err instanceof ForgeTargetLostError)) {
+      const document = runDocument(
+        withRecordTypeCalls(partial),
+        new Date(),
+        byTheUser ? { interrupted: true } : { error: extractErrorMessage(err) },
+      );
       keepSummary(document);
       if (args.json) {
         process.stdout.write(JSON.stringify(document, null, 2) + '\n');
@@ -8565,8 +8572,12 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         for (const line of summaryLines(partial, args.dryRun, args.readCeiling, false, upserts))
           console.log(line);
       }
-      say(interruptedLine(args.summary));
-      process.exit(stopExitCode(interrupted ?? 'SIGINT'));
+      say(
+        byTheUser
+          ? interruptedLine(args.summary)
+          : targetLostLine(extractErrorMessage(err), args.target, wrote ? journalPath : undefined),
+      );
+      process.exit(byTheUser ? stopExitCode(interrupted ?? 'SIGINT') : FAILED_EXIT);
     }
     // A failure past the first objects: what the run had created by then is
     // kept for --remove before the failure is said.
@@ -8580,7 +8591,11 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     interrupts.release?.();
   }
 
-  await endJournal('success', true);
+  // Rows a call that threw never sent are left to a run that takes this one
+  // up: ended as done, its journal would have refused it.
+  const { cutShort } = summary;
+  await endJournal(cutShort ? 'failure' : 'success', true);
+  if (cutShort && journalPath) say(cutShortLine(cutShort, args.target, journalPath));
 
   // The run's entry, as the panel records a run that ended: per object what it
   // created, updated and lost, what it carried from the source, the contact

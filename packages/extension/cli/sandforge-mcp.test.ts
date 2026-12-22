@@ -1331,6 +1331,36 @@ describe("sandforge-mcp: a script's answer", () => {
     await c.close();
   });
 
+  it('says how to take back a clone whose target went away part way, which exits as a failure', async () => {
+    const { run } = scripts(() => ({
+      code: 1,
+      stdout: JSON.stringify({
+        journal: '/j/forge-runs/f1.ndjson',
+        error: 'The target could no longer be written to.',
+      }),
+      stderr: 'The target could no longer be written to.\n',
+    }));
+    const c = client(run);
+    await c.initialized();
+
+    const cloned = await c.call('clone_record', {
+      source: 'SRC',
+      target: 'SB',
+      recordId: '001000000000001AAA',
+      dryRun: false,
+      confirm: 'SB',
+    });
+
+    expect(cloned.structuredContent.exitCode).toBe(1);
+    expect(textOf(cloned)).toContain(
+      'It stopped part way, between two calls to the org: what it wrote is kept, and said above.',
+    );
+    expect(textOf(cloned)).toContain(
+      'run_remove with module "forge" and run "/j/forge-runs/f1.ndjson" takes this run back.',
+    );
+    await c.close();
+  });
+
   it('previews a removal of a Seed, Forge or Sync run without confirm, as --preview', async () => {
     // Refused for a Sync run, an agent asked to take one back had to give
     // values back and delete to learn what the removal would do.

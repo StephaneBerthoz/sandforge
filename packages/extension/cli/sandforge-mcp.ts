@@ -2356,7 +2356,7 @@ async function settleCloneOrg(prepared: PlanToWrite, settling: Settling): Promis
     }
     if (takeBack !== undefined) added.push(`This run: ${takeBack}`);
     added.push(...rewindHint(answer));
-  } else if (STOPPED.has(ran.code)) {
+  } else if (STOPPED.has(ran.code) || (journal && answer.error)) {
     added.push(
       journal !== undefined
         ? `It stopped part way, between two calls to the org: its journal ${journal} holds what ` +
@@ -4504,7 +4504,7 @@ export function exitWords(code: number): string {
     case DONE_EXIT:
       return 'done';
     case FAILED_EXIT:
-      return 'refused before it wrote, could not start, or did nothing but fail';
+      return 'refused before it wrote, could not start, stopped on an error, or did nothing but fail';
     case NO_TERMINAL_EXIT:
       return (
         'a request the script could not take, or a question for the person using you: nothing ' +
@@ -4642,7 +4642,7 @@ function resultPartsOf(
     added.push(`${flag}, named above, ${typeof line === 'function' ? line(text) : line}`);
   }
   if (ANSWERED.has(ran.code)) added.push(...after(answer));
-  else if (STOPPED.has(ran.code)) {
+  else if (STOPPED.has(ran.code) || (journalOfAnswer(answer) && objectOf(answer).error)) {
     const back = after(answer);
     if (back.length > 0) {
       added.push(

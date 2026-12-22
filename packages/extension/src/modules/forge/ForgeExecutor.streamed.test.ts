@@ -17,6 +17,7 @@ import {
 import { reconcileInFlight, type InFlightTarget } from './ForgeInFlight.js';
 import { partialSummaryOf } from './interruptedRun.js';
 import { finishedRunStatus } from './runResult.js';
+import { ForgeTargetLostError } from './targetWatch.js';
 import type { RecordTypeAvailability } from '../../core/metadata/recordTypeAvailability.js';
 import type {
   ExecuteOptions,
@@ -165,6 +166,8 @@ interface FakeOrgOptions {
   onAnswer?: (call: number) => void;
   /** Whether the target is out of reach: every insert call throws. */
   insertsFail?: () => boolean;
+  /** What a write of the target throws, asked at each with the object and the operation. */
+  writesThrow?: (object: string, op: 'insert' | 'update') => Error | undefined;
   /**
    * The update call, by its number, before which the process is killed: it
    * is never sent nor answered, and `onKill` is told first.
@@ -324,6 +327,8 @@ function fakeOrgs(schema: Schema, options: FakeOrgOptions = {}) {
     }),
     insertRecords: vi.fn(async (_org: string, object: string, rows: Row[]) => {
       if (options.insertsFail?.()) throw new Error('The process was killed.');
+      const thrown = options.writesThrow?.(object, 'insert');
+      if (thrown) throw thrown;
       insertCalls.push({ object, rows: rows.length });
       timeline.push(`insert ${object}`);
       flow.written += rows.length;
@@ -349,6 +354,8 @@ function fakeOrgs(schema: Schema, options: FakeOrgOptions = {}) {
     }),
     updateRecords: vi.fn(async (_org: string, object: string, rows: Row[]) => {
       updateCalls++;
+      const thrown = options.writesThrow?.(object, 'update');
+      if (thrown) throw thrown;
       if (options.killBeforeUpdate === updateCalls) {
         options.onKill?.();
         return new Promise<never>(() => {});
@@ -1365,6 +1372,177 @@ describe('a run of whole tables read page by page', () => {
           }
         },
       );
+    });
+
+    describe('its target gone part way', () => {
+      const sessionExpired = () =>
+        Object.assign(new Error('Session expired or invalid'), { errorCode: 'INVALID_SESSION_ID' });
+      const noNetwork = () =>
+        Object.assign(new Error('getaddrinfo ENOTFOUND tgt.example.com'), { code: 'ENOTFOUND' });
+
+      /**
+       * A run in pages of four whose target throws `dies` from the call
+       * `when` names on; then, the target back, the same run taken up from
+       * its journal.
+       */
+      async function lostThenTakenUp(
+        { schema, graph }: { schema: Schema; graph: ForgeGraph },
+        when: { object: string; op: 'insert' | 'update'; call: number },
+        dies: () => Error,
+        onLost?: (orgs: ReturnType<typeof fakeOrgs>) => void,
+      ) {
+        let gone = false;
+        let calls = 0;
+        /** The writes asked of the target once it was gone. */
+        let asked = 0;
+        const orgOptions: FakeOrgOptions = {
+          writesThrow: (object, op) => {
+            if (object === when.object && op === when.op && ++calls === when.call) {
+              gone = true;
+              onLost?.(orgs);
+            }
+            if (gone) asked++;
+            return gone ? dies() : undefined;
+          },
+        };
+        const orgs = fakeOrgs(schema, orgOptions);
+        const file = memoryRunFile();
+        const said: ForgeProgressEvent[] = [];
+        const first = ForgeRunStore.open(file);
+        const stopped: unknown = await orgs.executor
+          .execute(graph, 'src', 'tgt', (e) => said.push(e), {
+            stream: { pageSize: 4, store: first },
+          })
+          .then(
+            () => undefined,
+            (err: unknown) => err,
+          );
+        first.close();
+        orgOptions.writesThrow = undefined;
+        const before = orgs.written();
+        const store = ForgeRunStore.open(memoryRunFile(file.text()));
+        const second = await orgs.executor.execute(graph, 'src', 'tgt', () => {}, {
+          stream: { pageSize: 4, store },
+        });
+        store.close();
+        return { orgs, stopped, asked, said, before, second };
+      }
+
+      it.each([
+        ['on the second page of an object', cycle, { object: 'Account', op: 'insert', call: 2 }],
+        ['on the first of a child', cycle, { object: 'Contact', op: 'insert', call: 1 }],
+        ['on the last page', cycle, { object: 'Contact', op: 'insert', call: 4 }],
+        ['as the lookups are filled in', cycle, { object: 'Account', op: 'update', call: 1 }],
+        ['as the statuses come back', statuses, { object: 'Contract', op: 'update', call: 1 }],
+      ] as const)(
+        'stops where its session expires %s, and a run that takes it up writes the rest once',
+        async (_when, build, when) => {
+          const { schema, graph } = build();
+          const whole = await runOver(schema, graph);
+
+          const { orgs, stopped, asked, before, second } = await lostThenTakenUp(
+            { schema, graph },
+            when,
+            sessionExpired,
+          );
+
+          expect(stopped).toBeInstanceOf(ForgeTargetLostError);
+          expect(String(stopped)).toContain('Session expired or invalid');
+          // Nothing more was asked of a target that takes nothing.
+          expect(asked).toBe(1);
+          const first = partialSummaryOf(stopped);
+          expect(first?.successCount).toBe(
+            Object.values(before).reduce((sum, table) => sum + Object.keys(table).length, 0),
+          );
+          expect(orgs.written()).toEqual(whole.written());
+          expect((first?.successCount ?? 0) + second.successCount).toBe(whole.summary.successCount);
+          expect(finishedRunStatus(second)).toBe('success');
+        },
+      );
+
+      it('ends the line of the object it stopped at with what it wrote of it', async () => {
+        const { said } = await lostThenTakenUp(
+          cycle(),
+          { object: 'Account', op: 'insert', call: 2 },
+          sessionExpired,
+        );
+        expect(said.at(-1)).toMatchObject({ objectName: 'Account' });
+        expect(said.at(-1)?.message).toMatch(/^Stopped Account/);
+      });
+
+      it('stops once a call and its three resends never reached it', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout'] });
+        try {
+          const { schema, graph } = cycle();
+          const whole = await runOver(schema, graph);
+          const running = lostThenTakenUp(
+            { schema, graph },
+            { object: 'Contact', op: 'insert', call: 2 },
+            noNetwork,
+          );
+          await vi.runAllTimersAsync();
+          const { orgs, stopped, asked, second } = await running;
+
+          expect(stopped).toBeInstanceOf(ForgeTargetLostError);
+          expect(asked).toBe(4);
+          expect(orgs.written()).toEqual(whole.written());
+          expect(finishedRunStatus(second)).toBe('success');
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it('is cancelled when the user cancels it as its session expires, and is taken up the same', async () => {
+        const { schema, graph } = cycle();
+        const whole = await runOver(schema, graph);
+
+        const { orgs, stopped, second } = await lostThenTakenUp(
+          { schema, graph },
+          { object: 'Contact', op: 'insert', call: 1 },
+          sessionExpired,
+          ({ executor }) => executor.abort(),
+        );
+
+        expect(stopped).toBeInstanceOf(ForgeAbortedError);
+        // Its fifteen contacts were in neither part, and the second a success.
+        expect(orgs.written()).toEqual(whole.written());
+        expect(second.successCount).toBe(15);
+      });
+    });
+
+    it('goes on past a call the target refused whole, and leaves its rows to a run that takes it up', async () => {
+      const { schema, graph } = cycle();
+      const whole = await runOver(schema, graph);
+      let calls = 0;
+      const orgs = fakeOrgs(schema, {
+        writesThrow: (object, op) =>
+          object === 'Account' && op === 'insert' && ++calls === 2
+            ? Object.assign(new Error('too many requests at once'), {
+                errorCode: 'REQUEST_RUNNING_TOO_LONG',
+              })
+            : undefined,
+      });
+      const file = memoryRunFile();
+      const first = ForgeRunStore.open(file);
+      const summary = await orgs.executor.execute(graph, 'src', 'tgt', () => {}, {
+        stream: { pageSize: 4, store: first },
+      });
+      first.close();
+      expect(summary.cutShort).toEqual(['Account']);
+      expect(summary.failedCount).toBe(4);
+
+      const store = ForgeRunStore.open(memoryRunFile(file.text()));
+      const second = await orgs.executor.execute(graph, 'src', 'tgt', () => {}, {
+        stream: { pageSize: 4, store },
+      });
+      store.close();
+      expect(second.successCount).toBe(4);
+      expect(second.cutShort).toBeUndefined();
+      const names = (written: ReturnType<typeof orgs.written>) =>
+        Object.values(written['Account'] ?? {})
+          .map((row) => row['Name'])
+          .sort();
+      expect(names(orgs.written())).toEqual(names(whole.written()));
     });
 
     it('writes no row twice when the window closed after a page went in and before its checkpoint', async () => {

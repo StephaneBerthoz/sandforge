@@ -945,7 +945,10 @@ One that never reached it — no connection (`ECONNREFUSED`), no address for its
 host (`ENOTFOUND`, `EAI_AGAIN`), the edge answering for the org that it is
 unavailable (503) or asked too soon (429) — goes again after a wait of 1 to 2
 seconds, doubled each time, half of it left to chance, three times at most,
-each after the cancel checkpoint; past that, its rows are failed, not written.
+each after the cancel checkpoint; past that, its rows are failed, not written,
+and the run stops there, as it does at a call refused for a session that
+expired: nothing after it could be written either. What it wrote is kept, and
+a resume writes the rest once the target answers again.
 A row refused for a record the target could not lock (`UNABLE_TO_LOCK_ROW`)
 was not written either, a call committing each of its rows on its own: it goes
 again on the same waits, alone, three times at most, before the object's next
