@@ -1065,6 +1065,29 @@ describe('a replay resource', () => {
     ]);
   });
 
+  it('is blocked when the MCP server relays a file that keeps the contact points of its checkpoint, before any replay runs', async () => {
+    await kept();
+    writeFile({
+      ...replayFile({ id: CHECKPOINT }),
+      resources: {
+        'test-data': { kind: 'replay', checkpoint: { id: CHECKPOINT }, keepContactPoints: true },
+      },
+    });
+    vi.stubEnv('SANDFORGE_RELAYED_BY', 'sandforge mcp');
+    try {
+      const planned = await plan();
+      expect(planned.plan.actions[0]).toMatchObject({
+        resource: 'test-data',
+        action: 'blocked',
+        refusalCodes: ['REAL_DATA_NOT_ALLOWED'],
+      });
+      expect((await apply()).code).toBe(1);
+      expect(replays).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('names per object what the replay refuses before anything is written, with its way out, counts the requests its dry run estimates, and ends the apply partial: exit 3', async () => {
     // A real apply said "Account 113 to write", "0 blocked", "API requests:
     // about 0 … not counted: the requests of the run of test-data, which its

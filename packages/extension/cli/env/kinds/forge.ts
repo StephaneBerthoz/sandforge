@@ -77,6 +77,11 @@ import {
 } from '../../../src/core/precheck/orgKindLive.js';
 import type { RunnableScript } from '../../scriptRunner.js';
 import {
+  REAL_DATA_NOT_ALLOWED,
+  serverRealDataRefusal,
+  type EnvServerRelay,
+} from '../envServerGuard.js';
+import {
   codesSaidIn,
   countSchema,
   idSchema,
@@ -355,7 +360,11 @@ export type EnvSourceRead =
       roots?: { count: number; sha256: string };
       production?: true;
     }
-  | { refusal: string };
+  | {
+      refusal: string;
+      /** The code of what refuses it, where it has one: the MCP server's guard of real data. */
+      code?: string;
+    };
 
 /**
  * The query the records of a forge resource are chosen by, as `--query`
@@ -559,6 +568,7 @@ export async function readForgeSource(
   run: EnvForgeRun,
   role: string,
   alias: string,
+  relay?: EnvServerRelay,
 ): Promise<EnvSourceRead> {
   const what = `the ${role} org (${alias})`;
   let typed: TypedTarget;
@@ -574,6 +584,23 @@ export async function readForgeSource(
   if (production) {
     const refused = realDataRefusal(run, what, typed);
     if (refused !== undefined) return { refusal: refused };
+    // Relayed by the MCP server, what the file accepts is no person's review.
+    const keepsContactPoints = run.wholeOrg
+      ? run.wholeOrg.keepContactPoints
+      : run.template?.config.keepContactPoints === true;
+    const server =
+      relay !== undefined
+        ? serverRealDataRefusal(
+            {
+              acceptRealData: run.acceptRealData,
+              keepsContactPoints,
+              anonymizes: forgeAnonymizes(run),
+            },
+            what,
+            relay,
+          )
+        : undefined;
+    if (server !== undefined) return { refusal: server, code: REAL_DATA_NOT_ALLOWED };
   }
   const read = { organizationId, ...(production ? { production: true as const } : {}) };
   // The records a query chooses, read as the run reads them: the same

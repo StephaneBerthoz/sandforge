@@ -32,6 +32,7 @@ vi.mock('../src/modules/forge/RunVerifier.js', async (original) => ({
   verifiedOrg: vi.fn(),
 }));
 
+import { commandOf, typedWord } from './invocation.js';
 import type { CommandRunner } from './scriptRunner.js';
 import { refusedLine, refusedSummary } from './runRefused.js';
 import { makeConn } from './sfSession.js';
@@ -760,6 +761,43 @@ describe('a forge resource whose source is a production org', () => {
     const applied = await run(['apply', '--org', 'TGT', '--yes', '--accept-no-state']);
     expect(applied.code, applied.said).toBe(0);
     expect(marked('Account')).toHaveLength(2);
+  });
+
+  it('blocks real data the file accepts, or contact points it keeps, when the MCP server relays the plan and the apply, naming the terminal line', async () => {
+    sourceIsProduction();
+    vi.stubEnv('SANDFORGE_RELAYED_BY', 'sandforge mcp');
+    try {
+      for (const over of [
+        { accept: { realData: true } },
+        { anonymize: { rules: {} }, keepContactPoints: true },
+      ]) {
+        writeFileSync(fileOf, JSON.stringify(file(resource(over))));
+        world.calls.length = 0;
+
+        const { plan: planned } = await plan();
+        const applied = await run(['apply', '--org', 'TGT', '--yes', '--accept-no-state']);
+
+        expect(planned.actions[0]).toMatchObject({
+          resource: 'cloned',
+          action: 'blocked',
+          refusalCodes: ['REAL_DATA_NOT_ALLOWED'],
+        });
+        expect(planned.actions[0]?.refusal).toContain(
+          `the MCP server never copies real people’s data as read, whatever a file says. A ` +
+            `person applies it on a terminal, the file reviewed: ${commandOf('env')} apply ` +
+            `--file ${typedWord(fileOf)} --org TGT.`,
+        );
+        // No clone ran, its dry run neither: nothing of production was read.
+        expect(world.calls).toEqual([]);
+        expect(applied.code).toBe(1);
+        expect(marked('Account')).toEqual([]);
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    // On a terminal, the same file applies.
+    const applied = await run(['apply', '--org', 'TGT', '--yes', '--accept-no-state']);
+    expect(applied.code, applied.said).toBe(0);
   });
 
   it('clones it anonymized when the resource anonymizes, and says nothing of real data from a source that is no production org', async () => {

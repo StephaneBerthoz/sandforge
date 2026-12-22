@@ -41,7 +41,7 @@ export function scopedRealDataWords(roots: string): string {
     'copies them as the source holds them. A person who means to does it on a terminal, ' +
     `${commandOf('clone')} ${roots} --source <alias> --target <alias> --no-anonymize after ` +
     'its --dry-run, or in a sandforge.yaml whose resource says accept: { realData: true }, ' +
-    'reviewed where the repository is, that env_plan and env_apply run.'
+    `applied there with ${commandOf('env')} apply: env_apply refuses it (REAL_DATA_NOT_ALLOWED).`
   );
 }
 

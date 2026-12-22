@@ -679,8 +679,9 @@ describe('docs/mcp.md', () => {
     expect(SERVER).toMatch(/\n {4}'--anonymize',\n/);
     expect(SERVER).not.toContain("? ['--no-anonymize']");
     expect(SERVER).toContain(
-      "accept: { realData: ' +\n  'true }, reviewed where the repository is",
+      "accept: { realData: ' +\n  `true }, applied there with ${commandOf('env')} apply: env_apply refuses it",
     );
+    expect(clone).toContain('`env_plan` and `env_apply` block such a resource');
   });
 
   it('says a production source cloned by clone_record or clone_records is anonymized, always, as the server runs them', () => {

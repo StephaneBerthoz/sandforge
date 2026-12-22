@@ -85,6 +85,12 @@ import {
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, endWith } from './exitCodes.js';
 import { typed } from './prompt.js';
+import {
+  REAL_DATA_NOT_ALLOWED,
+  serverRelayOf,
+  serverReplayRefusal,
+  type EnvServerRelay,
+} from './env/envServerGuard.js';
 import { withoutRecordIds } from './relayedLines.js';
 import {
   RELAYED_BY_VARIABLE,
@@ -1199,12 +1205,22 @@ async function prepare(
   // destroy takes back what the state names, and a reset rewinds to a
   // checkpoint of it: neither reads a source or a dataset.
   if (plans) {
-    const sources = await readSources(resolved, target, deps, say);
+    const relay = serverRelayOf(process.env, args.file, target.alias);
+    const sources = await readSources(resolved, target, deps, say, relay);
     const datasets = await readDatasets(resolved, say);
     const checkpoints = await readCheckpoints(resolved, target, reached, {
       journalDir,
       locksDir,
     });
+    for (const resource of resolved.resources) {
+      const refused =
+        relay !== undefined && resource.kind === 'replay'
+          ? serverReplayRefusal(resource.run, relay)
+          : undefined;
+      if (refused !== undefined) {
+        checkpoints[resource.name] = { refusal: refused, code: REAL_DATA_NOT_ALLOWED };
+      }
+    }
     const read =
       Object.keys(sources).length + Object.keys(datasets).length + Object.keys(checkpoints).length;
     if (read > 0) {
@@ -1252,6 +1268,7 @@ async function readSources(
   target: EnvTarget,
   deps: EnvCliDeps,
   say: (line: string) => void,
+  relay?: EnvServerRelay,
 ): Promise<Record<string, EnvSourceRead>> {
   const reached = new Map<string, Promise<Reached>>();
   const sources: Record<string, EnvSourceRead> = {};
@@ -1276,7 +1293,7 @@ async function readSources(
       };
       continue;
     }
-    const read = await readForgeSource(conn, resource.run, role, alias);
+    const read = await readForgeSource(conn, resource.run, role, alias, relay);
     sources[resource.name] =
       'organizationId' in read && sameOrganization(read.organizationId, target.organizationId)
         ? {

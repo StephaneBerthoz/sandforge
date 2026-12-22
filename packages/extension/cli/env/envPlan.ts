@@ -126,6 +126,7 @@ import { nameOf } from '../invocation.js';
 import { withoutRecordIds } from '../relayedLines.js';
 import { wouldBeRefusedJson, type RunRefusal } from '../runRefused.js';
 import { usersLicenseRefusals, usersMovedRefusals } from './envUsersTogether.js';
+import { REAL_DATA_NOT_ALLOWED } from './envServerGuard.js';
 
 /**
  * What a resource's own verification of its last run found, where its kind
@@ -502,6 +503,19 @@ function sourceRefusal(resource: EnvFileResource): string | undefined {
   return 'refusal' in read ? read.refusal : undefined;
 }
 
+/** The code of what refuses a resource's source, where it has one: the MCP server's guard of real data. */
+function sourceRefusalCodes(resource: EnvFileResource): string[] {
+  const read =
+    resource.kind === 'forge'
+      ? resource.source.read
+      : resource.kind === 'replay'
+        ? resource.checkpoint.read
+        : undefined;
+  return read !== undefined && 'refusal' in read && read.code === REAL_DATA_NOT_ALLOWED
+    ? [read.code]
+    : [];
+}
+
 /**
  * Each resource's action before its dry run is read: the file against the
  * state and what the org holds of it. In the order the plan lists them:
@@ -532,6 +546,7 @@ export function classifyResources(
   for (const resource of resolved.resources) {
     const kept = live.get(resource.name);
     const unread = sourceRefusal(resource);
+    const unreadCodes = unread !== undefined ? sourceRefusalCodes(resource) : [];
     const kind = resource.kind;
     if (kept === undefined) {
       actions.set(resource.name, {
@@ -543,7 +558,7 @@ export function classifyResources(
             ? 'taken back by an earlier destroy: applied again'
             : 'not applied to this org yet',
         objects: [],
-        ...(unread !== undefined ? { refusal: unread } : {}),
+        ...(unread !== undefined ? { refusal: unread, ...codedWith(unreadCodes) } : {}),
       });
       continue;
     }
@@ -619,9 +634,11 @@ export function classifyResources(
           ? `what the org holds of it could not be read (${held.failed.join('; ')}): plan again`
           : undefined);
     const removalCodes =
-      unread === undefined && held.refusals.length > 0
-        ? removalRefusalCodesOf(held, held.refusals)
-        : [];
+      unread !== undefined
+        ? unreadCodes
+        : held.refusals.length > 0
+          ? removalRefusalCodesOf(held, held.refusals)
+          : [];
     if (reasons.length > 0) {
       actions.set(resource.name, {
         resource: resource.name,
@@ -638,7 +655,7 @@ export function classifyResources(
         action: 'keep',
         why: 'applied from the same file; what the org holds of it was not read (--quick)',
         objects,
-        ...(unread !== undefined ? { refusal: unread } : {}),
+        ...(unread !== undefined ? { refusal: unread, ...codedWith(unreadCodes) } : {}),
       });
     } else if (unread !== undefined || held.failed.length > 0) {
       actions.set(resource.name, {
@@ -650,6 +667,7 @@ export function classifyResources(
         refusal:
           unread ??
           `what the org holds of it could not be read (${held.failed.join('; ')}): plan again`,
+        ...codedWith(unreadCodes),
       });
     } else if (drift !== undefined) {
       actions.set(resource.name, {

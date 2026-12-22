@@ -27,8 +27,8 @@ describe('the words of a production source, in a clone of a record or of a query
           'tool copies them as the source holds them. A person who means to does it on a ' +
           `terminal, ${commandOf('clone')} --record <id> --source <alias> --target <alias> ` +
           '--no-anonymize after its --dry-run, or in a sandforge.yaml whose resource says ' +
-          'accept: { realData: true }, reviewed where the repository is, that env_plan and ' +
-          'env_apply run. Nothing was run.',
+          `accept: { realData: true }, applied there with ${commandOf('env')} apply: env_apply ` +
+          'refuses it (REAL_DATA_NOT_ALLOWED). Nothing was run.',
       );
     }
     expect(realDataRefusalOf('clone_record', '--record <id>', { source: 'SRC' })).toBeUndefined();

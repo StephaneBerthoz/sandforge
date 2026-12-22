@@ -1594,7 +1594,7 @@ const REAL_DATA_WORDS =
   'them as the source holds them. A person who means to does it on a terminal, ' +
   `${commandOf('clone')} --depth all --source <alias> --target <alias> --no-anonymize after ` +
   'its --dry-run, or in a sandforge.yaml whose depth: all resource says accept: { realData: ' +
-  'true }, reviewed where the repository is, that env_plan and env_apply run.';
+  `true }, applied there with ${commandOf('env')} apply: env_apply refuses it (REAL_DATA_NOT_ALLOWED).`;
 
 /** An object and one of its fields, `Account.Description`, as `--exclude` takes them. */
 const OBJECT_FIELD = /^[A-Za-z][A-Za-z0-9_]{0,79}\.[A-Za-z][A-Za-z0-9_]{0,79}$/;
