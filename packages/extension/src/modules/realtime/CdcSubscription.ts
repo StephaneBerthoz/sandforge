@@ -22,13 +22,25 @@ export interface SubscribeOutcome {
 export interface CdcSubscriptionDeps {
   /** The CometD connection to the source org. */
   transport: CometdTransport;
-  /** Where each channel was last read to. */
-  replayStore: Pick<ReplayStore, 'get'>;
+  /** Where each channel was last read to, and when a quiet one was first listened to. */
+  replayStore: Pick<ReplayStore, 'get'> & Partial<Pick<ReplayStore, 'since' | 'markSince'>>;
   /** Receives every change event, in the order the org sends them. */
   onEvent: (event: ChangeEvent) => void;
   /** Receives a message on a watched channel that is not a change event. */
   onUnreadable: (channel: string, reason: string) => void;
+  /** The clock a quiet channel's first listening is noted by. */
+  now?: () => number;
 }
+
+/** How long the org keeps change events. */
+const RETENTION_MS = 3 * 24 * 60 * 60_000;
+
+/**
+ * How much earlier than a quiet channel was first listened to a change it
+ * replays may be committed and still be kept: the org dates its changes by
+ * its own clock, which may run behind this machine's.
+ */
+const CLOCK_MARGIN_MS = 10 * 60_000;
 
 /**
  * The change event channels of one session, one per watched object.
@@ -51,8 +63,15 @@ export class CdcSubscription {
    */
   async open(objects: readonly string[]): Promise<SubscribeOutcome> {
     const outcome: SubscribeOutcome = { subscribed: [], refused: [], notes: [] };
+    const now = (this.deps.now ?? Date.now)();
     for (const objectApiName of objects) {
       const channel = changeEventChannel(objectApiName);
+      const stored = this.deps.replayStore.get(channel);
+      // A channel listened to before with no change since stored no position:
+      // what the org holds from then is replayed, what came before left out.
+      // Started at new events again, what changed while nothing listened was
+      // never received.
+      const since = stored === undefined ? this.deps.replayStore.since?.(channel) : undefined;
       const onMessage = (message: unknown): void => {
         let event: ChangeEvent;
         try {
@@ -61,13 +80,22 @@ export class CdcSubscription {
           this.deps.onUnreadable(channel, extractErrorMessage(err));
           return;
         }
+        if (since !== undefined && event.commitTimestamp < since - CLOCK_MARGIN_MS) return;
         this.deps.onEvent(event);
       };
 
-      const stored = this.deps.replayStore.get(channel);
+      const from = stored ?? (since !== undefined ? REPLAY_ALL_RETAINED : REPLAY_NEW_EVENTS);
       try {
-        await this.deps.transport.subscribe(channel, stored ?? REPLAY_NEW_EVENTS, onMessage);
+        await this.deps.transport.subscribe(channel, from, onMessage);
         outcome.subscribed.push(objectApiName);
+        if (from === REPLAY_NEW_EVENTS) this.deps.replayStore.markSince?.(channel, now);
+        if (since !== undefined && now - since > RETENTION_MS) {
+          outcome.notes.push(
+            `${objectApiName}: no change had come since it was first listened to, more than ` +
+              'three days ago, so every change the org still holds is replayed. Changes older ' +
+              'than that were not received; a Sync run brings the target up to date.',
+          );
+        }
       } catch (err: unknown) {
         if (stored !== undefined && err instanceof SubscriptionRefused && err.replayIdRefused) {
           // The org no longer holds the point to resume from: it keeps three

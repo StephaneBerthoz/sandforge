@@ -7,6 +7,12 @@ const REPLAY_KEY_PREFIX = 'realtime:replay:';
 const REPLAY_CATEGORY = 'realtime';
 
 /**
+ * Prefix, beside a channel's position, of when the channel was first listened
+ * to with no change yet. A channel name starts with `/`, never with it.
+ */
+const SINCE_PREFIX = 'since:';
+
+/**
  * Where each change event channel of a source org was last read to.
  *
  * A session stores the replay id of the last event it finished with — written,
@@ -41,6 +47,24 @@ export class ReplayStore {
   /** The replay id `channel` was last read to, or `undefined` when it never was. */
   get(channel: string): number | undefined {
     return this.read()[channel];
+  }
+
+  /**
+   * When `channel` was first listened to with no position to resume from,
+   * epoch milliseconds, or `undefined` when it never was.
+   */
+  since(channel: string): number | undefined {
+    return this.read()[`${SINCE_PREFIX}${channel}`];
+  }
+
+  /**
+   * Note that `channel` was listened to from its next change at `at`: until a
+   * change of it comes and its position is stored, the next session replays
+   * what the org holds from then. The first time is kept.
+   */
+  markSince(channel: string, at: number): void {
+    if (this.since(channel) !== undefined) return;
+    this.save(new Map([[`${SINCE_PREFIX}${channel}`, at]]));
   }
 
   /** Record how far each channel has been read, keeping the other channels as they were. */

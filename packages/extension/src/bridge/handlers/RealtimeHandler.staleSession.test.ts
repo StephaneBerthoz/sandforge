@@ -124,6 +124,8 @@ describe('a session stopped while its reconnection opens', () => {
   });
 
   it('tells the page nothing of it once another session, to another org, has started', async () => {
+    // The sessions run before the change below is made, as a live one would.
+    vi.setSystemTime(new Date('2026-09-23T09:30:00.000Z'));
     const broker = createMockBroker();
     let n = 0;
     const deps = {

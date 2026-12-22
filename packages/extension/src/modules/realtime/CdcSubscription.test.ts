@@ -61,6 +61,77 @@ describe('CdcSubscription', () => {
     ]);
   });
 
+  it('replays a channel that had no change since it was first listened to, from then', async () => {
+    // Listened to from the next event, a quiet channel stored no point, and
+    // the next session started it at new events again: what was changed
+    // while nothing listened was never received.
+    const { transport, subscribe, send } = mockTransport();
+    const onEvent = vi.fn();
+    const since = new Map([['/data/LeadChangeEvent', 1_790_000_000_000]]);
+    const subscription = new CdcSubscription({
+      transport,
+      replayStore: { get: () => undefined, since: (channel: string) => since.get(channel) },
+      onEvent,
+      onUnreadable: vi.fn(),
+      now: () => 1_790_000_002_000,
+    });
+
+    const outcome = await subscription.open(['Lead']);
+    const at = (commitTimestamp: number, replayId: number) => ({
+      ...leadUpdate,
+      event: { replayId },
+      payload: {
+        ...leadUpdate.payload,
+        ChangeEventHeader: { ...leadUpdate.payload.ChangeEventHeader, commitTimestamp },
+      },
+    });
+    // Ten minutes and more before it: never asked for. Within them, the org's
+    // clock may run behind this machine's.
+    send('/data/LeadChangeEvent', at(1_790_000_000_000 - 11 * 60_000, 3));
+    send('/data/LeadChangeEvent', at(1_790_000_001_000, 4));
+
+    expect(subscribe.mock.calls.map(([, from]) => from)).toEqual([-2]);
+    expect(outcome.notes).toEqual([]);
+    // What was made before it was first listened to was never asked for.
+    expect(onEvent.mock.calls.map(([event]) => (event as ChangeEvent).replayId)).toEqual([4]);
+  });
+
+  it('notes when it first listens to a channel from its next event', async () => {
+    const { transport } = mockTransport();
+    const markSince = vi.fn();
+    const subscription = new CdcSubscription({
+      transport,
+      replayStore: { get: () => undefined, since: () => undefined, markSince },
+      onEvent: vi.fn(),
+      onUnreadable: vi.fn(),
+      now: () => 1_790_000_000_000,
+    });
+
+    await subscription.open(['Lead']);
+
+    expect(markSince).toHaveBeenCalledWith('/data/LeadChangeEvent', 1_790_000_000_000);
+  });
+
+  it('says what a quiet channel lost when it was first listened to longer ago than the org keeps', async () => {
+    const { transport, subscribe } = mockTransport();
+    const subscription = new CdcSubscription({
+      transport,
+      replayStore: { get: () => undefined, since: () => 1_790_000_000_000 },
+      onEvent: vi.fn(),
+      onUnreadable: vi.fn(),
+      now: () => 1_790_000_000_000 + 4 * 24 * 60 * 60_000,
+    });
+
+    const outcome = await subscription.open(['Lead']);
+
+    expect(subscribe.mock.calls.map(([, from]) => from)).toEqual([-2]);
+    expect(outcome.notes).toEqual([
+      'Lead: no change had come since it was first listened to, more than three days ago, so ' +
+        'every change the org still holds is replayed. Changes older than that were not ' +
+        'received; a Sync run brings the target up to date.',
+    ]);
+  });
+
   it('keeps the org’s answer for an object it does not publish, and subscribes the rest', async () => {
     const { transport } = mockTransport((channel) =>
       channel === '/data/AccountChangeEvent'

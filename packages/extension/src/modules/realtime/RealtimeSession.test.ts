@@ -8,6 +8,7 @@ import {
 import { SubscriptionRefused, type CometdTransport } from './cometdTransport';
 import { REALTIME_CLIENT_ID, type ChangeEvent } from './changeEvent';
 import type { HeldChange } from './RealtimeApplier';
+import { ReplayStore } from './ReplayStore';
 
 /** A CometD connection the test drives: which channels the org accepts, what it sends, and when it gives up. */
 function fakeTransport(refused: Record<string, string> = {}) {
@@ -232,6 +233,55 @@ describe('RealtimeSession', () => {
     await vi.advanceTimersByTimeAsync(150);
 
     expect(out.batches[0][0]).toMatchObject({ outcome: 'applied', applied: true, leftOut });
+  });
+
+  it('resumes a channel that had no change in the earlier session from when that one listened', async () => {
+    const data = new Map<string, unknown>();
+    const store = new ReplayStore(
+      {
+        get: <T>(key: string) => data.get(key) as T | undefined,
+        set: (key: string, value: unknown) => void data.set(key, value),
+        delete: (key: string) => data.delete(key),
+      },
+      'org-source',
+    );
+    const run = async () => {
+      const transport = fakeTransport();
+      const subject = new RealtimeSession(
+        {
+          sessionId: 's',
+          watchedObjects: ['Account', 'Contact'],
+          appliers: new Map(),
+          flushIntervalMs: 150,
+          maxBatchSize: 100,
+        },
+        {
+          openTransport: async () => transport.transport,
+          replayStore: store,
+          sink: sink().sink,
+          log: vi.fn(),
+        },
+      );
+      await subject.start();
+      return { subject, transport };
+    };
+
+    const one = await run();
+    one.transport.send('/data/AccountChangeEvent', wire(7, 'Account'));
+    await vi.advanceTimersByTimeAsync(150);
+    await one.subject.stop();
+    const two = await run();
+    await two.subject.stop();
+
+    expect(
+      vi
+        .mocked(two.transport.transport.subscribe)
+        .mock.calls.map(([channel, from]) => [channel, from]),
+    ).toEqual([
+      ['/data/AccountChangeEvent', 7],
+      // Started at new events again, Contact's changes made in between were lost.
+      ['/data/ContactChangeEvent', -2],
+    ]);
   });
 
   it('never applies a change its own write caused', async () => {

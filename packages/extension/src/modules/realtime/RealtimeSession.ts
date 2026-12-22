@@ -72,8 +72,9 @@ export interface RealtimeSessionConfig {
 export interface RealtimeSessionDeps {
   /** A new CometD connection to the source org, with credentials fresh enough to use. */
   openTransport: () => Promise<CometdTransport>;
-  /** Resume points of the source org's channels. */
-  replayStore: Pick<ReplayStore, 'get' | 'save'>;
+  /** Resume points of the source org's channels, and when a quiet one was first listened to. */
+  replayStore: Pick<ReplayStore, 'get' | 'save'> &
+    Partial<Pick<ReplayStore, 'since' | 'markSince'>>;
   sink: RealtimeSink;
   log: (message: string) => void;
   now?: () => number;
@@ -270,6 +271,7 @@ export class RealtimeSession {
       replayStore: this.deps.replayStore,
       onEvent: (event) => this.receive(event),
       onUnreadable: (channel, reason) => this.deps.log(`[WARN] realtime ${channel}: ${reason}`),
+      now: () => this.now(),
     });
     return this.subscription.open(objects);
   }

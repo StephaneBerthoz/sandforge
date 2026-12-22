@@ -52,6 +52,17 @@ describe('ReplayStore', () => {
     expect(new ReplayStore(configStore, 'org-b').get('/data/LeadChangeEvent')).toBe(2);
   });
 
+  it('remembers when a channel was first listened to with no change yet', () => {
+    const configStore = memoryConfigStore();
+    new ReplayStore(configStore, 'org-a').markSince('/data/LeadChangeEvent', 1_000);
+    new ReplayStore(configStore, 'org-a').markSince('/data/LeadChangeEvent', 2_000);
+
+    const next = new ReplayStore(configStore, 'org-a');
+    expect(next.since('/data/LeadChangeEvent')).toBe(1_000);
+    expect(next.get('/data/LeadChangeEvent')).toBeUndefined();
+    expect(next.since('/data/ContactChangeEvent')).toBeUndefined();
+  });
+
   it('ignores a stored position that is not a number', () => {
     const configStore = memoryConfigStore();
     configStore.set('realtime:replay:org-a', { '/data/LeadChangeEvent': 'soon' });
