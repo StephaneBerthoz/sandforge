@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  nearestFlag,
   refuseUnreadArguments,
   twoValuesRefusal,
   unreadArgument,
@@ -37,9 +38,15 @@ describe('the words a command line reads', () => {
     );
   });
 
-  it('refuses a flag it does not know, a misspelt switch among them', () => {
+  it('refuses a flag it does not know, a misspelt switch among them, and names the flag it is near', () => {
     expect(unreadArgument(['--target', 'TGT', '--dryrun'], FLAGS)).toBe(
-      '"--dryrun" is not a flag this command reads. Nothing was run.',
+      '"--dryrun" is not a flag this command reads; did you mean --dry-run? Nothing was run.',
+    );
+    expect(unreadArgument(['--targt', 'TGT'], FLAGS)).toBe(
+      '"--targt" is not a flag this command reads; did you mean --target? Nothing was run.',
+    );
+    expect(unreadArgument(['--frobnicate'], FLAGS)).toBe(
+      '"--frobnicate" is not a flag this command reads. Nothing was run.',
     );
     expect(unreadArgument(['-n'], FLAGS)).toContain('"-n" is not a flag');
   });
@@ -136,8 +143,45 @@ describe('the refusal of a word the command does not read', () => {
       exitCode: 2,
       refused: {
         code: 'USAGE',
-        message: '"--dryrun" is not a flag this command reads. Nothing was run.',
+        message:
+          '"--dryrun" is not a flag this command reads; did you mean --dry-run? Nothing was run.',
       },
     });
+  });
+});
+
+describe('the flag a misspelt one names', () => {
+  const SEED = [
+    '--target',
+    '--template',
+    '--template-file',
+    '--object',
+    '--dry-run',
+    '--json',
+    '--seed',
+  ];
+
+  it.each([
+    ['--targt', '--target'],
+    ['--taget', '--target'],
+    ['--traget', '--target'],
+    ['--dryrun', '--dry-run'],
+    ['--dry_run', '--dry-run'],
+    ['--jsn', '--json'],
+    ['--objct', '--object'],
+    ['--templte-file', '--template-file'],
+  ])('names %s as %s', (word, flag) => {
+    expect(nearestFlag(word, SEED)).toBe(flag);
+  });
+
+  it.each([['--frobnicate'], ['--x'], ['-h'], ['--verbose'], ['--remove']])(
+    'names nothing for %s, no flag being near it',
+    (word) => {
+      expect(nearestFlag(word, SEED)).toBeUndefined();
+    },
+  );
+
+  it('names nothing when two flags are as near', () => {
+    expect(nearestFlag('--sed', ['--seed', '--sed2'])).toBeUndefined();
   });
 });
