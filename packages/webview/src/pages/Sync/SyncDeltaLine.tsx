@@ -70,6 +70,11 @@ export const SyncDeltaLine: React.FC<SyncDeltaLineProps> = ({ delta, simulated, 
             {t(`sync.delta.deletionsNotLooked.${delta.deletionsNotLooked}`)}
           </p>
         )}
+      {delta.filterNotFollowed !== undefined && (
+        <p className="text-status-warning" data-testid={testId ? `${testId}-filter` : undefined}>
+          {t('sync.delta.filterNotFollowed', { reads: delta.filterNotFollowed.join(', ') })}
+        </p>
+      )}
       {delta.deletionError !== undefined && (
         <p className="text-status-error">{t('sync.delta.deletionsNotCarried')}</p>
       )}

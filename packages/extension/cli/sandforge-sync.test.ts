@@ -619,6 +619,25 @@ describe('a saved configuration on the command line', () => {
     );
   });
 
+  it('says what of a filter a delta read does not follow, and how to copy what it left', () => {
+    expect(
+      deltaLine({
+        read: 'delta',
+        since: '2026-10-14T08:00:00.000Z',
+        changed: 0,
+        deletionsChecked: false,
+        deleted: 0,
+        deleteFailed: 0,
+        recorded: '2026-10-14T09:00:00.000Z',
+        filterNotFollowed: ['Account.Type', 'TODAY'],
+      }),
+    ).toBe(
+      'delta: 0 record(s) changed since 2026-10-14T08:00:00.000Z; watermark recorded; its ' +
+        'filter reads Account.Type, TODAY, which can change without the record being edited: a ' +
+        'record that came under it that way was not read, run the configuration in full to copy it',
+    );
+  });
+
   it('says the point a delta read started from, and the watermark it is earlier than', () => {
     const read = {
       read: 'delta' as const,

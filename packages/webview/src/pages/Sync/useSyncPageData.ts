@@ -24,6 +24,7 @@ import type {
   SyncFileCopyOption,
   SyncWriteOrder,
   SyncEncryptedFieldsMasked,
+  SyncFilterNotFollowed,
 } from '@sandforge/shared';
 import type { PIIScanResponse, SyncDescribeGlobalResponse } from '@sandforge/shared';
 import {
@@ -346,6 +347,8 @@ export interface SyncPageData {
   writeOrderUnread: boolean;
   /** Per object, the encrypted fields the source's user reads masked, which a run leaves out. */
   writeOrderEncrypted: SyncEncryptedFieldsMasked[];
+  /** Per object of a delta configuration, what its filter reads that a run does not follow. */
+  writeOrderFilters: SyncFilterNotFollowed[];
   /** The most records of one object a run reads, as the extension said it with the order. */
   writeOrderReadCap: number | undefined;
   /**
@@ -1215,6 +1218,7 @@ export function useSyncPageData(): SyncPageData {
   const writeOrderQuery = useBridgeQuery<{
     order: SyncWriteOrder;
     encrypted?: SyncEncryptedFieldsMasked[];
+    filters?: SyncFilterNotFollowed[];
     readCap?: number;
   }>(
     'sync:write-order',
@@ -1608,6 +1612,7 @@ export function useSyncPageData(): SyncPageData {
     writeOrderLoading: writeOrderQuery.loading,
     writeOrderUnread: writeOrderQuery.error !== null,
     writeOrderEncrypted: writeOrderQuery.data?.encrypted ?? [],
+    writeOrderFilters: writeOrderQuery.data?.filters ?? [],
     writeOrderReadCap: writeOrderQuery.data?.readCap,
     filesNeedSave,
     transformsNeedField,

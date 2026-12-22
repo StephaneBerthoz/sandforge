@@ -11,6 +11,7 @@ import type {
   SyncConfig,
   SyncConfigSummary,
   SyncEncryptedFieldsMasked,
+  SyncFilterNotFollowed,
   SyncExecutionResult,
   SyncHistoryEntry,
   SyncObjectConfig,
@@ -134,6 +135,7 @@ import type {
   OrchestratorFindFn,
   OrchestratorQueryFn,
   SourceRead,
+  SyncOrchestratorDeps,
 } from '../../modules/sync/SyncOrchestrator.js';
 import {
   filesSummaryLine,
@@ -163,6 +165,7 @@ import {
   maskedEncryptedFields,
   viewsEncryptedDataOnce,
 } from '../../modules/sync/encryptedFields.js';
+import { filterNotFollowed } from '../../modules/sync/filterNotFollowed.js';
 import { savedConfigIdMap, type SyncIdMapStore } from '../../modules/sync/SyncIdMap.js';
 import { panelWayOut, type EarlierRuns } from '../../modules/sync/earlierRunOpen.js';
 import type { SyncRecordTypes } from '../../modules/sync/syncRecordTypes.js';
@@ -372,6 +375,8 @@ interface SyncReaders {
   queryTarget: TargetByKeyFn;
   /** The encrypted fields the source's user reads masked: see `SyncOrchestratorDeps.maskedSourceFields`. */
   maskedSourceFields: (objectApiName: string) => Promise<string[]>;
+  /** The source's describe of an object, the cached one: see `SyncOrchestratorDeps.sourceFields`. */
+  sourceFields: NonNullable<SyncOrchestratorDeps['sourceFields']>;
   countSource: OrchestratorCountFn;
   describeTargetFields: (objectApiName: string) => Promise<TargetWriteFields>;
   /**
@@ -1471,10 +1476,13 @@ export class SyncOpsHandler implements DomainHandler {
       const { order } = orderSyncObjects(config.objects, lookups);
       // And what Review warns of: the encrypted fields a run leaves out.
       const encrypted = await this.encryptedMaskedOf(config, timeoutMs).catch(() => []);
+      // And what of their filters a delta run does not follow.
+      const filters = await this.filtersNotFollowedOf(config, timeoutMs);
       // And the bound each object is read to, which Review says before a run.
       const response = buildResponse(this.deps, msg, 'sync:write-order:response', {
         order,
         ...(encrypted.length > 0 ? { encrypted } : {}),
+        ...(filters.length > 0 ? { filters } : {}),
         readCap: this.readCap(),
       });
       this.deps.broker.postToWebview(response);
@@ -1515,6 +1523,41 @@ export class SyncOpsHandler implements DomainHandler {
     for (const object of objects) {
       const fields = await masked(object.objectApiName);
       if (fields.length > 0) out.push({ objectApiName: object.objectApiName, fields });
+    }
+    return out;
+  }
+
+  /**
+   * Per object of a delta configuration, what its filter reads that can change
+   * while the record does not (`filterNotFollowed`): a record that comes under
+   * it that way is read by no delta run. Told from the filter's words alone
+   * where the source does not describe the object.
+   */
+  private async filtersNotFollowedOf(
+    config: SyncConfig,
+    timeoutMs: number,
+  ): Promise<SyncFilterNotFollowed[]> {
+    const filtered = config.objects.filter((object) => object.where?.trim());
+    if (config.mode !== 'delta' || filtered.length === 0) return [];
+    const out: SyncFilterNotFollowed[] = [];
+    for (const { objectApiName, where } of filtered) {
+      const fields = await (async () => {
+        const sourceConn = await getJsforceConnection(
+          config.sourceOrgId,
+          this.deps.orgRegistry,
+          this.deps.orgManager,
+        );
+        return new TimeoutManager(timeoutMs).withTimeout(`describe-source-${objectApiName}`, () =>
+          describeCached(config.sourceOrgId, objectApiName, () =>
+            sourceConn.describe(objectApiName),
+          ),
+        );
+      })().then(
+        (described) => described.fields,
+        () => [],
+      );
+      const reads = filterNotFollowed(objectApiName, where, fields);
+      if (reads.length > 0) out.push({ objectApiName, reads });
     }
     return out;
   }
@@ -1647,6 +1690,8 @@ export class SyncOpsHandler implements DomainHandler {
         transformPipeline: new TransformPipeline(),
         querySource: readers.querySource,
         maskedSourceFields: readers.maskedSourceFields,
+        // Its describe, for what a delta read does not follow of a filter.
+        sourceFields: readers.sourceFields,
         queryTarget: readers.queryTarget,
         services: this.deps.services,
         signal: abortController.signal,
@@ -2231,11 +2276,13 @@ export class SyncOpsHandler implements DomainHandler {
 
     // The encrypted fields the source's user reads masked: its permission
     // asked once for the run, each object's describe the cached one.
+    const sourceFields = (name: string) =>
+      describeCached(config.sourceOrgId, name, () => sourceConn.describe(name));
     const maskedSourceFields = maskedEncryptedFields(
       viewsEncryptedDataOnce(
         async (soql) => (await sourceConn.query<Record<string, unknown>>(soql)).records,
       ),
-      (name) => describeCached(config.sourceOrgId, name, () => sourceConn.describe(name)),
+      sourceFields,
     );
 
     return {
@@ -2244,6 +2291,7 @@ export class SyncOpsHandler implements DomainHandler {
       querySource: buildQueryFn(sourceConn),
       queryTarget,
       maskedSourceFields,
+      sourceFields,
       countSource,
       describeTargetFields,
       describeTargetFieldsAgain,
@@ -2858,6 +2906,8 @@ export class SyncOpsHandler implements DomainHandler {
         querySource: readers.querySource,
         // An encrypted field the source's user reads masked is left out of every record.
         maskedSourceFields: readers.maskedSourceFields,
+        // Its describe, for what a delta read does not follow of a filter.
+        sourceFields: readers.sourceFields,
         queryTarget: readers.queryTarget,
         services: this.deps.services,
         // The personal data of its rows anonymized in the mode everything, or

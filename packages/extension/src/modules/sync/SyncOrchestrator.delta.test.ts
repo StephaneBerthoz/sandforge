@@ -318,6 +318,54 @@ describe('SyncOrchestrator — delta runs', () => {
     expect(storedWatermark()).toBe('2026-10-13T10:00:00.000Z');
   });
 
+  it('says what of a filter it does not follow, and copies the record once run in full', async () => {
+    orgs.source[1].Type = 'Prospect';
+    orgs.source[0].Type = orgs.source[2].Type = 'Customer';
+    const filtered = deltaConfig({ objects: [accountObject({ where: "Type = 'Customer'" })] });
+    store.save(filtered);
+    const sourceFields = async () => ({
+      fields: [
+        { name: 'Type', calculated: true, calculatedFormula: 'TEXT(Parent.Type)' },
+        { name: 'Name', calculated: false },
+      ],
+    });
+    const first = await orchestrator({ sourceFields }).execute(filtered);
+    // The parent's edit turned the formula: the record's own stamp stays.
+    orgs.source[1].Type = 'Customer';
+
+    const second = await orchestrator({ sourceFields }).execute(filtered);
+    const simulated = await orchestrator({
+      sourceFields,
+      findInTarget: async () => new Map(),
+    }).simulate(filtered);
+
+    expect(orgs.targetByKey('K-2')).toHaveLength(0);
+    // Every delta run after said success, and nothing of it.
+    expect(second.objectResults[0].delta?.filterNotFollowed).toEqual(['Type']);
+    expect(simulated.objects[0].delta?.filterNotFollowed).toEqual(['Type']);
+    expect(first.objectResults[0].delta).not.toHaveProperty('filterNotFollowed');
+
+    store.clearDelta(filtered.id);
+    await orchestrator({ sourceFields }).execute(filtered);
+    expect(orgs.targetByKey('K-2')).toHaveLength(1);
+  });
+
+  it('tells a filter from its words when the source does not describe the object', async () => {
+    const filtered = deltaConfig({
+      objects: [accountObject({ where: "Parent.Type = 'Customer'" })],
+    });
+    store.save(filtered);
+    const sourceFields = async () => {
+      throw new Error('INVALID_SESSION_ID');
+    };
+    await orchestrator({ sourceFields }).execute(filtered);
+
+    const result = await orchestrator({ sourceFields }).execute(filtered);
+
+    expect(result.status).toBe('success');
+    expect(result.objectResults[0].delta?.filterNotFollowed).toEqual(['Parent.Type']);
+  });
+
   it('writes a record the overlap reads twice by its key again, and the target keeps one copy of it', async () => {
     await orchestrator().execute(deltaConfig());
     // Committed late: stamped two minutes before the watermark it missed.

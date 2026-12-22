@@ -201,7 +201,15 @@ export function scopeFingerprint(
 
 /** How a run reads one object of a delta configuration. */
 export type ObjectReadPlan =
-  | { read: 'delta'; since: string; fingerprint: string; filesSeen?: string; readAt?: string }
+  | {
+      read: 'delta';
+      since: string;
+      fingerprint: string;
+      filesSeen?: string;
+      readAt?: string;
+      /** What the object's filter reads that this read does not follow (`filterNotFollowed`). */
+      notFollowed?: string[];
+    }
   | {
       read: 'full';
       reason: SyncFullReadReason;
@@ -769,7 +777,13 @@ export function deltaOutcomeOf(
     // The watermark, and the point the read started from: the line said the
     // watermark alone, and counted as changed after it a record saved before.
     ...(plan.read === 'delta'
-      ? { since: plan.since, readFrom: changedSinceLiteral(plan.since, plan.readAt) }
+      ? {
+          since: plan.since,
+          readFrom: changedSinceLiteral(plan.since, plan.readAt),
+          ...(plan.notFollowed && plan.notFollowed.length > 0
+            ? { filterNotFollowed: plan.notFollowed }
+            : {}),
+        }
       : { reason: plan.reason }),
     changed,
     deletionsChecked: deletions !== undefined,

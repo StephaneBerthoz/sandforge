@@ -1,6 +1,10 @@
 import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { SyncEncryptedFieldsMasked, SyncWriteOrder } from '@sandforge/shared';
+import type {
+  SyncEncryptedFieldsMasked,
+  SyncFilterNotFollowed,
+  SyncWriteOrder,
+} from '@sandforge/shared';
 import { listWords } from '../../utils/listWords';
 import { formatNumber } from '../../utils/formatters';
 import type { ObjectSetEntry } from './ObjectSetEditor';
@@ -23,6 +27,8 @@ export interface SyncReviewObjectsProps {
    * the run leaves out, as the extension read them with the order.
    */
   encrypted?: readonly SyncEncryptedFieldsMasked[];
+  /** Per object of a delta configuration, what its filter reads that a run does not follow. */
+  filters?: readonly SyncFilterNotFollowed[];
   /**
    * The most records of one object a run reads, of either org, as the
    * extension said it with the order (`sandforge.sync.maxRecordsPerObject`).
@@ -63,6 +69,7 @@ export const SyncReviewObjects: React.FC<SyncReviewObjectsProps> = ({
   orderUnread,
   saved,
   encrypted = [],
+  filters = [],
   readCap,
 }) => {
   const { t } = useTranslation();
@@ -166,6 +173,20 @@ export const SyncReviewObjects: React.FC<SyncReviewObjectsProps> = ({
           data-testid={`sync-review-encrypted-${objectApiName}`}
         >
           {t('sync.reviewObjects.encrypted', { object: objectApiName, fields: fields.join(', ') })}
+        </p>
+      ))}
+      {/* A record that comes under such a filter was read by no delta run,
+          each of which said success. */}
+      {filters.map(({ objectApiName, reads }) => (
+        <p
+          key={objectApiName}
+          className="text-xs text-status-warning"
+          data-testid={`sync-review-filter-${objectApiName}`}
+        >
+          {t('sync.reviewObjects.filterNotFollowed', {
+            object: objectApiName,
+            reads: reads.join(', '),
+          })}
         </p>
       ))}
       {/* The bound of each read, said before the run: a production source

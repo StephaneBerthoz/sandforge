@@ -336,6 +336,7 @@ export const SyncPage: React.FC = () => {
     writeOrderLoading,
     writeOrderUnread,
     writeOrderEncrypted,
+    writeOrderFilters,
     writeOrderReadCap,
     filesNeedSave,
     transformsNeedField,
@@ -1084,6 +1085,7 @@ export const SyncPage: React.FC = () => {
                   orderUnread={writeOrderUnread}
                   saved={configSaved}
                   encrypted={writeOrderEncrypted}
+                  filters={writeOrderFilters}
                   {...(writeOrderReadCap !== undefined ? { readCap: writeOrderReadCap } : {})}
                 />
 
@@ -1161,6 +1163,7 @@ export const SyncPage: React.FC = () => {
                     orderUnread={writeOrderUnread}
                     saved
                     encrypted={writeOrderEncrypted}
+                    filters={writeOrderFilters}
                     {...(writeOrderReadCap !== undefined ? { readCap: writeOrderReadCap } : {})}
                   />
                 )}

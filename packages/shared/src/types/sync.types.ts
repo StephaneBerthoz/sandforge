@@ -283,6 +283,13 @@ export interface SyncDeltaOutcome {
   readFrom?: string;
   /** On a full read: why. */
   reason?: SyncFullReadReason;
+  /**
+   * On a delta read: what the object's filter reads that can change while the
+   * record does not — a parent's field, a relative date, a formula over them
+   * —, as written. A record that comes under the filter that way was not read.
+   * Absent when there is none.
+   */
+  filterNotFollowed?: string[];
   /** Rows the source read returned: on a delta read, the records changed since `since`. */
   changed: number;
   /**
@@ -1105,6 +1112,15 @@ export interface SyncWriteOrder {
 export interface SyncEncryptedFieldsMasked {
   objectApiName: ApiName;
   fields: ApiName[];
+}
+
+/**
+ * What an object's filter reads that a delta run does not follow
+ * (`SyncDeltaOutcome.filterNotFollowed`): what the Review step warns of.
+ */
+export interface SyncFilterNotFollowed {
+  objectApiName: ApiName;
+  reads: string[];
 }
 
 /**

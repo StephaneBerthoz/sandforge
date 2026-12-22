@@ -172,6 +172,7 @@ import {
   type SyncFilePlan,
   type TiedRecords,
 } from './SyncFiles.js';
+import { filterNotFollowed, type FilterField } from './filterNotFollowed.js';
 import {
   OwnWritesOfRun,
   ownWritesOf,
@@ -250,6 +251,12 @@ export interface SyncOrchestratorDeps {
    * itself. Without it, every field read goes on to the write.
    */
   maskedSourceFields?: (objectApiName: string) => Promise<readonly string[]>;
+  /**
+   * The source's describe of an object, for the formulas a delta read's
+   * filter names (`filterNotFollowed`). Without it, or where it fails, the
+   * filter is told from its words alone.
+   */
+  sourceFields?: (objectApiName: string) => Promise<{ fields: readonly FilterField[] }>;
   grappeConfig?: GrappeConfig;
   onGrappeEvent?: (event: SyncGrappeEvent) => void;
   /**
@@ -2912,6 +2919,7 @@ export class SyncOrchestrator {
   ): Promise<{ plan: ObjectReadPlan | null; mark: string | null }> {
     if (load === undefined) return { plan: null, mark: null };
     const plan = this.planOf(config, objectConfig, load);
+    if (plan.read === 'delta') plan.notFollowed = await this.notFollowedOf(objectConfig);
     const reads = this.deps.deltaReads;
     if (!reads || (plan.read === 'full' && plan.reason === 'not_saved')) {
       return { plan, mark: null };
@@ -2924,6 +2932,14 @@ export class SyncOrchestrator {
         mark: null,
       };
     }
+  }
+
+  /** What a delta read of `objectConfig` does not follow in its filter: said, never a refusal. */
+  private async notFollowedOf(objectConfig: SyncObjectConfig): Promise<string[]> {
+    const { objectApiName, where } = objectConfig;
+    if (!where?.trim()) return [];
+    const described = await this.deps.sourceFields?.(objectApiName).catch(() => undefined);
+    return filterNotFollowed(objectApiName, where, described?.fields);
   }
 
   /**

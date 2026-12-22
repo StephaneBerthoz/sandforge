@@ -422,6 +422,29 @@ describe('a Sync run held to what the target has left, before its first write', 
     expect(answer.payload.readCap).toBe(50_000);
   });
 
+  it('says with the order what the filters of a delta configuration read that its runs do not follow', async () => {
+    mockOrgs(1);
+    // By update: a delta configuration that inserts is refused.
+    const objects: SyncObjectConfig[] = [
+      {
+        ...insertOf('Contact', 0),
+        operation: 'update',
+        where: "Account.Type = 'Customer' AND LastName != null",
+      },
+      { ...insertOf('Account', 1), operation: 'update', where: "Name LIKE 'A%'" },
+    ];
+
+    await send(handler, 'sync:write-order', 'order-delta', {
+      config: { ...config(objects), mode: 'delta' },
+    });
+    await send(handler, 'sync:write-order', 'order-full', { config: config(objects) });
+
+    const [delta, full] = posted(deps, 'sync:write-order:response');
+    expect(delta.payload.filters).toEqual([{ objectApiName: 'Contact', reads: ['Account.Type'] }]);
+    // Run in full, it reads every record its filter keeps.
+    expect(full.payload).not.toHaveProperty('filters');
+  });
+
   describe('of a configuration that runs both ways', () => {
     /** The contacts updated under a filter, one way or both. */
     const updated = (direction: SyncConfig['direction']): SyncConfig => ({

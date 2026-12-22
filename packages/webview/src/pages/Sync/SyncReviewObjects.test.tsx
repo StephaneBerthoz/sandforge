@@ -77,6 +77,24 @@ describe('SyncReviewObjects', () => {
     );
   });
 
+  it('warns, object by object, of what a filter reads that its runs do not follow', () => {
+    render(
+      <SyncReviewObjects
+        entries={ENTRIES}
+        order={null}
+        orderLoading={false}
+        orderUnread={false}
+        saved={false}
+        filters={[{ objectApiName: 'Contact', reads: ['Account.Type', 'LAST_N_DAYS:30'] }]}
+      />,
+    );
+
+    const said = screen.getByTestId('sync-review-filter-Contact').textContent ?? '';
+    expect(said).toContain('Account.Type, LAST_N_DAYS:30');
+    expect(said).toContain('Run full next time');
+    expect(screen.queryByTestId('sync-review-filter-Case')).toBeNull();
+  });
+
   it('says no bound before the extension has said it', () => {
     render(
       <SyncReviewObjects

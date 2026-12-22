@@ -1517,6 +1517,7 @@
     "review": "Revisar",
     "reviewDesc": "Revise a configuração de sync antes da execução",
     "reviewObjects": {
+      "filterNotFollowed": "{{object}}: o filtro lê {{reads}}, que pode mudar sem que o registro seja editado. Uma execução delta não copia um registro que entra assim no filtro: \"Executar completo na próxima vez\", na aba Salvas, faz uma execução ler todos.",
       "title": "O que cada objeto faz, na ordem em que a execução os grava",
       "insert": "Inserção: cada registro lido é criado no destino.",
       "upsert": "Upsert por {{key}}: um registro encontrado por essa chave é atualizado, qualquer outro é criado.",
@@ -1885,6 +1886,7 @@
       "deleteFailed_one": "{{count}} exclusão recusada pelo destino",
       "deleteFailed_other": "{{count}} exclusões recusadas pelo destino",
       "deletionsNotCarried": "Desta vez as exclusões não foram aplicadas: as notas abaixo dizem por quê.",
+      "filterNotFollowed": "O filtro lê {{reads}}, que pode mudar sem que o registro seja editado: um registro que entrou assim no filtro não foi lido. \"Executar completo na próxima vez\", na aba Salvas, faz uma execução ler todos.",
       "deletionsNotLooked": {
         "noPoint": "As exclusões não foram procuradas: nenhuma execução anterior deste objeto diz desde quando. Um registro que a origem excluiu antes desta execução permanece no destino.",
         "notReached": "A execução terminou antes de procurar os registros excluídos na origem: a próxima os procura."

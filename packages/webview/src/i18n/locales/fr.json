@@ -1517,6 +1517,7 @@
     "review": "Vérification",
     "reviewDesc": "Vérifiez la configuration de sync avant exécution",
     "reviewObjects": {
+      "filterNotFollowed": "{{object}} : son filtre lit {{reads}}, qui peut changer sans que l'enregistrement soit modifié. Une exécution delta ne copie pas un enregistrement qui entre ainsi dans le filtre : « Tout relire la prochaine fois », dans l'onglet Enregistrées, les fait tous relire.",
       "title": "Ce que fait chaque objet, dans l'ordre où l'exécution les écrit",
       "insert": "Insertion : chaque enregistrement lu est créé dans la cible.",
       "upsert": "Upsert sur {{key}} : un enregistrement trouvé par cette clé est mis à jour, tout autre est créé.",
@@ -1885,6 +1886,7 @@
       "deleteFailed_one": "{{count}} suppression refusée par la cible",
       "deleteFailed_other": "{{count}} suppressions refusées par la cible",
       "deletionsNotCarried": "Les suppressions n'ont pas été reportées cette fois : les notes ci-dessous disent pourquoi.",
+      "filterNotFollowed": "Le filtre lit {{reads}}, qui peut changer sans que l'enregistrement soit modifié : un enregistrement entré ainsi dans le filtre n'a pas été lu. « Tout relire la prochaine fois », dans l'onglet Enregistrées, les fait tous relire.",
       "deletionsNotLooked": {
         "noPoint": "Les suppressions n'ont pas été recherchées : aucune exécution précédente de cet objet ne dit depuis quand. Un enregistrement supprimé dans la source avant cette exécution reste dans la cible.",
         "notReached": "L'exécution s'est terminée avant de rechercher les enregistrements supprimés dans la source : la suivante les recherche."

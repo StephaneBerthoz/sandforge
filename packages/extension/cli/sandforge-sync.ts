@@ -2237,7 +2237,12 @@ export function deltaLine(delta: SyncDeltaOutcome, simulated = false): string {
     (delta.lookupsOwed ?? 0) > 0
       ? `, ${delta.lookupsOwed} record(s) left without a lookup this run was to set among them`
       : '';
-  return `${read}${deletions}${mark}${owed}`;
+  const filter = delta.filterNotFollowed
+    ? `; its filter reads ${delta.filterNotFollowed.join(', ')}, which can change without the ` +
+      'record being edited: a record that came under it that way was not read, run the ' +
+      'configuration in full to copy it'
+    : '';
+  return `${read}${deletions}${mark}${owed}${filter}`;
 }
 
 /**
@@ -2479,6 +2484,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         own: { runId },
       })
     : undefined;
+  // The source's describe of an object: its encrypted fields, and its formulas.
+  const sourceFields = (name: string) => sourceConn.sobject(name).describe();
   const describeTargetFields = async (objectApiName: string): Promise<TargetWriteFields> => {
     const cached = targetFieldsByObject.get(objectApiName);
     if (cached) return cached;
@@ -3026,8 +3033,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
             )
           ).records,
       ),
-      (name) => sourceConn.sobject(name).describe(),
+      sourceFields,
     ),
+    sourceFields,
     findInTarget: targetLookup({
       query: async (q) => targetConn.query<Record<string, unknown>>(q),
       queryMore: async (url) => targetConn.queryMore<Record<string, unknown>>(url),

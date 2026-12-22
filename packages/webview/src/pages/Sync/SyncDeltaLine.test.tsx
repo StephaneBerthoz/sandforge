@@ -63,6 +63,15 @@ describe('SyncDeltaLine', () => {
     );
   });
 
+  it('says what of the filter the read does not follow, and the way to read those records', () => {
+    lineText(outcome({ filterNotFollowed: ['Account.Type', 'TODAY'] }));
+    const said = screen.getByTestId('line-filter').textContent;
+    expect(said).toContain(
+      'The filter reads Account.Type, TODAY, which can change without the record being edited',
+    );
+    expect(said).toContain('Run full next time');
+  });
+
   it('says a full read with its reason', () => {
     expect(lineText(outcome({ read: 'full', since: undefined, reason: 'scope_changed' }))).toMatch(
       /^Full read \(filter, fields, key, mapping or files changed\) · 3 changed/,

@@ -1517,6 +1517,7 @@
     "review": "Review",
     "reviewDesc": "Review sync configuration before execution",
     "reviewObjects": {
+      "filterNotFollowed": "{{object}}: its filter reads {{reads}}, which can change without the record being edited. A delta run does not copy a record that comes under the filter that way: Run full next time, on the Saved tab, has a run read them all.",
       "title": "What each object does, in the order the run writes them",
       "insert": "Insert: each record read is created in the target.",
       "upsert": "Upsert on {{key}}: a record found by it is updated, any other is created.",
@@ -1885,6 +1886,7 @@
       "deleteFailed_one": "{{count}} deletion refused by the target",
       "deleteFailed_other": "{{count}} deletions refused by the target",
       "deletionsNotCarried": "Deletions were not carried this time: the notes below say why.",
+      "filterNotFollowed": "The filter reads {{reads}}, which can change without the record being edited: a record that came under it that way was not read. Run full next time, on the Saved tab, has a run read them all.",
       "deletionsNotLooked": {
         "noPoint": "Deletions were not looked for: no earlier run of this object says since when. A record the source deleted before this run stays in the target.",
         "notReached": "The run ended before it looked for the records the source deleted: the next run looks for them."

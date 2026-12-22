@@ -1517,6 +1517,7 @@
     "review": "Überprüfen",
     "reviewDesc": "Sync-Konfiguration vor Ausführung überprüfen",
     "reviewObjects": {
+      "filterNotFollowed": "{{object}}: Der Filter liest {{reads}}, was sich ändern kann, ohne dass der Datensatz bearbeitet wird. Ein Delta-Lauf kopiert keinen Datensatz, der so unter den Filter fällt: „Nächstes Mal vollständig ausführen“ im Tab Gespeichert lässt einen Lauf alle lesen.",
       "title": "Was jedes Objekt tut, in der Reihenfolge, in der der Lauf sie schreibt",
       "insert": "Einfügen: Jeder gelesene Datensatz wird im Ziel angelegt.",
       "upsert": "Upsert über {{key}}: Ein darüber gefundener Datensatz wird aktualisiert, jeder andere angelegt.",
@@ -1885,6 +1886,7 @@
       "deleteFailed_one": "{{count}} Löschung vom Ziel abgelehnt",
       "deleteFailed_other": "{{count}} Löschungen vom Ziel abgelehnt",
       "deletionsNotCarried": "Die Löschungen wurden diesmal nicht übertragen: Die Hinweise unten sagen, warum.",
+      "filterNotFollowed": "Der Filter liest {{reads}}, was sich ändern kann, ohne dass der Datensatz bearbeitet wird: Ein Datensatz, der so unter den Filter fiel, wurde nicht gelesen. „Nächstes Mal vollständig ausführen“ im Tab Gespeichert lässt einen Lauf alle lesen.",
       "deletionsNotLooked": {
         "noPoint": "Nach Löschungen wurde nicht gesucht: Kein früherer Lauf dieses Objekts sagt, seit wann. Ein Datensatz, den die Quelle vor diesem Lauf gelöscht hat, bleibt im Ziel.",
         "notReached": "Der Lauf endete, bevor er nach den in der Quelle gelöschten Datensätzen suchte: Der nächste Lauf sucht nach ihnen."
