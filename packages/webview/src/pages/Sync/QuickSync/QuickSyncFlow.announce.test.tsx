@@ -51,6 +51,7 @@ const INITIAL: QuickSyncFlowState = {
   selectedObjects: ['Account'],
   parentObjects: [],
   preview: null,
+  previewLoading: false,
   result: null,
   isExecuting: false,
   leftRunning: false,

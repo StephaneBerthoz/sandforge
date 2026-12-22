@@ -211,3 +211,49 @@ describe('SyncPage with a Quick Sync run under way', () => {
     expect(screen.getByTestId('quick-sync-go-btn')).toBeEnabled();
   });
 });
+
+describe('SyncPage with a Quick Sync estimate', () => {
+  beforeEach(() => {
+    host.clear();
+    useOrgStore.setState({
+      orgs: [sandboxOrg('org-1', 'uat'), sandboxOrg('org-2', 'dev')],
+      selectedOrgId: null,
+    });
+  });
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('shows no figure of the last pick for a new one, and holds Go until its own are read', async () => {
+    await openOnPreview();
+    expect(screen.getByTestId('quick-sync-preview-summary').textContent).toContain('12');
+
+    fireEvent.click(screen.getByTestId('quick-sync-preview-back'));
+    fireEvent.click(screen.getByTestId('quick-sync-object-next'));
+
+    expect(screen.queryByTestId('quick-sync-preview-summary')).toBeNull();
+    expect(screen.getByTestId('quick-sync-preview-reading').textContent).toBe(
+      'Counting the records to copy…',
+    );
+    expect(screen.getByTestId('quick-sync-go-btn')).toBeDisabled();
+
+    host.answerLast('quicksync:preview', 'quicksync:error', { message: 'The count was refused' });
+    expect(screen.queryByTestId('quick-sync-preview-summary')).toBeNull();
+    expect(screen.queryByTestId('quick-sync-preview-reading')).toBeNull();
+    expect(screen.getByRole('alert').textContent).toContain('The count was refused');
+  });
+
+  it('goes back to the objects when the page closed before the estimate was read', async () => {
+    await openOnPreview();
+    fireEvent.click(screen.getByTestId('quick-sync-preview-back'));
+    fireEvent.click(screen.getByTestId('quick-sync-object-next'));
+    cleanup();
+
+    render(<SyncPage />);
+    fireEvent.click(screen.getByTestId('quick-sync-start-btn'));
+    await settle();
+
+    expect(screen.queryByTestId('quick-sync-go-btn')).toBeNull();
+    expect(screen.getByTestId('quick-sync-object-next')).toBeVisible();
+  });
+});

@@ -31,6 +31,8 @@ import { formatNumber } from '../../../utils/formatters';
 export interface QuickSyncPreviewStepProps {
   /** Preview data from the backend. */
   preview: QuickSyncPreview | null;
+  /** Whether that estimate is being read: said in its place, and Go waits for it. */
+  previewLoading?: boolean;
   /** Execution result after sync completes. */
   result: SyncExecutionResult | null;
   /** Whether sync is currently executing. */
@@ -71,6 +73,7 @@ const statusVariant: Record<string, BadgeVariant> = {
  */
 export const QuickSyncPreviewStep: React.FC<QuickSyncPreviewStepProps> = ({
   preview,
+  previewLoading = false,
   result,
   isExecuting,
   runOperationId = null,
@@ -243,6 +246,16 @@ export const QuickSyncPreviewStep: React.FC<QuickSyncPreviewStepProps> = ({
           here named them a second time. */}
       <p className="text-xs text-(--sf-text-secondary)">{t('quickSync.preview')}</p>
 
+      {previewLoading && (
+        <p
+          className="text-xs text-(--sf-text-secondary)"
+          role="status"
+          data-testid="quick-sync-preview-reading"
+        >
+          {t('quickSync.previewReading')}
+        </p>
+      )}
+
       {preview && (
         <>
           {/* Summary bar */}
@@ -373,7 +386,13 @@ export const QuickSyncPreviewStep: React.FC<QuickSyncPreviewStepProps> = ({
         <Button variant="ghost" onClick={onBack} data-testid="quick-sync-preview-back">
           {t('quickSync.back')}
         </Button>
-        <Button variant="primary" size="lg" onClick={onExecute} data-testid="quick-sync-go-btn">
+        <Button
+          variant="primary"
+          size="lg"
+          onClick={onExecute}
+          disabled={previewLoading}
+          data-testid="quick-sync-go-btn"
+        >
           {t('quickSync.syncInto', { target: targetName })}
         </Button>
       </div>

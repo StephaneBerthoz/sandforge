@@ -215,6 +215,7 @@ export const QuickSyncFlow: React.FC<QuickSyncFlowProps> = ({
         {(state.step === 'preview' || state.step === 'executing' || state.step === 'results') && (
           <QuickSyncPreviewStep
             preview={state.preview}
+            previewLoading={state.previewLoading}
             result={state.result}
             isExecuting={state.isExecuting}
             runOperationId={state.runOperationId}

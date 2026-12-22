@@ -7513,6 +7513,7 @@
     "notInSource": "{{object}} は、ソース組織が SandForge に読み取りと作成を許可しているオブジェクトに含まれていません。",
     "addParent": "{{child}}の親{{parent}}を追加しますか？",
     "preview": "見積もり",
+    "previewReading": "コピーするレコードを数えています…",
     "totalRecords": "合計レコード",
     "totalApiCalls": "推定 API コール数",
     "estimatedDuration": "推定所要時間",

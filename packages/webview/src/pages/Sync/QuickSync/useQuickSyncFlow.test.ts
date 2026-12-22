@@ -201,6 +201,13 @@ describe('useQuickSyncFlow', () => {
     expect(mockSetStep).not.toHaveBeenCalled();
   });
 
+  it('asks again for an estimate the page closed on: back to the objects', () => {
+    persistedValues = { quickSyncStep: 'preview', quickSyncDraft: filledDraft };
+    renderHook(() => useQuickSyncFlow());
+
+    expect(persistedValues['quickSyncStep']).toBe('objects');
+  });
+
   it('keeps a persisted non-executing step on mount', () => {
     persistedValues = { quickSyncStep: 'objects' };
 
@@ -424,6 +431,22 @@ describe('useQuickSyncFlow', () => {
       parentObjects: [],
     });
     expect(mockSetStep).toHaveBeenCalledWith('preview');
+  });
+
+  it('drops the estimate of the last pick as it asks for the new one', () => {
+    persistedValues = {
+      quickSyncDraft: filledDraft,
+      quickSyncStep: 'objects',
+      quickSyncPreview: fakePreview,
+    };
+    const { result, rerender } = renderHook(() => useQuickSyncFlow());
+
+    act(() => result.current.goToPreview());
+    mockPreviewState.loading = true;
+    rerender();
+
+    expect(result.current.state.preview).toBeNull();
+    expect(result.current.state.previewLoading).toBe(true);
   });
 
   it('unwraps the { preview } response envelope into state', () => {

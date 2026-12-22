@@ -3120,6 +3120,19 @@ describe('SyncPage header while Quick Sync is open', () => {
         parentObjects: [],
       },
       quickSyncStep: 'preview',
+      quickSyncPreview: {
+        objects: [
+          {
+            objectApiName: 'Account',
+            recordCount: 12,
+            estimatedApiCalls: 1,
+            isParentDependency: false,
+          },
+        ],
+        totalRecords: 12,
+        totalApiCalls: 1,
+        estimatedDurationSec: 2,
+      },
     };
   });
   afterEach(() => {

@@ -8088,6 +8088,7 @@
     "notInSource": "{{object}} gehört nicht zu den Objekten, die die Quell-Org SandForge lesen und anlegen lässt.",
     "addParent": "Übergeordnetes Objekt {{parent}} für {{child}} hinzufügen?",
     "preview": "Schätzung",
+    "previewReading": "Zu kopierende Datensätze werden gezählt…",
     "totalRecords": "Datensätze gesamt",
     "totalApiCalls": "Geschätzte API-Aufrufe",
     "estimatedDuration": "Geschätzte Dauer",

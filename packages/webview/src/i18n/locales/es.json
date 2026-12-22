@@ -8088,6 +8088,7 @@
     "notInSource": "{{object}} no está entre los objetos que la org de origen deja leer y crear a SandForge.",
     "addParent": "¿Agregar el padre {{parent}} para {{child}}?",
     "preview": "Estimación",
+    "previewReading": "Contando los registros que se copiarán…",
     "totalRecords": "Total de registros",
     "totalApiCalls": "Llamadas API estimadas",
     "estimatedDuration": "Duración estimada",

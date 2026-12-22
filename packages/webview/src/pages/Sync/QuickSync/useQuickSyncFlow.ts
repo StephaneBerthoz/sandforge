@@ -21,8 +21,10 @@ export interface QuickSyncFlowState {
   selectedObjects: string[];
   /** Auto-detected parent objects via relationship detection. */
   parentObjects: string[];
-  /** Preview data from the backend. */
+  /** Preview data from the backend; null until this pick's own is read. */
   preview: QuickSyncPreview | null;
+  /** Whether the estimate of what is picked is being read. */
+  previewLoading: boolean;
   /** Execution result after sync completes. */
   result: SyncExecutionResult | null;
   /** Whether sync is currently executing. */
@@ -156,7 +158,9 @@ export function useQuickSyncFlow(): QuickSyncFlowActions {
    * way: its progress is gone from here (`isExecuting` is intentionally not
    * persisted), so the flow starts at its initial step instead of a dead
    * execution screen, and says that the run may still be writing. It said
-   * nothing, and the same run started again inserted its records twice.
+   * nothing, and the same run started again inserted its records twice. An
+   * estimate that was still being read goes back to the objects, whose Next
+   * asks for it again.
    */
   // Mount-only: reacting to later `step` changes would cancel live runs, so
   // the restored step is read through a ref instead of a dependency.
@@ -164,6 +168,8 @@ export function useQuickSyncFlow(): QuickSyncFlowActions {
     if (step === 'executing') {
       setStep('orgs');
       setLeftRunning(true);
+    } else if (step === 'preview' && preview === null) {
+      setStep('objects');
     }
   });
   useEffect(() => {
@@ -329,6 +335,9 @@ export function useQuickSyncFlow(): QuickSyncFlowActions {
 
   const goToPreview = useCallback(() => {
     if (canGoToPreview) {
+      // The estimate held is of the last pick: its figures stood over the new
+      // one until its own came, and for good when they could not be read.
+      setPreview(null);
       previewMutation.mutate({
         sourceOrgId: draft.sourceOrgId,
         targetOrgId: draft.targetOrgId,
@@ -338,7 +347,7 @@ export function useQuickSyncFlow(): QuickSyncFlowActions {
       setStep('preview');
       setError(null);
     }
-  }, [canGoToPreview, draft, previewMutation, setStep, setError]);
+  }, [canGoToPreview, draft, previewMutation, setPreview, setStep, setError]);
 
   const execute = useCallback(() => {
     muteAsked.current = muteAutomation;
@@ -390,6 +399,7 @@ export function useQuickSyncFlow(): QuickSyncFlowActions {
     selectedObjects: draft.selectedObjects,
     parentObjects: draft.parentObjects,
     preview,
+    previewLoading: previewMutation.loading,
     result,
     isExecuting,
     leftRunning,
