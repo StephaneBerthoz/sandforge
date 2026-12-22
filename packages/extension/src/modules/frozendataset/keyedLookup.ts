@@ -4,6 +4,7 @@
  */
 
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
+import { MAX_STATEMENT_URI_CHARS, uriLength } from '../../core/common/wideRead.js';
 import type { TargetObjectDescribe } from './loadTypes.js';
 
 /** What {@link findByKeys} reads of the target. */
@@ -48,8 +49,44 @@ export function uncomparableKey(
   return undefined;
 }
 
-/** Records one statement names at most. */
+/** Records one statement names at most, however short their keys. */
 const CLAUSES_PER_STATEMENT = 100;
+
+/**
+ * Characters `text` takes on the wire: percent-encoded as jsforce writes it,
+ * and each quote as `%27`, as node-fetch writes the URL again after it.
+ */
+function wireLength(text: string): number {
+  return uriLength(text) + 2 * (text.match(/'/g)?.length ?? 0);
+}
+
+/**
+ * The WHERE of each statement asking for `clauses`, joined by OR: as many as
+ * the wire takes behind `select` ({@link MAX_STATEMENT_URI_CHARS}), at most
+ * {@link CLAUSES_PER_STATEMENT}. Cut by their count alone, a hundred records
+ * of four key fields, or of one name a hundred letters long, went past what
+ * an org answers.
+ */
+function wheresOf(select: string, clauses: readonly string[]): string[] {
+  const wheres: string[] = [];
+  const separator = wireLength(' OR ');
+  let held: string[] = [];
+  let length = wireLength(select);
+  for (const clause of clauses) {
+    const cost = wireLength(clause);
+    const full =
+      held.length >= CLAUSES_PER_STATEMENT || length + separator + cost > MAX_STATEMENT_URI_CHARS;
+    if (held.length > 0 && full) {
+      wheres.push(held.join(' OR '));
+      held = [];
+      length = wireLength(select);
+    }
+    length += (held.length > 0 ? separator : 0) + cost;
+    held.push(clause);
+  }
+  if (held.length > 0) wheres.push(held.join(' OR '));
+  return wheres;
+}
 
 /** A record id, 15 or 18 letters and digits. */
 const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
@@ -136,14 +173,13 @@ export async function findByKeys(
     `FROM ${assertSoqlIdentifier(objectApiName)} WHERE `;
   const taken = new Set([...mapping.values()].map((id) => id.slice(0, 15)));
   const rowsByTuple = new Map<string, string[]>();
-  for (let i = 0; i < keyed.length; i += CLAUSES_PER_STATEMENT) {
-    const where = keyed
-      .slice(i, i + CLAUSES_PER_STATEMENT)
-      .map(
-        ({ literals }) =>
-          `(${keyFields.map((f, at) => `${assertSoqlIdentifier(f)} = ${literals[at]}`).join(' AND ')})`,
-      )
-      .join(' OR ');
+  for (const where of wheresOf(
+    select,
+    keyed.map(
+      ({ literals }) =>
+        `(${keyFields.map((f, at) => `${assertSoqlIdentifier(f)} = ${literals[at]}`).join(' AND ')})`,
+    ),
+  )) {
     for (const row of await reads.query(`${select}${where}`)) {
       if (typeof row.Id !== 'string' || taken.has(row.Id.slice(0, 15))) continue;
       const tuple = tupleOf(

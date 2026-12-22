@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
+import { MOST_WIRE_CHARS, wireLength } from '../../test/sampleSourceOrg.js';
 import { findByKeys, uncomparableKey, type KeyedLookupReads } from './keyedLookup.js';
 import type { TargetObjectDescribe } from './loadTypes.js';
 
@@ -150,5 +151,41 @@ describe('uncomparableKey', () => {
   it('lets text, dates, lookups and fields the describe does not name be keys', () => {
     expect(uncomparableKey('Contact', ['LastName', 'Birthdate', 'AccountId', 'Gone__c'], CONTACT)).toBeUndefined();
     expect(uncomparableKey('Contact', ['LastSeen__c'], undefined)).toBeUndefined();
+  });
+});
+
+describe('findByKeys, a hundred records at a time', () => {
+  it.each([
+    ['four fields of a person', ['FirstName', 'LastName', 'Email', 'MobilePhone']],
+    ['a name a hundred letters long', ['Name']],
+  ])('asks for %s in statements the org takes, and finds every one', async (_case, keys) => {
+    // Cut by their count alone, the statement of a hundred records went to
+    // 19 105 characters of four person fields, and 20 360 of one long name,
+    // where an org answers 18 658 at most.
+    const value = (field: string, i: number): string =>
+      field === 'Name'
+        ? `Société d'études et de réalisations électriques du Grand Est, agence ${i} — siège social`
+        : field === 'Email'
+          ? `prénom.nom.${i}@exemple-société.fr`
+          : field === 'MobilePhone'
+            ? `+3361234${String(i).padStart(4, '0')}`
+            : `Émilie-Hélène ${i}`;
+    const records = Array.from({ length: 100 }, (_, i) => ({
+      referenceId: `Contact-${String(i + 1).padStart(6, '0')}`,
+      fields: Object.fromEntries(keys.map((f) => [f, value(f, i)])),
+    }));
+    const rows = records.map((r, i) => ({
+      Id: `003${String(i + 1).padStart(12, '0')}AAA`,
+      ...r.fields,
+    }));
+    const target = holding(rows);
+
+    const found = await findByKeys(target, undefined, 'Contact', keys, records, new Map());
+
+    expect(Math.max(...target.asked.map((soql) => wireLength(soql)))).toBeLessThanOrEqual(
+      MOST_WIRE_CHARS,
+    );
+    expect(target.asked.length).toBeGreaterThan(1);
+    expect(found.size).toBe(100);
   });
 });
