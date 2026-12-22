@@ -745,6 +745,135 @@ describe('Autopilot bridge flow', () => {
     expect(screen.queryByTestId('control-stop')).toBeNull();
   });
 
+  /** The end of a run, as the extension answers it. */
+  const ended = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+    status: 'success',
+    totalRecords: 180,
+    totalSuccessCount: 180,
+    totalFailureCount: 0,
+    totalElapsedMs: 900,
+    totalApiCalls: 4,
+    ...over,
+  });
+
+  it('goes back to the wizard for another run once one has ended, between the same two orgs', () => {
+    // The run's end was the page's last view: every button of it led to the
+    // report, and another run took closing the panel.
+    render(<AutopilotPage />);
+    driveToReview();
+    fireEvent.click(screen.getByTestId('execute-button'));
+    const first = lastRequestOfType('autopilot:execute');
+    dispatchBridgeMessage('autopilot:completed', ended({ status: 'failure' }), first.id);
+
+    const newRun = screen.getByRole('button', { name: en.autopilot.newRun });
+    newRun.focus();
+    fireEvent.click(newRun);
+
+    expect(document.activeElement).toBe(
+      screen.getByRole('group', { name: en.autopilot.step1.title }),
+    );
+    expect(useAutopilotStore.getState()).toMatchObject({
+      step: 'connect',
+      executionStatus: 'idle',
+      sourceOrgId: 'org-1',
+      targetOrgId: 'org-2',
+      selectedObjects: [],
+      plan: null,
+      runEnd: null,
+      runOutcome: null,
+      errors: [],
+    });
+
+    // The two orgs are picked already: Next lists their objects.
+    fireEvent.click(screen.getByTestId('seed-wizard-next'));
+    respondTo('autopilot:list-objects', 'autopilot:objects-listed', { objects: LISTING });
+    fireEvent.click(screen.getByTestId('object-Account'));
+    fireEvent.click(screen.getByTestId('seed-wizard-next'));
+    respondTo('autopilot:scan-schema', 'autopilot:schema-result', { graph: GRAPH });
+    respondTo('autopilot:generate-plan', 'autopilot:plan-ready', { plan: PLAN, graph: GRAPH });
+    fireEvent.click(screen.getByTestId('execute-button'));
+
+    expect(lastRequestOfType('autopilot:execute').id).not.toBe(first.id);
+    expect(useAutopilotStore.getState().step).toBe('executing');
+    expect(screen.queryByTestId('control-run-status')).toBeNull();
+  });
+
+  it('shows the result of a run that ended while the panel was on another module', () => {
+    // Its end reached no one: the page came back on "executing" for good,
+    // with no Stop and no result.
+    const { unmount } = render(<AutopilotPage />);
+    driveToReview();
+    fireEvent.click(screen.getByTestId('execute-button'));
+    const { id } = lastRequestOfType('autopilot:execute');
+    unmount();
+    dispatchBridgeMessage(
+      'autopilot:node-progress',
+      { nodeId: 'Account', objectName: 'Account', status: 'completed', wave: 0, recordCount: 97 },
+      id,
+    );
+    dispatchBridgeMessage(
+      'autopilot:completed',
+      ended({ status: 'partial', totalSuccessCount: 97, totalFailureCount: 3 }),
+      id,
+    );
+
+    render(<AutopilotPage />);
+
+    expect(screen.getByTestId('control-run-status').textContent).toBe(
+      en.autopilot.control.runPartial,
+    );
+    expect(nodeOf('Account')?.progress).toBe(100);
+    expect(screen.queryByTestId('control-stop')).toBeNull();
+    expect(screen.getByTestId('autopilot-new-run')).toBeDefined();
+  });
+
+  it('gives the review back, with why, when the run it was left on is refused', () => {
+    const { unmount } = render(<AutopilotPage />);
+    driveToReview();
+    fireEvent.click(screen.getByTestId('execute-button'));
+    const { id } = lastRequestOfType('autopilot:execute');
+    unmount();
+    dispatchBridgeMessage(
+      'autopilot:error',
+      { message: 'The English the host logs', code: 'CHECKPOINT_REFUSED' },
+      id,
+    );
+
+    render(<AutopilotPage />);
+
+    expect(screen.getByTestId('autopilot-execute-error').textContent).toContain(
+      en.autopilot.refusal.checkpointRefused,
+    );
+  });
+
+  it('still stops a run, and hears its error, once the page was left and opened again', () => {
+    const { unmount } = render(<AutopilotPage />);
+    driveToReview();
+    fireEvent.click(screen.getByTestId('execute-button'));
+    const { id } = lastRequestOfType('autopilot:execute');
+    unmount();
+    render(<AutopilotPage />);
+
+    fireEvent.click(screen.getByTestId('control-stop'));
+    expect(lastRequestOfType('execution:abort').payload).toEqual({ operationId: id });
+
+    // Another request's error says nothing of the run.
+    dispatchBridgeMessage('autopilot:error', { message: 'Not this one' }, 'other-request');
+    expect(useAutopilotStore.getState().step).toBe('executing');
+
+    dispatchBridgeMessage('autopilot:error', { message: 'Socket hang up' }, id);
+    expect(screen.getByTestId('autopilot-execute-error').textContent).toContain('Socket hang up');
+  });
+
+  it('leaves the wizard alone when another panel’s run ends', () => {
+    render(<AutopilotPage />);
+    driveToReview();
+
+    dispatchBridgeMessage('autopilot:completed', ended(), 'the-other-panel-s-request');
+
+    expect(useAutopilotStore.getState().step).toBe('review');
+  });
+
   it('says Skipped of an object the user skipped once the run’s end settles it, and never Completed in the report', () => {
     render(<AutopilotPage />);
     driveToReview();

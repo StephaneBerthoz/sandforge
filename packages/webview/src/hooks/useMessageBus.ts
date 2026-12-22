@@ -118,6 +118,20 @@ function subscribe(type: string, handler: DispatcherHandler): () => void {
 }
 
 /**
+ * Subscribe outside a component, for what goes on while its page is not drawn.
+ *
+ * @param type - The message type string to filter on.
+ * @param handler - Callback invoked when a matching message arrives.
+ * @returns Removes the subscription.
+ */
+export function subscribeToMessages<T extends BaseMessage>(
+  type: string,
+  handler: (message: T) => void,
+): () => void {
+  return subscribe(type, (message) => handler(message as T));
+}
+
+/**
  * Hook that subscribes to messages of a specific type from the extension host.
  * The handler is kept in a ref so the effect does not re-subscribe on every render.
  *

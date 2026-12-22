@@ -5894,6 +5894,7 @@
   },
   "autopilot": {
     "title": "Autopilot",
+    "newRun": "新しい実行",
     "step1": {
       "title": "2 つの組織を選択",
       "sourceOrg": "ソース組織",

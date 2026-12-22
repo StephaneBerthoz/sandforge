@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type {
+  AutopilotCompleted,
   AutopilotGraph,
   AutopilotNode,
   AutopilotObjectListing,
@@ -92,6 +93,17 @@ export interface AutopilotRunEnd {
   checkpoint?: RunCheckpointInfo;
 }
 
+/** The run under way. */
+export interface AutopilotRunUnderWay {
+  /**
+   * The id of its `autopilot:execute` request, under which the extension
+   * registers it: what Stop names, and what its end answers.
+   */
+  requestId: string;
+  /** When it was sent, in epoch milliseconds. */
+  sentAt: number;
+}
+
 /** Default live stats values */
 const DEFAULT_LIVE_STATS: LiveStats = {
   recordsProcessed: 0,
@@ -116,6 +128,8 @@ const INITIAL_STATE = {
   muteAutomation: false,
   checkpointFirst: false,
   runEnd: null as AutopilotRunEnd | null,
+  run: null as AutopilotRunUnderWay | null,
+  runOutcome: null as AutopilotCompleted['payload'] | null,
   graph: null as AutopilotGraph | null,
   plan: null as ExecutionPlan | null,
   writeGate: null as AutopilotPlanWriteGate | null,
@@ -166,6 +180,13 @@ export interface AutopilotState {
   checkpointFirst: boolean;
   /** The last run that ended, once it has; null before, and from Execute on. */
   runEnd: AutopilotRunEnd | null;
+  /**
+   * The run under way, kept here for the page left while it writes: drawn
+   * again, it still has its Stop and its end.
+   */
+  run: AutopilotRunUnderWay | null;
+  /** What the last run came to, as its end said it; null before, and from Execute on. */
+  runOutcome: AutopilotCompleted['payload'] | null;
   /** Dependency graph built from metadata scan */
   graph: AutopilotGraph | null;
   /** Execution plan derived from the graph */
@@ -220,6 +241,10 @@ export interface AutopilotState {
   setCheckpointFirst: (first: boolean) => void;
   /** Keep the run that ended, or forget it as another starts. */
   setRunEnd: (runEnd: AutopilotRunEnd | null) => void;
+  /** Keep the run just sent, or forget it as it ends. */
+  setRun: (run: AutopilotRunUnderWay | null) => void;
+  /** Keep what the run came to, or forget it as another starts. */
+  setRunOutcome: (outcome: AutopilotCompleted['payload'] | null) => void;
   /** Set the dependency graph */
   setGraph: (graph: AutopilotGraph | null) => void;
   /** Set the execution plan */
@@ -254,6 +279,8 @@ export interface AutopilotState {
   clearNodeFinishes: () => void;
   /** Reset the store to initial state */
   reset: () => void;
+  /** Back to the wizard for another run, between the same two orgs. */
+  startOver: () => void;
 
   /** Get the currently selected node */
   selectedNode: () => AutopilotNode | undefined;
@@ -322,6 +349,14 @@ export const useAutopilotStore = create<AutopilotState>((set, get) => ({
 
   setRunEnd(runEnd: AutopilotRunEnd | null): void {
     set({ runEnd });
+  },
+
+  setRun(run: AutopilotRunUnderWay | null): void {
+    set({ run });
+  },
+
+  setRunOutcome(runOutcome: AutopilotCompleted['payload'] | null): void {
+    set({ runOutcome });
   },
 
   setGraph(graph: AutopilotGraph | null): void {
@@ -455,6 +490,12 @@ export const useAutopilotStore = create<AutopilotState>((set, get) => ({
       rules: [],
       nodeFinishes: {},
     });
+  },
+
+  startOver(): void {
+    const { sourceOrgId, targetOrgId } = get();
+    get().reset();
+    set({ sourceOrgId, targetOrgId });
   },
 
   selectedNode(): AutopilotNode | undefined {

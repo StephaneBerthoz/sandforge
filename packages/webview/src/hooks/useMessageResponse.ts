@@ -354,6 +354,29 @@ function transformBadPatternWords(rules: unknown): string | undefined {
 }
 
 /**
+ * What a handler's error says, in the interface language, and its code.
+ *
+ * @param requestType - The request it answers, named when it says nothing.
+ * @param errorType - The channel it came on.
+ * @param payload - What it carries.
+ */
+export function handlerErrorWords(
+  requestType: string,
+  errorType: string,
+  payload: { message?: unknown; code?: unknown } | undefined,
+): { code: string | null; words: string } {
+  const code = typeof payload?.code === 'string' ? payload.code : null;
+  const said = typeof payload?.message === 'string' ? payload.message : undefined;
+  const words =
+    (code === 'RUN_CANCELLED' && STOPPED_DURING_THE_TAKE.has(errorType)
+      ? i18n.t('errors.checkpointRefused.stopped')
+      : guardRefusal(code, said, payload as Record<string, unknown> | undefined)) ??
+    said ??
+    requestError('bridge.failed', { request: requestType });
+  return { code, words };
+}
+
+/**
  * Return value of the useMessageResponse hook.
  */
 export interface MessageResponseHandler<T> {
@@ -542,18 +565,9 @@ export function useMessageResponse<T>(
           }
           activeRequestId.current = null;
 
-          const payloadMessage = eventData.payload?.message;
-          const payloadCode = eventData.payload?.code;
-          const code = typeof payloadCode === 'string' ? payloadCode : null;
-          const said = typeof payloadMessage === 'string' ? payloadMessage : undefined;
+          const { code, words } = handlerErrorWords(requestType, errorType, eventData.payload);
           setErrorCode(code);
-          setError(
-            (code === 'RUN_CANCELLED' && STOPPED_DURING_THE_TAKE.has(errorType)
-              ? i18n.t('errors.checkpointRefused.stopped')
-              : guardRefusal(code, said, eventData.payload)) ??
-              said ??
-              requestError('bridge.failed', { request: requestType }),
-          );
+          setError(words);
           setLoading(false);
           setTimedOut(false);
           if (code === 'ORG_AUTH_EXPIRED') {

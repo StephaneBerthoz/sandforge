@@ -6303,6 +6303,7 @@
   },
   "autopilot": {
     "title": "Autopilot",
+    "newRun": "Neuer Lauf",
     "step1": {
       "title": "Die zwei Orgs wählen",
       "sourceOrg": "Quell-Org",

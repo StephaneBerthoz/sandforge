@@ -4,17 +4,10 @@ import type {
   BaseMessage,
   AutopilotCompleted,
   AutopilotGraph as AutopilotGraphType,
-  AutopilotLookupsNotFilled,
-  AutopilotStatusesNotApplied,
   AutopilotNodeProgress,
-  AutopilotNodeRunStatus,
-  AutopilotNodeStatus,
-  AutopilotRunStatus,
-  AutopilotStopLeftover,
   AutopilotPlanValidationRules,
   AutopilotPlanWriteGate,
   ExecutionPlan,
-  MutedAutomation,
 } from '@sandforge/shared';
 import { useAutopilotStore } from '../../stores/useAutopilotStore';
 import type { AutopilotStep } from '../../stores/useAutopilotStore';
@@ -34,9 +27,17 @@ import { GrappeProgressPanel } from '../../components/GrappeProgressPanel';
 import { PartBoundary } from '../../components/ui/PartBoundary';
 import { useGrappeStore } from '../../stores/useGrappeStore';
 import { withEnglish } from '../../i18n/englishNamespaces';
-import { runCheckpointOf } from '../../utils/runCheckpoint';
-import { isAutopilotPlanWriteGate } from './AutopilotWizard/AutopilotFitPanel';
-import { formatNumber } from '../../utils/formatters';
+import {
+  applyLeftRunError,
+  applyNodeProgress,
+  applyRunCompleted,
+  applyRunError,
+  backToReview,
+  followRunWhileAway,
+  runRefusalWords,
+  sourceRefusalOf,
+} from './autopilotRun';
+import type { AutopilotRunError, SourceRefusal } from './autopilotRun';
 
 /**
  * The run's graph, in a chunk of its own fetched once the run starts: React
@@ -60,59 +61,11 @@ const AutopilotGrappePanel: React.FC = () => {
   );
 };
 
-/**
- * The sentence a run stopped before its first write is said in, by its code:
- * the extension words these in English, for its log and the command line.
- * Undefined for a code the page has no words of its own for.
- *
- * @param code - The code of the run's error.
- * @param checkpointAsked - Whether the run was to take a checkpoint first: a
- *   run past the day's API requests counts one among them only then.
- * @param atSource - Whether the requests it was refused for are its reads of
- *   the source: the same code as the target's.
- */
-function refusalKeyOf(
-  code: string | null,
-  checkpointAsked: boolean,
-  atSource: boolean,
-): string | undefined {
-  switch (code) {
-    case 'CHECKPOINT_REFUSED':
-      return 'autopilot.refusal.checkpointRefused';
-    case 'API_BUDGET_EXCEEDED':
-      if (atSource) return 'autopilot.refusal.sourceApiBudgetExceeded';
-      return checkpointAsked
-        ? 'autopilot.refusal.apiBudgetExceededWithCheckpoint'
-        : 'autopilot.refusal.apiBudgetExceeded';
-    case 'RUN_CANCELLED':
-      return 'autopilot.refusal.runCancelled';
-    default:
-      return undefined;
-  }
-}
-
-/** What a run refused for its reads of the source says of them: the host's `source`. */
-interface SourceRefusal {
-  org: string;
-  estimate: number;
-  remaining: number;
-  max: number;
-}
-
-/** The figures of a refusal at the source, when the error carries them whole. */
-function sourceRefusalOf(value: unknown): SourceRefusal | undefined {
-  if (typeof value !== 'object' || value === null) return undefined;
-  const { org, estimate, remaining, max } = value as Record<string, unknown>;
-  return typeof org === 'string' &&
-    typeof estimate === 'number' &&
-    typeof remaining === 'number' &&
-    typeof max === 'number'
-    ? { org, estimate, remaining, max }
-    : undefined;
-}
-
 /** The steps the wizard shows; the others are the running view's. */
 const WIZARD_STEPS: readonly AutopilotStep[] = ['connect', 'objects', 'review'];
+
+/** Stops following the run of a page that was left, which the next one drawn does itself. */
+let followed: (() => void) | undefined;
 
 /** Main Autopilot page layout. */
 export const AutopilotPage: React.FC = () => {
@@ -121,29 +74,13 @@ export const AutopilotPage: React.FC = () => {
   const sourceOrgId = useAutopilotStore((s) => s.sourceOrgId);
   const targetOrgId = useAutopilotStore((s) => s.targetOrgId);
   const [showReport, setShowReport] = useState(false);
-  /** Set once a stopped run has ended: the objects it did not write whole. */
-  const [notWritten, setNotWritten] = useState<string[] | undefined>();
-  /** What a stopped run wrote and left unfinished, per object. */
-  const [leftByStop, setLeftByStop] = useState<AutopilotStopLeftover[]>([]);
-  /** The emails a stopped run held back for their task and never sent. */
-  const [emailsHeldForTheirTask, setEmailsHeldForTheirTask] = useState(0);
-  /** What the run muted of the target's automation, said once it ended. */
-  const [mutedAutomation, setMutedAutomation] = useState<MutedAutomation | undefined>(undefined);
-  /** Of a fitted plan's run, the records held back since the fit, once it ended. */
-  const [cutSinceFit, setCutSinceFit] = useState<number | undefined>(undefined);
-  /** How the run ended, once it has. */
-  const [runStatus, setRunStatus] = useState<AutopilotRunStatus | undefined>(undefined);
-  /** Per object, the records the run wrote that keep a lookup empty, once it ended. */
-  const [lookupsNotFilled, setLookupsNotFilled] = useState<AutopilotLookupsNotFilled[]>([]);
-  /** Per object, the records the run wrote that stay drafts, once it ended. */
-  const [statusesNotApplied, setStatusesNotApplied] = useState<AutopilotStatusesNotApplied[]>([]);
+  /** What the last run came to: kept in the store, which outlives the page. */
+  const outcome = useAutopilotStore((s) => s.runOutcome);
+  const run = useAutopilotStore((s) => s.run);
+  /** Set once New run gave the wizard back: it takes the keyboard its button held. */
+  const [startedOver, setStartedOver] = useState(false);
   /** Of a run refused for its reads of the source, their figures, said in its refusal. */
   const [refusedAtSource, setRefusedAtSource] = useState<SourceRefusal | undefined>(undefined);
-  /** When the run was sent: an error carries no time of its own for it. */
-  const runSentAt = useRef(0);
-  /** Whether the review's option asked for a checkpoint: said of the run it sent. */
-  const askedCheckpoint = useAutopilotStore((s) => s.checkpointFirst);
-
   // Listen for push messages from the AutopilotHandler and update the store
   useMessageListener<BaseMessage & { payload: { graph: AutopilotGraphType } }>(
     'autopilot:schema-result',
@@ -171,109 +108,18 @@ export const AutopilotPage: React.FC = () => {
     useAutopilotStore.getState().setStep('review');
   });
 
-  useMessageListener<AutopilotNodeProgress>('autopilot:node-progress', (msg) => {
-    const store = useAutopilotStore.getState();
-    const statusMap: Record<AutopilotNodeRunStatus, AutopilotNodeStatus> = {
-      processing: 'extracting',
-      completed: 'completed',
-      failed: 'failed',
-      // Skipped by Skip Node: none of it sent. Unmapped, it fell to pending.
-      skipped: 'skipped',
-      // Cut short or never reached by a stop: not written whole.
-      stopped: 'skipped',
-    };
-    const mappedStatus = statusMap[msg.payload.status] ?? 'pending';
-    store.updateNodeStatus(msg.payload.objectName, mappedStatus);
-    // When the node settled, as the host stamped the message: what the
-    // compliance report's timeline says, and nothing else.
-    if (mappedStatus === 'completed' || mappedStatus === 'failed' || mappedStatus === 'skipped') {
-      store.recordNodeFinish(msg.payload.objectName, mappedStatus, msg.timestamp);
-    }
-    if (msg.payload.recordCount !== undefined) {
-      // A node a skip or a stop cut short did not go through: a recordCount
-      // alone drew a skipped node's bar full. Its bar says what it wrote of
-      // what it had to.
-      const written = msg.payload.recordCount;
-      const toWrite = written + (msg.payload.notSent ?? 0);
-      const went =
-        mappedStatus !== 'skipped' ? 100 : toWrite > 0 ? Math.round((100 * written) / toWrite) : 0;
-      store.updateNodeProgress(msg.payload.objectName, went, written);
-    }
-    // Why records were refused, by code and fields, what the target already
-    // held, and what was left to the platform: what the node detail shows
-    // once the node has settled.
-    store.updateNodeOutcome(msg.payload.objectName, {
-      failureCount: msg.payload.failureCount,
-      linkedCount: msg.payload.linkedCount,
-      refusals: msg.payload.refusals,
-      statusesApplied: msg.payload.statusesApplied,
-      statusRefusals: msg.payload.statusRefusals,
-      lookupsFilled: msg.payload.lookupsFilled,
-      lookupRefusals: msg.payload.lookupRefusals,
-      leftToThePlatform: msg.payload.leftToThePlatform,
-      currenciesReplaced: msg.payload.currenciesReplaced,
-      pricesSettled: msg.payload.pricesSettled,
-      cutSinceFit: msg.payload.cutSinceFit,
-      recordTypeGiven: msg.payload.recordTypeGiven,
-      sentAgainForALock: msg.payload.sentAgainForALock,
-    });
-    if (msg.payload.status === 'failed' && msg.payload.error) {
-      store.addError(`${msg.payload.objectName}: ${msg.payload.error}`);
-    }
-    /*
-     * Total what the run has done so far, rather than waiting for the end.
-     *
-     * These two numbers used to be written exactly twice: zeroed when the run
-     * started and filled in by `autopilot:completed`. In between, a run of two
-     * waves showed "0 / 243 records" and "0 / 131 API calls" for its whole
-     * length, under a panel headed "live stats". Records are summed from the
-     * nodes rather than accumulated, so a status a node reaches twice — the
-     * handler reconciles every node once the run ends — cannot count twice.
-     */
-    const settled = useAutopilotStore.getState().graph?.nodes ?? [];
-    const recordsProcessed = settled.reduce(
-      // `successCount` is where the store records what a node wrote.
-      (sum, node) => sum + (node.status === 'completed' ? (node.successCount ?? 0) : 0),
-      0,
-    );
-    store.updateLiveStats({
-      currentWave: msg.payload.wave,
-      recordsProcessed,
-      ...(msg.payload.apiCallsUsed !== undefined
-        ? { apiCallsUsed: store.liveStats.apiCallsUsed + msg.payload.apiCallsUsed }
-        : {}),
-    });
-  });
+  useMessageListener<AutopilotNodeProgress>('autopilot:node-progress', applyNodeProgress);
+  useMessageListener<AutopilotCompleted>('autopilot:completed', applyRunCompleted);
 
-  useMessageListener<AutopilotCompleted>('autopilot:completed', (msg) => {
-    const ended = useAutopilotStore.getState();
-    if (ended.targetOrgId) {
-      const checkpoint = runCheckpointOf(msg.payload.checkpoint);
-      ended.setRunEnd({
-        orgId: ended.targetOrgId,
-        startedAt: new Date(msg.timestamp - msg.payload.totalElapsedMs).toISOString(),
-        endedAt: new Date(msg.timestamp).toISOString(),
-        objects: ended.plan?.waves.flatMap((wave) => wave.objects.map(String)) ?? [],
-        ...(checkpoint ? { checkpoint } : {}),
-      });
-    }
-    setMutedAutomation(msg.payload.mutedAutomation);
-    setCutSinceFit(msg.payload.cutSinceFit);
-    setRunStatus(msg.payload.status);
-    setLookupsNotFilled(msg.payload.lookupsNotFilled ?? []);
-    setStatusesNotApplied(msg.payload.statusesNotApplied ?? []);
-    setNotWritten(msg.payload.stopped ? (msg.payload.notWritten ?? []) : undefined);
-    setLeftByStop(msg.payload.stopped ? (msg.payload.leftByStop ?? []) : []);
-    setEmailsHeldForTheirTask(msg.payload.stopped ? (msg.payload.emailsHeldForTheirTask ?? 0) : 0);
-    useAutopilotStore.getState().setExecutionStatus('completed');
-    useAutopilotStore.getState().setStep('completed');
-    useAutopilotStore.getState().updateLiveStats({
-      recordsProcessed: msg.payload.totalSuccessCount,
-      recordsTotal: msg.payload.totalRecords,
-      apiCallsUsed: msg.payload.totalApiCalls,
-      elapsedMs: msg.payload.totalElapsedMs,
-    });
-  });
+  // Left while its run writes, the page still learns how it went.
+  useEffect(() => {
+    const comeBack = followed;
+    followed = undefined;
+    comeBack?.();
+    return () => {
+      if (useAutopilotStore.getState().run) followed = followRunWhileAway();
+    };
+  }, []);
 
   const orgs = useOrgStore((s) => s.orgs);
   const selectedOrgId = useOrgStore((s) => s.selectedOrgId);
@@ -300,19 +146,12 @@ export const AutopilotPage: React.FC = () => {
 
   /** Start execution: flip to the execution view and post `autopilot:execute`. */
   const handleExecute = useCallback((): void => {
-    setNotWritten(undefined);
-    setLeftByStop([]);
-    setEmailsHeldForTheirTask(0);
-    setMutedAutomation(undefined);
-    setCutSinceFit(undefined);
-    setRunStatus(undefined);
-    setLookupsNotFilled([]);
-    setStatusesNotApplied([]);
     setRefusedAtSource(undefined);
-    runSentAt.current = Date.now();
+    setStartedOver(false);
     const store = useAutopilotStore.getState();
     const plan = store.plan;
     store.setRunEnd(null);
+    store.setRunOutcome(null);
     store.clearNodeFinishes();
     store.setExecutionStatus('executing');
     store.setStep('executing');
@@ -336,33 +175,30 @@ export const AutopilotPage: React.FC = () => {
     });
   }, [executeMutation]);
 
+  // The run just sent, by the id its request went out with.
+  const sentRequestId = executeMutation.requestId;
+  useEffect(() => {
+    if (sentRequestId === null) return;
+    useAutopilotStore.getState().setRun({ requestId: sentRequestId, sentAt: Date.now() });
+  }, [sentRequestId]);
+
   // A run that died once its checkpoint was through says what became of it
   // beside its error: deleted, as it wrote nothing — its mute refused —, or
   // kept for what it wrote, the one way back of a run with no removal. The
   // mutation keeps the words and the code alone; the review says it.
-  useMessageListener<
-    BaseMessage & { payload: { checkpoint?: unknown; writeGate?: unknown; source?: unknown } }
-  >('autopilot:error', (msg) => {
-    if (msg.correlationId !== executeMutation.requestId) return;
-    // A run refused for its reads of the source: its refusal says the
-    // source's figures. Set before the error's code is read, which this
-    // listener, subscribed first, is handed before the run's own.
-    setRefusedAtSource(sourceRefusalOf(msg.payload.source));
-    // A run refused for what its target has left says it in figures, read
-    // again as it was refused: the review shows them, and Fit to storage.
-    if (isAutopilotPlanWriteGate(msg.payload.writeGate)) {
-      useAutopilotStore.getState().setWriteGate(msg.payload.writeGate);
+  useMessageListener<AutopilotRunError>('autopilot:error', (msg) => {
+    if (msg.correlationId === executeMutation.requestId) {
+      // A run refused for its reads of the source: its refusal says the
+      // source's figures. Set before the error's code is read, which this
+      // listener, subscribed first, is handed before the run's own.
+      setRefusedAtSource(sourceRefusalOf(msg.payload.source));
+      applyRunError(msg);
+      return;
     }
-    const checkpoint = runCheckpointOf(msg.payload.checkpoint);
-    const ended = useAutopilotStore.getState();
-    if (!checkpoint || !ended.targetOrgId) return;
-    ended.setRunEnd({
-      orgId: ended.targetOrgId,
-      startedAt: new Date(runSentAt.current).toISOString(),
-      endedAt: new Date(msg.timestamp).toISOString(),
-      objects: ended.plan?.waves.flatMap((wave) => wave.objects.map(String)) ?? [],
-      checkpoint,
-    });
+    // The run of a page that was left and came back: its request was the
+    // other page's, and no one but this listener waits for its answer.
+    const left = useAutopilotStore.getState().run;
+    if (left && msg.correlationId === left.requestId) applyLeftRunError(msg);
   });
 
   // Execute rejected (validation, production guard declined, execution crash):
@@ -373,34 +209,22 @@ export const AutopilotPage: React.FC = () => {
   // A wait that ended before the run did is not a failed run: the page stays
   // on the run, which may still be writing, and says where to follow it.
   const outlivedWait = executeMutation.errorCode === RUN_OUTLIVED_WAIT;
-  const refusal = refusalKeyOf(
-    executeMutation.errorCode,
-    askedCheckpoint,
-    refusedAtSource !== undefined,
-  );
-  const executeError =
-    executeMutation.errorCode === 'NOT_INITIALIZED'
-      ? t('common.refusal.guardMissing')
-      : refusal !== undefined
-        ? t(
-            refusal,
-            refusedAtSource && {
-              org: refusedAtSource.org,
-              estimate: formatNumber(refusedAtSource.estimate),
-              remaining: formatNumber(refusedAtSource.remaining),
-              max: formatNumber(refusedAtSource.max),
-            },
-          )
-        : outlivedWait
-          ? null
-          : executeMutation.error;
+  const executeError = outlivedWait
+    ? null
+    : (runRefusalWords(executeMutation.errorCode, refusedAtSource) ?? executeMutation.error);
   useEffect(() => {
-    if (!executeError) return;
-    const store = useAutopilotStore.getState();
-    store.setExecutionStatus('failed');
-    store.addError(executeError);
-    store.setStep('review');
+    if (executeError) backToReview(executeError);
   }, [executeError]);
+
+  /** Another run: back to the wizard, between the same two orgs. */
+  const forgetRequest = executeMutation.reset;
+  const handleNewRun = useCallback((): void => {
+    forgetRequest();
+    setRefusedAtSource(undefined);
+    useGrappeStore.getState().reset();
+    useAutopilotStore.getState().startOver();
+    setStartedOver(true);
+  }, [forgetRequest]);
 
   // Execute leaves with the wizard, and the focus it held fell to the page:
   // the running view takes it, announced by its heading. A page opened on a
@@ -463,7 +287,7 @@ export const AutopilotPage: React.FC = () => {
         <AutopilotWizard
           onExecute={handleExecute}
           isExecuting={executeMutation.loading}
-          returnedFromRun={executeMutation.error !== null}
+          returnedFromRun={startedOver || executeMutation.error !== null}
         />
       </div>
     );
@@ -483,13 +307,24 @@ export const AutopilotPage: React.FC = () => {
             {t('nav.autopilot')}
           </h1>
           {step === 'completed' && (
-            <button
-              className="px-3 py-1.5 text-xs font-medium rounded-sm bg-(--sf-button-bg) text-(--sf-button-fg) hover:bg-(--sf-button-hover) transition-colors"
-              onClick={() => setShowReport(true)}
-              data-testid="view-compliance-report"
-            >
-              {t('autopilot.report.title')}
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                className="px-3 py-1.5 text-xs font-medium rounded-sm bg-(--sf-button-bg) text-(--sf-button-fg) hover:bg-(--sf-button-hover) transition-colors"
+                onClick={() => setShowReport(true)}
+                data-testid="view-compliance-report"
+              >
+                {t('autopilot.report.title')}
+              </button>
+              {/* The run's end was the page's last view: another run took
+                  closing the panel and opening it again. */}
+              <button
+                className="px-3 py-1.5 text-xs font-medium rounded-sm bg-(--sf-bg-input) text-text-primary hover:bg-(--sf-bg-hover) transition-colors"
+                onClick={handleNewRun}
+                data-testid="autopilot-new-run"
+              >
+                {t('autopilot.newRun')}
+              </button>
+            </div>
           )}
         </div>
         <OrgRibbon
@@ -530,15 +365,15 @@ export const AutopilotPage: React.FC = () => {
           </div>
           <div className="w-[40%] overflow-hidden">
             <ControlPanel
-              runOperationId={executeMutation.requestId}
-              notWritten={notWritten}
-              leftByStop={leftByStop}
-              emailsHeldForTheirTask={emailsHeldForTheirTask}
-              mutedAutomation={mutedAutomation}
-              cutSinceFit={cutSinceFit}
-              runStatus={runStatus}
-              lookupsNotFilled={lookupsNotFilled}
-              statusesNotApplied={statusesNotApplied}
+              runOperationId={run?.requestId ?? executeMutation.requestId}
+              notWritten={outcome?.stopped ? (outcome.notWritten ?? []) : undefined}
+              leftByStop={outcome?.stopped ? outcome.leftByStop : undefined}
+              emailsHeldForTheirTask={outcome?.stopped ? outcome.emailsHeldForTheirTask : undefined}
+              mutedAutomation={outcome?.mutedAutomation}
+              cutSinceFit={outcome?.cutSinceFit}
+              runStatus={outcome?.status}
+              lookupsNotFilled={outcome?.lookupsNotFilled}
+              statusesNotApplied={outcome?.statusesNotApplied}
             />
           </div>
         </div>
