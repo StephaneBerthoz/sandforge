@@ -4100,6 +4100,7 @@
       "leftUncounted": "{{objects}} — reste : inconnu. Son run s'est arrêté en assignant un ensemble d'autorisations, assigné ou non, ou en assigne un à cet instant.",
       "open": "Ouvrir dans {{module}}",
       "takeBackLine": "Repris depuis un terminal, le panneau ne la lance jamais :",
+      "previewLine": "Cette ligne ne fait qu'un aperçu du retrait, sans rien écrire : la même ligne sans --preview le lance.",
       "envLine": "Lancez-la depuis le dossier du sandforge.yaml de cet environnement.",
       "frozenLine": "Donnez à --config la configuration Frozen dont le chargement est parti.",
       "usersLine": "Un retrait des utilisateurs lit l'org lui-même : il n'est jamais recompté ici.",

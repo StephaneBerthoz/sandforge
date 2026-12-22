@@ -93,6 +93,33 @@ describe('InThisOrg', () => {
     expect(within(cli as HTMLElement).queryByTestId('in-this-org-row-seed-open')).toBeNull();
   });
 
+  it('says under a line that ends with --preview that it only previews, and that the same line without it runs the removal', () => {
+    const cliSync: InventoryRow = {
+      ...cliSeed,
+      kind: 'sync',
+      module: 'sync',
+      runId: 'sync-cli',
+      takeBack: {
+        command: { tool: 'sync', words: ['--remove', RUN_FILE, '--target', 'TGT', '--preview'] },
+      },
+    };
+    const cliUsers: InventoryRow = {
+      ...cliSeed,
+      kind: 'users',
+      module: 'users',
+      runId: 'users-cli',
+      takeBack: { command: { tool: 'users', words: ['--remove', RUN_FILE, '--target', 'TGT'] } },
+    };
+    render(<InThisOrg {...props({ inventory: inventory({ rows: [cliSync, cliUsers] }) })} />);
+
+    expect(screen.getByTestId('in-this-org-row-sync-line').textContent).toContain(
+      'This line only previews the removal, writing nothing: the same line without --preview runs it.',
+    );
+    expect(screen.getByTestId('in-this-org-row-users-line').textContent).not.toContain(
+      'only previews',
+    );
+  });
+
   it('says the copies kept of the org and opens DataOps on them', () => {
     const onOpen = vi.fn();
     render(<InThisOrg {...props({ onOpen })} />);

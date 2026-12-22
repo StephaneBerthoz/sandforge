@@ -4100,6 +4100,7 @@
       "leftUncounted": "{{objects}} — left: not known. Its run stopped as it assigned a permission set, made or not, or is assigning one this instant.",
       "open": "Open in {{module}}",
       "takeBackLine": "Taken back from a terminal, the panel never runs it:",
+      "previewLine": "This line only previews the removal, writing nothing: the same line without --preview runs it.",
       "envLine": "Run it from the folder of the sandforge.yaml of this environment.",
       "frozenLine": "Give --config the Frozen configuration the load was made from.",
       "usersLine": "A removal of users reads the org itself: it is never recounted here.",

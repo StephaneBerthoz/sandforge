@@ -128,6 +128,20 @@ export const PREVIEW_BACK_UNREAD =
   'those to bring back are still in the recycle bin: the counts to give back and to bring ' +
   'back are the most a removal would write';
 
+/**
+ * The line a preview's text ends on: the removal it previews. The line
+ * `audit --left` gives a run ends with `--preview`, and run as given it
+ * removed nothing and named nowhere what takes the run back. None in a
+ * production org, whose refusal no flag of the removal answers.
+ */
+export function previewNextLine(refusals: readonly RunRefusal[]): string | undefined {
+  if (refusals.some(({ code }) => code === 'PRODUCTION_TARGET')) return undefined;
+  return refusals.length === 0
+    ? 'the same command without --preview takes the run back'
+    : 'the same command without --preview takes the run back, once each refusal above is ' +
+        'answered as it says';
+}
+
 /** What `--remove --preview --json` prints: one JSON document, alone on stdout. */
 export function removalPreviewJson(answer: {
   /** The script the preview is of; `sandforge-seed` unless given. */
@@ -340,7 +354,12 @@ export async function previewRemoval(
     );
   }
   if (back?.unread !== undefined) notes.push(back.unread);
-  const answer = (preview: RunRemovalPreview, refusals: readonly RunRefusal[]): void => {
+  const answer = (
+    preview: RunRemovalPreview,
+    refusals: readonly RunRefusal[],
+    /** Whether a removal has anything to do: its notes say what to do otherwise. */
+    left = true,
+  ): void => {
     if (backLeft) notes.push(PREVIEW_BACK_UNREAD);
     notes.push(PREVIEW_UNREAD);
     if (args.json) {
@@ -364,6 +383,8 @@ export async function previewRemoval(
     for (const line of removalPreviewLines(preview, refusals, notes, args.includeChanged)) {
       say(line);
     }
+    const next = left ? previewNextLine(refusals) : undefined;
+    if (next) say(next);
     say(`\ndone in ${elapsedSince(t0)}ms`);
   };
 
@@ -375,7 +396,7 @@ export async function previewRemoval(
     const accepted = acceptedJobsIn(subject.runs, run.runId);
     const said = nothingToRemoveLines(removedAt, call, args.target, listingWords, jobs, accepted);
     notes.push(...said.map((line) => line.trim()));
-    answer({ planned: 0, objects: [], userNames: {}, ...backPreview }, []);
+    answer({ planned: 0, objects: [], userNames: {}, ...backPreview }, [], false);
     return;
   }
   if (call) notes.push(inFlightCallLine(call, args.target, listingWords).trim());

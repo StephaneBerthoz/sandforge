@@ -377,6 +377,23 @@ describe('--left', () => {
     expect(process.exitCode).toBe(1);
   });
 
+  it('says under a take-back line that ends with --preview that it only previews, and that the same line without it runs the removal', async () => {
+    await aDayOfRuns();
+
+    await main(argv('--org', 'TGT', '--left'), deps());
+
+    const lines = out.split('\n');
+    const takes = lines.flatMap((line, i) => (line.includes('take back: ') ? [i] : []));
+    expect(takes.length).toBeGreaterThan(0);
+    for (const i of takes) {
+      expect(lines[i]).toContain('--preview');
+      expect(lines[i + 1]?.trim()).toBe(
+        '--preview: this line only previews the removal, writing nothing; the same line ' +
+          'without --preview runs it',
+      );
+    }
+  });
+
   it('gives a clone whose last removal kept records changed since the run --include-changed, and says what it takes', async () => {
     const clone = await cloneRan(dir, 'clone-1', ORG, [
       ['Account', fakeId('001', 1)],

@@ -4100,6 +4100,7 @@
       "leftUncounted": "{{objects}} — quedan: no se sabe. Su ejecución se detuvo mientras asignaba un conjunto de permisos, asignado o no, o está asignando uno en este instante.",
       "open": "Abrir en {{module}}",
       "takeBackLine": "Se retira desde una terminal; el panel nunca la ejecuta:",
+      "previewLine": "Esta línea solo muestra una vista previa de la retirada, sin escribir nada: la misma línea sin --preview la ejecuta.",
       "envLine": "Ejecútela desde la carpeta del sandforge.yaml de este entorno.",
       "frozenLine": "Indique en --config la configuración Frozen de la que partió la carga.",
       "usersLine": "Una retirada de usuarios lee la org por sí misma: nunca se recuenta aquí.",

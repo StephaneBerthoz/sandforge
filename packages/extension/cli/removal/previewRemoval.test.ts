@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   PREVIEW_BACK_UNREAD,
   PREVIEW_UNREAD,
+  previewNextLine,
   removalPreviewJson,
   removalPreviewLines,
   type RunRemovalPreview,
@@ -74,6 +75,27 @@ describe('removalPreviewLines', () => {
     expect(lines).toContain(
       'a removal would be refused (PRODUCTION_TARGET): PROD is a production org.',
     );
+  });
+});
+
+describe('previewNextLine', () => {
+  it('names the command that takes the run back: the same one without --preview', () => {
+    expect(previewNextLine([])).toBe('the same command without --preview takes the run back');
+  });
+
+  it('asks first for what each refusal says, which a flag of the removal answers', () => {
+    expect(
+      previewNextLine([{ code: 'AUTOMATION_NOT_ACCEPTED', message: 'give --accept-automation' }]),
+    ).toBe(
+      'the same command without --preview takes the run back, once each refusal above is ' +
+        'answered as it says',
+    );
+  });
+
+  it('names none in a production org, whose refusal no flag answers', () => {
+    expect(
+      previewNextLine([{ code: 'PRODUCTION_TARGET', message: 'PROD is a production org.' }]),
+    ).toBeUndefined();
   });
 });
 

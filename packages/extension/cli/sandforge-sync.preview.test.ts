@@ -244,6 +244,21 @@ describe('sandforge-sync --remove --preview', () => {
     );
     expect(stdout).toContain('  Account: 1 to delete of 1');
     expect(stdout.indexOf('to give back')).toBeLessThan(stdout.indexOf('to delete of'));
+    // Its last line names what takes the run back: run as audit --left gives
+    // it, the preview removed nothing and named no next step.
+    const lines = stdout.trimEnd().split('\n');
+    expect(lines.at(-1)).toMatch(/^done in \d+ms$/);
+    expect(lines.at(-3)).toBe('the same command without --preview takes the run back');
+  });
+
+  it('names no command that takes the run back in a production org, which refuses it', async () => {
+    const runId = await runThatWroteOver();
+    edition = 'Enterprise Edition';
+
+    await main(argv('--remove', runId, '--target', 'TGT', '--preview'));
+
+    expect(stdout).toContain('a removal would be refused (PRODUCTION_TARGET)');
+    expect(stdout).not.toContain('without --preview');
   });
 
   it('reads a production org and says what a removal would be refused for, writing nothing', async () => {

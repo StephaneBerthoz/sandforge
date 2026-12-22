@@ -4100,6 +4100,7 @@
       "leftUncounted": "{{objects}} — verblieben: unbekannt. Sein Lauf brach ab, während er einen Berechtigungssatz zuwies, zugewiesen oder nicht, oder weist gerade einen zu.",
       "open": "In {{module}} öffnen",
       "takeBackLine": "Aus einem Terminal zurückgenommen, das Panel führt sie nie aus:",
+      "previewLine": "Diese Zeile zeigt die Entfernung nur in der Vorschau und schreibt nichts: Dieselbe Zeile ohne --preview führt sie aus.",
       "envLine": "Führen Sie sie im Ordner der sandforge.yaml dieser Umgebung aus.",
       "frozenLine": "Geben Sie --config die Frozen-Konfiguration, aus der geladen wurde.",
       "usersLine": "Eine Entfernung von Benutzern liest die Org selbst: Sie wird hier nie nachgezählt.",

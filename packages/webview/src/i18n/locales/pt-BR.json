@@ -4100,6 +4100,7 @@
       "leftUncounted": "{{objects}} — restam: não se sabe. Sua execução parou enquanto atribuía um conjunto de permissões, atribuído ou não, ou está atribuindo um neste instante.",
       "open": "Abrir em {{module}}",
       "takeBackLine": "Desfeita a partir de um terminal; o painel nunca a executa:",
+      "previewLine": "Esta linha só mostra uma prévia da remoção, sem gravar nada: a mesma linha sem --preview a executa.",
       "envLine": "Execute-a a partir da pasta do sandforge.yaml deste ambiente.",
       "frozenLine": "Informe em --config a configuração Frozen de onde a carga partiu.",
       "usersLine": "Uma remoção de usuários lê a org por conta própria: nunca é recontada aqui.",

@@ -227,6 +227,10 @@ const RunRow: React.FC<{
                 labelKey="asCode.copyLine"
                 copiedKey="asCode.copied"
               />
+              {/* Run as given, it removed nothing, and no line said what does. */}
+              {take.command?.words.includes('--preview') && (
+                <span className="text-text-secondary">{t('reports.inThisOrg.previewLine')}</span>
+              )}
               {take.command?.tool === 'env' && (
                 <span className="text-text-secondary">{t('reports.inThisOrg.envLine')}</span>
               )}

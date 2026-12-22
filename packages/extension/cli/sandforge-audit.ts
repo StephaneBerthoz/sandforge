@@ -486,6 +486,11 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
   const take = row.takeBack;
   if (take.command) {
     lines.push(`${pad}take back: ${takeBackLine(take.command)}`);
+    // Run as given, it removed nothing, and no line said what does.
+    if (take.command.words.includes('--preview'))
+      lines.push(
+        `${pad}  --preview: this line only previews the removal, writing nothing; the same line without --preview runs it`,
+      );
     if (take.command.tool === 'env')
       lines.push(`${pad}  from the folder of the sandforge.yaml of ${row.runId}`);
     if (take.command.tool === 'frozen')
