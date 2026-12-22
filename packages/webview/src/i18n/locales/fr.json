@@ -1732,7 +1732,13 @@
       },
       "autoResolved_one": "Résolu automatiquement ({{count}} champ)",
       "autoResolved_other": "Résolu automatiquement ({{count}} champs)",
-      "timestamp": "Horodatage"
+      "timestamp": "Horodatage",
+      "deletedInSource": "La source a supprimé cet enregistrement après sa modification dans {{org}}. Supprimez-le là aussi, ou gardez-le.",
+      "deleteInTarget": "Le supprimer dans la cible",
+      "keepInTarget": "Le garder dans la cible",
+      "deleteOneDescription": "L'enregistrement est supprimé dans {{org}}, avec les modifications faites depuis.",
+      "confirmDeleteOne": "Supprimer l'enregistrement",
+      "deleteOneTargetUnknown": "Cette page ne connaît pas l'org où la session écrit, ou ne la liste plus : l'enregistrement ne peut pas être supprimé d'ici. Gardez-le, et supprimez-le vous-même dans l'org cible s'il doit disparaître."
     },
     "emptyState": {
       "step2": "Choisissez les orgs source et cible",

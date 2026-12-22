@@ -398,6 +398,14 @@ export class RealtimeApplier {
   ): Promise<Resolution> {
     const keyValue = change.record[this.plan.keyField];
     let values: Record<string, unknown> | null;
+    if (change.kind === 'delete' && (resolution === 'manual' || resolution === 'merge')) {
+      // Taken as a decision, it said resolved and left the record as it was.
+      return {
+        success: false,
+        resolvedValues: {},
+        error: 'A deletion is decided whole: delete the record in the target, or keep it there.',
+      };
+    }
     if (change.kind === 'delete') {
       values = resolution === 'source_wins' ? {} : null;
     } else {

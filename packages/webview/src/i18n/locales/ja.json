@@ -1625,7 +1625,13 @@
         "createEdit": "作成 / 編集"
       },
       "autoResolved_other": "自動解決（{{count}}個の項目）",
-      "timestamp": "タイムスタンプ"
+      "timestamp": "タイムスタンプ",
+      "deletedInSource": "ソースは、{{org}} で編集された後にこのレコードを削除しました。そちらでも削除するか、残してください。",
+      "deleteInTarget": "ターゲットで削除",
+      "keepInTarget": "ターゲットに残す",
+      "deleteOneDescription": "レコードは {{org}} で、その後の編集ごと削除されます。",
+      "confirmDeleteOne": "レコードを削除",
+      "deleteOneTargetUnknown": "このページはセッションの書き込み先の組織を知らないか、一覧に表示していません。ここからはレコードを削除できません。残しておき、不要ならターゲット組織でご自身で削除してください。"
     },
     "emptyState": {
       "step2": "ソースとターゲットの組織を選択",

@@ -387,7 +387,9 @@ Before execution, the Review step shows:
   wins writes it; target wins keeps the edit, and so does newest wins, since
   the target's edit is the newer one; merge writes only what the source did not
   clear; manual holds the change under Conflicts, below the panel, to be
-  decided field by field or all at once. Once a later change of the same
+  decided field by field or all at once; a held deletion is decided whole,
+  **Delete it in the target** -- armed by typing the target org's name -- or
+  **Keep it in the target**. Once a later change of the same
   record has been written, a held one can only be kept as the target holds
   it: written, it would put older values over the later change. A held change is decided while its session runs:
   stopping the session drops it, and a notification says how many were

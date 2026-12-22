@@ -253,6 +253,57 @@ describe('ConflictResolutionPanel', () => {
     },
   );
 
+  describe('a held deletion', () => {
+    const deletion = () =>
+      makeMockConflict({
+        id: 'Account:001:7',
+        conflictType: 'delete/edit',
+        sourceValues: {},
+        targetValues: {},
+        conflictFields: [],
+      });
+
+    it('offers to delete the target record or keep it, not a resolution that writes nothing', () => {
+      // Apply resolution sent manual with no field: Resolved said, nothing deleted.
+      useConflictStore.setState({ conflicts: [deletion()] });
+      render(<ConflictResolutionPanel conflict={deletion()} />);
+
+      expect(screen.queryByTestId('apply-resolution-btn')).toBeNull();
+      expect(screen.getByTestId('held-deletion').textContent).toBe(
+        'The source deleted this record after it was edited in DEV-SB. Delete it there too, or keep it.',
+      );
+      fireEvent.click(screen.getByTestId('keep-target-record-btn'));
+      expect(resolutionsSent()).toEqual(['target_wins']);
+    });
+
+    it('deletes the target record once the target org is typed', () => {
+      useConflictStore.setState({ conflicts: [deletion()] });
+      render(<ConflictResolutionPanel conflict={deletion()} />);
+      fireEvent.click(screen.getByTestId('delete-target-record-btn'));
+
+      const confirm = screen.getByTestId('danger-confirm-btn');
+      expect(confirm.textContent).toBe('Delete the record');
+      expect(
+        screen.getByText('The record is deleted in DEV-SB, with the edits made there since.'),
+      ).toBeDefined();
+      fireEvent.change(screen.getByTestId('danger-input'), { target: { value: 'DEV-SB' } });
+      fireEvent.click(confirm);
+      expect(resolutionsSent()).toEqual(['source_wins']);
+    });
+
+    it('cannot delete from a page that does not know the org the session writes to', () => {
+      useCDCLiveStore.setState({ sessionTargetOrgId: null });
+      useConflictStore.setState({ conflicts: [deletion()] });
+      render(<ConflictResolutionPanel conflict={deletion()} />);
+      fireEvent.click(screen.getByTestId('delete-target-record-btn'));
+
+      expect(screen.getByTestId('danger-held').textContent).toContain(
+        'the record cannot be deleted from here',
+      );
+      expect(screen.getByTestId('danger-confirm-btn').hasAttribute('disabled')).toBe(true);
+    });
+  });
+
   it('names the one conflict it resolves in the singular', () => {
     render(<ConflictResolutionPanel conflict={makeMockConflict()} />);
     fireEvent.click(screen.getByTestId('bulk-target-btn'));

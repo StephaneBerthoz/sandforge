@@ -1732,7 +1732,13 @@
       },
       "autoResolved_one": "Automatisch aufgelöst ({{count}} Feld)",
       "autoResolved_other": "Automatisch aufgelöst ({{count}} Felder)",
-      "timestamp": "Zeitstempel"
+      "timestamp": "Zeitstempel",
+      "deletedInSource": "Die Quelle hat diesen Datensatz gelöscht, nachdem er in {{org}} bearbeitet wurde. Löschen Sie ihn dort ebenfalls, oder behalten Sie ihn.",
+      "deleteInTarget": "Im Ziel löschen",
+      "keepInTarget": "Im Ziel behalten",
+      "deleteOneDescription": "Der Datensatz wird in {{org}} gelöscht, mit den dort seitdem gemachten Änderungen.",
+      "confirmDeleteOne": "Datensatz löschen",
+      "deleteOneTargetUnknown": "Diese Seite kennt die Org nicht, in die die Sitzung schreibt, oder listet sie nicht mehr: Der Datensatz kann hier nicht gelöscht werden. Behalten Sie ihn, und löschen Sie ihn selbst in der Ziel-Org, wenn er weg soll."
     },
     "emptyState": {
       "step2": "Quell- und Ziel-Org auswählen",

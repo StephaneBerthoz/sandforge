@@ -1732,7 +1732,13 @@
       },
       "autoResolved_one": "Resuelto automáticamente ({{count}} campo)",
       "autoResolved_other": "Resuelto automáticamente ({{count}} campos)",
-      "timestamp": "Fecha y hora"
+      "timestamp": "Fecha y hora",
+      "deletedInSource": "El origen eliminó este registro después de que se editara en {{org}}. Elimínelo allí también, o consérvelo.",
+      "deleteInTarget": "Eliminarlo en el destino",
+      "keepInTarget": "Conservarlo en el destino",
+      "deleteOneDescription": "El registro se elimina en {{org}}, con las ediciones hechas allí desde entonces.",
+      "confirmDeleteOne": "Eliminar el registro",
+      "deleteOneTargetUnknown": "Esta página no conoce la org en la que escribe la sesión, o ya no la lista: el registro no se puede eliminar desde aquí. Consérvelo y elimínelo usted mismo en la org de destino si debe desaparecer."
     },
     "emptyState": {
       "step2": "Elija las orgs de origen y destino",

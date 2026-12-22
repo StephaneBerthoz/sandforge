@@ -1732,7 +1732,13 @@
       },
       "autoResolved_one": "Auto-resolved ({{count}} field)",
       "autoResolved_other": "Auto-resolved ({{count}} fields)",
-      "timestamp": "Timestamp"
+      "timestamp": "Timestamp",
+      "deletedInSource": "The source deleted this record after it was edited in {{org}}. Delete it there too, or keep it.",
+      "deleteInTarget": "Delete it in the target",
+      "keepInTarget": "Keep it in the target",
+      "deleteOneDescription": "The record is deleted in {{org}}, with the edits made there since.",
+      "confirmDeleteOne": "Delete the record",
+      "deleteOneTargetUnknown": "This page does not know the org the session writes to, or no longer lists it: the record cannot be deleted from here. Keep it, and delete it in the target org yourself if it should go."
     },
     "emptyState": {
       "step2": "Pick source and target orgs",

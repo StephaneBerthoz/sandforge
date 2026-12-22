@@ -66,6 +66,14 @@ export const ConflictResolutionPanel: React.FC<ConflictResolutionPanelProps> = (
   const [showBulkSource, setShowBulkSource] = useState(false);
   /** Whether the bulk target confirm dialog is open. */
   const [showBulkTarget, setShowBulkTarget] = useState(false);
+  /** Whether the dialog deleting this deletion's target record is open. */
+  const [showDeleteOne, setShowDeleteOne] = useState(false);
+  /**
+   * The source deleted the record after the target's was edited: decided
+   * whole, by deleting the target's record or keeping it. Its fields to pick
+   * were none, and Apply resolution said resolved and deleted nothing.
+   */
+  const isDeletion = conflict.conflictType === 'delete/edit';
 
   /** Check if all conflict fields have a resolution. */
   const allFieldsResolved = conflict.conflictFields.every((f) => fieldResolutions[f]);
@@ -106,6 +114,19 @@ export const ConflictResolutionPanel: React.FC<ConflictResolutionPanelProps> = (
     resolveConflict(conflict.id, 'manual', fieldResolutions);
     onResolved?.();
   }, [conflict.id, fieldResolutions, resolveConflict, onResolved]);
+
+  /** Delete the target's record, as the source did. */
+  const handleDeleteOne = useCallback(() => {
+    resolveConflict(conflict.id, 'source_wins');
+    setShowDeleteOne(false);
+    onResolved?.();
+  }, [conflict.id, resolveConflict, onResolved]);
+
+  /** Keep the target's record as it is. */
+  const handleKeepOne = useCallback(() => {
+    resolveConflict(conflict.id, 'target_wins');
+    onResolved?.();
+  }, [conflict.id, resolveConflict, onResolved]);
 
   /** Handle bulk source resolution. */
   const handleBulkSource = useCallback(() => {
@@ -182,107 +203,151 @@ export const ConflictResolutionPanel: React.FC<ConflictResolutionPanelProps> = (
         </button>
       </div>
 
-      {/* Per-field resolution controls */}
-      <div className="flex flex-col gap-1" data-testid="field-resolutions">
-        {conflict.conflictFields.map((field) => {
-          const resolution = fieldResolutions[field];
-          const sourceVal = conflict.sourceValues[field];
-          const targetVal = conflict.targetValues[field];
-
-          return (
-            <div
-              key={field}
-              className="flex items-center gap-2 p-1.5 rounded-sm border border-(--sf-border-subtle) text-xs"
-              data-testid={`field-resolution-${field}`}
+      {isDeletion && (
+        <div className="flex flex-col gap-2">
+          <p className="text-xs" data-testid="held-deletion">
+            {t('sync.conflictResolution.deletedInSource', { org: targetWord })}
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowDeleteOne(true)}
+              className="text-xs px-3 py-1.5 rounded-sm font-medium bg-(--sf-button-bg) text-(--sf-button-fg) hover:bg-(--sf-button-hover)"
+              data-testid="delete-target-record-btn"
             >
-              <span className="font-medium min-w-[80px]">{field}</span>
+              {t('sync.conflictResolution.deleteInTarget')}
+            </button>
+            <button
+              type="button"
+              onClick={handleKeepOne}
+              className="text-xs px-3 py-1.5 rounded-sm bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) hover:bg-(--sf-button-secondary-hover)"
+              data-testid="keep-target-record-btn"
+            >
+              {t('sync.conflictResolution.keepInTarget')}
+            </button>
+          </div>
+          {/* A delete, armed by the target's name as every delete of the panel. */}
+          <DangerConfirm
+            open={showDeleteOne}
+            onClose={() => setShowDeleteOne(false)}
+            onConfirm={handleDeleteOne}
+            title={t('sync.conflictResolution.deleteInTarget')}
+            description={t('sync.conflictResolution.deleteOneDescription', { org: targetWord })}
+            confirmLabel={t('sync.conflictResolution.confirmDeleteOne')}
+            {...(targetName !== '' ? { confirmText: targetName } : {})}
+            {...(targetName === ''
+              ? { held: t('sync.conflictResolution.deleteOneTargetUnknown') }
+              : {})}
+            variant="danger"
+          />
+        </div>
+      )}
 
-              {/* Source pick */}
-              <button
-                type="button"
-                onClick={() => pickField(field, 'source', sourceVal)}
-                className={cn(
-                  'px-2 py-0.5 rounded-sm font-mono text-[10px] border transition-colors',
-                  resolution?.source === 'source'
-                    ? 'border-status-info bg-status-info/10 text-status-info'
-                    : 'border-(--sf-border-subtle) hover:bg-(--sf-bg-hover)',
-                )}
-                data-testid={`pick-source-${field}`}
+      {/* Per-field resolution controls */}
+      {!isDeletion && (
+        <div className="flex flex-col gap-1" data-testid="field-resolutions">
+          {conflict.conflictFields.map((field) => {
+            const resolution = fieldResolutions[field];
+            const sourceVal = conflict.sourceValues[field];
+            const targetVal = conflict.targetValues[field];
+
+            return (
+              <div
+                key={field}
+                className="flex items-center gap-2 p-1.5 rounded-sm border border-(--sf-border-subtle) text-xs"
+                data-testid={`field-resolution-${field}`}
               >
-                {String(sourceVal ?? '-')}
-              </button>
+                <span className="font-medium min-w-[80px]">{field}</span>
 
-              {/* Target pick */}
-              <button
-                type="button"
-                onClick={() => pickField(field, 'target', targetVal)}
-                className={cn(
-                  'px-2 py-0.5 rounded-sm font-mono text-[10px] border transition-colors',
-                  resolution?.source === 'target'
-                    ? 'border-status-success bg-status-success/10 text-status-success'
-                    : 'border-(--sf-border-subtle) hover:bg-(--sf-bg-hover)',
-                )}
-                data-testid={`pick-target-${field}`}
-              >
-                {String(targetVal ?? '-')}
-              </button>
-
-              {/* Manual edit */}
-              {editingField === field ? (
-                <div className="flex items-center gap-1">
-                  <input
-                    type="text"
-                    value={editValue}
-                    onChange={(e) => setEditValue(e.target.value)}
-                    className="px-1 py-0.5 text-[10px] rounded-sm bg-(--sf-bg-input) text-(--sf-text-input) border border-(--sf-border-input) w-24"
-                    aria-label={t('sync.conflictResolution.manualEdit')}
-                    data-testid={`manual-input-${field}`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => confirmManualEdit(field)}
-                    className="text-[10px] px-1.5 py-0.5 rounded-sm bg-(--sf-button-bg) text-(--sf-button-fg)"
-                    data-testid={`manual-confirm-${field}`}
-                  >
-                    OK
-                  </button>
-                </div>
-              ) : (
+                {/* Source pick */}
                 <button
                   type="button"
-                  onClick={() => startManualEdit(field)}
+                  onClick={() => pickField(field, 'source', sourceVal)}
                   className={cn(
-                    'px-2 py-0.5 rounded-sm text-[10px] border transition-colors',
-                    resolution?.source === 'manual'
-                      ? 'border-status-warning bg-status-warning/10 text-status-warning'
+                    'px-2 py-0.5 rounded-sm font-mono text-[10px] border transition-colors',
+                    resolution?.source === 'source'
+                      ? 'border-status-info bg-status-info/10 text-status-info'
                       : 'border-(--sf-border-subtle) hover:bg-(--sf-bg-hover)',
                   )}
-                  data-testid={`pick-manual-${field}`}
+                  data-testid={`pick-source-${field}`}
                 >
-                  {resolution?.source === 'manual'
-                    ? String(resolution.value)
-                    : t('sync.conflictResolution.manualEdit')}
+                  {String(sourceVal ?? '-')}
                 </button>
-              )}
-            </div>
-          );
-        })}
-      </div>
+
+                {/* Target pick */}
+                <button
+                  type="button"
+                  onClick={() => pickField(field, 'target', targetVal)}
+                  className={cn(
+                    'px-2 py-0.5 rounded-sm font-mono text-[10px] border transition-colors',
+                    resolution?.source === 'target'
+                      ? 'border-status-success bg-status-success/10 text-status-success'
+                      : 'border-(--sf-border-subtle) hover:bg-(--sf-bg-hover)',
+                  )}
+                  data-testid={`pick-target-${field}`}
+                >
+                  {String(targetVal ?? '-')}
+                </button>
+
+                {/* Manual edit */}
+                {editingField === field ? (
+                  <div className="flex items-center gap-1">
+                    <input
+                      type="text"
+                      value={editValue}
+                      onChange={(e) => setEditValue(e.target.value)}
+                      className="px-1 py-0.5 text-[10px] rounded-sm bg-(--sf-bg-input) text-(--sf-text-input) border border-(--sf-border-input) w-24"
+                      aria-label={t('sync.conflictResolution.manualEdit')}
+                      data-testid={`manual-input-${field}`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => confirmManualEdit(field)}
+                      className="text-[10px] px-1.5 py-0.5 rounded-sm bg-(--sf-button-bg) text-(--sf-button-fg)"
+                      data-testid={`manual-confirm-${field}`}
+                    >
+                      OK
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => startManualEdit(field)}
+                    className={cn(
+                      'px-2 py-0.5 rounded-sm text-[10px] border transition-colors',
+                      resolution?.source === 'manual'
+                        ? 'border-status-warning bg-status-warning/10 text-status-warning'
+                        : 'border-(--sf-border-subtle) hover:bg-(--sf-bg-hover)',
+                    )}
+                    data-testid={`pick-manual-${field}`}
+                  >
+                    {resolution?.source === 'manual'
+                      ? String(resolution.value)
+                      : t('sync.conflictResolution.manualEdit')}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* Apply button */}
-      <button
-        type="button"
-        onClick={handleApply}
-        disabled={!allFieldsResolved}
-        className={cn(
-          'text-xs px-3 py-1.5 rounded-sm font-medium transition-colors',
-          'bg-(--sf-button-bg) text-(--sf-button-fg) enabled:hover:bg-(--sf-button-hover)',
-          'disabled:bg-(--sf-bg-input) disabled:text-text-muted disabled:cursor-not-allowed',
-        )}
-        data-testid="apply-resolution-btn"
-      >
-        {t('sync.conflictResolution.applyResolution')}
-      </button>
+      {!isDeletion && (
+        <button
+          type="button"
+          onClick={handleApply}
+          disabled={!allFieldsResolved}
+          className={cn(
+            'text-xs px-3 py-1.5 rounded-sm font-medium transition-colors',
+            'bg-(--sf-button-bg) text-(--sf-button-fg) enabled:hover:bg-(--sf-button-hover)',
+            'disabled:bg-(--sf-bg-input) disabled:text-text-muted disabled:cursor-not-allowed',
+          )}
+          data-testid="apply-resolution-btn"
+        >
+          {t('sync.conflictResolution.applyResolution')}
+        </button>
+      )}
 
       {/* The bulk decisions, each saying what the target receives and its
           button the side and the count. Both asked to type CONFIRM, in

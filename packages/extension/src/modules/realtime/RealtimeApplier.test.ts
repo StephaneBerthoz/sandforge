@@ -603,6 +603,40 @@ describe('RealtimeApplier — what the target refused of a change', () => {
   });
 });
 
+describe('RealtimeApplier — deciding a held deletion', () => {
+  const heldDeletion = {
+    conflictId: 'Lead:00QSOURCE0000001AA:7',
+    objectApiName: 'Lead',
+    recordId: '00QSOURCE0000001AA',
+    replayId: 7,
+    changeType: 'DELETE',
+    kind: 'delete' as const,
+    record: { Ext__c: 'K1' },
+    targetId: '00QTARGET0000001AA',
+    targetValues: {},
+    targetLastModified: AFTER,
+  };
+
+  it.each(['manual', 'merge'] as const)(
+    'refuses a %s decision, which neither deletes nor keeps the record',
+    async (resolution) => {
+      const { write } = recordingWrite();
+      const deciding = applier(new MemoryOrg([]), new MemoryOrg([targetTwin]), write, {
+        strategy: 'manual',
+      });
+
+      const decided = await deciding.resolve(heldDeletion, resolution, {});
+
+      expect(decided).toEqual({
+        success: false,
+        resolvedValues: {},
+        error: 'A deletion is decided whole: delete the record in the target, or keep it there.',
+      });
+      expect(write).not.toHaveBeenCalled();
+    },
+  );
+});
+
 describe('RealtimeApplier — a long text sent as a difference', () => {
   const FIELDS: DescribedField[] = [
     ...LEAD_FIELDS,
