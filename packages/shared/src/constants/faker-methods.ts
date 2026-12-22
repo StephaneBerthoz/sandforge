@@ -45,6 +45,8 @@ export const SUPPORTED_FAKER_METHODS = [
   'caseSubject',
   'caseComment',
   'uuid',
+  'uniqueText',
+  'uniqueNumber',
   'url',
   'iban',
   'bic',

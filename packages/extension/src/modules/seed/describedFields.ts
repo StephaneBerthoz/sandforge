@@ -20,6 +20,8 @@ export interface SeedDescribeField {
   autoNumber?: boolean;
   nillable?: boolean;
   defaultedOnCreate?: boolean;
+  /** Whether the org refuses a value another record holds. */
+  unique?: boolean;
   length?: number;
   precision?: number;
   scale?: number;
@@ -200,6 +202,7 @@ export function describedFieldsOf(
           integerDigits: integerDigitsOf({ ...f, type: f.type ?? 'string' }),
           objectApiName,
           required: true,
+          unique: f.unique === true,
         }));
     },
   };

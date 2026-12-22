@@ -30,7 +30,7 @@ Enter your API key in the AI section of the SandForge Settings page. The key is 
 
 ### Can I use SandForge without AI features?
 
-Yes. AI is entirely optional. Seed uses 36 locale-aware Faker generators by default for names, addresses, emails, usernames, user nicknames, phones, dates, case subjects, and more. Template-based seeding and CSV import work without any AI provider. Disable AI in settings with `sandforge.ai.enabled: false`.
+Yes. AI is entirely optional. Seed uses 39 locale-aware Faker generators by default for names, addresses, emails, usernames, user nicknames, phones, dates, case subjects, and more. Template-based seeding and CSV import work without any AI provider. Disable AI in settings with `sandforge.ai.enabled: false`.
 
 ### Is my data sent to external services?
 

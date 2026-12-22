@@ -411,6 +411,26 @@ describe('useSeedFieldRules', () => {
     expect(described).toBe('Account');
   });
 
+  it('gives a field the org holds unique values that never repeat, whichever way its rule comes', () => {
+    bridge.data = {
+      objectApiName: 'Invoice__c',
+      objectLabel: 'Invoice',
+      fields: [
+        { ...describedField('Number__c', 'string'), required: true, length: 20, unique: true },
+      ],
+    };
+    const { result } = renderHook(() => useSeedFieldRules('org-1', ['Invoice__c'], 1));
+    const expected = { fakerMethod: 'uniqueText', maxLength: 20 };
+    expect(result.current.fieldConfigs[0].fields[0].config).toEqual(expected);
+
+    for (const rule of ['static', 'faker'] as const) {
+      act(() => {
+        result.current.handleChangeFieldRule('Invoice__c', 'Number__c', rule);
+      });
+    }
+    expect(result.current.fieldConfigs[0].fields[0].config).toEqual(expected);
+  });
+
   it('keeps every object a lookup points at, whatever rule the field is given', () => {
     // A relation fills the lookup from one of these; the rule keeps only the first.
     bridge.data = {

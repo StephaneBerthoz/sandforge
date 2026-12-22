@@ -34,6 +34,8 @@ export interface FieldConfig {
    * field carries by then.
    */
   referenceTo?: string[];
+  /** Whether the org refuses a value another record holds, which a faker rule has to know. */
+  unique?: true;
   /**
    * Whether the user changed the field's rule or its value on this step, which
    * "Set by me" lists. The describe's default and a persona's pattern set

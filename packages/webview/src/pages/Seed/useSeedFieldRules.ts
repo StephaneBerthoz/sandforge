@@ -50,7 +50,7 @@ function configForRuleType(
   }
   const fakerMethod =
     ruleType === 'faker'
-      ? defaultFakerMethod(field.type, field.fieldApiName, objectApiName)
+      ? defaultFakerMethod(field.type, field.fieldApiName, objectApiName, field.unique)
       : undefined;
   return fakerMethod ? { fakerMethod, ...lengthOf(field) } : { ...lengthOf(field) };
 }
@@ -102,6 +102,8 @@ interface DescribedField {
   length: number;
   /** Digits a number field holds before its decimal point; the default number stays within them. */
   integerDigits?: number;
+  /** Whether the org refuses a value another record holds. */
+  unique?: boolean;
 }
 
 /** Return type for the useSeedFieldRules hook. */
@@ -185,6 +187,7 @@ export function useSeedFieldRules(
         config: { ...rule.config },
         ...(f.picklistValues.length > 0 ? { picklistValues: [...f.picklistValues] } : {}),
         ...(f.referenceTo.length > 0 ? { referenceTo: [...f.referenceTo] } : {}),
+        ...(f.unique ? { unique: true as const } : {}),
       };
     });
     // Objects are described one at a time, and the wizard applies a persona

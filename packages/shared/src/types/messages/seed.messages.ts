@@ -145,6 +145,8 @@ export interface SeedDescribeObjectResponse extends BaseMessage {
       length: number;
       /** Digits a number field holds before its decimal point; 0 for other types. */
       integerDigits: number;
+      /** Whether the org refuses a value another record of the object holds. */
+      unique?: boolean;
       /** The object described, which decides whose name a name field holds. */
       objectApiName: string;
     }>;

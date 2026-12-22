@@ -1630,6 +1630,7 @@ export class SeedOpsHandler implements DomainHandler {
           type: string;
           nillable: boolean;
           defaultedOnCreate: boolean;
+          unique?: boolean;
           picklistValues?: { value: string }[];
           referenceTo?: string[];
           length: number;
@@ -1649,6 +1650,7 @@ export class SeedOpsHandler implements DomainHandler {
           referenceTo: f.referenceTo ?? [],
           length: f.length,
           integerDigits: integerDigitsOf(f),
+          unique: f.unique === true,
           // The wizard gives each field its first rule from this description
           // alone, and a name field holds a person's name on a contact and a
           // company's on an account.

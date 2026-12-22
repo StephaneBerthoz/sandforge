@@ -323,6 +323,39 @@ describe('faker field defaults', () => {
       });
     });
 
+    it('gives a field the org holds unique a value no other record has', () => {
+      const rule = (
+        name: string,
+        type: string,
+        extra: Partial<Parameters<typeof describedFieldRule>[0]> = {},
+      ): ReturnType<typeof describedFieldRule> =>
+        describedFieldRule(described(name, type, { unique: true, required: true, ...extra }));
+
+      // One of eight sentences refused 92 records in a hundred.
+      expect(rule('Invoice_Number__c', 'string', { length: 20 })).toEqual({
+        ruleType: 'faker',
+        config: { fakerMethod: 'uniqueText', maxLength: 20 },
+      });
+      // A company's name comes back once every company is out, or in the next run.
+      expect(rule('Short_Name__c', 'string', { length: 80 }).config.fakerMethod).toBe('uniqueText');
+      expect(rule('Contact_Email__c', 'email', { length: 80 }).config.fakerMethod).toBe('username');
+      expect(rule('Serial__c', 'double', { integerDigits: 6, required: false })).toEqual({
+        ruleType: 'faker',
+        config: { fakerMethod: 'uniqueNumber', maxValue: 999_999 },
+      });
+      expect(rule('Ledger__c', 'double', { integerDigits: 18 }).config.maxValue).toBe(999_999_999);
+      // What already repeats for nobody stays.
+      expect(rule('Username', 'string', { length: 80, objectApiName: 'User' }).config).toEqual({
+        fakerMethod: 'username',
+        maxLength: 80,
+      });
+      // An optional text nothing in its name reads is left to the org, unique or not.
+      expect(rule('External_Id__c', 'string', { length: 20, required: false })).toEqual({
+        ruleType: 'static',
+        config: { maxLength: 20 },
+      });
+    });
+
     it('draws a percentage up to 100, past which an opportunity is refused', () => {
       expect(describedFieldRule(described('Probability', 'percent', { integerDigits: 3 }))).toEqual(
         { ruleType: 'faker', config: { fakerMethod: 'integer', maxValue: 100 } },

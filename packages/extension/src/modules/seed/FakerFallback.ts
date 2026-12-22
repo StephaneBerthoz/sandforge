@@ -1,5 +1,5 @@
 import { resolveFakerMethod } from '@sandforge/shared';
-import type { FieldRule } from '@sandforge/shared';
+import type { FieldRule, FieldRuleConfig } from '@sandforge/shared';
 import { LOCALE_DATA, getLocaleData, fillDigitMask, reservedPhone } from './LocaleData';
 import type { LocaleDataSet, SupportedLocale } from './LocaleData';
 import { COUNTRY_CODES, GeoCoherentGenerator, resolveLocale } from './GeoCoherentGenerator';
@@ -289,14 +289,14 @@ export class FakerFallback {
       this.locale = ruleLocale;
       this.localeData = getLocaleData(ruleLocale);
       this.geoGenerator = new GeoCoherentGenerator(ruleLocale);
-      const value = this.generateByMethodInstance(method, index, range, draw);
+      const value = this.generateByMethodInstance(method, index, range, draw, rule.config);
       this.locale = savedLocale;
       this.localeData = savedData;
       this.geoGenerator = savedGeo;
       return value;
     }
 
-    return this.generateByMethodInstance(method, index, range, draw);
+    return this.generateByMethodInstance(method, index, range, draw, rule.config);
   }
 
   /**
@@ -307,6 +307,7 @@ export class FakerFallback {
     index: number,
     range: NumberRange,
     draw: RecordDraw,
+    config: FieldRuleConfig,
   ): unknown {
     const resolved = resolveFakerMethod(method);
     if (!resolved) {
@@ -376,6 +377,10 @@ export class FakerFallback {
         return this.pick(CASE_COMMENTS);
       case 'uuid':
         return this.uuid();
+      case 'uniqueText':
+        return this.uniqueText(index, config.maxLength);
+      case 'uniqueNumber':
+        return this.uniqueNumber(index, config);
       case 'url':
         return `https://example.com/resource/${index}`;
       case 'zipCode':
@@ -434,6 +439,30 @@ export class FakerFallback {
   private generateNickname(index: number, draw: RecordDraw): string {
     const first = asciiLetters(this.firstName(draw)).slice(0, 20);
     return `${first}.${this.usernameToken}${index}`;
+  }
+
+  /**
+   * A text no other record holds: this generator's token, which sets a run
+   * apart from the one before, and the record's place, which sets its records
+   * apart. A field too short for both keeps the place whole and the token cut.
+   */
+  private uniqueText(index: number, maxLength: number | undefined): string {
+    const token = this.usernameToken.toUpperCase();
+    const full = `${token}-${String(index + 1).padStart(5, '0')}`;
+    if (maxLength === undefined || maxLength <= 0 || full.length <= maxLength) return full;
+    const place = index.toString(36).toUpperCase().padStart(4, '0');
+    return `${token.slice(0, Math.max(0, maxLength - place.length))}${place}`.slice(-maxLength);
+  }
+
+  /**
+   * A whole number no other record holds, within the field's digits: the
+   * record's place, counted from a start this generator's token gives, so the
+   * next run counts from somewhere else.
+   */
+  private uniqueNumber(index: number, { minValue = 1, maxValue }: FieldRuleConfig): number {
+    const span = Math.max(1, (maxValue ?? 999_999_999) - minValue + 1);
+    const start = Math.floor((parseInt(this.usernameToken, 16) / 2 ** 32) * span);
+    return minValue + ((start + index) % span);
   }
 
   /** A number nobody holds, in the locale's range: see {@link reservedPhone}. */

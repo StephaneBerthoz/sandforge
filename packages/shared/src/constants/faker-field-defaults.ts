@@ -105,13 +105,18 @@ const PERSON_ACCOUNT_FIELD = /^Person[A-Z]|__pc$/;
  * assistant), and the `Name` of a contact, a lead or a user is a compound no
  * insert writes, so a `Name` a seed fills belongs to something else. Any
  * other text field, which nothing in its name reads, gets a sentence.
+ *
+ * @param unique - Whether the org refuses a value another record holds: the
+ *   method is then one that repeats none, in the run or from one to the next.
  */
 export function defaultFakerMethod(
   fieldType: string,
   fieldApiName: string,
   objectApiName?: string,
+  unique = false,
 ): FakerMethodName | undefined {
   const byName = fakerMethodByName(fieldType, fieldApiName, objectApiName);
+  if (unique) return uniqueMethod(fieldType.toLowerCase(), byName);
   if (byName) return byName;
   return TEXT_FIELD_TYPES.has(fieldType.toLowerCase()) ? 'sentence' : undefined;
 }
@@ -157,6 +162,24 @@ function fakerMethodByName(
   return Object.prototype.hasOwnProperty.call(FAKER_METHOD_BY_FIELD_TYPE, type)
     ? FAKER_METHOD_BY_FIELD_TYPE[type]
     : undefined;
+}
+
+/** The methods that give each record a value no other holds, in the run or in the org. */
+const NEVER_REPEATS: ReadonlySet<FakerMethodName> = new Set(['username', 'nickname', 'uuid']);
+
+/**
+ * The method of a field the org holds unique. A sentence has eight forms and a
+ * whole number a thousand, so 92 records in a hundred were refused; a name or
+ * an address on a person's name comes back in the next run.
+ */
+function uniqueMethod(
+  type: string,
+  byName: FakerMethodName | undefined,
+): FakerMethodName | undefined {
+  if (byName && NEVER_REPEATS.has(byName)) return byName;
+  if (type === 'email') return 'username';
+  if (TEXT_FIELD_TYPES.has(type)) return 'uniqueText';
+  return byName === 'integer' ? 'uniqueNumber' : byName;
 }
 
 /** Whether an object is the calendar's event. */
@@ -212,6 +235,8 @@ export interface DescribedSeedField {
    * in its name reads starts blank unless the org requires it.
    */
   required?: boolean;
+  /** Whether the org refuses a value another record of the object holds. */
+  unique?: boolean;
 }
 
 /**
@@ -232,6 +257,9 @@ export function integerDigitsOf(field: {
 
 /** The most a generated whole number reaches when no rule says otherwise. */
 const DEFAULT_MOST = 1000;
+
+/** The digits of a unique number: enough for two runs to share none, few enough to read. */
+const UNIQUE_DIGITS = 9;
 
 /**
  * A coordinate: the latitude or longitude of a standard address
@@ -304,12 +332,21 @@ export function describedFieldRule(field: DescribedSeedField): {
     // The field's length stays with it, for the rule it is given in Configure.
     return { ruleType: 'static', config: field.length > 0 ? { maxLength: field.length } : {} };
   }
-  const fakerMethod = defaultFakerMethod(field.type, field.fieldApiName, field.objectApiName);
+  const fakerMethod = defaultFakerMethod(
+    field.type,
+    field.fieldApiName,
+    field.objectApiName,
+    field.unique,
+  );
   // A whole number is drawn up to 1000, which a field of fewer digits refuses:
   // a two-digit score on a real sandbox's accounts turned every one of them
   // down. It is drawn within what the field holds, and a percentage within
   // 100, past which the org refused every opportunity's probability.
   const digits = field.integerDigits ?? 0;
+  if (fakerMethod === 'uniqueNumber') {
+    const most = digits > 0 ? { maxValue: 10 ** Math.min(digits, UNIQUE_DIGITS) - 1 } : {};
+    return { ruleType: 'faker', config: { fakerMethod, ...most } };
+  }
   const most = Math.min(
     digits > 0 ? 10 ** digits - 1 : DEFAULT_MOST,
     field.type === 'percent' ? 100 : DEFAULT_MOST,

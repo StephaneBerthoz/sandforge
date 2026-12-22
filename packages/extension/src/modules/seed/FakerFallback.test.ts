@@ -144,6 +144,49 @@ describe('FakerFallback', () => {
       expect(resolveFakerMethod('internet.userName')).toBe('username');
     });
 
+    it('gives each record a text and a number no other holds, in a seed or in the next', () => {
+      const rules: FieldRule[] = [
+        { ...createFakerRule('uniqueText', 'Code'), config: { fakerMethod: 'uniqueText' } },
+        {
+          ...createFakerRule('uniqueText', 'Short'),
+          config: { fakerMethod: 'uniqueText', maxLength: 10 },
+        },
+        {
+          ...createFakerRule('uniqueNumber', 'Serial'),
+          config: { fakerMethod: 'uniqueNumber', maxValue: 999_999_999 },
+        },
+      ];
+      const first = new FakerFallback().generate(rules, 2000);
+      const second = new FakerFallback().generate(rules, 2000);
+      for (const name of ['Code', 'Short', 'Serial']) {
+        const values = new Set([...first, ...second].map((record) => record[name]));
+        expect(values.size, name).toBe(4000);
+      }
+      expect(first.every((record) => String(record['Short']).length === 10)).toBe(true);
+      expect(first[0]['Code']).toMatch(/^[0-9A-F]{8}-00001$/);
+    });
+
+    it('keeps a unique text apart in a field too short for a run to be told from another', () => {
+      const rule: FieldRule = {
+        ...createFakerRule('uniqueText'),
+        config: { fakerMethod: 'uniqueText', maxLength: 3 },
+      };
+      const values = new FakerFallback().generate([rule], 1500).map((r) => r['TestField']);
+      expect(new Set(values).size).toBe(1500);
+      expect(values.every((value) => String(value).length === 3)).toBe(true);
+    });
+
+    it('counts a unique number within the digits of the field, and past them comes round', () => {
+      const rule: FieldRule = {
+        ...createFakerRule('uniqueNumber'),
+        config: { fakerMethod: 'uniqueNumber', maxValue: 99 },
+      };
+      const values = new FakerFallback().generate([rule], 99).map((r) => Number(r['TestField']));
+      expect(new Set(values).size).toBe(99);
+      expect(Math.min(...values)).toBe(1);
+      expect(Math.max(...values)).toBe(99);
+    });
+
     it('should generate a phone number', () => {
       const value = generateByMethod('phone', 0, { min: 0, max: 100 });
       expect(typeof value).toBe('string');

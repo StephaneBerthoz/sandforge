@@ -291,6 +291,7 @@ describe('SeedOpsHandler', () => {
           number('NumberOfEmployees', 'int', { precision: 0, scale: 0, digits: 8 }),
           number('AnnualRevenue', 'currency', { precision: 18, scale: 2, digits: 0 }),
           { ...number('Name', 'string', { precision: 0, scale: 0, digits: 0 }), length: 255 },
+          { ...number('Number__c', 'string', {}), length: 20, unique: true },
         ],
       }),
     } as never);
@@ -305,11 +306,15 @@ describe('SeedOpsHandler', () => {
     );
 
     const response = vi.mocked(deps.broker.postToWebview).mock.calls[0][0] as BaseMessage & {
-      payload: { fields: Array<{ fieldApiName: string; integerDigits: number }> };
+      payload: { fields: Array<{ fieldApiName: string; integerDigits: number; unique?: boolean }> };
     };
     expect(
       Object.fromEntries(response.payload.fields.map((f) => [f.fieldApiName, f.integerDigits])),
-    ).toEqual({ Score__c: 2, NumberOfEmployees: 8, AnnualRevenue: 16, Name: 0 });
+    ).toEqual({ Score__c: 2, NumberOfEmployees: 8, AnnualRevenue: 16, Name: 0, Number__c: 0 });
+    // A field the org holds unique is drawn a value no other record has.
+    expect(response.payload.fields.filter((f) => f.unique).map((f) => f.fieldApiName)).toEqual([
+      'Number__c',
+    ]);
   });
 
   it("names the object on each field, so the wizard gives a contact's name field a person's name", async () => {

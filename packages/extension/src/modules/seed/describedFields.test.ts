@@ -130,6 +130,24 @@ describe('describedFieldsOf', () => {
     ]);
   });
 
+  it('says which required field the org holds unique', async () => {
+    const fields = describedFieldsOf(async () => ({
+      fields: [
+        { name: 'Number__c', type: 'string', createable: true, nillable: false, unique: true },
+        { name: 'Label__c', type: 'string', createable: true, nillable: false },
+      ],
+    }));
+    expect(
+      (await fields.required('Invoice__c')).map(({ fieldApiName, unique }) => [
+        fieldApiName,
+        unique,
+      ]),
+    ).toEqual([
+      ['Number__c', true],
+      ['Label__c', false],
+    ]);
+  });
+
   it('reads the lookups a record created without them keeps empty, and the fields the org requires or fills itself', async () => {
     const fields = describedFieldsOf(async () => ({
       fields: [
