@@ -49,6 +49,9 @@
  *    a page listed proves by calling a schema's check there. Forge parsed
  *    1.4 MB before its first step, Home zod for a record id, DataOps zod for a
  *    tab it does not open on;
+ *  - and is fetched in no more than PAGE_FIRST_PAINT_FILES files. In a VS
+ *    Code webview each file is a request the editor relays, and Home fetched
+ *    104 files before it painted, 59 of them under 1 kB;
  *  - the list of what each page needs before it paints, which the build
  *    writes (`assets/preload.json`) and the panel's shell links for the
  *    webview to fetch at once, names for each route exactly the files this
@@ -285,6 +288,43 @@ export function panelShellNamespaces(source) {
  * stays below 960, and Automation as it was fails it.
  */
 export const PAGE_FIRST_PAINT_BUDGET = 960_000;
+
+/**
+ * The most files a page may fetch before it paints, the panel bundle
+ * included: the files PAGE_FIRST_PAINT_BUDGET weighs.
+ *
+ * Each file is a request the webview's service worker relays to the editor
+ * and back. The bundler made a chunk of each set of pages and parts sharing a
+ * module, so Home fetched 104 files before it painted, 59 of them under
+ * 1 kB, and Sync 148, 67 of them the panel bundle and what it imports up
+ * front, the same for every page. What the panel bundle and the pages share
+ * up front is one chunk now (vite.config.ts `shell`): Home fetches 40, Sync,
+ * the most, 84, and in a headless VS Code Home painted 160 ms sooner, Seed
+ * 130 and Sync 130 (medians of three windows, first open).
+ */
+export const PAGE_FIRST_PAINT_FILES = 90;
+
+/**
+ * The pages that fetch more files before they paint than a page may, each
+ * said with how many and how many of those are under 1 kB.
+ *
+ * @param paints - Each route with the size of each file it fetches before it
+ *   paints ({@link routeFirstPaint}'s `sizes`).
+ * @param limit - The most a page may fetch, PAGE_FIRST_PAINT_FILES.
+ * @returns One sentence per page past the limit.
+ */
+export function fileCountGaps(paints, limit = PAGE_FIRST_PAINT_FILES) {
+  return paints
+    .filter(({ sizes }) => sizes.size > limit)
+    .map(({ route, sizes }) => {
+      const small = [...sizes.values()].filter((size) => size < 1000).length;
+      return (
+        `the "${route}" page fetches ${sizes.size} files before it paints, past the ${limit} a ` +
+        `page may, ${small} of them under 1 kB: each is a request the editor relays. Put the ` +
+        'modules the pages share in a group of their own (vite.config.ts codeSplitting)'
+      );
+    });
+}
 
 /**
  * The pages that check something against a schema before they paint, and
@@ -544,6 +584,8 @@ function main() {
   const note = (message) => fail.push(message);
   /** The page that parses the most before it paints, for the summary. */
   let heaviestPage;
+  /** The page that fetches the most files before it paints, for the summary. */
+  let busiestPage;
 
   const requested = collectRequested(providerSources());
 
@@ -712,7 +754,7 @@ function main() {
     const paints = [];
     for (const route of routes) {
       const paint = routeFirstPaint(panelBundle, route, loaders, readBuilt);
-      paints.push({ route: route.route, files: paint.files });
+      paints.push({ route: route.route, files: paint.files, sizes: paint.sizes });
       for (const namespace of paint.unloaded) {
         note(
           `the "${route.route}" page names the English of "${namespace}", which no loader holds`,
@@ -733,7 +775,11 @@ function main() {
       if (!heaviestPage || paint.bytes > heaviestPage.bytes) {
         heaviestPage = { route: route.route, bytes: paint.bytes };
       }
+      if (!busiestPage || paint.sizes.size > busiestPage.files) {
+        busiestPage = { route: route.route, files: paint.sizes.size };
+      }
     }
+    for (const gap of fileCountGaps(paints)) note(gap);
     for (const gap of zodGaps(paints, readBuilt, PAGES_THAT_VALIDATE)) note(gap);
 
     // 6. The build's list of what each page needs before it paints, which the
@@ -791,6 +837,10 @@ function main() {
       (heaviestPage
         ? `; heaviest first paint: ${heaviestPage.route} ${kiloBytes(heaviestPage.bytes)} of ` +
           `${kiloBytes(PAGE_FIRST_PAINT_BUDGET)}`
+        : '') +
+      (busiestPage
+        ? `; most files before a first paint: ${busiestPage.route} ${busiestPage.files} of ` +
+          `${PAGE_FIRST_PAINT_FILES}`
         : ''),
   );
 }

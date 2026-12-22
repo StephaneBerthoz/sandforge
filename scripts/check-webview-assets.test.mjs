@@ -21,11 +21,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   PAGES_THAT_VALIDATE,
   PAGE_FIRST_PAINT_BUDGET,
+  PAGE_FIRST_PAINT_FILES,
   bundleEnglishLoaders,
   bundleFiles,
   chunkImports,
   collectRequested,
   englishLoaders,
+  fileCountGaps,
   namespaceSentinels,
   namespacesHeld,
   panelRoutes,
@@ -373,6 +375,24 @@ test('it finds a namespace every panel starts with in a chunk outside the base, 
     ),
     [{ namespace: 'common', path: 'assets/chunks/common-a1.js' }],
   );
+});
+
+test('a page may fetch no more than 90 files before it paints, and is told how many are small', () => {
+  assert.equal(PAGE_FIRST_PAINT_FILES, 90);
+  /** A page's files before it paints: `count` of them, the first `small` under 1 kB. */
+  const page = (route, count, small) => ({
+    route,
+    sizes: new Map(
+      Array.from({ length: count }, (_, i) => [`assets/chunks/f${i}.js`, i < small ? 300 : 4000]),
+    ),
+  });
+  // Home as 1.91.0 built it: 103 files, 59 under 1 kB, with the panel bundle.
+  const gaps = fileCountGaps([page('home', 104, 59), page('help', 90, 10), page('sync', 84, 36)]);
+  assert.equal(gaps.length, 1);
+  assert.match(gaps[0], /"home" page fetches 104 files before it paints, past the 90/);
+  assert.match(gaps[0], /59 of them under 1 kB/);
+  assert.match(gaps[0], /vite\.config\.ts codeSplitting/);
+  assert.equal(fileCountGaps([page('home', 4, 1)], 3).length, 1);
 });
 
 test('a page may parse no more than 960 kB before it paints, and only Migration may parse zod', () => {

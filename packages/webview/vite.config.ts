@@ -226,6 +226,16 @@ export default defineConfig(({ mode }) => {
                       test: /node_modules[\\/]zod[\\/]|[\\/]src[\\/]zodJitless\.ts$/,
                       priority: 10,
                     },
+                    /* What the panel bundle imports up front and some page
+                       imports too, in one chunk. The bundler made a chunk of
+                       each set of pages and parts sharing a module: every
+                       page fetched the same 66 files for the base, Home 104
+                       in all, 59 under 1 kB, each a request the editor
+                       relays. Every page loads the base, so the group costs
+                       none a byte. A module only the panel bundle imports
+                       stays in it: the routes are read from there
+                       (scripts/check-webview-assets.mjs). */
+                    { name: 'shell', tags: ['$initial'], minShareCount: 2 },
                   ],
                 },
               }),
