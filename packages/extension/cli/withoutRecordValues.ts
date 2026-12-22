@@ -13,12 +13,19 @@
  * message quotes becomes `<value>`, the text an org's admins or code wrote
  * `<message written in the org>`, and every email address and phone number
  * left anywhere `<email>` or `<phone>`, but an address the call itself gave as
- * an argument — an org named by its username. When anything was left out,
+ * an argument — an org named by its username — and the users the
+ * sandforge.yaml of an environment tool's call names, the sandbox's suffix
+ * after their username or not. When anything was left out,
  * the whole answer as the scripts gave it is kept on this machine, its
  * owner's alone, a day, and the answer names that file for the person. The
  * terminal's output does not change, and neither do the names of the people
  * who last changed records, which a rewind's preview shows on purpose.
  */
+
+import { readFileSync, statSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+import { parse } from 'yaml';
 
 import {
   EMAIL_ADDRESS,
@@ -101,6 +108,17 @@ const WRITTEN_CODES: ReadonlySet<string> = new Set([
   'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY',
 ]);
 
+/**
+ * Whether an address is one the call itself gave, or a sandbox's username of
+ * one: production's username, then the sandbox's suffix (`.uat`).
+ */
+function isKept(address: string, kept: ReadonlySet<string>): boolean {
+  const key = address.toLowerCase();
+  if (kept.has(key)) return true;
+  for (const given of kept) if (key.startsWith(`${given}.`)) return true;
+  return false;
+}
+
 /** A run of digits a record Id can be, 15 or 18 of them: never a phone number. */
 const DIGITS_OF_AN_ID = /^\d{15}(?:\d{3})?$/;
 
@@ -123,7 +141,7 @@ export function withoutRecordValues(
   for (const pattern of QUOTED_VALUES) out = out.replace(pattern, leaveOut(VALUE_LEFT_OUT));
   for (const pattern of WRITTEN_IN_THE_ORG) out = out.replace(pattern, leaveOut(MESSAGE_LEFT_OUT));
   out = out.replace(EMAIL_ADDRESS, (address: string) => {
-    if (kept.has(address.toLowerCase())) return address;
+    if (isKept(address, kept)) return address;
     left += 1;
     return EMAIL_LEFT_OUT;
   });
@@ -190,6 +208,43 @@ type CallResult = {
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/** The most a sandforge.yaml is read to find its users: a file past it is no environment's. */
+const ENV_FILE_MOST_BYTES = 1024 * 1024;
+
+/** Every `username` a YAML value holds, any depth, as they are compared. */
+function usernamesIn(value: unknown, into: Set<string>): Set<string> {
+  if (Array.isArray(value)) {
+    for (const item of value) usernamesIn(item, into);
+  } else if (value !== null && typeof value === 'object') {
+    for (const [key, item] of Object.entries(value)) {
+      if (key === 'username' && typeof item === 'string') into.add(item.trim().toLowerCase());
+      else usernamesIn(item, into);
+    }
+  }
+  return into;
+}
+
+/**
+ * The usernames the sandforge.yaml of an environment tool's call names, its
+ * users resources' users: the person wrote them, the users lines name each
+ * by them, and left out they no longer said which user a run refused. None
+ * when the call is of another tool, or the file cannot be read as YAML.
+ */
+function usernamesOfTheFile(params: Record<string, unknown>): Set<string> {
+  const args = isObject(params.arguments) ? params.arguments : {};
+  if (typeof params.name !== 'string' || !params.name.startsWith('env_')) return new Set();
+  if (typeof args.file !== 'string') return new Set();
+  try {
+    const path = resolve(args.file);
+    const stat = statSync(path);
+    // A device or a pipe is read for ever: a file of the disk, or nothing.
+    if (!stat.isFile() || stat.size > ENV_FILE_MOST_BYTES) return new Set();
+    return usernamesIn(parse(readFileSync(path, 'utf8')) as unknown, new Set());
+  } catch {
+    return new Set();
+  }
+}
+
 /**
  * The outcome of a `tools/call` with the values of records its answer quotes
  * left out; a refusal of the protocol, a call cancelled or an answer that
@@ -197,7 +252,8 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
  * it is kept on this machine, and the answer says how many were left out and
  * where the person reads them (`valuesLeftOut`).
  *
- * @param params - The request's params: the addresses of its arguments stay.
+ * @param params - The request's params: the addresses of its arguments stay,
+ *   and the usernames of the sandforge.yaml an environment tool's names.
  */
 export async function valuesLeftOut<O>(
   outcome: O,
@@ -207,6 +263,7 @@ export async function valuesLeftOut<O>(
   if (!isObject(outcome) || !isObject(outcome.result)) return outcome;
   const result = outcome.result as CallResult;
   const kept = addressesGiven(isObject(params) ? params.arguments : undefined);
+  if (isObject(params)) for (const username of usernamesOfTheFile(params)) kept.add(username);
   const count = { left: 0 };
   const structured = isObject(result.structuredContent)
     ? (deepWithout(result.structuredContent, kept, count) as Record<string, unknown>)

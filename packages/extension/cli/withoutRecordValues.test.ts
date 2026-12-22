@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -300,6 +300,63 @@ describe('sandforge-mcp: no value of a record in an answer', () => {
     expect(
       (seed?.structuredContent as { valuesLeftOut?: { count: number } }).valuesLeftOut?.count,
     ).toBe(6);
+  });
+
+  it('keeps the users a sandforge.yaml names, the sandbox suffix after them, one refused among them', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'sandforge-mcp-yaml-'));
+    dirs.push(folder);
+    const file = join(folder, 'sandforge.yaml');
+    writeFileSync(
+      file,
+      [
+        'version: 1',
+        'resources:',
+        '  testers:',
+        '    kind: users',
+        '    users:',
+        '      - username: jane.qa@acme.com',
+        '      - username: Paul.QA@acme.com',
+        '',
+      ].join('\n'),
+    );
+    const applied: CommandRunner = () =>
+      Promise.resolve({
+        code: 3,
+        stderr:
+          '  testers run 1: exit 3, partial  User 1 set up, 1 refused\n' +
+          "      jane.qa@acme.com.uat: address awaiting its owner's confirmation\n" +
+          '      paul.qa@acme.com.dev-sb: refused profile QA Tester: ' +
+          'FIELD_CUSTOM_VALIDATION_EXCEPTION Quokka_Q may not\n' +
+          '  owner boss@acme.com\n',
+        stdout: JSON.stringify({
+          tool: 'sandforge-env',
+          users: [
+            { username: 'jane.qa@acme.com.uat', done: ['email'] },
+            {
+              username: 'paul.qa@acme.com.dev-sb',
+              refused: [{ code: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message: 'Quokka_R may not' }],
+            },
+          ],
+        }),
+      });
+
+    const [apply] = await answered(applied, () => [
+      { name: 'env_apply', arguments: { file, org: 'SB', confirm: 'SB' } },
+    ]);
+
+    const said = JSON.stringify(apply);
+    expect(said).not.toMatch(/Quokka|boss@/);
+    const text = (apply?.content as Array<{ text: string }>)[0]?.text ?? '';
+    // Which user was refused, on the lines and in the JSON.
+    expect(text).toContain('jane.qa@acme.com.uat: address awaiting');
+    expect(text).toContain(
+      `paul.qa@acme.com.dev-sb: refused profile QA Tester: FIELD_CUSTOM_VALIDATION_EXCEPTION ${MESSAGE_LEFT_OUT}`,
+    );
+    expect(text).toContain(`owner ${EMAIL_LEFT_OUT}`);
+    const users = (
+      apply?.structuredContent as { answer?: { users?: Array<{ username: string }> } }
+    ).answer?.users?.map((user) => user.username);
+    expect(users).toEqual(['jane.qa@acme.com.uat', 'paul.qa@acme.com.dev-sb']);
   });
 
   it("tells the model the file kept for the person is theirs to read, not the model's", () => {
