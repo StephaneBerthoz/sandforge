@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { TEMPLATE_FIELD_PATTERN, savedTemplateRuleSchema } from '@sandforge/shared';
 import type { AnonymizationTemplateRule } from '@sandforge/shared';
 
+import { AnonymizationEngine } from '../../modules/dataops/AnonymizationEngine.js';
 import { personAccountFieldOf } from '../../modules/dataops/personAccountMasking.js';
 import { ANONYMIZATION_TEMPLATES } from './anonymizationTemplates.js';
 
@@ -119,6 +120,27 @@ describe('what the templates that ship cover', () => {
     const complete = ANONYMIZATION_TEMPLATES.find((t) => t.id === 'tpl-gdpr-complete')?.rules;
 
     expect(complete).toEqual(expect.arrayContaining([...(standard ?? [])]));
+  });
+
+  it('writes every email address, whatever the template, at a domain that receives no mail', () => {
+    const engine = new AnonymizationEngine(undefined, 'test');
+    const written = ANONYMIZATION_TEMPLATES.flatMap((template) =>
+      template.rules
+        .filter((rule) => rule.fieldPattern.endsWith('Email'))
+        .map((rule) => {
+          const [objectApiName, fieldApiName] = rule.fieldPattern.split('.');
+          const value = engine.applyRule('john@acme.com', {
+            objectApiName,
+            fieldApiName,
+            method: rule.ruleType,
+            config: { ...('config' in rule ? rule.config : {}), hashSalt: 'test' },
+          });
+          return `${template.id} ${rule.fieldPattern} ${String(value)}`;
+        }),
+    );
+
+    expect(written.length).toBeGreaterThan(0);
+    expect(written.filter((line) => !line.endsWith('@example.invalid'))).toEqual([]);
   });
 
   it.each(Object.entries(SHIPPED_FIELDS))(

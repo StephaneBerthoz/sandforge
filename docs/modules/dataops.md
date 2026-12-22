@@ -453,7 +453,10 @@ mask:
   `example.invalid`, a domain that receives no mail: the same address becomes
   the same pseudonym on a contact and on a lead. GDPR Standard makes up an
   email at `example.invalid` too, as the Fake method does for every address
-  it writes. A made-up person is drawn from ten thousand names: no two
+  it writes. Sandbox Data Scrub keeps the shape of an email's name and writes
+  it at `example.invalid`, as Preserve Format does for every address:
+  `jean.martin@acme.com` becomes `xxxx.xxxxxx@example.invalid`. A made-up
+  person is drawn from ten thousand names: no two
   records of one run get the same name while names last, nor the same
   address, which carries a short token, `first.last.ab12`; a name given again
   once names run out says in its address how many times, `first.last2.cd34`.

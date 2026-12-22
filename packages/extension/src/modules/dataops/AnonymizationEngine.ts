@@ -222,8 +222,8 @@ export class AnonymizationEngine {
    * @param records - The records to anonymize
    * @param rules - The anonymization rules to apply
    * @param lengths - The most characters each field of the object takes, by
-   *   API name, as the describe the run reads gives it: a redacted text is
-   *   held to it.
+   *   API name, as the describe the run reads gives it: a redacted text and
+   *   the address `preserve_format` writes are held to it.
    * @returns A new array of anonymized records (originals are not mutated)
    */
   anonymize(
@@ -242,7 +242,14 @@ export class AnonymizationEngine {
         // Redact writes into a text what the other rules write in their
         // fields: it goes once they have, wherever the template lists it.
         if (rule.method === 'redact') redacted.push(rule);
-        else copy[rule.fieldApiName] = this.applyRule(copy[rule.fieldApiName], rule, recordId);
+        else {
+          copy[rule.fieldApiName] = this.applyRule(
+            copy[rule.fieldApiName],
+            rule,
+            recordId,
+            lengths?.get(rule.fieldApiName),
+          );
+        }
       }
       if (redacted.length > 0) {
         const known = knownValuesOf(record, copy, rules);
@@ -266,9 +273,16 @@ export class AnonymizationEngine {
    * @param rule - The anonymization rule to apply
    * @param recordId - Id of the record the value came from, when known. Only
    *   `fake` uses it, to keep one record's fields on one persona.
+   * @param length - The most characters the field takes, when known. Only
+   *   `preserve_format` uses it, for the address it writes.
    * @returns The anonymized value
    */
-  applyRule(value: unknown, rule: DataOpsAnonymizationRule, recordId = ''): unknown {
+  applyRule(
+    value: unknown,
+    rule: DataOpsAnonymizationRule,
+    recordId = '',
+    length?: number,
+  ): unknown {
     const handlers: Partial<
       Record<AnonymizationMethod, (v: unknown, r: DataOpsAnonymizationRule) => unknown>
     > = {
@@ -279,7 +293,7 @@ export class AnonymizationEngine {
       shuffle: (v, r) => this.applyShuffle(v, r),
       truncate: (v, r) => this.applyTruncate(v, r),
       constant: (_v, r) => r.config.constantValue ?? '',
-      preserve_format: (v) => this.applyPreserveFormat(v),
+      preserve_format: (v) => this.applyPreserveFormat(v, length),
       redact: (v, r) => this.applyRedact(v, r, []),
     };
 
@@ -510,10 +524,25 @@ export class AnonymizationEngine {
    * A letter or a digit of any script: with A to Z and 0 to 9 alone, a name
    * written in Cyrillic or in Chinese went back as it was, and the accented
    * letters of a French one stayed.
+   *
+   * An address keeps the shape of its local part alone, at
+   * {@link UNDELIVERABLE_EMAIL_DOMAIN} as `hash` and `fake` write theirs:
+   * `acme.com` became `xxxx.xxx`, and `.xxx` is a domain anyone can register
+   * under. That domain can be longer than the one it replaces, and the org
+   * refuses a value too long with its whole record: the local part is cut to
+   * the field, and a field too short for any address there takes the shape of
+   * the value.
+   *
+   * @param length - The most characters the field takes, when known.
    */
-  private applyPreserveFormat(value: unknown): string {
-    return String(value ?? '')
-      .replace(/\p{L}\p{M}*/gu, 'x')
-      .replace(/\p{N}/gu, '0');
+  private applyPreserveFormat(value: unknown, length?: number): string {
+    const text = String(value ?? '');
+    const shape = text.replace(/\p{L}\p{M}*/gu, 'x').replace(/\p{N}/gu, '0');
+    if (!EMAIL_ADDRESS.test(text)) return shape;
+    const address = undeliverable(shape);
+    if (length === undefined || length <= 0 || address.length <= length) return address;
+    const room = length - UNDELIVERABLE_EMAIL_DOMAIN.length - 1;
+    const local = shape.slice(0, Math.max(room, 0)).replace(/[^x0]+$/, '');
+    return local === '' ? shape : `${local}@${UNDELIVERABLE_EMAIL_DOMAIN}`;
   }
 }

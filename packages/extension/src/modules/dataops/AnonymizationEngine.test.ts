@@ -401,6 +401,34 @@ describe('AnonymizationEngine', () => {
       expect(engine.applyRule(value, rule)).toBe(written);
     });
 
+    it('preserve_format keeps the shape of the name of an address, at a domain that receives no mail', () => {
+      const rule: DataOpsAnonymizationRule = {
+        objectApiName: 'Contact',
+        fieldApiName: 'Email',
+        method: 'preserve_format',
+        config: {},
+      };
+      // `xxx` is a real top-level domain: an address of the same shape could be someone's.
+      expect(engine.applyRule('john.doe7@acme.com', rule)).toBe('xxxx.xxx0@example.invalid');
+      expect(engine.applyRule('xxxx.xxx0@example.invalid', rule)).toBe('xxxx.xxx0@example.invalid');
+    });
+
+    it('preserve_format holds an address to the length of its field, so that the org does not refuse the record', () => {
+      const rule: DataOpsAnonymizationRule = {
+        objectApiName: 'Contact',
+        fieldApiName: 'Login__c',
+        method: 'preserve_format',
+        config: {},
+      };
+      const written = (value: string, length: number): unknown =>
+        engine.anonymize([{ Login__c: value }], [rule], new Map([['Login__c', length]]))[0]
+          .Login__c;
+
+      expect(written('jean.martin@acme.com', 20)).toBe('xxxx@example.invalid');
+      // Too short for any address at that domain: the shape of the value, as read.
+      expect(written('jean@a.fr', 12)).toBe('xxxx@x.xx');
+    });
+
     it('should handle shuffle rule type', () => {
       const rule: DataOpsAnonymizationRule = {
         objectApiName: 'Contact',
