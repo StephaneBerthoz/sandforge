@@ -536,6 +536,77 @@ describe('NonReidentificationControl — a value its generalizing rule writes as
   });
 });
 
+describe("NonReidentificationControl — a value a field's own rule writes, equal to another by chance", () => {
+  const drawn = parsePseudonymRules({
+    rulesVersion: '1.0.0',
+    rules: {
+      'Account.StartDate__c': { generator: 'dateShift' },
+      'Account.EndDate__c': { generator: 'dateShift' },
+      'Account.Contact__c': { generator: 'lastName' },
+      'Account.Assistant__c': { generator: 'lastName' },
+    },
+  });
+
+  /** The control's violations on one account of these fields, written as given or by the rules. */
+  function violationsOf(fields: Record<string, unknown>, written?: Record<string, unknown>) {
+    const extracted = makeExtracted();
+    extracted.objects[0].records[0].fields = { Id: SRC_ACCOUNT, ...fields };
+    const frozen = written
+      ? frozenWith(written)
+      : new FrozenDatasetAnonymizer().anonymize({
+          extracted,
+          rules: drawn,
+          pseudonymizer,
+          datasetVersion: '1.0.0',
+        });
+    return control
+      .run(extracted, frozen, drawn, { pseudonymizer })
+      .checks.flatMap((c) => c.violations.map((v) => v.detail));
+  }
+
+  /** A day before another by as many days as the salt shifts a date. */
+  const shiftBefore = (day: string): string =>
+    new Date(Date.parse(`${day}T00:00:00Z`) - pseudonymizer.dateShiftDays * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+
+  it('passes a contract that lasted as long as the dates are shifted', () => {
+    // Among a thousand contracts one lasts exactly that long, and it refused them all.
+    const start = shiftBefore('2026-06-01');
+    expect(violationsOf({ StartDate__c: start, EndDate__c: '2026-06-01' })).toEqual([]);
+  });
+
+  it("passes a name drawn for one person that is another's of the record", () => {
+    const assistant = Array.from({ length: 1000 }, (_, i) => `Assistant ${i}`).find(
+      (name) => pseudonymizer.pseudonymize('lastName', name) === 'Fontaine',
+    );
+    expect(assistant).toBeDefined();
+    expect(violationsOf({ Contact__c: 'Fontaine', Assistant__c: assistant })).toEqual([]);
+  });
+
+  it('still fails a date or a name copied from another field, which its own rule did not write', () => {
+    expect(
+      violationsOf(
+        {
+          StartDate__c: '2025-04-01',
+          EndDate__c: '2026-06-01',
+          Contact__c: 'Fontaine',
+          Assistant__c: 'Durand',
+        },
+        {
+          StartDate__c: shiftBefore('2025-04-01'),
+          EndDate__c: '2025-04-01',
+          Contact__c: pseudonymizer.pseudonymize('lastName', 'Fontaine'),
+          Assistant__c: 'Fontaine',
+        },
+      ),
+    ).toEqual([
+      'transversal leak: original value of "StartDate__c" found in "EndDate__c"',
+      'transversal leak: original value of "Contact__c" found in "Assistant__c"',
+    ]);
+  });
+});
+
 describe('NonReidentificationControl — absence vs emptiness semantics', () => {
   it('absent and null clear-fields are NOT confounded with non-empty residue', () => {
     const extracted = makeExtracted();

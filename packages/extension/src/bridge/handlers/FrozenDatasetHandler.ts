@@ -3763,6 +3763,7 @@ export class FrozenDatasetHandler implements DomainHandler {
             });
             const report = new NonReidentificationControl().run(extracted, frozen, effective, {
               author,
+              pseudonymizer,
             });
             return {
               extracted,

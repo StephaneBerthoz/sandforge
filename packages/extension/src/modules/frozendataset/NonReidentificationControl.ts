@@ -8,8 +8,9 @@
  *      field AND from every other field of the same record (TRANSVERSAL
  *      leak: e.g. a license plate typed into a "brand" free-text field) —
  *      but for a kept field and a redacted text, each holding its own
- *      words, and for the record type's own name the dataset carries in
- *      `RecordTypeId`; and a redacted text holds none of the record's own
+ *      words, for the record type's own name the dataset carries in
+ *      `RecordTypeId`, and for what a field's own rule makes of its own
+ *      value; and a redacted text holds none of the record's own
  *      values redact replaces — its names, contact points, address, and
  *      what the org classifies or the detector names (`knownValuesOf`);
  *   2. **clear-empty** — fields under the `clear` generator hold zero
@@ -25,7 +26,11 @@
  * refuses to write anything on FAIL.
  */
 
-import { generalizedValue, type PseudonymGenerator } from './DeterministicPseudonymizer.js';
+import {
+  generalizedValue,
+  type DeterministicPseudonymizer,
+  type PseudonymGenerator,
+} from './DeterministicPseudonymizer.js';
 import { knownValuesOf } from './FrozenDatasetAnonymizer.js';
 import { knownValuesLeftIn } from '../dataops/textRedaction.js';
 import { resolveGenerator, type PseudonymRulesFile } from './rulesFile.js';
@@ -68,6 +73,12 @@ export interface NonReidentificationControlOptions {
   author?: string;
   /** Clock injection for deterministic tests. */
   now?: () => Date;
+  /**
+   * What wrote the dataset, asked again what a field's own rule makes of the
+   * field's own value: another value of the record equal to it by chance is no
+   * leak. Absent, only a rule that takes no salt is asked.
+   */
+  pseudonymizer?: DeterministicPseudonymizer;
 }
 
 const SIV_REGEX = /^[A-Z]{2}-\d{3}-[A-Z]{2}$/;
@@ -154,6 +165,7 @@ export class NonReidentificationControl {
           rules,
           violations.substitution,
           new Set(typeof recordType === 'string' ? (recordTypeNames.get(recordType) ?? []) : []),
+          options.pseudonymizer,
         );
       }
     }
@@ -200,6 +212,7 @@ export class NonReidentificationControl {
    * @param recordTypeNames - The name and developer name of the record's own
    *   record type: platform metadata the dataset keeps on purpose in
    *   `RecordTypeId`, and no leak of a field that repeats it.
+   * @param pseudonymizer - What wrote the dataset, when the caller has it.
    */
   private checkSubstitution(
     objectApiName: string,
@@ -208,6 +221,7 @@ export class NonReidentificationControl {
     rules: PseudonymRulesFile,
     violations: ControlViolation[],
     recordTypeNames: ReadonlySet<string>,
+    pseudonymizer: DeterministicPseudonymizer | undefined,
   ): void {
     for (const [field, original] of Object.entries(source.fields)) {
       if (field === 'Id' || original === null || original === undefined || original === '') {
@@ -249,7 +263,16 @@ export class NonReidentificationControl {
           if (otherField === 'RecordTypeId' && recordTypeNames.has(otherValue)) {
             continue;
           }
-          if (writtenFrom(otherGenerator, source.fields[otherField], otherValue)) {
+          // What the other field's own rule makes of that field's own value
+          // says nothing of this one, equal to it by chance: a start date
+          // shifted onto the end date the contract had, or a last name drawn
+          // for the assistant that is the contact's own.
+          const itsOwn = source.fields[otherField];
+          if (
+            writtenFrom(otherGenerator, itsOwn, otherValue) ||
+            (itsOwn !== undefined &&
+              pseudonymizer?.pseudonymize(otherGenerator, itsOwn) === otherValue)
+          ) {
             continue;
           }
           violations.push({
