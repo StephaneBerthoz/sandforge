@@ -592,7 +592,7 @@ describe('AutopilotOrchestrator', () => {
         new Map(),
         controller.signal,
         undefined,
-        undefined,
+        {},
       );
     });
 

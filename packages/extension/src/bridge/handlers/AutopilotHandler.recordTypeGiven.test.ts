@@ -236,7 +236,11 @@ describe('autopilot:execute, the record type the target gave', () => {
   it('hands a run with no mute no lease, its emails and phone numbers as asked', async () => {
     const { executePlan } = await run({ keepContactPoints: true });
 
-    expect(executePlan.mock.calls[0]?.[7]).toEqual({ keepContactPoints: true });
+    // Beside the connections of its scan, nothing of a mute or a lease.
+    expect(executePlan.mock.calls[0]?.[7]).toEqual({
+      keepContactPoints: true,
+      connections: { source: expect.anything(), target: expect.anything() },
+    });
   });
 
   it('says on the node the type the target gave the records created without one', async () => {
