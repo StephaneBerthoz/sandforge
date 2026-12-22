@@ -34,6 +34,7 @@
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../src/core/common/soqlValidator.js';
 import { whatTheWriteLeft } from '../src/core/common/thrownWrite.js';
 import { queryAllPages } from '../src/modules/forge/queryAllPages.js';
+import { elapsedSince } from './elapsedSince.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { refuseProductionTarget } from './targetKind.js';
 import { SF_ALIAS_RE, refuseUnreadArguments, type CommandFlags } from './commandLine.js';
@@ -613,7 +614,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const foundTotal = objects.reduce((sum, o) => sum + o.found, 0);
   const deleted = objects.reduce((sum, o) => sum + o.deleted, 0);
   const failed = objects.reduce((sum, o) => sum + o.failed, 0);
-  const elapsedMs = Date.now() - t0;
+  const elapsedMs = elapsedSince(t0);
   endWith(cleanupExitCode(objects));
   if (args.json) {
     process.stdout.write(

@@ -46,6 +46,7 @@ import {
   recordWriteHeaders,
   stillRunningOf,
 } from '@sandforge/shared';
+import { elapsedSince } from './elapsedSince.js';
 import { loadOrgPair } from './orgPair.js';
 import { makeConn } from './sfSession.js';
 import { refuseOneOrgTwice } from './oneOrgTwice.js';
@@ -1407,7 +1408,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
             tool: 'sandforge-autopilot',
             source: args.source,
             target: args.target,
-            elapsedMs: Date.now() - t0,
+            elapsedMs: elapsedSince(t0),
           },
           refused,
           also,
@@ -1551,7 +1552,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     }
   }
   for (const line of mutedAutomation ? muteLines(mutedAutomation, args.target) : []) log(line);
-  const elapsedMs = Date.now() - t0;
+  const elapsedMs = elapsedSince(t0);
   const interrupted = stop.signal.aborted;
   const status = autopilotRunStatus(result);
   // Its entry in this machine's audit trail, which Reports and Home read.

@@ -114,6 +114,7 @@ import {
 } from '../src/modules/forge/stages/contactPointForms.js';
 import { nodeSyncIdMap, savedConfigIdMap } from '../src/modules/sync/SyncIdMap.js';
 import { owedLookupsLines, owesLookups } from '../src/modules/sync/owedLookups.js';
+import { elapsedSince } from './elapsedSince.js';
 import { cliEarlierRuns } from './syncEarlierRuns.js';
 import { syncRunLockIn } from '../src/modules/sync/syncRunLock.js';
 import { typeDryRunTarget } from './dryRunTarget.js';
@@ -2453,7 +2454,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // production org and lists the refusal, and is refused by an org that will
   // not say what it is, as a seed's dry run is.
   const refusing = { tool: 'sandforge sync', action: 'write', readOnly: '--dry-run' } as const;
-  const dryRunSaid = { json: args.json, tool: 'sandforge-sync', elapsedMs: () => Date.now() - t0 };
+  const dryRunSaid = { json: args.json, tool: 'sandforge-sync', elapsedMs: () => elapsedSince(t0) };
   const dryTarget = args.dryRun
     ? await typeDryRunTarget(targetConn, args.target, refusing, dryRunSaid)
     : undefined;
@@ -3221,7 +3222,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       ...gateRefused,
       emailsRefused,
     ].filter((reason): reason is RunRefusal => reason !== undefined);
-    const elapsed = Date.now() - t0;
+    const elapsed = elapsedSince(t0);
     // What it ends on, last on stderr under --json: what a real run would
     // write, and its line or what would refuse it. A stopped one says none.
     const verdict =
@@ -3369,7 +3370,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
             ...(gateCheck ? { writeCheck: gateCheck } : {}),
             ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}),
             apiRequests: syncApiRequestsJson(gateCheck?.apiRequests, requestsSent()),
-            elapsedMs: Date.now() - t0,
+            elapsedMs: elapsedSince(t0),
           },
           null,
           2,
@@ -3393,7 +3394,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         `(${unkept}): --remove takes it back from the --json summary\n`,
     );
   }
-  const elapsedMs = Date.now() - t0;
+  const elapsedMs = elapsedSince(t0);
   const created = kept.created();
   const lastWrittenAt = kept.lastWrittenAt();
   const firstWrittenAt = kept.firstWrittenAt();
@@ -4469,7 +4470,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
               ...(undeleted ? { undeleted } : {}),
               ...(mutedAutomation ? { mutedAutomation } : {}),
             },
-            elapsedMs: Date.now() - t0,
+            elapsedMs: elapsedSince(t0),
           },
           null,
           2,
@@ -4486,7 +4487,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     for (const line of undeleted ? undeletedLines(undeleted) : []) say(line);
     for (const line of restored ? restoredLines(restored) : []) say(line);
     for (const line of configurationToldLines(subject.configId, told)) say(line);
-    say(`\ndone in ${Date.now() - t0}ms`);
+    say(`\ndone in ${elapsedSince(t0)}ms`);
   };
 
   /** Whether the run's file names a Bulk API job that no line of it answers. */
@@ -4598,14 +4599,14 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
             ...inFlightCallJson(call),
             ...jobsJson(jobs),
             listing,
-            elapsedMs: Date.now() - t0,
+            elapsedMs: elapsedSince(t0),
           },
           null,
           2,
         )}\n`,
       );
     } else {
-      say(`\ndone in ${Date.now() - t0}ms`);
+      say(`\ndone in ${elapsedSince(t0)}ms`);
     }
     // A list a sweep would be refused for ends as that sweep does, as the
     // clone's: ending 0, it read as an empty list to a script.
@@ -4737,7 +4738,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
       const head = { tool: 'sandforge-sync', summary: args.summaryPath, target: args.target };
       const action = args.preview ? { action: 'remove-preview' as const } : {};
       const answer = refusedRemovalSummary(
-        { ...head, ...action, elapsedMs: Date.now() - t0 },
+        { ...head, ...action, elapsedMs: elapsedSince(t0) },
         refused,
       );
       process.stdout.write(withSettledJobs(answer, jobs));

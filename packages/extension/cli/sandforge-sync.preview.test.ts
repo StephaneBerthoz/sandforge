@@ -258,6 +258,20 @@ describe('sandforge-sync --remove --preview', () => {
     expect(target.all('Account')).toHaveLength(2);
   });
 
+  it('gives a removal across a clock set back an elapsedMs of 0, never one below', async () => {
+    // Under WSL the clock went back by 1.25 s every 31 s or so: a Sync
+    // removal across one wrote a negative elapsedMs, which a reader refused.
+    const runId = await runThatWroteOver();
+    const real = Date.now.bind(Date);
+    const started = real();
+    let calls = 0;
+    vi.spyOn(Date, 'now').mockImplementation(() => (calls++ === 0 ? started : started - 5_000));
+
+    await main(argv('--remove', runId, '--target', 'TGT', '--json'));
+
+    expect((JSON.parse(stdout) as { elapsedMs: number }).elapsedMs).toBe(0);
+  });
+
   it('refuses --dry-run, naming --preview, and --preview beside --sweep-list', () => {
     expect(() =>
       parseRemoveArgs(argv('--remove', 'run.json', '--target', 'TGT', '--dry-run')),

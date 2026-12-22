@@ -99,6 +99,7 @@ import {
   stillRunningOf,
   sweepTakenObjects,
 } from '@sandforge/shared';
+import { elapsedSince } from './elapsedSince.js';
 import { loadOrg, makeConn, type SfOrg } from './sfSession.js';
 import {
   SWEEP_CLASS_FLAGS,
@@ -3424,7 +3425,7 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
     await emit();
     return;
   }
-  log(`done in ${Date.now() - t0}ms`);
+  log(`done in ${elapsedSince(t0)}ms`);
 
   /**
    * What the target runs as records of a load go, read as `asked` and said as
