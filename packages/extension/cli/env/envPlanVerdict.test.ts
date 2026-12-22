@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { applyWords } from './envPlanVerdict.js';
+import type { EnvAction, EnvActionKind, EnvPlan } from '@sandforge/shared';
+import { dryRunVerdictLines } from '../dryRunVerdict.js';
+import { applyWords, envPlanVerdict } from './envPlanVerdict.js';
 
 describe('the apply a plan’s line leads to', () => {
   it('is env apply with the plan’s file, org and choices, less what only a plan reads', () => {
@@ -51,5 +53,82 @@ describe('the apply a plan’s line leads to', () => {
         'p.json',
       ),
     ).toEqual(['apply', '--org', 'DEV', '--plan', 'p.json']);
+  });
+});
+
+const action = (resource: string, kind: EnvActionKind): EnvAction => ({
+  resource,
+  kind: 'seed',
+  action: kind,
+  why: 'applied',
+  objects: [],
+});
+const plan = (over: Partial<EnvPlan> = {}): EnvPlan => ({
+  env: 'case-flow',
+  org: { organizationId: '00Dxx0000001gPLEAY', kind: 'sandbox', alias: 'uat' },
+  state: { found: true, serial: 2 },
+  actions: [action('accounts', 'keep')],
+  totals: { create: 0, keep: 1, replace: 0, delete: 0, drifted: 0, blocked: 0 },
+  gates: { apiRequests: { estimate: 0, partial: false }, storage: { bytes: 0 }, emails: [] },
+  ...over,
+});
+const endOf = (planned: EnvPlan): string[] =>
+  dryRunVerdictLines(envPlanVerdict(planned, ['plan', '--org', 'uat'])).slice(2);
+const CHECKPOINT = 'ck-20261025-090330-a1b2';
+
+describe('what a plan that would change nothing ends on', () => {
+  it('says the org holds the environment as the file says when nothing drifted', () => {
+    expect(endOf(plan())).toEqual([
+      'An apply would change nothing: uat holds the environment as the file says.',
+    ]);
+  });
+
+  it('names a drifted resource, which an apply leaves as it is, and the flags that apply it again', () => {
+    expect(
+      endOf(plan({ actions: [action('accounts', 'keep'), action('customers', 'drifted')] })),
+    ).toEqual([
+      'An apply would change nothing, but uat no longer holds the environment as applied: ' +
+        '1 resource drifted (customers), which an apply leaves as it is.',
+      'To apply it again: env apply with --replace customers or --replace-drifted.',
+    ]);
+    expect(
+      endOf(plan({ actions: [action('accounts', 'drifted'), action('contacts', 'drifted')] })),
+    ).toEqual([
+      'An apply would change nothing, but uat no longer holds the environment as applied: ' +
+        '2 resources drifted (accounts, contacts), which an apply leaves as they are.',
+      'To apply them again: env apply with --replace-drifted, or --replace and one of them.',
+    ]);
+  });
+
+  it('says a whole org that differs from the checkpoint after the last apply, and the reset that takes it back', () => {
+    const differs = {
+      checkpoint: CHECKPOINT,
+      differs: true,
+      toDelete: 1,
+      toGiveBack: 1,
+      toBringBack: 0,
+    };
+
+    expect(endOf(plan({ drift: differs }))).toEqual([
+      'An apply would change nothing, but uat no longer holds the environment as applied: ' +
+        'the whole org differs from the checkpoint after the last apply.',
+      'To take the whole org back to that checkpoint: env reset.',
+    ]);
+    expect(endOf(plan({ actions: [action('accounts', 'drifted')], drift: differs }))).toEqual([
+      'An apply would change nothing, but uat no longer holds the environment as applied: ' +
+        '1 resource drifted (accounts), which an apply leaves as it is, and the whole org ' +
+        'differs from the checkpoint after the last apply.',
+      'To apply it again: env apply with --replace accounts or --replace-drifted. ' +
+        'To take the whole org back to that checkpoint: env reset.',
+    ]);
+  });
+
+  it('never says the org holds the environment when the whole org could not be compared', () => {
+    expect(
+      endOf(plan({ drift: { checkpoint: CHECKPOINT, differs: false, unread: 'PERMISSIONS' } })),
+    ).toEqual([
+      'An apply would change nothing, but whether uat still holds the environment as applied ' +
+        'is not known: the whole org could not be compared with the checkpoint after the last apply.',
+    ]);
   });
 });

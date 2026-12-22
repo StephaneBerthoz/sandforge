@@ -8,7 +8,7 @@
 
 import type { EnvPlan } from '@sandforge/shared';
 import { realRunWords, type DryRunVerdict } from '../dryRunVerdict.js';
-import { planChanges, planRefusals } from './envPlan.js';
+import { planChanges, planDrifts, planRefusals } from './envPlan.js';
 
 /** What a plan reads that an apply does not: its gates of a pipeline, its quick read, its files. */
 const PLAN_ONLY = ['--fail-on-change', '--fail-on-drift', '--quick', '--out-in-repository'];
@@ -45,6 +45,56 @@ export function applyWords(words: readonly string[], out?: string): string[] {
 }
 
 /**
+ * What a plan that would change nothing ends on: that the org holds the
+ * environment as the file says — unless it drifted from it, which an apply
+ * leaves as it is: then what moved, and the way to apply it again or to take
+ * the whole org back to the checkpoint after the last apply.
+ */
+function nothingToDoLines(plan: EnvPlan, target: string): string[] {
+  if (!planDrifts(plan)) {
+    return [`An apply would change nothing: ${target} holds the environment as the file says.`];
+  }
+  const drifted = plan.actions
+    .filter((action) => action.action === 'drifted')
+    .map(({ resource }) => resource);
+  const { drift } = plan;
+  if (drifted.length === 0 && drift?.unread !== undefined) {
+    return [
+      `An apply would change nothing, but whether ${target} still holds the environment as ` +
+        'applied is not known: the whole org could not be compared with the checkpoint after ' +
+        'the last apply.',
+    ];
+  }
+  const moved: string[] = [];
+  const ways: string[] = [];
+  if (drifted.length > 0) {
+    const one = drifted.length === 1;
+    moved.push(
+      `${drifted.length} resource${one ? '' : 's'} drifted (${drifted.join(', ')}), which an ` +
+        `apply leaves as ${one ? 'it is' : 'they are'}`,
+    );
+    ways.push(
+      one
+        ? `To apply it again: env apply with --replace ${drifted[0]} or --replace-drifted.`
+        : 'To apply them again: env apply with --replace-drifted, or --replace and one of them.',
+    );
+  }
+  if (drift?.unread !== undefined) {
+    moved.push('the whole org could not be compared with the checkpoint after the last apply');
+  } else if (drift?.differs === true) {
+    moved.push('the whole org differs from the checkpoint after the last apply');
+    ways.push('To take the whole org back to that checkpoint: env reset.');
+  }
+  if (moved.length === 0) moved.push('records of it are gone or changed, as said above');
+  const last = moved.pop() ?? '';
+  return [
+    `An apply would change nothing, but ${target} no longer holds the environment as applied: ` +
+      `${moved.length > 0 ? `${moved.join(', ')}, and ${last}` : last}.`,
+    ...(ways.length > 0 ? [ways.join(' ')] : []),
+  ];
+}
+
+/**
  * The verdict of a plan: what refuses an apply, or that it would change
  * nothing, or its line, the plan `--out` kept named as it was typed.
  */
@@ -61,11 +111,7 @@ export function envPlanVerdict(plan: EnvPlan, words: readonly string[]): DryRunV
     refusalsSaidAbove: true,
     // A refusal the plan names under no code, which its lines say in its words.
     ...(plan.refusal !== undefined && refusals.length === 0 ? { alsoRefused: [plan.refusal] } : {}),
-    ...(planChanges(plan)
-      ? {}
-      : {
-          nothingToDo: `An apply would change nothing: ${target} holds the environment as the file says.`,
-        }),
+    ...(planChanges(plan) ? {} : { nothingToDo: nothingToDoLines(plan, target) }),
     realRun: { tool: 'env', words: applyWords(words, out) },
   };
 }

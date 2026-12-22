@@ -46,8 +46,8 @@ export interface DryRunVerdict {
   realRun: { tool: Tool; words: readonly string[] };
   /** What the line leaves out of the dry run's, and why, said under it. */
   notes?: readonly string[];
-  /** Said in place of the line when a real run would change nothing. */
-  nothingToDo?: string;
+  /** Said in place of the line when a real run would change nothing, and what it would leave as it is. */
+  nothingToDo?: readonly string[];
   /** Whether the lines just above end on the refusals, whose codes alone are said again. */
   refusalsSaidAbove?: boolean;
 }
@@ -142,7 +142,7 @@ export function dryRunVerdictLines(verdict: DryRunVerdict): string[] {
   }
   if (refusals.length + also.length === 0) {
     if (verdict.unfinished !== undefined) return lines;
-    if (verdict.nothingToDo !== undefined) return [...lines, verdict.nothingToDo];
+    if (verdict.nothingToDo !== undefined) return [...lines, ...verdict.nothingToDo];
     lines.push(
       'A real run would go. To run it:',
       `  ${realRunLine(verdict.realRun)}`,

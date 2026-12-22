@@ -287,7 +287,8 @@ API requests: about 0, 14000 left
 data storage: about 0 MB, 5 MB left
 
 Plan: nothing was written to pool-1.
-An apply would change nothing: pool-1 holds the environment as the file says.
+An apply would change nothing, but pool-1 no longer holds the environment as applied: 1 resource drifted (claims), which an apply leaves as it is.
+To apply it again: env apply with --replace claims or --replace-drifted.
 $ echo $?
 3
 ```
@@ -514,7 +515,8 @@ API requests: about 0, 14000 left
 data storage: about 0 MB, 5 MB left
 
 Plan: nothing was written to uat.
-An apply would change nothing: uat holds the environment as the file says.
+An apply would change nothing, but uat no longer holds the environment as applied: 1 resource drifted (customers), which an apply leaves as it is.
+To apply it again: env apply with --replace customers or --replace-drifted.
 $ echo $?
 3
 $ sandforge env apply --file ../uat-masked/sandforge.yaml --org uat --yes --replace-drifted
@@ -759,7 +761,8 @@ data storage: about 0 MB, 5 MB left
 warning: uat: listed by its My Domain
 
 Plan: nothing was written to uat.
-An apply would change nothing: uat holds the environment as the file says.
+An apply would change nothing, but uat no longer holds the environment as applied: 1 resource drifted (testers), which an apply leaves as it is.
+To apply it again: env apply with --replace testers or --replace-drifted.
 $ echo $?
 3
 ```
@@ -1000,7 +1003,8 @@ API requests: about 0, 14000 left
 data storage: about 0 MB, 5 MB left
 
 Plan: nothing was written to pool-1.
-An apply would change nothing: pool-1 holds the environment as the file says.
+An apply would change nothing, but pool-1 no longer holds the environment as applied: 1 resource drifted (contacts), which an apply leaves as it is.
+To apply it again: env apply with --replace contacts or --replace-drifted.
 $ echo $?
 3
 ```
@@ -1182,7 +1186,8 @@ data storage: about 0 MB, 5 MB left
 the whole org against the checkpoint after the last apply (ck-20261025-090330-a1b2): differs, 1 to delete · 1 to give back · 0 to bring back
 
 Plan: nothing was written to pool-1.
-An apply would change nothing: pool-1 holds the environment as the file says.
+An apply would change nothing, but pool-1 no longer holds the environment as applied: 1 resource drifted (accounts), which an apply leaves as it is, and the whole org differs from the checkpoint after the last apply.
+To apply it again: env apply with --replace accounts or --replace-drifted. To take the whole org back to that checkpoint: env reset.
 $ echo $?
 3
 ```
