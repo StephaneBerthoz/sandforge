@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { lazyOnce, loadOnce } from './loadOnce';
+import { lazyOnce, loadOnce, loadedNow } from './loadOnce';
 
 /** A part as its chunk answers it. */
 const PART = { default: () => <div data-testid="the-part" /> };
@@ -43,6 +43,27 @@ describe('loadOnce', () => {
     await expect(once()).rejects.toThrow('Failed to fetch');
     await expect(once()).resolves.toBe(PART);
     expect(load).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('loadedNow', () => {
+  it('says a module is in once its load settled, and starts the load the first time', async () => {
+    const load = vi.fn(() => Promise.resolve(PART));
+    const once = loadOnce(load);
+
+    expect(loadedNow(once)).toBe(false);
+    expect(load).toHaveBeenCalledTimes(1);
+
+    await once();
+    expect(loadedNow(once)).toBe(true);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('says a load that failed is not in, with no rejection left unhandled', async () => {
+    const once = loadOnce(() => Promise.reject(new TypeError('Failed to fetch')));
+
+    expect(loadedNow(once)).toBe(false);
+    await expect(once()).rejects.toThrow('Failed to fetch');
   });
 });
 

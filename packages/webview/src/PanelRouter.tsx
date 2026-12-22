@@ -1,6 +1,16 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { withEnglish, type EnglishNamespace } from './i18n/englishNamespaces';
 import { Spinner } from './components/ui/Spinner';
+import { lazyOnce, loadOnce, loadedNow, type Thenable } from './utils/loadOnce';
+
+/**
+ * A page of the panel: its component, and the loader it is drawn from, run
+ * once for the page and for a panel that loads it ahead alike (`loadOnce`).
+ */
+interface PanelPage {
+  Component: React.LazyExoticComponent<React.ComponentType>;
+  load: () => Thenable<{ default: React.FC }>;
+}
 
 /**
  * A page loaded the first time its route is shown, with the namespaces of the
@@ -21,12 +31,15 @@ function page<K extends string>(
   load: () => Promise<Record<K, React.FC>>,
   name: K,
   english: readonly EnglishNamespace[],
-): React.LazyExoticComponent<React.FC> {
-  return lazy(() => withEnglish(load, english)().then((module) => ({ default: module[name] })));
+): PanelPage {
+  const loadPage = loadOnce(() =>
+    withEnglish(load, english)().then((module) => ({ default: module[name] })),
+  );
+  return { Component: lazyOnce(loadPage), load: loadPage };
 }
 
-/** Map of module IDs to their page components. */
-const panelComponents: Record<string, React.LazyExoticComponent<React.FC>> = {
+/** Map of module IDs to their pages. */
+const panelComponents: Record<string, PanelPage> = {
   home: page(() => import('./pages/Home/HomePage'), 'HomePage', [
     // The copy of the line that plans the workspace's sandforge.yaml, and
     // what it says of an org with no alias of its own.
@@ -247,9 +260,9 @@ export interface PanelRouterProps {
  * Used inside WebviewPanels to display a single module at full width.
  */
 export const PanelRouter: React.FC<PanelRouterProps> = ({ moduleId }) => {
-  const Component = panelComponents[moduleId];
+  const entry = panelComponents[moduleId];
 
-  if (!Component) {
+  if (!entry) {
     return (
       <div className="flex items-center justify-center h-full" data-testid="panel-unknown">
         <p className="text-(--sf-text-secondary)">Unknown module: {moduleId}</p>
@@ -257,9 +270,54 @@ export const PanelRouter: React.FC<PanelRouterProps> = ({ moduleId }) => {
     );
   }
 
+  return <PanelPageSlot key={moduleId} entry={entry} />;
+};
+
+/**
+ * A page, drawn once its loader has it, and its wait until then.
+ *
+ * The wait is this component's own state, not a Suspense fallback: React
+ * holds back the content of a boundary until 300 ms after its fallback was
+ * shown, so every page waited that long with its code and English already
+ * there. A page whose load failed is drawn all the same, and its loader, run
+ * again, takes the failure to the error boundary.
+ */
+const PanelPageSlot: React.FC<{ entry: PanelPage }> = ({ entry }) => {
+  const [ready, setReady] = useState(() => loadedNow(entry.load));
+  useEffect(() => {
+    if (ready) return undefined;
+    let current = true;
+    const settle = (): void => {
+      if (current) setReady(true);
+    };
+    entry.load().then(settle, settle);
+    return () => {
+      current = false;
+    };
+  }, [entry, ready]);
+
+  if (!ready) return <PageLoading />;
+  const { Component } = entry;
   return (
     <Suspense fallback={<PageLoading />}>
       <Component />
     </Suspense>
   );
 };
+
+/**
+ * Loads the page of `moduleId` and its English ahead, for a panel about to
+ * show it: a page loaded before its first render is drawn on that render.
+ * Settles once the load did, whether it failed or not; a route the panel has
+ * not loads nothing.
+ */
+export function preloadPage(moduleId: string): Promise<void> {
+  const entry = panelComponents[moduleId];
+  if (!entry) return Promise.resolve();
+  return new Promise((resolve) => {
+    entry.load().then(
+      () => resolve(),
+      () => resolve(),
+    );
+  });
+}

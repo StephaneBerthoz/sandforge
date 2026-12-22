@@ -1,6 +1,7 @@
 import React, { Suspense, lazy } from 'react';
 import ReactDOM from 'react-dom/client';
 import { PanelApp } from './PanelApp';
+import { preloadPage } from './PanelRouter';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { MotionProvider } from './motion/MotionProvider';
 import { i18nReady } from './i18n';
@@ -43,6 +44,9 @@ const NoModuleFallback: React.FC = () => <PanelApp moduleId="home" />;
 const root = document.getElementById('root');
 if (root) {
   const moduleId = window.__SANDFORGE_MODULE__;
+  // The page's code and English load while the language does, where they
+  // waited for the first render, itself held for the language.
+  if (moduleId !== 'sidepanel') void preloadPage(moduleId || 'home');
   // Anti-flash gate: hold the first render until the persisted language's
   // bundle has crossed the bridge (or the gate timeout fell back to English),
   // so a restored non-English UI never paints English first.

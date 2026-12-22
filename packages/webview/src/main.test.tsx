@@ -40,6 +40,11 @@ vi.mock('./PanelApp', () => ({
     <div data-testid="panel-app">{`module:${moduleId}`}</div>
   ),
 }));
+/* Which page a panel loads ahead, as the module runs. */
+const preloadPage = vi.hoisted(() =>
+  vi.fn<(moduleId: string) => Promise<void>>(() => Promise.resolve()),
+);
+vi.mock('./PanelRouter', () => ({ preloadPage }));
 vi.mock('./SidePanel', () => ({
   SidePanel: () => <div data-testid="side-panel" />,
 }));
@@ -107,6 +112,7 @@ describe('main.tsx entry point', () => {
     rendered = null;
     rootRender.mockClear();
     createRoot.mockClear();
+    preloadPage.mockClear();
     document.body.innerHTML = '<div id="root"></div>';
     delete (window as { __SANDFORGE_MODULE__?: string }).__SANDFORGE_MODULE__;
   });
@@ -169,6 +175,26 @@ describe('main.tsx entry point', () => {
     gate.release();
     await flush();
     expect(rootRender).toHaveBeenCalledTimes(1);
+  });
+
+  it("loads the page's code while the language crosses the bridge, before the first render", async () => {
+    // Loaded by the first render, the page came after the language instead
+    // of beside it.
+    (window as { __SANDFORGE_MODULE__?: string }).__SANDFORGE_MODULE__ = 'seed';
+    await importEntryPoint();
+
+    expect(preloadPage).toHaveBeenCalledWith('seed');
+    expect(rootRender).not.toHaveBeenCalled();
+  });
+
+  it('loads Home ahead when the host injected no module id, and no page for the sidebar', async () => {
+    await importEntryPoint();
+    expect(preloadPage).toHaveBeenLastCalledWith('home');
+
+    preloadPage.mockClear();
+    (window as { __SANDFORGE_MODULE__?: string }).__SANDFORGE_MODULE__ = 'sidepanel';
+    await importEntryPoint();
+    expect(preloadPage).not.toHaveBeenCalled();
   });
 
   it('imports the graph stylesheet ahead of the panel stylesheet', () => {

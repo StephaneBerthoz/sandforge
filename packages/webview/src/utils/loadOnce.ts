@@ -44,6 +44,22 @@ export function loadOnce<T>(load: () => Promise<T>): () => Thenable<T> {
 }
 
 /**
+ * Whether the module of a loader made by {@link loadOnce} is in, which its
+ * answer says by calling back before it returns. Starts the load when none
+ * is running.
+ */
+export function loadedNow(load: () => Thenable<unknown>): boolean {
+  let loaded = false;
+  load().then(
+    () => {
+      loaded = true;
+    },
+    () => undefined,
+  );
+  return loaded;
+}
+
+/**
  * React.lazy as React takes it: from a loader that answers a promise "or
  * another thenable", which its types narrow to a promise. For a loader made
  * by {@link loadOnce}.
