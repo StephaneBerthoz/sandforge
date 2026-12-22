@@ -388,6 +388,18 @@ describe('redactShortText', () => {
     expect(redact('Dean-Martinez')).toBe('Jordan-Lane');
     expect(redact('Martinez/Dean')).toBe('Lane/Jordan');
     expect(redact('Dean\u00a0Martinez')).toBe('Jordan\u00a0Lane');
+    // Two words at most between them, an initial of either case, a particle,
+    // or a bracket: an alias, a name of several words.
+    expect(redact('dean.j.martinez')).toBe('Jordan.j.Lane');
+    expect(redact('Martinez (Dean)')).toBe('Lane (Jordan)');
+    expect(redact('Dean (Martinez)')).toBe('Jordan (Lane)');
+    expect(redact('Dean de Martinez')).toBe('Jordan de Lane');
+    expect(redact('Dean van der Martinez')).toBe('Jordan van der Lane');
+    expect(redact('Dean J. de Martinez')).toBe('Jordan J. de Lane');
+    // Any other word in lower case between them is none of those.
+    expect(redact('Dean and Martinez')).toBe('Dean and Lane');
+    expect(redact('Dean of Martinez Hall')).toBe('Dean of Lane Hall');
+    expect(redact('Martinez (Dean of Students)')).toBe('Lane (Dean of Students)');
     // After a sign, a word in lower case that follows makes it a title: it stays.
     expect(redact('Martinez, Dean of Students')).toBe('Lane, Dean of Students');
     expect(redact('Martinez - Dean of Students')).toBe('Lane - Dean of Students');

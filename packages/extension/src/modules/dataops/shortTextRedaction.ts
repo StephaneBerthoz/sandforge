@@ -42,8 +42,9 @@
  * "[not provided]" —, whatever the case, the accents and the signs around it.
  * A first name, where the value says the field it came from, is looked for
  * only beside the record's other name — "Dean Martinez", "MARTINEZ, Dean",
- * "dean.martinez" — or where it is the whole text, a nickname: alone in a
- * sentence, a common word, "Dean" took "Dean of Students" for the record's.
+ * "dean.martinez", "dean.j.martinez", "Martinez (Dean)" — or where it is
+ * the whole text, a nickname: alone in a sentence, a common word, "Dean"
+ * took "Dean of Students" for the record's.
  * A first name alone in a sentence stays as written, a rare one too; the
  * last name is looked for alone.
  */
@@ -440,15 +441,25 @@ function isFirstName(value: KnownValue): boolean {
   );
 }
 
+/** The particles of a name, in lower case: "Dean de Martinez", "Anna van der Berg". */
+const PARTICLES = 'de|del|della|des|di|du|da|das|dos|van|von|der|den|ter|ten|zu';
+
 /**
  * What stands between a first name and the record's other name for the two
  * to name one person: spaces, a no-break space among them, or one sign — a
- * comma, a dot, a dash, an underscore, a slash —, then a middle name or
- * initial — "Dean Martinez", "MARTINEZ, Dean", "dean.martinez", "Dean J.
- * Martinez". Spaces alone kept "Martinez, Dean" in a sorted name and "dean"
- * in an alias, beside the last name the run drew.
+ * comma, a dot, a dash, an underscore, a slash, a bracket —, then two words
+ * at most, each a middle name, an initial of either case or a particle —
+ * "Dean Martinez", "MARTINEZ, Dean", "dean.martinez", "Dean J. Martinez",
+ * "dean.j.martinez", "Martinez (Dean)", "Dean de Martinez". Spaces alone
+ * kept "Martinez, Dean" in a sorted name and "dean" in an alias, beside the
+ * last name the run drew; one word between them kept "dean" in
+ * "dean.j.martinez".
  */
-const BESIDE = /^(?:\s+|\s*[,._\-/]\s*)(?:\p{Lu}[\p{L}'’-]*\.?\s+)?$/u;
+const BESIDE = new RegExp(
+  String.raw`^(?:\s+|\s*[,._\-/(]\s*)` +
+    String.raw`(?:(?:\p{Lu}[\p{L}'’-]*\.?|${PARTICLES})\s+|\p{L}(?:\.\s*|\s*[._\-]\s*)){0,2}$`,
+  'u',
+);
 
 /** A word in lower case after a first name: "Martinez, Dean of Students" names a title. */
 const TITLE_AFTER = /^\s+\p{Ll}/u;

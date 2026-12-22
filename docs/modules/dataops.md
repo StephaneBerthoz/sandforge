@@ -634,7 +634,9 @@ mask:
   `Prenom_Patronyme__c`, is looked for alone, and there a first name that is
   a common word takes "Dean of Students" for the record's, as in 1.90.0 --
   is looked for only beside its last name, spaces or one sign between them,
-  `Dean Martinez`, `MARTINEZ, Dean` or `dean.martinez`, and where it is the
+  a bracket among them, and two words at most, a middle name, an initial or
+  a particle, `Dean Martinez`, `MARTINEZ, Dean`, `dean.martinez`,
+  `dean.j.martinez`, `Martinez (Dean)` or `Dean de Martinez`, and where it is the
   whole text, a nickname: a contact named Dean keeps "Dean of Students" as
   his title, and "Martinez, Dean of Students" keeps it too; a first name
   written alone in a sentence, "Rémi called", stays as written, a rare one
