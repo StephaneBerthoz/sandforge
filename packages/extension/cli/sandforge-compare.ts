@@ -1703,8 +1703,13 @@ async function validateThenDeploy(run: DeployRun, steps: DeploySteps): Promise<v
   for (const line of describeAnswer('deploy', deployment)) log(line);
   const deployed = (deployment.message?.payload as { report?: DeploymentReport } | undefined)
     ?.report;
-  const deploymentId = deployed?.deployId;
   const settled = deployment.outcome === 'answered' && deployed !== undefined;
+  // With no report, the id the answer or the progress named: a deployment
+  // whose status could no longer be read may go on in the target.
+  const leftRunning = (deployment.message?.payload as { deployId?: unknown } | undefined)?.deployId;
+  const deploymentId =
+    deployed?.deployId ??
+    (settled ? undefined : typeof leftRunning === 'string' ? leftRunning : deploying);
   if (settled) {
     log(
       validationPassed(deployed)

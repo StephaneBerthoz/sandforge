@@ -110,7 +110,9 @@ Setup › Deployment Status, validations included.
 Reports → Audit trail records each deployment as it ends. One still running
 after the 30 minutes SandForge follows it goes on in the target: the tab says
 so, as no failure, it is recorded as **Left running**, with that id, and
-Setup › Deployment Status says how it ended.
+Setup › Deployment Status says how it ended. A status the target could not be
+asked for, a dropped connection, is asked again at the next check; after five
+in a row, the deployment is left running the same way, as one that may go on.
 
 A production target is refused, validation included, and so is an org whose
 type SandForge cannot tell: SandForge deploys metadata to a sandbox, a scratch
@@ -284,7 +286,8 @@ org is reached.
 - **It exits** `0` once deployed; `3` when the validation or the deployment
   came back with no success (the target rolls a failed deployment back whole);
   `1` when it was refused, the alias typed was not the target's, or a request
-  failed. `--json` carries both reports and how the run ended.
+  failed. `--json` carries both reports and how the run ended; a deployment
+  left running, `deployment-unsettled`, carries its `deploymentId`.
 - **A Ctrl-C**, a SIGTERM or a SIGHUP stops the wait, not the target: a
   deployment it sent goes on there. The run says where it was stopped, names
   the validation or the deployment the target runs, which Setup › Deployment

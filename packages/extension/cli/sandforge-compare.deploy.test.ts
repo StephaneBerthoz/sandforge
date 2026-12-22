@@ -12,6 +12,7 @@ import type { PromptStreams } from './prompt.js';
 import { main, parseArgs, progressLines } from './sandforge-compare.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import { AuditTrailStore } from '../src/modules/audit/auditTrail.js';
+import { DEFAULT_WAITING } from '../src/modules/compare/MetadataDeployer.js';
 
 vi.mock('../src/core/connection/ConnectionHelper.js', async (original) => ({
   ...(await original<typeof import('../src/core/connection/ConnectionHelper.js')>()),
@@ -571,6 +572,30 @@ describe('sandforge compare --deploy', () => {
     const json = await again.run(noTerminal(), ...COMPONENTS, '--yes', '--json');
     expect((JSON.parse(json.stdout) as { deploy: { outcome: string } }).deploy.outcome).toBe(
       'rolled-back',
+    );
+  });
+
+  it('names the deployment whose status it could no longer read, which may go on in the target, where --json gave it no id', async () => {
+    const h = harness();
+    // The reads of a status tried again come at once.
+    vi.spyOn(DEFAULT_WAITING, 'sleep').mockImplementation(() => Promise.resolve());
+    const answers = h.target.metadata.checkDeployStatus.getMockImplementation() as (
+      id: string,
+    ) => Promise<unknown>;
+    h.target.metadata.checkDeployStatus.mockImplementation((id: string) =>
+      id.endsWith('2') ? Promise.reject(new Error('read ECONNRESET')) : answers(id),
+    );
+
+    const { code, stdout, stderr } = await h.run(noTerminal(), ...COMPONENTS, '--yes', '--json');
+
+    expect(code).toBe(1);
+    expect((JSON.parse(stdout) as { deploy: Record<string, unknown> }).deploy).toMatchObject({
+      outcome: 'deployment-unsettled',
+      validationId: '0Af000000000001',
+      deploymentId: '0Af000000000002',
+    });
+    expect(stderr).toContain(
+      'Deployment 0Af000000000002 was sent, and its status could not be read 5 times in a row',
     );
   });
 

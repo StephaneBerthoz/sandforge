@@ -273,6 +273,26 @@ describe('retrieveComponents', () => {
     await expect(outcome).rejects.toThrow('Retrieval 09S000000000000 was still InProgress');
   });
 
+  it('reads the retrieval again at the next tick when one read of it fails, and names it once five in a row did', async () => {
+    const api = fakeApi([[packed()]]);
+    api.checkRetrieveStatus.mockImplementationOnce(() =>
+      Promise.reject(new Error('read ECONNRESET')),
+    );
+    const retrieved = await retrieveComponents(api, '66.0', [INVOICING], {
+      waiting: fakeWaiting(),
+    });
+    expect(retrieved.zipFile).toBe('UEsDBA==');
+
+    const lost = fakeApi([[packed()]]);
+    lost.checkRetrieveStatus.mockImplementation(() => Promise.reject(new Error('socket hang up')));
+    const outcome = retrieveComponents(lost, '66.0', [INVOICING], { waiting: fakeWaiting() });
+    await expect(outcome).rejects.toBeInstanceOf(DeploymentStillRunning);
+    await expect(outcome).rejects.toThrow(
+      'Retrieval 09S000000000000: its status could not be read 5 times in a row (socket hang up); ' +
+        'nothing was deployed.',
+    );
+  });
+
   it('reports where the retrieval stands, before and after', async () => {
     const progress: DeployProgress[] = [];
     const api = fakeApi([[packed({ messages: [notFound('ApexClass', 'Billing')] })], [packed()]]);
@@ -391,6 +411,42 @@ describe('deployPackage', () => {
     await expect(outcome).rejects.toThrow(
       'Deployment 0Af000000000001 was still InProgress after 2 min; it goes on in the target org, and Setup › Deployment Status follows it.',
     );
+  });
+
+  it('reads the status again at the next tick when one read of it fails, where one dropped request called the deployment failed', async () => {
+    const finished = running({ done: true, status: 'Succeeded', success: true });
+    const api = fakeApi([], [running({}), running({ done: true }), finished]);
+    const answers = api.checkDeployStatus.getMockImplementation() as () => Promise<DeployStatus>;
+    let reads = 0;
+    api.checkDeployStatus.mockImplementation(() => {
+      reads += 1;
+      // The first poll, then the final read of the details, each fail once.
+      return reads === 1 || reads === 4 ? Promise.reject(new Error('read ECONNRESET')) : answers();
+    });
+
+    const result = await deployPackage(api, 'UEsDBA==', deployOptions(false, 'NoTestRun', []), {
+      waiting: fakeWaiting(),
+    });
+
+    expect(result).toBe(finished);
+    expect(api.checkDeployStatus).toHaveBeenCalledTimes(5);
+  });
+
+  it('names the deployment it no longer follows once its status could not be read five times in a row, as one that may go on', async () => {
+    const api = fakeApi([], [running({})]);
+    api.checkDeployStatus.mockImplementation(() => Promise.reject(new Error('read ECONNRESET')));
+
+    const outcome = deployPackage(api, 'UEsDBA==', deployOptions(false, 'NoTestRun', []), {
+      waiting: fakeWaiting(),
+    });
+
+    await expect(outcome).rejects.toBeInstanceOf(DeploymentStillRunning);
+    await expect(outcome).rejects.toMatchObject({ kind: 'deployment', asyncId: '0Af000000000001' });
+    await expect(outcome).rejects.toThrow(
+      'Deployment 0Af000000000001 was sent, and its status could not be read 5 times in a row ' +
+        '(read ECONNRESET); it may go on in the target org, and Setup › Deployment Status follows it.',
+    );
+    expect(api.checkDeployStatus).toHaveBeenCalledTimes(5);
   });
 
   it('stops following a deployment it is let go of, reads its status no more, and names it', async () => {

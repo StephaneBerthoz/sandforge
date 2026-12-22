@@ -573,6 +573,46 @@ describe('CompareHandler deployments', () => {
         ]);
       });
 
+      it('answers a deployment whose status it could no longer read as left running, with its id, where one dropped request answered it as failed', async () => {
+        const store = trail();
+        const validationId = await validated();
+        let reads = 0;
+        const answers = target.metadata.checkDeployStatus.getMockImplementation() as (
+          id: string,
+        ) => Promise<never>;
+        target.metadata.checkDeployStatus.mockImplementation((id: string) => {
+          reads += 1;
+          return reads === 1 ? Promise.reject(new Error('read ECONNRESET')) : answers(id);
+        });
+
+        await handler.handle(deployRequest({ validationId, targetOrgId: 'tgt' }));
+
+        expect(report('compare:deploy:response')).toMatchObject({ success: true });
+        expect(error()).toBeUndefined();
+
+        (deps.broker.postToWebview as ReturnType<typeof vi.fn>).mockClear();
+        const lost = await validated();
+        target.metadata.checkDeployStatus.mockImplementation(() =>
+          Promise.reject(new Error('read ECONNRESET')),
+        );
+        await handler.handle(deployRequest({ validationId: lost, targetOrgId: 'tgt' }));
+
+        expect(error()?.payload).toMatchObject({
+          code: 'STILL_RUNNING',
+          leftRunning: true,
+          deployId: '0Af000000000004',
+        });
+        expect(String(error()?.payload.message)).toContain('read ECONNRESET');
+        expect(
+          new AuditTrailStore(store).list().entries.map((e) => [e.outcome, e.details]),
+        ).toEqual(
+          expect.arrayContaining([
+            ['success', {}],
+            ['unsettled', { deployId: '0Af000000000004' }],
+          ]),
+        );
+      });
+
       it('answers a deployment it leaves running as left running, its id beside the code, and logs it as no error', async () => {
         // Logged "[ERR] compare:deploy: …", the deployment the org went on
         // with read as a failure on the command line that stopped waiting.

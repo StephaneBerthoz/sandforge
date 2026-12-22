@@ -171,21 +171,68 @@ export interface DeployProgress {
   deployId?: string;
 }
 
-/** A run the org kept going past the wait: its id says where to follow it. */
+/**
+ * A run the org kept going past the wait, or whose status could no longer be
+ * read (`unread`): its id says where to follow it.
+ */
 export class DeploymentStillRunning extends Error {
   constructor(
     readonly kind: 'retrieval' | 'deployment',
     readonly asyncId: string,
     readonly status: string,
     minutes: number,
+    /** The reads of its status that failed in a row, and what the last one said. */
+    readonly unread?: { reads: number; reason: string },
   ) {
     super(
-      kind === 'deployment'
-        ? `Deployment ${asyncId} was still ${status} after ${minutes} min; it goes on in the ` +
+      unread !== undefined
+        ? kind === 'deployment'
+          ? `Deployment ${asyncId} was sent, and its status could not be read ${unread.reads} ` +
+            `times in a row (${unread.reason}); it may go on in the target org, and Setup › ` +
+            'Deployment Status follows it.'
+          : `Retrieval ${asyncId}: its status could not be read ${unread.reads} times in a row ` +
+            `(${unread.reason}); nothing was deployed.`
+        : kind === 'deployment'
+          ? `Deployment ${asyncId} was still ${status} after ${minutes} min; it goes on in the ` +
             'target org, and Setup › Deployment Status follows it.'
-        : `Retrieval ${asyncId} was still ${status} after ${minutes} min; nothing was deployed.`,
+          : `Retrieval ${asyncId} was still ${status} after ${minutes} min; nothing was deployed.`,
     );
     this.name = 'DeploymentStillRunning';
+  }
+}
+
+/**
+ * The reads of a run's status that may fail in a row before it is no longer
+ * followed: one dropped request, which jsforce does not send again for a
+ * POST, called a deployment the org went on with a failure, its id lost.
+ */
+const FAILED_READS_IN_A_ROW = 5;
+
+/**
+ * `read`, tried again at the next tick when it fails, until it failed
+ * {@link FAILED_READS_IN_A_ROW} times in a row: then the run named is no
+ * longer followed, and said to be possibly still running. A let go ends it
+ * at once.
+ */
+async function readFollowing<T>(
+  read: () => Promise<T>,
+  waiting: Waiting,
+  lost: (unread: { reads: number; reason: string }) => DeploymentStillRunning,
+  pause: (work: Promise<void>) => Promise<void> = (work) => work,
+): Promise<T> {
+  for (let failed = 1; ; failed++) {
+    try {
+      return await read();
+    } catch (err) {
+      if (err instanceof DeploymentLetGo) throw err;
+      if (failed >= FAILED_READS_IN_A_ROW) {
+        throw lost({
+          reads: failed,
+          reason: err instanceof Error ? err.message : String(err),
+        });
+      }
+      await pause(waiting.sleep(waiting.pollMs));
+    }
   }
 }
 
@@ -320,7 +367,11 @@ async function retrieveOnce(
   const { id } = await api.retrieve(request);
   const startedAt = waiting.now();
   for (;;) {
-    const status = await api.checkRetrieveStatus(id);
+    const status = await readFollowing(
+      () => api.checkRetrieveStatus(id),
+      waiting,
+      (unread) => new DeploymentStillRunning('retrieval', id, 'unknown', 0, unread),
+    );
     if (status.done) {
       if (status.success === false || status.status === 'Failed') {
         throw new Error(
@@ -429,7 +480,8 @@ export function deployOptions(
  *
  * The status is read without its details while the org works, since the
  * details list every component and every test; once it is done, they are
- * read once.
+ * read once. A read that fails is tried again at the next tick
+ * (`readFollowing`).
  *
  * `letGo` ends the following, not the deployment: once it aborts, the call
  * under way is left, and a {@link DeploymentLetGo} names the deployment the
@@ -455,9 +507,16 @@ export async function deployPackage(
   const { id: deployId } = await following(api.deploy(zipFile, options));
   sent.id = deployId;
   const startedAt = waiting.now();
+  const read = (details: boolean): Promise<DeployStatus> =>
+    readFollowing(
+      () => following(api.checkDeployStatus(deployId, details)),
+      waiting,
+      (unread) => new DeploymentStillRunning('deployment', deployId, 'unknown', 0, unread),
+      following,
+    );
   for (;;) {
-    const status = await following(api.checkDeployStatus(deployId, false));
-    if (status.done) return following(api.checkDeployStatus(deployId, true));
+    const status = await read(false);
+    if (status.done) return read(true);
     hooks.onProgress?.({ ...progressOf(status), deployId });
     if (waiting.now() - startedAt >= waiting.deployTimeoutMs) {
       throw new DeploymentStillRunning(
