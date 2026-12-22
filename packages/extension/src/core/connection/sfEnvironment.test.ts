@@ -43,6 +43,7 @@ const HOST_ENV: NodeJS.ProcessEnv = {
   SF_AUTOUPDATE_DISABLE: 'true',
   SFDX_DISABLE_TELEMETRY: 'true',
   NO_COLOR: '0',
+  FORCE_COLOR: '1',
 };
 
 describe('isHostOnlyVariable', () => {

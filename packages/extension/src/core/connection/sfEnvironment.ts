@@ -37,23 +37,32 @@ export const WATCHED_VARIABLES = [
   'NODE_TLS_REJECT_UNAUTHORIZED',
 ];
 
+/**
+ * Asks every program for colours, a pipe's output included. A CI job sets it
+ * for its log, and `sf` then coloured the `--json` document it was asked for,
+ * which no longer read as JSON. An `sf` whose colours come from chalk heeds it
+ * over `NO_COLOR`, so it is kept from `sf` and not only answered.
+ */
+const COLOUR_FORCING_VARIABLE = 'FORCE_COLOR';
+
 /** Whether `name` is a variable of VS Code's own processes, which a terminal does not get. */
 export function isHostOnlyVariable(name: string): boolean {
   return HOST_ONLY_VARIABLES.some((pattern) => pattern.test(name));
 }
 
 /**
- * The environment every `sf` run of the extension starts with: the host's,
- * less what a terminal of the window would not have, with colours off so a
- * `--json` document holds no escape codes, and on Windows with the folder of
- * an `sf` installed since VS Code started ({@link withInstalledSf}).
+ * The environment every `sf` run of the extension and of the command lines
+ * starts with: the host's, less what a terminal of the window would not have,
+ * with colours off so a `--json` document holds no escape codes, and on
+ * Windows with the folder of an `sf` installed since VS Code started
+ * ({@link withInstalledSf}).
  *
  * @param hostEnv - The extension host's environment.
  */
 export function sfChildEnv(hostEnv: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [name, value] of Object.entries(hostEnv)) {
-    if (!isHostOnlyVariable(name)) env[name] = value;
+    if (!isHostOnlyVariable(name) && name !== COLOUR_FORCING_VARIABLE) env[name] = value;
   }
   // cmd.exe looks for `sf`, and sf.cmd for `node`, in the folder it runs in
   // before the PATH: a cloned repository could hold an sf.cmd at its root.
