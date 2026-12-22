@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection, DescribeSObjectResult } from 'jsforce';
 
-vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }));
+vi.mock('../src/core/connection/sfRun.js', () => ({ askSf: vi.fn() }));
 // The sessions stay the real ones unless a test gives the orgs it runs against.
 vi.mock('./sfSession.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./sfSession.js')>();

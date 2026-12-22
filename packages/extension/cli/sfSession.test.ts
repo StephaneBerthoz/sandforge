@@ -1,22 +1,31 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }));
+vi.mock('../src/core/connection/sfRun.js', () => ({ askSf: vi.fn() }));
 vi.mock('../src/core/connection/ConnectionHelper.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/core/connection/ConnectionHelper.js')>()),
   refreshTokenViaCli: vi.fn(),
 }));
 
-import { execFileSync } from 'node:child_process';
 import { createServer, type IncomingMessage } from 'node:http';
 import { connect, type AddressInfo, type Socket } from 'node:net';
 import { refreshTokenViaCli } from '../src/core/connection/ConnectionHelper.js';
+import { SfNoAnswerError } from '../src/core/connection/SfNoAnswerError.js';
+import { askSf, type SfAnswer } from '../src/core/connection/sfRun.js';
 import * as live from '../src/core/precheck/orgKindLive.js';
 import { SfSessionError } from './sfFailure.js';
 import { setDefaults as setRequestDefaults } from 'jsforce/lib/request';
 import { countRequests, loadOrg, makeConn, proxyFor } from './sfSession.js';
 import { proxyFor as panelProxyFor } from '../src/core/connection/proxyFor.js';
 
-const mockExecFileSync = vi.mocked(execFileSync);
+const mockAskSf = vi.mocked(askSf);
+
+/** What one run of `sf` that ended well printed. */
+const printed = (stdout: string): SfAnswer => ({ stdout, stderr: '', runs: 1 });
+
+/** `sf org display` showing `result`. */
+const shows = (result: Record<string, unknown>): void => {
+  mockAskSf.mockImplementation(async () => printed(JSON.stringify({ status: 0, result })));
+};
 
 /** What CLI 2.150 prints where `sf org display` used to print the token. */
 const PLACEHOLDER = "[REDACTED] Use 'sf org auth show-access-token' to view";
@@ -30,18 +39,20 @@ const LIVE_TOKEN = 'live-session-token';
  * missing — the case the session used to fall back on display's token for.
  */
 function cliHidingTheToken(): void {
-  mockExecFileSync.mockImplementation(((_file: string, args: readonly string[]) => {
+  mockAskSf.mockImplementation(async (args) => {
     if (args.includes('display')) {
-      return JSON.stringify({
-        result: {
-          accessToken: PLACEHOLDER,
-          instanceUrl: 'https://example.my.salesforce.com',
-          username: 'user@example.com',
-        },
-      });
+      return printed(
+        JSON.stringify({
+          result: {
+            accessToken: PLACEHOLDER,
+            instanceUrl: 'https://example.my.salesforce.com',
+            username: 'user@example.com',
+          },
+        }),
+      );
     }
     throw new Error('show-access-token failed');
-  }) as unknown as typeof execFileSync);
+  });
 }
 
 describe('loadOrg', () => {
@@ -106,14 +117,11 @@ describe('loadOrg', () => {
 
   it('says a scratch org is one when the display names its Dev Hub, and nothing of any other org', async () => {
     const shown = (devHubId?: unknown) =>
-      mockExecFileSync.mockImplementation((() =>
-        JSON.stringify({
-          result: {
-            instanceUrl: 'https://example.my.salesforce.com',
-            username: 'user@example.com',
-            ...(devHubId !== undefined ? { devHubId } : {}),
-          },
-        })) as unknown as typeof execFileSync);
+      shows({
+        instanceUrl: 'https://example.my.salesforce.com',
+        username: 'user@example.com',
+        ...(devHubId !== undefined ? { devHubId } : {}),
+      });
     const readToken = vi.fn().mockResolvedValue({ accessToken: LIVE_TOKEN });
 
     shown('00Dxx0000000001EAA');
@@ -126,14 +134,11 @@ describe('loadOrg', () => {
 
   it("keeps the org's own id the display shows, for a gate to find what runs wrote to it", async () => {
     const shown = (id?: unknown) =>
-      mockExecFileSync.mockImplementation((() =>
-        JSON.stringify({
-          result: {
-            instanceUrl: 'https://example.my.salesforce.com',
-            username: 'user@example.com',
-            ...(id !== undefined ? { id } : {}),
-          },
-        })) as unknown as typeof execFileSync);
+      shows({
+        instanceUrl: 'https://example.my.salesforce.com',
+        username: 'user@example.com',
+        ...(id !== undefined ? { id } : {}),
+      });
     const readToken = vi.fn().mockResolvedValue({ accessToken: LIVE_TOKEN });
 
     shown('00D000000000001AAA');
@@ -147,15 +152,12 @@ describe('loadOrg', () => {
   it('says a scratch org past its date is gone, before reading a token no sign-in can renew', async () => {
     // What `sf org display` showed of an expired scratch org on 2026-11-13.
     const shown = (result: Record<string, unknown>) =>
-      mockExecFileSync.mockImplementation((() =>
-        JSON.stringify({
-          result: {
-            instanceUrl: 'https://example.my.salesforce.com',
-            username: 'user@example.com',
-            devHubId: '00Dxx0000000001EAA',
-            ...result,
-          },
-        })) as unknown as typeof execFileSync);
+      shows({
+        instanceUrl: 'https://example.my.salesforce.com',
+        username: 'user@example.com',
+        devHubId: '00Dxx0000000001EAA',
+        ...result,
+      });
     const readToken = vi.fn().mockResolvedValue({ accessToken: LIVE_TOKEN });
 
     shown({ status: 'Deleted', expirationDate: '2020-01-31' });
@@ -173,15 +175,12 @@ describe('loadOrg', () => {
   });
 
   it('never reads an org that is no scratch org as expired, whatever date it shows', async () => {
-    mockExecFileSync.mockImplementation((() =>
-      JSON.stringify({
-        result: {
-          instanceUrl: 'https://example.my.salesforce.com',
-          username: 'user@example.com',
-          expirationDate: '2020-01-31',
-          status: 'Active',
-        },
-      })) as unknown as typeof execFileSync);
+    shows({
+      instanceUrl: 'https://example.my.salesforce.com',
+      username: 'user@example.com',
+      expirationDate: '2020-01-31',
+      status: 'Active',
+    });
     const readToken = vi.fn().mockResolvedValue({ accessToken: LIVE_TOKEN });
 
     expect((await loadOrg('TRIAL', readToken)).accessToken).toBe(LIVE_TOKEN);
@@ -189,37 +188,38 @@ describe('loadOrg', () => {
 
   it('refuses an alias a shell could read as a command, before running anything', async () => {
     await expect(loadOrg('dev & calc', vi.fn())).rejects.toThrow(/Invalid SF org alias/);
-    expect(mockExecFileSync).not.toHaveBeenCalled();
+    expect(mockAskSf).not.toHaveBeenCalled();
   });
 
   it('takes a username where an alias goes, as sf does, and still refuses a flag or a space', async () => {
     const readToken = vi.fn().mockResolvedValue({ accessToken: LIVE_TOKEN });
 
     expect((await loadOrg('ci+dev@example.com', readToken)).accessToken).toBe(LIVE_TOKEN);
-    expect(mockExecFileSync).toHaveBeenCalledWith(
-      'sf',
-      ['org', 'display', '--target-org', 'ci+dev@example.com', '--json'],
-      expect.anything(),
-    );
-    mockExecFileSync.mockClear();
+    expect(mockAskSf).toHaveBeenCalledWith([
+      'org',
+      'display',
+      '--target-org',
+      'ci+dev@example.com',
+      '--json',
+    ]);
+    mockAskSf.mockClear();
     for (const word of ['--target-org', '-o', 'dev calc', 'dev|calc', '"dev"', '@dev']) {
       await expect(loadOrg(word, readToken), word).rejects.toThrow(/Invalid SF org alias/);
     }
-    expect(mockExecFileSync).not.toHaveBeenCalled();
+    expect(mockAskSf).not.toHaveBeenCalled();
   });
 
   it("says sf does not know the alias, in sf's own words read from stdout, not Node's", async () => {
-    mockExecFileSync.mockImplementation((() => {
-      throw Object.assign(new Error('Command failed: sf org display --target-org NOPE --json'), {
+    mockAskSf.mockResolvedValue({
+      stdout: JSON.stringify({
         status: 1,
-        stdout: JSON.stringify({
-          status: 1,
-          name: 'NamedOrgNotFoundError',
-          message: 'No authorization information found for NOPE.',
-        }),
-        stderr: '',
-      });
-    }) as unknown as typeof execFileSync);
+        name: 'NamedOrgNotFoundError',
+        message: 'No authorization information found for NOPE.',
+      }),
+      stderr: '',
+      runs: 1,
+      failure: { message: 'Command failed: sf org display --target-org NOPE --json', code: 1 },
+    });
     const readToken = vi.fn();
 
     const refusal = loadOrg('NOPE', readToken);
@@ -234,13 +234,78 @@ describe('loadOrg', () => {
   });
 
   it('says how to install sf when there is none to run', async () => {
-    mockExecFileSync.mockImplementation((() => {
-      throw Object.assign(new Error('spawnSync sf ENOENT'), { code: 'ENOENT', path: 'sf' });
-    }) as unknown as typeof execFileSync);
+    mockAskSf.mockRejectedValue(
+      new SfNoAnswerError('missing', 'Salesforce CLI (sf) not found on PATH.'),
+    );
 
     await expect(loadOrg('DEV', vi.fn())).rejects.toThrow(
       /^Salesforce CLI \(sf\) not found on PATH\. .*npm install -g @salesforce\/cli.*Nothing was read from DEV\.$/,
     );
+  });
+
+  it.each([
+    [
+      'silent',
+      'SF_SILENT',
+      '"sf org display" ended without an error and printed nothing in 2.0 s.',
+      /^"sf org display" ended without an error and printed nothing in 2\.0 s\. Nothing was read from DEV\.$/,
+    ],
+    [
+      'timeout',
+      'SF_TIMEOUT',
+      'sf did not answer within 30 s — check the Salesforce CLI',
+      /^sf did not answer within 30 s .*"sf org display --target-org DEV --json" in a terminal.*Nothing was read from DEV\.$/,
+    ],
+  ] as const)(
+    'refuses an sf that gave no answer as %s, whichever read it failed, with no stack',
+    async (why, code, words, said) => {
+      const noAnswer = new SfNoAnswerError(why, words);
+      const readToken = vi.fn().mockRejectedValue(noAnswer);
+
+      const token = await loadOrg('DEV', readToken).catch((err: unknown) => err);
+      mockAskSf.mockRejectedValue(noAnswer);
+      const display = await loadOrg('DEV', readToken).catch((err: unknown) => err);
+
+      for (const refusal of [token, display]) {
+        expect(refusal).toBeInstanceOf(SfSessionError);
+        expect((refusal as SfSessionError).code).toBe(code);
+        expect((refusal as SfSessionError).message).toMatch(said);
+        expect((refusal as SfSessionError).stack).toBe((refusal as SfSessionError).message);
+      }
+      expect(readToken).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('reads the org past a warning sf printed before its JSON', async () => {
+    mockAskSf.mockResolvedValue(
+      printed(
+        ' ›   Warning: @salesforce/cli update available.\n[WARN] plugin {old} is not used\n' +
+          JSON.stringify({
+            status: 0,
+            result: {
+              instanceUrl: 'https://example.my.salesforce.com',
+              username: 'user@example.com',
+            },
+          }),
+      ),
+    );
+
+    const org = await loadOrg('DEV', vi.fn().mockResolvedValue({ accessToken: LIVE_TOKEN }));
+
+    expect(org.username).toBe('user@example.com');
+  });
+
+  it('says an answer that is no JSON is none, without quoting it, where it ended on "Unexpected token"', async () => {
+    mockAskSf.mockResolvedValue(printed('Something sf never prints\n'));
+
+    const refusal = loadOrg('DEV', vi.fn());
+
+    await expect(refusal).rejects.toBeInstanceOf(SfSessionError);
+    await expect(refusal).rejects.toThrow(
+      'sf could not show DEV: "sf org display" ended without an error and printed 25 characters ' +
+        'that are no JSON answer.',
+    );
+    await expect(refusal).rejects.not.toThrow(/never prints/);
   });
 });
 
@@ -404,6 +469,17 @@ describe('the sf commands that load an org, counted with its first connection', 
     const sent = countRequests(makeConn(org));
 
     expect(sent()).toBe(3);
+  });
+
+  it('counts a display that ran twice to be read as the two requests it sent', async () => {
+    mockAskSf.mockResolvedValue({
+      ...printed(JSON.stringify({ result: { instanceUrl: 'https://example.my.salesforce.com' } })),
+      runs: 2,
+    });
+
+    const org = await loadOrg('TARGET-DEV', reading(1));
+
+    expect(countRequests(makeConn(org))()).toBe(3);
   });
 
   it('counts them once for the org loaded: a second connection of the same session starts at nothing', async () => {

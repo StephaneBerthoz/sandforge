@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
 
-vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }));
+vi.mock('../src/core/connection/sfRun.js', () => ({ askSf: vi.fn() }));
 
-import { execFileSync } from 'node:child_process';
+import { askSf } from '../src/core/connection/sfRun.js';
 import {
   endOfAThrow,
   executeOptions,
@@ -122,7 +122,7 @@ describe('sandforge-clone, its refusals and what they name', () => {
       stderr += String(chunk);
       return true;
     });
-    vi.mocked(execFileSync).mockImplementation(() => {
+    vi.mocked(askSf).mockImplementation(() => {
       throw new Error('sf org display reached');
     });
   });

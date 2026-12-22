@@ -9,23 +9,28 @@
 
 import { SF_CLI_INSTALL_URL, SF_CLI_MISSING_MESSAGE } from '@sandforge/shared';
 import { sfDocumentOf } from '../src/core/connection/sfDocument.js';
-import { sfIsMissing } from '../src/core/connection/SfNoAnswerError.js';
+import { SfNoAnswerError, sfIsMissing } from '../src/core/connection/SfNoAnswerError.js';
 import {
   noteRefusal,
   ORG_UNKNOWN,
   SESSION_REFUSED,
   SF_MISSING,
+  SF_SILENT,
+  SF_TIMEOUT,
   type NotedCode,
 } from './jsonFailure.js';
 
 export { sfIsMissing };
 
 /** What `sf` could not do for an alias, as `--json` codes it. */
-export type SfSessionCode = Extract<NotedCode, 'SF_MISSING' | 'ORG_UNKNOWN' | 'SESSION_REFUSED'>;
+export type SfSessionCode = Extract<
+  NotedCode,
+  'SF_MISSING' | 'SF_SILENT' | 'SF_TIMEOUT' | 'ORG_UNKNOWN' | 'SESSION_REFUSED'
+>;
 
 /**
  * Why `sf` could not show an org, said as what to do about it: the CLI is
- * missing, does not know the alias, or said why itself. `reason` leaves out
+ * missing, gave no answer, does not know the alias, or said why itself. `reason` leaves out
  * what was not done, which a command that relays it says in its own words;
  * the message says it of the org alone, which a verification reads after the
  * target it has already read.
@@ -56,14 +61,30 @@ export class SfSessionError extends Error {
  * JSON document `sf` prints on stdout and nobody read; and on "spawnSync sf
  * ENOENT" where the CLI is not installed.
  *
- * @param err - What `execFileSync` threw: its `stdout` and `stderr` hold what sf said.
+ * An `sf` that gave no answer at all is said as it is, with what to try: it
+ * says nothing of the org.
+ *
+ * @param err - What the run failed with: `stdout` and `stderr` hold what sf
+ *   said; or the {@link SfNoAnswerError} of an sf that said nothing.
  */
 export function sfDisplayFailure(
   alias: string,
   err: unknown,
   platform: NodeJS.Platform = process.platform,
 ): SfSessionError {
-  if (sfIsMissing(err, platform)) {
+  if (err instanceof SfNoAnswerError && err.why === 'silent') {
+    return new SfSessionError(alias, err.message, SF_SILENT);
+  }
+  if (err instanceof SfNoAnswerError && err.why === 'timeout') {
+    return new SfSessionError(
+      alias,
+      `${err.message}. Run "sf org display --target-org ${alias} --json" in a terminal: if it ` +
+        'takes as long there, look at the network or proxy it goes through and at what "sf ' +
+        'plugins" loads; if it answers there at once, run again.',
+      SF_TIMEOUT,
+    );
+  }
+  if (err instanceof SfNoAnswerError || sfIsMissing(err, platform)) {
     return new SfSessionError(
       alias,
       `${SF_CLI_MISSING_MESSAGE} SandForge reads each org through the Salesforce CLI: install it ` +

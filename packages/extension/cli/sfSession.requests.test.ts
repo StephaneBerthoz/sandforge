@@ -19,9 +19,8 @@ import type { Connection } from 'jsforce';
 /**
  * The `sf` CLI as CLI 2.150 answers, and each command run: `org display`
  * hides the token, `org auth show-access-token` gives it. The same answers
- * whichever way a command is run: by `execFileSync` for the session's
- * display, by `execFile` for the token's read, by `exec` for it under
- * Windows. No real `sf` runs.
+ * whichever way a command is run: by `execFile`, or by `exec` under Windows.
+ * No real `sf` runs.
  */
 const sf = vi.hoisted(() => {
   const ran: string[] = [];
@@ -39,15 +38,14 @@ const sf = vi.hoisted(() => {
     });
   };
   const module = {
-    execFileSync: (_file: string, args: readonly string[]) => answerOf(args.join(' ')),
     execFile: (
       _file: string,
       args: readonly string[],
       _options: unknown,
-      done: (err: Error | null, answer: { stdout: string; stderr: string }) => void,
+      done: (err: Error | null, stdout: string, stderr: string) => void,
     ) => {
       const stdout = answerOf(args.join(' '));
-      queueMicrotask(() => done(null, { stdout, stderr: '' }));
+      queueMicrotask(() => done(null, stdout, ''));
       return { pid: 4242 };
     },
     exec: (
@@ -62,7 +60,6 @@ const sf = vi.hoisted(() => {
   };
   return { ran, module };
 });
-vi.mock('node:child_process', () => sf.module);
 vi.mock('child_process', () => sf.module);
 
 import { countRequests, loadOrg, makeConn } from './sfSession.js';

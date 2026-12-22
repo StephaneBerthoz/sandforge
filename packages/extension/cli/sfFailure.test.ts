@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { SfNoAnswerError } from '../src/core/connection/SfNoAnswerError.js';
 import { failureAnswer } from './jsonFailure.js';
 import { SfSessionError, sfDisplayFailure, sfIsMissing } from './sfFailure.js';
 
-/** What `execFileSync` throws when `sf` ran and failed: its streams, as sf wrote them. */
+/** What a run of `sf` that failed is handed as: its streams, as sf wrote them. */
 function sfFailed(stdout: string, stderr = ''): Error {
   return Object.assign(new Error('Command failed: sf org display --target-org DEV --json'), {
     status: 1,
@@ -11,7 +12,7 @@ function sfFailed(stdout: string, stderr = ''): Error {
   });
 }
 
-/** What `execFileSync` throws when there is no `sf` to start. */
+/** What Node throws when there is no `sf` to start. */
 function noSf(): Error {
   return Object.assign(new Error('spawnSync sf ENOENT'), {
     code: 'ENOENT',
@@ -96,6 +97,30 @@ describe('what sf said when it could not show an org', () => {
         '"sf org login web --alias DEV", and run again. Nothing was read from DEV.',
     );
     expect(refusal.message).not.toMatch(/ENOENT/);
+  });
+
+  it('says an sf that gave no answer as it is, each with what to try, and nothing of the org', () => {
+    const silent = sfDisplayFailure(
+      'DEV',
+      new SfNoAnswerError('silent', '"sf org display" ended without an error and printed nothing.'),
+    );
+    const slow = sfDisplayFailure(
+      'DEV',
+      new SfNoAnswerError('timeout', 'sf did not answer within 30 s — check the Salesforce CLI'),
+    );
+    const none = sfDisplayFailure('DEV', new SfNoAnswerError('missing', 'no sf'));
+
+    expect([silent.code, slow.code, none.code]).toEqual(['SF_SILENT', 'SF_TIMEOUT', 'SF_MISSING']);
+    expect(silent.message).toBe(
+      '"sf org display" ended without an error and printed nothing. Nothing was read from DEV.',
+    );
+    expect(slow.message).toBe(
+      'sf did not answer within 30 s — check the Salesforce CLI. Run "sf org display ' +
+        '--target-org DEV --json" in a terminal: if it takes as long there, look at the network ' +
+        'or proxy it goes through and at what "sf plugins" loads; if it answers there at once, ' +
+        'run again. Nothing was read from DEV.',
+    );
+    expect(none.message).toMatch(/^Salesforce CLI \(sf\) not found on PATH\. .*npm install -g/);
   });
 
   it('knows sf missing on Windows, where cmd.exe starts and knows no sf, and only there', () => {

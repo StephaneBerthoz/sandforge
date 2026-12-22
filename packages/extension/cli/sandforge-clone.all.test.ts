@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { PassThrough, Writable } from 'node:stream';
 import type { Connection, DescribeSObjectResult } from 'jsforce';
 
-vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }));
+vi.mock('../src/core/connection/sfRun.js', () => ({ askSf: vi.fn() }));
 vi.mock('./sfSession.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./sfSession.js')>();
   return { ...actual, loadOrg: vi.fn(), makeConn: vi.fn() };
@@ -29,7 +29,7 @@ vi.mock('../src/modules/forge/ForgeRunRemoval.js', async (importOriginal) => {
   return { ...actual, removalOrg: vi.fn(actual.removalOrg) };
 });
 
-import { execFileSync } from 'node:child_process';
+import { askSf } from '../src/core/connection/sfRun.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { confirm } from './prompt.js';
 import {
@@ -454,7 +454,7 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
     vi.spyOn(console, 'error').mockImplementation((line: unknown) => {
       stderr.push(`${String(line)}\n`);
     });
-    vi.mocked(execFileSync).mockImplementation(() => {
+    vi.mocked(askSf).mockImplementation(() => {
       throw new Error('sf org display reached');
     });
   });
@@ -503,7 +503,7 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
       expect(() => parseArgs(argv(...extra))).toThrow(ExitCalled);
 
       expect(vi.mocked(process.exit)).toHaveBeenCalledWith(2);
-      expect(execFileSync).not.toHaveBeenCalled();
+      expect(askSf).not.toHaveBeenCalled();
       expect(stderr.join('')).toContain(
         `--depth all clones the whole org, and does not go with ${flag}: `,
       );
@@ -538,7 +538,7 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
         expect(() => parseArgs(argv('--template', template))).toThrow(ExitCalled);
         expect(vi.mocked(process.exit)).toHaveBeenCalledWith(2);
         expect(stderr.join('')).toContain('does not go with --template: a template holds');
-        expect(execFileSync).not.toHaveBeenCalled();
+        expect(askSf).not.toHaveBeenCalled();
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }

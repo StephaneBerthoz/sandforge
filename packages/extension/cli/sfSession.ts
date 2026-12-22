@@ -14,7 +14,7 @@
  * token comes from the extension's own CLI read.
  */
 
-import { execFileSync } from 'node:child_process';
+import { z } from 'zod';
 import jsforce from 'jsforce';
 import { HttpProxyTransport } from 'jsforce/lib/transport';
 import { expiredScratchDate } from '@sandforge/shared';
@@ -24,8 +24,11 @@ import {
   refreshTokenViaCli,
   type CliCredentials,
 } from '../src/core/connection/ConnectionHelper.js';
+import { sfDocumentOf } from '../src/core/connection/sfDocument.js';
+import { SfNoAnswerError } from '../src/core/connection/SfNoAnswerError.js';
+import { askSf, type SfAnswer } from '../src/core/connection/sfRun.js';
 import { SF_ALIAS_RE } from './commandLine.js';
-import { sfDisplayFailure } from './sfFailure.js';
+import { sfDisplayFailure, SfSessionError } from './sfFailure.js';
 import { proxyFor } from '../src/core/connection/proxyFor.js';
 import { startFirstCountAt } from '../src/core/precheck/orgKindLive.js';
 
@@ -53,7 +56,7 @@ export interface SfOrg {
 export type SfTokenReader = (alias: string) => Promise<CliCredentials>;
 
 /**
- * What `sf org display` sends the org: asked live, it asks the org for its
+ * What each run of `sf org display` sends the org: asked live, it asks the org for its
  * API versions once, which the org counts against its day. A scratch org's
  * display reads its Dev Hub too, on the Dev Hub's day, not the org's.
  */
@@ -66,20 +69,58 @@ const DISPLAY_REQUESTS = 1;
  */
 const sentLoading = new WeakMap<SfOrg, number>();
 
+/** The fields of `sf org display --json` a session is made of. */
+const shownSchema = z
+  .object({
+    id: z.unknown(),
+    instanceUrl: z.string().nullish(),
+    username: z.string().nullish(),
+    devHubId: z.unknown(),
+    status: z.unknown(),
+    expirationDate: z.unknown(),
+  })
+  .partial()
+  .loose();
+
 /**
- * Run `sf org display` for `alias`, its JSON document as `sf` printed it.
+ * What `sf org display` shows of `alias`, and how many times it ran to show
+ * it: twice where its first answer came through no pipe ({@link askSf}).
  *
- * @throws {SfSessionError} When `sf` is missing or answers with an error.
+ * @throws {SfSessionError} When `sf` is missing, gives no answer, or answers
+ *   with an error or with no JSON.
  */
-function displayOf(alias: string): string {
+async function displayOf(
+  alias: string,
+): Promise<{ shown: z.infer<typeof shownSchema>; runs: number }> {
+  let answer: SfAnswer;
   try {
-    return execFileSync('sf', ['org', 'display', '--target-org', alias, '--json'], {
-      encoding: 'utf8',
-      maxBuffer: 50 * 1024 * 1024,
-      shell: process.platform === 'win32',
-    });
+    answer = await askSf(['org', 'display', '--target-org', alias, '--json']);
   } catch (err: unknown) {
     throw sfDisplayFailure(alias, err);
+  }
+  const { stdout, stderr, runs, failure } = answer;
+  if (failure) {
+    throw sfDisplayFailure(alias, Object.assign(new Error(failure.message), { stdout, stderr }));
+  }
+  const document = sfDocumentOf(stdout);
+  if (document === undefined) {
+    throw new SfSessionError(
+      alias,
+      `sf could not show ${alias}: "sf org display" ended without an error and printed ` +
+        `${stdout.trim().length} characters that are no JSON answer. Run "sf org display ` +
+        `--target-org ${alias} --json" in a terminal to read them.`,
+    );
+  }
+  const shown = shownSchema.safeParse(document.result ?? {});
+  return { shown: shown.success ? shown.data : {}, runs };
+}
+
+/** `readToken` of `alias`, an `sf` that gave it no answer refused as its display is. */
+async function tokenOf(alias: string, readToken: SfTokenReader): Promise<CliCredentials> {
+  try {
+    return await readToken(alias);
+  } catch (err: unknown) {
+    throw err instanceof SfNoAnswerError ? sfDisplayFailure(alias, err) : err;
   }
 }
 
@@ -95,9 +136,9 @@ export async function loadOrg(
   alias: string,
   readToken: SfTokenReader = refreshTokenViaCli,
 ): Promise<SfOrg> {
-  // shell:true on Windows is required to resolve `.cmd` files but lets cmd.exe
-  // interpret metacharacters (`&`, `|`, `>`, `^`, `"`). Validate alias before
-  // passing — block any shell-injection vector via crafted CLI args.
+  // On Windows sf is sf.cmd, which only a shell starts, and cmd.exe acts on
+  // metacharacters (`&`, `|`, `>`, `^`, `"`): an alias that holds one is
+  // refused before anything runs.
   if (!SF_ALIAS_RE.test(alias)) {
     throw new Error(
       `Invalid SF org alias: "${alias}" (an alias or a username: letters, digits, _ . @ + and -, ` +
@@ -110,23 +151,12 @@ export async function loadOrg(
   // it whenever show-access-token did not answer, sending that sentence as the
   // token. The extension's read tries show-access-token first and takes
   // display's token only where it is a real one.
-  const json = displayOf(alias);
-  const parsed = JSON.parse(json) as {
-    result?: {
-      id?: unknown;
-      instanceUrl?: string;
-      username?: string;
-      devHubId?: unknown;
-      status?: unknown;
-      expirationDate?: unknown;
-    };
-  };
+  const { shown, runs } = await displayOf(alias);
   // A scratch org past its expiration date is gone: Salesforce deletes it. Its
   // stored token still reads as one, and the first call came back HTTP 420
   // with an HTML page on an expired one (2026-11-13), the display saying
   // "Deleted". No sign-in brings it back, so the message names what does.
-  const shown = parsed.result;
-  if (typeof shown?.devHubId === 'string' && shown.devHubId !== '') {
+  if (typeof shown.devHubId === 'string' && shown.devHubId !== '') {
     const expiredOn =
       typeof shown.expirationDate === 'string'
         ? expiredScratchDate(
@@ -142,10 +172,10 @@ export async function loadOrg(
       );
     }
   }
-  if (!parsed.result?.instanceUrl) {
+  if (!shown.instanceUrl) {
     throw new Error(`sf org display did not return a usable session for alias '${alias}'.`);
   }
-  const live = await readToken(alias);
+  const live = await tokenOf(alias, readToken);
   if (!isUsableAccessToken(live.accessToken)) {
     // A CI job has no browser for `sf org login web`, which was the one way
     // the message named: it signs in with a JWT or an auth URL.
@@ -158,20 +188,18 @@ export async function loadOrg(
   }
   const org: SfOrg = {
     alias,
-    username: parsed.result.username ?? '',
+    username: shown.username ?? '',
     // The instance the token was read for, which the CLI reports afresh.
-    instanceUrl: live.instanceUrl ?? parsed.result.instanceUrl,
+    instanceUrl: live.instanceUrl ?? shown.instanceUrl,
     accessToken: live.accessToken,
-    ...(typeof parsed.result.id === 'string' && parsed.result.id !== ''
-      ? { orgId: parsed.result.id }
-      : {}),
+    ...(typeof shown.id === 'string' && shown.id !== '' ? { orgId: shown.id } : {}),
     // The extension types a scratch org by the same word of the display
     // (`SfdxBridge.findOrg`).
-    ...(typeof parsed.result.devHubId === 'string' && parsed.result.devHubId !== ''
+    ...(typeof shown.devHubId === 'string' && shown.devHubId !== ''
       ? { scratch: true as const }
       : {}),
   };
-  sentLoading.set(org, DISPLAY_REQUESTS + Math.max(0, live.sfRequests ?? 0));
+  sentLoading.set(org, DISPLAY_REQUESTS * runs + Math.max(0, live.sfRequests ?? 0));
   return org;
 }
 

@@ -9,7 +9,7 @@ import {
   type ForgeRunToCode,
 } from '@sandforge/shared';
 
-vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }));
+vi.mock('../src/core/connection/sfRun.js', () => ({ askSf: vi.fn() }));
 
 import { parseArgs, wholeOrgRunConfig } from './sandforge-clone';
 import { forgeRunOfResource } from './env/kinds/forge';

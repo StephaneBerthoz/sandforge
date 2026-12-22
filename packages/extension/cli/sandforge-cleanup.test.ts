@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }));
+vi.mock('../src/core/connection/sfRun.js', () => ({ askSf: vi.fn() }));
 
 /** What the target runs on the objects a test's cleanup deletes: nothing, unless the test says. */
 const orgRuns = vi.hoisted(() => ({ objects: [] as unknown[] }));
@@ -32,13 +32,13 @@ vi.mock('./sfSession.js', async (importOriginal) => {
 });
 
 import type { Connection } from 'jsforce';
-import { execFileSync } from 'node:child_process';
+import { askSf } from '../src/core/connection/sfRun.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { SfSessionError } from './sfFailure.js';
 import { cleanupExitCode, cleanupSoql, main, sinceClause } from './sandforge-cleanup';
 import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 
-const mockExecFileSync = vi.mocked(execFileSync);
+const mockAskSf = vi.mocked(askSf);
 
 /** Thrown in place of `process.exit` so a test can read the code it was given. */
 class ExitCalled extends Error {
@@ -91,7 +91,7 @@ describe('sandforge-cleanup', () => {
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     // A valid invocation stops at the org lookup.
-    mockExecFileSync.mockImplementation(() => {
+    mockAskSf.mockImplementation(() => {
       throw new Error('sf org display reached');
     });
   });
@@ -116,7 +116,7 @@ describe('sandforge-cleanup', () => {
     ['an --objects name that is not an API name', argv('--objects', 'Bad Name')],
   ])('exits 2 on %s before the org is loaded', async (_label, args) => {
     expect(await run(args)).toBe(2);
-    expect(mockExecFileSync).not.toHaveBeenCalled();
+    expect(mockAskSf).not.toHaveBeenCalled();
     expect(stderr).not.toBe('');
   });
 
@@ -128,7 +128,7 @@ describe('sandforge-cleanup', () => {
     // Said as the refusal it is, exit 1: it was thrown to the line that prints FATAL.
     expect(result).toBe(1);
     expect(stderr).toContain('sf org display reached');
-    expect(mockExecFileSync).toHaveBeenCalledTimes(1);
+    expect(mockAskSf).toHaveBeenCalledTimes(1);
   });
 
   it('shows the command the script is really run with', async () => {
@@ -625,7 +625,7 @@ describe('sandforge-cleanup', () => {
     // Dropped without a word, it deleted for real.
     expect(await run(argv('--dry-run=true'))).toBe(2);
     expect(await run(argv('--dryrun'))).toBe(2);
-    expect(mockExecFileSync).not.toHaveBeenCalled();
+    expect(mockAskSf).not.toHaveBeenCalled();
     expect(stderr).toContain('"--dry-run=true" is not read: --dry-run takes no value');
   });
 });

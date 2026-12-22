@@ -5,13 +5,13 @@ import { join } from 'node:path';
 import type { Connection, DescribeSObjectResult } from 'jsforce';
 import type { ForgeConfig, ForgeGraph } from '@sandforge/shared';
 
-vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }));
+vi.mock('../src/core/connection/sfRun.js', () => ({ askSf: vi.fn() }));
 vi.mock('./sfSession.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./sfSession.js')>();
   return { ...actual, loadOrg: vi.fn(), makeConn: vi.fn() };
 });
 
-import { execFileSync } from 'node:child_process';
+import { askSf } from '../src/core/connection/sfRun.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { RELAYED_BY_VARIABLE } from './scriptRunner.js';
 import {
@@ -284,7 +284,7 @@ describe('sandforge-clone of whole tables', () => {
     vi.spyOn(console, 'error').mockImplementation((line: unknown) => {
       stderr.push(`${String(line)}\n`);
     });
-    vi.mocked(execFileSync).mockImplementation(() => {
+    vi.mocked(askSf).mockImplementation(() => {
       throw new Error('sf org display reached');
     });
   });
@@ -334,7 +334,7 @@ describe('sandforge-clone of whole tables', () => {
     ])('refuses %s with exit 2, before any org is reached', (_label, args) => {
       expect(() => parseArgs(args)).toThrow(ExitCalled);
       expect(vi.mocked(process.exit)).toHaveBeenCalledWith(2);
-      expect(execFileSync).not.toHaveBeenCalled();
+      expect(askSf).not.toHaveBeenCalled();
     });
 
     it('takes a template’s choices with the tables, its record or query aside, the flags over it', () => {
@@ -386,7 +386,7 @@ describe('sandforge-clone of whole tables', () => {
           },
           choicesFrom: { flag: '--template', path: template },
         });
-        expect(execFileSync).not.toHaveBeenCalled();
+        expect(askSf).not.toHaveBeenCalled();
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }

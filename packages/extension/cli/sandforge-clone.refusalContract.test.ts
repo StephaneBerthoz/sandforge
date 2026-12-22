@@ -11,9 +11,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
 
-vi.mock('node:child_process', async (original) => ({
-  ...(await original<typeof import('node:child_process')>()),
-  execFileSync: vi.fn(() => {
+vi.mock('../src/core/connection/sfRun.js', () => ({
+  askSf: vi.fn(() => {
     throw new Error('sf reached');
   }),
 }));

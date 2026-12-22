@@ -4,9 +4,9 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
 
-vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }));
+vi.mock('../src/core/connection/sfRun.js', () => ({ askSf: vi.fn() }));
 
-import { execFileSync } from 'node:child_process';
+import { askSf } from '../src/core/connection/sfRun.js';
 import {
   choicesLines,
   executeOptions,
@@ -24,7 +24,7 @@ import {
  * (--template), the flags over it.
  */
 
-const mockExecFileSync = vi.mocked(execFileSync);
+const mockAskSf = vi.mocked(askSf);
 
 /** Thrown in place of `process.exit` so a test can read the code it was given. */
 class ExitCalled extends Error {
@@ -143,7 +143,7 @@ beforeEach(() => {
   });
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   // A valid invocation stops at the first org lookup.
-  mockExecFileSync.mockImplementation(() => {
+  mockAskSf.mockImplementation(() => {
     throw new Error('sf org display reached');
   });
 });
@@ -243,7 +243,7 @@ describe('--config', () => {
     ],
   ])('exits 2 on a file holding %s, before any org is loaded', async (_label, content) => {
     expect(await run(argv('--record', RECORD, '--config', fileOf('bad.json', content)))).toBe(2);
-    expect(mockExecFileSync).not.toHaveBeenCalled();
+    expect(mockAskSf).not.toHaveBeenCalled();
     expect(stderr).toContain('--config');
   });
 
@@ -252,7 +252,7 @@ describe('--config', () => {
     expect(stderr).toContain('cannot read');
     const path = fileOf('clone.json', CONFIG);
     expect(await run(argv('--record', RECORD, '--config', path, '--template', path))).toBe(2);
-    expect(mockExecFileSync).not.toHaveBeenCalled();
+    expect(mockAskSf).not.toHaveBeenCalled();
   });
 
   it('reaches the org lookup with a valid file', async () => {
@@ -342,7 +342,7 @@ describe('--template', () => {
         '--object Account with --template',
     );
     expect(stderr).toContain('or --record to clone one record with its choices');
-    expect(mockExecFileSync).not.toHaveBeenCalled();
+    expect(mockAskSf).not.toHaveBeenCalled();
   });
 
   it('refuses files with --anonymize from the template until they are accepted as they are', async () => {

@@ -6,16 +6,13 @@ import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Connection, DescribeSObjectResult } from 'jsforce';
 
-vi.mock('node:child_process', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('node:child_process')>();
-  return { ...actual, execFileSync: vi.fn() };
-});
+vi.mock('../src/core/connection/sfRun.js', () => ({ askSf: vi.fn() }));
 vi.mock('./sfSession.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./sfSession.js')>();
   return { ...actual, loadOrg: vi.fn(), makeConn: vi.fn() };
 });
 
-import { execFileSync } from 'node:child_process';
+import { askSf } from '../src/core/connection/sfRun.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { main as cloneMain } from './sandforge-clone.js';
 import { SampleSourceOrg } from '../src/test/sampleSourceOrg.js';
@@ -419,7 +416,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   journalDir = mkdtempSync(join(tmpdir(), 'sandforge-mcp-clone-org-host-'));
   process.env['SANDFORGE_JOURNAL_DIR'] = journalDir;
-  vi.mocked(execFileSync).mockImplementation(() => {
+  vi.mocked(askSf).mockImplementation(() => {
     throw new Error('sf org display reached');
   });
 });

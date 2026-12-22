@@ -52,6 +52,7 @@ let folder: string;
 let home: string;
 let noSf: string;
 let fakeSf: string;
+let silentSf: string;
 let closedSf: string;
 let badUrlSf: string;
 
@@ -197,9 +198,12 @@ beforeAll(async () => {
   home = join(folder, 'home');
   noSf = join(folder, 'no-sf');
   fakeSf = join(folder, 'fake-sf');
+  silentSf = join(folder, 'silent-sf');
   closedSf = join(folder, 'closed-sf');
   badUrlSf = join(folder, 'bad-url-sf');
-  for (const dir of [home, noSf, fakeSf, closedSf, badUrlSf]) mkdirSync(dir, { recursive: true });
+  for (const dir of [home, noSf, fakeSf, silentSf, closedSf, badUrlSf]) {
+    mkdirSync(dir, { recursive: true });
+  }
   // What sf prints, exit 1, for an alias it does not know.
   writeFileSync(
     join(fakeSf, 'sf'),
@@ -207,6 +211,9 @@ beforeAll(async () => {
       '"message":"No authorization information found for SRC."}\'\nexit 1\n',
   );
   chmodSync(join(fakeSf, 'sf'), 0o755);
+  // An sf that ends well and says nothing, to a pipe or to a file.
+  writeFileSync(join(silentSf, 'sf'), '#!/bin/sh\nexit 0\n');
+  chmodSync(join(silentSf, 'sf'), 0o755);
   // An org sf shows at a port of this machine nothing listens on, or at no URL
   // at all: the first request fails, after its retries or at once, and the
   // script ends on that error and its stack.
@@ -334,6 +341,40 @@ describe('a script that ends on a failure with --json', () => {
         refused: {
           code: 'ORG_UNKNOWN',
           message: expect.stringMatching(/^sf does not know SRC: .* Nothing was read from SRC\.$/),
+        },
+      });
+    },
+    STARTS_WITHIN,
+  );
+
+  it.skipIf(process.platform === 'win32')(
+    'answers SF_SILENT for an sf that ends well and prints nothing, with no stack, where the clone ended on "Unexpected end of JSON input"',
+    async () => {
+      const ran = await run(
+        'clone',
+        [
+          '--record',
+          '001000000000001AAA',
+          '--source',
+          'SRC',
+          '--target',
+          'DEV',
+          '--dry-run',
+          '--json',
+        ],
+        silentSf,
+      );
+
+      expect(ran.code, ran.stderr).toBe(1);
+      expect(ran.stderr).not.toMatch(/FATAL|\n\s+at /);
+      expect(JSON.parse(ran.stdout)).toEqual({
+        tool: 'sandforge-clone',
+        exitCode: 1,
+        refused: {
+          code: 'SF_SILENT',
+          message: expect.stringMatching(
+            /^"sf org display" ended without an error and printed nothing in .*Run with its output sent to a file, it ended with exit code 0 .* Nothing was read from SRC\.$/,
+          ),
         },
       });
     },

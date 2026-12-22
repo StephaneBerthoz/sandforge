@@ -6,7 +6,7 @@ import type { Connection, DescribeSObjectResult } from 'jsforce';
 import type { WholeOrgSample, WholeOrgSampleResult } from '@sandforge/shared';
 import type { WholeOrgConfirmation } from '../src/core/precheck/ProductionGuard.js';
 
-vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }));
+vi.mock('../src/core/connection/sfRun.js', () => ({ askSf: vi.fn() }));
 vi.mock('./sfSession.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./sfSession.js')>();
   return { ...actual, loadOrg: vi.fn(), makeConn: vi.fn() };
@@ -16,7 +16,7 @@ vi.mock('./prompt.js', async (importOriginal) => {
   return { ...actual, confirm: vi.fn() };
 });
 
-import { execFileSync } from 'node:child_process';
+import { askSf } from '../src/core/connection/sfRun.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import {
   cliRunSetup,
@@ -398,7 +398,7 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation((line: unknown) => {
     stderr.push(`${String(line)}\n`);
   });
-  vi.mocked(execFileSync).mockImplementation(() => {
+  vi.mocked(askSf).mockImplementation(() => {
     throw new Error('sf org display reached');
   });
 });
@@ -419,7 +419,7 @@ function dryRunPlans(): string[] {
 function refusedOnTheLine(args: string[]): string {
   expect(() => parseArgs(args)).toThrow(ExitCalled);
   expect(vi.mocked(process.exit)).toHaveBeenCalledWith(2);
-  expect(execFileSync).not.toHaveBeenCalled();
+  expect(askSf).not.toHaveBeenCalled();
   expect(loadOrg).not.toHaveBeenCalled();
   return stderr.join('');
 }

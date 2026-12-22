@@ -3,14 +3,14 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Connection, DescribeSObjectResult } from 'jsforce';
 
-vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }));
+vi.mock('../src/core/connection/sfRun.js', () => ({ askSf: vi.fn() }));
 // The sessions stay the real ones unless a test gives the orgs it runs against.
 vi.mock('./sfSession.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./sfSession.js')>();
   return { ...actual, loadOrg: vi.fn(actual.loadOrg), makeConn: vi.fn(actual.makeConn) };
 });
 
-import { execFileSync } from 'node:child_process';
+import { askSf } from '../src/core/connection/sfRun.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { selectRows, type FakeRow } from '../src/test/fakeSoql.js';
 import { READ_AS_SOQL } from '../src/core/metadata/readAs.js';
@@ -39,7 +39,7 @@ import type { ExecutionSummary, ForgeProgressEvent } from '../src/modules/forge/
 import { SHORT_TEXTS_LINE } from '../src/modules/forge/ForgeAnonymizer.js';
 import type { ForgeGap, ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
 
-const mockExecFileSync = vi.mocked(execFileSync);
+const mockAskSf = vi.mocked(askSf);
 
 /** Thrown in place of `process.exit` so a test can read the code it was given. */
 class ExitCalled extends Error {
@@ -96,7 +96,7 @@ describe('sandforge-clone flag validation', () => {
     });
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
     // A valid invocation stops at the first org lookup.
-    mockExecFileSync.mockImplementation(() => {
+    mockAskSf.mockImplementation(() => {
       throw new Error('sf org display reached');
     });
   });
@@ -131,14 +131,14 @@ describe('sandforge-clone flag validation', () => {
     ['a --max-records-per-object that is not a number', argv('--max-records-per-object', 'all')],
   ])('exits 2 on %s before any org is loaded', async (_label, args) => {
     expect(await run(args)).toBe(2);
-    expect(mockExecFileSync).not.toHaveBeenCalled();
+    expect(mockAskSf).not.toHaveBeenCalled();
     expect(stderr).not.toBe('');
   });
 
   it('refuses --depth all given a record, which a clone of the whole org starts from none of, before any org is loaded', async () => {
     expect(await run(argv('--depth', 'all'))).toBe(2);
 
-    expect(mockExecFileSync).not.toHaveBeenCalled();
+    expect(mockAskSf).not.toHaveBeenCalled();
     expect(stderr).toBe(
       '--depth all clones the whole org, and does not go with --record: it starts from no record.\n',
     );
@@ -153,7 +153,7 @@ describe('sandforge-clone flag validation', () => {
   it('refuses --files with --anonymize until the files are accepted as they are', async () => {
     expect(await run(argv('--anonymize', '--files'))).toBe(2);
 
-    expect(mockExecFileSync).not.toHaveBeenCalled();
+    expect(mockAskSf).not.toHaveBeenCalled();
     expect(stderr).toContain('--files-as-is');
     expect(stderr).toContain('copied as they are');
   });
@@ -225,7 +225,7 @@ describe('sandforge-clone flag validation', () => {
 
     expect(result).toBeInstanceOf(Error);
     expect((result as Error).message).toContain('sf org display reached');
-    expect(mockExecFileSync).toHaveBeenCalledTimes(1);
+    expect(mockAskSf).toHaveBeenCalledTimes(1);
   });
 });
 

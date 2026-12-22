@@ -17,7 +17,7 @@ import type { WholeOrgSample, WholeOrgSampleResult } from '@sandforge/shared';
 import type { ExecutionSummary } from '../src/modules/forge/ForgeExecutor.js';
 import type { WholeOrgConfirmation } from '../src/core/precheck/ProductionGuard.js';
 
-vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }));
+vi.mock('../src/core/connection/sfRun.js', () => ({ askSf: vi.fn() }));
 vi.mock('./sfSession.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./sfSession.js')>();
   return { ...actual, loadOrg: vi.fn(), makeConn: vi.fn() };
@@ -27,7 +27,7 @@ vi.mock('./prompt.js', async (importOriginal) => {
   return { ...actual, confirm: vi.fn() };
 });
 
-import { execFileSync } from 'node:child_process';
+import { askSf } from '../src/core/connection/sfRun.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import {
   cliRunSetup,
@@ -480,7 +480,7 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation((line: unknown) => {
     stderr.push(`${String(line)}\n`);
   });
-  vi.mocked(execFileSync).mockImplementation(() => {
+  vi.mocked(askSf).mockImplementation(() => {
     throw new Error('sf org display reached');
   });
 });
@@ -625,7 +625,7 @@ describe('the command line of a sample of the whole org', () => {
 
     expect(vi.mocked(process.exit)).toHaveBeenCalledWith(2);
     expect(stderr.join('')).toContain(`${flag} goes with --depth all --fit share`);
-    expect(execFileSync).not.toHaveBeenCalled();
+    expect(askSf).not.toHaveBeenCalled();
   });
 
   it('refuses --fit share without --depth all, exit 2: a walk reads what it reaches', () => {
@@ -681,7 +681,7 @@ describe('the command line of a sample of the whole org', () => {
 
     expect(vi.mocked(process.exit)).toHaveBeenCalledWith(2);
     expect(stderr.join('')).toContain(words);
-    expect(execFileSync).not.toHaveBeenCalled();
+    expect(askSf).not.toHaveBeenCalled();
   });
 
   it('refuses --max with --depth all in words that name --fit share', () => {

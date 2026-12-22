@@ -19,9 +19,10 @@
  * - the one of a `refused (CODE): message` line the script ended on, its own,
  *   the first of them when it ended on several;
  * - the one a common helper noted as it said why it ended the run: `USAGE`
- *   for a word of the line it does not read, `SF_MISSING`, `ORG_UNKNOWN` and
- *   `SESSION_REFUSED` for an org sf could not show, `PRODUCTION_TARGET` and
- *   `ORG_UNTYPED` for an org a write or a delete is refused on;
+ *   for a word of the line it does not read, `SF_MISSING`, `SF_SILENT`,
+ *   `SF_TIMEOUT`, `ORG_UNKNOWN` and `SESSION_REFUSED` for an org sf could not
+ *   show, `PRODUCTION_TARGET` and `ORG_UNTYPED` for an org a write or a delete
+ *   is refused on;
  * - by the exit codes' table (`exitCodes.ts`): exit 2 is a bad command line,
  *   `USAGE`, or a question with no terminal to answer it, `NO_TERMINAL`; a
  *   stop signal's code is `STOPPED`;
@@ -48,6 +49,10 @@ import { STOP_SIGNALS, stopExitCode } from './stopSignals.js';
 export const USAGE = 'USAGE';
 /** The Salesforce CLI is not installed, or not on the PATH. */
 export const SF_MISSING = 'SF_MISSING';
+/** The Salesforce CLI ended without an error and printed nothing, on its pipe or to a file. */
+export const SF_SILENT = 'SF_SILENT';
+/** The Salesforce CLI was stopped at the time it is given to answer. */
+export const SF_TIMEOUT = 'SF_TIMEOUT';
 /** sf does not know the alias. */
 export const ORG_UNKNOWN = 'ORG_UNKNOWN';
 /** sf knows the alias and gave no session for it: its own words say why. */
@@ -67,6 +72,8 @@ const FAILED = 'FAILED';
 export type NotedCode =
   | typeof USAGE
   | typeof SF_MISSING
+  | typeof SF_SILENT
+  | typeof SF_TIMEOUT
   | typeof ORG_UNKNOWN
   | typeof SESSION_REFUSED
   | typeof PRODUCTION_TARGET

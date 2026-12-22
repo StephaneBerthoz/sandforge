@@ -5,13 +5,13 @@ import { join } from 'node:path';
 import type { Connection } from 'jsforce';
 import type { ForgeGraph, ForgeRunVerification } from '@sandforge/shared';
 
-vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }));
+vi.mock('../src/core/connection/sfRun.js', () => ({ askSf: vi.fn() }));
 vi.mock('./sfSession.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./sfSession.js')>();
   return { ...actual, loadOrg: vi.fn(), makeConn: vi.fn() };
 });
 
-import { execFileSync } from 'node:child_process';
+import { askSf } from '../src/core/connection/sfRun.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { typedWord } from './invocation.js';
 import {
@@ -122,7 +122,7 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation((line: unknown) => {
     stderr.push(`${String(line)}\n`);
   });
-  vi.mocked(execFileSync).mockImplementation(() => {
+  vi.mocked(askSf).mockImplementation(() => {
     throw new Error('sf org display reached');
   });
   vi.mocked(loadOrg).mockRejectedValue(new Error('an org was reached'));
@@ -273,7 +273,7 @@ describe('the command line of a clone from records', () => {
     expect(cloneInputLine(args)).toBe(`query=${ENERGY} ORDER BY CreatedDate DESC LIMIT 50`);
     // Its WHERE chooses the roots, and filters no read of their object.
     expect(args.objectSoqlFilters).toEqual({});
-    expect(execFileSync).not.toHaveBeenCalled();
+    expect(askSf).not.toHaveBeenCalled();
   });
 
   it('reads --record given more than once as the records named, each once, the first the record discovery starts from', () => {
@@ -339,7 +339,7 @@ describe('the command line of a clone from records', () => {
   ])('refuses %s with exit 2, before any org is reached', (_label, args) => {
     expect(() => parseArgs(args)).toThrow(ExitCalled);
     expect(vi.mocked(process.exit)).toHaveBeenCalledWith(2);
-    expect(execFileSync).not.toHaveBeenCalled();
+    expect(askSf).not.toHaveBeenCalled();
   });
 
   it('says what a query cannot choose by, under its code, and what to give instead', () => {

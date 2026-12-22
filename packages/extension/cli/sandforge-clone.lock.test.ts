@@ -3,13 +3,13 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }));
+vi.mock('../src/core/connection/sfRun.js', () => ({ askSf: vi.fn() }));
 vi.mock('./sfSession.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./sfSession.js')>();
   return { ...actual, loadOrg: vi.fn(), makeConn: vi.fn() };
 });
 
-import { execFileSync } from 'node:child_process';
+import { askSf } from '../src/core/connection/sfRun.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { main } from './sandforge-clone';
 import { nodeRunJournal } from '../src/modules/forge/ForgeRunJournal.js';
@@ -102,7 +102,7 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation((line: unknown) => {
     stderr.push(`${String(line)}\n`);
   });
-  vi.mocked(execFileSync).mockImplementation(() => {
+  vi.mocked(askSf).mockImplementation(() => {
     throw new Error('sf org display reached');
   });
   vi.mocked(loadOrg).mockRejectedValue(new Error('an org was reached'));

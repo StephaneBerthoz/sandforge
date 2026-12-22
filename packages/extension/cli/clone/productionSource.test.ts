@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { Connection } from 'jsforce';
 
-vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }));
+vi.mock('../../src/core/connection/sfRun.js', () => ({ askSf: vi.fn() }));
 
 import { parseArgs } from './args';
 import { typeOrg, type TypedOrg } from './remove';

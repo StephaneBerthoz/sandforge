@@ -2,13 +2,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Connection } from 'jsforce';
 import type { ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
 
-vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }));
+vi.mock('../src/core/connection/sfRun.js', () => ({ askSf: vi.fn() }));
 vi.mock('../src/core/connection/ConnectionHelper.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/core/connection/ConnectionHelper.js')>()),
   refreshTokenViaCli: vi.fn(),
 }));
 
-import { execFileSync } from 'node:child_process';
+import { askSf } from '../src/core/connection/sfRun.js';
 import { refreshTokenViaCli } from '../src/core/connection/ConnectionHelper.js';
 import {
   buildExecutorDeps,
@@ -29,18 +29,19 @@ describe('loadSfOrgs', () => {
     vi.clearAllMocks();
     // The `sf` CLI as CLI 2.150 answers: `org display` with the placeholder
     // where the token was, and any other command failing.
-    vi.mocked(execFileSync).mockImplementation(((_file: string, args: readonly string[]) => {
+    vi.mocked(askSf).mockImplementation(async (args) => {
       if (args.includes('display')) {
-        return JSON.stringify({
+        const stdout = JSON.stringify({
           result: {
             accessToken: PLACEHOLDER,
             instanceUrl: 'https://example.my.salesforce.com',
             username: 'user@example.com',
           },
         });
+        return { stdout, stderr: '', runs: 1 };
       }
       throw new Error('not answered');
-    }) as unknown as typeof execFileSync);
+    });
     vi.mocked(refreshTokenViaCli).mockResolvedValue({
       accessToken: LIVE_TOKEN,
       instanceUrl: 'https://example.my.salesforce.com',
