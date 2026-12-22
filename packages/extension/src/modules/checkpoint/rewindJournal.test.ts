@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -1356,6 +1357,50 @@ describe('the journals of earlier rewinds', () => {
     });
     await resumed.close();
     expect(resumed.rewindId).toBe(otherStopped);
+  });
+
+  it('deletes, and names, the journal of a rewind stopped part way once its checkpoint’s next rewind started afresh after another checkpoint’s, as nothing takes it up or undoes it any more', async () => {
+    const other = await store.create(ORG_ID, OTHER_CHECKPOINT);
+    const stopped = await rewindOf(folder, '10:00:00', 'open');
+    const between = await rewindOf(other, '10:30:00', 'end');
+    // The org was rewound to the other checkpoint since: this one starts afresh.
+    const afresh = await openRewindJournal({
+      folder,
+      lock,
+      startedAt: TR_LATER,
+      userId: MEMORY_ORG_USER,
+      otherRewindId: between,
+      now: at('11:00:00'),
+    });
+    await afresh.keep('Account', [{ Id: account(1), Name: 'As the other left it' }]);
+    await afresh.end();
+    await afresh.close();
+    expect(afresh.rewindId).not.toBe(stopped);
+    await store.write(
+      checkpointFile(CHECKPOINT_ID, 'Before UAT', {
+        rewindId: afresh.rewindId,
+        undoUntil: '2026-11-06T11:00:00.000Z',
+        endedAt: '2026-10-22T11:05:00.000Z',
+      }),
+    );
+    await store.write(
+      checkpointFile(OTHER_CHECKPOINT, 'Baseline', {
+        rewindId: between,
+        undoUntil: '2026-11-06T10:30:00.000Z',
+        endedAt: '2026-10-22T10:35:00.000Z',
+      }),
+    );
+
+    const removed = await removeEarlierJournals(store, lock, {
+      checkpointId: CHECKPOINT_ID,
+      rewindId: afresh.rewindId,
+    });
+
+    expect(removed).toEqual([
+      { checkpointId: OTHER_CHECKPOINT, name: 'Baseline', rewindId: between },
+      { checkpointId: CHECKPOINT_ID, name: 'Before UAT', rewindId: stopped },
+    ]);
+    expect(readdirSync(folder.rewindsDir)).toEqual([afresh.rewindId]);
   });
 
   it('keeps the org’s last rewind, which Undo reaches, when the rewind that ended is an earlier one taken up', async () => {

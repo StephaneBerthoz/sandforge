@@ -1982,6 +1982,17 @@ describe('rewindOrg: stopped, and taken up again', () => {
     );
     expect(offered).toEqual([[t.checkpoint.checkpointId, again.rewindId]]);
     expect(again.rewindId).not.toBe(stopped.rewindId);
+    // Taken up and undone no more, the stopped rewind's journal, which holds
+    // the values it wrote over, goes with the other's, each named.
+    expect(again.removedJournals).toEqual([
+      { checkpointId: t.checkpoint.checkpointId, name: 'Before UAT', rewindId: stopped.rewindId },
+      {
+        checkpointId: beside.checkpoint.checkpointId,
+        name: 'After the import',
+        rewindId: other.rewindId,
+      },
+    ]);
+    expect(readdirSync(t.folder.rewindsDir)).toEqual([again.rewindId]);
     clock.now += 60_000;
     await undone(t, again.rewindId);
     expect(stateOf(t.org).live).toEqual(afterOther.live);

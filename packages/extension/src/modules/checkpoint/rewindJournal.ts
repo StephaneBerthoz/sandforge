@@ -1797,11 +1797,14 @@ export interface EarlierJournalRemoved {
  * rewind, in a pipeline that rewinds a checkpoint it keeps for good.
  *
  * Kept: the rewind that ended, the org's last rewind, which Undo reaches, and
- * a journal still open — a rewind stopped part way, which the next rewind of
- * its checkpoint takes up unless another checkpoint was rewound to since. So is a journal that cannot be read, which no
- * rewind starts over (`openRewindJournal`), a folder that holds no journal
- * yet, and what a damaged checkpoint holds, deleted with it. Run under the
- * org's lock, held for the rewind.
+ * a journal still open that its checkpoint names its last rewind — a rewind
+ * stopped part way, which the next rewind of its checkpoint takes up unless
+ * another checkpoint was rewound to since. One still open that its checkpoint
+ * no longer names, its next rewind having started afresh, goes with the
+ * others. Kept as well: a journal that cannot be read, which no rewind starts
+ * over (`openRewindJournal`), a folder that holds no journal yet, and what a
+ * damaged checkpoint holds, deleted with it. Run under the org's lock, held
+ * for the rewind.
  *
  * @param ended - The rewind that ended, and the checkpoint it rewound to.
  * @returns Each journal deleted, to be named as the sweep names what it deletes.
@@ -1836,7 +1839,9 @@ export async function removeEarlierJournals(
       const journal = await keptJournal(folder, rewindId).catch(() => undefined);
       if (journal === undefined) continue;
       const open = journal.facts.endedAt === undefined && journal.facts.undos.length === 0;
-      if (open) continue;
+      // Open, it is kept while its checkpoint names it its last rewind: past
+      // that, no rewind takes it up and Undo never reaches it.
+      if (open && checkpoint.lastRewind?.rewindId === rewindId) continue;
       await rm(rewindDirOf(folder, rewindId), { recursive: true, force: true });
       removed.push({ checkpointId: folder.checkpointId, name: checkpoint.name, rewindId });
     }

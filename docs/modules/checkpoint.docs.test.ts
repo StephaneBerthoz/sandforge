@@ -1157,8 +1157,13 @@ describe('docs/modules/checkpoint.md', () => {
         'of its earlier rewinds, which hold the values they wrote over, are deleted, each named in ' +
         "the log and in the command's output -- but for one stopped part way, which the next " +
         'rewind of its checkpoint takes up, unless the org was rewound to another checkpoint ' +
-        'since: that next one then starts afresh, and its Undo gives the org back as the other ' +
-        'left it.',
+        'since: that next one then starts afresh, its Undo gives the org back as the other left ' +
+        'it, and the journal of the stopped one is deleted with the others as it ends.',
+    );
+    // Anchor: an open journal its checkpoint no longer names its last rewind
+    // is neither taken up nor undone, and goes with the others.
+    expect(JOURNAL).toContain(
+      'if (open && checkpoint.lastRewind?.rewindId === rewindId) continue;',
     );
     // Read as: they pile up until the checkpoint goes.
     expect(DOC).not.toContain('the journals of earlier rewinds stay with their checkpoint');
