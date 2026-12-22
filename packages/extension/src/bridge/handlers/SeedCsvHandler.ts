@@ -72,7 +72,7 @@ import {
 } from './SeedOpsHandler.js';
 import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
 import { CsvValidator } from '../../modules/seed/CsvValidator.js';
-import { csvCellValue } from '../../modules/seed/csvCells.js';
+import { csvCellValue, csvRowsToSend } from '../../modules/seed/csvCells.js';
 import type { DescribeField } from '../../modules/seed/describeField.js';
 import { BulkDataWriter } from '../../modules/sync/BulkDataWriter.js';
 import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
@@ -862,9 +862,10 @@ export class SeedCsvHandler implements DomainHandler {
           : {}),
       });
 
-      const writeRecords = parsed.records.map((row) =>
-        buildSalesforceRecord(row, parsed.columnMappings),
-      );
+      // A row the check found a misread cell in, sent on with Proceed Anyway,
+      // is refused here on its own, and counted with those the org refuses.
+      const { rows, refused: notSent } = csvRowsToSend(parsed.records, parsed.columnMappings);
+      const writeRecords = rows.map((row) => buildSalesforceRecord(row, parsed.columnMappings));
       // Every row's email addresses and phone numbers made unreachable as it
       // goes, the field an upsert matches on left as the file holds it.
       contactPoints.neutralize(writeRecords);
@@ -907,7 +908,7 @@ export class SeedCsvHandler implements DomainHandler {
           () => abortController.signal.aborted,
           this.deps.log,
         );
-        outcomes = sent.outcomes;
+        outcomes = [...sent.outcomes, ...notSent];
         cancelled = sent.cancelled;
       }
 

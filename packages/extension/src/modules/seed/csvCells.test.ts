@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { csvCellValue, misreadCsvCell } from './csvCells.js';
+import { csvCellValue, csvRowsToSend, misreadCsvCell } from './csvCells.js';
 
 describe('csvCellValue', () => {
   it('writes a number field’s cell as a number, and leaves as text what is none', () => {
@@ -77,5 +77,34 @@ describe('misreadCsvCell', () => {
     ['10:30', 'time'],
   ])('takes %j for a %s field', (cell, type) => {
     expect(misreadCsvCell(cell, type)).toBeUndefined();
+  });
+});
+
+describe('csvRowsToSend', () => {
+  it('keeps back a row with a cell its field cannot read, once, and names no value', () => {
+    const mapping = (csvHeader: string, sfFieldType: string) => ({
+      csvHeader,
+      sfFieldApiName: csvHeader === 'Notes' ? '' : `${csvHeader}__c`,
+      sfFieldType,
+      sfFieldLength: 0,
+    });
+    const good = { Seats: '4', Due: 'null', Notes: 'x' };
+
+    expect(
+      csvRowsToSend(
+        [good, { Seats: 'four', Due: '31/12/2026' }, { Due: '' }],
+        [mapping('Seats', 'int'), mapping('Due', 'date'), mapping('Notes', 'int')],
+      ),
+    ).toEqual({
+      rows: [good, { Due: '' }],
+      refused: [
+        {
+          success: false,
+          errors: [
+            'Row 2 was not sent: its column "Seats" takes a number with a dot and no spaces, such as 1234.56.',
+          ],
+        },
+      ],
+    });
   });
 });

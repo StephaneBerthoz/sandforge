@@ -1,22 +1,9 @@
-import type {
-  CsvCellForm,
-  CsvColumnMapping,
-  CsvValidationError,
-  CsvValidationResult,
-} from '@sandforge/shared';
-import { misreadCsvCell } from './csvCells.js';
+import type { CsvColumnMapping, CsvValidationError, CsvValidationResult } from '@sandforge/shared';
+import { CELL_FORM_WORDS, misreadCsvCell } from './csvCells.js';
 import type { DescribeField } from './describeField.js';
 
 /** The errors listed, at most: past them they are counted alone. */
 const MAX_LISTED_ERRORS = 100;
-
-/** Each form a field takes its cells in, in words. */
-const FORM_WORDS: Readonly<Record<CsvCellForm, string>> = {
-  number: 'a number with a dot and no spaces, such as 1234.56',
-  date: 'a date as year-month-day, such as 2026-12-31',
-  datetime: 'a date and time such as 2026-12-31T14:30:00Z',
-  checkbox: 'true or false',
-};
 
 /** The values a picklist takes, or undefined for a field that lists none. */
 function listedValues(field: DescribeField): ReadonlySet<string> | undefined {
@@ -104,7 +91,7 @@ export class CsvValidator {
           report({
             ...at,
             errorType: 'type_mismatch',
-            message: `Field "${mapping.sfFieldApiName}" takes ${FORM_WORDS[expected]}, got "${value}"`,
+            message: `Field "${mapping.sfFieldApiName}" takes ${CELL_FORM_WORDS[expected]}, got "${value}"`,
             expected,
             value,
           });

@@ -157,4 +157,27 @@ describe('SeedCsvHandler — the columns of a real describe', () => {
       ['Reviewed__c', 'checkbox'],
     ]);
   });
+
+  it('sends the good rows of a file with a misread cell, and counts that row as failed, unsent', async () => {
+    // One such cell may have the org refuse the call that holds it whole.
+    const good = { CloseDate: '2026-12-31', Reviewed__c: 'no' };
+    const payload = await importOf([
+      { Name: 'First', Amount: '10', ...good },
+      { Name: 'Second', Amount: '12,5', ...good },
+      { Name: 'Third', Amount: '', ...good },
+    ]);
+
+    await handler.handle(message('seed:csv:execute', payload));
+    await vi.waitFor(() => expect(posted('seed:csv:execute:response')).toHaveLength(1));
+
+    const sent = writer.insert.mock.calls.flatMap(([, rows]) => rows as { Name: string }[]);
+    expect(sent.map((row) => row.Name)).toEqual(['First', 'Third']);
+    expect(posted('seed:csv:execute:response')[0].payload).toMatchObject({
+      insertedCount: 2,
+      failedCount: 1,
+      errors: [
+        'Row 2 was not sent: its column "Amount" takes a number with a dot and no spaces, such as 1234.56.',
+      ],
+    });
+  });
 });

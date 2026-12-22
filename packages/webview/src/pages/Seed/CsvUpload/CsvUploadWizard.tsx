@@ -346,7 +346,7 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
                     data-testid="csv-unlisted-values"
                   >
                     {t('seed.csv.wizard.unlistedValues', {
-                      count: unlisted.reduce((total, { count }) => total + count, 0),
+                      count: csv.validationResult?.warningCount,
                       fields: unlisted.map(({ field }) => field).join(', '),
                     })}
                   </p>

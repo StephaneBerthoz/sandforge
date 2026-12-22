@@ -5,7 +5,15 @@
  * written as it was read.
  */
 
-import type { CsvCellForm } from '@sandforge/shared';
+import type { CsvCellForm, CsvColumnMapping } from '@sandforge/shared';
+
+/** Each form a field takes its cells in, in words. */
+export const CELL_FORM_WORDS: Readonly<Record<CsvCellForm, string>> = {
+  number: 'a number with a dot and no spaces, such as 1234.56',
+  date: 'a date as year-month-day, such as 2026-12-31',
+  datetime: 'a date and time such as 2026-12-31T14:30:00Z',
+  checkbox: 'true or false',
+};
 
 /** The field types whose cells are sent as numbers. */
 const NUMBER_FIELD_TYPES: ReadonlySet<string> = new Set([
@@ -80,4 +88,41 @@ export function misreadCsvCell(cell: string, fieldType: string): CsvCellForm | u
   if (type === 'boolean') return checkboxOf(cell) === undefined ? 'checkbox' : undefined;
   if (type === 'date' || type === 'datetime') return isIsoDate(cell) ? undefined : type;
   return undefined;
+}
+
+/** An import's rows as Proceed Anyway leaves them: those to send, and those kept back. */
+export interface CsvRowsToSend {
+  rows: Record<string, string>[];
+  /** An outcome for each row kept back, naming the row and the column: never the value. */
+  refused: { success: false; errors: string[] }[];
+}
+
+/**
+ * Keep back the rows with a cell its field could not read. The org may refuse
+ * a whole call for one of them, and the good rows sent beside it with it.
+ */
+export function csvRowsToSend(
+  records: readonly Record<string, string>[],
+  mappings: readonly CsvColumnMapping[],
+): CsvRowsToSend {
+  const rows: CsvRowsToSend['rows'] = [];
+  const refused: CsvRowsToSend['refused'] = [];
+  records.forEach((record, index) => {
+    for (const { csvHeader, sfFieldApiName, sfFieldType } of mappings) {
+      const cell = record[csvHeader] ?? '';
+      if (!sfFieldApiName || cell === '' || cell === 'null') continue;
+      const expected = misreadCsvCell(cell, sfFieldType);
+      if (!expected) continue;
+      refused.push({
+        success: false,
+        errors: [
+          `Row ${index + 1} was not sent: its column "${csvHeader}" takes ` +
+            `${CELL_FORM_WORDS[expected]}.`,
+        ],
+      });
+      return;
+    }
+    rows.push(record);
+  });
+  return { rows, refused };
 }
