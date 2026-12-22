@@ -112,6 +112,7 @@ import {
   wouldBeRefusedLine,
   type RunRefusal,
 } from './runRefused.js';
+import { realRunWords, sayDryRunVerdict, type DryRunVerdict } from './dryRunVerdict.js';
 import { productionTargetRefusal, type TypedTarget } from './targetKind.js';
 import { relayTakes } from './relayWords.js';
 import { commandOf, typedWord } from './invocation.js';
@@ -1007,6 +1008,33 @@ export function runWouldBeRefused(
     ) ||
     counted.some((o) => o.count === null && !(slices && o.slicePlan !== undefined))
   );
+}
+
+/** What a masking's dry run says of what its preview found that a run would refuse. */
+const PREVIEW_REFUSED =
+  'what the preview above names: a field the org does not hold, an object no rule covers, ' +
+  'one the user cannot write, or one the org would not count';
+
+/**
+ * What a masking's dry run ends on (`dryRunVerdict.ts`): per object the
+ * records a real run would mask, and its line, the dry run's without
+ * `--dry-run`. Exported so it can be tested.
+ */
+export function maskingDryRunVerdict(
+  argv: readonly string[],
+  org: string,
+  masked: ReadonlyArray<{ objectApiName: string; records: number }>,
+  refused: Pick<DryRunVerdict, 'refusals' | 'alsoRefused'>,
+): DryRunVerdict {
+  return {
+    target: org,
+    writes: {
+      verb: 'mask',
+      objects: masked.map(({ objectApiName, records }) => ({ objectApiName, count: records })),
+    },
+    ...refused,
+    realRun: { tool: 'dataops', words: realRunWords(argv.slice(2)) },
+  };
 }
 
 /** One object of a coverage's answer, as a dry run and a run read it. */
@@ -2158,15 +2186,33 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     const sliceRefused = sliceRefusedLines(coverage.payload ?? {}, args.slices);
     for (const line of sliceRefused) log(`  a run would be refused: ${line}`);
     if (historyRefused !== undefined) log(`  a run would be refused: ${historyRefused}`);
+    const previewRefused = runWouldBeRefused(
+      preview.payload ?? {},
+      coverage.payload ?? {},
+      args.slices,
+    );
     if (
       production ||
       historyRefused !== undefined ||
       sliceRefused.length > 0 ||
       automation.refusals.length > 0 ||
-      runWouldBeRefused(preview.payload ?? {}, coverage.payload ?? {}, args.slices)
+      previewRefused
     ) {
       process.exitCode = FAILED_EXIT;
     }
+    // What it ends on, last on stderr under --json: what a real run would
+    // mask, and its line or what would refuse it.
+    sayDryRunVerdict(
+      maskingDryRunVerdict(argv, args.org, masked, {
+        refusals: [...(production ? [production] : []), ...automation.refusals],
+        alsoRefused: [
+          ...sliceRefused,
+          ...(historyRefused !== undefined ? [historyRefused] : []),
+          ...(previewRefused ? [PREVIEW_REFUSED] : []),
+        ],
+      }),
+      log,
+    );
     return;
   }
 

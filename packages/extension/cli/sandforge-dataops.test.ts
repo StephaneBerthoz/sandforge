@@ -49,7 +49,7 @@ import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js
 import { ANONYMIZATION_TEMPLATES } from '../src/bridge/templates/anonymizationTemplates.js';
 import { AnonymizationTemplateStore } from '../src/modules/dataops/AnonymizationTemplateStore.js';
 import { fileConfigStore } from './fileConfigStore.js';
-import { typedWord } from './invocation.js';
+import { commandOf, typedWord } from './invocation.js';
 import {
   automaticPlanLines,
   dryRunLines,
@@ -752,6 +752,28 @@ describe('sandforge-dataops', () => {
       // Names and counts: the sample's values stay off the terminal.
       expect(stdout).not.toContain('person1@example.com');
       expect(stdout).not.toContain('rue Example');
+    });
+
+    it('ends a dry run on what a real run would mask, and the line that runs it, the dry run’s without --dry-run', async () => {
+      const file = join(store, 'emails.json');
+      writeFileSync(
+        file,
+        JSON.stringify({
+          name: 'emails-only',
+          rules: [{ fieldPattern: 'Contact.Email', ruleType: 'hash' }],
+        }),
+      );
+
+      await run('anonymize', '--org', 'ORG', '--object', 'Contact', '--rules', file, '--dry-run');
+
+      const lines = stdout.trimEnd().split('\n');
+      expect(lines.slice(-4)).toEqual([
+        'Dry run: nothing was written to ORG.',
+        expect.stringMatching(/^Would mask \d+ records? in 1 object \(Contact \d+\)\.$/),
+        'A real run would go. To run it:',
+        `  ${commandOf('dataops')} anonymize --org ORG --object Contact --rules ${typedWord(file)} ` +
+          `--store ${typedWord(store)}`,
+      ]);
     });
 
     it('writes a template to a file with templates --export, reaching no org, and --rules takes the file as it is', async () => {
