@@ -6,6 +6,7 @@ import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { HANDSHAKE_VERSIONS, INSTRUCTIONS, serve, type CommandRunner } from './sandforge-mcp.js';
+import { refusalLines } from './sandforge-seed.js';
 import {
   EMAIL_LEFT_OUT,
   MESSAGE_LEFT_OUT,
@@ -63,6 +64,55 @@ describe('withoutRecordValues: the values a message of the org quotes', () => {
         'INVALID_EMAIL_ADDRESS: Email: invalid email address [Email]\n' +
         `  CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: AccountTrigger: execution of BeforeInsert ${MESSAGE_LEFT_OUT}`,
     );
+  });
+
+  it("leaves out the same words in a Bulk API job's form and an Apex DmlException's, the fields kept", () => {
+    const text = [
+      'FIELD_CUSTOM_VALIDATION_EXCEPTION:Customer Quokka_E is blocked:Name --',
+      'FIELD_CUSTOM_VALIDATION_EXCEPTION:Customer Quokka_F is blocked:--',
+      'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY:AccountTrigger: execution of BeforeInsert caused by: ' +
+        'System.Exception: Quokka_G:--',
+      'INVALID_EMAIL_ADDRESS:Email: invalid email address: Quokka_H:Email --',
+      'Insert failed. First exception on row 0; first error: FIELD_CUSTOM_VALIDATION_EXCEPTION, ' +
+        'Customer Quokka_I is blocked: [Name]',
+      'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: AccountTrigger: execution of AfterInsert caused by: ' +
+        'System.DmlException: Insert failed. First exception on row 0; first error: ' +
+        'FIELD_CUSTOM_VALIDATION_EXCEPTION, Quokka_J is blocked: [Name]',
+      '  qa@example.com: refused profile Standard: FIELD_CUSTOM_VALIDATION_EXCEPTION Quokka_K may not',
+    ].join('\n');
+
+    const read = withoutRecordValues(text, new Set(['qa@example.com']));
+
+    expect(read.text).not.toMatch(/Quokka/);
+    expect(read.text).toBe(
+      [
+        `FIELD_CUSTOM_VALIDATION_EXCEPTION:${MESSAGE_LEFT_OUT}:Name --`,
+        `FIELD_CUSTOM_VALIDATION_EXCEPTION:${MESSAGE_LEFT_OUT}:--`,
+        `CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY:AccountTrigger: execution of BeforeInsert ${MESSAGE_LEFT_OUT}:--`,
+        `INVALID_EMAIL_ADDRESS:Email: invalid email address: ${VALUE_LEFT_OUT}:Email --`,
+        'Insert failed. First exception on row 0; first error: FIELD_CUSTOM_VALIDATION_EXCEPTION, ' +
+          `${MESSAGE_LEFT_OUT}: [Name]`,
+        `CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: AccountTrigger: execution of AfterInsert ${MESSAGE_LEFT_OUT}: [Name]`,
+        `  qa@example.com: refused profile Standard: FIELD_CUSTOM_VALIDATION_EXCEPTION ${MESSAGE_LEFT_OUT}`,
+      ].join('\n'),
+    );
+    // One for each message: the trigger's cause is left out whole, the error it wraps with it.
+    expect(read.left).toBe(7);
+  });
+
+  it("keeps a group's head line, its code and its fields, as a seed's summary prints it", () => {
+    const lines = refusalLines([
+      'FIELD_CUSTOM_VALIDATION_EXCEPTION:Customer Quokka_L is blocked:Name --',
+      'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY:AccountTrigger: execution of BeforeInsert caused by: ' +
+        'System.Exception: Quokka_M:--',
+    ]);
+
+    expect(without(lines.join('\n')).split('\n')).toEqual([
+      '1 × FIELD_CUSTOM_VALIDATION_EXCEPTION (Name)',
+      `  FIELD_CUSTOM_VALIDATION_EXCEPTION:${MESSAGE_LEFT_OUT}:Name --`,
+      '1 × CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY',
+      `  CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY:AccountTrigger: execution of BeforeInsert ${MESSAGE_LEFT_OUT}:--`,
+    ]);
   });
 
   it('leaves out every email address and phone number but an address the call gave', () => {
@@ -210,6 +260,46 @@ describe('sandforge-mcp: no value of a record in an answer', () => {
     // The person reads them on this machine, whole.
     expect(existsSync(file)).toBe(true);
     expect(readFileSync(file, 'utf8')).toContain('Quokka_A@acme.com');
+  });
+
+  it("answers a seed the Bulk API wrote with none of the words its org's admins wrote, its groups' fields kept", async () => {
+    const bulkErrors = [
+      'FIELD_CUSTOM_VALIDATION_EXCEPTION:Customer Quokka_N Smith is blocked:Name --',
+      'FIELD_CUSTOM_VALIDATION_EXCEPTION:Customer Quokka_O is blocked:--',
+      'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY:AccountTrigger: execution of BeforeInsert caused by: ' +
+        'System.Exception: Quokka_P:--',
+    ];
+    const [seed] = await answered(
+      () =>
+        Promise.resolve({
+          code: 3,
+          // The summary a seed prints of its refusals, and the reasons its JSON gives.
+          stderr: `Account: 3 refused\n${refusalLines(bulkErrors)
+            .map((line) => `      ${line}`)
+            .join('\n')}\n`,
+          stdout: JSON.stringify({
+            tool: 'sandforge-seed',
+            objects: [{ objectApiName: 'Account', refused: 3, reasons: bulkErrors }],
+          }),
+        }),
+      () => [
+        {
+          name: 'seed_run',
+          arguments: { org: 'DEV', template: 'prebuilt-crm-starter', dryRun: true },
+        },
+      ],
+    );
+
+    const said = JSON.stringify(seed);
+    expect(said).not.toMatch(/Quokka/);
+    const text = (seed?.content as Array<{ text: string }>)[0]?.text ?? '';
+    expect(text).toContain('1 × FIELD_CUSTOM_VALIDATION_EXCEPTION (Name)\n');
+    expect(text).toContain(`FIELD_CUSTOM_VALIDATION_EXCEPTION:${MESSAGE_LEFT_OUT}:Name --`);
+    expect(text).toContain(`AccountTrigger: execution of BeforeInsert ${MESSAGE_LEFT_OUT}:--`);
+    // Three on the lines, three in the JSON.
+    expect(
+      (seed?.structuredContent as { valuesLeftOut?: { count: number } }).valuesLeftOut?.count,
+    ).toBe(6);
   });
 
   it("tells the model the file kept for the person is theirs to read, not the model's", () => {

@@ -37,11 +37,15 @@ export const MESSAGE_LEFT_OUT = '<message written in the org>';
 export const EMAIL_LEFT_OUT = '<email>';
 export const PHONE_LEFT_OUT = '<phone>';
 
+/** A line's end or a JSON string's. */
+const TEXT_END = String.raw`(?:\r|\n|"|$)`;
+
 /**
- * Where a quoted value ends: before the field the reason names (` [Email]`),
+ * Where a quoted value ends: before the fields the reason names (` [Email]`,
+ * an Apex DmlException's `: [Email]`), a Bulk API job's `:Email --` or `:--`,
  * the next reason (`; CODE: `), a line's end or a JSON string's.
  */
-const VALUE_END = String.raw`(?= \[[\w ,.]+\]|; [A-Z][A-Z0-9_]+: |\r|\n|"|$)`;
+const VALUE_END = String.raw`(?=:? \[[\w ,.]+\]|:(?:\w+(?: \w+)*)? ?--${TEXT_END}|; [A-Z][A-Z0-9_]+: |${TEXT_END})`;
 
 /**
  * The words before a value the platform quotes in its own messages: a value
@@ -63,15 +67,30 @@ const QUOTED_VALUES: readonly RegExp[] = [
 ];
 
 /**
- * The codes whose message an org's admins or its code wrote: a validation
- * rule, an Apex `addError` (both `FIELD_CUSTOM_VALIDATION_EXCEPTION`), and a
- * trigger that threw, whose name and event stay (`AccountTrigger: execution
- * of BeforeInsert`), what it was caused by left out.
+ * A code, then what it is followed by before its message: `: ` (a REST call),
+ * `:` (a Bulk API job), `): ` (a script's `refused (CODE): `), a space (a
+ * users run's refusal), or, after an Apex DmlException's `first error: `,
+ * `, `; then `then`. Never the fields of a group's head line, `CODE (Name)`,
+ * which holds no message.
+ */
+const messageOf = (code: string, then = '') =>
+  String.raw`((?:[Ff]irst error: ${code}, |${code}\)?(?:: ?| ))${then}(?!\([\w ,.]+\)${TEXT_END}))`;
+
+/**
+ * The codes whose message an org's admins or its code wrote: a trigger that
+ * threw, whose name and event stay (`AccountTrigger: execution of
+ * BeforeInsert`), what it was caused by left out, an error it wrapped with
+ * it; a validation rule and an Apex `addError` (both
+ * `FIELD_CUSTOM_VALIDATION_EXCEPTION`).
  */
 const WRITTEN_IN_THE_ORG: readonly RegExp[] = [
-  new RegExp(String.raw`(FIELD_CUSTOM_VALIDATION_EXCEPTION[):]*:? )[^\n"]*?${VALUE_END}`, 'g'),
   new RegExp(
-    String.raw`(CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY[):]*:? (?:[\w.]+: execution of \w+ )?)[^\n"]*?${VALUE_END}`,
+    messageOf('CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY', String.raw`(?:[\w.]+: execution of \w+ )?`) +
+      String.raw`[^\n"]*?${VALUE_END}`,
+    'g',
+  ),
+  new RegExp(
+    messageOf('FIELD_CUSTOM_VALIDATION_EXCEPTION') + String.raw`[^\n"]*?${VALUE_END}`,
     'g',
   ),
 ];
@@ -95,7 +114,8 @@ export function withoutRecordValues(
     (by: string) =>
     (whole: string, before: string, after?: unknown): string => {
       const rest = typeof after === 'string' ? after : '';
-      if (whole === `${before}${by}${rest}`) return whole;
+      // Nothing between them, or left out already.
+      if (whole === `${before}${rest}` || whole === `${before}${by}${rest}`) return whole;
       left += 1;
       return `${before}${by}${rest}`;
     };
