@@ -213,8 +213,10 @@ What a restore does, in order:
   masking in slices keeps its place: see
   [Restoring and keeping a set](#restoring-and-keeping-a-set)
 - Brings back from the recycle bin the records of the backup deleted since it
-  was taken, so they return with their `Id` and what pointed at them; a record
-  no longer in the recycle bin cannot, and is reported as refused
+  was taken, so they return with their `Id` and what pointed at them, parents
+  first whatever the order of the backup: a contact deleted with its account
+  comes back with the account alone. A record no longer in the recycle bin
+  cannot, and is reported as refused
 - Reads the org's values of each batch of 200, by `Id` and with the fields it
   would write, and upserts on `Id` only the rows where one of them differs from
   the backup; the others are counted as unchanged, and the result says how

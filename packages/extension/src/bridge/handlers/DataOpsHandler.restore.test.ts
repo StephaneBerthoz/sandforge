@@ -35,7 +35,6 @@ interface Field {
   createable: boolean;
   updateable: boolean;
   permissionable: boolean;
-  referenceTo?: string[];
 }
 
 /** Fields of a standard object, as a real org describes them. */
@@ -66,8 +65,13 @@ class RestoreObject {
 class RestoreOrg {
   readonly sent: Array<{ object: string; rows: Row[] }> = [];
   readonly statements: string[] = [];
-  /** The orders of undelete the org was given, as object names. */
+  /** The object of each record an undelete brought back by its own Id, in order. */
   readonly undeleted: string[] = [];
+  /** Called once an undelete is answered: what a test stops the restore from. */
+  afterUndelete: () => void = () => undefined;
+
+  /** Each record in the bin that went there with its parent, and that parent. */
+  private readonly wentWith = new Map<string, string>();
 
   constructor(readonly objects: RestoreObject[]) {
     vi.mocked(getJsforceConnection).mockResolvedValue(this.connection as never);
@@ -79,43 +83,37 @@ class RestoreOrg {
     return found;
   }
 
-  /** Delete a record, and what goes along with it. */
-  delete(object: string, id: string): void {
+  /** Delete a record, and what goes along with it, `along` told by the record it went with. */
+  delete(object: string, id: string, along?: string): void {
     const of = this.object(object);
     const at = of.rows.findIndex((row) => row.Id === id);
     if (at >= 0) of.bin.push(...of.rows.splice(at, 1));
+    if (along !== undefined) this.wentWith.set(id, along);
     for (const child of this.objects) {
       if (child.parent?.object !== object) continue;
       const field = child.parent.field;
-      for (const row of [...child.rows]) if (row[field] === id) this.delete(child.name, row.Id);
+      for (const row of [...child.rows]) if (row[field] === id) this.delete(child.name, row.Id, id);
     }
   }
 
   private undelete(id: string): { success: boolean; id: string } {
-    for (const object of this.objects) {
-      const at = object.bin.findIndex((row) => row.Id === id);
-      if (at < 0) continue;
-      const parent = object.parent;
-      const parentId = parent ? object.bin[at][parent.field] : undefined;
-      // Deleted with its parent, a record does not come back before it.
-      if (parent && this.object(parent.object).bin.some((row) => row.Id === parentId)) {
-        return { success: false, id };
-      }
-      this.undeleted.push(object.name);
-      this.bringBack(object, id);
-      return { success: true, id };
-    }
-    return { success: false, id };
+    const object = this.objects.find((o) => o.bin.some((row) => row.Id === id));
+    // Deleted with its parent, a record comes back with it alone.
+    if (!object || this.wentWith.has(id)) return { success: false, id };
+    this.undeleted.push(object.name);
+    this.bringBack(id);
+    return { success: true, id };
   }
 
-  private bringBack(object: RestoreObject, id: string): void {
-    const at = object.bin.findIndex((row) => row.Id === id);
-    if (at < 0) return;
-    object.rows.push(...object.bin.splice(at, 1));
-    for (const child of this.objects) {
-      if (child.parent?.object !== object.name) continue;
-      const field = child.parent.field;
-      for (const row of [...child.bin]) if (row[field] === id) this.bringBack(child, row.Id);
+  private bringBack(id: string): void {
+    for (const object of this.objects) {
+      const at = object.bin.findIndex((row) => row.Id === id);
+      if (at >= 0) object.rows.push(...object.bin.splice(at, 1));
+    }
+    for (const [child, parent] of [...this.wentWith]) {
+      if (parent !== id) continue;
+      this.wentWith.delete(child);
+      this.bringBack(child);
     }
   }
 
@@ -177,14 +175,23 @@ class RestoreOrg {
         updateable: true,
         deletable: true,
         queryable: true,
-        fields: this.object(name).fields,
+        fields: this.object(name).fields.map((field) => {
+          const parent = this.object(name).parent;
+          return field.name === parent?.field ? { ...field, referenceTo: [parent.object] } : field;
+        }),
         recordTypeInfos: [],
         childRelationships: [],
       }),
       sobject: (name: string) => ({
         upsert: (batch: Row[]) => this.write(this.object(name), batch),
       }),
-      soap: { undelete: async (ids: string[]) => ids.map((id) => this.undelete(id)) },
+      soap: {
+        undelete: async (ids: string[]) => {
+          const answers = ids.map((id) => this.undelete(id));
+          this.afterUndelete();
+          return answers;
+        },
+      },
     };
   }
 }
@@ -303,5 +310,74 @@ describe('DataOpsHandler — a backup of every field put back', () => {
         }
       },
     );
+  });
+
+  describe('the records deleted since the backup', () => {
+    const ACCOUNT_ID = '001000000000001AAA';
+    const contactId = (n: number): string => `00300000000000${n}AAA`;
+
+    /** An account with four contacts, three of them its own, backed up in the order given. */
+    async function backedUp(order: string[]): Promise<RestoreOrg> {
+      const contacts = [1, 2, 3, 4].map((n) => ({
+        Id: contactId(n),
+        LastName: `Contact ${n}`,
+        Title: 'as backed up',
+        AccountId: n === 4 ? null : ACCOUNT_ID,
+      }));
+      const org = new RestoreOrg([
+        new RestoreObject(
+          'Contact',
+          fieldsOf('Contact', ['Id', 'LastName', 'Title', 'AccountId']),
+          contacts,
+          { field: 'AccountId', object: 'Account' },
+        ),
+        new RestoreObject('Account', fieldsOf('Account', ['Id', 'Name']), [
+          { Id: ACCOUNT_ID, Name: 'Shop' },
+        ]),
+      ]);
+      await send('backup:execute', { objects: order }, 'bk-1');
+      return org;
+    }
+
+    it('come back parents first, whatever the order of the backup, before any value is written', async () => {
+      const org = await backedUp(['Contact', 'Account']);
+      const contacts = org.object('Contact');
+      contacts.rows[0].Title = 'changed since';
+      org.delete('Contact', contactId(2));
+      org.delete('Account', ACCOUNT_ID);
+      expect(contacts.rows).toHaveLength(1);
+
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+
+      expect(last('dataops:rollback:response')).toMatchObject({
+        status: 'success',
+        totalRestored: 1,
+        totalFailed: 0,
+        totalUnchanged: 4,
+      });
+      expect(contacts.rows).toHaveLength(4);
+      expect(contacts.rows.map((row) => row.Title)).toEqual(Array(4).fill('as backed up'));
+      // The two that went with the account came back with it: only the one deleted alone is asked for.
+      expect(org.undeleted).toEqual(['Account', 'Contact']);
+    });
+
+    it('are said brought back when a stop comes before any value is written', async () => {
+      const org = await backedUp(['Contact', 'Account']);
+      org.delete('Account', ACCOUNT_ID);
+      org.afterUndelete = () => deps.infraServices?.backgroundRegistry?.abort('rb-1');
+
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+
+      expect(org.sent).toEqual([]);
+      expect(last('dataops:rollback:response')).toMatchObject({
+        status: 'partial',
+        cancelled: true,
+        totalRestored: 0,
+        message:
+          'Rollback cancelled: 0 records restored before the cancel; the rest still hold the ' +
+          'values they had, and the same restore puts them back; 1 deleted record(s) were ' +
+          'brought back from the recycle bin',
+      });
+    });
   });
 });

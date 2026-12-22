@@ -58,11 +58,7 @@ import {
 } from './HandlerTypes.js';
 import type { Connection, QueryOptions, QueryResult } from 'jsforce';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
-import {
-  assertSoqlIdentifier,
-  assertSoqlWhere,
-  sanitizeSoqlValue,
-} from '../../core/common/soqlValidator.js';
+import { assertSoqlIdentifier, assertSoqlWhere } from '../../core/common/soqlValidator.js';
 import { ANONYMIZATION_TEMPLATES } from '../templates/anonymizationTemplates.js';
 import {
   AUTO_PERSONAL_TEMPLATE,
@@ -133,7 +129,13 @@ import {
   mergedById,
   rowsToRestore,
   withoutRecords,
+  type MergedRows,
 } from '../../modules/dataops/restoreDiff.js';
+import {
+  PartsBroughtBack,
+  bringBackDeleted,
+  parentsAmong,
+} from '../../modules/dataops/restoreBin.js';
 import { fieldsToRestore, rowToRestore } from '../../modules/dataops/restoreFields.js';
 import { forgetRunsPutBack, RUN_FORGOTTEN } from '../../modules/dataops/restoredRuns.js';
 import { leftMaskedByOrder, slicesToRestore } from '../../modules/dataops/slices/restoreOrder.js';
@@ -1390,6 +1392,16 @@ interface RestorePart {
   recordCount: number;
   /** Of a set, the slice: noted once it is written back whole. */
   slice?: BackupSlice;
+}
+
+/** What a restore read of one part. */
+interface PartRead {
+  /** The first row it holds, whose keys are the fields its backup read; none for an empty part. */
+  first: BackupRecord | undefined;
+  /** The rows it writes back, a batch at a time, read again from the first on each pass. */
+  batches: AsyncIterable<BackupRecord[]>;
+  /** Of a Sync run's backup, its rows merged by record. */
+  merged: MergedRows | undefined;
 }
 
 /** A backup's metadata as a restore reads it. */
@@ -4115,49 +4127,6 @@ export class DataOpsHandler implements DomainHandler {
   }
 
   /**
-   * Bring back, from the recycle bin, the records of a snapshot deleted since.
-   *
-   * A record no longer in the recycle bin cannot come back with its Id; the
-   * upsert that follows reports it as refused, which is what it is. An object
-   * whose rows cannot be read with the deleted ones, or a record the bin will
-   * not give back, is likewise left to that upsert and its report.
-   *
-   * @param batches - The snapshot's records of the object, read a batch at a
-   *   time: every one is brought back before the upsert writes any, so a row
-   *   pointing at another of the same object finds it there.
-   */
-  private async undeleteFromRecycleBin(
-    conn: Connection,
-    objectApiName: string,
-    batches: AsyncIterable<readonly BackupRecord[]>,
-  ): Promise<{ undeleted: number }> {
-    const deleted: string[] = [];
-    for await (const batch of batches) {
-      const ids = batch.map((r) => r.Id).filter((id): id is string => typeof id === 'string');
-      if (ids.length === 0) continue;
-      const inList = ids.map((id) => `'${sanitizeSoqlValue(id)}'`).join(', ');
-      try {
-        const result = await conn.query<{ Id: string }>(
-          `SELECT Id FROM ${objectApiName} WHERE Id IN (${inList}) AND IsDeleted = true`,
-          { scanAll: true },
-        );
-        deleted.push(...result.records.map((r) => r.Id));
-      } catch (err: unknown) {
-        this.deps.log(
-          `[WARN] Rollback on ${objectApiName}: could not look for deleted records — ${extractErrorMessage(err)}`,
-        );
-        return { undeleted: 0 };
-      }
-    }
-    let undeleted = 0;
-    for (let i = 0; i < deleted.length; i += 200) {
-      const results = await conn.soap.undelete(deleted.slice(i, i + 200));
-      undeleted += results.filter((r) => r.success).length;
-    }
-    return { undeleted };
-  }
-
-  /**
    * Refuse a write whose Production Guard is not there, on both channels the
    * page listens on — the same as a declined confirmation, with the code the
    * frozen load refuses with — and record it in the audit trail, as the
@@ -4269,11 +4238,10 @@ export class DataOpsHandler implements DomainHandler {
         this.deps.orgManager,
       );
 
-      // Create CrudFlsGuard for permission checks before DML
-      const crudFlsGuard = new CrudFlsGuard(async (objectApiName: string) => {
-        const desc = await conn.describe(objectApiName);
-        return describeToObjectDescribe(desc);
-      });
+      const describes = describedOnce(conn);
+      const crudFlsGuard = new CrudFlsGuard(async (objectApiName: string) =>
+        describeToObjectDescribe(await describes.describe(objectApiName)),
+      );
 
       const backupKey = `backup:${payload.operationId}`;
       const keptMeta = this.deps.configStore.get<
@@ -4656,20 +4624,22 @@ export class DataOpsHandler implements DomainHandler {
       let runForgotten = false;
       /** Per object, the records left as they are, changed since the Sync run. */
       const keptChanged: Array<{ objectApiName: string; count: number }> = [];
-      for (let i = 0; i < parts.length; i++) {
-        if (stop.signal.aborted) {
-          cancelled = true;
-          break;
-        }
-        const obj = parts[i];
-        const safeObj = sanitizeSoqlObjectName(obj.objectApiName);
-        failure.objectName = safeObj;
+      // Each part read once, by its own turn or by that of a part whose
+      // records point at its own.
+      const partsRead = new Map<RestorePart, Promise<PartRead>>();
+      const readPart = (part: RestorePart): Promise<PartRead> => {
+        const read = partsRead.get(part) ?? readPartNow(part);
+        partsRead.set(part, read);
+        return read;
+      };
+      const readPartNow = async (part: RestorePart): Promise<PartRead> => {
+        const safeObj = sanitizeSoqlObjectName(part.objectApiName);
         // A batch at a time, whichever form the backup was kept in: a backup
         // now holds up to the cap of rows per object, and the whole of one in
         // memory was what writing it a page at a time stopped doing. A Sync
         // run's keeps a record once per call that wrote over it: its lines
         // are merged by record, as the run's removal merges them.
-        const kept = await this.backupBatches(obj.snapshotId, obj.objectApiName);
+        const kept = await this.backupBatches(part.snapshotId, part.objectApiName);
         const merged =
           backupMeta.origin === 'sync' ? mergedById(kept, RESTORE_BATCH_SIZE) : undefined;
         let batches = merged?.batches ?? kept;
@@ -4702,6 +4672,49 @@ export class DataOpsHandler implements DomainHandler {
             batches = withoutRecords(batches, changed);
           }
         }
+        return { first, batches, merged };
+      };
+      // A record deleted since the snapshot sits in the recycle bin, and an
+      // upsert on its Id is refused: "entity is deleted". Run for real, a
+      // restore reported 204 restored and 1 rejected — the one record the
+      // user had lost. It is brought back first, with its Id and whatever
+      // pointed at it, after the records it points at: `restoreBin.ts`.
+      const broughtBack = new PartsBroughtBack(
+        parts,
+        await parentsAmong(
+          backupMeta.objects.map((o) => sanitizeSoqlObjectName(o.objectApiName)),
+          describes.describe,
+        ),
+        async (part) => {
+          const safeObj = sanitizeSoqlObjectName(part.objectApiName);
+          const { first, batches } = await readPart(part);
+          if (first === undefined) return 0;
+          const back = await bringBackDeleted(conn, safeObj, batches, {
+            stopped: () => stop.signal.aborted,
+            log: (line) => this.deps.log(line),
+          });
+          if (back === 0) return 0;
+          this.deps.log(
+            `[INFO] Rollback on ${safeObj}: ${back} record(s) brought back from the recycle bin`,
+          );
+          // Back from the bin, they take data storage again: noted as they
+          // come back, for a storage gate of the org to take off until
+          // Salesforce counts them. The restore's entry counts what it wrote
+          // over, which takes none, and a seed started meanwhile read room
+          // they had taken back.
+          noteStorageWritten(payload.orgId, { [safeObj]: back });
+          return back;
+        },
+      );
+      for (let i = 0; i < parts.length; i++) {
+        if (stop.signal.aborted) {
+          cancelled = true;
+          break;
+        }
+        const obj = parts[i];
+        const safeObj = sanitizeSoqlObjectName(obj.objectApiName);
+        failure.objectName = safeObj;
+        const { first, batches, merged } = await readPart(obj);
 
         if (first === undefined) {
           rowsRead.set(obj.objectApiName, rowsRead.get(obj.objectApiName) ?? 0);
@@ -4715,25 +4728,9 @@ export class DataOpsHandler implements DomainHandler {
         const { leftOut, said } = await fieldsToRestore(crudFlsGuard, safeObj, first);
         for (const line of said) this.deps.log(`[INFO] Rollback on ${safeObj}: ${line}`);
 
-        // A record deleted since the snapshot sits in the recycle bin, and an
-        // upsert on its Id is refused: "entity is deleted". Run for real, a
-        // restore reported 204 restored and 1 rejected — the one record the
-        // user had lost. It is brought back first, with its Id and whatever
-        // pointed at it, and the upsert below then writes its fields.
         const stopped = new MaskingCheckpointStore(this.deps.configStore);
         if (forgetRunsPutBack(stopped, this.journals, payload.orgId, safeObj)) runForgotten = true;
-        const brought = await this.undeleteFromRecycleBin(conn, safeObj, batches);
-        if (brought.undeleted > 0) {
-          this.deps.log(
-            `[INFO] Rollback on ${safeObj}: ${brought.undeleted} record(s) brought back from the recycle bin`,
-          );
-          // Back from the bin, they take data storage again: noted as they
-          // come back, for a storage gate of the org to take off until
-          // Salesforce counts them. The restore's entry counts what it wrote
-          // over, which takes none, and a seed started meanwhile read room
-          // they had taken back.
-          noteStorageWritten(payload.orgId, { [safeObj]: brought.undeleted });
-        }
+        await broughtBack.before(obj);
 
         /** What the org holds of the rows, read by Id before a write and after it. */
         const heldReads = byIdReads(
@@ -4890,7 +4887,7 @@ export class DataOpsHandler implements DomainHandler {
         recordWriteRun(this.deps, {
           ...run,
           ...(cancelled
-            ? totalRestored + totalFailed > 0
+            ? totalRestored + totalFailed + broughtBack.total > 0
               ? { outcome: 'cancelled' as const }
               : { outcome: 'stopped' as const, code: RUN_CANCELLED }
             : { outcome: status }),
@@ -4933,11 +4930,15 @@ export class DataOpsHandler implements DomainHandler {
       // only that part, and the rest of the object stays as it is now: a
       // restore after a masking run leaves those rows masked. Said with the
       // result, as a restore of the whole would not need saying.
-      const shortfall = backupShortfall(backupMeta.objects, rowsRead);
+      // Stopped, it read fewer rows than the backup holds: nothing is missing.
+      const shortfall = backupShortfall(backupMeta.objects, cancelled ? undefined : rowsRead);
       const ranMessage =
         (cancelled
           ? `Rollback cancelled: ${totalRestored} records restored before the cancel; the rest ` +
-            'still hold the values they had, and the same restore puts them back'
+            'still hold the values they had, and the same restore puts them back' +
+            (broughtBack.total > 0
+              ? `; ${broughtBack.total} deleted record(s) were brought back from the recycle bin`
+              : '')
           : totalFailed > 0
             ? `Rollback ${status}: ${totalRestored} restored, ${totalFailed} rejected by the org`
             : // Records held back, changed since the Sync run, or set again by
