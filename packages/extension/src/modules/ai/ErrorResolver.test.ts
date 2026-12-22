@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import {
   ErrorResolver,
+  messageForTheModel,
   normalizeErrorMessage,
   type AIProvider,
   type SalesforceError,
@@ -93,6 +94,42 @@ describe('ErrorResolver', () => {
       expect(prompt).toContain('Custom error message');
       expect(prompt).toContain('FieldA');
       expect(prompt).toContain('CustomObject__c');
+    });
+
+    it('hands the model the message without its addresses, phone numbers, tokens or Ids, its API names kept', async () => {
+      // Salesforce quotes record values in its messages; only the Ids were
+      // taken out, and a failed run sent the address and the number it was
+      // refused on, without the user doing anything.
+      const error: SalesforceError = {
+        errorCode: 'SOME_EXOTIC_ERROR',
+        message:
+          'Trigger Contact_Sync on Contact.Email__c failed for jane.doe@acme-corp.com ' +
+          '(Phone: +33 6 12 34 56 78, MobilePhone: (415) 734-2918, Fax: 06 12 34 56 79) ' +
+          'calling out with Bearer 9f8e7d6c5b4a39281706f5e4d3c2b1a0 for record 003Fk00000AbCdEIAV',
+      };
+
+      await resolver.resolveError(error, BASE_CONTEXT);
+
+      const prompt = mockProvider.mock.calls[0][0];
+      for (const sent of [
+        'jane.doe',
+        'acme-corp',
+        '6 12 34 56 78',
+        '734-2918',
+        '06 12 34 56 79',
+        '9f8e7d6c5b4a39281706f5e4d3c2b1a0',
+        '003Fk00000AbCdEIAV',
+      ]) {
+        expect(prompt).not.toContain(sent);
+      }
+      for (const kept of ['SOME_EXOTIC_ERROR', 'Contact_Sync', 'Contact.Email__c', 'MobilePhone']) {
+        expect(prompt).toContain(kept);
+      }
+      // As the data boundary escapes them.
+      expect(prompt).toContain('&lt;email&gt;');
+      expect(prompt).toContain('&lt;phone&gt;');
+      expect(prompt).toContain('Bearer &lt;token&gt;');
+      expect(prompt).toContain('record &lt;id&gt;');
     });
 
     it('should include operation context in the AI prompt', async () => {
@@ -221,6 +258,18 @@ describe('ErrorResolver', () => {
       expect(mockProvider).toHaveBeenCalledTimes(1);
     });
 
+    it('shares one model call between failures that differ only by the address or number they quote', async () => {
+      const refused = (address: string, phone: string): SalesforceError => ({
+        errorCode: 'SOME_EXOTIC_ERROR',
+        message: `The org's hook refused ${address}, reached at ${phone}`,
+      });
+
+      await resolver.resolveError(refused('jane@acme.com', '+33 6 12 34 56 78'), {});
+      await resolver.resolveError(refused('john@other.org', '(212) 448-3071'), {});
+
+      expect(mockProvider).toHaveBeenCalledTimes(1);
+    });
+
     it('answers the same failure again from memory until the answer expires', async () => {
       vi.useFakeTimers();
       vi.setSystemTime(new Date('2026-09-15T10:00:00Z'));
@@ -297,5 +346,18 @@ describe('normalizeErrorMessage', () => {
       'FIELD_CUSTOM_VALIDATION_EXCEPTION: representations on External_Id__c are incomprehensible';
 
     expect(normalizeErrorMessage(message)).toBe(message);
+  });
+});
+
+describe('messageForTheModel', () => {
+  it('takes the tokens out before the Ids, which a session id would leave half read', () => {
+    expect(messageForTheModel('Session 00D000000000001!AQEAQ1234567890abcdefghij expired')).toBe(
+      'Session <token> expired',
+    );
+  });
+
+  it('leaves a message that quotes no value as it is', () => {
+    const message = 'Required fields are missing: [LastName] on Contact';
+    expect(messageForTheModel(message)).toBe(message);
   });
 });

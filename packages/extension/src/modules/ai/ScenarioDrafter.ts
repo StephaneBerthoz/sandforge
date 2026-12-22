@@ -18,7 +18,7 @@ import {
   SCENARIO_TOPIC_SYSTEM_PROMPT,
 } from '../../adapters/ai/systemPrompts/index.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { phoneReplacement, reachNobody } from '../seed/AIDataGenerator.js';
+import { contactPointMasker } from './maskContactPoints.js';
 import type { AIProvider, AIProviderOptions } from './types.js';
 
 /**
@@ -114,7 +114,7 @@ export class ScenarioDrafter {
     options: AIProviderOptions = {},
   ): Promise<ScenarioDraftOutcome> {
     const { signal } = options;
-    const mask = createMasker();
+    const mask = contactPointMasker();
     const sentText = mask.text(request.text);
     // A draft handed back may hold texts the user typed into it since.
     let draft = request.from ? mask.deep(request.from) : undefined;
@@ -190,44 +190,7 @@ export class ScenarioDrafter {
  * user before anything is sent, computed the way the draft computes it.
  */
 export function maskScenarioText(text: string): string {
-  return createMasker().text(text);
-}
-
-/** Rewrites the addresses and numbers of the texts of one draft, a number the same way each time. */
-interface Masker {
-  text(value: string): string;
-  /** Every string of a value, keys left as they are. */
-  deep<T>(value: T): T;
-}
-
-/** No field of a draft holds a phone number on its own: every text is read as free text. */
-const NO_PHONE_FIELDS: ReadonlySet<string> = new Set();
-
-function createMasker(): Masker {
-  const replace = phoneReplacement();
-  const replaced = new Map<string, string>();
-  // The same number in the scenario, a fact and the body that states it is
-  // rewritten the same way, so a fact is still the body's word for word.
-  const replacement = (written: string): string => {
-    const known = replaced.get(written);
-    if (known !== undefined) return known;
-    const fresh = replace(written);
-    replaced.set(written, fresh);
-    return fresh;
-  };
-  const text = (value: string): string => {
-    const kept = reachNobody({ text: value }, NO_PHONE_FIELDS, replacement).text;
-    return typeof kept === 'string' ? kept : value;
-  };
-  const deep = (value: unknown): unknown => {
-    if (typeof value === 'string') return text(value);
-    if (Array.isArray(value)) return value.map(deep);
-    if (value !== null && typeof value === 'object') {
-      return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, deep(v)]));
-    }
-    return value;
-  };
-  return { text, deep: <T>(value: T): T => deep(value) as T };
+  return contactPointMasker().text(text);
 }
 
 /** What every call of one draft is told besides its own task. */

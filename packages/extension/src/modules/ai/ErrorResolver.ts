@@ -4,6 +4,8 @@ import type { AIProvider } from './types.js';
 import { ErrorResolutionReplySchema, parseModelJson } from '@sandforge/shared';
 import { wrapAsUserData } from '../../adapters/ai/safety/index.js';
 import { ERROR_RESOLVE_SYSTEM_PROMPT } from '../../adapters/ai/systemPrompts/index.js';
+import { withoutSecrets } from '../../core/common/withoutSecrets.js';
+import { withoutContactPoints } from './maskContactPoints.js';
 
 /** Represents a Salesforce API error. */
 export interface SalesforceError {
@@ -70,6 +72,20 @@ export function normalizeErrorMessage(message: string): string {
   return message.replace(SALESFORCE_ID_PATTERN, '<id>');
 }
 
+/**
+ * An error message as it leaves for the model, and the form its answer is
+ * remembered under: its tokens (`withoutSecrets`), its Salesforce Ids, then
+ * its email addresses and phone numbers (`withoutContactPoints`) taken out.
+ * Salesforce quotes record values in its messages, and only the Ids left: a
+ * failed run sent the address and the number it was refused on. The tokens
+ * go first, an org's id being part of a session's; the Ids before the
+ * numbers, so that an Id made of figures is not taken for a phone. A name or
+ * any other value in the text stays.
+ */
+export function messageForTheModel(message: string): string {
+  return withoutContactPoints(normalizeErrorMessage(withoutSecrets(message)));
+}
+
 /** A model answer in flight or settled, and when it stops being reused. */
 interface RememberedAnswer {
   expiresAt: number;
@@ -82,9 +98,10 @@ interface RememberedAnswer {
  * before a failure reaches here (`resolveFailedOperation`).
  *
  * A failing run tends to fail the same way many times in a row. The model is
- * asked once per distinct failure — same code, same message once Ids are
- * stripped — and the answer is shared with every failure that arrives while
- * the call is in flight or within {@link ANSWER_TTL_MS} after it.
+ * asked once per distinct failure — same code, same message once Ids,
+ * tokens, addresses and numbers are stripped — and the answer is shared with
+ * every failure that arrives while the call is in flight or within
+ * {@link ANSWER_TTL_MS} after it.
  */
 export class ErrorResolver {
   private readonly provider: AIProvider;
@@ -118,7 +135,7 @@ export class ErrorResolver {
   ): Promise<ErrorResolution> {
     const now = Date.now();
     // An error code never holds a colon, so the key cannot be ambiguous.
-    const key = `${error.errorCode}:${normalizeErrorMessage(error.message)}`;
+    const key = `${error.errorCode}:${messageForTheModel(error.message)}`;
     const remembered = this.answers.get(key);
     if (remembered && remembered.expiresAt > now) return remembered.resolution;
 
@@ -162,15 +179,16 @@ function buildAIPrompt(
   // field value (DUPLICATE_VALUE) — so the message is untrusted input and must
   // cross the <user-data> boundary rather than land at instruction level.
   //
-  // The Ids go first: a message may name the org or the record it failed on,
-  // the explanation never turns on which one it was, and the caller cannot
-  // strip what it has not written — a message thrown deep in a run reaches
-  // the emitter through a generic catch.
+  // The Ids, tokens, addresses and numbers go first: a message may name the
+  // org, the record or the person it failed on, the explanation never turns
+  // on which one it was, and the caller cannot strip what it has not written
+  // — a message thrown deep in a run reaches the emitter through a generic
+  // catch.
   const lines = [
     'You are a Salesforce error resolution expert. Analyze the following error and provide a resolution.',
     '',
     `Error code: ${error.errorCode}`,
-    `Error message: ${wrapAsUserData('errorMessage', normalizeErrorMessage(error.message))}`,
+    `Error message: ${wrapAsUserData('errorMessage', messageForTheModel(error.message))}`,
   ];
 
   if (error.fields) {
