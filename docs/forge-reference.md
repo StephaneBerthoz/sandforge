@@ -240,7 +240,7 @@ No Salesforce API validates a record without saving it: only a transaction that 
 
 Off by default. On the **Review** screen, **Copy the files of the cloned records** copies, once the records they hang on are written:
 
-- the **Salesforce Files** linked to a record the run clones, the latest version of each, published on the cloned record and linked to every other cloned record the file was linked to;
+- the **Salesforce Files** linked to a record the run clones, the latest version of each, published on the cloned record and linked to every other cloned record the file was linked to, each shown to whom the source shows it — where the target will not have it so, the results say who sees it;
 - the **attachments** whose parent the run clones, written under the cloned parent.
 
 Nothing else: a file linked only to records outside the clone is never read, a library is not copied, and a file that hangs only on records the target already held, linked to rather than created, is left out.

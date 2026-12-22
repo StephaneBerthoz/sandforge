@@ -1221,6 +1221,8 @@ export interface FileCopyOrg {
   transport: FileTransport;
   /** Create records of an object in one call: the links of a copied document. */
   create: (objectApiName: string, records: Record<string, unknown>[]) => Promise<unknown>;
+  /** Update records of an object in one call: who sees a copied document where it is published. */
+  update: (objectApiName: string, records: Record<string, unknown>[]) => Promise<unknown>;
 }
 
 /**
@@ -1241,6 +1243,10 @@ export function orgFileCopyDeps(orgs: Readonly<Record<string, FileCopyOrg>>): Fi
       insertFileOverRest(org(orgId).transport, objectApiName, record),
     insertRecords: async (orgId, objectApiName, records): Promise<InsertResult[]> =>
       toSaveOutcomes(await org(orgId).create(objectApiName, records), objectApiName).map(
+        (outcome) => ({ id: outcome.id, success: outcome.success, errors: outcome.errors }),
+      ),
+    updateRecords: async (orgId, objectApiName, records) =>
+      toSaveOutcomes(await org(orgId).update(objectApiName, records), objectApiName).map(
         (outcome) => ({ id: outcome.id, success: outcome.success, errors: outcome.errors }),
       ),
     remainingFileStorageMB: (orgId) => remainingFileStorageOverRest(org(orgId).transport),

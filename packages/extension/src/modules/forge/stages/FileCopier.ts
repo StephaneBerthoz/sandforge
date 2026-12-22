@@ -28,7 +28,12 @@ import type {
   ForgeFilesReport,
 } from '@sandforge/shared';
 import { BYTES_PER_MB, formatFileSize } from '@sandforge/shared';
-import type { ExecutionObjectError, ForgeProgressEvent, InsertResult } from '../ForgeExecutor.js';
+import type {
+  ExecutionObjectError,
+  ForgeProgressEvent,
+  InsertResult,
+  UpdateResult,
+} from '../ForgeExecutor.js';
 import type { IdRemapper } from '../IdRemapper.js';
 import { createHash } from 'node:crypto';
 import { idLists } from '../../dataops/RecordRemoval.js';
@@ -102,6 +107,15 @@ export interface FileCopyDeps {
     objectApiName: string,
     records: Record<string, unknown>[],
   ) => Promise<InsertResult[]>;
+  /**
+   * Update records: who sees a file on the record it is published on, which
+   * the target sets by itself. Absent, that stays as the target set it.
+   */
+  updateRecords?: (
+    orgId: string,
+    objectApiName: string,
+    records: Record<string, unknown>[],
+  ) => Promise<UpdateResult[]>;
   /** The file storage the org has left, in MB, as its `/limits` say. */
   remainingFileStorageMB: (orgId: string) => Promise<number>;
 }
@@ -805,6 +819,53 @@ export async function copyFiles(input: FileCopyInput): Promise<number> {
     return linked;
   };
 
+  /**
+   * Show the file `documentId` on the record it was published on to whom the
+   * source shows it there. The target makes that link by itself with the
+   * version, and says who sees the file on its own: a file the source kept
+   * from the users of a site could be shown to them, and one it showed them
+   * be missing. What stays otherwise is reported, the file being copied.
+   */
+  const showAsTheSource = async (
+    file: FileToCopy,
+    documentId: string,
+    publishedOn: string,
+    visibility: string | undefined,
+  ): Promise<void> => {
+    if (!deps.updateRecords || visibility === undefined) return;
+    const say = (message: string): void =>
+      noteError('ContentDocumentLink', 'insert', file.name, message, true);
+    try {
+      const [made] = await deps.queryRecords(
+        targetOrgId,
+        'SELECT Id, Visibility FROM ContentDocumentLink ' +
+          `WHERE ContentDocumentId = '${sanitizeSoqlValue(documentId)}' ` +
+          `AND LinkedEntityId = '${sanitizeSoqlValue(publishedOn)}'`,
+      );
+      const shownTo = made ? text(made, 'Visibility') : undefined;
+      if (!made || shownTo === undefined || shownTo === visibility) return;
+      const why = await deps
+        .updateRecords(targetOrgId, 'ContentDocumentLink', [
+          { Id: made['Id'], Visibility: visibility },
+        ])
+        .then(
+          ([result]) =>
+            result?.success ? undefined : result?.errors.join('; ') || 'The target gave no reason.',
+          extractErrorMessage,
+        );
+      if (why === undefined) return;
+      say(
+        `Shown to ${shownTo} on the record it was published on, where the source shows it to ` +
+          `${visibility}: ${why}`,
+      );
+    } catch (err) {
+      say(
+        'Who sees it on the record it was published on could not be read back, where the source ' +
+          `shows it to ${visibility}: ${extractErrorMessage(err)}`,
+      );
+    }
+  };
+
   // What the progress counts: the files whose content is read and written. A
   // copy only linked to the records it lacks is not one of them.
   const total = files.filter(
@@ -959,6 +1020,9 @@ export async function copyFiles(input: FileCopyInput): Promise<number> {
     remapper.add(file.sourceId, documentId, 'ContentDocument');
     remapper.persist?.();
 
+    if (publishedOn) {
+      await showAsTheSource(file, documentId, publishedOn, hosts[0].visibility);
+    }
     const linked = await link(file, documentId, hosts.slice(1));
     onCopied?.(file, {
       targetId: documentId,

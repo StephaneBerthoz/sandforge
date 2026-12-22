@@ -390,6 +390,7 @@ describe('orgFileCopyDeps', () => {
         { id: fakeId('06A', 1), success: true, errors: [] },
         { success: false, errors: [{ statusCode: 'DUPLICATE_VALUE', message: 'linked' }] },
       ]),
+      update: vi.fn(async () => [{ id: fakeId('06A', 1), success: true, errors: [] }]),
       ...overrides,
     };
   }
@@ -415,6 +416,17 @@ describe('orgFileCopyDeps', () => {
     expect(results[0]).toEqual({ id: fakeId('06A', 1), success: true, errors: [] });
     expect(results[1]).toMatchObject({ success: false });
     expect(results[1].errors.join(' ')).toContain('DUPLICATE_VALUE');
+  });
+
+  it('sets in one call who sees a file where it is published', async () => {
+    const target = org();
+    const deps = orgFileCopyDeps({ src: org(), tgt: target });
+    const links = [{ Id: fakeId('06A', 1), Visibility: 'InternalUsers' }];
+
+    expect(await deps.updateRecords?.('tgt', 'ContentDocumentLink', links)).toEqual([
+      { id: fakeId('06A', 1), success: true, errors: [] },
+    ]);
+    expect(target.update).toHaveBeenCalledWith('ContentDocumentLink', links);
   });
 
   it('reads the file storage an org has left from its /limits', async () => {

@@ -2217,6 +2217,12 @@ export class SyncOpsHandler implements DomainHandler {
       // duplicate rule or assignment rule decides them.
       create: async (objectApiName, records) =>
         conn.sobject(objectApiName).create(records, { headers: recordWriteHeaders() }),
+      update: async (objectApiName, records) =>
+        conn
+          .sobject(objectApiName)
+          .update(records as Array<Record<string, unknown> & { Id: string }>, {
+            headers: recordWriteHeaders(),
+          }),
     });
     // The ids the object's read returns, asked for alone: the same filter,
     // order and bounds as `buildQueryFn`, and on a delta read the same bound.

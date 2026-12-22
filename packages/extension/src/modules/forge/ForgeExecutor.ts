@@ -5862,13 +5862,14 @@ export class ForgeExecutor {
 
   /** What the file stage needs, from the executor's own deps; null when they are not wired. */
   private fileCopyDeps(): FileCopyDeps | null {
-    const { readFileBody, insertFile, remainingFileStorageMB } = this.deps;
+    const { readFileBody, insertFile, remainingFileStorageMB, updateRecords } = this.deps;
     if (!readFileBody || !insertFile || !remainingFileStorageMB) return null;
     return {
       queryRecords: (orgId, soql) => this.deps.queryRecords(orgId, soql),
       readFileBody,
       insertFile,
       insertRecords: this.deps.insertRecords,
+      ...(updateRecords ? { updateRecords } : {}),
       remainingFileStorageMB,
     };
   }

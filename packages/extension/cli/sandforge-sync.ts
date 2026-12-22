@@ -1348,6 +1348,12 @@ export function cliFileDeps(
     // The links of a copied file, written as every record write is.
     create: async (objectApiName, records) =>
       conn.sobject(objectApiName).create(records, { headers: recordWriteHeaders() }),
+    update: async (objectApiName, records) =>
+      conn
+        .sobject(objectApiName)
+        .update(records as Array<Record<string, unknown> & { Id: string }>, {
+          headers: recordWriteHeaders(),
+        }),
   });
   const copied = new Map<string, SyncCopiedFile>();
   return {
