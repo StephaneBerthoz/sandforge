@@ -88,11 +88,28 @@ export class StepCancelledError extends Error {
 }
 
 /**
+ * What a step handler throws when it failed in a way the next try may not
+ * meet, with the result it would have given: a Pre-check whose reading the
+ * org did not answer. The step is tried again while it has retries, and once
+ * they are spent its last result is the step's, with what it read, where a
+ * failed result was never tried again whatever the step's retries said.
+ */
+export class RetryableStepFailure extends Error {
+  constructor(readonly result: PipelineStepResult) {
+    super(result.error ?? `Step "${result.stepName}" failed.`);
+    this.name = 'RetryableStepFailure';
+  }
+}
+
+/**
  * How one try at a step ended: with the handler's own result, or with the
  * reason it did not give one. `stopped` marks a try the run stopped, or whose
- * work was cancelled (see {@link StepCancelledError}), which no retry follows.
+ * work was cancelled (see {@link StepCancelledError}), which no retry follows;
+ * `failure`, the result of a {@link RetryableStepFailure}.
  */
-type Attempt = { result: PipelineStepResult } | { error: string; stopped?: boolean };
+type Attempt =
+  | { result: PipelineStepResult }
+  | { error: string; stopped?: boolean; failure?: PipelineStepResult };
 
 /** What a try settles with when its signal aborts before the handler answers. */
 const STOPPED: unique symbol = Symbol('stopped');
@@ -363,6 +380,7 @@ export class StepExecutor {
     const handler = this.getExecutor(step.type);
     const maxRetries = step.retries ?? 0;
     let lastError = '';
+    let lastFailure: PipelineStepResult | undefined;
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       const outcome = await this.attempt(handler, step, context);
@@ -373,9 +391,10 @@ export class StepExecutor {
         return { ...createFailureResult(step, outcome.error, startTime), status: 'stopped' };
       }
       lastError = outcome.error;
+      lastFailure = outcome.failure;
     }
 
-    return createFailureResult(step, lastError, startTime);
+    return lastFailure ?? createFailureResult(step, lastError, startTime);
   }
 
   /**
@@ -430,6 +449,9 @@ export class StepExecutor {
     } catch (err) {
       if (err instanceof StepCancelledError) {
         return { error: err.message, stopped: true };
+      }
+      if (err instanceof RetryableStepFailure) {
+        return { error: err.message, failure: err.result };
       }
       return { error: extractErrorMessage(err) };
     } finally {

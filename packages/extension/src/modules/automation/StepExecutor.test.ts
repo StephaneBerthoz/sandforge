@@ -1,7 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { StepCancelledError, StepExecutor, waitedWords } from './StepExecutor';
+import {
+  RetryableStepFailure,
+  StepCancelledError,
+  StepExecutor,
+  waitedWords,
+} from './StepExecutor';
 import type { StepContext } from './StepExecutor';
-import type { PipelineStep, PipelineStepType } from '@sandforge/shared';
+import type { PipelineStep, PipelineStepResult, PipelineStepType } from '@sandforge/shared';
 
 function createStep(overrides?: Partial<PipelineStep>): PipelineStep {
   return {
@@ -538,6 +543,35 @@ describe('StepExecutor', () => {
       expect(result).toMatchObject({
         status: 'stopped',
         error: 'Backup was cancelled before it finished.',
+      });
+    });
+
+    it("tries again a failure the next try may not meet, and keeps the last try's result, with what it read, once the retries are spent", async () => {
+      const failedWith = (s: PipelineStep, read: number): PipelineStepResult => ({
+        stepId: s.id,
+        stepName: s.name,
+        stepType: s.type,
+        status: 'failed',
+        error: `could not be read (${read})`,
+        output: { read },
+        startTime: new Date().toISOString(),
+      });
+      let tries = 0;
+      executor.registerHandler('precheck', async (s) => {
+        tries++;
+        throw new RetryableStepFailure(failedWith(s, tries));
+      });
+
+      const result = await executor.execute(
+        createStep({ type: 'precheck', retries: 2 }),
+        createContext(),
+      );
+
+      expect(tries).toBe(3);
+      expect(result).toMatchObject({
+        status: 'failed',
+        error: 'could not be read (3)',
+        output: { read: 3 },
       });
     });
 

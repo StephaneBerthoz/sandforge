@@ -45,6 +45,7 @@ import { grantRefusalWords, type GrantRefusal } from '../../modules/automation/R
 import { mutedOfError, muteLines } from '../../modules/forge/AutomationMuteLease.js';
 import { runReadCutSaid } from '../../modules/sync/syncReadCap.js';
 import {
+  RetryableStepFailure,
   StepCancelledError,
   type StepCheck,
   type StepCheckContext,
@@ -707,13 +708,20 @@ function precheckHandler(runners: PipelineStepRunners): StepHandler {
       ({ signal }) => !signal || signal.status === 'critical' || signal.status === 'unknown',
     );
     if (failing.length > 0) {
-      return failed(
+      const result = failed(
         step,
         startTime,
         output,
         `Pre-check "${step.name}" failed on ${org}: ` +
           `${failing.map(({ check, signal }) => (signal ? describeReading(signal) : `${check} was not read`)).join('; ')}.`,
       );
+      // A reading the org did not answer may come on a next try; a critical
+      // one would only be read again. The Monitor's read never throws, so the
+      // step's retries were never used.
+      if (failing.every(({ signal }) => signal?.status !== 'critical')) {
+        throw new RetryableStepFailure(result);
+      }
+      return result;
     }
     return completed(
       step,

@@ -1039,6 +1039,49 @@ describe('registerPipelineSteps', () => {
       // What could not be read hands nothing on.
       expect(result.output?.['variables']).toEqual({ apiUsagePercent: '91' });
     });
+
+    it('reads again, while its retries last, what it could not read, where Retries did nothing', async () => {
+      const unread = signal({ name: 'storage', status: 'unknown', message: 'socket hang up' });
+      flows.readOrgHealth = vi
+        .fn()
+        .mockResolvedValueOnce([unread])
+        .mockResolvedValueOnce([
+          signal({ name: 'storage', message: 'Storage at 40%', percent: 40 }),
+        ]);
+      const gate = step('precheck', { orgId: 'org-a', checks: ['storage'] }, { name: 'Gate' });
+
+      const result = await executor.execute({ ...gate, retries: 2 }, context());
+
+      expect(flows.readOrgHealth).toHaveBeenCalledTimes(2);
+      expect(result.status).toBe('completed');
+
+      // Spent, the last try's reading is the step's, with what it read.
+      flows.readOrgHealth = vi.fn(async () => [unread]);
+      const spent = await executor.execute({ ...gate, retries: 1 }, context());
+      expect(flows.readOrgHealth).toHaveBeenCalledTimes(2);
+      expect(spent.status).toBe('failed');
+      expect(spent.error).toBe(
+        'Pre-check "Gate" failed on uat: socket hang up (could not be read).',
+      );
+      expect(spent.output?.['checks']).toEqual([
+        { check: 'storage', status: 'unknown', message: 'socket hang up' },
+      ]);
+    });
+
+    it('does not read again a critical reading, which a second read would only find again', async () => {
+      flows.readOrgHealth = vi.fn(async () => [
+        signal({ name: 'apiLimits', status: 'critical', message: 'API usage at 91%', percent: 91 }),
+        signal({ name: 'storage', status: 'unknown', message: 'Unable to fetch storage' }),
+      ]);
+
+      const result = await executor.execute(
+        { ...step('precheck', { orgId: 'org-a', checks: ['apiLimits', 'storage'] }), retries: 2 },
+        context(),
+      );
+
+      expect(flows.readOrgHealth).toHaveBeenCalledTimes(1);
+      expect(result.status).toBe('failed');
+    });
   });
 
   describe('Notification', () => {
