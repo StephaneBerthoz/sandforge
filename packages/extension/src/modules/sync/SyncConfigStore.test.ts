@@ -250,13 +250,26 @@ describe('SyncConfigStore', () => {
       expect(store.loadFiles('cfg-1')).toEqual({ kind: 'none' });
     });
 
-    it('forgets those of an org a sandbox refresh replaced, of every configuration', () => {
+    it('forgets what was written in an org a sandbox refresh replaced: the copies, and when', () => {
       store.save(createSyncConfig());
       store.recordFile('cfg-1', copiedFile());
       store.recordFile('cfg-1', copiedFile({ targetOrgId: 'other-org' }));
+      const writes = store.ownWritesStore();
+      const own = {
+        sourceOrgId: 'src-org',
+        targetOrgId: 'tgt-org',
+        objectApiName: 'Account',
+        readUpTo: '2026-10-01T10:00:00.000Z',
+        from: '2026-10-01T10:01:00.000Z',
+        to: '2026-10-01T10:02:00.000Z',
+        userId: fakeId('005', 1),
+      };
+      writes.record('cfg-1', own);
+      writes.record('cfg-1', { ...own, targetOrgId: 'other-org' });
 
-      store.forgetCopiesIn('tgt-org');
+      store.forgetTarget('tgt-org');
 
+      expect(writes.load('cfg-1')).toEqual([{ ...own, targetOrgId: 'other-org' }]);
       const kept = store.loadFiles('cfg-1');
       expect(kept.kind === 'stored' ? kept.map.entries : []).toEqual([
         copiedFile({ targetOrgId: 'other-org' }),

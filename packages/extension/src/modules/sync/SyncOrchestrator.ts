@@ -172,6 +172,13 @@ import {
   type SyncFilePlan,
   type TiedRecords,
 } from './SyncFiles.js';
+import {
+  OwnWritesOfRun,
+  ownWritesOf,
+  settlesByDate,
+  writesOverHeld,
+  type SyncOwnWritesStore,
+} from './ownWrites.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { idLists } from '../dataops/RecordRemoval.js';
 import { afterTheLines, fileStoppedResult, type SyncCreationRecorder } from './SyncRunCreations.js';
@@ -353,6 +360,13 @@ export interface SyncOrchestratorDeps {
   deltaStore?: SyncDeltaStore;
   deltaReads?: SyncDeltaReads;
   /**
+   * Where a saved configuration that settles by date keeps when its runs
+   * wrote (`ownWrites`): what its next run never takes for an edit made in
+   * the target. Without it, or without `queryTargetRows`, newest wins
+   * compares the two dates alone.
+   */
+  ownWrites?: SyncOwnWritesStore;
+  /**
    * What a configuration that copies files reads and writes beside its
    * records, and where it keeps which file it copied where: see `SyncFiles`.
    * Without it, such a configuration is refused before anything is read.
@@ -530,6 +544,8 @@ interface RunContext {
     operation: SyncObjectConfig['operation'],
     pending: readonly PendingLookup[],
   ) => void;
+  /** Told the source records of each write, on a run that settles by date (`ownWrites`). */
+  ownWrites?: Pick<OwnWritesOfRun, 'read'>;
 }
 
 /**
@@ -1111,10 +1127,11 @@ function lookupPassesOf(
  * @param past - What the run reads from its gate on, beside its writes:
  *   what the keeper of what it writes over names each object's records by
  *   (`keys`), the objects whose record types it reads again once the
- *   mute's lease assigned a permission set (`typed`), and the lookups each
+ *   mute's lease assigned a permission set (`typed`), the lookups each
  *   write carries (`lookups`) with the objects of its cycle written after
  *   it (`later`), which tell the rows it updates to set them once they are
- *   in ({@link lookupPassesOf}).
+ *   in ({@link lookupPassesOf}), and whether it reads back the dates of what
+ *   it wrote (`dates`, `ownWrites`).
  */
 function countedWriteOf(
   objects: readonly SyncObjectConfig[],
@@ -1131,6 +1148,7 @@ function countedWriteOf(
     typed?: ReadonlySet<string>;
     lookups?: ReadonlyMap<string, readonly WriteLookup[]>;
     later?: ReadonlyMap<string, ReadonlySet<string>>;
+    dates?: boolean;
   } = {},
 ): GateInput {
   let alreadyCopied = 0;
@@ -1180,10 +1198,11 @@ function countedWriteOf(
   const takenOut = roleRows && rolesLinked !== undefined ? Math.min(rolesLinked, roleRows.rows) : 0;
   if (roleRows && takenOut > 0) roleRows.rows -= takenOut;
   const written = measured.filter((object) => !refused.has(object.objectApiName));
-  const reads = written.filter(
-    (object) =>
-      object.rows > 0 && createsRecords(object.operation) && readBack.has(object.objectApiName),
-  ).length;
+  const writes = written.filter((object) => object.rows > 0);
+  const reads =
+    writes.filter(
+      (object) => createsRecords(object.operation) && readBack.has(object.objectApiName),
+    ).length + (past.dates === true ? writes.filter(writesOverHeld).length : 0);
   const held = [...heldBack.values()].filter(({ objectApiName }) => !refused.has(objectApiName));
   // Up to how many, where the rows could not tell them.
   const roles = rolesLinked === undefined ? rolesThePlatformMayWrite(objects, written) : 0;
@@ -1513,6 +1532,8 @@ export class SyncOrchestrator {
     }
     /** The objects the target takes none of, left out as the user confirmed, with their rows. */
     const leftOutOfRun = new Map<string, number>();
+    // When it wrote, for the next run to settle by date: see `ownWrites`.
+    const ownWrites = OwnWritesOfRun.of(config, this.deps.ownWrites, this.deps.queryTargetRows);
     // Read once for the gate and the run alike: a standard price book the
     // gate matched is the one the run matches, and the prices it settles are
     // settled by the currencies the run writes them in.
@@ -1564,7 +1585,13 @@ export class SyncOrchestrator {
           earlier.links,
           gateReads,
         ),
-        { keys, ...(this.deps.describeTargetFieldsAgain ? { typed } : {}), lookups, later },
+        {
+          keys,
+          ...(this.deps.describeTargetFieldsAgain ? { typed } : {}),
+          lookups,
+          later,
+          dates: ownWrites !== undefined,
+        },
       );
       const { answer } = await this.deps.writeGate.hold(measured);
       if (!answer.go) throw refuse(answer.message, answer.code);
@@ -1605,6 +1632,17 @@ export class SyncOrchestrator {
           objectResults[at] = { ...objectResults[at], recordTypeGiven: given };
           break;
         }
+      }
+      await keepOwnWrites();
+    };
+    /** When the run wrote each object, kept for the next to settle by date; said where it could not be. */
+    const keepOwnWrites = async (): Promise<void> => {
+      for (const [name, unread] of (await ownWrites?.keep()) ?? []) {
+        amendErrors(
+          name,
+          `When this run wrote its records could not be read back (${unread}): under newest wins, ` +
+            'the next run may take these writes for edits made in the target.',
+        );
       }
     };
     const links = new SyncRunLinks(earlier.links);
@@ -2257,13 +2295,17 @@ export class SyncOrchestrator {
                   ) => owing.owe(operation, pending),
                 }
               : {}),
+            ...(ownWrites ? { ownWrites } : {}),
           },
           plan ? read : undefined,
           written,
-          recorder || idMap
+          recorder || idMap || ownWrites
             ? (outcomes, sourceIds) => {
                 noteCreated(objectConfig, outcomes);
                 noteLinks(objectConfig, outcomes, sourceIds);
+                if (writesOverHeld(objectConfig)) {
+                  ownWrites?.wrote(objectConfig.objectApiName, outcomes);
+                }
               }
             : undefined,
           copied.get(objectConfig.objectApiName),
@@ -2326,6 +2368,7 @@ export class SyncOrchestrator {
           ),
         );
         await leaveUnset();
+        await keepOwnWrites();
         throw new SyncRunFailure(
           err instanceof Error ? err.message : String(err),
           finish(buildResult(config.id, operationId, objectResults, startTime, 'failure')),
@@ -3564,7 +3607,15 @@ export class SyncOrchestrator {
             // as the run: the describes read again under a lease are its
             // own, whether or not the simulation was given a way to; and the
             // updates that set the lookups its rows wait for.
-            { keys, typed, lookups, later: laterInCycles(writeOrder) },
+            {
+              keys,
+              typed,
+              lookups,
+              later: laterInCycles(writeOrder),
+              dates:
+                OwnWritesOfRun.of(config, this.deps.ownWrites, this.deps.queryTargetRows) !==
+                undefined,
+            },
           ),
         );
       } catch (err: unknown) {
@@ -4333,6 +4384,7 @@ export class SyncOrchestrator {
     // and out of what the write sends.
     const roles = await this.rolesWrittenWithTheirOpportunity(objectConfig, asRead, run, onWritten);
     const prepared = roles.prepared;
+    run.ownWrites?.read(objectConfig.objectApiName, prepared.sources);
     const keptAsRead = await this.keyKeptAsRead(config, objectConfig, run);
     const asCopied = (result: SyncObjectResult): SyncObjectResult =>
       withKeptAsRead(
@@ -4761,9 +4813,7 @@ export class SyncOrchestrator {
     // creates a record whatever the target holds: settled, a copy between two
     // sandboxes of one production, whose ids match, went in as a second
     // record carrying the target's values. A delete writes no value.
-    const writesOverHeld =
-      objectConfig.operation === 'upsert' || objectConfig.operation === 'update';
-    if (config.direction === 'bidirectional' && writesOverHeld) {
+    if (config.direction === 'bidirectional' && writesOverHeld(objectConfig)) {
       const targetRecords = await this.deps.queryTarget(
         config.targetOrgId,
         objectConfig,
@@ -4784,7 +4834,13 @@ export class SyncOrchestrator {
       );
 
       if (conflicts.length > 0) {
-        const resolved = this.deps.conflictResolver.resolve(conflicts, config.conflictStrategy);
+        const resolved = this.deps.conflictResolver.resolve(
+          conflicts,
+          config.conflictStrategy,
+          settlesByDate(config)
+            ? ownWritesOf(this.deps.ownWrites, config, objectConfig.objectApiName)
+            : [],
+        );
 
         // What the target keeps is left out of the row, never copied into it:
         // see `ResolvedRecord.leftToTarget`.

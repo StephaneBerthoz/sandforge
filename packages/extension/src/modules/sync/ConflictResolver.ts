@@ -1,4 +1,5 @@
 import type { ConflictRecord, SyncConflictStrategy } from '@sandforge/shared';
+import { overtakenByOwnWrite, type OwnWrite } from './ownWrites.js';
 
 /** How a conflict was settled. */
 export interface ResolvedRecord {
@@ -31,10 +32,16 @@ export class ConflictResolver {
    * Resolve a list of conflicts using the specified strategy: for each, the
    * fields the target keeps.
    *
+   * @param ownWrites - The last writes the configuration made of the object
+   *   in this target, which newest wins never takes for a target's edit.
    * @throws {Error} For a strategy that is not one of the four.
    */
-  resolve(conflicts: ConflictRecord[], strategy: SyncConflictStrategy): ResolvedRecord[] {
-    return conflicts.map((conflict) => resolveConflict(conflict, strategy));
+  resolve(
+    conflicts: ConflictRecord[],
+    strategy: SyncConflictStrategy,
+    ownWrites: readonly OwnWrite[] = [],
+  ): ResolvedRecord[] {
+    return conflicts.map((conflict) => resolveConflict(conflict, strategy, ownWrites));
   }
 
   /**
@@ -80,7 +87,14 @@ export class ConflictResolver {
           objectApiName: '',
           recordId: key,
           sourceValues: extractValues(sourceRecord, conflictFields),
-          targetValues: extractValues(targetRecord, conflictFields),
+          // With who last changed the target's record, whether or not it
+          // differs: newest wins asks (`overtakenByOwnWrite`).
+          targetValues: extractValues(
+            targetRecord,
+            'LastModifiedById' in targetRecord
+              ? [...conflictFields, 'LastModifiedById']
+              : conflictFields,
+          ),
           conflictFields,
         });
       }
@@ -93,7 +107,11 @@ export class ConflictResolver {
 /**
  * Resolve a single conflict using the specified strategy.
  */
-function resolveConflict(conflict: ConflictRecord, strategy: SyncConflictStrategy): ResolvedRecord {
+function resolveConflict(
+  conflict: ConflictRecord,
+  strategy: SyncConflictStrategy,
+  ownWrites: readonly OwnWrite[],
+): ResolvedRecord {
   const effectiveStrategy = conflict.resolution ?? strategy;
 
   switch (effectiveStrategy) {
@@ -104,7 +122,7 @@ function resolveConflict(conflict: ConflictRecord, strategy: SyncConflictStrateg
       return settled(conflict, effectiveStrategy, () => true);
 
     case 'newest_wins': {
-      const targetWins = targetIsNewer(conflict);
+      const targetWins = targetIsNewer(conflict, ownWrites);
       return settled(conflict, effectiveStrategy, () => targetWins);
     }
 
@@ -145,12 +163,20 @@ function settled(
 
 /**
  * Whether the target's side has the newest LastModifiedDate. The source's
- * wins when a date is unavailable, or when they are equal.
+ * wins when a date is unavailable, or when they are equal — or when the
+ * target's is a write of this configuration's own, made after it had read
+ * the source and before the source's edit reached it.
  */
-function targetIsNewer(conflict: ConflictRecord): boolean {
-  const sourceDate = parseDate(conflict.sourceValues.LastModifiedDate);
-  const targetDate = parseDate(conflict.targetValues.LastModifiedDate);
-  return sourceDate !== null && targetDate !== null && targetDate > sourceDate;
+function targetIsNewer(conflict: ConflictRecord, ownWrites: readonly OwnWrite[]): boolean {
+  const { sourceValues, targetValues } = conflict;
+  const sourceDate = parseDate(sourceValues.LastModifiedDate);
+  const targetDate = parseDate(targetValues.LastModifiedDate);
+  if (sourceDate === null || targetDate === null || targetDate <= sourceDate) return false;
+  return !overtakenByOwnWrite(
+    { modifiedAt: sourceValues.LastModifiedDate },
+    { modifiedAt: targetValues.LastModifiedDate, modifiedBy: targetValues.LastModifiedById },
+    ownWrites,
+  );
 }
 
 /**

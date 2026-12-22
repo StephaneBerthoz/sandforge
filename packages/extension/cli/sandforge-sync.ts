@@ -2969,6 +2969,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     ...(saved
       ? {
           deltaStore: saved.deltaStore(),
+          ownWrites: saved.ownWritesStore(),
           deltaReads: orgDeltaReads(
             {
               query: async (q, options) => sourceConn.query<Record<string, unknown>>(q, options),

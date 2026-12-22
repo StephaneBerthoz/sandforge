@@ -15,6 +15,7 @@ import {
   type SyncFileMapLoad,
   type SyncFileStore,
 } from './SyncFiles.js';
+import { readOwnWrites, withOwnWrite, type SyncOwnWritesStore } from './ownWrites.js';
 
 /** Key prefix for sync config entries in the config store. */
 const SYNC_CONFIG_PREFIX = 'sync:config:';
@@ -37,6 +38,12 @@ const SYNC_FILES_PREFIX = 'sync:files:';
 /** Category of the files a configuration copied. */
 const SYNC_FILES_CATEGORY = 'syncFiles';
 
+/** Key prefix of the last writes of a configuration that settles by date. */
+const SYNC_WRITES_PREFIX = 'sync:writes:';
+
+/** Category of those writes. */
+const SYNC_WRITES_CATEGORY = 'syncWrites';
+
 /**
  * Persists sync configurations to ConfigStore.
  *
@@ -44,8 +51,9 @@ const SYNC_FILES_CATEGORY = 'syncFiles';
  * and category (`syncConfigs`). Follows the same pattern as AlertStateStore.
  *
  * A delta configuration's watermarks are kept beside it, under its id: see
- * `SyncDelta`. So is the record of the files a configuration copied: see
- * `SyncFiles`. Deleting the configuration deletes both.
+ * `SyncDelta`. So are the record of the files a configuration copied: see
+ * `SyncFiles`; and the dates of its last writes, for one that settles by
+ * date: see `ownWrites`. Deleting the configuration deletes them.
  */
 export class SyncConfigStore {
   /** @param configStore - The configuration store backend. */
@@ -104,6 +112,24 @@ export class SyncConfigStore {
   }
 
   /**
+   * Where a run that settles by date keeps when it wrote: beside the saved
+   * configuration of the same id, and nowhere for one that is not saved.
+   */
+  ownWritesStore(): SyncOwnWritesStore {
+    const read = (configId: string) =>
+      readOwnWrites(this.configStore.get<unknown>(`${SYNC_WRITES_PREFIX}${configId}`));
+    return {
+      load: (configId) => (this.isSaved(configId) ? read(configId) : null),
+      record: (configId, write) =>
+        this.configStore.set(
+          `${SYNC_WRITES_PREFIX}${configId}`,
+          withOwnWrite(read(configId), write),
+          SYNC_WRITES_CATEGORY,
+        ),
+    };
+  }
+
+  /**
    * List all persisted sync configurations, sorted by `updatedAt` descending.
    *
    * @returns All stored sync configs, newest first.
@@ -123,6 +149,7 @@ export class SyncConfigStore {
   delete(id: string): boolean {
     this.configStore.delete(`${SYNC_DELTA_PREFIX}${id}`);
     this.configStore.delete(`${SYNC_FILES_PREFIX}${id}`);
+    this.configStore.delete(`${SYNC_WRITES_PREFIX}${id}`);
     return this.configStore.delete(`${SYNC_CONFIG_PREFIX}${id}`);
   }
 
@@ -238,15 +265,25 @@ export class SyncConfigStore {
   }
 
   /**
-   * Forget every copy of a file any configuration made in an org: a sandbox
-   * refresh replaced it, and none of them is in the org that answers now. A
-   * run asks the target for the copies it meets; those it does not meet took
+   * Forget what the configurations wrote in an org a sandbox refresh
+   * replaced: none of it is in the org that answers now. The copies of files:
+   * a run asks the target for those it meets, and those it does not meet took
    * the room of files not copied yet, of the {@link SYNC_FILE_MAP_MAX} kept.
+   * And the dates of the last writes, which say nothing of the new org's.
    *
    * @param targetOrgId - The registered org that was refreshed.
    */
-  forgetCopiesIn(targetOrgId: string): void {
+  forgetTarget(targetOrgId: string): void {
     for (const { id } of this.list()) {
+      const writes = readOwnWrites(this.configStore.get<unknown>(`${SYNC_WRITES_PREFIX}${id}`));
+      const left = writes.filter((write) => write.targetOrgId !== targetOrgId);
+      if (left.length < writes.length) {
+        this.configStore.set(
+          `${SYNC_WRITES_PREFIX}${id}`,
+          { version: 1, entries: left },
+          SYNC_WRITES_CATEGORY,
+        );
+      }
       const current = this.loadFiles(id);
       if (current.kind !== 'stored') continue;
       const kept = current.map.entries.filter((entry) => entry.targetOrgId !== targetOrgId);

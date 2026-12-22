@@ -102,7 +102,7 @@ describe('ExtensionHandlers — a sandbox refresh', () => {
       vi.spyOn(FrozenDatasetHandler.prototype, 'forgetOrg'),
       vi.spyOn(AIHandler.prototype, 'forgetOrg'),
       vi.spyOn(SmartActionHandler.prototype, 'forgetOrg'),
-      vi.spyOn(SyncConfigStore.prototype, 'forgetCopiesIn'),
+      vi.spyOn(SyncConfigStore.prototype, 'forgetTarget'),
     ];
     const describe = vi.fn().mockResolvedValue({ fields: [] });
     await describeCached(REGISTERED_ORG_ID, 'Account', describe);

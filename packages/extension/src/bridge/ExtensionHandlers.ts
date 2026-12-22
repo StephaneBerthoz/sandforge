@@ -579,7 +579,7 @@ export class ExtensionHandlers {
    * so whatever is keyed by that id describes the org the refresh replaced:
    * the pooled connection, the describes of every module, Forge's discovered
    * graphs, the Monitor's readings, the Smart Action recommendation, the
-   * copies of files Sync's configurations made there.
+   * files Sync's configurations copied there and when they wrote.
    *
    * @param orgId - The registered org.
    */
@@ -592,7 +592,7 @@ export class ExtensionHandlers {
     this.aiHandler.forgetOrg(orgId);
     this.smartActionHandler.forgetOrg(orgId);
     this.realtimeHandler.forgetOrg(orgId);
-    new SyncConfigStore(this.handlerDeps.configStore).forgetCopiesIn(orgId);
+    new SyncConfigStore(this.handlerDeps.configStore).forgetTarget(orgId);
     this.handlerDeps.log(`[sandbox-refresh] dropped what was cached about ${orgId}`);
   }
 

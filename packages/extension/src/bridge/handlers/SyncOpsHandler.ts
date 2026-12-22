@@ -1679,6 +1679,8 @@ export class SyncOpsHandler implements DomainHandler {
         // Read as the run reads them; a simulation records no watermark.
         deltaStore: this.deltaStoreFor(),
         deltaReads: readers.deltaReads,
+        // When a configuration that settles by date wrote last, kept beside it.
+        ownWrites: this.syncConfigStore.ownWritesStore(),
         // What earlier runs of the configuration wrote, read as the run reads
         // it, so a lookup at one of their copies is told as the run sends it;
         // and the runs of it left part way, which refuse the run as they refuse it.
@@ -2942,6 +2944,8 @@ export class SyncOpsHandler implements DomainHandler {
         // A delta configuration's watermarks, kept beside it.
         deltaStore: this.deltaStoreFor(),
         deltaReads: readers.deltaReads,
+        // When a configuration that settles by date wrote last, kept beside it.
+        ownWrites: this.syncConfigStore.ownWritesStore(),
         // The files of the records it writes, when the configuration copies
         // them, with their progress on the run's.
         files: {
