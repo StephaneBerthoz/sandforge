@@ -23,6 +23,7 @@ import {
   previewJson,
   previewLines,
   previewTotals,
+  replayCommandFor,
   requestsLine,
   resolveCheckpoint,
   resultExitCode,
@@ -695,7 +696,12 @@ describe('invalidRefusal', () => {
 
 describe('listLines', () => {
   it('warns before a scratch org expires, and gives the command that replays a checkpoint that no longer rewinds', () => {
-    const of = { alias: 'DEV-SB', username: 'u@example.com', scratchExpiresAt: '2026-10-24' };
+    const of = {
+      alias: 'DEV-SB',
+      username: 'u@example.com',
+      scratchExpiresAt: '2026-10-24',
+      tier: 'scratch' as const,
+    };
     const lines = listLines(
       [
         entry('ck-20261022-160000-cccc', ORG_A, of, { scratchExpiresSoon: true }),
@@ -744,6 +750,22 @@ describe('listLines', () => {
         'pnpm exec tsx packages/extension/cli/sandforge-checkpoint.ts replay --checkpoint ' +
         'ck-20261021-160000-dddd --target DEV-SB --dry-run',
     });
+  });
+
+  it('gives the masked replay of a checkpoint of a sandbox that may have held real data', () => {
+    const replayOf = (org: { dataStorageMaxMB?: number }) =>
+      replayCommandFor(
+        entry(
+          'ck-20261021-160000-dddd',
+          ORG_A,
+          { alias: 'UAT', username: 'u@example.com', ...{ tier: 'sandbox', ...org } },
+          { valid: false, why: 'refreshed' },
+        ),
+      );
+    // A Partial Copy, and one that does not say its storage: masked. A Developer sandbox: not.
+    expect(replayOf({ dataStorageMaxMB: 5_120 })).toMatch(/ --target UAT --mask --dry-run$/);
+    expect(replayOf({})).toMatch(/ --target UAT --mask --dry-run$/);
+    expect(replayOf({ dataStorageMaxMB: 200 })).toMatch(/ --target UAT --dry-run$/);
   });
 });
 

@@ -127,6 +127,7 @@ import {
   emailsOfLimit,
 } from '../src/modules/checkpoint/rewindEmails.js';
 import { DUPLICATE_SET_OBJECT } from '../src/modules/checkpoint/rewindDuplicateSets.js';
+import { sourceDataOf } from '../src/modules/checkpoint/replay/replaySourceGuard.js';
 import { rewindWriters } from '../src/modules/checkpoint/rewindPlan.js';
 import { readRewindJournal, undoPlansOf } from '../src/modules/checkpoint/rewindJournal.js';
 import {
@@ -1317,14 +1318,16 @@ export function invalidRefusal(entry: CheckpointListEntry): CheckpointRefusalLik
 /**
  * The command that replays a checkpoint that no longer rewinds its org, as a
  * line gives it: into the sandbox its org became once refreshed, by the alias
- * it still answers to; into an org to name, of a scratch org expired. Its dry
- * run first: it writes nothing.
+ * it still answers to; into an org to name, of a scratch org expired. Masked
+ * when its org may have held real data, as the panel ticks it. Its dry run
+ * first: it writes nothing.
  */
 export function replayCommandFor(entry: CheckpointListEntry): string {
   const org = entry.checkpoint?.org;
   const target =
     entry.why === 'refreshed' && org !== undefined ? (org.alias ?? org.username) : '<alias>';
-  return `${replayCommandOf(entry.checkpointId, target)} --dry-run`;
+  const mask = org !== undefined && sourceDataOf(org).kind !== 'free' ? ' --mask' : '';
+  return `${replayCommandOf(entry.checkpointId, target)}${mask} --dry-run`;
 }
 
 /** What sets a checkpoint that no longer rewinds its org up again in another, and the command. */
