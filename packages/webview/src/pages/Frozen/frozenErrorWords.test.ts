@@ -242,6 +242,30 @@ describe('frozenErrorWords', () => {
     );
   });
 
+  it('says the loads a refused sas keeps are to be removed before sasDir changes, which a load from elsewhere would not replace', () => {
+    const refused = { code: 'SAS_PATH_REFUSED', path: '/work/app/sas', repo: '/work/app' };
+
+    expect(frozenErrorWords({ ...refused, loadsLeft: 2 }, t, aliasOf)).toBe(
+      '/work/app/sas is inside the repository /work/app: committed, what Frozen keeps there ' +
+        'could be tied back to the real records. Nothing was written. This folder still keeps ' +
+        '2 loads whose records are in an org. Remove them first with Remove the last load on ' +
+        'the Load tab: a load from another folder would not replace them, and would write the ' +
+        'dataset again beside them. In Advanced configuration (JSON) on the Extract tab, set ' +
+        'sasDir, or datasetDir if it is the folder named here, to a folder outside any ' +
+        'repository, then click Save configuration.',
+    );
+    expect(frozenErrorWords({ ...refused, loadsLeft: 1 }, t, aliasOf)).toContain(
+      'This folder still keeps a load whose records are in an org. Remove it first with Remove ' +
+        'the last load on the Load tab: a load from another folder would not replace it',
+    );
+    // A failed read is no folder found empty.
+    expect(frozenErrorWords({ ...refused, loadsUnread: true }, t, aliasOf)).toContain(
+      'What this folder keeps could not be read. If it keeps a load, remove it first with ' +
+        'Remove the last load on the Load tab: a load from another folder would not replace it.',
+    );
+    expect(frozenErrorWords(refused, t, aliasOf)).not.toContain('still keeps');
+  });
+
   it('says a selection past its budget with the figures the host measured, the heaviest named', () => {
     expect(
       frozenErrorWords(

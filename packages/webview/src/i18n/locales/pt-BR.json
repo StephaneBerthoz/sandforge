@@ -7161,6 +7161,9 @@
       "sasPathRefused": {
         "explanation": "A pasta sas está dentro de um repositório: versionada, ela guardaria uma tabela de valores reais para seus pseudônimos. Nada foi gravado.",
         "named": "{{path}} está dentro do repositório {{repo}}: em um commit, o que o dataset congelado guarda ali poderia ser ligado aos registros reais. Nada foi gravado.",
+        "keptLoads_one": "Esta pasta ainda guarda uma carga cujos registros estão em uma org. Remova-a primeiro com Remover a última carga, na aba Carregar: uma carga a partir de outra pasta não a substituiria, e gravaria o dataset outra vez ao lado dela.",
+        "keptLoads_other": "Esta pasta ainda guarda {{count}} cargas cujos registros estão em uma org. Remova-as primeiro com Remover a última carga, na aba Carregar: uma carga a partir de outra pasta não as substituiria, e gravaria o dataset outra vez ao lado delas.",
+        "keptUnread": "Não foi possível ler o que esta pasta guarda. Se ela guardar uma carga, remova-a primeiro com Remover a última carga, na aba Carregar: uma carga a partir de outra pasta não a substituiria.",
         "action": "Em Configuração avançada (JSON), na aba Extrair, defina sasDir, ou datasetDir se for a pasta citada aqui, como uma pasta fora de qualquer repositório e clique em Salvar configuração."
       },
       "budgetExceeded": {

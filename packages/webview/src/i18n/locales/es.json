@@ -7161,6 +7161,9 @@
       "sasPathRefused": {
         "explanation": "La carpeta sas está dentro de un repositorio: versionada, contendría una tabla de valores reales a sus seudónimos. No se escribió nada.",
         "named": "{{path}} está dentro del repositorio {{repo}}: en un commit, lo que el dataset congelado guarda ahí podría vincularse con los registros reales. No se escribió nada.",
+        "keptLoads_one": "Esta carpeta aún guarda una carga cuyos registros están en una org. Retírela primero con Retirar la última carga, en la pestaña Cargar: una carga desde otra carpeta no la reemplazaría, y escribiría el dataset otra vez a su lado.",
+        "keptLoads_other": "Esta carpeta aún guarda {{count}} cargas cuyos registros están en una org. Retírelas primero con Retirar la última carga, en la pestaña Cargar: una carga desde otra carpeta no las reemplazaría, y escribiría el dataset otra vez a su lado.",
+        "keptUnread": "No se pudo leer lo que guarda esta carpeta. Si guarda una carga, retírela primero con Retirar la última carga, en la pestaña Cargar: una carga desde otra carpeta no la reemplazaría.",
         "action": "En Configuración avanzada (JSON), en la pestaña Extraer, indique en sasDir, o en datasetDir si es la carpeta nombrada aquí, una carpeta fuera de todo repositorio, y haga clic en Guardar configuración."
       },
       "budgetExceeded": {

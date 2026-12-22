@@ -327,7 +327,7 @@ import {
 import { loadAutomationOf } from '../../modules/frozendataset/loadAutomation.js';
 import { lockResentOfAStoppedLoad } from '../../modules/frozendataset/lockResentWrites.js';
 import { makeFolderOf } from '../../modules/frozendataset/sasFolder.js';
-import { newDatasetDir, newSasDir } from './frozenSasPlace.js';
+import { newDatasetDir, newSasDir, sasRefusalDetail } from './frozenSasPlace.js';
 import {
   FROZEN_EARLIER_LOAD_OPEN,
   FrozenEarlierLoadOpenError,
@@ -2826,7 +2826,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     if (err instanceof ReplayRefused) return { params: err.params };
     if (err instanceof RulesFileMissingError) return { rulesPath: err.rulesPath };
     if (err instanceof LoadGuardError) return { guard: err.code, ...err.params };
-    if (err instanceof InsideRepoPathError) return { path: err.resolvedPath, repo: err.repoRoot };
+    if (err instanceof InsideRepoPathError) return sasRefusalDetail(err);
     if (err instanceof VolumetryBudgetExceededError) {
       return { total: err.total, budgetMax: err.budgetMax, heaviest: err.heaviest };
     }
@@ -3511,7 +3511,7 @@ export class FrozenDatasetHandler implements DomainHandler {
 
     try {
       const guard = new SasPathGuard();
-      const sasDir = newSasDir(this.resolveSasDir(config), this.deps);
+      const sasDir = await newSasDir(this.resolveSasDir(config), this.deps);
       const conn = await getJsforceConnection(
         parsed.sourceOrgId,
         this.deps.orgRegistry,
@@ -3686,7 +3686,7 @@ export class FrozenDatasetHandler implements DomainHandler {
 
     try {
       const guard = new SasPathGuard();
-      const sasDir = newSasDir(this.resolveSasDir(config), this.deps);
+      const sasDir = await newSasDir(this.resolveSasDir(config), this.deps);
       const datasetDir = newDatasetDir(this.resolveDatasetDir(config), this.deps);
       // The salt kept, or — the first time, in the editor — one made and kept
       // from now on: never a second one beside it, or the same records would
@@ -4541,7 +4541,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     try {
       stopIfCancelled();
       const guard = new SasPathGuard();
-      const sasDir = replay ? source.sasDir(guard) : newSasDir(source.sasDir(guard), this.deps);
+      const sasDir = await newSasDir(source.sasDir(guard), this.deps, { replay });
       sasMark = sasMarkOf(sasDir);
       const { dataset, manifest, datasetDir, label } = await source.read(guard);
       datasetLabel = label;
@@ -5462,7 +5462,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     }
     try {
       const guard = new SasPathGuard();
-      const sasDir = replay ? source.sasDir(guard) : newSasDir(source.sasDir(guard), this.deps);
+      const sasDir = await newSasDir(source.sasDir(guard), this.deps, { replay });
       const { dataset, manifest } = await source.read(guard);
       const orgAccess = this.buildTargetOrgAccess();
       const conn = await getJsforceConnection(

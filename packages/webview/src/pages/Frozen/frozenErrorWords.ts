@@ -10,6 +10,10 @@ export interface FrozenErrorPayload {
   path?: unknown;
   /** That repository. */
   repo?: unknown;
+  /** Of a sas refused so, the loads it keeps whose records are still in an org. */
+  loadsLeft?: unknown;
+  /** Set when what that sas keeps could not be read. */
+  loadsUnread?: unknown;
   /** The entry guard that refused a load, with `GUARD_REFUSED`. */
   guard?: unknown;
   /** The org that guard refused. */
@@ -139,11 +143,19 @@ export function frozenErrorWords(
       return `${t('frozen.refusal.saltMissing.explanation')} ${t('frozen.refusal.saltMissing.action')}`;
     case 'SAS_PATH_REFUSED':
       // Named by the steps that add to the sas or write the dataset.
-      return `${
+      return [
         typeof payload.path === 'string' && typeof payload.repo === 'string'
           ? t('frozen.refusal.sasPathRefused.named', { path: payload.path, repo: payload.repo })
-          : t('frozen.refusal.sasPathRefused.explanation')
-      } ${t('frozen.refusal.sasPathRefused.action')}`;
+          : t('frozen.refusal.sasPathRefused.explanation'),
+        // What an earlier version loaded from it stays there: a load from the
+        // folder named next would not replace it.
+        ...(typeof payload.loadsLeft === 'number' && payload.loadsLeft > 0
+          ? [t('frozen.refusal.sasPathRefused.keptLoads', { count: payload.loadsLeft })]
+          : payload.loadsUnread === true
+            ? [t('frozen.refusal.sasPathRefused.keptUnread')]
+            : []),
+        t('frozen.refusal.sasPathRefused.action'),
+      ].join(' ');
     case 'BUDGET_EXCEEDED':
       return budgetWords(payload, t);
     case 'NO_LOAD':

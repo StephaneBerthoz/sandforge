@@ -7161,6 +7161,9 @@
       "sasPathRefused": {
         "explanation": "The sas folder is inside a repository: versioned, it would hold a table from real values to their pseudonyms. Nothing was written.",
         "named": "{{path}} is inside the repository {{repo}}: committed, what Frozen keeps there could be tied back to the real records. Nothing was written.",
+        "keptLoads_one": "This folder still keeps a load whose records are in an org. Remove it first with Remove the last load on the Load tab: a load from another folder would not replace it, and would write the dataset again beside it.",
+        "keptLoads_other": "This folder still keeps {{count}} loads whose records are in an org. Remove them first with Remove the last load on the Load tab: a load from another folder would not replace them, and would write the dataset again beside them.",
+        "keptUnread": "What this folder keeps could not be read. If it keeps a load, remove it first with Remove the last load on the Load tab: a load from another folder would not replace it.",
         "action": "In Advanced configuration (JSON) on the Extract tab, set sasDir, or datasetDir if it is the folder named here, to a folder outside any repository, then click Save configuration."
       },
       "budgetExceeded": {

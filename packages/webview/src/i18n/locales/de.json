@@ -7161,6 +7161,9 @@
       "sasPathRefused": {
         "explanation": "Der sas-Ordner liegt in einem Repository: Versioniert enthielte er eine Tabelle von echten Werten zu ihren Pseudonymen. Es wurde nichts geschrieben.",
         "named": "{{path}} liegt im Repository {{repo}}: Committet, ließe sich das, was das eingefrorene Dataset dort aufbewahrt, den echten Datensätzen zuordnen. Es wurde nichts geschrieben.",
+        "keptLoads_one": "Dieser Ordner enthält noch einen Ladevorgang, dessen Datensätze in einer Org sind. Entfernen Sie ihn zuerst mit Letzten Ladevorgang entfernen auf dem Tab Laden: Ein Ladevorgang aus einem anderen Ordner würde ihn nicht ersetzen und das Dataset ein zweites Mal daneben schreiben.",
+        "keptLoads_other": "Dieser Ordner enthält noch {{count}} Ladevorgänge, deren Datensätze in einer Org sind. Entfernen Sie sie zuerst mit Letzten Ladevorgang entfernen auf dem Tab Laden: Ein Ladevorgang aus einem anderen Ordner würde sie nicht ersetzen und das Dataset ein zweites Mal daneben schreiben.",
+        "keptUnread": "Was dieser Ordner enthält, konnte nicht gelesen werden. Enthält er einen Ladevorgang, entfernen Sie ihn zuerst mit Letzten Ladevorgang entfernen auf dem Tab Laden: Ein Ladevorgang aus einem anderen Ordner würde ihn nicht ersetzen.",
         "action": "Setzen Sie auf dem Tab Extrahieren unter Erweiterte Konfiguration (JSON) sasDir, oder datasetDir, wenn der genannte Ordner der des Datasets ist, auf einen Ordner außerhalb jedes Repositorys und klicken Sie dann auf Konfiguration speichern."
       },
       "budgetExceeded": {

@@ -350,6 +350,41 @@ describe('frozen:remove', () => {
     expect(answer()).toMatchObject({ status: 'success' });
   });
 
+  it('refuses a new load in the user’s repository naming the load its sas keeps, until the removal it points at takes it', async () => {
+    // Told only to set another sasDir, a person loaded from the new folder:
+    // its reload found no load to replace, and wrote the dataset again beside it.
+    fs.mkdirSync(path.join(sasDir, '.git'));
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(os.tmpdir());
+    const load = (id: string) =>
+      handler.handle(
+        inboundRequest({
+          id,
+          type: 'frozen:load',
+          timestamp: Date.now(),
+          payload: { targetOrgId: TARGET_ORG },
+        } as BaseMessage),
+      );
+    try {
+      await load('req-load-1');
+      await remove();
+      await load('req-load-2');
+    } finally {
+      cwd.mockRestore();
+    }
+
+    const refusals = posted<BaseMessage & { payload: Record<string, unknown> }>(
+      'frozen:load:error',
+    ).map((message) => message.payload);
+    const refused = { code: 'SAS_PATH_REFUSED', path: sasDir, repo: fs.realpathSync(sasDir) };
+    expect(refusals).toEqual([
+      expect.objectContaining({ ...refused, loadsLeft: 1 }),
+      expect.objectContaining(refused),
+    ]);
+    expect(refusals[1]).not.toHaveProperty('loadsLeft');
+    expect(answer()).toMatchObject({ status: 'success' });
+    expect(org.deletes.map((sent) => sent.object)).toEqual(['Contact', 'Account']);
+  });
+
   describe('after a load into another org', () => {
     // One mapping per sas, a load into a second org replaced the first org's:
     // the first load's records could no longer be removed, nor purged by a

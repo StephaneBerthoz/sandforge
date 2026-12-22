@@ -5,8 +5,12 @@ import { join } from 'node:path';
 import type { BaseMessage } from '@sandforge/shared';
 
 import { InsideRepoPathError } from '../../modules/frozendataset/SasPathGuard.js';
+import {
+  referenceIdMappingFileName,
+  SasReferenceIdMappingStore,
+} from '../../modules/frozendataset/SasReferenceIdMappingStore.js';
 import type { HandlerDeps } from './HandlerTypes.js';
-import { newDatasetDir, newSasDir } from './frozenSasPlace.js';
+import { newDatasetDir, newSasDir, sasRefusalDetail } from './frozenSasPlace.js';
 
 /*
  * The folders a selection, an extraction or a load of Frozen writes into, as
@@ -42,12 +46,12 @@ afterEach(() => {
 });
 
 describe('newSasDir', () => {
-  it('takes the default sas of a home folder kept in git, and says once how to keep it out of it', () => {
+  it('takes the default sas of a home folder kept in git, and says once how to keep it out of it', async () => {
     mkdirSync(join(home, '.git'));
     const sas = join(home, '.sandforge-sas');
 
-    expect(newSasDir(sas, deps)).toBe(sas);
-    expect(newSasDir(sas, deps)).toBe(sas);
+    expect(await newSasDir(sas, deps)).toBe(sas);
+    expect(await newSasDir(sas, deps)).toBe(sas);
 
     expect(posted.map((message) => message.type)).toEqual(['notification']);
     const { payload } = posted[0] as BaseMessage & {
@@ -60,29 +64,80 @@ describe('newSasDir', () => {
     // What it says to do ends it.
     writeFileSync(join(home, '.gitignore'), '.sandforge-sas/\n');
     const later = { ...deps, broker: { ...deps.broker } } as HandlerDeps;
-    expect(newSasDir(sas, later)).toBe(sas);
+    expect(await newSasDir(sas, later)).toBe(sas);
     expect(posted).toHaveLength(1);
   });
 
-  it('says nothing of a sas no repository holds', () => {
-    expect(newSasDir(join(home, '.sandforge-sas'), deps)).toBe(join(home, '.sandforge-sas'));
+  it('says nothing of a sas no repository holds', async () => {
+    expect(await newSasDir(join(home, '.sandforge-sas'), deps)).toBe(join(home, '.sandforge-sas'));
     expect(posted).toEqual([]);
   });
 
-  it('refuses one inside the repository SandForge was started from', () => {
+  it('refuses one inside the repository SandForge was started from', async () => {
     const repo = join(dir, 'repo');
     mkdirSync(join(repo, '.git'), { recursive: true });
     vi.spyOn(process, 'cwd').mockReturnValue(repo);
 
-    expect(() => newSasDir(join(repo, 'sas'), deps)).toThrow(InsideRepoPathError);
+    await expect(newSasDir(join(repo, 'sas'), deps)).rejects.toThrow(InsideRepoPathError);
   });
 
-  it('refuses one inside a repository SandForge was not started from', () => {
+  it('refuses one inside a repository SandForge was not started from', async () => {
     const repo = join(dir, 'repo');
     mkdirSync(join(repo, '.git'), { recursive: true });
 
-    expect(() => newSasDir(join(repo, 'sas'), deps)).toThrow(InsideRepoPathError);
+    await expect(newSasDir(join(repo, 'sas'), deps)).rejects.toThrow(InsideRepoPathError);
     expect(posted).toEqual([]);
+  });
+
+  it('takes the sas of a replay as it is, its store answering for its folder', async () => {
+    const repo = join(dir, 'repo');
+    mkdirSync(join(repo, '.git'), { recursive: true });
+
+    expect(await newSasDir(join(repo, 'replays'), deps, { replay: {} })).toBe(
+      join(repo, 'replays'),
+    );
+  });
+
+  describe('of a sas refused in a repository SandForge was not started from', () => {
+    /** The refusal of `sas`, as the panel is told it. */
+    async function refusalOf(sas: string): Promise<Record<string, unknown>> {
+      const refused: unknown = await newSasDir(sas, deps).catch((err: unknown) => err);
+      expect(refused).toBeInstanceOf(InsideRepoPathError);
+      return sasRefusalDetail(refused as InsideRepoPathError);
+    }
+
+    /** A load into `orgId` an earlier version kept in `sas`: one account it created. */
+    async function loadedInto(sas: string, orgId: string, account: string): Promise<void> {
+      await new SasReferenceIdMappingStore(sas, { orgId }).persist(
+        new Map([['Account-000001', account]]),
+        {
+          created: [{ objectApiName: 'Account', referenceIds: ['Account-000001'] }],
+          startedAt: new Date('2026-09-20T10:00:00.000Z'),
+        },
+      );
+    }
+
+    it('names the loads it keeps whose records are in an org, which a load from another folder would not replace', async () => {
+      const repo = join(dir, 'repo');
+      mkdirSync(join(repo, '.git'), { recursive: true });
+      const sas = join(repo, 'sas');
+      await loadedInto(sas, 'org-dev', '001000000000001AAA');
+      await loadedInto(sas, 'org-qa', '001000000000002AAA');
+
+      expect(await refusalOf(sas)).toEqual({ path: sas, repo, loadsLeft: 2 });
+      // One it holds no record of is no load to remove.
+      expect(await refusalOf(join(repo, 'other'))).toEqual({ path: join(repo, 'other'), repo });
+    });
+
+    it('says what it keeps could not be read, where a mapping cannot be', async () => {
+      const repo = join(dir, 'repo');
+      const sas = join(repo, 'sas');
+      mkdirSync(join(repo, '.git'), { recursive: true });
+      mkdirSync(sas);
+      writeFileSync(join(sas, referenceIdMappingFileName('org-dev')), '{');
+
+      expect(await refusalOf(sas)).toEqual({ path: sas, repo, loadsUnread: true });
+    });
   });
 });
 
