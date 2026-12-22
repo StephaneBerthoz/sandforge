@@ -488,6 +488,29 @@ describe('autopilot:execute, the checkpoint taken first', () => {
     });
   });
 
+  it('keeps the checkpoint of a run whose only call lost its answer: the target may hold its records', async () => {
+    const port = checkpointsAnswering();
+    target();
+    const orchestrator = new AutopilotOrchestrator({
+      createExecutor: () =>
+        new AutopilotExecutor({
+          query: async () => [{ Id: 'led1', LastName: 'L1' }],
+          insert: async () => {
+            throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+          },
+          anonymizer: {
+            anonymize: (records: Record<string, unknown>[]) => records,
+          } as unknown as SmartAnonymizer,
+          remapper: new RecordIdRemapper(),
+          batchSize: 10,
+        }),
+    } as unknown as AutopilotOrchestratorDeps);
+
+    await run({ checkpointFirst: {} }, 0, orchestrator);
+
+    expect(port.settle).toHaveBeenCalledWith(TAKEN, true);
+  });
+
   it('deletes the checkpoint again when the lease is refused after it: nothing written', async () => {
     const port = checkpointsAnswering();
     target({ refuseAssigning: { [SET]: 'INSUFFICIENT_ACCESS_OR_READONLY' } });

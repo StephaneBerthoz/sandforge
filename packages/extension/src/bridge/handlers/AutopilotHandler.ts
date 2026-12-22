@@ -1633,9 +1633,11 @@ export class AutopilotHandler implements DomainHandler {
       const result = await ran.finally(async () => {
         if (held) mutedAutomation = await held.release();
       });
-      // Kept once the run wrote a record, whatever it came to; deleted when it
-      // wrote none — a stop before its first write, every record refused.
-      if (taken) checkpoint = await this.settleCheckpoint(taken, result.totalSuccess > 0);
+      // Kept once the run wrote a record, or may have, whatever it came to;
+      // deleted when it wrote none — a stop before its first write, every
+      // record refused.
+      const wrote = result.totalSuccess > 0 || result.mayHaveWritten === true;
+      if (taken) checkpoint = await this.settleCheckpoint(taken, wrote);
 
       // Each node settled on the status the executor gave it: completed,
       // failed, skipped or stopped.

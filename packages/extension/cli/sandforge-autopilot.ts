@@ -99,6 +99,7 @@ import { currencyFieldsOf, describeCurrencyReplaced } from '../src/core/common/r
 import { describeSettledPrices } from '../src/modules/forge/stages/PriceCurrencies.js';
 import { sanitizeSoqlValue } from '../src/core/common/soqlValidator.js';
 import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
+import { whatTheWriteLeft } from '../src/core/common/thrownWrite.js';
 import { LOCK_RESENDS_NOT_COUNTED, lockedRowsLine } from '../src/core/engine/lockedRows.js';
 import { PIIDetector } from '../src/core/precheck/PIIDetector.js';
 import {
@@ -643,6 +644,11 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     : undefined;
   /** Whether the target took a write of the run: what keeps the checkpoint it took first. */
   let wroteToTarget = false;
+  /** A write call that threw, its answer lost once it was out: the target may have taken it. */
+  const lostOrRefused = (err: unknown): never => {
+    if (whatTheWriteLeft(err) === 'may-have-written') wroteToTarget = true;
+    throw err;
+  };
   /** Ids of the records this run created, per object. */
   const created = new Map<string, string[]>();
 
@@ -713,7 +719,10 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         return copy;
       });
       const outcomes = toSaveOutcomes(
-        await targetConn.sobject(objectApiName).create(cleaned, { headers: recordWriteHeaders() }),
+        await targetConn
+          .sobject(objectApiName)
+          .create(cleaned, { headers: recordWriteHeaders() })
+          .catch(lostOrRefused),
         objectApiName,
       );
       if (outcomes.some((o) => o.success)) wroteToTarget = true;
@@ -729,7 +738,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
           .sobject(objectApiName)
           .update(records as Array<Record<string, unknown> & { Id: string }>, {
             headers: recordWriteHeaders(),
-          }),
+          })
+          .catch(lostOrRefused),
         objectApiName,
       );
       if (outcomes.some((o) => o.success)) wroteToTarget = true;

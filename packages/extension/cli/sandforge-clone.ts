@@ -495,6 +495,7 @@ import {
   typedOnce,
 } from './clone/productionSource.js';
 import { fieldsNotWrittenLines } from './clone/fieldsNotWritten.js';
+import { mayHaveWritten, wroteSome } from '../src/modules/forge/wroteSome.js';
 import { gapDetail } from './clone/gapDetail.js';
 import { refuseOneOrgBothWays } from './clone/sameAlias.js';
 import { resumeRemovedRefusal } from './removal/resumeRemoved.js';
@@ -8048,12 +8049,16 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   };
   /**
    * Keep the checkpoint the run took first once it wrote a record, whatever
-   * became of it after; delete it when it wrote none. Once, as the run ends.
+   * became of it after, or may have, a call's answer lost (`ran`); delete it
+   * when it wrote none. Once, as the run ends.
    */
-  const settleCheckpoint = async (): Promise<void> => {
+  const settleCheckpoint = async (ran?: ExecutionSummary): Promise<void> => {
     if (!checkpoints || !checkpointTaken || checkpointInfo) return;
     try {
-      checkpointInfo = await checkpoints.settle(checkpointTaken, wroteToTarget);
+      checkpointInfo = await checkpoints.settle(
+        checkpointTaken,
+        wroteToTarget || (ran !== undefined && mayHaveWritten(ran)),
+      );
     } catch (err: unknown) {
       // Only its deletion can fail: kept, and said, never the run's failure.
       checkpointInfo = checkpointTaken;
@@ -8420,7 +8425,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       });
     summary = withRecordTypeCalls(executed);
     if (args.dryRun) dryRunRefusals.push(...filesDryRunRefusals(summary, say));
-    await settleCheckpoint();
+    await settleCheckpoint(summary);
     // The diagnostic says what went through the cursor, as the paged read it shows.
     if (args.pageSize !== undefined) {
       say(
@@ -8455,7 +8460,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     }
     // A checkpoint taken first is kept once the run wrote a record, and
     // deleted when it wrote none, before what the run did is said.
-    await settleCheckpoint();
+    await settleCheckpoint(partialSummaryOf(err));
     // Recorded as the panel records a run that did not end: stopped at its
     // gate under the gate's code, or for its files under theirs, as the panel
     // records the files it was not to copy; stopped by Ctrl-C, partial once

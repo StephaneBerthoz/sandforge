@@ -117,9 +117,13 @@ const argv = (...rest: string[]) => [
 /**
  * A source and a target over the same large org, a sandbox with room to
  * spare unless `limits` says; each write to the target in `events`, and
- * refused when `refuse` says.
+ * refused when `refuse` says, or its answer lost once it was out.
  */
-function orgs(events: string[], limits?: Record<string, unknown>, refuse = false) {
+function orgs(
+  events: string[],
+  limits?: Record<string, unknown>,
+  refuse: boolean | 'answerLost' = false,
+) {
   const org = largeOrg();
   const source = countingConnection(org);
   const target = countingConnection(org);
@@ -140,6 +144,9 @@ function orgs(events: string[], limits?: Record<string, unknown>, refuse = false
       ...target.conn.sobject(name),
       create: vi.fn(async (records: unknown[]) => {
         events.push(`write ${name}`);
+        if (refuse === 'answerLost') {
+          throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+        }
         return records.map((_, i) =>
           refuse
             ? { success: false, errors: [{ statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION' }] }
@@ -460,6 +467,17 @@ describe('sandforge-autopilot --checkpoint-first', () => {
       state: 'deleted',
       deleted: 'nothingWritten',
     });
+  });
+
+  it('keeps the checkpoint of a run whose only calls lost their answer: the target may hold their records', async () => {
+    const events: string[] = [];
+    orgs(events, undefined, 'answerLost');
+    checkpointsOf(events);
+
+    await main(argv('--checkpoint-first', '--json'));
+
+    expect(events.at(-1)).toBe('settle true');
+    expect(JSON.parse(out.join('')).checkpoint).toEqual(TAKEN);
   });
 
   it('stops at Ctrl-C during the take with nothing kept and nothing written, and exits 130', async () => {

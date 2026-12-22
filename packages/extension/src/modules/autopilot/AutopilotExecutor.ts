@@ -56,6 +56,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { atInsertDeps, orderWithinGroup, waveGroupsOf } from '../../core/common/insertionOrder.js';
 import { LookupPatchSet } from '../../core/common/lookupPatches.js';
 import { sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
+import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import { lookupsAtObjectsLeftOut } from '../forge/excludedObjects.js';
 import type { DescribedLookup } from '../../core/metadata/describedLookups.js';
 import {
@@ -449,6 +450,11 @@ export interface ExecutionResult {
   totalSuccess: number;
   /** Total failed records */
   totalFailure: number;
+  /**
+   * Set when an insert call lost its answer once it was out: the target may
+   * hold its records, counted as failed.
+   */
+  mayHaveWritten?: true;
   /** Total skipped records */
   totalSkipped: number;
   /**
@@ -1027,6 +1033,8 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   private skippedObjects = new Set<string>();
   /** The run's stop, when its caller gave one. */
   private signal: AbortSignal | undefined;
+  /** Whether an insert call lost its answer once it was out (`ExecutionResult.mayHaveWritten`). */
+  private lostAnInsert = false;
   /** What neutralizes the run's emails and phone numbers; absent when it keeps them. */
   private contactPoints: ContactPointNeutralizer | undefined;
   /** One describe of the target per object, kept for the run. */
@@ -2000,6 +2008,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
 
       this.reportContactPoints(result);
       result.elapsedMs = Date.now() - startTime;
+      if (this.lostAnInsert) result.mayHaveWritten = true;
       this.emit(
         'execution-completed',
         this.makeEvent({
@@ -2932,6 +2941,19 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     this.register(objectApiName, mappings);
   }
 
+  /** One insert call; one that lost its answer once it was out is noted, and thrown on. */
+  private async insertRows(
+    objectApiName: string,
+    records: Record<string, unknown>[],
+  ): Promise<SaveOutcome[]> {
+    try {
+      return await this.deps.insert(objectApiName, records);
+    } catch (err: unknown) {
+      if (whatTheWriteLeft(err) === 'may-have-written') this.lostAnInsert = true;
+      throw err;
+    }
+  }
+
   /**
    * Insert a batch, then send again the records the target refused because
    * it could not lock a record their write needed: those alone, after a wait
@@ -2953,7 +2975,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   ): Promise<SaveOutcome[]> {
     const insert = async (records: Record<string, unknown>[]): Promise<SaveOutcome[]> => {
       state.apiCallsUsed++;
-      return this.deps.insert(objectApiName, records);
+      return this.insertRows(objectApiName, records);
     };
     const outcomes = await insert(payload);
     const again = await sendLockedRowsAgain<SaveOutcome>({
@@ -3043,7 +3065,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       if (at.length === 0) break;
       state.apiCallsUsed++;
       const answers = await updateEach(
-        (_object, records) => this.deps.insert(objectApiName, records),
+        (_object, records) => this.insertRows(objectApiName, records),
         objectApiName,
         at.map((index) => payload[index]),
       );

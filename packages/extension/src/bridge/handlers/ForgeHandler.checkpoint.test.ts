@@ -679,6 +679,22 @@ describe('forge:execute, the checkpoint taken first', () => {
     expect(port.settle).toHaveBeenLastCalledWith(TAKEN, true);
   });
 
+  it('keeps the checkpoint of a run whose only calls lost their answer: the target may hold their records', async () => {
+    const port = checkpointsAnswering();
+    setUp(
+      orchestratorHanding(BOUNDARY, {
+        ...RESULT,
+        createdCount: 0,
+        idRemapCount: 0,
+        mayHaveBeenWritten: [{ objectApiName: 'Account', sourceIds: ['001000000000001AAA'] }],
+      }),
+    );
+
+    await execute({ checkpointFirst: {} });
+
+    expect(port.settle).toHaveBeenLastCalledWith(TAKEN, true);
+  });
+
   describe("the target's daily API requests", () => {
     it('refuses rows whose requests, the checkpoint among them, pass what the target has left, naming its part', async () => {
       // The rows take 2 requests, the read of the target's automation before

@@ -344,6 +344,7 @@ import {
   lockForgeRun,
   type ForgeRunLockHolder,
 } from '../../modules/forge/ForgeRunLock.js';
+import { resultWroteSome, wroteSome } from '../../modules/forge/wroteSome.js';
 import {
   rootsCapOf,
   rootsQueryOf,
@@ -1253,15 +1254,6 @@ function checkpointOfTheLine(
     run = previous === undefined ? undefined : history.find((e) => e.forgeId === previous);
   }
   return undefined;
-}
-
-/**
- * Whether a run wrote a record to its target: one it created, or one an
- * upsert wrote over. A checkpoint taken before a run that wrote none is
- * deleted again: there is nothing for it to take back.
- */
-function wroteSome(run: Pick<ExecutionSummary, 'successCount' | 'updatedCount'>): boolean {
-  return run.successCount + run.updatedCount > 0;
 }
 
 /** The checkpoint a run asked for at its write gate, and what the gate tells of it. */
@@ -4191,12 +4183,7 @@ export class ForgeHandler implements DomainHandler {
       const checkpointInfo: RunCheckpointInfo | RunCheckpointEstimate | undefined = dryRun
         ? checkpointEstimate
         : checkpointTaken
-          ? await this.settleCheckpoint(
-              checkpointTaken,
-              (counted.createdCount ?? counted.idRemapCount - (counted.linkedExistingCount ?? 0)) +
-                (counted.updatedCount ?? 0) >
-                0,
-            )
+          ? await this.settleCheckpoint(checkpointTaken, resultWroteSome(counted))
           : lineCheckpoint;
       const checkpoint = checkpointInfo ? { checkpoint: checkpointInfo } : {};
       // What a part taking the run up wrote to the parts before it, read from

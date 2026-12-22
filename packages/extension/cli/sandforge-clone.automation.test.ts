@@ -1948,6 +1948,29 @@ describe('sandforge-clone target automation', () => {
       );
     });
 
+    it('keeps it when the only calls of the run lost their answer: the target may hold their records', async () => {
+      const events: string[] = [];
+      const target = fakeOrg({ noFlows: true });
+      const base = target.conn as unknown as { sobject: (name: string) => object };
+      const conn = Object.assign(Object.create(null) as object, target.conn, {
+        sobject: (name: string) => ({
+          ...base.sobject(name),
+          create: async () => {
+            throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+          },
+        }),
+      }) as unknown as typeof target.conn;
+      withOrgs({ ...target, conn });
+      checkpointsOf(events);
+
+      await run(argv('--skip-preflight', '--checkpoint-first', '--json'));
+
+      expect(events).toEqual(['scope', 'take', 'settle true']);
+      const document = JSON.parse(stdout);
+      expect(document.result.mayHaveBeenWritten).toHaveLength(2);
+      expect(document.checkpoint).toEqual(TAKEN);
+    });
+
     it('scopes it from what still runs as the rows go in: the flow that fires, unless the mute keeps it quiet', async () => {
       const unmuted: string[] = [];
       withOrgs(mutableTarget().target);
