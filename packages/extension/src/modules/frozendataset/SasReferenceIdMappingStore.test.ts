@@ -36,6 +36,34 @@ describe('SasReferenceIdMappingStore', () => {
     await expect(store.load()).resolves.toEqual(new Map());
   });
 
+  it('names a mapping cut short, and what to do, rather than failing on its JSON', async () => {
+    const dir = makeTmpDir();
+    const store = () =>
+      new SasReferenceIdMappingStore(dir, { guard: new SasPathGuard(repoRoot), orgId: '00D-target' });
+    await store().persist(new Map([['Account-000001', '001000000000001AAA']]), {
+      created: [{ objectApiName: 'Account', referenceIds: ['Account-000001'] }],
+      startedAt: new Date(),
+    });
+    const whole = fs.readFileSync(store().filePath, 'utf8');
+    fs.writeFileSync(store().filePath, whole.slice(0, whole.length / 2));
+
+    const err = await store()
+      .recordedLoads()
+      .catch((e: unknown) => e);
+
+    expect(err).not.toBeInstanceOf(SyntaxError);
+    expect((err as Error).message).toBe(
+      `The mapping of the loads of this sas, ${store().filePath}, does not read as JSON: a ` +
+        'write of it was cut short. Nothing was written. Put back a copy of it from a backup of ' +
+        'the sas; without one, move it out of the sas: the loads it recorded are then no longer ' +
+        'known, and the records they created stay in the org until you delete them or refresh ' +
+        'the sandbox.',
+    );
+    // The way out it names: moved out, the sas reads as one no load went into.
+    fs.renameSync(store().filePath, path.join(makeTmpDir(), 'mapping.json'));
+    await expect(store().recordedLoads()).resolves.toEqual([]);
+  });
+
   it('persists and reloads the referenceId→Id mapping (roundtrip)', async () => {
     const dir = makeTmpDir();
     const store = new SasReferenceIdMappingStore(dir, {

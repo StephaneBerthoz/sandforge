@@ -971,7 +971,9 @@ describe('FrozenDatasetLoader — fresh load', () => {
       .load(makeOptions(deps, dataset, { onProgress: (e) => progress.push(e) }))
       .catch((e: unknown) => e);
 
-    expect(error).toBeInstanceOf(SyntaxError);
+    expect((error as Error).message).toContain(
+      'does not read as JSON: a write of it was cut short',
+    );
     expect(calls).toEqual([]);
     expect(progress.map((e) => [e.phase, e.status, e.message])).toEqual([
       ['guards', 'started', 'Running the safety checks'],

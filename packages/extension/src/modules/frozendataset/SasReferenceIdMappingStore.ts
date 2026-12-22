@@ -368,7 +368,20 @@ async function readMappingFile(filePath: string): Promise<MappingFilePayload | u
     }
     throw err;
   }
-  return JSON.parse(content) as MappingFilePayload;
+  try {
+    return JSON.parse(content) as MappingFilePayload;
+  } catch (err: unknown) {
+    // Read as a parse error, the file said nothing of where it is, nor of
+    // what to do: a load, a reload, a removal and a sweep all stopped on it.
+    throw new Error(
+      `The mapping of the loads of this sas, ${filePath}, does not read as JSON: a write of it ` +
+        'was cut short. Nothing was written. Put back a copy of it from a backup of the sas; ' +
+        'without one, move it out of the sas: the loads it recorded are then no longer known, ' +
+        'and the records they created stay in the org until you delete them or refresh the ' +
+        'sandbox.',
+      { cause: err },
+    );
+  }
 }
 
 /**
@@ -1413,7 +1426,17 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
   private async write(payload: MappingFilePayload): Promise<void> {
     const filePath = this.filePath;
     await makeSasFolder(path.dirname(filePath));
-    await fs.writeFile(filePath, `${JSON.stringify(payload, null, 2)}\n`, SAS_FILE_WRITE);
+    // Written beside it, then put in its place: a write cut short leaves the
+    // mapping as it was. Written over in place, half a file made every later
+    // read of the sas fail, and lost what the loads before had created.
+    const pending = `${filePath}.${process.pid}.writing`;
+    try {
+      await fs.writeFile(pending, `${JSON.stringify(payload, null, 2)}\n`, SAS_FILE_WRITE);
+      await fs.rename(pending, filePath);
+    } catch (err: unknown) {
+      await fs.rm(pending, { force: true }).catch(() => undefined);
+      throw err;
+    }
     const single = this.singleFilePath;
     if (single === undefined) return;
     try {
