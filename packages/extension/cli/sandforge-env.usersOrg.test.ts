@@ -68,6 +68,8 @@ let runner: CommandRunner;
 let open = false;
 /** The next users apply fails to reach the org, before its run file is begun. */
 let failNextApply = false;
+/** Every seed run fails before it writes. */
+let failSeed = false;
 
 const later = (ms: number): void => {
   vi.setSystemTime(Date.now() + ms);
@@ -122,6 +124,10 @@ function orgOf(setup: UsersTestOrgSetup = acmeSetup()): void {
     tick: () => later(30_000),
   });
   runner = async (script, args, signal) => {
+    const seedRun = !args.includes('--dry-run') && !args.includes('--remove');
+    if (failSeed && script === 'sandforge-seed' && seedRun) {
+      return { code: 1, stdout: '', stderr: 'the seed failed\n' };
+    }
     if (script !== 'sandforge-users') return others(script, args, signal);
     if (args[0] === 'apply' && failNextApply) {
       failNextApply = false;
@@ -140,6 +146,7 @@ beforeEach(() => {
   vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(dir, 'journal'));
   open = false;
   failNextApply = false;
+  failSeed = false;
   orgRuns.objects = [];
   orgOf();
 });
@@ -378,5 +385,23 @@ describe('a users run that failed before it began', () => {
       sets: sets(ACME.users.paul),
       erpFrozen: user(ACME.users.erp).frozen,
     }).toEqual({ paul: true, sets: 1, erpFrozen: true });
+  });
+});
+
+describe('an apply that put users back, then failed', () => {
+  it('ends partial, exit 3: putting a user back is a write', async () => {
+    expect(
+      (await env('apply', '--file', write('uat', { testers: users(JANE) }), '--yes')).code,
+    ).toBe(0);
+    expect(user(ACME.users.jane).frozen).toBe(false);
+    failSeed = true;
+
+    const applied = await env('apply', '--file', write('uat', { accounts: seed(1) }), '--yes');
+
+    expect(user(ACME.users.jane).frozen).toBe(true);
+    expect({ code: applied.code, status: applied.answer['status'] }).toEqual({
+      code: 3,
+      status: 'partial',
+    });
   });
 });

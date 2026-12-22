@@ -645,7 +645,10 @@ export async function removeResource(
     const ran = await deps.runner(line.script, line.args, signal);
     const answer = answerOf((out) => readRemovalOf(before.kind, out), ran.stdout, deps.say);
     const deleted = removalObjectsOf(answer).reduce((sum, o) => sum + o.deleted, 0);
-    wrote ||= answer !== undefined ? deleted > 0 : ran.code !== FAILED_EXIT && ran.code !== 2;
+    // A user put back as he was, frozen or deactivated again, is a write too.
+    const putBack = answer !== undefined && 'undone' in answer ? answer.undone : 0;
+    wrote ||=
+      answer !== undefined ? deleted + putBack > 0 : ran.code !== FAILED_EXIT && ran.code !== 2;
     const stopped = isStopCode(ran.code);
     const ok = ran.code === DONE_EXIT || ran.code === PARTIAL_EXIT;
     const status: EnvResourceStatus = stopped
