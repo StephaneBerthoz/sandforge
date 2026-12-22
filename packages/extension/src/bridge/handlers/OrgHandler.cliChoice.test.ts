@@ -314,8 +314,11 @@ describe('an import of several orgs, as the launcher then leads', () => {
   ];
 
   /** The harness, with the org selected before the import and the selection's callback. */
-  function selecting(selectedOrgId: string | null) {
-    const h = harness(BY_USER);
+  function selecting(
+    selectedOrgId: string | null,
+    byUser: Record<string, SfdxImportResult> = BY_USER,
+  ) {
+    const h = harness(byUser);
     const onOrgSelected = vi.fn();
     h.deps.onOrgSelected = onOrgSelected;
     h.deps.stateSync = {
@@ -358,6 +361,27 @@ describe('an import of several orgs, as the launcher then leads', () => {
     );
     expect(none.onOrgSelected).not.toHaveBeenCalled();
     expect(none.h.posted().some((m) => m.type === 'org:selected')).toBe(false);
+  });
+
+  it('never selects a Dev Hub, which holds your own work, and saves it marked as one', async () => {
+    const hub = found('hub@acme.test', '00D000000000005AAA', 'Developer');
+    const files = [...FILES, onFile('hub@acme.test', 'developer', { devHub: true })];
+    const withHub = () => selecting(null, { ...BY_USER, [hub.org.username]: hub });
+
+    const hubAndSandbox = withHub();
+    await handlerOf(hubAndSandbox.h, files).handle(
+      importMsg({ usernames: ['hub@acme.test', 'uat@client.test'] }),
+    );
+    expect(hubAndSandbox.onOrgSelected).not.toHaveBeenCalled();
+    expect(hubAndSandbox.h.posted().some((m) => m.type === 'org:selected')).toBe(false);
+    expect(hubAndSandbox.h.orgManager.getOrg(hub.org.id)?.devHub).toBe(true);
+    expect(hubAndSandbox.h.orgManager.getOrg('00D000000000004AAA')?.devHub).toBeUndefined();
+
+    const hubAndDev = withHub();
+    await handlerOf(hubAndDev.h, files).handle(
+      importMsg({ usernames: ['hub@acme.test', 'dev@acme.test'] }),
+    );
+    expect(hubAndDev.onOrgSelected).toHaveBeenCalledWith('00D000000000002AAA');
   });
 });
 

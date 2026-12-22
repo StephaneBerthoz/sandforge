@@ -286,6 +286,45 @@ describe('org:connect answers on every branch', () => {
     expect(replies[0].correlationId).toBe('req-connect');
   });
 
+  it('saves an org signed in by the browser marked a Dev Hub when the file the sign-in wrote says it is one', async () => {
+    deps.sfdxBridge = {
+      isCliAvailable: vi.fn().mockResolvedValue(true),
+      loginWeb: vi.fn().mockResolvedValue({
+        username: 'hub@example.com',
+        orgId: '00D000000000009AAA',
+        instanceUrl: 'https://hub.my.salesforce.com',
+      }),
+      findOrg: vi.fn().mockResolvedValue({
+        org: {
+          id: '00D000000000009AAA',
+          orgId: '00D000000000009AAA',
+          alias: 'hub',
+          username: 'hub@example.com',
+          orgType: 'Developer',
+          metadata: { apiVersion: '62.0', edition: 'Developer Edition' },
+        },
+        credentials: {},
+      }),
+    } as unknown as HandlerDeps['sfdxBridge'];
+    const hubOnFile = {
+      orgId: '00D000000000009AAA',
+      username: 'hub@example.com',
+      host: 'hub.my.salesforce.com',
+      presumed: 'developer' as const,
+      devHub: true as const,
+      writtenAt: 0,
+    };
+
+    await new OrgHandler(deps, { listCliOrgs: async () => [hubOnFile] }).handle(
+      connectMsg({ authMethod: 'oauth_web' }),
+    );
+
+    expect(deps.orgRegistry.saveOrg).toHaveBeenCalledWith(
+      expect.objectContaining({ orgId: '00D000000000009AAA', devHub: true }),
+      expect.anything(),
+    );
+  });
+
   it('answers when OAuth web fails', async () => {
     deps.sfdxBridge = {
       isCliAvailable: vi.fn().mockResolvedValue(true),

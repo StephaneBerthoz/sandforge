@@ -167,6 +167,16 @@ describe('OrgRegistry', () => {
       expect(reloaded.getOrg('005')?.staging).toBe(true);
     });
 
+    it('keeps the Dev Hub mark of an org signed in to again by a way that reads no file of the CLI', async () => {
+      await registry.saveOrg({ ...createTestOrg('008'), orgType: 'Developer', devHub: true });
+
+      await registry.saveOrg({ ...createTestOrg('008'), orgType: 'Developer' });
+
+      for (const saved of [orgManager.getOrg('008'), configStore.get<SalesforceOrg>('org.008')]) {
+        expect(saved?.devHub).toBe(true);
+      }
+    });
+
     it('keeps the kind read of a sandbox when the same org is imported or reconnected again', async () => {
       // An import builds the org afresh, without its kind: the badge went back
       // to SANDBOX until the kind was read again, or for good when it was not.

@@ -244,6 +244,13 @@ describe('heroFor', () => {
       ).toEqual({ kind: 'forge' });
     });
 
+    it('copies with Forge when the org selected is a Dev Hub, which holds your own work', () => {
+      const hub = org({ id: 'org-hub', alias: 'my-hub', orgType: 'Developer', devHub: true });
+      expect(
+        heroFor({ orgs: [uat, hub], selectedOrgId: hub.id, history: { orgId: hub.id } }),
+      ).toEqual({ kind: 'forge' });
+    });
+
     it('copies with Forge when the org selected is a sandbox, none is, or what it received is not known', () => {
       const orgs = [uat, dev];
       expect(heroFor({ orgs, selectedOrgId: 'org-uat', history: { orgId: 'org-uat' } })).toEqual({

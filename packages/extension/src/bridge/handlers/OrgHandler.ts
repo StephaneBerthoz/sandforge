@@ -158,6 +158,20 @@ function namedFromFiles(
 }
 
 /**
+ * An imported org, marked a Dev Hub when a file of the CLI says its org is
+ * one, by Organization Id or by username: what the launcher, Home and the
+ * tour then never offer to fill.
+ */
+function markedDevHub(
+  imported: SfdxImportResult,
+  onFile: readonly CliOrgOnFile[],
+): SfdxImportResult {
+  const sameOrg = registeredIn([imported.org]);
+  if (!onFile.some((file) => file.devHub === true && sameOrg(file))) return imported;
+  return { ...imported, org: { ...imported.org, devHub: true } };
+}
+
+/**
  * Domain handler for org-related webview-to-extension messages.
  *
  * Routes org:* message types to org listing, connection (sfdx import,
@@ -477,7 +491,7 @@ export class OrgHandler implements DomainHandler {
         return;
       }
 
-      const savedIds = await this.saveImported(results);
+      const savedIds = await this.saveImported(results, onFile);
       if (savedIds.length > 1) this.selectOneToFill(msg, savedIds);
 
       const orgs = this.deps.orgManager.getAllOrgs();
@@ -512,18 +526,18 @@ export class OrgHandler implements DomainHandler {
 
   /**
    * Select, when no org is, the first scratch org of an import of several
-   * orgs, else its first Developer Edition: what the launcher, Home and the
-   * tour then offer to fill. With none selected they led with Forge, and the
-   * empty org the import brought in was never offered its fill. Nothing is
-   * selected over a choice already made, nor among sandboxes and production
-   * orgs alone.
+   * orgs, else its first Developer Edition that is no Dev Hub: what the
+   * launcher, Home and the tour then offer to fill. With none selected they
+   * led with Forge, and the empty org the import brought in was never offered
+   * its fill. Nothing is selected over a choice already made, nor among
+   * sandboxes, production orgs and Dev Hubs alone.
    */
   private selectOneToFill(msg: InboundRequest, savedIds: readonly string[]): void {
     if (this.deps.stateSync.getState?.().selectedOrgId) return;
     const saved = savedIds.flatMap((id) => this.deps.orgManager.getOrg(id as UUID) ?? []);
-    const toFill =
-      saved.find((org) => org.status === 'connected' && org.orgType === 'Scratch') ??
-      saved.find((org) => org.status === 'connected' && org.orgType === 'Developer');
+    const ownEmpty = (kind: SalesforceOrg['orgType']) => (org: SalesforceOrg) =>
+      org.status === 'connected' && org.orgType === kind && org.devHub !== true;
+    const toFill = saved.find(ownEmpty('Scratch')) ?? saved.find(ownEmpty('Developer'));
     if (!toFill) return;
     this.deps.onOrgSelected?.(toFill.id);
     const selectedMsg = buildResponse(this.deps, msg, 'org:selected', { orgId: toFill.id });
@@ -649,12 +663,18 @@ export class OrgHandler implements DomainHandler {
    *
    * An org the CLI typed as production for want of an edition is asked what
    * it is first ({@link typedImport}). The kind of each sandbox saved is read
-   * afterwards ({@link readKindsOf}).
+   * afterwards ({@link readKindsOf}). One that `onFile`, the CLI's files,
+   * says is a Dev Hub is saved marked as one ({@link markedDevHub}).
    *
    * @returns The id each listed org was saved under, in the CLI's order.
    */
-  private async saveImported(results: SfdxImportResult[]): Promise<string[]> {
-    const typed = await Promise.all(results.map((result) => this.typedImport(result)));
+  private async saveImported(
+    results: SfdxImportResult[],
+    onFile: readonly CliOrgOnFile[] = [],
+  ): Promise<string[]> {
+    const typed = await Promise.all(
+      results.map(async (result) => markedDevHub(await this.typedImport(result), onFile)),
+    );
     const savedIds: string[] = [];
     for (const { org, credentials } of typed) {
       const entry = this.refreshedEntryFor(org);
@@ -1069,8 +1089,10 @@ export class OrgHandler implements DomainHandler {
       );
     }
     // A sandbox signed into again after a refresh keeps its entry, as an
-    // SFDX import of it does.
-    const [savedId] = await this.saveImported([imported]);
+    // SFDX import of it does; a Dev Hub is marked from the file the sign-in
+    // wrote.
+    const onFile = await this.listCliOrgs().catch((): CliOrgOnFile[] => []);
+    const [savedId] = await this.saveImported([imported], onFile);
     sendNotification(this.deps, 'success', via, `${orgDisplayName(imported.org)} connected.`);
     this.ackConnect(msg, savedId ?? imported.org.id);
   }

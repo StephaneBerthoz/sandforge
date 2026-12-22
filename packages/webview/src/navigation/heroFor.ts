@@ -32,7 +32,7 @@ export type Hero =
   /**
    * Rule 4: the one org connected, to fill with Seed ({@link fillIntentOf});
    * with several, the one selected when it is a scratch org or a Developer
-   * Edition no run of SandForge wrote to.
+   * Edition no run of SandForge wrote to, and no Dev Hub.
    */
   | { kind: 'seed'; orgId: string; alias: string }
   /**
@@ -198,13 +198,15 @@ const OWN_EMPTY_KINDS: ReadonlySet<string> = new Set(['Scratch', 'Developer']);
  * org or a Developer Edition no run of SandForge wrote to, which a fill comes
  * first on; 'pending' while what it received is read. An import of several
  * orgs at once led with Forge, and the empty org it brought in was never
- * offered its fill. Once a run wrote to it, rule 5 leads as before.
+ * offered its fill. Once a run wrote to it, rule 5 leads as before. A Dev Hub
+ * is never one: it holds the developer's own work.
  */
 function freshOwnOrg(
   selected: SalesforceOrg | undefined,
   history: HeroHistory | HeroPending | undefined,
 ): SalesforceOrg | 'pending' | undefined {
   if (selected?.status !== 'connected' || !OWN_EMPTY_KINDS.has(selected.orgType)) return undefined;
+  if (selected.devHub === true) return undefined;
   if (history === undefined || history.orgId !== selected.id) return undefined;
   if ('pending' in history) return 'pending';
   return history.lastRun === undefined ? selected : undefined;

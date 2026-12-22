@@ -168,10 +168,10 @@ export class OrgRegistry {
    * alias, colour, icon and no tags. Saving that over a stored org used to
    * wipe what the user set in the edit dialog. When the org is already
    * stored, those four keep their stored values, and so does its Staging
-   * mark, which Production Guard reads, and the kind read of a sandbox, which
-   * the import does not read (`sandboxTypes.ts`); everything Salesforce owns
-   * (status, instance URL, type, safety tier, metadata) is taken from the
-   * incoming org. The production red an org stored as a production org was
+   * mark, which Production Guard reads, the kind read of a sandbox, which
+   * the import does not read (`sandboxTypes.ts`), and its Dev Hub mark;
+   * everything Salesforce owns (status, instance URL, type, safety tier,
+   * metadata) is taken from the incoming org. The production red an org stored as a production org was
    * given goes with that type, as it does at load: retyped since, imported
    * again or reconnected, a Developer Edition org kept it beside its new
    * badge.
@@ -205,6 +205,8 @@ export class OrgRegistry {
           ...(org.organizationName === undefined && stored.organizationName !== undefined
             ? { organizationName: stored.organizationName }
             : {}),
+          // A Dev Hub stays one: a sign-in that reads no file of the CLI keeps the mark.
+          ...(org.devHub === undefined && stored.devHub === true ? { devHub: true as const } : {}),
         }
       : org;
     this.configStore.set(key, merged, ORG_CATEGORY);
