@@ -206,6 +206,12 @@ What a restore does, in order:
   backup saved belonged to the org it was, and the restore cannot put them
   back. Declined, nothing is written. A backup that recorded no org id is
   restored without the question
+- Forgets, before it writes an object, where a masking of whole objects that
+  stopped part way had got on it: a resume would read on past the records
+  just put back, and leave them unmasked. The result says so, no Resume is
+  offered any more, and the next run of the template masks every record. A
+  masking in slices keeps its place: see
+  [Restoring and keeping a set](#restoring-and-keeping-a-set)
 - Brings back from the recycle bin the records of the backup deleted since it
   was taken, so they return with their `Id` and what pointed at them; a record
   no longer in the recycle bin cannot, and is reported as refused

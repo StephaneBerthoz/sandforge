@@ -468,6 +468,45 @@ export class MaskingCheckpointStore {
   }
 
   /**
+   * The templates a run of which stopped on the org, or began writing it and
+   * never said where it got: by what each entry says, not by its key.
+   */
+  templatesOf(orgId: string): string[] {
+    const templates = new Set<string>();
+    for (const prefix of [CHECKPOINT_PREFIX, WRITING_PREFIX]) {
+      for (const key of this.configStore.getKeysByPrefix(`${prefix}${orgId}:`)) {
+        const kept = this.configStore.get<{ orgId?: unknown; templateId?: unknown }>(key);
+        if (kept?.orgId === orgId && typeof kept.templateId === 'string') {
+          templates.add(kept.templateId);
+        }
+      }
+    }
+    return [...templates];
+  }
+
+  /**
+   * Forget where the last run of a template stopped once the records of
+   * `objectApiName` it went through are put back: a resume would read on past
+   * them, and leave them in clear. A run that never reached the object keeps
+   * its place, and so does a set of slices: its restore is refused while it is
+   * open, and giving it up forgets it.
+   *
+   * @returns Whether there was such a place to forget.
+   */
+  forgetPutBack(orgId: string, templateId: string, objectApiName: string): boolean {
+    const parsed = checkpointSchema.safeParse(this.configStore.get(this.key(orgId, templateId)));
+    if (!parsed.success || parsed.data.setId !== undefined) return false;
+    const wanted = objectApiName.toLowerCase();
+    const reached = parsed.data.objects.some(
+      (o) =>
+        o.objectApiName.toLowerCase() === wanted &&
+        (o.done || o.afterId !== undefined || (o.unconfirmed?.length ?? 0) > 0),
+    );
+    if (reached) this.clear(orgId, templateId);
+    return reached;
+  }
+
+  /**
    * The run this store is of saved or cleared where it got, in place of what
    * the store held. First kept, by name: it spoke, and took the place of the
    * run that spoke before it, of the runs that one took the place of, and,

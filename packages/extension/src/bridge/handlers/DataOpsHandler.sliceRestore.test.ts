@@ -303,6 +303,42 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
     );
   });
 
+  it('offers no resume of a masking of whole objects whose records were put back since: the next run masks them all', async () => {
+    let updates = 0;
+    const org = orgOf(contactsOf(600), {
+      afterUpdate: () => {
+        updates += 1;
+        if (updates === 1) registry.abort('run-1');
+      },
+    });
+    const MASK = { orgId: 'org-1', templateId: 'tpl-gdpr-standard', objects: ['Contact'] };
+    const inClear = (): number =>
+      org.rows.filter((row) => String(row.Email).endsWith('@example.com')).length;
+
+    await send('dataops:anonymize', { ...MASK, snapshot: true }, 'run-1');
+    await send('dataops:anonymize:coverage', MASK, 'cov-1');
+    expect(last('dataops:anonymize:coverage:response')?.payload.checkpoint).toMatchObject({
+      id: 'run-1',
+    });
+    expect(inClear()).toBe(400);
+
+    await send('dataops:rollback', { orgId: 'org-1', operationId: 'run-1-snapshot' }, 'restore-1');
+    expect(inClear()).toBe(600);
+    expect(String(last('dataops:rollback:response')?.payload.message)).toContain(
+      'where a masking of these records had stopped is forgotten',
+    );
+
+    await send('dataops:anonymize:coverage', MASK, 'cov-2');
+    expect(last('dataops:anonymize:coverage:response')?.payload.checkpoint).toBeUndefined();
+    await send('dataops:anonymize', { ...MASK, resumeFrom: 'run-1' }, 'run-2');
+    expect(last('dataops:error')?.payload).toMatchObject({ code: 'NOTHING_TO_RESUME' });
+    expect(inClear()).toBe(600);
+
+    await send('dataops:anonymize', MASK, 'run-3');
+    expect(last('dataops:anonymize:response')?.payload).toMatchObject({ status: 'success' });
+    expect(inClear()).toBe(0);
+  });
+
   it('keeps with a set of slices that it was read as a user without View All Data, asked once and counted, and lists the set so', async () => {
     const org = orgOf(contactsOf(2500));
     // The connection the handler is given, its user without View All Data.

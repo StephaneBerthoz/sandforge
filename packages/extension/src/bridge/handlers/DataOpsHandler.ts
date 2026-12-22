@@ -124,6 +124,7 @@ import {
   rowsToRestore,
   withoutRecords,
 } from '../../modules/dataops/restoreDiff.js';
+import { forgetRunsPutBack, RUN_FORGOTTEN } from '../../modules/dataops/restoredRuns.js';
 import {
   maskingListedOf,
   maskingOfSnapshot,
@@ -4653,6 +4654,8 @@ export class DataOpsHandler implements DomainHandler {
           lastWriteAt,
         );
       }
+      /** Whether a masking that had stopped part way starts over, its records put back. */
+      let runForgotten = false;
       /** Per object, the records left as they are, changed since the Sync run. */
       const keptChanged: Array<{ objectApiName: string; count: number }> = [];
       for (let i = 0; i < parts.length; i++) {
@@ -4737,6 +4740,8 @@ export class DataOpsHandler implements DomainHandler {
         // restore reported 204 restored and 1 rejected — the one record the
         // user had lost. It is brought back first, with its Id and whatever
         // pointed at it, and the upsert below then writes its fields.
+        const stopped = new MaskingCheckpointStore(this.deps.configStore);
+        if (forgetRunsPutBack(stopped, this.journals, payload.orgId, safeObj)) runForgotten = true;
         const brought = await this.undeleteFromRecycleBin(conn, safeObj, batches);
         if (brought.undeleted > 0) {
           this.deps.log(
@@ -4990,7 +4995,8 @@ export class DataOpsHandler implements DomainHandler {
               ? '(the run is no longer kept here, so every record reads as changed since it) '
               : '') +
             'unless the restore includes them'
-          : '');
+          : '') +
+        (runForgotten ? RUN_FORGOTTEN : '');
       const duplicatesSaid = maskingDuplicatesSentence(
         duplicates,
         this.orgNameOf(payload.orgId),
