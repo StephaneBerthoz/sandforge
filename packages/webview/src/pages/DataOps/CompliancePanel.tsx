@@ -16,6 +16,7 @@ import { ObjectPicker } from './ObjectPicker';
 import { SubjectRequestLog } from './SubjectRequestLog';
 import { SubjectRequestSection } from './SubjectRequestSection';
 import { draftFromInventory, type TemplateDraft } from './TemplateFromOrg';
+import type { ActReport } from './useKeptPanels';
 
 /** Props for {@link CompliancePanel}. */
 export interface CompliancePanelProps {
@@ -25,6 +26,8 @@ export interface CompliancePanelProps {
   orgName: string;
   /** Opens the masking template editor on a rule for each field the inventory found. */
   onBuildTemplate?: (draft: TemplateDraft) => void;
+  /** Told as an erasure starts and ends: the page keeps the panel meanwhile. */
+  onActChange?: ActReport;
 }
 
 /**
@@ -113,6 +116,7 @@ export const CompliancePanel: React.FC<CompliancePanelProps> = ({
   orgId,
   orgName,
   onBuildTemplate,
+  onActChange,
 }) => {
   const { t } = useTranslation();
   const headingId = useId();
@@ -203,6 +207,7 @@ export const CompliancePanel: React.FC<CompliancePanelProps> = ({
         orgName={orgName}
         objects={result ? searchableObjects(result.objects) : []}
         onLogged={() => setLogVersion((v) => v + 1)}
+        {...(onActChange ? { onActChange } : {})}
       />
 
       <SubjectRequestLog orgId={orgId} version={logVersion} />

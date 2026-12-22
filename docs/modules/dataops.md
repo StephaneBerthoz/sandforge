@@ -36,7 +36,9 @@ the work: **Masking**, **Backups**, **Personal data**, **Cleanup** and
    objects first** and Quick Sync's refusal open Emptying with the objects
    picked, **Empty objects** brought into view and given the focus; one that
    names objects to mask (Back into service, after a refresh) opens Masking on
-   the template that masks them, and says which it does not
+   the template that masks them, and says which it does not. A tab, or the org,
+   can be changed while an erasure, a delete or an emptying runs: back on its
+   tab and its org, the run is there with its Stop, then its result
 4. Before masking, leave **Keep the values first, so Restore can put them back** ticked in
    Apply's confirmation, or start with a backup: without either, the mask cannot be undone.
    An object holding more records than one backup does is masked in slices, each backed up

@@ -55,6 +55,7 @@ import {
   ASKED_FROM_PAGE,
   type DataOpsAutomationAccord,
 } from './DataOpsAutomation';
+import { useKeptPanels } from './useKeptPanels';
 import { formatNumber } from '../../utils/formatters';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
 
@@ -266,6 +267,12 @@ export const DataOpsPage: React.FC = () => {
     setEmptyingLanded(false);
     setActiveTab(id);
   };
+  /** The org whose panel `tab` has on screen, none while another tab is. */
+  const shownOn = (tab: DataOpsTab): string | undefined =>
+    activeTab === tab ? currentOrg?.id : undefined;
+  const personalData = useKeptPanels(shownOn('gdpr'));
+  const cleanup = useKeptPanels(shownOn('cleanup'));
+  const emptying = useKeptPanels(shownOn('emptying'));
   /** The backup or set a masking run's result opened Backups on. */
   const [openedBackupId, setOpenedBackupId] = useState<string>('');
   /**
@@ -1252,37 +1259,54 @@ export const DataOpsPage: React.FC = () => {
             />
           )}
 
-          {/* Keyed by org, the three panels below: results read on one org —
-              a person's records above all — must not stay on screen under the
-              name of the next. */}
-          {activeTab === 'gdpr' && currentOrg && orgName && (
-            <CompliancePanel
-              key={currentOrg.id}
-              orgId={currentOrg.id}
-              orgName={orgName}
-              onBuildTemplate={buildTemplate}
-            />
-          )}
+          {/* One panel an org, the three below: results read on one org — a
+              person's records above all — must not stay on screen under the
+              name of the next. One whose act is under way stays drawn out of
+              sight, its Stop and its result found again. */}
+          {orgs
+            .filter((org) => personalData.draws(org.id))
+            .map((org) => (
+              <div key={`gdpr-${org.id}`} hidden={org.id !== shownOn('gdpr')}>
+                <CompliancePanel
+                  orgId={org.id}
+                  orgName={orgDisplayName(org)}
+                  onBuildTemplate={buildTemplate}
+                  onActChange={(underWay) => personalData.report(org.id, underWay)}
+                />
+              </div>
+            ))}
 
           {/* The scan counts what Quality counted beside what can be deleted:
               one picker, one scan, each delete beside what it found. */}
-          {activeTab === 'cleanup' && currentOrg && orgName && (
-            <CleanupPanel key={currentOrg.id} orgId={currentOrg.id} orgName={orgName} />
-          )}
+          {orgs
+            .filter((org) => cleanup.draws(org.id))
+            .map((org) => (
+              <div key={`cleanup-${org.id}`} hidden={org.id !== shownOn('cleanup')}>
+                <CleanupPanel
+                  orgId={org.id}
+                  orgName={orgDisplayName(org)}
+                  onActChange={(underWay) => cleanup.report(org.id, underWay)}
+                />
+              </div>
+            ))}
 
           {/* Emptying objects or the whole org: a tab of its own, Cleanup's
               scan no longer above it, a chunk fetched once it is opened. */}
-          {activeTab === 'emptying' && currentOrg && orgName && (
-            <EmptyPanel
-              key={`empty-${currentOrg.id}`}
-              orgId={currentOrg.id}
-              orgName={orgName}
-              {...(landing.empty?.orgId === currentOrg.id
-                ? { initialObjects: landing.empty.objects }
-                : {})}
-              focusOnOpen={emptyingLanded}
-            />
-          )}
+          {orgs
+            .filter((org) => emptying.draws(org.id))
+            .map((org) => (
+              <div key={`empty-${org.id}`} hidden={org.id !== shownOn('emptying')}>
+                <EmptyPanel
+                  orgId={org.id}
+                  orgName={orgDisplayName(org)}
+                  {...(landing.empty?.orgId === org.id
+                    ? { initialObjects: landing.empty.objects }
+                    : {})}
+                  focusOnOpen={emptyingLanded}
+                  onActChange={(underWay) => emptying.report(org.id, underWay)}
+                />
+              </div>
+            ))}
         </div>
       </BentoTile>
     </m.div>

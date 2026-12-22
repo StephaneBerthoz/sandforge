@@ -1,8 +1,14 @@
 import React, { useEffect, useId, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AUDIT_TRAIL_LIMIT, type AuditLogEntry } from '@sandforge/shared';
+import {
+  AUDIT_TRAIL_LIMIT,
+  type AuditLogEntry,
+  type OperationCompleted,
+  type OperationFailed,
+} from '@sandforge/shared';
 import { useBridgeQuery } from '../../../hooks/useBridgeQuery';
 import { useLatestRef } from '../../../hooks/useLatestRef';
+import { useMessageListener } from '../../../hooks/useMessageBus';
 import { Button } from '../../../components/ui/Button';
 import { ErrorBanner } from '../../../components/ui/ErrorBanner';
 import { dateTimeFormat, formatNumber, formatStoredDate } from '../../../utils/formatters';
@@ -60,6 +66,11 @@ export const EmptyHistory: React.FC<EmptyHistoryProps> = ({
   useEffect(() => {
     if (readAgainOn !== null && readAgainOn !== undefined) readAgain.current();
   }, [readAgainOn, readAgain]);
+  // A run this panel did not start, or whose page was left, ends too: the
+  // history kept the list it had read as the panel opened, the emptying that
+  // was running then missing from it.
+  useMessageListener<OperationCompleted>('operation:completed', () => readAgain.current());
+  useMessageListener<OperationFailed>('operation:failed', () => readAgain.current());
   const history = useMemo(() => emptyHistoryOf(audit.data?.entries ?? []), [audit.data]);
   const undoable = undoableRun(history);
   const when = (entry: EmptyHistoryEntry): string =>

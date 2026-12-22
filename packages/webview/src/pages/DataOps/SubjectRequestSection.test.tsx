@@ -629,4 +629,24 @@ describe('SubjectRequestSection', () => {
       ),
     ).toEqual([{ objectApiName: 'Contact', ids: ['003000000000002AAA'] }]);
   });
+
+  it('says to the page when its erasure is under way, a review being none', () => {
+    const onActChange = vi.fn();
+    const view = () => (
+      <SubjectRequestSection
+        orgId="org-1"
+        orgName="dev1"
+        objects={['Contact']}
+        onLogged={vi.fn()}
+        onActChange={onActChange}
+      />
+    );
+    states.review.loading = true;
+    const { rerender } = render(view());
+    expect(onActChange.mock.calls).toEqual([[false]]);
+
+    states.erase.loading = true;
+    rerender(view());
+    expect(onActChange.mock.calls).toEqual([[false], [true]]);
+  });
 });

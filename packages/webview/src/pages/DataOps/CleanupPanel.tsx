@@ -32,6 +32,7 @@ import {
   NO_ACCORD,
   type DataOpsAutomationAccord,
 } from './DataOpsAutomation';
+import { useActReport, type ActReport } from './useKeptPanels';
 
 /** How long an export or a delete may wait on the host: the Save dialog and the guard wait on a person. */
 const WAIT_ON_A_PERSON_MS = 600_000;
@@ -42,6 +43,8 @@ export interface CleanupPanelProps {
   orgId: string;
   /** Its name as the page shows it: the word typed to confirm a delete. */
   orgName: string;
+  /** Told as a delete starts and ends: the page keeps the panel meanwhile. */
+  onActChange?: ActReport;
 }
 
 /** What `dataops:cleanup:delete` answers. */
@@ -144,7 +147,7 @@ function fieldLabelOf(result: CleanupResult, recommendation: CleanupRecommendati
  * typed confirmation and Production Guard. It reads at most
  * {@link CLEANUP_ACTION_LIMIT} records per run.
  */
-export const CleanupPanel: React.FC<CleanupPanelProps> = ({ orgId, orgName }) => {
+export const CleanupPanel: React.FC<CleanupPanelProps> = ({ orgId, orgName, onActChange }) => {
   const { t } = useTranslation();
   const staleId = useId();
   const reviewHeadingId = useId();
@@ -171,6 +174,7 @@ export const CleanupPanel: React.FC<CleanupPanelProps> = ({ orgId, orgName }) =>
     errorType: 'dataops:error',
     timeoutMs: WAIT_ON_A_PERSON_MS,
   });
+  useActReport(remove.loading, onActChange);
 
   const [selected, setSelected] = useState<string[]>([]);
   const [staleInput, setStaleInput] = useState(String(QUALITY_SCAN_DEFAULT_STALE_DAYS));

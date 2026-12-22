@@ -23,6 +23,7 @@ import { CheckpointFirstOption } from '../../../components/ui/CheckpointFirstOpt
 import { DangerConfirm } from '../../../components/ui/DangerConfirm';
 import { ErrorBanner } from '../../../components/ui/ErrorBanner';
 import { formatNumber } from '../../../utils/formatters';
+import { useActReport, type ActReport } from '../useKeptPanels';
 import { NO_BOXES, notPickable, type EmptyBox, type EmptyBoxes } from './emptyFacts';
 import { EmptyHistory } from './EmptyHistory';
 import { EmptyObjectList } from './EmptyObjectList';
@@ -60,6 +61,8 @@ export interface EmptyPanelProps {
    * objects comes into view and takes the focus as the panel opens, once.
    */
   focusOnOpen?: boolean;
+  /** Told as a simulation, an emptying or an undo starts and ends: the page keeps the panel meanwhile. */
+  onActChange?: ActReport;
 }
 
 /** How each section deletes. */
@@ -201,6 +204,7 @@ export const EmptyPanel: React.FC<EmptyPanelProps> = ({
   orgName,
   initialObjects,
   focusOnOpen = false,
+  onActChange,
 }) => {
   const { t } = useTranslation();
   const objectsHeadingId = useId();
@@ -288,6 +292,7 @@ export const EmptyPanel: React.FC<EmptyPanelProps> = ({
   const actRequest = shown === 'undo' ? undo : run;
   const actStop = useEmptyStop(actRequest.loading ? actRequest.requestId : null);
   const busy = preview.loading || run.loading || undo.loading;
+  useActReport(busy, onActChange);
 
   const liveProduction =
     scope.errorCode === PRODUCTION ||

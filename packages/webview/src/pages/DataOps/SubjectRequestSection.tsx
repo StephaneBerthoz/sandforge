@@ -39,6 +39,7 @@ import {
   NO_ACCORD,
   type DataOpsAutomationAccord,
 } from './DataOpsAutomation';
+import { useActReport, type ActReport } from './useKeptPanels';
 
 /**
  * How long an export or an erasure may wait on the host: the Save dialog and
@@ -55,6 +56,8 @@ export interface SubjectRequestSectionProps {
   objects: string[];
   /** Told when the request log has something new. */
   onLogged: () => void;
+  /** Told as an erasure starts and ends: the page keeps the panel meanwhile. */
+  onActChange?: ActReport;
 }
 
 /** What `dataops:dsr:export` answers. */
@@ -135,6 +138,7 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
   orgName,
   objects,
   onLogged,
+  onActChange,
 }) => {
   const { t } = useTranslation();
   const headingId = useId();
@@ -165,6 +169,7 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
     errorType: 'dataops:error',
     timeoutMs: WAIT_ON_A_PERSON_MS,
   });
+  useActReport(erase.loading, onActChange);
 
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');

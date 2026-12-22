@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import '../../../i18n';
 import type { AuditLogEntry } from '@sandforge/shared';
@@ -94,5 +94,30 @@ describe('EmptyHistory', () => {
       />,
     );
     expect(query.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the trail again once a run ends in this window, whoever started it', () => {
+    query.data = { entries: [] };
+    render(
+      <EmptyHistory orgId="org-1" orgName="dev" readAgainOn={null} onUndo={vi.fn()} busy={false} />,
+    );
+    const end = (type: string): void => {
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: {
+              id: `end-${type}`,
+              type,
+              timestamp: Date.now(),
+              payload: { operationId: 'op' },
+            },
+          }),
+        );
+      });
+    };
+    end('operation:completed');
+    expect(query.refetch).toHaveBeenCalledTimes(1);
+    end('operation:failed');
+    expect(query.refetch).toHaveBeenCalledTimes(2);
   });
 });
