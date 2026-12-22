@@ -32,6 +32,32 @@ export function archivedAmong(objects: Iterable<string>): ReadonlySet<string> {
   return new Set([...objects].filter(archivesRows));
 }
 
+/** How a backup reads the rows the org archived: not at all, with the live ones, or after them. */
+export type ArchivedRead = 'none' | 'with' | 'after';
+
+/**
+ * How a backup of an object reads the rows the org archived. A read of every
+ * field of a task or an event holds them, after the live ones: a mature org
+ * archives many more than it keeps live, and read in one statement they took
+ * the room a cap leaves before the live rows a plain query held. A slice,
+ * which holds every row of its range by Id, reads both at once, as a read
+ * asked through the recycle bin does.
+ */
+export function archivedReadOf(
+  objectApiName: string,
+  ask: { everyField: boolean; scanAll: boolean; slice: boolean },
+): ArchivedRead {
+  if (ask.scanAll) return 'with';
+  if (!ask.everyField || !archivesRows(objectApiName)) return 'none';
+  return ask.slice ? 'with' : 'after';
+}
+
+/** `where` kept to the archived rows, which a read through the recycle bin then keeps to the live ones. */
+export function archivedRowsOf(where: string | undefined): string {
+  const filter = where?.trim();
+  return filter ? `(${filter}) AND ${ARCHIVED_ROWS}` : ARCHIVED_ROWS;
+}
+
 /** How many of `rows` of `objectApiName` the org has archived. */
 export function archivedIn(
   objectApiName: string,

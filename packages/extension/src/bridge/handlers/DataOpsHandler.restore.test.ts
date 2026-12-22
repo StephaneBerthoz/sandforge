@@ -128,6 +128,7 @@ class RestoreOrg {
     const inBin = /\bIsDeleted = true\b/.test(soql);
     let kept = inBin ? (all ? of.bin : []) : of.rows.filter((r) => all || r.IsArchived !== true);
     if (all && !inBin && !/\bIsDeleted = false\b/.test(soql)) kept = [...kept, ...of.bin];
+    if (/\bIsArchived = true\b/.test(soql)) kept = kept.filter((r) => r.IsArchived === true);
     const after = /\bId > '(\w+)'/.exec(soql)?.[1];
     const ids = /\bId IN \(([^)]*)\)/.exec(soql)?.[1]?.replace(/['\s]/g, '').split(',');
     kept = kept.filter((r) => (!after || r.Id > after) && (!ids || ids.includes(r.Id)));
@@ -488,6 +489,46 @@ describe('DataOpsHandler — a backup of every field put back', () => {
         expect(logged()).toContain('1 archived');
       },
     );
+
+    it('take only the room the live ones leave under the cap', async () => {
+      (deps as { services: unknown }).services = {
+        getSandforgeSetting: (key: string, fallback: unknown) =>
+          key === 'backup.maxRecordsPerObject' ? 100 : fallback,
+      };
+      // The oldest tasks are the ones the org archived.
+      const tasks = Array.from({ length: 120 }, (_, at) => ({
+        Id: `00T${String(at + 1).padStart(12, '0')}AAA`,
+        Subject: 'as backed up',
+        IsArchived: at < 60,
+      }));
+      new RestoreOrg([
+        new RestoreObject('Task', fieldsOf('Task', ['Id', 'Subject', 'IsArchived']), tasks),
+      ]);
+
+      await send('backup:execute', { objects: ['Task'] }, 'bk-1');
+
+      expect(last('dataops:backup:response')).toMatchObject({
+        totalRecords: 100,
+        partial: true,
+        objects: [
+          {
+            objectApiName: 'Task',
+            recordCount: 100,
+            truncated: true,
+            orgCount: 120,
+            stoppedAt: 'cap',
+            archived: 40,
+          },
+        ],
+      });
+      const store = new BackupRecordStore(nodeBackupFiles(dir));
+      const kept: Row[] = [];
+      for await (const page of (await store.batches('bk-1', 'Task', 200)) ?? []) {
+        kept.push(...(page as Row[]));
+      }
+      expect(kept.filter((row) => row.IsArchived !== true)).toHaveLength(60);
+      expect(new Set(kept.map((row) => row.Id)).size).toBe(100);
+    });
 
     it('are put back when they changed since, and not written when they did not', async () => {
       const { org, tasks } = await backedUp();

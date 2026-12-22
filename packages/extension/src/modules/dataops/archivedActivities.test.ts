@@ -4,6 +4,8 @@ import type { Connection } from 'jsforce';
 import {
   archivedAmong,
   archivedIn,
+  archivedReadOf,
+  archivedRowsOf,
   archivedWords,
   archivesRows,
   byIdReads,
@@ -36,6 +38,24 @@ describe('archivedActivities', () => {
     expect(archivedIn('Task', rows)).toBe(1);
     // A product has a flag of that name too, which hides it from no query.
     expect(archivedIn('Product2', rows)).toBe(0);
+  });
+
+  it('has a backup of every field read them after the live ones, and a slice with them', () => {
+    const ask = { everyField: true, scanAll: false, slice: false };
+    expect(archivedReadOf('Task', ask)).toBe('after');
+    expect(archivedReadOf('Event', { ...ask, slice: true })).toBe('with');
+    expect(archivedReadOf('Task', { ...ask, everyField: false })).toBe('none');
+    expect(archivedReadOf('Contact', ask)).toBe('none');
+    // A read asked through the recycle bin holds them already.
+    expect(archivedReadOf('Task', { ...ask, everyField: false, scanAll: true })).toBe('with');
+  });
+
+  it('keeps the read of the archived rows to the filter of the backup', () => {
+    expect(archivedRowsOf(undefined)).toBe('IsArchived = true');
+    expect(archivedRowsOf(' ')).toBe('IsArchived = true');
+    expect(archivedRowsOf("Status = 'Completed'")).toBe(
+      "(Status = 'Completed') AND IsArchived = true",
+    );
   });
 
   it('reads a task through queryAll, with the options it was given, and follows its pages', async () => {

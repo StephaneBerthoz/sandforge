@@ -97,8 +97,10 @@ and **Delete**:
 - A backup of tasks or events holds the ones the org has archived too, which
   a plain query leaves out, and never those in the recycle bin. How many it
   holds is said in the log, on the Backups tab, by `sandforge backup` and by
-  `--list`, and `--json` answers it as `archived`, per object. A restore reads
-  them the same way and writes back the ones changed since
+  `--list`, and `--json` answers it as `archived`, per object. It reads them
+  once every live one is held, so the per-object cap leaves out archived rows
+  before a live one. A restore reads them the same way and writes back the
+  ones changed since
 - A backup holds what the user SandForge connects as sees. Once it holds its
   rows, it asks the org, in one request more, whether that user has View All
   Data; without it, the backup says "the user SandForge reads <org> as has no

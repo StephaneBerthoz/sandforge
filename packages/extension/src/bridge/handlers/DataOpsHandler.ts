@@ -75,7 +75,8 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import {
   LIVE_ROWS,
   archivedAmong,
-  archivesRows,
+  archivedReadOf,
+  archivedRowsOf,
   byIdReads,
   countArchived,
   liveRowsOf,
@@ -2963,6 +2964,11 @@ export class DataOpsHandler implements DomainHandler {
           ...(where !== undefined ? { where } : {}),
         };
         reading = read;
+        const archived = archivedReadOf(safeObj, {
+          everyField: payload.fields === undefined,
+          scanAll: payload.scanAll?.has(safeObj) === true,
+          slice: slice !== undefined,
+        });
         await this.readIntoBackup(
           conn,
           safeObj,
@@ -2973,10 +2979,8 @@ export class DataOpsHandler implements DomainHandler {
             cap: slice?.size ?? cap,
             select: payload.fields?.get(safeObj),
             where,
-            // A backup of every field holds the activities the org archived too.
-            scanAll:
-              payload.scanAll?.has(safeObj) === true ||
-              (payload.fields === undefined && archivesRows(safeObj)),
+            scanAll: archived === 'with',
+            ...(archived === 'after' ? { archivedAfter: true } : {}),
             ...(payload.origin === 'checkpoint' ? { stamp: CHECKPOINT_STAMP } : {}),
             whole: payload.failWhenTruncated === true || slice !== undefined,
             viewsEncrypted,
@@ -3320,6 +3324,10 @@ export class DataOpsHandler implements DomainHandler {
       select?: string;
       where?: string;
       scanAll?: boolean;
+      /** Whether the archived rows are read once the live ones are, into the room they leave. */
+      archivedAfter?: boolean;
+      /** Of those archived rows: the object's file is begun, and their count adds to the live one. */
+      afterLive?: boolean;
       stamp?: string;
       whole?: boolean;
       /** Whether the user reads encrypted fields in clear: asked of an object that has one. */
@@ -3386,8 +3394,9 @@ export class DataOpsHandler implements DomainHandler {
     checkApiLimits(conn.limitInfo, `dataops:backup query ${safeObj}`);
     // A slice's statement ends at its LIMIT: what the org says it holds is
     // the slice's, never the object's, and the rows past it are the next one's.
-    if (!slice && typeof page.totalSize === 'number' && Number.isInteger(page.totalSize)) {
-      read.orgCount = page.totalSize;
+    const before = limits.afterLive === true ? read.orgCount : 0;
+    if (!slice && before !== undefined && Number.isInteger(page.totalSize)) {
+      read.orgCount = before + page.totalSize;
     }
     if (
       !slice &&
@@ -3397,7 +3406,7 @@ export class DataOpsHandler implements DomainHandler {
     ) {
       throw pastTheCap(safeObj, read.orgCount, limits.cap);
     }
-    await writer.begin(read.objectApiName);
+    if (limits.afterLive !== true) await writer.begin(read.objectApiName);
     for (;;) {
       const room = limits.cap - read.recordCount;
       const cut = page.records.length > room;
@@ -3447,7 +3456,20 @@ export class DataOpsHandler implements DomainHandler {
         read.stoppedAt = 'cap';
         return;
       }
-      if (next === undefined) return;
+      if (next === undefined) {
+        if (limits.archivedAfter !== true) return;
+        // The archived rows then, into the room the live ones left.
+        const archived = { ...limits, select, where: archivedRowsOf(limits.where) };
+        return this.readIntoBackup(
+          conn,
+          safeObj,
+          read,
+          writer,
+          { ...archived, scanAll: true, archivedAfter: false, afterLive: true },
+          stop,
+          onPage,
+        );
+      }
       onPage();
       if (stop.aborted) throw new BackupCancelledError();
       page = await conn.queryMore<BackupRecord>(next, options);
