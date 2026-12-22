@@ -66,6 +66,9 @@ async function openOnPreview(step = 'preview'): Promise<void> {
   };
   render(<SyncPage />);
   fireEvent.click(screen.getByTestId('quick-sync-start-btn'));
+  // The flow is a chunk of its own: the first test of the file waits for its
+  // first load, which a cold transform takes past a settle.
+  await screen.findByTestId('quick-sync-flow', {}, { timeout: 10_000 });
   await settle();
 }
 
