@@ -369,7 +369,10 @@ Before execution, the Review step shows:
   by the mapping of a Sync configuration saved between the same two orgs -- its
   external id, field mappings, transforms and add-on fields. A change is always
   upserted on that key, or updated by Id, whatever operation the saved
-  configuration names.
+  configuration names. A configuration that anonymizes what it copies, or
+  whose object has a filter, is refused at Start, with the reason: a session
+  anonymizes nothing and writes every change of the object. Run it from the
+  Sync page instead.
 - An update of a record the target does not have yet copies the whole source
   record, not the one field that changed.
 - **Deletions** -- only for an object whose _Apply deletions_ box is ticked.

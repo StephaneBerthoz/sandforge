@@ -179,6 +179,20 @@ describe('applyPlanFor', () => {
         }),
       'cannot be applied. The rule Regex replace on Lead.Title, "[a-" (Unterminated character class) has a pattern that is no regular expression',
     ],
+    [
+      'anonymizes what it copies',
+      () => saved({ anonymize: true }),
+      'anonymizes what it copies, and a Real-Time session anonymizes nothing: its changes would ' +
+        'go in as the source holds them. Run the configuration from the Sync page, which ' +
+        'anonymizes them.',
+    ],
+    [
+      'copies only the records a filter keeps',
+      () => saved({ objects: [leadEntry({ where: "Status = 'Open'" })] }),
+      'copies only the Lead records its filter keeps, and a Real-Time session writes every ' +
+        'change of the object. Run the configuration from the Sync page, or match Lead by an ' +
+        'external id to write all its changes.',
+    ],
   ])('refuses a saved configuration that %s', (_case, load, message) => {
     expect(() =>
       applyPlanFor(

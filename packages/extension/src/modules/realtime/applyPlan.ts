@@ -26,7 +26,9 @@ const VERBATIM_TYPES = new Set(['direct', 'rename']);
  * @throws {Error} When the saved configuration picked is gone, runs between
  *   other orgs, does not carry the object, or carries a transform rule on it
  *   that names no field or a Regex replace whose pattern is no regular
- *   expression, which a run of it refuses as well.
+ *   expression, which a run of it refuses as well; or when it anonymizes what
+ *   it copies, or filters the records of the object, which a session cannot
+ *   do.
  */
 export function applyPlanFor(
   apply: RealTimeApplyObject,
@@ -64,6 +66,26 @@ export function applyPlanFor(
       if (!entry) {
         throw new Error(
           `${apply.objectApiName}: the saved Sync configuration "${config.name}" does not carry it.`,
+        );
+      }
+      // A session writes each change as the source holds it, whatever the
+      // configuration's choice: its personal data went in clear over the
+      // pseudonyms its runs had written.
+      if (config.anonymize === true) {
+        throw new Error(
+          `${apply.objectApiName}: the saved Sync configuration "${config.name}" anonymizes what ` +
+            'it copies, and a Real-Time session anonymizes nothing: its changes would go in as ' +
+            'the source holds them. Run the configuration from the Sync page, which anonymizes them.',
+        );
+      }
+      // A session writes every change of the object it watches: the records
+      // the configuration's filter leaves out would be written too.
+      if (entry.where?.trim()) {
+        throw new Error(
+          `${apply.objectApiName}: the saved Sync configuration "${config.name}" copies only the ` +
+            `${apply.objectApiName} records its filter keeps, and a Real-Time session writes every ` +
+            'change of the object. Run the configuration from the Sync page, or match ' +
+            `${apply.objectApiName} by an external id to write all its changes.`,
         );
       }
       // Applied, such a rule would change every field of every change written.
