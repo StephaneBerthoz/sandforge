@@ -548,6 +548,61 @@ for (const theme of THEMES) {
       await passesAxe(page);
     });
 
+    test('a CSV import a trigger refused 200 a call says under its counts what the smaller calls cost, and passes axe', async ({
+      page,
+    }) => {
+      await openModule(page, 'seed', theme);
+      await page.getByTestId('mode-card-csv').click();
+      await page
+        .getByTestId('file-drop-zone')
+        .locator('input[type="file"]')
+        .setInputFiles({
+          name: 'accounts.csv',
+          mimeType: 'text/csv',
+          buffer: Buffer.from('Name\nAcme\nGlobex\n'),
+        });
+      await expect(page.getByTestId('csv-preview')).toBeVisible({ timeout: 10_000 });
+      await page.getByTestId('csv-org-selector').selectOption('org-src-1');
+      await answerAll(page, 'seed:describe-global', 'seed:describe-global:response', {
+        objects: [{ apiName: 'Account', label: 'Account' }],
+      });
+      await page.getByTestId('csv-object-selector').selectOption('Account');
+      await answerAll(page, 'seed:describe-object', 'seed:describe-object:response', {
+        fields: [
+          {
+            fieldApiName: 'Name',
+            label: 'Account Name',
+            type: 'string',
+            required: true,
+            picklistValues: [],
+            referenceTo: [],
+            length: 255,
+          },
+        ],
+      });
+      await page.getByTestId('csv-next-button').click();
+      await page.getByTestId('csv-next-button').click();
+      await answerAll(page, 'seed:csv:validate', 'seed:csv:validate:response', {
+        valid: true,
+        errors: [],
+        warningCount: 0,
+      });
+      await page.getByTestId('execute-button').click();
+      await answerAll(page, 'seed:csv:execute', 'seed:csv:execute:response', {
+        insertedCount: 2,
+        failedCount: 0,
+        errors: [],
+        notes: [
+          'Ledger_Trigger hit Too many SOQL queries on a call of 2: sent 1 at a time, 2 calls more.',
+        ],
+      });
+
+      await expect(page.getByTestId('csv-notes')).toContainText('sent 1 at a time', {
+        timeout: 10_000,
+      });
+      await passesAxe(page);
+    });
+
     test('the Autopilot review says, before Execute, that the run cannot be taken back, and passes axe', async ({
       page,
     }) => {
