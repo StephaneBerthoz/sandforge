@@ -12,6 +12,17 @@
  */
 
 /**
+ * An org as a command line names it: its `sf` alias, or the username it stands
+ * for, as `sf --target-org` takes either — `ci+dev@example.com` included. The
+ * session, the cleanup and DataOps held to letters, digits, `_`, `.` and `-`,
+ * and refused a username the MCP server and the emptying took. The word
+ * reaches `sf`'s line, through `cmd.exe` on Windows: no space, no character a
+ * shell acts on, and no `-` first, which `sf` would read as a flag. The panel
+ * reads it too: a line it copies names only an org the command line takes.
+ */
+export const SF_ALIAS_RE = /^[A-Za-z0-9_][A-Za-z0-9_.@+-]{0,254}$/;
+
+/**
  * A command's words as one line to copy: a word with anything but letters,
  * digits and `_./:@=+,-` double-quoted, its quotes and backslashes escaped,
  * which the shells of Windows, macOS and Linux read back whole.

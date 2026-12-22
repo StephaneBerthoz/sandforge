@@ -7438,8 +7438,9 @@ for (const theme of SCANNED_THEMES) {
       const toggle = page.getByTestId('sidepanel-agent-toggle');
       await toggle.click();
       await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      // The sandbox selected holds the line it copies to that org alone.
       await expect(page.getByTestId('sidepanel-agent-setup-line')).toHaveText(
-        'claude mcp add sandforge -- npx -y sandforge mcp',
+        `claude mcp add sandforge -- npx -y sandforge mcp --write-orgs ${DEV_SANDBOX.alias}`,
       );
 
       await expectReadable(page, theme);

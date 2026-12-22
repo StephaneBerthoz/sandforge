@@ -1,28 +1,69 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ExternalLink } from 'lucide-react';
+import { SF_ALIAS_RE, guardTierOf, type SalesforceOrg } from '@sandforge/shared';
 import { cn } from '../../theme';
+import { selectSelectedOrg, useOrgStore } from '../../stores/useOrgStore';
 
-/** The line that adds the server to Claude Code, as docs/mcp.md and `sandforge mcp --help` give it. */
-export const CLAUDE_MCP_ADD_LINE = 'claude mcp add sandforge -- npx -y sandforge mcp';
+/** The words after `npx` that start the server, held to `writeOrg` when one is given. */
+function serverArgs(writeOrg: string | undefined): string[] {
+  return ['-y', 'sandforge', 'mcp', ...(writeOrg !== undefined ? ['--write-orgs', writeOrg] : [])];
+}
+
+/** The line that adds the server to Claude Code, held to `writeOrg` when one is given. */
+export function claudeMcpAddLineOf(writeOrg?: string): string {
+  return `claude mcp add sandforge -- npx ${serverArgs(writeOrg).join(' ')}`;
+}
 
 /**
  * The server's entry in a project's `.mcp.json`, the file Claude Code and
- * GitHub Copilot in VS Code read: the same command as the line above.
+ * GitHub Copilot in VS Code read: the same command as the line, held to
+ * `writeOrg` when one is given.
  */
-export const MCP_JSON_SNIPPET = `{
+export function mcpJsonSnippetOf(writeOrg?: string): string {
+  const args = serverArgs(writeOrg)
+    .map((word) => JSON.stringify(word))
+    .join(', ');
+  return `{
   "mcpServers": {
     "sandforge": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "sandforge", "mcp"]
+      "args": [${args}]
     }
   }
 }
 `;
+}
+
+/** The line that adds the server to Claude Code, as docs/mcp.md and `sandforge mcp --help` give it. */
+export const CLAUDE_MCP_ADD_LINE = claudeMcpAddLineOf();
+
+/** The server's entry in a project's `.mcp.json`, as docs/mcp.md gives it. */
+export const MCP_JSON_SNIPPET = mcpJsonSnippetOf();
+
+/**
+ * The org the copied lines hold the server to: the one selected in the panel,
+ * when SandForge writes there without a production org's guards (a sandbox not
+ * marked Staging, a scratch org, a Developer Edition org) and its alias is one
+ * the server's `--write-orgs` reads. None otherwise: the lines then let the
+ * agent write to any org but a production, as they always did, and the panel
+ * says so. The server reads its list with the same pattern.
+ */
+export function writeOrgOf(
+  org: Pick<SalesforceOrg, 'alias' | 'orgType' | 'metadata' | 'staging'> | undefined,
+): string | undefined {
+  if (org === undefined) return undefined;
+  const tier = guardTierOf(org);
+  if (tier !== 'development' && tier !== 'scratch') return undefined;
+  return SF_ALIAS_RE.test(org.alias) ? org.alias : undefined;
+}
 
 /** The guide to the server, at the address the README links it by. */
 export const MCP_DOCS_URL = 'https://github.com/StephaneBerthoz/sandforge/blob/master/docs/mcp.md';
+
+/** The guide's section on holding the server to some orgs. */
+export const MCP_WRITE_ORGS_URL = `${MCP_DOCS_URL}#the-orgs-it-writes-to`;
 
 /** The Node.js the `sandforge` npm package needs, as `npx` runs it: the floor of its `engines`. */
 export const MCP_NODE_FLOOR = '20.19';
@@ -50,6 +91,11 @@ export interface AgentMcpSetupProps {
  * by a person who found docs/mcp.md, while the panel offered the AI
  * Assistant's chat, which sees no org and no run.
  *
+ * Both hold the server to the org selected in the panel when it is one the
+ * agent may write to (`writeOrgOf`): copied as they were, a first user's
+ * agent could write to every org they had signed in to, a shared UAT among
+ * them.
+ *
  * Nothing is declared to the editor: the extension gives a model no tool, and
  * the person adds the server to the agent of their choice. Nothing is claimed
  * copied when the host refuses the clipboard. The launcher draws it under
@@ -58,6 +104,9 @@ export interface AgentMcpSetupProps {
  */
 export const AgentMcpSetup: React.FC<AgentMcpSetupProps> = ({ testId }) => {
   const { t } = useTranslation();
+  const writeOrg = writeOrgOf(useOrgStore(selectSelectedOrg));
+  const line = claudeMcpAddLineOf(writeOrg);
+  const snippet = mcpJsonSnippetOf(writeOrg);
   const [copied, setCopied] = useState<Copied>(null);
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
@@ -66,20 +115,23 @@ export const AgentMcpSetup: React.FC<AgentMcpSetupProps> = ({ testId }) => {
     },
     [],
   );
-  const copy = useCallback((what: Exclude<Copied, null>) => {
-    const clipboard: Clipboard | undefined = navigator.clipboard;
-    if (!clipboard) return;
-    void clipboard.writeText(what === 'line' ? CLAUDE_MCP_ADD_LINE : MCP_JSON_SNIPPET).then(
-      () => {
-        setCopied(what);
-        if (resetTimer.current) clearTimeout(resetTimer.current);
-        resetTimer.current = setTimeout(() => setCopied(null), 2000);
-      },
-      () => {
-        // Refused by the host: no copy is claimed that never happened.
-      },
-    );
-  }, []);
+  const copy = useCallback(
+    (what: Exclude<Copied, null>) => {
+      const clipboard: Clipboard | undefined = navigator.clipboard;
+      if (!clipboard) return;
+      void clipboard.writeText(what === 'line' ? line : snippet).then(
+        () => {
+          setCopied(what);
+          if (resetTimer.current) clearTimeout(resetTimer.current);
+          resetTimer.current = setTimeout(() => setCopied(null), 2000);
+        },
+        () => {
+          // Refused by the host: no copy is claimed that never happened.
+        },
+      );
+    },
+    [line, snippet],
+  );
 
   return (
     <div className="flex flex-col gap-2 text-xs" data-testid={testId}>
@@ -88,8 +140,26 @@ export const AgentMcpSetup: React.FC<AgentMcpSetupProps> = ({ testId }) => {
         className="block rounded-sm bg-surface-2 px-2 py-1 font-mono text-[11px] text-text-primary break-all"
         data-testid={`${testId}-line`}
       >
-        {CLAUDE_MCP_ADD_LINE}
+        {line}
       </code>
+      {writeOrg !== undefined ? (
+        <p className="text-[11px] text-text-secondary" data-testid={`${testId}-writes-to`}>
+          {t('sidePanel.agent.writesTo', { alias: writeOrg })}
+        </p>
+      ) : (
+        <p className="text-[11px] text-text-secondary" data-testid={`${testId}-writes-any`}>
+          {t('sidePanel.agent.writesAny')}{' '}
+          <a
+            href={MCP_WRITE_ORGS_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="text-text-primary underline"
+            data-testid={`${testId}-write-orgs-docs`}
+          >
+            {t('sidePanel.agent.chooseOrgs')}
+          </a>
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-1.5">
         <button
           type="button"

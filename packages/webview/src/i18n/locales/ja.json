@@ -6217,6 +6217,9 @@
       "copyClaude": "Claude Code のコマンドをコピー",
       "copyMcpJson": ".mcp.json 用にコピー",
       "mcpJsonHint": "プロジェクトのルートにある .mcp.json は、Claude Code と VS Code の GitHub Copilot が読み込みます。",
+      "writesTo": "エージェントはサインイン済みのどの組織も読み取れますが、書き込むのは {{alias}} だけです。ほかの組織はカンマ区切りで追加します。",
+      "writesAny": "このままでは、エージェントは本番組織を除き、サインイン済みのどの組織にも書き込めます。",
+      "chooseOrgs": "書き込む組織を選ぶ",
       "copied": "コピーしました",
       "docs": "仕組み"
     },

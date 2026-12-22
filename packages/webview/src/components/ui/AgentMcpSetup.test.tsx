@@ -2,22 +2,58 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
+import { OrgSafetyTier, SF_ALIAS_RE, type SalesforceOrg } from '@sandforge/shared';
 import '../../i18n';
+import { useOrgStore } from '../../stores/useOrgStore';
 import {
   AgentMcpSetup,
   CLAUDE_MCP_ADD_LINE,
   MCP_DOCS_URL,
   MCP_JSON_SNIPPET,
   MCP_NODE_FLOOR,
+  MCP_WRITE_ORGS_URL,
+  claudeMcpAddLineOf,
+  mcpJsonSnippetOf,
+  writeOrgOf,
 } from './AgentMcpSetup';
 
 const REPO_ROOT = resolve(__dirname, '../../../../..');
 const read = (path: string): string =>
   readFileSync(resolve(REPO_ROOT, path), 'utf8').replace(/\r\n/g, '\n');
 
+function org(overrides: Partial<SalesforceOrg>): SalesforceOrg {
+  return {
+    id: 'org-1',
+    alias: 'DEV',
+    username: 'dev@example.com',
+    instanceUrl: 'https://example.my.salesforce.com',
+    orgId: '00D000000000001',
+    orgType: 'Sandbox',
+    authMethod: 'oauth_web',
+    safetyTier: OrgSafetyTier.MEDIUM,
+    appearance: { color: '#4a9eff', icon: '', position: 0 },
+    metadata: { apiVersion: '66.0', edition: 'Enterprise Edition' },
+    status: 'connected',
+    lastConnected: '2026-10-01T09:00:00.000Z',
+    tags: [],
+    ...overrides,
+  };
+}
+
+/** The org selected in the panel, or none. */
+function selected(chosen: SalesforceOrg | undefined): void {
+  useOrgStore.setState({ orgs: chosen ? [chosen] : [], selectedOrgId: chosen?.id ?? null });
+}
+
+/** The arguments of `npx` the copied entry starts the server with. */
+const argsOf = (snippet: string): string[] =>
+  (JSON.parse(snippet) as { mcpServers: Record<string, { args: string[] }> }).mcpServers.sandforge
+    ?.args ?? [];
+
 describe('AgentMcpSetup', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    selected(undefined);
   });
 
   it('shows the line it copies, and copies it, then the .mcp.json entry, saying each time once the host took it', async () => {
@@ -81,6 +117,78 @@ describe('AgentMcpSetup', () => {
     );
     expect(guide).toContain(`\`\`\`sh\n${CLAUDE_MCP_ADD_LINE}\n\`\`\``);
     expect(guide).toContain(`\`\`\`json\n${MCP_JSON_SNIPPET}\`\`\``);
+  });
+
+  it('holds the server to the selected sandbox in the line and the entry it copies, and says so', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    selected(org({ alias: 'DEV' }));
+    render(<AgentMcpSetup testId="agent" />);
+
+    const held = `${CLAUDE_MCP_ADD_LINE} --write-orgs DEV`;
+    expect(screen.getByTestId('agent-line').textContent).toBe(held);
+    expect(screen.getByTestId('agent-writes-to').textContent).toBe(
+      'The agent can read any org you are signed in to; it writes only to DEV. Add others with commas.',
+    );
+    expect(screen.queryByTestId('agent-writes-any')).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('agent-copy-line'));
+    });
+    expect(writeText).toHaveBeenLastCalledWith(held);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('agent-copy-json'));
+    });
+    expect(argsOf(writeText.mock.lastCall?.[0] as string)).toEqual([
+      ...argsOf(MCP_JSON_SNIPPET),
+      '--write-orgs',
+      'DEV',
+    ]);
+  });
+
+  it('holds it to a scratch org and a Developer Edition org, never to a production or a Staging org', () => {
+    expect(writeOrgOf(org({ alias: 'SCRATCH', orgType: 'Scratch' }))).toBe('SCRATCH');
+    expect(
+      writeOrgOf(
+        org({
+          alias: 'PLAY',
+          orgType: 'Production',
+          metadata: { apiVersion: '66.0', edition: 'Developer Edition' },
+        }),
+      ),
+    ).toBe('PLAY');
+    expect(writeOrgOf(org({ alias: 'PROD', orgType: 'Production' }))).toBeUndefined();
+    expect(writeOrgOf(org({ alias: 'UAT', staging: true }))).toBeUndefined();
+    expect(writeOrgOf(undefined)).toBeUndefined();
+    // An alias the server's --write-orgs would refuse, which would stop it from starting.
+    expect(writeOrgOf(org({ alias: 'my sandbox' }))).toBeUndefined();
+    expect(writeOrgOf(org({ alias: '-dev' }))).toBeUndefined();
+  });
+
+  it("copies today's line when no org it may write to is selected, and links how to name one", () => {
+    selected(org({ alias: 'PROD', orgType: 'Production', safetyTier: OrgSafetyTier.CRITICAL }));
+    render(<AgentMcpSetup testId="agent" />);
+
+    expect(screen.getByTestId('agent-line').textContent).toBe(CLAUDE_MCP_ADD_LINE);
+    expect(screen.getByTestId('agent-writes-any').textContent).toBe(
+      'As copied, the agent can write to any org you are signed in to, a production org excepted. ' +
+        'Choose the orgs it writes to',
+    );
+    expect(screen.getByTestId('agent-write-orgs-docs').getAttribute('href')).toBe(
+      MCP_WRITE_ORGS_URL,
+    );
+    expect(read('docs/mcp.md')).toContain('\n## The orgs it writes to\n');
+    expect(screen.queryByTestId('agent-writes-to')).toBeNull();
+  });
+
+  it('gives the server an org list it reads back as the one org selected', () => {
+    for (const alias of ['DEV', 'ci+dev@example.com', 'my_sb.2']) {
+      const args = argsOf(mcpJsonSnippetOf(alias));
+      const list = args[args.indexOf('--write-orgs') + 1] ?? '';
+
+      expect(list.split(','), alias).toEqual([alias]);
+      expect(SF_ALIAS_RE.test(list), alias).toBe(true);
+      expect(claudeMcpAddLineOf(alias)).toBe(`claude mcp add sandforge -- npx ${args.join(' ')}`);
+    }
   });
 
   it('names the Node.js the npm package needs, as its build sets the floor', () => {

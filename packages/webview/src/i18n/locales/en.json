@@ -6639,6 +6639,9 @@
       "copyClaude": "Copy the Claude Code command",
       "copyMcpJson": "Copy for .mcp.json",
       "mcpJsonHint": ".mcp.json, at the root of your project, is read by Claude Code and by GitHub Copilot in VS Code.",
+      "writesTo": "The agent can read any org you are signed in to; it writes only to {{alias}}. Add others with commas.",
+      "writesAny": "As copied, the agent can write to any org you are signed in to, a production org excepted.",
+      "chooseOrgs": "Choose the orgs it writes to",
       "copied": "Copied",
       "docs": "How it works"
     },

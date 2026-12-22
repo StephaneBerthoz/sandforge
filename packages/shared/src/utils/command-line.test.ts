@@ -1,5 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { commandLineOf, envResourceNameOf, fileNameOf, sandforgeDryRunLine } from './command-line';
+import {
+  SF_ALIAS_RE,
+  commandLineOf,
+  envResourceNameOf,
+  fileNameOf,
+  sandforgeDryRunLine,
+} from './command-line';
+
+describe('SF_ALIAS_RE', () => {
+  it('takes an alias or a username as sf takes either, and no word a shell or sf would read otherwise', () => {
+    for (const word of ['DEV', 'my_sb.2', 'ci+dev@example.com', '_x-1']) {
+      expect(SF_ALIAS_RE.test(word), word).toBe(true);
+    }
+    for (const word of ['', 'my sandbox', '-dev', 'a,b', 'a;b', 'a"b', 'x'.repeat(256)]) {
+      expect(SF_ALIAS_RE.test(word), word).toBe(false);
+    }
+  });
+});
 
 describe('commandLineOf', () => {
   it('leaves a plain word as it is and double-quotes any other, its quotes and backslashes escaped', () => {
