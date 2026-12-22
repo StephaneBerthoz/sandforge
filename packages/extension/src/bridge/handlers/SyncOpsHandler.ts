@@ -215,6 +215,14 @@ const NOTHING_DONE = 'Nothing was read or written.';
 const NOTHING_READ = 'Nothing was read.';
 
 /**
+ * Said of a run the network cut once it had written: not queued, its replay
+ * would write again what it wrote, an insert's records twice.
+ */
+const NOT_REPLAYED_WROTE_WORDS =
+  'It is not run again by itself once the org answers: some of its records are already in ' +
+  'the target. Look at what it wrote before you run it again.';
+
+/**
  * Why a run asked to take a checkpoint first takes none, in a window whose
  * checkpoints the Sync handler was never given: the run is refused, nothing
  * written, rather than run without the rewind the option promised.
@@ -3187,13 +3195,11 @@ export class SyncOpsHandler implements DomainHandler {
       // surfaces through the normal operation:failed channel and that's it.
       // A run asked to take a checkpoint first is not queued either: replayed
       // from its configuration alone, it would write with no checkpoint to
-      // rewind it to, which the person had asked for.
-      if (
-        isNetworkError(err) &&
-        triggeredBy !== 'rerun' &&
-        checkpointFirst === undefined &&
-        this.deps.infraServices?.offlineManager
-      ) {
+      // rewind it to, which the person had asked for. Nor is one that had
+      // written: replayed whole, it inserted its first objects twice.
+      const replayable =
+        isNetworkError(err) && triggeredBy !== 'rerun' && checkpointFirst === undefined;
+      if (replayable && !wrote && this.deps.infraServices?.offlineManager) {
         const queued = this.deps.infraServices.offlineManager.enqueue({
           id: operationId,
           type: 'sync',
@@ -3207,6 +3213,10 @@ export class SyncOpsHandler implements DomainHandler {
         this.deps.log(
           `[OFFLINE] sync replay failed again — not re-queued (replay outcomes surface via operation:failed): ${operationId}`,
         );
+      } else if (replayable) {
+        this.deps.log(
+          `[OFFLINE] sync not queued for replay (it wrote before the cut): ${operationId}`,
+        );
       }
       // Dual channel, single display (see startExecution): operation:failed
       // carries the lifecycle, sync:error settles the in-flight mutation with
@@ -3215,7 +3225,9 @@ export class SyncOpsHandler implements DomainHandler {
       // checkpoint is gone with it: the page in its language, from `checkpoint`.
       const failed = deleted
         ? new Error(`${extractErrorMessage(err)} ${BEFORE_RUN_DELETED_WORDS}`)
-        : err;
+        : replayable && wrote
+          ? new Error(`${extractErrorMessage(err)} ${NOT_REPLAYED_WROTE_WORDS}`)
+          : err;
       sendHandlerError(this.deps, 'sync:execute', 'sync:error', msg, err, {
         ...(kept ? { extraPayload: { checkpoint: kept } } : {}),
       });
