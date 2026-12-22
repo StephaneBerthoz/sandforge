@@ -34,6 +34,18 @@ export const WRITE_ORGS_VARIABLE = 'SANDFORGE_MCP_WRITE_ORGS';
 /** The variable that has the server write to no org: `1` or `true`. */
 export const READ_ONLY_VARIABLE = 'SANDFORGE_MCP_READ_ONLY';
 
+/** What the server's --help says of the orgs it writes to. */
+export const WRITE_ORGS_HELP = `The orgs it writes to, set where the client starts it, out of the model's reach:
+  ${WRITE_ORGS_FLAG} <aliases>        the orgs a call may write to, by alias, separated by commas:
+                                a call that writes to another is refused (ORG_NOT_ALLOWED) before
+                                any script runs, confirm or not
+  ${READ_ONLY_FLAG}                   no call writes to any org (READ_ONLY)
+  Either way, a dry run, a preview, a plan or a read of any org still runs. The strictest setting
+  wins, on the line or in the environment: read-only over any list, and of two lists the orgs both
+  name, none when they share none; stderr says what it retained as the server starts. Neither
+  given, a call writes to any org its confirm names, a production refused.
+`;
+
 /** The codes of its refusals: a write to an org it does not list, a write of a server that writes to none. */
 export const WRITE_REFUSAL_CODES = { notListed: 'ORG_NOT_ALLOWED', readOnly: 'READ_ONLY' } as const;
 

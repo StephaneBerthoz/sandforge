@@ -26,6 +26,8 @@ const SERVER = source('packages/extension/cli/sandforge-mcp.ts');
 const RUNNER = source('packages/extension/cli/scriptRunner.ts');
 /** The orgs the server may write to, as the person who starts it sets them. */
 const WRITE_ORGS = source('packages/extension/cli/mcpWriteOrgs.ts');
+/** The tool list, its tools whose every call writes marked for the person to approve. */
+const APPROVES = source('packages/extension/cli/mcpPersonApproves.ts');
 /** What a call answers past what an agent's context takes, and answer_read. */
 const DIGEST = source('packages/extension/cli/mcpAnswerDigest.ts');
 /** The tools that say where an agent stands: `orgs` and `runs_left`. */
@@ -585,14 +587,20 @@ describe('docs/mcp.md', () => {
     expect(orgs).toContain("A dry run's answer that would offer such a write");
     expect(orgs).toContain('`cacheScope: "private"` and `ttlMs: 0`');
     expect(SERVER).toContain("{ ttlMs: 0, cacheScope: 'private' }");
-    expect(SERVER).toContain('The strictest setting\n  wins, on the line or in the environment');
+    expect(WRITE_ORGS).toContain(
+      'The strictest setting\n  wins, on the line or in the environment',
+    );
+    expect(SERVER).toContain('${WRITE_ORGS_HELP}');
     // The line it gives adds the server as the guide's first line does, then holds it.
     expect(orgs).toContain(`claude mcp add sandforge -- npx -y sandforge mcp ${flag} DEV,SCRATCH`);
     expect(section('Add it to Claude Code')).toContain(
       '[the orgs it writes to](#the-orgs-it-writes-to)',
     );
     // The server reads both flags, says them in its help, and refuses before confirm.
-    expect(SERVER).toContain('switches: [READ_ONLY_FLAG], values: [WRITE_ORGS_FLAG]');
+    expect(SERVER).toContain('refuseUnreadArguments(args, START_FLAGS)');
+    expect(APPROVES).toContain(
+      'switches: [READ_ONLY_FLAG, UNATTENDED_FLAG],\n  values: [WRITE_ORGS_FLAG],',
+    );
     expect(SERVER).toContain('${WRITE_ORGS_FLAG} <aliases>');
     expect(SERVER).toContain('${READ_ONLY_VARIABLE}=1');
     const barred = SERVER.indexOf('writeRefusalOf(writeOrgs, served, call.writesTo)');

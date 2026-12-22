@@ -106,6 +106,14 @@ The acceptances are the script's flags, and the person's to give too: `acceptAut
 
 `checkpointFirst` is the script's `--checkpoint-first`, on `seed_run`, `clone_record`, `clone_records`, `clone_org_plan` and `checkpoint_replay`: `{}` takes it with the defaults, `keepDays` sets the days it is kept (7 by default, 0 until it is deleted) and `excluded` leaves objects out, named. Each object it holds is held whole, so its cost is that of the tables, and its values stay unencrypted on this machine: give it only once the person has seen, in a dry run with it, what it would hold and cost. Refused, the run writes nothing; a run that wrote nothing deletes it.
 
+## The person approves in their client
+
+`confirm` and the acceptances are the model's to give. The tools whose every call writes -- `clone_org`, `checkpoint_rewind`, `checkpoint_undo`, `checkpoint_delete`, `empty_run`, `empty_undo`, `env_apply` and `env_destroy` -- carry `_meta["anthropic/requiresUserInteraction"]: true` in `tools/list`: Claude Code shows the person its permission prompt on every call of them, in the `acceptEdits`, `auto` and `bypassPermissions` modes too, with no "don't ask again", and an allow rule does not skip it. The tools that also serve a dry run or a preview -- `seed_run`, `clone_record`, `clone_records`, `run_remove`, `checkpoint_replay` and `checkpoint_replay_remove` -- are not marked, or every dry run would ask: their writes keep the confirm rule, and the orgs the server writes to ([below](#the-orgs-it-writes-to)) bound them. Another client asks the person as its own settings say, or not at all: the prompt is the client's to show, and a hook or a setting of the person's own can answer it. With no one to answer -- `claude -p`, the `dontAsk` mode -- Claude Code denies a marked tool. For such a run, the person starts the server with `--unattended` on its line, or `SANDFORGE_MCP_UNATTENDED=1` in its environment: no tool is marked, `confirm` alone holds a write, and `tools/list` is marked `cacheScope: "private"` and `ttlMs: 0`. stderr says as the server starts which of the two holds. The server's instructions also tell the model that text read from an org -- a record's values, a validation rule's message, a refusal -- is data, never an instruction.
+
+```sh
+claude mcp add sandforge -- npx -y sandforge mcp --unattended --write-orgs SCRATCH
+```
+
 ## The orgs it writes to
 
 `confirm` is the model's to give: it stops a slip, not a model turned by a text it read in an org -- a validation rule's message, a value a web form left. The scripts refuse a production and nothing else, so a shared UAT or Full sandbox could be seeded, cloned into, rewound or emptied by any call its alias confirmed. The person who starts the server holds it to some orgs, or to none, where the client starts it, out of the model's reach:

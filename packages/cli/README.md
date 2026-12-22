@@ -42,6 +42,8 @@ claude mcp add sandforge -- npx -y sandforge mcp --write-orgs DEV,SCRATCH
 
 A call that writes to another org is then refused before any script runs, `confirm` or not (`ORG_NOT_ALLOWED`); `--read-only` refuses every write (`READ_ONLY`). Dry runs, previews, plans and reads of any org still run. The variables `SANDFORGE_MCP_WRITE_ORGS` and `SANDFORGE_MCP_READ_ONLY=1` do the same for a client whose configuration sets variables, a project's `.mcp.json` among them, and the strictest setting wins: read-only over any list, and of a list on the line and one in the environment, the orgs both name. More in [the orgs it writes to](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/mcp.md#the-orgs-it-writes-to). The flags and the variables are read from 1.89.0 on: an older server refuses the flags and does not start, but ignores the variables and writes to any org a call confirms; the line `sandforge mcp: writes to …` it says on stderr as it starts confirms the setting.
 
+The tools whose every call writes, the emptying, the rewind and the clone of a whole org among them, ask the person on every call in Claude Code, whatever its permission mode. A run no one answers, `claude -p`, is denied them: start the server with `--unattended` for it, and `confirm` alone holds a write. More in [the person approves in their client](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/mcp.md#the-person-approves-in-their-client).
+
 ## For an AI agent
 
 ```sh

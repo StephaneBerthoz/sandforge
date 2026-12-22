@@ -132,12 +132,20 @@ import {
   READ_ONLY_VARIABLE,
   WRITE_ORGS_FLAG,
   WRITE_ORGS_VARIABLE,
+  WRITE_ORGS_HELP,
   writeOrgsInstructions,
-  writeOrgsLog,
-  writeOrgsOf,
   writeRefusalOf,
   type WriteOrgs,
 } from './mcpWriteOrgs.js';
+import {
+  ORG_TEXT_IS_DATA,
+  START_FLAGS,
+  TOOL_LIST_TTL_MS,
+  UNATTENDED_FLAG,
+  approvalHelp,
+  startSettingsOf,
+  toolListOf,
+} from './mcpPersonApproves.js';
 import {
   ORGS_TOOL,
   RUNS_LEFT_TOOL,
@@ -177,9 +185,6 @@ export const ERROR = {
   internal: -32603,
   unsupportedVersion: -32022,
 } as const;
-
-/** How long a client may keep the tool list: it never changes while the process lives. */
-const TOOL_LIST_TTL_MS = 60 * 60_000;
 
 /** The server, as `serverInfo` names it. */
 const SERVER_INFO = {
@@ -223,7 +228,8 @@ export const INSTRUCTIONS =
   'person the command to run in a terminal, or a sandforge.yaml resource that env_plan and ' +
   'env_apply run. dataops_verify reads a masking again by Id against the snapshot it took and ' +
   'answers its attestation, writing nothing to the org; a mask resource given verify: true has ' +
-  'env_apply answer it under the resource.';
+  'env_apply answer it under the resource.' +
+  ORG_TEXT_IS_DATA;
 
 // ─── The tools ───────────────────────────────────────────────────────────────
 
@@ -5001,6 +5007,8 @@ export interface ServeOptions {
   now?: () => Date;
   /** The orgs a call may write to: `--write-orgs`, `--read-only`, or any (`mcpWriteOrgs.ts`). */
   writeOrgs?: WriteOrgs;
+  /** No one answers in the client: no tool marked for the person to approve (`mcpPersonApproves.ts`). */
+  unattended?: boolean;
   /** Reads the CLI's list of its orgs: `sf org list`, unless a test gives its own. */
   listOrgs?: OrgListReader;
 }
@@ -5312,12 +5320,7 @@ export function serve(options: ServeOptions): Serving {
       case 'ping':
         return { result: completed(era, {}) };
       case 'tools/list':
-        return {
-          result: completed(era, {
-            tools: TOOLS.map((served) => served.definition),
-            ...(era === 'perRequest' ? { ttlMs: TOOL_LIST_TTL_MS, cacheScope: 'public' } : {}),
-          }),
-        };
+        return { result: completed(era, toolListOf(TOOLS, era, options.unattended)) };
       case 'tools/call':
         return callTool(id, params, era);
     }
@@ -5452,7 +5455,7 @@ replay into another org, the environments of a sandforge.yaml and the plan of an
 pipeline, as tools for an AI agent, over the Model Context Protocol on stdio.
 
 Usage:
-  pnpm exec tsx packages/extension/cli/sandforge-mcp.ts [${WRITE_ORGS_FLAG} <aliases> | ${READ_ONLY_FLAG}]
+  pnpm exec tsx packages/extension/cli/sandforge-mcp.ts [${WRITE_ORGS_FLAG} <aliases> | ${READ_ONLY_FLAG}] [${UNATTENDED_FLAG}]
 
   An MCP client starts it: it reads JSON-RPC messages on stdin, one a line, and answers on
   stdout; every other line goes to stderr. Run from the repository root of a checkout, after
@@ -5485,16 +5488,7 @@ checkpoint_replay replays a .sfcheckpoint file a teammate sent with the key the 
 names holds in this server's environment: a key is never an argument. pipeline_plan plans a
 pipeline and writes nothing; no tool runs one.
 
-The orgs it writes to, set where the client starts it, out of the model's reach:
-  ${WRITE_ORGS_FLAG} <aliases>        the orgs a call may write to, by alias, separated by commas:
-                                a call that writes to another is refused (ORG_NOT_ALLOWED) before
-                                any script runs, confirm or not
-  ${READ_ONLY_FLAG}                   no call writes to any org (READ_ONLY)
-  Either way, a dry run, a preview, a plan or a read of any org still runs. The strictest setting
-  wins, on the line or in the environment: read-only over any list, and of two lists the orgs both
-  name, none when they share none; stderr says what it retained as the server starts. Neither
-  given, a call writes to any org its confirm names, a production refused.
-
+${WRITE_ORGS_HELP}\n${approvalHelp(TOOLS)}
 Exit codes:
   0              --help; or the client closed stdin, or went away, and the server ended
   1              an error stopped the server, said on stderr
@@ -5529,10 +5523,10 @@ export async function main(argv: readonly string[] = process.argv): Promise<void
     process.stdout.write(HELP);
     return;
   }
-  refuseUnreadArguments(args, { switches: [READ_ONLY_FLAG], values: [WRITE_ORGS_FLAG] });
-  const writeOrgs = writeOrgsOf(args);
-  if ('refusal' in writeOrgs) {
-    process.stderr.write(`${writeOrgs.refusal} Run with --help.\n`);
+  refuseUnreadArguments(args, START_FLAGS);
+  const settings = startSettingsOf(args, TOOLS);
+  if ('refusal' in settings) {
+    process.stderr.write(`${settings.refusal} Run with --help.\n`);
     process.exit(2);
   }
   const send = claimStdout(process.stdout, process.stderr);
@@ -5545,7 +5539,7 @@ export async function main(argv: readonly string[] = process.argv): Promise<void
     new Date(),
     (line) => void process.stderr.write(`${line}\n`),
   );
-  const serving = serve({ input: process.stdin, send, journalDir, writeOrgs: writeOrgs.writeOrgs });
+  const serving = serve({ input: process.stdin, send, journalDir, ...settings });
   // A client that went away reads no answer: the scripts still running are
   // stopped as Ctrl-C stops them, and the server ends.
   process.stdout.on('error', () => {
@@ -5558,7 +5552,7 @@ export async function main(argv: readonly string[] = process.argv): Promise<void
     `sandforge mcp: ${TOOLS.length} tools on stdio, MCP ${PROTOCOL_VERSION} (and ` +
       `${HANDSHAKE_VERSIONS.join(', ')} by initialize)\n`,
   );
-  for (const line of writeOrgsLog(writeOrgs)) process.stderr.write(`${line}\n`);
+  for (const line of settings.said) process.stderr.write(`${line}\n`);
   await serving.done;
   release();
 }

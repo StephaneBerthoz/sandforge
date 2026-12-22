@@ -9,6 +9,7 @@ import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { keepClonePlan } from './mcpClonePlans.js';
+import { REQUIRES_USER_INTERACTION, UNATTENDED_VARIABLE } from './mcpPersonApproves.js';
 import {
   READ_ONLY_VARIABLE,
   WRITE_ORGS_VARIABLE,
@@ -510,7 +511,8 @@ describe('sandforge-mcp: the orgs it may write to, set where the client starts i
         ([name]) =>
           name.toUpperCase() !== 'PATH' &&
           name !== READ_ONLY_VARIABLE &&
-          name !== WRITE_ORGS_VARIABLE,
+          name !== WRITE_ORGS_VARIABLE &&
+          name !== UNATTENDED_VARIABLE,
       ),
     );
     const server = spawn(process.execPath, [tsx, join(__dirname, 'sandforge-mcp.ts'), ...line], {
@@ -646,6 +648,31 @@ describe('sandforge-mcp: the orgs it may write to, set where the client starts i
     expect(stderr).toContain('sandforge mcp: --write-orgs on its line is not applied');
   }, 60_000);
 
+  it('marks no tool for the person to approve with --unattended, and says so on stderr', async () => {
+    const list = { method: 'tools/list', params: {} };
+    const plain = await started([], {}, [INITIALIZE, list]);
+    const unattended = await started(['--unattended', '--write-orgs', 'DEV'], {}, [
+      INITIALIZE,
+      list,
+    ]);
+    const marked = (answer: Message | undefined) =>
+      (answer?.result?.tools as Array<{ name: string; _meta?: Record<string, unknown> }>)
+        .filter((tool) => tool._meta?.[REQUIRES_USER_INTERACTION] === true)
+        .map((tool) => tool.name);
+
+    expect(plain.code, plain.stderr).toBe(0);
+    expect(marked(plain.answers[1])).toContain('empty_run');
+    expect(plain.stderr).toContain('ask the person on every call');
+    expect(unattended.code, unattended.stderr).toBe(0);
+    expect(marked(unattended.answers[1])).toEqual([]);
+    expect(unattended.stderr).toContain(
+      'sandforge mcp: writes to DEV alone (--write-orgs on its line)',
+    );
+    expect(unattended.stderr).toContain(
+      'sandforge mcp: unattended (--unattended on its line): no tool asks the person',
+    );
+  }, 60_000);
+
   it('does not start on a list that names no org, or a read-only variable it cannot read, saying why on stderr alone', async () => {
     const empty = await started([], { [WRITE_ORGS_VARIABLE]: ' , ' }, [INITIALIZE]);
     const unread = await started(['--read-only'], { [READ_ONLY_VARIABLE]: 'yes' }, [INITIALIZE]);
@@ -657,5 +684,9 @@ describe('sandforge-mcp: the orgs it may write to, set where the client starts i
     expect(unread.code).toBe(2);
     expect(unread.stdout).toBe('');
     expect(unread.stderr).toContain(`${READ_ONLY_VARIABLE} is "yes"`);
+    const unattended = await started([], { [UNATTENDED_VARIABLE]: 'yes' }, [INITIALIZE]);
+    expect(unattended.code).toBe(2);
+    expect(unattended.stdout).toBe('');
+    expect(unattended.stderr).toContain(`${UNATTENDED_VARIABLE} is "yes"`);
   }, 60_000);
 });
