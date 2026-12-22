@@ -57,6 +57,7 @@ export default defineConfig({
     /* See packages/extension/vitest.config.ts — absorb event-loop starvation
        when the three suites run in parallel under `pnpm validate`. */
     testTimeout: 15000,
+    setupFiles: ['./src/testSetup.ts'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov'],
