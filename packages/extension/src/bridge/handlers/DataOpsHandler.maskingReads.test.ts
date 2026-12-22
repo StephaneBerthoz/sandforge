@@ -293,4 +293,66 @@ describe('DataOpsHandler — what a masking reads', () => {
       expect(org.rows).toHaveLength(3);
     });
   });
+
+  describe('of an encrypted field the user reads masked', () => {
+    const SSN = [
+      {
+        fieldPattern: 'Contact.SSN__c',
+        ruleType: 'constant',
+        config: { constantValue: '000000000' },
+      },
+    ];
+    const contacts = (count = 1): SlicedRow[] =>
+      Array.from({ length: count }, (_, i) => ({
+        Id: idOf('003', i + 1),
+        SSN__c: `12345${1000 + i}`,
+        CreatedDate: '2020-01-01T00:00:00.000Z',
+        SystemModstamp: '2020-01-01T00:00:00.000Z',
+      }));
+
+    it('refuses the run that keeps the values first, before its first write, naming the field and both ways on', async () => {
+      const org = orgOf(contacts(), { encryptedUnseen: ['SSN__c'] });
+      const templateId = await template(SSN);
+
+      await send('dataops:anonymize', { templateId, objects: ['Contact'], snapshot: true }, 'm1');
+
+      const error = last('dataops:error');
+      expect(error).toMatchObject({ code: 'SNAPSHOT_NOT_TAKEN' });
+      expect(String(error?.message)).toContain('Contact.SSN__c');
+      expect(String(error?.message)).toContain('View Encrypted Data');
+      expect(org.row(idOf('003', 1))?.SSN__c).toBe('123451000');
+      expect([...files.keys()].filter((name) => name.includes('m1'))).toEqual([]);
+
+      // The way it names that asks nobody for a permission.
+      await send('dataops:anonymize', { templateId, objects: ['Contact'] }, 'm2');
+      expect(org.row(idOf('003', 1))?.SSN__c).toBe('000000000');
+    });
+
+    it('refuses a run in slices before its first slice', async () => {
+      settings['backup.maxRecordsPerObject'] = 100;
+      const org = orgOf(contacts(250), { encryptedUnseen: ['SSN__c'] });
+      const templateId = await template(SSN);
+
+      await send(
+        'dataops:anonymize',
+        { templateId, objects: ['Contact'], snapshot: true, slices: true },
+        'm1',
+      );
+
+      expect(last('dataops:error')).toMatchObject({ code: 'SNAPSHOT_NOT_TAKEN' });
+      expect(org.journal.some((call) => call.kind === 'update')).toBe(false);
+      await send('dataops:anonymize:coverage', { templateId, objects: ['Contact'] }, 'c1');
+      expect(last('dataops:anonymize:coverage:response')?.sliceSet).toBeUndefined();
+    });
+
+    it('masks it with its values kept for a user who views encrypted data', async () => {
+      const org = orgOf(contacts(), { types: { SSN__c: 'encryptedstring' } });
+      const templateId = await template(SSN);
+      await send('dataops:anonymize', { templateId, objects: ['Contact'], snapshot: true }, 'm1');
+      expect(org.row(idOf('003', 1))?.SSN__c).toBe('000000000');
+
+      await send('dataops:rollback', { operationId: 'm1-snapshot' }, 'r1');
+      expect(org.row(idOf('003', 1))?.SSN__c).toBe('123451000');
+    });
+  });
 });

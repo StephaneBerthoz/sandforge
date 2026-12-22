@@ -311,7 +311,11 @@ mask:
   asked without slices, such a run is refused before Production Guard is
   asked, `SNAPSHOT_NOT_TAKEN`, nothing masked, and the tab names the box. A
   backup that cannot be taken refuses the run too, under the same code,
-  nothing masked, and the tab says how to mask without one. Its result points to the backup, and **Open
+  nothing masked, and the tab says how to mask without one. So does an
+  encrypted field the connected user reads masked, `XXXXX1234`, without the
+  **View Encrypted Data** permission: the backup would keep the mask as the
+  value, and a restore would write it over the field. The refusal names the
+  field: give that user the permission, or untick the box. Its result points to the backup, and **Open
   in Backups** opens the Backups tab on it. Unticked, the confirmation names
   instead the records a restore of the latest backup can never bring back,
   and nothing is masked in slices. A resume takes no backup: the run it

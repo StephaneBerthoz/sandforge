@@ -149,6 +149,7 @@ import {
   ENCRYPTED_FIELD_TYPE,
   viewsEncryptedDataOnce,
 } from '../../modules/sync/encryptedFields.js';
+import { encryptedNotKept } from '../../modules/dataops/encryptedMasked.js';
 import { AnonymizationTemplateStore } from '../../modules/dataops/AnonymizationTemplateStore.js';
 import { StepCancelledError } from '../../modules/automation/StepExecutor.js';
 import { isFilledValue } from '../../modules/dataops/personalDataFields.js';
@@ -5194,6 +5195,32 @@ export class DataOpsHandler implements DomainHandler {
   }
 
   /**
+   * Why a run that keeps the values first is refused before it writes: it
+   * masks an encrypted field the user reads masked, whose value no snapshot
+   * can hold. Undefined when it masks none.
+   */
+  private async encryptedNotKept(
+    conn: Connection,
+    described: ReturnType<typeof describedOnce>,
+    work: readonly MaskingWork[],
+    voice?: DataOpsVoice,
+  ): Promise<string | undefined> {
+    return encryptedNotKept(
+      async (soql) => (await conn.query<Record<string, unknown>>(soql)).records,
+      (objectApiName) => described.describe(objectApiName),
+      work
+        .filter((w) => w.tally.total > 0)
+        .map((w) => ({
+          objectApiName: w.tally.objectApiName,
+          fields: this.maskingRules(w.objectName, [...w.objectRules, ...w.personRules]).map(
+            (rule) => rule.fieldApiName,
+          ),
+        })),
+      voice === 'page',
+    );
+  }
+
+  /**
    * Keep with a masking run's snapshot what the run masks, in its metadata:
    * a verification of the masking reads it. A store that cannot keep it
    * costs the verification its methods, never the run.
@@ -5499,6 +5526,8 @@ export class DataOpsHandler implements DomainHandler {
       })),
     );
     if (denials.length > 0) throw refused(CRUD_FLS_DENIED, crudFlsDenials(denials));
+    const unkept = await this.encryptedNotKept(conn, described, work, 'step');
+    if (unkept !== undefined) throw refused(SNAPSHOT_NOT_TAKEN, unkept);
     // What field history keeps of what it would write, counted as the page's
     // coverage counts it; asked to delete it, refused where the run would be.
     const history = await this.maskingHistoryOf(conn, described, work, { count: true });
@@ -6812,6 +6841,15 @@ export class DataOpsHandler implements DomainHandler {
           authored: true,
         });
       };
+      // The snapshot of a field the user reads masked would keep the mask as
+      // its value, which a restore writes over the field.
+      if (payload.snapshot === true || sliceSize !== undefined) {
+        const unkept = await this.encryptedNotKept(conn, described, work, replies.voice);
+        if (unkept !== undefined) {
+          refuseBeforeWrite(SNAPSHOT_NOT_TAKEN, unkept);
+          return;
+        }
+      }
       // Asked to delete the field history of what it masks — or resuming a
       // run that was —, a run reads before the guard whether the user may: a
       // run that would leave the lines it was asked to delete writes nothing.
