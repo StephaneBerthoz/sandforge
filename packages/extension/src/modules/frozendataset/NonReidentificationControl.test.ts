@@ -480,6 +480,30 @@ describe('NonReidentificationControl — a value its generalizing rule writes as
     expect(violationsOf({ BillingPostalCode: '13008', ShippingPostalCode: '13000' })).toEqual([]);
   });
 
+  it.each(['94043-1351', 'SW1A 1AA', '1012 AB', 'M5V 3L9', '100-0001', 'L-1009'])(
+    'passes the shape the rule gives the postal code %s',
+    (code) => {
+      expect(violationsOf({ BillingPostalCode: code })).toEqual([]);
+    },
+  );
+
+  it.each(['94000-1351', '94000', '95000-0000', 'SW0X 0XA'])(
+    'check 3 fails %s, no general form of the postal code 94043-1351',
+    (written) => {
+      const extracted = makeExtracted();
+      extracted.objects[0].records[0].fields = {
+        Id: SRC_ACCOUNT,
+        BillingPostalCode: '94043-1351',
+      };
+
+      const report = control.run(extracted, frozenWith({ BillingPostalCode: written }), general);
+
+      expect(checkByName(report, 'formats').violations.map((v) => v.field)).toEqual([
+        'BillingPostalCode',
+      ]);
+    },
+  );
+
   it('still fails a value the rule makes more general, left as it was', () => {
     const extracted = makeExtracted();
     const exact = { Birthdate__c: '1985-06-12', BillingPostalCode: '75012', Latitude__c: 48.87 };

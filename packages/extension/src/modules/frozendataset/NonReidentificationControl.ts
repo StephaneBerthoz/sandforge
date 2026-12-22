@@ -73,7 +73,6 @@ export interface NonReidentificationControlOptions {
 const SIV_REGEX = /^[A-Z]{2}-\d{3}-[A-Z]{2}$/;
 const E164_REGEX = /^\+3363998\d{4}$/;
 const EMAIL_REGEX = /^[a-z0-9-]+@example\.invalid$/;
-const GENERALIZED_POSTAL_REGEX = /^\d{2}0+$/;
 /** An email address within a text, as redact finds one. */
 const EMAIL_IN_TEXT = /[\p{L}\p{N}._%+-]+@([\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,})/gu;
 
@@ -332,8 +331,10 @@ export class NonReidentificationControl {
       registrationSIV: (v) => SIV_REGEX.test(v),
       phoneE164: (v) => E164_REGEX.test(v),
       email: (v) => EMAIL_REGEX.test(v),
+      // Held to its own original's shape, not to five digits: '94043-1351'
+      // becomes '94000-0000', and 'SW1A 1AA' 'SW0X 0XX'.
       postalCodeGeneralize: (anonymized, original) =>
-        GENERALIZED_POSTAL_REGEX.test(anonymized) && anonymized.length === original.trim().length,
+        writtenFrom('postalCodeGeneralize', original, anonymized),
       redact: (v) =>
         [...v.matchAll(EMAIL_IN_TEXT)].every(
           (found) => found[1].toLowerCase() === 'example.invalid',
