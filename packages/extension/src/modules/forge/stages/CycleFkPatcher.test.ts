@@ -566,6 +566,80 @@ describe('patchCycleFkUpdates', () => {
     expect(error?.samples[0].messages[0]).toBe('ECONNRESET');
   });
 
+  describe('an update the target may still take', () => {
+    /** One lookup of one account, resolvable. */
+    function oneOwed() {
+      const remapper = new IdRemapper();
+      remapper.add('003OLD1', '003NEW1');
+      return { remapper, pendingFkUpdates: [makePending()] };
+    }
+    const LOCKED = 'UNABLE_TO_LOCK_ROW: unable to obtain exclusive access to this record';
+    const refused = { id: '001NEW1', success: false, errors: [LOCKED] };
+    const taken = { id: '001NEW1', success: true, errors: [] };
+
+    it('is sent again after a wait when a record it needed was locked', async () => {
+      const updateRecords = vi
+        .fn<UpdateRecordsFn>()
+        .mockResolvedValueOnce([refused])
+        .mockResolvedValue([taken]);
+      const wait = vi.fn(async () => undefined);
+
+      const error = await patchCycleFkUpdates(makeInput({ ...oneOwed(), updateRecords, wait }));
+
+      expect(error).toBeNull();
+      expect(updateRecords).toHaveBeenCalledTimes(2);
+      expect(wait).toHaveBeenCalledTimes(1);
+    });
+
+    it('is sent again when the call never reached the target', async () => {
+      const updateRecords = vi
+        .fn<UpdateRecordsFn>()
+        .mockRejectedValueOnce(
+          Object.assign(new Error('getaddrinfo EAI_AGAIN x.my.salesforce.com'), {
+            code: 'EAI_AGAIN',
+          }),
+        )
+        .mockResolvedValue([taken]);
+
+      const error = await patchCycleFkUpdates(
+        makeInput({ ...oneOwed(), updateRecords, wait: async () => undefined }),
+      );
+
+      expect(error).toBeNull();
+      expect(updateRecords).toHaveBeenCalledTimes(2);
+    });
+
+    it('fails with the refusal it had once it was sent again three times', async () => {
+      const updateRecords = vi.fn<UpdateRecordsFn>().mockResolvedValue([refused]);
+
+      const error = await patchCycleFkUpdates(
+        makeInput({ ...oneOwed(), updateRecords, wait: async () => undefined }),
+      );
+
+      expect(updateRecords).toHaveBeenCalledTimes(4);
+      expect(error).toMatchObject({ failedCount: 1, samples: [{ messages: [LOCKED] }] });
+    });
+
+    it('is not sent again once the run is cancelled while it waits', async () => {
+      let cancelled = false;
+      const updateRecords = vi.fn<UpdateRecordsFn>().mockResolvedValue([refused]);
+
+      const error = await patchCycleFkUpdates(
+        makeInput({
+          ...oneOwed(),
+          updateRecords,
+          stopped: () => cancelled,
+          wait: async () => {
+            cancelled = true;
+          },
+        }),
+      );
+
+      expect(updateRecords).toHaveBeenCalledTimes(1);
+      expect(error?.samples[0].recordSummary).toBe('Account: 1 lookup not sent');
+    });
+  });
+
   describe('a lookup only an insert sets', () => {
     it('sends no update for it, says it is left empty, and still fills in the record’s other lookups', async () => {
       // Sent with the record's other lookup, the update was refused — "Unable

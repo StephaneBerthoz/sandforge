@@ -36,6 +36,10 @@
  * smaller calls are the run's (`splitting`), shared with its first pass. A
  * pass handed none — Seed's — splits nothing: its updates go in calls of 200,
  * and one refused for a limit fails as the org refused it.
+ *
+ * An update refused for a record the target could not lock, and a call that
+ * never reached it, go again after a wait, three times at most, as the rows
+ * of the first pass do (`UpdateResends`).
  */
 
 import type {
@@ -62,8 +66,7 @@ import {
 } from '../../../core/common/governorLimit.js';
 import { LookupPatchSet } from '../../../core/common/lookupPatches.js';
 import { LOOKUP_FILTER_REFUSAL } from '../../../core/common/refusedFields.js';
-import { refusedForALock as refusedForTheLock } from '../../../core/engine/lockedRows.js';
-import { RetryStrategy } from '../../../core/engine/RetryStrategy.js';
+import { whatTheWriteLeft } from '../../../core/common/thrownWrite.js';
 import type { IdRemapper } from '../IdRemapper.js';
 import { logger } from '../../../logger.js';
 import { FORGE_BULK_MIN_ROWS } from '../ForgeBatchStrategy.js';
@@ -73,6 +76,7 @@ import {
   summarizeRecordForError,
   type PendingFkUpdate,
 } from './BatchWriter.js';
+import { UPDATE_SENDS, UpdateResends, refusedForALock } from './UpdateResends.js';
 
 /** Inputs for {@link patchCycleFkUpdates}. */
 export interface CycleFkPatchInput {
@@ -164,7 +168,7 @@ export interface CycleFkPatchInput {
    * pass keeps its own. Read only with `bulkUpdate`.
    */
   bulkUnsupported?: Set<string>;
-  /** Waits out the delay before updates a job refused for a lock go again by REST. */
+  /** Waits out the delay before updates the target could not take yet go again. */
   wait?: (ms: number) => Promise<void>;
   /**
    * Of a sample of the whole org, whether a lookup owed names a record the
@@ -183,33 +187,11 @@ export interface CycleFkPatchInput {
 const DUPLICATE_RULE_REFUSAL = 'DUPLICATES_DETECTED';
 
 /**
- * Times an update a job refused for a record it could not lock is sent again
- * by REST, after a wait that doubles each time: the job's chunks run side by
- * side, and two of them updating children of one record wait on its lock.
+ * Times an update a job could not answer for goes by REST after it: the
+ * job's chunks run side by side, and two of them updating children of one
+ * record wait on its lock.
  */
-const RESENDS_OF_A_LOCKED_UPDATE = 3;
-
-/** The wait before the first of those sends: doubled before each next one. */
-const RESEND_DELAY_MS = 2_000;
-
-/** Wait `ms` milliseconds. */
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-/**
- * Whether every error an update was refused with is a lock the target could
- * not get: under its own code, or under a trigger's whose update met it
- * (`CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY … first error: UNABLE_TO_LOCK_ROW`),
- * as the writes of the run's rows read it.
- */
-function refusedForALock(result: UpdateResult): boolean {
-  const details = result.errorDetails ?? [];
-  return refusedForTheLock(
-    result.errors,
-    details.length === result.errors.length ? details : undefined,
-  );
-}
+const SENDS_AFTER_A_JOB = 3;
 
 /**
  * Whether an update a job refused goes once more by REST: refused for a lock,
@@ -244,6 +226,12 @@ type SplitHow = Pick<
   SplitRun<Record<string, unknown>, UpdateResult>,
   'pricedAs' | 'paid' | 'refusedIn'
 >;
+
+/** The updates of a call the target did not take that the caller sends again. */
+interface UpdatesLeft {
+  /** Those it could not take yet, to go as they are; absent, they fail. */
+  readonly again?: Record<string, unknown>[] | undefined;
+}
 
 /** What the sizes of an object's updates are kept under. */
 function updateKey(objectApiName: string): CallKey {
@@ -423,13 +411,14 @@ export class CycleFkPass {
   private readonly splits: boolean;
   /** Objects the org said the Bulk API does not update: updated by REST from then on. */
   private readonly bulkUnsupported: Set<string>;
-  /** How long to wait before updates a job refused for a lock go again. */
-  private readonly backoff = new RetryStrategy({ initialDelay: RESEND_DELAY_MS });
+  /** The sends of the updates the target could not take yet. */
+  private readonly resends: UpdateResends;
 
   constructor(private readonly input: Omit<CycleFkPatchInput, 'pendingFkUpdates'>) {
     this.splits = input.splitting !== undefined;
     this.splitting = input.splitting ?? limitSplitting(0);
     this.bulkUnsupported = input.bulkUnsupported ?? new Set<string>();
+    this.resends = new UpdateResends(input.wait);
   }
 
   /** The limit an update was refused for, when the pass splits: see {@link splits}. */
@@ -538,8 +527,26 @@ export class CycleFkPass {
         await this.sendAsJobs(objectApiName, recordsToUpdate);
         continue;
       }
-      await this.sendObject(objectApiName, recordsToUpdate);
+      await this.sendByRest(objectApiName, recordsToUpdate);
     }
+  }
+
+  /**
+   * Send the updates of one object by REST (`sendObject`), and again after a
+   * wait those the target could not take yet: see the module's header.
+   *
+   * @param how - How the first of those sends is paid: see `SplitRun`.
+   * @param sends - Times an update the target could not take yet goes at most.
+   */
+  private async sendByRest(
+    objectApiName: string,
+    recordsToUpdate: readonly Record<string, unknown>[],
+    how?: SplitHow,
+    sends = UPDATE_SENDS,
+  ): Promise<void> {
+    await this.resends.send(objectApiName, recordsToUpdate, sends, (updates, again, sent) =>
+      this.sendObject(objectApiName, updates, { again }, sent === 0 ? how : undefined),
+    );
   }
 
   /**
@@ -575,16 +582,15 @@ export class CycleFkPass {
    * their own were refused too, or past the smaller calls the run allows
    * itself, fails with a sentence that says so after the org's.
    *
-   * @param locked - Where an update the target refused for a lock goes, to be
-   *   sent again, when the caller sends such updates again; absent, it fails
-   *   as any refused update does.
+   * @param left - Where the updates the caller sends again go: see
+   *   {@link UpdatesLeft}.
    * @param how - How the calls cut smaller are paid, and whether a job's
    *   chunk refused the updates for a limit already: see `SplitRun`.
    */
   private async sendObject(
     objectApiName: string,
     recordsToUpdate: readonly Record<string, unknown>[],
-    locked?: Record<string, unknown>[],
+    left: UpdatesLeft,
     how?: SplitHow,
   ): Promise<void> {
     const { input } = this;
@@ -623,8 +629,8 @@ export class CycleFkPass {
         settle: (part, answers, again, notes) => {
           const thrown = threw;
           threw = undefined;
-          if (thrown) this.callThrew(objectApiName, part, thrown.error);
-          else this.settleAnswers(objectApiName, part, answers, again, notes, locked);
+          if (thrown) this.callThrew(objectApiName, part, thrown.error, left);
+          else this.settleAnswers(objectApiName, part, answers, again, notes, left);
           input.onAnswered?.();
         },
         onFirstRefusal: logFirstRefusal,
@@ -638,9 +644,9 @@ export class CycleFkPass {
   }
 
   /**
-   * Settle what one call answered: the updates the target took, those it
-   * refused for a lock when the caller sends them again, and the others it
-   * refused — those of `again` aside, which go again in smaller calls.
+   * Settle what one call answered: the updates the target took, those the
+   * caller sends again (`left`), and the others it refused — those of `again`
+   * aside, which go again in smaller calls.
    */
   private settleAnswers(
     objectApiName: string,
@@ -648,7 +654,7 @@ export class CycleFkPass {
     updateResults: readonly (UpdateResult | undefined)[],
     again: ReadonlySet<number>,
     notes: ReadonlyMap<number, LimitNote>,
-    locked?: Record<string, unknown>[],
+    left: UpdatesLeft,
   ): void {
     const { input } = this;
     for (let i = 0; i < batch.length; i++) {
@@ -669,7 +675,7 @@ export class CycleFkPass {
           });
         }
       } else if (r.success) input.onPatched?.(objectApiName, batch[i]);
-      else if (locked && refusedForALock(r)) locked.push(batch[i]);
+      else if (left.again && refusedForALock(r)) left.again.push(batch[i]);
       else this.refused(objectApiName, batch[i], r, notes.get(i));
     }
   }
@@ -707,7 +713,8 @@ export class CycleFkPass {
   }
 
   /**
-   * Count the updates of a call that threw as left empty, with what it threw.
+   * Count the updates of a call that threw as left empty, with what it threw
+   * — or hand them back to be sent again, when it never reached the target.
    * One rejected batch does not abandon the rest: the records in the other
    * batches are independent FK patches.
    */
@@ -715,7 +722,12 @@ export class CycleFkPass {
     objectApiName: string,
     batch: readonly Record<string, unknown>[],
     err: unknown,
+    left: UpdatesLeft,
   ): void {
+    if (left.again && whatTheWriteLeft(err) === 'not-received') {
+      left.again.push(...batch);
+      return;
+    }
     for (const record of batch) this.pass2Failed += lookupsIn(record);
     if (this.pass2Samples.length < 3) {
       this.pass2Samples.push({
@@ -777,7 +789,7 @@ export class CycleFkPass {
         sizes.countExtraCalls(key, granted);
         const byRest = job.slice(0, granted * size);
         try {
-          await this.sendObject(objectApiName, byRest, undefined, {
+          await this.sendByRest(objectApiName, byRest, {
             pricedAs: 'job',
             paid: { calls: granted },
           });
@@ -791,7 +803,7 @@ export class CycleFkPass {
           continue;
         }
         if (job.length < FORGE_BULK_MIN_ROWS) {
-          await this.sendObject(objectApiName, job);
+          await this.sendByRest(objectApiName, job);
           continue;
         }
       }
@@ -803,7 +815,7 @@ export class CycleFkPass {
           // Thrown before the org held anything of it — no connection to the
           // target: nothing was updated, and an update sent twice sets the
           // same value, so the job's updates go by REST.
-          await this.sendObject(objectApiName, job);
+          await this.sendByRest(objectApiName, job);
           continue;
         }
         // Closed, and what it did could not be read back.
@@ -828,7 +840,7 @@ export class CycleFkPass {
       }
       if (answer.untouched) {
         if (answer.untouched.unsupported) this.bulkUnsupported.add(objectApiName);
-        await this.sendObject(objectApiName, job);
+        await this.sendByRest(objectApiName, job);
         continue;
       }
       const again: Array<Record<string, unknown>> = [];
@@ -862,35 +874,13 @@ export class CycleFkPass {
       });
       // The marks of what the job took go to disk before anything else is sent.
       input.onAnswered?.();
-      await this.sendAgainByRest(objectApiName, again);
+      // What the job could not answer for goes by REST.
+      await this.sendByRest(objectApiName, again, undefined, SENDS_AFTER_A_JOB);
       // Never sent at 200 again: a record on its own first, then halves, out
       // of the same allowance, or left refused as the org refused them.
-      await this.sendObject(objectApiName, limitedRecords, undefined, {
+      await this.sendByRest(objectApiName, limitedRecords, {
         refusedIn: { from: BULK_CHUNK, answers: limitedAnswers, ...(cause ? { cause } : {}) },
       });
-    }
-  }
-
-  /**
-   * Send again by REST the updates a job could not answer for itself: once,
-   * and an update refused for a lock again, after a wait that doubles each
-   * time, up to three times; still refused so, it fails with that refusal.
-   */
-  private async sendAgainByRest(
-    objectApiName: string,
-    records: readonly Record<string, unknown>[],
-  ): Promise<void> {
-    let left = records;
-    for (let resends = 0; left.length > 0; resends++) {
-      if (resends > 0) await (this.input.wait ?? sleep)(this.backoff.calculateDelay(resends - 1));
-      const locked: Array<Record<string, unknown>> = [];
-      // The last of its sends: a refusal for a lock fails it.
-      await this.sendObject(
-        objectApiName,
-        left,
-        resends < RESENDS_OF_A_LOCKED_UPDATE - 1 ? locked : undefined,
-      );
-      left = locked;
     }
   }
 
