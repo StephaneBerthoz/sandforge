@@ -518,10 +518,8 @@ export function planUsers(
         ? profileById(one.target.profileId)?.licenseId
         : undefined) ?? found.licenseId;
     const heldAccesses = held?.accesses ?? [];
-    const heldNamed = (what: UsersHeldAccess['what'], name: string) =>
-      heldAccesses.find(
-        (access) => access.what === what && access.name.toLowerCase() === name.toLowerCase(),
-      );
+    const heldById = (what: UsersHeldAccess['what'], id: string) =>
+      heldAccesses.find((access) => access.what === what && sameId(access.id, id));
 
     // Permission sets and their groups, and the permission set licenses the sets need.
     const needed = new Map<string, { licenseId: string; forSet: string }>();
@@ -574,9 +572,11 @@ export function planUsers(
               ? sameId(assignment.permissionSetId, set.id)
               : sameId(assignment.permissionSetGroupId, set.id)),
         );
-        const ours = heldNamed(what, name);
+        // The environment's own assignment, by its Id: a set renamed in the
+        // org since, the file following, is still the one it gave.
+        const ours = present !== undefined ? heldById(what, present.id) : undefined;
         if (present) {
-          if (ours && sameId(ours.id, present.id)) one.carried.push(ours);
+          if (ours) one.carried.push({ ...ours, name });
           else one.found.permissionSetAssignments.push(present.id);
           continue;
         }
@@ -651,9 +651,9 @@ export function planUsers(
       const present = state.memberships.find(
         (membership) => sameId(membership.userId, found.id) && sameId(membership.groupId, group.id),
       );
-      const ours = heldNamed('group', name);
+      const ours = present !== undefined ? heldById('group', present.id) : undefined;
       if (present) {
-        if (ours && sameId(ours.id, present.id)) one.carried.push(ours);
+        if (ours) one.carried.push({ ...ours, name });
         else one.found.groupMembers.push(present.id);
         continue;
       }
@@ -663,7 +663,9 @@ export function planUsers(
     // What the environment holds and the file no longer names, or no named set needs.
     const carried = new Set(one.carried.map((access) => idKey(access.id)));
     const named = (access: UsersHeldAccess): boolean => {
-      if (access.what === 'permissionSetLicense') return carried.has(idKey(access.id));
+      // Held on under the name the org gives it now: never also taken back.
+      if (carried.has(idKey(access.id))) return true;
+      if (access.what === 'permissionSetLicense') return false;
       const names =
         access.what === 'permissionSet'
           ? user.permissionSets

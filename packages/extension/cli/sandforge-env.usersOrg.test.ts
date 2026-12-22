@@ -61,6 +61,8 @@ import { EnvWorld, runInProcess } from './testing/envWorld.js';
  */
 
 let dir: string;
+/** What the org is made of: its permission sets and groups, which a test renames. */
+let orgSetup: UsersTestOrgSetup;
 let org: UsersTestOrg;
 let world: EnvWorld;
 let runner: CommandRunner;
@@ -89,6 +91,7 @@ type Conn = Record<string, unknown> & {
 };
 
 function orgOf(setup: UsersTestOrgSetup = acmeSetup()): void {
+  orgSetup = setup;
   org = usersTestOrg({ ...setup, now: () => new Date() });
   world = new EnvWorld({
     organizationId: ACME.organizationId,
@@ -500,4 +503,39 @@ describe('a wave of testers replaced', () => {
     });
     expect(org.users.filter((u) => u.username.startsWith('t') && u.isActive)).toHaveLength(120);
   });
+});
+
+describe('a permission set or a group renamed in the org, the file following', () => {
+  it.each([
+    ['permission set', 'permissionSets', () => orgSetup.permissionSets?.[0]],
+    ['group', 'groups', () => orgSetup.groups?.[0]],
+  ] as const)(
+    'keeps the access of a renamed %s and applies the rest of the file',
+    async (_what, key, renamed) => {
+      const first = key === 'groups' ? 'QA_Team' : 'QA_Tools';
+      const held = () =>
+        key === 'groups'
+          ? org.memberships.filter((m) => m.userId === ACME.users.jane).length
+          : sets(ACME.users.jane);
+      const jane = (name: string) => ({ username: 'jane.qa@acme.com', [key]: [name] });
+      expect(
+        (await env('apply', '--file', write('uat', { testers: users(jane(first)) }), '--yes')).code,
+      ).toBe(0);
+      expect(held()).toBe(1);
+      const target = renamed();
+      if (target === undefined) throw new Error('nothing to rename');
+      if ('developerName' in target) target.developerName = 'Testers';
+      else target.name = 'Testers';
+      const file = write('uat', { testers: users(jane('Testers')), accounts: seed(1) });
+
+      const applied = await env('apply', '--file', file, '--yes');
+      const again = await env('apply', '--file', file, '--yes');
+
+      expect({ applied: applied.code, again: again.code }).toEqual({ applied: 0, again: 0 });
+      expect(world.records('Account')).toHaveLength(1);
+      expect(held()).toBe(1);
+      expect((await env('destroy', '--file', file, '--yes')).code).toBe(0);
+      expect(held()).toBe(0);
+    },
+  );
 });
