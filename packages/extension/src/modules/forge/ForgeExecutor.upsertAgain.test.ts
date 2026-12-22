@@ -182,7 +182,47 @@ function twoOrgs(
   return { deps, clone, asked, upserted, held: (object: string) => heldIn(object) };
 }
 
-const key = (): FieldInfo => text('Ext__c', { externalId: true });
+const key = (type = 'string'): FieldInfo => text('Ext__c', { externalId: true, type });
+
+describe('ForgeExecutor, run again with --upsert, on a Number External ID', () => {
+  const accounts = [
+    { Id: idOf('Account', 'S', 1), Name: 'Acme', Ext__c: 1001 },
+    { Id: idOf('Account', 'S', 2), Name: 'Globex', Ext__c: 1002 },
+  ];
+
+  it('writes over the records the first run wrote, and inserts none beside them', async () => {
+    const { clone, held, upserted } = twoOrgs(
+      { Account: [idField, text('Name'), key('double')] },
+      { Account: accounts },
+    );
+    const graph = graphOf([node('Account')]);
+
+    await clone(graph);
+    const { summary } = await clone(graph);
+
+    expect(upserted.map(({ field, rows }) => [field, rows.length])).toEqual([
+      ['Ext__c', 2],
+      ['Ext__c', 2],
+    ]);
+    expect(summary.updatedCount).toBe(2);
+    expect(held('Account')).toHaveLength(2);
+  });
+
+  it('does so read page by page, its values judged over the whole table', async () => {
+    const { clone, held } = twoOrgs(
+      { Account: [idField, text('Name'), key('double')] },
+      { Account: accounts },
+    );
+    const graph = graphOf([node('Account')]);
+    const byPages = { stream: { pageSize: 1 } };
+
+    await clone(graph, byPages);
+    const { summary } = await clone(graph, byPages);
+
+    expect(summary.updatedCount).toBe(2);
+    expect(held('Account')).toHaveLength(2);
+  });
+});
 
 describe('ForgeExecutor, run again with --upsert, over records that hold a field only an insert sets', () => {
   const createOnly = { updateable: false };

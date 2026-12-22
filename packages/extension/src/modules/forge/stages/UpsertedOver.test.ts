@@ -58,6 +58,24 @@ describe('fitToTheRecordsHeld', () => {
     expect((await fit(row(), held, { fields })).rows).toEqual(row());
   });
 
+  it('asks a number key bare, however the source gave it', async () => {
+    const fields = [{ ...KEY, type: 'double' }, MASTER];
+    const { rows, asked } = await fit(
+      [
+        { Ext__c: 1001, Site__c: 'a01T' },
+        { Ext__c: '1002.0', Site__c: 'a01T' },
+      ],
+      [
+        { Id: 'a02T1', Ext__c: 1001 },
+        { Id: 'a02T2', Ext__c: 1002 },
+      ],
+      { fields },
+    );
+
+    expect(asked).toEqual(['SELECT Id, Ext__c FROM Lot__c WHERE Ext__c IN (1001, 1002)']);
+    expect(rows).toEqual([{ Ext__c: 1001 }, { Ext__c: '1002.0' }]);
+  });
+
   it('never takes the key itself out, though only an insert set it', async () => {
     const fields = [{ ...KEY, updateable: false }, NAME];
 

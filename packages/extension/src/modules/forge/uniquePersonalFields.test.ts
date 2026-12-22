@@ -17,6 +17,7 @@ import {
   personalUpsertKeysOf,
   refusedOnAValueWritten,
   upsertKeyOfRows,
+  upsertKeyValue,
   writtenByTheRun,
   upsertKeysAsReadLines,
   unnamedRefusalNote,
@@ -187,6 +188,25 @@ describe('upsertKeyOfRows', () => {
     expect(upsertKeyOfRows([], rows, table)).toEqual({ why: 'no-candidate' });
     // Nothing is noted as sent: the writer notes what it sends.
     expect([...sent]).toEqual(['c9', 'c2']);
+  });
+
+  it('takes a number as it takes a text, each told by its digits', () => {
+    const numbered = [{ N__c: 1001 }, { N__c: 1002 }];
+    expect(upsertKeyOfRows(['N__c'], numbered)).toEqual({ key: 'N__c' });
+    expect(upsertKeyOfRows(['N__c'], [{ N__c: 1001 }, { N__c: 1001 }])).toEqual({
+      why: 'none-unique',
+    });
+    const table = { unique: new Set(['N__c']), sent: new Set(['1002']) };
+    expect(upsertKeyOfRows(['N__c'], numbered, table)).toEqual({
+      why: 'sent-before',
+      field: 'N__c',
+    });
+  });
+
+  it('takes no 0, which the client throws the call on as a row without its key', () => {
+    expect(upsertKeyOfRows(['N__c'], [{ N__c: 0 }, { N__c: 1 }])).toEqual({ why: 'none-unique' });
+    expect([0, null, '', true, Number.NaN].map(upsertKeyValue)).toEqual(Array(5).fill(undefined));
+    expect(upsertKeyValue('0')).toBe('0');
   });
 });
 

@@ -13,10 +13,14 @@
  */
 
 import type { FieldInfo } from '../ForgeExecutor.js';
+import { upsertKeyValue } from '../uniquePersonalFields.js';
 import { keyBatches, soqlLiteral } from '../../sync/SyncSimulation.js';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import { assertSoqlIdentifier } from '../../../core/common/soqlValidator.js';
 import { logger } from '../../../logger.js';
+
+/** The describe types whose values a statement compares bare. */
+const NUMBER_TYPES: ReadonlySet<string> = new Set(['double', 'int', 'long', 'currency', 'percent']);
 
 /** The rows of one upsert, and what their target says of itself. */
 export interface UpsertedOverInput {
@@ -26,7 +30,7 @@ export interface UpsertedOverInput {
   /** The rows as they are to be sent: those the target holds are changed in place. */
   rows: Record<string, unknown>[];
   /** The object's fields as the target describes them; none when it would not. */
-  fields: readonly Pick<FieldInfo, 'name' | 'updateable' | 'caseSensitive'>[] | undefined;
+  fields: readonly Pick<FieldInfo, 'name' | 'type' | 'updateable' | 'caseSensitive'>[] | undefined;
   /** Query the target. */
   query: (soql: string) => Promise<Record<string, unknown>[]>;
 }
@@ -44,18 +48,19 @@ export async function fitToTheRecordsHeld(input: UpsertedOverInput): Promise<voi
   if (concerned.length === 0) return;
 
   const field = fields.find((f) => f.name === key);
+  const isNumber = field?.type !== undefined && NUMBER_TYPES.has(field.type);
   /** A value of the key as the target compares it: letter case counts only where it says so. */
   const compared = (value: unknown): string | undefined => {
-    if (typeof value !== 'string' || value === '') return undefined;
-    return field?.caseSensitive === true ? value : value.toLowerCase();
+    const text = upsertKeyValue(value);
+    if (text === undefined) return undefined;
+    if (isNumber) return String(Number(text));
+    return field?.caseSensitive === true ? text : text.toLowerCase();
   };
   const held = new Map<string, Record<string, unknown>>();
-  const values = concerned.flatMap((row) => {
-    const value = row[key];
-    return typeof value === 'string' && value !== '' ? [value] : [];
-  });
+  const values = concerned.flatMap((row) => upsertKeyValue(row[key]) ?? []);
+  const keys: Array<string | number> = isNumber ? values.map(Number) : values;
   try {
-    for (const batch of keyBatches(values)) {
+    for (const batch of keyBatches(keys)) {
       const found = await input.query(
         `SELECT Id, ${assertSoqlIdentifier(key)} ` +
           `FROM ${assertSoqlIdentifier(objectApiName)} ` +

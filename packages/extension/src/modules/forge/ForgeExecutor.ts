@@ -321,6 +321,7 @@ import {
   collisionGapOf,
   heldUnique,
   keyedFieldOf,
+  upsertKeyValue,
   writtenByTheRun,
   type UpsertOfThePage,
 } from './uniquePersonalFields.js';
@@ -7423,8 +7424,8 @@ export class ForgeExecutor {
             if (read >= most) break;
             read++;
             for (const [name, values] of met) {
-              const value = row[name];
-              if (typeof value !== 'string' || value.length === 0 || values.has(value)) {
+              const value = upsertKeyValue(row[name]);
+              if (value === undefined || values.has(value)) {
                 met.delete(name);
               } else {
                 values.add(value);

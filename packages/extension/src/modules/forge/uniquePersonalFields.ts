@@ -226,6 +226,20 @@ export function keysAsReadSummaryLines(
   ];
 }
 
+/**
+ * A row's value of an External ID as an upsert matches a record by it, as
+ * text: a number as much as a text, which an org keeps a legacy id in as
+ * often. Nothing for a value that is none — empty, or of another kind — nor
+ * for a 0, which jsforce takes for a row without its External ID, and throws
+ * the whole call on.
+ */
+export function upsertKeyValue(value: unknown): string | undefined {
+  if (typeof value === 'string') return value === '' ? undefined : value;
+  return typeof value === 'number' && Number.isFinite(value) && value !== 0
+    ? String(value)
+    : undefined;
+}
+
 /** Why a page of an upsert goes by no key: see {@link upsertKeyOfRows}. */
 export type NoUpsertKey =
   | { key?: undefined; why: 'no-candidate' | 'none-unique' | 'none-unique-over-the-table' }
@@ -252,8 +266,8 @@ export function upsertKeyOfRows(
     }
     const values = new Set<string>();
     for (const row of rows) {
-      const value = row[key];
-      if (typeof value !== 'string' || value.length === 0 || values.has(value)) {
+      const value = upsertKeyValue(row[key]);
+      if (value === undefined || values.has(value)) {
         return { why: 'empty-or-repeated', field: key };
       }
       if (table.sent.has(value)) return { why: 'sent-before', field: key };
@@ -265,8 +279,8 @@ export function upsertKeyOfRows(
   const key = candidates.find((name) => {
     const seen = new Set<string>();
     return rows.every((row) => {
-      const value = row[name];
-      if (typeof value !== 'string' || value.length === 0 || seen.has(value)) return false;
+      const value = upsertKeyValue(row[name]);
+      if (value === undefined || seen.has(value)) return false;
       seen.add(value);
       return true;
     });
