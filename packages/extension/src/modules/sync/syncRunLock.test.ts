@@ -33,7 +33,11 @@ function store(): string {
   return dir;
 }
 
-function config(over: Partial<SyncConfig> = {}, operation = 'insert'): SyncConfig {
+function config(
+  over: Partial<SyncConfig> = {},
+  operation = 'insert',
+  object: Record<string, unknown> = {},
+): SyncConfig {
   return {
     id: 'cfg-1',
     name: 'Contacts to QA',
@@ -41,7 +45,7 @@ function config(over: Partial<SyncConfig> = {}, operation = 'insert'): SyncConfi
     targetOrgId: 'target',
     direction: 'source_to_target',
     mode: 'full',
-    objects: [{ objectApiName: 'Contact', operation }],
+    objects: [{ objectApiName: 'Contact', operation, ...object }],
     conflictStrategy: 'source_wins',
     ...over,
   } as unknown as SyncConfig;
@@ -130,6 +134,22 @@ describe('the run lock of a saved configuration', () => {
     expect(lockOf(dir, { isSaved: () => false })(config())).toBeUndefined();
 
     expect(existsSync(join(dir, 'sync-links'))).toBe(false);
+  });
+
+  it('is taken by an upsert matched on fields, which creates the records its key finds none of', () => {
+    const dir = store();
+    const keyed = config({}, 'upsert', { matchKey: ['Email'] });
+    const release = held(lockOf(dir)(keyed));
+
+    expect(lockOf(dir)(keyed)).toMatchObject({
+      refusal: expect.stringMatching(/^"Contacts to QA" is already running into this org: /),
+    });
+    release();
+    // The org matches an upsert on an External ID as it writes each row, and
+    // an update matched on fields creates nothing.
+    expect(lockOf(dir)(config({}, 'upsert', { externalIdField: 'Ext_Id__c' }))).toBeUndefined();
+    expect(lockOf(dir)(config({}, 'update', { matchKey: ['Email'] }))).toBeUndefined();
+    expect(readdirSync(join(dir, 'sync-links'))).toEqual([]);
   });
 
   it('never uses the id of a configuration as a path', () => {

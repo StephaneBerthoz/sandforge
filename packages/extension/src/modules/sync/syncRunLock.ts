@@ -12,7 +12,9 @@
  * Kept beside the pairs, in the folder the two runs share by that very fact:
  * runs that keep their pairs in two stores, the panel's and a command line's,
  * copy twice even one after the other, which no lock would change. Taken by a
- * run that creates records alone, and before it reads the pairs.
+ * run that creates records alone, and before it reads the pairs: one that
+ * inserts, or upserts matched on fields, whose runs both read the target by
+ * the key before either creates what it did not find.
  *
  * Made on the checkpoint store's link-file mechanism (`linkedLock.ts`): the
  * file names the process that holds it, and a lock whose process is gone, or
@@ -23,7 +25,7 @@
 import { createHash } from 'node:crypto';
 import * as path from 'node:path';
 import * as z from 'zod';
-import type { SyncConfig } from '@sandforge/shared';
+import { syncMatchKeyOf, type SyncConfig, type SyncObjectConfig } from '@sandforge/shared';
 import {
   linkedLockKind,
   lockHolderShape,
@@ -96,10 +98,21 @@ export function syncRunningRefusal(holder: SyncRunLockHolder, configName: string
   );
 }
 
+/**
+ * Whether two runs of `object` would both create the records it creates: an
+ * upsert on an External ID is matched by the org as each row is written.
+ */
+function createsAsItRead(object: SyncObjectConfig): boolean {
+  return (
+    object.operation === 'insert' ||
+    (object.operation === 'upsert' && syncMatchKeyOf(object) !== undefined)
+  );
+}
+
 /** What keeps the runs of the saved configurations of one store apart: see the module's comment. */
 export function syncRunLockIn(place: SyncRunLockPlace): SyncRunLock {
   return (config) => {
-    if (!config.objects.some((object) => object.operation === 'insert')) return undefined;
+    if (!config.objects.some(createsAsItRead)) return undefined;
     if (!place.isSaved(config.id)) return undefined;
     try {
       const taken = RUN_LOCKS.acquire(
