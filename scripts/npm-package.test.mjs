@@ -145,7 +145,9 @@ test('the server.json the build writes holds the version of the package, its ser
   ]);
   assert.deepEqual(server.packages[0].packageArguments, [{ type: 'positional', value: 'mcp' }]);
   // The variables it names are those the server reads.
-  const read = readFileSync(join(root, 'packages', 'extension', 'cli', 'mcpWriteOrgs.ts'), 'utf8');
+  const read = ['mcpWriteOrgs.ts', 'mcpPersonApproves.ts']
+    .map((file) => readFileSync(join(root, 'packages', 'extension', 'cli', file), 'utf8'))
+    .join('\n');
   for (const { name } of server.packages[0].environmentVariables) {
     assert.match(read, new RegExp(`'${name}'`), `${name} is no variable the server reads`);
   }

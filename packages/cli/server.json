@@ -26,6 +26,11 @@
           "name": "SANDFORGE_MCP_READ_ONLY",
           "description": "1 or true: every write is refused, dry runs, previews and reads still run",
           "isRequired": false
+        },
+        {
+          "name": "SANDFORGE_MCP_UNATTENDED",
+          "description": "1 or true: no tool asks the person in their client before it writes, for a run no one answers",
+          "isRequired": false
         }
       ]
     }
