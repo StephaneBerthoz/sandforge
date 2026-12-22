@@ -129,7 +129,7 @@ import { countRequests } from '../src/core/precheck/orgKindLive.js';
 import { OWNER_ONLY_FILE_MODE, shutOwnerOnlySync } from '../src/core/storage/ownerOnlyFiles.js';
 import { isProductionTarget, refuseProductionTarget, typeTarget } from './targetKind.js';
 import { typeDryRunTarget } from './dryRunTarget.js';
-import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
+import { refuseTwoValues, refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { ownOptionWords, relayTakes, relayedBy } from './relayWords.js';
 import { onStopSignal, stopExitCode, type StopSignal } from './stopSignals.js';
 import { elapsedSince } from './elapsedSince.js';
@@ -3401,6 +3401,7 @@ export function parseRemoveArgs(argv: string[]): RemoveArgs {
     const at = args.indexOf(flag);
     return at >= 0 && at + 1 < args.length ? args[at + 1] : undefined;
   };
+  refuseTwoValues(args, REMOVE_VALUE_FLAGS);
   const summaryPath = get('--remove');
   const target = get('--target');
   if (!summaryPath || !target || REMOVE_FLAGS.has(summaryPath) || REMOVE_FLAGS.has(target)) {

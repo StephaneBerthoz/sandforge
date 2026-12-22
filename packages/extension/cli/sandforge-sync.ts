@@ -203,7 +203,7 @@ import {
   typeTarget,
   type TypedTarget,
 } from './targetKind.js';
-import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
+import { refuseTwoValues, refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { ownOptionWords, relayTakes } from './relayWords.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 import { endWith, FAILED_EXIT, runExitCode } from './exitCodes.js';
@@ -3585,6 +3585,7 @@ export function parseRemoveArgs(argv: string[]): RemoveArgs {
     const at = args.indexOf(flag);
     return at >= 0 && at + 1 < args.length ? args[at + 1] : undefined;
   };
+  refuseTwoValues(args, REMOVE_VALUE_FLAGS);
   const summaryPath = get('--remove');
   const target = get('--target');
   const store = get('--store');

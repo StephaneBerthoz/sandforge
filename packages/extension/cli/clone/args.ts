@@ -11,7 +11,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, resolve as resolvePath, sep } from 'node:path';
 import { z } from 'zod';
 import { fileConfigStore } from '../fileConfigStore.js';
-import { refuseUnreadArguments, type CommandFlags } from '../commandLine.js';
+import { refuseTwoValues, refuseUnreadArguments, type CommandFlags } from '../commandLine.js';
 import { maxRequestsOf, outOf } from '../dataopsVerify.js';
 import type {
   ForgeConfig,
@@ -2943,6 +2943,7 @@ export function parseRemoveArgs(argv: string[]): RemoveArgs {
       process.exit(2);
     }
   }
+  refuseTwoValues(args, REMOVE_VALUE_FLAGS);
   const summaryPath = get('--remove');
   const target = get('--target');
   if (!summaryPath || !target) {
@@ -3097,6 +3098,7 @@ export function parseVerifyArgs(argv: string[]): VerifyArgs {
       process.exit(2);
     }
   }
+  refuseTwoValues(args, VERIFY_VALUE_FLAGS);
   const summaryPath = get('--verify');
   const target = get('--target');
   if (!summaryPath || !target || (args.includes('--source') && !get('--source'))) {

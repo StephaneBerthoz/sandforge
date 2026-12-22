@@ -26,6 +26,56 @@ export interface CommandFlags {
 const HELP_FLAGS: readonly string[] = ['--help', '-h'];
 
 /**
+ * The flags no command reads twice: the orgs of the line, the run it takes
+ * back, checks or takes up, and what bounds what it writes.
+ */
+const ONE_VALUE_FLAGS: ReadonlySet<string> = new Set([
+  '--source',
+  '--target',
+  '--remove',
+  '--verify',
+  '--resume',
+  '--depth',
+  '--max',
+  '--max-nodes',
+  '--max-total',
+  '--max-records-per-object',
+  '--store',
+  '--summary',
+]);
+
+/**
+ * Why a line that gives one of {@link ONE_VALUE_FLAGS} two values is not run,
+ * or nothing: the first was read and the other dropped without a word, and
+ * `--remove a.json --remove b.json` took back the first run alone and ended a
+ * success. Exported so it can be tested.
+ *
+ * @param args - The line after the program and the script.
+ * @param values - The flags of the command that take a value.
+ */
+export function twoValuesRefusal(
+  args: readonly string[],
+  values: ReadonlySet<string>,
+): string | undefined {
+  const given = new Map<string, string>();
+  for (let i = 0; i + 1 < args.length; i++) {
+    const flag = args[i];
+    if (!values.has(flag) || args[i + 1].startsWith('--')) continue;
+    const value = args[++i];
+    if (ONE_VALUE_FLAGS.has(flag) && (given.get(flag) ?? value) !== value) {
+      return `${flag} is given twice, with two values: give it once. Nothing was run.`;
+    }
+    given.set(flag, value);
+  }
+  return undefined;
+}
+
+/** Stop a line {@link twoValuesRefusal} refuses, exit 2, as {@link refuseUnreadArguments} does. */
+export function refuseTwoValues(args: readonly string[], values: ReadonlySet<string>): void {
+  refuseLineFor(twoValuesRefusal(args, values));
+}
+
+/**
  * Why a word of the line is not one the command reads, or nothing when every
  * word is. A value is the word after its flag, and a flag followed by another
  * flag, or by nothing, is refused: the commands took the next word as the
@@ -66,7 +116,15 @@ export function unreadArgument(args: readonly string[], flags: CommandFlags): st
     if (arg.startsWith('-')) return `"${arg}" is not a flag this command reads. Nothing was run.`;
     return `"${arg}" is not read: a value goes after the flag it is for. Nothing was run.`;
   }
-  return undefined;
+  return twoValuesRefusal(args.slice(flags.words ?? 0), values);
+}
+
+/** Stop the command, exit 2, on `refusal`, and go on without one. */
+function refuseLineFor(refusal: string | undefined): void {
+  if (refusal === undefined) return;
+  noteRefusal(USAGE, refusal);
+  process.stderr.write(`${refusal} Run with --help.\n`);
+  process.exit(2);
 }
 
 /**
@@ -75,11 +133,7 @@ export function unreadArgument(args: readonly string[], flags: CommandFlags): st
  * on when it reads them all.
  */
 export function refuseUnreadArguments(args: readonly string[], flags: CommandFlags): void {
-  const refusal = unreadArgument(args, flags);
-  if (refusal === undefined) return;
-  noteRefusal(USAGE, refusal);
-  process.stderr.write(`${refusal} Run with --help.\n`);
-  process.exit(2);
+  refuseLineFor(unreadArgument(args, flags));
 }
 
 /**

@@ -503,6 +503,15 @@ describe('sandforge-clone --remove', () => {
       expect(loadOrg).not.toHaveBeenCalled();
     });
 
+    it('refuses a line that names two runs, of which it took back the first alone', async () => {
+      const [first, second] = [file(runSummary()), file(runSummary(), 'other.json')];
+
+      expect(await run(['--remove', first, '--remove', second, '--target', 'TGT'])).toBe(2);
+
+      expect(stderr.join('')).toContain('--remove is given twice, with two values: give it once.');
+      expect(loadOrg).not.toHaveBeenCalled();
+    });
+
     it('refuses a summary whose ids or object names are not what they should be, and says where', async () => {
       // Every id of the summary ends up in a query or a delete.
       const path = file(

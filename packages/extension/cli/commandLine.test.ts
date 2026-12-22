@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { refuseUnreadArguments, unreadArgument, type CommandFlags } from './commandLine.js';
+import {
+  refuseUnreadArguments,
+  twoValuesRefusal,
+  unreadArgument,
+  type CommandFlags,
+} from './commandLine.js';
 import { failureAnswer } from './jsonFailure.js';
 
 const FLAGS: CommandFlags = {
@@ -37,6 +42,22 @@ describe('the words a command line reads', () => {
       '"--dryrun" is not a flag this command reads. Nothing was run.',
     );
     expect(unreadArgument(['-n'], FLAGS)).toContain('"-n" is not a flag');
+  });
+
+  it('refuses a second value of the org, the run or the bound of a line, and reads the same one given twice', () => {
+    const values = new Set(['--remove', '--target', '--object']);
+
+    expect(
+      twoValuesRefusal(['--remove', 'a.json', '--remove', 'b.json', '--target', 'TGT'], values),
+    ).toBe('--remove is given twice, with two values: give it once. Nothing was run.');
+    expect(unreadArgument(['--target', 'TGT', '--json', '--target', 'OTHER'], FLAGS)).toContain(
+      '--target is given twice',
+    );
+    expect(twoValuesRefusal(['--target', 'TGT', '--target', 'TGT'], values)).toBeUndefined();
+    // A flag's value is never read as a flag, and an object may come again.
+    expect(
+      twoValuesRefusal(['--object', 'Account', '--object', 'Contact'], values),
+    ).toBeUndefined();
   });
 
   it('refuses a word that follows no flag, which it dropped', () => {

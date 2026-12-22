@@ -197,6 +197,10 @@ describe('parseRemoveArgs', () => {
     ).toThrow('exit 2');
     expect(exit.stderr()).toContain('not "--object"');
     expect(() => parseRemoveArgs(argv('--remove', 'run.json'))).toThrow('exit 2');
+    expect(() =>
+      parseRemoveArgs(argv('--remove', 'a.json', '--remove', 'b.json', '--target', 'TGT')),
+    ).toThrow('exit 2');
+    expect(exit.stderr()).toContain('--remove is given twice');
   });
 });
 

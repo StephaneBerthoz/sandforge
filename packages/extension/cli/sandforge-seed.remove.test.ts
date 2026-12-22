@@ -215,6 +215,10 @@ describe('sandforge-seed --remove: the command line and the summary', () => {
       parseRemoveArgs(argv('--remove', 'run.json', '--target', 'TGT', '--seed', '1')),
     ).toThrow('exit 2');
     expect(exit.stderr()).toContain('not "--seed"');
+    expect(() =>
+      parseRemoveArgs(argv('--remove', 'a.json', '--remove', 'b.json', '--target', 'TGT')),
+    ).toThrow('exit 2');
+    expect(exit.stderr()).toContain('--remove is given twice');
   });
 
   it('refuses what it cannot take a run back from, before any org is contacted', () => {
