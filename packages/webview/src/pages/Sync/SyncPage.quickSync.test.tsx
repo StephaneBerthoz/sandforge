@@ -243,6 +243,36 @@ describe('SyncPage with a Quick Sync estimate', () => {
     expect(screen.getByRole('alert').textContent).toContain('The count was refused');
   });
 
+  it('holds Go while the pick has no estimate, says Back then Next reads it again, and asks for the earlier copies once it is read', async () => {
+    await openOnPreview();
+    fireEvent.click(screen.getByTestId('quick-sync-checkpoint-first-toggle'));
+    fireEvent.click(screen.getByTestId('quick-sync-preview-back'));
+    fireEvent.click(screen.getByTestId('quick-sync-object-next'));
+    host.answerLast('quicksync:preview', 'quicksync:error', { message: 'The count was refused' });
+    await settle();
+
+    // Nothing said of the copies the last run left, nor the box ticked
+    // before: Go would have inserted again with neither on screen.
+    expect(screen.queryByTestId('quick-sync-checkpoint-first')).toBeNull();
+    expect(screen.getByTestId('quick-sync-preview-unread').textContent).toBe(
+      'No estimate was read for these objects, and the run waits for one. Back, then Next, reads it again.',
+    );
+    expect(screen.getByTestId('quick-sync-go-btn')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('quick-sync-go-btn'));
+    expect(host.sent('quicksync:execute')).toHaveLength(0);
+
+    const asked = host.sent('sync:earlier-copies').length;
+    fireEvent.click(screen.getByTestId('quick-sync-preview-back'));
+    fireEvent.click(screen.getByTestId('quick-sync-object-next'));
+    host.answerLast('quicksync:preview', 'quicksync:preview:response', { preview: PREVIEW });
+    await settle();
+
+    expect(screen.queryByTestId('quick-sync-preview-unread')).toBeNull();
+    expect(screen.getByTestId('quick-sync-go-btn')).toBeEnabled();
+    expect(host.sent('sync:earlier-copies')).toHaveLength(asked + 1);
+    expect(screen.getByTestId('quick-sync-checkpoint-first-toggle')).toBeChecked();
+  });
+
   it('goes back to the objects when the page closed before the estimate was read', async () => {
     await openOnPreview();
     fireEvent.click(screen.getByTestId('quick-sync-preview-back'));

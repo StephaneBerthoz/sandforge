@@ -8089,6 +8089,7 @@
     "addParent": "Übergeordnetes Objekt {{parent}} für {{child}} hinzufügen?",
     "preview": "Schätzung",
     "previewReading": "Zu kopierende Datensätze werden gezählt…",
+    "previewUnread": "Für diese Objekte wurde keine Schätzung gelesen, und der Lauf wartet darauf. Zurück, dann Weiter liest sie erneut.",
     "totalRecords": "Datensätze gesamt",
     "totalApiCalls": "Geschätzte API-Aufrufe",
     "estimatedDuration": "Geschätzte Dauer",

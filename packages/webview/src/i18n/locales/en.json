@@ -8089,6 +8089,7 @@
     "addParent": "Add parent {{parent}} for {{child}}?",
     "preview": "Estimate",
     "previewReading": "Counting the records to copy…",
+    "previewUnread": "No estimate was read for these objects, and the run waits for one. Back, then Next, reads it again.",
     "totalRecords": "Total records",
     "totalApiCalls": "Estimated API calls",
     "estimatedDuration": "Estimated duration",

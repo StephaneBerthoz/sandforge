@@ -7514,6 +7514,7 @@
     "addParent": "{{child}}の親{{parent}}を追加しますか？",
     "preview": "見積もり",
     "previewReading": "コピーするレコードを数えています…",
+    "previewUnread": "これらのオブジェクトの見積もりは読み取れていないため、実行は待機しています。「戻る」、次に「次へ」で読み直します。",
     "totalRecords": "合計レコード",
     "totalApiCalls": "推定 API コール数",
     "estimatedDuration": "推定所要時間",

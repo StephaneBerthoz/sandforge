@@ -31,7 +31,7 @@ import { formatNumber } from '../../../utils/formatters';
 export interface QuickSyncPreviewStepProps {
   /** Preview data from the backend. */
   preview: QuickSyncPreview | null;
-  /** Whether that estimate is being read: said in its place, and Go waits for it. */
+  /** Whether that estimate is being read: said in its place, and Go waits for it, as it does with none read. */
   previewLoading?: boolean;
   /** Execution result after sync completes. */
   result: SyncExecutionResult | null;
@@ -256,6 +256,15 @@ export const QuickSyncPreviewStep: React.FC<QuickSyncPreviewStepProps> = ({
         </p>
       )}
 
+      {/* No estimate, and none being read: its read failed, which the error
+          under the step says. Go waits, as the copies the last run left and
+          the boxes beside it are said with the estimate alone. */}
+      {!preview && !previewLoading && (
+        <p className="text-xs text-text-primary" data-testid="quick-sync-preview-unread">
+          {t('quickSync.previewUnread')}
+        </p>
+      )}
+
       {preview && (
         <>
           {/* Summary bar */}
@@ -390,7 +399,7 @@ export const QuickSyncPreviewStep: React.FC<QuickSyncPreviewStepProps> = ({
           variant="primary"
           size="lg"
           onClick={onExecute}
-          disabled={previewLoading}
+          disabled={previewLoading || !preview}
           data-testid="quick-sync-go-btn"
         >
           {t('quickSync.syncInto', { target: targetName })}

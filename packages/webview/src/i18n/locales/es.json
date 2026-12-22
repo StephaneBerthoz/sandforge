@@ -8089,6 +8089,7 @@
     "addParent": "¿Agregar el padre {{parent}} para {{child}}?",
     "preview": "Estimación",
     "previewReading": "Contando los registros que se copiarán…",
+    "previewUnread": "No se leyó ninguna estimación para estos objetos, y la ejecución espera una. Atrás y luego Siguiente la vuelven a leer.",
     "totalRecords": "Total de registros",
     "totalApiCalls": "Llamadas API estimadas",
     "estimatedDuration": "Duración estimada",
