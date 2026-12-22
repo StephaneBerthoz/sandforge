@@ -130,6 +130,7 @@ import {
   fieldsMatchedOn,
   matchedOnTheRunsOwn,
   matchedOnTheRunsOwnNote,
+  mayBeLeftOutOf,
   refusedByADuplicateRule,
   uncheckedRuleMatchNote,
 } from '../duplicateRuleMatch.js';
@@ -729,6 +730,12 @@ interface NodeWrite {
    * what says the lookup it refused can be left out. Unread until then.
    */
   mayBeEmpty?: ReadonlySet<string>;
+  /**
+   * Whether the target lets a row go without a field — optional, or given a
+   * default —, read with `mayBeEmpty`: what a duplicate rule's refusal may
+   * offer to leave out (`matchedOnTheRunsOwnNote`). Absent when unread.
+   */
+  mayBeLeftOut?: (field: string) => boolean;
 }
 
 /** What a call of the node's write came back with: the target's answers. */
@@ -2188,13 +2195,17 @@ export class BatchWriter {
     const filtered = answers.some((answer) =>
       (answer.errorDetails ?? []).some((detail) => detail.statusCode === LOOKUP_FILTER_REFUSAL),
     );
-    if (!filtered) return;
+    // And when a duplicate rule refused one: its note offers only the fields
+    // a row may go without.
+    const ruled = answers.some((answer) => refusedByADuplicateRule(answer.errors));
+    if (!filtered && !ruled) return;
     const described = await this.deps
       .describeFields?.(write.targetOrgId, write.objectApiName)
       .catch(() => undefined);
     write.mayBeEmpty = new Set(
       (described ?? []).filter((f) => f.nillable === true).map((f) => f.name.toLowerCase()),
     );
+    write.mayBeLeftOut = mayBeLeftOutOf(described);
   }
 
   /**
@@ -2514,10 +2525,10 @@ export class BatchWriter {
             ]
           : []),
         ...(byRule?.checked === true
-          ? [matchedOnTheRunsOwnNote(objectApiName, byRule.fields, drawn)]
+          ? [matchedOnTheRunsOwnNote(objectApiName, byRule.fields, drawn, write.mayBeLeftOut)]
           : []),
         ...(byRule?.checked === false
-          ? [uncheckedRuleMatchNote(objectApiName, byRule.fields)]
+          ? [uncheckedRuleMatchNote(objectApiName, byRule.fields, write.mayBeLeftOut)]
           : []),
         ...sentAgainNotes(row.refusals),
         ...(locked

@@ -7,7 +7,7 @@ import { notLinkedNote } from '../uniquePersonalFields.js';
 import { matchedOnTheRunsOwnNote, uncheckedRuleMatchNote } from '../duplicateRuleMatch.js';
 import { MATCHING_RULE, duplicateRuleOrg } from '../../../test/duplicateRuleOrg.js';
 import type { CleanedRecord } from './RecordCleaner.js';
-import type { ForgeExecutorDeps, ForgeProgressEvent } from '../ForgeExecutor.js';
+import type { FieldInfo, ForgeExecutorDeps, ForgeProgressEvent } from '../ForgeExecutor.js';
 
 /*
  * A contact the target's blocking duplicate rule matches to the copy of
@@ -98,6 +98,18 @@ function writingTo(
 
 const ANONYMIZED = { LastName: 'Twin Lane' };
 const AS_READ = { LastName: 'Twin Martinez' };
+
+/** The target's describe of a contact: its last name required, its phone not. */
+const TARGET_FIELDS: FieldInfo[] = [
+  { name: 'Id', queryable: true, createable: false, isReference: false, nillable: false },
+  { name: 'LastName', queryable: true, createable: true, isReference: false, nillable: false },
+  { name: 'Phone', queryable: true, createable: true, isReference: false, nillable: true },
+];
+
+/** The writer's deps on the org, the target describing its contacts. */
+function describedBy(org: ReturnType<typeof duplicateRuleOrg>) {
+  return { ...writingTo(org), describeFields: async () => TARGET_FIELDS };
+}
 
 describe('BatchWriter — a row a blocking duplicate rule matched to the record of another', () => {
   it('never links a row the rule matched on a value the run anonymized', async () => {
@@ -240,6 +252,48 @@ describe('BatchWriter — a row a blocking duplicate rule matched to the record 
     );
     expect(asRead.remapper.get(SOURCE_ID)).toBe(ANOTHERS);
     expect(linked.linkedExistingCount).toBe(1);
+  });
+
+  it('offers to leave out a field the target lets a row go without, and the row sent without it is linked', async () => {
+    const org = duplicateRuleOrg({
+      blocks: true,
+      twinOf: ANOTHERS,
+      compares: ['LastName', 'Phone'],
+    });
+    const drew = { ...AS_READ, Phone: '0639981234' };
+    const first = contact(drew, drew, { drawn: ['Phone'] });
+
+    const refused = await new BatchWriter(describedBy(org)).writeNode(first);
+    // The way out it names, played: the phone excluded is neither read nor sent.
+    const second = contact(AS_READ, AS_READ);
+    const linked = await new BatchWriter(describedBy(org)).writeNode(second);
+
+    expect(refused.errorSamples[0]?.messages.join(' ')).toContain('(--exclude Contact.Phone)');
+    expect(second.remapper.get(SOURCE_ID)).toBe(ANOTHERS);
+    expect(linked).toMatchObject({ linkedExistingCount: 1, failureCount: 0 });
+  });
+
+  it('never offers to leave out a last name the target requires, and the row is written once the rule is off', async () => {
+    // Left out, the last name had the row refused for want of it: never linked.
+    const input = contact(ANONYMIZED, AS_READ, { writtenByTheRun: new Set(['LastName']) });
+    const blocking = duplicateRuleOrg({ blocks: true, twinOf: ANOTHERS });
+
+    const refused = await new BatchWriter(describedBy(blocking)).writeNode(input);
+    const note = refused.errorSamples[0]?.messages.join(' ') ?? '';
+    // The way out it names, played: the target's rule no longer blocks the row.
+    const again = contact(ANONYMIZED, AS_READ, { writtenByTheRun: new Set(['LastName']) });
+    const written = await new BatchWriter(
+      describedBy(duplicateRuleOrg({ twinOf: ANOTHERS })),
+    ).writeNode(again);
+
+    expect(note).not.toContain('--exclude');
+    expect(note).toContain(
+      "The target requires LastName, which a row cannot go without. To have it written as a " +
+        "new record, turn the target's duplicate rule off while the run writes.",
+    );
+    expect(written).toMatchObject({ successCount: 1, failureCount: 0, linkedExistingCount: 0 });
+    expect(again.remapper.get(SOURCE_ID)).toEqual(expect.any(String));
+    expect(again.remapper.get(SOURCE_ID)).not.toBe(ANOTHERS);
   });
 
   it('reads the fields of the matching rule the refusal names when it lists none', async () => {

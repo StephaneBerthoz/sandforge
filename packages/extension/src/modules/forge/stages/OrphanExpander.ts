@@ -87,6 +87,7 @@ import {
   fieldsMatchedOn,
   matchedOnTheRunsOwn,
   matchedOnTheRunsOwnNote,
+  mayBeLeftOutOf,
   refusedByADuplicateRule,
   type MatchedField,
 } from '../duplicateRuleMatch.js';
@@ -852,7 +853,14 @@ export class OrphanExpander {
           ? [notLinkedNote(notLinked, drawnAlone ? 'contact-point' : 'anonymized')]
           : []),
         ...(byRule !== undefined && byRule.length > 0
-          ? [matchedOnTheRunsOwnNote(objectName, byRule, drawn)]
+          ? [
+              matchedOnTheRunsOwnNote(
+                objectName,
+                byRule,
+                drawn,
+                mayBeLeftOutOf(targetSets?.fields),
+              ),
+            ]
           : []),
         ...(unnamed !== undefined ? [unnamedRefusalNote(objectName, unnamed, drawn)] : []),
         ...(leftOut ? [sentAgainNote(leftOut, firstRefusal)] : []),
