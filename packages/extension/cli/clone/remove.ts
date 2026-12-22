@@ -54,11 +54,14 @@ import {
   NOTHING_REMOVED,
   removeRunRecords,
   setBackToDraftOf,
+  type RemovalOrg,
   type RemovalPreviewObject,
   type RunPartAlongside,
+  type RunRemovalOptions,
   type RunRemovalOutcome,
   type UndeletableObject,
 } from '../../src/modules/forge/ForgeRunRemoval.js';
+import { describedObjectSchema } from '../../src/modules/dataops/DataQualityScanner.js';
 import { DUPLICATE_SET_OBJECT } from '../../src/modules/forge/duplicateRecordSets.js';
 import {
   removalAuditObjects,
@@ -968,6 +971,48 @@ export async function keepBesideItsJournal(
 }
 
 /**
+ * The objects of several parts of a run whose records the user the removal
+ * runs as may not delete, with those still in the org, counted as a preview
+ * counts them. Only the parts that hold such an object are read for it.
+ *
+ * @param parts - The records of each part, with the span they are read over.
+ */
+async function undeletableOfParts(
+  org: RemovalOrg,
+  parts: ReadonlyArray<{
+    plan: readonly ForgeRunObjectRecords[];
+    span: Pick<
+      RunRemovalOptions,
+      'runStartedAt' | 'runEndedAt' | 'runDurationMs' | 'runRecordedAt'
+    >;
+  }>,
+  read: Pick<RunRemovalOptions, 'includeChanged' | 'signal'>,
+): Promise<UndeletableObject[]> {
+  const refused = new Set<string>();
+  const names = new Set(parts.flatMap(({ plan }) => plan.map((object) => object.objectApiName)));
+  for (const objectApiName of names) {
+    if (read.signal?.aborted) return [];
+    const described = await org.describe(objectApiName).catch(() => undefined);
+    if (describedObjectSchema.safeParse(described).data?.deletable === false) {
+      refused.add(objectApiName);
+    }
+  }
+  const found = new Map<string, number>();
+  for (const { plan, span } of parts) {
+    if (!plan.some((object) => refused.has(object.objectApiName))) continue;
+    const { undeletable } = await removeRunRecords(org, plan, {
+      ...span,
+      ...read,
+      previewOnly: true,
+    });
+    for (const { objectApiName, records } of undeletable ?? []) {
+      found.set(objectApiName, (found.get(objectApiName) ?? 0) + records);
+    }
+  }
+  return [...found].map(([objectApiName, records]) => ({ objectApiName, records }));
+}
+
+/**
  * Remove from its target the records a run created, from the summary the run
  * printed with `--json`: the removal the wizard runs on a run of its History
  * (`removeRunRecords`), on the plan it reads from a history entry, dated by
@@ -1715,6 +1760,8 @@ async function removeUnderItsLock(
     const onUndeletable = undeletableAnswer(args.leaveUndeletable, args.target, (refused) => {
       undeletableRefused = refused;
     });
+    /** The objects its user may not delete, already answered for. */
+    const leftUndeletable = new Set<string>();
     // Of the journal of a run in parts, its last part first, against its own
     // span; the parts before it then, each against its own.
     const [first, ...partsBefore] = byParts ?? [];
@@ -1728,25 +1775,57 @@ async function removeUnderItsLock(
         : [];
     const laterParts =
       runParts && firstPart !== undefined ? laterPartsOf(runParts.parts, firstPart) : [];
+    const takesOwn = plan.length > 0 || setsAgain;
+    const firstPlan = first ? first.plan : plan;
+    const firstSpan = (first && machineSpanOf(first.part)) ?? runSpan;
+    // A part of the journal whose lines say no end is read over the run's
+    // whole window, as the journal was before it was read part by part.
+    const otherPlans = [...partsBefore, ...leftByOtherParts].flatMap((left) => {
+      const partSpan = machineSpanOf(left.part) ?? (first ? runSpan : undefined);
+      return partSpan ? [{ ...left, span: partSpan }] : [];
+    });
+    // One sweep goes round every part: its first deletes with the first part
+    // taken, its last once the last part's records are gone. Handed whole to
+    // the first, it asked for a product a line of a part still to go named.
+    const round = sweepPartsOptions(parts);
+    const sweepsWith = (place: 'first' | 'later', last: boolean) => ({
+      ...(place === 'first' && round.sweep ? { sweep: round.sweep } : {}),
+      ...(round.automationMade ? { automationMade: round.automationMade } : {}),
+      ...(last && round.afterRemoval ? { afterRemoval: round.afterRemoval } : {}),
+    });
     try {
-      if (plan.length > 0 || setsAgain) {
-        const firstPlan = first ? first.plan : plan;
+      // Asked once for every part, before the first delete: asked at each
+      // part's turn, the removal had deleted one part when the next stopped it.
+      if (otherPlans.length > 0) {
+        const undeletable = await undeletableOfParts(
+          removalOrg(conn, 'sandforge clone --remove'),
+          [...(takesOwn ? [{ plan: firstPlan, span: firstSpan }] : []), ...otherPlans],
+          { includeChanged: args.includeChanged, signal: stop.signal },
+        );
+        if (undeletable.length > 0 && !stop.signal.aborted && !(await onUndeletable(undeletable))) {
+          return { ...NOTHING_REMOVED, undeletable, stoppedForUndeletable: true };
+        }
+        for (const { objectApiName } of undeletable) leftUndeletable.add(objectApiName);
+      }
+      if (takesOwn) {
         removal = await removeRunRecords(removalOrg(conn, 'sandforge clone --remove'), firstPlan, {
-          ...((first && machineSpanOf(first.part)) ?? runSpan),
+          ...firstSpan,
           ...(earlier
             ? {
                 removalStamps: earlier.removalStamps,
                 removalSpans: earlier.removalSpans,
               }
             : {}),
-          ...sweepPartsOptions(parts),
+          ...sweepsWith('first', otherPlans.length === 0),
           ...(runUserId ? { runUserId } : {}),
           ...(laterParts.length > 0 ? { laterParts } : {}),
           ...(alongside.length > 0
             ? { otherParts: alongside.map((other) => other.alongside) }
             : {}),
           includeChanged: args.includeChanged,
-          onUndeletable,
+          onUndeletable: async (objects) =>
+            objects.every((object) => leftUndeletable.has(object.objectApiName)) ||
+            (await onUndeletable(objects)),
           beforeFirstWrite: async () => {
             held = await takeTheLease();
           },
@@ -1765,18 +1844,14 @@ async function removeUnderItsLock(
       // stays under a record of this one is the run's own, not what the
       // target's automation made for the run.
       const takenByPart = [
-        ...(firstPart !== undefined ? [{ part: firstPart, plan: first ? first.plan : plan }] : []),
+        ...(firstPart !== undefined ? [{ part: firstPart, plan: firstPlan }] : []),
         ...[...partsBefore, ...leftByOtherParts].map((left) => ({
           part: left.part.part,
           plan: left.plan,
         })),
       ];
-      for (const { part, plan: left } of [...partsBefore, ...leftByOtherParts]) {
+      for (const [place, { part, plan: left, span: partSpan }] of otherPlans.entries()) {
         if (removal.stoppedForUndeletable || removal.cancelled || stop.signal.aborted) break;
-        // A part of the journal whose lines say no end is read over the run's
-        // whole window, as the journal was before it was read part by part.
-        const partSpan = machineSpanOf(part) ?? (first ? runSpan : undefined);
-        if (!partSpan) continue;
         const spans = spansOf(
           earlier?.removalSpans,
           [removal, ...afterOwn].flatMap((done) => (done.span ? [done.span] : [])),
@@ -1791,8 +1866,10 @@ async function removeUnderItsLock(
           otherPartRecords: takenByPart.flatMap((taken) =>
             taken.part === part.part ? [] : taken.plan,
           ),
+          ...sweepsWith(takesOwn || place > 0 ? 'later' : 'first', place === otherPlans.length - 1),
           includeChanged: args.includeChanged,
-          onUndeletable,
+          // Answered for every part above: what one leaves, its result says.
+          onUndeletable: async () => true,
           signal: stop.signal,
         });
         Object.assign(stamped, taken.stamps);

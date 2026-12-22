@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { Connection } from 'jsforce';
@@ -118,6 +118,10 @@ const GATE_CHILDREN: Record<string, MemoryChild[]> = {
 
 class GateOrg extends MemoryRemovalOrg {
   private feeds = 0;
+  /** The objects whose records the user may not delete, as their describes say. */
+  readonly undeletable = new Set<string>();
+  /** Whether its describes give `SystemModstamp`, by which a sweep dates a run's last write. */
+  stamped = false;
 
   constructor(now: () => number) {
     super(GATE_CHILDREN, { now });
@@ -144,7 +148,7 @@ class GateOrg extends MemoryRemovalOrg {
     );
     return {
       ...described,
-      deletable: true,
+      deletable: !this.undeletable.has(objectApiName),
       fields: [
         field('Id', 'id'),
         field('Name', 'string', { nameField: true }),
@@ -154,6 +158,7 @@ class GateOrg extends MemoryRemovalOrg {
           ? []
           : [field('LastModifiedById', 'reference', { referenceTo: ['User'] })]),
         field('LastModifiedDate', 'datetime'),
+        ...(this.stamped ? [field('SystemModstamp', 'datetime')] : []),
         ...lookups,
       ],
     };
@@ -1207,6 +1212,106 @@ describe('sandforge-clone --remove of a run cut and taken up: its parts, removed
       listing: { refusal: SWEEP_REFUSED.replace('sweep refused: ', ''), found: [] },
     });
     expect(listed).toBe(3);
+  });
+
+  describe('with an object whose records the user may not delete', () => {
+    /** The whole run at the start, its feed items included: nothing of it was deleted. */
+    const EVERY_RECORD = {
+      Account: 1,
+      Contact: 1,
+      Opportunity: 1,
+      OpportunityContactRole: 1,
+      Quote: 1,
+      OpportunityLineItem: 1,
+    };
+    /** Remove `file`, and say what it ended on. */
+    async function refusedOn(
+      file: string,
+    ): Promise<{ exit?: number; code?: string; objects?: string }> {
+      setClock(at('10:05:00'));
+      stdout = [];
+      const exit = await run(['--remove', file, '--target', 'TGT', '--json']);
+      const answer = JSON.parse(stdout.join('')) as {
+        refused?: { code: string; message: string };
+      };
+      const objects = /may not delete the records of (.+?) in TGT/.exec(
+        answer.refused?.message ?? '',
+      )?.[1];
+      return { exit, code: answer.refused?.code, objects };
+    }
+
+    it('the journal alone is refused before its first delete when the part it takes last holds one, and --leave-undeletable takes the rest', async () => {
+      theRun();
+      org.undeletable.add('Account');
+
+      expect(await refusedOn(journal)).toEqual({
+        exit: 1,
+        code: 'UNDELETABLE_NOT_LEFT',
+        objects: 'Account (1 records)',
+      });
+      expect(left()).toEqual(EVERY_RECORD);
+      const { exit, result } = await remove(journal, at('10:06:00'), '--leave-undeletable');
+      expect(exit).toBe(3);
+      expect(left()).toEqual({ Account: 1 });
+      expect(result.objects.find((o) => o.objectApiName === 'Account')?.reasons).toEqual([
+        expect.stringContaining('may not delete'),
+      ]);
+    });
+
+    it('the resume is refused before its first delete when what the cut part left holds one', async () => {
+      const { s1, s2 } = theRun();
+      await remove(s1, at('10:04:00'));
+      const before = left();
+      org.undeletable.add('Account');
+
+      expect(await refusedOn(s2)).toEqual({
+        exit: 1,
+        code: 'UNDELETABLE_NOT_LEFT',
+        objects: 'Account (1 records)',
+      });
+      expect(left()).toEqual(before);
+    });
+  });
+
+  it('the journal alone, with --sweep, deletes what a line of the cut part points at once every part is gone', async () => {
+    // The target's automation made the product, which the line names through a
+    // lookup the org restricts the delete by: swept with the resume's part, it
+    // was refused, and stayed.
+    theRun();
+    org.add('Product2', { Id: PRODUCT.target, ...byTheRun(at('10:00:03')) });
+    const cutLine = TGT('00k', 2);
+    org.add('OpportunityLineItem', {
+      Id: cutLine,
+      OpportunityId: OPPORTUNITY.target,
+      Product2Id: PRODUCT.target,
+      ...byTheRun(at('10:00:03')),
+    });
+    const lines = readFileSync(journal, 'utf8').split('\n');
+    const cut = lines.findIndex((line) => line.startsWith('{"end"'));
+    lines.splice(
+      cut,
+      0,
+      ...createdLines('0.9', 'OpportunityLineItem', { source: SRC('00k', 2), target: cutLine }).map(
+        (line) => JSON.stringify(line),
+      ),
+    );
+    writeFileSync(journal, lines.join('\n'), 'utf8');
+    // The run's window is read from the org's dates of the records it wrote.
+    org.stamped = true;
+    vi.mocked(makeConn).mockReturnValue({
+      ...targetConn,
+      query: async (soql: string, options?: { scanAll?: boolean }) =>
+        / FROM \w+ WHERE Id = /.test(soql) ? org.query(soql, options) : targetConn.query(soql),
+    } as unknown as Connection);
+
+    const whole = await remove(journal, at('10:05:00'), '--sweep', '--accept-automation');
+
+    expect(whole.result).toMatchObject({
+      status: 'success',
+      sweep: { objects: [{ objectApiName: 'Product2', found: 1, deleted: 1, afterRemoval: 1 }] },
+    });
+    expect(whole.exit).toBeUndefined();
+    expect(left()).toEqual({});
   });
 
   it('keeps the contact role a colleague changed after the resume, and what it hangs from', async () => {
