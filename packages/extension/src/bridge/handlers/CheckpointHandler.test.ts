@@ -1788,7 +1788,7 @@ describe('CheckpointHandler — the rewind and its undo', () => {
     expect(answerOf(h, 'wv-undo-2').payload).toMatchObject({
       code: 'UNDO_CLOSED',
       message: expect.stringMatching(
-        /^This rewind can no longer be undone: it was undone on 20\d\d-\d\d-\d\d/,
+        /^This rewind can no longer be undone: it was undone on 20\d\d-\d\d-\d\d, and what anyone changed since the rewind stays as it is\./,
       ) as unknown,
     });
   });

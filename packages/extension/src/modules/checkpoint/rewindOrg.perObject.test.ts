@@ -596,9 +596,9 @@ describe('the undo of a rewind object by object', () => {
         message:
           'Undo takes back what the rewind did to objects tester@example.com no longer holds ' +
           'whole (Account: tester@example.com no longer has View All and Modify All on ' +
-          'Account), and does not stop part way: an undo left part way could not be offered ' +
-          'again. Undo it once the user has View All and Modify All on them again, or as a user ' +
-          'with View All Data and Modify All Data. No record was written.',
+          'Account), and is not begun to be left part way. Undo it once the user has View All ' +
+          'and Modify All on them again, or as a user with View All Data and Modify All Data. ' +
+          'No record was written.',
       },
     });
     expect(stateOf(t.org)).toEqual(before);

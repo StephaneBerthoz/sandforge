@@ -33,20 +33,19 @@
  * themselves: what another user's rewind deleted is that user's deletion in
  * the recycle bin, which Salesforce restores to a user with Modify All Data
  * alone (P-B3). And only when they still hold whole every object the undo
- * takes back: an undo is not left part way for an object it may not read,
- * since one that went through part way is marked undone and the rest would
- * never be offered again. Either refusal writes nothing, and the undo stays
- * offered.
+ * takes back: an undo is not begun to be left part way for an object it may
+ * not read. Either refusal writes nothing, and the undo stays offered.
  *
  * Once through, a record it gave back that differs again from its values
  * from before the rewind is named by who last changed it: the user it writes
  * as and the org's Automated Process are its own — automation that set the
  * field again on save —, anyone else changed it during the undo, which makes
- * it unstable. An undo that went through, part way or whole, marks the
- * checkpoint's last rewind undone (`lastRewind.undoneAt`): the list no
- * longer offers it, and the next rewind of the checkpoint starts a journal of
- * its own. One stopped part way, or that took nothing back, leaves the mark
- * off, and is offered again: the next undo takes up what this one left.
+ * it unstable. An undo that went through marks the checkpoint's last rewind
+ * undone (`lastRewind.undoneAt`): the list no longer offers it. What someone
+ * changed since the rewind is theirs to keep, and leaves nothing to undo. One
+ * stopped part way, that took nothing back, or that the org refused part of
+ * leaves the mark off, and is offered again: the next undo takes up what this
+ * one left, once the rule that refused it is lifted.
  */
 
 import {
@@ -269,9 +268,9 @@ function perObjectRefusal(
     code: 'PERMISSIONS',
     message:
       `Undo takes back what the rewind did to objects ${username} no longer holds whole ` +
-      `(${notHeld.join('; ')}), and does not stop part way: an undo left part way could not be ` +
-      'offered again. Undo it once the user has View All and Modify All on them again, or as a ' +
-      `user with View All Data and Modify All Data. ${NOTHING_WRITTEN}`,
+      `(${notHeld.join('; ')}), and is not begun to be left part way. Undo it once the user has ` +
+      'View All and Modify All on them again, or as a user with View All Data and Modify All ' +
+      `Data. ${NOTHING_WRITTEN}`,
   };
 }
 
@@ -358,6 +357,21 @@ function statusOf(outcome: UndoRewindOutcome, residual: readonly RewindResidual[
   if (outcome.status === 'cancelled' || outcome.status === 'failure') return outcome.status;
   if (residual.some((entry) => entry.reason === 'changedDuringRewind')) return 'unstable';
   return outcome.status;
+}
+
+/**
+ * Whether the org refused part of what the undo set out to take back, or a
+ * stop kept it from it: what another undo takes up. Not what someone changed
+ * since the rewind, nor what the recycle bin no longer holds.
+ */
+function leftToUndo(
+  outcome: Pick<UndoRewindOutcome, 'deleted' | 'restored' | 'undeleted' | 'files'>,
+): boolean {
+  return (
+    [...outcome.deleted, ...outcome.restored, ...outcome.undeleted].some(
+      (object) => object.refused > 0 || (object.notReached ?? 0) > 0,
+    ) || (outcome.files?.linksRefused ?? 0) > 0
+  );
 }
 
 /**
@@ -698,17 +712,24 @@ export async function undoCheckpoint(
     const notes = [...outcome.notes];
     if (status !== 'cancelled' && status !== 'failure') {
       const undoneAt = (deps.now ?? (() => new Date()))().toISOString();
-      try {
-        await deps.store.update(checkpoint.checkpointId, (held) =>
-          held.lastRewind?.rewindId === rewindId
-            ? { ...held, lastRewind: { ...held.lastRewind, undoneAt } }
-            : held,
-        );
-      } catch (err: unknown) {
+      if (leftToUndo(outcome)) {
         notes.push(
-          `The checkpoint could not be told the rewind was undone (${extractErrorMessage(err)}): ` +
-            'its list may still offer to undo it.',
+          'The org refused part of this undo, which stays offered: undo again once what refused ' +
+            'it is lifted, and it takes back what is left.',
         );
+      } else {
+        try {
+          await deps.store.update(checkpoint.checkpointId, (held) =>
+            held.lastRewind?.rewindId === rewindId
+              ? { ...held, lastRewind: { ...held.lastRewind, undoneAt } }
+              : held,
+          );
+        } catch (err: unknown) {
+          notes.push(
+            `The checkpoint could not be told the rewind was undone (${extractErrorMessage(err)}): ` +
+              'its list may still offer to undo it.',
+          );
+        }
       }
       // The org's ledger outlives the checkpoint: the runs the rewind took back are marked undone.
       const note = await noteRewindUndone({

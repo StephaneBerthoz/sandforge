@@ -2704,7 +2704,7 @@ export class CheckpointHandler implements DomainHandler {
       last?.rewindId !== rewindId
         ? `the rewind ${rewindId} is not the last rewind to '${checkpoint.name}'`
         : last.undoneAt !== undefined
-          ? `it was undone on ${last.undoneAt.slice(0, 10)}, and there is nothing left to undo`
+          ? `it was undone on ${last.undoneAt.slice(0, 10)}, and what anyone changed since the rewind stays as it is`
           : last.undoUntil !== undefined && Date.parse(last.undoUntil) <= Date.now()
             ? `its 15 days ended on ${last.undoUntil.slice(0, 10)}, and what it deleted may have left the recycle bin`
             : 'Undo is offered for the last rewind of an org only, while its journal is kept on this machine';

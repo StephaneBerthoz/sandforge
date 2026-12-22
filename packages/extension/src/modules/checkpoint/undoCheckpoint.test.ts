@@ -517,6 +517,40 @@ describe('undoCheckpoint, on the memory org', () => {
   });
 });
 
+describe('undoCheckpoint: refused in part by the org', () => {
+  const RULE = { statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message: 'Name is locked' };
+
+  it('stays offered while a rule of the org refuses a record, and the next undo takes back the rest once it is lifted', async () => {
+    const r = await rewound();
+    r.org.refuseUpdate.set(account(1), RULE);
+
+    const outcome = await undone(r);
+
+    expect(resultOf(outcome).status).toBe('partial');
+    expect(outcome.undone && outcome.notes.join(' ')).toContain('undo again');
+    expect((await lastRewindOf(r))?.undoneAt).toBeUndefined();
+    expect((await r.store.list())[0]?.undo?.rewindId).toBe(r.rewind.rewindId);
+
+    r.org.refuseUpdate.clear();
+    const rest = await undone(r);
+
+    expect(resultOf(rest).status).toBe('success');
+    expect(stateOf(r.org)).toEqual(r.beforeRewind);
+    expect((await r.store.list()).map((entry) => entry.undo)).toEqual([undefined]);
+  });
+
+  it('is through when all it left is what a colleague changed since the rewind', async () => {
+    const r = await rewound();
+    clock += 120_000;
+    r.org.edit('Account', account(1), { Name: 'Changed since the rewind' }, COLLEAGUE);
+
+    const outcome = await undone(r);
+
+    expect(resultOf(outcome).status).toBe('partial');
+    expect((await lastRewindOf(r))?.undoneAt).toBeDefined();
+  });
+});
+
 describe('undoCheckpoint: what it refuses before it writes', () => {
   it('refuses a production org with the guard’s words, writing nothing', async () => {
     const r = await rewound();
