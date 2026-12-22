@@ -68,7 +68,7 @@ import {
   soqlRootQueryIssue,
   soqlWhereFragmentSchema,
 } from '@sandforge/shared';
-import { SF_ALIAS_RE, refuseUnreadArguments } from './commandLine.js';
+import { SF_ALIAS_RE } from './commandLine.js';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, UNSTABLE_EXIT } from './exitCodes.js';
 import { NO_TERMINAL_EXIT } from './prompt.js';
 import {
@@ -87,6 +87,7 @@ import { CLONE_ORG_PLAN_RELAY, CLONE_ORG_RELAY } from './relayWords.js';
 import { attestedVerificationOf } from './mcpDataopsVerify.js';
 import {
   ANONYMIZED_SOURCE_WORDS,
+  ANONYMIZE_WORDS,
   CLONE_RECORDS_QUERY_WORDS,
   realDataRefusalOf,
   scopedRealDataWords,
@@ -139,7 +140,6 @@ import {
 } from './mcpWriteOrgs.js';
 import {
   ORG_TEXT_IS_DATA,
-  START_FLAGS,
   TOOL_LIST_TTL_MS,
   UNATTENDED_FLAG,
   approvalHelp,
@@ -1344,6 +1344,7 @@ interface CloneRecordsArgs {
   maxNodes?: number | undefined;
   maxReadTotal?: number | undefined;
   dryRun: boolean;
+  anonymize?: boolean | undefined;
   acceptAutomation?: boolean | undefined;
   acceptEmails?: boolean | undefined;
   muteAutomation?: boolean | undefined;
@@ -1409,6 +1410,7 @@ export function cloneRecordsLine(args: CloneRecordsArgs): string[] {
     ...(args.maxNodes !== undefined ? ['--max-nodes', String(args.maxNodes)] : []),
     ...(args.maxReadTotal !== undefined ? ['--max-read-total', String(args.maxReadTotal)] : []),
     ...(args.dryRun ? ['--dry-run'] : []),
+    ...(args.anonymize === true ? ['--anonymize'] : []),
     ...(args.acceptAutomation === true ? ['--accept-automation'] : []),
     ...(args.acceptEmails === true ? ['--accept-emails'] : []),
     ...(args.muteAutomation === true ? ['--mute-automation'] : []),
@@ -2614,6 +2616,7 @@ export const TOOLS: readonly ServedTool[] = [
       ),
       muteAutomation: muteFor('the clone'),
       checkpointFirst: checkpointFirst('the clone'),
+      anonymize: z.boolean().optional().describe(ANONYMIZE_WORDS),
     }),
     refuseFirst: (raw) => realDataRefusalOf('clone_record', '--record <id>', raw),
     writesTo: (args) => (args.dryRun ? undefined : args.target),
@@ -2645,6 +2648,7 @@ export const TOOLS: readonly ServedTool[] = [
             : ['--depth', args.depth]),
         ...(args.maxNodes !== undefined ? ['--max-nodes', String(args.maxNodes)] : []),
         ...(args.dryRun ? ['--dry-run'] : []),
+        ...(args.anonymize === true ? ['--anonymize'] : []),
         ...(args.acceptAutomation === true ? ['--accept-automation'] : []),
         ...(args.acceptEmails === true ? ['--accept-emails'] : []),
         ...(args.muteAutomation === true ? ['--mute-automation'] : []),
@@ -2758,6 +2762,7 @@ export const TOOLS: readonly ServedTool[] = [
         ),
         muteAutomation: muteFor('the clone'),
         checkpointFirst: checkpointFirst('the clone'),
+        anonymize: z.boolean().optional().describe(ANONYMIZE_WORDS),
       })
       .superRefine(refuseCloneRecords),
     refuseFirst: (raw) => realDataRefusalOf('clone_records', CLONE_RECORDS_QUERY_WORDS, raw),
@@ -5523,7 +5528,6 @@ export async function main(argv: readonly string[] = process.argv): Promise<void
     process.stdout.write(HELP);
     return;
   }
-  refuseUnreadArguments(args, START_FLAGS);
   const settings = startSettingsOf(args, TOOLS);
   if ('refusal' in settings) {
     process.stderr.write(`${settings.refusal} Run with --help.\n`);

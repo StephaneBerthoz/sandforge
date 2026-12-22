@@ -597,7 +597,7 @@ describe('docs/mcp.md', () => {
       '[the orgs it writes to](#the-orgs-it-writes-to)',
     );
     // The server reads both flags, says them in its help, and refuses before confirm.
-    expect(SERVER).toContain('refuseUnreadArguments(args, START_FLAGS)');
+    expect(APPROVES).toContain('unreadArgument(args, START_FLAGS)');
     expect(APPROVES).toContain(
       'switches: [READ_ONLY_FLAG, UNATTENDED_FLAG],\n  values: [WRITE_ORGS_FLAG],',
     );

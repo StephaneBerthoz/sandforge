@@ -16,7 +16,14 @@ import { commandOf } from './invocation.js';
 export const ANONYMIZED_SOURCE_WORDS =
   'A source that is a production org, or will not say whether it is one, has its personal ' +
   'fields anonymized, always, as the line says before the run: no parameter copies them as ' +
-  'they are.';
+  "they are. anonymize: true anonymizes any other source's too; the answer's anonymize says " +
+  'whether the clone did.';
+
+/** What the `anonymize` parameter of `clone_record` and `clone_records` says. */
+export const ANONYMIZE_WORDS =
+  "true: anonymize the source's personal fields whatever the source is. Left out, as on a " +
+  "terminal: a production source's are anonymized, a sandbox's or a Developer Edition org's " +
+  'copied as they are. false is refused.';
 
 /** The records a terminal's clone takes as `clone_records` takes them, as its flag writes them. */
 export const CLONE_RECORDS_QUERY_WORDS = '--query "SELECT Id FROM <object> WHERE … LIMIT <n>"';

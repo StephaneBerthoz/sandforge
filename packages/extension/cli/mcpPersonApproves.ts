@@ -16,7 +16,7 @@
  * line or in its environment: no tool is marked, and `confirm` alone holds.
  */
 
-import type { CommandFlags } from './commandLine.js';
+import { unreadArgument, type CommandFlags } from './commandLine.js';
 import {
   READ_ONLY_FLAG,
   WRITE_ORGS_FLAG,
@@ -119,13 +119,16 @@ function markedNames(tools: ReadonlyArray<Listing<Definition>>): string[] {
 /**
  * The settings of a start, from its line (`args`, after the program and the
  * script) and from `env`: the orgs it writes to (`writeOrgsOf`) and whether
- * it runs unattended, either setting making it so; or why it does not start.
+ * it runs unattended, either setting making it so; or why it does not start,
+ * a word of its line it does not read first.
  */
 export function startSettingsOf(
   args: readonly string[],
   tools: ReadonlyArray<Listing<Definition>>,
   env: NodeJS.ProcessEnv = process.env,
 ): StartSettings | { refusal: string } {
+  const unread = unreadArgument(args, START_FLAGS);
+  if (unread !== undefined) return { refusal: unread };
   const read = writeOrgsOf(args, env);
   if ('refusal' in read) return read;
   const variable = unattendedVariableOf(env[UNATTENDED_VARIABLE]);

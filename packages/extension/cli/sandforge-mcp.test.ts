@@ -3122,6 +3122,34 @@ describe('sandforge-mcp: a production source, cloned by clone_record and clone_r
     await c.close();
   });
 
+  it('hands the clone --anonymize when asked to anonymize any source, and the line default otherwise, the answer saying which', async () => {
+    const SANDBOX_LINE = 'anonymize: off, the personal data copied as SRC holds it\n';
+    const { ran, run } = scripts(() => ({
+      stdout: JSON.stringify({ tool: 'sandforge-clone', dryRun: true, anonymize: false }),
+      stderr: SANDBOX_LINE,
+    }));
+    const c = client(run);
+    await c.initialized();
+
+    const asked = await c.call('clone_record', { ...RECORD, anonymize: true });
+    const records = await c.call('clone_records', { ...RECORDS, anonymize: true });
+    const left = await c.call('clone_record', RECORD);
+    const leftRecords = await c.call('clone_records', RECORDS);
+
+    expect(asked.isError, textOf(asked)).toBe(false);
+    expect(records.isError, textOf(records)).toBe(false);
+    expect(ran[0]?.args).toContain('--anonymize');
+    expect(ran[1]?.args).toContain('--anonymize');
+    expect(ran[2]?.args).not.toContain('--anonymize');
+    expect(ran[3]?.args).not.toContain('--anonymize');
+    for (const { args } of ran) expect(args).not.toContain('--no-anonymize');
+    // The answer carries the clone's own word on it, its JSON and its line.
+    expect(left.structuredContent).toMatchObject({ answer: { anonymize: false } });
+    expect(textOf(left)).toContain('anonymize: off, the personal data copied as SRC holds it');
+    expect(leftRecords.structuredContent).toMatchObject({ answer: { anonymize: false } });
+    await c.close();
+  });
+
   it('says in the description of each that a production source is anonymized, always', async () => {
     const c = client();
     await c.initialized();
