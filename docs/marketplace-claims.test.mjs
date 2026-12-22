@@ -1012,8 +1012,10 @@ test('the SFDMU FAQ answer keeps the search term and answers the question', () =
 
 test('anchor: DataOps Restore is wired end to end', () => {
   const handler = read(...EXT, 'src', 'bridge', 'handlers', 'DataOpsHandler.ts');
+  assert.match(handler, /fieldsToRestore\(crudFlsGuard/, 'a restore no longer splits its fields');
+  const fields = read(...EXT, 'src', 'modules', 'dataops', 'restoreFields.ts');
   assert.match(
-    handler,
+    fields,
     /partitionWritableFields\(/,
     'the field-by-field CRUD/FLS split is gone — restore may be refusing every object again, and ' +
       'the docs below would have to go back to "coming soon"',

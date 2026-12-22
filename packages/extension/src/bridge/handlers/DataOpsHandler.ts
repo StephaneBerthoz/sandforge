@@ -134,6 +134,7 @@ import {
   rowsToRestore,
   withoutRecords,
 } from '../../modules/dataops/restoreDiff.js';
+import { fieldsToRestore, rowToRestore } from '../../modules/dataops/restoreFields.js';
 import { forgetRunsPutBack, RUN_FORGOTTEN } from '../../modules/dataops/restoredRuns.js';
 import { leftMaskedByOrder, slicesToRestore } from '../../modules/dataops/slices/restoreOrder.js';
 import { templateInUseMessage } from '../../modules/dataops/slices/templateInUse.js';
@@ -161,12 +162,7 @@ import {
   rulesOfRow,
   type MaskableField,
 } from '../../modules/dataops/personAccountMasking.js';
-import {
-  ACCOUNT,
-  CONTACT,
-  accountKindOf,
-  leftOutForAccountKind,
-} from '../../core/common/platformRecords.js';
+import { ACCOUNT, CONTACT } from '../../core/common/platformRecords.js';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
 import { withGivenAnswer, type SafetyTier } from '../../core/precheck/ProductionGuard.js';
@@ -4383,11 +4379,7 @@ export class DataOpsHandler implements DomainHandler {
         // A business field this org may not write is a hard stop: dropping it
         // would restore the record with that column silently missing. The
         // fields no one writes are left out below, and said.
-        const { denied } = await crudFlsGuard.partitionWritableFields(
-          safeObj,
-          'upsert',
-          Object.keys(first).filter((k) => k !== 'attributes'),
-        );
+        const { denied } = await fieldsToRestore(crudFlsGuard, safeObj, first);
         if (denied.length > 0) {
           denials.push({ objectApiName: safeObj, operation: 'upsert', deniedFields: denied });
         }
@@ -4717,29 +4709,11 @@ export class DataOpsHandler implements DomainHandler {
           continue;
         }
 
-        // Which of the backup's fields can actually be written? A backup is a
-        // verbatim `SELECT FIELDS(ALL)` snapshot, so it always carries fields
-        // nobody may write. Asking "may I write ALL of these?" made every
-        // restore fail; the describe answers the field-by-field question. The
-        // object and its business fields were checked before the restore began.
-        const payloadFields = Object.keys(first).filter((k) => k !== 'attributes');
-        const { skipped } = await crudFlsGuard.partitionWritableFields(
-          safeObj,
-          'upsert',
-          payloadFields,
-        );
-        // `Id` is the upsert match key, not a field being written.
-        const droppedFields = new Set(
-          skipped.filter((f) => f.toLowerCase() !== 'id').map((f) => f.toLowerCase()),
-        );
-        if (droppedFields.size > 0) {
-          // Reported, never silent: a partial restore the user is not told
-          // about is a different lie from the one this replaces.
-          this.deps.log(
-            `[INFO] Rollback on ${safeObj}: ${droppedFields.size} non-writable field(s) ` +
-              `excluded from the payload — ${[...droppedFields].sort().join(', ')}`,
-          );
-        }
+        // A backup keeps every field it read, some of which nobody may write:
+        // each row goes back without them, and the log names them. The object
+        // and its business fields were checked before the restore began.
+        const { leftOut, said } = await fieldsToRestore(crudFlsGuard, safeObj, first);
+        for (const line of said) this.deps.log(`[INFO] Rollback on ${safeObj}: ${line}`);
 
         // A record deleted since the snapshot sits in the recycle bin, and an
         // upsert on its Id is refused: "entity is deleted". Run for real, a
@@ -4783,24 +4757,7 @@ export class DataOpsHandler implements DomainHandler {
             break;
           }
           read += batch.length;
-          const cleaned = batch.map((r) => {
-            // An account goes back without what its kind cannot hold, told
-            // by the flag it was kept with: a business account's empty first
-            // and last names, sent back, refuse it whole — "bad field names on
-            // insert/update call: FirstName" — and so does a person
-            // account's name, the platform's to compute.
-            const kind = safeObj === ACCOUNT ? accountKindOf(r, false) : undefined;
-            const copy: Record<string, unknown> = {};
-            for (const [key, value] of Object.entries(r)) {
-              if (key === 'attributes') continue;
-              // `Id` is the upsert match key — kept; everything the describe
-              // says this org cannot write is dropped.
-              if (droppedFields.has(key.toLowerCase())) continue;
-              if (kind !== undefined && leftOutForAccountKind(ACCOUNT, key, kind)) continue;
-              copy[key] = value;
-            }
-            return copy;
-          });
+          const cleaned = batch.map((r) => rowToRestore(safeObj, r, leftOut));
           // Only the rows the org no longer holds as the backup does, unless
           // the restore was asked to write every row back.
           let toWrite = cleaned;

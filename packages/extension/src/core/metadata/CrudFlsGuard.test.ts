@@ -144,6 +144,43 @@ describe('CrudFlsGuard', () => {
   });
 });
 
+describe('partitionWritableFields', () => {
+  const [name] = makeDescribe().fields;
+  const described = makeDescribe({
+    fields: [
+      name,
+      {
+        ...name,
+        name: 'SystemModstamp',
+        createable: false,
+        updateable: false,
+        permissionable: false,
+      },
+      { ...name, name: 'OwnerCode__c', createable: true, updateable: false },
+      { ...name, name: 'Hidden__c', createable: false, updateable: false, permissionable: true },
+    ],
+  });
+  const fields = ['Name', 'SystemModstamp', 'OwnerCode__c', 'Hidden__c', 'Unknown__c'];
+
+  it('tells, for an update, a field taken on a new record alone from one the user may not write', async () => {
+    const guard = new CrudFlsGuard(async () => described);
+    expect(await guard.partitionWritableFields('Account', 'update', fields)).toEqual({
+      writable: ['Name', 'Unknown__c'],
+      skipped: ['SystemModstamp'],
+      createOnly: ['OwnerCode__c'],
+      denied: ['Hidden__c'],
+    });
+  });
+
+  it('takes that field as writable for a row that may be new', async () => {
+    const guard = new CrudFlsGuard(async () => described);
+    expect(await guard.partitionWritableFields('Account', 'upsert', fields)).toMatchObject({
+      writable: ['Name', 'OwnerCode__c', 'Unknown__c'],
+      createOnly: [],
+    });
+  });
+});
+
 describe('deniedOf', () => {
   it('answers every object of a run the user may not write as asked, and nothing for the rest', async () => {
     const describes: Record<string, ObjectDescribe> = {

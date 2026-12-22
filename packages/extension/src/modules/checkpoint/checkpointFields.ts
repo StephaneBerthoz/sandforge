@@ -621,19 +621,14 @@ export async function restoreAllowList(input: RestoreAllowListInput): Promise<Re
     else if (!byName.has(field.toLowerCase())) notWritten.push({ field, reason: 'notPresent' });
     else present.push(field);
   }
-  const { writable, skipped, denied } = await guardOver(input.described).partitionWritableFields(
-    input.described.name,
-    'update',
-    present,
-  );
+  const { writable, skipped, createOnly, denied } = await guardOver(
+    input.described,
+  ).partitionWritableFields(input.described.name, 'update', present);
   const reasonOf = new Map<string, NotWrittenReason>();
-  for (const field of skipped) reasonOf.set(field, 'notUpdateable');
   // A field the user may set on a new record but not change on one that
   // exists is no field-level security: the org lets no one change it.
-  for (const field of denied) {
-    const createable = byName.get(field.toLowerCase())?.createable === true;
-    reasonOf.set(field, createable ? 'notUpdateable' : 'fls');
-  }
+  for (const field of [...skipped, ...createOnly]) reasonOf.set(field, 'notUpdateable');
+  for (const field of denied) reasonOf.set(field, 'fls');
   for (const field of writable) {
     const type = byName.get(field.toLowerCase())?.type;
     if (type === ENCRYPTED_FIELD_TYPE && !input.viewsEncryptedData) {

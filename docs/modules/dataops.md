@@ -245,6 +245,10 @@ What a restore does, in order:
 - Drops the fields _nobody_ may write — a backup is a verbatim
   `SELECT FIELDS(ALL)` snapshot, so it always carries `CreatedDate`,
   `SystemModstamp` and friends — and logs which ones it dropped
+- Leaves as the org holds them the fields Salesforce takes only on a new
+  record -- a lead's `IsConverted`, the product of an opportunity's line, the
+  campaign of a member -- and logs which ones: sent back, one of them refuses
+  the whole row
 - Stops with an FLS error if a field _you_ may not write is in the payload,
   rather than restoring the record with that column silently missing
 

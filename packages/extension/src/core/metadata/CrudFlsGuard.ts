@@ -205,18 +205,21 @@ export class CrudFlsGuard {
    * @param objectApiName - Salesforce object API name.
    * @param operation - The DML operation to verify.
    * @param fieldNames - Field API names present in the payload.
-   * @returns Writable field names, and the ones to strip. Unknown fields stay
-   *   in `writable`: Salesforce rejects them itself, and that is not a
-   *   permission decision to make locally.
+   * @returns Writable field names, and the ones to strip: `skipped`, which
+   *   the org writes itself, and, for an update, `createOnly`, which a user
+   *   sets on a new record and no one changes afterwards. `denied` are the
+   *   ones this user may not write. Unknown fields stay in `writable`:
+   *   Salesforce rejects them itself, and that is not a permission decision to
+   *   make locally.
    */
   async partitionWritableFields(
     objectApiName: string,
     operation: CrudOperation,
     fieldNames: string[],
-  ): Promise<{ writable: string[]; skipped: string[]; denied: string[] }> {
+  ): Promise<{ writable: string[]; skipped: string[]; createOnly: string[]; denied: string[] }> {
     const describe = await this.fetchDescribe(objectApiName);
     if (!describe) {
-      return { writable: [...fieldNames], skipped: [], denied: [] };
+      return { writable: [...fieldNames], skipped: [], createOnly: [], denied: [] };
     }
 
     const fieldMap = new Map<string, FieldDescribe>();
@@ -226,6 +229,7 @@ export class CrudFlsGuard {
 
     const writable: string[] = [];
     const skipped: string[] = [];
+    const createOnly: string[] = [];
     const denied: string[] = [];
     for (const fieldName of fieldNames) {
       const field = fieldMap.get(fieldName.toLowerCase());
@@ -233,11 +237,13 @@ export class CrudFlsGuard {
         writable.push(fieldName);
       } else if (this.isStructurallyReadOnly(field)) {
         skipped.push(fieldName);
+      } else if (operation === 'update' && field.createable) {
+        createOnly.push(fieldName);
       } else {
         denied.push(fieldName);
       }
     }
-    return { writable, skipped, denied };
+    return { writable, skipped, createOnly, denied };
   }
 
   /**
