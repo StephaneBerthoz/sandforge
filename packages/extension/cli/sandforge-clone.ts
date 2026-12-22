@@ -8507,8 +8507,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // more than the target's data storage has left: said as it is, not as a
     // crash.
     const wrote =
-      stoppedPartial !== undefined &&
-      stoppedPartial.successCount + stoppedPartial.updatedCount + stoppedPartial.linkedCount > 0;
+      stoppedPartial !== undefined && (wroteSome(stoppedPartial) || stoppedPartial.linkedCount > 0);
     await endJournal(cancelled ? 'cancelled' : 'failure', wrote);
     // Refused for its files, it said a sentence with no code and left stdout
     // empty: a CI job could not tell files too big from a crash.

@@ -854,6 +854,35 @@ describe('sandforge-clone --summary', () => {
       ]);
     });
 
+    it('keeps the journal of a clone Ctrl-C stopped while its first call was out, which --remove finds the record of', async () => {
+      const once = vi.spyOn(process, 'once');
+      withOrgs(
+        fakeOrg(
+          [],
+          () => {},
+          TARGET_ORG,
+          () => {},
+          () => {
+            (once.mock.calls.find(([event]) => event === 'SIGINT')?.[1] as () => void)();
+            throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+          },
+        ),
+      );
+      const path = join(dir, 'stopped.json');
+
+      expect(await run(argv('--summary', path))).toBe(130);
+
+      const document = documentOf(path);
+      expect(
+        (document.result as { mayHaveBeenWritten: unknown[] }).mayHaveBeenWritten,
+      ).toHaveLength(1);
+      expect(existsSync(String(document.journal))).toBe(true);
+      printed = [];
+      await run(['node', 'sandforge-clone.ts', '--remove', path, '--target', 'TGT', '--preview']);
+      expect(printed.join('\n')).toContain('found in TGT');
+      expect(printed.join('\n')).toContain('1 Account');
+    });
+
     describe('once a removal ran on it', () => {
       /** What the stopped run created: its account. */
       const WRITTEN = '001000000000900AAA';
