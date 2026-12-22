@@ -5655,6 +5655,44 @@ describe('ForgeHandler', () => {
       expect(response.payload.estimatedSize).toBeCloseTo(5);
     });
 
+    it('leaves an address out, its parts listed, and the mark of a deleted record', async () => {
+      mockGetConn.mockResolvedValue({
+        describeGlobal: vi.fn().mockResolvedValue({
+          sobjects: [{ name: 'Account', label: 'Account', keyPrefix: '001' }],
+        }),
+        describe: vi.fn().mockResolvedValue({ fields: [{ name: 'Name' }] }),
+        query: vi.fn().mockResolvedValue({ totalSize: 1 }),
+        limitInfo: {},
+      } as never);
+      mockQueryFallback.mockResolvedValue([
+        {
+          attributes: { type: 'Account' },
+          Id: '001xx000003DGb1AAA',
+          IsDeleted: false,
+          Name: 'Acme',
+          BillingStreet: '1 rue X',
+          BillingCity: 'Paris',
+          BillingAddress: { city: 'Paris', street: '1 rue X' },
+          Phone: '0102030405',
+        },
+      ]);
+
+      await handler.handle(
+        buildMsg('forge:preview', { recordId: '001xx000003DGb1', orgId: 'org-1' }),
+      );
+
+      const response = vi
+        .mocked(deps.broker.postToWebview)
+        .mock.calls.map(([m]) => m as BaseMessage & { payload: { fields?: unknown } })
+        .find((m) => m.type === 'forge:preview:response');
+      expect(response?.payload.fields).toEqual([
+        { name: 'Name', value: 'Acme' },
+        { name: 'BillingStreet', value: '1 rue X' },
+        { name: 'BillingCity', value: 'Paris' },
+        { name: 'Phone', value: '0102030405' },
+      ]);
+    });
+
     it('defaults estimatedRecordCount to 0 when COUNT() query fails', async () => {
       const mockConn = {
         describeGlobal: vi.fn().mockResolvedValue({

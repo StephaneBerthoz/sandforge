@@ -2722,10 +2722,10 @@ export class ForgeHandler implements DomainHandler {
       }
 
       const record = records[0];
-      const skipKeys = new Set(['attributes', 'Id']);
+      const skipKeys = new Set(['attributes', 'Id', 'IsDeleted']);
       const fields = Object.entries(record)
-        .filter(([key]) => !skipKeys.has(key))
-        .filter(([, value]) => value != null && String(value) !== '')
+        .filter(([key]) => !skipKeys.has(key)) // An address is an object: its parts are fields.
+        .filter(([, value]) => value != null && typeof value !== 'object' && value !== '')
         .slice(0, 8)
         .map(([key, value]) => ({ name: key, value: String(value) }));
 
