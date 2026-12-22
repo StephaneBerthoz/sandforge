@@ -20,6 +20,7 @@ import {
   validatePayload,
   realtimeObjectsPayloadSchema,
   realtimeResolveConflictPayloadSchema,
+  realtimeResolveConflictsPayloadSchema,
   realtimeStartPayloadSchema,
   realtimeStopPayloadSchema,
 } from '../validatePayload.js';
@@ -79,6 +80,7 @@ const REALTIME_TYPES = new Set([
   'realtime:metrics',
   'realtime:objects',
   'realtime:resolve-conflict',
+  'realtime:resolve-conflicts',
 ]);
 
 /** What a session needs of the orgs. Replaced in tests. */
@@ -342,6 +344,9 @@ export class RealtimeHandler implements DomainHandler {
         return true;
       case 'realtime:resolve-conflict':
         await this.handleResolve(msg);
+        return true;
+      case 'realtime:resolve-conflicts':
+        await this.handleResolveMany(msg);
         return true;
       default:
         return false;
@@ -852,6 +857,51 @@ export class RealtimeHandler implements DomainHandler {
         success: true,
       }),
     );
+  }
+
+  /**
+   * One decision on several held changes, taken on each in turn, each answered
+   * as a decision on one is. Sent one message each, the decisions past the
+   * first hundred were dropped by the broker and shown decided.
+   */
+  private async handleResolveMany(msg: InboundRequest): Promise<void> {
+    const parsed = validatePayload(
+      realtimeResolveConflictsPayloadSchema,
+      msg,
+      'realtime:error',
+      this.deps,
+    );
+    if (!parsed) return;
+    const failed: string[] = [];
+    for (const conflictId of parsed.conflictIds) {
+      const result = this.current
+        ? await this.current.session.resolveConflict(conflictId, parsed.resolution)
+        : {
+            success: false,
+            resolvedValues: {},
+            error:
+              'No real-time session is running: the change it held was dropped when it stopped.',
+          };
+      if (!result.success) failed.push(result.error ?? 'refused');
+      this.post(
+        buildResponse(this.deps, msg, 'realtime:conflict-resolved', {
+          conflictId,
+          resolution: parsed.resolution,
+          success: result.success,
+          resolvedValues: result.resolvedValues,
+          ...(result.error ? { error: result.error } : {}),
+        }),
+      );
+    }
+    if (failed.length > 0) {
+      sendNotification(
+        this.deps,
+        'warning',
+        'Real-time sync',
+        `${failed.length} decision${failed.length === 1 ? ' was' : 's were'} not applied: ` +
+          `${failed[0]}${failed.length > 1 ? ' (the first reason)' : ''}`,
+      );
+    }
   }
 
   private async handleResolve(msg: InboundRequest): Promise<void> {

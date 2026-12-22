@@ -45,17 +45,56 @@ export interface ConflictStoreActions {
   reopenConflict: (id: string) => void;
 }
 
+/**
+ * The decisions sent and not yet answered, by the id of their message: one
+ * the host drops answers `bridge:error` under that id, and its changes are
+ * undecided again. Shown decided, they were dropped in silence.
+ */
+const unanswered = new Map<string, string[]>();
+
+/** Most decisions kept waiting for an answer; the oldest go first. */
+const MAX_UNANSWERED = 1_000;
+
+function awaitAnswer(messageId: string, conflictIds: string[]): void {
+  unanswered.set(messageId, conflictIds);
+  if (unanswered.size > MAX_UNANSWERED) {
+    const oldest = unanswered.keys().next().value;
+    if (oldest !== undefined) unanswered.delete(oldest);
+  }
+}
+
 /** Send a resolve-conflict message to the extension. */
 function sendResolveMessage(
   conflictId: string,
   resolution: ConflictStrategy,
   fieldResolutions?: Record<string, FieldResolution>,
 ): void {
-  sendBridgeMessage('realtime:resolve-conflict', {
+  const id = sendBridgeMessage('realtime:resolve-conflict', {
     conflictId,
     resolution,
     fieldResolutions,
   });
+  awaitAnswer(id, [conflictId]);
+}
+
+/** Send one decision on several conflicts, in one message whatever their number. */
+function sendResolveManyMessage(conflictIds: string[], resolution: ConflictStrategy): void {
+  if (conflictIds.length === 0) return;
+  const id = sendBridgeMessage('realtime:resolve-conflicts', { conflictIds, resolution });
+  awaitAnswer(id, conflictIds);
+}
+
+/** The host answered a decision's message: it reached the session. */
+export function decisionAnswered(messageId: string): void {
+  unanswered.delete(messageId);
+}
+
+/** The host dropped a decision's message: its conflicts are undecided again. */
+export function decisionDropped(messageId: string): void {
+  const ids = unanswered.get(messageId);
+  if (!ids) return;
+  unanswered.delete(messageId);
+  for (const id of ids) useConflictStore.getState().reopenConflict(id);
 }
 
 /** Insert conflicts into array with deduplication and FIFO eviction at MAX_CONFLICTS. */
@@ -124,9 +163,10 @@ export const useConflictStore = create<ConflictStoreState & ConflictStoreActions
         c.resolved ? c : { ...c, resolved: true, resolution: 'source_wins' as ConflictStrategy },
       ),
     });
-    for (const conflict of unresolved) {
-      sendResolveMessage(conflict.id, 'source_wins');
-    }
+    sendResolveManyMessage(
+      unresolved.map((conflict) => conflict.id),
+      'source_wins',
+    );
   },
 
   resolveAllTarget(): void {
@@ -136,9 +176,10 @@ export const useConflictStore = create<ConflictStoreState & ConflictStoreActions
         c.resolved ? c : { ...c, resolved: true, resolution: 'target_wins' as ConflictStrategy },
       ),
     });
-    for (const conflict of unresolved) {
-      sendResolveMessage(conflict.id, 'target_wins');
-    }
+    sendResolveManyMessage(
+      unresolved.map((conflict) => conflict.id),
+      'target_wins',
+    );
   },
 
   clearResolved(): void {

@@ -1601,6 +1601,7 @@ export class ExtensionHandlers {
         'realtime:status',
         'realtime:metrics',
         'realtime:resolve-conflict',
+        'realtime:resolve-conflicts',
       ],
       this.realtimeHandler,
     );

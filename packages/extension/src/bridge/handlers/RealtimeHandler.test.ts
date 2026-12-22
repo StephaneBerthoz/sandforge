@@ -784,6 +784,39 @@ describe('RealtimeHandler', () => {
     expect(writes[0].records).toEqual([{ Title: 'Buyer', Ext__c: 'K1' }]);
   });
 
+  it('takes one decision on several held changes in one message, and answers each', async () => {
+    const { handler, transport, writes, ofType } = setup({
+      targetRows: [
+        {
+          Id: '00QTARGET0000001AA',
+          Ext__c: 'K1',
+          Title: 'Edited',
+          LastModifiedDate: '2026-09-23T11:00:00.000+0000',
+        },
+      ],
+    });
+    await handler.handle(start({ conflictStrategy: 'manual' }));
+    transport.send('/data/LeadChangeEvent', leadUpdate(9, 'Buyer'));
+    await vi.advanceTimersByTimeAsync(150);
+
+    const decide = request('realtime:resolve-conflicts', {
+      conflictIds: ['Lead:00QSOURCE0000001AA:9', 'Lead:00Q:1'],
+      resolution: 'source_wins',
+    });
+    await handler.handle(decide);
+
+    expect(writes[0].records).toEqual([{ Title: 'Buyer', Ext__c: 'K1' }]);
+    const answers = ofType('realtime:conflict-resolved');
+    expect(answers.map((m) => [m.correlationId, m.payload.conflictId, m.payload.success])).toEqual([
+      [decide.id, 'Lead:00QSOURCE0000001AA:9', true],
+      [decide.id, 'Lead:00Q:1', false],
+    ]);
+    // One notification for the decisions not applied, not one each.
+    expect(ofType('notification').map((m) => String(m.payload.message))).toEqual([
+      expect.stringContaining('1 decision was not applied'),
+    ]);
+  });
+
   it('cannot decide a change once no session holds it', async () => {
     const { handler, ofType } = setup();
 

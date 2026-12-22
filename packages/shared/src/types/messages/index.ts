@@ -564,6 +564,7 @@ import type {
   RealTimeMetricsRequest,
   RealTimeObjectsRequest,
   RealTimeResolveConflictRequest,
+  RealTimeResolveConflictsRequest,
   RealTimeStartedResponse,
   RealTimeStoppedResponse,
   RealTimeCDCEventMessage,
@@ -951,6 +952,7 @@ export type WebViewToExtensionMessage =
   | RealTimeMetricsRequest
   | RealTimeObjectsRequest
   | RealTimeResolveConflictRequest
+  | RealTimeResolveConflictsRequest
   // Smart Action
   | SmartActionAnalyzeRequest
   // QuickSync

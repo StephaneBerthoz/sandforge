@@ -20,9 +20,10 @@ import { sendExtensionMessage } from './mocks/vscode-api';
  *   - the host pushes `realtime:conflict` (`realtime.messages.ts:126`), which
  *     `useCDCLiveStore`'s window listener (`useCDCLiveStore.ts:241`) normalizes
  *     into a `UIConflict` and hands to `useConflictStore`;
- *   - the panel sends `realtime:resolve-conflict`
- *     (`realtime.messages.ts:33`, routed at `ExtensionHandlers.ts`), carrying
- *     either a bulk strategy or the per-field choices.
+ *   - the panel sends `realtime:resolve-conflict` (routed at
+ *     `ExtensionHandlers.ts`), carrying the decision on one conflict and its
+ *     per-field choices, or `realtime:resolve-conflicts`, one bulk strategy
+ *     on every open conflict it names.
  *
  * Because the push is a plain `window.postMessage` with no correlationId, no
  * request/response pairing is involved — but the panel is still booted the way
@@ -138,7 +139,10 @@ async function outgoing(page: Page, type: string): Promise<Record<string, unknow
   }, type);
 }
 
-/** The application payloads of every `realtime:resolve-conflict` sent so far. */
+/**
+ * The decisions sent so far, one per conflict: each `realtime:resolve-conflict`,
+ * and a `realtime:resolve-conflicts` once for every conflict it names.
+ */
 async function resolutionsSent(page: Page): Promise<
   {
     conflictId?: string;
@@ -146,15 +150,25 @@ async function resolutionsSent(page: Page): Promise<
     fieldResolutions?: Record<string, { value: unknown; source: string }>;
   }[]
 > {
-  const messages = await outgoing(page, 'realtime:resolve-conflict');
-  return messages.map(
-    (m) =>
-      m.payload as {
-        conflictId?: string;
-        resolution?: string;
-        fieldResolutions?: Record<string, { value: unknown; source: string }>;
-      },
-  );
+  const one = await outgoing(page, 'realtime:resolve-conflict');
+  const many = await outgoing(page, 'realtime:resolve-conflicts');
+  return [
+    ...one.map(
+      (m) =>
+        m.payload as {
+          conflictId?: string;
+          resolution?: string;
+          fieldResolutions?: Record<string, { value: unknown; source: string }>;
+        },
+    ),
+    ...many.flatMap((m) => {
+      const { conflictIds, resolution } = m.payload as {
+        conflictIds: string[];
+        resolution: string;
+      };
+      return conflictIds.map((conflictId) => ({ conflictId, resolution }));
+    }),
+  ];
 }
 
 /** Boot the Sync panel with two connected orgs, as the extension opens it. */

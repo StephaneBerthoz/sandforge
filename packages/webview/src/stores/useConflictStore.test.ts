@@ -113,7 +113,12 @@ describe('useConflictStore', () => {
     const state = useConflictStore.getState();
     expect(state.conflicts.every((c) => c.resolved)).toBe(true);
     expect(state.conflicts.every((c) => c.resolution === 'source_wins')).toBe(true);
-    expect(mockPostMessage).toHaveBeenCalledTimes(3);
+    // One message for the three: one each went past what the host takes at once.
+    expect(mockPostMessage).toHaveBeenCalledTimes(1);
+    expect(mockPostMessage.mock.calls[0][0].payload).toMatchObject({
+      type: 'realtime:resolve-conflicts',
+      payload: { conflictIds: conflicts.map((c) => c.id), resolution: 'source_wins' },
+    });
   });
 
   it('should resolve all unresolved with target_wins via resolveAllTarget', () => {
@@ -125,7 +130,11 @@ describe('useConflictStore', () => {
     const state = useConflictStore.getState();
     expect(state.conflicts.every((c) => c.resolved)).toBe(true);
     expect(state.conflicts.every((c) => c.resolution === 'target_wins')).toBe(true);
-    expect(mockPostMessage).toHaveBeenCalledTimes(2);
+    expect(mockPostMessage).toHaveBeenCalledTimes(1);
+    expect(mockPostMessage.mock.calls[0][0].payload).toMatchObject({
+      type: 'realtime:resolve-conflicts',
+      payload: { conflictIds: conflicts.map((c) => c.id), resolution: 'target_wins' },
+    });
   });
 
   it('should clear resolved conflicts', () => {
@@ -201,7 +210,8 @@ describe('useConflictStore', () => {
 
     useConflictStore.getState().resolveAllSource();
 
-    // Only 1 message sent for the unresolved conflict
+    // One message, naming only the unresolved conflict
     expect(mockPostMessage).toHaveBeenCalledTimes(1);
+    expect(mockPostMessage.mock.calls[0][0].payload.payload.conflictIds).toEqual([conflicts[1].id]);
   });
 });

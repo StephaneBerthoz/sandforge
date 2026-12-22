@@ -9,7 +9,7 @@ import type {
   RealTimeMatch,
 } from '@sandforge/shared';
 import { sendBridgeMessage } from '../bridge/sendBridgeMessage';
-import { useConflictStore } from './useConflictStore';
+import { decisionAnswered, decisionDropped, useConflictStore } from './useConflictStore';
 
 /** A single event in the live CDC feed, displayed in the WebView. */
 export interface CDCFeedEvent {
@@ -415,9 +415,18 @@ function handleExtensionMessage(event: MessageEvent): void {
   const message = event.data;
   if (!message || typeof message !== 'object' || !('type' in message)) return;
 
-  const msg = message as { type: string; payload?: Record<string, unknown> };
+  const msg = message as {
+    type: string;
+    correlationId?: string;
+    payload?: Record<string, unknown>;
+  };
 
   switch (msg.type) {
+    case 'bridge:error': {
+      // A decision the host dropped before it reached the session.
+      if (typeof msg.correlationId === 'string') decisionDropped(msg.correlationId);
+      break;
+    }
     case 'realtime:event':
     case 'realtime:events-batch': {
       const events = readPushedEvents(msg);
@@ -479,6 +488,7 @@ function handleExtensionMessage(event: MessageEvent): void {
       break;
     }
     case 'realtime:conflict-resolved': {
+      if (typeof msg.correlationId === 'string') decisionAnswered(msg.correlationId);
       // A decision the host could not apply leaves the change undecided, so it
       // can be decided again; the host says why in a notification.
       const resolved = msg.payload as { conflictId?: string; success?: boolean } | undefined;

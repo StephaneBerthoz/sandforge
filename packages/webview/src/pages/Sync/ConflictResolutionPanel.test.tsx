@@ -58,15 +58,30 @@ describe('ConflictResolutionPanel', () => {
     mockPostMessage.mockClear();
   });
 
-  /** The resolutions the panel sent, unwrapped from the broker envelope. */
+  /**
+   * The decisions the panel sent, one per conflict, unwrapped from the broker
+   * envelope: a decision on several goes in one message naming each.
+   */
   const resolutionsSent = (): string[] =>
     mockPostMessage.mock.calls
       .map(
         ([envelope]) =>
-          (envelope as { payload: { type: string; payload: { resolution: string } } }).payload,
+          (
+            envelope as {
+              payload: {
+                type: string;
+                payload: { resolution: string; conflictIds?: string[] };
+              };
+            }
+          ).payload,
       )
-      .filter((message) => message.type === 'realtime:resolve-conflict')
-      .map((message) => message.payload.resolution);
+      .flatMap((message) =>
+        message.type === 'realtime:resolve-conflict'
+          ? [message.payload.resolution]
+          : message.type === 'realtime:resolve-conflicts'
+            ? (message.payload.conflictIds ?? []).map(() => message.payload.resolution)
+            : [],
+      );
 
   /** Three undecided conflicts and one decided, `deleted` of them a deletion by the source. */
   const threeUndecided = (deleted = 0): void => {

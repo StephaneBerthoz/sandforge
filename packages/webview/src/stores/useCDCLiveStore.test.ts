@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { PROTOCOL_VERSION } from '@sandforge/shared';
 import { useCDCLiveStore } from './useCDCLiveStore';
 import type { CDCFeedEvent } from './useCDCLiveStore';
-import { useConflictStore } from './useConflictStore';
+import { unresolvedCount, useConflictStore } from './useConflictStore';
 
 /** Envelope shape posted to the extension host (see sendBridgeMessage). */
 interface PostedEnvelope {
@@ -419,6 +419,71 @@ describe('useCDCLiveStore', () => {
     expect(useConflictStore.getState().conflicts[0]).toMatchObject({
       resolved: false,
       resolution: undefined,
+    });
+  });
+
+  describe('a decision on many held changes', () => {
+    const held = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        id: `Contact:003${i}:${i}`,
+        objectApiName: 'Contact',
+        recordId: `003${i}`,
+        conflictType: 'edit/edit' as const,
+        sourceValues: { Title: 'a' },
+        targetValues: { Title: 'b' },
+        conflictFields: ['Title'],
+        timestamp: '2026-09-23T11:00:00.000Z',
+        resolved: false,
+      }));
+    const sent = (type: string) =>
+      mockPostMessage.mock.calls
+        .map(
+          ([envelope]) =>
+            (envelope as PostedEnvelope).payload as {
+              id: string;
+              type: string;
+              payload?: Record<string, unknown>;
+            },
+        )
+        .filter((message) => message.type === type);
+    const fromHost = (data: Record<string, unknown>) =>
+      window.dispatchEvent(new MessageEvent('message', { data }));
+
+    it('goes in one message, whatever the number of changes', () => {
+      // One message each, the host took the first 100 and dropped the rest,
+      // which the tab showed decided.
+      useConflictStore.setState({ conflicts: held(300) });
+
+      useConflictStore.getState().resolveAllSource();
+
+      expect(sent('realtime:resolve-conflict')).toEqual([]);
+      const [bulk] = sent('realtime:resolve-conflicts');
+      expect(bulk.payload).toEqual({
+        conflictIds: held(300).map((c) => c.id),
+        resolution: 'source_wins',
+      });
+    });
+
+    it('puts back undecided the changes of a decision the host dropped', () => {
+      useConflictStore.setState({ conflicts: held(3) });
+      useConflictStore.getState().resolveConflict('Contact:0030:0', 'source_wins');
+      useConflictStore.getState().resolveAllTarget();
+      const [bulk] = sent('realtime:resolve-conflicts');
+
+      fromHost({
+        type: 'bridge:error',
+        correlationId: bulk.id,
+        payload: { reason: 'rate-limited', details: 'dropped' },
+      });
+
+      expect(unresolvedCount(useConflictStore.getState().conflicts)).toBe(2);
+      const [one] = sent('realtime:resolve-conflict');
+      fromHost({
+        type: 'bridge:error',
+        correlationId: one.id,
+        payload: { reason: 'rate-limited', details: 'dropped' },
+      });
+      expect(unresolvedCount(useConflictStore.getState().conflicts)).toBe(3);
     });
   });
 

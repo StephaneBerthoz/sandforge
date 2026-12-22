@@ -580,6 +580,11 @@ export const realtimeObjectsPayloadSchema = z.object({
   sourceOrgId: orgIdSchema,
   targetOrgId: orgIdSchema,
 });
+/** One decision on several held changes: at most the 500 the Conflicts tab holds. */
+export const realtimeResolveConflictsPayloadSchema = z.object({
+  conflictIds: z.array(z.string().min(1).max(300)).min(1).max(500),
+  resolution: conflictStrategyPayloadSchema,
+});
 export const realtimeResolveConflictPayloadSchema = z.object({
   conflictId: z.string().min(1).max(500),
   eventReplayId: z.number().optional(),

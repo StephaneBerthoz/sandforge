@@ -691,6 +691,7 @@ const RealtimeMessages = [
   msg('realtime:objects:response'),
   msg('realtime:error'),
   msg('realtime:resolve-conflict'),
+  msg('realtime:resolve-conflicts'),
   msg('realtime:started'),
   msg('realtime:stopped'),
   msg('realtime:event'),

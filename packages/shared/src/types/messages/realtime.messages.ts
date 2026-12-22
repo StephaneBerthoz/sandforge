@@ -126,6 +126,20 @@ export interface RealTimeResolveConflictRequest extends BaseMessage {
   };
 }
 
+/**
+ * Request to take one decision on several held changes. One message whatever
+ * their number: one message each went past what the host takes from a panel at
+ * once. Each is answered by a `realtime:conflict-resolved` of its own.
+ */
+export interface RealTimeResolveConflictsRequest extends BaseMessage {
+  type: 'realtime:resolve-conflicts';
+  payload: {
+    conflictIds: string[];
+    /** The decision taken on each. */
+    resolution: string;
+  };
+}
+
 /** Response confirming a real-time sync session has started, or saying why it did not. */
 export interface RealTimeStartedResponse extends BaseMessage {
   type: 'realtime:started';

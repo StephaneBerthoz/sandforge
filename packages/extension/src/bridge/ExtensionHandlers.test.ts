@@ -2058,6 +2058,18 @@ describe('ExtensionHandlers', () => {
       expect(payload.success).toBe(false);
     });
 
+    it('realtime:resolve-conflicts answers each change on realtime:conflict-resolved', async () => {
+      broker['dispatch'](
+        msg('realtime:resolve-conflicts', {
+          conflictIds: ['conflict-1', 'conflict-2'],
+          resolution: 'target_wins',
+        }),
+      );
+      await vi.waitFor(() =>
+        expect(posted.filter((p) => p.type === 'realtime:conflict-resolved')).toHaveLength(2),
+      );
+    });
+
     it('realtime:start that watches nothing is refused on realtime:error', async () => {
       broker['dispatch'](
         msg('realtime:start', { sourceOrgId: 'org-1', targetOrgId: 'org-2', watchedObjects: [] }),
