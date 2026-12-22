@@ -141,13 +141,16 @@ Options:
                          SANDFORGE_JOURNAL_DIR names when it is set)
   --wait <seconds>       how long to keep waiting for an answer     (default: 300)
   --fail-on-drift        exit 3 when a diff (execute) finds a component in one
-                         org only, or modified, or when data finds what the
-                         target lacks: an object or a custom setting the
-                         source holds records of and the target none, a
-                         feature, a currency or a record type the source's
-                         records need, or, with --op drift named, a setting
-                         the two orgs hold differently or one lacks. Refused
-                         beside permissions or snapshots alone (default: off)
+                         org only, or modified, or leaves one both orgs hold
+                         not compared, over the read budget or its read
+                         failed (not the unreadable), or when data finds
+                         what the target lacks: an object or a custom
+                         setting the source holds records of and the target
+                         none, a feature, a currency or a record type the
+                         source's records need, or, with --op drift named, a
+                         setting the two orgs hold differently or one lacks.
+                         Refused beside permissions or snapshots alone
+                                                                     (default: off)
   --json                 emit what the page would receive, every other line on
                          stderr. Its messages name a component only the source
                          holds "removed" and one only the target holds "added";
@@ -184,9 +187,9 @@ was refused or was not answered in time; 2 a bad command line, or --deploy
 with no terminal to type the alias on and no --yes; 3 a validation or a
 deployment came back with no success, a component error or a failed test (a
 deployment rolled back leaves nothing in the target), or --fail-on-drift and
-a diff found differences, data found what the target lacks, or --op drift,
-named, found a setting that differs; 130, 143, 129 a run stopped by a Ctrl-C,
-a SIGTERM or a SIGHUP.
+a diff found differences or left components over the budget or unread, data
+found what the target lacks, or --op drift, named, found a setting that
+differs; 130, 143, 129 a run stopped by a Ctrl-C, a SIGTERM or a SIGHUP.
 `;
 
 /**
@@ -906,7 +909,8 @@ export function describeAnswer(
  * — it failed, was refused, or nothing came back in time —; 3 when a
  * validation or a deployment came back with no success, a component error or
  * a failed test, or, with `--fail-on-drift`, when a diff found a component
- * in one org only, or modified, or a comparison of the data found what the
+ * in one org only, or modified, or left one of both over the read budget or
+ * unread (`uncomparedOf`), or a comparison of the data found what the
  * target lacks of the source's, or, `--op drift` named (`driftGated`), a
  * setting differs; 0 otherwise. A diff is read, and said,
  * whatever it found.
@@ -942,7 +946,52 @@ export function compareExitCode(
     const summary = (payloadOf(answer) as unknown as Partial<CompareResult>).summary;
     return summary !== undefined && summary.added + summary.removed + summary.modified > 0;
   });
-  return failOnDrift && drifted ? PARTIAL_EXIT : DONE_EXIT;
+  const { overBudget, readFailed } = uncomparedOf(results);
+  return failOnDrift && (drifted || overBudget + readFailed > 0) ? PARTIAL_EXIT : DONE_EXIT;
+}
+
+/**
+ * What the diffs of a run left uncompared that a gate on drift cannot pass:
+ * the components over the read budget and those whose read failed. An org
+ * that refused every content read answered with nothing modified, and the
+ * gate passed. The unreadable ones, managed or hidden code, no run reads:
+ * counted, every run on an org with a managed package would fail.
+ */
+function uncomparedOf(results: ReadonlyArray<{ op: Sent; answer: PanelAnswer }>): {
+  overBudget: number;
+  readFailed: number;
+} {
+  let overBudget = 0;
+  let readFailed = 0;
+  for (const { op, answer } of results) {
+    if (op !== 'execute' || answer.outcome !== 'answered') continue;
+    const content = (answer.message?.payload as Partial<CompareResult> | undefined)?.content;
+    overBudget += content?.notCompared.over_budget ?? 0;
+    readFailed += content?.notCompared.read_failed ?? 0;
+  }
+  return { overBudget, readFailed };
+}
+
+/**
+ * The line that says a gate on drift failed on what its diff did not
+ * compare, and the way to read it; undefined when it did not. Exported so it
+ * can be tested.
+ */
+export function uncomparedGateLine(
+  results: ReadonlyArray<{ op: Sent; answer: PanelAnswer }>,
+  failOnDrift: boolean,
+): string | undefined {
+  const { overBudget, readFailed } = uncomparedOf(results);
+  if (!failOnDrift || overBudget + readFailed === 0) return undefined;
+  const ways = [
+    ...(overBudget > 0 ? ['--read-budget reads more of them'] : []),
+    ...(readFailed > 0 ? ['a read that failed may pass on a run again'] : []),
+  ].join('; ');
+  return (
+    `  --fail-on-drift: exit 3, ${overBudget + readFailed} component(s) both orgs hold were not ` +
+    `compared (${overBudget} over the budget, ${readFailed} whose read failed), and the gate ` +
+    `does not pass on what it did not read. ${ways.charAt(0).toUpperCase()}${ways.slice(1)}.`
+  );
 }
 
 /** What `main` is handed besides its line; a test gives its own. */
@@ -1279,6 +1328,8 @@ async function compareFromLine(run: CompareRun): Promise<void> {
     }
   }
 
+  const gated = uncomparedGateLine(results, args.failOnDrift);
+  if (gated !== undefined) log(gated);
   answerJson();
   endWith(compareExitCode(results, args.failOnDrift, args.driftGated));
 }

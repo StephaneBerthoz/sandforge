@@ -6,6 +6,7 @@ import type { PanelAnswer } from './panelHost.js';
 import {
   changesOf,
   compareExitCode,
+  uncomparedGateLine,
   parseArgs,
   modifiedByType,
   describeCoverage,
@@ -709,17 +710,50 @@ describe('the exit code of a comparison', () => {
     }
   });
 
+  /** A diff that found no difference, `left` of what both orgs hold not compared, by reason. */
+  const alike = (left: Partial<CompareResult['content']['notCompared']>) => [
+    {
+      op: 'execute' as const,
+      answer: answered('compare:execute:response', {
+        ...RESULT,
+        summary: { ...RESULT.summary, added: 0, removed: 0, modified: 0 },
+        content: {
+          ...RESULT.content,
+          notCompared: { unreadable: 0, read_failed: 0, over_budget: 0, ...left },
+        },
+      }),
+    },
+  ];
+
   it('reads a diff whatever it found, unless --fail-on-drift', () => {
     const diff = [{ op: 'execute' as const, answer: answered('compare:execute:response', RESULT) }];
     expect(compareExitCode(diff)).toBe(0);
     expect(compareExitCode(diff, true)).toBe(3);
-    const same = { ...RESULT, summary: { ...RESULT.summary, added: 0, removed: 0, modified: 0 } };
-    expect(
-      compareExitCode(
-        [{ op: 'execute', answer: answered('compare:execute:response', same) }],
-        true,
-      ),
-    ).toBe(0);
+    expect(compareExitCode(alike({ unreadable: 1 }), true)).toBe(0);
+  });
+
+  it('exits 3 with --fail-on-drift when a diff left what it could read uncompared, over the budget or a read that failed, where it passed on what it never read', () => {
+    expect(compareExitCode(alike({ read_failed: 40 }), true)).toBe(3);
+    expect(compareExitCode(alike({ over_budget: 3000 }), true)).toBe(3);
+    // Managed or hidden code, which no run reads: counted, every run on an
+    // org with a managed package would fail.
+    expect(compareExitCode(alike({ unreadable: 12 }), true)).toBe(0);
+    expect(compareExitCode(alike({ read_failed: 40 }))).toBe(0);
+  });
+
+  it('says why the gate failed on what it did not compare, and the way to read it', () => {
+    expect(uncomparedGateLine(alike({ read_failed: 40, over_budget: 2 }), true)).toBe(
+      '  --fail-on-drift: exit 3, 42 component(s) both orgs hold were not compared (2 over the ' +
+        'budget, 40 whose read failed), and the gate does not pass on what it did not read. ' +
+        '--read-budget reads more of them; a read that failed may pass on a run again.',
+    );
+    expect(uncomparedGateLine(alike({ read_failed: 3 }), true)).toBe(
+      '  --fail-on-drift: exit 3, 3 component(s) both orgs hold were not compared (0 over the ' +
+        'budget, 3 whose read failed), and the gate does not pass on what it did not read. ' +
+        'A read that failed may pass on a run again.',
+    );
+    expect(uncomparedGateLine(alike({ unreadable: 12 }), true)).toBeUndefined();
+    expect(uncomparedGateLine(alike({ read_failed: 40 }), false)).toBeUndefined();
   });
 
   /** A drift answer with `driftCount` settings held differently and `missingCount` one org lacks. */

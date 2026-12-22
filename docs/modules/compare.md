@@ -231,7 +231,11 @@ each feature, currency, record type and custom setting the target lacks with
 the setting that changes it. With `--json`, `gaps` beside its answer counts
 them: `emptyObjects`, `features`, `currencies`, `recordTypes`,
 `customSettings` and their `total`. `--fail-on-drift` exits `3` when that
-total is above zero, as it does when a diff found a difference. The settings
+total is above zero, as it does when a diff found a difference, or left
+components both orgs hold not compared because they were over the read
+budget or their read failed, and a line says how many: the gate does not pass
+on what it did not read. The unreadable ones, managed or hidden code, which
+no run reads, do not count. The settings
 `--op drift` reads count only when it is named: then `--fail-on-drift` exits
 `3` on a setting the two orgs hold differently or one lacks; sent by default
 beside a diff, they are read and said. Beside `--op permissions` or
