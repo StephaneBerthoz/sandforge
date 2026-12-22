@@ -44,8 +44,12 @@ export const FIRST_FLAGS: Readonly<Partial<Record<Tool, readonly string[]>>> = {
   dataops: ['--object', '--where', '--dry-run', '--restore', '--verify', '--json'],
 };
 
-/** The exit codes every command ends with, on one line, as the root help says them. */
-const EXIT_CODES = 'Exit codes: 0 done, 1 refused or failed, 2 a bad command line, 3 partial.';
+/**
+ * The exit codes every command ends with, on one line, in the root help's
+ * words: a copy exits 3 for a partial run under `--fail-on-partial` alone.
+ */
+const EXIT_CODES =
+  'Exit codes: 0 done, 1 refused or failed, 2 a bad command line, 3 partial (a copy: --fail-on-partial).';
 
 /** The lines of the block `header` opens, the header with them, to the blank line that ends it. */
 function blockOf(lines: readonly string[], header: RegExp): string[] {

@@ -6,7 +6,7 @@ import { parseArgs as parseClone } from './clone/args.js';
 import { parseArgs as parseSync } from './sandforge-sync.js';
 import { parseArgs as parseAutopilot } from './sandforge-autopilot.js';
 import { parseArgs as parseDataops } from './sandforge-dataops.js';
-import type { Tool } from './sandforge.js';
+import { helpText, type Tool } from './sandforge.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -108,6 +108,22 @@ describe('the short help of a command', () => {
       expect(json.code).toBe(2);
       expect(json.text.startsWith(reason)).toBe(true);
       expect(json.text.trimEnd().split('\n')).toHaveLength(1);
+    },
+  );
+});
+
+describe('the exit codes a short help gives', () => {
+  it.each(COMMANDS)(
+    '$tool: are the root help’s, 3 for a partial copy under --fail-on-partial alone',
+    ({ tool, parse, help }) => {
+      const short = shortHelp(said(parse, help, 'stdout').text, tool);
+      const exits = short.split('\n').find((line) => line.startsWith('Exit codes:')) ?? '';
+      const root = helpText()
+        .split('\n')
+        .find((line) => line.trim().startsWith('Exit codes:'));
+
+      expect(exits).toContain('3 partial (a copy: --fail-on-partial)');
+      expect(root).toContain(exits.replace(/\.$/, ''));
     },
   );
 });
