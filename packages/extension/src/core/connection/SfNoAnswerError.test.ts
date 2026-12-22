@@ -15,6 +15,18 @@ describe('SfNoAnswerError', () => {
 });
 
 describe('sfIsMissing', () => {
+  it('reads that the shell knows no sf, never that sf knows no such command, which ends on 127 too', () => {
+    for (const stderr of [
+      '/bin/sh: 1: sf: not found',
+      '/bin/sh: line 1: sf: command not found',
+      '/bin/sh: sf: command not found',
+    ]) {
+      expect(sfIsMissing({ code: 127, stderr }, 'linux'), stderr).toBe(true);
+    }
+    const unknown = 'Warning: org auth show-access-token is not a sf command.';
+    expect(sfIsMissing({ code: 127, stderr: unknown }, 'linux')).toBe(false);
+  });
+
   it('reads a CLI that could not be started, from Node on any platform', () => {
     expect(sfIsMissing({ code: 'ENOENT' }, 'linux')).toBe(true);
     expect(sfIsMissing({ code: 'ENOENT' }, 'win32')).toBe(true);

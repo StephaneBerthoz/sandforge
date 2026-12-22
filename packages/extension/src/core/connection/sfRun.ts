@@ -129,14 +129,23 @@ export interface FileRun {
    * its exit code, its limit, or its error's first line; never a personal path.
    */
   failure?: string;
+  /** Its exit code, when it ended with another than 0. */
+  code?: number;
+  /** Whether it was stopped at its limit. */
+  killed?: boolean;
 }
 
-/** How an `exec` run that rejected ended, in a few words. */
-function howItEnded(err: unknown, timeoutMs: number): string {
+/** How an `exec` run that rejected ended: in a few words, its exit code, whether at its limit. */
+function howItEnded(
+  err: unknown,
+  timeoutMs: number,
+): { failure: string; code?: number; killed?: boolean } {
   const execErr = err as { killed?: boolean; code?: unknown };
-  if (execErr.killed === true) return `its ${timeoutMs / 1000} s limit`;
-  if (typeof execErr.code === 'number') return `exit code ${execErr.code}`;
-  return firstLineOf(extractErrorMessage(err)) ?? 'an error that says nothing';
+  if (execErr.killed === true) return { failure: `its ${timeoutMs / 1000} s limit`, killed: true };
+  if (typeof execErr.code === 'number') {
+    return { failure: `exit code ${execErr.code}`, code: execErr.code };
+  }
+  return { failure: firstLineOf(extractErrorMessage(err)) ?? 'an error that says nothing' };
 }
 
 /**
@@ -215,18 +224,18 @@ export async function readThroughFiles(command: string, timeoutMs: number): Prom
       await runIntoFiles(line, timeoutMs, writtenBy);
     });
     // A non-zero exit still leaves what the CLI wrote in the files.
-    const failure =
+    const ended =
       files.failure === undefined
         ? undefined
         : ran
           ? howItEnded(files.failure, timeoutMs)
-          : extractErrorMessage(files.failure);
+          : { failure: extractErrorMessage(files.failure) };
     return {
       ran,
       stdout: files.stdout,
       stderr: files.stderr,
       ms: Date.now() - started,
-      ...(failure ? { failure: withoutPersonalDetails(failure) } : {}),
+      ...(ended ? { ...ended, failure: withoutPersonalDetails(ended.failure) } : {}),
     };
   } catch (err: unknown) {
     return {
@@ -367,6 +376,12 @@ export function resetSfReading(): void {
   readsFilesFirst = false;
 }
 
+/** The command `args` run, without its flags: no org and no user is in it. */
+function commandOf(args: readonly string[]): string {
+  const flag = args.findIndex((word) => word.startsWith('-'));
+  return ['sf', ...args.slice(0, flag === -1 ? undefined : flag)].join(' ');
+}
+
 /**
  * What to say of an `sf` that ended without an error and printed nothing,
  * even to a file: how long it ran, which `sf` it is, what it says its version
@@ -382,15 +397,9 @@ async function silenceSaid(
     runThroughPipes(['--version'], SF_READ_TIMEOUT_MS),
   ]);
   const said = quoted(version.stdout);
-  const command = `sf ${args
-    .slice(
-      0,
-      args.findIndex((word) => word.startsWith('-')),
-    )
-    .join(' ')}`;
   const which = process.platform === 'win32' ? 'where.exe sf' : 'which -a sf';
   return (
-    `"${command}" ended without an error and printed nothing` +
+    `"${commandOf(args)}" ended without an error and printed nothing` +
     `${piped ? ` in ${seconds(piped.ms)} s` : ''}. Run with its output sent to a file, it ` +
     `${fileRunSaid(filed)}. ` +
     `${location.runs ? `The sf it ran is ${location.runs}; its` : 'Its'} "sf --version" ` +
@@ -399,6 +408,23 @@ async function silenceSaid(
     'Salesforce CLI again with "npm install -g @salesforce/cli"; if it answers there, compare ' +
     `the first line of "${which}" with this sf.`
   );
+}
+
+/**
+ * Refuse a run that brought no answer of sf's own: there is no `sf`, or it was
+ * stopped at its limit. Said the same whether its pipes were read or its files.
+ */
+function refuseNoAnswer(
+  run: { code?: unknown; killed?: boolean; stderr: string },
+  timeoutMs: number,
+): void {
+  if (sfIsMissing(run)) throw new SfNoAnswerError('missing', SF_CLI_MISSING_MESSAGE);
+  if (run.killed === true) {
+    throw new SfNoAnswerError(
+      'timeout',
+      `sf did not answer within ${timeoutMs / 1000} s — check the Salesforce CLI`,
+    );
+  }
 }
 
 /**
@@ -417,42 +443,37 @@ export async function askSf(
   timeoutMs: number = SF_READ_TIMEOUT_MS,
 ): Promise<SfAnswer> {
   const piped = readsFilesFirst ? undefined : await runThroughPipes(args, timeoutMs);
-  if (piped?.failure !== undefined) {
-    if (sfIsMissing({ ...piped.failure, stderr: piped.stderr })) {
-      throw new SfNoAnswerError('missing', SF_CLI_MISSING_MESSAGE);
-    }
-    if (piped.failure.killed === true) {
-      throw new SfNoAnswerError(
-        'timeout',
-        `sf did not answer within ${timeoutMs / 1000} s — check the Salesforce CLI`,
-      );
-    }
-  }
+  if (piped?.failure) refuseNoAnswer({ ...piped.failure, stderr: piped.stderr }, timeoutMs);
   if (piped !== undefined && !saidNothing(piped)) {
     const { stdout, stderr, failure } = piped;
     return { stdout, stderr, runs: 1, ...(failure ? { failure } : {}) };
   }
 
   const filed = await readThroughFiles(sfLine(args), timeoutMs);
-  readsFilesFirst = filed.stdout.trim() !== '';
+  if (!filed.ran && piped === undefined) {
+    // Its files could not be made, and sf was not started: its pipe is asked.
+    readsFilesFirst = false;
+    return askSf(args, timeoutMs);
+  }
+  if (filed.failure !== undefined) refuseNoAnswer(filed, timeoutMs);
+  const { stdout, stderr } = filed;
   const runs = piped === undefined ? 1 : 2;
-  if (readsFilesFirst) {
-    if (piped !== undefined) {
-      logger.warn(
-        `sf ${args[0]} ${args[1]} printed nothing on its pipe in ${seconds(piped.ms)} s; what it ` +
-          'wrote to a file was read instead, and is from now on.',
-      );
-    }
-    return {
-      stdout: filed.stdout,
-      stderr: filed.stderr,
-      runs,
-      ...(filed.failure !== undefined ? { failure: { message: filed.failure } } : {}),
-    };
+  if (piped !== undefined && stdout.trim() !== '') {
+    readsFilesFirst = true;
+    logger.warn(
+      `${commandOf(args)} printed nothing on its pipe in ${seconds(piped.ms)} s; what it ` +
+        'wrote to a file was read instead, and is from now on.',
+    );
   }
-  // It failed without a word both times: its exit code is all it said.
-  if (piped?.failure !== undefined) {
-    return { stdout: '', stderr: filed.stderr, runs, failure: piped.failure };
+  if (filed.ran && filed.failure !== undefined) {
+    // With its reason, as Node's words for a failed run have it.
+    const ended = `${commandOf(args)} ended with ${filed.failure}`;
+    const message = [ended, quoted(stderr)].filter(Boolean).join(': ');
+    return { stdout, stderr, runs, failure: { message, code: filed.code } };
   }
+  if (stdout.trim() !== '') return { stdout, stderr, runs };
+  // It failed without a word the first time: its exit code is all it said.
+  if (piped?.failure !== undefined) return { stdout, stderr, runs, failure: piped.failure };
+  readsFilesFirst = false;
   throw new SfNoAnswerError('silent', await silenceSaid(args, piped, filed));
 }

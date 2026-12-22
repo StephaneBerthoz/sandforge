@@ -66,7 +66,11 @@ describe('a run of sf sent to files, on Windows', () => {
     expect(readdirSync(join(temp, 'made'))).toHaveLength(1);
     killed[0]?.();
 
-    await expect(run).resolves.toMatchObject({ ran: true, failure: 'its 30 s limit' });
+    await expect(run).resolves.toMatchObject({
+      ran: true,
+      killed: true,
+      failure: 'its 30 s limit',
+    });
     expect(readdirSync(join(temp, 'made'))).toEqual([]);
   });
 
@@ -77,6 +81,6 @@ describe('a run of sf sent to files, on Windows', () => {
     await vi.waitFor(() => expect(started).toHaveBeenCalled());
     await vi.advanceTimersByTimeAsync(32_000);
 
-    await expect(run).resolves.toMatchObject({ failure: 'its 30 s limit' });
+    await expect(run).resolves.toMatchObject({ killed: true });
   });
 });

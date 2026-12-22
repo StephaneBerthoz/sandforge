@@ -102,7 +102,7 @@ describe('askSf', () => {
     const answer = await askSf(DISPLAY);
 
     expect(JSON.parse(answer.stdout)).toMatchObject({ name: 'NamedOrgNotFoundError' });
-    expect(answer.failure).toEqual({ message: 'exit code 1' });
+    expect(answer.failure).toEqual({ message: 'sf org display ended with exit code 1', code: 1 });
   });
 
   it('gives a failure as it came when sf said why, without a second run', async () => {
@@ -143,6 +143,159 @@ describe('askSf', () => {
       `sf did not answer within ${paced(1)} s — check the Salesforce CLI`,
     );
     expect(stub.starts()).toHaveLength(1);
+  });
+
+  it('stops an sf that hangs once its pipe brought nothing, as slow, and leaves no file behind', async () => {
+    const stub = sf(`if (!piped) setTimeout(() => undefined, 60_000);`);
+
+    const err = await askSf(DISPLAY, paced(1_000)).catch((e: unknown) => e);
+
+    expect((err as SfNoAnswerError).why).toBe('timeout');
+    expect(stub.starts()).toHaveLength(2);
+    expect(readdirSync(temp)).toEqual([]);
+  });
+
+  it('gives the reason a file holds, where the pipe brought nothing and no error', async () => {
+    sf(`if (!piped) { process.stderr.write('not a sf command'); process.exitCode = 2; }`);
+
+    const answer = await askSf(DISPLAY);
+
+    expect(answer).toMatchObject({
+      stderr: 'not a sf command',
+      runs: 2,
+      failure: { message: 'sf org display ended with exit code 2: not a sf command', code: 2 },
+    });
+  });
+
+  describe('once it reads files first', () => {
+    /** An `sf` whose pipe brings nothing, already asked once: `body` answers the next questions. */
+    async function deafSf(body: string): Promise<StubSf> {
+      const stub = sf(
+        `${ANSWERS} if (piped) process.exit(0); if (line.includes('first')) print(shown); else { ${body} }`,
+      );
+      await askSf(['org', 'display', '--target-org', 'first', '--json']);
+      return stub;
+    }
+
+    it('stops an sf that hangs at its limit and says so, where it was said to have printed nothing', async () => {
+      const stub = await deafSf(`setTimeout(() => undefined, 60_000);`);
+
+      const err = await askSf(DISPLAY, paced(1_000)).catch((e: unknown) => e);
+
+      expect((err as SfNoAnswerError).why).toBe('timeout');
+      expect((err as Error).message).toBe(
+        `sf did not answer within ${paced(1)} s — check the Salesforce CLI`,
+      );
+      expect(readdirSync(temp)).toEqual([]);
+      // No sf --version is asked of an sf that is slow, and files are still read first.
+      await askSf(['org', 'display', '--target-org', 'first', '--json']);
+      expect(stub.starts()).toHaveLength(4);
+    });
+
+    it('gives a failure with why, as read from its pipes', async () => {
+      await deafSf(`process.stderr.write('not a sf command'); process.exitCode = 2;`);
+
+      expect(await askSf(DISPLAY)).toEqual({
+        stdout: '',
+        stderr: 'not a sf command',
+        runs: 1,
+        failure: { message: 'sf org display ended with exit code 2: not a sf command', code: 2 },
+      });
+    });
+
+    it('gives a failure without a word as its exit code', async () => {
+      await deafSf(`process.exitCode = 3;`);
+
+      expect((await askSf(DISPLAY)).failure).toEqual({
+        message: 'sf org display ended with exit code 3',
+        code: 3,
+      });
+    });
+
+    it('says an sf that ends without an error printed nothing, to its file or to its pipe', async () => {
+      await deafSf('');
+
+      const err = await askSf(DISPLAY).catch((e: unknown) => e);
+
+      expect((err as SfNoAnswerError).why).toBe('silent');
+      expect((err as Error).message).toMatch(
+        /^"sf org display" ended without an error and printed nothing\. Run with its output sent to a file, it ended with exit code 0 /,
+      );
+    });
+
+    it('says there is no sf when it goes missing', async () => {
+      await deafSf('');
+      vi.stubEnv('PATH', join(folder, 'nowhere'));
+
+      const err = await askSf(DISPLAY).catch((e: unknown) => e);
+
+      expect((err as SfNoAnswerError).why).toBe('missing');
+    });
+
+    it('asks its pipe where no file can be made', async () => {
+      await deafSf('');
+      sf(`${ANSWERS} print(answer);`);
+      for (const name of ['TMPDIR', 'TMP', 'TEMP']) vi.stubEnv(name, join(folder, 'gone'));
+
+      const answer = await askSf(DISPLAY);
+
+      expect(JSON.parse(answer.stdout)).toMatchObject({ status: 0 });
+    });
+
+    it('renews a session with the token of the display, on a CLI too old to show one', async () => {
+      await deafSf(`
+        if (line.startsWith('org auth')) {
+          process.stderr.write('Warning: org auth show-access-token is not a sf command.');
+          process.exitCode = 127;
+        } else {
+          print({ status: 0, result: { ...shown.result, accessToken: 'stored-session-token' } });
+        }
+      `);
+
+      await expect(refreshTokenViaCli('user@example.com')).resolves.toMatchObject({
+        accessToken: 'stored-session-token',
+      });
+    });
+
+    it('leaves out of an import the one org sf is too slow to show, and brings in the others', async () => {
+      const stub = await deafSf(`
+        if (line.includes('slow')) setTimeout(() => undefined, 60_000);
+        else if (line.startsWith('org auth')) print(answer);
+        else print({ status: 0, result: { ...shown.result, id: args[3], username: args[3] } });
+      `);
+      const leftOut = vi.fn();
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        const found = new SfdxBridge().findOrgs(
+          ['one@example.com', 'slow@example.com', 'two@example.com'],
+          leftOut,
+        );
+        // Three displays and two tokens: the slow display alone still runs.
+        await vi.waitFor(
+          () => {
+            expect(stub.starts()).toHaveLength(2 + 5);
+            expect(readdirSync(temp)).toHaveLength(1);
+          },
+          { timeout: paced(8_000) },
+        );
+        await vi.advanceTimersByTimeAsync(30_000);
+
+        expect((await found).map(({ org }) => org.username)).toEqual([
+          'one@example.com',
+          'two@example.com',
+        ]);
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(leftOut.mock.calls).toEqual([
+        [
+          expect.objectContaining({
+            username: 'slow@example.com',
+            reason: 'sf did not answer within 30 s — check the Salesforce CLI',
+          }),
+        ],
+      ]);
+    });
   });
 
   it('says there is no sf where none is found', async () => {

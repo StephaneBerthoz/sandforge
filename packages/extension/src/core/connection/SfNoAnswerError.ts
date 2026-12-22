@@ -19,9 +19,14 @@ export class SfNoAnswerError extends Error {
   }
 }
 
+/** What `/bin/sh` says of an `sf` it does not find: `/bin/sh: 1: sf: not found`. */
+const SH_KNOWS_NO_SF = /\bsh: (?:(?:line )?\d+: )?sf: (?:command )?not found/;
+
 /**
  * Whether `sf` could not be started at all. Node says ENOENT; on Windows the
  * line goes through `cmd.exe`, which starts, knows no `sf` and ends on 9009.
+ * A line whose output goes to files is run by `/bin/sh` elsewhere, which ends
+ * on 127: so does an `sf` that does not know the command, and the words tell.
  *
  * @param err - What the run failed with: Node's `code`, or `status` for its
  *   exit code, and what it printed on `stderr`.
@@ -33,10 +38,11 @@ export function sfIsMissing(err: unknown, platform: NodeJS.Platform = process.pl
     stderr?: unknown;
   };
   if (failed.code === 'ENOENT') return true;
+  const said = String(failed.stderr ?? '');
+  if (platform !== 'win32') return SH_KNOWS_NO_SF.test(said);
   return (
-    platform === 'win32' &&
-    (failed.status === 9009 ||
-      failed.code === 9009 ||
-      /is not recognized as an internal or external command/i.test(String(failed.stderr ?? '')))
+    failed.status === 9009 ||
+    failed.code === 9009 ||
+    /is not recognized as an internal or external command/i.test(said)
   );
 }
