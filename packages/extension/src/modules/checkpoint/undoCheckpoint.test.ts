@@ -541,12 +541,21 @@ describe('undoCheckpoint: refused in part by the org', () => {
 
   it('is through when all it left is what a colleague changed since the rewind', async () => {
     const r = await rewound();
+    // This machine's clock keeps the step it had with the org's as the rewind ended.
+    const ahead = clock - Date.now();
     clock += 120_000;
     r.org.edit('Account', account(1), { Name: 'Changed since the rewind' }, COLLEAGUE);
+    vi.setSystemTime(Math.max(clock, UNDONE) - ahead);
 
     const outcome = await undone(r);
 
     expect(resultOf(outcome).status).toBe('partial');
+    expect(resultOf(outcome).restored).toEqual([
+      expect.objectContaining({ objectApiName: 'Account', keptChanged: 1 }),
+    ]);
+    expect(r.org.all('Account').find((row) => row.Id === account(1))?.Name).toBe(
+      'Changed since the rewind',
+    );
     expect((await lastRewindOf(r))?.undoneAt).toBeDefined();
   });
 });
