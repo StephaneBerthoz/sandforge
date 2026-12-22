@@ -37,8 +37,8 @@
  */
 
 import { randomInt, randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { z } from 'zod';
 import type {
   ForgeEmailLimit,
@@ -77,11 +77,13 @@ import { removalOrg, setBackToDraftOf } from '../src/modules/forge/ForgeRunRemov
 import { removeSyncRun } from '../src/modules/sync/SyncRunRemoval.js';
 import { previewRemoval } from './removal/previewRemoval.js';
 import {
-  nodeSyncRunCreations,
-  readRemovalState,
-  readRunFile,
+  subjectOfRunFile,
+  subjectOfSummary,
+  type RemovalSubject,
+  type SummaryOfRun,
+} from './removal/runSubject.js';
+import {
   syncRemovalPlan,
-  type SyncRunCreations,
   type SyncRunKept,
   type SyncRunRemovalState,
 } from '../src/modules/sync/SyncRunCreations.js';
@@ -99,9 +101,6 @@ import {
   type OrgClock,
 } from './inFlightCall.js';
 import { jobsJson, leavesCallsOpen, statusWithCallsOpen } from './jobLines.js';
-import { runFileRemovalMark } from './runFileRemovalMark.js';
-import { savedText, textNamedBy } from './savedText.js';
-import { withBrokenCallsOfRunFile } from './summaryBrokenCalls.js';
 import { acceptedJobsIn, readJobs, withSettledJobs } from './unreadJobs.js';
 import {
   ACCEPT_FLAGS,
@@ -112,18 +111,11 @@ import {
   wordAloneEnd,
 } from './unreadCalls.js';
 import type { AcceptedArgs } from './unreadCalls.js';
-import {
-  removalRefusal,
-  removalSummaryLines,
-  removalsPathOf,
-  runFileOf,
-  runUserOfRunFile,
-} from './sandforge-sync.js';
+import { removalRefusal, removalSummaryLines, runFileOf } from './sandforge-sync.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { nothingToFill, optionalRules, rulesFromDescribe } from './seedObjectRules.js';
 export { rulesFromDescribe } from './seedObjectRules.js';
 import { countRequests } from '../src/core/precheck/orgKindLive.js';
-import { OWNER_ONLY_FILE_MODE, shutOwnerOnlySync } from '../src/core/storage/ownerOnlyFiles.js';
 import {
   isProductionTarget,
   refuseProductionTarget,
@@ -281,8 +273,6 @@ import {
   commandSweepTies,
   journalDirOf,
   otherRunsOf,
-  runMuteSchema,
-  runUserIdOf,
   sweepClassArgsOf,
   sweepClassOptions,
   sweepLines,
@@ -3434,92 +3424,6 @@ export function runOfSummary(summary: SeedRunSummary, removal?: SyncRunRemovalSt
 /** The exit code of a removal that left records of the run in the org. */
 const RECORDS_LEFT_EXIT = 3;
 
-/** What a removal takes a run back from: the summary it printed, or its file. */
-interface RemovalSubject {
-  /** The run, as the removal reads it, with what earlier removals of it did. */
-  run: SyncRunKept;
-  /** The Organization id of the org it wrote to, when it says it. */
-  targetOrgId?: string;
-  /** What earlier removals of it did. */
-  earlier?: SyncRunRemovalState;
-  /** Keep what this removal does, for the next one. */
-  updateRemoval: (change: (state: SyncRunRemovalState) => SyncRunRemovalState) => Promise<void>;
-  /** Its file's store, when it is taken back from its file: its jobs are read back into it. */
-  runs?: SyncRunCreations;
-  /** The store of the file its summary names, which settles a call that broke once out. */
-  callStore?: Pick<SyncRunCreations, 'settleInFlight'>;
-  /** The user it wrote as, when its summary or its file keeps it. */
-  runUserId?: string;
-  /** What its mute kept quiet and what still ran, when its summary says it. */
-  muted?: z.infer<typeof runMuteSchema>;
-}
-
-/**
- * The run a file of the command keeps, as its file reads it, with what its
- * removals did, kept beside it in its directory (`SeedRunCreations`).
- */
-async function subjectOfRunFile(file: string, args: RemoveArgs): Promise<RemovalSubject> {
-  const runs = nodeSyncRunCreations(dirname(file), '');
-  let read: ReturnType<typeof readRunFile>;
-  try {
-    read = readRunFile(readFileSync(file, 'utf8'));
-  } catch (err: unknown) {
-    process.stderr.write(
-      `--remove ${file} cannot be read: ${err instanceof Error ? err.message : String(err)}\n`,
-    );
-    process.exit(2);
-  }
-  if (!read || read.configId !== 'sandforge-seed') {
-    process.stderr.write(`--remove ${file} names no run of sandforge seed.\n`);
-    process.exit(2);
-  }
-  // Read by its run's id, beside what its removals did: under another name,
-  // a removal would not find what the one before it did.
-  if (runs.pathOf(read.runId) !== file) {
-    process.stderr.write(
-      `--remove ${file} is the file of the run ${read.runId} under another name: give it as ` +
-        `${runs.pathOf(read.runId)}, where what its removals did is kept beside it.\n`,
-    );
-    process.exit(2);
-  }
-  const run: SyncRunKept = (await runs.get(read.runId)) ?? read;
-  if (run.targetOrganizationId === undefined && run.targetOrgId !== args.target) {
-    process.stderr.write(
-      `The run wrote to ${run.targetOrgId}, and what it created is removed from that org only: ` +
-        `give --target ${run.targetOrgId}.\n`,
-    );
-    process.exit(2);
-  }
-  return {
-    run,
-    ...(run.targetOrganizationId !== undefined ? { targetOrgId: run.targetOrganizationId } : {}),
-    ...(run.removal ? { earlier: run.removal } : {}),
-    updateRemoval: (change) => runs.updateRemoval(run.runId, change),
-    runs,
-    // The user the run wrote as, where its file keeps it (`SyncRunKept.runUserId`).
-    ...runUserOfRun(run),
-  };
-}
-
-/** The user a run's file keeps it wrote as, when it keeps one that reads as an id. */
-function runUserOfRun(run: SyncRunKept): Pick<RemovalSubject, 'runUserId'> {
-  const runUserId = runUserIdOf(run.runUserId);
-  return runUserId ? { runUserId } : {};
-}
-
-/**
- * What a run's summary keeps beside its records that its removal's sweep is
- * told: the user it wrote as, and what its mute kept quiet and what still
- * ran, in its result. What does not read is left out.
- */
-function sweptOfSummary(
-  result: Record<string, unknown>,
-): Pick<RemovalSubject, 'runUserId' | 'muted'> {
-  const runUserId = runUserIdOf(result['runUserId']);
-  const muted = runMuteSchema.safeParse(result['mutedAutomation']);
-  return { ...(runUserId ? { runUserId } : {}), ...(muted.success ? { muted: muted.data } : {}) };
-}
-
 /**
  * Refuse, before any org is contacted, the id of a run whose file the bound
  * on the runs' files dropped, its records still in its org (`NOT_KEPT`, exit
@@ -3545,82 +3449,19 @@ async function refuseDroppedRun(args: RemoveArgs): Promise<void> {
   process.exit(2);
 }
 
-/** The run a summary names, and where what its removals did is kept: beside the summary. */
-function subjectOfSummary(args: RemoveArgs, say: (line: string) => void): RemovalSubject {
-  const read = readRunSummary(textNamedBy('--remove', args.summaryPath));
-  if ('refusal' in read) {
-    process.stderr.write(`--remove ${args.summaryPath} ${read.refusal}\n`);
-    process.exit(2);
-  }
+/** The run a summary names, as `subjectOfSummary` reads it: a seed's, by its operation's id. */
+function seedSummaryOfRun(text: string): { summary: SummaryOfRun } | { refusal: string } {
+  const read = readRunSummary(text);
+  if ('refusal' in read) return read;
   const { summary } = read;
-  if (summary.targetOrgId === undefined && summary.target !== args.target) {
-    process.stderr.write(
-      `The run wrote to ${summary.target}, and what it created is removed from that org only: ` +
-        `give --target ${summary.target}.\n`,
-    );
-    process.exit(2);
-  }
-
-  // What earlier removals of this summary left on the run's records.
-  const removalsFile = removalsPathOf(args.summaryPath);
-  const runId = summary.result.operationId ?? 'sandforge-seed';
-  let earlier: SyncRunRemovalState | undefined;
-  let removalsText: string | undefined;
-  try {
-    removalsText = savedText(removalsFile);
-  } catch (err: unknown) {
-    if ((err as NodeJS.ErrnoException | undefined)?.code !== 'ENOENT') {
-      process.stderr.write(
-        `${removalsFile} cannot be read: ${err instanceof Error ? err.message : String(err)}\n`,
-      );
-      process.exit(2);
-    }
-  }
-  if (removalsText !== undefined) {
-    let raw: unknown;
-    try {
-      raw = JSON.parse(removalsText);
-    } catch {
-      raw = undefined;
-    }
-    const ofRun = (raw as { runId?: unknown } | undefined)?.runId;
-    earlier = ofRun === runId ? readRemovalState(raw) : undefined;
-    if (ofRun !== runId) {
-      say(`${removalsFile} is of another run: it is not read, and this removal's takes its place`);
-    } else if (!earlier) {
-      process.stderr.write(`${removalsFile} does not read as what earlier removals did.\n`);
-      process.exit(2);
-    }
-  }
-  const ofSummary = runOfSummary(summary, earlier);
-  const { run, callStore } = withBrokenCallsOfRunFile(ofSummary, summary.runFile);
-  let state: SyncRunRemovalState = earlier ?? {};
-  const swept = sweptOfSummary(summary.result);
-  const runUserId = swept.runUserId ?? runUserOfRunFile(summary.runFile, runId, 'sandforge-seed');
-  const mark = runFileRemovalMark(summary.runFile, run, 'sandforge-seed');
   return {
-    run,
-    ...(summary.targetOrgId !== undefined ? { targetOrgId: summary.targetOrgId } : {}),
-    ...(earlier ? { earlier } : {}),
-    ...swept,
-    ...(runUserId !== undefined ? { runUserId } : {}),
-    ...(callStore ? { callStore } : {}),
-    // Kept beside the summary, and beside the run's file it names
-    // (`runFileRemovalMark`), whatever the removal ended on, written whole
-    // through a file renamed over it, readable by its owner alone: it names
-    // the run's records and the org, as the run files do. The summary's
-    // folder is the user's, and keeps its mode.
-    updateRemoval: async (change) => {
-      state = change(state);
-      const written = `${removalsFile}.${process.pid}.tmp`;
-      writeFileSync(
-        written,
-        `${JSON.stringify({ version: 1, runId: run.runId, ...state }, null, 2)}\n`,
-        { mode: OWNER_ONLY_FILE_MODE },
-      );
-      shutOwnerOnlySync(written, OWNER_ONLY_FILE_MODE);
-      renameSync(written, removalsFile);
-      await mark(state);
+    summary: {
+      target: summary.target,
+      ...(summary.targetOrgId !== undefined ? { targetOrgId: summary.targetOrgId } : {}),
+      runId: summary.result.operationId ?? 'sandforge-seed',
+      ...(summary.runFile !== undefined ? { runFile: summary.runFile } : {}),
+      result: summary.result,
+      run: (earlier) => runOfSummary(summary, earlier),
     },
   };
 }
@@ -3699,7 +3540,15 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   const file = runFileOf(args.summaryPath, journalDirOf(), SEED_RUNS_DIR);
   if (file === undefined) await refuseDroppedRun(args);
   const subject =
-    file !== undefined ? await subjectOfRunFile(file, args) : subjectOfSummary(args, say);
+    file !== undefined
+      ? await subjectOfRunFile({
+          file,
+          args,
+          command: 'sandforge seed',
+          ofCommand: (read) => read.configId === 'sandforge-seed',
+          organizationIdOf: (run) => run.targetOrganizationId,
+        })
+      : subjectOfSummary({ args, read: seedSummaryOfRun, runFileConfig: 'sandforge-seed', say });
   const { earlier } = subject;
   let run = subject.run;
   refuseUnnamed(args, run, subject.runs !== undefined);
