@@ -313,7 +313,23 @@ export function planUsers(
       isFrozen: loginOf(user.id)?.isFrozen ?? false,
       profileId: user.profileId,
     };
-    const before = held?.applied.before ?? current;
+    // What the user was before the environment first changed it, thing by
+    // thing: the earlier run's where the environment changed it, as the org
+    // holds it now otherwise. A freeze the first run did not read was taken
+    // for none, and an activation an admin made since went back at destroy.
+    const changed = <K extends keyof UsersStanding>(key: K): boolean =>
+      held !== undefined &&
+      (key === 'profileId'
+        ? !sameId(held.after.profileId, held.applied.before.profileId)
+        : held.after[key] !== held.applied.before[key]);
+    const before: UsersStanding =
+      held === undefined
+        ? current
+        : {
+            isActive: changed('isActive') ? held.applied.before.isActive : current.isActive,
+            isFrozen: changed('isFrozen') ? held.applied.before.isFrozen : current.isFrozen,
+            profileId: changed('profileId') ? held.applied.before.profileId : current.profileId,
+          };
     planned.current = current;
     planned.before = before;
     if (user.licenseId !== undefined) planned.licenseId = user.licenseId;

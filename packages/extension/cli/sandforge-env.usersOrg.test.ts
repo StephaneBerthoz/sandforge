@@ -243,3 +243,46 @@ describe('a users resource kept', () => {
     expect(testers?.why).toContain('USERS_LICENSE');
   });
 });
+
+describe('destroy puts back what the environment changed of a user, and nothing else', () => {
+  const QA = { username: 'jane.qa@acme.com', permissionSets: ['QA_Tools'] };
+
+  it('freezes jane again once a later version of the file unfroze her, though the first run never read her freeze', async () => {
+    const first = write('uat', { testers: users(QA) });
+    expect((await env('apply', '--file', first, '--yes')).code).toBe(0);
+    expect(user(ACME.users.jane).frozen).toBe(true);
+    const second = write('uat', { testers: users({ ...QA, frozen: false }) });
+    expect((await env('apply', '--file', second, '--yes')).code).toBe(0);
+    expect(user(ACME.users.jane).frozen).toBe(false);
+
+    expect((await env('destroy', '--file', second, '--yes')).code).toBe(0);
+
+    expect(user(ACME.users.jane).frozen).toBe(true);
+  });
+
+  it('leaves jane frozen when a later version of the file asks the freeze she held before', async () => {
+    const first = write('uat', { testers: users(QA) });
+    expect((await env('apply', '--file', first, '--yes')).code).toBe(0);
+    const second = write('uat', { testers: users({ ...QA, frozen: true }) });
+    expect((await env('apply', '--file', second, '--yes')).code).toBe(0);
+
+    expect((await env('destroy', '--file', second, '--yes')).code).toBe(0);
+
+    expect(user(ACME.users.jane).frozen).toBe(true);
+  });
+
+  it('leaves paul active when an admin activated him and the file then asked it, the environment having written nothing of it', async () => {
+    const PAUL_QA = { username: 'paul.qa@acme.com', permissionSets: ['QA_Tools'] };
+    const first = write('uat', { testers: users(PAUL_QA) });
+    expect((await env('apply', '--file', first, '--yes')).code).toBe(0);
+    user(ACME.users.paul).isActive = true;
+    const second = write('uat', { testers: users({ ...PAUL_QA, active: true }) });
+    const writes = org.writes.length;
+    expect((await env('apply', '--file', second, '--yes')).code).toBe(0);
+    expect(org.writes.slice(writes)).toEqual([]);
+
+    expect((await env('destroy', '--file', second, '--yes')).code).toBe(0);
+
+    expect(user(ACME.users.paul).isActive).toBe(true);
+  });
+});
