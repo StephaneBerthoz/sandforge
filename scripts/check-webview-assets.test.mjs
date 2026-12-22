@@ -22,6 +22,7 @@ import {
   PAGES_THAT_VALIDATE,
   PAGE_FIRST_PAINT_BUDGET,
   PAGE_FIRST_PAINT_FILES,
+  PAGE_FIRST_PAINT_FILES_BY_ROUTE,
   bundleEnglishLoaders,
   bundleFiles,
   chunkImports,
@@ -377,8 +378,17 @@ test('it finds a namespace every panel starts with in a chunk outside the base, 
   );
 });
 
-test('a page may fetch no more than 90 files before it paints, and is told how many are small', () => {
-  assert.equal(PAGE_FIRST_PAINT_FILES, 90);
+/*
+ * One limit for every page, set by Sync at 85 files, let Home climb back from
+ * 40 to 89, 49 of the 64 files it no longer fetches, and the check passed.
+ */
+test('Home may fetch no more than 45 files before it paints, where Sync, whose first screen draws more, may fetch 90', () => {
+  assert.equal(PAGE_FIRST_PAINT_FILES, 45);
+  assert.deepEqual(Object.fromEntries(PAGE_FIRST_PAINT_FILES_BY_ROUTE), {
+    sync: 90,
+    autopilot: 68,
+    dataops: 54,
+  });
   /** A page's files before it paints: `count` of them, the first `small` under 1 kB. */
   const page = (route, count, small) => ({
     route,
@@ -386,13 +396,21 @@ test('a page may fetch no more than 90 files before it paints, and is told how m
       Array.from({ length: count }, (_, i) => [`assets/chunks/f${i}.js`, i < small ? 300 : 4000]),
     ),
   });
-  // Home as 1.91.0 built it: 103 files, 59 under 1 kB, with the panel bundle.
-  const gaps = fileCountGaps([page('home', 104, 59), page('help', 90, 10), page('sync', 84, 36)]);
-  assert.equal(gaps.length, 1);
-  assert.match(gaps[0], /"home" page fetches 104 files before it paints, past the 90/);
-  assert.match(gaps[0], /59 of them under 1 kB/);
+  const others = [page('help', 45, 5), page('autopilot', 63, 27), page('dataops', 49, 17)];
+
+  const gaps = fileCountGaps([page('home', 50, 20), page('sync', 85, 37), ...others]);
+  assert.equal(gaps.length, 1, gaps.join('\n'));
+  assert.match(gaps[0], /"home" page fetches 50 files before it paints, past the 45 it may/);
+  assert.match(gaps[0], /20 of them under 1 kB/);
   assert.match(gaps[0], /vite\.config\.ts codeSplitting/);
-  assert.equal(fileCountGaps([page('home', 4, 1)], 3).length, 1);
+
+  const later = fileCountGaps([page('home', 45, 5), page('sync', 91, 37), ...others]);
+  assert.equal(later.length, 1, later.join('\n'));
+  assert.match(later[0], /"sync" page fetches 91 files before it paints, past the 90 it may/);
+
+  // A page no route of which has a limit of its own is held to the one given.
+  assert.equal(fileCountGaps([page('home', 4, 1)], 3, new Map()).length, 1);
+  assert.equal(fileCountGaps([page('home', 4, 1)], 3, new Map([['home', 4]])).length, 0);
 });
 
 test('a page may parse no more than 960 kB before it paints, and only Migration may parse zod', () => {

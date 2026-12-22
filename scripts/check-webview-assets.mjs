@@ -49,9 +49,10 @@
  *    a page listed proves by calling a schema's check there. Forge parsed
  *    1.4 MB before its first step, Home zod for a record id, DataOps zod for a
  *    tab it does not open on;
- *  - and is fetched in no more than PAGE_FIRST_PAINT_FILES files. In a VS
- *    Code webview each file is a request the editor relays, and Home fetched
- *    104 files before it painted, 59 of them under 1 kB;
+ *  - and is fetched in no more than PAGE_FIRST_PAINT_FILES files, or the
+ *    limit PAGE_FIRST_PAINT_FILES_BY_ROUTE gives the page. In a VS Code
+ *    webview each file is a request the editor relays, and Home fetched 104
+ *    files before it painted, 59 of them under 1 kB;
  *  - the list of what each page needs before it paints, which the build
  *    writes (`assets/preload.json`) and the panel's shell links for the
  *    webview to fetch at once, names for each route exactly the files this
@@ -298,29 +299,52 @@ export const PAGE_FIRST_PAINT_BUDGET = 960_000;
  * module, so Home fetched 104 files before it painted, 59 of them under
  * 1 kB, and Sync 148, 67 of them the panel bundle and what it imports up
  * front, the same for every page. What the panel bundle and the pages share
- * up front is one chunk now (vite.config.ts `shell`): Home fetches 40, Sync,
- * the most, 84, and in a headless VS Code Home painted 160 ms sooner, Seed
- * 130 and Sync 130 (medians of three windows, first open).
+ * up front is one chunk now (vite.config.ts `shell`): Home fetches 40, and in
+ * a headless VS Code Home painted 160 ms sooner, Seed 130 and Sync 130
+ * (medians of three windows, first open). Every page but those of
+ * PAGE_FIRST_PAINT_FILES_BY_ROUTE fetches 43 or fewer, Frozen and Compare the
+ * most. One limit for all, set by Sync, let Home climb back to 89.
  */
-export const PAGE_FIRST_PAINT_FILES = 90;
+export const PAGE_FIRST_PAINT_FILES = 45;
 
 /**
- * The pages that fetch more files before they paint than a page may, each
+ * The pages whose first screen fetches more files than PAGE_FIRST_PAINT_FILES,
+ * each with the most it may, five above what it fetches: Sync 85, Autopilot
+ * 63 and DataOps 49. Their first screen draws parts other pages draw too (a
+ * run's results, the automation muted for a run, the checkpoint before one,
+ * a removal's automation), each a chunk the bundler keeps for the pages that
+ * share it.
+ */
+export const PAGE_FIRST_PAINT_FILES_BY_ROUTE = new Map([
+  ['sync', 90],
+  ['autopilot', 68],
+  ['dataops', 54],
+]);
+
+/**
+ * The pages that fetch more files before they paint than they may, each
  * said with how many and how many of those are under 1 kB.
  *
  * @param paints - Each route with the size of each file it fetches before it
  *   paints ({@link routeFirstPaint}'s `sizes`).
  * @param limit - The most a page may fetch, PAGE_FIRST_PAINT_FILES.
- * @returns One sentence per page past the limit.
+ * @param byRoute - The pages with a limit of their own, as
+ *   PAGE_FIRST_PAINT_FILES_BY_ROUTE.
+ * @returns One sentence per page past its limit.
  */
-export function fileCountGaps(paints, limit = PAGE_FIRST_PAINT_FILES) {
+export function fileCountGaps(
+  paints,
+  limit = PAGE_FIRST_PAINT_FILES,
+  byRoute = PAGE_FIRST_PAINT_FILES_BY_ROUTE,
+) {
   return paints
-    .filter(({ sizes }) => sizes.size > limit)
-    .map(({ route, sizes }) => {
+    .map((paint) => ({ ...paint, most: byRoute.get(paint.route) ?? limit }))
+    .filter(({ sizes, most }) => sizes.size > most)
+    .map(({ route, sizes, most }) => {
       const small = [...sizes.values()].filter((size) => size < 1000).length;
       return (
-        `the "${route}" page fetches ${sizes.size} files before it paints, past the ${limit} a ` +
-        `page may, ${small} of them under 1 kB: each is a request the editor relays. Put the ` +
+        `the "${route}" page fetches ${sizes.size} files before it paints, past the ${most} it ` +
+        `may, ${small} of them under 1 kB: each is a request the editor relays. Put the ` +
         'modules the pages share in a group of their own (vite.config.ts codeSplitting)'
       );
     });
@@ -840,7 +864,7 @@ function main() {
         : '') +
       (busiestPage
         ? `; most files before a first paint: ${busiestPage.route} ${busiestPage.files} of ` +
-          `${PAGE_FIRST_PAINT_FILES}`
+          `${PAGE_FIRST_PAINT_FILES_BY_ROUTE.get(busiestPage.route) ?? PAGE_FIRST_PAINT_FILES}`
         : ''),
   );
 }
