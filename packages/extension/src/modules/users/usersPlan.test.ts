@@ -409,6 +409,32 @@ describe('what refuses a run before its first write', () => {
     ]);
   });
 
+  it('refuses a group name a public group and a queue share, whichever row the org reads first, naming both', async () => {
+    const regular = {
+      id: '00G000000000011AAA',
+      developerName: 'Support',
+      type: 'Regular' as const,
+    };
+    const queue = { id: '00G000000000012AAA', developerName: 'Support', type: 'Queue' as const };
+    for (const groups of [
+      [regular, queue],
+      [queue, regular],
+    ]) {
+      const { plan } = await planOf(
+        [{ username: 'jane.qa@acme.com', groups: ['Support'] }],
+        acmeSetup({ groups }),
+      );
+      expect(plan.users[0]?.writes.join).toEqual([]);
+      expect(plan.refusals).toContainEqual({
+        code: 'USERS_TWO_GROUPS',
+        username: 'jane.qa@acme.com',
+        message:
+          'group Support: a public group and a queue have this API name (DeveloperName): rename ' +
+          'one in Setup, or take it out of the file',
+      });
+    }
+  });
+
   it('refuses a permission set whose user license the user’s profile will not give, naming the way out', async () => {
     const setup = acmeSetup({
       permissionSets: [

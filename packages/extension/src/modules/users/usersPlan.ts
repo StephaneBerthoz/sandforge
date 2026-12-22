@@ -636,7 +636,21 @@ export function planUsers(
 
     // Groups and queues.
     for (const name of user.groups ?? []) {
-      const group = state.groups.find((each) => each.name.toLowerCase() === name.toLowerCase());
+      const groups = state.groups.filter((each) => each.name.toLowerCase() === name.toLowerCase());
+      // Two of one name, a public group and a queue: the row the org reads
+      // first chose which, without a word. Whether Salesforce lets them
+      // share a DeveloperName is to prove live; refused, never guessed.
+      if (groups.length > 1) {
+        refusals.push({
+          code: 'USERS_TWO_GROUPS',
+          username: user.username,
+          message:
+            `group ${name}: a public group and a queue have this API name (DeveloperName): ` +
+            'rename one in Setup, or take it out of the file',
+        });
+        continue;
+      }
+      const [group] = groups;
       if (!group) {
         const close = closeNamesOf(name, state.knownNames.groups ?? []);
         refusals.push({

@@ -230,6 +230,7 @@ another profile; USERS_LICENSE, more activations or profiles than the licenses
 have free, or more permission set licenses than their seats, counted on the
 whole plan; USERS_PROFILE_UNKNOWN, USERS_PERMISSION_SET_UNKNOWN,
 USERS_GROUP_UNKNOWN, a name the org does not hold, its close names listed;
+USERS_TWO_GROUPS, a group name a public group and a queue share;
 USERS_PERMISSION_SET_LICENSE, a permission set whose user license the user's
 profile does not give, or whose permission set license the org does not list;
 USERS_EMAILS_NOT_ACCEPTED, USERS_EMAILS_OPEN and
