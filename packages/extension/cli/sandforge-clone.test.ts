@@ -95,7 +95,7 @@ describe('sandforge-clone flag validation', () => {
       return true;
     });
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    // A valid invocation stops at the first org lookup.
+    // A valid invocation stops as it looks its orgs up.
     mockAskSf.mockImplementation(() => {
       throw new Error('sf org display reached');
     });
@@ -225,7 +225,8 @@ describe('sandforge-clone flag validation', () => {
 
     expect(result).toBeInstanceOf(Error);
     expect((result as Error).message).toContain('sf org display reached');
-    expect(mockAskSf).toHaveBeenCalledTimes(1);
+    // The display of each of its two orgs, asked at once, and nothing past it.
+    expect(mockAskSf).toHaveBeenCalledTimes(2);
   });
 });
 

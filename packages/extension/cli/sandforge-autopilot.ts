@@ -46,7 +46,8 @@ import {
   recordWriteHeaders,
   stillRunningOf,
 } from '@sandforge/shared';
-import { loadOrg, makeConn } from './sfSession.js';
+import { loadOrgPair } from './orgPair.js';
+import { makeConn } from './sfSession.js';
 import { isProductionTarget, refuseProductionTarget, typeTarget } from './targetKind.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
@@ -610,8 +611,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   log(`sandforge autopilot  ${args.source} -> ${args.target}`);
   log(`objects: ${args.objects.join(', ')}`);
 
-  const sourceConn = makeConn(await loadOrg(args.source));
-  const targetSession = await loadOrg(args.target);
+  const [sourceSession, targetSession] = await loadOrgPair(args.source, args.target);
+  const sourceConn = makeConn(sourceSession);
   const targetConn = makeConn(targetSession);
   // Refused before the scan on a production org, or one that will not say
   // what it is: nothing keeps what an Autopilot run creates, and its write

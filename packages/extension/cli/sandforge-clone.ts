@@ -48,6 +48,7 @@ import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'nod
 import { basename, join as joinPath, resolve as resolvePath } from 'node:path';
 import type { Connection, DescribeSObjectResult } from 'jsforce';
 import { z } from 'zod';
+import { loadOrgPair } from './orgPair.js';
 import { countRequests, loadOrg, makeConn } from './sfSession.js';
 import { journalDirOf } from './journalDir.js';
 import { SfSessionError } from './sfFailure.js';
@@ -5683,8 +5684,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   // dry run before it kept, never in place of a file that is no plan.
   const rootsPlan = await rootsPlanOf(args, t0);
 
-  const sourceOrg = await loadOrg(args.source);
-  const targetOrg = await loadOrg(args.target);
+  const [sourceOrg, targetOrg] = await loadOrgPair(args.source, args.target);
   /**
    * How the run was set up and let through, as the panel's entry says it: its
    * anonymization, its contact points, its decisions, what fired as it

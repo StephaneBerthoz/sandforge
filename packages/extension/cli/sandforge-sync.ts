@@ -191,6 +191,7 @@ import {
   type BackupTaken,
   type PutBackKept,
 } from '../src/modules/dataops/backupRetention.js';
+import { loadOrgPair } from './orgPair.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { bothRecorders, memoryCreations, syncWrites, watchingCalls } from './syncRecorders.js';
 import { runFileStopOf, type RunFileStop } from './runFileStop.js';
@@ -2317,8 +2318,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const copiedAsHeld = copiedAsHeldLine(args, config.objects, anonymizes);
   if (copiedAsHeld !== undefined) say(copiedAsHeld);
 
-  const sourceConn = makeConn(await loadOrg(args.source));
-  const targetSession = await loadOrg(args.target);
+  const [sourceSession, targetSession] = await loadOrgPair(args.source, args.target);
+  const sourceConn = makeConn(sourceSession);
   const targetConn = makeConn(targetSession);
   // Every request the command sends the target, from its first read to its
   // last write, through each connection it opens to it — the run's and the
