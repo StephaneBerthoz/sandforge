@@ -561,7 +561,11 @@ mask:
   writes there, so that "Call Jean at jean@example.org" names the record's
   made-up person and address; where the run empties the field, the value
   becomes `[REDACTED]`. A name is found as a whole word, whatever its case; a
-  phone by its last eight digits, whatever its layout. A no-break, a narrow
+  phone by its last eight digits, whatever its layout -- spaces, dots,
+  slashes, dashes, en dashes or brackets between its digits, one or several,
+  `0171/1234567`, `06 / 12 34 56 78` --, while a number the record does not
+  hold is read with one space, dot or dash between its digits, and one a
+  slash or an en dash splits stays as read. A no-break, a narrow
   or a thin space, as French typography and a page copied from the web write
   them, is read as a space, and a no-break hyphen as a hyphen: a phone, an
   IBAN or a card pasted so is replaced as when typed, and an amount whose
@@ -607,7 +611,8 @@ mask:
   `Lot 20241105 0001234509`, stay as read --, a number
   written after its country code (`+`), and the name, the
   email or the phone the run wrote over on the record -- a phone in any
-  layout, `04.98.76.54.32` among them, by its last eight digits. An
+  layout, `04.98.76.54.32` and `04/98/76/54/32` among them, by its last
+  eight digits. An
   identifier takes the token of what proved it: a card `[CARD NUMBER]`, never
   `[SSN]`. An IMEI carries a Luhn check digit by construction: run together,
   it is replaced as a card. Any other

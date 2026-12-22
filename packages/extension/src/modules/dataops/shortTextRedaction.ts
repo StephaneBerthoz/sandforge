@@ -55,7 +55,9 @@ import {
 } from '../../core/precheck/paymentIdentifiers.js';
 import {
   REDACTION_TOKENS,
+  heldPhonesIn,
   isContactPointValue,
+  startPast,
   redactText,
   withPlainSeparators,
   withinLength,
@@ -118,6 +120,8 @@ interface Span {
    * value of the record, which take what a long text takes there.
    */
   token?: string;
+  /** For a phone of the record's: where else it may start (`HeldPhone`). */
+  starts?: readonly number[];
 }
 
 /** Whether a French social security number's key is the one its first thirteen characters give. */
@@ -548,6 +552,9 @@ function provenSpans(text: string, known: readonly KnownValue[], names: readonly
     }
     add(match.index, match[0].length, proof === 'phone' ? undefined : REDACTION_TOKENS[proof]);
   }
+  // The record's phone whatever signs split its digits: a slash, an en dash, two spaces.
+  for (const { start, starts, end } of heldPhonesIn(text, phones))
+    spans.push({ start, end, starts });
   for (const value of words) {
     for (const match of text.matchAll(wordsPattern(value.original.trim()))) {
       add(match.index, match[0].length);
@@ -577,8 +584,9 @@ function provenSpans(text: string, known: readonly KnownValue[], names: readonly
   const kept: Span[] = [];
   let at = 0;
   for (const span of spans) {
-    if (span.start < at) continue;
-    kept.push(span);
+    const start = startPast(span, at);
+    if (start === undefined) continue;
+    kept.push({ ...span, start });
     at = span.end;
   }
   return kept;

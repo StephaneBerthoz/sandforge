@@ -198,6 +198,36 @@ describe('redactText', () => {
     }
   });
 
+  it('finds the record’s phone by its digits whatever signs split them: a slash, an en dash, two spaces', () => {
+    const german: KnownValue[] = [
+      { original: '+49 171 1234567', masked: '**********4567', field: 'Phone' },
+    ];
+    for (const written of ['0171/1234567', '0171 / 1234567', '+49 (0)171 / 123 45 67']) {
+      expect(redactText(`Rufen Sie ${written} an`, { known: german, digest }), written).toBe(
+        'Rufen Sie **********4567 an',
+      );
+    }
+    for (const written of [
+      '06/12/34/56/78',
+      '06\u201312\u201334\u201356\u201378',
+      '06  12  34  56  78',
+    ]) {
+      expect(redactText(`Appeler le ${written} demain`, { known: CONTACT, digest }), written).toBe(
+        'Appeler le *************5678 demain',
+      );
+    }
+    // A card written before it, a slash between them, stays a card.
+    expect(
+      redactText('Card 4111 1111 1111 1111 / 06/12/34/56/78', { known: CONTACT, digest }),
+    ).toBe(`Card ${REDACTION_TOKENS.card} / *************5678`);
+  });
+
+  it('leaves a number the record does not hold that a slash splits, a reference or a date', () => {
+    const text = 'Ref 2024/1105/0001, Tel. 0171/7654321, on 06/12/2024 at 14 30.';
+
+    expect(redactText(text, { known: CONTACT, digest })).toBe(text);
+  });
+
   it('writes a fixed token where the run empties the field a value came from', () => {
     const redacted = redactText('Born 1984-03-09, assistant Marie Curry.', {
       known: [
@@ -363,6 +393,14 @@ describe('knownValuesLeftIn', () => {
 
     expect(knownValuesLeftIn(pasted, CONTACT)).toEqual([CONTACT[3]]);
     expect(knownValuesLeftIn(redactText(pasted, { known: CONTACT, digest }), CONTACT)).toEqual([]);
+  });
+
+  it('finds the record’s phone a slash splits, as redact replaces it', () => {
+    const german: KnownValue[] = [{ original: '+49 171 1234567', masked: '**********4567' }];
+    const written = 'Rufen Sie 0171 / 1234567 an';
+
+    expect(knownValuesLeftIn(written, german)).toEqual(german);
+    expect(knownValuesLeftIn(redactText(written, { known: german, digest }), german)).toEqual([]);
   });
 
   it('takes no word within another word, nor a phone within a link, for the value', () => {

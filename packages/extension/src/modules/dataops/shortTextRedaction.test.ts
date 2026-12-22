@@ -110,6 +110,19 @@ describe('redactShortText', () => {
     expect(redact('555-123-4567')).toBe('555-123-4567');
   });
 
+  it('takes the record’s phone whatever signs split its digits: a slash, an en dash, two spaces', () => {
+    const redact = (text: string): string =>
+      redactShortText(text, { known: KNOWN, digest, length: 80 });
+    expect(redact('Tel 04/98/76/54/32')).toBe('Tel +33639981234');
+    expect(redact('Tel 04 / 98 76 54 32')).toBe('Tel +33639981234');
+    expect(redact('Tel 04\u201398\u201376\u201354\u201332')).toBe('Tel +33639981234');
+    expect(redact('Tel 04  98  76  54  32')).toBe('Tel +33639981234');
+    expect(redact('Tel +33 (0)4 98 76 54 32')).toBe('Tel +33639981234');
+    // Split so, a number the record does not hold stays as read.
+    expect(redact('Tel 06/12/34/56/78')).toBe('Tel 06/12/34/56/78');
+    expect(redact('Ref 2024/1105/0001')).toBe('Ref 2024/1105/0001');
+  });
+
   it('reads a no-break, a narrow or a thin space as a space, as a page copied from the web writes them', () => {
     const redact = (text: string): string =>
       redactShortText(text, { known: KNOWN, digest, length: 80 });

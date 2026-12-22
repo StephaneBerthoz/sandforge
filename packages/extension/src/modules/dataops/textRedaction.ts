@@ -229,6 +229,8 @@ interface Found {
   /** Which wins between two found at the same place: lower first. */
   rank: number;
   replacement: string;
+  /** For a phone of the record's: where else it may start ({@link HeldPhone}). */
+  starts?: readonly number[];
 }
 
 /** The record's values, ready to be looked for. */
@@ -355,6 +357,92 @@ function linksOf(text: string): Array<[number, number]> {
 }
 
 /**
+ * Digits with up to three signs between each two of them — a space, a dot, a
+ * slash, a dash, an en dash, a bracket —, a leading `+` and an area code in
+ * brackets with them: where one of the record's phones may stand, in a layout
+ * the shape of a number does not take, "0171/1234567", "0171 / 1234567",
+ * "06–12–34–56–78", "06  12  34  56  78".
+ */
+const DIGITS_AND_SIGNS = /(?<![\p{L}\p{N}+])(?:\+ ?)?\(?\d(?:[ \t./()\-\u2013]{0,3}\d)*/gu;
+
+/**
+ * The most digits a phone number is written with: fifteen, the longest the
+ * international plan gives, and the 0 written in brackets after a country
+ * code, "+49 (0)171".
+ */
+const PHONE_MOST_DIGITS = 16;
+
+/** Where one of the record's phones stands in a text. */
+interface HeldPhone {
+  start: number;
+  /**
+   * Where each of its groups starts, up to the one that holds the first of
+   * its last eight digits: a thing found before it that takes its country or
+   * area code leaves it from the first of them past that thing.
+   */
+  starts: readonly number[];
+  end: number;
+  /** Its last eight digits. */
+  key: string;
+}
+
+/**
+ * Where the record's own phones stand in a text, by their last eight digits,
+ * whatever signs split them ({@link DIGITS_AND_SIGNS}): read by the shape of a
+ * number alone, one written with a slash, an en dash or two spaces stayed in
+ * clear though the record holds it. Each runs back from those eight digits
+ * over its country code, its area code and its trunk prefix, as far as a
+ * phone number runs ({@link PHONE_MOST_DIGITS}), and ends where a group of
+ * digits ends, never at one a letter follows; one in a link, or that reads as
+ * a date, is none.
+ *
+ * @param text - Its spaces and hyphens written as such ({@link withPlainSeparators}).
+ * @param keys - The last eight digits of each of the record's phones.
+ */
+export function heldPhonesIn(text: string, keys: ReadonlySet<string>): HeldPhone[] {
+  if (keys.size === 0) return [];
+  const links = linksOf(text);
+  const inLink = (at: number): boolean => links.some(([start, end]) => at >= start && at < end);
+  const held: HeldPhone[] = [];
+  for (const run of text.matchAll(DIGITS_AND_SIGNS)) {
+    const groups = [...run[0].matchAll(/\d+/g)].map((group): [number, number] => [
+      run.index + group.index,
+      run.index + group.index + group[0].length,
+    ]);
+    // The first group a phone may start at: those before it are the previous one's.
+    let floor = 0;
+    for (let last = 0; last < groups.length; last++) {
+      const end = groups[last][1];
+      if (/[\p{L}\p{N}]/u.test(text.charAt(end))) continue;
+      let first = last;
+      let digits = text.slice(...groups[last]);
+      while (digits.length < 8 && first > floor) digits = text.slice(...groups[--first]) + digits;
+      const key = digits.slice(-8);
+      if (key.length < 8 || !keys.has(key)) continue;
+      let from = first;
+      let count = digits.length;
+      while (
+        from > floor &&
+        count + groups[from - 1][1] - groups[from - 1][0] <= PHONE_MOST_DIGITS
+      ) {
+        from--;
+        count += groups[from][1] - groups[from][0];
+      }
+      // The run's `+`, or the bracket opened before an area code, goes with it.
+      let start = from === 0 ? run.index : groups[from][0];
+      if (text.charAt(start - 1) === '(') start--;
+      const core = groups[first][0];
+      if (inLink(start) || inLink(core)) continue;
+      if (DATE_SHAPES.some((shape) => shape.test(text.slice(start, end)))) continue;
+      const starts = groups.slice(from + 1, first + 1).map(([groupStart]) => groupStart);
+      held.push({ start, starts, end, key });
+      floor = last + 1;
+    }
+  }
+  return held;
+}
+
+/**
  * Whether a text holds one value of the record where redact would find it.
  *
  * @param text - Its spaces and hyphens written as such ({@link withPlainSeparators}).
@@ -367,16 +455,7 @@ function holdsValue(text: string, value: KnownValue): boolean {
     return [...matchesOf(EMAIL_IN_TEXT, text)].some(({ found }) => found.toLowerCase() === address);
   }
   if (isPhoneValue(original)) {
-    const key = phoneKey(original.replace(/\D/g, ''));
-    const links = linksOf(text);
-    return [...matchesOf(NUMBER_IN_TEXT, text)].some(({ index, found }) => {
-      const digits = found.replace(/\D/g, '');
-      return (
-        digits.length >= 8 &&
-        phoneKey(digits) === key &&
-        !links.some(([start, end]) => index >= start && index < end)
-      );
-    });
+    return heldPhonesIn(text, new Set([phoneKey(original.replace(/\D/g, ''))])).length > 0;
   }
   return wordsPattern(original).test(text);
 }
@@ -399,6 +478,20 @@ export function knownValuesLeftIn<V extends KnownValue>(text: string, values: re
   }
   const plain = withPlainSeparators(rest);
   return values.filter((value) => holdsValue(plain, value));
+}
+
+/**
+ * Where a thing found starts once the things placed before it end at `at`:
+ * where it starts, or, for a phone of the record's whose country or area code
+ * one of them took, the first of its groups past them. `undefined` when it
+ * is taken in them.
+ */
+export function startPast(
+  found: { start: number; starts?: readonly number[] },
+  at: number,
+): number | undefined {
+  if (found.start >= at) return found.start;
+  return found.starts?.find((start) => start >= at);
 }
 
 /** Redact a text with no markup in it, or the value of an attribute. */
@@ -443,6 +536,10 @@ function redactPlain(written: string, known: Known, digest: (input: string) => s
     const replacement = numberReplacement(number, before, known, digest, asWritten);
     if (replacement !== undefined) add(index, number.length, 4, replacement);
   }
+  for (const { start, starts, end, key } of heldPhonesIn(text, new Set(known.phones.keys()))) {
+    const replacement = known.phones.get(key);
+    if (replacement !== undefined) found.push({ start, end, rank: 4, replacement, starts });
+  }
   if (found.length === 0) return written;
 
   // The first to start wins, the longest of those, then the surest kind: an
@@ -451,8 +548,9 @@ function redactPlain(written: string, known: Known, digest: (input: string) => s
   let redacted = '';
   let at = 0;
   for (const each of found) {
-    if (each.start < at) continue;
-    redacted += written.slice(at, each.start) + each.replacement;
+    const start = startPast(each, at);
+    if (start === undefined) continue;
+    redacted += written.slice(at, start) + each.replacement;
     at = each.end;
   }
   return redacted + written.slice(at);
