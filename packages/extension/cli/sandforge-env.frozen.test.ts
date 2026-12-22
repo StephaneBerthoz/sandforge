@@ -662,6 +662,49 @@ describe('plan and apply a frozen resource', () => {
     expect(world.org.all('Contact').map((row) => row['Id'])).toContain('003000000000990AAA');
   });
 
+  it('takes back the seed a file gave its name before it loads the frozen resource that took it, which destroy then takes back', async () => {
+    writeFile({
+      version: 1,
+      name: ENV,
+      resources: {
+        claims: {
+          kind: 'seed',
+          seed: 1,
+          objects: [
+            {
+              object: 'Account',
+              count: 3,
+              fields: [
+                {
+                  fieldApiName: 'Name',
+                  ruleType: 'static',
+                  config: { staticValue: 'SFENV seeded' },
+                },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    expect((await apply()).code).toBe(0);
+    expect(named('Account', 'seeded')).toHaveLength(3);
+    writeFile(file());
+
+    const applied = await apply();
+
+    expect(applied.code, applied.said).toBe(0);
+    // A reload purges the loads before it alone: the seed's accounts were
+    // left beside the dataset's, and destroy said all of it was taken back.
+    expect(named('Account', 'seeded')).toEqual([]);
+    expect(named('Account', 'claim')).toHaveLength(2);
+    expect(applied.result.plan.actions.find((a) => a.resource === 'claims')?.why).toContain(
+      'its kind changed from seed to frozen',
+    );
+    const destroyed = await run(['destroy', '--org', 'TGT', '--yes', '--json']);
+    expect(destroyed.code, destroyed.said).toBe(0);
+    expect(world.records('Account')).toEqual([]);
+  });
+
   it('takes it back with destroy, the drawing resource first: the org holds none of it after, the state every resource destroyed', async () => {
     await apply();
 

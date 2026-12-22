@@ -528,10 +528,12 @@ export function replayedCheckpointOf(
 /**
  * Whether a resource the plan replaces converges in one run of its script,
  * as its kind's replace does (`replacesInOneRun`), from what the state holds
- * of it. Not a replay whose live runs replayed another checkpoint than the
- * one the plan resolved: a replay again purges the replays of its own
- * checkpoint alone, and left the older one's records beside the newer's.
- * Those runs are taken back first, by their removal, and it runs anew.
+ * of it. Not one the file gives another kind than the state's: a run of the
+ * new kind takes back nothing the old one wrote. Nor a replay whose live
+ * runs replayed another checkpoint than the one the plan resolved: a replay
+ * again purges the replays of its own checkpoint alone, and left the older
+ * one's records beside the newer's. Those runs are taken back first, by
+ * their own kind's removal, and it runs anew.
  */
 export function replacesInOneRunOf(
   resource: EnvFileResource,
@@ -540,6 +542,7 @@ export function replacesInOneRunOf(
   deps: Pick<EnvStepDeps, 'store' | 'journalDir'>,
 ): boolean {
   if (!replacesInOneRun(resource.kind)) return false;
+  if (kept !== undefined && kept.kind !== resource.kind) return false;
   if (kept === undefined || resource.kind !== 'replay') return true;
   const read = resource.checkpoint.read;
   if (read === undefined || 'refusal' in read) return true;
@@ -1956,6 +1959,11 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
           }
           codes.push(ended.code);
           if (ended.code !== DONE_EXIT && ended.code !== PARTIAL_EXIT) stopAt(step);
+          // The state holds one kind of a resource's runs: another kind runs
+          // once every run of the one before is taken back.
+          else if (!ended.whole && current.resources[step.resource]?.kind !== resource?.kind) {
+            stopAt(step);
+          }
           continue;
         }
 

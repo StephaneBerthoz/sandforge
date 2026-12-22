@@ -579,12 +579,28 @@ export function classifyResources(
       );
     }
     if (asked.has(resource.name)) reasons.push('--replace asks it');
-    if (kind === 'mask') {
-      actions.set(resource.name, maskDraft(resource.name, kept, reasons, input, quick));
-      continue;
+    // A run of another kind takes back nothing of the one before: its runs
+    // are taken back first, as their removal's preview says it can.
+    const kindChanged = kept.kind !== kind;
+    if (kindChanged) {
+      reasons.push(`its kind changed from ${kept.kind} to ${kind}: its runs are taken back first`);
     }
-    if (kind === 'users') {
-      actions.set(resource.name, usersDraft(resource.name, reasons, input, quick));
+    if (kind === 'mask' || kind === 'users') {
+      const draft =
+        kind === 'mask'
+          ? maskDraft(resource.name, kept, reasons, input, quick)
+          : usersDraft(resource.name, reasons, input, quick);
+      const refused = kindChanged ? removalRefusalsOf(held) : [];
+      actions.set(
+        resource.name,
+        refused.length > 0 && draft.refusal === undefined
+          ? {
+              ...draft,
+              refusal: `a removal of its runs would be refused now: ${refused.join(' ')}`,
+              ...codedWith(removalRefusalCodesOf(held, refused)),
+            }
+          : draft,
+      );
       continue;
     }
     const seen = quick ? undefined : driftOf(held);
