@@ -19,6 +19,7 @@ import { CsvPreview } from './CsvPreview';
 import { CsvColumnMapper } from './CsvColumnMapper';
 import { CsvValidationPanel } from './CsvValidationPanel';
 import { SeedRunRemoval } from '../SeedRunRemoval';
+import { hasNotes, SeedObjectNotes } from '../SeedObjectNotes';
 import { KeepContactPointsOption } from '../KeepContactPointsOption';
 import { CopiedAsHeldNotice } from '../../shared/CopiedAsHeldNotice';
 import { ForgeContactPointsResult } from '../../Forge/ForgeContactPointsResult';
@@ -444,6 +445,14 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
                   <Badge variant="error">
                     {t('seed.csv.wizard.failed', { count: csv.executionResult.failedCount })}
                   </Badge>
+                )}
+                {/* The smaller calls a limit of the target's automation cost,
+                    under the counts and apart from the errors, as a seed's
+                    card says them. */}
+                {hasNotes(csv.executionResult) && (
+                  <div className="self-stretch max-w-md mx-auto w-full">
+                    <SeedObjectNotes result={csv.executionResult} testId="csv-notes" />
+                  </div>
                 )}
                 {/* What became of the rows' emails and phone numbers. */}
                 {csv.executionResult.contactPoints && (

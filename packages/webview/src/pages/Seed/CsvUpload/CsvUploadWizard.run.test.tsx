@@ -325,5 +325,21 @@ describe('CsvUploadWizard, once the import is asked to run', () => {
 
     expect(screen.getByText('3 records inserted')).toBeDefined();
     expect(screen.queryByTestId('csv-cancelled')).toBeNull();
+    expect(screen.queryByTestId('csv-notes')).toBeNull();
+  });
+
+  it('says what a limit of the target’s automation cost the import under its counts, apart from its errors', () => {
+    const smaller =
+      'Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a time, 19 calls more.';
+    csvState = executeStep({
+      executionStatus: 'complete',
+      executionResult: { insertedCount: 600, failedCount: 0, errors: [], notes: [smaller] },
+    });
+    render(<CsvUploadWizard onBack={vi.fn()} />);
+
+    expect(screen.getByText('600 records inserted')).toBeDefined();
+    const notes = screen.getByTestId('csv-notes');
+    expect([...notes.querySelectorAll('li')].map((note) => note.textContent)).toEqual([smaller]);
+    expect(notes.className).not.toContain('status-error');
   });
 });

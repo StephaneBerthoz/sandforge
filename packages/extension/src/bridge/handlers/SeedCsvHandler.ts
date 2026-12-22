@@ -75,6 +75,7 @@ import { CsvValidator } from '../../modules/seed/CsvValidator.js';
 import { csvCellValue, csvRowsToSend } from '../../modules/seed/csvCells.js';
 import type { DescribeField } from '../../modules/seed/describeField.js';
 import { BulkDataWriter } from '../../modules/sync/BulkDataWriter.js';
+import { splitAllowanceAnswerOf } from '../../core/common/governorLimit.js';
 import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
 import { writeStops } from '../../core/engine/callLines.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
@@ -137,7 +138,7 @@ function rowsThatFit(
  * extension validates against the live describe metadata (CsvValidator) and
  * writes through BulkDataWriter (REST batches / Bulk API with retry):
  *   seed:csv:validate -> seed:csv:validate:response (CsvValidationResult)
- *   seed:csv:execute  -> seed:csv:execute:response  { insertedCount, failedCount, errors, runId?, contactPoints? }
+ *   seed:csv:execute  -> seed:csv:execute:response  { insertedCount, failedCount, errors, runId?, contactPoints?, notes? }
  * Validation failures are reported on `seed:csv:error`; execute failures on
  * `operation:failed` (same convention as seed:execute / sync:execute).
  *
@@ -860,6 +861,11 @@ export class SeedCsvHandler implements DomainHandler {
               }),
             }
           : {}),
+        // A call the target's automation refuses for a Salesforce limit goes
+        // again smaller, within half of what the gate above read the org has
+        // left past the import's own requests; its result says what it cost.
+        splitOnLimits: true,
+        ...splitAllowanceAnswerOf(api),
       });
 
       // A row the check found a misread cell in, sent on with Proceed Anyway,
@@ -923,6 +929,11 @@ export class SeedCsvHandler implements DomainHandler {
         }
       }
       const failedCount = outcomes.length - insertedCount;
+      // What a limit of the target's automation cost the import: the smaller
+      // calls it sent, and the rows it left refused for want of them.
+      const notes = writer.limitNotes(parsed.objectApiName, [
+        parsed.externalIdField ? 'upsert' : 'insert',
+      ]);
       const reached = failedCount === 0 ? 'success' : insertedCount > 0 ? 'partial' : 'failure';
       /** How the import ended: one stopped short is never a success. */
       const ended = cancelled && reached === 'success' ? 'partial' : reached;
@@ -1001,6 +1012,7 @@ export class SeedCsvHandler implements DomainHandler {
         ...(keptAll && created > 0 ? { runId: operationId } : {}),
         ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}),
         ...(contactPointsSaid ? { contactPoints: contactPointsSaid } : {}),
+        ...(notes.length > 0 ? { notes } : {}),
       };
       if (cancelled) {
         // Ended the way a cancelled Sync or Seed ends: aborted in the registry

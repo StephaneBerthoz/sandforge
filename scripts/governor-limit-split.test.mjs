@@ -32,8 +32,9 @@ import ts from 'typescript';
  * BulkDataWriter, which Sync, Frozen, the CSV import, the clone from another
  * org and Realtime write through, splits only once built with
  * `splitOnLimits`: a writer that splits needs a gate that bounds the calls it
- * may cost and a result that says them, which a Sync run's alone have. The
- * files that build one so are listed too (`SPLITTING_CONSTRUCTORS`), and held
+ * may cost and a result that says them, which a Sync run's and a CSV
+ * import's have. The files that build one so are listed too
+ * (`SPLITTING_CONSTRUCTORS`), and held
  * to the code. Any other file that names `splitOnLimits` is wrong, however
  * it is written: a first gate read `splitOnLimits: true` in the call alone,
  * and let `{ …, splitOnLimits }`, `splitOnLimits: enabled`, `(true)` and deps
@@ -56,8 +57,8 @@ import ts from 'typescript';
  * - a default export, or a function held in an exported object;
  * - a writer handed back in an object, through `?:`, under `as`, or assigned
  *   to a name after its declaration and then returned.
- * None of these is in the two listed files today: they export no function
- * that hands a writer out.
+ * None of these is in the listed files today: they export no function that
+ * hands a writer out.
  *
  * A file this gate names wrongly is the gate's mistake: write the code that
  * misled it as a sample of the test of the same kind below, and narrow the
@@ -129,7 +130,7 @@ export const WRITERS = [
     writes:
       'the REST calls of Sync, Frozen, the CSV import, the clone and Realtime, and the rows a ' +
       'Bulk API job of theirs was refused for a limit, sent again by REST: split only for the ' +
-      'writers built with `splitOnLimits` (`SPLITTING_CONSTRUCTORS`), Sync’s',
+      'writers built with `splitOnLimits` (`SPLITTING_CONSTRUCTORS`), Sync’s and the CSV import’s',
   },
   {
     module: 'Sync',
@@ -179,16 +180,17 @@ export const WRITERS = [
 
 /**
  * The files that build a BulkDataWriter which splits a call a limit refused
- * (`splitOnLimits`): a Sync run's, the panel's and the command line's, whose
- * gate bounds the smaller calls by what the target has left and whose result
- * says what they cost. Frozen, the CSV import, the clone from another org
- * and Realtime build theirs without it: none hands its writer such a bound
- * or says the cost, and Realtime builds a writer for each write, which would
- * pay the refused call, the record on its own and the halves every time.
+ * (`splitOnLimits`): a Sync run's, the panel's and the command line's, and a
+ * CSV import's, whose gate bounds the smaller calls by what the target has
+ * left and whose result says what they cost. Frozen, the clone from another
+ * org and Realtime build theirs without it: none hands its writer such a
+ * bound or says the cost, and Realtime builds a writer for each write, which
+ * would pay the refused call, the record on its own and the halves every time.
  */
 export const SPLITTING_CONSTRUCTORS = [
   'packages/extension/cli/sandforge-sync.ts',
   'packages/extension/src/bridge/handlers/SyncOpsHandler.ts',
+  'packages/extension/src/bridge/handlers/SeedCsvHandler.ts',
 ];
 
 /** What a BulkDataWriter's construction says to split on limits. */
@@ -549,7 +551,7 @@ test('every writer of records of Seed, Sync, Frozen and Autopilot is listed, and
   assert.deepEqual(offendersOf(WRITERS, sourceFiles(), readFromRoot), []);
 });
 
-test('BulkDataWriter splits a call a limit refused for a Sync run’s writers alone, the panel’s and the command line’s', () => {
+test('BulkDataWriter splits a call a limit refused for the writers whose gate bounds the smaller calls alone: a Sync run’s and a CSV import’s', () => {
   assert.deepEqual(
     splittingConstructorOffenders(SPLITTING_CONSTRUCTORS, sourceFiles(), readFromRoot),
     [],

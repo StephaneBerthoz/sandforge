@@ -1838,9 +1838,8 @@ describe("a Sync run's write into a target whose trigger passes a Salesforce lim
   }
 
   /**
-   * The writer Frozen, the CSV import, the clone from another org and
-   * Realtime build over `org`, with what `extra` sets: without
-   * `splitOnLimits`.
+   * The writer Frozen, the clone from another org and Realtime build over
+   * `org`, with what `extra` sets: without `splitOnLimits`.
    */
   function writerOver(org: ReturnType<typeof limitOrg>, extra: Partial<BulkDataWriterDeps> = {}) {
     const logged: string[] = [];
@@ -1896,7 +1895,7 @@ describe("a Sync run's write into a target whose trigger passes a Salesforce lim
     };
   }
 
-  it('sends a REST call a limit refused no more once built without splitOnLimits, as Frozen, the CSV import, the clone and Realtime build it: the refusal stays as the org gave it', async () => {
+  it('sends a REST call a limit refused no more once built without splitOnLimits, as Frozen, the clone and Realtime build it: the refusal stays as the org gave it', async () => {
     const org = limitOrg();
     const { writer, logged } = writerOver(org);
 

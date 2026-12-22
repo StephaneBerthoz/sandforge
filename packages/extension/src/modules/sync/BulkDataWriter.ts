@@ -211,11 +211,11 @@ export interface BulkDataWriterDeps {
    * limit goes again smaller, and the rows a Bulk API job's chunk was refused
    * so go again through REST (`sendSplittingOnLimits`), each call no larger
    * than the REST API's 200. Set by the writers of a Sync run, the panel's
-   * and the command line's, whose gate bounds the calls it may cost
-   * (`limitSmallerCallsBy`) and whose result says them (`limitNotes`).
-   * Absent, a write goes in calls of its batch size and a refusal for a
-   * limit stays as the org gave it: a Frozen load, a CSV import, a clone
-   * from another org and a Realtime session hand their writers no such
+   * and the command line's, and of a CSV import, whose gate bounds the calls
+   * it may cost (`limitSmallerCallsBy`, `splitAllowance`) and whose result
+   * says them (`limitNotes`). Absent, a write goes in calls of its batch size
+   * and a refusal for a limit stays as the org gave it: a Frozen load, a
+   * clone from another org and a Realtime session hand their writers no such
    * bound, and a Realtime session builds one for each write, which would pay
    * the refused call, the record on its own and the halves again every time.
    */

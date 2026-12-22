@@ -17,7 +17,11 @@ vi.mock('../../core/common/sforceLimitParser.js', () => ({
 }));
 
 /** The writer the handler builds: what each test makes it answer. */
-const writer = vi.hoisted(() => ({ insert: vi.fn(), upsert: vi.fn() }));
+const writer = vi.hoisted(() => ({
+  insert: vi.fn(),
+  upsert: vi.fn(),
+  limitNotes: vi.fn(() => []),
+}));
 const validator = vi.hoisted(() => ({ validate: vi.fn() }));
 
 vi.mock('../../modules/sync/BulkDataWriter.js', async (importOriginal) => ({

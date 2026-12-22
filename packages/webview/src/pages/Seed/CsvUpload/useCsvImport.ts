@@ -58,6 +58,11 @@ export interface CsvExecutionResult {
    * neutralized, field by field, or written as the file holds them.
    */
   contactPoints?: ForgeContactPointsReport;
+  /**
+   * What a limit of the target's automation cost the import, each a sentence
+   * of its own: the smaller calls it sent, and the rows it left refused.
+   */
+  notes?: string[];
 }
 
 /** Return type of the useCsvImport hook. */
