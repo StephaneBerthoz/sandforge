@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { keptUnderDeactivated, leftByRemovalOf, type DeactivatedHoldReads } from './undeletableHold.js';
+import {
+  keptUnderDeactivated,
+  leftByRemovalOf,
+  type DeactivatedHoldReads,
+} from './undeletableHold.js';
 
 const ACCOUNT_1 = '001000000000001AAA';
 const ACCOUNT_2 = '001000000000002AAA';

@@ -39,7 +39,10 @@ describe('a mapping whose write is cut short', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sandforge-mapping-cut-'));
     tmpDirs.push(dir);
     const store = () =>
-      new SasReferenceIdMappingStore(dir, { guard: new SasPathGuard(repoRoot), orgId: '00D-target' });
+      new SasReferenceIdMappingStore(dir, {
+        guard: new SasPathGuard(repoRoot),
+        orgId: '00D-target',
+      });
     await store().persist(new Map([['Account-000001', '001000000000001AAA']]), {
       created: [{ objectApiName: 'Account', referenceIds: ['Account-000001'] }],
       startedAt: new Date('2026-12-01T10:00:00.000Z'),

@@ -1239,7 +1239,10 @@ describe('FrozenDatasetHandler', () => {
         await handler.handle(buildMsg('frozen:verify', { targetOrgId: 'org-a' }));
         fs.writeFileSync(
           path.join(sasDir, 'dataset', 'data', 'Account.json'),
-          JSON.stringify({ objectApiName: 'Account', records: [{ referenceId: 'A9', fields: {} }] }),
+          JSON.stringify({
+            objectApiName: 'Account',
+            records: [{ referenceId: 'A9', fields: {} }],
+          }),
         );
         vi.mocked(deps.broker.postToWebview).mockClear();
         await handler.handle(buildMsg('frozen:verify', { targetOrgId: 'org-a' }));
@@ -1251,7 +1254,9 @@ describe('FrozenDatasetHandler', () => {
         expect(extractedSince.manifestPath).toBeUndefined();
         expect(extractedSince.contractPath).toBe(path.join(sasDir, 'counting-contract.org-a.json'));
         expect(
-          posted(deps, 'frozen:load:progress').map((line) => (line.payload as { message: string }).message),
+          posted(deps, 'frozen:load:progress').map(
+            (line) => (line.payload as { message: string }).message,
+          ),
         ).toContain(
           'The dataset was extracted again since this load: the load is verified by its counting ' +
             'contract alone, its presence keys and person accounts are not checked, and the new ' +

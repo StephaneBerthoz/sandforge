@@ -5948,9 +5948,15 @@ export class FrozenDatasetHandler implements DomainHandler {
       // the verdict went into the new dataset's manifest. Verified by the
       // load's counting contract alone, and said so.
       const now = lastRun ? await frozenDatasetDigest(lastRun.datasetDir).catch(() => '') : '';
-      const extractedSince = lastRun?.datasetDigest !== undefined && now !== '' && now !== lastRun.datasetDigest;
+      const extractedSince =
+        lastRun?.datasetDigest !== undefined && now !== '' && now !== lastRun.datasetDigest;
       if (extractedSince) {
-        throttledProgress({ phase: 'verify', status: 'done', progress: 0, message: EXTRACTED_SINCE });
+        throttledProgress({
+          phase: 'verify',
+          status: 'done',
+          progress: 0,
+          message: EXTRACTED_SINCE,
+        });
       }
       // A replay's records are told by its checkpoint converted again, as the
       // replay asked: its person accounts' contacts are checked with them.

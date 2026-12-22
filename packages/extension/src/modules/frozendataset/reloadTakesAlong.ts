@@ -57,7 +57,11 @@ export class ReloadTakesAlongError extends Error {
       );
     }
     const named =
-      deleted.length > 0 && cut.length > 0 ? 'hang from or name' : cut.length > 0 ? 'name' : 'hang from';
+      deleted.length > 0 && cut.length > 0
+        ? 'hang from or name'
+        : cut.length > 0
+          ? 'name'
+          : 'hang from';
     super(
       `${said.join(' ')} Nothing was written. Give the records they ${named} identity keys too, ` +
         'so that the reload finds them again, or take the load back first with a removal, then ' +
@@ -131,7 +135,12 @@ export async function foundUnderThePurge(
   if (purged.size === 0 || foundByObject.size === 0) return [];
   const along = new Map<string, { keys: Set<string>; under: Set<string>; lookups?: Set<string> }>();
   /** Note a found record under `entry`: its object, and ` ->` after it for one cut loose. */
-  const note = (entry: string, id: string, under: readonly string[], lookups?: readonly string[]): void => {
+  const note = (
+    entry: string,
+    id: string,
+    under: readonly string[],
+    lookups?: readonly string[],
+  ): void => {
     const was = along.get(entry) ?? {
       keys: new Set<string>(),
       under: new Set<string>(),

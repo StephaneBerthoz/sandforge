@@ -192,7 +192,9 @@ export async function findByKeys(
   const recordsByTuple = new Map<string, KeyedRecord[]>();
   for (const { record } of keyed) {
     const values = keyFields.map((f, i) =>
-      types[i] === 'reference' ? (mapping.get(String(record.fields[f])) ?? record.fields[f]) : record.fields[f],
+      types[i] === 'reference'
+        ? (mapping.get(String(record.fields[f])) ?? record.fields[f])
+        : record.fields[f],
     );
     const tuple = tupleOf(values, types);
     recordsByTuple.set(tuple, [...(recordsByTuple.get(tuple) ?? []), record]);

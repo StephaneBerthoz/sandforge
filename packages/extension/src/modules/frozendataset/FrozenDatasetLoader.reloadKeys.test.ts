@@ -168,7 +168,6 @@ function keyedOrg() {
       return {
         orgAccess: {
           query: vi.fn(query),
-          count: vi.fn(async (_org: string, soql: string) => (await query(_org, soql)).length),
           describe: vi.fn(async (_org: string, objectApiName: string) => {
             const described = DESCRIBES[objectApiName];
             if (!described) throw new Error(`sObject ${objectApiName} not found`);
@@ -242,9 +241,10 @@ describe('a Frozen reload that finds a record again but not what its lookup name
     await expect(
       new FrozenDatasetLoader(deps).planLoad({ ...options, reload: true }),
     ).rejects.toBeInstanceOf(ReloadTakesAlongError);
-    const outcome = await new FrozenDatasetLoader(deps)
-      .load({ ...options, reload: true })
-      .then((report) => report.status, (err: unknown) => err);
+    const outcome = await new FrozenDatasetLoader(deps).load({ ...options, reload: true }).then(
+      (report) => report.status,
+      (err: unknown) => err,
+    );
 
     expect(outcome).toBeInstanceOf(ReloadTakesAlongError);
     expect((outcome as Error).message).toBe(
@@ -281,7 +281,7 @@ describe('a Frozen reload that finds a record again but not what its lookup name
 });
 
 describe('a Frozen reload of records that share an identity key', () => {
-  it('finds each again apart, keeps them all and their children under each, and still names them as the load\'s', async () => {
+  it("finds each again apart, keeps them all and their children under each, and still names them as the load's", async () => {
     // Matched on one account, the second was purged, both contacts went
     // under the first, and the account kept was no longer named as created.
     const dataset = ds({
@@ -294,7 +294,10 @@ describe('a Frozen reload of records that share an identity key', () => {
         'Contact-000002': { LastName: 'Renard', AccountId: 'Account-000002' },
       },
     });
-    const { org, deps, options } = await loadedOnce({ identityKeys: { Account: ['Name'] } }, dataset);
+    const { org, deps, options } = await loadedOnce(
+      { identityKeys: { Account: ['Name'] } },
+      dataset,
+    );
     const accounts = org.rows('Account').map((account) => account.Id);
 
     const report = await new FrozenDatasetLoader(deps).load({ ...options, reload: true });
@@ -305,11 +308,14 @@ describe('a Frozen reload of records that share an identity key', () => {
       ['Perrin', accounts[0]],
       ['Renard', accounts[1]],
     ]);
-    const last = (await deps.mappingStore.recordedLoads()).at(-1);
+    const store = new SasReferenceIdMappingStore(deps.sasDir, {
+      guard: new SasPathGuard(repoRoot),
+    });
+    const last = (await store.recordedLoads()).at(-1);
     expect(loadRecordsLeft(last!).find((o) => o.objectApiName === 'Account')?.ids).toHaveLength(2);
   });
 
-  it('inserts those the target holds fewer of, and gives none of the target\'s records to two', async () => {
+  it("inserts those the target holds fewer of, and gives none of the target's records to two", async () => {
     const twoNamed = ds({
       Account: {
         'Account-000001': { Name: 'Atlas Conseil' },
@@ -408,7 +414,10 @@ describe('a Frozen reload keyed on a lookup or a date', () => {
 
     const outcome = await new FrozenDatasetLoader({ ...keyed, mappingStore: deps.mappingStore })
       .load({ ...options, reload: true })
-      .then((report) => report.status, (err: unknown) => err);
+      .then(
+        (report) => report.status,
+        (err: unknown) => err,
+      );
 
     expect(outcome).toBeInstanceOf(LoadConfigError);
     expect((outcome as Error).message).toBe(
@@ -421,9 +430,10 @@ describe('a Frozen reload keyed on a lookup or a date', () => {
 
     // The way out it names: keyed on text, the reload goes through.
     const onText = org.deps({ identityKeys: { Account: ['Name'], Contact: ['LastName'] } });
-    const report = await new FrozenDatasetLoader({ ...onText, mappingStore: deps.mappingStore }).load(
-      { ...options, reload: true },
-    );
+    const report = await new FrozenDatasetLoader({
+      ...onText,
+      mappingStore: deps.mappingStore,
+    }).load({ ...options, reload: true });
     expect(report.status).toBe('completed');
   });
 });
@@ -461,6 +471,8 @@ describe('a Frozen reload over a load holding records the configuration deactiva
       IsActive__c: false,
       AccountId: account.Id,
     });
-    expect(said.join('\n')).toContain('kept, as records it deactivates hang from them: Account (1)');
+    expect(said.join('\n')).toContain(
+      'kept, as records it deactivates hang from them: Account (1)',
+    );
   });
 });

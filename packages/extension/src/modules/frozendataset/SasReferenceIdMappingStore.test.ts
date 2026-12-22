@@ -39,7 +39,10 @@ describe('SasReferenceIdMappingStore', () => {
   it('names a mapping cut short, and what to do, rather than failing on its JSON', async () => {
     const dir = makeTmpDir();
     const store = () =>
-      new SasReferenceIdMappingStore(dir, { guard: new SasPathGuard(repoRoot), orgId: '00D-target' });
+      new SasReferenceIdMappingStore(dir, {
+        guard: new SasPathGuard(repoRoot),
+        orgId: '00D-target',
+      });
     await store().persist(new Map([['Account-000001', '001000000000001AAA']]), {
       created: [{ objectApiName: 'Account', referenceIds: ['Account-000001'] }],
       startedAt: new Date(),

@@ -2517,7 +2517,9 @@ export class FrozenDatasetLoader {
         if (underDeactivated.length > 0) {
           leftInPlace +=
             ' — kept, as records it deactivates hang from them: ' +
-            underDeactivated.map(([objectApiName, count]) => `${objectApiName} (${count})`).join(', ');
+            underDeactivated
+              .map(([objectApiName, count]) => `${objectApiName} (${count})`)
+              .join(', ');
         }
         try {
           // What the target's automation made for the loads replaced goes

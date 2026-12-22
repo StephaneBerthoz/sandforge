@@ -85,9 +85,21 @@ describe('findByKeys', () => {
 const CONTACT: TargetObjectDescribe = {
   name: 'Contact',
   fields: [
-    { name: 'LastName', type: 'string', createable: true, nillable: false, defaultedOnCreate: false },
+    {
+      name: 'LastName',
+      type: 'string',
+      createable: true,
+      nillable: false,
+      defaultedOnCreate: false,
+    },
     { name: 'Birthdate', type: 'date', createable: true, nillable: true, defaultedOnCreate: false },
-    { name: 'LastSeen__c', type: 'datetime', createable: true, nillable: true, defaultedOnCreate: false },
+    {
+      name: 'LastSeen__c',
+      type: 'datetime',
+      createable: true,
+      nillable: true,
+      defaultedOnCreate: false,
+    },
     {
       name: 'AccountId',
       type: 'reference',
@@ -100,7 +112,12 @@ const CONTACT: TargetObjectDescribe = {
 };
 
 describe('findByKeys, as the target types its fields', () => {
-  const contact = { Id: '003000000000001AAA', LastName: 'Perrin', Birthdate: '1980-03-01', AccountId: ATLAS_1 };
+  const contact = {
+    Id: '003000000000001AAA',
+    LastName: 'Perrin',
+    Birthdate: '1980-03-01',
+    AccountId: ATLAS_1,
+  };
   const perrin = (fields: Record<string, unknown>) => [{ referenceId: 'Contact-000001', fields }];
 
   it('names a lookup by the id of the record it names, and a date unquoted', async () => {
@@ -149,7 +166,9 @@ describe('uncomparableKey', () => {
   });
 
   it('lets text, dates, lookups and fields the describe does not name be keys', () => {
-    expect(uncomparableKey('Contact', ['LastName', 'Birthdate', 'AccountId', 'Gone__c'], CONTACT)).toBeUndefined();
+    expect(
+      uncomparableKey('Contact', ['LastName', 'Birthdate', 'AccountId', 'Gone__c'], CONTACT),
+    ).toBeUndefined();
     expect(uncomparableKey('Contact', ['LastSeen__c'], undefined)).toBeUndefined();
   });
 });
