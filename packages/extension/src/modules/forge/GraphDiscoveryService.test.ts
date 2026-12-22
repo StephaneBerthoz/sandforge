@@ -296,6 +296,32 @@ describe('GraphDiscoveryService', () => {
       );
     });
 
+    it('counts the tasks and events the org archived with the others, and none deleted', async () => {
+      // As a run reads them: counted without, an account whose tasks are all
+      // archived was drawn with no task, and its clone took them.
+      vi.mocked(deps.describeObject).mockImplementation(async (_orgId, objectName) =>
+        objectName === 'Account'
+          ? makeAccountDescribe([
+              {
+                childSObject: 'Task',
+                field: 'WhatId',
+                relationshipName: 'Tasks',
+                isCascadeDelete: false,
+              },
+            ])
+          : { ...makeContactDescribe(), name: objectName },
+      );
+
+      await service.discover(createConfig({ objectSoqlFilters: { Task: "Status = 'Completed'" } }));
+
+      expect(deps.queryCount).toHaveBeenCalledWith(
+        'src-org',
+        "SELECT COUNT() FROM Task WHERE (Status = 'Completed') AND IsDeleted = false",
+        undefined,
+        { all: true },
+      );
+    });
+
     it('counts the records a query chooses to clone by its WHERE, no more than its LIMIT, and keeps the root when it chooses none', async () => {
       // Sent with no filter, as the panel sends a query read as records, its
       // root was counted as every record of the object.

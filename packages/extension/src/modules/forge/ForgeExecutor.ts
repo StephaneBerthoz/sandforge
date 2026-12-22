@@ -125,6 +125,7 @@ import {
 import { bringsItsParentAlone, scopeOfTheRun } from './stages/ParentsBrought.js';
 import { sayWhatIsLeftOut } from './stages/LeftOutOfScope.js';
 import { leaveOutRootsNotRead } from './stages/RootsRead.js';
+import { sayArchivedActivities } from './stages/ArchivedActivities.js';
 import { OrphanExpander } from './stages/OrphanExpander.js';
 import {
   OPPORTUNITY_LINE_OBJECT,
@@ -7507,14 +7508,16 @@ export class ForgeExecutor {
   }
 
   /**
-   * Whether a clone of the whole org reads `objectApiName` with its archived
-   * rows: a task or an event, which an org archives a year after it is done,
-   * and `query` then no longer answers. Read and counted through `queryAll`
-   * (`ReadOptions.all`), the deleted rows left out by the statement
-   * (`filterOf`). Any other run reads them as it always did.
+   * Whether a run reads `objectApiName` with its archived rows: a task or an
+   * event, which an org archives a year after it is done, and `query` then no
+   * longer answers. Read and counted through `queryAll` (`ReadOptions.all`),
+   * the deleted rows left out by the statement (`filterOf`). A clone of the
+   * whole org has no other read of them; any other run whose deps have no
+   * cursor reads what `query` answers.
    */
   private readsArchived(state: ExecutionState, objectApiName: string): boolean {
-    return state.config.stream?.everything === true && ARCHIVED_ACTIVITIES.has(objectApiName);
+    if (!ARCHIVED_ACTIVITIES.has(objectApiName)) return false;
+    return state.config.stream?.everything === true || this.deps.queryPages !== undefined;
   }
 
   /**
@@ -10815,7 +10818,7 @@ export class ForgeExecutor {
       cut = true;
       state.truncatedObjects.add(objectApiName);
     };
-    const rows = await this.readWholeRows(state, soql, truncated);
+    const rows = await this.readWholeRows(state, objectApiName, soql, truncated);
     if (cut && state.config.stream?.everything === true) {
       throw new WholeReadPastBoundError(objectApiName, state.config.stream.wholeReadBound);
     }
@@ -10825,19 +10828,28 @@ export class ForgeExecutor {
   /** The rows of {@link readWhole}, `truncated` told when a bound cut them short. */
   private async readWholeRows(
     state: ExecutionState,
+    objectApiName: string,
     soql: string,
     truncated: () => void,
   ): Promise<Record<string, unknown>[]> {
     const { stream } = state.config;
     const pageSize = stream?.pageSize;
-    if (pageSize === undefined || !this.deps.queryPages) {
+    const options = this.readOptionsOf(state, objectApiName);
+    if ((pageSize === undefined && !options) || !this.deps.queryPages) {
       return this.deps.queryRecords(state.sourceOrgId, soql, truncated);
     }
     const most =
       (stream?.everything === true ? stream.wholeReadBound : stream?.ceiling) ??
       FORGE_QUERY_MAX_RECORDS;
     const rows: Record<string, unknown>[] = [];
-    const pages = pagesOfStatement(this.deps, state.sourceOrgId, soql, pageSize);
+    const pages = pagesOfStatement(
+      this.deps,
+      state.sourceOrgId,
+      soql,
+      pageSize,
+      undefined,
+      options,
+    );
     try {
       for await (const page of pages) {
         rows.push(...page);
@@ -13077,7 +13089,7 @@ export class ForgeExecutor {
     const query = buildNodeQuery({
       node,
       fieldInfos: fields,
-      extraWhere: state.config.objectSoqlFilters?.[node.objectApiName],
+      extraWhere: this.filterOf(state, node.objectApiName),
       fieldsLeftOut: state.config.fieldExclusions[node.objectApiName],
       ...scopeOfTheRun(state, CATALOG_OBJECTS),
       under: new Set([parent]),
@@ -13252,7 +13264,7 @@ export class ForgeExecutor {
           objectApiName: parent,
           selectFields: selectFields.length > 0 ? selectFields : ['Id'],
           ids,
-          extraWhere: config.objectSoqlFilters?.[parent],
+          extraWhere: this.filterOf(state, parent),
         }),
         `which the ${objectApiName} records read after it cannot be written without`,
       );
@@ -13628,7 +13640,7 @@ export class ForgeExecutor {
       objectApiName: parent,
       selectFields: selectFields.length > 0 ? selectFields : ['Id'],
       ids: wanted.ids,
-      extraWhere: config.objectSoqlFilters?.[parent],
+      extraWhere: this.filterOf(state, parent),
     });
     this.holdTheRootsReading(state, parent, statements.length);
     let read: Record<string, unknown>[];
@@ -13637,8 +13649,7 @@ export class ForgeExecutor {
         room > 0
           ? cappedQuery(statements, room, { byIdCount: statements.length })
           : { kind: 'query', statements, byIdCount: statements.length },
-        (soql) =>
-          this.deps.queryRecords(state.sourceOrgId, soql, () => state.truncatedObjects.add(parent)),
+        (soql) => this.readWholeOf(state, parent, soql, () => state.truncatedObjects.add(parent)),
         undefined,
         () => state.cappedObjects.add(parent),
       );
@@ -13969,6 +13980,9 @@ export class ForgeExecutor {
         await leaveOutRootsNotRead(state, node.objectApiName, records.length, (soql) =>
           this.deps.queryRecords(sourceOrgId, soql),
         );
+      }
+      if (config.stream?.everything !== true) {
+        sayArchivedActivities(state.errors, node.objectApiName, records);
       }
       this.keepWhatStatusesNeed(state, node, records, reached);
       const heldBack = this.holdBackWhatExclusionsCost(
@@ -16475,7 +16489,7 @@ export class ForgeExecutor {
       }
       const objectApiName = node.objectApiName;
       const fields = [...fieldInfos];
-      const extraWhere = config.objectSoqlFilters?.[objectApiName];
+      const extraWhere = this.filterOf(state, objectApiName);
       // Matched, never cloned, as when the catalog's read met it.
       const keep = async (rows: Record<string, unknown>[]): Promise<Record<string, unknown>[]> => {
         if (objectApiName === PRICEBOOK_OBJECT && state.standardPricebookId) {
@@ -16601,7 +16615,7 @@ export class ForgeExecutor {
       const again = await this.fieldsReadAgain(state, node);
       if (!again) continue;
       const { fields } = again;
-      const extraWhere = config.objectSoqlFilters?.[objectApiName];
+      const extraWhere = this.filterOf(state, objectApiName);
       const statements: string[] = [];
       if (named.size > 0) {
         const selectFields = fieldsToSelect(fields, config.fieldExclusions[objectApiName]);
@@ -16707,7 +16721,7 @@ export class ForgeExecutor {
           ? cappedQuery(statements, room, { byIdCount: statements.length })
           : { kind: 'query', statements, byIdCount: statements.length },
         (soql) =>
-          this.deps.queryRecords(state.sourceOrgId, soql, () =>
+          this.readWholeOf(state, objectApiName, soql, () =>
             state.truncatedObjects.add(objectApiName),
           ),
         undefined,

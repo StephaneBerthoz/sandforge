@@ -9,6 +9,7 @@ import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlV
 import { personalFieldsOfMode } from '../dataops/everyPersonalField.js';
 import { personalFieldsWithKeys } from './uniquePersonalFields.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { ARCHIVED_ACTIVITIES } from '../../core/removal/tableIds.js';
 import { logger } from '../../logger.js';
 import { isExcludedFromCopy } from './excludedObjects.js';
 import { neverClonedRootKind, neverClonedRootWords } from './neverClonedRoot.js';
@@ -302,7 +303,11 @@ function rootsQueryCounted(
  * records sends no filter of its WHERE: counted as a table, its root was
  * every record of the object.
  */
-function countStatementOf(config: ForgeConfig, objectName: string, depth: number): string {
+function countStatementOf(
+  config: ForgeConfig,
+  objectName: string,
+  depth: number,
+): { soql: string; options?: { all: true } } {
   const conditions: string[] = [];
   if (depth === 0 && isCountedById(config)) {
     conditions.push(`Id = '${sanitizeSoqlValue(config.recordId ?? '')}'`);
@@ -311,9 +316,16 @@ function countStatementOf(config: ForgeConfig, objectName: string, depth: number
   if (roots?.where) conditions.push(`(${roots.where})`);
   const filter = entryOf(config.objectSoqlFilters, objectName);
   if (filter) conditions.push(`(${filter})`);
-  return `SELECT COUNT() FROM ${assertSoqlIdentifier(objectName)}${
-    conditions.length > 0 ? ` WHERE ${conditions.join(' AND ')}` : ''
-  }`;
+  // Counted as a run reads them, the activities the org archived with the
+  // others: an account whose tasks are all archived was drawn with none.
+  const all = ARCHIVED_ACTIVITIES.has(objectName);
+  if (all) conditions.push('IsDeleted = false');
+  return {
+    soql: `SELECT COUNT() FROM ${assertSoqlIdentifier(objectName)}${
+      conditions.length > 0 ? ` WHERE ${conditions.join(' AND ')}` : ''
+    }`,
+    ...(all ? { options: { all } } : {}),
+  };
 }
 
 /**
@@ -639,7 +651,7 @@ export class GraphDiscoveryService {
         wave.map(async ([objectName, depth]): Promise<WaveResult> => {
           let countError: string | undefined = undefined;
           let countRefused = false;
-          const countSoql = countStatementOf(config, objectName, depth);
+          const count = countStatementOf(config, objectName, depth);
           try {
             const [describe, recordCount] = await Promise.all([
               untilCancelled(
@@ -649,7 +661,10 @@ export class GraphDiscoveryService {
                 signal,
               ),
               untilCancelled(
-                () => this.deps.queryCount(config.sourceOrgId, countSoql, signal),
+                () =>
+                  count.options
+                    ? this.deps.queryCount(config.sourceOrgId, count.soql, signal, count.options)
+                    : this.deps.queryCount(config.sourceOrgId, count.soql, signal),
                 signal,
               ).catch((e: unknown) => {
                 if (e instanceof DiscoveryCancelled) throw e;

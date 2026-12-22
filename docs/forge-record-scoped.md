@@ -29,6 +29,11 @@ brings them, each under its parent.` Records the clone reads another way — the
 child cases of a case, when both are the account's — are cloned, and their
 lookup is set.
 
+Tasks and events are read with those the org archived, which a query no longer
+answers: through `queryAll`, `IsDeleted = false` keeping the recycle bin out.
+The run says how many of those it read are archived, and a filter
+`IsArchived = false` on the object leaves them out.
+
 The catalog is the other exception to "children through reverse-lookup". A price
 book, a product, a selling model, a price, or a category products are
 assigned to and the catalog that holds it, that the clone only reaches

@@ -223,9 +223,13 @@ function fakeOrgs(schema: Schema, options: FakeOrgOptions = {}) {
   const holder: { executor?: ForgeExecutor } = {};
 
   const select = (soql: string): Row[] => {
+    // No row of this org is deleted: what a read of tasks or events, the
+    // archived ones among them, says of the recycle bin leaves none out.
     const match =
       /^SELECT (.+?) FROM (\w+)(?: WHERE Id > '(\w+)')?( ORDER BY Id)?(?: LIMIT (\d+))?$/.exec(
-        soql,
+        soql
+          .replace('(IsDeleted = false) AND Id > ', 'Id > ')
+          .replace(' WHERE (IsDeleted = false)', ''),
       );
     // A scoped read: the fake org of the scoped tests reads it.
     if (!match) return selectRows(tablesOf(schema), soql);
