@@ -13,7 +13,12 @@ import { isSettableField, type ForgeGraph } from '@sandforge/shared';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import { logger } from '../../../logger.js';
 import type { ExecutionObjectError, FieldInfo, ForgeExecutorDeps } from '../ForgeExecutor.js';
-import { leftOutStatements, type InClause, type LeftOutRows } from '../ScopedSoqlBuilder.js';
+import {
+  leftOutCounts,
+  leftOutStatements,
+  type InClause,
+  type LeftOutRows,
+} from '../ScopedSoqlBuilder.js';
 import type { ForgeStageConfig } from './ForgeStageConfig.js';
 import { scopeOfTheRun, type ScopeOfARun } from './ParentsBrought.js';
 import { CATALOG_OBJECTS, buildNodeQuery } from './ScopeResolver.js';
@@ -53,27 +58,49 @@ function holds(term: InClause): (row: Readonly<Record<string, unknown>>) => bool
   };
 }
 
+/**
+ * Most `SELECT COUNT()` the rows one object leaves out for a parent outside
+ * the clone are asked: past it, the run says it could not count them.
+ */
+const MAX_PARENT_COUNTS = 50;
+
 /** The run's note of the rows left out for a parent outside the clone, or nothing when there is none. */
 export async function leftOutForAParent(
   input: LeftOutInput,
 ): Promise<ExecutionObjectError | undefined> {
   const { objectApiName, leftOut, records, filter, count } = input;
   if (!leftOut) return undefined;
+  const fields = leftOut.held.map((term) => term.field).join(' or ');
+  const objects = [...new Set(leftOut.held.flatMap((term) => term.objects))].join(' or ');
   let left = 0;
   let exact = true;
   try {
-    const statements = leftOutStatements(objectApiName, leftOut, filter);
+    const { parts, disjoint } = leftOutCounts(objectApiName, leftOut, filter);
+    const asked = parts.reduce((sum, part) => sum + part.plus.length + part.minus.length, 0);
+    if (asked > MAX_PARENT_COUNTS) {
+      throw new Error(`${asked} counts would be asked, past ${MAX_PARENT_COUNTS}`);
+    }
     const counts: number[] = [];
-    for (const statement of statements) counts.push(await count(statement));
-    // Under one lookup, no two statements count the same row; under several,
-    // two may, and the largest is what is sure.
-    exact = statements.length === 1 || leftOut.under.length === 1;
+    for (const { plus, minus } of parts) {
+      let n = 0;
+      for (const statement of plus) n += await count(statement);
+      for (const statement of minus) n -= await count(statement);
+      counts.push(n);
+    }
+    exact = disjoint || parts.length === 1;
     left = exact ? counts.reduce((sum, n) => sum + n, 0) : Math.max(...counts);
   } catch (err) {
     logger.warn(
       `[forge] the records of ${objectApiName} left out for a parent outside the clone could not be counted: ${extractErrorMessage(err)}`,
     );
-    return undefined;
+    // Said all the same: a run that says nothing reads as one that left nothing out.
+    return noteOf(
+      objectApiName,
+      'left out, not counted',
+      `The ${objectApiName} records under the records cloned that name, in ${fields}, a record ` +
+        `outside the clone could not be counted: any such record was left out, as it cannot be ` +
+        `written without it. A clone that starts from those ${objects} records brings them.`,
+    );
   }
   const under = leftOut.under.map(holds);
   const inside = leftOut.held.map(holds);
@@ -82,8 +109,6 @@ export async function leftOutForAParent(
   ).length;
   if (left <= 0) return undefined;
   const one = left === 1;
-  const fields = leftOut.held.map((term) => term.field).join(' or ');
-  const objects = [...new Set(leftOut.held.flatMap((term) => term.objects))].join(' or ');
   return noteOf(
     objectApiName,
     `${exact ? '' : 'at least '}${left} left out`,

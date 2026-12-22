@@ -1,4 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
+import { MAX_STATEMENT_URI_CHARS, uriLength } from '../../../core/common/wideRead.js';
+import { selectRows, type FakeRow } from '../../../test/fakeSoql.js';
 import type { LeftOutRows } from '../ScopedSoqlBuilder.js';
 import {
   leftOutForAParent,
@@ -89,15 +91,96 @@ describe('leftOutForAParent', () => {
     expect(several?.samples[0].recordSummary).toBe('AccountContactRelation: at least 2 left out');
   });
 
-  it('asks nothing when the read leaves nothing out, and logs a count the org refuses', async () => {
+  it('asks nothing when the read leaves nothing out, and says it could not count when the org refuses', async () => {
     const count = vi.fn(async () => {
       throw new Error('QUERY_TIMEOUT');
     });
 
     expect(await note({ leftOut: undefined, count })).toBeUndefined();
     expect(count).not.toHaveBeenCalled();
-    expect(await note({ count })).toBeUndefined();
+    expect((await note({ count }))?.samples).toEqual([
+      {
+        recordSummary: 'AccountContactRelation: left out, not counted',
+        messages: [
+          'The AccountContactRelation records under the records cloned that name, in AccountId, ' +
+            'a record outside the clone could not be counted: any such record was left out, as ' +
+            'it cannot be written without it. A clone that starts from those Account records ' +
+            'brings them.',
+        ],
+      },
+    ]);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('QUERY_TIMEOUT'));
+  });
+});
+
+describe('leftOutForAParent, with more records in scope than a statement can name', () => {
+  // An account with six hundred contacts: written out, their ids alone take
+  // more than a query URI holds.
+  const ACCOUNT = '001000000000001AAA';
+  const OTHER_ACCOUNT = '001000000000002AAA';
+  const contactIds = (n: number) =>
+    Array.from({ length: n }, (_, i) => `003${String(i + 1).padStart(12, '0')}AAA`);
+  const contacts = contactIds(600);
+  const ofTheAccount = (ids: readonly string[]): LeftOutRows => ({
+    under: [
+      { field: 'AccountId', ids: new Set([ACCOUNT]) },
+      { field: 'ContactId', ids: new Set(ids) },
+    ],
+    held: [
+      { field: 'AccountId', ids: new Set([ACCOUNT]), objects: ['Account'] },
+      { field: 'ContactId', ids: new Set(ids), objects: ['Contact'] },
+    ],
+    catalog: [],
+  });
+  const relation = (n: number, AccountId: string, ContactId: string): FakeRow => ({
+    Id: `07k${String(n).padStart(12, '0')}AAA`,
+    AccountId,
+    ContactId,
+  });
+  const tables = {
+    AccountContactRelation: [
+      relation(1, ACCOUNT, contacts[0]),
+      relation(2, ACCOUNT, contacts[599]),
+      // A contact of the account's relation to another account.
+      relation(3, OTHER_ACCOUNT, contacts[599]),
+      // The account's relations to two contacts of another account.
+      relation(4, ACCOUNT, '003000000009998AAA'),
+      relation(5, ACCOUNT, '003000000009999AAA'),
+      // Nothing of the clone's.
+      relation(6, OTHER_ACCOUNT, '003000000009999AAA'),
+    ],
+  };
+  const records = tables.AccountContactRelation.slice(0, 2);
+
+  it('counts what it leaves out in statements that each fit a query URI', async () => {
+    const asked: string[] = [];
+    const said = await leftOutForAParent({
+      objectApiName: 'AccountContactRelation',
+      leftOut: ofTheAccount(contacts),
+      records,
+      count: async (soql) => {
+        asked.push(soql);
+        return selectRows(tables, soql).length;
+      },
+    });
+
+    expect(said?.samples[0].recordSummary).toBe('AccountContactRelation: 3 left out');
+    expect(asked.length).toBeGreaterThan(1);
+    for (const soql of asked) expect(uriLength(soql)).toBeLessThanOrEqual(MAX_STATEMENT_URI_CHARS);
+  });
+
+  it('says it could not count, and asks nothing, when the counts would take too many requests', async () => {
+    const count = vi.fn(async () => 0);
+
+    const said = await leftOutForAParent({
+      objectApiName: 'AccountContactRelation',
+      leftOut: ofTheAccount(contactIds(20_000)),
+      records,
+      count,
+    });
+
+    expect(count).not.toHaveBeenCalled();
+    expect(said?.samples[0].recordSummary).toBe('AccountContactRelation: left out, not counted');
   });
 });
 

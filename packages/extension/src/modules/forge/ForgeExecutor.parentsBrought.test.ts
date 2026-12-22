@@ -157,7 +157,14 @@ function graphOf(...objects: string[]): ForgeGraph {
 async function clone(
   graph: ForgeGraph,
   options: ExecuteOptions,
-  { tables = sourceRows() }: { tables?: Record<string, FakeRow[]> } = {},
+  {
+    tables = sourceRows(),
+    refused = () => false,
+  }: {
+    tables?: Record<string, FakeRow[]>;
+    /** The counts the source refuses. */
+    refused?: (soql: string) => boolean;
+  } = {},
 ) {
   const inserted: Record<string, Array<Record<string, unknown>>> = {};
   const asked: string[] = [];
@@ -172,6 +179,7 @@ async function clone(
     },
     countRecords: async (_org, soql) => {
       asked.push(soql);
+      if (refused(soql)) throw new Error('QUERY_TIMEOUT');
       return selectRows(tables, soql).length;
     },
     insertRecords: async (_org, object, rows) => {
@@ -317,6 +325,52 @@ describe('ForgeExecutor, the records a clone leaves out for a parent outside it'
     // The way out it names: from the deal, the partner's role comes with it.
     const fromTheDeal = await clone(DEAL_GRAPH(), FROM_THE_DEAL);
     expect(fromTheDeal.names('OpportunityContactRole')).toContain('role partner');
+  });
+
+  it('says how many relations it leaves out of an account with more contacts than a statement can name', async () => {
+    const tables = sourceRows();
+    for (let i = 3; i <= 601; i++) {
+      tables.Contact.push({
+        Id: `003${String(i).padStart(12, '0')}AAA`,
+        Name: `contact ${i}`,
+        AccountId: ACCOUNT_A,
+      });
+    }
+
+    const { names, notes, asked } = await clone(
+      graphOf('Account', 'Contact', 'AccountContactRelation'),
+      FROM_THE_ACCOUNT,
+      { tables },
+    );
+
+    expect(names('Contact')).toHaveLength(600);
+    expect(names('AccountContactRelation')).toEqual(['R1']);
+    expect(notes('AccountContactRelation')).toEqual([
+      '2 AccountContactRelation records under the records cloned were left out: each names, in ' +
+        'AccountId or ContactId, a record outside the clone, which it cannot be written without. ' +
+        'A clone that starts from those Account or Contact records brings them.',
+    ]);
+    expect(
+      asked.filter((soql) => soql.startsWith('SELECT COUNT() FROM AccountContactRelation')),
+    ).not.toHaveLength(0);
+  });
+
+  it('says it could not count the relations it leaves out when the org refuses the count', async () => {
+    const { notes, summary } = await clone(
+      graphOf('Account', 'Contact', 'AccountContactRelation'),
+      FROM_THE_ACCOUNT,
+      {
+        refused: (soql) => soql.startsWith('SELECT COUNT() FROM AccountContactRelation'),
+      },
+    );
+
+    expect(notes('AccountContactRelation')).toEqual([
+      'The AccountContactRelation records under the records cloned that name, in AccountId or ' +
+        'ContactId, a record outside the clone could not be counted: any such record was left ' +
+        'out, as it cannot be written without it. A clone that starts from those Account or ' +
+        'Contact records brings them.',
+    ]);
+    expect(finishedRunStatus(summary)).toBe('success');
   });
 
   it('counts none, and says nothing, when no record is left out', async () => {

@@ -616,6 +616,12 @@ function narrowingTerm(term: InClause, ids: Iterable<string>): string {
   return ` AND (${term.field} IN (${values}))`;
 }
 
+/** `field NOT IN (...)` for one lookup held to its ids. */
+function notInTerm(term: InClause): string {
+  const values = [...term.ids].map((id) => `'${sanitizeSoqlValue(id)}'`).join(', ');
+  return `${term.field} NOT IN (${values})`;
+}
+
 /** Whether every row `clause` selects is one `narrowing` holds already: the same field, among its ids. */
 function implies(clause: InClause, narrowing: InClause): boolean {
   if (clause.field !== narrowing.field) return false;
@@ -793,10 +799,7 @@ export function leftOutStatements(
   leftOut: LeftOutRows,
   extraWhere?: string,
 ): string[] {
-  const outside = leftOut.held.map((term) => {
-    const values = [...term.ids].map((id) => `'${sanitizeSoqlValue(id)}'`).join(', ');
-    return `${term.field} NOT IN (${values})`;
-  });
+  const outside = leftOut.held.map(notInTerm);
   return packInClauses(
     {
       prefix: `SELECT COUNT() FROM ${assertSoqlIdentifier(objectApiName)} WHERE `,
@@ -809,6 +812,89 @@ export function leftOutStatements(
     },
     leftOut.under,
   );
+}
+
+/** How to count the rows a read left out: see {@link leftOutCounts}. */
+export interface LeftOutCounts {
+  /** Each part counts the sum of what its `plus` statements count, less what its `minus` ones do. */
+  parts: Array<{ plus: string[]; minus: string[] }>;
+  /** Whether no row is counted by two parts: the parts add up. Otherwise the largest is what is sure. */
+  disjoint: boolean;
+}
+
+/**
+ * The counts of the rows a read left out (`leftOut`): those of
+ * {@link leftOutStatements}, under one lookup or in one statement adding up.
+ *
+ * Those write the ids in scope out, as `NOT IN`, in every statement: past
+ * some five hundred — an account's contacts — they took more than a query URI
+ * holds, the count threw, and the run said nothing of what it left out. Then
+ * the rows under each lookup are counted apart: all of them, less those whose
+ * required lookups land in scope, counted by lists of the ids in scope that
+ * fit, which no two lists count twice.
+ *
+ * @throws Error when not even that leaves a statement room.
+ */
+export function leftOutCounts(
+  objectApiName: string,
+  leftOut: LeftOutRows,
+  extraWhere?: string,
+): LeftOutCounts {
+  let statements: string[];
+  try {
+    statements = leftOutStatements(objectApiName, leftOut, extraWhere);
+  } catch {
+    return countedApart(objectApiName, leftOut, extraWhere);
+  }
+  // Under one lookup, no two statements count the same row; under several, two may.
+  if (statements.length === 1 || leftOut.under.length === 1) {
+    return { parts: [{ plus: statements, minus: [] }], disjoint: true };
+  }
+  return { parts: statements.map((soql) => ({ plus: [soql], minus: [] })), disjoint: false };
+}
+
+/** {@link leftOutCounts} of each lookup the rows are under, apart. */
+function countedApart(
+  objectApiName: string,
+  leftOut: LeftOutRows,
+  extraWhere?: string,
+): LeftOutCounts {
+  const prefix = `SELECT COUNT() FROM ${assertSoqlIdentifier(objectApiName)} WHERE `;
+  const fixed =
+    leftOut.catalog.map((term) => narrowingTerm(term, term.ids)).join('') +
+    (extraWhere ? ` AND (${extraWhere})` : '');
+  const room = MAX_STATEMENT_URI_CHARS - uriLength(`${prefix}()${fixed}`);
+  const count = (clause: InClause, suffix: string): string[] =>
+    packInClauses({ prefix, suffix: suffix + fixed, wrap: true, objectApiName }, [clause]);
+  // A row under a lookup lands in scope through it: only the others hold it.
+  const holding = leftOut.under.map((clause) =>
+    leftOut.held.filter((term) => !implies(clause, term)),
+  );
+  const parts = leftOut.under.map((clause, i) => {
+    const outside = holding[i].map(notInTerm);
+    try {
+      return {
+        plus: count(clause, outside.length > 0 ? ` AND (${outside.join(' OR ')})` : ''),
+        minus: [],
+      };
+    } catch {
+      return {
+        plus: count(clause, ''),
+        minus: narrowingSuffixes(holding[i], room / 2, objectApiName).flatMap((suffix) =>
+          count(clause, suffix),
+        ),
+      };
+    }
+  });
+  // A row under two lookups is counted under each, unless every lookup that
+  // holds the rows under one is held already by the other: an account's
+  // relation under the account, and a contact's under the contact.
+  const apart = (i: number, j: number): boolean =>
+    holding[j].length > 0 && holding[j].every((term) => implies(leftOut.under[i], term));
+  const disjoint = leftOut.under.every((_, i) =>
+    leftOut.under.every((__, j) => i >= j || apart(i, j) || apart(j, i)),
+  );
+  return { parts, disjoint };
 }
 
 /** The error a statement with no room left for a single Id is refused with. */

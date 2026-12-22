@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { ScopedSoqlBuilder, leftOutStatements } from './ScopedSoqlBuilder.js';
-import type { ScopableField } from './ScopedSoqlBuilder.js';
+import { ScopedSoqlBuilder, leftOutCounts, leftOutStatements } from './ScopedSoqlBuilder.js';
+import type { LeftOutRows, ScopableField } from './ScopedSoqlBuilder.js';
 import { RecordScopeCache } from './RecordScopeCache.js';
 import type { ForgeGraphEdge, ForgeGraphNode } from '@sandforge/shared';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
@@ -1231,6 +1231,49 @@ describe('ScopedSoqlBuilder', () => {
         "SELECT COUNT() FROM Quote__c WHERE (Contact__c IN ('003000000000001AAA')) AND " +
           "(Account__c NOT IN ('001000000000001AAA')) AND (Book__c IN ('01s000000000001AAA'))",
       ]);
+    });
+
+    it('counts the rows under each lookup apart when the ids in scope are too many to write out', () => {
+      const ids = (prefix: string, n: number) =>
+        new Set(Array.from({ length: n }, (_, i) => `${prefix}${String(i).padStart(15, '0')}`));
+      const account = ids('001', 1);
+      const contacts = ids('003', 600);
+      const relations: LeftOutRows = {
+        under: [
+          { field: 'AccountId', ids: account },
+          { field: 'ContactId', ids: contacts },
+        ],
+        held: [
+          { field: 'AccountId', ids: account, objects: ['Account'] },
+          { field: 'ContactId', ids: contacts, objects: ['Contact'] },
+        ],
+        catalog: [],
+      };
+
+      expect(() => leftOutStatements('AccountContactRelation', relations)).toThrow(/no room/);
+      const { parts, disjoint } = leftOutCounts('AccountContactRelation', relations);
+      // Under the account: all its relations, less those of a contact in scope,
+      // three lists of them. Under the contacts: those at another account.
+      expect(parts.map(({ plus, minus }) => [plus.length, minus.length])).toEqual([
+        [1, 3],
+        [2, 0],
+      ]);
+      expect(disjoint).toBe(true);
+      for (const soql of parts.flatMap(({ plus, minus }) => [...plus, ...minus])) {
+        expect(uriLength(soql)).toBeLessThanOrEqual(MAX_STATEMENT_URI_CHARS);
+      }
+
+      // Under two lookups that hold nothing of each other, a row may be under both.
+      const twice = leftOutCounts('Visit__c', {
+        under: [
+          { field: 'Contact__c', ids: ids('003', 2) },
+          { field: 'Site__c', ids: ids('a0S', 2) },
+        ],
+        held: [{ field: 'Account__c', ids: ids('001', 600), objects: ['Account'] }],
+        catalog: [],
+      });
+      expect(twice.parts).toHaveLength(2);
+      expect(twice.disjoint).toBe(false);
     });
 
     it('keeps carrying a narrowing that fits in the statement it always did', () => {

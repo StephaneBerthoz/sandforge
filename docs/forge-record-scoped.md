@@ -701,7 +701,10 @@ filter, and says it among its notes, without changing its status: `2
 OpportunityContactRole records under the records cloned were left out: each
 names, in OpportunityId or ContactId, a record outside the clone, which it
 cannot be written without. A clone that starts from those Opportunity or Contact
-records brings them.`
+records brings them.` Past a few hundred records in scope, as an account's
+contacts, the count takes several requests. When the source refuses one, or the
+counts would take more than fifty requests for one object, the note says that
+those records could not be counted, and that any of them was left out.
 
 ## A record whose required parent is outside the graph
 
