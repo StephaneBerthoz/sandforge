@@ -2257,6 +2257,7 @@
       "inOrg": "組織内の行数",
       "inBackup": "バックアップ内の行数",
       "notCounted": "未集計",
+      "archived": "Salesforce がアーカイブしたレコードも含まれ、実行時に一緒にマスクされます: {{objects}}。",
       "shortfall": "バックアップに含まれる分を超える行は元に戻せません: {{objects}}。",
       "confirmShortfall": "一度マスクすると、次のレコードはリストアでも元に戻せません:",
       "stoppedAtCap": "{{rows}} (上限で停止)",

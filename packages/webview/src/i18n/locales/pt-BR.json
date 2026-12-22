@@ -2438,6 +2438,7 @@
       "inOrg": "Linhas na org",
       "inBackup": "Linhas no backup",
       "notCounted": "Não contado",
+      "archived": "Entre eles há registros arquivados pelo Salesforce, e a execução também os mascara: {{objects}}.",
       "shortfall": "Mascarado de vez além do que o backup contém: {{objects}}.",
       "confirmShortfall": "Depois de mascarados, uma restauração nunca poderá trazer estes registros de volta:",
       "stoppedAtCap": "{{rows}} (parou no limite)",

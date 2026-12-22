@@ -392,6 +392,25 @@ describe('applyDryRun', () => {
     );
   });
 
+  it('says how many of the tasks a masking would write over the org archived', async () => {
+    const flows = runners({
+      previewMasking: vi.fn(async () => ({
+        objects: [
+          { objectApiName: 'Task', records: 30, archived: 12, fields: ['Description'] },
+          { objectApiName: 'Contact', records: 6, fields: ['Email'] },
+        ],
+        records: 36,
+      })),
+    });
+
+    const run = await orchestratorOf(flows, true).execute(nightly(), {}, 'manual');
+
+    expect(said(run)['Mask'].text).toContain(
+      '30 of Task, 12 of them archived by the org, which a run masks too (Description); ' +
+        '6 of Contact (Email)',
+    );
+  });
+
   it('goes where the run would go: a Condition that does not hold passes over every step after it', async () => {
     const flows = runners({ compare: vi.fn(async () => comparison(0)) });
 

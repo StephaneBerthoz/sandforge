@@ -76,6 +76,16 @@ import { orgSession } from '../../modules/dataops/RecordRemoval.js';
 import { AutomaticMaskingPlans } from './automaticMaskingPlans.js';
 import { RUN_CANCELLED } from '../../modules/forge/forgeAudit.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import {
+  LIVE_ROWS,
+  archivedAmong,
+  byIdReads,
+  countArchived,
+  liveRowsOf,
+  maskedRowsOf,
+  rowsById,
+  throughArchive,
+} from '../../modules/dataops/archivedActivities.js';
 import { queryAll, queryAllBounded } from '../../core/common/soqlQueryHelper.js';
 import type { BoundedRecords } from '../../core/common/soqlQueryHelper.js';
 import {
@@ -425,9 +435,6 @@ class BackupNotWholeError extends Error {
     this.name = 'BackupNotWholeError';
   }
 }
-
-/** What a read through the recycle bin keeps to: the live rows. */
-const LIVE_ROWS = 'IsDeleted = false';
 
 /**
  * The column every group of a checkpoint's wide read carries, which every
@@ -1212,9 +1219,10 @@ async function maskingPage(
   afterId: string | undefined,
   where?: string,
 ): Promise<BoundedRecords<Record<string, unknown>>> {
+  const rows = rowsOfTheRun(maskedRowsOf(objectApiName, where), afterId);
   return queryAllBounded<Record<string, unknown>>(
-    conn,
-    `SELECT ${fields} FROM ${objectApiName}${rowsOfTheRun(where, afterId)} ORDER BY Id LIMIT ${pageSize}`,
+    throughArchive(conn, objectApiName),
+    `SELECT ${fields} FROM ${objectApiName}${rows} ORDER BY Id LIMIT ${pageSize}`,
     pageSize,
   );
 }
@@ -1243,12 +1251,6 @@ function rowsOfTheRun(where: string | undefined, afterId: string | undefined): s
 function filterOf(payload: { where?: string }): string | undefined {
   const where = payload.where?.trim();
   return where ? where : undefined;
-}
-
-/** `where`, kept to the live rows of a read through the recycle bin. */
-function liveRowsOf(where: string | undefined): string {
-  const filter = where?.trim();
-  return filter ? `(${assertSoqlWhere(filter)}) AND ${LIVE_ROWS}` : LIVE_ROWS;
 }
 
 /**
@@ -2266,8 +2268,8 @@ export class DataOpsHandler implements DomainHandler {
     afterId?: string,
     where?: string,
   ): Promise<number> {
-    const answer = await conn.query(
-      `SELECT COUNT() FROM ${objectApiName}${rowsOfTheRun(where, afterId)}`,
+    const answer = await throughArchive(conn, objectApiName).query(
+      `SELECT COUNT() FROM ${objectApiName}${rowsOfTheRun(maskedRowsOf(objectApiName, where), afterId)}`,
     );
     const total: unknown = answer.totalSize;
     if (typeof total !== 'number' || !Number.isInteger(total) || total < 0) {
@@ -4758,6 +4760,12 @@ export class DataOpsHandler implements DomainHandler {
           noteStorageWritten(payload.orgId, { [safeObj]: brought.undeleted });
         }
 
+        /** What the org holds of the rows, read by Id before a write and after it. */
+        const heldReads = byIdReads(
+          async (...read: [string, { scanAll?: boolean }?]) =>
+            conn.query<Record<string, unknown>>(...read),
+          safeObj,
+        );
         type JsforceResult = { success: boolean; id?: string; errors?: Array<{ message: string }> };
         failure.batchSize = RESTORE_BATCH_SIZE;
         let successCount = 0;
@@ -4796,16 +4804,7 @@ export class DataOpsHandler implements DomainHandler {
           // the restore was asked to write every row back.
           let toWrite = cleaned;
           if (payload.rewriteAll !== true) {
-            const diff = await rowsToRestore(
-              {
-                query: async (soql) => {
-                  const answer = await conn.query<Record<string, unknown>>(soql);
-                  return { totalSize: answer.totalSize, records: answer.records };
-                },
-              },
-              safeObj,
-              cleaned,
-            );
+            const diff = await rowsToRestore(heldReads, safeObj, cleaned);
             if (diff.unread !== undefined) {
               this.deps.log(
                 `[WARN] Rollback on ${safeObj}: the org's values could not be read, so ` +
@@ -4855,7 +4854,7 @@ export class DataOpsHandler implements DomainHandler {
           // Read again, by Id, what the org said it saved: a before-save Flow,
           // a trigger or a field update answers success and holds another value.
           const after = await heldAfterWrite(
-            { query: async (soql) => conn.query<Record<string, unknown>>(soql) },
+            heldReads,
             safeObj,
             arr.flatMap((r, at) => (r.success && toWrite[at] ? [toWrite[at]] : [])),
           );
@@ -5169,6 +5168,7 @@ export class DataOpsHandler implements DomainHandler {
         objects: [...fields.keys()],
         ...(wheres.size > 0 ? { wheres } : {}),
         fields,
+        scanAll: archivedAmong(fields.keys()),
       },
       options.origin,
       options.stop,
@@ -5536,9 +5536,11 @@ export class DataOpsHandler implements DomainHandler {
         this.maskingRules(w.objectName, w.objectRules),
         this.maskingRules(w.objectName, w.personRules),
       );
+      const archived = await countArchived(conn, w.tally.objectApiName, w.where);
       objects.push({
         objectApiName: w.tally.objectApiName,
         records: w.tally.total,
+        ...(archived !== undefined ? { archived } : {}),
         fields: [...new Set(rules.map((rule) => rule.fieldApiName))].filter((f) => f !== 'Id'),
       });
     }
@@ -5910,6 +5912,8 @@ export class DataOpsHandler implements DomainHandler {
           ...(options.select !== undefined
             ? { fields: new Map([[entry.objectApiName, options.select]]) }
             : {}),
+          // A masking reads the archived activities; a backup in slices, what a backup holds.
+          ...(set.kind === 'masking' ? { scanAll: archivedAmong([entry.objectApiName]) } : {}),
           slice: {
             setId: set.setId,
             index: slice.index,
@@ -5962,19 +5966,20 @@ export class DataOpsHandler implements DomainHandler {
     onRequest: () => void,
   ): Promise<string[]> {
     const unread: string[] = [];
-    const count = async (soql: string): Promise<number> => {
-      const answer = await conn.query(soql);
-      onRequest();
-      return typeof answer.totalSize === 'number' ? answer.totalSize : 0;
-    };
     for (const entry of set.objects) {
+      const where = maskedRowsOf(entry.objectApiName, entry.where);
+      const count = async (soql: string): Promise<number> => {
+        const answer = await throughArchive(conn, entry.objectApiName).query(soql);
+        onRequest();
+        return typeof answer.totalSize === 'number' ? answer.totalSize : 0;
+      };
       try {
         const ranges = entry.slices.filter((s) => !s.late && s.lastId !== undefined);
         const lastEnd = ranges.at(-1)?.lastId;
         const tail = await count(
           lastEnd !== undefined
-            ? tailCountStatement(entry.objectApiName, entry.where, lastEnd)
-            : `SELECT COUNT() FROM ${entry.objectApiName}${rowsOfTheRun(entry.where, undefined)}`,
+            ? tailCountStatement(entry.objectApiName, where, lastEnd)
+            : `SELECT COUNT() FROM ${entry.objectApiName}${rowsOfTheRun(where, undefined)}`,
         );
         if (tail > 0) {
           entry.tailLeft = tail;
@@ -5985,13 +5990,13 @@ export class DataOpsHandler implements DomainHandler {
         const since = set.serverStartedAt;
         if (lastEnd === undefined || since === undefined) continue;
         const late = await count(
-          lateCountStatement(entry.objectApiName, entry.where, since, { untilId: lastEnd }),
+          lateCountStatement(entry.objectApiName, where, since, { untilId: lastEnd }),
         );
         if (late === 0) continue;
         for (const slice of ranges) {
           if (slice.lastId === undefined) continue;
           const left = await count(
-            lateCountStatement(entry.objectApiName, entry.where, slice.readSince ?? since, {
+            lateCountStatement(entry.objectApiName, where, slice.readSince ?? since, {
               ...(slice.afterId !== undefined ? { afterId: slice.afterId } : {}),
               untilId: slice.lastId,
             }),
@@ -7269,8 +7274,9 @@ export class DataOpsHandler implements DomainHandler {
             }
             if (usageAtStop()) return 'stopped';
             const part = ids.slice(i, i + MASKING_BATCH_SIZE);
-            const rows = await queryAll<Record<string, unknown>>(
+            const rows = await rowsById(
               conn,
+              safeObj,
               `SELECT ${fields} FROM ${safeObj} WHERE Id IN (${part.map((id) => `'${id}'`).join(', ')})`,
             );
             noteApiUsage(`dataops:anonymize query ${safeObj}`);
@@ -7742,8 +7748,9 @@ export class DataOpsHandler implements DomainHandler {
           const part = unconfirmed.slice(i, i + MASKING_BATCH_SIZE);
           tally.readBack = (tally.readBack ?? 0) + part.length;
           const ids = part.map((row) => `'${row.id}'`).join(', ');
-          const rows = await queryAll<Record<string, unknown>>(
+          const rows = await rowsById(
             conn,
+            safeObj,
             `SELECT ${fields} FROM ${safeObj} WHERE Id IN (${ids})`,
           );
           noteApiUsage(`dataops:anonymize query ${safeObj}`);
@@ -7779,8 +7786,9 @@ export class DataOpsHandler implements DomainHandler {
           }
           if (usageAtStop()) break;
           const ids = retry.slice(i, i + MASKING_BATCH_SIZE);
-          const rows = await queryAll<Record<string, unknown>>(
+          const rows = await rowsById(
             conn,
+            safeObj,
             `SELECT ${fields} FROM ${safeObj} WHERE Id IN (${ids.map((id) => `'${id}'`).join(', ')})`,
           );
           noteApiUsage(`dataops:anonymize query ${safeObj}`);
@@ -8290,9 +8298,12 @@ export class DataOpsHandler implements DomainHandler {
         // A backup held to a filter holds the rows under it, not the object:
         // it covers a run held to that filter, and no other.
         const filtered = held?.where !== undefined && held.where !== where;
+        // Said before the run writes them: a query typed in the org leaves them out.
+        const archived = await countArchived(conn, objectApiName, where);
         objects.push({
           objectApiName,
           count,
+          ...(archived !== undefined ? { archived } : {}),
           backedUp: filtered ? 0 : (held?.recordCount ?? 0),
           truncated: !filtered && held?.truncated === true,
           ...(held?.stoppedAt && !filtered ? { stoppedAt: held.stoppedAt } : {}),
@@ -8394,7 +8405,7 @@ export class DataOpsHandler implements DomainHandler {
         ...(checkpoint && resumeRefused === undefined
           ? {
               checkpoint: await resumeSaidOf(checkpoint, countPast, (name, rows) =>
-                resumes.heldInOrg((soql) => queryAll(conn, soql), name, rows),
+                resumes.heldInOrg((soql) => rowsById(conn, name, soql), name, rows),
               ),
             }
           : {}),

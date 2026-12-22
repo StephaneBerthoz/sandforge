@@ -22,6 +22,7 @@ import { historyPlanWords } from '../../bridge/handlers/anonymizePipeline.js';
 import { pipelineSeedAsked } from '../../bridge/handlers/seedPipeline.js';
 import type { PipelineSeedPreview } from '../../bridge/handlers/seedPipeline.js';
 import { dataOpsBackupPayloadSchema } from '../../bridge/validatePayload.js';
+import { archivedWords } from '../dataops/archivedActivities.js';
 import { HISTORY_SETUP_WAY } from '../dataops/maskingHistory.js';
 import type { ApiBudgetCheck } from '../forge/ForgeRunGate.js';
 import { seedStorageWords, type SeedStorageCheck } from '../seed/seedStorage.js';
@@ -462,7 +463,13 @@ function dryAnonymize(runners: PipelineStepRunners) {
       );
       const masked = preview.objects
         .filter((o) => o.records > 0)
-        .map((o) => `${o.records} of ${o.objectApiName} (${o.fields.join(', ')})`);
+        .map((o) => {
+          const archived = archivedWords(o.archived);
+          return (
+            `${o.records} of ${o.objectApiName}${archived ? `, ${archived}` : ''} ` +
+            `(${o.fields.join(', ')})`
+          );
+        });
       // What field history keeps of what it writes, as `anonymize --dry-run` says it.
       const history = historyPlanWords(preview.history, purgeHistory, HISTORY_SETUP_WAY);
       const after =

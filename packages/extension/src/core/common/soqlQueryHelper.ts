@@ -8,6 +8,9 @@
 import type { Connection, QueryResult } from 'jsforce';
 import { readColumnsApart } from './wideRead.js';
 
+/** The part of a connection a read goes through, its pages followed. */
+export type PagedReads = Pick<Connection, 'query' | 'queryMore'>;
+
 /** Default maximum number of records returned by queryAll before stopping pagination. */
 const DEFAULT_MAX_RECORDS = 50_000;
 
@@ -76,7 +79,7 @@ function objectReadBy(soql: string): string | undefined {
  *   stop short on purpose is {@link queryAllBounded}.
  */
 export async function queryAll<T extends Record<string, unknown>>(
-  conn: Connection,
+  conn: PagedReads,
   soql: string,
   maxRecords: number = DEFAULT_MAX_RECORDS,
   signal?: AbortSignal,
@@ -98,7 +101,7 @@ export interface BoundedRecords<T> {
  * waiting, or a last page that carried the read past the bound.
  */
 async function walkPages<T extends Record<string, unknown>>(
-  conn: Connection,
+  conn: PagedReads,
   soql: string,
   maxRecords: number,
   signal: AbortSignal | undefined,
@@ -135,7 +138,7 @@ async function walkPages<T extends Record<string, unknown>>(
  * assume is complete.
  */
 export async function queryAllBounded<T extends Record<string, unknown>>(
-  conn: Connection,
+  conn: PagedReads,
   soql: string,
   maxRecords: number = DEFAULT_MAX_RECORDS,
   signal?: AbortSignal,

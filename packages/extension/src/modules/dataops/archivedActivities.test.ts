@@ -1,0 +1,91 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { Connection } from 'jsforce';
+
+import {
+  archivedAmong,
+  archivedWords,
+  archivesRows,
+  byIdReads,
+  countArchived,
+  maskedRowsOf,
+  rowsById,
+  throughArchive,
+} from './archivedActivities.js';
+
+/** A connection whose calls are kept. */
+function connection(totalSize: unknown = 0) {
+  const query = vi.fn(async (_soql: string, _options?: unknown) => ({
+    records: [],
+    done: true,
+    totalSize,
+  }));
+  const queryMore = vi.fn(async (_locator: string) => ({ records: [], done: true, totalSize: 0 }));
+  return { query, queryMore, conn: { query, queryMore } as unknown as Connection };
+}
+
+describe('archivedActivities', () => {
+  it('knows a task and an event, whatever their case, and no other object', () => {
+    expect(['Task', 'event', 'TASK'].every(archivesRows)).toBe(true);
+    expect(['Contact', 'Task__c', 'EventRelation'].some(archivesRows)).toBe(false);
+    expect([...archivedAmong(['Contact', 'Task', 'Event'])]).toEqual(['Task', 'Event']);
+  });
+
+  it('reads a task through queryAll, with the options it was given, and follows its pages', async () => {
+    const { conn, query, queryMore } = connection();
+    const through = throughArchive(conn, 'Task');
+
+    await through.query('SELECT Id FROM Task', { maxFetch: 10 });
+    await through.queryMore('/query/next');
+
+    expect(query).toHaveBeenCalledWith('SELECT Id FROM Task', { maxFetch: 10, scanAll: true });
+    expect(queryMore).toHaveBeenCalledWith('/query/next');
+  });
+
+  it('leaves the reads of any other object as they were', () => {
+    const { conn } = connection();
+    expect(throughArchive(conn, 'Contact')).toBe(conn);
+    expect(maskedRowsOf('Contact', "Name = 'x'")).toBe("Name = 'x'");
+    expect(maskedRowsOf('Contact')).toBeUndefined();
+  });
+
+  it('reads by Id the archived ones too, and no deleted one; any other object as before', async () => {
+    const { conn, query } = connection();
+    await rowsById(conn, 'Event', 'SELECT Id FROM Event WHERE Id IN (1)');
+    await byIdReads(query, 'Task').query('SELECT Id FROM Task WHERE Id IN (1)');
+    await rowsById(conn, 'Contact', 'SELECT Id FROM Contact WHERE Id IN (1)');
+    await byIdReads(query, 'Contact').query('SELECT Id FROM Contact WHERE Id IN (1)');
+    expect(query.mock.calls).toEqual([
+      ['SELECT Id FROM Event WHERE Id IN (1) AND IsDeleted = false', { scanAll: true }],
+      ['SELECT Id FROM Task WHERE Id IN (1) AND IsDeleted = false', { scanAll: true }],
+      ['SELECT Id FROM Contact WHERE Id IN (1)'],
+      ['SELECT Id FROM Contact WHERE Id IN (1)'],
+    ]);
+  });
+
+  it('keeps a read of tasks out of the recycle bin, whatever its filter says', () => {
+    expect(maskedRowsOf('Task')).toBe('IsDeleted = false');
+    expect(maskedRowsOf('Task', "Status = 'a' OR Status = 'b'")).toBe(
+      "(Status = 'a' OR Status = 'b') AND IsDeleted = false",
+    );
+  });
+
+  it('counts the archived rows under the filter, and says nothing the org did not', async () => {
+    const { conn, query } = connection(12);
+    await expect(countArchived(conn, 'Task', "Status = 'a'")).resolves.toBe(12);
+    expect(query).toHaveBeenCalledWith(
+      "SELECT COUNT() FROM Task WHERE (Status = 'a') AND IsDeleted = false AND IsArchived = true",
+      { scanAll: true },
+    );
+    await expect(countArchived(conn, 'Contact')).resolves.toBeUndefined();
+    await expect(countArchived(connection(null).conn, 'Task')).resolves.toBeNull();
+    const refused = { query: vi.fn(async () => Promise.reject(new Error('QUERY_TIMEOUT'))) };
+    await expect(countArchived(refused as unknown as Connection, 'Task')).resolves.toBeNull();
+  });
+
+  it('says how many a run masks with the others, and nothing when there are none', () => {
+    expect(archivedWords(3)).toBe('3 of them archived by the org, which a run masks too');
+    expect(archivedWords(null)).toBe('those the org archived among them, which it would not count');
+    expect(archivedWords(0)).toBeUndefined();
+    expect(archivedWords(undefined)).toBeUndefined();
+  });
+});

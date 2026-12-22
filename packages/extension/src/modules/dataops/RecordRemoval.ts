@@ -16,7 +16,11 @@ import type { DescribedObject } from './DataQualityScanner.js';
 export interface OrgSession {
   describe(objectApiName: string): Promise<unknown>;
   describeGlobal(): Promise<unknown>;
-  query(soql: string): Promise<{ totalSize: number; records: unknown[] }>;
+  /** `scanAll` reads the archived activities and the recycle bin too (`queryAll`). */
+  query(
+    soql: string,
+    options?: { scanAll?: boolean },
+  ): Promise<{ totalSize: number; records: unknown[] }>;
   update(objectApiName: string, records: Array<Record<string, unknown>>): Promise<unknown>;
   destroy(objectApiName: string, ids: string[]): Promise<unknown>;
 }
@@ -32,8 +36,10 @@ export function orgSession(conn: Connection, context: string): OrgSession {
   return {
     describe: (objectApiName) => conn.describe(objectApiName),
     describeGlobal: () => conn.describeGlobal(),
-    query: async (soql) => {
-      const answer = await conn.query<Record<string, unknown>>(soql);
+    query: async (soql, options) => {
+      const answer = options?.scanAll
+        ? await conn.query<Record<string, unknown>>(soql, { scanAll: true })
+        : await conn.query<Record<string, unknown>>(soql);
       checkApiLimits(conn.limitInfo, context);
       return { totalSize: answer.totalSize, records: answer.records };
     },

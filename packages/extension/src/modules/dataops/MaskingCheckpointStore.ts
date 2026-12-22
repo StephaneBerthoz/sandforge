@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import * as z from 'zod';
 import type { AnonymizationTemplateRule, MaskingResumeObject } from '@sandforge/shared';
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { archivesRows } from './archivedActivities.js';
 
 /** Key prefix for masking checkpoints in the config store. */
 const CHECKPOINT_PREFIX = 'anonymization:checkpoint:';
@@ -240,6 +241,10 @@ export type MaskingCheckpoint = z.infer<typeof checkpointSchema>;
  * stopped in, which no snapshot holds, and one of the whole object resumed
  * in slices would read a snapshot file with no position in it.
  *
+ * And so are the tasks and events: a run kept before their archived records
+ * were read left those behind where it stopped, and its resume would have
+ * said it masked every one.
+ *
  * @param where - The run's filter, as it was given; absent or blank for none.
  * @param slices - Of a run in slices, the rows a slice holds.
  */
@@ -258,6 +263,7 @@ export function maskingFingerprint(
         objects,
         ...(filter ? { where: filter } : {}),
         ...(slices !== undefined ? { slices } : {}),
+        ...(objects.some(archivesRows) ? { archived: true } : {}),
       }),
     )
     .digest('hex');

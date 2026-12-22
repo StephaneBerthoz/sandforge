@@ -196,7 +196,7 @@ export class DataOpsVerifyHandler implements DomainHandler {
     const verification = await verifyMasking(
       {
         describe: (objectApiName) => session.describe(objectApiName),
-        query: (soql) => session.query(soql),
+        query: (soql, options) => session.query(soql, options),
         // What a masking wrote into the history of a tracked field, its old value.
         history: historyOrgOf(conn),
         kept: (snapshotId, objectApiName, size) => this.kept(snapshotId, objectApiName, size),

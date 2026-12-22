@@ -360,6 +360,12 @@ export interface AnonymizeCoverageObject {
   objectApiName: string;
   /** Rows the object holds in the org now; null when the org did not say. */
   count: number | null;
+  /**
+   * Of a task or an event, how many of `count` the org archived, which a
+   * plain query leaves out and a run masks: null when the org did not say.
+   * Absent for any other object.
+   */
+  archived?: number | null;
   /** Rows of it the latest backup holds: 0 when it holds none, or there is no backup. */
   backedUp: number;
   /** Whether the backup stopped at its cap of rows per object while the object held more. */

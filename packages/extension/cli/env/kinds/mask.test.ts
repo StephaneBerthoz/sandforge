@@ -121,7 +121,7 @@ function runOf(over: Partial<EnvMaskResource> = {}) {
 
 /** A dry run's answer, as the script prints it with --json, the panel's messages in it. */
 function dryAnswer(over: {
-  objects?: Array<{ objectApiName: string; count: number | null }>;
+  objects?: Array<{ objectApiName: string; count: number | null; archived?: number | null }>;
   preview?: Array<{
     objectApiName: string;
     fields: string[];
@@ -355,6 +355,14 @@ describe('what the script answers', () => {
       storageBytes: 0,
       emails: [],
     });
+  });
+
+  it('says of the tasks it would mask how many the org archived, and blocks nothing for them', () => {
+    const count = maskDryRunCount(
+      dryAnswer({ objects: [{ objectApiName: 'Task', count: 30, archived: 12 }] }),
+    );
+    expect(count.notes).toEqual(['Task: 12 of them archived by the org, which a run masks too']);
+    expect(count.refusal).toBeUndefined();
   });
 
   it('refuses in the script’s words a field the org lacks, an object it would not count or read, and rules masking none of its fields', () => {

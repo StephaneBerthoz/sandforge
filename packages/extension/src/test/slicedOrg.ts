@@ -9,12 +9,18 @@
  *   orders them as the org does, by the characters of the Id; `LIMIT n`
  *   keeps the first n. `totalSize` is what the statement selects, its LIMIT
  *   included (`min(LIMIT, rows)`).
+ * - A row whose `IsArchived` is true is left out of a plain query and
+ *   answered by one that reads through the recycle bin (`scanAll`), as an
+ *   archived task or event is; the rows of the bin with it, unless the
+ *   statement keeps to the live ones.
  * - A page holds `batchSize` rows when `Sforce-Query-Options` asks it, 2,000
  *   otherwise, and points at the next by `nextRecordsUrl`, read with
  *   `queryMore`.
  * - A field the describe does not list is refused, `INVALID_FIELD`, as the
  *   org refuses it; a statement over more rows than `timeoutAbove` runs out
  *   of time, `QUERY_TIMEOUT`, and so does a count when `countTimesOut`.
+ * - An encrypted field of `encryptedUnseen` is answered masked, as a user
+ *   without View Encrypted Data reads it, and the org says that user has it not.
  * - An update of a row deleted since is refused `ENTITY_IS_DELETED`; an
  *   update of a row in `refuse` is refused with its words.
  * - `/limits` answers its daily API requests, `/limits/recordCount` its own
@@ -41,6 +47,10 @@ export interface SlicedOrgOptions {
   objectApiName?: string;
   /** The fields its describe lists; every field of the first row's when absent. */
   fields?: readonly string[];
+  /** The type its describe gives a field, when it is not the one its name says. */
+  types?: Readonly<Record<string, string>>;
+  /** The classic encrypted fields the user reads masked, without View Encrypted Data. */
+  encryptedUnseen?: readonly string[];
   /** A statement over more rows than this runs out of time. */
   timeoutAbove?: number;
   /** Whether a count runs out of time. */
@@ -71,6 +81,7 @@ function meets(row: SlicedRow, soql: string): boolean {
   const id = row.Id;
   const like = /\((\w+) LIKE '([^']*)%'\)/.exec(where);
   if (like && !String(row[like[1]] ?? '').startsWith(like[2])) return false;
+  if (/\bIsArchived = true\b/.test(where) && row.IsArchived !== true) return false;
   const after = /\bId > '(\w+)'/.exec(where)?.[1];
   if (after !== undefined && !(id > after)) return false;
   const until = /\bId <= '(\w+)'/.exec(where)?.[1];
@@ -152,7 +163,15 @@ export class SlicedOrg {
         fields: this.fields.map((name) => ({
           name,
           label: name,
-          type: name === 'Id' ? 'id' : name === 'CreatedDate' ? 'datetime' : 'string',
+          type:
+            this.options.types?.[name] ??
+            (this.options.encryptedUnseen?.includes(name)
+              ? 'encryptedstring'
+              : name === 'Id'
+                ? 'id'
+                : name === 'CreatedDate'
+                  ? 'datetime'
+                  : 'string'),
           createable: name !== 'Id' && name !== 'CreatedDate',
           updateable: name !== 'Id' && name !== 'CreatedDate',
           permissionable: name !== 'Id' && name !== 'CreatedDate',
@@ -207,13 +226,15 @@ export class SlicedOrg {
     if (soql === 'SELECT Id FROM Organization') {
       return { records: [{ Id: '00D000000000001AAA' }], done: true, totalSize: 1 };
     }
+    if (soql === 'SELECT PermissionsViewEncryptedData FROM UserPermissionAccess') {
+      const sees = this.options.encryptedUnseen === undefined;
+      return { records: [{ PermissionsViewEncryptedData: sees }], done: true, totalSize: 1 };
+    }
     // What a duplicate rule wrote: nothing, in an org whose rules matched nothing.
     if (/ FROM DuplicateRecord(?:Item|Set) /.test(soql)) {
       return { records: [], done: true, totalSize: 0 };
     }
-    const deletedOnly = /\bIsDeleted = true\b/.test(soql);
-    const pool = deletedOnly ? (options?.scanAll ? this.bin : []) : this.rows;
-    const kept = pool.filter((row) => meets(row, soql));
+    const kept = this.answers(soql, options?.scanAll === true).filter((row) => meets(row, soql));
     if (soql.startsWith('SELECT COUNT() ')) {
       if (this.options.countTimesOut) {
         throw refusal('QUERY_TIMEOUT', 'Your query request was running for too long.');
@@ -240,10 +261,24 @@ export class SlicedOrg {
     const rows = selected.map((row) =>
       Object.fromEntries([
         ['attributes', { type: this.objectApiName }],
-        ...fields.map((f) => [f, row[f] ?? null]),
+        ...fields.map((f) => [f, this.readAs(f, row[f])]),
       ]),
     ) as SlicedRow[];
     return this.page(rows, size, selected.length, 0);
+  }
+
+  /** The rows a statement is asked of: the live ones a plain query sees, or the recycle bin's too. */
+  private answers(soql: string, scanAll: boolean): SlicedRow[] {
+    if (/\bIsDeleted = true\b/.test(soql)) return scanAll ? this.bin : [];
+    if (!scanAll) return this.rows.filter((row) => row.IsArchived !== true);
+    return /\bIsDeleted = false\b/.test(soql) ? this.rows : [...this.rows, ...this.bin];
+  }
+
+  /** A field's value as the user reads it: an encrypted one it may not view, masked. */
+  private readAs(field: string, value: unknown): unknown {
+    return this.options.encryptedUnseen?.includes(field) && typeof value === 'string'
+      ? `XXXXX${value.slice(-4)}`
+      : (value ?? null);
   }
 
   /** The page of a cursor's rows from `from`, pointing at the next when more follow. */

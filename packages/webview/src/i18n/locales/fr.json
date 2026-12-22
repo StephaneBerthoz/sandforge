@@ -2438,6 +2438,7 @@
       "inOrg": "Lignes dans l'org",
       "inBackup": "Lignes dans la sauvegarde",
       "notCounted": "Non compté",
+      "archived": "Des enregistrements archivés par Salesforce en font partie, et l’exécution les masque aussi : {{objects}}.",
       "shortfall": "Masqué pour de bon au-delà de ce que la sauvegarde contient : {{objects}}.",
       "confirmShortfall": "Une fois masqués, ces enregistrements ne pourront jamais être rendus par une restauration :",
       "stoppedAtCap": "{{rows}} (arrêtée au plafond)",

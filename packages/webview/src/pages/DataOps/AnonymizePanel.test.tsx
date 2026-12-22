@@ -597,6 +597,49 @@ describe('AnonymizePanel', () => {
       ).toBeTruthy();
     });
 
+    it('says how many of the rows Salesforce archived, which a run masks with the others', () => {
+      const { rerender } = render(
+        <AnonymizePanel
+          orgName="dev1"
+          templates={templates}
+          selectedTemplateId="tpl-1"
+          coverage={{
+            ...coverage,
+            objects: [
+              {
+                objectApiName: 'Event',
+                count: 3000,
+                archived: 1200,
+                backedUp: 0,
+                truncated: false,
+              },
+              { objectApiName: 'Task', count: 40, archived: null, backedUp: 0, truncated: false },
+            ],
+          }}
+        />,
+      );
+      expect(screen.getByTestId('restore-coverage-archived').textContent).toBe(
+        'Records Salesforce archived are among them, and the run masks them too: Event 1,200, ' +
+          'Task (Not counted).',
+      );
+
+      rerender(
+        <AnonymizePanel
+          orgName="dev1"
+          templates={templates}
+          selectedTemplateId="tpl-1"
+          coverage={{
+            ...coverage,
+            objects: [
+              { objectApiName: 'Task', count: 3000, archived: 0, backedUp: 0, truncated: false },
+              { objectApiName: 'Contact', count: 5, backedUp: 5, truncated: false },
+            ],
+          }}
+        />,
+      );
+      expect(screen.queryByTestId('restore-coverage-archived')).toBeNull();
+    });
+
     it('says which objects the backup stopped at its cap, or on a read that failed, and which setting raises the cap', () => {
       render(
         <AnonymizePanel

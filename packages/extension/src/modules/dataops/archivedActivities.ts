@@ -1,0 +1,114 @@
+/**
+ * The tasks and events an org archived, as a masking reads them.
+ *
+ * Salesforce archives activities by their age and leaves them out of a plain
+ * query: a masking of every task masked the live ones alone, said it had
+ * masked every record, and its verification, which read the same rows,
+ * confirmed it. They are read through `queryAll`, which answers for the
+ * recycle bin too: each statement keeps to the live rows.
+ */
+import type { Connection } from 'jsforce';
+
+import { ARCHIVED_ACTIVITIES } from '../../core/removal/tableIds.js';
+import { assertSoqlWhere } from '../../core/common/soqlValidator.js';
+import { queryAll, type PagedReads } from '../../core/common/soqlQueryHelper.js';
+
+/** What a read through the recycle bin keeps to: the live rows. */
+export const LIVE_ROWS = 'IsDeleted = false';
+
+/** The rows of {@link LIVE_ROWS} the org archived. */
+const ARCHIVED_ROWS = 'IsArchived = true';
+
+const ARCHIVED = new Set([...ARCHIVED_ACTIVITIES].map((name) => name.toLowerCase()));
+
+/** Whether the org archives rows of `objectApiName`, which a plain query then leaves out. */
+export function archivesRows(objectApiName: string): boolean {
+  return ARCHIVED.has(objectApiName.toLowerCase());
+}
+
+/** Of `objects`, those a masking's snapshot reads through `queryAll`. */
+export function archivedAmong(objects: Iterable<string>): ReadonlySet<string> {
+  return new Set([...objects].filter(archivesRows));
+}
+
+/** `where`, kept to the live rows of a read through the recycle bin. */
+export function liveRowsOf(where: string | undefined): string {
+  const filter = where?.trim();
+  return filter ? `(${assertSoqlWhere(filter)}) AND ${LIVE_ROWS}` : LIVE_ROWS;
+}
+
+/** The filter of a masking's read of `objectApiName`, sent through {@link throughArchive}. */
+export function maskedRowsOf(objectApiName: string, where?: string): string | undefined {
+  return archivesRows(objectApiName) ? liveRowsOf(where) : where;
+}
+
+/**
+ * `conn` as a masking reads `objectApiName` through it: every statement sent
+ * through `queryAll` for a task or an event, as it is for any other object.
+ * The statement holds {@link maskedRowsOf} itself.
+ */
+export function throughArchive(conn: PagedReads, objectApiName: string): PagedReads {
+  if (!archivesRows(objectApiName)) return conn;
+  return {
+    query: ((soql: string, options?: Record<string, unknown>) =>
+      conn.query(soql, { ...options, scanAll: true })) as Connection['query'],
+    queryMore: ((locator: string) => conn.queryMore(locator)) as Connection['queryMore'],
+  };
+}
+
+/** A statement that ends with its `Id IN` condition, kept to the live rows of a task or an event. */
+function liveById(objectApiName: string, soql: string): string {
+  return archivesRows(objectApiName) ? `${soql} AND ${LIVE_ROWS}` : soql;
+}
+
+/** The rows a statement ending with its `Id IN` condition names, the archived ones among them. */
+export function rowsById(
+  conn: PagedReads,
+  objectApiName: string,
+  soql: string,
+): Promise<Array<Record<string, unknown>>> {
+  return queryAll(throughArchive(conn, objectApiName), liveById(objectApiName, soql));
+}
+
+/** `query`, for the statements of a read by Id (`readRecordsById`): as {@link rowsById} reads. */
+export function byIdReads<R>(
+  query: (soql: string, options?: { scanAll?: boolean }) => Promise<R>,
+  objectApiName: string,
+): { query: (soql: string) => Promise<R> } {
+  return {
+    query: (soql) =>
+      archivesRows(objectApiName)
+        ? query(liveById(objectApiName, soql), { scanAll: true })
+        : query(soql),
+  };
+}
+
+/**
+ * How many of the rows a masking of `objectApiName` writes the org archived:
+ * undefined for an object it archives none of, null when it would not say.
+ */
+export async function countArchived(
+  conn: Pick<Connection, 'query'>,
+  objectApiName: string,
+  where?: string,
+): Promise<number | null | undefined> {
+  if (!archivesRows(objectApiName)) return undefined;
+  try {
+    const answer = await conn.query(
+      `SELECT COUNT() FROM ${objectApiName} WHERE ${liveRowsOf(where)} AND ${ARCHIVED_ROWS}`,
+      { scanAll: true },
+    );
+    return typeof answer.totalSize === 'number' ? answer.totalSize : null;
+  } catch {
+    // The run counts and masks them all the same; only this figure is missing.
+    return null;
+  }
+}
+
+/** What a dry run says of the archived rows a run masks with the others; nothing when it has none. */
+export function archivedWords(archived: number | null | undefined): string | undefined {
+  if (archived === null) return 'those the org archived among them, which it would not count';
+  return archived !== undefined && archived > 0
+    ? `${archived} of them archived by the org, which a run masks too`
+    : undefined;
+}

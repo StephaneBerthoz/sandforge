@@ -350,6 +350,15 @@ const RestoreCoverage: React.FC<{ coverage: AnonymizeCoverage }> = ({ coverage }
   const short = coverage.objects
     .filter((o) => o.truncated || (o.count !== null && o.count > o.backedUp))
     .map((o) => o.objectApiName);
+  // The tasks and events Salesforce archived, which a list of the org leaves
+  // out: the run masks them, and says so before it does.
+  const archived = coverage.objects
+    .filter((o) => o.archived === null || (o.archived ?? 0) > 0)
+    .map((o) =>
+      typeof o.archived === 'number'
+        ? `${o.objectApiName} ${formatNumber(o.archived)}`
+        : `${o.objectApiName} (${t('dataops.coverage.notCounted')})`,
+    );
   // The backup reached the cap the user sets: raising it is what brings the
   // rest into the next backup, up to what any backup holds of one object.
   // Past that, nothing raises it, and the page said to all the same.
@@ -431,6 +440,11 @@ const RestoreCoverage: React.FC<{ coverage: AnonymizeCoverage }> = ({ coverage }
             ))}
           </tbody>
         </table>
+      )}
+      {archived.length > 0 && (
+        <span className="text-xs text-text-primary" data-testid="restore-coverage-archived">
+          {t('dataops.coverage.archived', { objects: archived.join(', ') })}
+        </span>
       )}
       {short.length > 0 && (
         <span className="text-xs text-text-primary" data-testid="restore-coverage-shortfall">

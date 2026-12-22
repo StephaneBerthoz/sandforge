@@ -2438,6 +2438,7 @@
       "inOrg": "Filas en la org",
       "inBackup": "Filas en el respaldo",
       "notCounted": "Sin contar",
+      "archived": "Entre ellos hay registros archivados por Salesforce, y la ejecución también los enmascara: {{objects}}.",
       "shortfall": "Enmascarado para siempre más allá de lo que contiene el respaldo: {{objects}}.",
       "confirmShortfall": "Una vez enmascarados, una restauración nunca podrá devolver estos registros:",
       "stoppedAtCap": "{{rows}} (se detuvo en el límite)",

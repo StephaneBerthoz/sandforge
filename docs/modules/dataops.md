@@ -285,6 +285,15 @@ mask:
   records than one backup does is planned there in slices, which keep a
   backup of every record a run masks (see
   [Masking in slices](#masking-in-slices))
+- **Archived tasks and events.** Salesforce archives activities by their age
+  and leaves them out of a report, a list and a plain query. A run whose rules
+  mask `Task` or `Event` masks them too, with the others: it reads them through
+  the API's `queryAll`, keeps their values first as it does the rest, and a
+  restore and a verification read them back. The restore check, the command
+  line's dry run and a pipeline's simulation say how many there are before
+  anything is written. Records in the recycle bin are left as they are, and one
+  the org refuses to update is counted as refused. A backup you take yourself
+  still holds the activities a plain query sees
 - **What a run reads and writes.** It reads the `Id` and the fields the
   template names. It writes those fields where they hold a value, and nothing
   else of the record: an empty field stays empty rather than being given a

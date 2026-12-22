@@ -2438,6 +2438,7 @@
       "inOrg": "Rows in the org",
       "inBackup": "Rows in the backup",
       "notCounted": "Not counted",
+      "archived": "Records Salesforce archived are among them, and the run masks them too: {{objects}}.",
       "shortfall": "Masked for good past what the backup holds: {{objects}}.",
       "confirmShortfall": "Once masked, these records can never be brought back by a restore:",
       "stoppedAtCap": "{{rows}} (stopped at the cap)",

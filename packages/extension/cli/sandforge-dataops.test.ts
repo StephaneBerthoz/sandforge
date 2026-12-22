@@ -2085,6 +2085,23 @@ describe('sandforge-dataops', () => {
       ]);
     });
 
+    it('says in a dry run how many of the tasks it would mask the org archived', () => {
+      const ofTasks = (archived?: number | null): string[] =>
+        dryRunLines(
+          { id: 't', name: 'T', rules: [{ fieldPattern: 'Task.Description', ruleType: 'redact' }] },
+          { objects: [{ objectApiName: 'Task', count: 30, archived }] },
+          { objects: [{ objectApiName: 'Task', fields: ['Description'], rows: [] }] },
+        );
+      expect(ofTasks(12)).toContain(
+        '  Task: 30 record(s) to mask, 12 of them archived by the org, which a run masks too',
+      );
+      expect(ofTasks(null)).toContain(
+        '  Task: 30 record(s) to mask, those the org archived among them, which it would not count',
+      );
+      expect(ofTasks(0)).toContain('  Task: 30 record(s) to mask');
+      expect(ofTasks()).toContain('  Task: 30 record(s) to mask');
+    });
+
     it('says in a dry run an object of which a run could mask no field', () => {
       const lines = dryRunLines(
         { id: 't', name: 'T', rules: [{ fieldPattern: 'Lead.Email', ruleType: 'hash' }] },

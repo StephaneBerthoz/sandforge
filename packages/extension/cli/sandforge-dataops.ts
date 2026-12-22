@@ -58,6 +58,7 @@ import {
 } from '../src/bridge/handlers/DataOpsHandler.js';
 import { DataOpsTemplateHandler } from '../src/bridge/handlers/DataOpsTemplateHandler.js';
 import { anonymizationTemplateSavePayloadSchema } from '../src/bridge/validatePayload.js';
+import { archivedWords } from '../src/modules/dataops/archivedActivities.js';
 import { BackupRecordStore, nodeBackupFiles } from '../src/modules/dataops/BackupRecordStore.js';
 import { BackupSetStore, type BackupSet } from '../src/modules/dataops/slices/backupSet.js';
 import { fileRunKeys } from '../src/modules/dataops/slices/runKeyStore.js';
@@ -1012,6 +1013,8 @@ export function runWouldBeRefused(
 interface CoveredObject {
   objectApiName: string;
   count: number | null;
+  /** Of a task or an event, those of `count` the org archived; null when it would not say. */
+  archived?: number | null;
   /** How a run in slices cuts it: planned when asked, or when it holds more than a snapshot does. */
   slicePlan?: SlicePlanObject;
 }
@@ -1218,7 +1221,8 @@ export function dryRunLines(
     (preview.fieldsNotFound as Array<{ objectApiName: string; fieldApiName: string }>) ?? [];
   for (const o of counted) {
     const rows = o.count === null ? 'an unknown number of' : String(o.count);
-    lines.push(`  ${o.objectApiName}: ${rows} record(s) to mask`);
+    const archived = archivedWords(o.archived);
+    lines.push(`  ${o.objectApiName}: ${rows} record(s) to mask${archived ? `, ${archived}` : ''}`);
     const sliced = inSlices !== undefined ? o.slicePlan : undefined;
     if (o.count === null) {
       lines.push(

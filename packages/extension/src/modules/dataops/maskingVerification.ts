@@ -53,6 +53,7 @@ import { contactPointOf } from '../../core/precheck/PIIDetector.js';
 import { ACCOUNT } from '../../core/common/platformRecords.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { AnonymizationEngine } from './AnonymizationEngine.js';
+import { byIdReads } from './archivedActivities.js';
 import type { BackupRecord } from './BackupRecordStore.js';
 import { RECORDS_PER_CALL, isRecordId, readRecordsById, type OrgSession } from './RecordRemoval.js';
 import { PERSON_ACCOUNT_FLAG, personAccountRules } from './personAccountMasking.js';
@@ -424,11 +425,9 @@ export async function verifyMasking(
   const writesItSo = options.asItsRuleWrites ?? asItsRuleWrites;
   let requests = 0;
   let stoppedAtBound = false;
-  const counted: Pick<VerifyReads, 'query'> = {
-    query: (soql) => {
-      requests += 1;
-      return reads.query(soql);
-    },
+  const counted: VerifyReads['query'] = (soql, options) => {
+    requests += 1;
+    return options === undefined ? reads.query(soql) : reads.query(soql, options);
   };
 
   const objects = new Map<string, ObjectTally>();
@@ -562,7 +561,8 @@ export async function verifyMasking(
         const held = new Map<string, Record<string, unknown>>();
         try {
           for (const group of groups) {
-            for (const row of await readRecordsById(counted, objectApiName, group, ids)) {
+            const read = byIdReads(counted, objectApiName);
+            for (const row of await readRecordsById(read, objectApiName, group, ids)) {
               if (typeof row.Id !== 'string') continue;
               held.set(keyOf(row.Id), { ...held.get(keyOf(row.Id)), ...row });
             }

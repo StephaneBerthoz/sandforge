@@ -76,6 +76,7 @@ import {
   missingFieldLine,
   notWritableLine,
 } from '../../sandforge-dataops.js';
+import { archivedWords } from '../../../src/modules/dataops/archivedActivities.js';
 import { HISTORY_NOT_DELETABLE } from '../../../src/modules/dataops/maskingHistory.js';
 import { attestationJson, attestationOf } from '../../../src/modules/dataops/maskingAttestation.js';
 import type { RunnableScript } from '../../scriptRunner.js';
@@ -446,6 +447,8 @@ const coverageSchema = z.object({
       .object({
         objectApiName: z.string().min(1),
         count: countSchema.nullable(),
+        // Of a task or an event, those of the count the org archived.
+        archived: countSchema.nullable().optional(),
         // How a run in slices cuts it: planned when asked, or when it holds
         // more than a snapshot does.
         slicePlan: z
@@ -626,9 +629,15 @@ export function maskDryRead(answer: MaskDryRunAnswer): MaskDryRead {
     refusals,
     refusalCodes: refusals.map((refusal) => coded.get(refusal) ?? ''),
     emails,
-    notes: historyLines(coverage.data.history, answer.purgeHistory === true).map((line) =>
-      line.trim(),
-    ),
+    notes: [
+      ...coverage.data.objects.flatMap((object) => {
+        const archived = archivedWords(object.archived);
+        return archived ? [`${object.objectApiName}: ${archived}`] : [];
+      }),
+      ...historyLines(coverage.data.history, answer.purgeHistory === true).map((line) =>
+        line.trim(),
+      ),
+    ],
   };
 }
 

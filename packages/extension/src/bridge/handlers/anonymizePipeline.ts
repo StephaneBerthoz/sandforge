@@ -93,7 +93,13 @@ export type MaskingResult = DataOpsAnonymizeResponse['payload'];
  */
 export interface PipelineMaskingPreview {
   /** Each object the run addresses, its rows counted as the run counts them, under its condition. */
-  objects: Array<{ objectApiName: string; records: number; fields: string[] }>;
+  objects: Array<{
+    objectApiName: string;
+    records: number;
+    /** Of a task or an event, those of `records` the org archived; null when it would not say. */
+    archived?: number | null;
+    fields: string[];
+  }>;
   /** The rows of every object together: what the run's snapshot would hold before its first write. */
   records: number;
   /**
