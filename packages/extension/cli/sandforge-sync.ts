@@ -235,6 +235,7 @@ import { ConflictResolver } from '../src/modules/sync/ConflictResolver.js';
 import { FieldMappingService } from '../src/modules/sync/FieldMapping.js';
 import { TransformPipeline } from '../src/modules/sync/TransformPipeline.js';
 import { targetLookup } from '../src/modules/sync/SyncSimulation.js';
+import { comparedFieldsOf, targetByKey } from '../src/modules/sync/targetByKey.js';
 import { readSyncRecordTypes } from '../src/modules/sync/syncRecordTypes.js';
 import {
   describeCurrencyReplaced,
@@ -321,7 +322,6 @@ import {
   syncRunWrites,
   takeSyncCheckpoint,
   unwritableRefusal,
-  wholeTargetCount,
   type SyncGateAnswer,
   type SyncGateStop,
   type SyncWriteGate,
@@ -1399,9 +1399,7 @@ export function cliAllowsDeletes(org: TypedTarget): boolean {
 
 /**
  * The fields the read of an object names, of those its describe lists: every
- * one but an address or a location, compounds whose parts it names. What the
- * gate of a run both ways prices the target's read by (`targetFields`): an
- * object too wide for one statement is read in column groups.
+ * one but an address or a location, compounds whose parts it names.
  */
 function wholeReadFieldsOf(fields: ReadonlyArray<{ name: string; type?: string }>): string[] {
   return fields.filter((f) => f.type !== 'address' && f.type !== 'location').map((f) => f.name);
@@ -1492,7 +1490,7 @@ export function readCutLines(
     (cut) =>
       `${cut.objectApiName}: the read of the source stopped at ${cut.read} records ` +
       `(--max-records-per-object ${cut.bound}): this run copied part of the object. ` +
-      readCutRemedy('source', cut.bound, { raise: '--max-records-per-object', sample }),
+      readCutRemedy(cut.bound, { raise: '--max-records-per-object', sample }),
   );
 }
 
@@ -2600,13 +2598,6 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   /** What became of it once the run ended: kept, or deleted for a run that wrote nothing. */
   let checkpointInfo: RunCheckpointInfo | undefined;
 
-  // Of a bidirectional configuration, what the target holds of each object
-  // the run reads whole there, counted as the panel counts it: under the
-  // bound the read keeps to (`--max-records-per-object`). Counted past it, a
-  // target of 12,000 records read to 2,000 was priced at all of them.
-  const countTarget = wholeTargetCount(config, async (soql) =>
-    Math.min((await targetConn.query(soql)).totalSize, args.maxRecordsPerObject),
-  );
   // What the target runs on the objects the run writes, said once, as its
   // gate first reads it, before anything is written — on a dry run too, as a
   // clone and a seed say it. A dry run into a sandbox whose Apex trigger on
@@ -2678,11 +2669,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     readAs: readAsOnce(sourceConn),
     // And the read of what the target's automation did, as a run ends.
     ...observePartOf(true),
-    ...(countTarget ? { countTarget } : {}),
-    // The fields that read names, from the describe the run holds: an
-    // object too wide for one statement is read in column groups.
+    comparesTarget: config.direction === 'bidirectional',
     targetFields: async (objectApiName) =>
-      wholeReadFieldsOf((await describeTargetFields(objectApiName)).fields ?? []),
+      comparedFieldsOf(await describeTargetFields(objectApiName)),
     ...(checkpoints
       ? {
           checkpointFirst: {
@@ -3009,7 +2998,14 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     querySource: buildQueryFn(sourceConn, args.maxRecordsPerObject, (objectApiName, read) => {
       readCuts.set(objectApiName, { objectApiName, read, bound: args.maxRecordsPerObject });
     }),
-    queryTarget: buildQueryFn(targetConn, args.maxRecordsPerObject),
+    queryTarget: targetByKey({
+      pages: {
+        query: async (q) => targetConn.query<Record<string, unknown>>(q),
+        queryMore: async (url) => targetConn.queryMore<Record<string, unknown>>(url),
+      },
+      describe: describeTargetFields,
+      signal: controller.signal,
+    }),
     // An encrypted field the source's user reads masked is left out of every
     // record, as the panel leaves it out.
     maskedSourceFields: maskedEncryptedFields(

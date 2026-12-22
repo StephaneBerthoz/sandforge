@@ -1220,7 +1220,7 @@ test.describe('the bound a Sync reads each object to', () => {
     await page.getByTestId('quick-sync-start-btn').click();
 
     await expect(page.getByTestId('quick-sync-preview-read-cap')).toHaveText(
-      'Each object is read up to 10,000 records, from either org, as sandforge.sync.maxRecordsPerObject sets it (50,000 at most): one holding more is copied in part, and the run says so. To copy part of a larger org that fits the target, use Forge with Depth ALL and Records per object set to A sample that fits the target.',
+      'Each object is read from the source up to 10,000 records, as sandforge.sync.maxRecordsPerObject sets it (50,000 at most): one holding more is copied in part, and the run says so. To copy part of a larger org that fits the target, use Forge with Depth ALL and Records per object set to A sample that fits the target.',
     );
     await expect(page.getByTestId('quick-sync-preview-read-cut-Contact')).toHaveText(
       '10,000 of the 30,000 records the source org holds: the rest is not copied.',
@@ -1243,7 +1243,7 @@ test.describe('the bound a Sync reads each object to', () => {
     await simulateSyncDraft(bridge, page, simulationCutAtReadCap(10_000));
 
     await expect(page.getByTestId('sync-simulation-read-cap')).toContainText(
-      'Each object is read up to 10,000 records',
+      'Each object is read from the source up to 10,000 records',
     );
     await expect(page.getByTestId('sync-simulation-read-cut-Invoice__c')).toHaveText(
       'The read stopped at 10,000 records, the bound: a run copies part of this object. To copy the rest, raise sandforge.sync.maxRecordsPerObject (50,000 at most), or read it in slices with a filter on CreatedDate, one range per run.',

@@ -84,6 +84,22 @@ export function soqlLiteral(value: string | number | boolean): string {
   return `'${sanitizeSoqlValue(String(value))}'`;
 }
 
+/**
+ * The keys `rows` carry in `field`, each once as written: an External ID that
+ * tells `k1` from `K1` holds two records under them.
+ */
+export function keysCarried(
+  rows: readonly Record<string, unknown>[],
+  field: string,
+): Array<string | number | boolean> {
+  const keys = new Set<string | number | boolean>();
+  for (const row of rows) {
+    const value = row[field];
+    if (simulationKey(value) !== null) keys.add(value as string | number | boolean);
+  }
+  return [...keys];
+}
+
 /** Most keys in one lookup query, and most characters of their literals. */
 const KEYS_PER_LOOKUP = 200;
 const LOOKUP_CHARACTERS = 4_000;

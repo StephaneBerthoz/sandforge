@@ -28,7 +28,7 @@ describe('the bound a sync reads an object to', () => {
 
 describe('what a read the bound cut short says to do', () => {
   it('offers to raise the setting below the most a run holds, then the slices and the sample', () => {
-    const words = readCutRemedy('source', 1_000, PANEL_READ_CUT_WORDS);
+    const words = readCutRemedy(1_000, PANEL_READ_CUT_WORDS);
 
     expect(words).toBe(
       'To copy the rest, raise the sandforge.sync.maxRecordsPerObject setting (50000 at most), ' +
@@ -39,16 +39,10 @@ describe('what a read the bound cut short says to do', () => {
   });
 
   it('offers nothing to raise at the most a run holds', () => {
-    const words = readCutRemedy('source', SYNC_READ_CAP_MAX, PANEL_READ_CUT_WORDS);
+    const words = readCutRemedy(SYNC_READ_CAP_MAX, PANEL_READ_CUT_WORDS);
 
     expect(words).not.toContain('raise');
     expect(words).toContain('To copy the rest, read it in slices');
-  });
-
-  it('says, of the target of a bidirectional run, how to compare every record', () => {
-    expect(readCutRemedy('target', 1_000, { raise: '--max-records-per-object', sample: 'x' })).toBe(
-      "To compare every record, raise --max-records-per-object (50000 at most), or narrow the object's filter.",
-    );
   });
 });
 
@@ -57,7 +51,7 @@ describe('what a run of the panel says of its cut reads where no page shows its 
     expect(runReadCutSaid({ readCap: 1_000, cutAtReadCap: ['Contact', 'Case'] })).toBe(
       'the read of the source stopped at 1000 records of Contact, Case ' +
         '(sandforge.sync.maxRecordsPerObject): the run copied part of each. ' +
-        readCutRemedy('source', 1_000, PANEL_READ_CUT_WORDS),
+        readCutRemedy(1_000, PANEL_READ_CUT_WORDS),
     );
   });
 

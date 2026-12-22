@@ -29,7 +29,6 @@ import type {
   RunCheckpointEstimate,
   RunCheckpointTaken,
   StillRunning,
-  SyncConfig,
   SyncOperation,
   SyncUnwritableReason,
   SyncWriteCheck,
@@ -98,13 +97,9 @@ import {
   textKeyCharacters,
   type OverwriteKeyShape,
 } from './syncOverwrites.js';
-import { SNAPSHOT_PAGE_ROWS } from '../checkpoint/rewindEstimate.js';
-import { FORGE_QUERY_MAX_RECORDS } from '../forge/queryAllPages.js';
-import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
-import { columnGroups, idsPerStatement } from '../../core/common/wideRead.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
 import { readAsSaid } from '../../core/metadata/readAs.js';
-import { sourceReadWhere } from './SyncDelta.js';
+import { targetByKeyRequests } from './targetByKey.js';
 import type { SyncHeldBackObject } from './syncHeldBack.js';
 import {
   heldPlanOf,
@@ -327,52 +322,6 @@ const SENT_AGAIN_FLOOR: readonly number[] = Array.from({ length: SENT_AGAIN_PASS
  */
 const LOOKUPS_KEY: OverwriteKeyShape = { characters: ID_KEY_CHARACTERS, wide: false };
 
-/**
- * Requests the read of an object a bidirectional run reads whole of the
- * target sends beside its pages: its describe, for the fields it names
- * (`queryTarget`).
- */
-const WHOLE_READ_DESCRIBE = 1;
-
-/**
- * The requests of the read of an object a bidirectional run updates or
- * upserts, which it reads whole from the target before it writes it, to
- * compare (`queryTarget`): its describe, then its pages, at least one, of
- * the `held` records the target holds under its filter, as far as the read's
- * bound ({@link FORGE_QUERY_MAX_RECORDS}). The read names every field the
- * describe lists, and the org answered a read of 49 columns of contacts
- * 1,000 a page where 2,000 were asked ({@link SNAPSHOT_PAGE_ROWS}). An object
- * too wide for one statement to name them is read in column groups
- * (`readColumnsApart`): the first page by page under the filter, then each
- * other group by the ids it returned, a statement each as many ids as the
- * group leaves room for ({@link wholeTargetReadGroups}). Priced as one
- * statement, the read of 5,000 records of an object of 600 fields sent 34
- * requests where 6 were counted.
- *
- * @param otherGroups - For each column group after the first, the ids one
- *   statement reading it names: none for an object one statement reads.
- */
-export function wholeTargetReadRequests(held: number, otherGroups: readonly number[] = []): number {
-  const rows = Math.min(Math.max(0, held), FORGE_QUERY_MAX_RECORDS);
-  const byId = otherGroups.reduce((sum, ids) => sum + Math.ceil(rows / Math.max(1, ids)), 0);
-  return WHOLE_READ_DESCRIBE + Math.max(1, Math.ceil(rows / SNAPSHOT_PAGE_ROWS)) + byId;
-}
-
-/**
- * For each column group after the first of the whole read of an object of
- * the target, the ids one statement reading it by id names, as the read
- * writes them (`readColumnsApart`: the id alone carried in every group, no
- * filter beside the ids), as a checkpoint counts its own
- * (`snapshotGroupReads`). None for an object whose fields one statement
- * names.
- *
- * @param fields - The fields the read names, as the panel or the command line names them.
- */
-export function wholeTargetReadGroups(objectApiName: string, fields: readonly string[]): number[] {
-  const [, ...others] = columnGroups(fields.length > 0 ? fields : ['Id']);
-  return others.map((group) => idsPerStatement(objectApiName, group));
-}
-
 /** The records of each call of `rows`, `size` at a time. */
 function callsOf(rows: number, size: number): number[] {
   const step = Math.max(1, Math.floor(size));
@@ -408,10 +357,10 @@ function writeCallsOf(
 /**
  * The API requests a run sends its target from its gate on beside its writes
  * and the read-backs of the record types given, at most but where said:
- * - of a bidirectional run, the read of each object it updates or upserts,
- *   whole, from the target ({@link wholeTargetReadRequests}), of the records
- *   the gate counted there (`targetHeld`), in the column groups its fields
- *   are read in (`targetGroups`);
+ * - of a bidirectional run, the read of the target's records its rows find,
+ *   of each object it updates or upserts, by their keys (`targetByKeyRequests`),
+ *   in the column groups the object's fields are read in (`compares`): of the
+ *   rows it writes and of those it holds back, which it reads all the same;
  * - before each call of an update or an upsert, the keeper's reads of what it
  *   writes over (`overwriteReadsOf`), each key at its length escaped
  *   (`textKeyCharacters`), and once a run whether its user reads encrypted
@@ -436,16 +385,12 @@ function writeCallsOf(
  *
  * Counted nowhere, they were sent past the price the run was held to: a
  * run updating 600 accounts priced at its three calls sent four reads more;
- * a bidirectional run read from the target the whole of each object it
- * updated, and the rows a run sent again once refused were priced at nothing,
- * as were the updates that give accounts their parent account once in.
+ * and the rows a run sent again once refused were priced at nothing, as were
+ * the updates that give accounts their parent account once in.
  *
  * @param path.leaseAssigns - Whether the run's mute assigns a permission set.
- * @param path.targetHeld - Of a bidirectional run, the records the target
- *   holds of each object it reads whole there, as counted at the gate.
- * @param path.targetGroups - Of those, for an object too wide for one
- *   statement, the ids each statement of its other column groups names
- *   ({@link wholeTargetReadGroups}).
+ * @param path.compares - Of a bidirectional run, the objects it compares with
+ *   the target's records ({@link comparedObjectsOf}).
  */
 export function syncRequestsPastTheGate(
   counted: Pick<SyncCountedWrite, 'objects' | 'describedAgain' | 'rolesLinked'>,
@@ -453,14 +398,13 @@ export function syncRequestsPastTheGate(
     bulkThreshold?: number;
     duplicateRules?: ReadonlyMap<string, boolean>;
     leaseAssigns?: boolean;
-    targetHeld?: ReadonlyMap<string, number>;
-    targetGroups?: ReadonlyMap<string, readonly number[]>;
+    compares?: readonly ComparedObject[];
   },
 ): number {
   let requests = 0;
   let overwritten = false;
-  for (const [objectApiName, held] of path.targetHeld ?? []) {
-    requests += wholeTargetReadRequests(held, path.targetGroups?.get(objectApiName));
+  for (const { objectApiName, rows, key, fields } of path.compares ?? []) {
+    requests += targetByKeyRequests(objectApiName, rows, key, fields);
   }
   for (const object of counted.objects) {
     if (object.rows <= 0 || object.operation === 'delete') continue;
@@ -550,17 +494,15 @@ export interface SyncWriteMeasures {
   /** The checkpoint the run takes of what it writes before its first write; absent when not asked. */
   checkpointFirst?: SyncCheckpointFirst;
   /**
-   * Of a bidirectional run, the records the target holds of an object under
-   * the object's filter, one `SELECT COUNT()` each ({@link wholeTargetCount}):
-   * the run reads each object it updates or upserts whole from the target
-   * before it writes it, to compare, and its requests are priced by them
-   * ({@link wholeTargetReadRequests}). Absent for a run in one direction.
+   * Whether the run compares the rows it updates or upserts with the target's
+   * records before it writes them, as a bidirectional one does: their read is
+   * priced by the rows. False for a run in one direction.
    */
-  countTarget?: (objectApiName: string) => Promise<number>;
+  comparesTarget?: boolean;
   /**
-   * How many more times at most the run sends again a whole read of the
-   * target that fails for a passing reason, its describe and its pages: the
-   * panel's read goes through its retry (`RetryableOperation`). Said beside
+   * How many more times at most the run sends again a read of the target it
+   * compares with that fails for a passing reason: the panel's read goes
+   * through its retry (`RetryableOperation`). Said beside
    * the requests and in a refusal for them, never counted: no failure is
    * known before the run, and counted for every read, a run both ways would
    * be priced at four times its reads. Absent where the read goes once, as
@@ -568,12 +510,11 @@ export interface SyncWriteMeasures {
    */
   readRetries?: number;
   /**
-   * Of a bidirectional run, the fields the whole read of an object of the
-   * target names, as the panel or the command line names them, from the
-   * target's describe the run holds: an object too wide for one statement is
-   * read in column groups, and its requests are priced by them
-   * ({@link wholeTargetReadGroups}). Absent, or unread, the read is priced
-   * as one statement.
+   * Of a bidirectional run, the fields the read of an object's records in
+   * the target names (`comparedFieldsOf`), from the target's describe the run
+   * holds: an object too wide for one statement is read in column groups, and
+   * its requests are priced by them. Absent, or unread, the read is priced as
+   * one statement.
    */
   targetFields?: (objectApiName: string) => Promise<readonly string[]>;
   /**
@@ -708,8 +649,8 @@ function readOnce(read: SyncWriteMeasures['readAutomation']): SyncWriteMeasures[
 }
 
 /**
- * What a refusal for the API requests says of the whole reads of the target
- * a run sends again past a passing failure ({@link SyncWriteMeasures.readRetries}),
+ * What a refusal for the API requests says of the reads of the target a run
+ * sends again past a passing failure ({@link SyncWriteMeasures.readRetries}),
  * which its estimate does not count.
  */
 export function targetReadsAgainNotCounted(readsAgain: number): string {
@@ -719,59 +660,39 @@ export function targetReadsAgainNotCounted(readsAgain: number): string {
   );
 }
 
-/**
- * The count a bidirectional run's gate asks the target of each object it
- * reads whole there ({@link SyncWriteMeasures.countTarget}): `SELECT COUNT()`
- * under the object's filter, the one the read goes by (`queryTarget`), the
- * object found by its name in `config`. Undefined for a run in one
- * direction, which reads no object whole from the target.
- *
- * @param count - Runs a `SELECT COUNT()` against the target, and answers its total.
- */
-export function wholeTargetCount(
-  config: Pick<SyncConfig, 'direction' | 'objects'>,
-  count: (soql: string) => Promise<number>,
-): SyncWriteMeasures['countTarget'] {
-  if (config.direction !== 'bidirectional') return undefined;
-  return async (objectApiName) => {
-    const object = config.objects.find((one) => one.objectApiName === objectApiName);
-    const where = sourceReadWhere(object?.where, undefined);
-    return count(
-      `SELECT COUNT() FROM ${assertSoqlIdentifier(objectApiName)}${where ? ` WHERE ${where}` : ''}`,
-    );
-  };
+/** An object a bidirectional run compares with the target's records, as its read is priced. */
+export interface ComparedObject {
+  objectApiName: string;
+  /** The rows whose keys the read asks for. */
+  rows: number;
+  key: OverwriteKeyShape;
+  fields: readonly string[];
 }
 
 /**
- * Of the objects a bidirectional run updates or upserts, the records the
- * target holds of each, counted once: those it writes rows of, and those
- * whose rows it holds back, read all the same. A count the target refuses
- * is taken at the read's bound, the most it reads. With them, of an object
- * too wide for one statement, the column groups its read names its fields
- * in (`groups`), from the fields the read names.
+ * The objects a bidirectional run updates or upserts, each with the rows it
+ * compares: those it writes and those it holds back, read all the same. The
+ * fields of an object whose describe is refused are left empty.
  */
-async function targetHeldOf(
+async function comparedObjectsOf(
   counted: Pick<SyncCountedWrite, 'objects' | 'heldBack'>,
-  count: (objectApiName: string) => Promise<number>,
   fields?: (objectApiName: string) => Promise<readonly string[]>,
-): Promise<{ held: Map<string, number>; groups: Map<string, readonly number[]> }> {
-  const heldBack = new Set(
-    (counted.heldBack ?? [])
-      .filter(({ rows }) => rows > 0)
-      .map(({ objectApiName }) => objectApiName),
-  );
-  const held = new Map<string, number>();
-  const groups = new Map<string, readonly number[]>();
-  for (const { objectApiName, operation, rows } of counted.objects) {
-    if (!writesOver(operation) || held.has(objectApiName)) continue;
-    if (rows <= 0 && !heldBack.has(objectApiName)) continue;
-    const n = await count(objectApiName).catch(() => FORGE_QUERY_MAX_RECORDS);
-    held.set(objectApiName, Number.isFinite(n) && n >= 0 ? n : FORGE_QUERY_MAX_RECORDS);
-    const named = await fields?.(objectApiName).catch(() => undefined);
-    const others = named ? wholeTargetReadGroups(objectApiName, named) : [];
-    if (others.length > 0) groups.set(objectApiName, others);
+): Promise<ComparedObject[]> {
+  const compared: ComparedObject[] = [];
+  for (const { objectApiName, operation, rows, overwriteKey } of counted.objects) {
+    if (operation !== 'update' && operation !== 'upsert') continue;
+    const heldBack = (counted.heldBack ?? [])
+      .filter((held) => held.objectApiName === objectApiName)
+      .reduce((sum, held) => sum + Math.max(0, held.rows), 0);
+    if (Math.max(0, rows) + heldBack === 0) continue;
+    compared.push({
+      objectApiName,
+      rows: Math.max(0, rows) + heldBack,
+      key: overwriteKey ?? UNKNOWN_KEY[operation],
+      fields: (await fields?.(objectApiName).catch(() => undefined)) ?? [],
+    });
   }
-  return { held, groups };
+  return compared;
 }
 
 /**
@@ -871,26 +792,22 @@ export async function measureSyncWrite(
       run: 'sync',
     });
   }
-  // Of a bidirectional run, what the target holds of each object it reads
-  // whole there, counted under its filter before the command line's count
-  // is read, which then holds these counts too, and the column groups the
-  // read of an object too wide for one statement names its fields in.
-  const target =
-    total > 0 && measures.countTarget
-      ? await targetHeldOf(counted, measures.countTarget, measures.targetFields)
-      : undefined;
-  // The whole reads of the target sent again past a passing failure, said
-  // and not counted: see `SyncWriteMeasures.readRetries`.
+  // Of a bidirectional run, the objects it compares with the target's records,
+  // read by the keys of its rows.
+  const compares =
+    total > 0 && measures.comparesTarget === true
+      ? await comparedObjectsOf(counted, measures.targetFields)
+      : [];
+  // The reads of the target sent again past a passing failure, said and not
+  // counted: see `SyncWriteMeasures.readRetries`.
   const readsAgain =
-    target !== undefined && target.held.size > 0 && (measures.readRetries ?? 0) > 0
-      ? measures.readRetries
-      : undefined;
+    compares.length > 0 && (measures.readRetries ?? 0) > 0 ? measures.readRetries : undefined;
   // The checkpoint's reads, the lease of the mute, the read-backs of the
   // record types given and the read of the deliverability are the target's,
   // and are counted beside the run's own. Its own are its writes and what it
   // reads of the target besides: the limits from the gate on, who it writes
-  // as, the read of the automation just made and the counts of the target —
-  // or, on the command line, every request sent so far, as counted. Its
+  // as and the read of the automation just made — or, on the command line,
+  // every request sent so far, as counted. Its
   // writes alone were counted: a run's gate priced none of the five reads of
   // who it writes as and of the limits, nor the read of the automation.
   const deliverability = deliverabilityPartOf(runEmails?.ofRun);
@@ -900,10 +817,9 @@ export async function measureSyncWrite(
       ? 0
       : sentBefore !== undefined
         ? Math.max(0, sentBefore - (deliverability.deliverability ?? 0))
-        : importRunReads(0, read !== undefined ? automationReadRequests(read) : 0) +
-          (target?.held.size ?? 0);
-  // And what it sends from its gate on beside its writes: the whole reads of
-  // the target, the reads of what it writes over, the rows refused sent
+        : importRunReads(0, read !== undefined ? automationReadRequests(read) : 0);
+  // And what it sends from its gate on beside its writes: the records of the
+  // target it compares with, the reads of what it writes over, the rows refused sent
   // again, the lookups set once their records are in, the roles the platform
   // wrote, and the describes read again under the mute's lease. The command
   // line's count stops at the gate.
@@ -915,7 +831,7 @@ export async function measureSyncWrite(
           bulkThreshold: measures.bulkThreshold,
           duplicateRules,
           leaseAssigns: (measures.mutePlan?.()?.assign.length ?? 0) > 0,
-          ...(target ? { targetHeld: target.held, targetGroups: target.groups } : {}),
+          compares,
         });
   const api: ApiBudgetCheck = apiBudgetCheckOf(
     {

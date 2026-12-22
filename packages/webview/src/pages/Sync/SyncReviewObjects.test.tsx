@@ -73,7 +73,7 @@ describe('SyncReviewObjects', () => {
     );
 
     expect(screen.getByTestId('sync-review-read-cap').textContent).toBe(
-      'Each object is read up to 1,000 records, from either org, as sandforge.sync.maxRecordsPerObject sets it (50,000 at most): one holding more is copied in part, and the run says so. To copy part of a larger org that fits the target, use Forge with Depth ALL and Records per object set to A sample that fits the target.',
+      'Each object is read from the source up to 1,000 records, as sandforge.sync.maxRecordsPerObject sets it (50,000 at most): one holding more is copied in part, and the run says so. To copy part of a larger org that fits the target, use Forge with Depth ALL and Records per object set to A sample that fits the target.',
     );
   });
 

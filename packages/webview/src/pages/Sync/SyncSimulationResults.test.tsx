@@ -93,7 +93,7 @@ describe('SyncSimulationResults', () => {
     );
 
     expect(screen.getByTestId('sync-simulation-read-cap').textContent).toBe(
-      'Each object is read up to 12 records, from either org, as ' +
+      'Each object is read from the source up to 12 records, as ' +
         'sandforge.sync.maxRecordsPerObject sets it (50,000 at most): one holding more is copied ' +
         'in part, and the run says so. To copy part of a larger org that fits the target, use ' +
         'Forge with Depth ALL and Records per object set to A sample that fits the target.',

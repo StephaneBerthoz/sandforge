@@ -74,6 +74,7 @@ import {
   type MatchKeyResolution,
 } from './syncMatchKeys.js';
 import { overwriteKeyOf, type OverwriteKeyShape } from './syncOverwrites.js';
+import type { TargetByKeyFn } from './targetByKey.js';
 import { SyncRunFailure, SyncRunRefused } from './SyncRunFailure.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
 import type { SyncCountedObject, SyncCountedWrite, SyncWriteGate } from './SyncRunGate.js';
@@ -84,6 +85,7 @@ import { contactPointFieldsOf } from '../forge/stages/ContactPointNeutralizer.js
 import { contactPointsReadBy } from '../forge/stages/contactPointForms.js';
 import {
   REFUSED_BY_THE_TARGET,
+  keysCarried,
   refusedOnTheirFields,
   refusedOnUniqueValues,
   repeatedKeysOf,
@@ -226,7 +228,12 @@ export interface SyncOrchestratorDeps {
   fieldMapping: FieldMappingService;
   transformPipeline: TransformPipeline;
   querySource: OrchestratorQueryFn;
-  queryTarget: OrchestratorQueryFn;
+  /**
+   * The records the target holds under the keys of the rows about to be
+   * written, whatever filter and bound the source read keeps to: what a
+   * bidirectional run compares its rows with (`targetByKey`).
+   */
+  queryTarget: TargetByKeyFn;
   /**
    * The classic encrypted fields of an object that the user the source is
    * read as reads masked (`maskedEncryptedFields`): taken out of every record
@@ -4456,8 +4463,8 @@ export class SyncOrchestrator {
    * @param leftOut - Receives the rows the read leaves to the platform.
    * @param asked - On a delta configuration: how the source is read, filled in
    *   with the rows the read returned and whether a bound cut it short. The
-   *   target of a bidirectional run is read whole: a conflict is a record both
-   *   orgs hold, whenever either changed it.
+   *   target of a bidirectional run is read by the keys of those rows: a
+   *   conflict is a record both orgs hold, whenever either changed it.
    * @param copied - The source records an earlier run copied, which an insert
    *   leaves as they are, by the first fifteen characters of their id.
    * @param gateReads - What the gate read of the objects, which the read of
@@ -4488,6 +4495,9 @@ export class SyncOrchestrator {
       : (atTheGate ?? (await this.deps.querySource(config.sourceOrgId, objectConfig)));
     if (asked) asked.rows = read.length;
     const matchField = objectConfig.externalIdField ?? 'Id';
+    // The field the write finds its record by, which a conflict is matched on:
+    // an update goes by id, whatever External ID its object also names.
+    const addressedField = targetKeyOf(objectConfig) ?? matchField;
 
     // An encrypted field the source's user reads masked goes nowhere: the
     // value read is the mask, which the run copied into the target. Named in
@@ -4539,7 +4549,7 @@ export class SyncOrchestrator {
         sources: [],
         conflicts: [],
         unsettled: [],
-        matchField,
+        matchField: addressedField,
         alreadyCopied,
         alreadyLinked,
         ...leftOutNamed,
@@ -4590,7 +4600,12 @@ export class SyncOrchestrator {
     const writesOverHeld =
       objectConfig.operation === 'upsert' || objectConfig.operation === 'update';
     if (config.direction === 'bidirectional' && writesOverHeld) {
-      const targetRecords = await this.deps.queryTarget(config.targetOrgId, objectConfig);
+      const targetRecords = await this.deps.queryTarget(
+        config.targetOrgId,
+        objectConfig,
+        addressedField,
+        keysCarried(recordsWithAddOns, addressedField),
+      );
       // Compared without the encrypted fields the source read leaves out: a
       // field the source no longer carries differs from every record's, and
       // the target's value, which may be its own mask, was written back.
@@ -4601,7 +4616,7 @@ export class SyncOrchestrator {
       conflicts = this.deps.conflictResolver.detectConflicts(
         recordsWithAddOns,
         targetRecords,
-        matchField,
+        addressedField,
       );
 
       if (conflicts.length > 0) {
@@ -4610,7 +4625,7 @@ export class SyncOrchestrator {
         const resolvedMap = new Map(resolved.map((r) => [r.recordId, r.resolvedValues]));
 
         finalRecords = recordsWithAddOns.map((record) => {
-          const key = String(record[matchField] ?? '');
+          const key = String(record[addressedField] ?? '');
           const resolvedValues = resolvedMap.get(key);
           if (resolvedValues) {
             return { ...record, ...resolvedValues };
@@ -4629,7 +4644,7 @@ export class SyncOrchestrator {
       sources: sourceRecords,
       conflicts,
       unsettled: recordsWithAddOns,
-      matchField,
+      matchField: addressedField,
       alreadyCopied,
       alreadyLinked,
       ...leftOutNamed,

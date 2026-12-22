@@ -20,13 +20,11 @@ import {
   syncRunWrites,
   syncWriteGate,
   syncWritePlan,
-  wholeTargetCount,
-  wholeTargetReadGroups,
-  wholeTargetReadRequests,
   type SyncCountedWrite,
   type SyncWriteMeasures,
 } from './SyncRunGate.js';
-import { readColumnsApart } from '../../core/common/wideRead.js';
+import { columnGroups } from '../../core/common/wideRead.js';
+import { ID_KEY_CHARACTERS, textKeyCharacters } from './syncOverwrites.js';
 
 /** A Developer Edition's contact flow, which sends two emails for each contact created. */
 const WELCOME_FLOW: ForgeTargetAutomation = {
@@ -744,46 +742,39 @@ describe('what a run sends its target from its gate on, beside its writes', () =
   });
 });
 
-describe('of a run both ways, the whole read of the target it compares with', () => {
+describe('of a run both ways, the read of the target’s records it compares with', () => {
+  /** What the key of an External ID of `length` characters takes in a statement. */
+  const text = (length: number) => ({ characters: textKeyCharacters(length), wide: false });
   /** An update, an upsert, an insert and a delete, one object each. */
   const write = counted([
-    { objectApiName: 'Account', operation: 'update', rows: 10 },
-    { objectApiName: 'Contact', operation: 'upsert', rows: 5 },
+    {
+      objectApiName: 'Account',
+      operation: 'update',
+      rows: 400,
+      overwriteKey: { characters: ID_KEY_CHARACTERS, wide: false },
+    },
+    { objectApiName: 'Contact', operation: 'upsert', rows: 5, overwriteKey: text(20) },
     { objectApiName: 'Lead', operation: 'insert', rows: 3 },
     { objectApiName: 'Case', operation: 'delete', rows: 2 },
   ]);
 
-  it('prices the read of an object at its describe and its pages, 1,000 a page, one at least, as far as the read’s bound', () => {
-    expect(wholeTargetReadRequests(0)).toBe(1 + 1);
-    expect(wholeTargetReadRequests(1_000)).toBe(1 + 1);
-    expect(wholeTargetReadRequests(2_500)).toBe(1 + 3);
-    // The read stops at 50,000 records.
-    expect(wholeTargetReadRequests(1_000_000)).toBe(1 + 50);
-  });
-
-  it('counts the target of each object it updates or upserts, once, and prices the counts and the reads', async () => {
-    const held: Record<string, number> = { Account: 2_500, Contact: 0 };
-    const countTarget = vi.fn(async (name: string) => held[name] ?? 0);
-
+  it('prices the read of each object it updates or upserts by the rows whose keys it asks for', async () => {
     const one = await measureSyncWrite(write, measures());
-    const both = await measureSyncWrite(write, measures({ countTarget }));
+    const both = await measureSyncWrite(write, measures({ comparesTarget: true }));
 
-    expect(countTarget.mock.calls.map(([name]) => name)).toEqual(['Account', 'Contact']);
-    // A count each, then the accounts' describe and three pages, the
-    // contacts' describe and a page.
-    expect(both.api.estimate).toBe(one.api.estimate + 2 + (1 + 3) + (1 + 1));
+    // 400 accounts, 181 ids a statement, and the contacts' one.
+    expect(both.api.estimate).toBe(one.api.estimate + 3 + 1);
 
-    // On the command line, the counts are among the requests it sent before
-    // its gate, as counted: priced once.
+    // On the command line, past what it had sent before its gate.
     const oneSent = await measureSyncWrite(write, measures({ sentBefore: () => 20 }));
-    const bothSent = await measureSyncWrite(write, measures({ sentBefore: () => 22, countTarget }));
-    expect(bothSent.api.estimate).toBe(oneSent.api.estimate + 2 + (1 + 3) + (1 + 1));
+    const bothSent = await measureSyncWrite(
+      write,
+      measures({ sentBefore: () => 20, comparesTarget: true }),
+    );
+    expect(bothSent.api.estimate).toBe(oneSent.api.estimate + 3 + 1);
   });
 
-  it('says that the whole read of the target is read again after a passing failure, its requests on top, where the run reads it so, and counts it nowhere', async () => {
-    // The panel reads the target again whole, its describe and its pages,
-    // when a read fails for a passing reason; the estimate priced it once.
-    const countTarget = vi.fn(async () => 2_500);
+  it('says that a read of the target is sent again after a passing failure, its requests on top, where the run reads it so, and counts it nowhere', async () => {
     const accounts = counted([{ objectApiName: 'Account', operation: 'update', rows: 10 }]);
     const budget = {
       readStorage: async () => ({
@@ -792,10 +783,10 @@ describe('of a run both ways, the whole read of the target it compares with', ()
         dailyApiRequests: { max: 15_000, remaining: 14_000 },
       }),
     };
-    const once = await measureSyncWrite(accounts, measures({ ...budget, countTarget }));
+    const once = await measureSyncWrite(accounts, measures({ ...budget, comparesTarget: true }));
     const again = await measureSyncWrite(
       accounts,
-      measures({ ...budget, countTarget, readRetries: 3 }),
+      measures({ ...budget, comparesTarget: true, readRetries: 3 }),
     );
     const oneWay = await measureSyncWrite(accounts, measures({ ...budget, readRetries: 3 }));
 
@@ -806,7 +797,7 @@ describe('of a run both ways, the whole read of the target it compares with', ()
     const short = await measureSyncWrite(
       accounts,
       measures({
-        countTarget,
+        comparesTarget: true,
         readRetries: 3,
         readStorage: async () => ({
           maxMB: 5,
@@ -830,111 +821,46 @@ describe('of a run both ways, the whole read of the target it compares with', ()
     ...Array.from({ length: 600 }, (_, n) => `Custom_Field_${String(n).padStart(3, '0')}__c`),
   ];
 
-  it('prices the read of an object too wide for one statement in its column groups, as the read sends them', async () => {
-    const groups = wholeTargetReadGroups('Account', WIDE);
-    expect(groups.length).toBeGreaterThan(1);
-    // What the read sends of 5,000 records: its describe, the first group's
-    // pages of 1,000 under the filter, then each other group by the ids it
-    // returned, a statement each as many ids as the group leaves room for.
-    const held = Array.from({ length: 5_000 }, (_, n) => ({
-      Id: `001${String(n + 1).padStart(12, '0')}AAA`,
-    }));
-    let sent = 1;
-    await readColumnsApart(`SELECT ${WIDE.join(', ')} FROM Account`, async (statement) => {
-      if (/ WHERE Id IN \(/.test(statement)) {
-        sent += 1;
-        return [];
-      }
-      sent += Math.ceil(held.length / 1_000);
-      return held;
-    });
-    // Priced as one statement, it was 6 where it sent 36.
-    expect(wholeTargetReadRequests(5_000)).toBe(1 + 5);
-    expect(sent).toBe(1 + 5 + 19 + 11);
-    expect(wholeTargetReadRequests(5_000, groups)).toBe(sent);
-    // Nothing read, nothing read by id.
-    expect(wholeTargetReadRequests(0, groups)).toBe(1 + 1);
-    // An object whose fields one statement names is read in one.
-    expect(wholeTargetReadGroups('Account', ['Id', 'Name'])).toEqual([]);
-  });
-
   it('prices the read of a wide object from the fields the read names, and as one statement where they could not be read', async () => {
-    const countTarget = vi.fn(async () => 5_000);
-    const accounts = counted([{ objectApiName: 'Account', operation: 'update', rows: 10 }]);
-    const narrow = await measureSyncWrite(accounts, measures({ countTarget }));
+    const accounts = counted([{ objectApiName: 'Account', operation: 'update', rows: 400 }]);
+    const narrow = await measureSyncWrite(accounts, measures({ comparesTarget: true }));
     const targetFields = vi.fn(async () => WIDE);
 
-    const wide = await measureSyncWrite(accounts, measures({ countTarget, targetFields }));
+    const wide = await measureSyncWrite(accounts, measures({ comparesTarget: true, targetFields }));
 
     expect(targetFields.mock.calls).toEqual([['Account']]);
-    const byId = wholeTargetReadGroups('Account', WIDE).reduce(
-      (sum, ids) => sum + Math.ceil(5_000 / ids),
-      0,
-    );
-    expect(byId).toBeGreaterThan(0);
-    expect(wide.api.estimate).toBe(narrow.api.estimate + byId);
+    // Each other group of columns, by the ids each statement returns.
+    expect(columnGroups(WIDE)).toHaveLength(3);
+    expect(wide.api.estimate).toBeGreaterThanOrEqual(narrow.api.estimate + 2 * 3);
 
     const unread = await measureSyncWrite(
       accounts,
       measures({
-        countTarget,
+        comparesTarget: true,
         targetFields: async () => Promise.reject(new Error('INVALID_TYPE')),
       }),
     );
     expect(unread.api.estimate).toBe(narrow.api.estimate);
   });
 
-  it('prices the read at its bound when the target would not count it, and counts nothing of a run that writes nothing', async () => {
-    const refused = vi.fn(async () => Promise.reject(new Error('INVALID_TYPE')));
-    const accounts = counted([{ objectApiName: 'Account', operation: 'update', rows: 10 }]);
-    const one = await measureSyncWrite(accounts, measures());
-    const both = await measureSyncWrite(accounts, measures({ countTarget: refused }));
-    expect(both.api.estimate).toBe(one.api.estimate + 1 + (1 + 50));
-
-    const countTarget = vi.fn(async () => 10);
+  it('prices nothing of a run that writes nothing, and counts the rows it holds back, which it reads all the same', async () => {
+    const targetFields = vi.fn(async () => ['Id']);
     await measureSyncWrite(
       counted([{ objectApiName: 'Account', operation: 'update', rows: 0 }]),
-      measures({ countTarget }),
+      measures({ comparesTarget: true, targetFields }),
     );
-    expect(countTarget).not.toHaveBeenCalled();
-  });
+    expect(targetFields).not.toHaveBeenCalled();
 
-  it('counts an object whose rows it holds back all the same: the run reads them, and the target with them', async () => {
-    const countTarget = vi.fn(async (_name: string) => 10);
-    await measureSyncWrite(
-      {
-        ...counted([
-          { objectApiName: 'Account', operation: 'insert', rows: 4 },
-          { objectApiName: 'Contact', operation: 'update', rows: 0 },
-        ]),
-        heldBack: [{ objectApiName: 'Contact', rows: 6, parent: 'Account', field: 'AccountId' }],
-      },
-      measures({ countTarget }),
-    );
-    expect(countTarget.mock.calls.map(([name]) => name)).toEqual(['Contact']);
-  });
-
-  it('asks the count of a run both ways under each object’s filter, and of no run one way', async () => {
-    const objects = [
-      { objectApiName: 'Account', where: "Industry = 'Energy'" },
-      { objectApiName: 'Contact' },
-    ];
-    const statements: string[] = [];
-    const count = async (soql: string) => {
-      statements.push(soql);
-      return 7;
-    };
-    expect(wholeTargetCount({ direction: 'source_to_target', objects } as never, count)).toBe(
-      undefined,
-    );
-    const both = wholeTargetCount({ direction: 'bidirectional', objects } as never, count);
-    expect(await both?.('Account')).toBe(7);
-    expect(await both?.('Contact')).toBe(7);
-    expect(statements).toEqual([
-      "SELECT COUNT() FROM Account WHERE Industry = 'Energy'",
-      'SELECT COUNT() FROM Contact',
-    ]);
-    await expect(both?.('Account; DELETE')).rejects.toThrow();
+    const held = {
+      ...counted([
+        { objectApiName: 'Account', operation: 'insert', rows: 4 },
+        { objectApiName: 'Contact', operation: 'update', rows: 0 },
+      ]),
+      heldBack: [{ objectApiName: 'Contact', rows: 6, parent: 'Account', field: 'AccountId' }],
+    } satisfies SyncCountedWrite;
+    const one = await measureSyncWrite(held, measures());
+    const both = await measureSyncWrite(held, measures({ comparesTarget: true }));
+    expect(both.api.estimate).toBe(one.api.estimate + 1);
   });
 });
 

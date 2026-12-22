@@ -73,22 +73,17 @@ export const PANEL_READ_CUT_WORDS: ReadCutWords = {
 };
 
 /**
- * What to do about a read the bound cut short, said after what it cut: on
- * the source, the rest read in slices of a filter, or a sample of the org
- * that fits the target; on the target of a bidirectional run, the records
- * compared narrowed by the filter. Raising the bound is offered only below
- * the most a run holds.
+ * What to do about a read of the source the bound cut short, said after what
+ * it cut: the rest read in slices of a filter, or a sample of the org that
+ * fits the target. Raising the bound is offered only below the most a run
+ * holds.
  *
- * @param side - The org the read was of.
  * @param cap - The bound the read stopped at.
  * @param words - How the surface the sentence is read on names its ways.
  */
-export function readCutRemedy(side: 'source' | 'target', cap: number, words: ReadCutWords): string {
+export function readCutRemedy(cap: number, words: ReadCutWords): string {
   const raise =
     cap < SYNC_READ_CAP_MAX ? `raise ${words.raise} (${SYNC_READ_CAP_MAX} at most), or ` : '';
-  if (side === 'target') {
-    return `To compare every record, ${raise}narrow the object's filter.`;
-  }
   return (
     `To copy the rest, ${raise}read it in slices: a filter on CreatedDate, one range per run. ` +
     `To copy a sample of the source that fits the target instead, use ${words.sample}.`
@@ -114,6 +109,6 @@ export function runReadCutSaid(result: {
     `the read of the source stopped at ${result.readCap} records of ${objects.join(', ')} ` +
     `(sandforge.sync.maxRecordsPerObject): the run copied part of ` +
     `${objects.length === 1 ? 'it' : 'each'}. ` +
-    readCutRemedy('source', result.readCap, PANEL_READ_CUT_WORDS)
+    readCutRemedy(result.readCap, PANEL_READ_CUT_WORDS)
   );
 }

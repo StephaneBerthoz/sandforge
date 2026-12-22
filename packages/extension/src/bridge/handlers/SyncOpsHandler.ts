@@ -119,6 +119,11 @@ import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTr
 import { PauseGate } from '../../modules/sync/PauseGate.js';
 import { targetLookup } from '../../modules/sync/SyncSimulation.js';
 import {
+  comparedFieldsOf,
+  targetByKey,
+  type TargetByKeyFn,
+} from '../../modules/sync/targetByKey.js';
+import {
   orgDeltaReads,
   sourceReadWhere,
   type SyncDeltaReads,
@@ -176,7 +181,6 @@ import {
   mutingSyncWriteGate,
   syncRunWrites,
   syncWriteGate,
-  wholeTargetCount,
   type SyncCheckpointFirst,
   type SyncGatePolicy,
   type SyncWriteGate,
@@ -364,7 +368,8 @@ interface SyncReaders {
   sourceConn: Awaited<ReturnType<typeof getJsforceConnection>>;
   targetConn: Awaited<ReturnType<typeof getJsforceConnection>>;
   querySource: OrchestratorQueryFn;
-  queryTarget: OrchestratorQueryFn;
+  /** The target's records a bidirectional run compares its rows with: see `targetByKey`. */
+  queryTarget: TargetByKeyFn;
   /** The encrypted fields the source's user reads masked: see `SyncOrchestratorDeps.maskedSourceFields`. */
   maskedSourceFields: (objectApiName: string) => Promise<string[]>;
   countSource: OrchestratorCountFn;
@@ -584,13 +589,6 @@ export class SyncOpsHandler implements DomainHandler {
     const reader = this.targetAutomation;
     const guard = this.deps.infraServices?.productionGuard;
     const emailsAnswer = syncEmailsAnswerOf(policy);
-    // Of a bidirectional run, what the target holds of each object it reads
-    // whole there, counted under the bound its read keeps to.
-    const readCap = this.readCap();
-    const countTarget = wholeTargetCount(config, async (soql) => {
-      const { totalSize } = await targetConn.query(soql);
-      return Math.min(totalSize, readCap);
-    });
     return syncWriteGate(
       {
         // Read for the target by its id, as Forge's, Seed's and Autopilot's
@@ -631,18 +629,19 @@ export class SyncOpsHandler implements DomainHandler {
         bulkThreshold: robustnessConfigOf(this.deps).bulk.threshold,
         ...(checkpointFirst ? { checkpointFirst } : {}),
         ...(mutePlan ? { mutePlan } : {}),
-        // The whole read of the target goes through the read's retry
-        // (`readersFor`): sent again past a passing failure, said, not counted.
-        ...(countTarget
-          ? { countTarget, readRetries: robustnessConfigOf(this.deps).retry.maxRetries }
+        // The target's records a bidirectional run compares its rows with go
+        // through the read's retry (`readersFor`): sent again past a passing
+        // failure, said, not counted.
+        ...(config.direction === 'bidirectional'
+          ? {
+              comparesTarget: true,
+              readRetries: robustnessConfigOf(this.deps).retry.maxRetries,
+            }
           : {}),
-        // The fields that read names, every one the describe the run holds
-        // lists, as the read names them: an object too wide for one
-        // statement is read in column groups.
+        // The fields that read names, from the describe the run holds: an
+        // object too wide for one statement is read in column groups.
         targetFields: async (objectApiName) =>
-          ((await readers.describeTargetFields(objectApiName)).fields ?? []).map(
-            (field) => field.name,
-          ),
+          comparedFieldsOf(await readers.describeTargetFields(objectApiName)),
         // Who the source is read as, once for the run: said on Review, never asked.
         readAs: readAsOnce(readers.sourceConn),
       },
@@ -1914,12 +1913,12 @@ export class SyncOpsHandler implements DomainHandler {
     );
 
     /**
-     * The most records of one object either read holds, whichever org it is
-     * of: the setting, read once for the run. A production source, a
-     * Developer Edition among them, was read under `LIMIT 500`, and a
-     * production target too once the tier was read per org; a sandbox to
-     * 50 000 with no setting. What a run spends of the target's daily
-     * requests is held by its gate (`SyncRunGate`, API_BUDGET_EXCEEDED).
+     * The most records of one object the read of the source holds, whatever
+     * the org: the setting, read once for the run. A production source, a
+     * Developer Edition among them, was read under `LIMIT 500`; a sandbox to
+     * 50 000 with no setting. The target's records are read by the keys of
+     * the rows this read returned (`queryTarget`), and what a run spends of
+     * its daily requests is held by its gate (`SyncRunGate`, API_BUDGET_EXCEEDED).
      */
     const readCap = this.readCap();
     /** The objects whose read of the source the bound cut: a simulation's results name them. */
@@ -1928,7 +1927,7 @@ export class SyncOpsHandler implements DomainHandler {
     // Build query functions with retry wrapping and dynamic limits
     const queryRetryOp = new RetryableOperation({ retryConfig: robustnessConfig.retry });
     const buildQueryFn =
-      (conn: typeof sourceConn, orgId: string) =>
+      (conn: typeof sourceConn) =>
       async (
         _orgId: string,
         objectConfig: import('@sandforge/shared').SyncObjectConfig,
@@ -2007,20 +2006,10 @@ export class SyncOpsHandler implements DomainHandler {
             records.length >= readCap
               ? `${readCap} records (sandforge.sync.maxRecordsPerObject)`
               : `${Math.max(FORGE_QUERY_MAX_PAGES, Math.ceil(readCap / 200))} pages`;
-          // The same closure reads both orgs, and a short read means
-          // different things on each: on the source it means part of the
-          // object is not copied, on the target it means conflict detection
-          // ran against part of the destination — a record the target holds
-          // past the bound is never compared. Saying "the sync copies this
-          // subset" on the target read would be the wrong warning.
-          const side = orgId === config.sourceOrgId ? 'source' : 'target';
-          if (side === 'source') cutAtReadCap.add(objectConfig.objectApiName);
-          const consequence =
-            side === 'source'
-              ? 'this sync copies a subset, not the whole object'
-              : 'conflict detection ran against a subset of the destination';
+          cutAtReadCap.add(objectConfig.objectApiName);
+          const consequence = 'this sync copies a subset, not the whole object';
           this.deps.log(
-            `[WARN] sync:execute ${safeObj} (${side}): read stopped at ${records.length} ` +
+            `[WARN] sync:execute ${safeObj} (source): read stopped at ${records.length} ` +
               `record(s) — bound: ${bound}. ${consequence}.`,
           );
           // What lifts the bound, and what copies part of the source that
@@ -2030,9 +2019,9 @@ export class SyncOpsHandler implements DomainHandler {
             this.deps,
             'warning',
             'Sync',
-            `${safeObj}: only ${records.length} record(s) were read from the ${side} ` +
+            `${safeObj}: only ${records.length} record(s) were read from the source ` +
               `(bound: ${bound}) — ${consequence}. ` +
-              readCutRemedy(side, readCap, PANEL_READ_CUT_WORDS),
+              readCutRemedy(readCap, PANEL_READ_CUT_WORDS),
           );
         }
         return records;
@@ -2113,6 +2102,22 @@ export class SyncOpsHandler implements DomainHandler {
       },
       signal,
     );
+    // The records a bidirectional run compares its rows with, each request
+    // retried as the source's read is.
+    const retried = async <T>(request: () => Promise<T>): Promise<T> => {
+      const answer = await queryRetryOp.execute(request);
+      if (!answer.success) throw answer.error ?? new Error('Query failed after retries');
+      return answer.result as T;
+    };
+    const queryTarget = targetByKey({
+      pages: {
+        query: (q) => retried(async () => targetConn.query<Record<string, unknown>>(q)),
+        queryMore: (url) => retried(async () => targetConn.queryMore<Record<string, unknown>>(url)),
+      },
+      describe: describeTargetFields,
+      onRead: (object) => checkApiLimits(targetConn.limitInfo, `sync:execute query ${object}`),
+      signal,
+    });
     const findInTarget: OrchestratorFindFn = async (orgId, objectConfig, keyField, keys) => {
       const held = await lookup(orgId, objectConfig, keyField, keys);
       checkApiLimits(targetConn.limitInfo, `sync:simulate lookup ${objectConfig.objectApiName}`);
@@ -2234,8 +2239,8 @@ export class SyncOpsHandler implements DomainHandler {
     return {
       sourceConn,
       targetConn,
-      querySource: buildQueryFn(sourceConn, config.sourceOrgId),
-      queryTarget: buildQueryFn(targetConn, config.targetOrgId),
+      querySource: buildQueryFn(sourceConn),
+      queryTarget,
       maskedSourceFields,
       countSource,
       describeTargetFields,

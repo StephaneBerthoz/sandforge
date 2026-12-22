@@ -438,22 +438,26 @@ describe('a Sync run held to what the target has left, before its first write', 
         ?.apiRequests?.estimate;
     };
 
-    it('counts what the target holds of the object it updates under its filter, and prices its whole read', async () => {
+    it('prices the read of the target’s records its rows find, by their keys and not under the filter', async () => {
       const { targetStatements } = mockOrgs(30);
 
       const oneWay = await estimateOf('source_to_target', 'sim-one-way');
-      expect(targetStatements.filter((soql) => soql.startsWith('SELECT COUNT()'))).toEqual([]);
+      targetStatements.length = 0;
       const bothWays = await estimateOf('bidirectional', 'sim-both-ways');
 
-      expect(targetStatements).toContain("SELECT COUNT() FROM Contact WHERE LastName LIKE 'Doe%'");
-      // The count, then the read the run compares with: its describe and a page.
+      // Every read of the target's contacts names their ids: under the
+      // filter, a contact renamed there was not found, and written over.
+      const ofContacts = targetStatements.filter((soql) => / FROM Contact\b/.test(soql));
+      expect(ofContacts.length).toBeGreaterThan(0);
+      for (const soql of ofContacts) expect(soql).toMatch(/ WHERE Id IN \(/);
+      // One statement of thirty ids.
       expect(oneWay).toEqual(expect.any(Number));
-      expect(bothWays).toBe((oneWay ?? 0) + 1 + 1 + 1);
+      expect(bothWays).toBe((oneWay ?? 0) + 1);
     });
 
-    it('says its whole read of the target is sent again past a passing failure, as many times as its retry, beside its requests', async () => {
-      // The read goes through the panel's retry, describe and pages sent
-      // again whole, and the estimate priced it once without a word.
+    it('says its read of the target is sent again past a passing failure, as many times as its retry, beside its requests', async () => {
+      // The read goes through the panel's retry, and the estimate priced it
+      // once without a word.
       mockOrgs(30);
       const checkOf = async (direction: SyncConfig['direction'], id: string) => {
         await send(handler, 'sync:simulate', id, { config: updated(direction) });
@@ -468,9 +472,9 @@ describe('a Sync run held to what the target has left, before its first write', 
       expect((await checkOf('source_to_target', 'sim-once'))?.readsAgain).toBeUndefined();
     });
 
-    it('prices the whole read of an object too wide for one statement in its column groups, from the describe the run holds', async () => {
-      // 600 custom fields: the read names them in three groups, the first
-      // under the filter, each other read by the ids it returned.
+    it('prices the read of an object too wide for one statement in its column groups, from the describe the run holds', async () => {
+      // 600 custom fields: the read names them in three groups, the first by
+      // the keys of the rows, each other by the ids it returned.
       const wide = {
         ...FIELDS,
         Contact: [
@@ -487,25 +491,9 @@ describe('a Sync run held to what the target has left, before its first write', 
       const oneWay = await estimateOf('source_to_target', 'sim-wide-one-way');
       const bothWays = await estimateOf('bidirectional', 'sim-wide-both-ways');
 
-      // The count, then the read: its describe, a page of the first group,
-      // and a statement of each other group for the 30 contacts it returns.
-      expect(bothWays).toBe((oneWay ?? 0) + 1 + 1 + 1 + 2);
-    });
-
-    it('prices the read of a production org page by page, as a sandbox’s, as far as the bound of the setting', async () => {
-      mockOrgs(3_000);
-      const oneWay = await estimateOf('source_to_target', 'sim-one-way');
-      // A production org was read 500 at most, in one page: it is read as a
-      // sandbox is, 3,000 in three pages of 1,000.
-      expect(await estimateOf('bidirectional', 'sim-production')).toBe((oneWay ?? 0) + 1 + 1 + 3);
-
-      // Bound at 1,000 by sandforge.sync.maxRecordsPerObject: one page.
-      (
-        deps.services as unknown as { getSandforgeSetting: (k: string, f: unknown) => unknown }
-      ).getSandforgeSetting = (key, fallback) =>
-        key === 'sync.maxRecordsPerObject' ? 1_000 : fallback;
-      const boundOneWay = await estimateOf('source_to_target', 'sim-bound-one-way');
-      expect(await estimateOf('bidirectional', 'sim-bound')).toBe((boundOneWay ?? 0) + 1 + 1 + 1);
+      // A statement of the first group, and one of each other group for the
+      // 30 contacts it returns.
+      expect(bothWays).toBe((oneWay ?? 0) + 1 + 2);
     });
   });
 

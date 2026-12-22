@@ -32,18 +32,24 @@ export class ConflictResolver {
   /**
    * Detect conflicts between source and target records by matching on a field.
    * A conflict exists when the same record (matched by matchField) has
-   * differing values in source and target.
+   * differing values in source and target. A key matches as written, then
+   * whatever its case, as the platform matches a text External ID: a target
+   * record under `k1` was no match of the source's `K1`, which the upsert
+   * then wrote over it.
    */
   detectConflicts(
     source: Record<string, unknown>[],
     target: Record<string, unknown>[],
     matchField: string,
   ): ConflictRecord[] {
+    const asWritten = new Set(source.map((record) => String(record[matchField] ?? '')));
     const targetMap = new Map<string, Record<string, unknown>>();
+    const inAnyCase = new Map<string, Record<string, unknown>>();
     for (const record of target) {
       const key = String(record[matchField] ?? '');
       if (key) {
         targetMap.set(key, record);
+        if (!asWritten.has(key)) inAnyCase.set(key.toLowerCase(), record);
       }
     }
 
@@ -55,7 +61,7 @@ export class ConflictResolver {
         continue;
       }
 
-      const targetRecord = targetMap.get(key);
+      const targetRecord = targetMap.get(key) ?? inAnyCase.get(key.toLowerCase());
       if (!targetRecord) {
         continue;
       }

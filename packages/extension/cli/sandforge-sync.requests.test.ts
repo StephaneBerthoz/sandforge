@@ -202,8 +202,10 @@ function orgs(shape: TargetShape = {}): { targetRequests: string[]; targetStatem
       }
       if (soql.includes('FROM Account')) {
         if (side === 'source') return page(sourceAccounts);
-        // Read whole, page by page; by the ids the keeper names, none.
-        return / WHERE Id IN /.test(soql) ? page([]) : heldPage(0);
+        // Read whole, page by page; by ids, the accounts of the source the
+        // target holds too, when it holds any.
+        if (!/ WHERE Id IN /.test(soql)) return heldPage(0);
+        return page(shape.held ? ACCOUNTS.filter((account) => soql.includes(account.Id)) : []);
       }
       return page([]);
     };
@@ -527,7 +529,7 @@ describe('sandforge-sync --json, its API requests', () => {
       ];
     };
 
-    it('prices the whole read of the target it compares with, counted under the filter at its gate: never fewer than it sends', async () => {
+    it('reads the target’s records its rows find by their ids, not under the filter, and prices that read: never fewer than it sends', async () => {
       const real = orgs({ held: 12_000 });
       out.length = 0;
       await main([...bothWays(), '--json']);
@@ -535,35 +537,18 @@ describe('sandforge-sync --json, its API requests', () => {
         apiRequests: { estimate?: number; sent: number };
       };
 
-      // Counted at the gate under the object's filter, then read whole: its
-      // describe and twelve pages of 1,000, thirteen requests priced nowhere.
-      expect(real.targetStatements).toContain(
-        "SELECT COUNT() FROM Account WHERE Name LIKE 'Account%'",
+      // The 150 accounts it writes, in one statement: a target of 12,000 was
+      // counted and read whole, a request a page.
+      const compared = real.targetStatements.filter(
+        (soql) => / FROM Account\b/.test(soql) && !/LastModifiedById/.test(soql),
       );
-      expect(real.targetRequests.filter((url) => url === '/query/next')).toHaveLength(11);
+      expect(compared).toEqual([expect.stringMatching(/ WHERE Id IN \('[^)]+'\)$/)]);
+      expect(real.targetRequests.filter((url) => url === '/query/next')).toEqual([]);
       expect(ran.apiRequests.sent).toBe(asTheOrgCounts(real.targetRequests));
       expect(ran.apiRequests.estimate).toBeGreaterThanOrEqual(ran.apiRequests.sent);
     });
 
-    it('prices the whole read of the target at the bound it reads to, --max-records-per-object', async () => {
-      // The read stops at the bound; its count at the gate did not, and a
-      // target of 12,000 accounts read to 2,000 was priced at all twelve
-      // pages, as if nothing bounded it.
-      const estimateOf = async (held: number): Promise<number | undefined> => {
-        orgs({ held });
-        out.length = 0;
-        await main([...bothWays(), '--max-records-per-object', '2000', '--dry-run', '--json']);
-        return (JSON.parse(out.join('')) as { apiRequests: { estimate?: number } }).apiRequests
-          .estimate;
-      };
-
-      const bounded = await estimateOf(12_000);
-
-      expect(bounded).toBeDefined();
-      expect(bounded).toBe(await estimateOf(2_000));
-    });
-
-    it('prices the whole read of an object too wide for one statement in its column groups: never fewer than it sends', async () => {
+    it('prices that read of an object too wide for one statement in its column groups: never fewer than it sends', async () => {
       const real = orgs({ held: 5_000, wide: 600 });
       out.length = 0;
       await main([...bothWays(), '--json']);
@@ -571,13 +556,10 @@ describe('sandforge-sync --json, its API requests', () => {
         apiRequests: { estimate?: number; sent: number };
       };
 
-      // Read whole, its first group of columns page by page under the
-      // filter, then each other group by the ids it returned: a statement
-      // of the read was priced, and some thirty went.
-      const byId = real.targetStatements.filter(
-        (soql) => / FROM Account WHERE Id IN \(/.test(soql) && !/LastModifiedDate/.test(soql),
+      const compared = real.targetStatements.filter(
+        (soql) => / FROM Account WHERE Id IN \(/.test(soql) && /Custom_Field_/.test(soql),
       );
-      expect(byId.length).toBeGreaterThan(20);
+      expect(compared.length).toBeGreaterThanOrEqual(3);
       expect(ran.apiRequests.sent).toBe(asTheOrgCounts(real.targetRequests));
       expect(ran.apiRequests.estimate).toBeGreaterThanOrEqual(ran.apiRequests.sent);
     });

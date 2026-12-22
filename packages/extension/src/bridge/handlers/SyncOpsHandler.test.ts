@@ -66,6 +66,7 @@ import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
 import type { SyncIdMapStore } from '../../modules/sync/SyncIdMap.js';
 import { panelWayOut, type EarlierRuns } from '../../modules/sync/earlierRunOpen.js';
+import type { TargetByKeyFn } from '../../modules/sync/targetByKey.js';
 import { LineageStore } from '../../modules/audit/lineage.js';
 import {
   nodeSyncRunCreations,
@@ -2613,7 +2614,7 @@ describe('SyncOpsHandler', () => {
       sourceType: string,
       targetType: string = sourceType,
       readCap?: unknown,
-    ): Promise<{ querySource: QueryFn; queryTarget: QueryFn }> {
+    ): Promise<{ querySource: QueryFn; queryTarget: TargetByKeyFn }> {
       (deps.orgManager.getOrg as ReturnType<typeof vi.fn>).mockImplementation(function (
         id: string,
       ) {
@@ -2621,11 +2622,11 @@ describe('SyncOpsHandler', () => {
           orgType: id === validSyncConfig().sourceOrgId ? sourceType : targetType,
         };
       });
-      let both: { querySource: QueryFn; queryTarget: QueryFn } | undefined;
+      let both: { querySource: QueryFn; queryTarget: TargetByKeyFn } | undefined;
       deps.services = {
         getSandforgeSetting: vi.fn(settingsAsked(readCap)),
         syncOrchestrator: vi.fn(function (d: unknown) {
-          both = d as { querySource: QueryFn; queryTarget: QueryFn };
+          both = d as { querySource: QueryFn; queryTarget: TargetByKeyFn };
           return {
             execute: vi.fn().mockResolvedValue({ status: 'completed' }),
           };
@@ -2888,17 +2889,24 @@ describe('SyncOpsHandler', () => {
       expect(notifications()).toHaveLength(0);
     });
 
-    it('reads both sides of a sandbox -> production sync to the same bound, the production target included', async () => {
-      // The tier was read from the source alone once, and the production
-      // TARGET read with no bound at all: each side is held to the setting.
+    it('reads the source of a sandbox -> production sync to the bound, and the production target by the keys asked', async () => {
+      // The target was read whole to the same bound: a record it held past it
+      // was compared with nothing, and written over.
       const conn = createOrgConnection(100_000, 2_000);
       mockGetConn.mockResolvedValue(conn as never);
 
       const { querySource, queryTarget } = await captureQueryFns('Sandbox', 'Production', 1_000);
-
-      expect(await queryTarget('tgt-org', accountConfig())).toHaveLength(1_000);
       expect(await querySource('src-org', accountConfig())).toHaveLength(1_000);
       for (const [soql] of conn.query.mock.calls) expect(String(soql)).not.toMatch(/\bLIMIT\b/i);
+
+      conn.query.mockReset().mockResolvedValue({ totalSize: 0, done: true, records: [] });
+      const keys = Array.from({ length: 300 }, (_, n) => String(accountRow(n).Id));
+      await queryTarget('tgt-org', accountConfig(), 'Id', keys);
+
+      expect(conn.query).toHaveBeenCalledTimes(2);
+      for (const [soql] of conn.query.mock.calls) {
+        expect(String(soql)).toMatch(/ FROM Account WHERE Id IN \('/);
+      }
     });
 
     it('stops at sandforge.sync.maxRecordsPerObject, and says how to read the rest or copy a sample', async () => {
