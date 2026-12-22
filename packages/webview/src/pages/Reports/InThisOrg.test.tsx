@@ -284,7 +284,7 @@ describe('InThisOrg', () => {
     );
   });
 
-  it("keeps saying of a Seed run's call that nothing in the panel settles it", () => {
+  it("says of a Seed run's call that its page's removal, Sweep first ticked, settles it", () => {
     const panelCut: InventoryRow = {
       ...panelSeed,
       runId: 'seed-panel-cut',
@@ -295,9 +295,12 @@ describe('InThisOrg', () => {
     render(<InThisOrg {...props({ inventory: inventory({ rows: [panelCut] }) })} />);
 
     const row = within(screen.getByTestId('in-this-org-kind-seed'));
-    expect(row.getByTestId('in-this-org-row-seed-in-flight').textContent).toContain(
-      'Nothing in the panel settles it',
+    const text = row.getByTestId('in-this-org-row-seed-in-flight').textContent;
+    expect(text).toContain(
+      "Its page's removal, with Sweep first ticked, settles it once its sweep finds nothing of " +
+        "it left in the call's window; until then it stays named here.",
     );
+    expect(text).not.toContain('Nothing in the panel settles it');
   });
 
   it('says a call that broke once out of a run that ended as broken, not as a stop', () => {

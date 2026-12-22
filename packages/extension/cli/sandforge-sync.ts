@@ -117,7 +117,7 @@ import { owedLookupsLines, owesLookups } from '../src/modules/sync/owedLookups.j
 import { cliEarlierRuns } from './syncEarlierRuns.js';
 import { syncRunLockIn } from '../src/modules/sync/syncRunLock.js';
 import { typeDryRunTarget } from './dryRunTarget.js';
-import { removalStatusLeavingRunOpen } from './syncRemovalOpen.js';
+import { statusLeavingRunOpen } from '../src/modules/sync/removalLeftOpen.js';
 import { withBrokenCallsOfRunFile } from './summaryBrokenCalls.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import type { InsertFn, OperationOutcome, UpdateOptions } from '../src/modules/sync/DataSync.js';
@@ -4359,7 +4359,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     for (const line of nothingToRemoveLines(removedAt, call, args.target, words, 0, accepted)) {
       say(line);
     }
-    const left = removalStatusLeavingRunOpen('success', call, run, false);
+    const left = statusLeavingRunOpen('success', call, 0);
     output(left, [], 0);
     if (left !== 'success') process.exit(RECORDS_LEFT_EXIT);
     return;
@@ -4820,7 +4820,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   // of the run it refused does, and is named with the org's answer; so does
   // a call or a job the run is still open on.
   const base = removalStatusWithSweep(statusWithSetsTaken(outcome.result.status, emptied), sweep);
-  const status = removalStatusLeavingRunOpen(base, call, run, subject.runs !== undefined);
+  // A summary names no job: those of the run's file, once read back.
+  const status = statusLeavingRunOpen(base, call, subject.runs ? (run.jobs ?? []).length : 0);
   // What it deleted, and what it brought back from the recycle bin, against
   // what the run wrote, for the next storage gate of the org, as a seed's
   // removal and the panel's note it: run for real, the gates took off the

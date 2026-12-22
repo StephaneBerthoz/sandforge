@@ -1260,7 +1260,14 @@
       "historyHide": "Ausblenden",
       "historyRunning": "läuft: Der Seed schreibt in diesem Fenster noch. Stoppen Sie ihn mit „Abbrechen“ im Assistenten oder über die Live-Operationen im Monitor, und entfernen Sie ihn, wenn er beendet ist",
       "historyOpenLiveOps": "Live-Operationen öffnen",
-      "historyRunningElsewhere": "läuft in einem anderen Fenster: Der Seed schreibt dort noch. Entfernen Sie ihn, wenn er beendet ist"
+      "historyRunningElsewhere": "läuft in einem anderen Fenster: Der Seed schreibt dort noch. Entfernen Sie ihn, wenn er beendet ist",
+      "callSettled": "{{call}} ist geklärt: Das Aufräumen hat in seinem Zeitfenster nichts mehr davon gefunden.",
+      "callSettledByList": "{{call}} ist geklärt: Diese Liste hat in seinem Zeitfenster nichts davon gefunden.",
+      "callStillNamed": "{{call}} bleibt genannt: Was er geschrieben hat, kann noch in {{org}} sein. Die Zeile der Entfernung unten sagt, warum, und was es nimmt.",
+      "callUnswept": "{{call}} bleibt genannt: Kein Aufräumen hat sein Zeitfenster durchsucht, und was er geschrieben hat, kann noch in {{org}} sein. Entfernen Sie diesen Seed erneut mit aktiviertem „Zuerst aufräumen“.",
+      "callUnchecked": "Nichts, was der Seed erstellt hat, ist noch in {{org}} oder ihrem Papierkorb, um das Zeitfenster seines Aufrufs von {{object}} zu datieren: Kein Aufräumen kann es prüfen. Sobald Sie sicher sind, dass nichts davon übrig ist, erledigt die Befehlszeile ihn auf Ihr Wort, ohne etwas vom Aufruf zu löschen, während diese Entfernung den Rest des Seeds zurücknimmt:",
+      "callUncheckedUser": "Der Seed hat in {{org}} nichts erstellt, das den Benutzer nennt, als der er schrieb und den ein Aufräumen sucht: Kein Aufräumen kann das Zeitfenster seines Aufrufs von {{object}} prüfen. Sobald Sie sicher sind, dass nichts davon übrig ist, erledigt die Befehlszeile ihn auf Ihr Wort, während diese Entfernung den Rest des Seeds zurücknimmt:",
+      "resultLeftOpen": "Jeder Datensatz, den die Datei dieses Seeds nennt, wurde aus {{org}} entfernt; was oben steht, kann noch dort sein."
     },
     "start": {
       "otherWays": "Weitere Wege, eine Org zu befüllen",
@@ -4081,7 +4088,7 @@
       "lastRemoval": "Seine letzte Entfernung endete mit {{status}}; behaltene Änderungen: {{kept}}",
       "inFlightCall": "Während eines Aufrufs von {{object}} abgebrochen — Zeilen: {{rows}}, gesendet {{at}}. Was die Org davon übernommen hat, steht in keiner Datei.",
       "inFlightCallLine": "--sweep-list seiner Entfernung zeigt, was der Benutzer des Laufs damals erstellt hat, und --sweep nimmt, was es dem Lauf zuordnet; sobald im Fenster des Aufrufs nichts mehr davon übrig ist, ist der Aufruf geklärt und wird nicht mehr genannt.",
-      "inFlightCallPage": "Nichts im Panel klärt ihn: Die Entfernung auf seiner Seite nimmt, was die Datei des Laufs nennt, nicht was der Aufruf hinterlassen hat, und der Aufruf bleibt hier genannt.",
+      "inFlightCallPage": "Die Entfernung auf seiner Seite klärt ihn, mit Zuerst aufräumen angehakt, sobald ihr Aufräumen im Fenster des Aufrufs nichts mehr davon findet; bis dahin bleibt er hier genannt.",
       "inFlightCallPageSync": "Die Entfernung auf seiner Seite listet, mit Zuerst aufräumen angehakt, was der Benutzer des Laufs damals erstellt hat; sobald im Fenster des Aufrufs nichts mehr davon übrig ist, ist der Aufruf geklärt und wird nicht mehr genannt.",
       "undatedCallLine": "Von seinem Ladevorgang ist in der Org nichts mehr übrig, das das Fenster des Aufrufs datiert, und kein Aufräumen kann es prüfen. Suchen Sie seine Datensätze unter denen, die der Benutzer des Ladevorgangs seitdem erstellt hat; danach klärt seine Entfernung mit --accept-unread-call {{call}} ihn auf Ihr Wort, ohne etwas zu löschen.",
       "brokenCall": "Ein Aufruf von {{object}} brach nach dem Senden ab — Zeilen: {{rows}}, gesendet {{at}}. Was die Org davon übernommen hat, steht in keiner Datei.",

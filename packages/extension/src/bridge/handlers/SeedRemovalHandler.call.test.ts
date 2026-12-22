@@ -1,0 +1,436 @@
+/**
+ * The Seed page's removal of a seed a closed window stopped during a REST
+ * call: its file names none of the call's records, and the org may hold them.
+ * The removal says `partial` while the call stays named, names the call on
+ * the card, and its sweep settles it once it finds nothing of it left in the
+ * call's window, as the Sync page's and the command line's do. Said
+ * `success`, the page read as if the seed were taken back whole.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type {
+  BaseMessage,
+  ForgeTargetAutomation,
+  SeedRemovalResult,
+  SeedRunRemovalInfo,
+} from '@sandforge/shared';
+
+import { SeedRemovalHandler } from './SeedRemovalHandler.js';
+import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
+import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
+import { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
+import { SEED_RUNS_DIR, nodeSeedRunCreations } from '../../modules/seed/SeedRunCreations.js';
+import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+import { compositeOver } from '../../test/compositeOver.js';
+import { inboundRequest } from '../../test/mockFactories.js';
+
+vi.mock('../../logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+vi.mock('../../core/connection/ConnectionHelper.js', () => ({
+  getJsforceConnection: vi.fn(),
+}));
+vi.mock('../../core/common/sforceLimitParser.js', () => ({
+  checkApiLimits: vi.fn(),
+}));
+
+import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+
+const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+
+const TARGET_ORG = 'org-dev';
+const USER = id('005', 1);
+const ACCOUNT = id('001', 1);
+/** The contact the cut call wrote: in the target, its id never given back to the seed. */
+const CALL_CONTACT = id('003', 1);
+const JOB = '750000000000001AAA';
+
+/** As the target dated the seed's account, and as this machine dated its lines. */
+const WRITTEN = '2026-09-20T10:02:00.000+0000';
+const WRITTEN_AT = '2026-09-20T10:02:00.000Z';
+const STARTED = '2026-09-20T10:01:50.000Z';
+/** When the call it was killed during went, and when the target dated what it wrote. */
+const CALL_AT = '2026-09-20T10:02:05.000Z';
+const CALL_WRITTEN = '2026-09-20T10:02:06.000+0000';
+
+type Row = Record<string, unknown> & { Id: string };
+
+const rec = (recordId: string, by: string, created: string, extra = {}): Row => ({
+  Id: recordId,
+  Name: recordId,
+  CreatedById: by,
+  CreatedDate: created,
+  LastModifiedDate: created,
+  LastModifiedById: by,
+  ...extra,
+});
+
+/** The target after the killed seed: its account, and the contact of the cut call under it. */
+function targetOrg() {
+  const rows = new Map<string, Row[]>([
+    ['Account', [rec(ACCOUNT, USER, WRITTEN)]],
+    ['Contact', [rec(CALL_CONTACT, USER, CALL_WRITTEN, { AccountId: ACCOUNT })]],
+  ]);
+  const lookups = new Map<string, Record<string, string[]>>([
+    ['Contact', { AccountId: ['Account'] }],
+  ]);
+  const children = new Map([
+    ['Account', [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: false }]],
+  ]);
+  const bin = new Map<string, Row>();
+  const pick = (row: Row, columns: string): Record<string, unknown> =>
+    Object.fromEntries(columns.split(', ').map((c) => [c, row[c]]));
+  const query = vi.fn(async (soql: string, options?: { scanAll?: boolean }) => {
+    const answer = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
+    const deleted = /^SELECT Id FROM \w+ WHERE Id IN \((.*)\) AND IsDeleted = true$/.exec(soql);
+    if (deleted) {
+      const wanted = deleted[1].split(', ').map((q) => q.slice(1, -1));
+      return answer(
+        wanted.filter((x) => options?.scanAll === true && bin.has(x)).map((Id) => ({ Id })),
+      );
+    }
+    const created =
+      /^SELECT (.+) FROM (\w+) WHERE CreatedById = '(\w+)' AND CreatedDate >= (\S+) AND CreatedDate <= (\S+?)(?: AND Id > '(\w+)')?(?: ORDER BY Id LIMIT \d+)?$/.exec(
+        soql,
+      );
+    if (created) {
+      const [, columns, object, user, from, to, after] = created;
+      const found = (rows.get(object) ?? []).filter((row) => {
+        const at = Date.parse(String(row.CreatedDate));
+        return (
+          row.CreatedById === user &&
+          at >= Date.parse(from) &&
+          at <= Date.parse(to) &&
+          (!after || row.Id > after)
+        );
+      });
+      if (columns === 'COUNT()') return { totalSize: found.length, done: true, records: [] };
+      return answer(found.map((row) => pick(row, columns)));
+    }
+    const match = /^SELECT (.+) FROM (\w+) WHERE (\w+) IN \((.*)\)(?: LIMIT \d+)?$/.exec(soql);
+    if (!match) throw new Error(`unexpected query: ${soql}`);
+    const [, columns, object, field, list] = match;
+    const wanted = new Set(list.split(', ').map((q) => q.slice(1, -1)));
+    const held = [
+      ...(rows.get(object) ?? []),
+      ...(options?.scanAll ? [...bin.values()].filter((row) => row.object === object) : []),
+    ];
+    return answer(
+      held.filter((row) => wanted.has(String(row[field]))).map((row) => pick(row, columns)),
+    );
+  });
+  const conn = {
+    limitInfo: undefined,
+    ...compositeOver(query),
+    query,
+    describe: vi.fn(async (object: string) => ({
+      name: object,
+      label: object,
+      queryable: true,
+      deletable: true,
+      fields: [
+        ...['Id', 'Name', 'CreatedById', 'CreatedDate', 'LastModifiedDate', 'LastModifiedById'].map(
+          (name) => ({ name, label: name, type: 'string', nameField: name === 'Name' }),
+        ),
+        ...Object.entries(lookups.get(object) ?? {}).map(([name, referenceTo]) => ({
+          name,
+          label: name,
+          type: 'reference',
+          referenceTo,
+        })),
+      ],
+      childRelationships: children.get(object) ?? [],
+    })),
+    describeGlobal: vi.fn(async () => ({
+      sobjects: [...rows.keys()].map((name) => ({
+        name,
+        label: name,
+        queryable: true,
+        createable: true,
+        layoutable: true,
+      })),
+    })),
+    soap: {
+      getServerTimestamp: vi.fn(async () => ({ timestamp: new Date().toISOString() })),
+      getUserInfo: vi.fn(async () => ({ userId: USER })),
+    },
+    sobject: (object: string) => ({
+      destroy: vi.fn(async (ids: string[]) =>
+        ids.map((recordId) => {
+          const row = (rows.get(object) ?? []).find((r) => r.Id === recordId);
+          if (!row) {
+            return {
+              id: recordId,
+              success: false,
+              errors: [{ statusCode: 'ENTITY_IS_DELETED', message: 'gone' }],
+            };
+          }
+          rows.set(
+            object,
+            (rows.get(object) ?? []).filter((r) => r.Id !== recordId),
+          );
+          bin.set(recordId, { ...row, object });
+          return { id: recordId, success: true, errors: [] };
+        }),
+      ),
+    }),
+  };
+  return { conn, rows };
+}
+
+/** Nothing of the target's automation runs on the seed's objects. */
+const NO_AUTOMATION = {
+  objectsRead: ['Account', 'Contact'],
+  objects: [],
+  unread: [],
+} as unknown as ForgeTargetAutomation;
+
+function buildMsg(type: string, payload?: unknown): InboundRequest {
+  return inboundRequest({
+    id: `req-${type}-${Math.random().toString(36).slice(2)}`,
+    type,
+    timestamp: Date.now(),
+    ...(payload !== undefined ? { payload } : {}),
+  } as BaseMessage);
+}
+
+describe('the Seed page’s removal of a seed killed during a REST call', () => {
+  let storage: string;
+  let deps: HandlerDeps;
+  let handler: SeedRemovalHandler;
+  let runs: ReturnType<typeof nodeSeedRunCreations>;
+  let org: ReturnType<typeof targetOrg>;
+  let config: ConfigStore;
+
+  /** The seed's file, a head and then `lines`, as a window closed under it leaves it. */
+  const runFileOf = (...lines: unknown[]) =>
+    writeFileSync(
+      join(storage, SEED_RUNS_DIR, 'seed-killed.ndjson'),
+      [
+        {
+          run: {
+            runId: 'seed-killed',
+            configId: 'sandforge-seed',
+            configName: 'sandforge-seed',
+            sourceOrgId: TARGET_ORG,
+            targetOrgId: TARGET_ORG,
+            startedAt: STARTED,
+            answersNameJobs: true,
+            runUserId: USER,
+          },
+        },
+        ...lines,
+      ]
+        .map((line) => JSON.stringify(line))
+        .join('\n') + '\n',
+    );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // The org's clock is this machine's, read at the hour of the removal.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-09-20T12:00:00.000Z') });
+    storage = mkdtempSync(join(tmpdir(), 'sandforge-seed-call-'));
+    const store = new ConfigStore(new InMemoryConfigStoreBackend());
+    store.initialize();
+    config = store;
+    let n = 0;
+    deps = {
+      log: vi.fn(),
+      broker: { postToWebview: vi.fn() } as unknown as HandlerDeps['broker'],
+      stateSync: {} as HandlerDeps['stateSync'],
+      orgManager: {
+        getOrg: vi.fn().mockReturnValue({ orgType: 'Sandbox', alias: 'DEV' }),
+      } as unknown as HandlerDeps['orgManager'],
+      orgRegistry: {} as HandlerDeps['orgRegistry'],
+      configStore: store,
+      secretVault: {} as HandlerDeps['secretVault'],
+      authProvider: {} as HandlerDeps['authProvider'],
+      sfdxBridge: {} as HandlerDeps['sfdxBridge'],
+      infraServices: {
+        productionGuard: new ProductionGuard(),
+      } as unknown as HandlerDeps['infraServices'],
+      nextId: () => String(++n),
+    };
+    // As a window closed during its call of contacts leaves the seed's file:
+    // the account answered, the call under way, no end.
+    mkdirSync(join(storage, SEED_RUNS_DIR), { recursive: true });
+    runFileOf(
+      { sending: { object: 'Account', rows: 1, at: WRITTEN_AT } },
+      { object: 'Account', created: [ACCOUNT], at: WRITTEN_AT },
+      { sending: { object: 'Contact', rows: 1, at: CALL_AT } },
+    );
+    runs = nodeSeedRunCreations(storage);
+    handler = new SeedRemovalHandler(deps);
+    handler.setRunCreations(runs);
+    handler.setTargetAutomation({ read: vi.fn(async () => NO_AUTOMATION) });
+    org = targetOrg();
+    vi.mocked(getJsforceConnection).mockResolvedValue(org.conn as never);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    rmSync(storage, { recursive: true, force: true });
+  });
+
+  const posted = (type: string) =>
+    vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map(([message]) => message as BaseMessage & { payload: Record<string, unknown> })
+      .filter((message) => message.type === type)
+      .map((message) => message.payload);
+  /** What the page was answered of the last removal. */
+  const removed = () => posted('seed:remove:response').pop()?.result as SeedRemovalResult;
+  /** What the page was answered of the last read of the seed. */
+  const infoAnswered = () =>
+    posted('seed:removal:info:response').pop()?.info as SeedRunRemovalInfo | undefined;
+  const audited = () => new AuditTrailStore(config).list().entries;
+
+  it('answers partial, the call named as no sweep looked through its window, once every record its file names is gone', async () => {
+    await handler.handle(buildMsg('seed:remove', { runId: 'seed-killed' }));
+
+    // The account went; the contact of the call is in the org still.
+    expect(org.rows.get('Account')).toEqual([]);
+    expect(org.rows.get('Contact')).toHaveLength(1);
+    expect(removed()).toMatchObject({
+      status: 'partial',
+      inFlightCall: {
+        objectApiName: 'Contact',
+        rows: 1,
+        settled: false,
+        said: '',
+        unswept: true,
+      },
+    });
+    expect(audited()).toEqual([
+      expect.objectContaining({ action: 'cleanup_delete', module: 'seed', outcome: 'partial' }),
+    ]);
+  });
+
+  it('takes a second removal with the sweep when only the call is left, and settles the call it finds nothing of', async () => {
+    await handler.handle(buildMsg('seed:remove', { runId: 'seed-killed' }));
+    // Its card still offers the removal: the call is named, no record is left.
+    await handler.handle(buildMsg('seed:removal:info', { runId: 'seed-killed' }));
+    expect(infoAnswered()).toMatchObject({
+      left: [],
+      inFlight: { objectApiName: 'Contact', rows: 1 },
+      runFile: runs.pathOf('seed-killed'),
+    });
+    expect(infoAnswered()?.refusal).toBeUndefined();
+
+    // Without the sweep: refused, and told what settles the call.
+    await handler.handle(buildMsg('seed:remove', { runId: 'seed-killed' }));
+    const [refusal] = posted('seed:remove:error');
+    expect(refusal).toMatchObject({ code: 'ALREADY_REMOVED' });
+    expect(refusal?.message).toContain(
+      'The call of 1 Contact row(s) the run stopped during stays named: remove it again with ' +
+        'the sweep ticked',
+    );
+
+    await handler.handle(buildMsg('seed:remove', { runId: 'seed-killed', sweep: true }));
+
+    expect(org.rows.get('Contact')).toEqual([]);
+    expect(removed()).toMatchObject({
+      status: 'success',
+      inFlightCall: { objectApiName: 'Contact', rows: 1, settled: true },
+    });
+    expect((await runs.get('seed-killed'))?.inFlight).toBeUndefined();
+  });
+
+  it('settles the call in one removal with the sweep, the contact it wrote swept with the seed', async () => {
+    await handler.handle(buildMsg('seed:remove', { runId: 'seed-killed', sweep: true }));
+
+    expect(org.rows.get('Contact')).toEqual([]);
+    expect(org.rows.get('Account')).toEqual([]);
+    expect(removed()).toMatchObject({
+      status: 'success',
+      inFlightCall: { objectApiName: 'Contact', rows: 1, settled: true },
+    });
+    expect(
+      vi
+        .mocked(deps.log)
+        .mock.calls.map(([line]) => line)
+        .join('\n'),
+    ).toContain('the call of 1 Contact row(s) the run stopped during is settled');
+  });
+
+  it('answers partial, the call still named and why, when the rows of a first call tie to nothing of the seed', async () => {
+    runFileOf({ sending: { object: 'Account', rows: 2, at: CALL_AT } });
+    org.rows.set('Account', [
+      rec(id('001', 11), USER, CALL_WRITTEN),
+      rec(id('001', 12), USER, CALL_WRITTEN),
+    ]);
+    org.rows.set('Contact', []);
+
+    await handler.handle(buildMsg('seed:remove', { runId: 'seed-killed', sweep: true }));
+
+    expect(removed()?.status).toBe('partial');
+    expect(removed()?.inFlightCall).toMatchObject({
+      objectApiName: 'Account',
+      rows: 2,
+      settled: false,
+    });
+    expect(removed()?.inFlightCall?.said).toContain('stays named: 2 Account record(s)');
+    expect(org.rows.get('Account')).toHaveLength(2);
+  });
+
+  it('settles by the confirmation’s list a call that broke once out, finding nothing of it, deleting nothing', async () => {
+    runFileOf(
+      { sending: { object: 'Account', rows: 1, at: WRITTEN_AT } },
+      { object: 'Account', created: [ACCOUNT], at: WRITTEN_AT },
+      { sending: { object: 'Contact', rows: 2, at: CALL_AT } },
+      { broken: { object: 'Contact', rows: 2, at: CALL_AT, brokeAt: CALL_AT } },
+      { end: { at: CALL_AT, status: 'partial' } },
+    );
+    org.rows.set('Contact', []);
+
+    await handler.handle(buildMsg('seed:remove:sweep', { runId: 'seed-killed' }));
+
+    expect(posted('seed:remove:sweep:response')[0]?.call).toEqual({
+      objectApiName: 'Contact',
+      rows: 2,
+      settled: true,
+      broke: true,
+    });
+    expect((await runs.get('seed-killed'))?.brokenCalls).toBeUndefined();
+    expect(org.rows.get('Account')?.map((row) => row.Id)).toEqual([ACCOUNT]);
+  });
+
+  it('answers partial while a Bulk API job of the seed no line answers stays, and gives the card the job and the seed’s file', async () => {
+    runFileOf(
+      { sending: { object: 'Account', rows: 1, at: WRITTEN_AT } },
+      { object: 'Account', created: [ACCOUNT], at: WRITTEN_AT },
+      { sending: { object: 'Contact', rows: 2, at: CALL_AT, job: JOB } },
+    );
+    vi.mocked(getJsforceConnection).mockResolvedValue({
+      ...org.conn,
+      bulk2: {
+        job: () => ({
+          check: async () => {
+            throw new Error('NOT_FOUND: The requested resource does not exist');
+          },
+          getSuccessfulResults: async () => [],
+          abort: async () => undefined,
+        }),
+      },
+    } as never);
+
+    await handler.handle(buildMsg('seed:removal:info', { runId: 'seed-killed' }));
+    expect(infoAnswered()).toMatchObject({
+      inFlight: { objectApiName: 'Contact', rows: 2, job: true },
+      jobs: [{ objectApiName: 'Contact', rows: 2, job: JOB, state: 'unread' }],
+      runFile: runs.pathOf('seed-killed'),
+    });
+
+    await handler.handle(buildMsg('seed:remove', { runId: 'seed-killed' }));
+
+    expect(org.rows.get('Account')).toEqual([]);
+    expect(removed()?.status).toBe('partial');
+    expect(removed()?.inFlightCall).toBeUndefined();
+    expect(audited()).toEqual([
+      expect.objectContaining({ action: 'cleanup_delete', module: 'seed', outcome: 'partial' }),
+    ]);
+  });
+});

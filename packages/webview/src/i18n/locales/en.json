@@ -1260,7 +1260,14 @@
       "historyHide": "Hide",
       "historyRunning": "running: the seed is still writing in this window. Stop it with the wizard's Cancel or from Monitor's Live Operations, and remove it once it has ended",
       "historyOpenLiveOps": "Open Live Operations",
-      "historyRunningElsewhere": "running in another window: the seed is still writing there. Remove it once it has ended"
+      "historyRunningElsewhere": "running in another window: the seed is still writing there. Remove it once it has ended",
+      "callSettled": "{{call}} is settled: the sweep found nothing of it left in its window.",
+      "callSettledByList": "{{call}} is settled: this list found nothing of it in its window.",
+      "callStillNamed": "{{call}} stays named: what it wrote may still be in {{org}}. The removal's line below says why, and what takes it.",
+      "callUnswept": "{{call}} stays named: no sweep looked through its window, and what it wrote may still be in {{org}}. Remove this seed again with “Sweep first” ticked.",
+      "callUnchecked": "Nothing the seed created is left in {{org}} or its recycle bin to date the window of its call of {{object}}: no sweep can check it. Once you are sure nothing of it is left, the command line settles it at your word, deleting nothing of the call, as that removal takes back the rest of the seed:",
+      "callUncheckedUser": "The seed created nothing in {{org}} to tell the user it wrote as, whom a sweep looks for: no sweep can check the window of its call of {{object}}. Once you are sure nothing of it is left, the command line settles it at your word, as that removal takes back the rest of the seed:",
+      "resultLeftOpen": "Every record this seed's file names was removed from {{org}}; what is said above may still be there."
     },
     "start": {
       "otherWays": "Other ways to seed",
@@ -4081,7 +4088,7 @@
       "lastRemoval": "Its last removal ended {{status}}; changes kept: {{kept}}",
       "inFlightCall": "Stopped during a call of {{object}} — rows: {{rows}}, sent {{at}}. What the org took of it is in no file.",
       "inFlightCallLine": "Its removal's --sweep-list shows what the run's user created then, and --sweep takes what it ties to the run; once nothing of it is left in the call's window, the call is settled and named no more.",
-      "inFlightCallPage": "Nothing in the panel settles it: its page's removal takes what the run's file names, not what the call left, and the call stays named here.",
+      "inFlightCallPage": "Its page's removal, with Sweep first ticked, settles it once its sweep finds nothing of it left in the call's window; until then it stays named here.",
       "inFlightCallPageSync": "Its page's removal, with Sweep first ticked, lists what the run's user created then; once nothing of it is left in the call's window, the call is settled and named no more.",
       "undatedCallLine": "Nothing of its load is left in the org to date the call's window, and no sweep can check it. Look for its records among those the load's user created from then; once that is done, its removal with --accept-unread-call {{call}} settles it at your word, deleting nothing.",
       "brokenCall": "A call of {{object}} broke once it was out — rows: {{rows}}, sent {{at}}. What the org took of it is in no file.",

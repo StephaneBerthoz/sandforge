@@ -1,7 +1,13 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Square, Trash2 } from 'lucide-react';
-import { backAfterRemoval, orgDisplayName, sweepTakenObjects } from '@sandforge/shared';
+import {
+  ALIAS_PLACEHOLDER,
+  aliasWordOf,
+  backAfterRemoval,
+  orgDisplayName,
+  sweepTakenObjects,
+} from '@sandforge/shared';
 import type {
   ForgeSweepListing,
   RewoundMark,
@@ -24,6 +30,7 @@ import {
   ForgeRunRemovalPlan,
   ForgeRunRemovalResult,
   removalConfirmLabel,
+  tookAllItsRecords,
 } from '../Forge/ForgeRunRemovalView';
 import {
   ForgeSweepListingView,
@@ -32,8 +39,12 @@ import {
 } from '../Forge/ForgeRemovalSweep';
 import {
   RUN_REMOVAL_AUTOMATION_TIMEOUT_MS,
+  RemovalCallSaid,
+  RunJobsLeft,
   RunRemovalAutomation,
+  SweepListCall,
   type RunRemovalAutomationAnswer,
+  type SweepListCallShown,
 } from '../Sync/SyncRunRemoval';
 
 /**
@@ -69,6 +80,8 @@ interface RemoveAnswer {
 interface SweepAnswer {
   runId: string;
   listing: ForgeSweepListing;
+  /** The call the seed names, as the list left it: settled once it found nothing of it. */
+  call?: SweepListCallShown;
 }
 
 /**
@@ -83,11 +96,13 @@ interface SweepAnswer {
 const SeedRemovalSweep: React.FC<{
   runId: string;
   org: string;
+  /** What the command line names the target by: its alias of its own, or `<alias>`. */
+  targetWord: string;
   ticks: SweepTicks;
   onTicksChange: (ticks: SweepTicks) => void;
   /** Told what it read, null until it has: what the confirmation reads the automation of. */
   onListing: (listing: ForgeSweepListing | null) => void;
-}> = ({ runId, org, ticks, onTicksChange, onListing }) => {
+}> = ({ runId, org, targetWord, ticks, onTicksChange, onListing }) => {
   const { t } = useTranslation();
   const headingId = useId();
   const read = useBridgeMutation<SweepAnswer>('seed:remove:sweep', {
@@ -119,7 +134,13 @@ const SeedRemovalSweep: React.FC<{
       </p>
     );
   } else {
-    body = <ForgeSweepListingView listing={listing} ticks={ticks} onTicksChange={onTicksChange} />;
+    const call = read.data?.call;
+    body = (
+      <>
+        {call && <SweepListCall call={call} targetWord={targetWord} org={org} module="seed" />}
+        <ForgeSweepListingView listing={listing} ticks={ticks} onTicksChange={onTicksChange} />
+      </>
+    );
   }
   return (
     <section
@@ -264,10 +285,11 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
   }
   if (!kept) return null;
 
-  const org = orgDisplayName(
-    orgs.find((o) => o.id === kept.targetOrgId),
-    kept.targetOrgId,
-  );
+  const targetOrg = orgs.find((o) => o.id === kept.targetOrgId);
+  const org = orgDisplayName(targetOrg, kept.targetOrgId);
+  // What the command line's removal is given for the target: its alias of
+  // its own, which the Salesforce CLI resolves, never the user's login.
+  const targetWord = targetOrg ? aliasWordOf(targetOrg) : ALIAS_PLACEHOLDER;
   const removedOn = kept.removed
     ? (formatStoredDate(kept.removed.removedAt, 'yyyy-MM-dd HH:mm') ?? t('common.dateUnknown'))
     : undefined;
@@ -279,7 +301,12 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
     again && rewound?.undoneAt !== undefined
       ? (formatStoredDate(rewound.undoneAt, 'yyyy-MM-dd HH:mm') ?? t('common.dateUnknown'))
       : undefined;
-  const offered = again || kept.left.length > 0;
+  // A REST call the seed stopped during that no sweep settled: the
+  // removal's sweep settles it once it finds nothing of it left in its
+  // window, whatever is left of the seed's records. Offered only for those,
+  // a seed removed once without the sweep had no way out, and stayed partial.
+  const callNamed = kept.inFlight !== undefined && kept.inFlight.job !== true;
+  const offered = again || kept.left.length > 0 || callNamed;
 
   let action: React.ReactNode = null;
   if (offered && kept.refusal) {
@@ -301,7 +328,8 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
         disabled={removal.loading}
         onClick={() => {
           setIncludeChanged(false);
-          setSweep(false);
+          // Ticked for a seed that stopped during a call: its sweep is what settles it.
+          setSweep(callNamed);
           setMuteAutomation(false);
           setConfirming(true);
         }}
@@ -336,6 +364,14 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
   };
   const result = removal.data?.result;
   const plan = again ? (kept.createdByObject ?? []) : kept.left;
+  // Partial for a call or a job of the seed still open, every record its
+  // file names gone: said so, the call and the jobs named above.
+  const leftOpen =
+    result?.status === 'partial' &&
+    tookAllItsRecords(result.objects) &&
+    (result.sweep === undefined || result.sweep.status === 'success') &&
+    ((result.inFlightCall !== undefined && !result.inFlightCall.settled) ||
+      (kept.jobs ?? []).length > 0);
 
   return (
     <section
@@ -344,13 +380,25 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
       aria-label={t('runRemoval.sync.title')}
     >
       <h5 className="text-xs font-semibold text-text-primary">{t('runRemoval.sync.title')}</h5>
-      <p className="text-[11px] text-text-secondary" data-testid="seed-removal-created">
-        {t('seed.removal.created', {
-          count: kept.created,
-          formatted: formatNumber(kept.created),
-          org,
-        })}
-      </p>
+      {/* Of a seed whose file names nothing it created but a call, "0 created"
+          read false: the call may have created rows no file names. */}
+      {(kept.created > 0 || !callNamed) && (
+        <p className="text-[11px] text-text-secondary" data-testid="seed-removal-created">
+          {t('seed.removal.created', {
+            count: kept.created,
+            formatted: formatNumber(kept.created),
+            org,
+          })}
+        </p>
+      )}
+      {/* A job no line answers leaves the removal partial: said here with what settles it. */}
+      <RunJobsLeft
+        jobs={kept.jobs ?? []}
+        runFile={kept.runFile}
+        targetWord={targetWord}
+        org={org}
+        module="seed"
+      />
       {kept.removed && removedOn !== undefined && (
         <ForgeRunRemovalMark mark={kept.removed} date={removedOn} />
       )}
@@ -388,10 +436,19 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
           data-testid="seed-removal-error"
         />
       )}
+      {result?.inFlightCall && (
+        <RemovalCallSaid
+          call={result.inFlightCall}
+          targetWord={targetWord}
+          org={org}
+          module="seed"
+        />
+      )}
       {result && (
         <ForgeRunRemovalResult
           result={result}
           org={org}
+          {...(leftOpen ? { titleKey: 'seed.removal.resultLeftOpen' } : {})}
           {...(offered && !kept.refusal ? { onTakeBackMade: askSweep } : {})}
         />
       )}
@@ -409,11 +466,13 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
             {t('runRemoval.removeAgainNote', { date: undoneOn })}
           </p>
         )}
-        <ForgeRunRemovalPlan
-          plan={plan}
-          linked={0}
-          {...(removedOn !== undefined && !again ? { leftBy: removedOn } : {})}
-        />
+        {plan.length > 0 && (
+          <ForgeRunRemovalPlan
+            plan={plan}
+            linked={0}
+            {...(removedOn !== undefined && !again ? { leftBy: removedOn } : {})}
+          />
+        )}
         <label className="flex items-center gap-2 mt-2 cursor-pointer">
           <input
             type="checkbox"
@@ -437,6 +496,7 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
           <SeedRemovalSweep
             runId={runId}
             org={org}
+            targetWord={targetWord}
             ticks={ticks}
             onTicksChange={setTicks}
             onListing={setSweepListing}

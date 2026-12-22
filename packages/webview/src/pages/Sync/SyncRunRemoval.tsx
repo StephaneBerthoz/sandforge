@@ -8,6 +8,7 @@ import type {
   ForgeSweepListing,
   ForgeTargetAutomation,
   RewoundMark,
+  RunRemovalCall,
   SyncRemovalRefusalCode,
   SyncRemovalResult,
   SyncRunRemovalInfo,
@@ -91,13 +92,7 @@ interface SweepAnswer {
   runId: string;
   listing: ForgeSweepListing;
   /** The call the run names, as the list left it: settled once it found nothing of it. */
-  call?: {
-    objectApiName: string;
-    rows: number;
-    settled: boolean;
-    broke?: true;
-    unchecked?: { at: string; runFile: string; why?: 'runGone' | 'userUnknown' };
-  };
+  call?: SweepListCallShown;
 }
 
 /**
@@ -106,7 +101,7 @@ interface SweepAnswer {
  * run stopped during" of every call, the card read false of a run that had
  * ended, its call broken.
  */
-function callNamedOf(
+export function callNamedOf(
   t: TFunction,
   call: { objectApiName: string; rows: number; broke?: true },
 ): string {
@@ -116,6 +111,39 @@ function callNamedOf(
     object: call.objectApiName,
   });
 }
+
+/** The module whose run a card takes back: its testids, and the command line it names. */
+export type RemovalModule = 'sync' | 'seed';
+
+/**
+ * What a card says of a call, by the module of its run: a Sync run's names
+ * the next run of its configuration, which stays refused for the call; a
+ * seed has none.
+ */
+const CALL_KEYS: Record<
+  RemovalModule,
+  Record<
+    'settled' | 'settledByList' | 'stillNamed' | 'unswept' | 'unchecked' | 'uncheckedUser',
+    string
+  >
+> = {
+  sync: {
+    settled: 'runRemoval.sync.callSettled',
+    settledByList: 'runRemoval.sync.callSettledByList',
+    stillNamed: 'runRemoval.sync.callStillNamed',
+    unswept: 'runRemoval.sync.callUnswept',
+    unchecked: 'runRemoval.sync.callUnchecked',
+    uncheckedUser: 'runRemoval.sync.callUncheckedUser',
+  },
+  seed: {
+    settled: 'seed.removal.callSettled',
+    settledByList: 'seed.removal.callSettledByList',
+    stillNamed: 'seed.removal.callStillNamed',
+    unswept: 'seed.removal.callUnswept',
+    unchecked: 'seed.removal.callUnchecked',
+    uncheckedUser: 'seed.removal.callUncheckedUser',
+  },
+};
 
 /**
  * The command that settles at the person's word a call whose window nothing
@@ -128,25 +156,169 @@ const UncheckedCall: React.FC<{
   unchecked: { at: string; runFile: string; why?: 'runGone' | 'userUnknown' };
   targetWord: string;
   org: string;
-}> = ({ object, unchecked, targetWord, org }) => {
+  module?: RemovalModule;
+}> = ({ object, unchecked, targetWord, org, module = 'sync' }) => {
   const { t } = useTranslation();
+  const keys = CALL_KEYS[module];
   return (
-    <div className="flex flex-col gap-0.5" data-testid="sync-removal-call-unchecked">
+    <div className="flex flex-col gap-0.5" data-testid={`${module}-removal-call-unchecked`}>
       <p className="text-[11px] text-status-warning">
-        {t(
-          unchecked.why === 'userUnknown'
-            ? 'runRemoval.sync.callUncheckedUser'
-            : 'runRemoval.sync.callUnchecked',
-          { object, org },
-        )}
+        {t(unchecked.why === 'userUnknown' ? keys.uncheckedUser : keys.unchecked, { object, org })}
       </p>
       <code className="text-[10px] font-mono text-text-primary wrap-break-word">
-        {`sandforge sync --remove ${quotedPath(unchecked.runFile)} --target ${targetWord} --accept-unread-call ${object}@${unchecked.at}`}
+        {`sandforge ${module} --remove ${quotedPath(unchecked.runFile)} --target ${targetWord} --accept-unread-call ${object}@${unchecked.at}`}
       </code>
       {targetWord === ALIAS_PLACEHOLDER && (
         <p className="text-[10px] text-text-secondary">{t('asCode.noAlias', { org })}</p>
       )}
     </div>
+  );
+};
+
+/**
+ * What the removal made of the call its run stopped during, under its
+ * result: settled by its sweep, or still named with the host's line that
+ * says why and what takes it; of a call no sweep can check, the command
+ * line that settles it at the person's word.
+ */
+export const RemovalCallSaid: React.FC<{
+  call: RunRemovalCall;
+  targetWord: string;
+  org: string;
+  module: RemovalModule;
+}> = ({ call, targetWord, org, module }) => {
+  const { t } = useTranslation();
+  const keys = CALL_KEYS[module];
+  if (call.unchecked) {
+    return (
+      <div className="flex flex-col gap-0.5" data-testid={`${module}-removal-call`}>
+        {/* No sweep can check it: what the sweep or a deletion would do is not said. */}
+        <UncheckedCall
+          object={call.objectApiName}
+          unchecked={call.unchecked}
+          targetWord={targetWord}
+          org={org}
+          module={module}
+        />
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-0.5" data-testid={`${module}-removal-call`}>
+      <p className={`text-[11px] ${call.settled ? 'text-text-secondary' : 'text-status-warning'}`}>
+        {/* Why it stays named is the host's line below: the sweep refused, a
+            window too short, the org's clock, what is left and what takes it. */}
+        {t(call.settled ? keys.settled : call.unswept ? keys.unswept : keys.stillNamed, {
+          call: callNamedOf(t, call),
+          org,
+        })}
+      </p>
+      {!call.settled && call.said !== '' && (
+        <p className="text-[10px] text-text-secondary wrap-break-word">{call.said}</p>
+      )}
+    </div>
+  );
+};
+
+/** The call the run names, as the confirmation's list of its sweep left it. */
+export interface SweepListCallShown {
+  objectApiName: string;
+  rows: number;
+  settled: boolean;
+  broke?: true;
+  unchecked?: { at: string; runFile: string; why?: 'runGone' | 'userUnknown' };
+}
+
+/**
+ * The call the list of a sweep settled, as `--sweep-list` settles it: said
+ * as the list found it, no sweep having run; of one no sweep can check, the
+ * command line that settles it at the person's word.
+ */
+export const SweepListCall: React.FC<{
+  call: SweepListCallShown;
+  targetWord: string;
+  org: string;
+  module: RemovalModule;
+}> = ({ call, targetWord, org, module }) => {
+  const { t } = useTranslation();
+  return (
+    <>
+      {call.unchecked && (
+        <UncheckedCall
+          object={call.objectApiName}
+          unchecked={call.unchecked}
+          targetWord={targetWord}
+          org={org}
+          module={module}
+        />
+      )}
+      {call.settled && (
+        <p data-testid={`${module}-sweep-call-settled`} className="text-text-secondary">
+          {t(CALL_KEYS[module].settledByList, { call: callNamedOf(t, call) })}
+        </p>
+      )}
+    </>
+  );
+};
+
+/**
+ * The Bulk API jobs of a run no line of its file answers, each with what
+ * settles it: one still running is waited for, read back by its id as the
+ * run is listed again; one the org can no longer be asked about is accepted
+ * from the command line, which the card gives. A job is no sweep's to settle.
+ */
+export const RunJobsLeft: React.FC<{
+  jobs: ReadonlyArray<{
+    objectApiName: string;
+    rows: number;
+    job: string;
+    state?: 'running' | 'unread';
+  }>;
+  runFile: string | undefined;
+  targetWord: string;
+  org: string;
+  module: RemovalModule;
+}> = ({ jobs, runFile, targetWord, org, module }) => {
+  const { t } = useTranslation();
+  return (
+    <>
+      {jobs.map((job) =>
+        job.state === 'running' ? (
+          <p
+            key={job.job}
+            className="text-[11px] text-status-warning"
+            data-testid={`${module}-removal-job-${job.job}`}
+          >
+            {t('runRemoval.sync.jobRunning', { job: job.job, object: job.objectApiName, org })}
+          </p>
+        ) : (
+          <div
+            key={job.job}
+            className="flex flex-col gap-0.5"
+            data-testid={`${module}-removal-job-${job.job}`}
+          >
+            <p className="text-[11px] text-status-warning">
+              {t('runRemoval.sync.jobUnanswered', {
+                count: job.rows,
+                formatted: formatNumber(job.rows),
+                object: job.objectApiName,
+                job: job.job,
+              })}
+            </p>
+            {runFile !== undefined && (
+              <>
+                <code className="text-[10px] font-mono text-text-primary wrap-break-word">
+                  {`sandforge ${module} --remove ${quotedPath(runFile)} --target ${targetWord} --accept-unread-job ${job.job}`}
+                </code>
+                {targetWord === ALIAS_PLACEHOLDER && (
+                  <p className="text-[10px] text-text-secondary">{t('asCode.noAlias', { org })}</p>
+                )}
+              </>
+            )}
+          </div>
+        ),
+      )}
+    </>
   );
 };
 
@@ -364,20 +536,7 @@ const SyncRemovalSweep: React.FC<{
     const call = read.data?.call;
     body = (
       <>
-        {/* Settled by this list, as --sweep-list settles it: said as the list found it, no sweep having run. */}
-        {call?.unchecked && (
-          <UncheckedCall
-            object={call.objectApiName}
-            unchecked={call.unchecked}
-            targetWord={targetWord}
-            org={org}
-          />
-        )}
-        {call?.settled && (
-          <p data-testid="sync-sweep-call-settled" className="text-text-secondary">
-            {t('runRemoval.sync.callSettledByList', { call: callNamedOf(t, call) })}
-          </p>
-        )}
+        {call && <SweepListCall call={call} targetWord={targetWord} org={org} module="sync" />}
         <ForgeSweepListingView listing={listing} ticks={ticks} onTicksChange={onTicksChange} />
       </>
     );
@@ -774,42 +933,13 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
           its id as the run is listed, or accepted from the command line once
           the org can no longer be asked about it. One still running is waited
           for: the command line refuses to settle it. */}
-      {(kept.jobs ?? []).map((job) =>
-        job.state === 'running' ? (
-          <p
-            key={job.job}
-            className="text-[11px] text-status-warning"
-            data-testid={`sync-removal-job-${job.job}`}
-          >
-            {t('runRemoval.sync.jobRunning', { job: job.job, object: job.objectApiName, org })}
-          </p>
-        ) : (
-          <div
-            key={job.job}
-            className="flex flex-col gap-0.5"
-            data-testid={`sync-removal-job-${job.job}`}
-          >
-            <p className="text-[11px] text-status-warning">
-              {t('runRemoval.sync.jobUnanswered', {
-                count: job.rows,
-                formatted: formatNumber(job.rows),
-                object: job.objectApiName,
-                job: job.job,
-              })}
-            </p>
-            {kept.runFile !== undefined && (
-              <>
-                <code className="text-[10px] font-mono text-text-primary wrap-break-word">
-                  {`sandforge sync --remove ${quotedPath(kept.runFile)} --target ${targetWord} --accept-unread-job ${job.job}`}
-                </code>
-                {targetWord === ALIAS_PLACEHOLDER && (
-                  <p className="text-[10px] text-text-secondary">{t('asCode.noAlias', { org })}</p>
-                )}
-              </>
-            )}
-          </div>
-        ),
-      )}
+      <RunJobsLeft
+        jobs={kept.jobs ?? []}
+        runFile={kept.runFile}
+        targetWord={targetWord}
+        org={org}
+        module="sync"
+      />
       {kept.removed && removedOn !== undefined && (
         <ForgeRunRemovalMark mark={kept.removed} date={removedOn} />
       )}
@@ -851,41 +981,13 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
           data-testid="sync-removal-error"
         />
       )}
-      {result?.inFlightCall?.unchecked && (
-        <div className="flex flex-col gap-0.5" data-testid="sync-removal-call">
-          {/* No sweep can check it: what the sweep or a deletion would do is not said. */}
-          <UncheckedCall
-            object={result.inFlightCall.objectApiName}
-            unchecked={result.inFlightCall.unchecked}
-            targetWord={targetWord}
-            org={org}
-          />
-        </div>
-      )}
-      {result?.inFlightCall && !result.inFlightCall.unchecked && (
-        <div className="flex flex-col gap-0.5" data-testid="sync-removal-call">
-          <p
-            className={`text-[11px] ${
-              result.inFlightCall.settled ? 'text-text-secondary' : 'text-status-warning'
-            }`}
-          >
-            {/* Why it stays named is the host's line below: the sweep refused, a
-                window too short, the org's clock, what is left and what takes it. */}
-            {t(
-              result.inFlightCall.settled
-                ? 'runRemoval.sync.callSettled'
-                : result.inFlightCall.unswept
-                  ? 'runRemoval.sync.callUnswept'
-                  : 'runRemoval.sync.callStillNamed',
-              { call: callNamedOf(t, result.inFlightCall), org },
-            )}
-          </p>
-          {!result.inFlightCall.settled && result.inFlightCall.said !== '' && (
-            <p className="text-[10px] text-text-secondary wrap-break-word">
-              {result.inFlightCall.said}
-            </p>
-          )}
-        </div>
+      {result?.inFlightCall && (
+        <RemovalCallSaid
+          call={result.inFlightCall}
+          targetWord={targetWord}
+          org={org}
+          module="sync"
+        />
       )}
       {result && (
         <>

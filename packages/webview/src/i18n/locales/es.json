@@ -1260,7 +1260,14 @@
       "historyHide": "Ocultar",
       "historyRunning": "en curso: el seed sigue escribiendo en esta ventana. Deténgalo con el Cancelar del asistente o desde las Operaciones en vivo del Monitor, y quítelo cuando haya terminado",
       "historyOpenLiveOps": "Abrir Operaciones en vivo",
-      "historyRunningElsewhere": "en curso en otra ventana: el seed sigue escribiendo allí. Quítelo cuando haya terminado"
+      "historyRunningElsewhere": "en curso en otra ventana: el seed sigue escribiendo allí. Quítelo cuando haya terminado",
+      "callSettled": "{{call}} está resuelta: el barrido no encontró nada de ella en su ventana.",
+      "callSettledByList": "{{call}} está resuelta: esta lista no encontró nada de ella en su ventana.",
+      "callStillNamed": "{{call}} sigue nombrada: lo que escribió puede seguir en {{org}}. La línea de la eliminación, debajo, dice por qué y qué lo toma.",
+      "callUnswept": "{{call}} sigue nombrada: ningún barrido recorrió su ventana, y lo que escribió puede seguir en {{org}}. Vuelva a quitar este seed con «Barrer primero» marcado.",
+      "callUnchecked": "Nada de lo que creó el seed queda en {{org}} ni en su papelera para fechar la ventana de su llamada de {{object}}: ningún barrido puede comprobarla. Cuando esté seguro de que no queda nada de ella, la línea de comandos la cierra bajo su palabra, sin eliminar nada de la llamada, mientras esa eliminación deshace el resto del seed:",
+      "callUncheckedUser": "El seed no creó nada en {{org}} que diga el usuario con el que escribió, que un barrido busca: ningún barrido puede comprobar la ventana de su llamada de {{object}}. Cuando esté seguro de que no queda nada de ella, la línea de comandos la cierra bajo su palabra, mientras esa eliminación deshace el resto del seed:",
+      "resultLeftOpen": "Cada registro que nombra el archivo de este seed se eliminó de {{org}}; lo que se dice arriba puede seguir allí."
     },
     "start": {
       "otherWays": "Otras formas de poblar una org",
@@ -4081,7 +4088,7 @@
       "lastRemoval": "Su última retirada terminó en {{status}}; cambios conservados: {{kept}}",
       "inFlightCall": "Detenida durante una llamada de {{object}} — filas: {{rows}}, enviada el {{at}}. Lo que la org tomó de ella no está en ningún archivo.",
       "inFlightCallLine": "El --sweep-list de su retirada muestra lo que el usuario de la ejecución creó entonces, y --sweep toma lo que vincula a la ejecución; cuando ya no queda nada de ella en la ventana de la llamada, la llamada queda resuelta y no se nombra más.",
-      "inFlightCallPage": "Nada en el panel la resuelve: la retirada de su página toma lo que nombra el archivo de la ejecución, no lo que dejó la llamada, y la llamada sigue nombrada aquí.",
+      "inFlightCallPage": "La retirada de su página, con Barrer primero marcado, la resuelve cuando su barrido ya no encuentra nada de ella en la ventana de la llamada; hasta entonces, sigue nombrada aquí.",
       "inFlightCallPageSync": "La retirada de su página, con Barrer primero marcado, lista lo que el usuario de la ejecución creó entonces; cuando ya no queda nada de ella en la ventana de la llamada, la llamada queda resuelta y no se nombra más.",
       "undatedCallLine": "No queda nada de su carga en la org que fije la ventana de la llamada, y ningún barrido puede comprobarla. Busque sus registros entre los que el usuario de la carga creó desde entonces; hecho esto, su retirada con --accept-unread-call {{call}} la resuelve bajo su palabra, sin eliminar nada.",
       "brokenCall": "Una llamada de {{object}} se cortó una vez enviada — filas: {{rows}}, enviada el {{at}}. Lo que la org tomó de ella no está en ningún archivo.",

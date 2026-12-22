@@ -515,6 +515,19 @@ export class SeedRunCreations implements SyncRemovalStateStore {
     return this.runs.answerInFlight(runId, objectApiName, ids, at, job, settled);
   }
 
+  /**
+   * Settle the REST call a run stopped during, once a sweep found nothing of
+   * it left in its window: see `SyncRunCreations.settleInFlight`.
+   */
+  settleInFlight(
+    runId: string,
+    call: Parameters<SyncRunCreations['settleInFlight']>[1],
+    by: Parameters<SyncRunCreations['settleInFlight']>[2],
+    settledAt: string,
+  ): Promise<boolean> {
+    return this.runs.settleInFlight(runId, call, by, settledAt);
+  }
+
   /** Keep what a removal of a run did, for the next one: see `SyncRemovalStateStore`. */
   async updateRemoval(
     runId: string,

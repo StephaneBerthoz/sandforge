@@ -85,8 +85,8 @@ const SWEEP_LEFT_KEYS: Partial<Record<RemovalSubject, string>> = {
   replay: 'runRemoval.replay.resultSweepLeft',
 };
 
-/** Whether a removal's own records all went: partial then, its sweep made it so. */
-function tookAllItsRecords(objects: readonly ForgeUndoObjectResult[]): boolean {
+/** Whether a removal's own records all went: partial then, something else made it so. */
+export function tookAllItsRecords(objects: readonly ForgeUndoObjectResult[]): boolean {
   return objects.every(
     (object) =>
       object.keptChanged + object.keptDependents + object.refused + (object.notVisible ?? 0) === 0,
@@ -689,6 +689,12 @@ export interface ForgeRunRemovalResultProps {
    * the history dropped, which is offered no sweep.
    */
   onTakeBackMade?: () => void;
+  /**
+   * The title of a removal its caller knows better than its status does: a
+   * seed that took every record its file names, partial for a call or a job
+   * of it still open, said "the others stay, as listed" with none listed.
+   */
+  titleKey?: string;
 }
 
 /**
@@ -716,6 +722,7 @@ export const ForgeRunRemovalResult: React.FC<ForgeRunRemovalResultProps> = ({
   subject = 'run',
   filesLeftKey = FILES_LEFT_KEYS[subject],
   onTakeBackMade,
+  titleKey: givenTitleKey,
 }) => {
   const { t } = useTranslation();
   const headingId = useId();
@@ -750,7 +757,9 @@ export const ForgeRunRemovalResult: React.FC<ForgeRunRemovalResultProps> = ({
     result.sweep.status !== 'success' &&
     tookAllItsRecords(result.objects);
   const titleKey =
-    (sweepLeft ? SWEEP_LEFT_KEYS[subject] : undefined) ?? RESULT_TITLE_KEYS[subject][result.status];
+    givenTitleKey ??
+    (sweepLeft ? SWEEP_LEFT_KEYS[subject] : undefined) ??
+    RESULT_TITLE_KEYS[subject][result.status];
   return (
     <section
       aria-labelledby={headingId}

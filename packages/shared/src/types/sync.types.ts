@@ -676,6 +676,30 @@ export interface SyncRunRemovalInfo {
   refusal?: { code: SyncRemovalRefusalCode; message: string };
 }
 
+/**
+ * Of a Seed or a Sync run that stopped during a REST call, what its removal
+ * from the page made of the call: settled once its sweep found nothing of the
+ * call left in its window, or still named, with why, in the host's words
+ * (`said`). A removal that ran no sweep leaves it named, `unswept`, and is
+ * `partial`, as the command line's.
+ */
+export interface RunRemovalCall {
+  objectApiName: string;
+  rows: number;
+  settled: boolean;
+  said: string;
+  unswept?: true;
+  /** Set for a call that broke once it was out, which the run did not stop during. */
+  broke?: true;
+  /**
+   * Set when the call's window cannot be checked, nothing the run created
+   * left in the org or its recycle bin to date it: no sweep settles it,
+   * `--accept-unread-call <Object>@<at>` of the removal of `runFile` does,
+   * at the person's word.
+   */
+  unchecked?: { at: string; runFile: string; why?: 'runGone' | 'userUnknown' };
+}
+
 /** What removing what a Sync run created did, object by object. */
 export interface SyncRemovalResult {
   runId: string;
@@ -687,22 +711,7 @@ export interface SyncRemovalResult {
    * refused for it, and the removal is `partial`, as the command line's.
    * Absent when the run stopped during none.
    */
-  inFlightCall?: {
-    objectApiName: string;
-    rows: number;
-    settled: boolean;
-    said: string;
-    unswept?: true;
-    /** Set for a call that broke once it was out, which the run did not stop during. */
-    broke?: true;
-    /**
-     * Set when the call's window cannot be checked, nothing the run created
-     * left in the org or its recycle bin to date it: no sweep settles it,
-     * `--accept-unread-call <Object>@<at>` of the removal of `runFile` does,
-     * at the person's word.
-     */
-    unchecked?: { at: string; runFile: string; why?: 'runGone' | 'userUnknown' };
-  };
+  inFlightCall?: RunRemovalCall;
   /**
    * What the run muted of the target's automation, when it was asked to
    * (`muteAutomation`): the permission sets assigned to the user it wrote as

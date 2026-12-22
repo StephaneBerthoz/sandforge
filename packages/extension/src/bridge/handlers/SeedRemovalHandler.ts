@@ -66,7 +66,17 @@ import {
 } from '../../modules/sync/SyncRunCreations.js';
 import { removeSyncRun } from '../../modules/sync/SyncRunRemoval.js';
 import { answerJobsInFlight, jobAnsweredLines } from '../../modules/sync/inFlightJob.js';
-import { callsAcceptedSaid } from '../../modules/sync/inFlightCall.js';
+import {
+  callAfterSweep,
+  callsAcceptedSaid,
+  callWrites,
+  orgClock,
+  restCallsOpen,
+  restCallUnderWay,
+  sweepInputOfRun,
+} from '../../modules/sync/inFlightCall.js';
+import { statusLeavingRunOpen } from '../../modules/sync/removalLeftOpen.js';
+import { brokeOf, callNamedWords, callOfRemoval, uncheckedOf } from './removalCall.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import { THIS_HOST, writtenElsewhere, type RunWriterHost } from '../../modules/sync/runWriter.js';
 import type { SeedRunCreations } from '../../modules/seed/SeedRunCreations.js';
@@ -256,13 +266,20 @@ export class SeedRemovalHandler implements DomainHandler {
     return guardTierOf(org);
   }
 
-  /** What a run kept, as the page reads it, and why no removal can run when none can. */
-  private infoOf(run: SyncRunKept): SeedRunRemovalInfo {
+  /**
+   * What a run kept, as the page reads it, and why no removal can run when
+   * none can; with `jobStates`, what the org said of each Bulk API job of it
+   * no line answers.
+   */
+  private infoOf(run: SyncRunKept, jobStates?: JobStates): SeedRunRemovalInfo {
     const plan = syncRemovalPlan(run);
     const writing = !run.end && (this.isRunning(run.runId) || this.elsewhere(run));
     const [broken] = run.brokenCalls ?? [];
     /** The call the page names: under way as the run stopped, or the first that broke once out. */
     const call = writing ? undefined : ((run.end ? undefined : run.inFlight) ?? broken);
+    /** The REST call the removal's sweep settles: a Bulk API job is read back by its id. */
+    const callOpen = writing ? undefined : restCallUnderWay(run);
+    const jobs = writing ? [] : (run.jobs ?? []);
     const info: SeedRunRemovalInfo = {
       runId: run.runId,
       targetOrgId: run.targetOrgId,
@@ -291,8 +308,30 @@ export class SeedRemovalHandler implements DomainHandler {
               objectApiName: call.objectApiName,
               rows: call.rows,
               ...(call === broken ? { broke: true as const } : {}),
+              ...(call.job !== undefined ? { job: true as const } : {}),
             },
           }
+        : {}),
+      // A job is no sweep's to settle: read back by its id as the run is
+      // listed, or accepted from the command line once the org can no longer
+      // be asked about it. A removal that leaves one ends partial, and the
+      // card says why.
+      ...(jobs.length > 0
+        ? {
+            jobs: jobs.map((job) => {
+              const state = job.job !== undefined ? jobStates?.get(job.job) : undefined;
+              return {
+                objectApiName: job.objectApiName,
+                rows: job.rows,
+                job: job.job ?? '',
+                ...(state ? { state } : {}),
+              };
+            }),
+          }
+        : {}),
+      // What the command line's removal is handed, of a job or a call.
+      ...((jobs.length > 0 || callOpen) && this.creations
+        ? { runFile: this.creations.pathOf(run.runId) }
         : {}),
       created: createdCount(run),
       // What a rewind's mark on the line tells inside its checkpoint from outside it.
@@ -321,7 +360,17 @@ export class SeedRemovalHandler implements DomainHandler {
           }
         : info;
     const offered = plan.length > 0 ? plan : every;
-    if (offered.length === 0) return listed;
+    if (offered.length === 0) {
+      // A run that names its call alone: its removal's one write is the
+      // sweep's delete on the call's object, judged as that delete.
+      if (!callOpen) return listed;
+      const calls = restCallsOpen(run);
+      const refusal = this.refusalOf(run, [], {
+        objectName: [...new Set(calls.map((one) => one.objectApiName))].join(', '),
+        recordCount: { atMost: calls.reduce((sum, one) => sum + one.rows, 0) },
+      });
+      return refusal ? { ...listed, refusal } : listed;
+    }
     const refusal = this.refusalOf(run, offered);
     return refusal ? { ...listed, refusal } : listed;
   }
@@ -351,10 +400,14 @@ export class SeedRemovalHandler implements DomainHandler {
     }
   }
 
-  /** Why a removal of the run cannot run now, before anything is asked of the org. */
+  /**
+   * Why a removal of the run cannot run now, before anything is asked of the
+   * org; of a run that names its call alone, `asked` is the sweep's delete.
+   */
   private refusalOf(
     run: SyncRunKept,
     plan: ReadonlyArray<{ objectApiName: string; ids: readonly string[] }>,
+    asked?: Pick<Parameters<ProductionGuard['check']>[0], 'objectName' | 'recordCount'>,
   ): SeedRunRemovalInfo['refusal'] {
     if (this.isRunning(run.runId)) {
       return { code: 'RUNNING', message: SEED_STILL_WRITING };
@@ -375,6 +428,7 @@ export class SeedRemovalHandler implements DomainHandler {
       operation: 'delete',
       objectName: plan.map((o) => o.objectApiName).join(', '),
       recordCount: plan.reduce((sum, o) => sum + o.ids.length, 0),
+      ...asked,
       module: 'seed',
     });
     return check.allowed
@@ -393,10 +447,20 @@ export class SeedRemovalHandler implements DomainHandler {
    * again next time. Nothing is asked of an org for any other run.
    */
   private async withJobAnswered(run: SyncRunKept): Promise<SyncRunKept> {
+    return (await this.jobsReadBack(run)).run;
+  }
+
+  /**
+   * {@link withJobAnswered}, with what the org said of each job it left
+   * unanswered: still running, or not to be asked about. The card says to
+   * wait for the first, and gives the command line's removal for the second.
+   */
+  private async jobsReadBack(run: SyncRunKept): Promise<{ run: SyncRunKept; states: JobStates }> {
     const store = this.creations;
-    if (!store || (run.jobs ?? []).length === 0) return run;
-    if (this.isRunning(run.runId) || this.elsewhere(run)) return run;
-    if (!this.deps.orgManager.getOrg(run.targetOrgId)) return run;
+    const none: JobStates = new Map();
+    if (!store || (run.jobs ?? []).length === 0) return { run, states: none };
+    if (this.isRunning(run.runId) || this.elsewhere(run)) return { run, states: none };
+    if (!this.deps.orgManager.getOrg(run.targetOrgId)) return { run, states: none };
     const context = `seed:removal of ${run.runId}`;
     try {
       const answered = await new TimeoutManager(JOB_READ_TIMEOUT_MS).withTimeout(
@@ -412,12 +476,20 @@ export class SeedRemovalHandler implements DomainHandler {
         },
       );
       for (const line of jobAnsweredLines(context, answered)) this.deps.log(line);
-      return answered.some((job) => job.answered) ? ((await store.get(run.runId)) ?? run) : run;
+      const states = new Map(
+        answered.flatMap((job): Array<[string, 'running' | 'unread']> =>
+          !job.answered && (job.read.state === 'running' || job.read.state === 'unread')
+            ? [[job.job, job.read.state]]
+            : [],
+        ),
+      );
+      const now = answered.some((job) => job.answered) ? await store.get(run.runId) : undefined;
+      return { run: now ?? run, states };
     } catch (err: unknown) {
       this.deps.log(
         `[WARN] ${context}: the job could not be read back: ${extractErrorMessage(err)}`,
       );
-      return run;
+      return { run, states: none };
     }
   }
 
@@ -467,11 +539,13 @@ export class SeedRemovalHandler implements DomainHandler {
     );
     if (!parsed) return;
     try {
-      const run = await this.runOf(parsed.runId);
+      const kept = await this.creations?.get(parsed.runId);
+      const read = kept ? await this.jobsReadBack(kept) : undefined;
+      const run = read?.run;
       // Nothing of it kept: what the index of dropped runs says of it, if anything.
       const dropped = run ? undefined : await this.creations?.dropped(parsed.runId);
       const response = buildResponse(this.deps, msg, 'seed:removal:info:response', {
-        info: run ? await this.withScenario(this.infoOf(run)) : null,
+        info: run ? await this.withScenario(this.infoOf(run, read?.states)) : null,
         ...(dropped
           ? {
               dropped,
@@ -574,12 +648,14 @@ export class SeedRemovalHandler implements DomainHandler {
   private async handleList(msg: InboundRequest): Promise<void> {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
     try {
-      const runs: SyncRunKept[] = [];
+      const runs: Array<{ run: SyncRunKept; states: JobStates }> = [];
       for (const run of (await this.creations?.list()) ?? []) {
-        runs.push(await this.withJobAnswered(run));
+        runs.push(await this.jobsReadBack(run));
       }
       const infos: SeedRunRemovalInfo[] = [];
-      for (const run of runs) infos.push(await this.withScenario(this.infoOf(run)));
+      for (const { run, states } of runs) {
+        infos.push(await this.withScenario(this.infoOf(run, states)));
+      }
       const response = buildResponse(this.deps, msg, 'seed:removal:list:response', {
         runs: infos,
       });
@@ -599,6 +675,7 @@ export class SeedRemovalHandler implements DomainHandler {
     run: SyncRunKept,
     context: string,
     signal?: AbortSignal,
+    serverTime?: () => Promise<string>,
   ): Promise<SweepInput> {
     const reader = this.targetAutomation;
     let automation: ForgeTargetAutomation | { error: string };
@@ -617,7 +694,10 @@ export class SeedRemovalHandler implements DomainHandler {
     // The window the other runs are judged by is the one read back from the
     // run's records, so what ties a record to the run comes after them.
     const org = removalOrg(conn, context);
-    const input = await seedSweepInput(org, run.created, automation, signal, undefined, [], {
+    // A run that stopped part way is dated by the writes its file names too,
+    // the call it stopped during among them, as the command line dates it.
+    const writes = callWrites(run, serverTime ?? (() => org.serverTime()));
+    const input = await seedSweepInput(org, run.created, automation, signal, writes, [], {
       ...(run.runUserId ? { runUserId: run.runUserId } : {}),
       ties: {},
     });
@@ -686,26 +766,64 @@ export class SeedRemovalHandler implements DomainHandler {
         );
         return;
       }
-      const listing = await new TimeoutManager(SWEEP_LIST_TIMEOUT_MS).withTimeout(
-        'seed:remove:sweep',
-        async () => {
+      const clock = orgClock();
+      // Stops what the list reads once its time is up, or one of its reads
+      // failed. The dating of the run's records the call is settled by is
+      // read after, by `callAfterSweep`, once the list is in.
+      const stop = new AbortController();
+      const listing = await new TimeoutManager(SWEEP_LIST_TIMEOUT_MS)
+        .withTimeout('seed:remove:sweep', async () => {
           const conn = await getJsforceConnection(
             run.targetOrgId,
             this.deps.orgRegistry,
             this.deps.orgManager,
           );
-          const input = await this.sweepInputOf(conn, run, 'seed:remove:sweep');
+          // Told as the removal's sweep is told (`sweepInputOfRun`): the
+          // object of a call the run stopped during looked at too.
+          const input = await sweepInputOfRun(
+            run,
+            clock,
+            removalOrg(conn, 'seed:remove:sweep'),
+            (serverTime) =>
+              this.sweepInputOf(conn, run, 'seed:remove:sweep', stop.signal, serverTime),
+            stop.signal,
+          );
           return listSweep(
             sweepOrgOf(conn, 'seed:remove:sweep'),
             input,
             run.removal?.removalSpans ?? [],
           );
-        },
-      );
+        })
+        .catch((err: unknown) => {
+          stop.abort();
+          throw err;
+        });
+      // Settled by the list that found nothing of it in its window, as
+      // `--sweep-list` settles it.
+      const call = await callAfterSweep({
+        store: this.creations,
+        run,
+        call: restCallUnderWay(run),
+        listing,
+        clock,
+        by: 'sweep-list',
+        say: (line) => this.deps.log(`[INFO] seed:remove:sweep ${run.runId}: ${line.trim()}`),
+      });
       this.deps.broker.postToWebview(
         buildResponse(this.deps, msg, 'seed:remove:sweep:response', {
           runId: run.runId,
           listing,
+          ...(call
+            ? {
+                call: {
+                  objectApiName: call.objectApiName,
+                  rows: call.rows,
+                  settled: call.settled === true,
+                  ...brokeOf(call),
+                  ...uncheckedOf(call, this.creations?.pathOf(run.runId)),
+                },
+              }
+            : {}),
         }),
       );
     } catch (err: unknown) {
@@ -859,6 +977,8 @@ export class SeedRemovalHandler implements DomainHandler {
   private sweepOfRemoval(context: {
     conn: Parameters<typeof removalOrg>[0];
     run: SyncRunKept;
+    /** What the sweep is told (`sweepInputOf`), read as the removal began, or why it could not be. */
+    input: SweepInput | Error;
     includeChanged: boolean;
     sweepLate: boolean;
     sweepUntied: boolean;
@@ -866,9 +986,12 @@ export class SeedRemovalHandler implements DomainHandler {
     guard: ProductionGuard;
     operationId: string;
   }): Promise<RemovalSweep> {
-    const { conn, run } = context;
+    const { conn, run, input } = context;
     return removalSweepOf({
-      input: () => this.sweepInputOf(conn, run, 'seed:remove sweep', context.signal),
+      input: async () => {
+        if (input instanceof Error) throw input;
+        return input;
+      },
       org: sweepOrgOf(conn, 'seed:remove sweep', context.signal),
       options: {
         includeChanged: context.includeChanged,
@@ -962,11 +1085,21 @@ export class SeedRemovalHandler implements DomainHandler {
       return;
     }
     const again = parsed.again === true;
-    if (syncRemovalPlan(run, again).length === 0) {
+    // A call the run stopped during that no sweep settled is the sweep's to
+    // settle, whatever is left of the run's records: refused here, a run
+    // whose records a first removal took had no way out, and stayed partial.
+    const callUnderWay = restCallUnderWay(run);
+    const callLeft = parsed.sweep === true && callUnderWay !== undefined;
+    if (!callLeft && syncRemovalPlan(run, again).length === 0) {
+      // Said removed and no more, the call it stopped during read as taken too.
+      const callStays = callUnderWay
+        ? ` ${callNamedWords(callUnderWay, 'The')} stays named: remove it again with the sweep ` +
+          'ticked, which settles the call once it finds nothing of it left.'
+        : '';
       if (run.removal?.undo) {
         this.refuse(
           msg,
-          `What this run created was removed already, on ${run.removal.undo.removedAt}.`,
+          `What this run created was removed already, on ${run.removal.undo.removedAt}.${callStays}`,
           'ALREADY_REMOVED',
         );
       } else {
@@ -975,9 +1108,7 @@ export class SeedRemovalHandler implements DomainHandler {
         const accepted = callsAcceptedSaid(run);
         this.refuse(
           msg,
-          accepted
-            ? `This run's file names nothing it created to remove.${accepted}`
-            : 'This run created nothing to remove.',
+          `${accepted ? "This run's file names nothing it created to remove." : 'This run created nothing to remove.'}${accepted}${callStays}`,
           'NOTHING_TO_REMOVE',
         );
       }
@@ -1121,18 +1252,39 @@ export class SeedRemovalHandler implements DomainHandler {
     let runError: unknown;
     /** The sweep asked with the removal, in its parts around the run's records. */
     let sweeping: RemovalSweep | undefined;
+    /**
+     * The REST call the run stopped during, and the org's clock as the sweep
+     * reads it: settled once the sweep looked at its object through its
+     * window and left nothing of it there (`callAfterSweep`).
+     */
+    const call = restCallUnderWay(run);
+    const clock = orgClock();
 
     try {
       const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
+      // What the sweep is told, read before the removal deletes anything:
+      // the call's object looked at too, and the run's records dated for the
+      // call to be settled by.
+      const sweepInput = asked.sweep
+        ? await sweepInputOfRun(
+            run,
+            clock,
+            removalOrg(conn, 'seed:remove sweep'),
+            (serverTime) =>
+              this.sweepInputOf(conn, run, 'seed:remove sweep', abortController.signal, serverTime),
+            abortController.signal,
+          ).catch((err: unknown) => new Error(extractErrorMessage(err)))
+        : undefined;
       // Made by the removal in its parts: the first once it has read the
       // run's records — a child the sweep deletes under one of them restamps
       // that record when a roll-up counts it, which read afterwards was a
       // change since the run —, what goes with them holding none of them
       // back, and the last once they are gone.
-      sweeping = asked.sweep
+      sweeping = sweepInput
         ? await this.sweepOfRemoval({
             conn,
             run,
+            input: sweepInput,
             includeChanged,
             sweepLate: asked.sweepLate === true,
             sweepUntied: asked.sweepUntied === true,
@@ -1230,17 +1382,37 @@ export class SeedRemovalHandler implements DomainHandler {
         });
       // What the sweep did, in all its parts, recorded beside the removal.
       const swept = await sweeping?.settle();
+      /** What the sweep made of the call: settled, or still named and why. */
+      const callSaid = await callOfRemoval({
+        store,
+        run,
+        call,
+        sweeping,
+        swept,
+        clock,
+        runFile: store.pathOf(run.runId),
+        log: (line) => this.deps.log(`[INFO] seed:remove ${operationId}: ${line}`),
+      });
       for (const note of [...notes, ...(emptied.note ? [emptied.note] : [])]) {
         this.deps.log(`[WARN] seed:remove ${operationId}: ${note}`);
       }
+      /** The run's Bulk API jobs no line answers, read back as the removal began. */
+      const jobsLeft = (run.jobs ?? []).length;
       const result: SeedRemovalResult = {
         runId: removed.runId,
-        status: removalStatusWithSweep(statusWithSetsTaken(removed.status, emptied), swept),
+        // A call left named, or a job no line answers, leaves it partial, as
+        // the command line's and the Sync page's: their rows may be in the org.
+        status: statusLeavingRunOpen(
+          removalStatusWithSweep(statusWithSetsTaken(removed.status, emptied), swept),
+          callSaid,
+          jobsLeft,
+        ),
         includeChanged: removed.includeChanged,
         objects: emptied.object ? [...removed.objects, emptied.object] : removed.objects,
         finishedAt: removed.finishedAt,
         ...(removed.leftBy ? { leftBy: removed.leftBy } : {}),
         ...(swept ? { sweep: swept } : {}),
+        ...(callSaid ? { inFlightCall: callSaid } : {}),
         ...(mutedAutomation ? { mutedAutomation } : {}),
       };
 
@@ -1250,8 +1422,15 @@ export class SeedRemovalHandler implements DomainHandler {
         module: 'seed',
         operationId,
         orgId,
-        // A set the org refused to delete counts as a record of the run it refused.
-        outcome: removalAuditOutcome({ status: statusWithSetsTaken(removed.status, emptied) }),
+        // A set the org refused to delete counts as a record of the run it
+        // refused; a call left named, or a job no line answers, leaves it partial.
+        outcome: removalAuditOutcome({
+          status: statusLeavingRunOpen(
+            statusWithSetsTaken(removed.status, emptied),
+            callSaid,
+            jobsLeft,
+          ),
+        }),
         guard: decision,
         objects: removalAuditObjects(result.objects),
         ...(result.leftBy ? { leftBy: result.leftBy } : {}),
@@ -1300,3 +1479,9 @@ export class SeedRemovalHandler implements DomainHandler {
     }
   }
 }
+
+/**
+ * What the org said of each Bulk API job a run's file leaves unanswered, by
+ * its id, as it was read back now: still running, or not to be asked about.
+ */
+type JobStates = ReadonlyMap<string, 'running' | 'unread'>;

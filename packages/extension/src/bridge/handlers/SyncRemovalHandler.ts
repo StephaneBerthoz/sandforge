@@ -93,9 +93,9 @@ import {
   restCallUnderWay,
   restCallsOpen,
   sweepInputOfRun,
-  type InFlightCall,
-  type OptionWords,
 } from '../../modules/sync/inFlightCall.js';
+import { statusLeavingRunOpen } from '../../modules/sync/removalLeftOpen.js';
+import { brokeOf, callNamedWords, callOfRemoval, uncheckedOf } from './removalCall.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import { wordGoesAlone } from '../../modules/sync/wordAlone.js';
 import { THIS_HOST, writtenElsewhere, type RunWriterHost } from '../../modules/sync/runWriter.js';
@@ -1530,53 +1530,16 @@ export class SyncRemovalHandler implements DomainHandler {
       // What the sweep did, in all its parts, recorded beside the removal.
       const swept = await sweeping?.settle();
       /** What the sweep made of the call: settled, or still named and why. */
-      let callSaid: SyncRemovalResult['inFlightCall'];
-      if (call && sweeping) {
-        let said = '';
-        const after = await callAfterSweep({
-          store,
-          run,
-          call,
-          listing: sweeping.listing,
-          sweep: swept,
-          clock,
-          // The card shows the line: what takes what is left, as this page asks it.
-          optionWords: PANEL_OPTION_WORDS,
-          by: 'sweep',
-          say: (line) => {
-            // Of a run with more than one call, the line of the one left named.
-            if (!said.includes(' stays named: ')) said = line.trim();
-            this.deps.log(`[INFO] sync:remove ${operationId}: ${line.trim()}`);
-          },
-        });
-        // The first call left named, or the call once all are settled.
-        const named = after ?? call;
-        callSaid = {
-          ...uncheckedOf(named, this.creations?.pathOf(run.runId)),
-          objectApiName: named.objectApiName,
-          rows: named.rows,
-          settled: after?.settled === true,
-          said,
-          ...brokeOf(named),
-        };
-      } else if (call) {
-        // No sweep looked through the call's window: it stays named, and the
-        // next run of the configuration is refused for it. Said `success`
-        // with nothing of the call, the card offered nothing more.
-        this.deps.log(
-          `[INFO] sync:remove ${operationId}: ${callNamedWords(call)}, and no ` +
-            'sweep looked through its window: it stays named until a removal with the sweep ' +
-            'finds nothing of it left',
-        );
-        callSaid = {
-          objectApiName: call.objectApiName,
-          rows: call.rows,
-          settled: false,
-          said: '',
-          unswept: true,
-          ...brokeOf(call),
-        };
-      }
+      const callSaid = await callOfRemoval({
+        store,
+        run,
+        call,
+        sweeping,
+        swept,
+        clock,
+        runFile: this.creations?.pathOf(run.runId),
+        log: (line) => this.deps.log(`[INFO] sync:remove ${operationId}: ${line}`),
+      });
       for (const note of [...notes, ...(emptied.note ? [emptied.note] : [])]) {
         this.deps.log(`[WARN] sync:remove ${operationId}: ${note}`);
       }
@@ -1591,7 +1554,7 @@ export class SyncRemovalHandler implements DomainHandler {
       const result: SyncRemovalResult = {
         ...removed,
         objects: emptied.object ? [...removed.objects, emptied.object] : removed.objects,
-        status: stillNamed(
+        status: statusLeavingRunOpen(
           removalStatusWithSweep(statusWithSetsTaken(removed.status, emptied), swept),
           callSaid,
           jobsLeft,
@@ -1611,7 +1574,11 @@ export class SyncRemovalHandler implements DomainHandler {
         // refused; a call left named, or a job no line answers, leaves it
         // partial, as the command line's.
         outcome: removalAuditOutcome({
-          status: stillNamed(statusWithSetsTaken(removed.status, emptied), callSaid, jobsLeft),
+          status: statusLeavingRunOpen(
+            statusWithSetsTaken(removed.status, emptied),
+            callSaid,
+            jobsLeft,
+          ),
         }),
         guard: decision,
         objects: withRestoreAudit(
@@ -1679,75 +1646,7 @@ function userUntold(run: Pick<SyncRunKept, 'runUserId' | 'created' | 'overwritte
 }
 
 /**
- * A call that broke once it was out, as the page is told it: the run did not
- * stop during it, and of a run that ended, "the call the run stopped during"
- * was false.
- */
-function brokeOf(call: Pick<InFlightCall, 'broke'>): { broke?: true } {
-  return call.broke ? { broke: true } : {};
-}
-
-/** A call as a line of the panel names it: the one the run stopped during, or one that broke. */
-function callNamedWords(
-  call: Pick<InFlightCall, 'objectApiName' | 'rows' | 'broke'>,
-  the: 'The' | 'the' = 'the',
-): string {
-  // "it stopped during" read with no run before it once the log line no
-  // longer began with the run: the run is named.
-  const how = call.broke ? 'that broke once it was out' : 'the run stopped during';
-  return `${the} call of ${call.rows} ${call.objectApiName} row(s) ${how}`;
-}
-
-/**
- * The options of a sweep, as the line the card shows of a call left named
- * names them: the sweep of the removal's confirmation and its boxes, by what
- * they do, never the command line's flags, which the page does not take, nor
- * a label of the page in English, which another language does not show.
- */
-const PANEL_OPTION_WORDS: OptionWords = (option) =>
-  ({
-    '--sweep': "the removal's sweep",
-    '--sweep-late': "the removal's sweep with its box for what came late ticked",
-    '--sweep-untied': "the removal's sweep with its box for what is tied to nothing ticked",
-    '--sweep-list': "the sweep's list in the removal's confirmation",
-  })[option] ?? option;
-
-/**
- * Of a call whose window cannot be checked, nothing the run created left in
- * the org to date it (`InFlightCall.unchecked`), what the card names the
- * command that settles it by: its date, and the run's file.
- */
-function uncheckedOf(
-  call: InFlightCall,
-  runFile: string | undefined,
-): { unchecked?: { at: string; runFile: string; why: 'runGone' | 'userUnknown' } } {
-  return call.unchecked && runFile !== undefined
-    ? { unchecked: { at: call.at, runFile, why: call.unchecked } }
-    : {};
-}
-
-/**
  * What the org said of each Bulk API job a run's file leaves unanswered, by
  * its id, as it was read back now: still running, or not to be asked about.
  */
 type JobStates = ReadonlyMap<string, 'running' | 'unread'>;
-
-/**
- * A removal that took all it set out to, partial while the call the run
- * stopped during stays named, or a Bulk API job of it no line answers, as the
- * command line's removal says it (`removalStatusLeavingRunOpen`): their rows
- * may be in the org still, and the next run of the configuration is refused
- * for them. Said `success`, the page offered nothing more of the call, and a
- * job left the run open under a removal said to have taken it all back.
- *
- * @param jobs - The jobs of the run no line answers, once the removal read
- *   them back (`withJobAnswered`).
- */
-function stillNamed(
-  status: SyncRemovalResult['status'],
-  call: SyncRemovalResult['inFlightCall'],
-  jobs: number,
-): SyncRemovalResult['status'] {
-  const open = (call !== undefined && !call.settled) || jobs > 0;
-  return status === 'success' && open ? 'partial' : status;
-}

@@ -1,0 +1,131 @@
+/**
+ * The REST call a Seed or a Sync run stopped during, as the page's removal
+ * settles it and says it: once the removal's sweep looked through the call's
+ * window and left nothing of it there (`callAfterSweep`), as the command
+ * line's sweep settles it, or still named with why. Kept for both pages: the
+ * Seed page's removal named nothing of the call and said `success` while its
+ * records could still be in the org.
+ */
+
+import type { ForgeSweepListing, ForgeSweepResult, RunRemovalCall } from '@sandforge/shared';
+import {
+  callAfterSweep,
+  type InFlightCall,
+  type OptionWords,
+  type OrgClock,
+} from '../../modules/sync/inFlightCall.js';
+import type { SyncRunCreations, SyncRunKept } from '../../modules/sync/SyncRunCreations.js';
+
+/**
+ * A call that broke once it was out, as the page is told it: the run did not
+ * stop during it, and of a run that ended, "the call the run stopped during"
+ * was false.
+ */
+export function brokeOf(call: Pick<InFlightCall, 'broke'>): { broke?: true } {
+  return call.broke ? { broke: true } : {};
+}
+
+/** A call as a line of the panel names it: the one the run stopped during, or one that broke. */
+export function callNamedWords(
+  call: Pick<InFlightCall, 'objectApiName' | 'rows' | 'broke'>,
+  the: 'The' | 'the' = 'the',
+): string {
+  // "it stopped during" read with no run before it once the log line no
+  // longer began with the run: the run is named.
+  const how = call.broke ? 'that broke once it was out' : 'the run stopped during';
+  return `${the} call of ${call.rows} ${call.objectApiName} row(s) ${how}`;
+}
+
+/**
+ * The options of a sweep, as the line the card shows of a call left named
+ * names them: the sweep of the removal's confirmation and its boxes, by what
+ * they do, never the command line's flags, which the page does not take, nor
+ * a label of the page in English, which another language does not show.
+ */
+export const PANEL_OPTION_WORDS: OptionWords = (option) =>
+  ({
+    '--sweep': "the removal's sweep",
+    '--sweep-late': "the removal's sweep with its box for what came late ticked",
+    '--sweep-untied': "the removal's sweep with its box for what is tied to nothing ticked",
+    '--sweep-list': "the sweep's list in the removal's confirmation",
+  })[option] ?? option;
+
+/**
+ * Of a call whose window cannot be checked, nothing the run created left in
+ * the org to date it (`InFlightCall.unchecked`), what the card names the
+ * command that settles it by: its date, and the run's file.
+ */
+export function uncheckedOf(
+  call: InFlightCall,
+  runFile: string | undefined,
+): { unchecked?: { at: string; runFile: string; why: 'runGone' | 'userUnknown' } } {
+  return call.unchecked && runFile !== undefined
+    ? { unchecked: { at: call.at, runFile, why: call.unchecked } }
+    : {};
+}
+
+/**
+ * What the removal made of the call the run stopped during: settled by its
+ * sweep, or still named with the line that says why; `unswept` when no sweep
+ * looked through its window. Undefined of a run that stopped during none.
+ *
+ * @param sweeping - The sweep asked with the removal, once settled; absent
+ *   when none was asked.
+ * @param log - Where each line about the call goes, under the removal's name.
+ */
+export async function callOfRemoval(input: {
+  store: Pick<SyncRunCreations, 'settleInFlight'> | undefined;
+  run: SyncRunKept;
+  call: InFlightCall | undefined;
+  sweeping: { listing: ForgeSweepListing | undefined } | undefined;
+  swept: ForgeSweepResult | undefined;
+  clock: OrgClock;
+  runFile: string | undefined;
+  log: (line: string) => void;
+}): Promise<RunRemovalCall | undefined> {
+  const { call, sweeping, run } = input;
+  if (!call) return undefined;
+  if (!sweeping) {
+    // No sweep looked through the call's window: it stays named. Said
+    // `success` with nothing of the call, the card offered nothing more.
+    input.log(
+      `${callNamedWords(call)}, and no sweep looked through its window: it stays named ` +
+        'until a removal with the sweep finds nothing of it left',
+    );
+    return {
+      objectApiName: call.objectApiName,
+      rows: call.rows,
+      settled: false,
+      said: '',
+      unswept: true,
+      ...brokeOf(call),
+    };
+  }
+  let said = '';
+  const after = await callAfterSweep({
+    store: input.store,
+    run,
+    call,
+    listing: sweeping.listing,
+    sweep: input.swept,
+    clock: input.clock,
+    // The card shows the line: what takes what is left, as this page asks it.
+    optionWords: PANEL_OPTION_WORDS,
+    by: 'sweep',
+    say: (line) => {
+      // Of a run with more than one call, the line of the one left named.
+      if (!said.includes(' stays named: ')) said = line.trim();
+      input.log(line.trim());
+    },
+  });
+  // The first call left named, or the call once all are settled.
+  const named = after ?? call;
+  return {
+    ...uncheckedOf(named, input.runFile),
+    objectApiName: named.objectApiName,
+    rows: named.rows,
+    settled: after?.settled === true,
+    said,
+    ...brokeOf(named),
+  };
+}

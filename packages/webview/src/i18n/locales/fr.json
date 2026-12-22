@@ -1260,7 +1260,14 @@
       "historyHide": "Masquer",
       "historyRunning": "en cours : le seed écrit encore dans cette fenêtre. Arrêtez-le avec l'Annuler de l'assistant ou depuis les Opérations en cours du Moniteur, et retirez-le une fois terminé",
       "historyOpenLiveOps": "Ouvrir les Opérations en cours",
-      "historyRunningElsewhere": "en cours dans une autre fenêtre : le seed y écrit encore. Retirez-le une fois terminé"
+      "historyRunningElsewhere": "en cours dans une autre fenêtre : le seed y écrit encore. Retirez-le une fois terminé",
+      "callSettled": "{{call}} est tranché : le balayage n'en a rien trouvé de restant dans sa fenêtre.",
+      "callSettledByList": "{{call}} est tranché : cette liste n'en a rien trouvé dans sa fenêtre.",
+      "callStillNamed": "{{call}} reste nommé : ce qu'il a écrit peut être encore dans {{org}}. La ligne du retrait ci-dessous dit pourquoi, et ce qui le prend.",
+      "callUnswept": "{{call}} reste nommé : aucun balayage n'a parcouru sa fenêtre, et ce qu'il a écrit peut être encore dans {{org}}. Retirez de nouveau ce seed en cochant « Balayer d'abord ».",
+      "callUnchecked": "Rien de ce que le seed a créé ne reste dans {{org}} ni dans sa corbeille pour dater la fenêtre de son appel de {{object}} : aucun balayage ne peut la vérifier. Une fois sûr qu'il n'en reste rien, la ligne de commande le tranche sur votre parole, sans rien supprimer de l'appel, ce retrait reprenant le reste du seed :",
+      "callUncheckedUser": "Le seed n'a rien créé dans {{org}} qui dise l'utilisateur sous lequel il a écrit, que cherche un balayage : aucun balayage ne peut vérifier la fenêtre de son appel de {{object}}. Une fois sûr qu'il n'en reste rien, la ligne de commande le tranche sur votre parole, ce retrait reprenant le reste du seed :",
+      "resultLeftOpen": "Chaque enregistrement que nomme le fichier de ce seed a été retiré de {{org}} ; ce qui est dit plus haut peut encore s'y trouver."
     },
     "start": {
       "otherWays": "Autres façons d'alimenter une org",
@@ -4081,7 +4088,7 @@
       "lastRemoval": "Son dernier retrait a fini en {{status}} ; changements gardés : {{kept}}",
       "inFlightCall": "Arrêté pendant un appel de {{object}} — lignes : {{rows}}, envoyé le {{at}}. Ce que l'org en a pris n'est dans aucun fichier.",
       "inFlightCallLine": "Le --sweep-list de son retrait montre ce que l'utilisateur du run a créé à ce moment-là, et --sweep prend ce qu'il rattache au run ; une fois que plus rien n'en reste dans la fenêtre de l'appel, l'appel est tranché et n'est plus nommé.",
-      "inFlightCallPage": "Rien dans le panneau ne le tranche : le retrait de sa page prend ce que le fichier du run nomme, pas ce que l'appel a laissé, et l'appel reste nommé ici.",
+      "inFlightCallPage": "Le retrait de sa page, Balayer d'abord coché, le tranche une fois que son balayage n'en trouve plus rien dans la fenêtre de l'appel ; d'ici là, il reste nommé ici.",
       "inFlightCallPageSync": "Le retrait de sa page, Balayer d'abord coché, liste ce que l'utilisateur du run a créé à ce moment-là ; une fois que plus rien n'en reste dans la fenêtre de l'appel, l'appel est tranché et n'est plus nommé.",
       "undatedCallLine": "Plus rien de son chargement ne reste dans l'org pour dater la fenêtre de l'appel, et aucun balayage ne peut la vérifier. Cherchez ses enregistrements parmi ceux que l'utilisateur du chargement a créés depuis ; cela fait, son retrait avec --accept-unread-call {{call}} le tranche sur votre parole, sans rien supprimer.",
       "brokenCall": "Un appel de {{object}} a cassé une fois parti — lignes : {{rows}}, envoyé le {{at}}. Ce que l'org en a pris n'est dans aucun fichier.",

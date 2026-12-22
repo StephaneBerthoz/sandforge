@@ -512,4 +512,148 @@ describe('SeedRunRemoval', () => {
     fireEvent.click(screen.getByTestId('danger-confirm-btn'));
     expect(sentAll('seed:remove').pop()?.payload).toEqual({ runId: 'op-1', sweep: true });
   });
+
+  /** A seed a closed window stopped during its call of contacts, its account removed since. */
+  const CUT: SeedRunRemovalInfo = {
+    ...KEPT,
+    created: 1,
+    unfinished: true,
+    left: [],
+    inFlight: { objectApiName: 'Contact', rows: 20 },
+    runFile: '/home/user/seed-runs/op-1.ndjson',
+    removed: {
+      removedAt: '2026-10-17T09:00:00.000Z',
+      deleted: 1,
+      alreadyGone: 0,
+      kept: 0,
+      refused: 0,
+    },
+  };
+
+  it('offers the removal of a seed whose call alone is left, its sweep ticked, and names the call it left open', () => {
+    // Offered for its records alone, a seed whose records a first removal
+    // took had no way out of its call, and stayed partial.
+    render(<SeedRunRemoval runId="op-1" />);
+    answer('seed:removal:info', 'seed:removal:info:response', { info: CUT });
+
+    fireEvent.click(screen.getByTestId('seed-removal-remove'));
+    expect((screen.getByTestId('seed-removal-sweep-toggle') as HTMLInputElement).checked).toBe(
+      true,
+    );
+    answer('seed:remove:sweep', 'seed:remove:sweep:response', {
+      runId: 'op-1',
+      listing: {
+        looked: ['Contact'],
+        found: [],
+        unread: [],
+        handWork: [],
+        window: { from: '2026-10-17T07:59:59Z', to: '2026-10-17T08:02:00Z' },
+      },
+    });
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+    expect(sentAll('seed:remove').pop()?.payload).toEqual({ runId: 'op-1', sweep: true });
+
+    answer('seed:remove', 'seed:remove:response', {
+      result: {
+        ...DONE,
+        status: 'partial',
+        objects: [],
+        inFlightCall: {
+          objectApiName: 'Contact',
+          rows: 20,
+          settled: false,
+          said: "the call of 20 Contact row(s) the run stopped during stays named: 2 Contact record(s) the run's user created in its window are still in the org",
+        },
+      },
+      operationId: 'req',
+    });
+    const call = screen.getByTestId('seed-removal-call').textContent;
+    expect(call).toContain(
+      'The call of 20 Contact rows the run stopped during stays named: what it wrote may still ' +
+        'be in DEV-SANDBOX.',
+    );
+    expect(call).toContain('2 Contact record(s) the run');
+    expect(call).not.toContain('configuration');
+    // Partial for its call alone: never "the others stay, as listed" with none listed.
+    const title = screen.getByTestId('forge-removal-result').querySelector('h4')?.textContent;
+    expect(title).toBe(
+      "Every record this seed's file names was removed from DEV-SANDBOX; what is said above " +
+        'may still be there.',
+    );
+  });
+
+  it('says a call no sweep looked through, and one the sweep settled', () => {
+    render(<SeedRunRemoval runId="op-1" />);
+    answer('seed:removal:info', 'seed:removal:info:response', { info: KEPT });
+    confirmRemoval();
+    answer('seed:remove', 'seed:remove:response', {
+      result: {
+        ...DONE,
+        status: 'partial',
+        inFlightCall: {
+          objectApiName: 'Contact',
+          rows: 2,
+          settled: false,
+          said: '',
+          unswept: true,
+        },
+      },
+      operationId: 'req',
+    });
+    expect(screen.getByTestId('seed-removal-call').textContent).toBe(
+      'The call of 2 Contact rows the run stopped during stays named: no sweep looked through ' +
+        'its window, and what it wrote may still be in DEV-SANDBOX. Remove this seed again with ' +
+        '“Sweep first” ticked.',
+    );
+  });
+
+  it('gives, of a call no sweep can check, the command line that settles it at your word', () => {
+    render(<SeedRunRemoval runId="op-1" />);
+    answer('seed:removal:info', 'seed:removal:info:response', { info: CUT });
+    fireEvent.click(screen.getByTestId('seed-removal-remove'));
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+    answer('seed:remove', 'seed:remove:response', {
+      result: {
+        ...DONE,
+        status: 'partial',
+        objects: [],
+        inFlightCall: {
+          objectApiName: 'Contact',
+          rows: 20,
+          settled: false,
+          said: '',
+          unchecked: {
+            at: '2026-10-17T08:00:30.000Z',
+            runFile: '/home/user/seed-runs/op-1.ndjson',
+            why: 'runGone',
+          },
+        },
+      },
+      operationId: 'req',
+    });
+    expect(screen.getByTestId('seed-removal-call-unchecked').textContent).toContain(
+      'sandforge seed --remove /home/user/seed-runs/op-1.ndjson --target DEV-SANDBOX ' +
+        '--accept-unread-call Contact@2026-10-17T08:00:30.000Z',
+    );
+  });
+
+  it('says a Bulk API job no line answers and what settles it, never offering a sweep for it', () => {
+    render(<SeedRunRemoval runId="op-1" />);
+    answer('seed:removal:info', 'seed:removal:info:response', {
+      info: {
+        ...CUT,
+        inFlight: { objectApiName: 'Contact', rows: 300, job: true },
+        jobs: [{ objectApiName: 'Contact', rows: 300, job: '750000000000001AAA', state: 'unread' }],
+      },
+    });
+
+    // A job is no sweep's to settle: nothing is offered for it but the command line.
+    expect(screen.queryByTestId('seed-removal-remove')).toBeNull();
+    expect(screen.getByTestId('seed-removal-job-750000000000001AAA').textContent).toContain(
+      'sandforge seed --remove /home/user/seed-runs/op-1.ndjson --target DEV-SANDBOX ' +
+        '--accept-unread-job 750000000000001AAA',
+    );
+  });
 });

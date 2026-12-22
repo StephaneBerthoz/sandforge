@@ -1260,7 +1260,14 @@
       "historyHide": "Ocultar",
       "historyRunning": "em andamento: o seed ainda está gravando nesta janela. Pare-o com o Cancelar do assistente ou nas Operações ao vivo do Monitor, e remova-o quando ele terminar",
       "historyOpenLiveOps": "Abrir Operações ao vivo",
-      "historyRunningElsewhere": "em andamento em outra janela: o seed ainda está gravando lá. Remova-o quando ele terminar"
+      "historyRunningElsewhere": "em andamento em outra janela: o seed ainda está gravando lá. Remova-o quando ele terminar",
+      "callSettled": "{{call}} está resolvida: a varredura não encontrou nada dela em sua janela.",
+      "callSettledByList": "{{call}} está resolvida: esta lista não encontrou nada dela em sua janela.",
+      "callStillNamed": "{{call}} continua nomeada: o que ela gravou pode ainda estar em {{org}}. A linha da remoção abaixo diz por quê, e o que a leva.",
+      "callUnswept": "{{call}} continua nomeada: nenhuma varredura percorreu sua janela, e o que ela gravou pode ainda estar em {{org}}. Remova este seed de novo com “Varrer primeiro” marcado.",
+      "callUnchecked": "Nada do que o seed criou resta em {{org}} nem na lixeira para datar a janela da sua chamada de {{object}}: nenhuma varredura pode verificá-la. Quando tiver certeza de que nada dela resta, a linha de comando a encerra sob sua palavra, sem excluir nada da chamada, enquanto essa remoção desfaz o resto do seed:",
+      "callUncheckedUser": "O seed não criou nada em {{org}} que diga o usuário com que gravou, que uma varredura procura: nenhuma varredura pode verificar a janela da sua chamada de {{object}}. Quando tiver certeza de que nada dela resta, a linha de comando a encerra sob sua palavra, enquanto essa remoção desfaz o resto do seed:",
+      "resultLeftOpen": "Cada registro que o arquivo deste seed cita foi removido de {{org}}; o que está dito acima pode ainda estar lá."
     },
     "start": {
       "otherWays": "Outras formas de popular uma org",
@@ -4081,7 +4088,7 @@
       "lastRemoval": "Sua última remoção terminou em {{status}}; alterações mantidas: {{kept}}",
       "inFlightCall": "Parada durante uma chamada de {{object}} — linhas: {{rows}}, enviada em {{at}}. O que a org aceitou dela não está em nenhum arquivo.",
       "inFlightCallLine": "O --sweep-list da sua remoção mostra o que o usuário da execução criou naquele momento, e --sweep leva o que ele vincula à execução; quando nada dela resta na janela da chamada, a chamada fica resolvida e não é mais citada.",
-      "inFlightCallPage": "Nada no painel a resolve: a remoção da sua página leva o que o arquivo da execução cita, não o que a chamada deixou, e a chamada continua citada aqui.",
+      "inFlightCallPage": "A remoção da sua página, com Varrer primeiro marcado, a resolve quando a varredura não encontra mais nada dela na janela da chamada; até lá, ela continua citada aqui.",
       "inFlightCallPageSync": "A remoção da sua página, com Varrer primeiro marcado, lista o que o usuário da execução criou naquele momento; quando nada dela resta na janela da chamada, a chamada fica resolvida e não é mais citada.",
       "undatedCallLine": "Nada do seu carregamento resta na org para datar a janela da chamada, e nenhuma varredura pode verificá-la. Procure seus registros entre os que o usuário do carregamento criou desde então; feito isso, a remoção com --accept-unread-call {{call}} a resolve sob sua palavra, sem excluir nada.",
       "brokenCall": "Uma chamada de {{object}} caiu depois de enviada — linhas: {{rows}}, enviada em {{at}}. O que a org aceitou dela não está em nenhum arquivo.",

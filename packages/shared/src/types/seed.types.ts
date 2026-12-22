@@ -12,6 +12,7 @@ import type {
 } from './forge.types.js';
 import type { RunCheckpointInfo, RunCheckpointRequest } from './checkpoint.types.js';
 import type { ProductionEndpoints } from './env.types.js';
+import type { RunRemovalCall } from './sync.types.js';
 
 /** Seed generation strategy */
 export type SeedStrategy = 'ai' | 'faker' | 'template' | 'csv_import' | 'clone';
@@ -603,9 +604,25 @@ export interface SeedRunRemovalInfo {
    * of its file answers: the rows of it the target took are in the org and
    * not in `created`, until a line of the call says them. Or, `broke`, a
    * call that broke once it was out, its answer never back, which a run
-   * that went on, or ended, names until a sweep settles it.
+   * that went on, or ended, names until a sweep settles it. `job` for a
+   * call that went as a Bulk API job, read back by its id (`jobs`), which no
+   * sweep settles.
    */
-  inFlight?: { objectApiName: string; rows: number; broke?: true };
+  inFlight?: { objectApiName: string; rows: number; broke?: true; job?: true };
+  /**
+   * The Bulk API jobs of the run no line of its file answers, read back by
+   * their ids as the run is listed: `running` while the org still runs one,
+   * `unread` for one the org can no longer be asked about, which the command
+   * line's removal accepts at the person's word. Absent when none.
+   */
+  jobs?: Array<{
+    objectApiName: string;
+    rows: number;
+    job: string;
+    state?: 'running' | 'unread';
+  }>;
+  /** The run's file, for the command line the card names: given with `jobs` or a call. */
+  runFile?: string;
   /**
    * Set for a run still writing in this window: it has no end yet because it
    * has not ended, not because its window closed. Its removal is refused
@@ -703,6 +720,12 @@ export interface SeedRemovalResult {
    * what the target's automation created during the run, as its user.
    */
   sweep?: ForgeSweepResult;
+  /**
+   * Of a run that stopped during a REST call, what the removal made of it:
+   * settled by its sweep, or still named, and why. Absent when the run
+   * stopped during none.
+   */
+  inFlightCall?: RunRemovalCall;
 }
 
 /**
