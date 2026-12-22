@@ -58,6 +58,9 @@ import {
 /** The folder the replays are kept in, inside the commands' own. */
 export const REPLAYS_FOLDER = 'replays';
 
+/** The folder a store named by `--store` keeps the replays of its checkpoints in, inside it. */
+export const NAMED_STORE_REPLAYS_FOLDER = '.replays';
+
 /** A replay's own file, in its folder. */
 export const REPLAY_RECORD_FILE = 'replay.json';
 

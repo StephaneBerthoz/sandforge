@@ -776,6 +776,33 @@ describe('readOrgInventory: the replays of a checkpoint', () => {
     expect((await read()).rows).toEqual([]);
   });
 
+  it('says no sas unread of the replays the command line indexed as loads, kept or taken back whole, its own or an environment’s', async () => {
+    const own = replayed(journal, OTHER, CHECKPOINT, ORG, { Account: [fakeId('001', 1)] });
+    // An environment replays into the store it keeps its checkpoints in, under `.replays`.
+    const ofEnv = join(journal, 'checkpoints', '.replays', organizationKey(OTHER), CHECKPOINT);
+    frozenLoad(ofEnv, organizationKey(ORG), {});
+    // The line each load of a replay adds, as the Frozen command adds it for any load that wrote.
+    for (const folder of [own, ofEnv]) {
+      indexLoad(journal, {
+        organizationId: ORG,
+        sas: sasMarkOf(folder),
+        startedAt: '2026-12-02T14:59:00.000Z',
+        endedAt: '2026-12-02T15:00:00.000Z',
+      });
+    }
+
+    const kept = await read();
+
+    expect(kept.unread).toEqual([]);
+    expect(kept.rows.map((row) => row.kind)).toEqual(['replay']);
+
+    replayed(journal, OTHER, CHECKPOINT, ORG, { Account: [] });
+    const takenBack = await read();
+
+    expect(takenBack.rows).toEqual([]);
+    expect(takenBack.unread).toEqual([]);
+  });
+
   it('says once, by the folder of them all, that a replay does not read, the others listed', async () => {
     const broken = replayed(journal, OTHER, CHECKPOINT, ORG, { Account: [fakeId('001', 1)] });
     writeFileSync(join(broken, `referenceid-mapping.${ORG}.json`), '{ not json');

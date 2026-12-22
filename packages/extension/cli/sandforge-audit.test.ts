@@ -527,6 +527,32 @@ describe('--left', () => {
     expect(process.exitCode).toBe(1);
   });
 
+  it('says nothing left, exit 0, once the replay of a checkpoint is taken back whole, its load in the index read with it', async () => {
+    const checkpointId = 'ck-20261110-091400-a1b2';
+    const folder = replayed(dir, OTHER, checkpointId, ORG, { Account: [fakeId('001', 1)] });
+    // The line the load of the replay adds to the index, as the Frozen command adds it.
+    indexLoad(dir, {
+      organizationId: ORG,
+      sas: sasMarkOf(folder),
+      startedAt: '2026-12-02T14:59:00.000Z',
+      endedAt: '2026-12-02T15:00:00.000Z',
+    });
+
+    await main(argv('--org', 'TGT', '--left'), deps());
+    expect(out).toContain('left: Account 1');
+    expect(out).not.toContain('Not read');
+    expect(process.exitCode).toBe(1);
+
+    replayed(dir, OTHER, checkpointId, ORG, { Account: [] });
+    out = '';
+    process.exitCode = undefined;
+    await main(argv('--org', 'TGT', '--left'), deps());
+
+    expect(out).toContain('Nothing left in TGT, as this machine keeps it.');
+    expect(out).not.toContain('Not read');
+    expect(process.exitCode ?? 0).toBe(0);
+  });
+
   it('never says nothing is left when sf could not give the Organization Id: nothing found by the name alone, exit 3', async () => {
     await cloneRan(dir, 'clone-1', ORG, [['Account', fakeId('001', 1)]]);
 

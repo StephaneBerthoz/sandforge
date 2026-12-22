@@ -65,7 +65,7 @@ import {
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import type { ConfigEntry } from '../../core/storage/ConfigStoreBackend.js';
 import { organizationKey } from '../checkpoint/OrgCheckpointStore.js';
-import { REPLAYS_FOLDER } from '../checkpoint/replay/replayStore.js';
+import { NAMED_STORE_REPLAYS_FOLDER, REPLAYS_FOLDER } from '../checkpoint/replay/replayStore.js';
 import { peekMuteLeases } from '../forge/AutomationMuteLease.js';
 import { ForgeRemovalPlanStore } from '../forge/ForgeRemovalPlanStore.js';
 import { openCallsOf, type OpenInsertCall } from '../forge/ForgeInFlight.js';
@@ -973,12 +973,18 @@ async function frozenRows(
  * replay of thousands of records read as nothing left. Those an environment
  * made are kept with its checkpoints, and counted under it; those of a
  * checkpoint kept with `--store` are beside it, and not read here.
+ *
+ * The command line indexes each load of a replay as a load of the replay's
+ * folder: each folder read gives its mark to `sasRead`. Unmarked, the replay
+ * read as a load kept in a sas not read, after its removal too, for as long
+ * as the index keeps the line.
  */
 async function replayRows(
   journalRoot: string,
   org: InventoryOrg,
   guard: SasPathGuard,
   unread: InventoryUnread[],
+  sasRead: Set<string>,
 ): Promise<HeldRow[]> {
   const root = join(journalRoot, REPLAYS_FOLDER);
   const rows: HeldRow[] = [];
@@ -987,7 +993,9 @@ async function replayRows(
     for (const source of await namesIn(root)) {
       for (const checkpointId of await namesIn(join(root, source))) {
         if (!checkpointIdSchema.safeParse(checkpointId).success) continue;
-        const loads = await frozenRows(join(root, source, checkpointId), org, guard, false, failed);
+        const folder = join(root, source, checkpointId);
+        sasRead.add(sasMarkOf(folder));
+        const loads = await frozenRows(folder, org, guard, false, failed);
         for (const before of [false, true]) {
           const row = replayRow(
             checkpointId,
@@ -1005,6 +1013,31 @@ async function replayRows(
   const [first] = failed;
   if (first) unread.push({ store: REPLAYS_FOLDER, folder: root, reason: first.reason });
   return rows;
+}
+
+/**
+ * The marks of the folders of the replays the environments ran, kept with
+ * their checkpoints (`envCheckpointStoreOf`, under `.replays`), added to
+ * `sasRead`: their loads are in the command line's index as those of a sas,
+ * and are counted under their environment, or went with it. A folder that
+ * cannot be listed adds none, and its loads are said kept in a sas not read.
+ */
+async function environmentReplayMarks(journalRoot: string, sasRead: Set<string>): Promise<void> {
+  const root = join(journalRoot, 'checkpoints', NAMED_STORE_REPLAYS_FOLDER);
+  let sources: string[];
+  try {
+    sources = await namesIn(root);
+  } catch {
+    return;
+  }
+  for (const source of sources) {
+    const checkpointIds = await namesIn(join(root, source)).catch(() => []);
+    for (const checkpointId of checkpointIds) {
+      if (checkpointIdSchema.safeParse(checkpointId).success) {
+        sasRead.add(sasMarkOf(join(root, source, checkpointId)));
+      }
+    }
+  }
 }
 
 /** The replays of a checkpoint into the org, each a load of its folder, as one row. */
@@ -1523,11 +1556,12 @@ export async function readOrgInventory(
     ...found.clones,
     ...panelClones,
     ...loads,
-    ...(await replayRows(places.journalRoot, org, guard, unread)),
+    ...(await replayRows(places.journalRoot, org, guard, unread, sasRead)),
     ...found.users.values(),
     ...environments,
     ...(await muteRows(places.muteLeasesDir, org, places.checks, unread)),
   ].sort(newestFirst);
+  await environmentReplayMarks(places.journalRoot, sasRead);
   unread.push(
     ...loadsElsewhere({
       journalRoot: places.journalRoot,

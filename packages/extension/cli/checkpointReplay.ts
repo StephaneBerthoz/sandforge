@@ -68,6 +68,7 @@ import {
   sourceDataOf,
 } from '../src/modules/checkpoint/replay/replaySourceGuard.js';
 import {
+  NAMED_STORE_REPLAYS_FOLDER,
   ReplayStore,
   defaultReplayStoreRoot,
   replaysInPlace,
@@ -509,7 +510,7 @@ export const REPLAY_AUDIT_FILE = 'cli-store.json';
  * files it received are.
  */
 export function replayStoreRootOf(storeRoot: string, storeNamed: boolean): string {
-  return storeNamed ? join(storeRoot, '.replays') : defaultReplayStoreRoot();
+  return storeNamed ? join(storeRoot, NAMED_STORE_REPLAYS_FOLDER) : defaultReplayStoreRoot();
 }
 
 /** A refusal of the command, with the exit it ends on. */
