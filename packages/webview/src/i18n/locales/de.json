@@ -7074,6 +7074,7 @@
     "coverage": {
       "truncated": "Die Erkennung endete bei {{objects}} Objekten (Grenze {{maxNodes}}): Objekte weiter von der Wurzel entfernt wurden nicht gelesen, dieses Dataset kann also unvollständig sein. Erhöhen Sie maxNodes in der erweiterten Konfiguration und starten Sie erneut.",
       "truncatedRaised": "Die Erkennung endete bei {{objects}} Objekten mit einer Grenze von {{maxNodes}} (angehoben für die übergeordneten Objekte, ohne die ihre Datensätze nicht geschrieben werden können): Objekte weiter von der Wurzel entfernt wurden nicht gelesen, dieses Dataset kann also unvollständig sein. Erhöhen Sie maxNodes in der erweiterten Konfiguration und starten Sie erneut.",
+      "rootsNotRead": "{{missing}} der {{of}} ausgewählten Wurzeldatensätze konnten nicht gelesen werden — seither gelöscht oder für diesen Benutzer nicht mehr sichtbar: Dieses Dataset enthält sie nicht. Starten Sie die Auswahl erneut, um sie zu ersetzen.",
       "unbounded": "Ohne Datumsgrenze gelesen, da kein CreatedDate vorhanden: {{objects}}",
       "filesLeftOut": "Ausgelassen — ihre Dateien lassen sich ohne genehmigte keep-Regel nicht pseudonymisieren: {{objects}}",
       "leftToThePlatform": "Ausgelassen — diese Datensätze oder das, wovon sie abhängen, schreibt die Plattform selbst: {{objects}}",
@@ -7170,6 +7171,18 @@
       "selectionEmpty": {
         "explanation": "Die letzte Auswahl hat keine Wurzel behalten: Jede Kombination blieb unabgedeckt, und die Auswahl sagt für jede, warum.",
         "action": "Passen Sie die Achsen oder die erwarteten Objekte an und klicken Sie dann erneut auf Auswahl starten."
+      },
+      "selectionOfAnotherOrg": {
+        "explanation": "Die Auswahl wurde in {{org}} getroffen, und ihre Wurzeldatensätze gehören zu dieser Org: Es wurde nichts geschrieben.",
+        "action": "Klicken Sie erneut auf Auswahl starten, oder wählen Sie {{org}} als Quell-Org."
+      },
+      "selectionOfAnotherObject": {
+        "explanation": "Die Auswahl wurde für {{selected}} getroffen, und Stammobjekt ist jetzt {{rootObject}}: Es wurde nichts geschrieben.",
+        "action": "Klicken Sie erneut auf Auswahl starten."
+      },
+      "selectionRootsGone": {
+        "explanation": "Keiner der von der Auswahl behaltenen Wurzeldatensätze ({{roots}}) konnte gelesen werden: seither gelöscht, für diesen Benutzer nicht mehr sichtbar oder Datensätze einer anderen Org. Es wurde nichts geschrieben, und ein zuvor eingefrorenes Dataset bleibt erhalten.",
+        "action": "Klicken Sie erneut auf Auswahl starten."
       },
       "controlFailed": {
         "explanation": "Die Kontrolle gegen Re-Identifizierung ist fehlgeschlagen, und nichts wurde geschrieben.",

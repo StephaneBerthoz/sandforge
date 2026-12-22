@@ -113,6 +113,9 @@ export const EXEMPT_REFUSAL_CLASSES: Readonly<Record<string, string>> = {
   ControlNotPassedError:
     'it refuses to write a Frozen dataset into a folder of this machine, never to an org: ' +
     'there is no first write for it to come before',
+  SelectionRefusedError:
+    'it refuses a Frozen extraction or a rules draft for the selection it would read, one of ' +
+    'another org or with no root left, which write nothing to an org',
   MissingSaltError:
     'it refuses a Frozen extraction (FrozenSalt.forExtraction), which writes a dataset on this ' +
     'machine, never to an org',

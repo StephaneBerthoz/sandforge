@@ -246,6 +246,7 @@ import {
   PostLoadVerifier,
   ReloadTakesAlongError,
   SELECTION_FILE_NAME,
+  SelectionRefusedError,
   SasPathGuard,
   SasReferenceIdMappingStore,
   ScopedDossierHealthChecker,
@@ -272,8 +273,10 @@ import {
   parsePseudonymRules,
   readCountingContract,
   readDiscoveryFromSas,
+  readSelectionFor,
   readSelectionFromSas,
   requiredFieldsLeftEmpty,
+  rootsNotReadOf,
   rulesFileStateOf,
   RulesFileError,
   approvalReadingOf,
@@ -2334,6 +2337,21 @@ export class FrozenDatasetHandler implements DomainHandler {
     };
   }
 
+  /** The selection the sas keeps, held to the source and the root object of a step. */
+  private selectionFor(
+    sourceOrgId: string,
+    { rootObject }: FrozenProjectConfig,
+    sasDir: string,
+    guard: SasPathGuard,
+  ): Promise<CoverageSelectionResult> {
+    return readSelectionFor(
+      sasDir,
+      { sourceOrgId, rootObject },
+      (orgId) => this.orgNameOf(orgId),
+      guard,
+    );
+  }
+
   /** The discovery options of a run: the configured object cap. */
   private discoveryOptions(config: FrozenProjectConfig): { maxNodes: number } {
     return { maxNodes: config.maxNodes ?? DEFAULT_MAX_NODES };
@@ -2745,6 +2763,7 @@ export class FrozenDatasetHandler implements DomainHandler {
   /** Classify an engine error into an actionable bridge error code. */
   private errorCodeFor(err: unknown, fallback: string): string {
     if (err instanceof RulesFileMissingError) return 'RULES_MISSING';
+    if (err instanceof SelectionRefusedError) return err.code;
     if (err instanceof LoadGuardError) return 'GUARD_REFUSED';
     if (err instanceof InsideRepoPathError) return 'SAS_PATH_REFUSED';
     if (err instanceof MissingSaltError) return 'SALT_MISSING';
@@ -2773,6 +2792,7 @@ export class FrozenDatasetHandler implements DomainHandler {
   private errorDetailOf(err: unknown): Record<string, unknown> | undefined {
     if (err instanceof ReplayRefused) return { params: err.params };
     if (err instanceof RulesFileMissingError) return { rulesPath: err.rulesPath };
+    if (err instanceof SelectionRefusedError) return err.params;
     if (err instanceof LoadGuardError) return { guard: err.code, ...err.params };
     if (err instanceof InsideRepoPathError) return sasRefusalDetail(err);
     if (err instanceof VolumetryBudgetExceededError) {
@@ -3572,7 +3592,10 @@ export class FrozenDatasetHandler implements DomainHandler {
         { signal: abortController.signal, onProgress: tell },
       );
 
-      const selectionPath = await writeSelectionToSas(sasDir, result, guard);
+      const selectionPath = await writeSelectionToSas(sasDir, result, guard, {
+        sourceOrgId: parsed.sourceOrgId,
+        rootObject: config.rootObject,
+      });
       // A discovery that failed has already said so through every candidate
       // it turned away; the summary just carries no graph. One still running
       // when the selection stopped is not waited for, nor kept.
@@ -3658,7 +3681,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         );
         return;
       }
-      const selection = await readSelectionFromSas(sasDir, guard);
+      const selection = await this.selectionFor(parsed.sourceOrgId, config, sasDir, guard);
       const rootRecordIds = selection.roots.map((r) => r.rootRecordId);
       if (rootRecordIds.length === 0) {
         sendHandlerError(
@@ -3775,6 +3798,7 @@ export class FrozenDatasetHandler implements DomainHandler {
             };
           },
         );
+      const rootsNotRead = rootsNotReadOf(rootRecordIds, config.rootObject, extracted.objects);
       if (requiredLeftEmpty.length > 0) {
         this.deps.log(
           `[WARN] frozen: the rules leave ${requiredLeftEmpty.length} required field(s) empty, ` +
@@ -3842,6 +3866,7 @@ export class FrozenDatasetHandler implements DomainHandler {
           ...graphCoverage(graph, discoveryOptions.maxNodes),
           unboundedObjects: extracted.unboundedObjects,
           filesLeftOut: frozen.filesLeftOut ?? [],
+          ...(rootsNotRead ? { rootsNotRead } : {}),
           // What the dataset does not hold because no load could write it: a
           // tracked change, and what cannot go in without one.
           ...((extracted.leftToThePlatform ?? []).length > 0
@@ -4057,7 +4082,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         );
         return;
       }
-      const selection = await readSelectionFromSas(sasDir, guard);
+      const selection = await this.selectionFor(parsed.sourceOrgId, config, sasDir, guard);
       const root = selection.roots[0]?.rootRecordId;
       if (root === undefined) {
         refuse(

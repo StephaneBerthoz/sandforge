@@ -3354,6 +3354,104 @@ describe('FrozenDatasetHandler', () => {
       expect(manifest.coverage.exclusionCosts).toEqual(exclusionCosts);
     });
 
+    describe('the source a selection was made of', () => {
+      /** The sas of a configuration once its selection was made in org-1 and extracted there. */
+      async function extractedFromOrg1(): Promise<{ config: FrozenProjectConfig; data: string }> {
+        vi.stubEnv('SANDFORGE_FROZEN_SALT', 'test-salt');
+        vi.mocked(getJsforceConnection).mockResolvedValue(fakeOrg().conn as never);
+        const config = realConfig();
+        await readyToExtract(config);
+        deps = createMockDeps(config);
+        handler = new FrozenDatasetHandler(deps);
+        await handler.handle(buildMsg('frozen:select', { sourceOrgId: 'org-1' }));
+        await handler.handle(buildMsg('frozen:extract', { sourceOrgId: 'org-1' }));
+        expect(posted(deps, 'frozen:extract:error')).toEqual([]);
+        const data = path.join(config.sasDir as string, 'dataset', 'data', 'Opportunity.json');
+        expect(JSON.parse(fs.readFileSync(data, 'utf8')).records).toHaveLength(1);
+        return { config, data };
+      }
+
+      it.each(['frozen:extract', 'frozen:rules:draft'])(
+        'refuses %s from another org, names the org of the selection and leaves the dataset and the rules',
+        async (type) => {
+          const { config, data } = await extractedFromOrg1();
+          const rules = path.join(config.sasDir as string, 'rules.json');
+          const before = [data, rules].map((file) => fs.readFileSync(file, 'utf8'));
+
+          await handler.handle(buildMsg(type, { sourceOrgId: 'org-2' }));
+
+          const [error] = posted(deps, `${type}:error`);
+          expect(error?.payload).toMatchObject({
+            code: 'SELECTION_OF_ANOTHER_SOURCE',
+            selectionOrgId: 'org-1',
+          });
+          expect(String(error?.payload.message)).toContain('made in org-1, not in org-2');
+          expect([data, rules].map((file) => fs.readFileSync(file, 'utf8'))).toEqual(before);
+
+          // The way out it names: a selection of that org, or the first org again.
+          await handler.handle(buildMsg('frozen:select', { sourceOrgId: 'org-2' }));
+          await handler.handle(buildMsg('frozen:extract', { sourceOrgId: 'org-2' }));
+          expect(posted(deps, 'frozen:extract:response')).toHaveLength(2);
+        },
+      );
+
+      it('refuses the selection of another root object than the configuration now names', async () => {
+        const { config, data } = await extractedFromOrg1();
+        const before = fs.readFileSync(data, 'utf8');
+        deps = createMockDeps({ ...config, rootObject: 'OpportunityLineItem' });
+        handler = new FrozenDatasetHandler(deps);
+
+        await handler.handle(buildMsg('frozen:extract', { sourceOrgId: 'org-1' }));
+
+        expect(posted(deps, 'frozen:extract:error')[0]?.payload).toMatchObject({
+          code: 'SELECTION_OF_ANOTHER_SOURCE',
+          selectionObject: 'Opportunity',
+          rootObject: 'OpportunityLineItem',
+        });
+        expect(fs.readFileSync(data, 'utf8')).toBe(before);
+      });
+
+      /** Extract a selection written before its source was kept, of these roots. */
+      async function extractRoots(rootRecordIds: string[]): Promise<FrozenProjectConfig> {
+        const { config } = await extractedFromOrg1();
+        await writeSelectionToSas(config.sasDir as string, {
+          roots: rootRecordIds.map((rootRecordId, index) => ({
+            rootRecordId,
+            combinationKey: `stage=${index}`,
+            axisValues: {},
+          })),
+          uncovered: [],
+          volumetry: { measured: { Opportunity: 2 }, total: 2, budgetMax: 2500 },
+          selectedAt: '2026-09-01T08:00:00.000Z',
+        });
+        vi.mocked(deps.broker.postToWebview).mockClear();
+        await handler.handle(buildMsg('frozen:extract', { sourceOrgId: 'org-1' }));
+        return config;
+      }
+
+      it('refuses a selection none of whose roots is there, and keeps the dataset frozen before', async () => {
+        const config = await extractRoots(['006000000000098AAA', '006000000000099AAA']);
+
+        expect(posted(deps, 'frozen:extract:response')).toEqual([]);
+        expect(posted(deps, 'frozen:extract:error')[0]?.payload).toMatchObject({
+          code: 'SELECTION_ROOTS_GONE',
+          roots: 2,
+        });
+        const data = path.join(config.sasDir as string, 'dataset', 'data', 'Opportunity.json');
+        expect(JSON.parse(fs.readFileSync(data, 'utf8')).records).toHaveLength(1);
+      });
+
+      it('says how many of its roots the dataset goes without', async () => {
+        await extractRoots(['006000000000002AAA', '006000000000099AAA']);
+
+        expect(posted(deps, 'frozen:extract:error')).toEqual([]);
+        const [response] = posted(deps, 'frozen:extract:response');
+        expect(response?.payload.manifest).toMatchObject({
+          coverage: { rootsNotRead: { missing: 1, of: 2 } },
+        });
+      });
+    });
+
     it('refuses to extract from a selection that kept no root', async () => {
       vi.stubEnv('SANDFORGE_FROZEN_SALT', 'test-salt');
       const config = realConfig();

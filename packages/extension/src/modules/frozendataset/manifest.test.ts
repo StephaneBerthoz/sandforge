@@ -163,6 +163,28 @@ describe('what a manifest says was left to the platform', () => {
     ).toThrow(ManifestError);
   });
 
+  it('says how many root records of the selection the dataset goes without', () => {
+    const rootsNotRead = { missing: 1, of: 12 };
+    const manifest = buildFrozenManifest({
+      ...buildValid(),
+      nonReidentification: passingControl,
+      author: 'stephane',
+      coverage: { ...coverage, rootsNotRead },
+      now: () => NOW,
+    });
+
+    expect(parseManifest(JSON.parse(serializeManifest(manifest))).coverage).toEqual({
+      ...coverage,
+      rootsNotRead,
+    });
+    expect(() =>
+      validateManifest({
+        ...manifest,
+        coverage: { ...coverage, rootsNotRead: 'one' as never },
+      }),
+    ).toThrow(ManifestError);
+  });
+
   it('keeps what the exclusions cost through a round trip, and reads a manifest written before it', () => {
     const exclusionCosts = [
       {

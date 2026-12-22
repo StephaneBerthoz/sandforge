@@ -60,6 +60,13 @@ describe('FrozenCoverageNotes', () => {
     },
   );
 
+  it('counts the root records selected that the dataset goes without', () => {
+    render(<FrozenCoverageNotes rootsNotRead={{ missing: 2, of: 12 }} testId="coverage" />);
+    expect(screen.getByTestId('coverage').textContent).toContain(
+      '2 of the 12 root records selected could not be read',
+    );
+  });
+
   it('names what was read unbounded and what was left out for its files', () => {
     render(
       <FrozenCoverageNotes

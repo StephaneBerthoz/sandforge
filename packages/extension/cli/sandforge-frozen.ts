@@ -1878,6 +1878,7 @@ export function messageLines(
           objects: number;
           truncated: boolean;
           maxNodes: number;
+          rootsNotRead?: { missing: number; of: number };
           unboundedObjects: string[];
           leftToThePlatform?: Array<{ objectApiName: string; note: string }>;
           exclusionCosts?: Array<{ objectApiName: string; note: string }>;
@@ -1895,6 +1896,13 @@ export function messageLines(
         ...(readAs !== undefined ? [readAs] : []),
         ...(discovery ? [discoveryLine(discovery)] : []),
         ...(m.coverage ? [graphLine(m.coverage)] : []),
+        ...(m.coverage?.rootsNotRead
+          ? [
+              `${m.coverage.rootsNotRead.missing} of the ${m.coverage.rootsNotRead.of} root ` +
+                'records selected could not be read — deleted since, or no longer seen by this ' +
+                'user: the dataset goes without them. Run select again to replace them.',
+            ]
+          : []),
         ...(m.coverage && m.coverage.unboundedObjects.length > 0
           ? [`read without the time bound: ${m.coverage.unboundedObjects.join(', ')}`]
           : []),

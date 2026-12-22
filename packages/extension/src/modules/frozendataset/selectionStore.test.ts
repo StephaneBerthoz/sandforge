@@ -4,7 +4,9 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { findRepoRoot, InsideRepoPathError, SasPathGuard } from './SasPathGuard.js';
 import {
+  readSelectionFor,
   readSelectionFromSas,
+  rootsNotReadOf,
   SELECTION_FILE_NAME,
   writeSelectionToSas,
 } from './selectionStore.js';
@@ -83,5 +85,60 @@ describe('selectionStore', () => {
     await expect(readSelectionFromSas(findRepoRoot(process.cwd()), guard)).rejects.toThrow(
       InsideRepoPathError,
     );
+  });
+});
+
+describe('a selection held to its source', () => {
+  const source = { sourceOrgId: 'org-1', rootObject: 'Dossier__c' };
+  const nameOf = (orgId: string): string => (orgId === 'org-1' ? 'UAT' : 'QA');
+
+  async function kept(made?: typeof source) {
+    const dir = makeTmpDir();
+    const guard = new SasPathGuard(path.join(dir, 'fake-repo'));
+    await writeSelectionToSas(dir, sampleSelection, guard, made);
+    return (wanted: typeof source) => readSelectionFor(dir, wanted, nameOf, guard);
+  }
+
+  it('reads it for the org and the root object it was made of', async () => {
+    const readFor = await kept(source);
+    await expect(readFor(source)).resolves.toEqual(sampleSelection);
+  });
+
+  it('refuses it in another org, naming both, and what to do', async () => {
+    const readFor = await kept(source);
+    await expect(readFor({ ...source, sourceOrgId: 'org-2' })).rejects.toMatchObject({
+      code: 'SELECTION_OF_ANOTHER_SOURCE',
+      params: { selectionOrgId: 'org-1' },
+      message:
+        "The selection kept was made in UAT, not in QA, and its root records are that org's. " +
+        'Nothing was written. Run the selection again in QA, or name UAT as the source.',
+    });
+  });
+
+  it('refuses it for another root object', async () => {
+    const readFor = await kept(source);
+    await expect(readFor({ ...source, rootObject: 'Case' })).rejects.toMatchObject({
+      code: 'SELECTION_OF_ANOTHER_SOURCE',
+      params: { selectionObject: 'Dossier__c', rootObject: 'Case' },
+    });
+  });
+
+  it('takes a file written before its source was kept', async () => {
+    const readFor = await kept();
+    await expect(readFor(source)).resolves.toEqual(sampleSelection);
+  });
+
+  it('counts the roots an extraction did not read, and refuses when it read none', () => {
+    const read = (...ids: string[]) => [
+      { objectApiName: 'Dossier__c', records: ids.map((sourceId) => ({ sourceId })) },
+      { objectApiName: 'Case', records: [{ sourceId: 'c' }] },
+    ];
+    expect(rootsNotReadOf(['a', 'b'], 'Dossier__c', read('a', 'b', 'parent'))).toBeUndefined();
+    expect(rootsNotReadOf(['a', 'b', 'c'], 'Dossier__c', read('b'))).toEqual({ missing: 2, of: 3 });
+    for (const objects of [read(), read('parent'), []]) {
+      expect(() => rootsNotReadOf(['a', 'b'], 'Dossier__c', objects)).toThrow(
+        expect.objectContaining({ code: 'SELECTION_ROOTS_GONE', params: { roots: 2 } }),
+      );
+    }
   });
 });

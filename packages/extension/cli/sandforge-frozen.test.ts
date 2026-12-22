@@ -2568,6 +2568,33 @@ describe('messageLines', () => {
     ]);
   });
 
+  it('counts the root records selected that an extraction could not read', () => {
+    const lines = messageLines({
+      type: 'frozen:extract:response',
+      payload: {
+        recordCount: 11,
+        datasetDir: '/sas/dataset',
+        manifest: {
+          version: '1.0.0',
+          volumetry: { measured: { Opportunity: 11 } },
+          coverage: {
+            objects: 1,
+            truncated: false,
+            maxNodes: 50,
+            rootsNotRead: { missing: 1, of: 12 },
+            unboundedObjects: [],
+            filesLeftOut: [],
+          },
+        },
+      },
+    });
+
+    expect(lines).toContain(
+      '1 of the 12 root records selected could not be read — deleted since, or no longer seen by ' +
+        'this user: the dataset goes without them. Run select again to replace them.',
+    );
+  });
+
   it('says the cap was raised when discovery reached more objects than it', () => {
     // Twice the cap: the parents their records cannot be written without took
     // discovery past it, and the bare count read as the cap not holding.

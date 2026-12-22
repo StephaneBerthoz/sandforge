@@ -59,6 +59,14 @@ export interface FrozenErrorPayload {
   storage?: unknown;
   /** The minutes an extraction was given, with `EXTRACT_TIMEOUT`. */
   minutes?: unknown;
+  /** The org the selection kept was made in, with `SELECTION_OF_ANOTHER_SOURCE`. */
+  selectionOrgId?: unknown;
+  /** The root object it was made of, when that is what differs. */
+  selectionObject?: unknown;
+  /** The root object the configuration names now. */
+  rootObject?: unknown;
+  /** The root records the selection kept, with `SELECTION_ROOTS_GONE`. */
+  roots?: unknown;
   /** The tier of the org an entry guard refused, with `GUARD_REFUSED`. */
   tier?: unknown;
   /** What a replay's refusal names — its checkpoint, the other org, the figures —, with `REPLAY_*`. */
@@ -75,6 +83,28 @@ export type FrozenRun = 'load' | 'replay';
 /** Whether a value is a list of words the host sent. */
 function isWords(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((word) => typeof word === 'string');
+}
+
+/** A selection made in another org, or of another root object, than the step reads. */
+function anotherSourceWords(
+  payload: FrozenErrorPayload,
+  t: (key: string, options?: Record<string, unknown>) => string,
+  aliasOf: (orgId: string) => string,
+): string | undefined {
+  if (typeof payload.selectionOrgId === 'string') {
+    const org = aliasOf(payload.selectionOrgId);
+    return `${t('frozen.refusal.selectionOfAnotherOrg.explanation', { org })} ${t(
+      'frozen.refusal.selectionOfAnotherOrg.action',
+      { org },
+    )}`;
+  }
+  if (typeof payload.selectionObject !== 'string' || typeof payload.rootObject !== 'string') {
+    return undefined;
+  }
+  return `${t('frozen.refusal.selectionOfAnotherObject.explanation', {
+    selected: payload.selectionObject,
+    rootObject: payload.rootObject,
+  })} ${t('frozen.refusal.selectionOfAnotherObject.action')}`;
 }
 
 /**
@@ -137,6 +167,14 @@ export function frozenErrorWords(
       return `${t('frozen.refusal.selectionMissing.explanation')} ${t('frozen.refusal.selectionMissing.action')}`;
     case 'SELECTION_EMPTY':
       return `${t('frozen.refusal.selectionEmpty.explanation')} ${t('frozen.refusal.selectionEmpty.action')}`;
+    case 'SELECTION_OF_ANOTHER_SOURCE':
+      return anotherSourceWords(payload, t, aliasOf);
+    case 'SELECTION_ROOTS_GONE':
+      return typeof payload.roots === 'number'
+        ? `${t('frozen.refusal.selectionRootsGone.explanation', { roots: payload.roots })} ${t(
+            'frozen.refusal.selectionRootsGone.action',
+          )}`
+        : undefined;
     case 'CONTROL_FAILED':
       return `${t('frozen.refusal.controlFailed.explanation')} ${t('frozen.refusal.controlFailed.action')}`;
     case 'SALT_MISSING':

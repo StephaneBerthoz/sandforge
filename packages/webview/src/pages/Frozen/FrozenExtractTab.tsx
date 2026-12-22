@@ -918,6 +918,7 @@ export const FrozenExtractTab: React.FC<FrozenExtractTabProps> = ({ onRefetchSta
               />
               <FrozenCoverageNotes
                 graph={extractMutation.data.manifest.coverage}
+                rootsNotRead={extractMutation.data.manifest.coverage?.rootsNotRead}
                 unboundedObjects={extractMutation.data.manifest.coverage?.unboundedObjects}
                 filesLeftOut={extractMutation.data.manifest.coverage?.filesLeftOut}
                 leftToThePlatform={extractMutation.data.manifest.coverage?.leftToThePlatform}

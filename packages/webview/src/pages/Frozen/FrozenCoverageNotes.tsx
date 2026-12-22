@@ -4,12 +4,15 @@ import type {
   FrozenExclusionCost,
   FrozenGraphCoverage,
   FrozenLeftToThePlatform,
+  FrozenRootsNotRead,
 } from '@sandforge/shared';
 
 /** Props for {@link FrozenCoverageNotes}. */
 export interface FrozenCoverageNotesProps {
   /** How far discovery reached. */
   graph?: FrozenGraphCoverage;
+  /** Root records of the selection the extraction did not read. */
+  rootsNotRead?: FrozenRootsNotRead;
   /** Objects read without the `CreatedDate <= asOf` bound. */
   unboundedObjects?: readonly string[];
   /** Objects left out because they carry files the rules do not keep. */
@@ -34,6 +37,7 @@ export interface FrozenCoverageNotesProps {
  */
 export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
   graph,
+  rootsNotRead,
   unboundedObjects = [],
   filesLeftOut = [],
   leftToThePlatform = [],
@@ -45,6 +49,7 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
   const truncated = graph?.truncated === true;
   if (
     !truncated &&
+    !rootsNotRead &&
     unboundedObjects.length === 0 &&
     filesLeftOut.length === 0 &&
     leftToThePlatform.length === 0 &&
@@ -66,6 +71,14 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
               : 'frozen.coverage.truncated',
             { objects: graph.objects, maxNodes: graph.maxNodes },
           )}
+        </li>
+      )}
+      {rootsNotRead && (
+        <li className="text-[11px] text-status-warning">
+          {t('frozen.coverage.rootsNotRead', {
+            missing: rootsNotRead.missing,
+            of: rootsNotRead.of,
+          })}
         </li>
       )}
       {unboundedObjects.length > 0 && (

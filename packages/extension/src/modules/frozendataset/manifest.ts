@@ -4,7 +4,11 @@
  * volumetry, and control outcomes.
  */
 
-import type { FrozenExclusionCost, FrozenLeftToThePlatform } from '@sandforge/shared';
+import type {
+  FrozenExclusionCost,
+  FrozenLeftToThePlatform,
+  FrozenRootsNotRead,
+} from '@sandforge/shared';
 import { leftToThePlatformNote, type RowsLeftOut } from '../../core/common/platformRecords.js';
 import type { NonReidentificationReport } from './NonReidentificationControl.js';
 
@@ -62,6 +66,12 @@ export interface ManifestCoverage {
   truncated: boolean;
   /** The object cap discovery ran with. */
   maxNodes: number;
+  /**
+   * Root records of the selection the dataset goes without: deleted since, or
+   * no longer seen by the source's user. Absent when none is, and from
+   * manifests written before it was recorded.
+   */
+  rootsNotRead?: FrozenRootsNotRead;
   /** Objects read without `CreatedDate <= asOf`, having no such field. */
   unboundedObjects: string[];
   /** Objects left out because they carry files the rules do not keep. */
@@ -228,6 +238,7 @@ export function validateManifest(manifest: FrozenManifest): void {
       typeof coverage.maxNodes !== 'number' ||
       !Array.isArray(coverage.unboundedObjects) ||
       !Array.isArray(coverage.filesLeftOut) ||
+      (coverage.rootsNotRead !== undefined && typeof coverage.rootsNotRead?.missing !== 'number') ||
       (coverage.leftToThePlatform !== undefined && !Array.isArray(coverage.leftToThePlatform)) ||
       (coverage.exclusionCosts !== undefined && !Array.isArray(coverage.exclusionCosts)) ||
       (coverage.requiredLeftEmpty !== undefined && !Array.isArray(coverage.requiredLeftEmpty)) ||
@@ -238,10 +249,10 @@ export function validateManifest(manifest: FrozenManifest): void {
   ) {
     throw new ManifestError(
       'coverage, when present, needs objects, truncated, maxNodes, unboundedObjects and ' +
-        'filesLeftOut, and a list of what it left to the platform, of what its exclusions ' +
-        'cost, of the required fields the rules leave empty, of the fields kept without ' +
-        'a rule, of the proposed keeps it cleared, or of the encrypted fields not kept, if it ' +
-        'names any',
+        'filesLeftOut, a count of the roots it did not read, if any, and a list of what it left ' +
+        'to the platform, of what its exclusions cost, of the required fields the rules leave ' +
+        'empty, of the fields kept without a rule, of the proposed keeps it cleared, or of the ' +
+        'encrypted fields not kept, if it names any',
     );
   }
 }

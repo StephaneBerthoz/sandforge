@@ -704,7 +704,9 @@ export interface FrozenSelectErrorMessage extends BaseMessage {
 
 /**
  * `frozen:extract:error`. Extension -> WebView. `code` classified by
- * errorCodeFor (e.g. `GUARD_REFUSED`, `SAS_PATH_REFUSED`).
+ * errorCodeFor (e.g. `GUARD_REFUSED`, `SAS_PATH_REFUSED`), a selection made in
+ * another org or of another root object (`SELECTION_OF_ANOTHER_SOURCE`), or
+ * one whose root records are all gone (`SELECTION_ROOTS_GONE`).
  */
 export interface FrozenExtractErrorMessage extends BaseMessage {
   type: 'frozen:extract:error';
@@ -786,7 +788,8 @@ export interface FrozenRulesCreateErrorMessage extends BaseMessage {
 /**
  * `frozen:rules:draft:error`. Extension -> WebView. No configuration saved
  * (`CONFIG_MISSING`), no selection to draft for (`SELECTION_MISSING`,
- * `SELECTION_EMPTY`), a rules file that is no rules file (`RULES_INVALID`), or
+ * `SELECTION_EMPTY`) or one of another source
+ * (`SELECTION_OF_ANOTHER_SOURCE`), a rules file that is no rules file (`RULES_INVALID`), or
  * a read or a write that failed (`RULES_DRAFT_ERROR`).
  */
 export interface FrozenRulesDraftErrorMessage extends BaseMessage {

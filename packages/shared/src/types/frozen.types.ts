@@ -358,8 +358,21 @@ export interface FrozenExclusionCost {
   note: string;
 }
 
+/** The root records a selection kept that the extraction did not read, of how many. */
+export interface FrozenRootsNotRead {
+  /** Deleted since the selection, or no longer seen by the user the source is read as. */
+  missing: number;
+  /** The root records the selection kept. */
+  of: number;
+}
+
 /** Manifest coverage: the graph, plus what was read without the time bound. */
 export interface FrozenManifestCoverage extends FrozenGraphCoverage {
+  /**
+   * Root records of the selection the dataset goes without. Absent when none
+   * is, and from manifests written before it was recorded.
+   */
+  rootsNotRead?: FrozenRootsNotRead;
   /** Objects read without `CreatedDate <= asOf`, having no such field. */
   unboundedObjects: string[];
   /** Objects left out because they carry files the rules do not keep. */

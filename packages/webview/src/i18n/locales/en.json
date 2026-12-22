@@ -7074,6 +7074,7 @@
     "coverage": {
       "truncated": "Discovery stopped at {{objects}} objects (cap {{maxNodes}}): objects further from the root were not read, so this dataset may miss some. Raise maxNodes in the advanced configuration, then run it again.",
       "truncatedRaised": "Discovery stopped at {{objects}} objects at a cap of {{maxNodes}} (raised for the parents their records cannot be written without): objects further from the root were not read, so this dataset may miss some. Raise maxNodes in the advanced configuration, then run it again.",
+      "rootsNotRead": "{{missing}} of the {{of}} root records selected could not be read — deleted since, or no longer seen by this user: this dataset goes without them. Run the selection again to replace them.",
       "unbounded": "Read without the date bound, having no CreatedDate: {{objects}}",
       "filesLeftOut": "Left out — their files cannot be pseudonymized without an approved keep rule: {{objects}}",
       "leftToThePlatform": "Left out — the platform writes these records, or what they depend on, itself: {{objects}}",
@@ -7170,6 +7171,18 @@
       "selectionEmpty": {
         "explanation": "The last selection kept no root: every combination was uncovered, and the selection says why for each.",
         "action": "Adjust the axes or the expected objects, then click Run selection again."
+      },
+      "selectionOfAnotherOrg": {
+        "explanation": "The selection was made in {{org}}, and its root records are that org's: nothing was written.",
+        "action": "Click Run selection again, or pick {{org}} as Source org."
+      },
+      "selectionOfAnotherObject": {
+        "explanation": "The selection was made for {{selected}}, and Root object is now {{rootObject}}: nothing was written.",
+        "action": "Click Run selection again."
+      },
+      "selectionRootsGone": {
+        "explanation": "None of the root records the selection kept ({{roots}}) could be read: deleted since, no longer seen by this user, or records of another org. Nothing was written, and a dataset frozen before is kept.",
+        "action": "Click Run selection again."
       },
       "controlFailed": {
         "explanation": "The non-reidentification control failed, and nothing was written.",

@@ -266,6 +266,28 @@ describe('frozenErrorWords', () => {
     expect(frozenErrorWords(refused, t, aliasOf)).not.toContain('still keeps');
   });
 
+  it('names the org or the object a selection was made of, and the button that makes another', () => {
+    const code = 'SELECTION_OF_ANOTHER_SOURCE';
+    expect(frozenErrorWords({ code, selectionOrgId: 'org-uat' }, t, aliasOf)).toBe(
+      "The selection was made in UAT, and its root records are that org's: nothing was " +
+        'written. Click Run selection again, or pick UAT as Source org.',
+    );
+    expect(
+      frozenErrorWords({ code, selectionObject: 'Case', rootObject: 'Account' }, t, aliasOf),
+    ).toBe(
+      'The selection was made for Case, and Root object is now Account: nothing was written. ' +
+        'Click Run selection again.',
+    );
+    // Named by neither, the host's message is shown.
+    expect(frozenErrorWords({ code }, t, aliasOf)).toBeUndefined();
+  });
+
+  it('says a selection whose root records are all gone left the dataset frozen before', () => {
+    const words = frozenErrorWords({ code: 'SELECTION_ROOTS_GONE', roots: 3 }, t, aliasOf);
+    expect(words).toContain('None of the root records the selection kept (3) could be read');
+    expect(words).toContain('a dataset frozen before is kept. Click Run selection again.');
+  });
+
   it('says a selection past its budget with the figures the host measured, the heaviest named', () => {
     expect(
       frozenErrorWords(

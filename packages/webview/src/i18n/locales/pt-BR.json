@@ -7074,6 +7074,7 @@
     "coverage": {
       "truncated": "A descoberta parou em {{objects}} objetos (limite {{maxNodes}}): objetos mais distantes da raiz não foram lidos, então este dataset pode não tê-los. Aumente maxNodes na configuração avançada e execute novamente.",
       "truncatedRaised": "A descoberta parou em {{objects}} objetos com um limite de {{maxNodes}} (elevado para os pais sem os quais seus registros não podem ser gravados): objetos mais distantes da raiz não foram lidos, então este dataset pode não tê-los. Aumente maxNodes na configuração avançada e execute novamente.",
+      "rootsNotRead": "{{missing}} dos {{of}} registros raiz selecionados não puderam ser lidos — excluídos desde então, ou não mais visíveis para este usuário: este dataset fica sem eles. Execute a seleção de novo para substituí-los.",
       "unbounded": "Lidos sem o limite de data, por não terem CreatedDate: {{objects}}",
       "filesLeftOut": "Deixados de fora — seus arquivos não podem ser pseudonimizados sem uma regra keep aprovada: {{objects}}",
       "leftToThePlatform": "Deixados de fora — a própria plataforma grava estes registros, ou aquilo de que dependem: {{objects}}",
@@ -7170,6 +7171,18 @@
       "selectionEmpty": {
         "explanation": "A última seleção não manteve nenhuma raiz: cada combinação ficou sem cobertura, e a seleção diz o motivo de cada uma.",
         "action": "Ajuste os eixos ou os objetos esperados e clique de novo em Executar seleção."
+      },
+      "selectionOfAnotherOrg": {
+        "explanation": "A seleção foi feita em {{org}}, e seus registros raiz são dessa org: nada foi gravado.",
+        "action": "Clique de novo em Executar seleção, ou escolha {{org}} como Org de origem."
+      },
+      "selectionOfAnotherObject": {
+        "explanation": "A seleção foi feita para {{selected}}, e Objeto raiz agora é {{rootObject}}: nada foi gravado.",
+        "action": "Clique de novo em Executar seleção."
+      },
+      "selectionRootsGone": {
+        "explanation": "Nenhum dos registros raiz mantidos pela seleção ({{roots}}) pôde ser lido: excluídos desde então, não mais visíveis para este usuário, ou registros de outra org. Nada foi gravado, e um dataset congelado antes é mantido.",
+        "action": "Clique de novo em Executar seleção."
       },
       "controlFailed": {
         "explanation": "O controle de não reidentificação falhou, e nada foi gravado.",

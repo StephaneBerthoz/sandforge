@@ -7074,6 +7074,7 @@
     "coverage": {
       "truncated": "La découverte s'est arrêtée à {{objects}} objets (plafond {{maxNodes}}) : les objets plus éloignés de la racine n'ont pas été lus, ce jeu de données peut donc en manquer. Augmentez maxNodes dans la configuration avancée, puis relancez.",
       "truncatedRaised": "La découverte s'est arrêtée à {{objects}} objets pour un plafond de {{maxNodes}} (relevé pour les parents sans lesquels leurs enregistrements ne peuvent pas être écrits) : les objets plus éloignés de la racine n'ont pas été lus, ce jeu de données peut donc en manquer. Augmentez maxNodes dans la configuration avancée, puis relancez.",
+      "rootsNotRead": "{{missing}} des {{of}} enregistrements racines sélectionnés n'ont pas pu être lus — supprimés depuis, ou devenus invisibles pour cet utilisateur : ce jeu de données s'en passe. Relancez la sélection pour les remplacer.",
       "unbounded": "Lus sans la borne de date, faute de CreatedDate : {{objects}}",
       "filesLeftOut": "Laissés de côté — leurs fichiers ne peuvent pas être pseudonymisés sans règle keep approuvée : {{objects}}",
       "leftToThePlatform": "Laissés de côté — la plateforme écrit elle-même ces enregistrements, ou ce dont ils dépendent : {{objects}}",
@@ -7170,6 +7171,18 @@
       "selectionEmpty": {
         "explanation": "La dernière sélection n'a gardé aucune racine : chaque combinaison est restée non couverte, et la sélection dit pourquoi pour chacune.",
         "action": "Ajustez les axes ou les objets attendus, puis cliquez de nouveau sur Lancer la sélection."
+      },
+      "selectionOfAnotherOrg": {
+        "explanation": "La sélection a été faite dans {{org}}, et ses enregistrements racines sont ceux de cette org : rien n'a été écrit.",
+        "action": "Cliquez de nouveau sur Lancer la sélection, ou choisissez {{org}} comme Org source."
+      },
+      "selectionOfAnotherObject": {
+        "explanation": "La sélection a été faite pour {{selected}}, et Objet racine vaut maintenant {{rootObject}} : rien n'a été écrit.",
+        "action": "Cliquez de nouveau sur Lancer la sélection."
+      },
+      "selectionRootsGone": {
+        "explanation": "Aucun des enregistrements racines gardés par la sélection ({{roots}}) n'a pu être lu : supprimés depuis, devenus invisibles pour cet utilisateur, ou enregistrements d'une autre org. Rien n'a été écrit, et un jeu de données figé auparavant est conservé.",
+        "action": "Cliquez de nouveau sur Lancer la sélection."
       },
       "controlFailed": {
         "explanation": "Le contrôle de non-réidentification a échoué, et rien n'a été écrit.",

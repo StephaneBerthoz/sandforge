@@ -7074,6 +7074,7 @@
     "coverage": {
       "truncated": "El descubrimiento se detuvo en {{objects}} objetos (límite {{maxNodes}}): los objetos más alejados de la raíz no se leyeron, así que a este dataset pueden faltarle algunos. Aumente maxNodes en la configuración avanzada y vuelva a ejecutarlo.",
       "truncatedRaised": "El descubrimiento se detuvo en {{objects}} objetos con un límite de {{maxNodes}} (elevado para los padres sin los que sus registros no se pueden escribir): los objetos más alejados de la raíz no se leyeron, así que a este dataset pueden faltarle algunos. Aumente maxNodes en la configuración avanzada y vuelva a ejecutarlo.",
+      "rootsNotRead": "No se pudieron leer {{missing}} de los {{of}} registros raíz seleccionados — eliminados desde entonces, o ya no visibles para este usuario: este dataset no los incluye. Ejecute de nuevo la selección para reemplazarlos.",
       "unbounded": "Leídos sin el límite de fecha, por no tener CreatedDate: {{objects}}",
       "filesLeftOut": "Excluidos — sus archivos no se pueden seudonimizar sin una regla keep aprobada: {{objects}}",
       "leftToThePlatform": "Excluidos — la plataforma escribe ella misma estos registros, o aquello de lo que dependen: {{objects}}",
@@ -7170,6 +7171,18 @@
       "selectionEmpty": {
         "explanation": "La última selección no conservó ninguna raíz: cada combinación quedó sin cubrir, y la selección dice por qué en cada una.",
         "action": "Ajuste los ejes o los objetos esperados y haga clic de nuevo en Ejecutar selección."
+      },
+      "selectionOfAnotherOrg": {
+        "explanation": "La selección se hizo en {{org}}, y sus registros raíz son de esa org: no se escribió nada.",
+        "action": "Haga clic de nuevo en Ejecutar selección, o elija {{org}} como Org de origen."
+      },
+      "selectionOfAnotherObject": {
+        "explanation": "La selección se hizo para {{selected}}, y Objeto raíz es ahora {{rootObject}}: no se escribió nada.",
+        "action": "Haga clic de nuevo en Ejecutar selección."
+      },
+      "selectionRootsGone": {
+        "explanation": "No se pudo leer ninguno de los registros raíz que conservó la selección ({{roots}}): eliminados desde entonces, ya no visibles para este usuario, o registros de otra org. No se escribió nada, y se conserva un dataset congelado antes.",
+        "action": "Haga clic de nuevo en Ejecutar selección."
       },
       "controlFailed": {
         "explanation": "El control de no reidentificación falló, y no se escribió nada.",
