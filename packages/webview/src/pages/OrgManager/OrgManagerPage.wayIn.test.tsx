@@ -175,7 +175,7 @@ describe('a browser sign-in that waits', () => {
     cliIs('found');
     click('org-auth-oauth_web');
     fireEvent.change(screen.getByTestId('inline-alias-input'), { target: { value: 'dev' } });
-    click('org-inline-connect');
+    click('org-web-developer');
   };
 
   it('is stopped by Cancel: the host is told which one, and the form is back as it was', () => {
@@ -191,7 +191,7 @@ describe('a browser sign-in that waits', () => {
     expect(screen.queryByTestId('org-web-wait')).toBeNull();
     expect((screen.getByTestId('org-auth-sfdx_import') as HTMLButtonElement).disabled).toBe(false);
     expect((screen.getByTestId('inline-alias-input') as HTMLInputElement).value).toBe('dev');
-    expect(document.activeElement).toBe(screen.getByTestId('org-inline-connect'));
+    expect(document.activeElement).toBe(screen.getByTestId('org-web-developer'));
 
     // The host's own answer comes after, and is no failure to show.
     refuse('CANCELLED', 'Sign-in cancelled.');
@@ -210,7 +210,7 @@ describe('a browser sign-in that waits', () => {
     refuse('OAUTH_WEB_FAILED', 'Error authenticating with auth code due to: invalid_grant');
     expect(screen.queryByTestId('org-web-wait')).toBeNull();
     expect(screen.getByTestId('org-connect-error')).toBeDefined();
-    expect(screen.getByTestId('org-inline-connect')).toBeDefined();
+    expect(screen.getByTestId('org-web-choice')).toBeDefined();
     expect(posted('org:connect:cancel')).toHaveLength(0);
   });
 });

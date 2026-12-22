@@ -44,6 +44,7 @@ import { OrgEditDialog } from './OrgEditDialog';
 import type { OrgEditPayload } from './OrgEditDialog';
 import { DeviceCodePanel } from './DeviceCodePanel';
 import { BrowserSignInWait } from './BrowserSignInWait';
+import { BrowserLoginChoice, LOGIN_PRODUCTION, LOGIN_SANDBOX } from './BrowserLoginChoice';
 import { CliStatusNotice } from './CliStatusNotice';
 import { useCliStatus } from './useCliStatus';
 import { DisconnectBackups, DisconnectCheckpoints, useKeptListing } from './DisconnectBackups';
@@ -108,9 +109,6 @@ interface OrgStatusPayload {
 /** What the host answers to `org:open-in-browser`: what the browser did. */
 type OrgOpenOutcome = { status: 'opened' } | { status: 'error'; message: string };
 
-/** The Login URL choices that name a host; the third, a My Domain, is typed in. */
-const LOGIN_PRODUCTION = 'https://login.salesforce.com';
-const LOGIN_SANDBOX = 'https://test.salesforce.com';
 /** The Login URL choice under which the page asks for a My Domain URL. */
 const LOGIN_CUSTOM = 'custom';
 
@@ -388,8 +386,12 @@ export const OrgManagerPage: React.FC = () => {
    * Domain typed in. The page offered the two hosts alone, so an org that
    * blocks both and wants its My Domain could not be connected from it, by
    * any of the four methods the field serves, though the host accepts one.
+   * Null until one is picked: the browser sign-in then asks which, and the
+   * other methods show production in their list.
    */
-  const [loginChoice, setLoginChoice] = useState(LOGIN_PRODUCTION);
+  const [loginChoice, setLoginChoice] = useState<string | null>(null);
+  /** The login page the browser was last opened on, from one of its two buttons. */
+  const [webStarted, setWebStarted] = useState<string | null>(null);
   const [customLoginUrl, setCustomLoginUrl] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -402,6 +404,13 @@ export const OrgManagerPage: React.FC = () => {
     null,
   );
   const submitRef = useRef<HTMLButtonElement>(null);
+  const myDomainRef = useRef<HTMLInputElement>(null);
+  /** What takes the focus once the form has changed: what was clicked may be gone, or far below. */
+  const focusNext = useRef<React.RefObject<HTMLElement | null> | null>(null);
+  useEffect(() => {
+    focusNext.current?.current?.focus();
+    focusNext.current = null;
+  }, [activeMethod, loginChoice]);
 
   const loginUrlOptions = [
     { value: LOGIN_PRODUCTION, label: t('auth.loginProduction') },
@@ -412,7 +421,8 @@ export const OrgManagerPage: React.FC = () => {
   // before anything leaves it, and sent as the origin that rule keeps.
   const customLogin =
     loginChoice === LOGIN_CUSTOM ? parseSalesforceLoginUrl(customLoginUrl.trim()) : null;
-  const loginUrl = customLogin ? (customLogin.ok ? customLogin.origin : '') : loginChoice;
+  const pickedLogin = loginChoice ?? LOGIN_PRODUCTION;
+  const loginUrl = customLogin ? (customLogin.ok ? customLogin.origin : '') : pickedLogin;
   const customLoginError =
     customLogin && !customLogin.ok && customLoginUrl.trim().length > 0
       ? t(LOGIN_URL_REFUSALS[customLogin.reason])
@@ -629,7 +639,7 @@ export const OrgManagerPage: React.FC = () => {
 
   const resetForm = (): void => {
     setAlias('');
-    setLoginChoice(LOGIN_PRODUCTION);
+    setLoginChoice(null);
     setCustomLoginUrl('');
     setUsername('');
     setPassword('');
@@ -694,6 +704,17 @@ export const OrgManagerPage: React.FC = () => {
     jwtKeyFile,
     handleConnect,
   ]);
+
+  const askMyDomain = (): void => {
+    focusNext.current = myDomainRef;
+    setLoginChoice(LOGIN_CUSTOM);
+  };
+
+  /** Open the browser on the login page of the kind of org clicked. */
+  const handleWebStart = (url: string): void => {
+    setWebStarted(url);
+    handleConnect({ alias: alias.trim(), authMethod: 'oauth_web', loginUrl: url });
+  };
 
   const hasAlias = alias.trim().length > 0;
   // `sf org login web` names the org itself when given no alias: the alias is
@@ -1072,6 +1093,17 @@ export const OrgManagerPage: React.FC = () => {
               <DeviceCodePanel code={shownDeviceCode} onCancel={stopDeviceSignIn} />
             ) : browserWaiting ? (
               <BrowserSignInWait onCancel={stopBrowserSignIn} />
+            ) : activeMethod === 'oauth_web' && loginChoice === null ? (
+              <BrowserLoginChoice
+                alias={alias}
+                onAlias={setAlias}
+                onStart={handleWebStart}
+                onCustom={askMyDomain}
+                onCancel={closeMethodPanel}
+                disabled={isConnecting}
+                lastStarted={webStarted}
+                startRef={submitRef}
+              />
             ) : (
               <div className="grid gap-3 max-w-lg">
                 {activeMethod === 'jwt' && (
@@ -1084,13 +1116,14 @@ export const OrgManagerPage: React.FC = () => {
                 <Select
                   label={t('auth.loginUrl')}
                   options={loginUrlOptions}
-                  value={loginChoice}
+                  value={pickedLogin}
                   onChange={(e) => setLoginChoice(e.target.value)}
                   data-testid="inline-login-url-select"
                 />
 
                 {loginChoice === LOGIN_CUSTOM && (
                   <Input
+                    ref={myDomainRef}
                     label={t('auth.myDomainUrl')}
                     value={customLoginUrl}
                     onChange={(e) => setCustomLoginUrl(e.target.value)}

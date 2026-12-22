@@ -98,7 +98,7 @@ describe('the Salesforce CLI, said before a click', () => {
 
     expect(connectState.mutate).not.toHaveBeenCalled();
     expect(screen.getByTestId('org-inline-form')).toBeDefined();
-    expect(screen.getByTestId('org-inline-connect').textContent).toBe('Open Browser');
+    expect(screen.getByTestId('org-web-choice').textContent).toContain('Sandbox or scratch org');
   });
 
   it('says nothing about the CLI while it answers and holds orgs', () => {
@@ -170,22 +170,20 @@ describe('a login URL on a My Domain', () => {
   function chooseMyDomain(): HTMLInputElement {
     render(<OrgManagerPage />);
     fireEvent.click(screen.getByTestId('org-auth-oauth_web'));
-    fireEvent.change(screen.getByTestId('inline-login-url-select'), {
-      target: { value: 'custom' },
-    });
+    fireEvent.click(screen.getByTestId('org-web-custom'));
     return screen.getByTestId('inline-my-domain-input') as HTMLInputElement;
   }
 
   it('offers a My Domain beside the two Salesforce login hosts', () => {
     // An org that blocks login.salesforce.com and test.salesforce.com could
     // not be connected from the page, though the host accepts its My Domain.
-    render(<OrgManagerPage />);
-    fireEvent.click(screen.getByTestId('org-auth-oauth_web'));
+    const input = chooseMyDomain();
     const options = [
       ...(screen.getByTestId('inline-login-url-select') as HTMLSelectElement).options,
     ].map((option) => option.textContent);
     expect(options).toEqual(['Production / Developer', 'Sandbox', 'Custom domain (My Domain)…']);
-    expect(screen.queryByTestId('inline-my-domain-input')).toBeNull();
+    // The button that asked for it is gone: the field has its focus.
+    expect(document.activeElement).toBe(input);
   });
 
   it('sends the My Domain typed in, reduced to its origin', () => {
@@ -272,17 +270,29 @@ describe('a connection the org refuses for its API', () => {
 });
 
 describe('the browser sign-in', () => {
-  it('starts with no alias typed: the CLI names the org after its username', () => {
+  it('asks which kind of org, where production was the default a sandbox was refused at', () => {
     render(<OrgManagerPage />);
     fireEvent.click(screen.getByTestId('org-auth-oauth_web'));
+    expect(screen.queryByTestId('inline-login-url-select')).toBeNull();
+    expect(connectState.mutate).not.toHaveBeenCalled();
 
-    const connect = screen.getByTestId('org-inline-connect') as HTMLButtonElement;
-    expect(connect.disabled).toBe(false);
-    fireEvent.click(connect);
+    // No alias typed: the CLI names the org after its username.
+    fireEvent.click(screen.getByTestId('org-web-sandbox'));
+    fireEvent.click(screen.getByTestId('org-web-developer'));
 
-    expect(connectState.mutate).toHaveBeenCalledWith(
-      expect.objectContaining({ authMethod: 'oauth_web', alias: '' }),
-    );
+    const sent = vi.mocked(connectState.mutate).mock.calls.map(([payload]) => payload);
+    expect(sent).toEqual([
+      expect.objectContaining({
+        authMethod: 'oauth_web',
+        alias: '',
+        loginUrl: 'https://test.salesforce.com',
+      }),
+      expect.objectContaining({
+        authMethod: 'oauth_web',
+        alias: '',
+        loginUrl: 'https://login.salesforce.com',
+      }),
+    ]);
   });
 });
 
@@ -290,7 +300,7 @@ describe('after the first org is connected', () => {
   /** Connect from the browser form, then let the host answer with the org connected. */
   function connectFirstOrg(rerender: (ui: React.ReactElement) => void, org: SalesforceOrg): void {
     fireEvent.click(screen.getByTestId('org-auth-oauth_web'));
-    fireEvent.click(screen.getByTestId('org-inline-connect'));
+    fireEvent.click(screen.getByTestId('org-web-developer'));
     connectState = { ...connectState, loading: true };
     rerender(<OrgManagerPage />);
     act(() => useOrgStore.setState({ orgs: [org] }));

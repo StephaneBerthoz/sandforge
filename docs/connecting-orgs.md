@@ -7,7 +7,7 @@ Every SandForge panel works on the orgs registered on its Organizations page. [G
 1. Open **Organizations** from the tools at the foot of the launcher, or pick **New organization...** at the bottom of the org switcher
 2. The Organizations page shows a connection banner with its two ways to connect, Username/Password, JWT and Device Flow folded under **More methods** (JWT and Device Flow need a connected app of your own). As the page opens it says when the Salesforce CLI does not answer on this machine, which Import from Salesforce CLI and Log in with your browser both run on ([below](#when-the-salesforce-cli-does-not-answer)):
    - **Import from Salesforce CLI** -- Imports orgs already authenticated via Salesforce CLI, listed to tick when it holds more than one (fastest option)
-   - **Log in with your browser** -- Opens a browser window for the standard OAuth web flow. The alias is optional: without one, the org is named by its own name, or its Organization Id, never by your username. The page waits up to two minutes for you to log in; **Cancel sign-in** stops the wait and the `sf` behind it, and you can start again at once
+   - **Log in with your browser** -- Asks which kind of org you log in to, then opens Salesforce's login page in your browser: **Sandbox or scratch org**, or **Developer Edition or production**. The alias is optional: without one, the org is named by its own name, or its Organization Id, never by your username. The page waits up to two minutes for you to log in; **Cancel sign-in** stops the wait and the `sf` behind it, and you can start again at once
    - **Username/Password** -- Direct login with username, password, and security token
    - **JWT** -- JWT bearer flow through `sf org login jwt`: the consumer key of a connected app or external client app that holds your certificate, a username pre-authorized on it, and the path of the private key file
    - **Device Flow** -- OAuth device flow: SandForge shows a code, opens the Salesforce page to enter it on, and waits up to ten minutes for your approval. It needs your own external client app with the device flow enabled
@@ -27,7 +27,7 @@ When a connection still fails, the page links to [what to check](faq.md#cannot-c
 
 ## Login URL and My Domain
 
-Log in with your browser, Username/Password, JWT and Device Flow log in through `login.salesforce.com` or `test.salesforce.com`, picked in **Login URL**. For an org that blocks both, pick **Custom domain (My Domain)…** and type its login URL, as Setup → My Domain shows it (for example `https://yourcompany--uat.sandbox.my.salesforce.com`).
+A sandbox or a scratch org logs in at `test.salesforce.com`; a Developer Edition, a Trailhead playground and production log in at `login.salesforce.com`. Log in with your browser has a button for each; Username/Password, JWT and Device Flow have them in **Login URL**. For an org that blocks both, pick **Custom domain (My Domain)…** and type its login URL, as Setup → My Domain shows it (for example `https://yourcompany--uat.sandbox.my.salesforce.com`).
 
 A My Domain host (`*.my.salesforce.com`) and `*.force.com` or `*.cloudforce.com` hosts are accepted, the domain alone, with nothing after it. The page says why it refuses any other address before anything is sent, and the extension checks it again.
 
