@@ -64,6 +64,7 @@ const DESCRIBES: Record<string, TargetObjectDescribe> = {
       field({ name: 'LastName', nillable: false }),
       field({ name: 'Birthdate', type: 'date' }),
       field({ name: 'LastSeen__c', type: 'datetime' }),
+      field({ name: 'IsActive__c', type: 'boolean' }),
       field({ name: 'AccountId', type: 'reference', referenceTo: ['Account'] }),
     ],
   },
@@ -424,5 +425,42 @@ describe('a Frozen reload keyed on a lookup or a date', () => {
       { ...options, reload: true },
     );
     expect(report.status).toBe('completed');
+  });
+});
+
+describe('a Frozen reload over a load holding records the configuration deactivates', () => {
+  it('deactivates them and keeps the record they hang from, saying so, in its dry run as in its run', async () => {
+    // Deleted, the account would take along the contact the configuration
+    // says to deactivate, not delete.
+    const dataset = ds({
+      Account: { 'Account-000001': { Name: 'Atlas' } },
+      Contact: { 'Contact-000001': { LastName: 'Perrin', AccountId: 'Account-000001' } },
+    });
+    const { org, deps, options } = await loadedOnce(
+      { undeletableObjects: { Contact: 'IsActive__c' } },
+      dataset,
+    );
+    const [account] = org.rows('Account');
+    const [contact] = org.rows('Contact');
+    const said: string[] = [];
+
+    const plan = await new FrozenDatasetLoader(deps).planLoad({ ...options, reload: true });
+    const report = await new FrozenDatasetLoader(deps).load({
+      ...options,
+      reload: true,
+      onProgress: (event) => said.push(event.message),
+    });
+
+    const planned = (objectApiName: string) =>
+      plan.perObject.find((o) => o.objectApiName === objectApiName);
+    expect(planned('Account')).toMatchObject({ toPurge: 0 });
+    expect(planned('Contact')).toMatchObject({ toDeactivate: 1 });
+    expect(report.purge).toMatchObject({ deleted: {}, deactivated: { Contact: 1 }, failures: [] });
+    expect(vi.mocked(org.writer.delete)).not.toHaveBeenCalled();
+    expect(org.rows('Contact').find((row) => row.Id === contact.Id)).toMatchObject({
+      IsActive__c: false,
+      AccountId: account.Id,
+    });
+    expect(said.join('\n')).toContain('kept, as records it deactivates hang from them: Account (1)');
   });
 });

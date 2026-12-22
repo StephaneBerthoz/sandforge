@@ -170,6 +170,7 @@ import {
 import type { FrozenManifest } from './manifest.js';
 import { journalCallsOf } from './loadJournalCalls.js';
 import { refuseOnEarlierLoadOpen } from './earlierLoadOpen.js';
+import { keptUnderDeactivated } from './undeletableHold.js';
 import {
   findByKeys as findRecordsByKeys,
   uncomparableKey,
@@ -1020,6 +1021,8 @@ interface PurgePlan {
    * again, left in place: the platform does not delete them.
    */
   keptByThePlatform: Record<string, number>;
+  /** Per object, records left in place under records the purge deactivates: see {@link keptUnderDeactivated}. */
+  keptUnderDeactivated?: Record<string, number>;
 }
 
 /** A record of an earlier load the purge set to Draft for its delete, and the status it had. */
@@ -2509,6 +2512,12 @@ export class FrozenDatasetLoader {
           leftInPlace +=
             ` — kept, the platform does not delete them: ` +
             keptObjects.map(([objectApiName, count]) => `${objectApiName} (${count})`).join(', ');
+        }
+        const underDeactivated = Object.entries(plan.keptUnderDeactivated ?? {});
+        if (underDeactivated.length > 0) {
+          leftInPlace +=
+            ' — kept, as records it deactivates hang from them: ' +
+            underDeactivated.map(([objectApiName, count]) => `${objectApiName} (${count})`).join(', ');
         }
         try {
           // What the target's automation made for the loads replaced goes
@@ -4139,6 +4148,16 @@ export class FrozenDatasetLoader {
         if (standard === undefined || recordKey(id) === standard) leave('Pricebook2');
         else purgeOne('Pricebook2', id);
       }
+    }
+    // What a record it deactivates hangs from stays: deleted, it takes that record along.
+    const undeletable = this.config.undeletableObjects ?? {};
+    if (Object.keys(undeletable).length > 0) {
+      const reads = {
+        describe: (objectApiName: string) => this.deps.orgAccess.describe(orgId, objectApiName),
+        readRecords: (objectApiName: string, fields: readonly string[], ids: readonly string[]) =>
+          this.readRecords(orgId, objectApiName, fields, ids),
+      };
+      plan.keptUnderDeactivated = await keptUnderDeactivated(reads, plan.residuals, undeletable);
     }
     return plan;
   }

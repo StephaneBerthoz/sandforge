@@ -403,6 +403,51 @@ describe('a reload, whose purge deletes what the loads before it created', () =>
     expect(reloaded).toBe(Number(loaded) + 2);
   });
 
+  describe('of a load holding records of an object the configuration deactivates', () => {
+    beforeEach(() => {
+      store.set(
+        'frozen:config',
+        {
+          rootObject: 'Account',
+          axes: [],
+          edgeCases: [],
+          sasDir,
+          undeletableObjects: { Contact: 'IsActive__c' },
+        } satisfies FrozenProjectConfig,
+        'frozen',
+      );
+      // As an org describes an object its user may not delete.
+      const describeOf = tied.conn.describe;
+      tied.conn.describe = async (object: string) => ({
+        ...(await describeOf(object)),
+        deletable: object !== 'Contact',
+      });
+    });
+
+    it('goes on, its purge deactivating them, rather than being refused for them at every reload', async () => {
+      // Counted as records the user may not delete, and their account as one
+      // kept for them, the reload was refused before its loader ran, again
+      // after a removal, though the configuration says to deactivate them.
+      await reload();
+
+      expect(errors()).toEqual([]);
+      expect(loaderLoad).toHaveBeenCalledTimes(1);
+    });
+
+    it('is refused still when another object of the load is one the user may not delete', async () => {
+      store.set(
+        'frozen:config',
+        { rootObject: 'Account', axes: [], edgeCases: [], sasDir } satisfies FrozenProjectConfig,
+        'frozen',
+      );
+
+      await reload();
+
+      expect(loaderLoad).not.toHaveBeenCalled();
+      expect(errors()[0]?.message).toContain('Contact (1: 1 the user may not delete)');
+    });
+  });
+
   describe('of a load one of whose accounts holds a contact that came with it, to which someone added a campaign member since', () => {
     /** The contact the target's automation made as the load wrote the account. */
     const CAME_WITH_IT = id('003', 3);

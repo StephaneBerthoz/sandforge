@@ -86,6 +86,7 @@ import {
   type RunRemovalOptions,
   type RunRemovalOutcome,
 } from '../../modules/forge/ForgeRunRemoval.js';
+import { leftByRemovalOf } from '../../modules/frozendataset/undeletableHold.js';
 import {
   listSweep,
   sweepAuditDetails,
@@ -1306,77 +1307,6 @@ function removalSpanOf(
     removalSpans: load.removalSpans,
     ...(load.runUserId ? { runUserId: load.runUserId } : {}),
   };
-}
-
-/**
- * What a removal of the loads a reload replaces would leave in the org, per
- * object, from the preview of each: the records it keeps as changed since,
- * those it keeps for records that stay under them, those of an object the
- * user may not delete, those it cannot see and those it could not read.
- * Empty when it would take them all.
- *
- * A record held by nothing but what the target's automation likely made for
- * the load is left too, unless the reload is asked to sweep, which takes
- * those first, as it takes them before a removal's deletes.
- */
-function leftByRemovalOf(
-  previews: ReadonlyArray<{
-    objects: ReadonlyArray<
-      Pick<
-        RemovalPreviewObject,
-        | 'objectApiName'
-        | 'keptChanged'
-        | 'undeletable'
-        | 'notVisible'
-        | 'unread'
-        | 'keptDependents'
-        | 'heldBy'
-        | 'heldByAutomation'
-      >
-    >;
-  }>,
-  swept = false,
-): Array<{ objectApiName: string; left: number; why: string[] }> {
-  const byObject = new Map<string, { left: number; why: Set<string> }>();
-  for (const { objects } of previews) {
-    for (const object of objects) {
-      const byAutomation = object.heldByAutomation ?? 0;
-      const held = (object.keptDependents ?? 0) - (swept ? byAutomation : 0);
-      const holders = object.heldBy && object.heldBy.length > 0 ? object.heldBy.join(', ') : '';
-      const parts = [
-        object.keptChanged > 0 ? `${object.keptChanged} changed since the load` : '',
-        held > 0
-          ? (holders
-              ? `${held} kept for records that stay under them (${holders})`
-              : // Named by no object, they were kept as what hangs from them could not be read.
-                `${held} kept as what hangs from them could not be read`) +
-            (!swept && byAutomation > 0
-              ? `, ${byAutomation} of them for what the target's automation likely made for ` +
-                'the load, which a sweep takes first'
-              : '')
-          : '',
-        object.undeletable > 0 ? `${object.undeletable} the user may not delete` : '',
-        object.notVisible > 0 ? `${object.notVisible} out of the user's sight` : '',
-        object.unread > 0 ? `${object.unread} that could not be read` : '',
-      ].filter(Boolean);
-      const left =
-        object.keptChanged +
-        Math.max(0, held) +
-        object.undeletable +
-        object.notVisible +
-        object.unread;
-      if (left === 0) continue;
-      const entry = byObject.get(object.objectApiName) ?? { left: 0, why: new Set<string>() };
-      entry.left += left;
-      for (const part of parts) entry.why.add(part);
-      byObject.set(object.objectApiName, entry);
-    }
-  }
-  return [...byObject].map(([objectApiName, { left, why }]) => ({
-    objectApiName,
-    left,
-    why: [...why],
-  }));
 }
 
 /**
@@ -6518,7 +6448,7 @@ export class FrozenDatasetHandler implements DomainHandler {
    */
   private async replaceRefusal(
     request: { targetOrgId: string; reload?: boolean; pilot?: boolean; sweep?: boolean },
-    source: Pick<LoadSource, 'mappingStore'>,
+    source: Pick<LoadSource, 'mappingStore' | 'config'>,
     goneFirst: readonly string[] = [],
   ): Promise<
     | { error: unknown; code: string; retryable: boolean }
@@ -6574,7 +6504,11 @@ export class FrozenDatasetHandler implements DomainHandler {
             };
           }
         }
-        const left = leftByRemovalOf(previews, request.sweep === true);
+        const left = leftByRemovalOf(
+          previews,
+          request.sweep === true,
+          source.config.undeletableObjects,
+        );
         if (left.length > 0) {
           const total = left.reduce((sum, object) => sum + object.left, 0);
           refusal =
