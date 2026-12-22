@@ -138,6 +138,7 @@ import {
 } from './stages/SyncedQuoteLines.js';
 import { inPagesOf, pagesOfStatement, readingInColumnGroups } from './stages/PagedRows.js';
 import { fitToTheRecordsHeld } from './stages/UpsertedOver.js';
+import { StatusRestorer, type OwedStatus } from './stages/StatusRestorer.js';
 import { firstColumns, idsPerStatement } from '../../core/common/wideRead.js';
 import { FORGE_QUERY_MAX_RECORDS } from './queryAllPages.js';
 import {
@@ -11234,62 +11235,25 @@ export class ForgeExecutor {
    */
   private async restoreStatuses(state: ExecutionState): Promise<void> {
     const update = this.deps.updateRecords;
-    if (update && state.store) {
-      await this.restoreStatusesFromTheJournal(state, update);
-      return;
-    }
-    if (!update || state.deferredStatuses.length === 0) return;
-    // Taken off the list: a run that stops from here on owes none of them.
-    const owed = state.deferredStatuses.splice(0, state.deferredStatuses.length);
-    for (const [objectApiName, entries] of statusesByObject(owed)) {
-      let failed = 0;
-      const samples: ExecutionErrorSample[] = [];
-      for (let at = 0; at < entries.length; at += WRITE_API_MAX_BATCH.rest) {
-        const batch = entries.slice(at, at + WRITE_API_MAX_BATCH.rest);
-        let results: UpdateResult[];
-        try {
-          results = await update(
-            state.targetOrgId,
-            objectApiName,
-            batch.map(({ id, status }) => ({ Id: id, Status: status })),
-          );
-        } catch (err) {
-          results = batch.map(({ id }) => ({
-            id,
-            success: false,
-            errors: [extractErrorMessage(err)],
-          }));
-        }
-        batch.forEach(({ id, status }, index) => {
-          const result = results[index];
-          if (result?.success) return;
-          failed++;
-          if (samples.length < 3) {
-            samples.push({
-              recordSummary: `${objectApiName} ${id} Status=${status}`,
-              messages: result?.errors ?? ['No result returned for the status update'],
-            });
-          }
-        });
-      }
-      state.onProgress({
-        objectName: objectApiName,
-        status: failed > 0 ? 'error' : 'done',
-        progress: 100,
-        message:
-          `Restored the status of ${entries.length - failed}/${entries.length} ` +
-          `${objectApiName} records written as drafts`,
-      });
-      if (failed > 0) {
-        state.errors.push({
-          objectApiName,
-          stage: 'insert',
-          failedCount: failed,
-          attemptedCount: entries.length,
-          samples,
-        });
+    if (!update) return;
+    const { store } = state;
+    const restorer = new StatusRestorer({
+      update,
+      targetOrgId: state.targetOrgId,
+      splitting: state.splitting,
+      stopped: () => this.isAborted,
+      ...(store ? { onGiven: (object, id) => store.gaveStatus(object, id) } : {}),
+    });
+    if (store) {
+      await this.restoreStatusesFromTheJournal(state, store, restorer);
+    } else {
+      // Taken off the list: a run that stops from here on owes none of them.
+      const owed = state.deferredStatuses.splice(0, state.deferredStatuses.length);
+      for (const [objectApiName, entries] of statusesByObject(owed)) {
+        await restorer.give(objectApiName, entries);
       }
     }
+    restorer.finish(state.onProgress, state.errors);
   }
 
   /**
@@ -11306,83 +11270,24 @@ export class ForgeExecutor {
    */
   private async restoreStatusesFromTheJournal(
     state: ExecutionState,
-    update: NonNullable<ForgeExecutorDeps['updateRecords']>,
+    store: ForgeRunStore,
+    restorer: StatusRestorer,
   ): Promise<void> {
-    const { store } = state;
-    if (!store || state.statusesGiven || store.statusesOwed().size === 0) return;
+    if (state.statusesGiven || store.statusesOwed().size === 0) return;
     // Taken off: a run that stops from here on owes none of them.
     state.statusesGiven = true;
-    const tallies = new Map<
-      string,
-      { entries: number; failed: number; samples: ExecutionErrorSample[] }
-    >();
-    const batches = new Map<string, Array<{ id: string; status: string }>>();
-    const send = async (objectApiName: string): Promise<void> => {
-      const batch = batches.get(objectApiName) ?? [];
-      batches.set(objectApiName, []);
-      if (batch.length === 0) return;
-      const tally = tallies.get(objectApiName);
-      if (!tally) return;
-      let results: UpdateResult[];
-      try {
-        results = await update(
-          state.targetOrgId,
-          objectApiName,
-          batch.map(({ id, status }) => ({ Id: id, Status: status })),
-        );
-      } catch (err) {
-        results = batch.map(({ id }) => ({
-          id,
-          success: false,
-          errors: [extractErrorMessage(err)],
-        }));
-      }
-      batch.forEach(({ id, status }, index) => {
-        const result = results[index];
-        if (result?.success) {
-          store.gaveStatus(objectApiName, id);
-          return;
-        }
-        tally.failed++;
-        if (tally.samples.length < 3) {
-          tally.samples.push({
-            recordSummary: `${objectApiName} ${id} Status=${status}`,
-            messages: result?.errors ?? ['No result returned for the status update'],
-          });
-        }
-      });
-    };
+    const batches = new Map<string, OwedStatus[]>();
     for (const { objectApiName, id, status } of store.statusLines()) {
       // Given back already, by a part this one takes up.
       if (state.leftDrafts.has(id) || store.statusGiven(id)) continue;
-      const tally = tallies.get(objectApiName) ?? { entries: 0, failed: 0, samples: [] };
-      tally.entries++;
-      tallies.set(objectApiName, tally);
       const batch = batches.get(objectApiName) ?? [];
       batch.push({ id, status });
       batches.set(objectApiName, batch);
-      if (batch.length >= WRITE_API_MAX_BATCH.rest) await send(objectApiName);
+      if (batch.length < WRITE_API_MAX_BATCH.rest) continue;
+      batches.set(objectApiName, []);
+      await restorer.give(objectApiName, batch);
     }
-    for (const [objectApiName, { entries, failed, samples }] of tallies) {
-      await send(objectApiName);
-      state.onProgress({
-        objectName: objectApiName,
-        status: failed > 0 ? 'error' : 'done',
-        progress: 100,
-        message:
-          `Restored the status of ${entries - failed}/${entries} ` +
-          `${objectApiName} records written as drafts`,
-      });
-      if (failed > 0) {
-        state.errors.push({
-          objectApiName,
-          stage: 'insert',
-          failedCount: failed,
-          attemptedCount: entries,
-          samples,
-        });
-      }
-    }
+    for (const [objectApiName, batch] of batches) await restorer.give(objectApiName, batch);
   }
 
   /**
