@@ -2789,7 +2789,8 @@
       "taken_one": "The values before masking are kept in a backup of {{formatted}} record: Restore puts them back.",
       "taken_other": "The values before masking are kept in a backup of {{formatted}} records: Restore puts them back.",
       "openRestore": "Open in Backups",
-      "refused": "No backup could be kept, so nothing was masked. An object holding more rows than one backup does is masked in slices: tick “Mask in slices” in the confirmation. To mask without a way back, untick “Keep the values first”."
+      "refused": "No backup could be kept, so nothing was masked. An object holding more rows than one backup does is masked in slices: tick “Mask in slices” in the confirmation. To mask without a way back, untick “Keep the values first”.",
+      "refusedEncrypted": "No backup could be kept, so nothing was masked. {{fields}}: encrypted fields the user SandForge connects as sees masked, lacking View Encrypted Data, so a backup would keep the masks, not the values. Give that user View Encrypted Data, then Apply again. To mask without a way back, untick “Keep the values first”."
     },
     "copies": {
       "beforeMasking_one": "This machine keeps a copy of this org's records taken up to {{date}}, before this masking wrote over them: it holds their values unencrypted, and restoring or rewinding to it unmasks them.",

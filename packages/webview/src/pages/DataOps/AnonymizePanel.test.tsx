@@ -421,6 +421,26 @@ describe('AnonymizePanel', () => {
     );
   });
 
+  it('says, of a backup refused over an encrypted field, the permission that keeps its value, never the slices refused as well', () => {
+    render(
+      <AnonymizePanel
+        orgName="dev1"
+        templates={templates}
+        selectedTemplateId="tpl-1"
+        snapshotRefused
+        snapshotRefusedFields={['Contact.SSN__c', 'Lead.SSN__c']}
+      />,
+    );
+
+    const line = screen.getByTestId('anonymize-snapshot-refused').textContent;
+    expect(line).toMatch(/^No backup could be kept, so nothing was masked\./);
+    expect(line).toContain('Contact.SSN__c, Lead.SSN__c');
+    expect(line).toContain('Give that user View Encrypted Data');
+    expect(line).toContain('untick “Keep the values first”');
+    // A run in slices keeps the values too, and is refused over the same fields.
+    expect(line).not.toContain('Mask in slices');
+  });
+
   it('points to the snapshot a run took, which Restore opens on', () => {
     const onOpenRestore = vi.fn();
     render(

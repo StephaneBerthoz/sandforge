@@ -30,7 +30,9 @@ describe('encryptedMasked', () => {
       ],
       true,
     );
-    expect(said).toContain('reads Contact.SSN__c masked,');
+    // The page reads the fields to say why in its own words, slices not among the ways.
+    expect(said?.fields).toEqual(['Contact.SSN__c']);
+    expect(said?.message).toContain('reads Contact.SSN__c masked,');
   });
 
   it('says nothing when the rules leave the encrypted fields alone', async () => {
@@ -57,10 +59,10 @@ describe('encryptedMasked', () => {
 
   it('gives the two ways on, in the words of where it was asked', async () => {
     const masked = [{ objectApiName: 'Contact', fields: ['SSN__c'] }];
-    const page = await encryptedNotKept(user(false), describeOf, masked, true);
+    const page = (await encryptedNotKept(user(false), describeOf, masked, true))?.message;
     expect(page).toContain('Give that user View Encrypted Data');
     expect(page).toContain('apply the template with “Keep the values first” unticked');
-    const elsewhere = await encryptedNotKept(user(false), describeOf, masked, false);
+    const elsewhere = (await encryptedNotKept(user(false), describeOf, masked, false))?.message;
     expect(elsewhere).toContain(
       'apply the template from the DataOps panel with “Keep the values first” unticked',
     );

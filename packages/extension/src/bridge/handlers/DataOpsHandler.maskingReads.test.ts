@@ -317,7 +317,12 @@ describe('DataOpsHandler — what a masking reads', () => {
       await send('dataops:anonymize', { templateId, objects: ['Contact'], snapshot: true }, 'm1');
 
       const error = last('dataops:error');
-      expect(error).toMatchObject({ code: 'SNAPSHOT_NOT_TAKEN' });
+      // The fields, beside the code: the panel's line for that code offers
+      // the slices, which this refusal refuses as well.
+      expect(error).toMatchObject({
+        code: 'SNAPSHOT_NOT_TAKEN',
+        fieldsReadMasked: ['Contact.SSN__c'],
+      });
       expect(String(error?.message)).toContain('Contact.SSN__c');
       expect(String(error?.message)).toContain('View Encrypted Data');
       expect(org.row(idOf('003', 1))?.SSN__c).toBe('123451000');
@@ -339,7 +344,10 @@ describe('DataOpsHandler — what a masking reads', () => {
         'm1',
       );
 
-      expect(last('dataops:error')).toMatchObject({ code: 'SNAPSHOT_NOT_TAKEN' });
+      expect(last('dataops:error')).toMatchObject({
+        code: 'SNAPSHOT_NOT_TAKEN',
+        fieldsReadMasked: ['Contact.SSN__c'],
+      });
       expect(org.journal.some((call) => call.kind === 'update')).toBe(false);
       await send('dataops:anonymize:coverage', { templateId, objects: ['Contact'] }, 'c1');
       expect(last('dataops:anonymize:coverage:response')?.sliceSet).toBeUndefined();

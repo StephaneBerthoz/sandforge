@@ -5204,7 +5204,7 @@ export class DataOpsHandler implements DomainHandler {
     described: ReturnType<typeof describedOnce>,
     work: readonly MaskingWork[],
     voice?: DataOpsVoice,
-  ): Promise<string | undefined> {
+  ): ReturnType<typeof encryptedNotKept> {
     return encryptedNotKept(
       async (soql) => (await conn.query<Record<string, unknown>>(soql)).records,
       (objectApiName) => described.describe(objectApiName),
@@ -5527,7 +5527,7 @@ export class DataOpsHandler implements DomainHandler {
     );
     if (denials.length > 0) throw refused(CRUD_FLS_DENIED, crudFlsDenials(denials));
     const unkept = await this.encryptedNotKept(conn, described, work, 'step');
-    if (unkept !== undefined) throw refused(SNAPSHOT_NOT_TAKEN, unkept);
+    if (unkept !== undefined) throw refused(SNAPSHOT_NOT_TAKEN, unkept.message);
     // What field history keeps of what it would write, counted as the page's
     // coverage counts it; asked to delete it, refused where the run would be.
     const history = await this.maskingHistoryOf(conn, described, work, { count: true });
@@ -6833,9 +6833,11 @@ export class DataOpsHandler implements DomainHandler {
         code: string,
         message: string,
         alsoRefused: DataOpsAutomationRefusal[] = [],
+        said: Record<string, unknown> = {},
       ): void => {
         recordWriteRun(this.deps, { ...run, outcome: 'stopped', source: undefined, code });
-        replies.refused(new Error(message), { code, ...alsoRefusedPayload({ alsoRefused }) });
+        const { extraPayload } = alsoRefusedPayload({ alsoRefused });
+        replies.refused(new Error(message), { code, extraPayload: { ...said, ...extraPayload } });
         sendOperationFailed(this.deps, operationId, message, false, {
           context: failure,
           authored: true,
@@ -6846,7 +6848,9 @@ export class DataOpsHandler implements DomainHandler {
       if (payload.snapshot === true || sliceSize !== undefined) {
         const unkept = await this.encryptedNotKept(conn, described, work, replies.voice);
         if (unkept !== undefined) {
-          refuseBeforeWrite(SNAPSHOT_NOT_TAKEN, unkept);
+          refuseBeforeWrite(SNAPSHOT_NOT_TAKEN, unkept.message, [], {
+            fieldsReadMasked: unkept.fields,
+          });
           return;
         }
       }

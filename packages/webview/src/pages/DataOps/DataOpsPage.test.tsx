@@ -1566,6 +1566,39 @@ describe('DataOpsPage', () => {
       expect(screen.getByTestId('anonymize-snapshot-refused')).toBeDefined();
     });
 
+    it('says a run refused over an encrypted field the fields its refusal names, and not the slices', async () => {
+      mockAnonymizeMutationState = {
+        ...mockAnonymizeMutationState,
+        requestId: 'req-mask-1',
+        error: 'Nothing was masked: the user SandForge connects as reads Contact.SSN__c masked',
+        errorCode: 'SNAPSHOT_NOT_TAKEN',
+      } as typeof mockAnonymizeMutationState;
+      await openTemplate();
+
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: {
+              id: 'e-1',
+              type: 'dataops:error',
+              correlationId: 'req-mask-1',
+              timestamp: 0,
+              payload: {
+                code: 'SNAPSHOT_NOT_TAKEN',
+                message: 'Nothing was masked',
+                fieldsReadMasked: ['Contact.SSN__c'],
+              },
+            },
+          }),
+        );
+      });
+
+      const line = screen.getByTestId('anonymize-snapshot-refused').textContent;
+      expect(line).toContain('Contact.SSN__c');
+      expect(line).toContain('View Encrypted Data');
+      expect(line).not.toContain('Mask in slices');
+    });
+
     it('asks, for the template picked, what a restore of the org’s latest backup brings back, and says it before Apply', async () => {
       mockCoverageData = {
         templateId: 'tpl-1',

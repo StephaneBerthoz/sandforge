@@ -142,6 +142,11 @@ export interface AnonymizePanelProps {
   onOpenRestore?: (operationId: string) => void;
   /** Whether the last run was refused because its snapshot could not be taken. */
   snapshotRefused?: boolean;
+  /**
+   * The encrypted fields that refusal names, read masked by the user it
+   * connects as: slices, the way on past a backup's size, are refused too.
+   */
+  snapshotRefusedFields?: readonly string[];
   /** What the last run did with the field history of what it masked, when it deleted any. */
   historyRun?: MaskingHistoryRun | null;
   /**
@@ -635,6 +640,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
   snapshotTaken,
   onOpenRestore,
   snapshotRefused = false,
+  snapshotRefusedFields = [],
   historyRun,
   verifyFrom,
   asked,
@@ -1044,7 +1050,11 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                     className="text-xs text-text-primary"
                     data-testid="anonymize-snapshot-refused"
                   >
-                    {t('dataops.snapshot.refused')}
+                    {snapshotRefusedFields.length > 0
+                      ? t('dataops.snapshot.refusedEncrypted', {
+                          fields: snapshotRefusedFields.join(', '),
+                        })
+                      : t('dataops.snapshot.refused')}
                   </p>
                 )}
                 {snapshotTaken && !isApplying && (

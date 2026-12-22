@@ -315,8 +315,9 @@ mask:
   encrypted field the connected user reads masked, `XXXXX1234`, without the
   **View Encrypted Data** permission: the backup would keep the mask as the
   value, and a restore would write it over the field. The refusal names the
-  field: give that user the permission, or untick the box. Its result points to the backup, and **Open
-  in Backups** opens the Backups tab on it. Unticked, the confirmation names
+  field, and the tab says it without the slices, refused as well: give that
+  user the permission, or untick the box. Its result points to the backup,
+  and **Open in Backups** opens the Backups tab on it. Unticked, the confirmation names
   instead the records a restore of the latest backup can never bring back,
   and nothing is masked in slices. A resume takes no backup: the run it
   resumes took one -- a run in slices resumed backs up each slice it has

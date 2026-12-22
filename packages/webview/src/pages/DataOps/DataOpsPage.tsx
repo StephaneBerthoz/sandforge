@@ -9,6 +9,7 @@ import type {
   BackupObjectsResponse,
   BackupSetSummary,
   BackupSummary,
+  BaseMessage,
   DataOpsAnonymizeCoverageResponse,
   DataOpsAnonymizePreviewResponse,
   ListedAnonymizationTemplate,
@@ -70,6 +71,12 @@ function readSnapshot(
   return typeof operationId === 'string' && typeof totalRecords === 'number'
     ? { operationId, totalRecords }
     : null;
+}
+
+/** The encrypted fields a refused masking names, read masked by the user it connects as. */
+function readFieldsReadMasked(payload: unknown): string[] | undefined {
+  const fields = (payload as { fieldsReadMasked?: unknown } | undefined)?.fieldsReadMasked;
+  return Array.isArray(fields) && fields.every((f) => typeof f === 'string') ? fields : undefined;
 }
 
 /** What a masking run did with field history, as its answer says it once it ended. */
@@ -366,6 +373,15 @@ export const DataOpsPage: React.FC = () => {
     rollbackMutation.loading ? rollbackMutation.requestId : null,
     cancelRefused,
   );
+  // A snapshot refused over encrypted fields names them beside its code: the
+  // tab's line for the code offers slices, which are refused over them too.
+  const [refusedFields, setRefusedFields] = useState<{ requestId: string; fields: string[] }>();
+  useMessageListener('dataops:error', (msg: BaseMessage & { payload?: unknown }) => {
+    const requestId = anonymizeMutation.requestId;
+    if (requestId === null || msg.correlationId !== requestId) return;
+    const fields = readFieldsReadMasked(msg.payload);
+    setRefusedFields(fields ? { requestId, fields } : undefined);
+  });
   const anonymizeStop = useOperationCancel(
     anonymizeMutation.loading ? anonymizeMutation.requestId : null,
     cancelRefused,
@@ -1142,6 +1158,9 @@ export const DataOpsPage: React.FC = () => {
               onOpenRestore={openBackupsOn}
               {...(verifyFrom !== undefined ? { verifyFrom } : {})}
               snapshotRefused={anonymizeMutation.errorCode === 'SNAPSHOT_NOT_TAKEN'}
+              {...(refusedFields && refusedFields.requestId === anonymizeMutation.requestId
+                ? { snapshotRefusedFields: refusedFields.fields }
+                : {})}
               historyRun={readHistoryRun(anonymizeMutation.data)}
               {...(maskAsked && orgName
                 ? {

@@ -2789,7 +2789,8 @@
       "taken_one": "Los valores anteriores al enmascaramiento se conservan en un respaldo de {{formatted}} registro: Restaurar los devuelve.",
       "taken_other": "Los valores anteriores al enmascaramiento se conservan en un respaldo de {{formatted}} registros: Restaurar los devuelve.",
       "openRestore": "Abrir en Respaldos",
-      "refused": "No se pudo conservar ningún respaldo, así que no se enmascaró nada. Un objeto con más filas de las que guarda un respaldo se enmascara por tramos: marque «Enmascarar por tramos» en la confirmación. Para enmascarar sin vuelta atrás, desmarque «Conservar primero los valores»."
+      "refused": "No se pudo conservar ningún respaldo, así que no se enmascaró nada. Un objeto con más filas de las que guarda un respaldo se enmascara por tramos: marque «Enmascarar por tramos» en la confirmación. Para enmascarar sin vuelta atrás, desmarque «Conservar primero los valores».",
+      "refusedEncrypted": "No se pudo conservar ningún respaldo, así que no se enmascaró nada. {{fields}}: campos cifrados que el usuario con el que SandForge se conecta ve enmascarados, al no tener el permiso View Encrypted Data; un respaldo conservaría las máscaras, no los valores. Dé a ese usuario View Encrypted Data y pulse Aplicar de nuevo. Para enmascarar sin vuelta atrás, desmarque «Conservar primero los valores»."
     },
     "copies": {
       "beforeMasking_one": "Este equipo guarda una copia de los registros de esta org hecha hasta el {{date}}, antes de que este enmascaramiento los sobrescribiera: guarda sus valores en claro, y restaurarla o retroceder a ella los desenmascara.",

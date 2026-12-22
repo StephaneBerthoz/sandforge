@@ -2789,7 +2789,8 @@
       "taken_one": "Die Werte vor dem Maskieren sind in einer Sicherung von {{formatted}} Datensatz aufbewahrt: „Wiederherstellen“ schreibt sie zurück.",
       "taken_other": "Die Werte vor dem Maskieren sind in einer Sicherung von {{formatted}} Datensätzen aufbewahrt: „Wiederherstellen“ schreibt sie zurück.",
       "openRestore": "In „Sicherungen“ öffnen",
-      "refused": "Es konnte keine Sicherung aufbewahrt werden, daher wurde nichts maskiert. Ein Objekt mit mehr Zeilen, als eine Sicherung enthält, wird in Abschnitten maskiert: Aktivieren Sie „In Abschnitten maskieren“ in der Bestätigung. Um ohne Weg zurück zu maskieren, deaktivieren Sie „Die Werte vorher aufbewahren“."
+      "refused": "Es konnte keine Sicherung aufbewahrt werden, daher wurde nichts maskiert. Ein Objekt mit mehr Zeilen, als eine Sicherung enthält, wird in Abschnitten maskiert: Aktivieren Sie „In Abschnitten maskieren“ in der Bestätigung. Um ohne Weg zurück zu maskieren, deaktivieren Sie „Die Werte vorher aufbewahren“.",
+      "refusedEncrypted": "Es konnte keine Sicherung aufbewahrt werden, daher wurde nichts maskiert. {{fields}}: verschlüsselte Felder, die der Benutzer, mit dem SandForge sich verbindet, ohne die Berechtigung View Encrypted Data maskiert sieht; eine Sicherung würde die Masken aufbewahren, nicht die Werte. Geben Sie diesem Benutzer View Encrypted Data und klicken Sie dann erneut auf „Anwenden“. Um ohne Weg zurück zu maskieren, deaktivieren Sie „Die Werte vorher aufbewahren“."
     },
     "copies": {
       "beforeMasking_one": "Dieser Rechner bewahrt eine Kopie der Datensätze dieser Org auf, erstellt bis {{date}}, bevor diese Maskierung sie überschrieb: Sie enthält ihre Werte im Klartext, und eine Wiederherstellung oder ein Zurücksetzen darauf hebt die Maskierung auf.",

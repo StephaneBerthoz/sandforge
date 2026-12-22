@@ -63,7 +63,9 @@ function encryptedNotKeptMessage(fields: readonly string[], onPage: boolean): st
 /**
  * Why a run that keeps the values first is refused before it writes: it masks
  * an encrypted field the user reads masked, whose value no snapshot can hold.
- * Undefined when it masks none.
+ * Undefined when it masks none. The fields go with the refusal: the panel
+ * says them in place of the slices it offers other refused snapshots, which
+ * this refuses as well.
  *
  * @param query - A read of the org the run masks.
  * @param describe - An object's fields, as the org gives them.
@@ -73,8 +75,10 @@ export async function encryptedNotKept(
   describe: FieldsDescribe,
   masked: readonly MaskedObject[],
   onPage: boolean,
-): Promise<string | undefined> {
+): Promise<{ fields: string[]; message: string } | undefined> {
   const readMasked = maskedEncryptedFields(viewsEncryptedDataOnce(query), describe);
   const fields = await fieldsReadMasked(masked, readMasked);
-  return fields.length > 0 ? encryptedNotKeptMessage(fields, onPage) : undefined;
+  return fields.length > 0
+    ? { fields, message: encryptedNotKeptMessage(fields, onPage) }
+    : undefined;
 }
