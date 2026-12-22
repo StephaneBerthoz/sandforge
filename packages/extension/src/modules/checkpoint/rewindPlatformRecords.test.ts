@@ -124,6 +124,46 @@ describe('platformRecordsOf', () => {
     expect(writer.update).not.toHaveBeenCalled();
   });
 
+  it('leaves the platform’s direct relation out of what the undo deletes, which goes with its contact', async () => {
+    const theirs = await platformRecordsOf(answering(direct), RELATION, batch, Recreated.none);
+    const pairs = [
+      { objectApiName: RELATION, from: id('07k', 8), to: written(1) },
+      { objectApiName: RELATION, from: id('07k', 9), to: written(2) },
+    ];
+
+    expect(theirs.journaled(pairs)).toEqual([{ from: id('07k', 9), id: written(2) }]);
+  });
+
+  it('has the undo delete the platform’s contact role, which would hold its opportunity', async () => {
+    const roles = [{ OpportunityId: id('006', 1), ContactId: contact(1), Role: 'Decision Maker' }];
+    const made = Recreated.of([{ from: id('006', 9), to: id('006', 1) }]);
+    // Made by the same user in the same second as its opportunity: the platform's.
+    const stamped = { CreatedDate: '2026-12-01T10:00:00.000Z', CreatedById: id('005', 1) };
+    const org = {
+      query: vi.fn(async (soql: string) => ({
+        done: true,
+        records: soql.startsWith('SELECT Id, ContactId FROM Opportunity')
+          ? [{ Id: id('006', 1), ContactId: contact(1) }]
+          : [
+              {
+                Id: id('00K', 1),
+                OpportunityId: id('006', 1),
+                ContactId: contact(1),
+                IsPrimary: true,
+                ...stamped,
+                Opportunity: stamped,
+              },
+            ],
+      })),
+      queryMore: vi.fn(),
+    } as unknown as PlatformRecordsOrg;
+    const theirs = await platformRecordsOf(org, 'OpportunityContactRole', roles, made);
+    const pair = { objectApiName: 'OpportunityContactRole', from: id('00K', 9), to: id('00K', 1) };
+
+    expect(theirs.holds(id('00K', 1))).toBe(true);
+    expect(theirs.journaled([pair])).toEqual([{ from: id('00K', 9), id: id('00K', 1) }]);
+  });
+
   it('leaves out a relation that already stands for a record of the checkpoint', async () => {
     const made = Recreated.of([{ from: id('07k', 9), to: written(1) }]);
     const theirs = await platformRecordsOf(answering(direct), RELATION, batch, made);

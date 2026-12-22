@@ -64,6 +64,18 @@ export class PlatformRecords {
     return [...this.found.values()].includes(id);
   }
 
+  /**
+   * Of the records the batch made, those its undo deletes, as the journal
+   * names them: all but the platform's direct relations, which Salesforce
+   * deletes only with their contact, and the undo sends to the bin with it.
+   * The platform's contact role goes before its opportunity, as a role the
+   * rewind inserted does: left out, it held the opportunity in the org.
+   */
+  journaled(pairs: readonly RecreatedPair[]): Array<{ from: string; id: string }> {
+    const along = this.objectApiName === ACCOUNT_CONTACT_RELATION;
+    return pairs.flatMap(({ from, to }) => (along && this.holds(to) ? [] : [{ from, id: to }]));
+  }
+
   /** An answer a record of the batch, in its order, from the `inserted` ones of {@link others}. */
   among(inserted: readonly SaveAnswer[]): Array<SaveAnswer | undefined> {
     let next = 0;

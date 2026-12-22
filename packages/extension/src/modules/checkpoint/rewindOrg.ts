@@ -3823,11 +3823,7 @@ class Rewind {
             // Beside the checkpoint first, then in the journal: read again,
             // the checkpoint names them by their new Ids from now on.
             await Recreated.add(folder, pairs);
-            // The platform's go to the bin with their parent, which Undo deletes.
-            await journal.recreated(
-              objectApiName,
-              pairs.flatMap(({ from, to }) => (theirs.holds(to) ? [] : [{ from, id: to }])),
-            );
+            await journal.recreated(objectApiName, theirs.journaled(pairs));
             await journal.wrote();
             tally.wrote = true;
             result.created += pairs.length;
