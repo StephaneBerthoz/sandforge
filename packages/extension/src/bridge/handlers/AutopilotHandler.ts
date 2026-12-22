@@ -39,6 +39,7 @@ import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js'
 import type {
   AutopilotOrchestrator,
   AutopilotPlanFit,
+  AutopilotRunConnections,
 } from '../../modules/autopilot/AutopilotOrchestrator.js';
 import type {
   AutopilotConnection,
