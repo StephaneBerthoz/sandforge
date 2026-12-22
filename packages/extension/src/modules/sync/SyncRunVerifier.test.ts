@@ -352,6 +352,35 @@ describe('SyncRunVerifier — what a Sync run wrote, read back from its target',
     ]);
   });
 
+  it('compares the fields an imported export names alone, and expects no lookup it leaves out', async () => {
+    // Every other field was said rewritten by the target, and the account of
+    // each contact a lookup that did not hold: the run had written neither.
+    const contact: SyncObjectConfig = {
+      objectApiName: 'Contact',
+      operation: 'insert',
+      query: 'SELECT Id, LastName FROM Contact',
+      fieldMappings: [],
+      transformRules: [],
+      excludedFields: [],
+      addOnFields: [],
+      batchSize: 200,
+      insertOrder: 1,
+    };
+    const without = { Title: null, Email: null, MobilePhone: null, AccountId: null };
+
+    const verification = await verify(
+      { target: { [C1.t]: without, [C2.t]: without } },
+      { objects: [contact] },
+    );
+
+    expect(verification.verdict).toBe('verified');
+    const read = verification.rewritten.find((o) => o.objectApiName === 'Contact');
+    expect(read).toMatchObject({ compared: 3, fields: [] });
+    expect(verification.objects.find((o) => o.objectApiName === 'Contact')).toMatchObject({
+      linksBroken: 0,
+    });
+  });
+
   it('compares neither a record changed since the run in the target nor one the source changed since it began, and counts each apart', async () => {
     const { targetRows } = orgs({
       [C1.t]: { Title: 'Typed by hand', LastModifiedDate: AFTER, LastModifiedById: OTHER_USER },

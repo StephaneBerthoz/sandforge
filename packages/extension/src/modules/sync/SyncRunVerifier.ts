@@ -74,6 +74,7 @@ import {
   syncRestorePlan,
   type SyncRunKept,
 } from './SyncRunCreations.js';
+import { withFieldsOfItsQuery } from './targetWriteFields.js';
 import { TransformPipeline } from './TransformPipeline.js';
 
 /** Records of each object compared with their source records. */
@@ -403,7 +404,7 @@ export class SyncRunVerifier {
     const { run } = input;
     const writes = syncRunWrites(run);
     const remapTable = syncRemapTable(run, writes, input.earlierCopies);
-    const configOf = new Map((input.objects ?? []).map((o) => [o.objectApiName, o]));
+    const configOf = await this.asWritten(input.objects ?? [], writes);
 
     // The run's window, from its file's dates on this machine's clock: its
     // first write read on the org's clock, its last write read so by the
@@ -536,6 +537,36 @@ export class SyncRunVerifier {
           : {}),
       contactPoints,
     };
+  }
+
+  /**
+   * The configuration of each object the run wrote, narrowed as the run
+   * narrows it to the fields its query names (`withFieldsOfItsQuery`): of a
+   * configuration imported from SFDMU, every field its export does not name
+   * was said rewritten by the target, and its lookups said not to hold.
+   */
+  private async asWritten(
+    objects: readonly SyncObjectConfig[],
+    writes: readonly ObjectWrites[],
+  ): Promise<Map<string, SyncObjectConfig>> {
+    const written = new Set(writes.map((object) => object.objectApiName));
+    const configOf = new Map<string, SyncObjectConfig>();
+    for (const object of objects) {
+      const { objectApiName: name, query } = object;
+      let narrowed = object;
+      if (query !== undefined && written.has(name)) {
+        try {
+          const { fields } = describedFieldsSchema.parse(await this.deps.target.describe(name));
+          narrowed = withFieldsOfItsQuery(object, {
+            creatable: new Set(fields.map((f) => f.name)),
+          });
+        } catch {
+          // Not described, the object is said unchecked where its fields are read.
+        }
+      }
+      configOf.set(name, narrowed);
+    }
+    return configOf;
   }
 
   /**
