@@ -66,6 +66,36 @@ describe('AutoFieldMapper', () => {
       expect(suggestions.map((s) => s.confidence)).toEqual([1.0, 0.9]);
     });
 
+    it('keeps a target field for the source field of its own name, whatever comes first', () => {
+      const suggestions = mapper.suggest(
+        [f('Amount_2023__c', 'Amount 2023'), f('Amount_2024__c', 'Amount 2024')],
+        [f('Amount_2024__c', 'Amount 2024')],
+      );
+      expect(suggestions.map((s) => [s.sourceField, s.targetField])).toEqual([
+        ['Amount_2024__c', 'Amount_2024__c'],
+      ]);
+    });
+
+    it('keeps a target field for the field that differs by its suffix alone, before a look-alike', () => {
+      const suggestions = mapper.suggest(
+        [f('Region_Codes__c', 'Region Codes'), f('Region_Code__c', 'Area')],
+        [f('RegionCode', 'Region Codes')],
+      );
+      expect(suggestions.map((s) => [s.sourceField, s.reason])).toEqual([
+        ['Region_Code__c', 'normalized_name'],
+      ]);
+    });
+
+    it('gives a target field to its likeliest look-alike, not to the first one listed', () => {
+      const suggestions = mapper.suggest(
+        [f('Shipping_Contact__c', 'Ship to'), f('Payer__c', 'Billing contact')],
+        [f('Billing_Contact__c', 'Billing contact')],
+      );
+      expect(suggestions.map((s) => [s.sourceField, s.reason])).toEqual([
+        ['Payer__c', 'label_match'],
+      ]);
+    });
+
     it('should return empty array for no matches', () => {
       const source = [f('Alpha', 'Alpha')];
       const target = [f('Omega', 'Omega')];
@@ -170,6 +200,14 @@ describe('a label match never outruns the field-type precheck', () => {
       [f('IsActive', 'Active', 'boolean')],
     );
     expect(suggestions.map((s) => s.reason)).not.toContain('label_match');
+  });
+
+  it('refuses to map onto a field of the same name but its suffix, of a type that does not fit', () => {
+    const suggestions = mapper.suggest(
+      [f('Active__c', 'Active', 'picklist')],
+      [f('Active', 'Active', 'boolean')],
+    );
+    expect(suggestions).toEqual([]);
   });
 
   it('still maps a label match when the types fit', () => {

@@ -36,30 +36,39 @@ export class AutoFieldMapper {
   /**
    * Generate auto-mapping suggestions between source and target fields.
    * Returns suggestions sorted by confidence (highest first).
+   *
+   * A field goes to its own name before a look-alike may take it, then the
+   * likeliest pair first. Taken in the source's order, `Amount_2023__c` wrote
+   * its values into the target's `Amount_2024__c`, whose own field came after.
    */
   suggest(sourceFields: AutoMapFieldInfo[], targetFields: AutoMapFieldInfo[]): AutoMapSuggestion[] {
     const suggestions: AutoMapSuggestion[] = [];
-    const usedTargets = new Set<string>();
+    const sourcesLeft = new Map(sourceFields.map((field) => [field.apiName, field]));
+    const targetsLeft = new Map(targetFields.map((field) => [field.apiName, field]));
+    const take = (match: AutoMapSuggestion): void => {
+      suggestions.push(match);
+      sourcesLeft.delete(match.sourceField);
+      targetsLeft.delete(match.targetField);
+    };
+    const kept = (match: AutoMapSuggestion): boolean =>
+      match.confidence > 0 && match.confidence >= this.minConfidence;
 
-    // Sort source fields so required/important ones are matched first
-    const sortedSource = [...sourceFields];
+    for (const source of [...sourcesLeft.values()]) {
+      const twin = targetsLeft.get(source.apiName);
+      const match = twin && this.computeScore(source, twin);
+      if (match && kept(match)) take(match);
+    }
 
-    for (const source of sortedSource) {
-      let bestMatch: AutoMapSuggestion | undefined;
-
-      for (const target of targetFields) {
-        if (usedTargets.has(target.apiName)) continue;
-
-        const score = this.computeScore(source, target);
-        if (score.confidence > (bestMatch?.confidence ?? 0)) {
-          bestMatch = score;
-        }
+    const lookAlikes: AutoMapSuggestion[] = [];
+    for (const source of sourcesLeft.values()) {
+      for (const target of targetsLeft.values()) {
+        const match = this.computeScore(source, target);
+        if (kept(match)) lookAlikes.push(match);
       }
-
-      if (bestMatch && bestMatch.confidence >= this.minConfidence) {
-        suggestions.push(bestMatch);
-        usedTargets.add(bestMatch.targetField);
-      }
+    }
+    lookAlikes.sort((a, b) => b.confidence - a.confidence);
+    for (const match of lookAlikes) {
+      if (sourcesLeft.has(match.sourceField) && targetsLeft.has(match.targetField)) take(match);
     }
 
     return suggestions.sort((a, b) => b.confidence - a.confidence);
@@ -91,10 +100,16 @@ export class AutoFieldMapper {
       };
     }
 
-    // Strategy 2: Normalized name match (case-insensitive, strip __c, __r)
+    // Strategy 2: Normalized name match (case-insensitive, strip __c, __r), of
+    // types that fit, as strategies 3 and 4: `Active__c`, a picklist, onto
+    // `Active`, a checkbox, had the precheck refuse the whole run.
     const normalizedSource = this.normalize(source.apiName);
     const normalizedTarget = this.normalize(target.apiName);
-    if (normalizedSource === normalizedTarget && normalizedSource.length > 0) {
+    if (
+      normalizedSource === normalizedTarget &&
+      normalizedSource.length > 0 &&
+      this.isTypeCompatible(source.type, target.type)
+    ) {
       return {
         sourceField: source.apiName,
         targetField: target.apiName,

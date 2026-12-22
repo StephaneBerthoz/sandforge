@@ -55,7 +55,13 @@ export class QuickSyncHandler implements DomainHandler {
   private readonly suggester = new SmartObjectSuggester();
   private readonly relationshipDetector = new RelationshipDetector();
   private readonly previewEstimator = new QuickSyncPreviewEstimator();
-  private readonly autoFieldMapper = new AutoFieldMapper();
+  /*
+   * Same names alone (0.9: the case, the underscores and `__c` aside). No
+   * Quick Sync screen shows a mapping, and a guess by label or by part of a
+   * name wrote `Hire_Date__c` into `Fire_Date__c`, unsaid. A field the target
+   * lacks is left out, as on the Sync tab with no mapping.
+   */
+  private readonly autoFieldMapper = new AutoFieldMapper(0.9);
 
   /** @param deps - Injected handler dependencies. */
   constructor(private readonly deps: HandlerDeps) {}

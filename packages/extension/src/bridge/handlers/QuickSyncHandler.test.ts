@@ -1,13 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { QuickSyncHandler } from './QuickSyncHandler.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
-import type { BaseMessage, QuickSyncPreview } from '@sandforge/shared';
+import type { BaseMessage, FieldMapping, QuickSyncPreview } from '@sandforge/shared';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
 }));
 
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { mapFields } from '../../modules/sync/FieldMapping.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 
 const mockGetConn = vi.mocked(getJsforceConnection);
@@ -303,6 +304,65 @@ describe('QuickSyncHandler', () => {
     expect(syncConfig.direction).toBe('source_to_target');
     expect(syncConfig.mode).toBe('full');
     expect(syncConfig.conflictStrategy).toBe('source_wins');
+  });
+
+  it('writes each field into the target field of its own name, never into one that looks like it', async () => {
+    // Quick Sync shows no mapping: `Amount_2023__c` was written into the
+    // target's `Amount_2024__c`, in place of the source's own.
+    const field = (name: string, label: string, type: string) => ({
+      name,
+      label,
+      type,
+      createable: true,
+    });
+    mockGetConn.mockImplementation(
+      async (orgId: string) =>
+        ({
+          describe: async () => ({
+            fields:
+              orgId === 'org-names-src'
+                ? [
+                    field('Amount_2023__c', 'Amount 2023', 'currency'),
+                    field('Amount_2024__c', 'Amount 2024', 'currency'),
+                    field('Hire_Date__c', 'Hire Date', 'date'),
+                  ]
+                : [
+                    field('Amount_2024__c', 'Amount 2024', 'currency'),
+                    field('Fire_Date__c', 'Fire Date', 'date'),
+                  ],
+          }),
+        }) as never,
+    );
+
+    await handler.handle(
+      inboundRequest({
+        id: 'req-names',
+        type: 'quicksync:execute',
+        timestamp: Date.now(),
+        payload: {
+          config: {
+            sourceOrgId: 'org-names-src',
+            targetOrgId: 'org-names-tgt',
+            selectedObjects: ['Employee__c'],
+            parentObjects: [],
+          },
+        },
+      }),
+    );
+
+    const postToWebview = deps.broker.postToWebview as ReturnType<typeof vi.fn>;
+    const response = postToWebview.mock.calls
+      .map(([message]) => message as BaseMessage & { payload: Record<string, unknown> })
+      .find((message) => message.type === 'quicksync:execute:response');
+    const { objects } = response?.payload.syncConfig as {
+      objects: Array<{ fieldMappings: FieldMapping[] }>;
+    };
+    const written = mapFields(
+      { Amount_2023__c: 100, Amount_2024__c: 999, Hire_Date__c: '2020-01-01' },
+      objects[0].fieldMappings,
+    );
+    expect(written.Amount_2024__c).toBe(999);
+    expect(written).not.toHaveProperty('Fire_Date__c');
   });
 
   it('handles quicksync:execute with invalid config and sends error', async () => {
