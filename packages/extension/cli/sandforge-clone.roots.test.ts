@@ -672,6 +672,64 @@ describe('a clone from records, run against the orgs', () => {
     expect(json<RootsJson>().result.roots).toMatchObject({ from: 'records', written: 2 });
   });
 
+  it('leaves out and narrows the objects named in lower case', async () => {
+    const { target } = withOrgs();
+
+    expect(
+      await run(
+        argv(
+          ENERGY,
+          '--exclude-object',
+          'opportunity',
+          '--filter',
+          "contact=LastName = 'Two'",
+          '--json',
+        ),
+      ),
+    ).toBeUndefined();
+
+    expect(sentNames(target.creates)).toEqual({
+      Account: ['Energy one', 'Energy two'],
+      Contact: ['Two'],
+    });
+  });
+
+  it('refuses before a row is read what it leaves out or narrows that is no object of the source, exit 2', async () => {
+    const { source, target } = withOrgs();
+
+    expect(
+      await run(
+        argv(ENERGY, '--exclude-object', 'Contacts', '--filter', "Oportunity=Name = 'x'", '--json'),
+      ),
+    ).toBe(2);
+
+    expect(stderr.join('')).toContain(
+      'refused (OBJECT_NAME_UNMATCHED): --exclude-object Contacts: the source has no object ' +
+        'Contacts (Contact?); --filter Oportunity=…: the source has no object Oportunity ' +
+        '(Opportunity?): they would change nothing',
+    );
+    expect(json<{ refused: { code: string } }>().refused.code).toBe('OBJECT_NAME_UNMATCHED');
+    expect(
+      source.sent.filter(({ soql }) => / FROM Contact /.test(soql) && !/COUNT/.test(soql)),
+    ).toEqual([]);
+    expect(target.creates).toEqual([]);
+  });
+
+  it('says with a dry run that a real run would be refused for that name, and takes an object it did not reach', async () => {
+    withOrgs();
+
+    await run(argv(ENERGY, '--dry-run', '--json', '--exclude-object', 'Contacts'));
+    expect(json<{ wouldBeRefusedCodes?: string[] }>().wouldBeRefusedCodes).toContain(
+      'OBJECT_NAME_UNMATCHED',
+    );
+
+    stdout.length = 0;
+    await run(argv(ENERGY, '--dry-run', '--json', '--exclude-object', 'user'));
+    expect(json<{ wouldBeRefusedCodes?: string[] }>().wouldBeRefusedCodes ?? []).not.toContain(
+      'OBJECT_NAME_UNMATCHED',
+    );
+  });
+
   it('says as written the records named by the 15 characters of their ids', async () => {
     const source = rootsSource();
     const ids = ['001S00000000011', '001S00000000012'];

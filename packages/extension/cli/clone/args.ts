@@ -802,6 +802,11 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
                          add it past the cap. What it costs is said, not
                          written: the records that cannot be written without
                          one of its records, and the orders left drafts.
+                         Matched whatever its case, as the object of a
+                         --filter and of a --map is. A name that is no object
+                         of the source refuses the run before a row is read,
+                         exit 2, naming the object nearest it
+                         (OBJECT_NAME_UNMATCHED); a dry run says it.
   --owner-map <src=tgt>  remap OwnerId from source User Id to target User Id (repeatable)
                          e.g. --owner-map 005AB...=005XY...
                          Useful when source records were authored by users
@@ -1120,8 +1125,9 @@ Exit codes:
      writes its journal, or its preview, and a --resume of it, or of a run
      whose removal is under way (RUN_WRITING)
   2  a bad command line, an --exclude that names no field of the source
-     (FIELD_EXCLUSION_UNMATCHED), an --object no clone writes
-     (TABLE_NEVER_CLONED), or a summary --remove cannot take a run back from, or
+     (FIELD_EXCLUSION_UNMATCHED), an --exclude-object, a --filter or a --map
+     of no object of the source (OBJECT_NAME_UNMATCHED), an --object no clone
+     writes (TABLE_NEVER_CLONED), or a summary --remove cannot take a run back from, or
      a file beside it that is not what a removal kept there; the plan of a
      sample --fit-plan gives or --resume takes up gone, or drawn of another
      org or setup (SAMPLE_PLAN_GONE, SAMPLE_PLAN_MISMATCH); a draw whose
@@ -1229,7 +1235,7 @@ function tableArgs(args: readonly string[]): TableArg[] | undefined {
       if (!API_NAME_RE.test(value)) {
         refuse(`Invalid --object value "${value}" (must match SObject API name pattern)`);
       }
-      if (tables.some((table) => table.objectApiName === value)) {
+      if (tables.some((table) => table.objectApiName.toLowerCase() === value.toLowerCase())) {
         refuse(`--object ${value} is named twice.`);
       }
       tables.push({ objectApiName: value });
@@ -2415,11 +2421,11 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
   // The condition given with an --object is that table's filter, over the
   // file's; given with --filter too, the run could not say which one it read.
   const filtered = new Set(
-    collectRepeated('--filter').map((raw) => raw.slice(0, raw.indexOf('='))),
+    collectRepeated('--filter').map((raw) => raw.slice(0, raw.indexOf('=')).toLowerCase()),
   );
   for (const table of tables ?? []) {
     if (table.where === undefined) continue;
-    if (filtered.has(table.objectApiName)) {
+    if (filtered.has(table.objectApiName.toLowerCase())) {
       process.stderr.write(
         `--where and --filter both filter ${table.objectApiName}: give one of them.\n`,
       );

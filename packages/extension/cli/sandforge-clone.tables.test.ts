@@ -322,6 +322,7 @@ describe('sandforge-clone of whole tables', () => {
         ['node', 'sandforge-clone.ts', '--where', "Name = 'x'", ...argv().slice(2)],
       ],
       ['an --object named twice', argv('--object', 'Account')],
+      ['an --object named twice in two cases', argv('--object', 'account')],
       ['two --where for one --object', argv('--where', "Title = 'x'")],
       ['an --object that is not an API name', argv('--object', 'Price book')],
       ['an --object given no name', argv('--object')],
@@ -330,6 +331,7 @@ describe('sandforge-clone of whole tables', () => {
       ['--expand-orphans, of a clone of one record', argv('--expand-orphans')],
       ['--rehearse, which holds every row it reads', argv('--rehearse')],
       ['--filter and --where on the same table', argv('--filter', "Contact=Title = 'x'")],
+      ['the two on it named in two cases', argv('--filter', "contact=Title = 'x'")],
       ['a --where with a comment marker', argv('--object', 'Case', '--where', "Subject = 'a' --")],
     ])('refuses %s with exit 2, before any org is reached', (_label, args) => {
       expect(() => parseArgs(args)).toThrow(ExitCalled);

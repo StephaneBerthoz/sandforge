@@ -265,6 +265,14 @@ const TABLE: Array<RefusalRow & { orgs?: CloneOrgs }> = [
     coded: true,
   },
   {
+    name: 'an object left out that the source has none of',
+    code: 'OBJECT_NAME_UNMATCHED',
+    line: lineOf(ENERGY, '--exclude-object', 'Contacts'),
+    exit: BAD_LINE_EXIT,
+    dryRun: { as: 'listed', exit: DONE_EXIT },
+    coded: true,
+  },
+  {
     name: 'a query that chooses more records than --max-roots',
     code: 'ROOTS_EXCEEDED',
     refusalClass: 'ForgeRunGateError',

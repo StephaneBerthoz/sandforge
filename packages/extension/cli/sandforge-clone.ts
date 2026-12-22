@@ -499,7 +499,7 @@ import {
 import { fieldsNotWrittenLines } from './clone/fieldsNotWritten.js';
 import { mayHaveWritten, wroteSome } from '../src/modules/forge/wroteSome.js';
 import { gapDetail } from './clone/gapDetail.js';
-import { withArgsSpelled } from './clone/objectNames.js';
+import { objectNamesRead } from './clone/objectNames.js';
 import { refuseOneOrgBothWays } from './clone/sameAlias.js';
 import { refuseOneOrgTwice } from './oneOrgTwice.js';
 import { resumeRemovedRefusal } from './removal/resumeRemoved.js';
@@ -6082,10 +6082,12 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         args.maxNodes === undefined ? undefined : { maxNodes: args.maxNodes },
       );
   // From here on the line's objects go by the graph's names, whatever the case typed.
-  args = withArgsSpelled(
+  const names = await objectNamesRead(
     args,
     discovered.nodes.map((node) => node.objectApiName),
+    () => discoveryDeps.describeGlobal(args.source),
   );
+  args = names.args;
   // What discovery cost each org, said: of a whole org it lists every object,
   // counts each and describes those that hold records, and a dry run on a
   // scratch org sent the source 246 requests that nothing named.
@@ -6242,17 +6244,19 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
           ),
         }
       : undefined;
-  if (exclusionsRefused !== undefined && !args.dryRun) {
-    recordClone({
-      outcome: 'stopped',
-      code: FIELD_EXCLUSION_UNMATCHED,
-      context: runAudit().context(),
-    });
-    const refused = {
-      code: FIELD_EXCLUSION_UNMATCHED,
-      message: fieldExclusionsUnmatchedRefusal(exclusionsUnmatched, args.choicesFrom),
-    };
-    process.stderr.write(`${refusedLine(refused)}\n`);
+  // Every name of the line that is none of the source's, an object's first.
+  const namesRefused = [names.refused, exclusionsRefused].filter((r) => r !== undefined);
+  // All at once: told of one, then of the other, a CI job runs twice.
+  const refusedHere: RunRefusal[] = args.dryRun
+    ? []
+    : namesRefused.map(({ code, message }) => ({
+        code,
+        message: `${message} Nothing was read or written.`,
+      }));
+  if (refusedHere.length > 0) {
+    const [refused, ...alsoRefused] = refusedHere;
+    recordClone({ outcome: 'stopped', code: refused.code, context: runAudit().context() });
+    for (const refusal of refusedHere) process.stderr.write(`${refusedLine(refusal)}\n`);
     if (args.json) {
       process.stdout.write(
         refusedSummary(
@@ -6269,13 +6273,14 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
             ),
           },
           refused,
+          alsoRefused,
         ),
       );
     }
     process.exit(2);
   }
   // Its summary names them again, with the rest of what the run found.
-  if (exclusionsRefused !== undefined) say(`  ${wouldBeRefusedLine(exclusionsRefused)}`);
+  for (const refusal of namesRefused) say(`  ${wouldBeRefusedLine(refusal)}`);
 
   // A clone of the whole org that copies no object is refused here, before
   // the target's automation is read and before a journal is opened: run, it
@@ -6771,7 +6776,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
    */
   const dryRunRefusals: RunRefusal[] = [
     ...(dryTarget?.production !== undefined ? [dryTarget.production] : []),
-    ...(exclusionsRefused !== undefined ? [exclusionsRefused] : []),
+    ...namesRefused,
     ...(muteRefused !== undefined ? [muteRefused] : []),
   ];
   const notAccepted = automationStop !== undefined && !args.acceptAutomation;

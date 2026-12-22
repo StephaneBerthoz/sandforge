@@ -579,7 +579,7 @@ export interface FieldExclusionsMatched {
   unmatched: ForgeFieldExclusionUnmatched[];
 }
 
-/** The most edits between a name given and a field's for the field to be said its likely meaning. */
+/** The most edits between a name given and one of the source's for this one to be said its likely meaning. */
 const NEAREST_EDITS = 2;
 
 /** The edits that turn `a` into `b`, a letter added, removed or changed each (Levenshtein). */
@@ -599,11 +599,11 @@ function editsBetween(a: string, b: string): number {
   return previous[b.length];
 }
 
-/** The field of `fields` nearest `given`, at most {@link NEAREST_EDITS} edits away, the case aside. */
-function nearestField(given: string, fields: readonly string[]): string | undefined {
+/** The one of `names` nearest `given`, at most {@link NEAREST_EDITS} edits away, the case aside. */
+export function nearestName(given: string, names: readonly string[]): string | undefined {
   const lower = given.toLowerCase();
   let best: { name: string; edits: number } | undefined;
-  for (const name of fields) {
+  for (const name of names) {
     const edits = editsBetween(lower, name.toLowerCase());
     if (edits <= NEAREST_EDITS && edits < lower.length && (!best || edits < best.edits)) {
       best = { name, edits };
@@ -642,7 +642,7 @@ export function matchFieldExclusions(
     for (const field of fields) {
       const named = known?.find((name) => name.toLowerCase() === field.toLowerCase());
       if (named === undefined && known !== null) {
-        const nearest = known === undefined ? undefined : nearestField(field, known);
+        const nearest = known === undefined ? undefined : nearestName(field, known);
         unmatched.push({
           objectApiName: object,
           field,
