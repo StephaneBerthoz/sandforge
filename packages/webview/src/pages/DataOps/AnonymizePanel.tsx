@@ -108,6 +108,11 @@ export interface AnonymizePanelProps {
   /** Whether that giving up is on its way to the host. */
   isAbandoning?: boolean;
   isApplying?: boolean;
+  /**
+   * The org the run in progress masks, by its name, when it is not the one
+   * shown: Apply waits for it, and the progress and the stop are its own.
+   */
+  applyingElsewhere?: string;
   /** Where the run in progress is, as its progress names it. */
   progress?: { percentage: number; step: string } | null;
   /**
@@ -628,6 +633,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
   onAbandon,
   isAbandoning = false,
   isApplying = false,
+  applyingElsewhere,
   progress,
   sliceRun,
   onOpenSet,
@@ -1037,6 +1043,15 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                       />
                     )}
                 </div>
+                {isApplying && applyingElsewhere !== undefined && (
+                  <p
+                    role="status"
+                    className="text-xs text-text-primary"
+                    data-testid="anonymize-elsewhere"
+                  >
+                    {t('dataops.maskingElsewhere', { org: applyingElsewhere })}
+                  </p>
+                )}
                 {isApplying && progress && <AnonymizeProgress progress={progress} />}
                 {sliceRun && !isApplying && (
                   <SliceRunResult run={sliceRun} {...(onOpenSet ? { onOpenSet } : {})} />
@@ -1087,7 +1102,11 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                   (verifyFrom === null ? (
                     <MaskingNotVerifiable />
                   ) : (
-                    <MaskingVerify key={verifyFrom} orgId={orgId} backupId={verifyFrom} />
+                    <MaskingVerify
+                      key={`${orgId}:${verifyFrom}`}
+                      orgId={orgId}
+                      backupId={verifyFrom}
+                    />
                   ))}
                 {/* The run as a line to run again, and a resource of sandforge.yaml. */}
                 {verifyFrom !== undefined && !isApplying && orgId && (

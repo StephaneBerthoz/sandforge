@@ -290,6 +290,9 @@ export const DataOpsPage: React.FC = () => {
       // DataOpsHandler reports failures on the dataops domain channel.
       errorType: 'dataops:error',
       skip: !currentOrg,
+      // One org's backups are never listed, Restore and Delete beside them,
+      // under the name of the next.
+      dropOnChange: true,
     },
   );
 
@@ -441,6 +444,7 @@ export const DataOpsPage: React.FC = () => {
       responseType: 'backup:objects:response',
       errorType: 'dataops:error',
       skip: !currentOrg,
+      dropOnChange: true,
     },
   );
 
@@ -459,6 +463,7 @@ export const DataOpsPage: React.FC = () => {
       responseType: 'dataops:anonymize:coverage:response',
       errorType: 'dataops:error',
       skip: !currentOrg || !selectedTemplateId || activeTab !== 'anonymize',
+      dropOnChange: true,
     },
   );
 
@@ -547,16 +552,35 @@ export const DataOpsPage: React.FC = () => {
   /** The run the last masking resumed, whose snapshot kept the values a resume takes none of. */
   const [resumedFrom, setResumedFrom] = useState<string | null>(null);
   /**
+   * The org each was asked on, null before the first. Its run goes on, and
+   * its answer comes, whatever org is picked meanwhile: what it left is said
+   * under that org's name alone. Under the next one, the check of the first
+   * org offered to delete the backups and the checkpoints of the second.
+   */
+  const [maskedOrgId, setMaskedOrgId] = useState<string | null>(null);
+  const [abandonedOrgId, setAbandonedOrgId] = useState<string | null>(null);
+  const [restoredOrgId, setRestoredOrgId] = useState<string | null>(null);
+  const askedHere = (askedOn: string | null): boolean =>
+    askedOn === null || askedOn === currentOrg?.id;
+  const maskedHere = askedHere(maskedOrgId);
+  /**
    * What Verify the masking reads once the last run ended: its snapshot, its
    * set of slices, or the snapshot of the run it resumed; null when it kept
    * no value. Absent before a run ends.
    */
-  const verifyFrom = anonymizeAnswer
-    ? (anonymizeSnapshot?.operationId ??
-      anonymizeSlices?.result.setId ??
-      (resumedFrom !== null ? `${resumedFrom}-snapshot` : null))
-    : undefined;
-  const sliceRun = sliceRunShown === 'abandon' ? abandonedSlices : anonymizeSlices;
+  const verifyFrom =
+    anonymizeAnswer && maskedHere
+      ? (anonymizeSnapshot?.operationId ??
+        anonymizeSlices?.result.setId ??
+        (resumedFrom !== null ? `${resumedFrom}-snapshot` : null))
+      : undefined;
+  const abandonedHere = sliceRunShown === 'abandon' && askedHere(abandonedOrgId);
+  const sliceRun = abandonedHere ? abandonedSlices : maskedHere ? anonymizeSlices : null;
+  /** The org a masking is under way on, when it is not the one shown. */
+  const maskingElsewhere =
+    anonymizeMutation.loading && !maskedHere
+      ? orgs.find((candidate) => candidate.id === maskedOrgId)
+      : undefined;
   const refetchBackupsOnSnapshot = useLatestRef(() => backupsQuery.refetch());
   useEffect(() => {
     if (anonymizeSnapshot || anonymizeSlices) refetchBackupsOnSnapshot.current();
@@ -744,6 +768,7 @@ export const DataOpsPage: React.FC = () => {
   ) => {
     if (!currentOrg) return;
     setError(null);
+    setRestoredOrgId(currentOrg.id);
     rollbackMutation.mutate({
       orgId: currentOrg.id,
       operationId,
@@ -766,6 +791,7 @@ export const DataOpsPage: React.FC = () => {
   ) => {
     if (!currentOrg) return;
     setError(null);
+    setRestoredOrgId(currentOrg.id);
     rollbackMutation.mutate({
       orgId: currentOrg.id,
       operationId: setId,
@@ -777,7 +803,7 @@ export const DataOpsPage: React.FC = () => {
     });
   };
   /** What the last restore wrote, left alone and had refused, from its answer. */
-  const restored = rollbackMutation.data;
+  const restored = askedHere(restoredOrgId) ? rollbackMutation.data : null;
   const keptChanged = keptChangedOf(restored?.keptChanged);
   const notHeld = notHeldOf(restored?.notHeld);
   const restoredSlices = restoredSlicesOf(restored?.slices);
@@ -945,6 +971,7 @@ export const DataOpsPage: React.FC = () => {
     previewMutation.reset();
     setSliceRunShown('run');
     setResumedFrom(null);
+    setMaskedOrgId(currentOrg.id);
     anonymizeMutation.mutate({
       orgId: currentOrg.id,
       templateId,
@@ -976,6 +1003,7 @@ export const DataOpsPage: React.FC = () => {
     previewMutation.reset();
     setSliceRunShown('run');
     setResumedFrom(resumeFrom);
+    setMaskedOrgId(currentOrg.id);
     anonymizeMutation.mutate({
       orgId: currentOrg.id,
       templateId,
@@ -991,6 +1019,7 @@ export const DataOpsPage: React.FC = () => {
     if (!currentOrg) return;
     setError(null);
     setSliceRunShown('abandon');
+    setAbandonedOrgId(currentOrg.id);
     abandonMutation.mutate({
       orgId: currentOrg.id,
       templateId,
@@ -1148,20 +1177,23 @@ export const DataOpsPage: React.FC = () => {
               // Nothing held the buttons while a run went on, so a second
               // click started a second run over the same records.
               isApplying={anonymizeMutation.loading}
+              {...(maskingElsewhere ? { applyingElsewhere: orgDisplayName(maskingElsewhere) } : {})}
               progress={anonymizeProgress}
               sliceRun={sliceRun}
               onOpenSet={openBackupsOn}
               coverage={coverageQuery.data}
               onStop={anonymizeStop.cancel}
               stopRequested={anonymizeStop.requested}
-              snapshotTaken={anonymizeSnapshot}
+              snapshotTaken={maskedHere ? anonymizeSnapshot : null}
               onOpenRestore={openBackupsOn}
               {...(verifyFrom !== undefined ? { verifyFrom } : {})}
-              snapshotRefused={anonymizeMutation.errorCode === 'SNAPSHOT_NOT_TAKEN'}
-              {...(refusedFields && refusedFields.requestId === anonymizeMutation.requestId
+              snapshotRefused={maskedHere && anonymizeMutation.errorCode === 'SNAPSHOT_NOT_TAKEN'}
+              {...(maskedHere &&
+              refusedFields &&
+              refusedFields.requestId === anonymizeMutation.requestId
                 ? { snapshotRefusedFields: refusedFields.fields }
                 : {})}
-              historyRun={readHistoryRun(anonymizeMutation.data)}
+              historyRun={maskedHere ? readHistoryRun(anonymizeMutation.data) : null}
               {...(maskAsked && orgName
                 ? {
                     asked: (

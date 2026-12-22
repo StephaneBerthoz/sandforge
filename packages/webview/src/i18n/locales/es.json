@@ -2445,6 +2445,7 @@
     "ruleCount_other": "{{count}} reglas",
     "previewAnonymization": "Vista previa",
     "applyAnonymization": "Aplicar",
+    "maskingElsewhere": "{{org}} aún se está enmascarando: el progreso que se muestra y «Detener la ejecución» son de {{org}}. Esta org podrá enmascararse cuando termine esa ejecución.",
     "resumeAnonymization": "Reanudar donde se detuvo",
     "resumeHint": "La ejecución del {{date}} se detuvo antes del final. Reanudar enmascara solo lo que dejó; Aplicar vuelve a enmascarar cada registro.",
     "resumeRefused": "Reanudar no se ofrece para la última ejecución de esta plantilla. {{reason}}",
@@ -2831,8 +2832,8 @@
       "attestationFirst": "Guarde primero la certificación: una vez eliminada su instantánea, este enmascaramiento ya no se puede volver a verificar ni deshacer.",
       "delete_one": "Eliminar esta copia",
       "delete_other": "Eliminar estas {{count}} copias",
-      "deleteConfirm_one": "¿Eliminar esta copia de la org de este equipo? Los valores que guarda en claro desaparecen para siempre: un respaldo ya no se podrá restaurar, ni retroceder a un punto de control, ni deshacer un retroceso a él.",
-      "deleteConfirm_other": "¿Eliminar estas {{count}} copias de la org de este equipo? Los valores que guardan en claro desaparecen para siempre: ningún respaldo entre ellas se podrá restaurar, ni retroceder a ningún punto de control, ni deshacer ningún retroceso a uno de ellos.",
+      "deleteConfirm_one": "¿Eliminar de este equipo esta copia de {{org}}? Los valores que guarda en claro desaparecen para siempre: un respaldo ya no se podrá restaurar, ni retroceder a un punto de control, ni deshacer un retroceso a él.",
+      "deleteConfirm_other": "¿Eliminar de este equipo estas {{count}} copias de {{org}}? Los valores que guardan en claro desaparecen para siempre: ningún respaldo entre ellas se podrá restaurar, ni retroceder a ningún punto de control, ni deshacer ningún retroceso a uno de ellos.",
       "checkpointsDeleted_one": "{{count}} punto de control eliminado de este equipo, con los diarios de sus retrocesos.",
       "checkpointsDeleted_other": "{{count}} puntos de control eliminados de este equipo, con los diarios de sus retrocesos."
     },

@@ -1336,15 +1336,17 @@ that cannot be read is named, and its copies are not counted.
 - **After an erasure**, once anything was erased, the section lists by kind
   the copies of the org this machine keeps, every one taken before it, and
   offers to delete the backups and the checkpoints, with the journals of
-  their rewinds, after a question that says none can be restored, rewound to
-  or undone any more.
+  their rewinds, after a question that names the org and says none can be
+  restored, rewound to or undone any more.
 - **After a masking verified with no value left**, Verify the masking lists
   the copies taken up to the backup Keep the values first took, that backup
   among them, and offers the same. It says to save the attestation first:
   once that backup is gone, the masking can no longer be verified again nor
   put back. A verification that finds a value left, or cannot say when the
   values were kept, offers nothing: the backup is what a masking run again,
-  or a restore, reads.
+  or a restore, reads. The result of a masking, its verification and this
+  offer show on the org that was masked alone: under another org the page
+  says which one a masking under way writes to, and nothing of what it left.
 - **The snapshots of the command line and of an environment** are named and
   counted, and deleted from a terminal, which `sandforge dataops copies`
   gives the line for. The Backups tab asks for its list again once backups

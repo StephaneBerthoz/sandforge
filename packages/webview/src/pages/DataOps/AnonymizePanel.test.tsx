@@ -308,6 +308,25 @@ describe('AnonymizePanel', () => {
       );
       expect((screen.getByTestId('preview-btn') as HTMLButtonElement).disabled).toBe(true);
     });
+
+    it('names the org a run under way masks when it is another one', () => {
+      const panel = (applyingElsewhere?: string) => (
+        <AnonymizePanel
+          orgName="dev1"
+          templates={templates}
+          selectedTemplateId="tpl-1"
+          onApply={vi.fn()}
+          isApplying
+          {...(applyingElsewhere !== undefined ? { applyingElsewhere } : {})}
+        />
+      );
+      const { rerender } = render(panel());
+      expect(screen.queryByTestId('anonymize-elsewhere')).toBeNull();
+
+      rerender(panel('uat'));
+      expect(screen.getByTestId('anonymize-elsewhere').textContent).toContain('uat');
+      expect((screen.getByTestId('apply-btn') as HTMLButtonElement).disabled).toBe(true);
+    });
   });
 
   it('should not anonymize on the apply click alone', () => {

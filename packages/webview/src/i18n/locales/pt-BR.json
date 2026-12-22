@@ -2445,6 +2445,7 @@
     "ruleCount_other": "{{count}} regras",
     "previewAnonymization": "Pré-visualizar",
     "applyAnonymization": "Aplicar",
+    "maskingElsewhere": "{{org}} ainda está sendo mascarada: o progresso mostrado e “Parar a execução” são de {{org}}. Esta org poderá ser mascarada quando essa execução terminar.",
     "resumeAnonymization": "Retomar de onde parou",
     "resumeHint": "A execução de {{date}} parou antes do fim. Retomar mascara apenas o que ela deixou; Aplicar mascara de novo cada registro.",
     "resumeRefused": "Retomar não é oferecido para a última execução deste modelo. {{reason}}",
@@ -2831,8 +2832,8 @@
       "attestationFirst": "Salve primeiro o atestado: depois que o snapshot dele for excluído, este mascaramento não poderá mais ser verificado de novo nem desfeito.",
       "delete_one": "Excluir esta cópia",
       "delete_other": "Excluir estas {{count}} cópias",
-      "deleteConfirm_one": "Excluir esta cópia da org desta máquina? Os valores que ela guarda em claro somem de vez: um backup não poderá mais ser restaurado, nem se poderá retroceder a um ponto de verificação, nem desfazer um retrocesso a ele.",
-      "deleteConfirm_other": "Excluir estas {{count}} cópias da org desta máquina? Os valores que elas guardam em claro somem de vez: nenhum backup entre elas poderá mais ser restaurado, nem se poderá retroceder a nenhum desses pontos de verificação, nem desfazer um retrocesso a um deles.",
+      "deleteConfirm_one": "Excluir desta máquina esta cópia de {{org}}? Os valores que ela guarda em claro somem de vez: um backup não poderá mais ser restaurado, nem se poderá retroceder a um ponto de verificação, nem desfazer um retrocesso a ele.",
+      "deleteConfirm_other": "Excluir desta máquina estas {{count}} cópias de {{org}}? Os valores que elas guardam em claro somem de vez: nenhum backup entre elas poderá mais ser restaurado, nem se poderá retroceder a nenhum desses pontos de verificação, nem desfazer um retrocesso a um deles.",
       "checkpointsDeleted_one": "{{count}} ponto de verificação excluído desta máquina, com os diários dos seus retrocessos.",
       "checkpointsDeleted_other": "{{count}} pontos de verificação excluídos desta máquina, com os diários dos seus retrocessos."
     },

@@ -57,6 +57,14 @@ export function useBridgeQuery<T>(
      * (default `false`). See `UseMessageResponseOptions.acceptUncorrelated`.
      */
     acceptUncorrelated?: boolean;
+    /**
+     * Whether the answer held goes as soon as the payload changes (default
+     * `false`: it stays until the next one comes). For what is read of one
+     * org and drawn under its name: another org picked, the figures of the
+     * last one stood under the new name while its own were read, and for good
+     * when they could not be.
+     */
+    dropOnChange?: boolean;
   },
 ): BridgeQueryState<T> {
   const sendMessage = useSendMessage();
@@ -64,14 +72,16 @@ export function useBridgeQuery<T>(
   const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const skip = options?.skip ?? false;
   const errorType = options?.errorType ?? `${requestType.split(':')[0]}:error`;
+  const dropOnChange = options?.dropOnChange ?? false;
 
-  const { listen, data, loading, error, errorCode, setLoading, setError } = useMessageResponse<T>({
-    requestType,
-    responseType,
-    timeoutMs,
-    errorType,
-    acceptUncorrelated: options?.acceptUncorrelated,
-  });
+  const { listen, data, loading, error, errorCode, setLoading, setError, reset } =
+    useMessageResponse<T>({
+      requestType,
+      responseType,
+      timeoutMs,
+      errorType,
+      acceptUncorrelated: options?.acceptUncorrelated,
+    });
 
   // Stabilise sendMessage in a ref so it never triggers re-execution of the
   // query effect.  The underlying function identity may change when the
@@ -107,11 +117,18 @@ export function useBridgeQuery<T>(
   // Store the cleanup function from execute
   const cleanupRef = useRef<(() => void) | null>(null);
 
+  /** The payload the answer held was asked with; null before the first request. */
+  const askedKeyRef = useRef<string | null>(null);
+
   // Auto-execute on mount (unless skip is true)
   useEffect(() => {
     if (skip) {
       return;
     }
+    if (dropOnChange && askedKeyRef.current !== null && askedKeyRef.current !== payloadKey) {
+      reset();
+    }
+    askedKeyRef.current = payloadKey;
     cleanupRef.current?.();
     const cleanup = execute();
     cleanupRef.current = cleanup ?? null;
@@ -119,7 +136,7 @@ export function useBridgeQuery<T>(
       cleanup?.();
       cleanupRef.current = null;
     };
-  }, [execute, skip]);
+  }, [execute, skip, dropOnChange, payloadKey, reset]);
 
   const refetch = useCallback(() => {
     cleanupRef.current?.();
@@ -127,10 +144,17 @@ export function useBridgeQuery<T>(
     cleanupRef.current = cleanup ?? null;
   }, [execute]);
 
+  // The render that brings the new payload comes before the effect that asks:
+  // what is held is already of the last one, and the new one is on its way.
+  const stale = dropOnChange && askedKeyRef.current !== null && askedKeyRef.current !== payloadKey;
+
   // Same identity until something changes, so the query can be handed to a
   // memoised component without re-rendering it on every parent render.
   return useMemo(
-    () => ({ data, loading, error, errorCode, refetch }),
-    [data, loading, error, errorCode, refetch],
+    () =>
+      stale
+        ? { data: null, loading: !skip, error: null, errorCode: null, refetch }
+        : { data, loading, error, errorCode, refetch },
+    [stale, skip, data, loading, error, errorCode, refetch],
   );
 }

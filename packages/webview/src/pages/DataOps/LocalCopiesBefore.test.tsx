@@ -3,6 +3,8 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import '../../i18n';
 import type { LocalCopiesFound, LocalCopy } from '@sandforge/shared';
 import en from '../../i18n/locales/en.json';
+import { sandboxOrg } from '../../hooks/testing/hostDouble';
+import { useOrgStore } from '../../stores/useOrgStore';
 import { LocalCopiesBefore } from './LocalCopiesBefore';
 
 /** What `dataops:copies` answers, how it was asked, and its refetch. */
@@ -65,6 +67,7 @@ const EVERY_STORE: LocalCopiesFound = {
 
 describe('LocalCopiesBefore', () => {
   beforeEach(() => {
+    useOrgStore.setState({ orgs: [sandboxOrg('org-1', 'uat')], selectedOrgId: 'org-1' });
     found.data = null;
     found.asked.length = 0;
     found.refetch.mockClear();
@@ -98,7 +101,7 @@ describe('LocalCopiesBefore', () => {
     fireEvent.click(screen.getByTestId('dsr-backups-delete'));
     expect(mutations['backup:delete']?.mutate).not.toHaveBeenCalled();
     expect(screen.getByTestId('dsr-backups-delete-question').querySelector('p')?.textContent).toBe(
-      en.dataops.copies.deleteConfirm_other.replace('{{count}}', '3'),
+      en.dataops.copies.deleteConfirm_other.replace('{{count}}', '3').replace('{{org}}', 'uat'),
     );
     expect(screen.getByTestId('dsr-backups-delete-confirm').textContent).toBe(
       'Delete these 3 copies',

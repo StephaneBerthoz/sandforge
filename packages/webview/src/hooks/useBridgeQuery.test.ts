@@ -255,6 +255,75 @@ describe('useBridgeQuery', () => {
     expect(result.current.data).toEqual({ orgs: ['org-9'] });
   });
 
+  describe('once its payload changes', () => {
+    /** A read of one org, then of another, answered or refused. */
+    function readOf(options?: { dropOnChange?: boolean }) {
+      return renderHook(
+        ({ orgId }: { orgId: string }) =>
+          useBridgeQuery<{ of: string }>('monitor:refresh', { orgId }, options),
+        { initialProps: { orgId: 'org-a' } },
+      );
+    }
+
+    it('keeps the answer held until the next one, by default', () => {
+      const { result, rerender } = readOf();
+      act(() => replyToLastRequest('monitor:refresh:response', { of: 'org-a' }));
+
+      rerender({ orgId: 'org-b' });
+
+      expect(result.current.data).toEqual({ of: 'org-a' });
+      expect(result.current.loading).toBe(true);
+    });
+
+    it('drops it at once when asked to, and holds nothing when the new read fails', () => {
+      const seen: Array<{ of: string } | null> = [];
+      const { result, rerender } = renderHook(
+        ({ orgId }: { orgId: string }) => {
+          const query = useBridgeQuery<{ of: string }>(
+            'monitor:refresh',
+            { orgId },
+            { dropOnChange: true },
+          );
+          if (orgId === 'org-b') seen.push(query.data);
+          return query;
+        },
+        { initialProps: { orgId: 'org-a' } },
+      );
+      act(() => replyToLastRequest('monitor:refresh:response', { of: 'org-a' }));
+      expect(result.current.data).toEqual({ of: 'org-a' });
+
+      rerender({ orgId: 'org-b' });
+      expect(result.current.loading).toBe(true);
+      act(() => replyToLastRequest('monitor:error', { message: 'session expired' }));
+
+      expect(result.current.data).toBeNull();
+      expect(result.current.error).toBe('session expired');
+      // Not even in the one render that comes before the new request.
+      expect(seen.every((data) => data === null)).toBe(true);
+    });
+
+    it('drops the failure of the last payload with its answer', () => {
+      const { result, rerender } = readOf({ dropOnChange: true });
+      act(() => replyToLastRequest('monitor:error', { message: 'session expired' }));
+      expect(result.current.error).toBe('session expired');
+
+      rerender({ orgId: 'org-b' });
+
+      expect(result.current.error).toBeNull();
+      expect(result.current.loading).toBe(true);
+    });
+
+    it('keeps the answer while the same payload is read again', () => {
+      const { result } = readOf({ dropOnChange: true });
+      act(() => replyToLastRequest('monitor:refresh:response', { of: 'org-a' }));
+
+      act(() => result.current.refetch());
+
+      expect(result.current.data).toEqual({ of: 'org-a' });
+      expect(result.current.loading).toBe(true);
+    });
+  });
+
   it('should not update state after unmount', () => {
     const { result, unmount } = renderHook(() => useBridgeQuery<{ orgs: string[] }>('org:list'));
 

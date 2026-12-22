@@ -2445,6 +2445,7 @@
     "ruleCount_other": "{{count}} règles",
     "previewAnonymization": "Aperçu",
     "applyAnonymization": "Appliquer",
+    "maskingElsewhere": "{{org}} est encore en cours de masquage : la progression affichée et « Arrêter l'exécution » concernent {{org}}. Cette org pourra être masquée une fois cette exécution terminée.",
     "resumeAnonymization": "Reprendre là où il s’est arrêté",
     "resumeHint": "L’exécution du {{date}} s’est arrêtée avant la fin. Reprendre ne masque que ce qu’elle a laissé ; Appliquer masque de nouveau chaque enregistrement.",
     "resumeRefused": "Reprendre n’est pas proposé pour la dernière exécution de ce modèle. {{reason}}",
@@ -2831,8 +2832,8 @@
       "attestationFirst": "Enregistrez d'abord l'attestation : une fois son instantané supprimé, ce masquage ne peut plus être vérifié de nouveau ni annulé.",
       "delete_one": "Supprimer cette copie",
       "delete_other": "Supprimer ces {{count}} copies",
-      "deleteConfirm_one": "Supprimer cette copie de l'org de cette machine ? Les valeurs qu'elle contient en clair disparaissent définitivement : une sauvegarde ne peut plus être restaurée, on ne peut plus revenir à un point de contrôle, ni annuler un retour arrière vers lui.",
-      "deleteConfirm_other": "Supprimer ces {{count}} copies de l'org de cette machine ? Les valeurs qu'elles contiennent en clair disparaissent définitivement : aucune sauvegarde parmi elles ne peut plus être restaurée, on ne peut plus revenir à aucun de ces points de contrôle, ni annuler un retour arrière vers l'un d'eux.",
+      "deleteConfirm_one": "Supprimer de cette machine cette copie de {{org}} ? Les valeurs qu'elle contient en clair disparaissent définitivement : une sauvegarde ne peut plus être restaurée, on ne peut plus revenir à un point de contrôle, ni annuler un retour arrière vers lui.",
+      "deleteConfirm_other": "Supprimer de cette machine ces {{count}} copies de {{org}} ? Les valeurs qu'elles contiennent en clair disparaissent définitivement : aucune sauvegarde parmi elles ne peut plus être restaurée, on ne peut plus revenir à aucun de ces points de contrôle, ni annuler un retour arrière vers l'un d'eux.",
       "checkpointsDeleted_one": "{{count}} point de contrôle supprimé de cette machine, avec les journaux de ses retours arrière.",
       "checkpointsDeleted_other": "{{count}} points de contrôle supprimés de cette machine, avec les journaux de leurs retours arrière."
     },

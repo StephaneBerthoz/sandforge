@@ -2445,6 +2445,7 @@
     "ruleCount_other": "{{count}} Regeln",
     "previewAnonymization": "Vorschau",
     "applyAnonymization": "Anwenden",
+    "maskingElsewhere": "{{org}} wird noch maskiert: Der angezeigte Fortschritt und „Lauf stoppen“ gelten für {{org}}. Diese Org kann maskiert werden, sobald dieser Lauf beendet ist.",
     "resumeAnonymization": "Dort fortsetzen, wo er stoppte",
     "resumeHint": "Der Lauf vom {{date}} hat vor dem Ende gestoppt. Fortsetzen maskiert nur, was er übrig ließ; Anwenden maskiert jeden Datensatz erneut.",
     "resumeRefused": "Fortsetzen wird für den letzten Lauf dieser Vorlage nicht angeboten. {{reason}}",
@@ -2831,8 +2832,8 @@
       "attestationFirst": "Speichern Sie zuerst die Bescheinigung: Ist ihr Snapshot gelöscht, lässt sich diese Maskierung weder erneut prüfen noch rückgängig machen.",
       "delete_one": "Diese Kopie löschen",
       "delete_other": "Diese {{count}} Kopien löschen",
-      "deleteConfirm_one": "Diese Kopie der Org von diesem Rechner löschen? Die Werte, die sie im Klartext enthält, sind endgültig weg: Eine Sicherung lässt sich nicht mehr wiederherstellen, auf einen Prüfpunkt nicht mehr zurücksetzen, und ein Zurücksetzen darauf nicht mehr rückgängig machen.",
-      "deleteConfirm_other": "Diese {{count}} Kopien der Org von diesem Rechner löschen? Die Werte, die sie im Klartext enthalten, sind endgültig weg: Keine Sicherung darunter lässt sich mehr wiederherstellen, auf keinen Prüfpunkt mehr zurücksetzen, und kein Zurücksetzen darauf mehr rückgängig machen.",
+      "deleteConfirm_one": "Diese Kopie von {{org}} auf diesem Rechner löschen? Die Werte, die sie im Klartext enthält, sind endgültig weg: Eine Sicherung lässt sich nicht mehr wiederherstellen, auf einen Prüfpunkt nicht mehr zurücksetzen, und ein Zurücksetzen darauf nicht mehr rückgängig machen.",
+      "deleteConfirm_other": "Diese {{count}} Kopien von {{org}} auf diesem Rechner löschen? Die Werte, die sie im Klartext enthalten, sind endgültig weg: Keine Sicherung darunter lässt sich mehr wiederherstellen, auf keinen Prüfpunkt mehr zurücksetzen, und kein Zurücksetzen darauf mehr rückgängig machen.",
       "checkpointsDeleted_one": "{{count}} Prüfpunkt von diesem Rechner gelöscht, mit den Journalen seiner Zurücksetzungen.",
       "checkpointsDeleted_other": "{{count}} Prüfpunkte von diesem Rechner gelöscht, mit den Journalen ihrer Zurücksetzungen."
     },

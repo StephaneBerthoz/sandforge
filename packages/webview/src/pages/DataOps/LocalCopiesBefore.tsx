@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { orgDisplayName } from '@sandforge/shared';
 import type {
   BackupDeleteResult,
   CheckpointDeleteResponse,
@@ -9,6 +10,7 @@ import type {
 } from '@sandforge/shared';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
+import { useOrgStore } from '../../stores/useOrgStore';
 import { Button } from '../../components/ui/Button';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { dateTimeFormat, formatStoredDate } from '../../utils/formatters';
@@ -70,6 +72,8 @@ export const LocalCopiesBefore: React.FC<LocalCopiesBeforeProps> = ({
   const questionId = useId();
   const [confirming, setConfirming] = useState(false);
   const deleteButton = useRef<HTMLButtonElement>(null);
+  // Named in the question: "the org" said nothing of which one's copies go.
+  const org = useOrgStore((s) => s.orgs.find((candidate) => candidate.id === orgId));
 
   const found = useBridgeQuery<LocalCopiesFound>(
     'dataops:copies',
@@ -202,7 +206,10 @@ export const LocalCopiesBefore: React.FC<LocalCopiesBeforeProps> = ({
           <DeleteQuestion
             id={questionId}
             testId={`${testId}-delete`}
-            question={t('dataops.copies.deleteConfirm', { count: deletable.length })}
+            question={t('dataops.copies.deleteConfirm', {
+              count: deletable.length,
+              org: orgDisplayName(org, orgId),
+            })}
             confirmLabel={
               after === 'erasure'
                 ? t('dataops.dsr.deleteBackupsBefore', { count: deletable.length })

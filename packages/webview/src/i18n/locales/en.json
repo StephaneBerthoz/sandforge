@@ -2445,6 +2445,7 @@
     "ruleCount_other": "{{count}} rules",
     "previewAnonymization": "Preview",
     "applyAnonymization": "Apply",
+    "maskingElsewhere": "{{org}} is still being masked: the progress shown and “Stop the run” are for {{org}}. This org can be masked once that run ends.",
     "resumeAnonymization": "Resume where it stopped",
     "resumeHint": "The run of {{date}} stopped before the end. Resume masks only what it left; Apply masks every record again.",
     "resumeRefused": "Resume is not offered for the last run of this template. {{reason}}",
@@ -2831,8 +2832,8 @@
       "attestationFirst": "Save the attestation first: once its snapshot is deleted, this masking can no longer be verified again nor put back.",
       "delete_one": "Delete this copy",
       "delete_other": "Delete these {{count}} copies",
-      "deleteConfirm_one": "Delete this copy of the org from this machine? The values it holds unencrypted are gone for good: a backup can no longer be restored, a checkpoint rewound to, nor a rewind to it undone.",
-      "deleteConfirm_other": "Delete these {{count}} copies of the org from this machine? The values they hold unencrypted are gone for good: no backup among them can be restored any more, no checkpoint rewound to, no rewind to one undone.",
+      "deleteConfirm_one": "Delete this copy of {{org}} from this machine? The values it holds unencrypted are gone for good: a backup can no longer be restored, a checkpoint rewound to, nor a rewind to it undone.",
+      "deleteConfirm_other": "Delete these {{count}} copies of {{org}} from this machine? The values they hold unencrypted are gone for good: no backup among them can be restored any more, no checkpoint rewound to, no rewind to one undone.",
       "checkpointsDeleted_one": "{{count}} checkpoint deleted from this machine, with the journals of its rewinds.",
       "checkpointsDeleted_other": "{{count}} checkpoints deleted from this machine, with the journals of their rewinds."
     },
