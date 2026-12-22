@@ -42,21 +42,39 @@ export const CLAUDE_MCP_ADD_LINE = claudeMcpAddLineOf();
 /** The server's entry in a project's `.mcp.json`, as docs/mcp.md gives it. */
 export const MCP_JSON_SNIPPET = mcpJsonSnippetOf();
 
+type AgentOrg = Pick<SalesforceOrg, 'alias' | 'username' | 'orgType' | 'metadata' | 'staging'>;
+
+/** Whether SandForge writes to the org without a production org's guards. */
+function agentMayWrite(org: AgentOrg): boolean {
+  const tier = guardTierOf(org);
+  return tier === 'development' || tier === 'scratch';
+}
+
+/**
+ * Whether the panel names the org by its username, the CLI holding no alias
+ * for it: no call of an agent names it so, the server's `orgs` lists no org
+ * by a username, and has the person give it an alias the line would not hold.
+ */
+function namedByUsername(org: AgentOrg): boolean {
+  return org.alias === org.username || org.alias.includes('@');
+}
+
 /**
  * The org the copied lines hold the server to: the one selected in the panel,
  * when SandForge writes there without a production org's guards (a sandbox not
  * marked Staging, a scratch org, a Developer Edition org) and its alias is one
- * the server's `--write-orgs` reads. None otherwise: the lines then let the
- * agent write to any org but a production, as they always did, and the panel
- * says so. The server reads its list with the same pattern.
+ * the server's `--write-orgs` reads and an agent names. None otherwise: the
+ * lines then let the agent write to any org but a production, as they always
+ * did, and the panel says so. The server reads its list with the same pattern.
  */
-export function writeOrgOf(
-  org: Pick<SalesforceOrg, 'alias' | 'orgType' | 'metadata' | 'staging'> | undefined,
-): string | undefined {
-  if (org === undefined) return undefined;
-  const tier = guardTierOf(org);
-  if (tier !== 'development' && tier !== 'scratch') return undefined;
+export function writeOrgOf(org: AgentOrg | undefined): string | undefined {
+  if (org === undefined || !agentMayWrite(org) || namedByUsername(org)) return undefined;
   return SF_ALIAS_RE.test(org.alias) ? org.alias : undefined;
+}
+
+/** The username of the org selected, one the agent may write to that has no alias to hold the lines to. */
+export function unaliasedOf(org: AgentOrg | undefined): string | undefined {
+  return org !== undefined && agentMayWrite(org) && namedByUsername(org) ? org.username : undefined;
 }
 
 /** The guide to the server, at the address the README links it by. */
@@ -104,7 +122,9 @@ export interface AgentMcpSetupProps {
  */
 export const AgentMcpSetup: React.FC<AgentMcpSetupProps> = ({ testId }) => {
   const { t } = useTranslation();
-  const writeOrg = writeOrgOf(useOrgStore(selectSelectedOrg));
+  const selectedOrg = useOrgStore(selectSelectedOrg);
+  const writeOrg = writeOrgOf(selectedOrg);
+  const unaliased = unaliasedOf(selectedOrg);
   const line = claudeMcpAddLineOf(writeOrg);
   const snippet = mcpJsonSnippetOf(writeOrg);
   const [copied, setCopied] = useState<Copied>(null);
@@ -158,6 +178,11 @@ export const AgentMcpSetup: React.FC<AgentMcpSetupProps> = ({ testId }) => {
           >
             {t('sidePanel.agent.chooseOrgs')}
           </a>
+        </p>
+      )}
+      {unaliased !== undefined && (
+        <p className="text-[11px] text-text-secondary" data-testid={`${testId}-no-alias`}>
+          {t('sidePanel.agent.noAlias', { username: unaliased })}
         </p>
       )}
       <div className="flex flex-wrap items-center gap-1.5">

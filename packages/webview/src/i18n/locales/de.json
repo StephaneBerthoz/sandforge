@@ -6642,6 +6642,7 @@
       "writesTo": "Der Agent kann jede Org lesen, bei der Sie angemeldet sind; er schreibt nur in {{alias}}. Weitere fügen Sie durch Kommas getrennt hinzu.",
       "writesAny": "So kopiert, kann der Agent in jede Org schreiben, bei der Sie angemeldet sind, außer in eine Produktionsorg.",
       "chooseOrgs": "Orgs festlegen, in die er schreibt",
+      "noAlias": "Die ausgewählte Org hat keinen Alias, den der Agent nennen kann: Vergeben Sie einen mit sf alias set DEV={{username}} und fügen Sie dann --write-orgs DEV an den Befehl an.",
       "copied": "Kopiert",
       "docs": "So funktioniert es"
     },

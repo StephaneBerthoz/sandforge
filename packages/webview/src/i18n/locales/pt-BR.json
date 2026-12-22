@@ -6642,6 +6642,7 @@
       "writesTo": "O agente pode ler qualquer org em que você esteja conectado; ele só grava em {{alias}}. Adicione outras separadas por vírgulas.",
       "writesAny": "Do jeito que é copiado, o agente pode gravar em qualquer org em que você esteja conectado, exceto uma de produção.",
       "chooseOrgs": "Escolher as orgs em que ele grava",
+      "noAlias": "A org selecionada não tem nenhum alias que o agente possa nomear: defina um com sf alias set DEV={{username}} e depois adicione --write-orgs DEV ao comando.",
       "copied": "Copiado",
       "docs": "Como funciona"
     },

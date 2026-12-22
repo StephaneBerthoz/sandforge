@@ -164,6 +164,25 @@ describe('AgentMcpSetup', () => {
     expect(writeOrgOf(org({ alias: '-dev' }))).toBeUndefined();
   });
 
+  it('holds the server to no org the CLI holds no alias for, and says how to give it one', () => {
+    // The panel names such an org by its username, which no call of the agent names: the orgs
+    // tool lists no org by it, and asks the person for an alias the line would not hold.
+    expect(
+      writeOrgOf(org({ alias: 'dev@example.com', username: 'dev@example.com' })),
+    ).toBeUndefined();
+    expect(writeOrgOf(org({ alias: 'ci+dev@example.com' }))).toBeUndefined();
+    selected(org({ alias: 'dev@example.com', username: 'dev@example.com' }));
+    render(<AgentMcpSetup testId="agent" />);
+
+    expect(screen.getByTestId('agent-line').textContent).toBe(CLAUDE_MCP_ADD_LINE);
+    expect(screen.getByTestId('agent-no-alias').textContent).toBe(
+      'The selected org has no alias the agent can name: give it one with ' +
+        'sf alias set DEV=dev@example.com, then add --write-orgs DEV to the command.',
+    );
+    expect(screen.getByTestId('agent-writes-any')).toBeTruthy();
+    expect(screen.queryByTestId('agent-writes-to')).toBeNull();
+  });
+
   it("copies today's line when no org it may write to is selected, and links how to name one", () => {
     selected(org({ alias: 'PROD', orgType: 'Production', safetyTier: OrgSafetyTier.CRITICAL }));
     render(<AgentMcpSetup testId="agent" />);
@@ -178,10 +197,11 @@ describe('AgentMcpSetup', () => {
     );
     expect(read('docs/mcp.md')).toContain('\n## The orgs it writes to\n');
     expect(screen.queryByTestId('agent-writes-to')).toBeNull();
+    expect(screen.queryByTestId('agent-no-alias')).toBeNull();
   });
 
   it('gives the server an org list it reads back as the one org selected', () => {
-    for (const alias of ['DEV', 'ci+dev@example.com', 'my_sb.2']) {
+    for (const alias of ['DEV', 'ci+dev_1', 'my_sb.2']) {
       const args = argsOf(mcpJsonSnippetOf(alias));
       const list = args[args.indexOf('--write-orgs') + 1] ?? '';
 
