@@ -59,7 +59,7 @@ In Claude Code, the repository is a plugin marketplace too: the plugin starts th
 /plugin install sandforge@sandforge
 ```
 
-The package's manifest names the server for the MCP registry, `mcpName`, and the build writes its `server.json` beside it, at the version of the package.
+The package's manifest names the server for the MCP registry, `mcpName`, and the build writes its `server.json` beside it, at the version of the package. From 1.92.0, the workflow that publishes a release to npm then lists the server at that version in the [MCP registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.StephaneBerthoz/sandforge), as `io.github.StephaneBerthoz/sandforge`, which MCP clients and directories read.
 
 ## Commands
 

@@ -14,6 +14,9 @@
  *                                                                 real sf, installed in folders
  *                                                                 of its own (sf of the PATH
  *                                                                 by default)
+ *   node scripts/npm-package.mjs server-entry [<folder>]         the server's entry for the MCP
+ *                                                                 registry alone, as the build
+ *                                                                 writes it (packages/cli/dist)
  *
  * The package is assembled in a folder of its own and published from there:
  * `packages/cli/package.json` is a private workspace manifest that carries
@@ -26,8 +29,9 @@
  * reads first and `sandforge agents` prints, its lines at the version built.
  * The build writes `server.json` beside the manifest too, not packed: the
  * server's entry for the MCP registry, whose name the manifest gives as
- * `mcpName`. Publishing to the registry, from that folder once npm has the
- * version, is the maintainer's own act, as publishing to npm is.
+ * `mcpName`. A release tag publishes it, once npm has the version, by a job of
+ * the publishing workflow that writes it alone (`server-entry`), with no
+ * dependency installed.
  *
  * What the scripts say of how they are run assumes a checkout: their usage
  * lines read `pnpm exec tsx packages/extension/cli/sandforge-seed.ts`, the MCP
@@ -179,9 +183,10 @@ export const AGENTS_GUIDE_BYTES = 5 * 1024;
  * The entry of the server in the MCP registry, `packages/cli/server.json`:
  * its name, which the manifest gives as `mcpName` for the registry to take
  * the package for the server's, and everything but its version, which the
- * build writes into the package's folder (`serverEntry`). Publishing it, with
- * `mcp-publisher publish` from that folder once npm has the version, is the
- * maintainer's own act.
+ * build writes into the package's folder (`serverEntry`). The job `registry`
+ * of npm-publish.yml publishes it with `mcp-publisher publish` once npm has
+ * the version, from a folder `server-entry` writes it into: the registry
+ * reads nothing else there, and that job installs nothing.
  */
 export const SERVER_ENTRY = 'server.json';
 
@@ -189,6 +194,18 @@ export const SERVER_ENTRY = 'server.json';
 export function serverEntry(version, source = readJson(join(PACKAGE, SERVER_ENTRY))) {
   const { packages, ...head } = source;
   return { ...head, version, packages: packages.map((each) => ({ ...each, version })) };
+}
+
+/**
+ * Writes the registry's entry into `out`, at the version of the package, as
+ * the build does: what the registry's job publishes, with no build and so no
+ * dependency installed. Returns the file written.
+ */
+export function writeServerEntry(out = DEFAULT_OUT) {
+  mkdirSync(out, { recursive: true });
+  const file = join(out, SERVER_ENTRY);
+  writeFileSync(file, `${JSON.stringify(serverEntry(packageVersion()), null, 2)}\n`);
+  return file;
 }
 
 /** The scripts of `cli/` that start themselves, by the name `sandforge` takes: `seed`, `clone`… */
@@ -812,7 +829,7 @@ export async function build(out = DEFAULT_OUT) {
     ),
   );
   // Not packed: the registry reads it from this folder, as it is published from it.
-  writeFileSync(join(out, SERVER_ENTRY), `${JSON.stringify(serverEntry(version), null, 2)}\n`);
+  writeServerEntry(out);
   copyFileSync(join(root, 'LICENSE'), join(out, 'LICENSE'));
   writeFileSync(join(out, 'THIRD-PARTY-NOTICES.md'), thirdPartyNotices(result.metafile));
 
@@ -2841,6 +2858,13 @@ async function cli(argv) {
     );
     return 0;
   }
+  if (command === 'server-entry') {
+    const file = writeServerEntry(out);
+    console.log(
+      `Wrote the MCP registry's entry of sandforge ${packageVersion()} to ${relative(process.cwd(), file)}.`,
+    );
+    return 0;
+  }
   if (command === 'redirects') {
     const built = buildRedirects(positional[0] ? resolve(positional[0]) : REDIRECTS_OUT);
     console.log(
@@ -2869,7 +2893,7 @@ async function cli(argv) {
     return failed === 0 ? 0 : 1;
   }
   console.error(
-    'usage: node scripts/npm-package.mjs build|check|redirects|check-redirects|check-sf [<folder>] [--node <node>] [--sf <sf>]',
+    'usage: node scripts/npm-package.mjs build|check|redirects|check-redirects|check-sf|server-entry [<folder>] [--node <node>] [--sf <sf>]',
   );
   return 2;
 }

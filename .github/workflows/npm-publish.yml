@@ -13,7 +13,8 @@ name: npm package
 #
 # On npmjs.com the package names this repository, this file (npm-publish.yml)
 # and the environment `npm` as its trusted publisher; the environment is where
-# a maintainer approves each publish.
+# a maintainer approves each publish. Once npm holds the version, the job
+# `registry` lists the MCP server at that version in the MCP registry.
 
 on:
   push:
@@ -198,3 +199,87 @@ jobs:
             fi
             npm publish "$folder" --provenance --access public
           done
+
+  # The server's entry in the MCP registry, the catalogue MCP clients and the
+  # directories that copy it read, published once npm holds the version it
+  # names, by the OIDC token GitHub issues this job, with no credential. A
+  # job of its own, out of the environment `npm`: the registry's publisher, a
+  # binary of a third party, never runs where npm would take the token, and a
+  # refusal of the registry, still a preview, leaves npm's release as it is.
+  # It runs no dependency of the repository: Node, the script that writes the
+  # entry, and the publisher, pinned and verified.
+  registry:
+    needs: publish
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # The OIDC token the registry exchanges for the namespace of the
+      # repository's owner, io.github.<owner>/.
+      id-token: write
+    env:
+      # Raised by hand, to a release whose signature the step below verifies.
+      MCP_PUBLISHER_VERSION: v1.8.41
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Write the server's entry at the version of the package
+        run: node scripts/npm-package.mjs server-entry packages/cli/dist
+
+      # A version the registry lists (by an earlier run of this job) is left
+      # as it is: the registry refuses to take it again.
+      - name: The registry does not list this version yet
+        id: listed
+        run: |
+          NAME=$(node -p "require('./packages/cli/dist/server.json').name")
+          VERSION=$(node -p "require('./packages/cli/dist/server.json').version")
+          STATUS=$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            "https://registry.modelcontextprotocol.io/v0.1/servers/${NAME//\//%2F}/versions/$VERSION")
+          case "$STATUS" in
+            200)
+              echo "::notice::$NAME $VERSION is already in the MCP registry: nothing to publish"
+              echo "listed=true" >> "$GITHUB_OUTPUT"
+              ;;
+            404) echo "listed=false" >> "$GITHUB_OUTPUT" ;;
+            *)
+              echo "::error::the MCP registry answered $STATUS for $NAME $VERSION"
+              exit 1
+              ;;
+          esac
+
+      - name: Install cosign
+        if: ${{ steps.listed.outputs.listed == 'false' }}
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      # The archive the registry's own release workflow built and signed, at
+      # the pinned tag, never the release called latest.
+      - name: Download and verify mcp-publisher
+        if: ${{ steps.listed.outputs.listed == 'false' }}
+        run: |
+          set -euo pipefail
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+
+      - name: Sign in to the MCP registry
+        if: ${{ steps.listed.outputs.listed == 'false' }}
+        run: ./mcp-publisher login github-oidc
+
+      # The registry reads the npm package the entry names, and its mcpName:
+      # the publisher waits for npm to serve the version just published.
+      - name: Publish to the MCP registry
+        if: ${{ steps.listed.outputs.listed == 'false' }}
+        run: ./mcp-publisher publish packages/cli/dist/server.json

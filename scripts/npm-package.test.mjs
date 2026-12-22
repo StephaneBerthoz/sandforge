@@ -24,7 +24,8 @@
  * Run: node --test scripts/npm-package.test.mjs
  */
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -365,6 +366,87 @@ test('a run dispatched by hand checks every leg and never publishes: publishing 
   assert.match(publish, /^ {4}environment: npm$/m);
   assert.match(publish, /^ {4}needs: bin$/m);
   assert.match(workflow, /^ {2}push:\n {4}tags: \['v\*'\]$/m);
+});
+
+test('a release tag lists the server in the MCP registry once npm holds it, by a job of its own that runs no dependency and a pinned, verified publisher', () => {
+  const workflow = readFileSync(join(root, '.github', 'workflows', 'npm-publish.yml'), 'utf8');
+  const start = workflow.indexOf('\n  registry:');
+  assert.notEqual(start, -1, 'no job lists the server in the MCP registry');
+  assert.ok(start > workflow.indexOf('\n  publish:'), 'the registry job comes before npm’s');
+  const job = workflow.slice(start);
+  // After npm, on the tag only: the registry reads the npm version it names,
+  // and a run dispatched by hand publishes nothing.
+  assert.match(job, /^ {4}needs: publish$/m);
+  assert.match(
+    job,
+    /^ {4}if: \$\{\{ github\.event_name == 'push' && startsWith\(github\.ref, 'refs\/tags\/v'\) \}\}$/m,
+  );
+  // Out of the environment npm takes its token in: the third party's binary
+  // never runs where npm can be published, and a refusal leaves npm's release.
+  assert.doesNotMatch(job, /environment:/, 'the publisher runs in the environment of npm');
+  assert.match(job, /^ {6}id-token: write$/m);
+  assert.doesNotMatch(
+    job,
+    /pnpm|npm install|npm ci|secrets\./,
+    'the registry job installs or reads a secret',
+  );
+  // The entry alone, at the version of the package, as the build writes it.
+  assert.match(job, /node scripts\/npm-package\.mjs server-entry packages\/cli\/dist/);
+  // A pinned publisher, verified against the registry's own release workflow.
+  const pinned = /^ {6}MCP_PUBLISHER_VERSION: (\S+)$/m.exec(job)?.[1];
+  assert.match(pinned ?? '', /^v\d+\.\d+\.\d+$/, 'the publisher is not pinned to a release');
+  assert.doesNotMatch(job, /releases\/latest/);
+  assert.match(job, /releases\/download\/\$\{MCP_PUBLISHER_VERSION\}/);
+  const verified = job.indexOf('cosign verify-blob');
+  assert.ok(verified !== -1, 'the publisher is run unverified');
+  assert.match(
+    job,
+    /--certificate-identity "https:\/\/github\.com\/modelcontextprotocol\/registry\/\.github\/workflows\/release\.yml@refs\/tags\/\$\{MCP_PUBLISHER_VERSION\}"/,
+  );
+  assert.match(job, /--certificate-oidc-issuer "https:\/\/token\.actions\.githubusercontent\.com"/);
+  const extracted = job.indexOf('tar xzf');
+  const login = job.indexOf('./mcp-publisher login github-oidc');
+  const published = job.indexOf('./mcp-publisher publish packages/cli/dist/server.json');
+  assert.ok(verified < extracted && extracted < login && login < published, 'out of order');
+  // A version already listed ends the job on a notice, and an answer that is
+  // neither stops it.
+  assert.match(
+    job,
+    /::notice::\$NAME \$VERSION is already in the MCP registry: nothing to publish/,
+  );
+  assert.match(job, /404\) echo "listed=false"/);
+  assert.match(job, /::error::the MCP registry answered/);
+  const steps = job.split('\n      - ').slice(1);
+  for (const word of [
+    'cosign-installer',
+    'cosign verify-blob',
+    'login github-oidc',
+    'mcp-publisher publish',
+  ]) {
+    const step = steps.find((each) => each.includes(word));
+    assert.ok(step, `no step runs ${word}`);
+    assert.ok(
+      step.includes("if: ${{ steps.listed.outputs.listed == 'false' }}"),
+      `${word} runs on a version already listed`,
+    );
+  }
+});
+
+test('server-entry writes the entry the build writes, alone, at the version of the package', () => {
+  const out = join(folder, 'entry-only');
+  const run = spawnSync(
+    process.execPath,
+    [join(root, 'scripts', 'npm-package.mjs'), 'server-entry', out],
+    {
+      encoding: 'utf8',
+    },
+  );
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(readdirSync(out), ['server.json']);
+  assert.equal(
+    readFileSync(join(out, 'server.json'), 'utf8'),
+    readFileSync(join(built.out, 'server.json'), 'utf8'),
+  );
 });
 
 test('the guides give the package first and the checkout second, at the Node the package runs on', () => {
