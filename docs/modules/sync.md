@@ -393,9 +393,10 @@ Before execution, the Review step shows:
   sandbox refresh forgets the stored points.
 - **One session at a time** -- It runs in the extension, not in the panel:
   closing the panel does not stop it, reopening the tab finds it, Live
-  Operations lists it and its Cancel stops it. A connection the org closes --
-  an expired session -- is reopened from the stored points, three times at
-  most, before the session stops in error with the org's answer.
+  Operations lists it and its Cancel stops it. A second start is refused
+  while a session runs, or while one is being started. A connection the org
+  closes -- an expired session -- is reopened from the stored points, three
+  times at most, before the session stops in error with the org's answer.
 - The feed says what became of each change: written, not written (with the
   target's refusal), watched only, target edit kept, held for a decision,
   deletion left alone, or the session's own write coming back. A change the org

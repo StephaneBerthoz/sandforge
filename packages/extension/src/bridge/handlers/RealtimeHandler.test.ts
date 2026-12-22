@@ -454,6 +454,36 @@ describe('RealtimeHandler', () => {
     expect(String(second.payload.error)).toContain('already running');
   });
 
+  it('opens one session for two starts asked together, and Stop leaves none writing', async () => {
+    const { handler, access, transport, writes, ofType } = setup();
+
+    await Promise.all([handler.handle(start()), handler.handle(start())]);
+
+    expect(access.openTransport).toHaveBeenCalledTimes(1);
+    const answers = ofType('realtime:started').map((m) => m.payload);
+    expect(answers.map((payload) => payload.success).sort()).toEqual([false, true]);
+    expect(String(answers.find((payload) => !payload.success)?.error)).toContain(
+      'already being started',
+    );
+    const sessionId = String(answers.find((payload) => payload.success)?.sessionId);
+    await handler.handle(request('realtime:stop', { sessionId }));
+    expect(ofType('realtime:stopped')[0].payload.success).toBe(true);
+    expect(transport.transport.disconnect).toHaveBeenCalledTimes(1);
+    expect(writes).toEqual([]);
+  });
+
+  it('gives the place back when a start is refused: the next one runs', async () => {
+    const { handler, access, ofType } = setup();
+    vi.mocked(access.reader).mockImplementationOnce(() => {
+      throw new Error('expired access/refresh token');
+    });
+
+    await handler.handle(start());
+    await handler.handle(start());
+
+    expect(ofType('realtime:started').map((m) => m.payload.success)).toEqual([false, true]);
+  });
+
   it('writes nothing to a production org the guard will not let it write to', async () => {
     const { handler, access, ofType } = setup({ orgType: 'Production' });
 

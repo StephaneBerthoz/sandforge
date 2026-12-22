@@ -244,6 +244,8 @@ interface RunningSession {
  */
 export class RealtimeHandler implements DomainHandler {
   private current: RunningSession | undefined;
+  /** A start under way, which holds the one session's place while Production Guard asks. */
+  private starting = false;
   private lastMetrics: RealTimeSyncMetrics | null = null;
   private registry: BackgroundOperationRegistry | undefined;
   /** The Monitor's Live Operations, which list a session while it runs, with its Cancel. */
@@ -548,7 +550,17 @@ export class RealtimeHandler implements DomainHandler {
       );
       return;
     }
+    // Two starts asked while the guard was consulted each opened a session:
+    // the host kept the second, and Stop left the first one writing.
+    if (this.starting) {
+      refuse(
+        'A real-time session is already being started: answer what it asks, or wait until it ' +
+          'runs, then stop it before starting another.',
+      );
+      return;
+    }
 
+    this.starting = true;
     try {
       const plans = parsed.apply.map((apply) =>
         applyPlanFor(apply, (configId) => this.syncConfigs.load(configId), parsed, {
@@ -759,6 +771,8 @@ export class RealtimeHandler implements DomainHandler {
       );
     } catch (err: unknown) {
       refuse(extractErrorMessage(err));
+    } finally {
+      this.starting = false;
     }
   }
 
