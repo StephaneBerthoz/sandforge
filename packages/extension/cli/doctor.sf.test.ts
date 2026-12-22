@@ -47,7 +47,7 @@ describe('sandforge doctor, against an sf that is a process of its own', () => {
   /** Run the report with `sf` the stub of `body`, or none when `body` is undefined. */
   async function doctor(
     body: string | undefined,
-    options: { json?: boolean; terminal?: boolean; sfTimeoutMs?: number } = {},
+    options: { json?: boolean; terminal?: boolean; sfTimeoutMs?: number; org?: string } = {},
   ): Promise<number> {
     const bin = join(folder, 'bin');
     if (body === undefined) {
@@ -58,7 +58,7 @@ describe('sandforge doctor, against an sf that is a process of its own', () => {
     }
     vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(folder, 'journal'));
     return runDoctor(
-      { json: options.json ?? false },
+      { json: options.json ?? false, ...(options.org !== undefined ? { org: options.org } : {}) },
       {
         version: '1.92.0',
         env: process.env,
@@ -141,6 +141,40 @@ describe('sandforge doctor, against an sf that is a process of its own', () => {
     expect(answer().orgs?.production).toBe(1);
     const printed = `${answered.join('')}\n${said.join('\n')}`;
     for (const secret of PRIVATE) expect(printed).not.toContain(secret);
+  });
+
+  it('names a new scratch org for one Salesforce deleted, read as sf shows it, and no sign-in', async () => {
+    const scratch = {
+      alias: 'feature-1',
+      username: 'test-abc@example.com',
+      orgId: '00D000000000004AAA',
+      instanceUrl: 'https://feature-1.scratch.my.salesforce.com',
+      devHubUsername: 'hub@example.com',
+    };
+    const display = {
+      status: 0,
+      result: {
+        id: scratch.orgId,
+        username: scratch.username,
+        instanceUrl: scratch.instanceUrl,
+        devHubId: '00D000000000009AAA',
+        expirationDate: '2020-01-31',
+        status: 'Active',
+      },
+    };
+    const code = await doctor(
+      `${VERSION} ${listing({ status: 0, result: { scratchOrgs: [scratch] } })} ` +
+        `if (line.startsWith('org display')) print(${JSON.stringify(display)});`,
+      { json: true, org: scratch.alias },
+    );
+
+    expect(code).toBe(1);
+    const org = answer().checks.find((line) => line.check === 'org');
+    expect(org?.said).toMatch(/^The scratch org '<alias>' expired on 2020-01-31: /);
+    expect(org?.fix).toBe('sf org create scratch --edition developer --alias <alias>');
+    const printed = `${answered.join('')}\n${said.join('\n')}`;
+    expect(printed).not.toContain('sf org login');
+    for (const secret of Object.values(scratch)) expect(printed).not.toContain(secret);
   });
 
   it('ends on a seed dry run into the one Developer Edition org, by its alias on a terminal', async () => {

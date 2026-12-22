@@ -23,6 +23,8 @@ import { constants as fsConstants } from 'node:fs';
 import { access, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { SF_CLI_INSTALL_URL } from '@sandforge/shared';
+import { isAuthError } from '../src/core/common/isAuthError.js';
+import { isNetworkError } from '../src/core/common/isNetworkError.js';
 import { SfNoAnswerError } from '../src/core/connection/SfNoAnswerError.js';
 import {
   WATCHED_VARIABLES,
@@ -41,6 +43,7 @@ import {
 import { DONE_EXIT, FAILED_EXIT } from './exitCodes.js';
 import { commandOf, doctorCommand, typedWord } from './invocation.js';
 import { JOURNAL_DIR_VARIABLE, journalDirOf } from './journalDir.js';
+import { ORG_UNKNOWN, SESSION_REFUSED, SF_MISSING, SF_SILENT, SF_TIMEOUT } from './jsonFailure.js';
 import {
   cliOrgsOf,
   documentOf as orgListDocumentOf,
@@ -687,22 +690,40 @@ async function orgLine(
       ` ${doctorSentence()}`,
       '',
     );
-    const code = (err as { code?: unknown } | null)?.code;
-    const fix =
-      code === 'SF_MISSING'
-        ? INSTALL_SF
-        : code === 'SF_SILENT' || code === 'SF_TIMEOUT'
-          ? 'See the line of sf above.'
-          : `sf org login web --alias ${shown ? typedWord(alias) : '<alias>'}`;
     return {
       line: {
         check: 'org',
         status: 'fix',
         said: fitToPaste(firstLineOf(message) ?? message, hidden).slice(0, 400),
-        fix,
+        fix: orgFixOf(err, message, shown ? typedWord(alias) : '<alias>'),
       },
     };
   }
+}
+
+/** What deals with an org `--org` could not read: a sign-in only for a session it refused. */
+function orgFixOf(err: unknown, message: string, aliasWord: string): string {
+  const code = (err as { code?: unknown } | null)?.code;
+  const signIn = `sf org login web --alias ${aliasWord}`;
+  if (code === SF_MISSING) return INSTALL_SF;
+  // sf said its version before the org was read: what it did not say is the org's.
+  if (code === SF_SILENT || code === SF_TIMEOUT) {
+    return `Run "sf org display --target-org ${aliasWord} --json" in a terminal to see why.`;
+  }
+  // A sign-in goes through the network that did not reach the org.
+  if (isNetworkError(err)) {
+    return (
+      'Run this again once the org answers: behind a proxy, sf and SandForge go through the one ' +
+      'HTTPS_PROXY names, and the line of the variables above says whether it is set.'
+    );
+  }
+  if (isAuthError(err) || code === ORG_UNKNOWN || code === SESSION_REFUSED) return signIn;
+  // Otherwise the way out the message names: Salesforce deletes a scratch org that expired.
+  if (message.includes('"sf org create scratch"')) {
+    return `sf org create scratch --edition developer --alias ${aliasWord}`;
+  }
+  if (/"sf org login\b/.test(message)) return signIn;
+  return 'Deal with what sf or the org said above, then run this again.';
 }
 
 /** The kinds the next line fills an org of: one a person makes to try things in. */

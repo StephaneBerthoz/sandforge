@@ -12,7 +12,7 @@ import {
   type DoctorLine,
 } from './doctor.js';
 import { commandOf } from './invocation.js';
-import { ORG_UNKNOWN, SESSION_REFUSED } from './jsonFailure.js';
+import { ORG_UNKNOWN, SESSION_REFUSED, SF_TIMEOUT } from './jsonFailure.js';
 import type { OrgListRun } from './mcpOrientation.js';
 import { SfSessionError, doctorSentence, sfDisplayFailure } from './sfFailure.js';
 
@@ -557,6 +557,92 @@ describe('sandforge doctor', () => {
         const printed = `${answered.join('')}\n${said.join('\n')}`;
         for (const secret of [...PRIVATE, 'acme-corp']) expect(printed).not.toContain(secret);
       }
+    });
+
+    /** The line `--org` gave of an org whose read failed with `failure`, under --json. */
+    async function orgFailing(failure: Error): Promise<DoctorLine | undefined> {
+      said = [];
+      answered = [];
+      await runDoctor(
+        { json: true, org: UAT.alias },
+        deps({
+          readOrg: async () => {
+            throw failure;
+          },
+        }),
+      );
+      return answer().checks.find((line) => line.check === 'org');
+    }
+
+    it('sends an org it could not reach back to the network, where a sign-in changes nothing', async () => {
+      const host = new URL(UAT.instanceUrl).host;
+      for (const failure of [
+        Object.assign(new Error(`connect ETIMEDOUT ${host}:443`), { code: 'ETIMEDOUT' }),
+        new SfSessionError(
+          UAT.alias,
+          `sf could not show ${UAT.alias}: Error authenticating with the refresh token due ` +
+            `to: getaddrinfo ENOTFOUND ${host}`,
+          SESSION_REFUSED,
+        ),
+      ]) {
+        const line = await orgFailing(failure);
+        expect(line?.status).toBe('fix');
+        expect(line?.fix).toBe(
+          'Run this again once the org answers: behind a proxy, sf and SandForge go through the ' +
+            'one HTTPS_PROXY names, and the line of the variables above says whether it is set.',
+        );
+        expect(answer().next.line).toBe(line?.fix);
+      }
+    });
+
+    it('names a new scratch org for one Salesforce deleted, which no sign-in brings back', async () => {
+      const line = await orgFailing(
+        new Error(
+          `The scratch org '${UAT.alias}' expired on 2020-01-31: Salesforce deletes a scratch ` +
+            'org when it expires, and no sign-in brings it back. Create a new one ("sf org ' +
+            'create scratch") and give its alias.',
+        ),
+      );
+      expect(line?.fix).toBe('sf org create scratch --edition developer --alias <alias>');
+    });
+
+    it('signs in again where the message itself sends to a sign-in, as one with no usable token does', async () => {
+      const line = await orgFailing(
+        new Error(
+          `The Salesforce CLI showed no usable access token for alias '${UAT.alias}'. Sign in ` +
+            `again with "sf org login web --alias ${UAT.alias}" where a browser opens.`,
+        ),
+      );
+      expect(line?.fix).toBe('sf org login web --alias <alias>');
+    });
+
+    it('sends an sf that did not answer for the org to its display, the line of sf above being fine', async () => {
+      const line = await orgFailing(
+        new SfSessionError(
+          UAT.alias,
+          `sf did not answer within 30 s — check the Salesforce CLI. Run "sf org display ` +
+            `--target-org ${UAT.alias} --json" in a terminal.`,
+          SF_TIMEOUT,
+        ),
+      );
+      expect(answer().checks.find((each) => each.check === 'sf')?.status).toBe('ok');
+      expect(line?.fix).toBe(
+        'Run "sf org display --target-org <alias> --json" in a terminal to see why.',
+      );
+    });
+
+    it('signs in to nothing for a failure it cannot tell apart, and leaves it to what was said', async () => {
+      const line = await orgFailing(
+        Object.assign(new Error('REQUEST_LIMIT_EXCEEDED: TotalRequests Limit exceeded.'), {
+          errorCode: 'REQUEST_LIMIT_EXCEEDED',
+        }),
+      );
+      expect(line).toEqual({
+        check: 'org',
+        status: 'fix',
+        said: 'REQUEST_LIMIT_EXCEEDED: TotalRequests Limit exceeded.',
+        fix: 'Deal with what sf or the org said above, then run this again.',
+      });
     });
 
     it('names the alias sf does not know on a terminal, with the line that adds it', async () => {
