@@ -1,6 +1,6 @@
 # Environments as code: `sandforge.yaml`
 
-A `sandforge.yaml` committed with your project says what records an environment needs: so many accounts, so many contacts under each. `sandforge env`, one of the [command-line scripts](../ci-examples/README.md), applies it to an org: `plan` says what it would create, keep, replace and take back, `apply` does it, `destroy` takes it back into the recycle bin, and between them a **state** on your machine says what was applied to which org. Applied again, it writes nothing; changed, it replaces what changed.
+A `sandforge.yaml` committed with your project says what records an environment needs: so many accounts, so many contacts under each. `sandforge env`, one of the [command-line scripts](../ci-examples/README.md), applies it to an org: `plan` says what it would create, keep, replace and take back, and ends on the `apply` line that does it, or on what would refuse it, `apply` does it, `destroy` takes it back into the recycle bin, and between them a **state** on your machine says what was applied to which org. Applied again, it writes nothing; changed, it replaces what changed.
 
 It writes nothing to an org itself. Each resource of the file is applied by its script -- `sandforge seed` for a seed resource, `sandforge clone` for a forge resource, `sandforge frozen` for a frozen resource, `sandforge dataops` for a mask resource, `sandforge users` for a users resource, `sandforge checkpoint replay` for a replay resource --, run in a process of its own with `--json`, and taken back by that script's own removal, a masking excepted, which is never undone: every guard, gate and run file of the script holds unchanged, and what `sandforge env` adds is what no run knows -- the file, the order, the state, and refusals of its own. The checkpoints a file asks are taken, compared with and rewound to by `sandforge checkpoint`, the same way.
 
@@ -231,6 +231,10 @@ totals: 2 to create, 0 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
 API requests: about 41, 14000 left; not counted: the requests of the run of claims, which its script does not estimate, what followers draws from the records claims writes first
 data storage: about 0.02 MB, 5 MB left
 warning: this machine keeps no state of claims-flow on pool-1: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice
+
+Plan: nothing was written to pool-1.
+A real run would go. To run it:
+  pnpm exec tsx packages/extension/cli/sandforge-env.ts apply --file ../claims-flow/sandforge.yaml --org pool-1
 ```
 
 The dataset is read first, and held to its pin; the load's dry run counts what it would insert, as the **Load** tab's preview counts it. Applied:
@@ -281,6 +285,9 @@ state: kept on this machine, serial 4
 totals: 0 to create, 0 to replace, 0 to delete, 1 kept, 1 drifted, 0 blocked
 API requests: about 0, 14000 left
 data storage: about 0 MB, 5 MB left
+
+Plan: nothing was written to pool-1.
+An apply would change nothing: pool-1 holds the environment as the file says.
 $ echo $?
 3
 ```
@@ -308,6 +315,9 @@ totals: 0 to create, 0 to replace, 0 to delete, 1 kept, 0 drifted, 1 blocked
 API requests: about 0, 14000 left
 data storage: about 0 MB, 5 MB left
 an apply now would be refused (RESOURCE_BLOCKED): A resource is blocked, and the apply refuses before its first write: claims (its dataset at /home/dev/datasets/claims has the digest sha256:c974d7172f004402b9101fc85cb74a65ab54bec2a71f82e693d3b554e975633e, and the file pins sha256:5a4160a5f7b1e116b0367fc2bd1ce2ff3d8720910092aedb6b658fb65db83c5b: it is not the dataset the file was reviewed with. Point the path at that one, or pin this digest once this dataset is reviewed)
+
+Plan: nothing was written to pool-1.
+A real run would be refused, 1 reason, said above: RESOURCE_BLOCKED.
 ```
 
 Blocked, both digests named: an apply refuses before its first write.
@@ -378,6 +388,10 @@ state: kept on this machine, serial 12
 totals: 0 to create, 1 to replace, 0 to delete, 1 kept, 0 drifted, 0 blocked
 API requests: about 41, 14000 left; not counted: the removal of the runs of followers
 data storage: about 0.01 MB, 5 MB left
+
+Plan: nothing was written to pool-1.
+A real run would go. To run it:
+  pnpm exec tsx packages/extension/cli/sandforge-env.ts apply --file ../claims-flow/sandforge.yaml --org pool-1
 ```
 
 The accounts are known now: three, so three contacts, exactly, one under each. `claims` is kept.
@@ -434,6 +448,9 @@ totals: 1 to create, 0 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
 API requests: about 0, 14000 left; not counted: the requests of the run of customers, which its script does not estimate
 data storage: about 0 MB, 5 MB left
 an apply now would be refused (NO_STATE): This machine keeps no state of uat-masked on uat: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice. On a sandbox that lives on, apply asks --accept-no-state to go ahead: restore the journal directory of the apply before it, or give the flag. Nothing was written.
+
+Plan: nothing was written to uat.
+A real run would be refused, 1 reason, said above: NO_STATE.
 ```
 
 On a sandbox the machine keeps no state of, the apply asks `--accept-no-state`:
@@ -474,6 +491,9 @@ state: kept on this machine, serial 2
 totals: 0 to create, 0 to replace, 0 to delete, 1 kept, 0 drifted, 0 blocked
 API requests: about 0, 14000 left
 data storage: about 0 MB, 5 MB left
+
+Plan: nothing was written to uat.
+An apply would change nothing: uat holds the environment as the file says.
 $ echo $?
 0
 ```
@@ -492,6 +512,9 @@ state: kept on this machine, serial 2
 totals: 0 to create, 0 to replace, 0 to delete, 0 kept, 1 drifted, 0 blocked
 API requests: about 0, 14000 left
 data storage: about 0 MB, 5 MB left
+
+Plan: nothing was written to uat.
+An apply would change nothing: uat holds the environment as the file says.
 $ echo $?
 3
 $ sandforge env apply --file ../uat-masked/sandforge.yaml --org uat --yes --replace-drifted
@@ -569,6 +592,9 @@ totals: 0 to create, 0 to replace, 0 to delete, 0 kept, 0 drifted, 1 blocked
 API requests: about 0, 14000 left; not counted: the requests of the run of customers, which its script does not estimate
 data storage: about 0 MB, 5 MB left
 an apply now would be refused (RESOURCE_BLOCKED): A resource is blocked, and the apply refuses before its first write: customers (its own dry run says a real run would be refused: Contact.Nickname__c: the org has no such field, or field-level security hides it from this user — a run is refused and masks nothing (give the user read and edit access to it, or take it out of the template))
+
+Plan: nothing was written to uat.
+A real run would be refused, 1 reason, said above: RESOURCE_BLOCKED.
 ```
 
 ### A users resource
@@ -631,6 +657,9 @@ data storage: about 0 MB, 5 MB left
 emails to people: 2, which the line accepts with --accept-user-emails
 warning: uat: listed by its My Domain
 an apply now would be refused (NO_STATE): This machine keeps no state of uat-testers on uat: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice. On a sandbox that lives on, apply asks --accept-no-state to go ahead: restore the journal directory of the apply before it, or give the flag. Nothing was written.
+
+Plan: nothing was written to uat.
+A real run would be refused, 1 reason, said above: NO_STATE.
 ```
 
 The emails are said, and only the line accepts them:
@@ -706,6 +735,9 @@ totals: 0 to create, 0 to replace, 0 to delete, 1 kept, 0 drifted, 0 blocked
 API requests: about 0, 14000 left
 data storage: about 0 MB, 5 MB left
 warning: uat: listed by its My Domain
+
+Plan: nothing was written to uat.
+An apply would change nothing: uat holds the environment as the file says.
 $ echo $?
 0
 ```
@@ -725,6 +757,9 @@ totals: 0 to create, 0 to replace, 0 to delete, 0 kept, 1 drifted, 0 blocked
 API requests: about 0, 14000 left
 data storage: about 0 MB, 5 MB left
 warning: uat: listed by its My Domain
+
+Plan: nothing was written to uat.
+An apply would change nothing: uat holds the environment as the file says.
 $ echo $?
 3
 ```
@@ -832,6 +867,10 @@ totals: 2 to create, 0 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
 API requests: about 81, 14000 left; not counted: what contacts draws from the records accounts writes first
 data storage: about 0.02 MB, 5 MB left
 warning: this machine keeps no state of case-flow on pool-1: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice
+
+Plan: nothing was written to pool-1.
+A real run would go. To run it:
+  pnpm exec tsx packages/extension/cli/sandforge-env.ts apply --file ../case-flow/sandforge.yaml --org pool-1
 ```
 
 It writes nothing, to the org or to the state. Each resource to write is dry-run by the seed; each one applied before is read back from the org by the seed's removal preview, which deletes nothing. Per resource, one action:
@@ -959,6 +998,9 @@ state: kept on this machine, serial 4
 totals: 0 to create, 0 to replace, 0 to delete, 1 kept, 1 drifted, 0 blocked
 API requests: about 0, 14000 left
 data storage: about 0 MB, 5 MB left
+
+Plan: nothing was written to pool-1.
+An apply would change nothing: pool-1 holds the environment as the file says.
 $ echo $?
 3
 ```
@@ -1138,6 +1180,9 @@ totals: 0 to create, 0 to replace, 0 to delete, 1 kept, 1 drifted, 0 blocked
 API requests: about 0, 14000 left
 data storage: about 0 MB, 5 MB left
 the whole org against the checkpoint after the last apply (ck-20261025-090330-a1b2): differs, 1 to delete · 1 to give back · 0 to bring back
+
+Plan: nothing was written to pool-1.
+An apply would change nothing: pool-1 holds the environment as the file says.
 $ echo $?
 3
 ```
@@ -1198,6 +1243,9 @@ totals: 0 to create, 0 to replace, 0 to delete, 2 kept, 0 drifted, 0 blocked
 API requests: about 0, 14000 left
 data storage: about 0 MB, 5 MB left
 the whole org against the checkpoint after the last apply (ck-20261025-090330-a1b2): nothing differs among the objects and fields it compares
+
+Plan: nothing was written to pool-1.
+An apply would change nothing: pool-1 holds the environment as the file says.
 $ echo $?
 0
 ```
@@ -1283,6 +1331,10 @@ API requests: about 81, 14000 left; not counted: what contacts draws from the re
 data storage: about 0.02 MB, 5 MB left
 warning: this machine keeps no state of case-flow on pool-1: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice
 plan kept in /home/dev/case-flow.plan.json, for apply --plan until 2026-10-26T09:01:00.000Z
+
+Plan: nothing was written to pool-1.
+A real run would go. To run it:
+  pnpm exec tsx packages/extension/cli/sandforge-env.ts apply --file ../case-flow/sandforge.yaml --org pool-1 --plan ../case-flow.plan.json
 ```
 
 - **What it keeps.** JSON, read back by a strict schema: the plan as `plan --json` answers it, the org's Organization Id, the state's serial and lineage, the file's digest, the switches of its line -- `--replace`, `--replace-drifted`, `--accept-automation`, `--accept-emails` and `--accept-no-state`, which `plan` takes for this -- and the seeds its dry runs drew, so that a seed resource that pins none draws the same records again. Ids, counts and words: never a record's value nor a credential.
@@ -1349,6 +1401,9 @@ totals: 0 to create, 0 to replace, 0 to delete, 2 kept, 0 drifted, 0 blocked
 API requests: about 0, 14000 left
 data storage: about 0 MB, 5 MB left
 plan kept in /home/dev/case-flow.plan.json, for apply --plan until 2026-10-26T09:05:00.000Z
+
+Plan: nothing was written to pool-1.
+An apply would change nothing: pool-1 holds the environment as the file says.
 ```
 
 <!-- replay: then; a contact deleted -->
@@ -1480,6 +1535,9 @@ checkpoint once applied: 'uat-baseline', about 11 records, 19 API requests, 6 s,
 audits after the apply: deliverability, scheduled jobs, endpoints, about 5 to 24 API requests; then the handoff note
 warning: uat: listed by its My Domain; its Organization Id changed since the last apply
 an apply now would be refused (USERS_EMAILS_NOT_ACCEPTED): testers has Salesforce email 2 people (the confirmation of 2 addresses asked back), which only the line accepts: --accept-user-emails. Nothing was written.
+
+Plan: nothing was written to uat.
+A real run would be refused, 1 reason, said above: USERS_EMAILS_NOT_ACCEPTED.
 ```
 
 The state of before is set aside, and no `--accept-no-state` is asked. The replay resolves `uat-before-refresh` to the checkpoint taken of this sandbox before its refresh, and writes what the refresh took, the testers' two accounts and their contacts: the contacts production copied in again hold the Ids the checkpoint knows them by, and are linked, not written twice. The addresses are asked back, which only the line accepts:
@@ -1624,6 +1682,9 @@ data storage: about 0 MB, 5 MB left
 the whole org against the checkpoint after the last apply (ck-20261026-210530-a1b2): nothing differs among the objects and fields it compares
 audits after the apply: deliverability, scheduled jobs, endpoints, about 5 to 24 API requests; then the handoff note
 warning: uat: listed by its My Domain
+
+Plan: nothing was written to uat.
+An apply would change nothing: uat holds the environment as the file says.
 $ echo $?
 0
 ```
@@ -1694,6 +1755,10 @@ checkpoint once applied: 'uat-baseline', about 10 records, 20 API requests, 7 s,
 the whole org against the checkpoint after the last apply (ck-20261026-210530-a1b2): nothing differs among the objects and fields it compares
 audits after the apply: deliverability, scheduled jobs, endpoints, about 5 to 24 API requests; then the handoff note
 warning: uat: listed by its My Domain
+
+Plan: nothing was written to uat.
+A real run would go. To run it:
+  pnpm exec tsx packages/extension/cli/sandforge-env.ts apply --file ../uat/sandforge.yaml --org uat
 $ echo $?
 0
 ```
@@ -2152,6 +2217,10 @@ state: kept on this machine, serial 1
 totals: 0 to create, 2 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
 API requests: about 81, 14000 left; not counted: the removal of the runs of accounts, the removal of the runs of contacts, what contacts draws from the records accounts writes first
 data storage: about 0.02 MB, 5 MB left
+
+Plan: nothing was written to my-de.
+A real run would go. To run it:
+  pnpm exec tsx packages/extension/cli/sandforge-env.ts apply --file ../case-flow/sandforge.yaml --org my-de
 ```
 
 Refused, exit `1`, nothing written: a state that reads, which it never writes over --

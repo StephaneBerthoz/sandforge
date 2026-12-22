@@ -2687,7 +2687,7 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
         }
         // What it ends on, last on stderr under --json: whether an apply
         // would go, and its line, or what would refuse it.
-        sayDryRunVerdict(envPlanVerdict(plan, argv.slice(2), args.out), say);
+        sayDryRunVerdict(envPlanVerdict(plan, argv.slice(2)), say);
         answerJson(planAnswer(plan));
         const changed = args.failOnChange && planChanges(plan);
         const drifted = args.failOnDrift && planDrifts(plan);

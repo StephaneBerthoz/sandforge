@@ -44,18 +44,21 @@ export function applyWords(words: readonly string[], out?: string): string[] {
   });
 }
 
-/** The verdict of a plan: what refuses an apply, or that it would change nothing, or its line. */
-export function envPlanVerdict(
-  plan: EnvPlan,
-  words: readonly string[],
-  out?: string,
-): DryRunVerdict {
+/**
+ * The verdict of a plan: what refuses an apply, or that it would change
+ * nothing, or its line, the plan `--out` kept named as it was typed.
+ */
+export function envPlanVerdict(plan: EnvPlan, words: readonly string[]): DryRunVerdict {
+  const at = words.indexOf('--out');
+  const out = at >= 0 ? words[at + 1] : undefined;
   const target = plan.org.alias ?? plan.org.organizationId;
   const refusals = planRefusals(plan);
   return {
     label: 'Plan',
     target,
     refusals,
+    // The plan's lines end on each, in its words.
+    refusalsSaidAbove: true,
     // A refusal the plan names under no code, which its lines say in its words.
     ...(plan.refusal !== undefined && refusals.length === 0 ? { alsoRefused: [plan.refusal] } : {}),
     ...(planChanges(plan)

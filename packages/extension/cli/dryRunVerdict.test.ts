@@ -65,6 +65,19 @@ describe('the block a dry run ends on', () => {
     ]);
   });
 
+  it('names the codes alone of refusals the lines just above end on', () => {
+    const lines = dryRunVerdictLines(
+      verdict({
+        refusals: [{ code: 'RESOURCE_BLOCKED', message: 'A resource is blocked.' }],
+        refusalsSaidAbove: true,
+      }),
+    );
+
+    expect(lines.at(-1)).toBe(
+      'A real run would be refused, 1 reason, said above: RESOURCE_BLOCKED.',
+    );
+  });
+
   it('gives no line to run when the dry run stopped on an error a real run would meet too', () => {
     const lines = dryRunVerdictLines(verdict({ unfinished: 'Contact could not be read' }));
 

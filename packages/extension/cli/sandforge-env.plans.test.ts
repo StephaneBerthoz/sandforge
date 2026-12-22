@@ -382,15 +382,16 @@ describe('what a plan ends on', () => {
     expect(lineOf(planned.said)).toEqual(['apply', '--org', 'TGT', '--json', '--plan', planFile]);
   });
 
-  it('gives no line when an apply would be refused, but each reason under its code', async () => {
+  it('gives no line when an apply would be refused, but the code of each reason its lines end on', async () => {
     // A first apply to a Developer Edition, with no state kept: refused unless accepted.
     const planned = await run(['plan', '--org', 'TGT']);
 
     const lines = planned.out.trimEnd().split('\n');
     const at = lines.indexOf('Plan: nothing was written to TGT.');
     expect(at).toBeGreaterThan(-1);
-    expect(lines[at + 1]).toMatch(/^A real run would be refused, 1 reason:$/);
-    expect(lines[at + 2]).toMatch(/^ {2}[A-Z_]+: .*--accept-no-state/);
+    // The plan's lines just above say it in its words: its code alone again.
+    expect(lines[at - 2]).toMatch(/--accept-no-state/);
+    expect(lines[at + 1]).toMatch(/^A real run would be refused, 1 reason, said above: [A-Z_]+\.$/);
     expect(planned.out).not.toContain('To run it');
   });
 });

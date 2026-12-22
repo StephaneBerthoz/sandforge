@@ -48,6 +48,8 @@ export interface DryRunVerdict {
   notes?: readonly string[];
   /** Said in place of the line when a real run would change nothing. */
   nothingToDo?: string;
+  /** Whether the lines just above end on the refusals, whose codes alone are said again. */
+  refusalsSaidAbove?: boolean;
 }
 
 /** The objects a count names one by one; the rest are counted. */
@@ -148,8 +150,17 @@ export function dryRunVerdictLines(verdict: DryRunVerdict): string[] {
     );
     return lines;
   }
+  const reasons = plural(refusals.length + also.length, 'reason');
+  if (verdict.refusalsSaidAbove === true) {
+    const codes = refusals.map(({ code }) => code);
+    lines.push(
+      `A real run would be refused, ${reasons}, said above` +
+        (codes.length > 0 ? `: ${codes.join(', ')}.` : '.'),
+    );
+    return lines;
+  }
   lines.push(
-    `A real run would be refused, ${plural(refusals.length + also.length, 'reason')}:`,
+    `A real run would be refused, ${reasons}:`,
     ...refusals.map(({ code, message }) => `  ${code}: ${message}`),
     ...also.map((message) => `  ${message}`),
   );
