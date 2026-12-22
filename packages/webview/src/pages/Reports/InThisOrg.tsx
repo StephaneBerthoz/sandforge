@@ -330,9 +330,11 @@ export const InThisOrg: React.FC<InThisOrgProps> = ({
       <p className="text-sm font-medium text-text-primary" data-testid="in-this-org-summary">
         {leaving.length === 0
           ? t(
-              inventory.organizationIdKnown
-                ? 'reports.inThisOrg.nothingLeft'
-                : 'reports.inThisOrg.nothingFound',
+              !inventory.organizationIdKnown
+                ? 'reports.inThisOrg.nothingFound'
+                : inventory.unread.length > 0
+                  ? 'reports.inThisOrg.nothingInWhatWasRead'
+                  : 'reports.inThisOrg.nothingLeft',
               { org },
             )
           : t('reports.inThisOrg.summary', { org, runs: leaving.length, records })}
@@ -464,8 +466,31 @@ export const InThisOrg: React.FC<InThisOrgProps> = ({
           </h3>
           <ul className="flex flex-col text-sm text-text-secondary">
             {inventory.unread.map((store) => (
-              <li key={`${store.store}-${store.folder}`}>
-                {t('reports.inThisOrg.unread', { store: store.store, reason: store.reason })}
+              <li key={`${store.store}-${store.folder}`} className="flex flex-col gap-1">
+                {store.loads ? (
+                  <>
+                    <span>
+                      {t('reports.inThisOrg.loadsElsewhere', {
+                        count: store.loads.folders,
+                        at: minute(store.loads.lastAt),
+                      })}
+                    </span>
+                    <code className="break-all rounded-sm bg-surface-1 px-2 py-1 font-mono text-xs text-text-primary">
+                      {commandLineOf([
+                        'npx',
+                        'sandforge',
+                        'audit',
+                        '--org',
+                        org,
+                        '--left',
+                        '--sas-dir',
+                        '<folder>',
+                      ])}
+                    </code>
+                  </>
+                ) : (
+                  t('reports.inThisOrg.unread', { store: store.store, reason: store.reason })
+                )}
               </li>
             ))}
           </ul>

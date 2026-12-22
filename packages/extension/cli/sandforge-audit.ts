@@ -30,9 +30,9 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { chmodSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import type {
   AuditLogEntry,
   InventoryRow,
@@ -56,6 +56,7 @@ import {
 } from '../src/modules/audit/diskAuditTrail.js';
 import { pageOf } from '../src/modules/audit/auditTrail.js';
 import { orgReactionAuditWords } from '../src/modules/audit/orgReaction.js';
+import { loadsElsewhereWords } from '../src/modules/audit/loadsElsewhere.js';
 import {
   leavesSome,
   publicInventoryOf,
@@ -112,6 +113,8 @@ Options:
   --out <file.md>        with --left, write the attestation there too, in Markdown,
                          its owner's alone: runs, objects, counts and dates, never an
                          Id, a path, a username or a value
+  --sas-dir <folder>     with --left, read the Frozen loads of that sas too,
+                         beside those of ~/.sandforge-sas; given once a folder
   --release-mute         with --left, take back from the org the permission set
                          assignments that the mute of a run of this machine
                          that ended left there: only those its lease created,
@@ -141,34 +144,36 @@ contacted, nothing is written.
 
 --left reads what each module keeps of what its runs created, in that folder:
 the seeds and syncs by their run files, the clones by their journals, the
-Frozen loads in ~/.sandforge-sas, the replays of checkpoints, the runs of
-sandforge users, the environments not destroyed, with the runs they applied
-under them, and the permission set assignments a mute made that no release took
-back, which --release-mute takes back. The replays of a checkpoint kept in
-another store are beside it, and not read here. The removal of a sync of a
-saved configuration is given the store folder its file names while that folder
-still holds the configuration, for it to be told what the removal took. A run
-of a seed or a sync stopped during a call names the call, whose records no file
-names, with the listing its removal makes of what the run's user created then;
-each Bulk API job its file names that no line of it answers is named by its id
-and counted, its removal reading it back first. A clone stopped during a call,
-its first one included, names the call too, and its removal looks for the rows
-of it in the org. A run at work now is said so, and counted apart. A Frozen
-load killed during its first call, before it named a record it created, or
-taken back whole since, is listed by the call nothing settled: nothing of the
-load dates its window, which no sweep can check; once what the org took of it
-is dealt with, the word of its removal settles it, deleting nothing. A lease
-whose run stopped as it assigned a set, or is assigning one that instant, and
-that names no assignment of it, is listed with its count unknown. It asks sf
-for the org's Organization Id, which those stores are filed under, and reads no
-record; without it the runs are looked for under the alias alone, which it
-says, and nothing found so ends on 3, never 0: --org with that Id, 15 or 18
-characters, looks for them all. An Autopilot copy keeps no Id of what it
-created: it is listed apart, with the dry run of a cleanup of its day. It is
-this machine's word: the runs of the VS Code panel, of another machine, of a CI
-job or a teammate are not here, and a record deleted by hand since, or a clone
-taken back from its summary before 1.89.0 or once its journal was gone from
-this machine, still reads as left.
+Frozen loads in ~/.sandforge-sas and the --sas-dir given, the replays of
+checkpoints, the runs of sandforge users, the environments not destroyed, with
+the runs they applied under them, and the permission set assignments a mute
+made that no release took back, which --release-mute takes back. The replays of
+a checkpoint kept in another store are beside it, and not read here. The
+removal of a sync of a saved configuration is given the store folder its file
+names while that folder still holds the configuration, for it to be told what
+the removal took. A run of a seed or a sync stopped during a call names the
+call, whose records no file names, with the listing its removal makes of what
+the run's user created then; each Bulk API job its file names that no line of
+it answers is named by its id and counted, its removal reading it back first. A
+clone stopped during a call, its first one included, names the call too, and
+its removal looks for the rows of it in the org. A run at work now is said so,
+and counted apart. A Frozen load killed during its first call, before it named
+a record it created, or taken back whole since, is listed by the call nothing
+settled: nothing of the load dates its window, which no sweep can check; once
+what the org took of it is dealt with, the word of its removal settles it,
+deleting nothing. A lease whose run stopped as it assigned a set, or is
+assigning one that instant, and that names no assignment of it, is listed with
+its count unknown. It asks sf for the org's Organization Id, which those stores
+are filed under, and reads no record; without it the runs are looked for under
+the alias alone, which it says, and nothing found so ends on 3, never 0: --org
+with that Id, 15 or 18 characters, looks for them all. A Frozen load this
+machine recorded in a sas that is not read is said so, and ends on 3 too when
+nothing else is left: --sas-dir with its folder reads it. An Autopilot copy
+keeps no Id of what it created: it is listed apart, with the dry run of a
+cleanup of its day. It is this machine's word: the runs of the VS Code panel,
+of another machine, of a CI job or a teammate are not here, and a record
+deleted by hand since, or a clone taken back from its summary before 1.89.0 or
+once its journal was gone from this machine, still reads as left.
 Only --recount reads records, at most --max-requests requests, the newest runs
 first; what it does not reach is said not recounted. Without --release-mute it
 writes nothing to the org, and nothing on this machine but --out.
@@ -213,6 +218,8 @@ export interface CliArgs {
   maxRequests?: number;
   /** The Markdown attestation's file (`--out`). */
   out?: string;
+  /** The Frozen sas folders read beside the default one (`--sas-dir`). */
+  sasDirs?: string[];
   /** Take back what the mutes of ended runs left assigned (`--release-mute`). */
   releaseMute?: true;
   /** Without its question (`--yes`). */
@@ -221,7 +228,7 @@ export interface CliArgs {
 
 const FLAGS: CommandFlags = {
   switches: ['--json', '--left', '--recount', '--release-mute', '--yes'],
-  values: ['--org', '--module', '--limit', '--max-requests', '--out'],
+  values: ['--org', '--module', '--limit', '--max-requests', '--out', '--sas-dir'],
 };
 
 /** Read the command line, or stop, exit 2, on one that cannot be read. */
@@ -258,6 +265,13 @@ export function parseArgs(argv: readonly string[]): CliArgs {
   if (out !== undefined && !left) refuse('--out writes what --left lists: give --left with it.');
   if (out !== undefined && !/\.md$/i.test(out))
     refuse(`--out writes the attestation in Markdown: name a .md file, not "${out}".`);
+  const sasDirs = args.flatMap((arg, at) => {
+    if (arg !== '--sas-dir') return [];
+    const dir = args[at + 1];
+    return dir === undefined || dir.startsWith('--') ? refuse('--sas-dir wants a value.') : [dir];
+  });
+  if (sasDirs.length > 0 && !left)
+    refuse('--sas-dir names a sas --left reads the loads of: give --left with it.');
   const limit = Number(limitWord ?? '20');
   if (!Number.isInteger(limit) || limit < 1) refuse('--limit takes a whole number from 1.');
   const org = get('--org');
@@ -272,6 +286,8 @@ export function parseArgs(argv: readonly string[]): CliArgs {
     refuse(
       '--release-mute takes back the mutes alone: --recount, --out and --module are not taken with it.',
     );
+  if (releaseMute && sasDirs.length > 0)
+    refuse('--release-mute takes back the mutes alone: --sas-dir is not taken with it.');
   // Its deletes go through a session sf gives for an alias: an Organization Id names none.
   if (releaseMute && org !== undefined && ORG_ID.test(org))
     refuse(
@@ -289,6 +305,7 @@ export function parseArgs(argv: readonly string[]): CliArgs {
     ...(recount ? { recount: true as const } : {}),
     ...(maxRequests !== undefined ? { maxRequests } : {}),
     ...(out !== undefined ? { out } : {}),
+    ...(sasDirs.length > 0 ? { sasDirs } : {}),
     ...(releaseMute ? { releaseMute: true as const } : {}),
     ...(yes ? { yes: true as const } : {}),
   };
@@ -550,7 +567,9 @@ export function leftLines(inventory: OrgInventory, org: string, journal: string)
   lines.push(
     leaving.length === 0
       ? inventory.organizationIdKnown
-        ? `Nothing left in ${org}, as this machine keeps it.`
+        ? inventory.unread.length > 0
+          ? `Nothing left in ${org} was found in what was read; what was not is below.`
+          : `Nothing left in ${org}, as this machine keeps it.`
         : `Nothing found under the name ${org} alone: what is filed under its Organization Id was ` +
           'not looked for. --org with that Id, 15 or 18 characters, looks for it, as this line ' +
           'does once sf signs in to the org again.'
@@ -590,7 +609,10 @@ export function leftLines(inventory: OrgInventory, org: string, journal: string)
   }
   for (const store of inventory.unread) {
     lines.push(
-      `Not read: ${store.store} in ${store.folder} (${store.reason}): what it holds is not listed.`,
+      store.loads
+        ? `Not read: ${loadsElsewhereWords(store.loads, minute(store.loads.lastAt))}: ` +
+            '--sas-dir <folder> reads the loads of one, given once a folder.'
+        : `Not read: ${store.store} in ${store.folder} (${store.reason}): what it holds is not listed.`,
     );
   }
   const recount = inventory.recount;
@@ -685,6 +707,12 @@ export async function leftMain(args: CliArgs, deps: LeftDeps = LEFT_DEPS): Promi
     lineAlias: alias,
   };
   const journal = journalDirOf();
+  // Read as a sas with no load, a folder mistyped would say nothing was left in it.
+  const missing = (args.sasDirs ?? []).find((dir) => !existsSync(dir));
+  if (missing !== undefined) {
+    process.stderr.write(`--sas-dir ${missing}: no such folder. Nothing was read.\n`);
+    process.exit(2);
+  }
   const trail = diskAuditTrail(auditTrailFolderOf(), () => undefined);
   const localCopies = await readLocalCopies(
     { names: org.names, organizationIds: organizationId !== undefined ? [organizationId] : [] },
@@ -692,7 +720,7 @@ export async function leftMain(args: CliArgs, deps: LeftDeps = LEFT_DEPS): Promi
   );
   let held: HeldInventory = await readOrgInventory(org, {
     journalRoot: journal,
-    sasDirs: deps.sasDirs(),
+    sasDirs: [...deps.sasDirs(), ...(args.sasDirs ?? []).map((dir) => resolve(dir))],
     muteLeasesDir: deps.muteLeasesDir(),
     trail: [...trail.read()].reverse(),
     localCopies,

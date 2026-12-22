@@ -4082,6 +4082,7 @@
       "unreadable": "Ce qui reste dans l'org n'a pas pu être lu : {{error}}",
       "nothingLeft": "Rien ne reste dans {{org}}, tel que cette machine le garde.",
       "nothingFound": "Rien trouvé sous les noms de {{org}} : son Organization Id n'est pas connu ici, et ce qui est classé dessous n'a pas été cherché. Reconnectez l'org pour qu'il soit lu.",
+      "nothingInWhatWasRead": "Rien de laissé dans {{org}} n'a été trouvé dans ce qui a été lu ; ce qui ne l'a pas été est listé plus bas.",
       "summary": "Reste dans {{org}}, tel que cette machine le garde — runs : {{runs}}, enregistrements : {{records}}.",
       "kinds": {
         "seed": "Runs de Seed",
@@ -4137,6 +4138,8 @@
       "notTrackedHint": "Le dry run d'un cleanup nomme ce qui a été créé depuis ce jour :",
       "unreadTitle": "Non lus",
       "unread": "{{store}} : {{reason}}. Ce qu'il contient n'est pas listé.",
+      "loadsElsewhere_one": "Des chargements Frozen vers cette org, le dernier le {{at}}, sont enregistrés dans {{count}} autre dossier sas : ce qu'ils ont créé n'est pas listé. Cette commande le lit, avec le dossier donné au chargement :",
+      "loadsElsewhere_other": "Des chargements Frozen vers cette org, le dernier le {{at}}, sont enregistrés dans {{count}} autres dossiers sas : ce qu'ils ont créé n'est pas listé. Cette commande en lit un, avec le dossier donné au chargement :",
       "recount_one": "Recompter dans l'org (environ {{count}} requête)",
       "recount_other": "Recompter dans l'org (environ {{count}} requêtes)",
       "recountNote": "Lit par leurs Ids les enregistrements listés ici, les runs les plus récents d'abord, {{max}} requêtes au plus. N'écrit rien.",

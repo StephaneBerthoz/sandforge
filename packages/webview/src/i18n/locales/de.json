@@ -4082,6 +4082,7 @@
       "unreadable": "Was in der Org verblieben ist, konnte nicht gelesen werden: {{error}}",
       "nothingLeft": "In {{org}} ist nichts verblieben, so wie dieser Rechner es aufbewahrt.",
       "nothingFound": "Unter den Namen von {{org}} wurde nichts gefunden: Ihre Organization Id ist hier nicht bekannt, und was darunter abgelegt ist, wurde nicht gesucht. Verbinden Sie die Org erneut, damit sie gelesen wird.",
+      "nothingInWhatWasRead": "In dem, was gelesen wurde, wurde nichts gefunden, das in {{org}} zurückgeblieben ist; was nicht gelesen wurde, steht weiter unten.",
       "summary": "In {{org}} verblieben, so wie dieser Rechner es aufbewahrt — Läufe: {{runs}}, Datensätze: {{records}}.",
       "kinds": {
         "seed": "Seed-Läufe",
@@ -4137,6 +4138,8 @@
       "notTrackedHint": "Der Probelauf eines Cleanups nennt, was seit diesem Tag erstellt wurde:",
       "unreadTitle": "Nicht gelesen",
       "unread": "{{store}}: {{reason}}. Was er enthält, ist nicht aufgeführt.",
+      "loadsElsewhere_one": "Frozen-Ladevorgänge in diese Org, der letzte am {{at}}, sind in {{count}} anderen Sas-Ordner verzeichnet: Was sie erstellt haben, ist nicht aufgeführt. Dieser Befehl liest ihn, mit dem Ordner, der dem Ladevorgang gegeben wurde:",
+      "loadsElsewhere_other": "Frozen-Ladevorgänge in diese Org, der letzte am {{at}}, sind in {{count}} anderen Sas-Ordnern verzeichnet: Was sie erstellt haben, ist nicht aufgeführt. Dieser Befehl liest einen davon, mit dem Ordner, der dem Ladevorgang gegeben wurde:",
       "recount_one": "In der Org nachzählen (etwa {{count}} Anfrage)",
       "recount_other": "In der Org nachzählen (etwa {{count}} Anfragen)",
       "recountNote": "Liest die hier aufgeführten Datensätze über ihre IDs, die neuesten Läufe zuerst, höchstens {{max}} Anfragen. Schreibt nichts.",

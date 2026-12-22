@@ -101,8 +101,10 @@ import {
   type RunWriterChecks,
   type RunWriterHost,
 } from '../sync/runWriter.js';
+import { sasMarkOf } from '../frozendataset/otherSasLoads.js';
 import { UsersRunStore, type UsersRunRecord } from '../users/usersRunStore.js';
 import { sameAuditOrg } from './auditOrgKeys.js';
+import { loadsElsewhere } from './loadsElsewhere.js';
 
 /** An org, as the stores of this machine name it. */
 export interface InventoryOrg {
@@ -206,6 +208,16 @@ function reasonOf(err: unknown): string {
 function absent(err: unknown): boolean {
   const code = (err as NodeJS.ErrnoException | undefined)?.code;
   return code === 'ENOENT' || code === 'ENOTDIR';
+}
+
+/** Whether `path` is there; one that cannot be looked at is taken to be, its reading having said so. */
+async function isThere(path: string): Promise<boolean> {
+  try {
+    await stat(path);
+    return true;
+  } catch (err: unknown) {
+    return !absent(err);
+  }
 }
 
 /** The names in `dir`, none when it is not there; any other error thrown. */
@@ -473,23 +485,44 @@ function runFileRow(
   };
 }
 
+/** The saved configurations of a folder, read once however many runs name it. */
+type Configurations = (dir: string) => Promise<SyncConfigStore | undefined>;
+
 /**
- * Whether the folder a Sync run's file names (`SyncRunKept.configStore`)
- * still holds the saved configuration the run was of, read as its removal
- * reads it before it reaches any org (`sandforge sync --remove --store`),
- * and never written. Given on the line once moved or deleted, it refused the
+ * The saved configurations of the folders Sync runs name
+ * (`SyncRunKept.configStore`), each folder read once. One that is not there
+ * holds none; one that does not read is noted in `unread`: the line of its
+ * runs has no `--store`, and nothing said why.
+ */
+function configurationsRead(unread: InventoryUnread[]): Configurations {
+  const read = new Map<string, Promise<SyncConfigStore | undefined>>();
+  return (dir) => {
+    const kept =
+      read.get(dir) ??
+      configurationsOf(dir).catch((err: unknown) => {
+        if (!absent(err)) {
+          unread.push({ store: 'sync-configurations', folder: dir, reason: reasonOf(err) });
+        }
+        return undefined;
+      });
+    read.set(dir, kept);
+    return kept;
+  };
+}
+
+/**
+ * The saved configurations `dir` holds, read as a run's removal reads them
+ * before it reaches any org (`sandforge sync --remove --store`), and never
+ * written. Given on the line once moved or deleted, the folder refused the
  * removal, exit 2, the run's records left in the org; the line without it
  * takes the run back, and says the store was not told, as of a run whose
  * file names no folder.
  */
-async function keepsConfiguration(dir: string, configId: string): Promise<boolean> {
-  let entries: unknown;
-  try {
-    entries = JSON.parse(await readFile(join(dir, 'configStore.json'), 'utf8'));
-  } catch {
-    return false;
+async function configurationsOf(dir: string): Promise<SyncConfigStore> {
+  const entries: unknown = JSON.parse(await readFile(join(dir, 'configStore.json'), 'utf8'));
+  if (entries === null || typeof entries !== 'object' || Array.isArray(entries)) {
+    throw new Error('Not the saved configurations of a folder.');
   }
-  if (entries === null || typeof entries !== 'object' || Array.isArray(entries)) return false;
   const held = entries as Record<string, ConfigEntry>;
   const store = new ConfigStore({
     getData: () => held,
@@ -497,7 +530,7 @@ async function keepsConfiguration(dir: string, configId: string): Promise<boolea
       throw new Error('The inventory of an org reads the stores, and writes none.');
     },
   });
-  return new SyncConfigStore(store).isSaved(configId);
+  return new SyncConfigStore(store);
 }
 
 /** The Seed and Sync runs of one root: the panel's storage, or the journal folder. */
@@ -507,6 +540,7 @@ async function runFileRows(
   org: InventoryOrg,
   context: Parameters<typeof runFileRow>[5],
   unread: InventoryUnread[],
+  configurations: Configurations,
 ): Promise<HeldRow[]> {
   const rows: HeldRow[] = [];
   for (const [dir, module] of [
@@ -525,7 +559,7 @@ async function runFileRows(
         module === 'sync' &&
         !panel &&
         run.configStore !== undefined &&
-        (await keepsConfiguration(run.configStore, run.configId))
+        (await configurations(run.configStore))?.isSaved(run.configId) === true
           ? run.configStore
           : undefined;
       const row = runFileRow(run, file, matched, panel, module, context, store);
@@ -1167,6 +1201,7 @@ async function environmentRows(
   found: Found,
   guard: SasPathGuard,
   unread: InventoryUnread[],
+  sasRead: Set<string>,
 ): Promise<HeldRow[]> {
   const envRoot = join(journalRoot, 'env');
   const rows: HeldRow[] = [];
@@ -1218,6 +1253,10 @@ async function environmentRows(
         return undefined;
       };
       const all = Object.entries(state.resources);
+      // The loads of an environment are counted under it, or went with it.
+      for (const run of all.flatMap(([, resource]) => resource.runs)) {
+        if (run.sas !== undefined) sasRead.add(sasMarkOf(join(stateDir, run.sas)));
+      }
       for (const [, resource] of all) {
         for (const run of resource.runs) {
           if (resource.status === 'destroyed' || run.takenBack === true) await claim(run);
@@ -1341,6 +1380,25 @@ async function muteRows(
   return rows;
 }
 
+/** Whether an entry names the org as it is now by its id. */
+function ofTheOrg(entry: AuditLogEntry, org: InventoryOrg): boolean {
+  return (
+    entry.orgId !== undefined &&
+    (byPanelId(org, entry.orgId) || byOrganizationId(org, entry.orgId) === 'now')
+  );
+}
+
+/**
+ * Whether an entry is of a run into the org as it is now: by its id, or by
+ * its name when its id is no Organization Id, the panel's own. One of
+ * another Organization Id under the same alias wrote to the sandbox of
+ * before a refresh, or to another org.
+ */
+function wroteTo(entry: AuditLogEntry, org: InventoryOrg): boolean {
+  if (ofTheOrg(entry, org)) return true;
+  return !ORGANIZATION_ID.test(entry.orgId ?? '') && byName(org, entry.orgAlias);
+}
+
 /**
  * The runs of the trail that created records no store of this machine keeps
  * the ids of: an Autopilot copy, from the panel or the command line alike,
@@ -1350,10 +1408,7 @@ async function muteRows(
 function notTrackedOf(trail: readonly AuditLogEntry[], org: InventoryOrg): InventoryNotTracked[] {
   return trail.flatMap((entry): InventoryNotTracked[] => {
     if (entry.action !== 'autopilot_execute' || entry.outcome === 'stopped') return [];
-    const ofTheOrg =
-      entry.orgId !== undefined &&
-      (byPanelId(org, entry.orgId) || byOrganizationId(org, entry.orgId) === 'now');
-    if (!ofTheOrg && !byName(org, entry.orgAlias)) return [];
+    if (!ofTheOrg(entry, org) && !byName(org, entry.orgAlias)) return [];
     const objects = (entry.objects ?? [])
       .filter((object) => (object.created ?? 0) > 0)
       .map((object) => ({ objectApiName: object.objectApiName, created: object.created ?? 0 }));
@@ -1417,17 +1472,34 @@ export async function readOrgInventory(
     self: places.self ?? THIS_HOST,
     checks: places.checks ?? {},
   };
+  const configurations = configurationsRead(unread);
+  /** The marks of the sas read, which a load recorded on this machine is held against. */
+  const sasRead = new Set<string>();
   const panelRuns =
     places.panelStorage !== undefined
-      ? await runFileRows(places.panelStorage, true, org, context, unread)
+      ? await runFileRows(places.panelStorage, true, org, context, unread, configurations)
       : [];
-  const cliRuns = await runFileRows(places.journalRoot, false, org, context, unread);
+  const cliRuns = await runFileRows(
+    places.journalRoot,
+    false,
+    org,
+    context,
+    unread,
+    configurations,
+  );
   const found: Found = {
     seeds: cliRuns.filter((row) => row.module === 'seed'),
     clones: await cliForgeRows(places.journalRoot, org, context, unread),
     users: await usersRows(places.journalRoot, org, guard, unread),
   };
-  const environments = await environmentRows(places.journalRoot, org, found, guard, unread);
+  const environments = await environmentRows(
+    places.journalRoot,
+    org,
+    found,
+    guard,
+    unread,
+    sasRead,
+  );
   const panelClones =
     places.panelStorage !== undefined
       ? await panelForgeRows(
@@ -1441,6 +1513,8 @@ export async function readOrgInventory(
   const loads: HeldRow[] = [];
   for (const sasDir of [...new Set(places.sasDirs.map((dir) => resolve(dir)))]) {
     loads.push(...(await frozenRows(sasDir, org, guard, true, unread)));
+    // A folder that is gone says nothing of the loads recorded in it.
+    if (await isThere(sasDir)) sasRead.add(sasMarkOf(sasDir));
   }
   const rows = [
     ...panelRuns,
@@ -1454,6 +1528,14 @@ export async function readOrgInventory(
     ...environments,
     ...(await muteRows(places.muteLeasesDir, org, places.checks, unread)),
   ].sort(newestFirst);
+  unread.push(
+    ...loadsElsewhere({
+      journalRoot: places.journalRoot,
+      ...(org.organizationId !== undefined ? { organizationId: org.organizationId } : {}),
+      trail: places.trail.filter((entry) => wroteTo(entry, org)),
+      read: sasRead,
+    }),
+  );
   return {
     readAt: new Date(places.now?.() ?? Date.now()).toISOString(),
     rows,

@@ -202,6 +202,12 @@ export interface InventoryUnread {
   folder: string;
   /** Why, in a word: an error code, or `does not parse`. */
   reason: string;
+  /**
+   * Of Frozen loads into the org recorded on this machine in a sas not read
+   * here: how many folders hold them, and when the last ended. No path: only
+   * the mark of each is kept.
+   */
+  loads?: { folders: number; lastAt: string };
 }
 
 /** What a recount read in the org. */

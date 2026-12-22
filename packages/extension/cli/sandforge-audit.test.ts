@@ -28,6 +28,7 @@ import {
   runFile,
   usersRun,
 } from '../src/modules/audit/orgInventory.fixtures.js';
+import { indexLoad, sasMarkOf } from '../src/modules/frozendataset/otherSasLoads.js';
 import { readOrgInventory } from '../src/modules/audit/orgInventory.js';
 import { journalRemovalPlan } from '../src/modules/forge/cloneRunRemovals.js';
 import { nodeRunJournal } from '../src/modules/forge/ForgeRunJournal.js';
@@ -292,7 +293,19 @@ describe('--left: parseArgs', () => {
     });
   });
 
+  it('reads --sas-dir once a folder', () => {
+    expect(
+      parseArgs(argv('--org', 'TGT', '--left', '--sas-dir', 'one', '--sas-dir', 'two')).sasDirs,
+    ).toEqual(['one', 'two']);
+  });
+
   it.each([
+    [['--org', 'TGT', '--sas-dir', 'one'], '--sas-dir names a sas --left reads the loads of'],
+    [['--org', 'TGT', '--left', '--sas-dir'], '--sas-dir'],
+    [
+      ['--org', 'TGT', '--left', '--release-mute', '--sas-dir', 'one'],
+      '--sas-dir is not taken with it.',
+    ],
     [['--left'], '--left lists what was left in one org: give --org <alias>.'],
     [['--org', 'TGT', '--left', '--limit', '5'], '--limit is not taken with it.'],
     [['--org', 'TGT', '--recount'], '--recount reads what --left lists: give --left with it.'],
@@ -549,6 +562,42 @@ describe('--left', () => {
       `Not read: env in ${join(dir, 'env')} (does not parse): what it holds is not listed.`,
     );
     expect(process.exitCode).toBe(3);
+  });
+
+  it('exits 3 on a Frozen load kept in another sas, and reads it once --sas-dir names it', async () => {
+    const other = join(dir, 'another sas');
+    frozenLoad(other, ORG, { 'ref-1': fakeId('001', 1) });
+    indexLoad(dir, {
+      organizationId: ORG,
+      sas: sasMarkOf(other),
+      endedAt: '2026-12-03T08:00:00.000Z',
+    });
+
+    await main(argv('--org', 'TGT', '--left'), deps());
+
+    expect(out).toContain('Nothing left in TGT was found in what was read; what was not is below.');
+    expect(out).toContain(
+      'Not read: Frozen loads into the org are recorded in 1 other sas folder(s), the last on ' +
+        '2026-12-03 08:00, and what they created is not listed: --sas-dir <folder> reads',
+    );
+    expect(out).not.toContain('another sas');
+    expect(process.exitCode).toBe(3);
+
+    out = '';
+    process.exitCode = undefined;
+    await main(argv('--org', 'TGT', '--left', '--sas-dir', other), deps());
+    expect(out).toContain('left: Account 1');
+    expect(out).not.toContain('Not read');
+    expect(process.exitCode).toBe(1);
+  });
+
+  it('refuses a --sas-dir that is not there, exit 2, where it read as a sas with nothing left', async () => {
+    await expect(
+      main(argv('--org', 'TGT', '--left', '--sas-dir', join(dir, 'mistyped')), deps()),
+    ).rejects.toThrow(new Exited(2));
+
+    expect(err).toContain(`--sas-dir ${join(dir, 'mistyped')}: no such folder.`);
+    expect(out).toBe('');
   });
 
   it('looks under the alias alone, and says so, when sf cannot give the Organization Id', async () => {

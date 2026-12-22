@@ -334,7 +334,7 @@ export function envSeeded(
   env: string,
   runId: string,
   status: 'applied' | 'destroyed',
-  more: { takenBack?: true; replaced?: string } = {},
+  more: { takenBack?: true; replaced?: string; sas?: string } = {},
 ): void {
   const folder = join(journal, 'env', organizationKey(organizationId), env);
   mkdirSync(folder, { recursive: true });
@@ -376,8 +376,8 @@ export function envSeeded(
             : []),
           {
             n: more.replaced !== undefined ? 2 : 1,
-            script: 'sandforge-seed',
-            runId,
+            script: more.sas !== undefined ? 'sandforge-frozen' : 'sandforge-seed',
+            ...(more.sas !== undefined ? { sas: more.sas } : { runId }),
             startedAt: '2026-12-01T10:00:00.000Z',
             endedAt: '2026-12-01T10:05:00.000Z',
             exitCode: 0,

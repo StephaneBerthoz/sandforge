@@ -4082,6 +4082,7 @@
       "unreadable": "Não foi possível ler o que restou na org: {{error}}",
       "nothingLeft": "Nada restou em {{org}}, como esta máquina guarda.",
       "nothingFound": "Nada encontrado com os nomes de {{org}}: o Organization Id dela não é conhecido aqui, e o que está arquivado com ele não foi procurado. Conecte a org de novo para que ele seja lido.",
+      "nothingInWhatWasRead": "No que foi lido, nada deixado em {{org}} foi encontrado; o que não foi lido está listado abaixo.",
       "summary": "Restou em {{org}}, como esta máquina guarda — execuções: {{runs}}, registros: {{records}}.",
       "kinds": {
         "seed": "Execuções de Seed",
@@ -4137,6 +4138,8 @@
       "notTrackedHint": "O dry run de um cleanup indica o que foi criado desde esse dia:",
       "unreadTitle": "Não lidos",
       "unread": "{{store}}: {{reason}}. O que ele contém não está listado.",
+      "loadsElsewhere_one": "Há cargas Frozen para esta org, a última em {{at}}, registradas em {{count}} outra pasta sas: o que elas criaram não está listado. Este comando a lê, com a pasta que foi dada à carga:",
+      "loadsElsewhere_other": "Há cargas Frozen para esta org, a última em {{at}}, registradas em {{count}} outras pastas sas: o que elas criaram não está listado. Este comando lê uma delas, com a pasta que foi dada à carga:",
       "recount_one": "Recontar na org (cerca de {{count}} solicitação)",
       "recount_other": "Recontar na org (cerca de {{count}} solicitações)",
       "recountNote": "Lê pelos Ids os registros listados aqui, as execuções mais recentes primeiro, no máximo {{max}} solicitações. Não grava nada.",

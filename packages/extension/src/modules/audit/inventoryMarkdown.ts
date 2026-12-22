@@ -16,6 +16,7 @@ import type {
   InventoryTakeBack,
   OrgInventory,
 } from '@sandforge/shared';
+import { loadsElsewhereWords } from './loadsElsewhere.js';
 import { leavesSome } from './orgInventory.js';
 
 /** What a row's state says, in a word. */
@@ -147,7 +148,9 @@ export function inventoryMarkdownOf(inventory: OrgInventory, org: string): strin
     '',
     leaving.length === 0
       ? inventory.organizationIdKnown
-        ? '**Nothing left**, as this machine keeps it.'
+        ? inventory.unread.length > 0
+          ? '**Nothing left was found** in what was read: what was not is said below.'
+          : '**Nothing left**, as this machine keeps it.'
         : '**Nothing found** under its name alone: what is filed under its Organization Id was not looked for.'
       : `**Left: ${leaving.length} run(s), ${records} record(s).**`,
   ];
@@ -205,7 +208,11 @@ export function inventoryMarkdownOf(inventory: OrgInventory, org: string): strin
       '',
       '## Not read',
       '',
-      ...inventory.unread.map((store) => `- ${store.store}: ${store.reason}`),
+      ...inventory.unread.map((store) =>
+        store.loads
+          ? `- ${store.store}: ${loadsElsewhereWords(store.loads, store.loads.lastAt.slice(0, 10))}`
+          : `- ${store.store}: ${store.reason}`,
+      ),
       '',
       'What these stores hold is not listed above.',
     );

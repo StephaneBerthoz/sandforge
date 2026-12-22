@@ -38,9 +38,11 @@ import {
 import { readOutputFiles, type OutputFilePaths } from '../src/core/connection/sfOutputFiles.js';
 import { sfChildEnv, withoutPersonalDetails } from '../src/core/connection/sfEnvironment.js';
 import { stopProcessTree } from '../src/core/connection/stopProcessTree.js';
+import { loadsElsewhereWords } from '../src/modules/audit/loadsElsewhere.js';
 import { leavesSome } from '../src/modules/audit/orgInventory.js';
 import { SF_ALIAS_RE } from './commandLine.js';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT } from './exitCodes.js';
+import { commandOf, typedWord } from './invocation.js';
 import { SF_MISSING } from './jsonFailure.js';
 import { answered, type ToolResult } from './mcpAnswerDigest.js';
 import { HOLD_SECONDS_DEFAULT } from './mcpRuns.js';
@@ -799,7 +801,17 @@ const leftAnswerSchema = z
     mode: z.literal('left'),
     rows: z.array(z.unknown()),
     notTracked: z.array(z.object({ module: z.string(), hint: z.string() }).loose()).optional(),
-    unread: z.array(z.object({ store: z.string(), reason: z.string() }).loose()).optional(),
+    unread: z
+      .array(
+        z
+          .object({
+            store: z.string(),
+            reason: z.string(),
+            loads: z.object({ folders: z.number(), lastAt: z.string() }).optional(),
+          })
+          .loose(),
+      )
+      .optional(),
     panelRead: z.boolean().optional(),
     organizationIdKnown: z.boolean().optional(),
   })
@@ -1086,7 +1098,9 @@ export function runsLeftSettled(
       ? inventory.organizationIdKnown === false
         ? `Nothing found under the name ${org} alone: what is filed under its Organization Id was ` +
           'not looked for.'
-        : `Nothing left in ${org}, as this machine keeps it.`
+        : inventory.unread?.length
+          ? `Nothing left in ${org} was found in what was read; what was not is below.`
+          : `Nothing left in ${org}, as this machine keeps it.`
       : `Left: ${leaving.length} run(s), ${records} record(s).`,
     ...(running > 0
       ? [`${running} run(s) running now: what they leave is known once they end.`]
@@ -1101,8 +1115,12 @@ export function runsLeftSettled(
         `Not tracked: a run of ${run.module} whose records' ids this machine does not keep; in a ` +
         `terminal, ${run.hint} names what was created since its day.`,
     ),
-    ...(inventory.unread ?? []).map(
-      (store) => `Not read: ${store.store} (${store.reason}): what it holds is not listed.`,
+    ...(inventory.unread ?? []).map((store) =>
+      store.loads
+        ? `Not read: ${loadsElsewhereWords(store.loads, store.loads.lastAt.slice(0, 10))}. No tool ` +
+          `reads another sas: in a terminal, ${commandOf('audit')} --org ${typedWord(org)} --left ` +
+          '--sas-dir <folder> does, the folder the one its load was given.'
+        : `Not read: ${store.store} (${store.reason}): what it holds is not listed.`,
     ),
     ...(inventory.organizationIdKnown === false
       ? [

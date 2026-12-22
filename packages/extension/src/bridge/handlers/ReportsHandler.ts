@@ -272,7 +272,10 @@ export class ReportsHandler implements DomainHandler {
       journalRoot,
       ...(this.panelStorage !== undefined ? { panelStorage: this.panelStorage } : {}),
       panelForgeHistory: this.deps.configStore.get<ForgeExecutionResult[]>(FORGE_HISTORY_KEY) ?? [],
-      sasDirs: this.options.sasDirs ?? [join(homedir(), '.sandforge-sas')],
+      sasDirs: [
+        ...(this.options.sasDirs ?? [join(homedir(), '.sandforge-sas')]),
+        ...this.frozenSasDirs(),
+      ],
       muteLeasesDir: this.options.muteLeasesDir ?? defaultMuteLeasesDir(),
       trail: this.trail.entries(),
       localCopies: await readLocalCopies(orgNamesOf(orgId, org, refreshed), {
@@ -280,6 +283,12 @@ export class ReportsHandler implements DomainHandler {
         window: this.deps.configStore,
       }),
     });
+  }
+
+  /** The sas the Frozen configuration saved in the window names, when it names one. */
+  private frozenSasDirs(): string[] {
+    const sasDir = this.deps.configStore.get<{ sasDir?: unknown }>('frozen:config')?.sasDir;
+    return typeof sasDir === 'string' && sasDir !== '' ? [sasDir] : [];
   }
 
   /** A session on the org for a recount: the window's connection, read only. */

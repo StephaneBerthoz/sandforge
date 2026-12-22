@@ -17,6 +17,7 @@ import { organizationKey } from '../checkpoint/OrgCheckpointStore.js';
 import { nodeRunJournal } from '../forge/ForgeRunJournal.js';
 import { lockForgeRun } from '../forge/ForgeRunLock.js';
 import { SasPathGuard, findRepoRoot } from '../frozendataset/SasPathGuard.js';
+import { indexLoad, sasMarkOf } from '../frozendataset/otherSasLoads.js';
 import {
   leavesSome,
   publicInventoryOf,
@@ -294,10 +295,40 @@ describe('readOrgInventory: Seed and Sync runs', () => {
       );
     }
 
-    const { rows } = await read();
+    const { rows, unread } = await read();
 
     expect(rows.map((row) => row.runId).sort()).toEqual(['another', 'gone', 'unread']);
     for (const row of rows) expect(row.takeBack.command?.words).not.toContain('--store');
+    // The one there and not read is said: its line lost its --store in silence.
+    expect(unread).toEqual([
+      { store: 'sync-configurations', folder: join(dir, 'unread'), reason: 'does not parse' },
+    ]);
+  });
+
+  it('reads the saved configurations of a folder once, however many runs name it', async () => {
+    const store = join(dir, 'kept elsewhere');
+    mkdirSync(store, { recursive: true });
+    writeFileSync(join(store, 'configStore.json'), '[]');
+    for (const name of ['one', 'two', 'three']) {
+      runFile(
+        journal,
+        'sync-runs',
+        name,
+        {
+          targetOrgId: ORG,
+          targetOrganizationId: ORG,
+          configId: 'cfg-accounts',
+          configStore: store,
+        },
+        [['Account', [fakeId('001', 1)]]],
+      );
+    }
+
+    const { rows, unread } = await read();
+
+    expect(rows).toHaveLength(3);
+    // Each reading of it says it does not read: one reading, said once.
+    expect(unread).toHaveLength(1);
   });
 
   it('says a session of Real-Time as such', async () => {
@@ -1342,6 +1373,71 @@ describe('readOrgInventory: what no store keeps, and what does not read', () => 
       ]);
     },
   );
+});
+
+describe('readOrgInventory: Frozen loads of a sas it does not read', () => {
+  const loadedInto = (folder: string): void =>
+    indexLoad(journal, {
+      organizationId: ORG,
+      sas: sasMarkOf(folder),
+      startedAt: '2026-12-03T07:59:00.000Z',
+      endedAt: '2026-12-03T08:00:00.000Z',
+    });
+
+  it('says a load of this machine is kept in another sas, and lists it once that sas is named', async () => {
+    const other = join(dir, 'another sas');
+    frozenLoad(other, ORG, { 'ref-1': fakeId('001', 1) });
+    loadedInto(other);
+
+    const without = await read();
+    const named = await read({ sasDirs: [sas, other] });
+
+    expect(without.rows).toEqual([]);
+    expect(without.unread).toEqual([
+      expect.objectContaining({
+        store: 'sas',
+        loads: { folders: 1, lastAt: '2026-12-03T08:00:00.000Z' },
+      }),
+    ]);
+    expect(JSON.stringify(without.unread)).not.toContain('another sas');
+    expect(named.unread).toEqual([]);
+    expect(named.rows).toMatchObject([
+      { kind: 'frozen', objects: [{ objectApiName: 'Account', left: 1 }] },
+    ]);
+  });
+
+  it('says it of a sas it was given that is gone, which can no longer tell what its loads created', async () => {
+    const gone = join(dir, 'gone');
+    loadedInto(gone);
+
+    expect((await read({ sasDirs: [sas, gone] })).unread).toHaveLength(1);
+  });
+
+  it('says it of the panel’s loads by their entries, and never of those of before a refresh', async () => {
+    const entry = (over: Partial<AuditLogEntry>): AuditLogEntry => ({
+      id: 'load-1',
+      action: 'frozen_load',
+      module: 'frozen',
+      timestamp: '2026-12-03T08:00:00.000Z',
+      outcome: 'success',
+      details: { sas: sasMarkOf(join(dir, 'of the panel')) },
+      ...over,
+    });
+
+    expect((await read({ trail: [entry({ orgId: ORG })] })).unread).toHaveLength(1);
+    expect(
+      (await read({ trail: [entry({ orgId: 'panel-entry-1', orgAlias: 'TGT' })] })).unread,
+    ).toHaveLength(1);
+    expect((await read({ trail: [entry({ orgId: FORMER, orgAlias: 'TGT' })] })).unread).toEqual([]);
+  });
+
+  it('counts a load of an environment under it, or gone with it, never as one not read', async () => {
+    envSeeded(journal, ORG, 'demo', 'unused', 'destroyed', { sas: 'frozen/claims' });
+    const stateDir = join(journal, 'env', organizationKey(ORG), 'demo');
+    loadedInto(join(stateDir, 'frozen', 'claims'));
+
+    expect((await read()).unread).toEqual([]);
+  });
 });
 
 describe('readOrgInventory: reads, and writes nothing', () => {

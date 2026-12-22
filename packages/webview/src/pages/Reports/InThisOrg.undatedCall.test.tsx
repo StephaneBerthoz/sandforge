@@ -41,20 +41,21 @@ const loadOf = (over: Partial<InventoryRow>): InventoryRow => ({
   ...over,
 });
 
-const inventory = (rows: InventoryRow[]): OrgInventory => ({
+const inventory = (rows: InventoryRow[], over: Partial<OrgInventory> = {}): OrgInventory => ({
   readAt: '2026-12-04T12:00:00.000Z',
   rows,
   notTracked: [],
   unread: [],
   panelRead: true,
   organizationIdKnown: true,
+  ...over,
 });
 
-const show = (rows: InventoryRow[]) =>
+const show = (rows: InventoryRow[], over: Partial<OrgInventory> = {}) =>
   render(
     <InThisOrg
       org="TGT"
-      inventory={inventory(rows)}
+      inventory={inventory(rows, over)}
       loading={false}
       onRetry={vi.fn()}
       recountRequests={0}
@@ -65,6 +66,28 @@ const show = (rows: InventoryRow[]) =>
       onOpen={vi.fn()}
     />,
   );
+
+describe('InThisOrg, Frozen loads recorded in a sas it does not read', () => {
+  it('says how many folders hold them and gives the command that reads one', () => {
+    show([], {
+      unread: [
+        {
+          store: 'sas',
+          folder: 'elsewhere',
+          reason: '2 other folder(s), the last load on 2026-12-02',
+          loads: { folders: 2, lastAt: '2026-12-02T10:00:00.000Z' },
+        },
+      ],
+    });
+
+    const unread = screen.getByTestId('in-this-org-unread').textContent;
+    expect(unread).toContain('are recorded in 2 other sas folders');
+    expect(screen.getByTestId('in-this-org-summary').textContent).toBe(
+      'Nothing left in TGT was found in what was read; what was not is listed below.',
+    );
+    expect(unread).toContain('npx sandforge audit --org TGT --left --sas-dir "<folder>"');
+  });
+});
 
 describe('InThisOrg, a clone and a replay stopped during a call', () => {
   const call = { objectApiName: 'Contact', rows: 150, at: '2026-12-04T10:01:00.000Z' };

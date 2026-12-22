@@ -4082,6 +4082,7 @@
       "unreadable": "What is left in the org could not be read: {{error}}",
       "nothingLeft": "Nothing left in {{org}}, as this machine keeps it.",
       "nothingFound": "Nothing found under the names of {{org}}: its Organization Id is not known here, and what is filed under it was not looked for. Connect the org again for it to be read.",
+      "nothingInWhatWasRead": "Nothing left in {{org}} was found in what was read; what was not is listed below.",
       "summary": "Left in {{org}}, as this machine keeps it — runs: {{runs}}, records: {{records}}.",
       "kinds": {
         "seed": "Seed runs",
@@ -4137,6 +4138,8 @@
       "notTrackedHint": "The dry run of a cleanup names what was created since that day:",
       "unreadTitle": "Not read",
       "unread": "{{store}}: {{reason}}. What it holds is not listed.",
+      "loadsElsewhere_one": "Frozen loads into this org, the last on {{at}}, are recorded in {{count}} other sas folder: what they created is not listed. This command reads it, given the folder the load was given:",
+      "loadsElsewhere_other": "Frozen loads into this org, the last on {{at}}, are recorded in {{count}} other sas folders: what they created is not listed. This command reads one, given the folder the load was given:",
       "recount_one": "Recount in the org (about {{count}} request)",
       "recount_other": "Recount in the org (about {{count}} requests)",
       "recountNote": "Reads the records listed here by their Ids, the newest runs first, {{max}} requests at most. It writes nothing.",

@@ -11,7 +11,8 @@ import type {
   SalesforceOrg,
   SyncHistoryEntry,
 } from '@sandforge/shared';
-import { fakeId, runFile } from '../../modules/audit/orgInventory.fixtures.js';
+import { fakeId, frozenLoad, runFile } from '../../modules/audit/orgInventory.fixtures.js';
+import { indexLoad, sasMarkOf } from '../../modules/frozendataset/otherSasLoads.js';
 
 import { ReportsHandler, summarise } from './ReportsHandler.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
@@ -668,7 +669,7 @@ describe('ReportsHandler — in this org', () => {
         ) => Promise<{ totalSize: number; records: Array<Record<string, unknown>> }>;
       }>;
     } = {},
-  ): { handler: ReportsHandler; posted: BaseMessage[] } {
+  ): { handler: ReportsHandler; posted: BaseMessage[]; store: ConfigStore } {
     const store = new ConfigStore(new InMemoryConfigStoreBackend());
     store.initialize();
     const posted: BaseMessage[] = [];
@@ -704,7 +705,7 @@ describe('ReportsHandler — in this org', () => {
       ...(over.connect ? { connect: over.connect } : {}),
     });
     handler.setPanelStorage(join(dir, 'storage'));
-    return { handler, posted };
+    return { handler, posted, store };
   }
 
   const ask = (type: string, payload: unknown): InboundRequest =>
@@ -762,6 +763,29 @@ describe('ReportsHandler — in this org', () => {
     expect(posted.map((message) => message.type)).toEqual(['reports:inventory:response']);
     const { inventory } = (posted[0] as BaseMessage & { payload: InventoryPayload }).payload;
     expect(inventory.rows.map((row) => row.runId)).toEqual(['panel-seed']);
+  });
+
+  it('reads the loads of the sas the window’s Frozen configuration names, beside the default one', async () => {
+    const own = join(dir, 'sas of the project');
+    frozenLoad(own, ORG, { 'ref-1': fakeId('001', 1) });
+    indexLoad(join(dir, 'journal'), {
+      organizationId: ORG,
+      sas: sasMarkOf(own),
+      endedAt: '2026-12-03T08:00:00.000Z',
+    });
+    const { handler, posted, store } = windowOf(ORG);
+
+    await handler.handle(ask('reports:inventory', { orgId: ORG }));
+    store.set('frozen:config', { sasDir: own }, 'frozen');
+    await handler.handle(ask('reports:inventory', { orgId: ORG }));
+
+    const [before, after] = posted.map(
+      (message) => (message as BaseMessage & { payload: InventoryPayload }).payload.inventory,
+    );
+    expect(before?.rows).toEqual([]);
+    expect(before?.unread).toMatchObject([{ store: 'sas', loads: { folders: 1 } }]);
+    expect(after?.unread).toEqual([]);
+    expect(after?.rows).toMatchObject([{ kind: 'frozen' }]);
   });
 
   it('files a refreshed sandbox’s runs of before the refresh as gone with it', async () => {
