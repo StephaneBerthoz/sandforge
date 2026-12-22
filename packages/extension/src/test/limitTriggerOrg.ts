@@ -11,6 +11,12 @@
  *   chunk of more than `above` has every row in the job's failed results
  *   with the same words in `sf__Error`.
  *
+ * A chunk is judged at the REST call's threshold, stricter than Salesforce:
+ * a job runs its trigger under the asynchronous limits, 200 queries, and a
+ * trigger of one query per row wrote a job of 250 rows whole where a REST
+ * call of 200 was refused. A real org refuses the chunk as this one does
+ * only for a trigger of two queries per row, which passes on 50.
+ *
  * Every call is kept: the REST calls by their size, the jobs by theirs, and
  * every record written with the row it came from, so a row written twice
  * shows. Ids are made in order, unique to the org.
