@@ -384,6 +384,7 @@ describe('sandforge doctor', () => {
         env: {
           SANDFORGE_JOURNAL_DIR: join(folder, 'journal'),
           HTTPS_PROXY: 'http://someone:hunter2@proxy.internal:8080',
+          all_proxy: 'socks5://proxy.internal:1080',
           SF_ACCESS_TOKEN: 'a-session-token-value',
           SF_EMPTY: '',
         },
@@ -391,7 +392,8 @@ describe('sandforge doctor', () => {
     );
 
     expect(lineOf('by name')).toBe(
-      'ok    Variables that change how sf reaches Salesforce, by name: HTTPS_PROXY, SF_ACCESS_TOKEN.',
+      'ok    Variables that change how sf reaches Salesforce, by name: HTTPS_PROXY, ALL_PROXY, ' +
+        'SF_ACCESS_TOKEN.',
     );
     expect(said.join('\n')).not.toMatch(/hunter2|proxy\.internal|a-session-token-value/);
   });

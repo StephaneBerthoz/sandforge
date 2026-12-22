@@ -318,7 +318,7 @@ function sfLines(run: VersionRun, location: SfLocation, timeoutMs: number): SfRe
 /** The names of the variables that change how `sf` reaches Salesforce, never their values. */
 function variablesLine(env: NodeJS.ProcessEnv): DoctorLine {
   const names = Object.keys(env).filter((name) => (env[name] ?? '') !== '');
-  const watched = WATCHED_VARIABLES.filter((wanted) =>
+  const watched = [...WATCHED_VARIABLES, 'ALL_PROXY'].filter((wanted) =>
     names.some((name) => name.toUpperCase() === wanted),
   );
   const cli = names.filter((name) => /^(SF|SFDX)_/i.test(name)).sort();
