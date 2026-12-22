@@ -54,6 +54,7 @@ import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 import { endWith, runExitCode } from './exitCodes.js';
 import { refusedLine, refusedSummary, wouldBeRefusedLine, type RunRefusal } from './runRefused.js';
+import { realRunWords, sayDryRunVerdict } from './dryRunVerdict.js';
 import {
   AutopilotOrchestrator,
   type AutopilotPlanFit,
@@ -1366,6 +1367,26 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         )}\n`,
       );
     }
+    // What it ends on, last on stderr under --json: what a real run would
+    // copy, and its line or what would refuse it.
+    sayDryRunVerdict(
+      {
+        target: args.target,
+        writes: {
+          verb: 'copy',
+          objects: writePlan.objects.map(({ objectApiName, rows }) => ({
+            objectApiName,
+            count: rows,
+          })),
+        },
+        refusals: refusedFor,
+        realRun: {
+          tool: 'autopilot',
+          words: realRunWords(argv.slice(2), { drop: ['--dry-run', '--plan-only'] }),
+        },
+      },
+      log,
+    );
     return;
   }
   /**

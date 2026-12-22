@@ -23,6 +23,7 @@ import {
   sourceRequestsReadOf,
 } from './sandforge-autopilot';
 import { countingConnection, largeOrg } from '../src/test/largeOrg';
+import { commandOf } from './invocation.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../src/core/engine/lockedRows';
 
 /** What the target runs on the objects a plan writes. */
@@ -523,6 +524,35 @@ describe('sandforge-autopilot — what a plan copies', () => {
     const printed = out.join('');
     expect(printed).not.toContain('emails:');
     expect(printed).not.toContain('a real run would be refused');
+  });
+
+  it('ends a plan on what a real run would copy and the line that runs it, the plan’s without --plan-only', async () => {
+    orgs(150);
+
+    await main(argv('--object', 'Lead', '--plan-only'));
+
+    const lines = out.join('').trimEnd().split('\n');
+    expect(lines.at(-4)).toBe('Dry run: nothing was written to TGT.');
+    expect(lines.at(-3)).toMatch(/^Would copy \d+ records? in \d+ objects? \(.*Lead \d+.*\)\.$/);
+    expect(lines.slice(-2)).toEqual([
+      'A real run would go. To run it:',
+      `  ${commandOf('autopilot')} --source SRC --target TGT --object Lead`,
+    ]);
+    expect(parseArgs(argv('--object', 'Lead'))).toEqual({
+      ...parseArgs(argv('--object', 'Lead', '--plan-only')),
+      planOnly: false,
+    });
+  });
+
+  it('gives no line to run when a real run would be refused, but each reason under its code', async () => {
+    orgs(150);
+
+    await main(argv('--object', 'Lead', '--max-total', '5', '--dry-run'));
+
+    const lines = out.join('').trimEnd().split('\n');
+    expect(lines.at(-2)).toBe('A real run would be refused, 1 reason:');
+    expect(lines.at(-1)).toMatch(/^ {2}MAX_TOTAL_EXCEEDED: The run would write 30 records/);
+    expect(out.join('')).not.toContain('To run it');
   });
 });
 
