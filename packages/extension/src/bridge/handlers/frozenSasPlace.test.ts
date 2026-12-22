@@ -6,7 +6,7 @@ import type { BaseMessage } from '@sandforge/shared';
 
 import { InsideRepoPathError } from '../../modules/frozendataset/SasPathGuard.js';
 import type { HandlerDeps } from './HandlerTypes.js';
-import { newSasDir } from './frozenSasPlace.js';
+import { newDatasetDir, newSasDir } from './frozenSasPlace.js';
 
 /*
  * The folders a selection, an extraction or a load of Frozen writes into, as
@@ -75,5 +75,37 @@ describe('newSasDir', () => {
     vi.spyOn(process, 'cwd').mockReturnValue(repo);
 
     expect(() => newSasDir(join(repo, 'sas'), deps)).toThrow(InsideRepoPathError);
+  });
+
+  it('refuses one inside a repository SandForge was not started from', () => {
+    const repo = join(dir, 'repo');
+    mkdirSync(join(repo, '.git'), { recursive: true });
+
+    expect(() => newSasDir(join(repo, 'sas'), deps)).toThrow(InsideRepoPathError);
+    expect(posted).toEqual([]);
+  });
+});
+
+describe('newDatasetDir', () => {
+  it('refuses a dataset in the repository of a folder open in the window', () => {
+    const repo = join(dir, 'repo');
+    mkdirSync(join(repo, '.git'), { recursive: true });
+    const open = {
+      ...deps,
+      services: { getWorkspaceFolders: () => [repo] },
+    } as unknown as HandlerDeps;
+
+    expect(() => newDatasetDir(join(repo, 'dataset'), open)).toThrow(InsideRepoPathError);
+    expect(newDatasetDir(join(dir, 'dataset'), open)).toBe(join(dir, 'dataset'));
+    // A command line has no window.
+    expect(newDatasetDir(join(repo, 'dataset'), deps)).toBe(join(repo, 'dataset'));
+  });
+
+  it('refuses one in the repository SandForge was started from', () => {
+    const repo = join(dir, 'repo');
+    mkdirSync(join(repo, '.git'), { recursive: true });
+    vi.spyOn(process, 'cwd').mockReturnValue(repo);
+
+    expect(() => newDatasetDir(join(repo, 'dataset'), deps)).toThrow(InsideRepoPathError);
   });
 });

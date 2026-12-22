@@ -7160,7 +7160,8 @@
       },
       "sasPathRefused": {
         "explanation": "La carpeta sas está dentro de un repositorio: versionada, contendría una tabla de valores reales a sus seudónimos. No se escribió nada.",
-        "action": "Indique en la configuración una carpeta sas fuera de todo repositorio."
+        "named": "{{path}} está dentro del repositorio {{repo}}: en un commit, lo que el dataset congelado guarda ahí podría vincularse con los registros reales. No se escribió nada.",
+        "action": "En Configuración avanzada (JSON), en la pestaña Extraer, indique en sasDir, o en datasetDir si es la carpeta nombrada aquí, una carpeta fuera de todo repositorio, y haga clic en Guardar configuración."
       },
       "budgetExceeded": {
         "explanation": "La selección midió {{total}} registros para un presupuesto de {{budget}}.",

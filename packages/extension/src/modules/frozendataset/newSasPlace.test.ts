@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { sasCommittedWithHome } from './newSasPlace.js';
+import { newDatasetRefusal, newSasRefusal, sasCommittedWithHome } from './newSasPlace.js';
 
 /*
- * Where a selection, an extraction or a load may keep source record ids: the
- * default sas is used whatever holds the home folder, and said when git may
- * commit it with the rest of it.
+ * Where a selection, an extraction or a load may keep source record ids: in no
+ * repository, whichever SandForge was started from. The default sas is used
+ * whatever holds the home folder, and said when git may commit it with the
+ * rest of it.
  */
 
 let dir: string;
@@ -27,6 +28,70 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   rmSync(dir, { recursive: true, force: true });
+});
+
+/** A repository in the test's folder. */
+function repository(name: string): string {
+  const root = join(dir, name);
+  mkdirSync(join(root, '.git'), { recursive: true });
+  return root;
+}
+
+describe('newSasRefusal', () => {
+  it('refuses a sas in a repository SandForge was not started from, naming both', () => {
+    const project = repository('project');
+
+    expect(newSasRefusal(join(project, 'exports', 'sas'))).toMatchObject({
+      resolvedPath: join(project, 'exports', 'sas'),
+      repoRoot: project,
+    });
+  });
+
+  it('refuses one whose folder is a link into a repository', () => {
+    const project = repository('project');
+    mkdirSync(join(project, 'exports'));
+    symlinkSync(join(project, 'exports'), join(dir, 'elsewhere'), 'junction');
+
+    expect(newSasRefusal(join(dir, 'elsewhere', 'sas'))?.repoRoot).toBe(project);
+  });
+
+  it('takes one no repository holds, and the default one of a home folder kept in git', () => {
+    expect(newSasRefusal(join(dir, 'sas'))).toBeUndefined();
+
+    mkdirSync(join(home, '.git'));
+    expect(newSasRefusal(join(home, '.sandforge-sas'))).toBeUndefined();
+    expect(newSasRefusal(join(home, 'notes', 'sas'))?.repoRoot).toBe(home);
+  });
+
+  it('takes the one an environment keeps in the folder of the command lines, wherever that is', () => {
+    const checkout = repository('checkout');
+    vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(checkout, 'state'));
+
+    expect(newSasRefusal(join(checkout, 'state', 'env', 'frozen', 'people'))).toBeUndefined();
+    expect(newSasRefusal(join(checkout, 'sas'))?.repoRoot).toBe(checkout);
+  });
+});
+
+describe('newDatasetRefusal', () => {
+  it('refuses a dataset in the repository of a folder open in the window, and in no other', () => {
+    const project = repository('project');
+    const other = repository('datasets');
+    mkdirSync(join(project, 'app'));
+    const open = [join(dir, 'notes'), join(project, 'app')];
+
+    expect(newDatasetRefusal(join(project, 'dataset'), open)).toMatchObject({
+      resolvedPath: join(project, 'dataset'),
+      repoRoot: project,
+    });
+    expect(newDatasetRefusal(join(other, 'people'), open)).toBeUndefined();
+    expect(newDatasetRefusal(join(project, 'dataset'), [])).toBeUndefined();
+  });
+
+  it('takes the one of the default sas while the home folder kept in git is open', () => {
+    mkdirSync(join(home, '.git'));
+
+    expect(newDatasetRefusal(join(home, '.sandforge-sas', 'dataset'), [home])).toBeUndefined();
+  });
 });
 
 describe('sasCommittedWithHome', () => {

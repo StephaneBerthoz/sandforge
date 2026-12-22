@@ -203,6 +203,7 @@ import {
 import {
   datasetInRepositoryRefusal,
   loadProductionRefusal,
+  newSasInRepositoryRefusal,
   sasInRepositoryRefusal,
 } from './frozenRefusals.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
@@ -545,7 +546,8 @@ target, its checkpoint settled, before the command ends.
 Exit codes: 0 the step finished — a removal with nothing to take included, and a
 removal's preview once said, its refusals included —, and verify's verdict is
 PASSED; 1 it failed or could not start — a sas, or a dataset, inside the repository
-included (SAS_PATH_REFUSED), nothing made there —, verify's verdict is FAILED, a dry run says
+included, and for select, extract and load a sas inside any other (SAS_PATH_REFUSED),
+nothing made there —, verify's verdict is FAILED, a dry run says
 the load would be refused, a load was refused before it wrote for its production
 target (PRODUCTION_TARGET), for more records than --max-total (MAX_RECORDS), for a
 required field or a record type its configuration does not cover (LOAD_CONFIG), for
@@ -2952,8 +2954,10 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
       : join(homedir(), '.sandforge-sas');
   // A sas inside the repository is refused before it is made: made first, it
   // and the store kept in it were written there before the handler's guard
-  // refused them.
-  const sasRefused = replay ? undefined : sasInRepositoryRefusal(sasDir);
+  // refused them. Inside another one, only to a step that adds to it.
+  const sasRefused = replay
+    ? undefined
+    : (sasInRepositoryRefusal(sasDir) ?? newSasInRepositoryRefusal(sasDir, args.step));
   if (sasRefused) {
     process.stderr.write(`${refusedLine(sasRefused)}\n`);
     process.exit(FAILED_EXIT);

@@ -7160,7 +7160,8 @@
       },
       "sasPathRefused": {
         "explanation": "The sas folder is inside a repository: versioned, it would hold a table from real values to their pseudonyms. Nothing was written.",
-        "action": "Set a sas folder outside any repository in the configuration."
+        "named": "{{path}} is inside the repository {{repo}}: committed, what Frozen keeps there could be tied back to the real records. Nothing was written.",
+        "action": "In Advanced configuration (JSON) on the Extract tab, set sasDir, or datasetDir if it is the folder named here, to a folder outside any repository, then click Save configuration."
       },
       "budgetExceeded": {
         "explanation": "The selection measured {{total}} records for a budget of {{budget}}.",

@@ -332,6 +332,24 @@ describe('frozen:remove', () => {
     expect(answer()).toMatchObject({ status: 'success' });
   });
 
+  it('shows and removes a load whose sas is in the user’s repository, where a new one is refused', async () => {
+    fs.mkdirSync(path.join(sasDir, '.git'));
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(os.tmpdir());
+    try {
+      await handler.handle(buildMsg('frozen:status'));
+      await remove();
+    } finally {
+      cwd.mockRestore();
+    }
+
+    const [{ payload }] = posted<BaseMessage & { payload: { status: FrozenStatusInfo } }>(
+      'frozen:status:response',
+    );
+    expect(payload.status.loadRecords?.map((load) => load.loadedAt)).toEqual([LOAD_ENDED]);
+    expect(errors()).toEqual([]);
+    expect(answer()).toMatchObject({ status: 'success' });
+  });
+
   describe('after a load into another org', () => {
     // One mapping per sas, a load into a second org replaced the first org's:
     // the first load's records could no longer be removed, nor purged by a

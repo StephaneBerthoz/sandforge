@@ -141,6 +141,30 @@ describe('a selection on an org shaped like a large one', () => {
     expect(status.selection).toMatchObject({ rootCount: 1 });
   });
 
+  it('is refused in the user’s repository, which the editor was not started from, nothing read', async () => {
+    const { conn, calls } = countingConnection(largeOrg({ cases: 12 }));
+    vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
+    const config = caseSelection(1, 1);
+    const project = config.sasDir;
+    fs.mkdirSync(path.join(project, '.git'));
+    // Where an editor opened from the desktop starts: no repository's.
+    vi.spyOn(process, 'cwd').mockReturnValue(os.tmpdir());
+    const sasDir = path.join(project, 'exports', 'sas');
+    const deps = depsWith({ ...config, sasDir });
+
+    await new FrozenDatasetHandler(deps).handle(selectMsg());
+
+    expect(posted(deps, 'frozen:select:error')).toEqual([
+      expect.objectContaining({
+        code: 'SAS_PATH_REFUSED',
+        path: sasDir,
+        repo: fs.realpathSync(project),
+      }),
+    ]);
+    expect(calls.queries).toEqual([]);
+    expect(fs.existsSync(path.join(project, 'exports'))).toBe(false);
+  });
+
   it('describes each object once for the whole selection, however many candidates it probes', async () => {
     // Every candidate's extraction described every object of the graph again:
     // half the calls of a selection were describes discovery had made.
@@ -352,6 +376,27 @@ describe('the graph a step keeps in the sas for the next, on an org shaped like 
 
   afterEach(() => {
     vi.unstubAllEnvs();
+  });
+
+  it('refuses an extraction whose dataset would go in the repository open in the window', async () => {
+    const org = largeOrg({ cases: 12 });
+    const schema = { changedAt: 0, checks: 0 };
+    const { config } = await selected(org, schema);
+    const project = fs.mkdtempSync(path.join(os.tmpdir(), 'sandforge-frozen-project-'));
+    sasDirs.push(project);
+    fs.mkdirSync(path.join(project, '.git'));
+    const datasetDir = path.join(project, 'dataset');
+    const deps = {
+      ...depsWith({ ...config, datasetDir }),
+      services: { getWorkspaceFolders: () => [project] } as unknown as HandlerDeps['services'],
+    };
+
+    await new FrozenDatasetHandler(deps).handle(extractMsg());
+
+    expect(posted(deps, 'frozen:extract:error')).toEqual([
+      expect.objectContaining({ code: 'SAS_PATH_REFUSED', path: datasetDir }),
+    ]);
+    expect(fs.existsSync(datasetDir)).toBe(false);
   });
 
   it('makes an extraction after a selection reuse the graph it kept, with no discovery call', async () => {

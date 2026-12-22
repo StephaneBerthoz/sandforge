@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SasPathGuard } from '../src/modules/frozendataset/SasPathGuard.js';
 import {
   datasetInRepositoryRefusal,
   loadProductionRefusal,
+  newSasInRepositoryRefusal,
   sasInRepositoryRefusal,
 } from './frozenRefusals.js';
 import { productionTargetRefusal } from './targetKind.js';
@@ -106,5 +107,52 @@ describe('sasInRepositoryRefusal', () => {
       expect(sasInRepositoryRefusal(join(outside, 'sas'))).toBeUndefined();
       expect(datasetInRepositoryRefusal(join(outside, 'dataset'))).toBeUndefined();
     });
+  });
+});
+
+describe('newSasInRepositoryRefusal', () => {
+  const made: string[] = [];
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** A repository the command does not run from. */
+  function repository(): string {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'sandforge-other-repo-')));
+    made.push(root);
+    mkdirSync(join(root, '.git'));
+    return root;
+  }
+
+  it.each(['select', 'extract', 'load'])(
+    'refuses %s a sas inside another repository, and names where to keep it',
+    (step) => {
+      const root = repository();
+
+      const refused = newSasInRepositoryRefusal(join(root, 'sas'), step);
+
+      expect(refused?.code).toBe('SAS_PATH_REFUSED');
+      expect(refused?.message).toContain(`${join(root, 'sas')} (repo root: ${root})`);
+      expect(refused?.message).toContain(
+        'Nothing was created there: give --sas-dir, or the configuration’s sasDir, a folder ' +
+          'outside any repository.',
+      );
+      // What it says to do.
+      expect(newSasInRepositoryRefusal(join(tmpdir(), 'sandforge-sas'), step)).toBeUndefined();
+    },
+  );
+
+  it.each(['status', 'verify', 'remove', 'rules'])('lets %s read the one kept there', (step) => {
+    expect(newSasInRepositoryRefusal(join(repository(), 'sas'), step)).toBeUndefined();
+  });
+
+  it('lets a load of an environment into the state folder it keeps, in a checkout too', () => {
+    const root = repository();
+    vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(root, '.sandforge'));
+
+    expect(
+      newSasInRepositoryRefusal(join(root, '.sandforge', 'env', 'frozen', 'people'), 'load'),
+    ).toBeUndefined();
   });
 });

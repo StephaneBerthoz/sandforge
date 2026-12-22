@@ -7160,7 +7160,8 @@
       },
       "sasPathRefused": {
         "explanation": "Le dossier sas se trouve dans un dépôt : versionné, il contiendrait une table des valeurs réelles vers leurs pseudonymes. Rien n'a été écrit.",
-        "action": "Indiquez dans la configuration un dossier sas hors de tout dépôt."
+        "named": "{{path}} se trouve dans le dépôt {{repo}} : commité, ce que le jeu de données figé y garde pourrait être relié aux enregistrements réels. Rien n'a été écrit.",
+        "action": "Dans Configuration avancée (JSON), dans l'onglet Extraire, indiquez dans sasDir, ou dans datasetDir si c'est le dossier nommé ici, un dossier hors de tout dépôt, puis cliquez sur Enregistrer la configuration."
       },
       "budgetExceeded": {
         "explanation": "La sélection a mesuré {{total}} enregistrements pour un budget de {{budget}}.",

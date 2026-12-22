@@ -327,7 +327,7 @@ import {
 import { loadAutomationOf } from '../../modules/frozendataset/loadAutomation.js';
 import { lockResentOfAStoppedLoad } from '../../modules/frozendataset/lockResentWrites.js';
 import { makeFolderOf } from '../../modules/frozendataset/sasFolder.js';
-import { newSasDir } from './frozenSasPlace.js';
+import { newDatasetDir, newSasDir } from './frozenSasPlace.js';
 import {
   FROZEN_EARLIER_LOAD_OPEN,
   FrozenEarlierLoadOpenError,
@@ -2817,15 +2817,16 @@ export class FrozenDatasetHandler implements DomainHandler {
   /**
    * What an error names beside its message, for the panel to word it in the
    * interface language: the guard that refused a load and what it refused
-   * (`guard`, `orgId`, `tier`), the rules file the extraction looked for
-   * (`rulesPath`), the figures of a budget gone past (`total`, `budgetMax`,
-   * `heaviest`), or what the configuration has to declare (`gaps`). Nothing
-   * for any other error.
+   * (`guard`, `orgId`, `tier`), the folder a repository holds (`path`, `repo`),
+   * the rules file the extraction looked for (`rulesPath`), the figures of a
+   * budget gone past (`total`, `budgetMax`, `heaviest`), or what the
+   * configuration has to declare (`gaps`). Nothing for any other error.
    */
   private errorDetailOf(err: unknown): Record<string, unknown> | undefined {
     if (err instanceof ReplayRefused) return { params: err.params };
     if (err instanceof RulesFileMissingError) return { rulesPath: err.rulesPath };
     if (err instanceof LoadGuardError) return { guard: err.code, ...err.params };
+    if (err instanceof InsideRepoPathError) return { path: err.resolvedPath, repo: err.repoRoot };
     if (err instanceof VolumetryBudgetExceededError) {
       return { total: err.total, budgetMax: err.budgetMax, heaviest: err.heaviest };
     }
@@ -3686,7 +3687,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     try {
       const guard = new SasPathGuard();
       const sasDir = newSasDir(this.resolveSasDir(config), this.deps);
-      const datasetDir = guard.assertOutsideRepo(this.resolveDatasetDir(config));
+      const datasetDir = newDatasetDir(this.resolveDatasetDir(config), this.deps);
       // The salt kept, or — the first time, in the editor — one made and kept
       // from now on: never a second one beside it, or the same records would
       // get other pseudonyms. Where none is kept and none can be (the command

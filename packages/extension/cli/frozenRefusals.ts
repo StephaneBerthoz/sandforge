@@ -11,6 +11,7 @@
  * written in it, before the handler's guard refused it.
  */
 
+import { newSasRefusal } from '../src/modules/frozendataset/newSasPlace.js';
 import { SasPathGuard } from '../src/modules/frozendataset/SasPathGuard.js';
 import type { RunRefusal } from './runRefused.js';
 import { productionTargetRefusal } from './targetKind.js';
@@ -63,6 +64,27 @@ export function sasInRepositoryRefusal(
     message:
       `${refused.message} Nothing was created ` +
       'there: give --sas-dir, or the configuration’s sasDir, a folder outside it.',
+  };
+}
+
+/** The steps that add to the sas: a selection, an extraction, a load. */
+const ADDS_TO_THE_SAS: ReadonlySet<string> = new Set(['select', 'extract', 'load']);
+
+/**
+ * Why `step` will not add to `sasDir`: a repository holds it, another than the
+ * command's own, which {@link sasInRepositoryRefusal} refuses to every step.
+ * Undefined for a step that reads, verifies or removes: what a sas already
+ * keeps there stays in reach.
+ */
+export function newSasInRepositoryRefusal(sasDir: string, step: string): RunRefusal | undefined {
+  const refused = ADDS_TO_THE_SAS.has(step) ? newSasRefusal(sasDir) : undefined;
+  if (refused === undefined) return undefined;
+  return {
+    code: SAS_PATH_REFUSED,
+    message:
+      `${refused.message} Nothing was created there: give --sas-dir, or the configuration’s ` +
+      'sasDir, a folder outside any repository. A load this sas already keeps is still ' +
+      'verified, and removed, with this folder named.',
   };
 }
 

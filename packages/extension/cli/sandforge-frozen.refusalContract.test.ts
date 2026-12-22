@@ -142,6 +142,10 @@ function withoutAccountNames(datasetDir: string): void {
  */
 const SAS_IN_REPO = join(findRepoRoot(process.cwd()), `.contract-sas-${process.pid}`);
 
+/** A project's repository the command does not run from, and a sas inside it. */
+const PROJECT = join(tmpdir(), `sandforge-contract-project-${process.pid}`);
+const SAS_IN_PROJECT = join(PROJECT, 'sas');
+
 /** A dataset folder inside this repository, which the command refuses before it reads it. */
 const DATASET_IN_REPO = join(findRepoRoot(process.cwd()), `.contract-dataset-${process.pid}`);
 
@@ -175,6 +179,7 @@ let datasetDir: string;
 
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'sandforge-frozen-contract-'));
+  mkdirSync(join(PROJECT, '.git'), { recursive: true });
   vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(dir, 'journal'));
   datasetDir = await freezeDataset(join(dir, 'dataset'), {
     accounts: 2,
@@ -203,6 +208,7 @@ afterEach(() => {
   // Never made by a run that holds the contract: taken away if one made it.
   rmSync(SAS_IN_REPO, { recursive: true, force: true });
   rmSync(DATASET_IN_REPO, { recursive: true, force: true });
+  rmSync(PROJECT, { recursive: true, force: true });
 });
 
 /** A load of the dataset into TGT, with `extra`; its dry run drops --yes. */
@@ -331,6 +337,14 @@ const ROWS: Array<RefusalRow & { org?: FrozenOrg }> = [
     coded: true,
   },
   {
+    name: 'a sas inside a repository the command does not run from',
+    code: 'SAS_PATH_REFUSED',
+    ...loadOf('--sas-dir', SAS_IN_PROJECT),
+    exit: FAILED_EXIT,
+    dryRun: { as: 'refused', exit: FAILED_EXIT },
+    coded: true,
+  },
+  {
     // Refused by the handler alone, it ended as the panel's error
     // "! frozen:load:error … [SAS_PATH_REFUSED]", with no "refused" and no
     // coded line.
@@ -357,6 +371,7 @@ describe('sandforge-frozen load, refused before its first write, the four ways a
     expect(breaches).toEqual(row.known ?? []);
     // Nothing made inside the repository either.
     expect(existsSync(SAS_IN_REPO)).toBe(false);
+    expect(existsSync(SAS_IN_PROJECT)).toBe(false);
     expect(existsSync(DATASET_IN_REPO)).toBe(false);
   });
 });

@@ -7160,7 +7160,8 @@
       },
       "sasPathRefused": {
         "explanation": "Der sas-Ordner liegt in einem Repository: Versioniert enthielte er eine Tabelle von echten Werten zu ihren Pseudonymen. Es wurde nichts geschrieben.",
-        "action": "Legen Sie in der Konfiguration einen sas-Ordner außerhalb jedes Repositorys fest."
+        "named": "{{path}} liegt im Repository {{repo}}: Committet, ließe sich das, was das eingefrorene Dataset dort aufbewahrt, den echten Datensätzen zuordnen. Es wurde nichts geschrieben.",
+        "action": "Setzen Sie auf dem Tab Extrahieren unter Erweiterte Konfiguration (JSON) sasDir, oder datasetDir, wenn der genannte Ordner der des Datasets ist, auf einen Ordner außerhalb jedes Repositorys und klicken Sie dann auf Konfiguration speichern."
       },
       "budgetExceeded": {
         "explanation": "Die Auswahl hat {{total}} Datensätze bei einem Budget von {{budget}} gemessen.",

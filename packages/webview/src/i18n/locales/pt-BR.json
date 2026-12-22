@@ -7160,7 +7160,8 @@
       },
       "sasPathRefused": {
         "explanation": "A pasta sas está dentro de um repositório: versionada, ela guardaria uma tabela de valores reais para seus pseudônimos. Nada foi gravado.",
-        "action": "Defina na configuração uma pasta sas fora de qualquer repositório."
+        "named": "{{path}} está dentro do repositório {{repo}}: em um commit, o que o dataset congelado guarda ali poderia ser ligado aos registros reais. Nada foi gravado.",
+        "action": "Em Configuração avançada (JSON), na aba Extrair, defina sasDir, ou datasetDir se for a pasta citada aqui, como uma pasta fora de qualquer repositório e clique em Salvar configuração."
       },
       "budgetExceeded": {
         "explanation": "A seleção mediu {{total}} registros para um orçamento de {{budget}}.",

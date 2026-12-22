@@ -227,6 +227,21 @@ describe('frozenErrorWords', () => {
     expect(said('TIMEOUT')).toBe('This step ran out of time and stopped. Try it again.');
   });
 
+  it('names the folder refused and the repository that holds it, and where to set another', () => {
+    expect(
+      frozenErrorWords(
+        { code: 'SAS_PATH_REFUSED', path: '/work/app/sas', repo: '/work/app' },
+        t,
+        aliasOf,
+      ),
+    ).toBe(
+      '/work/app/sas is inside the repository /work/app: committed, what Frozen keeps there ' +
+        'could be tied back to the real records. Nothing was written. In Advanced configuration ' +
+        '(JSON) on the Extract tab, set sasDir, or datasetDir if it is the folder named here, to ' +
+        'a folder outside any repository, then click Save configuration.',
+    );
+  });
+
   it('says a selection past its budget with the figures the host measured, the heaviest named', () => {
     expect(
       frozenErrorWords(

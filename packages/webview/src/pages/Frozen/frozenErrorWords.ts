@@ -6,6 +6,10 @@ export interface FrozenErrorPayload {
   code?: string;
   /** The rules file the extraction looked for, with `RULES_MISSING`. */
   rulesPath?: unknown;
+  /** The folder refused for the repository that holds it, with `SAS_PATH_REFUSED`. */
+  path?: unknown;
+  /** That repository. */
+  repo?: unknown;
   /** The entry guard that refused a load, with `GUARD_REFUSED`. */
   guard?: unknown;
   /** The org that guard refused. */
@@ -134,7 +138,12 @@ export function frozenErrorWords(
     case 'SALT_MISSING':
       return `${t('frozen.refusal.saltMissing.explanation')} ${t('frozen.refusal.saltMissing.action')}`;
     case 'SAS_PATH_REFUSED':
-      return `${t('frozen.refusal.sasPathRefused.explanation')} ${t('frozen.refusal.sasPathRefused.action')}`;
+      // Named by the steps that add to the sas or write the dataset.
+      return `${
+        typeof payload.path === 'string' && typeof payload.repo === 'string'
+          ? t('frozen.refusal.sasPathRefused.named', { path: payload.path, repo: payload.repo })
+          : t('frozen.refusal.sasPathRefused.explanation')
+      } ${t('frozen.refusal.sasPathRefused.action')}`;
     case 'BUDGET_EXCEEDED':
       return budgetWords(payload, t);
     case 'NO_LOAD':

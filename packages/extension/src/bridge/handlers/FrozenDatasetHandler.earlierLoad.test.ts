@@ -286,6 +286,39 @@ describe('frozen:load, after a load of its sas killed during a call', () => {
       expect(org.writes).toEqual([]);
     });
 
+    it('answers a sas inside another repository the same, the preview of the load too', async () => {
+      const project = tempDir('frozen-project-');
+      fs.mkdirSync(path.join(project, '.git'));
+      vi.spyOn(process, 'cwd').mockReturnValue(tempDir('frozen-no-repo-'));
+      const config = store.get<FrozenProjectConfig>('frozen:config');
+      const inProject = path.join(project, 'sas');
+      store.set('frozen:config', { ...config, sasDir: inProject }, 'frozen');
+      const org = target();
+
+      await load();
+      await handler.handle(
+        inboundRequest({
+          id: 'wv-preview-1',
+          type: 'frozen:load:preview',
+          timestamp: Date.now(),
+          payload: { targetOrgId: ORG },
+        } as BaseMessage) as InboundRequest,
+      );
+
+      for (const type of ['frozen:load:error', 'frozen:load:preview:error']) {
+        expect(posted(type).map((m) => m.payload)).toEqual([
+          expect.objectContaining({
+            code: 'SAS_PATH_REFUSED',
+            path: inProject,
+            repo: fs.realpathSync(project),
+          }),
+        ]);
+      }
+      expect(loaderLoad).not.toHaveBeenCalled();
+      expect(org.writes).toEqual([]);
+      expect(fs.existsSync(inProject)).toBe(false);
+    });
+
     it('loads from a folder no repository holds, as an editor opened from the desktop starts in', async () => {
       // The guard found no repository and threw: every load of such an editor
       // ended on LOAD_ERROR, "No repository root found above …".
