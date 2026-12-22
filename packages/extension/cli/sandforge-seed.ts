@@ -60,7 +60,6 @@ import {
   DEFAULT_ROBUSTNESS_CONFIG,
   PREBUILT_SEED_TEMPLATES,
   SEED_RELATION_LIMITS,
-  groupRecordErrors,
   plannedChildCount,
   relationFor,
   removalStepsBypassesOf,
@@ -169,11 +168,9 @@ import { seedTemplatePayloadSchema } from '../src/bridge/validatePayload.js';
 import { personRecordTypes, templateForAccountKinds } from '../src/modules/seed/seedRecordTypes.js';
 import { seedObjectAccess, templateTheOrgTakes } from '../src/modules/seed/seedObjectAccess.js';
 import { seedLocaleOf } from '../src/modules/seed/seedLocale.js';
-import {
-  rolesOfADryRun,
-  seedTargetOf,
-  writtenByThePlatformLine,
-} from '../src/modules/seed/seedPlatformRoles.js';
+import { rolesOfADryRun, seedTargetOf } from '../src/modules/seed/seedPlatformRoles.js';
+import { seedDryRunVerdict, seedResultLines } from './seedRunLines.js';
+import { sayDryRunVerdict } from './dryRunVerdict.js';
 import {
   SEED_STORAGE_EXCEEDED,
   seedFitBudgetOf,
@@ -3037,6 +3034,18 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const emailRefusalSaid = automation.gate.refusal ?? emailsStop?.message;
   /** Of a dry run: each with the code a real run is refused with, the words alone telling none apart. */
   const wouldBeRefused = gateRefusals;
+  // What it ends on, last on stderr under --json: what a real run would
+  // create, and its line or what would refuse it.
+  const verdict =
+    args.dryRun && !interrupted
+      ? seedDryRunVerdict({
+          target: args.target,
+          words: argv.slice(2),
+          seed,
+          result,
+          refusals: wouldBeRefused,
+        })
+      : undefined;
 
   if (args.json) {
     process.stdout.write(
@@ -3108,18 +3117,11 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       process.stderr.write(`${line}\n`);
     }
     if (interrupted) process.stderr.write(`${seedInterruptedLine(keptInFile)}\n`);
+    if (verdict) sayDryRunVerdict(verdict, log);
     return;
   }
 
-  log(`\nstatus:  ${String((result as { status?: string }).status ?? 'unknown')}`);
-  log(`created: ${String((result as { totalRecordsCreated?: number }).totalRecordsCreated ?? 0)}`);
-  for (const entry of result.objectResults ?? []) {
-    log(`  ${entry.objectApiName}: ${entry.recordsCreated} created, ${entry.recordsFailed} failed`);
-    const byThePlatform = writtenByThePlatformLine(entry.writtenByThePlatform);
-    if (byThePlatform !== undefined) log(`      ${byThePlatform}`);
-    for (const line of refusalLines(entry.errors ?? [])) log(`      ${line}`);
-    for (const note of entry.notes ?? []) log(`      ${note}`);
-  }
+  for (const line of seedResultLines(result, args.dryRun)) log(line);
   for (const line of scenarioKnowledgeLines(result.knowledge)) log(line);
   log(`seed: ${seed}`);
   if (!args.dryRun && created > 0) {
@@ -3147,6 +3149,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     return;
   }
   log(`\ndone in ${elapsedMs}ms`);
+  if (verdict) sayDryRunVerdict(verdict, log);
 }
 
 /** A connection's Tooling API query and its next pages, as an agent's catalog is read through. */
@@ -3192,27 +3195,6 @@ export function scenarioKeptLines(
     '  the test file is written from this run, never deployed nor run:',
     `  ${testFileCommand(runFile, target, pack)}`,
   ];
-}
-
-/** Reasons the summary names for one object; the others are counted. */
-const MAX_SUMMARY_REASONS = 5;
-
-/**
- * An object's refusals as the summary says them: grouped by what refused them
- * — the status code and the fields it named — the most frequent first, each
- * with how many records and the first one's words, as the panel's results
- * group them. The summary printed the first three refusals as they came, and
- * a rule refusing fifty records read as three identical lines.
- */
-export function refusalLines(errors: readonly string[]): string[] {
-  const groups = groupRecordErrors(errors);
-  const lines = groups.slice(0, MAX_SUMMARY_REASONS).flatMap((group) => {
-    const fields = group.fields.length > 0 ? ` (${group.fields.join(', ')})` : '';
-    const head = `${group.count} × ${group.code ?? group.example}${fields}`;
-    return group.code === null ? [head] : [head, `  ${group.example}`];
-  });
-  const others = groups.length - MAX_SUMMARY_REASONS;
-  return others > 0 ? [...lines, `and ${others} other reason(s)`] : lines;
 }
 
 /**

@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest';
+import { refusalLines, seedResultLines } from './seedRunLines.js';
+import { recordErrorText } from '../src/core/common/existingRecordMatch.js';
+
+describe('the refusals the summary prints', () => {
+  it('writes a refusal with its code and the fields it named, as the panel does', () => {
+    // The command line kept the first message alone: "Required fields are
+    // missing: [LastName]", its code gone.
+    expect(
+      recordErrorText([
+        {
+          statusCode: 'REQUIRED_FIELD_MISSING',
+          message: 'Required fields are missing: [LastName]',
+          fields: ['LastName'],
+        },
+        {
+          statusCode: 'INVALID_EMAIL_ADDRESS',
+          message: 'Email: invalid email address',
+          fields: ['Email'],
+        },
+      ]),
+    ).toBe(
+      'REQUIRED_FIELD_MISSING: Required fields are missing: [LastName]; ' +
+        'INVALID_EMAIL_ADDRESS: Email: invalid email address [Email]',
+    );
+  });
+
+  it('groups them by reason, the most frequent first, with how many and one example', () => {
+    const errors = [
+      ...Array.from(
+        { length: 50 },
+        () => 'STANDARD_PRICE_NOT_DEFINED: No standard price defined for this product',
+      ),
+      'REQUIRED_FIELD_MISSING: Required fields are missing: [LastName]',
+    ];
+
+    expect(refusalLines(errors)).toEqual([
+      '50 × STANDARD_PRICE_NOT_DEFINED',
+      '  STANDARD_PRICE_NOT_DEFINED: No standard price defined for this product',
+      '1 × REQUIRED_FIELD_MISSING (LastName)',
+      '  REQUIRED_FIELD_MISSING: Required fields are missing: [LastName]',
+    ]);
+  });
+
+  it('names a reason with no code by its words, and counts the reasons past five', () => {
+    const errors = [
+      'A_A: a',
+      'B_B: b',
+      'C_C: c',
+      'D_D: d',
+      'E_E: e',
+      'F_F: f',
+      'Insert failed after retries',
+    ];
+
+    const lines = refusalLines(errors);
+
+    expect(lines.at(-1)).toBe('and 2 other reason(s)');
+    expect(refusalLines(['Insert failed after retries', 'Insert failed after retries'])).toEqual([
+      '2 × Insert failed after retries',
+    ]);
+  });
+});
+
+describe('the lines a seed’s summary ends on', () => {
+  const task = (created: number, failed = 0) => ({
+    objectApiName: 'Task',
+    recordsCreated: created,
+    recordsFailed: failed,
+    createdIds: [],
+    errors: [],
+  });
+
+  it('says of a dry run what a real run would create, never that it created it', () => {
+    const lines = seedResultLines(
+      { status: 'success', totalRecordsCreated: 30, objectResults: [task(30)] },
+      true,
+    );
+
+    expect(lines).toEqual([
+      '\nstatus:  success',
+      'would create: 30 (dry run, nothing written)',
+      '  Task: 30 would be created',
+    ]);
+    for (const line of lines) expect(line).not.toMatch(/(?<!would be )\bcreated\b/);
+  });
+
+  it('names what a dry run could not plan as what a real run would fail on', () => {
+    const lines = seedResultLines(
+      { status: 'partial', totalRecordsCreated: 8, objectResults: [task(8, 2)] },
+      true,
+    );
+
+    expect(lines).toContain('  Task: 8 would be created, 2 would fail');
+  });
+
+  it('says of a real run what it created and what failed', () => {
+    expect(
+      seedResultLines(
+        { status: 'partial', totalRecordsCreated: 28, objectResults: [task(28, 2)] },
+        false,
+      ),
+    ).toEqual(['\nstatus:  partial', 'created: 28', '  Task: 28 created, 2 failed']);
+  });
+});

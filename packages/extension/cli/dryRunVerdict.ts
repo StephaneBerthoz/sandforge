@@ -1,0 +1,139 @@
+/**
+ * The block a dry run ends on: that nothing was written, what a real run
+ * would write, and whether it would go — with the line that runs it — or be
+ * refused, each reason under its code.
+ *
+ * A seed's dry run ended on `created: 30`, and a clone's on its counts of
+ * calls and remaps: whoever read the end of the output, as a terminal shows
+ * it, could not tell whether the org was filled, whether a real run would go,
+ * nor what to type next.
+ */
+
+import { commandOf, typedWord } from './invocation.js';
+import { relayedBy } from './relayWords.js';
+import type { RunRefusal } from './runRefused.js';
+import type { Tool } from './sandforge.js';
+
+/** What a real run would write of one object. */
+export interface DryRunObjectCount {
+  objectApiName: string;
+  count: number;
+}
+
+/** What a dry run says last. */
+export interface DryRunVerdict {
+  /** The org the real run writes to, as its line names it. */
+  target: string;
+  /**
+   * What a real run would write, per object, in the order the dry run said
+   * them, the verb it writes them by — `create`, `copy`, `mask` —, and how
+   * many records it would fail on, as the lines above it say why.
+   */
+  writes?: { verb: string; objects: readonly DryRunObjectCount[]; failed?: number };
+  /** What a real run would be refused for: none, and it would go. */
+  refusals: readonly RunRefusal[];
+  /** The words of the real run's line after the command: {@link realRunWords}. */
+  realRun: { tool: Tool; words: readonly string[] };
+}
+
+/** The objects a count names one by one; the rest are counted. */
+const NAMED_OBJECTS = 5;
+
+const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+/**
+ * What a real run would write, in one sentence: `Would create 30 records in
+ * 1 object (Task 30).` An object of none is not named. Exported so it can be
+ * tested.
+ */
+export function wouldWriteLine({
+  verb,
+  objects,
+  failed = 0,
+}: NonNullable<DryRunVerdict['writes']>): string {
+  const written = objects.filter(({ count }) => count > 0);
+  const total = written.reduce((sum, { count }) => sum + count, 0);
+  const failing = failed > 0 ? ` ${plural(failed, 'record')} would fail, as said above.` : '';
+  if (total === 0) return `Would ${verb} no record.${failing}`;
+  const named = written
+    .slice(0, NAMED_OBJECTS)
+    .map(({ objectApiName, count }) => `${objectApiName} ${count}`);
+  const more = written.length - NAMED_OBJECTS;
+  return (
+    `Would ${verb} ${plural(total, 'record')} in ${plural(written.length, 'object')} ` +
+    `(${named.join(', ')}${more > 0 ? `, and ${more} more` : ''}).${failing}`
+  );
+}
+
+/** How a dry run's words become the real run's. */
+export interface RealRunChange {
+  /** The switches the real run leaves out: `--dry-run` when none is named. */
+  drop?: readonly string[];
+  /** The flags the real run leaves out, each with the value after it. */
+  dropValues?: readonly string[];
+  /** Words the real run adds, last: `--seed 7` for the seed a dry run drew. */
+  add?: readonly string[];
+  /** The command word the real run takes in place of the dry run's first one: `apply` for `plan`. */
+  firstWord?: string;
+}
+
+/**
+ * The words a real run is typed with after its command: the dry run's, its
+ * `--dry-run` left out, with what else `change` says. Exported so it can be
+ * tested against the command's own reading of its line.
+ *
+ * @param words - The dry run's line after the program and the script.
+ */
+export function realRunWords(words: readonly string[], change: RealRunChange = {}): string[] {
+  const drop = new Set(change.drop ?? ['--dry-run']);
+  const dropValues = new Set(change.dropValues ?? []);
+  const kept: string[] = [];
+  for (let i = 0; i < words.length; i++) {
+    if (drop.has(words[i])) continue;
+    if (dropValues.has(words[i])) {
+      i++;
+      continue;
+    }
+    kept.push(words[i]);
+  }
+  if (change.firstWord !== undefined && kept.length > 0) kept[0] = change.firstWord;
+  return [...kept, ...(change.add ?? [])];
+}
+
+/**
+ * The line a real run is typed with, each word as the shell it is typed in
+ * reads it back whole. Exported so it can be tested.
+ */
+export function realRunLine({ tool, words }: DryRunVerdict['realRun']): string {
+  return [commandOf(tool), ...words.map((word) => typedWord(word))].join(' ');
+}
+
+/**
+ * The lines a dry run ends on. Its reader is told the line to run only when
+ * nothing would refuse it, and the line copies what was typed: a flag that
+ * lifts a refusal is named by the refusal's own words, for a person to decide.
+ */
+export function dryRunVerdictLines(verdict: DryRunVerdict): string[] {
+  const lines = ['', `Dry run: nothing was written to ${verdict.target}.`];
+  if (verdict.writes) lines.push(wouldWriteLine(verdict.writes));
+  const { refusals } = verdict;
+  if (refusals.length === 0) {
+    lines.push('A real run would go. To run it:', `  ${realRunLine(verdict.realRun)}`);
+    return lines;
+  }
+  lines.push(
+    `A real run would be refused, ${plural(refusals.length, 'reason')}:`,
+    ...refusals.map(({ code, message }) => `  ${code}: ${message}`),
+  );
+  return lines;
+}
+
+/**
+ * Say the block a dry run ends on, with `say`: unless another command relays
+ * this script's lines — an environment, the MCP server —, whose reader runs
+ * that command, not this script's line, and is told its verdict by it.
+ */
+export function sayDryRunVerdict(verdict: DryRunVerdict, say: (line: string) => void): void {
+  if (relayedBy() !== undefined) return;
+  for (const line of dryRunVerdictLines(verdict)) say(line);
+}

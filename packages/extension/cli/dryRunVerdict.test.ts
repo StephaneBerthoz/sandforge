@@ -1,0 +1,121 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  dryRunVerdictLines,
+  realRunLine,
+  realRunWords,
+  sayDryRunVerdict,
+  wouldWriteLine,
+  type DryRunVerdict,
+} from './dryRunVerdict.js';
+import { commandOf } from './invocation.js';
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+const verdict = (over: Partial<DryRunVerdict> = {}): DryRunVerdict => ({
+  target: 'DEV',
+  writes: { verb: 'create', objects: [{ objectApiName: 'Task', count: 30 }] },
+  refusals: [],
+  realRun: { tool: 'seed', words: ['--target', 'DEV', '--seed', '7'] },
+  ...over,
+});
+
+describe('the block a dry run ends on', () => {
+  it('says nothing was written, what a real run would write, and the line that runs it', () => {
+    expect(dryRunVerdictLines(verdict())).toEqual([
+      '',
+      'Dry run: nothing was written to DEV.',
+      'Would create 30 records in 1 object (Task 30).',
+      'A real run would go. To run it:',
+      `  ${commandOf('seed')} --target DEV --seed 7`,
+    ]);
+  });
+
+  it('gives each reason a real run would be refused for under its code, and no line to run', () => {
+    const lines = dryRunVerdictLines(
+      verdict({
+        refusals: [
+          { code: 'PRODUCTION_TARGET', message: 'DEV is a production org.' },
+          { code: 'EMAILS_EXCEEDED', message: 'Give --accept-emails to send them.' },
+        ],
+      }),
+    );
+
+    expect(lines.slice(-3)).toEqual([
+      'A real run would be refused, 2 reasons:',
+      '  PRODUCTION_TARGET: DEV is a production org.',
+      '  EMAILS_EXCEEDED: Give --accept-emails to send them.',
+    ]);
+    expect(lines.join('\n')).not.toContain('To run it');
+  });
+
+  it('says it with the line it was given, unless another command relays the lines', () => {
+    const said: string[] = [];
+    sayDryRunVerdict(verdict(), (line) => said.push(line));
+    expect(said.at(-1)).toBe(`  ${commandOf('seed')} --target DEV --seed 7`);
+
+    vi.stubEnv('SANDFORGE_RELAYED_BY', 'sandforge mcp');
+    const relayed: string[] = [];
+    sayDryRunVerdict(verdict(), (line) => relayed.push(line));
+    expect(relayed).toEqual([]);
+  });
+});
+
+describe('what a real run would write, in one sentence', () => {
+  it('names the objects it writes and counts the others past five', () => {
+    const objects = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((objectApiName, i) => ({
+      objectApiName,
+      count: i + 1,
+    }));
+
+    expect(wouldWriteLine({ verb: 'copy', objects: [...objects, { objectApiName: 'Z', count: 0 }] }))
+      .toBe('Would copy 28 records in 7 objects (A 1, B 2, C 3, D 4, E 5, and 2 more).');
+  });
+
+  it('says one record in one object, and none when every object is at 0', () => {
+    expect(wouldWriteLine({ verb: 'create', objects: [{ objectApiName: 'Task', count: 1 }] })).toBe(
+      'Would create 1 record in 1 object (Task 1).',
+    );
+    expect(wouldWriteLine({ verb: 'create', objects: [{ objectApiName: 'Task', count: 0 }] })).toBe(
+      'Would create no record.',
+    );
+  });
+
+  it('says how many records would fail', () => {
+    expect(
+      wouldWriteLine({ verb: 'create', objects: [{ objectApiName: 'Task', count: 8 }], failed: 2 }),
+    ).toBe('Would create 8 records in 1 object (Task 8). 2 records would fail, as said above.');
+  });
+});
+
+describe('the words of a real run’s line', () => {
+  it('are the dry run’s, --dry-run left out', () => {
+    expect(realRunWords(['--target', 'DEV', '--dry-run', '--json'])).toEqual([
+      '--target',
+      'DEV',
+      '--json',
+    ]);
+  });
+
+  it('leave out the flags named with their values, and add words last', () => {
+    expect(
+      realRunWords(['plan', '--org', 'DEV', '--out', 'p.json', '--quick'], {
+        drop: ['--quick'],
+        dropValues: ['--out'],
+        firstWord: 'apply',
+        add: ['--yes'],
+      }),
+    ).toEqual(['apply', '--org', 'DEV', '--yes']);
+  });
+
+  it('are typed as the shell reads each back whole', () => {
+    expect(
+      realRunLine({ tool: 'seed', words: ['--template-file', "my tasks's.json"] }),
+    ).toBe(
+      process.platform === 'win32'
+        ? `${commandOf('seed')} --template-file "my tasks's.json"`
+        : `${commandOf('seed')} --template-file 'my tasks'\\''s.json'`,
+    );
+  });
+});

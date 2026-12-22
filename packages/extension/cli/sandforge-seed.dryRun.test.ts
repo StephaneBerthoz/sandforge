@@ -16,7 +16,8 @@ vi.mock('./sandforge-clone.js', async (original) => ({
 }));
 
 import { makeConn } from './sfSession.js';
-import { main } from './sandforge-seed.js';
+import { main, parseArgs } from './sandforge-seed.js';
+import { commandOf } from './invocation.js';
 
 /*
  * A seed's dry run types the org a real run would write to, as the real run
@@ -204,5 +205,123 @@ describe('a seed’s dry run against the org a real run would write to', () => {
       refused: { code: 'ORG_UNTYPED' },
     });
     expect(org.writes).toEqual([]);
+  });
+});
+
+describe('what a seed’s dry run ends on', () => {
+  let stdout: string;
+  let stderr: string;
+
+  beforeEach(() => {
+    stdout = '';
+    stderr = '';
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      stdout += String(chunk);
+      return true;
+    });
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      stderr += String(chunk);
+      return true;
+    });
+  });
+
+  afterEach(() => {
+    process.exitCode = undefined;
+    vi.restoreAllMocks();
+  });
+
+  /** The words of the line the verdict gives to run, after its command. */
+  const lineToRun = (said: string): string[] => {
+    const at = said.indexOf(`  ${commandOf('seed')} `);
+    expect(at).toBeGreaterThan(-1);
+    return said
+      .slice(at + commandOf('seed').length + 3)
+      .trimEnd()
+      .split(' ');
+  };
+
+  it('says nothing was written, what a real run would create, and the line that runs it', async () => {
+    fakeOrg({ IsSandbox: true });
+
+    await main(argv());
+
+    const lines = stdout.trimEnd().split('\n');
+    expect(lines.slice(-4)).toEqual([
+      'Dry run: nothing was written to TGT.',
+      'Would create 10 records in 1 object (Asset 10).',
+      'A real run would go. To run it:',
+      `  ${commandOf('seed')} --target TGT --object Asset:10 --locale en_US --seed 7`,
+    ]);
+    // The line reads as the dry run's, but for the dry run itself.
+    const dry = parseArgs(argv());
+    expect(parseArgs(['node', 'sandforge-seed.ts', ...lineToRun(stdout)])).toEqual({
+      ...dry,
+      dryRun: false,
+    });
+  });
+
+  it('names the seed it drew in the line, so that the run draws what the dry run counted', async () => {
+    fakeOrg({ IsSandbox: true });
+    const typed = argv().filter((word, i, all) => word !== '--seed' && all[i - 1] !== '--seed');
+
+    await main(typed);
+
+    const drawn = /seed: (\d+) {2}\(--seed/.exec(stdout)?.[1];
+    expect(drawn).toBeDefined();
+    const words = lineToRun(stdout);
+    expect(words.slice(-2)).toEqual(['--seed', drawn]);
+    expect(parseArgs(['node', 'sandforge-seed.ts', ...words])).toEqual({
+      ...parseArgs(typed),
+      dryRun: false,
+      seed: Number(drawn),
+    });
+  });
+
+  it('never says a dry run created a record', async () => {
+    fakeOrg({ IsSandbox: true });
+
+    await main(argv());
+
+    expect(stdout).toContain('would create: 10 (dry run, nothing written)');
+    expect(stdout).toContain('  Asset: 10 would be created');
+    expect(stdout).not.toMatch(/\bcreated: \d|\d+ created\b/);
+  });
+
+  it('gives no line to run when a real run would be refused, but each reason under its code', async () => {
+    fakeOrg({ IsSandbox: false, OrganizationType: 'Enterprise Edition' });
+
+    await main(argv());
+
+    const lines = stdout.trimEnd().split('\n');
+    expect(lines.slice(-2)).toEqual([
+      'A real run would be refused, 1 reason:',
+      `  PRODUCTION_TARGET: ${PRODUCTION}`,
+    ]);
+    expect(stdout).not.toContain('To run it');
+  });
+
+  it('says it last on stderr under --json, stdout holding the summary alone', async () => {
+    fakeOrg({ IsSandbox: true });
+
+    await main(argv('--json'));
+
+    expect(JSON.parse(stdout)).toMatchObject({ tool: 'sandforge-seed', dryRun: true });
+    expect(stderr.trimEnd().split('\n').at(-1)).toBe(
+      `  ${commandOf('seed')} --target TGT --object Asset:10 --locale en_US --seed 7 --json`,
+    );
+  });
+
+  it('says none of it when an environment relays its lines, whose reader runs the environment', async () => {
+    fakeOrg({ IsSandbox: true });
+    vi.stubEnv('SANDFORGE_RELAYED_BY', 'sandforge env plan');
+
+    try {
+      await main(argv());
+    } finally {
+      vi.unstubAllEnvs();
+    }
+
+    expect(stdout).not.toContain('Dry run: nothing was written');
+    expect(stdout).toContain('done in');
   });
 });

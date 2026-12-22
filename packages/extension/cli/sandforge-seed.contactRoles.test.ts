@@ -291,7 +291,7 @@ describe('sandforge-seed and the contact role the platform writes with an opport
       '  [dry-run] OpportunityContactRole: 1 record(s) the platform writes with their ' +
         'opportunity, given the fields generated for them (REST update)',
     );
-    expect(out).toContain(`  OpportunityContactRole: 0 created, 0 failed\n${LINKED}\n`);
+    expect(out).toContain(`  OpportunityContactRole: 0 would be created\n${LINKED}\n`);
     // The storage the gate holds the run to counts the role as a record it
     // writes: too high by the roles the platform writes, never too low.
     expect(out).toMatch(/data storage: about [\d.]+ MB to write/);

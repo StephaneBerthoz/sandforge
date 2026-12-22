@@ -1,0 +1,99 @@
+/**
+ * What a seed says of its run once it ended: its status, what it created of
+ * each object, and why the rest was refused. A dry run says what it would
+ * create: it ended on `created: 30` and `Task: 30 created, 0 failed`, and its
+ * reader concluded the org was filled.
+ */
+
+import type { SeedExecutionResult } from '@sandforge/shared';
+import { groupRecordErrors } from '@sandforge/shared';
+import { writtenByThePlatformLine } from '../src/modules/seed/seedPlatformRoles.js';
+import { realRunWords, type DryRunVerdict } from './dryRunVerdict.js';
+import type { RunRefusal } from './runRefused.js';
+
+/** Reasons the summary names for one object; the others are counted. */
+const MAX_SUMMARY_REASONS = 5;
+
+/**
+ * An object's refusals as the summary says them: grouped by what refused them
+ * — the status code and the fields it named — the most frequent first, each
+ * with how many records and the first one's words, as the panel's results
+ * group them. The summary printed the first three refusals as they came, and
+ * a rule refusing fifty records read as three identical lines.
+ */
+export function refusalLines(errors: readonly string[]): string[] {
+  const groups = groupRecordErrors(errors);
+  const lines = groups.slice(0, MAX_SUMMARY_REASONS).flatMap((group) => {
+    const fields = group.fields.length > 0 ? ` (${group.fields.join(', ')})` : '';
+    const head = `${group.count} × ${group.code ?? group.example}${fields}`;
+    return group.code === null ? [head] : [head, `  ${group.example}`];
+  });
+  const others = groups.length - MAX_SUMMARY_REASONS;
+  return others > 0 ? [...lines, `and ${others} other reason(s)`] : lines;
+}
+
+/**
+ * The lines of a seed's summary, from its status to the notes of each object.
+ * A dry run sent nothing: what it counted is what a real run would create,
+ * and what it could not plan is what a real run would fail on.
+ */
+export function seedResultLines(
+  result: Pick<SeedExecutionResult, 'status' | 'totalRecordsCreated' | 'objectResults'>,
+  dryRun: boolean,
+): string[] {
+  const lines = [
+    `\nstatus:  ${result.status}`,
+    dryRun
+      ? `would create: ${result.totalRecordsCreated} (dry run, nothing written)`
+      : `created: ${result.totalRecordsCreated}`,
+  ];
+  for (const entry of result.objectResults) {
+    lines.push(
+      dryRun
+        ? `  ${entry.objectApiName}: ${entry.recordsCreated} would be created` +
+            (entry.recordsFailed > 0 ? `, ${entry.recordsFailed} would fail` : '')
+        : `  ${entry.objectApiName}: ${entry.recordsCreated} created, ${entry.recordsFailed} failed`,
+    );
+    const byThePlatform = writtenByThePlatformLine(entry.writtenByThePlatform);
+    if (byThePlatform !== undefined) lines.push(`      ${byThePlatform}`);
+    for (const line of refusalLines(entry.errors)) lines.push(`      ${line}`);
+    for (const note of entry.notes ?? []) lines.push(`      ${note}`);
+  }
+  return lines;
+}
+
+/** What a seed's dry run ends on is said from. */
+export interface SeedDryRun {
+  target: string;
+  /** The dry run's line after the program and the script. */
+  words: readonly string[];
+  /** The seed it drew by, which its line names when it did not. */
+  seed: number;
+  result: Pick<SeedExecutionResult, 'objectResults'>;
+  refusals: readonly RunRefusal[];
+}
+
+/**
+ * The verdict of a seed's dry run: what a real run would create, and the
+ * line that runs it — the dry run's, with `--seed` for the seed it drew, so
+ * that the run draws the records the dry run counted.
+ */
+export function seedDryRunVerdict(run: SeedDryRun): DryRunVerdict {
+  const seedGiven = run.words.includes('--seed');
+  return {
+    target: run.target,
+    writes: {
+      verb: 'create',
+      objects: run.result.objectResults.map(({ objectApiName, recordsCreated }) => ({
+        objectApiName,
+        count: recordsCreated,
+      })),
+      failed: run.result.objectResults.reduce((sum, { recordsFailed }) => sum + recordsFailed, 0),
+    },
+    refusals: run.refusals,
+    realRun: {
+      tool: 'seed',
+      words: realRunWords(run.words, { add: seedGiven ? [] : ['--seed', String(run.seed)] }),
+    },
+  };
+}

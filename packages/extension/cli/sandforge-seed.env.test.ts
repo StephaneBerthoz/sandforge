@@ -33,7 +33,7 @@ import {
   runIdRefusal,
   seedInterruptedLine,
 } from './sandforge-seed.js';
-import { typedWord } from './invocation.js';
+import { commandOf, typedWord } from './invocation.js';
 import { ORG_REACTION_MOST } from '../src/modules/audit/orgReaction.js';
 
 /** What a run says of the read after it, the user it wrote as not told by this stand-in. */
@@ -378,12 +378,22 @@ describe('a seed run without the environment’s lines', () => {
     );
   });
 
-  it('prints a dry run’s --json summary as it did with its gates added, its lines as they were, and keeps no file', async () => {
+  it('prints a dry run’s --json summary as it did with its gates added, its lines as they were with its verdict last, and keeps no file', async () => {
     await main([...LINE, '--dry-run', '--json']);
 
     expect(said(stdout)).toBe(`${JSON.stringify(summary(true), null, 2)}\n`);
     expect(said(stderr)).toBe(
-      [...LOGGED, 'executing… (DRY-RUN)', '  [dry-run] Asset: 3 record(s) (REST)', ''].join('\n'),
+      [
+        ...LOGGED,
+        'executing… (DRY-RUN)',
+        '  [dry-run] Asset: 3 record(s) (REST)',
+        '',
+        'Dry run: nothing was written to TGT.',
+        'Would create 3 records in 1 object (Asset 3).',
+        'A real run would go. To run it:',
+        `  ${commandOf('seed')} --target TGT --object Asset:3 --locale en_US --seed 7 --json`,
+        '',
+      ].join('\n'),
     );
     expect(existsSync(join(journal, 'seed-runs'))).toBe(false);
   });
@@ -438,7 +448,7 @@ describe('a seed run without the environment’s lines', () => {
     }
   });
 
-  it('prints a dry run’s lines as it did without --json', async () => {
+  it('prints a dry run’s lines without --json, what it would create said so, its verdict last', async () => {
     await main([...LINE, '--dry-run']);
 
     expect(said(stderr)).toBe('');
@@ -449,11 +459,16 @@ describe('a seed run without the environment’s lines', () => {
         '  [dry-run] Asset: 3 record(s) (REST)',
         '',
         'status:  success',
-        'created: 3',
-        '  Asset: 3 created, 0 failed',
+        'would create: 3 (dry run, nothing written)',
+        '  Asset: 3 would be created',
         'seed: 7',
         '',
         'done in 0ms',
+        '',
+        'Dry run: nothing was written to TGT.',
+        'Would create 3 records in 1 object (Asset 3).',
+        'A real run would go. To run it:',
+        `  ${commandOf('seed')} --target TGT --object Asset:3 --locale en_US --seed 7`,
         '',
       ].join('\n'),
     );
