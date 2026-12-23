@@ -32,7 +32,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { BaseMessage, SalesforceOrg } from '@sandforge/shared';
 import { PROTOCOL_VERSION, SF_LIMITS, orgRegistrationOf, orgTypeOf } from '@sandforge/shared';
-import { loadOrg } from './sfSession.js';
+import { loadOrg, takeLoadingRequests } from './sfSession.js';
 import type { SfOrg } from './sfSession.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { ExtensionHandlers } from '../src/bridge/ExtensionHandlers.js';
@@ -106,9 +106,10 @@ export interface PanelHost {
   /** Register an org the way connecting it in the extension does. */
   connect(alias: string): Promise<SalesforceOrg>;
   /**
-   * The requests connecting the org and checking the connections the
-   * handlers opened have sent since the host was stood up: none is an act's
-   * own, and the org counts each against its day (`connectionChecks.ts`).
+   * The requests connecting the org, the `sf` commands that load it among
+   * them, and checking the connections the handlers opened have sent since
+   * the host was stood up: none is an act's own, and the org counts each
+   * against its day (`connectionChecks.ts`).
    */
   connectingRequests?(): number;
   /** Send one request and wait for what would answer it. */
@@ -299,6 +300,8 @@ export function createPanelHost(options: PanelHostOptions): PanelHost {
   const { log } = options;
   const waitMs = options.waitMs ?? 5 * 60_000;
   const checkedBefore = connectionCheckRequests();
+  // What the `sf` commands that loaded each org connected sent it.
+  let sentLoading = 0;
   // The handlers' connections say what renews a session as a terminal does it.
   renewSessionsFrom('command line');
 
@@ -376,6 +379,7 @@ export function createPanelHost(options: PanelHostOptions): PanelHost {
 
     async connect(alias: string): Promise<SalesforceOrg> {
       const session = await loadOrg(alias);
+      sentLoading += takeLoadingRequests(session);
       // The query OrgHandler types a connection from.
       const identity = await authProvider.validateConnection(
         session.accessToken,
@@ -393,7 +397,7 @@ export function createPanelHost(options: PanelHostOptions): PanelHost {
       return org;
     },
 
-    connectingRequests: () => connectionCheckRequests() - checkedBefore,
+    connectingRequests: () => connectionCheckRequests() - checkedBefore + sentLoading,
 
     request(request: PanelRequest): Promise<PanelAnswer> {
       const send = inbound;

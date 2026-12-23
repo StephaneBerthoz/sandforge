@@ -153,6 +153,14 @@ const TOOLING_FROM_VERSION_ROOT = /^\/tooling(?:\/|$)/;
  */
 const TOOLING_REQUEST_WEIGHT = 2;
 
+/**
+ * What asking who a session is costs the org (jsforce's `identity`, on a
+ * connection that has not asked it before): the API's version root, for the
+ * identity URL, which counts, then that URL on the login host, which does not
+ * ({@link requestCost}).
+ */
+export const IDENTITY_REQUESTS = 1;
+
 /** The identity URL's path: the org's id, then the user's. */
 const IDENTITY_PATH =
   /^\/id\/00D[0-9A-Za-z]{12}(?:[0-9A-Za-z]{3})?\/005[0-9A-Za-z]{12}(?:[0-9A-Za-z]{3})?\/?$/;
@@ -195,11 +203,11 @@ const sentBeforeConnection = new WeakMap<Connection, number>();
 /**
  * Start the first count of `conn` ({@link countRequests}) at `requests`: what
  * was sent the org for it before it was made. Loading an org from the
- * command line runs `sf` three times, each asking the org for its API
- * versions, which the org counts against its day as any other call: asked
- * live, a run's count left those three out for every org it loaded. A later
- * count of the same connection starts at nothing, so that two counts added
- * together count them once.
+ * command line runs `sf`, each command asking the org for its API versions,
+ * which the org counts against its day as any other call: asked live, a run's
+ * count left them out for every org it loaded. A later count of the same
+ * connection starts at nothing, so that two counts added together count them
+ * once.
  */
 export function startFirstCountAt(conn: Connection, requests: number): void {
   if (requests <= 0) return;

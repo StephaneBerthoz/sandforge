@@ -13,8 +13,12 @@
  * of the tool that read its `/limits` and its records around the run, and
  * less the `sf org display` loading an org ran a second time then.
  */
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import jsforce from 'jsforce';
 import type { Connection } from 'jsforce';
 
 /**
@@ -63,6 +67,8 @@ const sf = vi.hoisted(() => {
 });
 vi.mock('child_process', () => sf.module);
 
+import { CONNECTING_REQUESTS } from '../src/modules/dataops/empty/emptyCost.js';
+import { createPanelHost } from './panelHost.js';
 import { countRequests, loadOrg, makeConn } from './sfSession.js';
 
 const ORG_ID = '00D000000000001AAA';
@@ -374,5 +380,41 @@ describe('the requests a command line says it sent an org, as the org counted th
 
     // The run's, as the org counted them, and the checkpoint's three.
     expect(sent() + sentByCheckpoint()).toBe(seed!.delta - LAUNCHER - SECOND_DISPLAY + 3);
+  });
+
+  it('counts the sf commands that load an org the handlers read through connections of their own, as an emptying does, and prices them', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sandforge-connecting-'));
+    const organization = {
+      Id: ORG_ID,
+      Name: 'Example',
+      OrganizationType: 'Enterprise Edition',
+      IsSandbox: true,
+    };
+    const answered = vi.spyOn(jsforce.Connection.prototype, 'request').mockImplementation(((
+      request: string | { url: string },
+    ) => {
+      const url = typeof request === 'string' ? request : request.url;
+      if (url.includes('/query')) {
+        return Promise.resolve({ totalSize: 1, done: true, records: [organization] });
+      }
+      return Promise.resolve(
+        url.includes('/id/')
+          ? { id: IDENTITY_URL, user_id: USER_ID, organization_id: ORG_ID }
+          : { identity: IDENTITY_URL },
+      );
+    }) as unknown as Connection['request']);
+    try {
+      const host = createPanelHost({ storeDir: dir, log: () => undefined });
+      await host.connect('TARGET');
+
+      // Two `sf` commands, the version root an identity reads and the
+      // Organization record beside it.
+      expect(sf.ran).toHaveLength(2);
+      expect(host.connectingRequests?.()).toBe(2 + 2);
+      expect(CONNECTING_REQUESTS.connect).toBe(2 + 2);
+    } finally {
+      answered.mockRestore();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

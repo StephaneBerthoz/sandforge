@@ -60,6 +60,7 @@ import {
   bulkJobSeconds,
   bulkJobStateReads,
 } from '../../../core/engine/bulkJobCost.js';
+import { IDENTITY_REQUESTS } from '../../../core/precheck/orgKindLive.js';
 import { RECORDS_PER_CALL } from '../RecordRemoval.js';
 import {
   ESTIMATE_PAGE_ROWS,
@@ -283,13 +284,17 @@ const MARGIN_SHARE = 0.05;
 
 /**
  * Requests no read of the org counts, sent before it: the identity call that
- * checks the connection each read goes through — the API's version root,
- * then the identity URL — and, once, the org's connect by a command line,
- * that identity and its Organization record (`connectionChecks.ts`). The
- * panel, connected long before and its connection checked once in five
- * minutes, sends fewer: they are a margin there.
+ * checks the connection each read goes through ({@link IDENTITY_REQUESTS})
+ * and, once, the org's connect by a command line: the two `sf` commands that
+ * load it, one request each, then that identity and its Organization record
+ * (`connectionChecks.ts`). The panel, connected long before and its
+ * connection checked once in five minutes, sends fewer: they are a margin
+ * there.
  */
-export const CONNECTING_REQUESTS = { check: 2, connect: 3 } as const;
+export const CONNECTING_REQUESTS = {
+  check: IDENTITY_REQUESTS,
+  connect: 2 + IDENTITY_REQUESTS + 1,
+} as const;
 
 /**
  * `cost`'s requests and seconds with `reads` for one read of the org,

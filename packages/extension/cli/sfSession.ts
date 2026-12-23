@@ -83,6 +83,18 @@ const DISPLAY_REQUESTS = 1;
  */
 const sentLoading = new WeakMap<SfOrg, number>();
 
+/**
+ * The requests loading `org` sent it through `sf`, for the one count that
+ * takes them: nothing for whoever asks next. A command line that reads an org
+ * through connections it does not make itself, as the panel's handlers do,
+ * takes them here for its own count.
+ */
+export function takeLoadingRequests(org: SfOrg): number {
+  const loading = sentLoading.get(org) ?? 0;
+  sentLoading.delete(org);
+  return loading;
+}
+
 /** The fields of `sf org display --json` a session is made of. */
 const shownSchema = z
   .object({
@@ -306,11 +318,7 @@ export function makeConn(org: SfOrg, env: NodeJS.ProcessEnv = process.env): Conn
     ...(proxy !== undefined ? { httpProxy: proxy } : {}),
   });
   if (proxy === undefined) conn._transport = new HttpProxyTransport('');
-  const loading = sentLoading.get(org);
-  if (loading !== undefined) {
-    sentLoading.delete(org);
-    startFirstCountAt(conn, loading);
-  }
+  startFirstCountAt(conn, takeLoadingRequests(org));
   return withTokenFreeIdentity(conn);
 }
 

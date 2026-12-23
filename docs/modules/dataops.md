@@ -1764,10 +1764,10 @@ at work in the last hour, each by user Id with their last change,
 back from the recycle bin, and `--checkpoint-first` takes a checkpoint first.
 With `--json`, `apiRequests` gives `estimate`, what the dry run priced — for
 `--undo` and `--resume`, what they were priced at before their first write —,
-and `sent`, every request the command sent the org — connecting it, its dry
-run and its run, a mute's permission sets among them — counted as the org
-counts them, a Tooling request twice and the identity URL on the login host
-not at all, the three `sf` commands that load the org left out;
+and `sent`, every request the command sent the org — connecting it, the `sf`
+commands that load it among them, its dry run and its run, a mute's
+permission sets among them — counted as the org counts them, a Tooling
+request twice and the identity URL on the login host not at all;
 `--accept-automation`,
 `--accept-emails` and `--mute-automation` are every DataOps script's. Its
 `change data capture:` lines say what Change Data Capture publishes as the

@@ -4,6 +4,7 @@ import jsforce from 'jsforce';
 import type { Connection } from 'jsforce';
 import {
   countRequests,
+  IDENTITY_REQUESTS,
   isProductionTarget,
   startFirstCountAt,
   typeTarget,
@@ -285,6 +286,8 @@ describe('countRequests, under the whole of jsforce down to the wire', () => {
     // Two calls went out; the org counted the version root's alone.
     expect(wire).toHaveLength(2);
     expect(sent()).toBe(1);
+    // What an emptying's estimate prices it at.
+    expect(IDENTITY_REQUESTS).toBe(1);
   });
 
   it('counts an identity URL on the instance’s own host, and any other path on the login host, which no live count has cleared', async () => {
