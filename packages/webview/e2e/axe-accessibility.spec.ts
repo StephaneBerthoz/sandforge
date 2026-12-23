@@ -3792,12 +3792,10 @@ for (const theme of SCANNED_THEMES) {
       await expect(errors).not.toContainText('__expandOrphanParents__');
       // Opened, each pass shows what it was refused with, and its hint, as the
       // first refusal already does.
-      for (const name of ['Auto-fetch parents', 'Second pass']) {
-        await errors
-          .getByTestId('forge-errors-row')
-          .filter({ hasText: name })
-          .getByRole('button')
-          .click();
+      // By the name its button starts with: the first refusal's hint names
+      // Auto-fetch parents too.
+      for (const name of [/^Auto-fetch parents/, /^Second pass/]) {
+        await errors.getByRole('button', { name }).click();
       }
       await expect(errors.getByTestId('forge-errors-samples')).toHaveCount(3);
 

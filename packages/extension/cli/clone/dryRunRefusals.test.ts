@@ -169,7 +169,7 @@ describe('typeCloneTarget', () => {
       });
       const asked = { json: true, source: 'SRC', dryRun, elapsedMs: () => 12 };
       try {
-        const ended = await exitOf(() =>
+        const ended = await exitOf<unknown>(() =>
           dryRun
             ? typeDryRunCloneTarget(orgSaying(undefined), 'TGT', () => {}, asked)
             : typeCloneTarget(orgSaying(undefined), 'TGT', asked),

@@ -1130,9 +1130,9 @@ describe('a clone of the whole org that copies a sample of it', () => {
       expect(contacts?.leftOut?.byThePlatform).toBe(PERSONS);
       expect(contacts?.counted?.rows).toBe(drawn.size - personsDrawn.length);
     }
-    for (const [ran, said] of [
-      [dry, dryLines],
-      [summary, lines],
+    for (const [ran, said, written] of [
+      [dry, dryLines, 'would be written'],
+      [summary, lines, 'written'],
     ] as const) {
       expect(ran.writtenByThePlatform).toContainEqual({ objectApiName: 'Contact', rows: PERSONS });
       // The line that ends Contact says them all, as the run counts them: the
@@ -1141,7 +1141,7 @@ describe('a clone of the whole org that copies a sample of it', () => {
       const ofContact = said.filter((e) => e.objectName === 'Contact' && e.status === 'done');
       expect(ofContact).toHaveLength(1);
       expect(ofContact[0]?.message).toContain(
-        `, ${PERSONS} written by the platform with their person account ` +
+        `, ${PERSONS} ${written} by the platform with their person account ` +
           `(${PERSONS - personsDrawn.length} of them outside the sample, with an account the run wrote), `,
       );
     }
