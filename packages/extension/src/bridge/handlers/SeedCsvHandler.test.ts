@@ -394,6 +394,44 @@ describe('SeedCsvHandler', () => {
       );
     });
 
+    it('counts the API requests of the rows it sends alone, not of one left out for a number it cannot read', async () => {
+      mockGetConn.mockResolvedValue({
+        describe: vi.fn().mockResolvedValue({ fields: [{ name: 'Name', type: 'string' }] }),
+        request: vi.fn(async () => ({ DailyApiRequests: { Max: 15_000, Remaining: 2 } })),
+        limitInfo: undefined,
+      } as unknown as Awaited<ReturnType<typeof getJsforceConnection>>);
+      const { columnMappings } = csvPayload() as { columnMappings: unknown[] };
+
+      await handler.handle(
+        buildMsg(
+          'seed:csv:execute',
+          csvPayload({
+            records: Array.from({ length: 201 }, (_, i) => ({
+              name: `Acme ${i}`,
+              staff: i === 0 ? 'twelve' : '12',
+            })),
+            columnMappings: [
+              ...columnMappings,
+              {
+                csvHeader: 'staff',
+                sfFieldApiName: 'NumberOfEmployees',
+                sfFieldType: 'int',
+                sfFieldLength: null,
+              },
+            ],
+          }),
+        ),
+      );
+
+      expect(writer.insert).not.toHaveBeenCalled();
+      // The 200 rows left go in one REST call; the 201 of the file were
+      // priced as a Bulk API job, past what goes by REST.
+      const [error] = posted(deps, 'seed:csv:error');
+      expect(String((error.payload as { message?: string }).message)).toContain(
+        `The run takes about ${1 + 5 + 1 + 1} API requests`,
+      );
+    });
+
     it('counts the read of the target’s automation it sent just before its gate, the most a read sends when it said nothing', async () => {
       // Its time ran out: the read said nothing of what it sent, which may
       // all have reached the org. Every row may go again by REST, the rules
