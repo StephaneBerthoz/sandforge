@@ -15,6 +15,7 @@ import {
   seedPlanned,
   seedWrittenAgain,
   soqlDate,
+  stillHeld,
   windowAround,
 } from './canary-steps.mjs';
 
@@ -178,6 +179,32 @@ test('reads the ids an Autopilot run printed, and leaves out an object it create
   });
   assert.deepEqual([...created], [['Lead', [CONTACT_1, CONTACT_2]]]);
   assert.equal(autopilotCreated({}).size, 0);
+});
+
+test('says how many of its records an org still holds, asked two hundred at a time, and nothing once one count went unanswered', () => {
+  const contacts = Array.from({ length: 201 }, (_, i) => `003${String(i).padStart(12, '0')}AAA`);
+  const created = new Map([
+    ['Contact', contacts],
+    ['Account', [ACCOUNT_1]],
+  ]);
+  const asked = [];
+  const left = stillHeld(created, (object, ids) => {
+    asked.push([object, ids.length]);
+    return object === 'Account' ? 1 : 0;
+  });
+  assert.equal(left, 1);
+  assert.deepEqual(asked, [
+    ['Contact', 200],
+    ['Contact', 1],
+    ['Account', 1],
+  ]);
+
+  // A count that failed is not a zero: the step that reads it says "unknown".
+  assert.equal(
+    stillHeld(created, (object) => (object === 'Account' ? undefined : 0)),
+    undefined,
+  );
+  assert.equal(stillHeld(new Map(), assert.fail), 0);
 });
 
 const FIELDS = ['FirstName', 'Email', 'Phone'];

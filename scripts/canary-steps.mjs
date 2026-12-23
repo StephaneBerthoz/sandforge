@@ -163,6 +163,23 @@ export function autopilotCreated(doc) {
 export const idCount = (byObject) =>
   [...byObject.values()].reduce((sum, ids) => sum + ids.length, 0);
 
+/**
+ * How many of a run's records an org still holds, `count` asking it for two
+ * hundred ids of an object at a time. Undefined once a count went unanswered:
+ * what is not known to be gone is never said to be.
+ */
+export function stillHeld(byObject, count) {
+  let held = 0;
+  for (const [objectApiName, ids] of byObject) {
+    for (let i = 0; i < ids.length; i += 200) {
+      const found = count(objectApiName, ids.slice(i, i + 200), i);
+      if (found === undefined) return undefined;
+      held += found;
+    }
+  }
+  return held;
+}
+
 /** A value as the checksum reads it: an absent field and an empty one alike. */
 const cell = (value) => (value === null || value === undefined ? '' : String(value));
 

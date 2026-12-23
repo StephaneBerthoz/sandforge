@@ -52,6 +52,23 @@ test('never says 0 for a module that did not run, or whose records were not coun
   assert.match(table, /^\| Autopilot \| not run \| not run \|$/m);
 });
 
+test("says a removal was the weekly run's own where the module has none, and reads DataOps on the restore, not on the contacts deleted after it", () => {
+  const table = moduleTable({
+    'autopilot run': { written: 16 },
+    'autopilot remove': { left: 0 },
+    'dataops anonymize': { masked: 3 },
+    'dataops restore': { restored: 2, failed: 1 },
+    'dataops cleanup': { left: 0 },
+  });
+
+  assert.match(
+    table,
+    /^\| Autopilot \| 16 \| 0, deleted by this run: Autopilot has no removal \|$/m,
+  );
+  assert.match(table, /^\| DataOps masking \| 3 \| 1 \|$/m);
+  assert.match(moduleTable({}), /^\| Autopilot \| not run \| not run \|$/m);
+});
+
 test('reads its counts from steps the canary records under those names', () => {
   const canary = read('scripts', 'canary.mjs');
   const baseline = JSON.parse(read('test', 'fixtures', 'trap-org', 'canary-baseline.json'));
@@ -59,8 +76,7 @@ test('reads its counts from steps the canary records under those names', () => {
   for (const { module, wrote, left } of MODULES) {
     for (const [step, count] of [wrote, ...left]) {
       assert.ok(canary.includes(`'${step}'`), `${module}: the canary records no step ${step}`);
-      if (baseline[step])
-        assert.ok(count in baseline[step], `${module}: ${step} counts no ${count}`);
+      assert.ok(count in (baseline[step] ?? {}), `${module}: ${step} counts no ${count}`);
     }
   }
 });

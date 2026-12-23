@@ -51,6 +51,7 @@ import {
   seedPlanned,
   seedWrittenAgain,
   soqlDate,
+  stillHeld,
   windowAround,
 } from './canary-steps.mjs';
 import { acquireBypass, releaseBypass, sfOrg as trapOrg } from './trap-bypass.mjs';
@@ -259,28 +260,19 @@ function createdInTarget(summaryPath) {
   return byObject;
 }
 
-/** How many of the records a run created the target still holds. */
+/** How many of the records a run created the target still holds; undefined when it would not say. */
 function leftInTarget(byObject) {
-  let left = 0;
-  for (const [objectApiName, ids] of byObject) {
-    for (let i = 0; i < ids.length; i += 200) {
-      const inList = ids
-        .slice(i, i + 200)
-        .map((id) => `'${id}'`)
-        .join(',');
-      const result = sfJson(`left-${objectApiName}-${i}`, [
-        'data',
-        'query',
-        '--query',
-        `SELECT COUNT() FROM ${objectApiName} WHERE Id IN (${inList})`,
-        '--target-org',
-        TARGET,
-      ]);
-      if (result === undefined) return undefined;
-      left += result.totalSize ?? 0;
-    }
-  }
-  return left;
+  return stillHeld(byObject, (objectApiName, ids, from) => {
+    const inList = ids.map((id) => `'${id}'`).join(',');
+    return sfJson(`left-${objectApiName}-${from}`, [
+      'data',
+      'query',
+      '--query',
+      `SELECT COUNT() FROM ${objectApiName} WHERE Id IN (${inList})`,
+      '--target-org',
+      TARGET,
+    ])?.totalSize;
+  });
 }
 
 /**
@@ -1036,12 +1028,10 @@ function seedRemove(summaryPath, created, user, window) {
       ])
     : undefined;
   const removal = remove ? jsonOf(remove.stdout)?.result : undefined;
-  let left = leftInTarget(created);
-  if ((left ?? 1) > 0) {
-    // What the removal left goes all the same, the last object written first.
-    destroy('seed-strays', TARGET, [...created.values()].reverse().flat());
-    left = `${left ?? 'unknown'} (deleted after it)`;
-  }
+  const left = leftInTarget(created);
+  // What the removal left goes all the same, the last object written first.
+  const strays = left !== 0;
+  if (strays) destroy('seed-strays', TARGET, [...created.values()].reverse().flat());
   destroy(
     'seed-tasks',
     TARGET,
@@ -1052,12 +1042,13 @@ function seedRemove(summaryPath, created, user, window) {
     'seed remove',
     removal?.status === 'success' && left === 0 && tasksLeft === 0,
     `removal ${removal?.status ?? (remove ? why(remove.stderr) : 'not run: no summary')}, ` +
-      `${removal?.planned ?? 0} planned, ${left ?? 'unknown'} of the run's record(s) left; ` +
+      `${removal?.planned ?? 0} planned, ${left ?? 'unknown'} of the run's record(s) left` +
+      `${strays ? ' (deleted after it)' : ''}; ` +
       `${opened?.length ?? 'unknown'} task(s) trap 18's flow opened, which Seed's removal does ` +
       `not take, deleted after it, ${tasksLeft ?? 'unknown'} left`,
     {
       status: removal?.status ?? null,
-      left: typeof left === 'number' ? left : null,
+      left: left ?? null,
       flowTasks: opened?.length ?? null,
     },
   );

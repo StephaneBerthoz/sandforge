@@ -18,7 +18,9 @@ import { maskIds } from './canary-mask.mjs';
 
 /**
  * The modules the canary writes with: the step and the count that say what
- * each wrote, and the ones that say what was left once it was taken back.
+ * each wrote, and the ones that say what was left once it was taken back. A
+ * module with no removal has its records deleted by the canary (`deletedBy`):
+ * the table is public, and says so rather than give the module one.
  */
 export const MODULES = [
   {
@@ -38,6 +40,7 @@ export const MODULES = [
     module: 'Autopilot',
     wrote: ['autopilot run', 'written'],
     left: [['autopilot remove', 'left']],
+    deletedBy: 'this run: Autopilot has no removal',
   },
   { module: 'Seed', wrote: ['seed run', 'written'], left: [['seed remove', 'left']] },
   {
@@ -48,7 +51,8 @@ export const MODULES = [
   {
     module: 'DataOps masking',
     wrote: ['dataops anonymize', 'masked'],
-    left: [['dataops cleanup', 'left']],
+    // Taken back by the restore: the contacts the canary then deletes are its own.
+    left: [['dataops restore', 'failed']],
   },
   { module: 'Sync', wrote: ['sync first run', 'created'], left: [['sync remove', 'left']] },
 ];
@@ -61,14 +65,19 @@ function total(counts, named) {
   return String(values.reduce((sum, value) => sum + value, 0));
 }
 
+/** What is left of a module's records, and who deleted them where the module does not. */
+function leftOf(counts, { left, deletedBy }) {
+  const count = total(counts, left);
+  return deletedBy && /^\d+$/.test(count) ? `${count}, deleted by ${deletedBy}` : count;
+}
+
 /** The counts of a run, by step, as a Markdown table with a row per module. */
 export const moduleTable = (counts) =>
   [
     '| Module | Written | Left after the removal |',
     '| --- | --- | --- |',
     ...MODULES.map(
-      ({ module, wrote, left }) =>
-        `| ${module} | ${total(counts, [wrote])} | ${total(counts, left)} |`,
+      (each) => `| ${each.module} | ${total(counts, [each.wrote])} | ${leftOf(counts, each)} |`,
     ),
   ].join('\n');
 

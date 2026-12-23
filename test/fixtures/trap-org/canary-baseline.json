@@ -84,6 +84,15 @@
     "left": 0,
     "flowTasks": 3
   },
+  "env plan": {
+    "toWrite": 3
+  },
+  "env apply": {
+    "written": 3
+  },
+  "env destroy": {
+    "left": 0
+  },
   "dataops backup": {
     "held": 1200,
     "orgCount": 1200
