@@ -1023,7 +1023,7 @@
         "tooManyRows": "Este archivo contiene más de {{max}} filas, el máximo que Subir CSV admite a la vez. Divídalo en archivos de {{max}} filas como máximo y suba cada uno.",
         "tooManyColumns": "Hay {{columns}} columnas mapeadas; Subir CSV admite {{max}} a la vez. Deje sin mapear las columnas que no necesite o divida el archivo por columnas.",
         "writeDeclined": "Canceló la importación antes de que escribiera nada. No se escribió nada en la org de destino.",
-        "emptyFile": "Este archivo está vacío. Seleccione un archivo CSV cuya primera línea nombre las columnas, con un registro en cada línea siguiente.",
+        "emptyFile": "Este archivo está vacío, o su primera línea no nombra ninguna columna. Seleccione un archivo CSV cuya primera línea nombre las columnas, con un registro en cada línea siguiente.",
         "headerAlone": "Este archivo nombra sus columnas y no contiene ningún registro: su primera línea se lee como los nombres de las columnas. Ponga los registros debajo, uno en cada línea, y seleccione de nuevo el archivo.",
         "keepContactPointsHint": "Desactivado, la importación escribe cada dirección de correo bajo .invalid y cada número de teléfono como uno ficticio, de modo que lo que la automatización de la org de destino les envía no llega a nadie. Eso no cubre a los propietarios de los registros, los registros que ya están en la org de destino ni una dirección que nombre una alerta.",
         "unlistedValues_one": "{{count}} valor no está en su lista de selección ({{fields}}). La lista acepta otros valores, así que la importación lo escribe tal como está en el archivo.",

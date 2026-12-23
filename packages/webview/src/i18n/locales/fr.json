@@ -1023,7 +1023,7 @@
         "tooManyRows": "Ce fichier contient plus de {{max}} lignes, le maximum que l'import CSV prend à la fois. Découpez-le en fichiers de {{max}} lignes au plus, et importez-les un par un.",
         "tooManyColumns": "{{columns}} colonnes sont mappées ; l'import CSV en prend {{max}} à la fois. Laissez non mappées les colonnes inutiles, ou découpez le fichier par colonnes.",
         "writeDeclined": "Vous avez annulé l'import avant qu'il n'écrive quoi que ce soit. Rien n'a été écrit dans l'org cible.",
-        "emptyFile": "Ce fichier est vide. Choisissez un fichier CSV dont la première ligne nomme les colonnes, avec un enregistrement sur chaque ligne suivante.",
+        "emptyFile": "Ce fichier est vide, ou sa première ligne ne nomme aucune colonne. Choisissez un fichier CSV dont la première ligne nomme les colonnes, avec un enregistrement sur chaque ligne suivante.",
         "headerAlone": "Ce fichier nomme ses colonnes et ne contient aucun enregistrement : sa première ligne est lue comme le nom des colonnes. Mettez les enregistrements en dessous, un par ligne, puis choisissez à nouveau le fichier.",
         "keepContactPointsHint": "Désactivé, l'import écrit chaque adresse e-mail sous .invalid et chaque numéro de téléphone sous la forme d'un numéro fictif : ce que l'automatisation de l'org cible leur envoie n'atteint personne. Cela ne couvre ni les propriétaires des enregistrements, ni les enregistrements déjà dans l'org cible, ni une adresse que nomme une alerte.",
         "unlistedValues_one": "{{count}} valeur n'est pas dans sa liste de sélection ({{fields}}). Cette liste accepte d'autres valeurs : l'import l'écrit telle qu'elle est dans le fichier.",

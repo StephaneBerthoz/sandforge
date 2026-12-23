@@ -1023,7 +1023,7 @@
         "tooManyRows": "This file holds more than {{max}} rows, the most CSV Upload takes at a time. Split it into files of {{max}} rows or fewer, and upload each.",
         "tooManyColumns": "{{columns}} columns are mapped; CSV Upload takes {{max}} at a time. Leave the columns you do not need unmapped, or split the file by columns.",
         "writeDeclined": "You cancelled the import before it wrote anything. Nothing was written to the target org.",
-        "emptyFile": "This file is empty. Choose a CSV file whose first line names the columns, with one record on each line after it.",
+        "emptyFile": "This file is empty, or its first line names no column. Choose a CSV file whose first line names the columns, with one record on each line after it.",
         "headerAlone": "This file names its columns and holds no record: its first line is read as the names of the columns. Put the records under it, one on each line, then choose the file again.",
         "keepContactPointsHint": "Off, the import writes every email address under .invalid and every phone number as a fictional one, so what the target org's automation sends to them reaches no one. That leaves out the records' owners, the records already in the target org and an address an alert names.",
         "unlistedValues_one": "{{count}} value is not in its picklist's list ({{fields}}). The picklist takes other values, so the import writes it as the file holds it.",

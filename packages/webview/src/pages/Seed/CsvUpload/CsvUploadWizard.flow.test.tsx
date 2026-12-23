@@ -354,6 +354,9 @@ describe('CsvUploadWizard, from the file to the import', () => {
 
     await pickFile('', /This file is empty/);
     expect(next().disabled).toBe(true);
+    // Its records are there, under a line that names nothing.
+    await pickFile(' \nAcme\n', /or its first line names no column/);
+    expect(next().disabled).toBe(true);
     await pickFile('Name,City\n', /names its columns and holds no record/);
     expect(next().disabled).toBe(true);
 
