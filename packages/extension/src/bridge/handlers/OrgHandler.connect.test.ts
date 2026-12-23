@@ -382,6 +382,50 @@ describe('org:connect answers on every branch', () => {
     expect(posted).not.toContain('notification');
   });
 
+  it.each(['the org is read', 'the files of the CLI are read'])(
+    'adds no org when the cancel lands as %s, after the browser sign-in ended',
+    async (when) => {
+      let cancel = async (): Promise<void> => undefined;
+      const found = {
+        org: { id: 'org-new', orgId: '00D000000000009AAA', username: 'user@example.com' },
+        credentials: {},
+      };
+      deps.sfdxBridge = {
+        isCliAvailable: vi.fn().mockResolvedValue(true),
+        loginWeb: vi.fn().mockResolvedValue({ username: 'user@example.com' }),
+        findOrg: vi.fn(async () => {
+          if (when === 'the org is read') await cancel();
+          return found;
+        }),
+      } as unknown as HandlerDeps['sfdxBridge'];
+      const handler = new OrgHandler(deps, {
+        listCliOrgs: async () => {
+          await cancel();
+          return [];
+        },
+      });
+      cancel = () =>
+        handler.handle(
+          inboundRequest({
+            id: 'req-cancel',
+            type: 'org:connect:cancel',
+            timestamp: Date.now(),
+            payload: { requestId: 'req-connect' },
+          }),
+        );
+
+      await handler.handle(connectMsg({ authMethod: 'oauth_web' }));
+
+      expect(deps.orgRegistry.saveOrg).not.toHaveBeenCalled();
+      expect(terminalReplies(deps)).toEqual([
+        expect.objectContaining({
+          type: 'org:error',
+          payload: expect.objectContaining({ code: 'CANCELLED' }),
+        }),
+      ]);
+    },
+  );
+
   it('answers when credentials are missing', async () => {
     await new OrgHandler(deps).handle(connectMsg({ authMethod: 'usernamePassword' }));
 

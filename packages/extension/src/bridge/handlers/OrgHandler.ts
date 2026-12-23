@@ -909,13 +909,11 @@ export class OrgHandler implements DomainHandler {
 
       const alias = payload.alias ?? '';
       const login = await this.deps.sfdxBridge.loginWeb(alias, loginUrl, controller.signal);
-      // A cancel that lands as the sign-in ends still wins: no org is added.
-      if (controller.signal.aborted) throw new Error('Sign-in cancelled.');
       // The org signed in to alone, as a JWT or device sign-in registers it.
       // Read back from `sf org list`, a browser sign-in called every org the
       // CLI holds — client and production orgs among them — and registered
       // each one.
-      await this.importSignedInOrg(msg, login, 'OAuth');
+      await this.importSignedInOrg(msg, login, 'OAuth', controller.signal);
     } catch (err: unknown) {
       if (controller.signal.aborted) {
         this.deps.log(`[INFO] org:oauth-web cancelled id=${msg.id}`);
@@ -1021,7 +1019,7 @@ export class OrgHandler implements DomainHandler {
         instanceUrl: approval.instanceUrl,
         alias: input.alias || undefined,
       });
-      await this.importSignedInOrg(msg, login, 'Device Sign-in');
+      await this.importSignedInOrg(msg, login, 'Device Sign-in', controller.signal);
     } catch (err: unknown) {
       if (controller.signal.aborted) {
         this.deps.log(`[INFO] org:oauth-device cancelled id=${msg.id}`);
@@ -1075,13 +1073,21 @@ export class OrgHandler implements DomainHandler {
    * user asks for.
    *
    * @param via - The sign-in's name, for the success toast title.
+   * @param signal - The cancel of a sign-in that can be: one that lands as the
+   *   org is read still wins, and no org is added.
    */
   private async importSignedInOrg(
     msg: InboundRequest,
     login: CliLogin,
     via: string,
+    signal?: AbortSignal,
   ): Promise<void> {
+    const stopIfCancelled = (): void => {
+      if (signal?.aborted) throw new Error('Sign-in cancelled.');
+    };
+    stopIfCancelled();
     const imported = await this.deps.sfdxBridge.findOrg(login.username);
+    stopIfCancelled();
     if (!imported) {
       throw new Error(
         `Signed in as ${login.username}, but "sf org display" does not show that org as connected.`,
@@ -1091,6 +1097,7 @@ export class OrgHandler implements DomainHandler {
     // SFDX import of it does; a Dev Hub is marked from the file the sign-in
     // wrote.
     const onFile = await this.listCliOrgs().catch((): CliOrgOnFile[] => []);
+    stopIfCancelled();
     const [savedId] = await this.saveImported([imported], onFile);
     sendNotification(this.deps, 'success', via, `${orgDisplayName(imported.org)} connected.`);
     this.ackConnect(msg, savedId ?? imported.org.id);
