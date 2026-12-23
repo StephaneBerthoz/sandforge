@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import {
+  READ_MASKED,
+  fieldsLeftEmptyNotes,
+  lookupLeftEmptySchema,
+  writtenWithoutFieldsSchema,
+} from './fieldsLeftEmpty.js';
+
+/*
+ * What the clone prints of these fields is read by its real run in
+ * `sandforge-clone.fieldsNotWritten.test.ts`; here, what one run alone does
+ * not show together.
+ */
+
+const MESSAGE = "; --json gives the org's message";
+
+const refused = (field: string, refusedBy: string | undefined, rows: number, reason: string) => ({
+  field,
+  ...(refusedBy !== undefined ? { refusedBy } : {}),
+  reason,
+  rows,
+});
+
+describe('the fields a clone’s records went without, in lines', () => {
+  it('counts the rows of a field once by what refused it, whatever the messages, and repeats none of them', () => {
+    const writtenWithoutFields = writtenWithoutFieldsSchema.parse([
+      {
+        objectApiName: 'Account',
+        rows: 8,
+        fields: [
+          refused('Kind__c', 'restricted-picklist', 2, 'bad value: Private one'),
+          refused('Kind__c', 'restricted-picklist', 3, 'bad value: Private two'),
+          refused('Kind__c', 'validation-rule', 1, 'Private rule'),
+          refused('OwnerId', 'inactive-owner', 2, 'Private user [005000000000001AAA]'),
+          // Of a clone before a picklist's refusal was told from a rule's.
+          refused('Phone', undefined, 1, 'Private phone'),
+        ],
+      },
+    ]);
+
+    const notes = fieldsLeftEmptyNotes({ writtenWithoutFields }, false);
+
+    expect(notes).toEqual([
+      `Account: written without Kind__c on 5 rows: a restricted picklist refused its value${MESSAGE}`,
+      `Account: written without Kind__c on 1 row: a validation rule refused it${MESSAGE}`,
+      `Account: written without OwnerId on 2 rows: the target holds the owner it names inactive${MESSAGE}`,
+      `Account: written without Phone on 1 row: a validation rule refused it${MESSAGE}`,
+    ]);
+    expect(notes.join()).not.toMatch(/Private|005/);
+  });
+
+  it('names a lookup once when a filter refused some of its rows as they went in, and others once every record was there', () => {
+    const left = {
+      writtenWithoutFields: writtenWithoutFieldsSchema.parse([
+        {
+          objectApiName: 'Account',
+          rows: 1,
+          fields: [refused('Partner__c', 'lookup-filter', 1, 'does not match')],
+        },
+      ]),
+      // Every record whose lookup stayed empty: that one, and three after.
+      lookupsLeftEmptyByFilter: z.array(lookupLeftEmptySchema).parse([
+        { objectApiName: 'Account', field: 'Partner__c', records: 4, recordIds: [] },
+        { objectApiName: 'Case', field: 'AssetId', records: 1, recordIds: [] },
+      ]),
+    };
+
+    expect(fieldsLeftEmptyNotes(left, false)).toEqual([
+      `Account: written without Partner__c on 4 rows: a lookup filter refused the record it names${MESSAGE}`,
+      'Case: written without AssetId on 1 row: a lookup filter refused the record it names',
+    ]);
+  });
+
+  it('names the encrypted fields read masked of a dry run as what a run would send without', () => {
+    const encryptedFieldsLeftOut = [{ objectApiName: 'Contact', fields: ['SSN__c', 'Tax__c'] }];
+
+    expect(fieldsLeftEmptyNotes({ encryptedFieldsLeftOut }, true)).toEqual([
+      `Contact: would be sent without SSN__c, Tax__c: ${READ_MASKED}`,
+    ]);
+    expect(fieldsLeftEmptyNotes({ encryptedFieldsLeftOut }, false)).toEqual([
+      `Contact: sent without SSN__c, Tax__c: ${READ_MASKED}`,
+    ]);
+  });
+
+  it('says nothing of a clone that left none', () => {
+    expect(fieldsLeftEmptyNotes({}, false)).toEqual([]);
+  });
+});

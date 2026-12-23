@@ -20,6 +20,7 @@ import {
   forgeRunCount,
   readForgeDryRun,
   readForgeRun,
+  type ForgeRunAnswer,
 } from './env/kinds/forge.js';
 import type { ExecutionSummary } from '../src/modules/forge/ForgeExecutor.js';
 
@@ -116,8 +117,11 @@ describe('sandforge-clone: the fields the target takes no value of, in the summa
   });
 });
 
+/** A field of a fake org: a text by its name, or what its describe says of it. */
+type FakeField = string | { name: string; type: string; referenceTo?: string[] };
+
 /** An object as a fake org describes it, every field createable unless told. */
-function object(name: string, keyPrefix: string, fields: string[]): DescribeSObjectResult {
+function object(name: string, keyPrefix: string, fields: FakeField[]): DescribeSObjectResult {
   return {
     name,
     keyPrefix,
@@ -126,7 +130,11 @@ function object(name: string, keyPrefix: string, fields: string[]): DescribeSObj
     childRelationships: [],
     fields: [
       { name: 'Id', type: 'id', createable: false, nillable: false },
-      ...fields.map((name) => ({ name, type: 'string', createable: true, nillable: true })),
+      ...fields.map((field) => ({
+        ...(typeof field === 'string' ? { name: field, type: 'string' } : field),
+        createable: true,
+        nillable: true,
+      })),
     ].map((f) => ({ referenceTo: [], relationshipName: null, cascadeDelete: false, ...f })),
   } as unknown as DescribeSObjectResult;
 }
@@ -135,12 +143,30 @@ const ROWS: Record<string, FakeRow[]> = {
   Account: [{ Id: ACCOUNT, Name: 'Example', Region__c: 'EMEA', Legacy__c: 'L-1' }],
 };
 
+/** Why an org refuses a record, or an update of one: its code, its words, and the field. */
+interface Refusal {
+  statusCode: string;
+  message: string;
+  fields: string[];
+}
+
 /**
- * An org holding the account above, a sandbox running nothing, whose account
- * has `fields`; its Tooling API lists `defines` of the account in
- * `FieldDefinition`, each statement it is sent kept in `toolingAsked`.
+ * An org holding the account above, or `rows`, a sandbox running nothing,
+ * whose account has `fields`; its Tooling API lists `defines` of the account
+ * in `FieldDefinition`, each statement it is sent kept in `toolingAsked`. Its
+ * user has no View Encrypted Data. It refuses what `refuse` gives a reason for.
  */
-function fakeOrg(fields: string[], defines: string[]) {
+function fakeOrg(
+  fields: FakeField[],
+  defines: string[],
+  {
+    rows = ROWS,
+    refuse = () => undefined,
+  }: {
+    rows?: Record<string, FakeRow[]>;
+    refuse?: (record: Record<string, unknown>) => Refusal | undefined;
+  } = {},
+) {
   const page = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
   const describes: Record<string, DescribeSObjectResult> = {
     Account: object('Account', '001', fields),
@@ -151,9 +177,18 @@ function fakeOrg(fields: string[], defines: string[]) {
     sobject: (name: string) => ({
       describe: async () => describes[name],
       create: async (records: Array<Record<string, unknown>>) =>
-        records.map((record, i) => {
+        records.map((record) => {
+          const refused = refuse(record);
+          if (refused) return { success: false, errors: [refused] };
           created.push({ ...record });
-          return { id: `00100000000090${i}AAA`, success: true, errors: [] };
+          return { id: `00100000000090${created.length}AAA`, success: true, errors: [] };
+        }),
+      update: async (records: Array<Record<string, unknown>>) =>
+        records.map((record) => {
+          const refused = refuse(record);
+          return refused
+            ? { success: false, errors: [refused] }
+            : { id: record['Id'], success: true, errors: [] };
         }),
     }),
     identity: async () => ({ user_id: '005000000000001AAA' }),
@@ -168,14 +203,17 @@ function fakeOrg(fields: string[], defines: string[]) {
       ) {
         return page([]);
       }
+      if (soql === 'SELECT PermissionsViewEncryptedData FROM UserPermissionAccess') {
+        return page([{ PermissionsViewEncryptedData: false }]);
+      }
       const counted = /^SELECT COUNT\(\) FROM (\w+)$/.exec(soql);
-      if (counted) return { totalSize: (ROWS[counted[1]] ?? []).length, done: true, records: [] };
+      if (counted) return { totalSize: (rows[counted[1]] ?? []).length, done: true, records: [] };
       if (
         / WHERE CreatedById = | WHERE Id IN .*CreatedDate|CreatedDate.* WHERE Id IN /.test(soql)
       ) {
         return page([]);
       }
-      return page(selectRows(ROWS, soql));
+      return page(selectRows(rows, soql.replace(' ORDER BY Id', '')));
     },
     queryMore: async () => page([]),
     tooling: {
@@ -199,6 +237,25 @@ function fakeOrg(fields: string[], defines: string[]) {
   return { conn: conn as unknown as Connection, created, toolingAsked };
 }
 
+/** An apply of one forge resource, `example`, whose clone answered `answer`. */
+function applyOf(answer: ForgeRunAnswer): EnvRunResult {
+  const step = {
+    resource: 'example',
+    phase: 'run',
+    run: 1,
+    script: 'sandforge-clone',
+    exitCode: 0,
+    status: 'applied',
+    objects: forgeRunCount(answer).objects,
+    answer,
+  };
+  return {
+    steps: [step],
+    status: 'success',
+    state: { serial: 2 },
+  } as unknown as EnvRunResult;
+}
+
 describe('sandforge-clone, a target that shows fewer of the account’s fields than the source', () => {
   let printed: string[];
   let stdout: string;
@@ -219,14 +276,15 @@ describe('sandforge-clone, a target that shows fewer of the account’s fields t
     vi.mocked(makeConn).mockImplementation((org) => orgs[org.alias as 'SRC' | 'TGT'].conn);
   }
 
-  /** Run the command; the exit code it stopped on, if it stopped on one. */
-  async function run(...extra: string[]): Promise<number | undefined> {
+  /** Clone the account; the exit code the command stopped on, if it stopped on one. */
+  const run = (...extra: string[]): Promise<number | undefined> =>
+    clone('--record', ACCOUNT, ...extra);
+
+  async function clone(...extra: string[]): Promise<number | undefined> {
     try {
       await main([
         'node',
         'sandforge-clone.ts',
-        '--record',
-        ACCOUNT,
         '--source',
         'SRC',
         '--target',
@@ -319,20 +377,9 @@ describe('sandforge-clone, a target that shows fewer of the account’s fields t
     // The apply reads the file first, and what the run printed without one.
     const answer = readForgeRun(kept);
     expect(readForgeRun(stdout).result).toEqual(answer.result);
-    const { created, objects } = forgeRunCount(answer);
-    const step = {
-      resource: 'example',
-      phase: 'run',
-      run: 1,
-      script: 'sandforge-clone',
-      exitCode: 0,
-      status: 'applied',
-      objects,
-      answer,
-    };
-    const result = { steps: [step], status: 'success', state: { serial: 2 } };
-    expect(created).toBe(1);
-    expect(runResultLines(result as unknown as EnvRunResult, 'apply')).toEqual([
+    const result = applyOf(answer);
+    expect(forgeRunCount(answer).created).toBe(1);
+    expect(runResultLines(result, 'apply')).toEqual([
       '',
       '  example run 1: exit 0, applied  Account 1 created',
       '      Account: sent without Legacy__c on 1 row: not in the target; deploy it there to copy its values',
@@ -346,5 +393,97 @@ describe('sandforge-clone, a target that shows fewer of the account’s fields t
       'fieldsNotWritten',
       printedByTheClone.result.fieldsNotWritten,
     );
+  });
+
+  /**
+   * Two accounts, the first with a value in each field: the user of the source
+   * reads one masked, and the target refuses the others as each goes in, its
+   * messages quoting what the row holds.
+   */
+  function withRefusals(): string[] {
+    const PARTNER = '001000000000002AAA';
+    const fields: FakeField[] = [
+      'Name',
+      'Phone__c',
+      { name: 'Kind__c', type: 'picklist' },
+      { name: 'Tax__c', type: 'encryptedstring' },
+      { name: 'Partner__c', type: 'reference', referenceTo: ['Account'] },
+    ];
+    const empty = { Phone__c: null, Kind__c: null, Tax__c: null, Partner__c: null };
+    const rows: Record<string, FakeRow[]> = {
+      Account: [
+        {
+          Id: ACCOUNT,
+          Name: 'Example',
+          Phone__c: '555 0100',
+          Kind__c: 'Private kind',
+          Tax__c: '****5678',
+          Partner__c: PARTNER,
+        },
+        { Id: PARTNER, Name: 'Partner', ...empty },
+      ],
+    };
+    const refusals: Refusal[] = [
+      {
+        statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+        message: 'Jane Doe has this number',
+        fields: ['Phone__c'],
+      },
+      {
+        statusCode: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST',
+        message: 'bad value for restricted picklist field: Private kind',
+        fields: ['Kind__c'],
+      },
+      {
+        statusCode: 'FIELD_FILTER_VALIDATION_EXCEPTION',
+        message: 'Value does not match filter criteria.',
+        fields: ['Partner__c'],
+      },
+    ];
+    orgs = {
+      SRC: fakeOrg(fields, [], { rows }),
+      TGT: fakeOrg(fields, [], {
+        refuse: (record) => refusals.find(({ fields: [field] }) => Boolean(record[field])),
+      }),
+    };
+    return ['--object', 'Account', '--where', `Id IN ('${ACCOUNT}', '${PARTNER}')`, '--json'];
+  }
+
+  it('has the apply name the fields read masked, and those the org refused the value of, without its messages, which its --json keeps', async () => {
+    await clone(...withRefusals());
+
+    const answer = readForgeRun(stdout);
+    const lines = runResultLines(applyOf(answer), 'apply');
+    expect(lines.filter((line) => line.includes('without'))).toEqual([
+      '      Account: sent without Tax__c: encrypted and read masked: the user the source is read as lacks View Encrypted Data, and the masks are not copied',
+      "      Account: written without Phone__c on 1 row: a validation rule refused it; --json gives the org's message",
+      "      Account: written without Kind__c on 1 row: a restricted picklist refused its value; --json gives the org's message",
+      '      Account: written without Partner__c on 1 row: a lookup filter refused the record it names',
+    ]);
+    // The apply's lines end in the log of a pipeline, which others read.
+    expect(lines.join('\n')).not.toMatch(/Jane Doe|Private kind|Value does not match|001000/);
+
+    const printed = JSON.parse(stdout) as {
+      result: Record<string, unknown> & {
+        lookupsLeftEmptyByFilter: Array<{ recordIds?: string[] }>;
+      };
+    };
+    expect(answer.result.encryptedFieldsLeftOut).toEqual([
+      { objectApiName: 'Account', fields: ['Tax__c'] },
+    ]);
+    for (const key of ['encryptedFieldsLeftOut', 'writtenWithoutFields']) {
+      expect(answer.result).toHaveProperty(key, printed.result[key]);
+    }
+    expect(answer.result.lookupsLeftEmptyByFilter).toEqual(
+      printed.result.lookupsLeftEmptyByFilter.map(({ recordIds: _ids, ...lookup }) => lookup),
+    );
+  });
+
+  it('has the plan name the fields read masked: what the org would refuse, no dry run knows', async () => {
+    await clone(...withRefusals(), '--dry-run');
+
+    expect(forgeDryRunCount(readForgeDryRun(stdout)).notes).toEqual([
+      'Account: would be sent without Tax__c: encrypted and read masked: the user the source is read as lacks View Encrypted Data, and the masks are not copied',
+    ]);
   });
 });

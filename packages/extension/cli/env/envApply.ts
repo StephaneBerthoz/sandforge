@@ -2468,7 +2468,7 @@ export function runResultLines(
     if (step.script === 'sandforge-seed' && step.phase === 'run') {
       lines.push(...seedNoteLines(step.answer));
     }
-    // The fields the org took no value of from a clone, which ends with 0.
+    // The fields a clone's records went without, which ends with 0.
     if (step.script === FORGE_SCRIPT && step.phase === 'run') {
       lines.push(...forgeFieldLines(step.answer));
     }

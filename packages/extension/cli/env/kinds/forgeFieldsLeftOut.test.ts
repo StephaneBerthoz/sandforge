@@ -136,7 +136,9 @@ describe('the fields an org took no value of from a forge resource', () => {
       '  example run 1: exit 0, applied  Account 12 created',
       'apply: success; state serial 2',
     ]);
-    expect(readForgeRun(ran({})).result).not.toHaveProperty('fieldsNotWritten');
+    expect(Object.keys(readForgeRun(ran({})).result)).toEqual(
+      Object.keys((JSON.parse(ran({})) as { result: object }).result),
+    );
     expect(forgeDryRunCount(readForgeDryRun(dryRan({})))).not.toHaveProperty('notes');
   });
 

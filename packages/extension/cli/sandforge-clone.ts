@@ -81,7 +81,6 @@ import type {
   ForgeDecisionApplied,
   ForgeDepth,
   ForgeFieldExclusionUnmatched,
-  ForgeFieldRefusal,
   ForgeFilesReport,
   ForgeGap,
   ForgeGraph,
@@ -470,13 +469,7 @@ import {
 } from '../src/modules/forge/RunVerifier.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import { commandOf, typedWord } from './invocation.js';
-import {
-  API_NAME_RE,
-  targetAutomationReader,
-  summaryIdSchema,
-  runSummaryOfFile,
-  removalPlan,
-} from './removal/sweepCli.js';
+import { targetAutomationReader, runSummaryOfFile, removalPlan } from './removal/sweepCli.js';
 import {
   type CliArgs,
   type CliSample,
@@ -505,6 +498,12 @@ import {
   sourceAnonymizationOf,
   typedOnce,
 } from './clone/productionSource.js';
+import {
+  READ_MASKED,
+  REFUSED_IT,
+  lookupLeftEmptySchema,
+  writtenWithoutFieldsSchema,
+} from './clone/fieldsLeftEmpty.js';
 import { fieldsNotWrittenLines } from './clone/fieldsNotWritten.js';
 import { mayHaveWritten, wroteSome } from '../src/modules/forge/wroteSome.js';
 import { gapDetail } from './clone/gapDetail.js';
@@ -641,14 +640,6 @@ export function apiRequestsLine(api: ApiBudgetCheck, target: string): string {
         : '')
   );
 }
-
-/** What refused a field rows were written again without, as the summary says it. */
-const REFUSED_IT: Readonly<Record<ForgeFieldRefusal, string>> = {
-  'validation-rule': 'a validation rule refused it',
-  'restricted-picklist': 'a restricted picklist refused its value',
-  'lookup-filter': 'a lookup filter refused the record it names',
-  'inactive-owner': 'the target holds the owner it names inactive',
-};
 
 /**
  * The objects of the graph a clone of whole tables leaves out: every one
@@ -2100,11 +2091,7 @@ export function summaryLines(
   // gives its mask: the clone leaves it out rather than write the mask.
   const masked = summary.encryptedFieldsLeftOut ?? [];
   if (masked.length > 0) {
-    lines.push(
-      '',
-      'left out, encrypted and read masked: the user the source is read as lacks View ' +
-        `Encrypted Data, and the masks are not copied (${masked.length} object(s)):`,
-    );
+    lines.push('', `left out, ${READ_MASKED} (${masked.length} object(s)):`);
     for (const { objectApiName, fields } of masked) {
       lines.push(`  ${objectApiName}  ${fields.join(', ')}`);
     }
@@ -4763,14 +4750,7 @@ export function maxTotalRefusal(rows: number, max: number, dryRun = false): stri
  * a summary that names none or names them otherwise.
  */
 const writtenWithoutSchema = z.object({
-  result: z.object({
-    writtenWithoutFields: z.array(
-      z.object({
-        objectApiName: z.string().regex(API_NAME_RE),
-        fields: z.array(z.object({ field: z.string().regex(API_NAME_RE) })),
-      }),
-    ),
-  }),
+  result: z.object({ writtenWithoutFields: writtenWithoutFieldsSchema }),
 });
 
 /**
@@ -4779,16 +4759,7 @@ const writtenWithoutSchema = z.object({
  * from a summary that names none or names them otherwise.
  */
 const leftEmptySchema = z.object({
-  result: z.object({
-    lookupsLeftEmptyByFilter: z.array(
-      z.object({
-        objectApiName: z.string().regex(API_NAME_RE),
-        field: z.string().regex(API_NAME_RE),
-        records: z.number().int().nonnegative(),
-        recordIds: z.array(summaryIdSchema),
-      }),
-    ),
-  }),
+  result: z.object({ lookupsLeftEmptyByFilter: z.array(lookupLeftEmptySchema) }),
 });
 
 /** The exit code each verdict leaves. */

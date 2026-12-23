@@ -921,32 +921,46 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
       );
     });
 
-    it('names the fields the target takes no value of once it ran: its dry run reads none of the rows that carry one', async () => {
-      const fieldsNotWritten = async (flag: string): Promise<unknown> => {
-        const conn = withFakeOrgs().TGT.conn as unknown as {
-          sobject: (name: string) => { describe: () => Promise<DescribeSObjectResult> };
-          describe$: (name: string) => Promise<DescribeSObjectResult>;
+    it('names the fields its records go without once it ran: its dry run reads none of the rows that carry one', async () => {
+      const leftOut = async (flag: string) => {
+        const orgs = withFakeOrgs();
+        const describeAs = (
+          org: 'SRC' | 'TGT',
+          shown: (described: DescribeSObjectResult) => DescribeSObjectResult,
+        ): void => {
+          const conn = orgs[org].conn as unknown as {
+            sobject: (name: string) => { describe: () => Promise<DescribeSObjectResult> };
+            describe$: (name: string) => Promise<DescribeSObjectResult>;
+          };
+          const { sobject, describe$ } = conn;
+          conn.sobject = (name) => {
+            const asked = sobject(name);
+            return { ...asked, describe: async () => shown(await asked.describe()) };
+          };
+          conn.describe$ = async (name) => shown(await describe$(name));
         };
-        // The target's account has no Phone; the source's three have one.
-        const shown = (described: DescribeSObjectResult): DescribeSObjectResult => ({
+        // The target's account has no Phone, and the user of the source reads
+        // the contacts' Email masked: three and four rows have a value.
+        describeAs('TGT', (described) => ({
           ...described,
           fields: described.fields.filter(({ name }) => name !== 'Phone'),
-        });
-        const { sobject, describe$ } = conn;
-        conn.sobject = (name) => {
-          const asked = sobject(name);
-          return { ...asked, describe: async () => shown(await asked.describe()) };
-        };
-        conn.describe$ = async (name) => shown(await describe$(name));
+        }));
+        describeAs('SRC', (described) => ({
+          ...described,
+          fields: described.fields.map((field) =>
+            field.name === 'Email' ? { ...field, type: 'encryptedstring' as const } : field,
+          ),
+        }));
         stdout.length = 0;
         expect(await run(argv(flag, '--json', '--no-anonymize'))).toBeUndefined();
-        const summary = JSON.parse(stdout.join('')) as { result: { fieldsNotWritten?: unknown } };
-        return summary.result.fieldsNotWritten;
+        const { result } = JSON.parse(stdout.join('')) as { result: Record<string, unknown> };
+        return [result['fieldsNotWritten'], result['encryptedFieldsLeftOut']];
       };
 
-      expect(await fieldsNotWritten('--dry-run')).toBeUndefined();
-      expect(await fieldsNotWritten('--yes')).toEqual([
-        { objectApiName: 'Account', field: 'Phone', reason: 'absent', rows: 3 },
+      expect(await leftOut('--dry-run')).toEqual([undefined, undefined]);
+      expect(await leftOut('--yes')).toEqual([
+        [{ objectApiName: 'Account', field: 'Phone', reason: 'absent', rows: 3 }],
+        [{ objectApiName: 'Contact', fields: ['Email'] }],
       ]);
     });
 

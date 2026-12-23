@@ -1,0 +1,123 @@
+/**
+ * What a clone's result says of the fields its records went without though the
+ * target has them: read masked from the source (`encryptedFieldsLeftOut`),
+ * refused by the target as the records went in and left out of them
+ * (`writtenWithoutFields`), or lookups a lookup filter refused, as they went
+ * in or once every record was there (`lookupsLeftEmptyByFilter`). Those the
+ * target takes no value of at all are in `fieldsNotWritten.ts`.
+ *
+ * The clone reads them back to verify a run; an environment says them of a
+ * clone it ran. In one place, so that a name changed is changed for both.
+ */
+import { z } from 'zod';
+import type { ForgeFieldRefusal } from '@sandforge/shared';
+import { API_NAME_RE, summaryIdSchema } from '../removal/sweepCli.js';
+
+const apiNameSchema = z.string().regex(API_NAME_RE);
+const countSchema = z.number().int().nonnegative();
+
+/** What refused a field rows were written again without, as the summary says it. */
+export const REFUSED_IT: Readonly<Record<ForgeFieldRefusal, string>> = {
+  'validation-rule': 'a validation rule refused it',
+  'restricted-picklist': 'a restricted picklist refused its value',
+  'lookup-filter': 'a lookup filter refused the record it names',
+  'inactive-owner': 'the target holds the owner it names inactive',
+};
+
+/** Why an encrypted field is left out of the records, as the summary says it. */
+export const READ_MASKED =
+  'encrypted and read masked: the user the source is read as lacks View Encrypted Data, and ' +
+  'the masks are not copied';
+
+/** Each refusal a clone tells, all of them: one added to its type is one to add here. */
+const REFUSALS = {
+  'validation-rule': 'validation-rule',
+  'restricted-picklist': 'restricted-picklist',
+  'lookup-filter': 'lookup-filter',
+  'inactive-owner': 'inactive-owner',
+} as const satisfies { [Refusal in ForgeFieldRefusal]: Refusal };
+
+/** `result.encryptedFieldsLeftOut` of a clone. */
+export const encryptedFieldsLeftOutSchema = z.array(
+  z.object({ objectApiName: apiNameSchema, fields: z.array(apiNameSchema) }),
+);
+
+/**
+ * `result.writtenWithoutFields` of a clone: `reason` is the org's own
+ * message, which may quote the value it refused.
+ */
+export const writtenWithoutFieldsSchema = z.array(
+  z.object({
+    objectApiName: apiNameSchema,
+    rows: countSchema.optional(),
+    fields: z.array(
+      z.object({
+        field: apiNameSchema,
+        refusedBy: z.enum(REFUSALS).optional(),
+        reason: z.string().optional(),
+        rows: countSchema.optional(),
+      }),
+    ),
+  }),
+);
+
+/** One of `result.lookupsLeftEmptyByFilter` of a clone. */
+export const lookupLeftEmptySchema = z.object({
+  objectApiName: apiNameSchema,
+  field: apiNameSchema,
+  records: countSchema,
+  recordIds: z.array(summaryIdSchema),
+});
+
+/** What a clone's result holds of them, each list absent when it has none. */
+export interface FieldsLeftEmpty {
+  encryptedFieldsLeftOut?: z.infer<typeof encryptedFieldsLeftOutSchema> | undefined;
+  writtenWithoutFields?: z.infer<typeof writtenWithoutFieldsSchema> | undefined;
+  lookupsLeftEmptyByFilter?:
+    ReadonlyArray<Omit<z.infer<typeof lookupLeftEmptySchema>, 'recordIds'>> | undefined;
+}
+
+/**
+ * What an environment's plan and its apply say of them, a line a field and
+ * what refused it. Never the org's message: it may quote what the record
+ * holds, and these lines end in the log of a pipeline, which others read.
+ */
+export function fieldsLeftEmptyNotes(left: FieldsLeftEmpty, dryRun: boolean): string[] {
+  const masked = (left.encryptedFieldsLeftOut ?? []).map(
+    ({ objectApiName, fields }) =>
+      `${objectApiName}: ${dryRun ? 'would be sent' : 'sent'} without ${fields.join(', ')}: ` +
+      READ_MASKED,
+  );
+  const refused = new Map<string, { said: string; rows: number; why: string }>();
+  const at = (objectApiName: string, field: string, refusedBy: ForgeFieldRefusal) => {
+    const key = `${objectApiName}.${field} ${refusedBy}`;
+    const entry = refused.get(key) ?? {
+      said: `${objectApiName}: written without ${field}`,
+      rows: 0,
+      why: REFUSED_IT[refusedBy],
+    };
+    refused.set(key, entry);
+    return entry;
+  };
+  for (const { objectApiName, fields } of left.writtenWithoutFields ?? []) {
+    for (const { field, refusedBy = 'validation-rule', reason, rows = 0 } of fields) {
+      const entry = at(objectApiName, field, refusedBy);
+      entry.rows += rows;
+      if (reason !== undefined) {
+        entry.why = `${REFUSED_IT[refusedBy]}; --json gives the org's message`;
+      }
+    }
+  }
+  // Every lookup a filter refused, those named above among them.
+  for (const { objectApiName, field, records } of left.lookupsLeftEmptyByFilter ?? []) {
+    const entry = at(objectApiName, field, 'lookup-filter');
+    entry.rows = Math.max(entry.rows, records);
+  }
+  return [
+    ...masked,
+    ...[...refused.values()].map(
+      ({ said, rows, why }) =>
+        `${said}${rows > 0 ? ` on ${rows} row${rows === 1 ? '' : 's'}` : ''}: ${why}`,
+    ),
+  ];
+}

@@ -96,7 +96,7 @@ import {
   type EnvRunCount,
   type EnvSweepAsk,
 } from './common.js';
-import { forgeFieldNotes, forgeFieldsNotWrittenSchema } from './forgeFieldsLeftOut.js';
+import { forgeFieldNotes, forgeFieldsLeftOut } from './forgeFieldsLeftOut.js';
 
 /** The script a `forge` resource runs. */
 export const FORGE_SCRIPT = 'sandforge-clone' satisfies RunnableScript;
@@ -938,7 +938,7 @@ export const forgeDryRunAnswerSchema = z.object({
   result: z.object({
     wouldInsertCount: countSchema,
     failedCount: countSchema,
-    fieldsNotWritten: forgeFieldsNotWrittenSchema,
+    ...forgeFieldsLeftOut,
   }),
   writePlan: z
     .object({
@@ -1007,7 +1007,7 @@ export const forgeRunAnswerSchema = z.object({
         leftDraft: z.literal(true).optional(),
       }),
     ),
-    fieldsNotWritten: forgeFieldsNotWrittenSchema,
+    ...forgeFieldsLeftOut,
   }),
   running: z.literal(true).optional(),
   interrupted: z.literal(true).optional(),
@@ -1191,7 +1191,7 @@ export function forgeDryRunCount(answer: ForgeDryRunAnswer): EnvDryRunCount {
         ? 'it would write nothing: the clone reads no record to write; look at its record or ' +
           'the conditions of its tables'
         : undefined;
-  const notes = forgeFieldNotes(answer.result.fieldsNotWritten);
+  const notes = forgeFieldNotes(answer.result);
   return {
     objects: plan.objects.map((object) => ({
       object: object.objectApiName,
