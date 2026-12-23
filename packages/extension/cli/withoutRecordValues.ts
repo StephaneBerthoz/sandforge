@@ -105,6 +105,12 @@ const messageOf = (code: string, then = '') =>
   String.raw`((?:[Ff]irst error: ${code}, |${code}\)?(?:: ?| ))${then}(?!\([\w ,.]+\)${LINE_END}))`;
 
 /**
+ * A trigger's name and event, up to what it was caused by: on the same line, or
+ * two lines below, as the REST API gives it.
+ */
+const TRIGGER_EVENT = String.raw`(?:[\w.]+: execution of \w+(?: |\s+(?=caused by: |${MESSAGE_LEFT_OUT})))?`;
+
+/**
  * The codes whose message an org's admins or its code wrote: a trigger that
  * threw, whose name and event stay (`AccountTrigger: execution of
  * BeforeInsert`), what it was caused by left out, an error it wrapped with
@@ -113,7 +119,7 @@ const messageOf = (code: string, then = '') =>
  */
 const WRITTEN_IN_THE_ORG: readonly RegExp[] = [
   new RegExp(
-    messageOf('CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY', String.raw`(?:[\w.]+: execution of \w+ )?`) +
+    messageOf('CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY', TRIGGER_EVENT) +
       String.raw`${QUOTED}${VALUE_END}`,
     'g',
   ),

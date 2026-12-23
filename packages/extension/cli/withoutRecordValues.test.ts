@@ -67,6 +67,20 @@ describe('withoutRecordValues: the values a message of the org quotes', () => {
     );
   });
 
+  it('leaves out what a trigger was caused by on the lines the REST API gives it, its own line kept', () => {
+    const reason =
+      'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: AccountTrigger: execution of AfterInsert\n\n' +
+      'caused by: System.DmlException: Quokka Smith is blocked\n\n' +
+      'Trigger.AccountTrigger: line 5, column 1';
+    const out =
+      'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: AccountTrigger: execution of AfterInsert\n\n' +
+      `${MESSAGE_LEFT_OUT}\n\nTrigger.AccountTrigger: line 5, column 1`;
+
+    expect(withoutRecordValues(reason, NONE)).toEqual({ text: out, left: 1 });
+    expect(withoutRecordValues(out, NONE)).toEqual({ text: out, left: 0 });
+    expect(without(JSON.stringify([reason]))).toBe(JSON.stringify([out]));
+  });
+
   it("leaves out the same words in a Bulk API job's form and an Apex DmlException's, the fields kept", () => {
     const text = [
       'FIELD_CUSTOM_VALIDATION_EXCEPTION:Customer Quokka_E is blocked:Name --',
