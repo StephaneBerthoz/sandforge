@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 
 import { limitSplitting } from '../../../core/common/governorLimit.js';
 import type { StatusCategories } from '../../../core/common/platformRecords.js';
-import { ForgeRunStore, memoryRunFile } from '../ForgeRunStore.js';
+import { ForgeRunStore, memoryRunFile, type HeldAs } from '../ForgeRunStore.js';
 import {
   draftsAgain,
   draftsLeftAtAStop,
@@ -48,39 +48,55 @@ describe('draftsLeftByAStop', () => {
 
 describe('draftsLeftAtAStop', () => {
   /** What a run that owes `Order-1` to `Order-4` leaves, one given back, one never made a draft. */
-  const left = (store: ForgeRunStore | undefined) => {
+  const left = (store: ForgeRunStore | undefined, takenUp = false) => {
     const statusesLookedAt = new StatusesLookedAt();
-    statusesLookedAt.notSetBack.add('Order-2');
-    statusesLookedAt.perhapsDrafts.add('Order-3');
-    for (const { objectApiName, id, status } of store ? owedTo(4) : []) {
+    for (const { objectApiName, id, status } of store && !takenUp ? owedTo(4) : []) {
       store?.oweStatus(objectApiName, id, status);
     }
-    store?.gaveStatus('Order', 'Order-1');
+    if (!takenUp) {
+      const [first, second, third] = owedTo(4);
+      store?.gaveStatus('Order', first.id);
+      statusesLookedAt.noteHeldAs(store, second, 'past');
+      statusesLookedAt.noteHeldAs(store, third, 'unknown');
+    }
     return draftsLeftAtAStop({
       ...(store ? { store } : {}),
       deferredStatuses: store ? [] : owedTo(4).slice(1),
       statusesLookedAt,
     });
   };
+  const said = [
+    expect.objectContaining({
+      objectApiName: 'Order',
+      failedCount: 2,
+      leftDraft: true,
+      samples: [
+        {
+          recordSummary: 'Order Order-3 Status=Activated',
+          messages: [expect.stringContaining('never had its answer')],
+        },
+        {
+          recordSummary: 'Order Order-4 Status=Activated',
+          messages: [expect.stringContaining('it stays a draft')],
+        },
+      ],
+    }),
+  ];
 
   it.each([
     ['its journal owes', () => ForgeRunStore.open(memoryRunFile())],
     ['it holds', () => undefined],
   ])('leaves out those it never set back, of the statuses %s', (_which, store) => {
-    const [report, ...others] = left(store());
+    expect(left(store())).toEqual(said);
+  });
 
-    expect(others).toEqual([]);
-    expect(report).toMatchObject({ objectApiName: 'Order', failedCount: 2, leftDraft: true });
-    expect(report?.samples).toEqual([
-      {
-        recordSummary: 'Order Order-3 Status=Activated',
-        messages: [expect.stringContaining('whose answer never came')],
-      },
-      {
-        recordSummary: 'Order Order-4 Status=Activated',
-        messages: [expect.stringContaining('it stays a draft')],
-      },
-    ]);
+  it('leaves out those a part before it never set back', () => {
+    const file = memoryRunFile();
+    left(ForgeRunStore.open(file));
+    const store = ForgeRunStore.open(file);
+    store.beginPart(new Date());
+
+    expect(left(store, true)).toEqual(said);
   });
 });
 
@@ -156,7 +172,7 @@ describe('draftsAgain', () => {
   ) => {
     const owed: string[] = [];
     const released: string[] = [];
-    const lookedAt = new StatusesLookedAt();
+    const heldAs = new Map<string, HeldAs>();
     const done = await draftsAgain({
       org: {
         targetOrgId: 'tgt',
@@ -177,10 +193,10 @@ describe('draftsAgain', () => {
       dryRun,
       owe: ({ id, status }) => owed.push(`${id} ${status}`),
       release: ({ id }) => released.push(id),
-      lookedAt,
+      noteHeldAs: ({ id }, as) => heldAs.set(id, as),
     });
-    const { notSetBack, perhapsDrafts } = lookedAt;
-    return { ...done, owed, released, asIs: [...notSetBack], perhaps: [...perhapsDrafts] };
+    const held = (as: HeldAs) => [...heldAs].filter(([, is]) => is === as).map(([id]) => id);
+    return { ...done, owed, released, asIs: held('past'), perhaps: held('unknown') };
   };
 
   it('asks only those past Draft, and owes each its status before the call', async () => {

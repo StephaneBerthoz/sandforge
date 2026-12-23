@@ -282,6 +282,49 @@ describe('ForgeRunStore', () => {
     });
   });
 
+  describe('how the target holds a record owed a status', () => {
+    it('is a draft until a part says otherwise, and what was said last is kept for the parts after', () => {
+      const { store, file } = freshStore();
+      for (let n = 0; n < 4; n++) store.oweStatus('Order', tgt('801', n), 'Activated');
+      expect(store.owesDraftsAlone).toBe(true);
+      store.noteHeldAs('Order', tgt('801', 1), 'unknown');
+      store.noteHeldAs('Order', tgt('801', 2), 'unknown');
+      store.noteHeldAs('Order', tgt('801', 2), 'past');
+      store.noteHeldAs('Order', tgt('801', 3), 'past');
+      store.noteHeldAs('Order', tgt('801', 3), 'draft');
+      const each = (of: ForgeRunStore) => [0, 1, 2, 3].map((n) => of.heldAs(tgt('801', n)));
+      expect(each(store)).toEqual(['draft', 'unknown', 'past', 'draft']);
+      store.close();
+
+      const again = ForgeRunStore.open(memoryRunFile(file.text()));
+      again.beginPart(at);
+      expect(again.owesDraftsAlone).toBe(false);
+      expect(each(again)).toEqual(['draft', 'unknown', 'past', 'draft']);
+      // Said of a status owed, never given back: each is owed still.
+      expect(again.statusesOwed().get('Order')?.count).toBe(4);
+    });
+
+    it('is not learned from a line that names no way of holding it', () => {
+      const store = ForgeRunStore.open(
+        memoryRunFile(`["k","Order","${tgt('801', 1)}","elsewhere"]\n["k","Order"]\n`),
+      );
+      expect(store.heldAs(tgt('801', 1))).toBe('draft');
+      expect(store.owesDraftsAlone).toBe(true);
+    });
+
+    it('is owed by the part that wrote its line, or by one before it', () => {
+      const { store, file } = freshStore();
+      store.oweStatus('Order', tgt('801', 1), 'Activated');
+      expect([...store.statusLines()].map(({ earlier }) => earlier)).toEqual([false]);
+      store.close();
+
+      const again = ForgeRunStore.open(memoryRunFile(file.text()));
+      again.beginPart(at);
+      again.oweStatus('Order', tgt('801', 2), 'Activated');
+      expect([...again.statusLines()].map(({ earlier }) => earlier)).toEqual([true, false]);
+    });
+  });
+
   describe('what was done once', () => {
     it('knows each lookup filled in and each status given back, in this part and in the parts before it', () => {
       const { store, file } = freshStore();

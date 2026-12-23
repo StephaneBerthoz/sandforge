@@ -211,6 +211,13 @@ export interface StoredStatus {
   status: string;
 }
 
+/**
+ * How the target holds a record owed a status: a draft; past Draft, the
+ * status it had never taken from it; or either, a call that would have
+ * changed it never having had its answer.
+ */
+export type HeldAs = 'draft' | 'past' | 'unknown';
+
 /** Per object, the records of this part: created, linked to, written over. */
 export interface StoredCounts {
   objectApiName: string;
@@ -275,6 +282,8 @@ export const WITH_THEIR_RECORD_TAG = 't';
  * `ForgeRunStore.writtenByThePlatform`.
  */
 export const BY_THE_PLATFORM_TAG = 'b';
+/** The tag of a mark that says how the target holds a record owed a status: see {@link HeldAs}. */
+export const HELD_AS_TAG = 'k';
 /**
  * What ends the line of a record a call under way when the run stopped had
  * created, found in the target since, whose call never said what its rows
@@ -500,14 +509,16 @@ export class SourceIdIndex {
 }
 
 /**
- * The key a mark line is found by (see `ForgeRunStore.patched` and
- * `ForgeRunStore.gaveStatus`): a lookup filled in, by its record and field; a
- * status given back, by its record. Empty for a line that is no mark.
+ * The key a mark line is found by (see `ForgeRunStore.patched`,
+ * `ForgeRunStore.gaveStatus` and `ForgeRunStore.noteHeldAs`): a lookup filled
+ * in, by its record and field; a status given back, and how the target holds
+ * a record owed one, by its record. Empty for a line that is no mark.
  */
 function markKeyOf(value: readonly unknown[] | undefined): string {
   if (!value) return '';
   if (value[0] === 'p' && value.length >= 3) return filledKey(String(value[1]), String(value[2]));
   if (value[0] === 'g' && value.length >= 3) return givenKey(String(value[2]));
+  if (value[0] === HELD_AS_TAG && value.length >= 4) return heldAsKey(String(value[2]));
   if (value[0] === WITH_THEIR_RECORD_TAG && value.length >= 2) {
     return withTheirRecordKey(String(value[1]));
   }
@@ -528,6 +539,14 @@ function filledKey(recordId: string, fieldName: string): string {
 function givenKey(recordId: string): string {
   return `g\u0000${recordId}`;
 }
+
+/** The key of the mark of how the target holds a record owed a status. */
+function heldAsKey(recordId: string): string {
+  return `${HELD_AS_TAG}\u0000${recordId}`;
+}
+
+/** What {@link HeldAs} is kept as beside its mark: its place here. */
+const HELD_AS: readonly HeldAs[] = ['draft', 'past', 'unknown'];
 
 /** A line of the journal, with where it starts. */
 export interface JournalLine {
@@ -593,6 +612,8 @@ export class ForgeRunStore {
   private readonly statuses = new Map<string, { count: number; samples: StoredStatus[] }>();
   /** Per object, the statuses given back, in every part. */
   private readonly given = new Map<string, number>();
+  /** Whether a part said how the target holds a record owed a status: see {@link noteHeldAs}. */
+  private heldAsNoted = false;
   /**
    * The marks of what the run did once and must not do again when a part
    * takes it up — the lookups filled in, the statuses given back — under two
@@ -1075,13 +1096,13 @@ export class ForgeRunStore {
     return this.hasMark(filledKey(recordId, fieldName));
   }
 
-  /** Write a mark line and index it under `key`. */
-  private mark(line: string, key: string): void {
+  /** Write a mark line and index it under `key`, in place of the one there, with `code` beside it. */
+  private mark(line: string, key: string, code = 0): void {
     const a = hashA(key);
     const b = hashB(key);
     const found = this.marks.find(key, a, b);
     const offset = this.write(line);
-    this.marks.put(found, a, b, offset, Buffer.byteLength(line), 0);
+    this.marks.put(found, a, b, offset, Buffer.byteLength(line), code);
   }
 
   private hasMark(key: string): boolean {
@@ -1154,6 +1175,31 @@ export class ForgeRunStore {
   }
 
   /**
+   * Keep how the target holds the record `id`, owed a status, when it is not
+   * the draft it was written as: a retry owes an activated order its status
+   * before it asks for the draft, and a part that takes the retry up would
+   * otherwise take one it never set back for a draft. The last said counts.
+   */
+  noteHeldAs(objectApiName: string, id: string, as: HeldAs): void {
+    const line = JSON.stringify([HELD_AS_TAG, objectApiName, id, as]);
+    this.mark(line, heldAsKey(id), HELD_AS.indexOf(as));
+    this.heldAsNoted = true;
+  }
+
+  /** How the target holds the record `id`, owed a status, as far as the run knows. */
+  heldAs(id: string): HeldAs {
+    if (!this.heldAsNoted) return 'draft';
+    const key = heldAsKey(id);
+    const found = this.marks.find(key, hashA(key), hashB(key));
+    return found < 0 ? 'draft' : HELD_AS[this.marks.codeOf(found)];
+  }
+
+  /** Whether the target holds each record owed a status as a draft, as far as the run knows. */
+  get owesDraftsAlone(): boolean {
+    return !this.heldAsNoted;
+  }
+
+  /**
    * Per object, the statuses owed in every part and not given back yet, and
    * the first few of them.
    */
@@ -1170,13 +1216,22 @@ export class ForgeRunStore {
     return owed;
   }
 
-  /** Every status owed, in every part, in the order owed: the journal read from its start. */
-  *statusLines(): Generator<StoredStatus> {
+  /**
+   * Every status owed, in every part, in the order owed, and whether a part
+   * before this one owed it: the journal read from its start.
+   */
+  *statusLines(): Generator<StoredStatus & { earlier: boolean }> {
+    const thisPart = this.partStart === Number.POSITIVE_INFINITY ? 0 : this.partStart;
     for (const line of this.lines()) {
       if (!line.text.startsWith('["s"')) continue;
       const value = parseLine(line.text);
       if (!value || value.length < 4) continue;
-      yield { objectApiName: String(value[1]), id: String(value[2]), status: String(value[3]) };
+      yield {
+        objectApiName: String(value[1]),
+        id: String(value[2]),
+        status: String(value[3]),
+        earlier: line.offset < thisPart,
+      };
     }
   }
 
@@ -1551,6 +1606,16 @@ export class ForgeRunStore {
         this.given.set(object, (this.given.get(object) ?? 0) + 1);
       }
       this.marks.put(found, a, b, line.offset, line.length, 0);
+      return;
+    }
+    if (tag === HELD_AS_TAG) {
+      const key = markKeyOf(value);
+      const code = HELD_AS.findIndex((as) => as === value[3]);
+      if (!key || code < 0) return;
+      const a = hashA(key);
+      const b = hashB(key);
+      this.marks.put(this.marks.find(key, a, b), a, b, line.offset, line.length, code);
+      this.heldAsNoted = true;
       return;
     }
     if (tag === UNATTRIBUTED_TAG) {

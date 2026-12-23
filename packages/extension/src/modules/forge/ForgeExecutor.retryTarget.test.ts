@@ -628,6 +628,65 @@ describe('ForgeExecutor, the products of an order the run retried activated', ()
     expect(finishedRunStatus(last)).toBe('success');
   });
 
+  /** Take up the run of `file`, cancelled as it reads the products; what it says it left in Draft. */
+  async function takenUpThenCancelled(org: Org, file: RunFile) {
+    const { queryRecords } = org.deps;
+    const executor = new ForgeExecutor(org.deps);
+    org.deps.queryRecords = async (at, soql) => {
+      if (at === 'src' && soql.includes('FROM OrderItem')) executor.abort();
+      return queryRecords(at, soql);
+    };
+    const store = ForgeRunStore.open(file);
+    store.beginPart(new Date());
+    const stopped = await executor
+      .execute(orderGraph(), 'src', 'tgt', () => undefined, { ...ROOT, stream: { store } })
+      .catch((err: unknown) => partialSummaryOf(err));
+    org.deps.queryRecords = queryRecords;
+    if (!stopped) throw new Error('The run held nothing when it stopped.');
+    return stopped.errors.filter(({ leftDraft }) => leftDraft);
+  }
+
+  it.each([
+    ['never reached it', false, []],
+    [
+      'lost its answer',
+      true,
+      [
+        expect.objectContaining({
+          objectApiName: 'Order',
+          failedCount: 1,
+          samples: [
+            expect.objectContaining({ messages: [expect.stringContaining('it may be a draft')] }),
+          ],
+        }),
+      ],
+    ],
+  ])(
+    'leave it said what the target holds it as when the call for the draft %s, by the part that takes the retry up',
+    async (_how, sent, left) => {
+      const { org, first, order } = await oneItemRefused();
+      const { updateRecords, insertRecords } = org.deps;
+      const file = memoryRunFile();
+      const gone = async () => {
+        throw Object.assign(new Error('Session expired'), { errorCode: 'INVALID_SESSION_ID' });
+      };
+      org.deps.updateRecords = sent
+        ? async () => {
+            throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+          }
+        : gone;
+      org.deps.insertRecords = gone;
+      const stopped: unknown = await clones(org, orderGraph)
+        .run({ ...retryOf(first), stream: { store: ForgeRunStore.open(file) } })
+        .catch((err: unknown) => err);
+      expect(stopped).toBeInstanceOf(ForgeTargetLostError);
+      Object.assign(org.deps, { updateRecords, insertRecords });
+
+      expect(await takenUpThenCancelled(org, file)).toEqual(left);
+      expect(order['Status']).toBe('Activated');
+    },
+  );
+
   it('are refused, and it keeps its status, when the run retried only linked to it', async () => {
     const org = activatedOrder();
     const held = { Id: '801T99999999999IAA', Name: 'First', Status: 'Activated' };

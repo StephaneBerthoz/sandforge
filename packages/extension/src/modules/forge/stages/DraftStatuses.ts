@@ -17,7 +17,7 @@ import type {
   ForgeExecutorDeps,
   ForgeProgressEvent,
 } from '../ForgeExecutor.js';
-import type { ForgeRunStore } from '../ForgeRunStore.js';
+import type { ForgeRunStore, HeldAs } from '../ForgeRunStore.js';
 import { WRITE_API_MAX_BATCH } from './BatchWriter.js';
 import type { WrittenBefore } from './ForgeStageConfig.js';
 import { heldInTheTarget } from './RetriedRows.js';
@@ -60,7 +60,8 @@ const named = ({ objectApiName, id, status }: StatusOwed): string =>
  *
  * @param count - How many they are.
  * @param some - Some of them, to name.
- * @param perhaps - Those asked to be drafts again whose answer never came.
+ * @param perhaps - Those that may be drafts, a call that wrote their status
+ *   never having had its answer.
  */
 export function draftsLeftByAStop(
   objectApiName: string,
@@ -78,8 +79,8 @@ export function draftsLeftByAStop(
       recordSummary: named({ objectApiName, id, status }),
       messages: [
         (perhaps.has(id)
-          ? 'Asked to be a draft again by a call whose answer never came, and the run stopped ' +
-            'before giving it this status back: it may be a draft.'
+          ? 'A call that wrote its Status never had its answer, and the run stopped before ' +
+            'giving it this one back: it may be a draft.'
           : 'The run stopped before giving it this status back: it stays a draft.') +
           ' The run that takes this one up, or a retry, gives it back; so does setting its ' +
           `Status to ${status} in the target${once}.`,
@@ -91,29 +92,33 @@ export function draftsLeftByAStop(
 /**
  * The reports of every record a run that stops here leaves a draft, by
  * object: those it wrote as drafts, and those a retry set back to one. Not
- * those its target went before they could be: they have the status they had,
- * and it stays owed for the run that takes this one up, which sets them back.
+ * those its target went before they could be, in this part or one before it:
+ * they have the status they had, and it stays owed for the run that takes
+ * this one up, which sets them back.
  */
 export function draftsLeftAtAStop(
   run: Pick<StatusRun, 'store' | 'deferredStatuses' | 'statusesLookedAt'>,
 ): ExecutionObjectError[] {
-  const { store } = run;
-  const { notSetBack, perhapsDrafts } = run.statusesLookedAt;
+  const { store, statusesLookedAt } = run;
   const left = new Map<string, { count: number; samples: Omit<StatusOwed, 'objectApiName'>[] }>();
-  if (store && notSetBack.size === 0) {
+  const perhaps = new Set<string>();
+  if (store?.owesDraftsAlone) {
     for (const [objectApiName, owed] of store.statusesOwed()) left.set(objectApiName, owed);
   } else {
     const owed = store?.statusLines() ?? run.deferredStatuses.splice(0);
     for (const { objectApiName, id, status } of owed) {
-      if (notSetBack.has(id) || store?.statusGiven(id)) continue;
+      const as = statusesLookedAt.heldAs(store, id);
+      if (as === 'past' || store?.statusGiven(id)) continue;
       const of = left.get(objectApiName) ?? { count: 0, samples: [] };
       left.set(objectApiName, of);
       of.count++;
-      if (of.samples.length < 3) of.samples.push({ id, status });
+      if (of.samples.length === 3) continue;
+      of.samples.push({ id, status });
+      if (as === 'unknown') perhaps.add(id);
     }
   }
   return [...left].map(([objectApiName, { count, samples }]) =>
-    draftsLeftByAStop(objectApiName, count, samples, perhapsDrafts),
+    draftsLeftByAStop(objectApiName, count, samples, perhaps),
   );
 }
 
@@ -242,7 +247,7 @@ export interface DraftsAgain {
  * @param input.childApiName - The object of the rows to write under them.
  * @param input.owe - Told of each record before it is asked to be a draft.
  * @param input.release - Told of each one the target refused.
- * @param input.lookedAt - Told those never set back, and those perhaps set back.
+ * @param input.noteHeldAs - Told how the target holds each one asked, as the run learns it.
  */
 export async function draftsAgain(input: {
   org: { queryRecords: ForgeExecutorDeps['queryRecords']; targetOrgId: string };
@@ -254,9 +259,9 @@ export async function draftsAgain(input: {
   dryRun: boolean;
   owe: (owed: StatusOwed) => void;
   release: (owed: StatusOwed) => void;
-  lookedAt: Pick<StatusesLookedAt, 'notSetBack' | 'perhapsDrafts'>;
+  noteHeldAs: (owed: StatusOwed, as: HeldAs) => void;
 }): Promise<DraftsAgain> {
-  const { org, objectApiName, childApiName, known } = input;
+  const { org, objectApiName, childApiName, known, noteHeldAs } = input;
   const { draft } = known;
   if (!draft || input.ids.length === 0) return { count: 0 };
   const { held, unread, why } = await heldInTheTarget(org, objectApiName, input.ids, ['Status']);
@@ -305,21 +310,25 @@ export async function draftsAgain(input: {
   }
   let count = 0;
   const calls = new StatusCalls(input.calls);
-  const { notSetBack, perhapsDrafts } = input.lookedAt;
   for (let at = 0; at < past.length; at += WRITE_API_MAX_BATCH.rest) {
     // Cancelled, the run writes no row under them: none more is made a draft.
     if (input.calls.stopped?.()) break;
     const batch = past.slice(at, at + WRITE_API_MAX_BATCH.rest);
-    batch.forEach(input.owe);
+    for (const owed of batch) {
+      input.owe(owed);
+      // Until its call is answered, and for good when it never is: the rows
+      // under it say then whether it was applied, and the status goes back.
+      noteHeldAs(owed, 'unknown');
+    }
     const asked = batch.map(({ id }, index) => ({ id, status: draft, owed: batch[index] }));
     await calls.send(objectApiName, asked, ({ owed }, notWritten) => {
       if (!notWritten) {
         count++;
+        noteHeldAs(owed, 'draft');
       } else if (notWritten.answerLost) {
-        // Perhaps applied: the rows under them say so, and the status goes back.
-        perhapsDrafts.add(owed.id);
+        return;
       } else if (input.calls.targetGone?.()) {
-        notSetBack.add(owed.id);
+        noteHeldAs(owed, 'past');
       } else {
         input.release(owed);
         left.push({ recordSummary: named(owed), messages: [...notWritten.errors, wayOut] });
@@ -334,10 +343,8 @@ export async function draftsAgain(input: {
 export class StatusesLookedAt {
   /** The records looked at to be set back to a draft: a table is written a page at a time. */
   readonly askedToBeDrafts = new Set<string>();
-  /** Of them, those the target went before it could be asked: they have the status they had. */
-  readonly notSetBack = new Set<string>();
-  /** Of them, those whose answer never came: drafts, or not. */
-  readonly perhapsDrafts = new Set<string>();
+  /** How the target holds the records asked to be drafts, of a run that keeps no journal of it. */
+  private readonly held = new Map<string, HeldAs>();
   private owed?: Set<string>;
 
   /**
@@ -351,6 +358,21 @@ export class StatusesLookedAt {
       for (const { id } of store?.statusLines() ?? []) this.owed.add(id);
     }
     return this.owed;
+  }
+
+  /** Keep how the target holds a record owed its status: in the journal, for the parts after too. */
+  noteHeldAs(
+    store: ForgeRunStore | undefined,
+    { objectApiName, id }: Pick<StatusOwed, 'objectApiName' | 'id'>,
+    as: HeldAs,
+  ): void {
+    if (store) store.noteHeldAs(objectApiName, id, as);
+    else this.held.set(id, as);
+  }
+
+  /** How the target holds the record `id`, owed its status, as far as the run knows. */
+  heldAs(store: ForgeRunStore | undefined, id: string): HeldAs {
+    return store ? store.heldAs(id) : (this.held.get(id) ?? 'draft');
   }
 }
 
@@ -480,7 +502,7 @@ export async function draftsAgainFor(
         const at = run.deferredStatuses.findIndex((owed) => owed.id === id);
         if (at >= 0) run.deferredStatuses.splice(at, 1);
       },
-      lookedAt: statusesLookedAt,
+      noteHeldAs: (owed, as) => statusesLookedAt.noteHeldAs(store, owed, as),
     });
     if (report) run.errors.push(report);
     if (count === 0) continue;
