@@ -22,33 +22,9 @@ type PreviewedObject = Pick<
   | 'heldByAutomation'
 >;
 
-/** What the configuration deactivates, and what of it holds records of the loads. */
-export interface DeactivatedHolders {
-  /** Per object, the field the purge deactivates its records by (`undeletableObjects`). */
-  declared: Readonly<Record<string, string>>;
-  /**
-   * Per object read by {@link heldUnderDeactivated}, how many of the loads'
-   * records hold a record of a declared object that is none of the loads'.
-   * An object it did not read is counted as the preview counts it.
-   */
-  heldByOthers: Readonly<Record<string, number>>;
-}
-
 /** Whether the configuration deactivates the records of `objectApiName`. */
 function isDeclared(declared: Readonly<Record<string, string>>, objectApiName: string): boolean {
   return Object.prototype.hasOwnProperty.call(declared, objectApiName);
-}
-
-/** Whether nothing but records of declared objects holds the records of a preview object. */
-function heldByDeclared(
-  object: Pick<RemovalPreviewObject, 'heldBy'>,
-  declared: Readonly<Record<string, string>>,
-): boolean {
-  return (
-    object.heldBy !== undefined &&
-    object.heldBy.length > 0 &&
-    object.heldBy.every((holder) => isDeclared(declared, holder))
-  );
 }
 
 /**
@@ -62,33 +38,22 @@ function heldByDeclared(
  * the load is left too, unless the reload is asked to sweep, which takes
  * those first, as it takes them before a removal's deletes.
  *
- * Of an object the configuration deactivates (`deactivation.declared`), the
- * records the user may not delete leave nothing: the purge deactivates them.
- * A record held by nothing but records of such objects leaves nothing either,
- * as the purge keeps it in place, unless one of those is none of the loads'
- * (`deactivation.heldByOthers`): made by hand under it since, it holds it as
- * it holds it from a removal. The preview names holders by their object
- * alone, so a contact made by hand read as one the purge deactivates, and
- * the purge deleted the account, which took that contact along.
+ * Of an object the configuration deactivates (`declared`), the records the
+ * user may not delete leave nothing: the purge deactivates them. Nor does a
+ * record the purge keeps in place for one of them, or for a record kept so
+ * under it: the preview, told of those ({@link deactivatedInPlace}), counts
+ * it apart (`keptInPlace`).
  */
 export function leftByRemovalOf(
   previews: ReadonlyArray<{ objects: readonly PreviewedObject[] }>,
   swept = false,
-  deactivation: DeactivatedHolders = { declared: {}, heldByOthers: {} },
+  declared: Readonly<Record<string, string>> = {},
 ): Array<{ objectApiName: string; left: number; why: string[] }> {
-  const { declared } = deactivation;
-  /** What is left to count of each object's records held by others: see `heldByOthers`. */
-  const othersLeft = new Map(Object.entries(deactivation.heldByOthers));
   const byObject = new Map<string, { left: number; why: Set<string> }>();
   for (const { objects } of previews) {
     for (const object of objects) {
       const byAutomation = object.heldByAutomation ?? 0;
-      let held = (object.keptDependents ?? 0) - (swept ? byAutomation : 0);
-      const others = othersLeft.get(object.objectApiName);
-      if (others !== undefined && heldByDeclared(object, declared)) {
-        held = Math.min(Math.max(0, held), others);
-        othersLeft.set(object.objectApiName, others - held);
-      }
+      const held = Math.max(0, (object.keptDependents ?? 0) - (swept ? byAutomation : 0));
       const undeletable = isDeclared(declared, object.objectApiName) ? 0 : object.undeletable;
       const holders = object.heldBy && object.heldBy.length > 0 ? object.heldBy.join(', ') : '';
       const parts = [
@@ -107,8 +72,7 @@ export function leftByRemovalOf(
         object.notVisible > 0 ? `${object.notVisible} out of the user's sight` : '',
         object.unread > 0 ? `${object.unread} that could not be read` : '',
       ].filter(Boolean);
-      const left =
-        object.keptChanged + Math.max(0, held) + undeletable + object.notVisible + object.unread;
+      const left = object.keptChanged + held + undeletable + object.notVisible + object.unread;
       if (left === 0) continue;
       const entry = byObject.get(object.objectApiName) ?? { left: 0, why: new Set<string>() };
       entry.left += left;
@@ -125,18 +89,25 @@ export function leftByRemovalOf(
 
 /**
  * The way past a refusal of {@link leftByRemovalOf} for records held by
- * records of declared objects still active: those deactivated, the purge
- * keeps what they hang from in place, as it does for one a reload before
- * deactivated. A removal alone does not take them when the user may not
- * delete them. Empty when none holds any.
+ * records of declared objects still active (`stillActive`): those
+ * deactivated, the purge keeps what they hang from in place, and all that
+ * stands above it, as it does for one a reload before deactivated. A removal
+ * alone does not take them when the user may not delete them. Empty when
+ * none holds any.
  */
 export function deactivateWhatHoldsThem(
   previews: ReadonlyArray<{ objects: readonly PreviewedObject[] }>,
-  { declared, heldByOthers }: DeactivatedHolders,
+  declared: Readonly<Record<string, string>>,
+  stillActive: ReadonlySet<string>,
 ): string {
   const held = previews
     .flatMap(({ objects }) => objects)
-    .filter((o) => (heldByOthers[o.objectApiName] ?? 0) > 0 && heldByDeclared(o, declared));
+    .filter(
+      (o) =>
+        (o.keptDependents ?? 0) > 0 &&
+        stillActive.has(o.objectApiName) &&
+        (o.heldBy ?? []).every((holder) => isDeclared(declared, holder)),
+    );
   if (held.length === 0) return '';
   const parents = [...new Set(held.map((o) => o.objectApiName))].join(', ');
   const holders = [...new Set(held.flatMap((o) => o.heldBy ?? []))]
@@ -148,7 +119,7 @@ export function deactivateWhatHoldsThem(
   );
 }
 
-/** What {@link keptUnderDeactivated} and {@link heldUnderDeactivated} read of the target. */
+/** What {@link keptUnderDeactivated} and {@link deactivatedInPlace} read of the target. */
 export interface DeactivatedHoldReads {
   describe(objectApiName: string): Promise<TargetObjectDescribe>;
   /** Every row a statement selects. */
@@ -363,48 +334,50 @@ async function parentsOf(
 }
 
 /**
- * Per object whose records of the loads a removal preview holds for records
- * of declared objects alone, how many of them hold one that is not the
- * loads' (`loads`) and still active by its field: made by hand under it
- * since, or brought back. The purge keeps such a record in place, and the
- * reload would stand beside it, as it would beside one a removal keeps. One
- * of the loads', or one an earlier reload deactivated and kept under it —
- * its field false —, holds nothing.
+ * The keys of the records of declared objects a reload's purge leaves
+ * deactivated in place: the loads' own, which it deactivates, and those that
+ * hang from a record of the loads ({@link tiesOf}) and an earlier reload, or
+ * someone, deactivated. They hold nothing back from a reload: the purge keeps
+ * what they hang from beside what it inserts. One of none of the loads and
+ * still active by its field — made by hand since, or brought back — holds the
+ * record it hangs from, as it holds it from a removal: the objects of those
+ * records are said apart (`stillActive`).
  *
- * An object whose records could not be described or read is left out, and
- * counted as the preview counts it (see {@link leftByRemovalOf}).
+ * Of an object whose records could not be described or read, only the loads'
+ * own are told: what else hangs from them holds them.
  *
  * @param records - The records of the loads the reload replaces, per object.
- * @param loads - The keys of those records, and of those taken back first.
+ * @param goneFirst - The keys of the records taken back before the reload runs.
  */
-export async function heldUnderDeactivated(
+export async function deactivatedInPlace(
   reads: DeactivatedHoldReads,
-  previews: ReadonlyArray<{ objects: readonly PreviewedObject[] }>,
   records: ReadonlyArray<{ objectApiName: string; ids: readonly string[] }>,
   declared: Readonly<Record<string, string>>,
-  loads: ReadonlySet<string>,
-): Promise<Record<string, number>> {
-  const asked = new Set(
-    previews.flatMap(({ objects }) =>
-      objects
-        .filter((object) => (object.keptDependents ?? 0) > 0 && heldByDeclared(object, declared))
-        .map((object) => object.objectApiName),
-    ),
-  );
-  const held: Record<string, number> = {};
-  for (const parent of asked) {
-    // Each record once, by its id as the load kept it.
-    const byKey = new Map(
-      records
-        .filter((r) => r.objectApiName === parent)
-        .flatMap((r) => r.ids.map((id) => [recordKey(id), id] as const)),
-    );
-    const ids = [...byKey.values()];
-    const under = await declaredUnder(reads, parent, ids, declared);
-    if (typeof under === 'string') continue;
-    held[parent] = [...under.values()].filter((children) =>
-      children.some((child) => child.active && !loads.has(child.key)),
-    ).length;
+  goneFirst: ReadonlySet<string>,
+): Promise<{ inPlace: Set<string>; stillActive: Set<string> }> {
+  const inPlace = new Set<string>();
+  const stillActive = new Set<string>();
+  if (Object.keys(declared).length === 0) return { inPlace, stillActive };
+  /** Each record of the loads once, by its key, per object. */
+  const byObject = new Map<string, Map<string, string>>();
+  const loads = new Set<string>();
+  for (const { objectApiName, ids } of records) {
+    const byKey = byObject.get(objectApiName) ?? new Map<string, string>();
+    for (const id of ids) {
+      byKey.set(recordKey(id), id);
+      loads.add(recordKey(id));
+      if (isDeclared(declared, objectApiName)) inPlace.add(recordKey(id));
+    }
+    byObject.set(objectApiName, byKey);
   }
-  return held;
+  for (const [parent, byKey] of byObject) {
+    const under = await declaredUnder(reads, parent, [...byKey.values()], declared);
+    if (typeof under === 'string') continue;
+    for (const { key, active } of [...under.values()].flat()) {
+      if (goneFirst.has(key) || loads.has(key)) continue;
+      if (active) stillActive.add(parent);
+      else inPlace.add(key);
+    }
+  }
+  return { inPlace, stillActive };
 }

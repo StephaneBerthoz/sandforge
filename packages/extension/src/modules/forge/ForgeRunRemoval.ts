@@ -673,14 +673,23 @@ export interface RunRemovalOptions {
    * their accounts went with the account, unsaid, the reload a success.
    */
   previewHeld?: boolean;
+  /**
+   * With `previewHeld`: the ids of records that stay in the org, the run's or
+   * not, with the record of the run each hangs from, and with what that one
+   * hangs from in turn, up to the top. Those of the run are counted apart
+   * (`RemovalPreviewObject.keptInPlace`), neither held nor deleted, unless a
+   * record that stays and is not named here hangs from them too. A Frozen
+   * reload names so what its purge deactivates instead of deleting.
+   */
+  keptInPlace?: ReadonlySet<string>;
 }
 
 /**
  * What a removal would do with one object's records, read before its first
  * write (`RunRemovalOptions.previewOnly`). Every record of the object is
  * counted once: `toDelete`, `alreadyGone`, `keptChanged`, `undeletable`,
- * `notVisible`, `unread` and, when it was read, `keptDependents` add up to
- * `planned`.
+ * `notVisible`, `unread` and, when they were read, `keptDependents` and
+ * `keptInPlace` add up to `planned`.
  */
 export interface RemovalPreviewObject {
   objectApiName: string;
@@ -748,6 +757,12 @@ export interface RemovalPreviewObject {
    * Absent when none would go so.
    */
   cameAlong?: { count: number; objects: string[] };
+  /**
+   * Of the records it would send, those named as kept in place, or that stay
+   * with one that is (`RunRemovalOptions.keptInPlace`), counted here and no
+   * longer in `toDelete`. Absent when none does.
+   */
+  keptInPlace?: number;
   /** Why records stay, or could not be told, in the org's words where it gave them. */
   reasons: string[];
 }
@@ -1662,6 +1677,7 @@ export async function removeRunRecords(
     /** The run's records the preview would not send: they stay, and hold their parents. */
     const notSent = new Set<string>();
     const kept = new Set<string>();
+    const inPlace = new Set([...(options.keptInPlace ?? [])].map(recordKey));
     const preview = await previewOf(session, records, order, {
       snapshots,
       changed,
@@ -1674,6 +1690,7 @@ export async function removeRunRecords(
         ? {
             held: {
               notSent,
+              inPlace,
               // As the removal's own check, but that nothing has gone yet: a
               // record of the run stays when the preview would not send it.
               check: new DependentsCheck(session, {
@@ -1691,6 +1708,7 @@ export async function removeRunRecords(
                 })),
                 includeChanged: options.includeChanged,
                 previewing: true,
+                inPlace,
                 ...(options.goesWithParent ? { goesWithParent: options.goesWithParent } : {}),
                 ...(options.goesWithParentReadBelow ? { goesWithParentReadBelow: true } : {}),
                 ...(options.alongAccepted ? { alongAccepted: options.alongAccepted } : {}),
@@ -2087,9 +2105,10 @@ interface PreviewReading {
   /**
    * What hangs from the records, read when asked (`RunRemovalOptions.previewHeld`):
    * the check, and the keys of the run's records the preview would not send,
-   * which it fills as it goes.
+   * which it fills as it goes, as it does those of the records that stay in
+   * place and hold nothing back (`RunRemovalOptions.keptInPlace`).
    */
-  held?: { check: DependentsCheck; notSent: Set<string> };
+  held?: { check: DependentsCheck; notSent: Set<string>; inPlace: Set<string> };
   /** The keys of the run's records it keeps one by one, which it fills as it goes. */
   kept?: Set<string>;
 }
@@ -2230,9 +2249,20 @@ async function previewOf(
         const byAutomation = kept.filter((id) => verdict.byAutomation.has(recordKey(id)));
         if (byAutomation.length > 0) object.heldByAutomation = byAutomation.length;
       }
+      // What these hang from, read after them, stays with them in turn.
+      const { inPlace } = reading.held;
+      for (const key of verdict.inPlace) if (!verdict.held.has(key)) inPlace.add(key);
+      const staying = sent
+        .map(recordKey)
+        .filter((key) => inPlace.has(key) && !verdict.held.has(key));
+      if (staying.length > 0) {
+        object.toDelete -= staying.length;
+        object.keptInPlace = staying.length;
+      }
       const came = new Map<string, string>();
       for (const id of sent) {
-        if (verdict.held.has(recordKey(id))) continue;
+        // One that stays takes nothing along.
+        if (verdict.held.has(recordKey(id)) || inPlace.has(recordKey(id))) continue;
         for (const [taken, under] of verdict.cameAlong.get(recordKey(id)) ?? []) {
           // Nothing is deleted yet, so what hangs from two of the run's
           // records reads under both: a replay's purge said the relations the
@@ -3133,6 +3163,12 @@ interface DependentsContext {
    * removal sets the record back to Draft before its deletes.
    */
   previewing?: true;
+  /**
+   * The keys of the records that stay in place and hold nothing back: see
+   * {@link RunRemovalOptions.keptInPlace}. A preview adds to them each record
+   * of the run that stays with one, before it reads what that one hangs from.
+   */
+  inPlace?: ReadonlySet<string>;
 }
 
 /**
@@ -3285,6 +3321,8 @@ interface HeldVerdict {
   cameAlong: Map<string, Map<string, string>>;
   /** Relationships the org deletes along that could not be read by the record, by child object. */
   unchecked: Set<string>;
+  /** The keys of the records that stay with one kept in place (`DependentsContext.inPlace`). */
+  inPlace: Set<string>;
   /** Why the object's relationships could not be read at all; every record is then held. */
   reason?: string;
 }
@@ -3364,6 +3402,8 @@ interface DependentsHolding {
   automation: AutomationHolder[];
   along: Array<{ parent: string; key: string }>;
   goes: GoingAlong[];
+  /** The keys of the records that stay with one kept in place. */
+  inPlace: string[];
   unchecked: boolean;
 }
 
@@ -3374,6 +3414,7 @@ function holdingOfBoth(first: DependentsHolding, second: DependentsHolding): Dep
     automation: [...first.automation, ...second.automation],
     along: [...first.along, ...second.along],
     goes: [...first.goes, ...second.goes],
+    inPlace: [...first.inPlace, ...second.inPlace],
     unchecked: first.unchecked || second.unchecked,
   };
 }
@@ -3473,6 +3514,7 @@ class DependentsCheck {
       automationAlong: new Set(),
       along: new Map(),
       cameAlong: new Map(),
+      inPlace: new Set(),
       unchecked: new Set(),
     };
     if (candidates.length === 0) return verdict;
@@ -3533,10 +3575,9 @@ class DependentsCheck {
     const mayBeAutomation = verdict.mayBeAutomation;
     /** By object, what goes along with a candidate that is not the run's: see `heldBelow`. */
     const goingAlong = new Map<string, GoingAlong[]>();
-    for (const { relationship, holding, unchecked, automation, along, goes: going } of await inPool(
-      reads,
-      DEPENDENT_READS_AT_ONCE,
-    )) {
+    for (const read of await inPool(reads, DEPENDENT_READS_AT_ONCE)) {
+      const { relationship, holding, unchecked, automation, along, goes: going } = read;
+      read.inPlace.forEach((key) => verdict.inPlace.add(key));
       if (unchecked) verdict.unchecked.add(relationship.childSObject);
       if (holding.size > 0 || automation.length > 0) {
         verdict.holders.add(relationship.childSObject);
@@ -3872,6 +3913,7 @@ class DependentsCheck {
           automation: [],
           along: [],
           goes: [],
+          inPlace: [],
           unchecked: false,
         };
       }
@@ -3880,6 +3922,7 @@ class DependentsCheck {
       const automation: AutomationHolder[] = [];
       const along: Array<{ parent: string; key: string }> = [];
       const goes: GoingAlong[] = [];
+      const inPlace: string[] = [];
       /** Of `automation`, by its own id, what holds through a restricted lookup. */
       const restrictedBy = new Map<string, AutomationHolder>();
       for (const record of answer.records) {
@@ -3887,6 +3930,15 @@ class DependentsCheck {
         const row = record as Record<string, unknown>;
         const parent = row[relationship.field];
         if (typeof parent !== 'string' || typeof row.Id !== 'string') continue;
+        // Under a record that is not the run's, it holds as any other: what
+        // that one hangs from would take both along.
+        if (
+          this.context.inPlace?.has(recordKey(row.Id)) &&
+          this.context.runRecords.has(recordKey(parent))
+        ) {
+          inPlace.push(recordKey(parent));
+          continue;
+        }
         if (child === FILE_LINK && field === 'LinkedEntityId') this.noteFile(row);
         // Locked under this very record, the row stays because the record does.
         if (this.lockedUnder.get(recordKey(row.Id)) === recordKey(parent)) continue;
@@ -3932,13 +3984,14 @@ class DependentsCheck {
         automation.splice(automation.indexOf(holder), 1);
         holding.add(recordKey(holder.parent));
       }
-      return { holding, automation, along, goes, unchecked: false };
+      return { holding, automation, along, goes, inPlace, unchecked: false };
     }
     return {
       holding: new Set(),
       automation: [],
       along: [],
       goes: [],
+      inPlace: [],
       unchecked: !relationship.restricted,
     };
   }

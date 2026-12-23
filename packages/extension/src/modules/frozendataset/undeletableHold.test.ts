@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   deactivateWhatHoldsThem,
   deactivatedHoldReads,
+  deactivatedInPlace,
   deleteTies,
-  heldUnderDeactivated,
   keptUnderDeactivated,
   leftByRemovalOf,
   type DeactivatedHoldReads,
@@ -87,18 +87,8 @@ describe('leftByRemovalOf', () => {
     ]);
   });
 
-  it('counts neither for an object the configuration deactivates, which holds nothing but the loads’ records', () => {
-    expect(
-      leftByRemovalOf(previews, false, { declared: DECLARED, heldByOthers: { Account: 0 } }),
-    ).toEqual([]);
-  });
-
-  it('counts a record that a record of that object made by hand holds', () => {
-    // Named by its object alone, a contact made by hand read as one the purge
-    // deactivates, and the account it hangs from was let go.
-    expect(
-      leftByRemovalOf(previews, false, { declared: DECLARED, heldByOthers: { Account: 1 } }),
-    ).toEqual([
+  it('counts nothing of an object the configuration deactivates for the user’s right to delete it', () => {
+    expect(leftByRemovalOf(previews, false, DECLARED)).toEqual([
       {
         objectApiName: 'Account',
         left: 1,
@@ -107,30 +97,30 @@ describe('leftByRemovalOf', () => {
     ]);
   });
 
-  it('counts what the preview holds of an object it could not tell', () => {
-    expect(leftByRemovalOf(previews, false, { declared: DECLARED, heldByOthers: {} })).toEqual([
+  it('counts nothing of a record the preview keeps in place for one of them', () => {
+    const inPlace = [
       {
-        objectApiName: 'Account',
-        left: 1,
-        why: ['1 kept for records that stay under them (Contact)'],
+        objects: [
+          previewed('Contact', { undeletable: 1 }),
+          previewed('Account', { keptInPlace: 1 }),
+        ],
       },
-    ]);
-  });
-
-  it('counts a record held by a deactivated object and another one', () => {
-    const both = [
-      { objects: [previewed('Account', { keptDependents: 2, heldBy: ['Contact', 'Case'] })] },
     ];
 
-    expect(
-      leftByRemovalOf(both, false, { declared: DECLARED, heldByOthers: { Account: 0 } }),
-    ).toEqual([
+    expect(leftByRemovalOf(inPlace, false, DECLARED)).toEqual([]);
+  });
+
+  it('counts what the target’s automation holds unless a sweep takes it first', () => {
+    const automation = [
       {
-        objectApiName: 'Account',
-        left: 2,
-        why: ['2 kept for records that stay under them (Contact, Case)'],
+        objects: [
+          previewed('Account', { keptDependents: 3, heldBy: ['Task'], heldByAutomation: 2 }),
+        ],
       },
-    ]);
+    ];
+
+    expect(leftByRemovalOf(automation)[0].left).toBe(3);
+    expect(leftByRemovalOf(automation, true)[0].left).toBe(1);
   });
 });
 
@@ -139,22 +129,24 @@ describe('deactivateWhatHoldsThem', () => {
     {
       objects: [
         previewed('Account', { keptDependents: 1, heldBy: ['Contact'] }),
-        previewed('Opportunity', { keptDependents: 1, heldBy: ['Quote'] }),
+        previewed('Region__c', { keptDependents: 1, heldBy: ['Account'] }),
       ],
     },
   ];
 
-  it('names what to deactivate, by the field the configuration gives', () => {
-    expect(
-      deactivateWhatHoldsThem(previews, { declared: DECLARED, heldByOthers: { Account: 1 } }),
-    ).toContain('for Account, deactivate what stays under them and is still active (Contact, by');
+  it('names what to deactivate, by the field the configuration gives, under the records it holds', () => {
+    expect(deactivateWhatHoldsThem(previews, DECLARED, new Set(['Account']))).toContain(
+      'for Account, deactivate what stays under them and is still active (Contact, by IsActive__c)',
+    );
   });
 
-  it('says nothing when no active record of a declared object holds one', () => {
-    expect(
-      deactivateWhatHoldsThem(previews, { declared: DECLARED, heldByOthers: { Account: 0 } }),
-    ).toBe('');
-    expect(deactivateWhatHoldsThem(previews, { declared: {}, heldByOthers: {} })).toBe('');
+  it('says nothing when no active record of a declared object holds one, or something else holds it too', () => {
+    expect(deactivateWhatHoldsThem(previews, DECLARED, new Set())).toBe('');
+    expect(deactivateWhatHoldsThem(previews, {}, new Set())).toBe('');
+    const both = [
+      { objects: [previewed('Account', { keptDependents: 1, heldBy: ['Contact', 'Case'] })] },
+    ];
+    expect(deactivateWhatHoldsThem(both, DECLARED, new Set(['Account']))).toBe('');
   });
 });
 
@@ -315,39 +307,53 @@ describe('keptUnderDeactivated', () => {
   });
 });
 
-describe('heldUnderDeactivated', () => {
-  const previews = [
-    { objects: [previewed('Account', { keptDependents: 3, heldBy: ['Contact'] })] },
+describe('deactivatedInPlace', () => {
+  const records = [
+    { objectApiName: 'Contact', ids: [CONTACT] },
+    { objectApiName: 'Account', ids: [ACCOUNT_1, ACCOUNT_2] },
+    { objectApiName: 'Account', ids: [ACCOUNT_3] },
   ];
-  const records = [{ objectApiName: 'Account', ids: [ACCOUNT_1, ACCOUNT_2, ACCOUNT_3] }];
-  const loads = new Set([CONTACT, ACCOUNT_1, ACCOUNT_2, ACCOUNT_3].map((id) => id.slice(0, 15)));
+  const key = (id: string) => id.slice(0, 15);
 
-  it('counts the records holding a record of that object that is not the loads’ and still active', async () => {
+  it('names the loads’ own records and the deactivated ones, and where one is still active', async () => {
     const { reads } = target([
       { Id: CONTACT, AccountId: ACCOUNT_1, IsActive__c: true },
       { Id: DEACTIVATED, AccountId: ACCOUNT_2, IsActive__c: false },
       { Id: BY_HAND, AccountId: ACCOUNT_3, IsActive__c: true },
     ]);
 
-    expect(await heldUnderDeactivated(reads, previews, records, DECLARED, loads)).toEqual({
-      Account: 1,
+    expect(await deactivatedInPlace(reads, records, DECLARED, new Set())).toEqual({
+      inPlace: new Set([key(CONTACT), key(DEACTIVATED)]),
+      stillActive: new Set(['Account']),
     });
   });
 
-  it('reads nothing of an object the preview holds for anything else', async () => {
-    const { reads, asked } = target([]);
-    const others = [
-      { objects: [previewed('Account', { keptDependents: 1, heldBy: ['Contact', 'Case'] })] },
-    ];
+  it('leaves out what is taken back before the reload runs, active or not', async () => {
+    const { reads } = target([
+      { Id: DEACTIVATED, AccountId: ACCOUNT_2, IsActive__c: false },
+      { Id: BY_HAND, AccountId: ACCOUNT_3, IsActive__c: true },
+    ]);
 
-    expect(await heldUnderDeactivated(reads, others, records, DECLARED, loads)).toEqual({});
+    expect(
+      await deactivatedInPlace(reads, records, DECLARED, new Set([key(DEACTIVATED), key(BY_HAND)])),
+    ).toEqual({ inPlace: new Set([key(CONTACT)]), stillActive: new Set() });
+  });
+
+  it('asks nothing of the target when the configuration deactivates no object', async () => {
+    const describe = vi.fn(target([]).reads.describe);
+    const { reads, asked } = target([]);
+
+    await deactivatedInPlace({ ...reads, describe }, records, {}, new Set());
+
+    expect(describe).not.toHaveBeenCalled();
     expect(asked).toEqual([]);
   });
 
-  it('leaves out an object whose records could not be read', async () => {
-    expect(
-      await heldUnderDeactivated(target([], true).reads, previews, records, DECLARED, loads),
-    ).toEqual({});
+  it('tells the loads’ own alone of an object whose records could not be read', async () => {
+    expect(await deactivatedInPlace(target([], true).reads, records, DECLARED, new Set())).toEqual({
+      inPlace: new Set([key(CONTACT)]),
+      stillActive: new Set(),
+    });
   });
 });
 

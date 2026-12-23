@@ -335,6 +335,77 @@ describe('a removal asked for a preview, with what hangs from the records', () =
     expect(writes.destroy).not.toHaveBeenCalled();
   });
 
+  describe('told of records kept in place', () => {
+    const REGIONS = [fakeId('a02', 0), fakeId('a02', 1)];
+    /** The two accounts under a region each, which goes with neither: the org refuses its delete. */
+    function regions(): { org: MemoryRemovalOrg; plan: ForgeRunObjectRecords[] } {
+      const org = new MemoryRemovalOrg({
+        Account: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: true }],
+        Region__c: [
+          {
+            childSObject: 'Account',
+            field: 'Region__c',
+            cascadeDelete: false,
+            restrictedDelete: true,
+          },
+        ],
+      });
+      const at = minutesAgo(10);
+      REGIONS.forEach((id) => org.add('Region__c', { Id: id }, at));
+      REGIONS.forEach((region, n) => {
+        org.add('Account', { Id: ACCOUNTS[n], Region__c: region }, at);
+        org.add('Contact', { Id: CONTACTS[n], AccountId: ACCOUNTS[n] }, at);
+      });
+      return { org, plan: [...plan, { objectApiName: 'Region__c', ids: REGIONS }] };
+    }
+    const previewed = async (org: MemoryRemovalOrg, of: ForgeRunObjectRecords[]) =>
+      byObject(
+        (
+          await removeRunRecords(org, of, {
+            ...SPAN,
+            includeChanged: false,
+            previewOnly: true,
+            previewHeld: true,
+            keptInPlace: new Set([CONTACTS[0]]),
+          })
+        ).preview?.objects ?? [],
+      );
+
+    it('counts apart one of the run and what it hangs from, up to the top, and holds none of them', async () => {
+      const { org, plan: whole } = regions();
+
+      const objects = await previewed(org, whole);
+
+      for (const name of ['Contact', 'Account', 'Region__c']) {
+        expect(objects[name]).toMatchObject({ planned: 2, toDelete: 1, keptInPlace: 1 });
+        expect(objects[name]).not.toHaveProperty('keptDependents');
+      }
+    });
+
+    it('still holds what a record that stays, and is not named, hangs from too', async () => {
+      const { org, plan: whole } = regions();
+      org.add(
+        'Contact',
+        { Id: fakeId('003', 9), AccountId: ACCOUNTS[0], CreatedById: COLLEAGUE },
+        minutesAgo(2),
+      );
+
+      const objects = await previewed(org, whole);
+
+      expect(objects.Account).toMatchObject({
+        toDelete: 1,
+        keptDependents: 1,
+        heldBy: ['Contact'],
+      });
+      expect(objects.Region__c).toMatchObject({
+        toDelete: 1,
+        keptDependents: 1,
+        heldBy: ['Account'],
+      });
+      expect(objects.Region__c).not.toHaveProperty('keptInPlace');
+    });
+  });
+
   it('keeps an account whose contact of the run it keeps as changed since, and none once that is included', async () => {
     const org = cascading();
     org.edit('Contact', CONTACTS[1], { Title: 'Changed since' }, COLLEAGUE);

@@ -151,6 +151,13 @@ describe('a reload, whose purge deletes what the loads before it created', () =>
     posted<BaseMessage & { payload: { code: string; message: string } }>(type).map(
       (m) => m.payload,
     );
+  /** The mapping file of the loads, as the loader opens it. */
+  const loadStore = () =>
+    new SasReferenceIdMappingStore(sasDir, {
+      orgId: TARGET_ORG,
+      organizationId: ORGANIZATION,
+      now: () => new Date(LAST_WRITE),
+    });
   const reload = (payload: Record<string, unknown> = {}) =>
     handler.handle(buildMsg('frozen:load', { targetOrgId: TARGET_ORG, reload: true, ...payload }));
 
@@ -248,11 +255,7 @@ describe('a reload, whose purge deletes what the loads before it created', () =>
     handler.setTargetAutomation({ read: vi.fn(nothingRuns) });
     tied = targetOrg();
     vi.mocked(getJsforceConnection).mockResolvedValue(tied.conn as never);
-    await new SasReferenceIdMappingStore(sasDir, {
-      orgId: TARGET_ORG,
-      organizationId: ORGANIZATION,
-      now: () => new Date(LAST_WRITE),
-    }).persist(
+    await loadStore().persist(
       new Map([
         ['Account-000001', ACCOUNT],
         ['Contact-000001', CONTACT],
@@ -513,6 +516,146 @@ describe('a reload, whose purge deletes what the loads before it created', () =>
 
       expect(errors()).toEqual([]);
       expect(loaderLoad).toHaveBeenCalledTimes(1);
+    });
+
+    describe.each([
+      ['take along', { cascadeDelete: true }],
+      ['be refused over', { cascadeDelete: false, restrictedDelete: true }],
+    ])('and a region above their account, whose delete would %s that account', (_, tie) => {
+      const REGION = id('a02', 1);
+
+      beforeEach(async () => {
+        tied.shape('Region__c', {
+          children: [{ childSObject: 'Account', field: 'Region__c', ...tie }],
+        });
+        tied.shape('Account', { references: { Region__c: ['Region__c'] } });
+        tied.add('Region__c', made(REGION, 'Loaded region', ACCOUNT_MADE));
+        tied.row('Account', ACCOUNT)!.Region__c = REGION;
+        await loadStore().persist(
+          new Map([
+            ['Region__c-000001', REGION],
+            ['Account-000001', ACCOUNT],
+            ['Contact-000001', CONTACT],
+          ]),
+          {
+            created: [
+              { objectApiName: 'Region__c', referenceIds: ['Region__c-000001'] },
+              { objectApiName: 'Account', referenceIds: ['Account-000001'] },
+              { objectApiName: 'Contact', referenceIds: ['Contact-000001'] },
+            ],
+            startedAt: new Date(FIRST_WRITE),
+            writtenBetween: { first: FIRST_WRITE, last: LAST_WRITE },
+            runUserId: USER,
+          },
+        );
+        // The reload as the loader runs it here: the contacts of the loads
+        // before deactivated, what they hang from kept, and the three written
+        // again, all of them recorded.
+        let n = 10;
+        loaderLoad.mockImplementation(async () => {
+          const active = tied.ids('Contact').filter((c) => tied.row('Contact', c)?.IsActive__c);
+          n++;
+          const at = `2026-11-03T1${n - 10}:30:00.000Z`;
+          const stamp = { LastModifiedDate: at, SystemModstamp: at };
+          for (const contact of active) {
+            Object.assign(tied.row('Contact', contact)!, { IsActive__c: false, ...stamp });
+          }
+          const written = [id('a02', n), id('001', n), id('003', n)];
+          tied.add('Region__c', made(written[0], 'Region', at));
+          tied.add('Account', made(written[1], 'Account', at, { Region__c: written[0] }));
+          tied.add(
+            'Contact',
+            made(written[2], 'Contact', at, { AccountId: written[1], IsActive__c: true }),
+          );
+          const keys = ['Region__c-000001', 'Account-000001', 'Contact-000001'];
+          await loadStore().persist(new Map(keys.map((key, i) => [key, written[i]])), {
+            created: keys.map((key) => ({ objectApiName: key.split('-')[0], referenceIds: [key] })),
+            startedAt: new Date(at),
+            writtenBetween: { first: at, last: at },
+            runUserId: USER,
+            earlier: { settled: active },
+          });
+          return reloadReport();
+        });
+        tied.row('Contact', CONTACT)!.IsActive__c = true;
+      });
+
+      it.each([
+        ['the user may delete', true],
+        ['the user may not delete', false],
+      ])('goes on at each reload, for a contact %s', async (__, deletable) => {
+        // The purge keeps the region with the account a contact it
+        // deactivates hangs from: counted as held by that account, the first
+        // reload was refused, or the second, and no removal takes the contact.
+        contactsDeletable = deletable;
+
+        await reload();
+        await reload();
+
+        expect(errors()).toEqual([]);
+        expect(loaderLoad).toHaveBeenCalledTimes(2);
+        expect(tied.ids('Region__c')).toHaveLength(3);
+      });
+
+      it('is refused while a contact made by hand under the account is active, naming all it holds and what frees them', async () => {
+        tied.add(
+          'Contact',
+          made(BY_HAND, 'Made by hand', SINCE, { AccountId: ACCOUNT, IsActive__c: true }),
+        );
+
+        await reload();
+        const [refusal] = errors();
+        vi.mocked(deps.broker.postToWebview).mockClear();
+        const calls = loaderLoad.mock.calls.length;
+        tied.row('Contact', BY_HAND)!.IsActive__c = false;
+        await reload();
+
+        expect(calls).toBe(0);
+        expect(refusal?.code).toBe('REPLACE_LEAVES_RECORDS');
+        expect(refusal?.message).toContain(
+          'would leave 2 of their records in the org — Account (1: 1 kept for records that stay ' +
+            'under them (Contact)); Region__c (1: 1 kept for records that stay under them (Account))',
+        );
+        expect(refusal?.message).toContain(
+          'Or, for Account, deactivate what stays under them and is still active (Contact, by ' +
+            'IsActive__c): the reload then keeps each in place with what it hangs from',
+        );
+        expect(errors()).toEqual([]);
+        expect(loaderLoad).toHaveBeenCalledTimes(1);
+      });
+
+      it('is refused for an account made by hand under the region, which nothing deactivates', async () => {
+        tied.add('Account', made(id('001', 9), 'Made by hand', SINCE, { Region__c: REGION }));
+
+        await reload();
+
+        expect(loaderLoad).not.toHaveBeenCalled();
+        const [refusal] = errors();
+        expect(refusal?.message).toContain(
+          'would leave 1 of their records in the org — Region__c (1: 1 kept for records that ' +
+            'stay under them (Account))',
+        );
+        expect(refusal?.message).not.toContain('deactivate');
+      });
+
+      it('does not say its purge takes along what came with the account it keeps', async () => {
+        tied.shape('Account', {
+          children: [
+            { childSObject: 'Contact', field: 'AccountId', cascadeDelete: true },
+            { childSObject: 'Note__c', field: 'Account__c', cascadeDelete: true },
+          ],
+        });
+        tied.shape('Note__c', { references: { Account__c: ['Account'] } });
+        tied.add(
+          'Note__c',
+          made(id('a05', 1), 'Made with the account', ACCOUNT_MADE, { Account__c: ACCOUNT }),
+        );
+
+        await reload();
+
+        expect(loaderLoad).toHaveBeenCalledTimes(1);
+        expect(report()?.purge.cameAlong).toBeUndefined();
+      });
     });
 
     it('is refused still when another object of the load is one the user may not delete', async () => {

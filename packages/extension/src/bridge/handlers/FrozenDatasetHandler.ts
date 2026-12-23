@@ -89,7 +89,7 @@ import {
 import { datasetSince } from '../../modules/frozendataset/datasetSince.js';
 import {
   deactivatedHoldReads,
-  heldUnderDeactivated,
+  deactivatedInPlace,
   deactivateWhatHoldsThem,
   deleteTies,
   leftByRemovalOf,
@@ -6493,12 +6493,20 @@ export class FrozenDatasetHandler implements DomainHandler {
           this.deps.orgManager,
         );
         const replaced = loads.filter((load) => loadRecordsLeft(load).length > 0);
+        const records = replaced.flatMap((load) => loadRecordsLeft(load));
+        const gone = new Set(goneFirst.map((id) => id.slice(0, 15)));
         const goingKeys = new Set([
-          ...replaced.flatMap((load) =>
-            loadRecordsLeft(load).flatMap((object) => object.ids.map((id) => id.slice(0, 15))),
-          ),
-          ...goneFirst.map((id) => id.slice(0, 15)),
+          ...records.flatMap((object) => object.ids.map((id) => id.slice(0, 15))),
+          ...gone,
         ]);
+        // What the purge deactivates, or an earlier one did, stays, and what it hangs from with it.
+        const declared = source.config.undeletableObjects ?? {};
+        const { inPlace, stillActive } = await deactivatedInPlace(
+          deactivatedHoldReads(this.buildTargetOrgAccess(), request.targetOrgId),
+          records,
+          declared,
+          gone,
+        );
         const previews: Array<{ objects: RemovalPreviewObject[] }> = [];
         for (const load of replaced) {
           const outcome = await removeRunRecords(
@@ -6509,6 +6517,7 @@ export class FrozenDatasetHandler implements DomainHandler {
               includeChanged: false,
               previewOnly: true,
               previewHeld: true,
+              keptInPlace: inPlace,
               goesWithParent: (row) =>
                 typeof row.Id === 'string' && goingKeys.has(row.Id.slice(0, 15)),
             },
@@ -6525,16 +6534,7 @@ export class FrozenDatasetHandler implements DomainHandler {
             };
           }
         }
-        const declared = source.config.undeletableObjects ?? {};
-        const heldByOthers = await heldUnderDeactivated(
-          deactivatedHoldReads(this.buildTargetOrgAccess(), request.targetOrgId),
-          previews,
-          replaced.flatMap((load) => loadRecordsLeft(load)),
-          declared,
-          goingKeys,
-        );
-        const holders = { declared, heldByOthers };
-        const left = leftByRemovalOf(previews, request.sweep === true, holders);
+        const left = leftByRemovalOf(previews, request.sweep === true, declared);
         if (left.length > 0) {
           const total = left.reduce((sum, object) => sum + object.left, 0);
           refusal =
@@ -6544,7 +6544,7 @@ export class FrozenDatasetHandler implements DomainHandler {
             'was changed since, and what stays under them along with them. Nothing was written. ' +
             'Take the load back first with a removal — records changed since, and what was ' +
             'added under them since, go too when it is told to include them — then load the ' +
-            `dataset again.${deactivateWhatHoldsThem(previews, holders)}`;
+            `dataset again.${deactivateWhatHoldsThem(previews, declared, stillActive)}`;
         }
       }
     } catch (err: unknown) {
