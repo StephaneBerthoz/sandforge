@@ -11,7 +11,7 @@ Take back in one go a clone you stopped and resumed, save a record as an Apex te
 
 ### Added
 
-- **Forge**: Save as an Apex test class writes the class that creates a record and what its clone takes, personal fields anonymized.
+- **Forge**: Save as an Apex test class writes the class that creates a record and what its clone takes, personal fields anonymized, the values to read before a commit named.
 - **Seed**: the CSV check names the required fields no column fills and the values given twice to a unique field.
 - **Seed**: template and scenario results offer Verify what this run wrote.
 - **Sync, Seed**: results of a sync or a copy open on one sentence, then the refusals by reason and the next steps.
