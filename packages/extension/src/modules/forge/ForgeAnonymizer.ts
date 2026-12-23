@@ -140,6 +140,14 @@ export interface ForgeAnonymizeRequest {
   /** The rows as they are about to be written. */
   records: Record<string, unknown>[];
   /**
+   * The rows as the source holds them, index-aligned with `records` and
+   * under the same names, where a stage before this one wrote over some: a
+   * phone made fictional first was looked for in the row's texts as the
+   * fictional number, and the real one stayed in them. Absent, `records`
+   * hold what was read.
+   */
+  asRead?: ReadonlyArray<Readonly<Record<string, unknown>>>;
+  /**
    * The source id of each row, index-aligned with `records`. A row cleaned
    * for insert carries no `Id`, and a fake value is drawn from a persona kept
    * per record: keyed by nothing, every row of an object became one person.
@@ -549,7 +557,7 @@ export class ForgeAnonymizer {
         );
       }
       if (request.everything === true || redact.length > 0 || texts.length > 0) {
-        this.everythingOverrides(request, original, written);
+        this.everythingOverrides(request, original, written, request.asRead?.[index]);
       }
       if ('Id' in original) written['Id'] = original['Id'];
       // The fields asked are those of the source: one the row does not hold,
@@ -571,11 +579,14 @@ export class ForgeAnonymizer {
    * redacted so in any mode, and nothing else is. The short texts it names
    * (`texts`) have replaced what proves to be personal data alone
    * (`redactShortText`), the name, email and phone of the row known.
+   *
+   * @param asRead - The row as the source holds it, whose values its texts name.
    */
   private everythingOverrides(
     request: ForgeAnonymizeRequest,
     original: Record<string, unknown>,
     written: Record<string, unknown>,
+    asRead: Readonly<Record<string, unknown>> = original,
   ): void {
     const texts: string[] = [...(request.redact ?? [])];
     for (const field of request.everything === true ? request.fields : []) {
@@ -594,7 +605,7 @@ export class ForgeAnonymizer {
       fields
         .filter((field) => !redacted.has(field.name))
         .flatMap((field) => {
-          const held = original[field.name];
+          const held = asRead[field.name];
           if (typeof held !== 'string' || held.trim() === '') return [];
           const now = written[field.name];
           // Its field said: a short text looks for a first name beside another of its names alone.

@@ -1153,6 +1153,27 @@ describe('the masking of a replay, as Forge’s since 1.86', () => {
     expect(conversion.summary.masked.redactedFreeText).toEqual(['Contact.Description']);
     expect(conversion.summary.masked.fields).not.toContain('Contact.Description');
   });
+
+  it.each(['standard', 'everything'] as const)(
+    'takes the phone of a contact out of its description as the checkpoint holds it, its contact points made fictional first, in the mode %s',
+    async (anonymizationMode) => {
+      const spec = partialCopy();
+      Object.assign(spec.objects[1]!.rows[0]!, {
+        Phone: '0171/3920012',
+        Description: 'Rufen Sie 0171/3920012 an, tel01713920012',
+      });
+
+      const { conversion } = await converted(spec, targetWithContactFields(), {
+        mask: true,
+        anonymizationMode,
+      });
+
+      const contact = contactOf(conversion);
+      expect(contact.Phone).toMatch(/3998/);
+      expect(contact.Description).toMatch(/^Rufen Sie \S/);
+      expect(contact.Description).not.toMatch(/3920012/);
+    },
+  );
 });
 
 describe('a checkpoint taken before 1.81, without an annex', () => {

@@ -5715,7 +5715,9 @@ export class ForgeExecutor {
    * in `fieldInfos`. Rows of an object with nothing selected, or of a run
    * that anonymizes nothing, are returned as they are.
    *
-   * @param sourceIds - The source id of each row, index-aligned with `rows`.
+   * @param sources - Each row's record as the source holds it, index-aligned
+   *   with `rows`: its id, and the values its texts may name, which the
+   *   contact point stage has written over in the row.
    * @param fieldInfos - The object's source fields, for their types.
    * @param rename - Source to target field names: a renamed field is
    *   anonymized under the name the row holds it by.
@@ -5726,7 +5728,7 @@ export class ForgeExecutor {
     state: ExecutionState,
     objectApiName: string,
     rows: Record<string, unknown>[],
-    sourceIds: string[],
+    sources: ReadonlyArray<Readonly<Record<string, unknown>>>,
     fieldInfos: FieldInfo[],
     rename: Record<string, string>,
     write: AnonymizedWrite = {},
@@ -5748,7 +5750,10 @@ export class ForgeExecutor {
     return state.anonymize({
       objectApiName,
       records: rows,
-      sourceIds,
+      asRead: sources.map((source) =>
+        Object.fromEntries(selected.map((name) => [rename[name] ?? name, source[name]])),
+      ),
+      sourceIds: sources.map((source) => String(source['Id'] ?? '')),
       // With its length: a fictional number in place of a phone has to fit
       // the field it goes in. With the class the org's classification gives
       // it, which its category falls back on.
@@ -19620,8 +19625,8 @@ export class ForgeExecutor {
         enabled: config.expandOrphanParents,
         maxExpansions: config.maxOrphanParentExpansions,
         anonymize: state.anonymize
-          ? (name, payload, sourceId, fields, map, shown) =>
-              this.anonymizeRows(state, name, [payload], [sourceId], fields, map, { shown })[0]
+          ? (name, payload, source, fields, map, shown) =>
+              this.anonymizeRows(state, name, [payload], [source], fields, map, { shown })[0]
           : undefined,
         writtenByTheRun: (objectApiName) => state.anonymizedAsWritten.fieldsOf(objectApiName),
         contactPoints: state.contactPoints ?? undefined,
@@ -19934,7 +19939,7 @@ export class ForgeExecutor {
         state,
         node.objectApiName,
         recordsToInsert,
-        cleanedRecords.map((c) => String(c.source['Id'] ?? '')),
+        cleanedRecords.map((c) => c.source),
         fieldInfos,
         config.fieldMappings[node.objectApiName] ?? {},
         { upsert, targetFields },

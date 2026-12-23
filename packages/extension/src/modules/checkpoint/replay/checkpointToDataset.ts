@@ -1384,6 +1384,8 @@ export async function checkpointToDataset(
           ...(length !== undefined ? { length } : {}),
         };
       });
+    // What the record's texts may name: its phone as it was, not the fictional one.
+    const asRead = anonymizer && list.map((record) => ({ ...record.fields }));
     if (choices.contactPoints === 'neutralized') {
       const neutralize = neutralizer.forObject(objectApiName, infos);
       if (neutralize) for (const record of list) neutralize(record.fields);
@@ -1420,6 +1422,7 @@ export async function checkpointToDataset(
     const anonymized = anonymizer.anonymize({
       objectApiName,
       records: list.map((record) => record.fields),
+      ...(asRead ? { asRead } : {}),
       sourceIds: list.map((record) => record.referenceId),
       fields: plan.fields,
       methods: {},

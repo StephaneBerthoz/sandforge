@@ -90,6 +90,7 @@ const FIELDS: Record<string, FieldInfo[]> = {
     field(BIRTH, { type: 'date', nillable: true }),
     field('Phone', { type: 'phone', length: 40 }),
     field(LOGIN, { length: 20 }),
+    field('Description', { type: 'textarea', length: 32000 }),
   ],
 };
 
@@ -563,6 +564,35 @@ describe('ForgeExecutor, a parent a rule matching blank fields refuses, a value 
       'DUPLICATES_DETECTED: Use one of these records?',
       unnamedRefusalNote('Account', [BIRTH], RULED),
     ]);
+  });
+});
+
+describe('ForgeExecutor, a parent copied from outside the graph whose text names its phone', () => {
+  it('goes without that number, though the clone makes the phone fictional first', async () => {
+    const { deps, inserted } = orgs(
+      {
+        Id: ACCOUNT,
+        Name: 'Acme',
+        Phone: '0171/3920012',
+        Description: 'Rufen Sie 0171/3920012 an, tel01713920012',
+      },
+      [],
+      'en',
+    );
+    const detect = (fields: Parameters<typeof personalFieldsByApiName>[1]): string[] =>
+      personalFieldsByApiName(new PIIDetector(), fields);
+
+    await new ForgeExecutor(deps).execute(GRAPH, 'src', 'tgt', () => undefined, {
+      expandOrphanParents: true,
+      anonymization: runAnonymization(true, GRAPH, {}, detect, 'everything'),
+    });
+
+    const [account] = inserted
+      .filter(({ object }) => object === 'Account')
+      .flatMap((call) => call.rows);
+    expect(account?.Phone).toMatch(/3998/);
+    expect(account?.Description).toMatch(/^Rufen Sie \S/);
+    expect(account?.Description).not.toMatch(/3920012/);
   });
 });
 

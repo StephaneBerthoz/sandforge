@@ -141,12 +141,14 @@ export interface OrphanExpansionInput {
    * map: a field `--map` renames is in the payload under the target's name,
    * where a method looking for the source's found nothing to anonymize. And
    * with the fields the target shows of the object, when it described it:
-   * the run names apart those it could write to none (`notInTarget`).
+   * the run names apart those it could write to none (`notInTarget`). The
+   * parent goes as the source holds it too: its texts name the phone it has
+   * there, not the fictional one in the payload.
    */
   anonymize?: (
     objectApiName: string,
     payload: Record<string, unknown>,
-    sourceId: string,
+    source: Readonly<Record<string, unknown>>,
     fields: FieldInfo[],
     rename: Readonly<Record<string, string>>,
     shown?: readonly FieldInfo[],
@@ -745,7 +747,14 @@ export class OrphanExpander {
     if (typeof typed === 'string' && typed !== '') asRead['RecordTypeId'] = typed;
     else if (namesMasterRecordType(asRead['RecordTypeId'])) delete asRead['RecordTypeId'];
     const payload = anonymize
-      ? anonymize(objectName, mapped, sourceRecordId, fields, rename, targetSets?.fields)
+      ? anonymize(
+          objectName,
+          mapped,
+          { ...r, Id: sourceRecordId },
+          fields,
+          rename,
+          targetSets?.fields,
+        )
       : mapped;
     // Copied as read, an activated order or contract was refused — "choose
     // Draft" — and the child that needed it with it. It goes in as a draft,
