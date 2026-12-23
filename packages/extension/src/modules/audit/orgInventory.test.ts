@@ -904,6 +904,66 @@ describe('readOrgInventory: the replays of a checkpoint', () => {
     expect(takenBack.unread).toEqual([]);
   });
 
+  it('lists the replays of a checkpoint kept with --store as such, given that store or a folder of a replay', async () => {
+    // Read as a sas, the folder of such a replay was a Frozen load, taken back
+    // by a line of sandforge frozen, with a configuration the replay has none of.
+    const store = join(dir, 'kept elsewhere');
+    const folder = join(store, '.replays', organizationKey(OTHER), CHECKPOINT);
+    frozenLoad(folder, organizationKey(ORG), { 'Account:1': fakeId('001', 1) });
+    indexLoad(journal, {
+      organizationId: ORG,
+      sas: sasMarkOf(folder),
+      startedAt: '2026-12-02T14:59:00.000Z',
+      endedAt: '2026-12-02T15:00:00.000Z',
+    });
+
+    for (const given of [[store], [folder], [store, folder, join(store, '.replays')]]) {
+      const { rows, unread } = await read({ sasDirs: [sas, ...given] });
+
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        kind: 'replay',
+        module: 'checkpoint',
+        runId: CHECKPOINT,
+        objects: [{ objectApiName: 'Account', left: 1 }],
+        replayStore: store,
+        takeBack: {
+          command: {
+            tool: 'checkpoint',
+            words: [
+              'replay',
+              '--checkpoint',
+              CHECKPOINT,
+              '--target',
+              'TGT',
+              '--store',
+              store,
+              '--remove',
+              '--preview',
+            ],
+          },
+        },
+      });
+      expect(unread).toEqual([]);
+    }
+    // Not given, it is a load recorded in a folder not read, as before.
+    expect((await read()).rows).toEqual([]);
+    expect((await read()).unread).toHaveLength(1);
+  });
+
+  it('lists a replay of this machine’s own folder once, that folder given as a sas or not', async () => {
+    const folder = replayed(journal, OTHER, CHECKPOINT, ORG, { Account: [fakeId('001', 1)] });
+    // Those of the environments are counted under them, their store given or not.
+    const ofEnv = join(journal, 'checkpoints', '.replays', organizationKey(OTHER), CHECKPOINT);
+    frozenLoad(ofEnv, organizationKey(ORG), { 'Account:2': fakeId('001', 2) });
+
+    const { rows } = await read({
+      sasDirs: [sas, folder, join(journal, 'replays'), join(journal, 'checkpoints')],
+    });
+
+    expect(rows.map((row) => [row.kind, row.replayStore])).toEqual([['replay', undefined]]);
+  });
+
   it('says once, by the folder of them all, that a replay does not read, the others listed', async () => {
     const broken = replayed(journal, OTHER, CHECKPOINT, ORG, { Account: [fakeId('001', 1)] });
     writeFileSync(join(broken, `referenceid-mapping.${ORG}.json`), '{ not json');

@@ -45,12 +45,13 @@ function minute(at: string): string {
  *
  * @param named - Whether the load named records before they were all taken
  *   back (a row with an end), or none (killed during its first call).
- * @param replay - Of a replay, the checkpoint it is of, whose folder keeps it.
+ * @param replay - Of a replay, the checkpoint it is of, whose folder keeps it,
+ *   and the store of that checkpoint when `--store` named one.
  */
 export function undatedLoadCallWords(
   call: { rows: number; objectApiName: string; at: string; journal?: string | undefined },
   named: boolean,
-  replay?: { checkpoint: string },
+  replay?: { checkpoint: string; store?: string | undefined },
 ): string {
   if (replay !== undefined) {
     // One file, told by its own name: every replay of the checkpoint, into
@@ -60,12 +61,16 @@ export function undatedLoadCallWords(
         ? `the file whose name ends in .${call.journal}`
         : "referenceid-mapping.<Organization Id>.json, the one named after this org's " +
           'Organization Id,';
+    const kept =
+      replay.store !== undefined
+        ? `under .replays/ of the store ${replay.store}`
+        : "under replays/ of this machine's SandForge folder";
     return (
       `stopped during a call of ${call.rows} ${call.objectApiName} row(s), ${minute(call.at)}, ` +
       'and no record it named is left in the org: what the org took of that call is named ' +
       `nowhere; look for it among the ${call.objectApiName} records the replay's user created ` +
       `from then, and once that is done, delete ${file} in the folder ${replay.checkpoint}, ` +
-      "under replays/ of this machine's SandForge folder, for the call to be named no more"
+      `${kept}, for the call to be named no more`
     );
   }
   return (

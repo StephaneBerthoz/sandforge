@@ -38,7 +38,7 @@
 
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { hostname } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import {
   checkpointIdSchema,
   envStateSchema,
@@ -129,7 +129,11 @@ export interface InventoryPlaces {
   panelStorage?: string;
   /** Forge's history in the panel (`forge:history`); absent from a command line. */
   panelForgeHistory?: readonly ForgeExecutionResult[];
-  /** The Frozen sas folders: `~/.sandforge-sas`, and the one a project names. */
+  /**
+   * The Frozen sas folders: `~/.sandforge-sas`, the one a project names, and
+   * those `--sas-dir` gives, a store of checkpoints whose replays are listed
+   * too among them ({@link replayStoreOf}).
+   */
   sasDirs: readonly string[];
   /** The folder of the mute leases' journals (`defaultMuteLeasesDir`). */
   muteLeasesDir: string;
@@ -1005,7 +1009,8 @@ async function frozenRows(
  * Each folder is read as a sas is: a replay is a Frozen load. Left out, a
  * replay of thousands of records read as nothing left. Those an environment
  * made are kept with its checkpoints, and counted under it; those of a
- * checkpoint kept with `--store` are beside it, and not read here.
+ * checkpoint kept with `--store` are beside it, and read when that store is
+ * given ({@link replayStoreOf}), their removal naming it.
  *
  * The command line indexes each load of a replay as a load of the replay's
  * folder: each folder read gives its mark to `sasRead`. Unmarked, the replay
@@ -1013,13 +1018,13 @@ async function frozenRows(
  * as the index keeps the line.
  */
 async function replayRows(
-  journalRoot: string,
+  root: string,
   org: InventoryOrg,
   guard: SasPathGuard,
   unread: InventoryUnread[],
   sasRead: Set<string>,
+  store?: string,
 ): Promise<HeldRow[]> {
-  const root = join(journalRoot, REPLAYS_FOLDER);
   const rows: HeldRow[] = [];
   const failed: InventoryUnread[] = [];
   try {
@@ -1034,6 +1039,7 @@ async function replayRows(
             checkpointId,
             loads.filter((load) => (load.state === 'beforeRefresh') === before),
             org.lineAlias,
+            store,
           );
           if (row) rows.push(row);
         }
@@ -1046,6 +1052,20 @@ async function replayRows(
   const [first] = failed;
   if (first) unread.push({ store: REPLAYS_FOLDER, folder: root, reason: first.reason });
   return rows;
+}
+
+/**
+ * The store of checkpoints a folder given as a sas is, or is inside the
+ * replays of: `--store` keeps the replays of its checkpoints in it, under
+ * `.replays/<organization>/<checkpoint>`. Each is a Frozen load of its folder,
+ * and read as one it was offered the removal of `sandforge frozen`, with a
+ * configuration no replay has. Undefined for a sas.
+ */
+async function replayStoreOf(dir: string): Promise<string | undefined> {
+  for (const at of [dir, dirname(dir), dirname(dirname(dir))]) {
+    if (basename(at) === NAMED_STORE_REPLAYS_FOLDER) return dirname(at);
+  }
+  return (await isThere(join(dir, NAMED_STORE_REPLAYS_FOLDER))) ? dir : undefined;
 }
 
 /**
@@ -1078,6 +1098,7 @@ function replayRow(
   checkpointId: string,
   loads: readonly HeldRow[],
   alias: string,
+  store: string | undefined,
 ): HeldRow | undefined {
   if (loads.length === 0) return undefined;
   const objects = summed(loads.map((load) => load.objects));
@@ -1108,6 +1129,7 @@ function replayRow(
     state,
     objects,
     ...(inFlightCall ? { inFlightCall } : {}),
+    ...(store !== undefined ? { replayStore: store } : {}),
     // A replay of which nothing named is left has only its call to look for,
     // by hand: its removal would say there is nothing to take back.
     takeBack:
@@ -1124,6 +1146,7 @@ function replayRow(
                   checkpointId,
                   '--target',
                   alias,
+                  ...(store !== undefined ? ['--store', store] : []),
                   '--remove',
                   '--preview',
                 ],
@@ -1577,10 +1600,24 @@ export async function readOrgInventory(
         )
       : [];
   const loads: HeldRow[] = [];
+  const ownReplays = resolve(places.journalRoot, REPLAYS_FOLDER);
+  const replayStores = new Set<string>();
   for (const sasDir of [...new Set(places.sasDirs.map((dir) => resolve(dir)))]) {
+    // The replays this machine keeps are read below, whatever is given.
+    if (sasDir === ownReplays || sasDir.startsWith(ownReplays + sep)) continue;
+    const store = await replayStoreOf(sasDir);
+    if (store !== undefined) replayStores.add(store);
+    if (store !== undefined && store !== sasDir) continue;
     loads.push(...(await frozenRows(sasDir, org, guard, true, unread)));
     // A folder that is gone says nothing of the loads recorded in it.
     if (await isThere(sasDir)) sasRead.add(sasMarkOf(sasDir));
+  }
+  // The replays of the environments, kept so too, are counted under them.
+  replayStores.delete(resolve(places.journalRoot, 'checkpoints'));
+  const replays = await replayRows(ownReplays, org, guard, unread, sasRead);
+  for (const store of replayStores) {
+    const root = join(store, NAMED_STORE_REPLAYS_FOLDER);
+    replays.push(...(await replayRows(root, org, guard, unread, sasRead, store)));
   }
   const rows = [
     ...panelRuns,
@@ -1589,7 +1626,7 @@ export async function readOrgInventory(
     ...found.clones,
     ...panelClones,
     ...loads,
-    ...(await replayRows(places.journalRoot, org, guard, unread, sasRead)),
+    ...replays,
     ...found.users.values(),
     ...environments,
     ...(await muteRows(places.muteLeasesDir, org, places.checks, unread)),

@@ -737,6 +737,21 @@ describe('runs_left: the call that takes each run back', () => {
     expect(held.takeBack.barred).toContain('READ_ONLY');
   });
 
+  it('gives the line of a replay kept with --store, which no call of this server reaches', () => {
+    // checkpoint_replay_remove takes no store: asked of it, the replay was not found.
+    const line = `${commandOf('checkpoint')} replay --checkpoint ${REPLAY.runId} --target DEV --store /stores/kept --remove --preview`;
+    const { takeBack, lines } = taken({
+      ...REPLAY,
+      replayStore: '/stores/kept',
+      takeBack: { line },
+    });
+
+    expect(takeBack).toEqual({ runId: REPLAY.runId, module: 'checkpoint', line });
+    expect(lines.join('\n')).toContain(
+      `No tool of this server takes it back: in a terminal, ${line}`,
+    );
+  });
+
   it('says where to look for the call of a replay that names nothing left, and offers no call', () => {
     const { takeBack, lines } = taken({
       ...REPLAY,

@@ -56,6 +56,12 @@ describe('the call of a Frozen load that nothing of the load dates', () => {
       "delete referenceid-mapping.<Organization Id>.json, the one named after this org's " +
         'Organization Id, in the folder ck-20261110-091400-a1b2,',
     );
+    expect(
+      undatedLoadCallWords(CALL, true, { ...replay, store: '/home/someone/kept elsewhere' }),
+    ).toContain(
+      'in the folder ck-20261110-091400-a1b2, under .replays/ of the store ' +
+        '/home/someone/kept elsewhere, for the call to be named no more',
+    );
     for (const said of [words, held]) {
       // A pattern took the files of the replays into the other orgs too.
       expect(said).not.toContain('*');

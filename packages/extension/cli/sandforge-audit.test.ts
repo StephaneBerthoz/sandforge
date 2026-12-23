@@ -531,6 +531,40 @@ describe('--left', () => {
     expect(process.exitCode).toBe(1);
   });
 
+  it('gives the replays of a checkpoint kept with --store, that store given, the line that names it', async () => {
+    const checkpointId = 'ck-20261110-091400-a1b2';
+    const store = join(dir, 'kept elsewhere');
+    frozenLoad(
+      join(store, '.replays', organizationKey(OTHER), checkpointId),
+      organizationKey(ORG),
+      { 'Account:1': fakeId('001', 1) },
+    );
+
+    await main(argv('--org', 'TGT', '--left', '--sas-dir', store), deps());
+
+    const line = {
+      tool: 'checkpoint' as const,
+      words: [
+        'replay',
+        '--checkpoint',
+        checkpointId,
+        '--target',
+        'TGT',
+        '--store',
+        store,
+        '--remove',
+        '--preview',
+      ],
+    };
+    expect(out).toContain(`take back: ${takeBackLine(line)}`);
+    expect(out).not.toContain('--config naming the Frozen configuration');
+    expect(checkpointArgs(argv(...line.words))).toMatchObject({
+      storeRoot: store,
+      storeNamed: true,
+      replay: { action: 'remove', checkpoint: checkpointId, target: 'TGT', preview: true },
+    });
+  });
+
   it('says nothing left, exit 0, once the replay of a checkpoint is taken back whole, its load in the index read with it', async () => {
     const checkpointId = 'ck-20261110-091400-a1b2';
     const folder = replayed(dir, OTHER, checkpointId, ORG, { Account: [fakeId('001', 1)] });

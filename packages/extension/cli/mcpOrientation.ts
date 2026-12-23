@@ -789,6 +789,7 @@ const leftRowSchema = z
       .optional(),
     leftUncounted: z.array(z.string()).optional(),
     configurationUntold: z.boolean().optional(),
+    replayStore: z.string().optional(),
     runs: z.array(z.unknown()).optional(),
     takeBack: z
       .object({
@@ -929,7 +930,7 @@ export function rowTakeBack(
       ? `  It ${undatedLoadCallWords(
           call,
           row.endedAt !== undefined,
-          row.kind === 'replay' ? { checkpoint: row.runId } : undefined,
+          row.kind === 'replay' ? { checkpoint: row.runId, store: row.replayStore } : undefined,
         )}.`
       : call !== undefined && isCloneCall(row)
         ? `  It ${cloneCallWords(call)}.`
@@ -946,7 +947,8 @@ export function rowTakeBack(
     };
   }
   const barred = mayWriteTo(writeOrgs, org) ? undefined : barredOfferOf(writeOrgs, org);
-  if (row.kind === 'replay' && RUN_ARGUMENT.test(row.runId)) {
+  // One kept with --store is its line's alone: checkpoint_replay_remove takes no store.
+  if (row.kind === 'replay' && row.replayStore === undefined && RUN_ARGUMENT.test(row.runId)) {
     const named = { checkpoint: row.runId, target: org };
     const said = `checkpoint_replay_remove with checkpoint "${row.runId}" and target "${org}"`;
     return {
@@ -1137,7 +1139,8 @@ export function runsLeftSettled(
       store.loads
         ? `Not read: ${loadsElsewhereWords(store.loads, store.loads.lastAt.slice(0, 10))}. No tool ` +
           `reads another sas: in a terminal, ${commandOf('audit')} --org ${typedWord(org)} --left ` +
-          '--sas-dir <folder> does, the folder the one its load was given.'
+          '--sas-dir <folder> does, the folder the one its load was given, or the --store of the ' +
+          'checkpoint a replay is of.'
         : `Not read: ${store.store} (${store.reason}): what it holds is not listed.`,
     ),
     ...(inventory.organizationIdKnown === false

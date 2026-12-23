@@ -115,7 +115,8 @@ Options:
                          its owner's alone: runs, objects, counts and dates, never an
                          Id, a path, a username or a value
   --sas-dir <folder>     with --left, read the Frozen loads of that sas too,
-                         beside those of ~/.sandforge-sas; given once a folder
+                         beside those of ~/.sandforge-sas, or the replays of the
+                         checkpoints kept in that store; given once a folder
   --release-mute         with --left, take back from the org the permission set
                          assignments that the mute of a run of this machine
                          that ended left there: only those its lease created,
@@ -149,17 +150,17 @@ Frozen loads in ~/.sandforge-sas and the --sas-dir given, the replays of
 checkpoints, the runs of sandforge users, the environments not destroyed, with
 the runs they applied under them, and the permission set assignments a mute
 made that no release took back, which --release-mute takes back. The replays of
-a checkpoint kept in another store are beside it, and not read here. The
-removal of a sync of a saved configuration is given the store folder its file
-names while that folder still holds the configuration, for it to be told what
-the removal took. A run of a seed or a sync stopped during a call names the
-call, whose records no file names, with the listing its removal makes of what
-the run's user created then; each Bulk API job its file names that no line of
-it answers is named by its id and counted, its removal reading it back first. A
-clone stopped during a call, its first one included, names the call too, and
-its removal looks for the rows of it in the org. A run at work now is said so,
-and counted apart: with nothing else left, it ends on 3, never 0, as what it
-leaves is known only once it ends. A Frozen load killed during its first call,
+a checkpoint kept with --store are in that store, read when --sas-dir names it.
+The removal of a sync of a saved configuration is given the store folder its
+file names while that folder still holds the configuration, for it to be told
+what the removal took. A run of a seed or a sync stopped during a call names
+the call, whose records no file names, with the listing its removal makes of
+what the run's user created then; each Bulk API job its file names that no line
+of it answers is named by its id and counted, its removal reading it back
+first. A clone stopped during a call, its first one included, names the call
+too, and its removal looks for the rows of it in the org. A run at work now is
+said so, and counted apart: with nothing else left, it ends on 3, never 0, as
+what it leaves is known only once it ends. A Frozen load killed during its first call,
 before it named a record it created, or taken back whole since, is listed by
 the call nothing settled: nothing of the load dates its window, which no sweep
 can check; once what the org took of it is dealt with, the word of its removal
@@ -475,7 +476,7 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
       `${pad}${undatedLoadCallWords(
         row.inFlightCall,
         row.endedAt !== undefined,
-        row.kind === 'replay' ? { checkpoint: row.runId } : undefined,
+        row.kind === 'replay' ? { checkpoint: row.runId, store: row.replayStore } : undefined,
       )}`,
     );
   } else if (row.inFlightCall && isCloneCall(row)) {
@@ -622,7 +623,8 @@ export function leftLines(inventory: OrgInventory, org: string, journal: string)
     lines.push(
       store.loads
         ? `Not read: ${loadsElsewhereWords(store.loads, minute(store.loads.lastAt))}: ` +
-            '--sas-dir <folder> reads the loads of one, given once a folder.'
+            '--sas-dir <folder> reads the loads of one, or, of the replays of a checkpoint kept ' +
+            'with --store, that store; given once a folder.'
         : `Not read: ${store.store} in ${store.folder} (${store.reason}): what it holds is not listed.`,
     );
   }

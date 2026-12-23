@@ -183,6 +183,11 @@ export interface InventoryRow {
    * tells the configuration nothing, unless it is given where that is now.
    */
   configurationUntold?: true;
+  /**
+   * Of the replays of a checkpoint kept with `--store`: that store's folder,
+   * which their removal names. Absent for those of this machine's own.
+   */
+  replayStore?: string;
   takeBack: InventoryTakeBack;
 }
 
