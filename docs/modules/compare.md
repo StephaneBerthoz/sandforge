@@ -248,7 +248,8 @@ no run reads, do not count. The settings
 `3` on a setting the two orgs hold differently or one lacks; sent by default
 beside a diff, they are read and said. Beside `--op permissions` or
 `--op snapshots` alone, which it gates nothing of, the flag is refused, exit
-`2`. [Command line & CI](../../ci-examples/README.md) lists
+`2`, and beside `--validate` alone: a validation exits `3` on its own failure,
+and `--op execute --op validate-deployment --type <Type>` diffs beside it. [Command line & CI](../../ci-examples/README.md) lists
 its flags and its exit codes.
 
 The diff is signed as the page signs it: + for a component only the source

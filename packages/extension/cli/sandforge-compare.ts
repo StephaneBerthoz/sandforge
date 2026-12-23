@@ -149,7 +149,8 @@ Options:
                          none, a feature, a currency or a record type the
                          source's records need, or, with --op drift named, a
                          setting the two orgs hold differently or one lacks.
-                         Refused beside permissions or snapshots alone
+                         Refused beside a validation, permissions or
+                         snapshots alone
                                                                      (default: off)
   --json                 emit what the page would receive, every other line on
                          stderr. Its messages name a component only the source
@@ -457,10 +458,22 @@ export function parseArgs(argv: string[]): CliArgs {
     !operations.includes('execute') &&
     !operations.includes('data')
   ) {
-    // Permissions and snapshots are read and said: the gate passed whatever they held.
+    // Permissions and snapshots are read and said: the gate passed whatever
+    // they held. A validation is a gate of its own, which needs no flag.
+    const validates = operations.includes('validate-deployment');
+    const said = [
+      ...(validates ? ['a validation exits 3 on its own failure'] : []),
+      ...(!validates || operations.some((op) => op === 'permissions' || op === 'snapshots')
+        ? ['permissions and snapshots are read and said']
+        : []),
+    ];
     refuse(
       '--fail-on-drift gates a diff (execute), the data (data) or the settings (--op drift), ' +
-        'none of which this run sends: permissions and snapshots are read and said.',
+        `none of which this run sends: ${said.join('; ')}.` +
+        (validates
+          ? ' Leave the flag out, or diff beside the validation: --op execute ' +
+            '--op validate-deployment --type <Type>.'
+          : ''),
     );
   }
 

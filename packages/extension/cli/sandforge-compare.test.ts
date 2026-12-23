@@ -168,6 +168,64 @@ describe('parseArgs', () => {
     }
   });
 
+  it('refuses --fail-on-drift beside a validation alone in the words of that run, where it spoke of permissions and snapshots the run never sends', () => {
+    const { code, message } = refuse(
+      '--source',
+      'S',
+      '--target',
+      'T',
+      '--validate',
+      'ApexClass:Invoicing',
+      '--fail-on-drift',
+    );
+    expect(code).toBe(2);
+    expect(message).toContain('a validation exits 3 on its own failure');
+    expect(message).not.toContain('permissions');
+    expect(message).toContain('--op execute --op validate-deployment --type <Type>');
+
+    // The ways out it names: the flag left out, or a diff beside the validation.
+    const alone = parseArgs(argv('--source', 'S', '--target', 'T', '--validate', 'ApexClass:A'));
+    expect(alone.operations).toEqual(['validate-deployment']);
+    const beside = parseArgs(
+      argv(
+        '--source',
+        'S',
+        '--target',
+        'T',
+        '--op',
+        'execute',
+        '--op',
+        'validate-deployment',
+        '--type',
+        'ApexClass',
+        '--validate',
+        'ApexClass:Invoicing',
+        '--fail-on-drift',
+      ),
+    );
+    expect(beside.operations).toEqual(['execute', 'validate-deployment']);
+    expect(beside.failOnDrift).toBe(true);
+  });
+
+  it('says both reasons when the run sends a validation and permissions, and neither gates', () => {
+    const { code, message } = refuse(
+      '--source',
+      'S',
+      '--target',
+      'T',
+      '--op',
+      'permissions',
+      '--op',
+      'validate-deployment',
+      '--validate',
+      'ApexClass:Invoicing',
+      '--fail-on-drift',
+    );
+    expect(code).toBe(2);
+    expect(message).toContain('a validation exits 3 on its own failure');
+    expect(message).toContain('permissions and snapshots are read and said');
+  });
+
   it('refuses a category the page does not offer', () => {
     expect(refuse('--source', 'S', '--target', 'T', '--type', 'CustomSetting').code).toBe(2);
   });
