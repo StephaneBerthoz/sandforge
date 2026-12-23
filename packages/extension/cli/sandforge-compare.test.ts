@@ -790,6 +790,7 @@ describe('the exit code of a comparison', () => {
   const alike = (
     left: Partial<CompareResult['content']['notCompared']>,
     readFailures?: string[],
+    readFailuresLeftOut?: number,
   ) => [
     {
       op: 'execute' as const,
@@ -800,6 +801,7 @@ describe('the exit code of a comparison', () => {
           ...RESULT.content,
           notCompared: { unreadable: 0, read_failed: 0, over_budget: 0, ...left },
           ...(readFailures ? { readFailures } : {}),
+          ...(readFailuresLeftOut ? { readFailuresLeftOut } : {}),
         },
       }),
     },
@@ -837,6 +839,12 @@ describe('the exit code of a comparison', () => {
       '  --fail-on-drift: exit 3, 3 component(s) both orgs hold were not compared (0 over the ' +
         'budget, 3 whose read failed), and the gate does not pass on what it did not read. ' +
         'The reads failed on Profile in the target: INSUFFICIENT_ACCESS — settle that, then run again.',
+    );
+    // Five are given of the reasons: the others are counted, never passed over.
+    const many = alike({ read_failed: 9 }, ['Profile in the target: INSUFFICIENT_ACCESS'], 2);
+    expect(uncomparedGateLine(many, true)).toContain(
+      'The reads failed on Profile in the target: INSUFFICIENT_ACCESS; and 2 more reason(s) — ' +
+        'settle that, then run again.',
     );
     expect(uncomparedGateLine(alike({ unreadable: 12 }), true)).toBeUndefined();
     expect(uncomparedGateLine(alike({ read_failed: 40 }), false)).toBeUndefined();

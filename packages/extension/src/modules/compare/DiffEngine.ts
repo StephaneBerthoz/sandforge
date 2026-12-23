@@ -181,6 +181,9 @@ export class DiffEngine {
       ...(readFailures.length > 0
         ? { readFailures: readFailures.slice(0, READ_FAILURES_SAID) }
         : {}),
+      ...(readFailures.length > READ_FAILURES_SAID
+        ? { readFailuresLeftOut: readFailures.length - READ_FAILURES_SAID }
+        : {}),
       budget: { ...budget },
     };
   }

@@ -115,6 +115,8 @@ export interface CompareContentCoverage {
    * most: the org's own words, or that it returned nothing. Absent when none was.
    */
   readFailures?: string[];
+  /** How many more reasons there were than {@link readFailures} gives. Absent when it gives them all. */
+  readFailuresLeftOut?: number;
   /**
    * The bound one run reads within: at most `components` from each org, and
    * no read started after `seconds`.

@@ -325,6 +325,17 @@ describe('DiffEngine', () => {
         budget: { components: 500, seconds: 90 },
       });
     });
+
+    it('carries five reasons of failed reads at most, and how many more there were', () => {
+      const why = (n: number) =>
+        Array.from({ length: n }, (_, i) => `Type${i} in the target: INSUFFICIENT_ACCESS`);
+      const of = (n: number) =>
+        engine.computeCoverage([], { components: 500, seconds: 90 }, 0, why(n));
+
+      expect(of(7)).toMatchObject({ readFailures: why(5), readFailuresLeftOut: 2 });
+      expect(of(5)).toMatchObject({ readFailures: why(5) });
+      expect(of(5)).not.toHaveProperty('readFailuresLeftOut');
+    });
   });
 
   describe('determineSeverity', () => {

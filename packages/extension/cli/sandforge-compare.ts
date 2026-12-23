@@ -994,18 +994,21 @@ function uncomparedOf(results: ReadonlyArray<{ op: Sent; answer: PanelAnswer }>)
   overBudget: number;
   readFailed: number;
   readFailures: string[];
+  readFailuresLeftOut: number;
 } {
   let overBudget = 0;
   let readFailed = 0;
   const readFailures: string[] = [];
+  let readFailuresLeftOut = 0;
   for (const { op, answer } of results) {
     if (op !== 'execute' || answer.outcome !== 'answered') continue;
     const content = (answer.message?.payload as Partial<CompareResult> | undefined)?.content;
     overBudget += content?.notCompared.over_budget ?? 0;
     readFailed += content?.notCompared.read_failed ?? 0;
     readFailures.push(...(content?.readFailures ?? []));
+    readFailuresLeftOut += content?.readFailuresLeftOut ?? 0;
   }
-  return { overBudget, readFailed, readFailures };
+  return { overBudget, readFailed, readFailures, readFailuresLeftOut };
 }
 
 /**
@@ -1017,12 +1020,16 @@ export function uncomparedGateLine(
   results: ReadonlyArray<{ op: Sent; answer: PanelAnswer }>,
   failOnDrift: boolean,
 ): string | undefined {
-  const { overBudget, readFailed, readFailures } = uncomparedOf(results);
+  const { overBudget, readFailed, readFailures, readFailuresLeftOut } = uncomparedOf(results);
   if (!failOnDrift || overBudget + readFailed === 0) return undefined;
+  const reasons = [
+    ...readFailures,
+    ...(readFailuresLeftOut > 0 ? [`and ${readFailuresLeftOut} more reason(s)`] : []),
+  ].join('; ');
   const ways = [
     ...(overBudget > 0 ? ['--read-budget reads more of them'] : []),
     ...(readFailures.length > 0
-      ? [`the reads failed on ${readFailures.join('; ')} — settle that, then run again`]
+      ? [`the reads failed on ${reasons} — settle that, then run again`]
       : readFailed > 0
         ? ['a read that failed may pass on a run again']
         : []),
