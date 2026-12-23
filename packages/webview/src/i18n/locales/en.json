@@ -6582,7 +6582,7 @@
   },
   "forgeAsApex": {
     "action": "Save as an Apex test class",
-    "hint": "Writes an Apex test class that creates this record and the records linked to it. It reads the source org alone: no target org is needed, and no org is written to. Every personal field is anonymized.",
+    "hint": "Writes an Apex test class that creates this record and the records linked to it. It reads the source org alone: no target org is needed, and no org is written to. Every field told as personal is anonymized.",
     "needRecord": "Pick a source org and paste a record ID first.",
     "running": "Reading what the clone of this record takes; a dialog asks where to save the class.",
     "cancelled": "Cancelled: no class was written.",
@@ -6593,6 +6593,9 @@
     "notCreated": "Not created, or not all of them: {{objects}}. The top of the class says why.",
     "moreObjects": "The clone stopped before it had looked at every related object: records of others may be missing, and the class does not name them.",
     "asRead": "These fields hold the text of the org as it is. Read them before you commit the class: {{fields}}.",
+    "valuesAsRead": "These picklists, numbers, dates and checkboxes are as the org holds them, and may still tell something about a person, such as a diagnosis or a salary. Read them too before you commit the class: {{fields}}.",
+    "moreFields_one": "{{fields}} and {{count}} more, which the top of the class names",
+    "moreFields_other": "{{fields}} and {{count}} more, which the top of the class names",
     "judgedByName": "How the org classifies the fields of these objects was not read, so their personal fields were found by name alone. Read every value of theirs before you commit the class: {{objects}}.",
     "check": "To check the class in the org, with nothing saved there, run this line from the Salesforce DX project that holds it:"
   },

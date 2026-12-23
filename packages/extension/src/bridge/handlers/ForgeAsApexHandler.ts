@@ -272,6 +272,7 @@ export class ForgeAsApexHandler implements DomainHandler {
       ...(made.moreObjects ? { moreObjects: true as const } : {}),
       judgedByName: made.judgedByName,
       textsAsRead: made.textsAsRead,
+      valuesAsRead: made.valuesAsRead,
       check: modules.apexCheckLine(made.className, this.aliasOf(asked.sourceOrgId)),
     };
   }

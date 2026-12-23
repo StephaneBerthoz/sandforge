@@ -21,7 +21,7 @@ import { loadOrg, makeConn } from '../sfSession.js';
 import { ROWS, rootsSource, sourceConn, sourceId } from '../testing/cloneRootsWorld.js';
 import { endingAs, ranToItsExit, recordWrites } from '../testing/refusalContract.js';
 import { HELP } from './args.js';
-import { asApexArgsOf } from './asApex.js';
+import { asApexArgsOf, asApexLines } from './asApex.js';
 
 let root: string;
 let writes: string[];
@@ -79,7 +79,7 @@ describe('clone --as-apex', () => {
       '<apiVersion>62.0</apiVersion>',
     );
     expect(run.stdout).toContain('3 record(s) of 3 object(s)');
-    expect(run.stdout).toContain('given a fixed text: Case.Subject');
+    expect(run.stdout).toContain('given a fixed value: Case.Subject');
     expect(run.stdout).toContain(
       'sf project deploy start --dry-run --metadata ApexClass:CaseTestSetup ' +
         '--test-level RunSpecifiedTests --tests CaseTestSetup --target-org DEV',
@@ -106,6 +106,35 @@ describe('clone --as-apex', () => {
     });
     expect(JSON.stringify(answer)).not.toContain('Retail case');
     expect(run.code).toBe(0);
+  });
+
+  it('names the picklists it writes as the org holds them, on its line and under --json', async () => {
+    const conn = recordWrites(sourceConn(rootsSource()), writes) as Connection;
+    const describeOf = conn.sobject.bind(conn);
+    conn.sobject = ((name: string) => ({
+      describe: async () => {
+        const answer = await describeOf(name).describe();
+        const picklist = {
+          type: 'picklist',
+          picklistValues: [{ value: 'Sales', label: 'Sales', active: true }],
+        };
+        return {
+          ...answer,
+          fields: answer.fields.map((f) => (f.name === 'Department' ? { ...f, ...picklist } : f)),
+        };
+      },
+    })) as unknown as Connection['sobject'];
+    vi.mocked(makeConn).mockReturnValue(conn);
+    const run = await play(lineFor(ROWS.caseOfRetail, classes(), '--json'));
+    expect(run.code).toBe(0);
+    expect(JSON.parse(run.stdout)).toMatchObject({
+      textsAsRead: ['Account.Industry'],
+      valuesAsRead: ['Contact.Department'],
+    });
+    expect(run.stderr).toMatch(
+      /checkboxes as the org holds them, to read too: Contact\.Department$/m,
+    );
+    expect(run.stderr).toContain('anonymize: on, every field told as personal;');
   });
 
   it('says an object --max kept it from reading whole, on its line, in the class and under --json', async () => {
@@ -177,6 +206,41 @@ describe('clone --as-apex', () => {
     expect(run.code).toBe(2);
     expect(run.stderr).toContain('--upsert');
     expect(loadOrg).not.toHaveBeenCalled();
+  });
+});
+
+describe('the lines a class written ends on', () => {
+  it('names ten of the values as the org holds them, and says where the others are named', () => {
+    const valuesAsRead = Array.from({ length: 14 }, (_, n) => `Case.Field_${n + 1}__c`);
+    const lines = asApexLines(
+      {
+        ok: true,
+        className: 'CaseTestSetup',
+        cls: '',
+        meta: '',
+        objects: [{ objectApiName: 'Case', records: 1 }],
+        leftOut: [],
+        textsReplaced: [],
+        textsAsRead: [],
+        valuesAsRead,
+        judgedByName: [],
+        notCreated: [],
+        moreObjects: false,
+        updates: 0,
+      },
+      'CaseTestSetup.cls',
+      'DEV',
+    );
+    expect(lines).toContain(
+      'picklists, numbers, dates, times and checkboxes as the org holds them, to read too: ' +
+        `${valuesAsRead.slice(0, 10).join(', ')} and 4 more, all named at the top of the class`,
+    );
+  });
+
+  it('says the same of them in its help', () => {
+    const help = HELP.replace(/\s+/g, ' ');
+    expect(help).toContain('Every field told as personal holds a made-up value or none');
+    expect(help).toContain('under --json (textsAsRead, valuesAsRead): read them before you commit');
   });
 });
 

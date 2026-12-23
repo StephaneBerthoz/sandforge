@@ -77,7 +77,15 @@ describe('the personal values of the records a clone read', () => {
     expect(known().is('New')).toBe(false);
   });
 
-  it('keeps nothing of a value that is no text', () => {
+  it('finds a phone number held as a number, in a text or in another number', () => {
+    const values = new PersonalValues();
+    values.add('Contact', { name: 'Mobile_Digits__c', type: 'double' }, 33612345678);
+    expect(values.foundIn('Call back on 06 12 34 56 78')).toBe(true);
+    expect(values.foundIn('612345678')).toBe(true);
+    expect(values.foundIn('612345')).toBe(false);
+  });
+
+  it('keeps nothing of a value that is no text, nor a number long enough to name anyone', () => {
     const values = new PersonalValues();
     values.add('Contact', { name: 'LastName', type: 'string' }, null);
     values.add('Contact', { name: 'Children__c', type: 'double' }, 3);

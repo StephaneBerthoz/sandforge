@@ -6582,7 +6582,7 @@
   },
   "forgeAsApex": {
     "action": "Enregistrer comme classe de test Apex",
-    "hint": "Écrit une classe de test Apex qui crée cet enregistrement et les enregistrements qui lui sont liés. Seule l'org source est lue : aucune org cible n'est nécessaire et rien n'est écrit dans une org. Chaque champ personnel est anonymisé.",
+    "hint": "Écrit une classe de test Apex qui crée cet enregistrement et les enregistrements qui lui sont liés. Seule l'org source est lue : aucune org cible n'est nécessaire et rien n'est écrit dans une org. Chaque champ reconnu comme personnel est anonymisé.",
     "needRecord": "Choisissez d'abord une org source et collez l'ID d'un enregistrement.",
     "running": "Lecture de ce que prend le clone de cet enregistrement ; une boîte de dialogue demande où enregistrer la classe.",
     "cancelled": "Annulé : aucune classe n'a été écrite.",
@@ -6593,6 +6593,9 @@
     "notCreated": "Non créés, ou pas tous : {{objects}}. Le haut de la classe dit pourquoi.",
     "moreObjects": "Le clone s'est arrêté avant d'avoir parcouru tous les objets liés : des enregistrements d'autres objets peuvent manquer, et la classe ne les nomme pas.",
     "asRead": "Ces champs portent le texte de l'org tel quel. Relisez-les avant le commit de la classe : {{fields}}.",
+    "valuesAsRead": "Ces listes de sélection, nombres, dates et cases à cocher portent la valeur de l'org telle quelle, qui peut encore dire quelque chose d'une personne, comme un diagnostic ou un salaire. Relisez-les aussi avant le commit de la classe : {{fields}}.",
+    "moreFields_one": "{{fields}} et {{count}} autre, nommé en haut de la classe",
+    "moreFields_other": "{{fields}} et {{count}} autres, nommés en haut de la classe",
     "judgedByName": "La classification des champs de ces objets par l'org n'a pas été lue : leurs champs personnels ont été reconnus à leur seul nom. Relisez chacune de leurs valeurs avant le commit de la classe : {{objects}}.",
     "check": "Pour vérifier la classe dans l'org sans rien y enregistrer, lancez cette ligne depuis le projet Salesforce DX qui la contient :"
   },

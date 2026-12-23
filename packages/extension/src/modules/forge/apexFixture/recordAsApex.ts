@@ -1,7 +1,7 @@
 /**
  * The Apex test class of one record, from the org that holds it: the clone of
- * the record discovered, read and prepared as a run would, every personal
- * field anonymized, into a rehearsal's writer, which writes nothing, then
+ * the record discovered, read and prepared as a run would, every field told
+ * as personal anonymized, into a rehearsal's writer, which writes nothing, then
  * written as a class (`apexTestClassOf`). The org is read and never written.
  *
  * What the command line (`clone --as-apex`) and Forge's page both do, so that

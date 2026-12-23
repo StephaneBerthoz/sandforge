@@ -126,6 +126,7 @@ describe('ForgeAsApexHandler', () => {
         notCreated: [],
         judgedByName: [],
         textsAsRead: ['Account.Site', 'Case.Subject'],
+        valuesAsRead: ['Case.Status'],
         check:
           'sf project deploy start --dry-run --metadata ApexClass:CaseTestSetup ' +
           '--test-level RunSpecifiedTests --tests CaseTestSetup --target-org DEV',

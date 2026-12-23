@@ -837,6 +837,11 @@ export interface ForgeRecordAsApexResponse extends BaseMessage {
         judgedByName: string[];
         /** The fields whose one-line text is as the org holds it, to read before a commit. */
         textsAsRead: string[];
+        /**
+         * The fields whose picklist, number, date, time or checkbox is as the
+         * org holds it, to read before a commit.
+         */
+        valuesAsRead: string[];
         /** The line that checks the class in the org, nothing saved. */
         check: string;
       }

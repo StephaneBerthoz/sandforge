@@ -909,27 +909,33 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
 ${orgReactionHelp()}
 
 Write an Apex test class of a record, in place of --target:
-  --as-apex <dir>        write <dir>/<Object>TestSetup.cls and its -meta.xml, or
-                         the class of a file named, <dir>/MyCase.cls: a
+  --as-apex <dir>        write <dir>/<Object>TestSetup.cls and its -meta.xml,
+                         or the class of a file named, <dir>/MyCase.cls: a
                          @TestSetup method that creates the record and what its
                          clone takes, parents first, and a test method that
                          checks they are there. --source is read, no org is
-                         written to. Every personal field holds a made-up value
-                         or none, every text area and web address a fixed one,
-                         and a one-line text a personal value of the records
-                         read is found in a fixed one too. The other one-line
-                         texts are as the org holds them: read them before you
-                         commit the class. A personal field not anonymized, no
-                         class is written (APEX_NOT_ANONYMIZED), exit 1. A
-                         lookup to a record the class does not create is left
-                         out and named at the top of the class, as are the
-                         records left out or not read; a field that must name
-                         one, no class is written (APEX_REQUIRED_RECORD), exit
-                         1, nor past 200 records (APEX_TOO_MANY_RECORDS), exit
-                         2. --depth is direct by default, and custom with
-                         --custom-depth <n>, 10 at most. No file is written
-                         over. Prints the sf line that checks the class in the
-                         org, nothing saved
+                         written to. Every field told as personal holds a
+                         made-up value or none, every text area and web address
+                         a fixed one, and a one-line text a personal value of
+                         the records read is found in a fixed one too. A
+                         number, a date or a picklist that holds one is left
+                         out; one the record cannot go without holds a fixed
+                         value, and such a picklist keeps its own. The other
+                         one-line texts, picklists, numbers, dates and
+                         checkboxes are as the org holds them, personal or not,
+                         and named at the top of the class and under --json
+                         (textsAsRead, valuesAsRead): read them before you
+                         commit it. A personal field not anonymized, no class
+                         is written (APEX_NOT_ANONYMIZED), exit 1. A lookup to
+                         a record the class does not create is left out and
+                         named at the top of the class, as are the records left
+                         out or not read; a field that must name one, no class
+                         is written (APEX_REQUIRED_RECORD), exit 1, nor past
+                         200 records (APEX_TOO_MANY_RECORDS), exit 2. --depth
+                         is direct by default, and custom with --custom-depth
+                         <n>, 10 at most. No file is written over. Prints the
+                         sf line that checks the class in the org, nothing
+                         saved
 
 Remove what a run created:
   --remove <file>        the summary a run printed with --json, saved to a file,

@@ -145,6 +145,112 @@ describe('the Apex test class of a record of an org', () => {
     return reads;
   }
 
+  /** The org of the case, the case holding fields of the org's own besides. */
+  function caseWithFields(held: ReadonlyArray<[FieldInfo, unknown]>): ForgeExecutorDeps {
+    const reads = caseHolding(Object.fromEntries(held.map(([f, value]) => [f.name, value])));
+    const { describeFields } = reads;
+    reads.describeFields = async (org, object) => [
+      ...(await describeFields(org, object)),
+      ...(object === 'Case' ? held.map(([f]) => f) : []),
+    ];
+    return reads;
+  }
+
+  it('leaves out a number, a list value or a date that holds a personal value of the records read', async () => {
+    const held: Array<[FieldInfo, unknown]> = [
+      [field('Badge__c', { type: 'double' }), 33612345678],
+      [field('Line__c', { type: 'double' }), 612345678],
+      [field('Since__c', { type: 'double' }), 9021984],
+      [field('Adviser__c', { type: 'picklist' }), 'Garnier (VIP)'],
+      [field('Followed_By__c', { type: 'multipicklist' }), 'Support;Garnier (VIP)'],
+      // Midnight of the birthdate, as an org east of Greenwich holds it.
+      [field('First_Day__c', { type: 'datetime' }), '1984-02-08T23:00:00.000+0000'],
+    ];
+    const result = written(await classOf(caseWithFields(held)));
+    for (const [{ name }] of held) {
+      expect(result.cls).not.toContain(`${name} = `);
+      expect(result.leftOut).toContainEqual({
+        objectApiName: 'Case',
+        field: name,
+        records: 1,
+        why: 'personal',
+      });
+      expect(result.valuesAsRead).not.toContain(`Case.${name}`);
+    }
+    expect(result.cls).not.toMatch(/612345678|9021984|Garnier|1984/);
+  });
+
+  it('writes 0 for such a number the record cannot go without, and keeps such a list value to be read', async () => {
+    const required = { nillable: false };
+    const result = written(
+      await classOf(
+        caseWithFields([
+          [field('Badge__c', { type: 'double', ...required }), 33612345678],
+          [field('Line__c', { type: 'int', ...required }), 612345678],
+          [field('Key__c', { type: 'double', externalId: true, ...required }), 612345678],
+          [field('Adviser__c', { type: 'picklist', ...required }), 'Garnier (VIP)'],
+        ]),
+      ),
+    );
+    expect(result.cls).toContain('Badge__c = 0.0');
+    expect(result.cls).toContain('Line__c = 0,');
+    // One number for every record would be a duplicate in a field held unique.
+    expect(result.cls).toMatch(/Key__c = [1-9]\d*\.0/);
+    expect(result.cls).not.toContain('612345678');
+    expect(result.textsReplaced).toEqual(
+      expect.arrayContaining(['Case.Badge__c', 'Case.Key__c', 'Case.Line__c']),
+    );
+    expect(result.cls).toContain("Adviser__c = 'Garnier (VIP)'");
+    expect(result.valuesAsRead).toEqual(['Case.Adviser__c', 'Case.Status']);
+  });
+
+  it('names every list value, number, date and checkbox it writes as the org holds it', async () => {
+    const result = written(
+      await classOf(
+        caseWithFields([
+          [field('Allergies__c', { type: 'multipicklist' }), 'Penicillin;Latex'],
+          [field('Monthly_Salary__c', { type: 'currency' }), 3215.4],
+          [field('Visits__c', { type: 'int' }), 3],
+          [field('Hospital_Stay__c', { type: 'date' }), '2025-03-14'],
+          [field('Seen_At__c', { type: 'datetime' }), '2025-03-14T08:00:00.000+0000'],
+          [field('Rounds_At__c', { type: 'time' }), '08:00:00.000Z'],
+          [field('On_Sick_Leave__c', { type: 'boolean' }), true],
+        ]),
+      ),
+    );
+    const fields = [
+      'Case.Allergies__c',
+      'Case.Hospital_Stay__c',
+      'Case.Monthly_Salary__c',
+      'Case.On_Sick_Leave__c',
+      'Case.Rounds_At__c',
+      'Case.Seen_At__c',
+      'Case.Status',
+      'Case.Visits__c',
+    ];
+    expect(result.cls).toContain('Monthly_Salary__c = 3215.4');
+    expect(result.valuesAsRead).toEqual(fields);
+    expect(result.textsAsRead).toEqual(['Account.Site', 'Case.Subject']);
+    const top = result.cls.slice(0, result.cls.indexOf('@IsTest'));
+    expect(top).toContain(`//   ${fields.join(', ')}\n`);
+    expect(top).toMatch(/Read them too before you commit the class\./);
+    // It promises what was done: a field no rule told as personal is as the org holds it.
+    expect(top).toMatch(/every field told as\n\/\/ personal holds a made-up value or none/);
+    expect(top).not.toContain('every personal field');
+  });
+
+  it('names no checkbox the clone unticked as one the org holds so', async () => {
+    const reads = caseWithFields([[field('Has_Disability__c', { type: 'boolean' }), true]]);
+    const nodes = CASE_GRAPH.nodes.map((n) =>
+      n.objectApiName === 'Case'
+        ? { ...n, anonymizeFields: [...n.anonymizeFields, 'Has_Disability__c'] }
+        : n,
+    );
+    const result = written(await classOf(reads, { graph: { ...CASE_GRAPH, nodes } }));
+    expect(result.cls).toContain('Has_Disability__c = false');
+    expect(result.valuesAsRead).toEqual(['Case.Status']);
+  });
+
   it('leaves out an Id of fifteen characters kept as a text, as it does one of eighteen', async () => {
     const held = CASE.slice(0, 15);
     const result = written(await classOf(caseHolding({ Origin_Record__c: held })));

@@ -36,6 +36,7 @@ const SAVED = {
   notCreated: ['Task'],
   judgedByName: ['Case', 'Product2'],
   textsAsRead: ['Case.Subject'],
+  valuesAsRead: ['Case.Hospital_Stay__c', 'Case.Status'],
   check: CHECK,
 };
 
@@ -79,7 +80,8 @@ describe('ForgeRecordAsApex', () => {
     render(draw({ depth: 'custom', customDepth: 2, maxRecordsPerObject: 10 }));
     expect(button().textContent).toBe('Save as an Apex test class');
     expect(screen.getByTestId('forge-as-apex-hint').textContent).toContain(
-      'no target org is needed, and no org is written to. Every personal field is anonymized.',
+      'no target org is needed, and no org is written to. ' +
+        'Every field told as personal is anonymized.',
     );
     fireEvent.click(button());
     expect(sent().map((m) => m.payload)).toEqual([
@@ -118,12 +120,32 @@ describe('ForgeRecordAsApex', () => {
     );
     expect(screen.queryByTestId('forge-as-apex-more-objects')).toBeNull();
     expect(screen.getByTestId('forge-as-apex-as-read').textContent).toContain('Case.Subject');
+    expect(screen.getByTestId('forge-as-apex-values-as-read').textContent).toMatch(
+      /are as the org holds them.*before you commit the class: Case\.Hospital_Stay__c, Case\.Status\.$/,
+    );
     expect(screen.getByTestId('forge-as-apex-by-name').textContent).toMatch(
       /found by name alone.*before you commit the class: Case, Product2\./,
     );
     expect(screen.getByTestId('forge-as-apex-check').textContent).toBe(CHECK);
     expect(button().disabled).toBe(false);
     expect(screen.queryByTestId('forge-as-apex-cancel')).toBeNull();
+  });
+
+  it('names ten of the values as the org holds them, and counts those the class names besides', () => {
+    render(draw());
+    fireEvent.click(button());
+    const valuesAsRead = Array.from({ length: 14 }, (_, n) => `Case.Field_${n + 1}__c`);
+    answer('forge:record-as-apex:response', { ...SAVED, valuesAsRead });
+    const said = screen.getByTestId('forge-as-apex-values-as-read').textContent;
+    expect(said).toContain('Case.Field_10__c and 4 more, which the top of the class names.');
+    expect(said).not.toContain('Case.Field_11__c');
+  });
+
+  it('says nothing of such values when the class holds none', () => {
+    render(draw());
+    fireEvent.click(button());
+    answer('forge:record-as-apex:response', { ...SAVED, valuesAsRead: [] });
+    expect(screen.queryByTestId('forge-as-apex-values-as-read')).toBeNull();
   });
 
   it('says a clone that stopped before every related object', () => {

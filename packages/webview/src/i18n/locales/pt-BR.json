@@ -6582,7 +6582,7 @@
   },
   "forgeAsApex": {
     "action": "Salvar como classe de teste Apex",
-    "hint": "Escreve uma classe de teste Apex que cria este registro e os registros vinculados a ele. Só a org de origem é lida: nenhuma org de destino é necessária e nada é gravado em uma org. Cada campo pessoal é anonimizado.",
+    "hint": "Escreve uma classe de teste Apex que cria este registro e os registros vinculados a ele. Só a org de origem é lida: nenhuma org de destino é necessária e nada é gravado em uma org. Cada campo reconhecido como pessoal é anonimizado.",
     "needRecord": "Escolha primeiro uma org de origem e cole o ID de um registro.",
     "running": "Lendo o que o clone deste registro leva; uma caixa de diálogo pergunta onde salvar a classe.",
     "cancelled": "Cancelado: nenhuma classe foi escrita.",
@@ -6593,6 +6593,9 @@
     "notCreated": "Não criados, ou não todos: {{objects}}. O início da classe diz por quê.",
     "moreObjects": "O clone parou antes de percorrer todos os objetos relacionados: registros de outros objetos podem faltar, e a classe não os nomeia.",
     "asRead": "Estes campos trazem o texto da org como está. Leia-os antes de fazer commit da classe: {{fields}}.",
+    "valuesAsRead": "Estas listas de opções, números, datas e caixas de seleção trazem o valor da org como está, que ainda pode dizer algo sobre uma pessoa, como um diagnóstico ou um salário. Leia-os também antes de fazer commit da classe: {{fields}}.",
+    "moreFields_one": "{{fields}} e mais {{count}}, que o início da classe nomeia",
+    "moreFields_other": "{{fields}} e mais {{count}}, que o início da classe nomeia",
     "judgedByName": "Não foi lido como a org classifica os campos destes objetos: os campos pessoais deles foram reconhecidos só pelo nome. Leia cada um dos valores deles antes de fazer commit da classe: {{objects}}.",
     "check": "Para verificar a classe na org sem salvar nada nela, execute esta linha a partir do projeto Salesforce DX que a contém:"
   },

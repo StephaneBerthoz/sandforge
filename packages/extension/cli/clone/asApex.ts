@@ -3,7 +3,7 @@
  * `sandforge clone --record <id> --source <alias> --as-apex <dir>`: the Apex
  * test class of a clone of one record, written to `<dir>`. The record and
  * what its clone takes are read from the one org and prepared as a run
- * prepares them, every personal field anonymized, into a writer that keeps
+ * prepares them, every field told as personal anonymized, into a writer that keeps
  * the rows; nothing is written to the org.
  *
  * In a module of its own so that the clone does not grow; `sandforge-clone.ts`
@@ -77,6 +77,9 @@ const ON_THIS_LINE: Partial<Record<ApexTestClassRefused['code'], string>> = {
   APEX_REQUIRED_RECORD: '--depth full, or --record <id> with the Id of the record it names',
   APEX_NOT_ANONYMIZED: '--depth direct, or --record <id> with the Id of another record',
 };
+
+/** The most fields named on a line of the terminal: the class and --json name them all. */
+const FIELDS_NAMED = 10;
 
 /** The most levels discovery walks from a record, whatever it is asked for. */
 const MOST_LEVELS = 10;
@@ -177,7 +180,8 @@ export function asApexLines(
   source: string,
 ): string[] {
   const records = written.objects.reduce((sum, o) => sum + o.records, 0);
-  const { leftOut, textsReplaced, textsAsRead, judgedByName, moreObjects } = written;
+  const { leftOut, textsReplaced, textsAsRead, valuesAsRead, judgedByName, moreObjects } = written;
+  const more = valuesAsRead.length - FIELDS_NAMED;
   const notCreated = new Set(written.notCreated.map((o) => o.objectApiName));
   return [
     `wrote ${clsPath} and its -meta.xml: ${records} record(s) of ${written.objects.length} object(s)`,
@@ -193,9 +197,16 @@ export function asApexLines(
     ...(moreObjects
       ? ['the clone stopped looking for related objects: records of others may be missing']
       : []),
-    ...(textsReplaced.length > 0 ? [`given a fixed text: ${textsReplaced.join(', ')}`] : []),
+    ...(textsReplaced.length > 0 ? [`given a fixed value: ${textsReplaced.join(', ')}`] : []),
     ...(textsAsRead.length > 0
       ? [`as the org holds them, to read before you commit: ${textsAsRead.join(', ')}`]
+      : []),
+    ...(valuesAsRead.length > 0
+      ? [
+          'picklists, numbers, dates, times and checkboxes as the org holds them, to read too: ' +
+            valuesAsRead.slice(0, FIELDS_NAMED).join(', ') +
+            (more > 0 ? ` and ${more} more, all named at the top of the class` : ''),
+        ]
       : []),
     ...(judgedByName.length > 0
       ? [
@@ -266,6 +277,7 @@ export async function asApexMain(argv: string[]): Promise<void> {
             ...(result.moreObjects ? { moreObjects: true } : {}),
             textsReplaced: result.textsReplaced,
             textsAsRead: result.textsAsRead,
+            valuesAsRead: result.valuesAsRead,
             judgedByName: result.judgedByName,
             updates: result.updates,
             check: apexCheckLine(result.className, args.source),
@@ -291,7 +303,7 @@ export async function asApexMain(argv: string[]): Promise<void> {
   };
 
   say(`sandforge clone  --as-apex  ${args.source}  --record ${args.record}`);
-  say('anonymize: on, every personal field; nothing is written to the org');
+  say('anonymize: on, every field told as personal; nothing is written to the org');
   const org = args.source;
   const conn = makeConn(await loadOrg(org));
   const describe = describeOnce(async (_org, name) => conn.sobject(name).describe());

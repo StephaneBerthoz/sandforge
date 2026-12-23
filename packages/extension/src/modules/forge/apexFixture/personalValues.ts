@@ -68,6 +68,11 @@ export class PersonalValues {
    * kept: it names nobody, and an org's lists hold it for other uses.
    */
   add(objectApiName: string, field: { name: string; type?: string }, value: unknown): void {
+    // A phone kept as a number: told by its last digits, as one kept as a text is.
+    if (typeof value === 'number') {
+      for (const number of numbersOf(String(value))) this.numbers.add(number);
+      return;
+    }
     if (typeof value !== 'string' || LISTED_ADDRESS_PART.test(field.name)) return;
     const type = field.type ?? '';
     const kind = everythingKindOf(objectApiName, { name: field.name, type });
@@ -92,6 +97,15 @@ export class PersonalValues {
         if (word.length >= SHORTEST_NAME_WORD) this.values.add(word);
       }
     }
+  }
+
+  /**
+   * Whether a number holds one of the values: as it is written, or with the
+   * zero no number starts with, which a birthdate or a postal code lost in it.
+   */
+  inNumber(value: unknown): boolean {
+    const written = String(value).trim();
+    return this.foundIn(written) || this.foundIn(`0${written}`);
   }
 
   /** Whether `text` is one of the values, or a date or a number written as one of them is. */

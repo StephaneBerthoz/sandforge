@@ -18,6 +18,9 @@ import { cn } from '../../theme';
 /** The save dialog waits on a person, and a deep clone is read after it. */
 const SAVE_THE_CLASS_MS = 1_800_000;
 
+/** The most fields the page names in one sentence: the top of the class names them all. */
+const FIELDS_NAMED = 10;
+
 /** Props of {@link ForgeRecordAsApex}. */
 export interface ForgeRecordAsApexProps {
   sourceOrg: SalesforceOrg | undefined;
@@ -38,6 +41,12 @@ const SavedClass: React.FC<{
   const { t } = useTranslation();
   const records = t('common.recordCount', { count: saved.records });
   const objects = t('common.objectCount', { count: saved.objects });
+  const firstValues = saved.valuesAsRead.slice(0, FIELDS_NAMED).join(', ');
+  const moreValues = saved.valuesAsRead.length - FIELDS_NAMED;
+  const values =
+    moreValues > 0
+      ? t('forgeAsApex.moreFields', { fields: firstValues, count: moreValues })
+      : firstValues;
   const unaliased = sourceOrg !== undefined && aliasWordOf(sourceOrg) === ALIAS_PLACEHOLDER;
   return (
     <div
@@ -59,6 +68,11 @@ const SavedClass: React.FC<{
       {saved.textsAsRead.length > 0 && (
         <p className="break-words" data-testid="forge-as-apex-as-read">
           {t('forgeAsApex.asRead', { fields: saved.textsAsRead.join(', ') })}
+        </p>
+      )}
+      {saved.valuesAsRead.length > 0 && (
+        <p className="break-words" data-testid="forge-as-apex-values-as-read">
+          {t('forgeAsApex.valuesAsRead', { fields: values })}
         </p>
       )}
       {saved.judgedByName.length > 0 && (
@@ -88,7 +102,7 @@ const SavedClass: React.FC<{
  * Save as an Apex test class, among the other ways to start from a record:
  * the class whose set-up creates the record and what its clone takes, read
  * from the source org alone. The one way with no target org to pick, since no
- * org is written to; every personal field is anonymized, whatever the form's
+ * org is written to; every field told as personal is anonymized, whatever the form's
  * own anonymization says. The extension asks where to save the class, by
  * default where the project open in VS Code keeps its classes, and opens it.
  */

@@ -281,7 +281,7 @@ describe('the Apex test class of a clone of one record', () => {
     expect(result.cls).toContain(`            Description = '${APEX_TEXT_LITERAL}'`);
     expect(result.cls).not.toContain('Garnier');
     expect(result.textsReplaced).toEqual(['Case.Description']);
-    expect(result.cls).toContain('// Fixed text in place of: Case.Description.');
+    expect(result.cls).toContain('// Fixed value in place of: Case.Description.');
   });
 
   it('cuts the fixed text to a text area shorter than it', () => {

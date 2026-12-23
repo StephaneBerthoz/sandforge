@@ -67,7 +67,7 @@ export interface ApexTestClassInput {
    * placeholder of the contact the platform writes with a person account.
    */
   personContactOf?: (value: unknown) => RehearsedRow | undefined;
-  /** The personal values of the records read, looked for in every text of the class. */
+  /** The personal values of the records read, looked for in every value of the class. */
   personal: PersonalValues;
   /**
    * The key prefixes of the objects the clone read: they tell an Id of fifteen
@@ -75,8 +75,8 @@ export interface ApexTestClassInput {
    */
   keyPrefixes?: ReadonlySet<string>;
   /**
-   * Per object, the fields the clone wrote a made-up value in: the other
-   * one-line texts are the org's own, which the header lists to be read.
+   * Per object, the fields the clone wrote a made-up value in: the others
+   * hold the org's own values, which the header lists to be read.
    */
   anonymized?: ReadonlyMap<string, ReadonlySet<string>>;
   /** The fields the clone itself left out of its rows, as many times as rows. */
@@ -152,10 +152,15 @@ export interface ApexTestClassWritten {
   objects: Array<{ objectApiName: string; records: number }>;
   /** The fields left out, by object then field. */
   leftOut: ApexLeftOut[];
-  /** The texts written with a fixed value in place of the record's, as `Object.Field`. */
+  /** The fields written with a fixed value in place of the record's, as `Object.Field`. */
   textsReplaced: string[];
   /** The one-line texts written as the org holds them, as `Object.Field`: to read before a commit. */
   textsAsRead: string[];
+  /**
+   * The picklists, numbers, dates, times and checkboxes written as the org
+   * holds them, as `Object.Field`: to read before a commit.
+   */
+  valuesAsRead: string[];
   /** The objects whose personal fields were told by their names alone: to read before a commit. */
   judgedByName: string[];
   /** The records of the clone the class does not create. */
@@ -271,6 +276,18 @@ function apexDateOrTime(value: unknown, type: string): string | undefined {
   );
 }
 
+/**
+ * The days a date or a date and time may stand for: that of a time in UTC, and
+ * the next where the org's own day started before it does in UTC.
+ */
+function daysOf(value: unknown, type: string): string[] {
+  if (typeof value !== 'string') return [];
+  if (type === 'date') return [value];
+  const at = new Date(value.replace(/([+-]\d{2})(\d{2})$/, '$1:$2')).getTime();
+  if (Number.isNaN(at)) return [value.slice(0, 10)];
+  return [0, 14].map((hours) => new Date(at + hours * 3_600_000).toISOString().slice(0, 10));
+}
+
 /** Types a class writes nothing of: a file's body, an address read whole, a value of no shape. */
 const NOT_WRITTEN_TYPES = new Set(['base64', 'address', 'location', 'anyType', 'complexvalue']);
 
@@ -313,12 +330,17 @@ const givenTheTester = (field: string, f: ApexFieldFacts | undefined): boolean =
 const MASTER_RECORD_TYPE = /^012000000000000/;
 
 /**
- * What a value becomes in the class: an expression — `text`, when it is a
- * one-line text: a fixed one, or the org's own —, nothing, or a reason it is
+ * Where an expression's value comes from, when the header says it: a fixed
+ * one, or the org's own, a one-line text or a value of another type.
+ */
+type ValueFrom = 'fixed' | 'asRead' | 'valueAsRead';
+
+/**
+ * What a value becomes in the class: an expression, nothing, or a reason it is
  * left out.
  */
 type Written =
-  | { expr: string; after?: RehearsedRow; text?: 'fixed' | 'asRead' }
+  | { expr: string; after?: RehearsedRow; text?: ValueFrom }
   | { skip: true }
   | { leftOut: ApexLeftOutWhy; required: boolean };
 
@@ -423,6 +445,9 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
   }
 
   const { personal } = input;
+  /** Whether the clone wrote a value of its own in the field. */
+  const madeUp = (objectApiName: string, f: ApexFieldFacts | undefined): boolean =>
+    f !== undefined && input.anonymized?.get(objectApiName)?.has(f.name) === true;
   /** A text of one line: the org's own, or a fixed one when it holds a personal value or an Id. */
   const oneLineText = (
     row: RehearsedRow,
@@ -438,8 +463,8 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     // Encrypted at rest, or masked to whoever read it: not for a repository.
     if (type === 'encryptedstring') return fixed(APEX_TEXT_LITERAL);
     if (!personal.foundIn(value) && !holdsOrgId(value)) {
-      const madeUp = f !== undefined && input.anonymized?.get(row.objectApiName)?.has(f.name);
-      return { expr: apexString(value), ...(madeUp ? {} : { text: 'asRead' as const }) };
+      const own = !madeUp(row.objectApiName, f);
+      return { expr: apexString(value), ...(own ? { text: 'asRead' as const } : {}) };
     }
     const name = varOf.get(row.seq) ?? '';
     if (type === 'email') return fixed(`${name}@example.invalid`);
@@ -502,37 +527,43 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
       const max = f?.length && f.length > 0 ? f.length : APEX_TEXT_LITERAL.length;
       return { expr: apexString(APEX_TEXT_LITERAL.slice(0, max)), text: 'fixed' };
     }
+    /** A value of a type of its own: the clone's, or the org's, which the header names. */
+    const typed = (expr: string | undefined): Written => {
+      if (expr === undefined) return { leftOut: 'notWritten', required: false };
+      return madeUp(objectApiName, f) ? { expr } : { expr, text: 'valueAsRead' };
+    };
     if (type === 'boolean' || typeof value === 'boolean') {
-      return { expr: value === true || value === 'true' ? 'true' : 'false' };
+      return typed(value === true || value === 'true' ? 'true' : 'false');
     }
-    if (['int', 'long', 'double', 'currency', 'percent'].includes(type)) {
-      const expr = apexNumber(value, type);
-      return expr ? { expr } : { leftOut: 'notWritten', required: false };
-    }
-    // The day a contact was born, or the city they live in, held by a field no
-    // rule names. A value picked in a list is one of the org's own words: it
-    // stays where the record cannot go without one.
-    if (
-      typeof value === 'string' &&
-      ['date', 'datetime', 'picklist', 'multipicklist'].includes(type) &&
-      personal.is(type === 'datetime' ? value.slice(0, 10) : value)
-    ) {
-      if (!isRequired(f)) return { leftOut: 'personal', required: false };
-      if (type === 'date') return { expr: 'Date.newInstance(2000, 1, 1)', text: 'fixed' };
-      if (type === 'datetime') {
-        return { expr: 'DateTime.newInstanceGmt(2000, 1, 1, 0, 0, 0)', text: 'fixed' };
+    const number = ['int', 'long', 'double', 'currency', 'percent'].includes(type);
+    if (number || typeof value === 'number') {
+      const numberType = number ? type : 'double';
+      // The mobile of a contact, or their birthdate, kept as a number.
+      if (personal.inNumber(value)) {
+        if (!isRequired(f)) return { leftOut: 'personal', required: false };
+        const fixed = f?.unique === true || f?.externalId === true ? row.seq + 1 : 0;
+        return { expr: apexNumber(fixed, numberType) ?? '0', text: 'fixed' };
       }
+      return typed(apexNumber(value, numberType));
     }
+    // The day a contact was born, held by a field no rule names.
     if (type === 'date' || type === 'datetime' || type === 'time') {
-      const expr = apexDateOrTime(value, type);
-      return expr ? { expr } : { leftOut: 'notWritten', required: false };
-    }
-    if (typeof value === 'number') {
-      const expr = apexNumber(value, 'double');
-      return expr ? { expr } : { leftOut: 'notWritten', required: false };
+      if (type !== 'time' && daysOf(value, type).some((day) => personal.is(day))) {
+        if (!isRequired(f)) return { leftOut: 'personal', required: false };
+        return type === 'date'
+          ? { expr: 'Date.newInstance(2000, 1, 1)', text: 'fixed' }
+          : { expr: 'DateTime.newInstanceGmt(2000, 1, 1, 0, 0, 0)', text: 'fixed' };
+      }
+      return typed(apexDateOrTime(value, type));
     }
     if (typeof value !== 'string') return { leftOut: 'notWritten', required: false };
-    if (type === 'picklist' || type === 'multipicklist') return { expr: apexString(value) };
+    if (type === 'picklist' || type === 'multipicklist') {
+      if (!personal.foundIn(value)) return typed(apexString(value));
+      // The org takes none but the words of its list: one the record cannot go
+      // without stays, and is named to be read.
+      if (!isRequired(f)) return { leftOut: 'personal', required: false };
+      return { expr: apexString(value), text: 'valueAsRead' };
+    }
     // The Id of a record kept as a text: no test sees the record, and it is the org's.
     if (
       canonicalRecordId(value) !== undefined &&
@@ -553,8 +584,10 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
   const required = new Set<string>();
   const texts = new Set<string>();
   const asRead = new Set<string>();
-  const noteText = (objectApiName: string, field: string, text?: 'fixed' | 'asRead'): void => {
-    if (text !== undefined) (text === 'fixed' ? texts : asRead).add(`${objectApiName}.${field}`);
+  const valuesAsRead = new Set<string>();
+  const saidIn = { fixed: texts, asRead, valueAsRead: valuesAsRead };
+  const noteText = (objectApiName: string, field: string, text?: ValueFrom): void => {
+    if (text !== undefined) saidIn[text].add(`${objectApiName}.${field}`);
   };
   for (const { objectApiName, field, why } of input.leftOutOfRows ?? []) {
     if (why === 'orgRecord' && isRequired(factsOf(objectApiName, field))) {
@@ -704,6 +737,7 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     ...headerOf(input, objects, left, notCreated, {
       fixed: [...texts].sort(),
       asRead: [...asRead].sort(),
+      valuesAsRead: [...valuesAsRead].sort(),
       keys: keysOf(rows, factsOf, texts),
     }),
     '@IsTest',
@@ -741,6 +775,7 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     leftOut: left,
     textsReplaced: [...texts].sort(),
     textsAsRead: [...asRead].sort(),
+    valuesAsRead: [...valuesAsRead].sort(),
     judgedByName: [...(input.judgedByName ?? [])],
     notCreated,
     moreObjects: input.stoppedAtObjects !== undefined,
@@ -818,12 +853,12 @@ function headerOf(
   objects: ReadonlyArray<{ objectApiName: string; records: number }>,
   leftOut: readonly ApexLeftOut[],
   notCreated: readonly ApexNotCreated[],
-  texts: { fixed: readonly string[]; asRead: readonly string[]; keys: readonly string[] },
+  texts: Record<'fixed' | 'asRead' | 'valuesAsRead' | 'keys', readonly string[]>,
 ): string[] {
   const lines = [
-    '// Test data made by SandForge from one record of an org, anonymized: every personal field',
-    '// holds a made-up value or none, every text area a fixed text. A test sees none of the',
-    "// org's records: this class creates its own in @TestSetup, and every test method of the",
+    '// Test data made by SandForge from one record of an org, anonymized: every field told as',
+    '// personal holds a made-up value or none, every text area a fixed text. A test sees none of',
+    "// the org's records: this class creates its own in @TestSetup, and every test method of the",
     '// class reads them.',
     '//',
     `// Creates: ${objects.map((o) => `${o.records} ${o.objectApiName}`).join(', ')}.`,
@@ -844,13 +879,25 @@ function headerOf(
       );
     }
   }
-  if (texts.fixed.length > 0) lines.push(`// Fixed text in place of: ${texts.fixed.join(', ')}.`);
+  if (texts.fixed.length > 0) lines.push(`// Fixed value in place of: ${texts.fixed.join(', ')}.`);
   if (texts.asRead.length > 0) {
     lines.push(
       `// As the org holds them: ${texts.asRead.join(', ')}.`,
       '// The names, addresses, emails and phones of the records read were looked for in them, and a',
       '// text one was found in was replaced. One written another way, or of anyone else, stays: read',
       '// these fields before you commit the class.',
+    );
+  }
+  if (texts.valuesAsRead.length > 0) {
+    lines.push('// Picklists, numbers, dates, times and checkboxes as the org holds them:');
+    for (const { objectApiName } of objects) {
+      const own = texts.valuesAsRead.filter((name) => name.startsWith(`${objectApiName}.`));
+      if (own.length > 0) lines.push(`//   ${own.join(', ')}`);
+    }
+    lines.push(
+      '// Nothing told these fields as personal, and one may still be: a diagnosis, a salary, a sick',
+      '// leave. A picklist the record cannot go without keeps its value, even one that holds a name',
+      '// of the records read. Read them too before you commit the class.',
     );
   }
   if (judgedByName.length > 0) {
