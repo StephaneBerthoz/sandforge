@@ -49,6 +49,45 @@ describe('largeOrg', () => {
     ).toEqual([{ axisValue: 'Phone' }, { axisValue: 'Web' }]);
   });
 
+  it('pages by id as an org does, each page past the last id of the one before, to an end', () => {
+    const org = largeOrg({ cases: 7 });
+    const every = Array.from({ length: 7 }, (_, i) => fakeId(org, 'Case', i + 1));
+
+    const pages: string[][] = [];
+    let after = '';
+    // Four asks at most: a bound the org did not read would answer the first page for ever.
+    for (let i = 0; i < 4; i++) {
+      const past = after ? `WHERE Id > '${after}' ` : '';
+      const page = answerQuery(org, `SELECT Id FROM Case ${past}ORDER BY Id ASC LIMIT 3`);
+      if (page.records.length === 0) break;
+      pages.push(page.records.map((r) => String(r.Id)));
+      after = pages.at(-1)?.at(-1) ?? '';
+    }
+    expect(pages).toEqual([every.slice(0, 3), every.slice(3, 6), every.slice(6)]);
+
+    const ids = (where: string) =>
+      answerQuery(org, `SELECT Id FROM Case WHERE ${where}`).records.map((r) => r.Id);
+    expect(ids(`Id >= '${every[4]}'`)).toEqual(every.slice(4));
+    expect(ids(`Id < '${every[1]}'`)).toEqual([every[0]]);
+    expect(ids(`Id <= '${every[1]}' AND CreatedDate > 2030-01-01T00:00:00Z`)).toEqual(
+      every.slice(0, 2),
+    );
+  });
+
+  it('answers FIELDS(ALL) with every field of the object, and refuses it past two hundred rows as an org does', () => {
+    const org = largeOrg();
+    const fields = describeOf(org, 'Account').fields.map((f) => f.name);
+
+    const [row] = answerQuery(org, 'SELECT FIELDS(ALL) FROM Account LIMIT 200').records;
+    expect(Object.keys(row ?? {}).sort()).toEqual([...fields].sort());
+    expect(row).toMatchObject({ Id: fakeId(org, 'Account', 1), Name: 'Account 1', Phone: null });
+    for (const bound of ['', ' LIMIT 201']) {
+      expect(() => answerQuery(org, `SELECT FIELDS(ALL) FROM Account${bound}`)).toThrow(
+        /FIELDS function must have a LIMIT of at most 200/,
+      );
+    }
+  });
+
   it('lists the children of an object off every other object’s lookups', () => {
     const org = largeOrg();
 

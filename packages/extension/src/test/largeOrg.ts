@@ -15,9 +15,10 @@
  * The connection answers what the scanners, the discovery, the extraction
  * and the selection ask — describes, the global describe, counts, scoped
  * reads and grouped values — and reads its WHERE clauses leniently: the
- * equality and IN terms it can test are tested, any other term (a date bound)
- * holds. What matters to the tests built on it is how many calls a step makes
- * and which records it reaches. A read answers the fields it names, and a
+ * equality and IN terms it can test are tested, and the bounds on `Id` a read
+ * is paged by; any other term (a date bound) holds. What matters to the tests
+ * built on it is how many calls a step makes and which records it reaches. A
+ * read answers the fields it names, every one for `FIELDS(ALL)`, and a
  * statement longer than a query URI holds is refused as the org refuses it,
  * with a 414: an Account of eight hundred custom fields (`wideAccount`) is
  * what an Unlimited Edition org can have, and no single query names them all.
@@ -527,6 +528,14 @@ function whereTest(where: string): RowTest {
     const value = literal(take());
     if (operator === '=') return (row) => valueOf(row, name) === value;
     if (operator === '!=') return (row) => valueOf(row, name) !== value;
+    // Held as true, a bound on the last id read gave every page the first one's rows.
+    if (name === 'Id' && value !== null && /^[<>]=?$/.test(operator)) {
+      return (row) => {
+        const id = String(row.Id);
+        if (id === value) return operator.endsWith('=');
+        return operator.startsWith('>') ? id > value : id < value;
+      };
+    }
     return () => true;
   };
   const allOf = (): RowTest => {
@@ -582,9 +591,28 @@ export function answerQuery(org: LargeOrg, soql: string): FakeQueryResult {
     const bounded = limit ? rows.slice(0, Number(limit)) : rows;
     return { records: bounded, totalSize: bounded.length, done: true };
   }
-  const sorted = [...matched].sort((a, b) => String(a.Id).localeCompare(String(b.Id)));
+  // In the order the bounds on an id compare them: by code unit.
+  const sorted = [...matched].sort((a, b) =>
+    String(a.Id) < String(b.Id) ? -1 : String(a.Id) > String(b.Id) ? 1 : 0,
+  );
   const from = offset ? Number(offset) : 0;
   const rows = sorted.slice(from, limit ? from + Number(limit) : undefined);
+  if (/^FIELDS\(ALL\)$/i.test(select.trim())) {
+    if (!limit || Number(limit) > 200) {
+      throw Object.assign(new Error('The SOQL FIELDS function must have a LIMIT of at most 200'), {
+        name: 'MALFORMED_QUERY',
+        errorCode: 'MALFORMED_QUERY',
+      });
+    }
+    const fields = org.objects.get(object)?.fields.map((f) => f.name) ?? [];
+    return {
+      records: rows.map((row) =>
+        Object.fromEntries(fields.map((name) => [name, row[name] ?? null])),
+      ),
+      totalSize: rows.length,
+      done: true,
+    };
+  }
   const named = new Set(select.split(',').map((name) => name.trim()));
   return {
     records: rows.map((row) =>
