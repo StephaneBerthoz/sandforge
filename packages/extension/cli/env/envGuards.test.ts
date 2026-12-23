@@ -13,8 +13,10 @@ import {
   stateTargetRefusal,
   storeRefusal,
   targetRefusal,
+  targetsYamlOf,
   type EnvTarget,
 } from './envGuards.js';
+import { checkEnvFile, documentOf } from './envFile.js';
 import { EnvStateError } from './envState.js';
 
 /*
@@ -135,6 +137,77 @@ describe('the kind of org', () => {
   it('says of a sandbox refused by kind that a scratch org the CLI named no Dev Hub for reads as one', () => {
     expect(targetRefusal(targets(), target('sandbox'))?.message).toContain(
       'If it is a scratch org, the sf CLI did not say so',
+    );
+  });
+
+  it('refuses a sandbox the file neither allows nor lists once, both said, and ends on the targets that let it through, which the file then reads', () => {
+    const refused = targetRefusal(targets(), sandboxOn(SANDBOX_HOST), {
+      env: 'demo-data',
+      firstApply: true,
+    });
+
+    expect(refused).toMatchObject({ code: 'KIND', exit: 1 });
+    const message = refused?.message ?? '';
+    expect(message).toMatch(
+      /^TGT is a sandbox, and the file's targets\.kinds allows scratch, developer\. A sandbox is written to once the file allows the kind and lists it/,
+    );
+    expect(message).toContain(
+      'This machine keeps no state of demo-data on it: once it is listed, its first apply asks ' +
+        'you to type the alias on a terminal, or takes --accept-no-state with --yes.',
+    );
+    const block =
+      'targets:\n' +
+      '  kinds: [scratch, developer, sandbox]\n' +
+      '  sandboxes:\n' +
+      '    - { myDomain: acme--uat }';
+    expect(message.endsWith(`in place of any targets it has:\n\n${block}`)).toBe(true);
+
+    // Pasted into the README's file, the block lets that sandbox through, and nothing more.
+    const file = [
+      'version: 1',
+      'name: demo-data',
+      block,
+      'resources:',
+      '  crm:',
+      '    kind: seed',
+      '    template: prebuilt-crm-starter',
+    ].join('\n');
+    const read = documentOf(file);
+    if (!('document' in read)) throw new Error(read.refusal);
+    const checked = checkEnvFile(read.document, '/home/dev/project');
+    if (!('checked' in checked)) throw new Error(JSON.stringify(checked.refusals));
+    const pasted = checked.checked.file.targets;
+    expect(targetRefusal(pasted, sandboxOn(SANDBOX_HOST))).toBeUndefined();
+    expect(targetRefusal(pasted, sandboxOn('acme--qa.sandbox.my.salesforce.com'))?.code).toBe(
+      'NOT_LISTED',
+    );
+  });
+
+  it('lists a sandbox by its Organization Id where its host is no sandbox’s, keeps what the file lists and protects, and says nothing of a state it was not told of', () => {
+    const file = targets({ kinds: ['scratch'], protect: [OTHER] });
+
+    const refused = targetRefusal(file, sandboxOn(undefined));
+
+    expect(refused?.message).not.toContain('This machine keeps no state');
+    expect(refused?.message.split('\n\n').at(-1)).toBe(
+      'targets:\n' +
+        '  kinds: [scratch, sandbox]\n' +
+        '  sandboxes:\n' +
+        `    - ${ORG}\n` +
+        '  protect:\n' +
+        `    - ${OTHER}`,
+    );
+    const protecting = targets({ protect: [{ myDomain: 'acme--prod' }] });
+    expect(targetsYamlOf(protecting, sandboxOn(SANDBOX_HOST))).toBe(
+      'targets:\n' +
+        '  kinds: [scratch, developer, sandbox]\n' +
+        '  sandboxes:\n' +
+        '    - { myDomain: acme--uat }\n' +
+        '  protect:\n' +
+        '    - { myDomain: acme--prod }',
+    );
+    expect(targetsYamlOf(targets(), target('developer'))).toBe(
+      'targets:\n  kinds: [scratch, developer]',
     );
   });
 });

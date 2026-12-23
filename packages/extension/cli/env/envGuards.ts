@@ -367,27 +367,97 @@ function notListedRefusal(targets: Pick<EnvTargets, 'sandboxes'>, target: EnvTar
 }
 
 /**
+ * The `targets` of a file that lets the target through, as the YAML to put in
+ * place of the file's own: its kinds with the target's, and a sandbox the
+ * file does not list added by its My Domain on a sandbox's host, which a
+ * refresh keeps, else by its Organization Id. What the file lists and
+ * protects stays.
+ */
+export function targetsYamlOf(
+  targets: EnvTargets,
+  target: Pick<EnvTarget, 'kind' | 'organizationId' | 'host'>,
+): string {
+  const kinds = targets.kinds.includes(target.kind)
+    ? targets.kinds
+    : [...targets.kinds, target.kind];
+  const sandboxes = [...targets.sandboxes];
+  if (
+    target.kind === 'sandbox' &&
+    sandboxListing(targets, { ...target, alias: '', username: '' }) === undefined
+  ) {
+    const myDomain = sandboxMyDomainOf(target.host);
+    sandboxes.push(myDomain !== undefined ? { myDomain } : target.organizationId);
+  }
+  const listed = (entry: string | { myDomain: string }): string =>
+    `    - ${typeof entry === 'string' ? entry : `{ myDomain: ${entry.myDomain} }`}`;
+  return [
+    'targets:',
+    `  kinds: [${kinds.join(', ')}]`,
+    ...(sandboxes.length > 0 ? ['  sandboxes:', ...sandboxes.map(listed)] : []),
+    ...(targets.protect.length > 0 ? ['  protect:', ...targets.protect.map(listed)] : []),
+  ].join('\n');
+}
+
+/**
+ * The refusal of a sandbox whose kind the file does not allow, which it
+ * then does not list either: both said at once, and the `targets` that let it
+ * through last, to paste. Said one at a time, the file's first apply to a
+ * sandbox was refused for its kind, then for its listing.
+ *
+ * @param firstApply - This machine keeps no state of the environment on it
+ *   and no run: what its first apply will ask is said too.
+ */
+function sandboxKindRefusal(
+  targets: EnvTargets,
+  target: EnvTarget,
+  env: string,
+  firstApply: boolean,
+): EnvRefusal {
+  const scratchHint =
+    ' If it is a scratch org, the sf CLI did not say so: its display names no Dev Hub for it, ' +
+    'as when the org was logged in with an auth URL alone. Log its Dev Hub in on this machine.';
+  const first = firstApply
+    ? ` This machine keeps no state of ${env} on it: once it is listed, its first apply asks ` +
+      'you to type the alias on a terminal, or takes --accept-no-state with --yes.'
+    : '';
+  return {
+    code: 'KIND',
+    message:
+      `${target.alias} is a sandbox, and the file's targets.kinds allows ` +
+      `${targets.kinds.join(', ')}. A sandbox is written to once the file allows the kind and ` +
+      "lists it: nothing Salesforce says tells a sandbox that holds a client's records from a " +
+      `developer's. Nothing was read or written.${scratchHint}${first} To apply it there, put ` +
+      `this in the file, in place of any targets it has:\n\n${targetsYamlOf(targets, target)}`,
+    exit: 1,
+  };
+}
+
+/**
  * Why the file may not be applied to the target, or nothing when it may: a
  * protected org, a kind of org the file does not allow, or a sandbox it does
  * not list ({@link sandboxListing}). `targets.protect` wins over every other
  * key, a My Domain it names included.
+ *
+ * @param firstApply - Of a sandbox whose kind the file does not allow, this
+ *   machine keeps no state of the environment `env` on it and no run.
  */
-export function targetRefusal(targets: EnvTargets, target: EnvTarget): EnvRefusal | undefined {
+export function targetRefusal(
+  targets: EnvTargets,
+  target: EnvTarget,
+  { env = '', firstApply = false }: { env?: string; firstApply?: boolean } = {},
+): EnvRefusal | undefined {
   const refused = protectedRefusal(targets, target);
   if (refused !== undefined) return refused;
+  if (target.kind === 'sandbox' && !targets.kinds.includes('sandbox')) {
+    return sandboxKindRefusal(targets, target, env, firstApply);
+  }
   if (!targets.kinds.includes(target.kind)) {
-    const scratchHint =
-      target.kind === 'sandbox'
-        ? ' If it is a scratch org, the sf CLI did not say so: its display names no Dev Hub ' +
-          'for it, as when the org was logged in with an auth URL alone. Log its Dev Hub in on ' +
-          'this machine, or list the org as a sandbox.'
-        : '';
     return {
       code: 'KIND',
       message:
         `${target.alias} is ${KIND_WORDS[target.kind]}, and the file's targets.kinds allows ` +
         `${targets.kinds.join(', ')}: add ${target.kind} to targets.kinds to apply it there. ` +
-        `Nothing was read or written.${scratchHint}`,
+        'Nothing was read or written.',
       exit: 1,
     };
   }

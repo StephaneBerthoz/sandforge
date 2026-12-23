@@ -2091,13 +2091,18 @@ $ echo $?
 1
 ```
 
-**A kind of org the file does not allow.** Scratch orgs and Developer Edition orgs unless `targets.kinds` says otherwise. A scratch org says it is a sandbox, as a sandbox does: only the sf CLI tells them apart, by the Dev Hub `sf org display` names for it. One logged in with an auth URL alone, whose display names none, is taken for a sandbox:
+**A kind of org the file does not allow.** Scratch orgs and Developer Edition orgs unless `targets.kinds` says otherwise. A scratch org says it is a sandbox, as a sandbox does: only the sf CLI tells them apart, by the Dev Hub `sf org display` names for it. One logged in with an auth URL alone, whose display names none, is taken for a sandbox. A sandbox the file neither allows nor lists is refused for both at once, and the refusal ends on the `targets` that let it through, to paste into the file:
 
 <!-- replay: sandbox -->
 
 ```console
 $ sandforge env plan --file ../case-flow/sandforge.yaml --org uat
-uat is a sandbox, and the file's targets.kinds allows scratch, developer: add sandbox to targets.kinds to apply it there. Nothing was read or written. If it is a scratch org, the sf CLI did not say so: its display names no Dev Hub for it, as when the org was logged in with an auth URL alone. Log its Dev Hub in on this machine, or list the org as a sandbox.
+uat is a sandbox, and the file's targets.kinds allows scratch, developer. A sandbox is written to once the file allows the kind and lists it: nothing Salesforce says tells a sandbox that holds a client's records from a developer's. Nothing was read or written. If it is a scratch org, the sf CLI did not say so: its display names no Dev Hub for it, as when the org was logged in with an auth URL alone. Log its Dev Hub in on this machine. This machine keeps no state of case-flow on it: once it is listed, its first apply asks you to type the alias on a terminal, or takes --accept-no-state with --yes. To apply it there, put this in the file, in place of any targets it has:
+
+targets:
+  kinds: [scratch, developer, sandbox]
+  sandboxes:
+    - { myDomain: acme--uat }
 ```
 
 **A sandbox the file does not list**, by its Organization Id or by its My Domain, under `targets.sandboxes`, with `sandbox` among the kinds. Nothing Salesforce says tells a sandbox holding a client's records from a developer's, so each one is listed, and reviewed with the file. A refresh changes the Id: a sandbox listed by it is refused after a refresh until it is listed again, where one listed by its My Domain is not ([After a sandbox refresh](#after-a-sandbox-refresh)). Reached on a sandbox's My Domain host, the refusal gives the line that lists it so:

@@ -773,6 +773,41 @@ describe('the guards, as the command line meets them', () => {
     expect(message).toContain('PROD is a production org');
   });
 
+  it('refuses a sandbox the file neither allows nor lists once, ending on the targets to paste, which then let it through to a first apply asked on a terminal', async () => {
+    worldOf({ sandbox: true });
+    const message = await refused(['plan', '--org', 'SBX'], 'KIND');
+    expect(message).toContain(
+      'This machine keeps no state of case-flow on it: once it is listed, its first apply asks ' +
+        'you to type the alias on a terminal',
+    );
+    const block = message.split('\n\n').at(-1) ?? '';
+    // The memory org answers on no sandbox's host: listed by its Organization Id.
+    expect(block).toBe(
+      `targets:\n  kinds: [scratch, developer, sandbox]\n  sandboxes:\n    - ${ORG_ID}`,
+    );
+
+    // Pasted as the refusal says, above the file's resources.
+    writeFileSync(
+      fileOf,
+      [
+        'version: 1',
+        'name: case-flow',
+        block,
+        `resources: ${JSON.stringify(file()['resources'])}`,
+      ].join('\n'),
+    );
+    const asked: string[] = [];
+    const applied = await run(['apply', '--org', 'SBX'], {
+      ask: async (question) => {
+        asked.push(question);
+        return 'SBX';
+      },
+    });
+    expect(applied.code).toBe(0);
+    expect(asked[0]).toMatch(/^No earlier apply of case-flow to SBX is known on this machine/);
+    expect(world.records('Account')).toHaveLength(2);
+  });
+
   it('refuses a sandbox the file does not allow, and one it allows but does not list', async () => {
     worldOf({ sandbox: true });
     expect(await refused(['plan', '--org', 'SBX'], 'KIND')).toContain('SBX is a sandbox');

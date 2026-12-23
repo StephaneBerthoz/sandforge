@@ -1158,7 +1158,19 @@ async function prepare(
   const typedOrg = envTargetOf(alias, typedTarget, reached.session);
   if ('refusal' in typedOrg) throw stopWith(typedOrg.refusal);
   const target = typedOrg.target;
-  const refused = targetRefusal(resolved.checked.file.targets, target);
+  const targets = resolved.checked.file.targets;
+  const plans = args.command === 'plan' || args.command === 'apply';
+  // A sandbox the file neither allows nor lists: what its first apply then
+  // asks is said with it, from this machine alone, as it is what comes next.
+  const firstApply =
+    plans &&
+    target.kind === 'sandbox' &&
+    !targets.kinds.includes('sandbox') &&
+    (await store.read(target.organizationId, resolved.checked.file.name).catch(() => null)) ===
+      undefined &&
+    !(await envRunsKept({ store, journalDir }, { resolved, target })) &&
+    (await store.refreshedOf(target, resolved.checked.file.name)) === undefined;
+  const refused = targetRefusal(targets, target, { env: resolved.checked.file.name, firstApply });
   if (refused !== undefined) throw stopWith(refused);
 
   // A recover reads the state its own way: one that does not read is what it
@@ -1180,7 +1192,6 @@ async function prepare(
   let noState: EnvRefusal | undefined;
   let noStateAsked = false;
   let refreshed: EnvPlanRefreshed | undefined;
-  const plans = args.command === 'plan' || args.command === 'apply';
   if (state === undefined && plans) {
     const runsKept = await envRunsKept({ store, journalDir }, { resolved, target });
     // A state of this sandbox kept under its former Id, on the same host:
