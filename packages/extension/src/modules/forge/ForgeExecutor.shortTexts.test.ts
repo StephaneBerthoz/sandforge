@@ -88,7 +88,11 @@ async function runOf(
   graph: ForgeGraph,
   mode: 'standard' | 'everything',
   inTarget: FieldInfo[] = FIELDS,
-  { fields = FIELDS, rows = SOURCE }: { fields?: FieldInfo[]; rows?: Row[] } = {},
+  {
+    fields = FIELDS,
+    rows = SOURCE,
+    map,
+  }: { fields?: FieldInfo[]; rows?: Row[]; map?: Record<string, string> } = {},
 ): Promise<{ sent: Row[]; summary: ExecutionSummary }> {
   const sent: Row[] = [];
   const deps: ForgeExecutorDeps = {
@@ -109,6 +113,7 @@ async function runOf(
   };
   const options: ExecuteOptions = {
     anonymization: runAnonymization(true, graph, {}, () => [], mode),
+    ...(map ? { fieldMappings: { Contact: map } } : {}),
   };
   const summary = await new ForgeExecutor(deps).execute(
     graph,
@@ -218,6 +223,60 @@ describe('a clone in the mode everything', () => {
     }
     expect(row?.Description).toMatch(/^Rufen Sie \S.* an, tel/);
   });
+
+  it.each([
+    [
+      'onto a field the source holds empty',
+      { FirstName: 'Preferred_Name__c' },
+      { FirstName: 'Zebulon', Preferred_Name__c: null },
+      ['Zebulon'],
+    ],
+    [
+      'from a field the source holds empty',
+      { Nickname__c: 'FirstName', Old_Phone__c: 'Phone' },
+      { FirstName: 'Zebulon', Phone: '0171/3920012', Nickname__c: null, Old_Phone__c: null },
+      ['Zebulon', '3920012'],
+    ],
+    [
+      'onto a field the source holds filled',
+      { Nickname__c: 'FirstName', Old_Phone__c: 'Phone' },
+      {
+        FirstName: 'Zebulon',
+        Phone: '0171/3920012',
+        Nickname__c: 'Bartholomew',
+        Old_Phone__c: '0171/3920099',
+      },
+      ['Zebulon', 'Bartholomew', '3920012', '3920099'],
+    ],
+  ])(
+    'takes a name and a phone out of the texts of a record whose mapping puts one personal field %s, whichever of the two they name',
+    async (_which, map, held: Row, left) => {
+      const names = ['Nickname__c', 'FirstName', 'Preferred_Name__c'];
+      const phones = ['Old_Phone__c', 'Phone'];
+      const personal = [...names, 'LastName', ...phones, 'Description'];
+      const fields = [
+        ...FIELDS,
+        ...names.map((name) => field(name, { length: 40 })),
+        ...phones.map((name) => field(name, { type: 'phone', length: 40 })),
+        field('Description', { type: 'textarea', length: 32000 }),
+      ];
+      const said = left.map((value) => (/^\d/.test(value) ? `0171/${value}` : value)).join(' or ');
+      const rows = [{ ...SOURCE[0], ...held, Description: `Ask for ${said} at the desk.` }];
+
+      // Whichever of the two the graph lists last: the last one alone was looked for.
+      for (const listed of [personal, [...personal].reverse()]) {
+        const graph: ForgeGraph = {
+          ...GRAPH,
+          nodes: [{ ...NODE, piiFields: listed, anonymizeFields: listed }],
+        };
+        const { sent } = await runOf(graph, 'everything', fields, { fields, rows, map });
+
+        const description = String(sent[0]?.Description);
+        expect(description).toMatch(/^Ask for .* at the desk\.$/);
+        for (const value of left) expect(description).not.toContain(value);
+      }
+    },
+  );
 
   it('leaves a short text as read in the mode standard', async () => {
     const [row] = await run('standard');

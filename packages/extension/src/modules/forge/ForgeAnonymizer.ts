@@ -140,13 +140,14 @@ export interface ForgeAnonymizeRequest {
   /** The rows as they are about to be written. */
   records: Record<string, unknown>[];
   /**
-   * The rows as the source holds them, index-aligned with `records` and
-   * under the same names, where a stage before this one wrote over some: a
-   * phone made fictional first was looked for in the row's texts as the
-   * fictional number, and the real one stayed in them. Absent, `records`
-   * hold what was read.
+   * What the source holds for a field of a row, both named as `records` do,
+   * where a stage before this one wrote over some: a phone made fictional
+   * first was looked for in the row's texts as the fictional number, and the
+   * real one stayed in them. Several values where a mapping puts one field of
+   * the source onto another it also holds: the texts may name either. Looked
+   * for beside the value the row holds; absent, that value alone.
    */
-  asRead?: ReadonlyArray<Readonly<Record<string, unknown>>>;
+  asRead?: (row: number, field: string) => readonly unknown[];
   /**
    * The source id of each row, index-aligned with `records`. A row cleaned
    * for insert carries no `Id`, and a fake value is drawn from a persona kept
@@ -557,7 +558,7 @@ export class ForgeAnonymizer {
         );
       }
       if (request.everything === true || redact.length > 0 || texts.length > 0) {
-        this.everythingOverrides(request, original, written, request.asRead?.[index]);
+        this.everythingOverrides(request, original, written, index);
       }
       if ('Id' in original) written['Id'] = original['Id'];
       // The fields asked are those of the source: one the row does not hold,
@@ -580,13 +581,14 @@ export class ForgeAnonymizer {
    * (`texts`) have replaced what proves to be personal data alone
    * (`redactShortText`), the name, email and phone of the row known.
    *
-   * @param asRead - The row as the source holds it, whose values its texts name.
+   * @param row - The row's place among the records asked, to read what the
+   *   source holds of it.
    */
   private everythingOverrides(
     request: ForgeAnonymizeRequest,
     original: Record<string, unknown>,
     written: Record<string, unknown>,
-    asRead: Readonly<Record<string, unknown>> = original,
+    row: number,
   ): void {
     const texts: string[] = [...(request.redact ?? [])];
     for (const field of request.everything === true ? request.fields : []) {
@@ -601,21 +603,22 @@ export class ForgeAnonymizer {
     );
     if (texts.length === 0 && short.length === 0) return;
     const redacted = new Set([...texts, ...short.map((field) => field.name)]);
+    // Every value a field had, the row's own included: what the source holds
+    // for it may be empty where a mapping filled it from another field.
     const knownOf = (fields: readonly PIIFieldInfo[]): KnownValue[] =>
-      fields
-        .filter((field) => !redacted.has(field.name))
-        .flatMap((field) => {
-          const held = asRead[field.name];
-          if (typeof held !== 'string' || held.trim() === '') return [];
-          const now = written[field.name];
-          // Its field said: a short text looks for a first name beside another of its names alone.
-          return [
-            {
+      [...new Set(fields.map((field) => field.name))]
+        .filter((name) => !redacted.has(name))
+        .flatMap((name) => {
+          const now = written[name];
+          const values = new Set([...(request.asRead?.(row, name) ?? []), original[name]]);
+          return [...values]
+            .filter((held): held is string => typeof held === 'string' && held.trim() !== '')
+            .map((held) => ({
               original: held,
               masked: typeof now === 'string' ? now : null,
-              field: field.name,
-            },
-          ];
+              // Its field said: a short text looks for a first name beside another of its names alone.
+              field: name,
+            }));
         });
     const known = knownOf(request.fields);
     // A short text is read for the name, the email and the phone the run

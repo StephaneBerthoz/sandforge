@@ -1422,7 +1422,7 @@ export async function checkpointToDataset(
     const anonymized = anonymizer.anonymize({
       objectApiName,
       records: list.map((record) => record.fields),
-      ...(asRead ? { asRead } : {}),
+      ...(asRead ? { asRead: (row: number, field: string) => [asRead[row]?.[field]] } : {}),
       sourceIds: list.map((record) => record.referenceId),
       fields: plan.fields,
       methods: {},

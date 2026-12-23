@@ -5750,9 +5750,12 @@ export class ForgeExecutor {
     return state.anonymize({
       objectApiName,
       records: rows,
-      asRead: sources.map((source) =>
-        Object.fromEntries(selected.map((name) => [rename[name] ?? name, source[name]])),
-      ),
+      // A mapping may put one personal field onto another the source also
+      // holds: both are what the row's texts may name.
+      asRead: (row, field) =>
+        selected
+          .filter((name) => (rename[name] ?? name) === field)
+          .map((name) => sources[row]?.[name]),
       sourceIds: sources.map((source) => String(source['Id'] ?? '')),
       // With its length: a fictional number in place of a phone has to fit
       // the field it goes in. With the class the org's classification gives
