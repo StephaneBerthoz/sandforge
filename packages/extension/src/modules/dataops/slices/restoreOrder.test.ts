@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { parentsAmong, PartsBroughtBack } from '../restoreBin.js';
 import type { BackupSet, BackupSlice } from './backupSet.js';
 import { leftMaskedByOrder, slicesToRestore } from './restoreOrder.js';
 
@@ -51,6 +52,27 @@ describe('slicesToRestore', () => {
     const [contacts] = setOf().objects;
     expect(order(setOf({ objects: [contacts] }))).toEqual([1, 2]);
     expect(order(setOf({ kind: 'backup' }))).toEqual([1, 2, 3]);
+  });
+
+  it('leaves the accounts masked before their contacts to come back from the recycle bin first, though written last', async () => {
+    const [contacts, accounts] = setOf().objects;
+    const set = setOf({ objects: [accounts, contacts] });
+    // Written back: the contacts, masked last, then their accounts.
+    expect(order(set)).toEqual([1, 2, 3]);
+    const parts = slicesToRestore(set);
+    const brought: number[] = [];
+    const parents = await parentsAmong(['Account', 'Contact'], async (name) => ({
+      fields: name === 'Contact' ? [{ referenceTo: ['Account'] }] : [],
+    }));
+    const broughtBack = new PartsBroughtBack(parts, parents, async (part) => {
+      brought.push(part.slice.index);
+      return 1;
+    });
+
+    await broughtBack.before(parts[0]!);
+
+    // A deleted contact is refused back while its account is in the bin.
+    expect(brought).toEqual([3, 1]);
   });
 
   it('leaves out a slice whose backup was never taken', () => {
