@@ -35,6 +35,8 @@ function pagesUnder(dir: string): string[] {
 
 const PAGES = [
   'README.md',
+  'SECURITY.md',
+  'CONTRIBUTING.md',
   'packages/extension/README.md',
   'packages/cli/README.md',
   'ci-examples/README.md',
@@ -49,67 +51,110 @@ const MANIFEST = JSON.parse(read('packages/extension/package.json')) as {
 const EXTENSION_ID = `${MANIFEST.publisher}.${MANIFEST.name}`;
 
 /** The address that sends a browser on to the editor, with the link in its `url`. */
-const REDIRECT = /https:\/\/(?:insiders\.)?vscode\.dev\/redirect\?[^\s)"'`<>|]+/g;
+const REDIRECT = /https:\/\/(?:insiders\.)?vscode\.dev\/redirect[^\s)"'`<>|]*/g;
 
 /** A link of the editor to an extension, in any scheme but the web's; its `<placeholder>` when it shows the format. */
 const EDITOR_LINK =
   /\b(?!https?:)([a-z][a-z0-9+.-]*):\/\/([\w-]+\.[\w-]+)([^\s)"'`<>|]*)(<\w+>)?/gi;
 
-/** The links that open SandForge in a text, as they reach the editor. */
-function linksOf(text: string): string[] {
-  const direct = text.replace(REDIRECT, '');
-  const sentOn = [...text.matchAll(REDIRECT)].map(
-    ([address]) => new URL(address).searchParams.get('url') ?? '',
-  );
-  return [direct, ...sentOn].flatMap((part) =>
-    [...part.matchAll(EDITOR_LINK)]
-      .filter(([, , id, , placeholder]) => placeholder === undefined && sameId(id))
-      .map(([link]) => link),
-  );
+/** A link to SandForge a page writes, and what keeps it from opening what it names. */
+interface WrittenLink {
+  link: string;
+  fault?: 'id' | 'redirect' | 'page' | 'template';
 }
 
-/** Whether an id is SandForge's, as the editor compares them: whatever the case. */
-const sameId = (id: string): boolean => id.toLowerCase() === EXTENSION_ID.toLowerCase();
+/**
+ * Whether a text means SandForge: its publisher or its name is enough, so that
+ * a mistake in the other half is caught, not taken for another extension.
+ */
+const meansSandForge = (text: string): boolean =>
+  new RegExp(`\\b${MANIFEST.publisher}\\.|\\.${MANIFEST.name}\\b`, 'i').test(text);
 
-/** What a link opens, read by the code that reads it in the editor. */
-function landingOfLink(link: string): ReturnType<typeof landingOf> {
+/** A link of the editor, read by the code that reads it there; an id counts whatever its case, as for the editor. */
+function asTheEditorReads(link: string, id: string): WrittenLink {
+  if (id.toLowerCase() !== EXTENSION_ID.toLowerCase()) return { link, fault: 'id' };
   const url = new URL(link);
-  return landingOf({
+  const { unknown } = landingOf({
     path: decodeURIComponent(url.pathname),
     query: decodeURIComponent(url.search.slice(1)),
   });
+  return unknown ? { link, fault: unknown } : { link };
+}
+
+/** The links to SandForge in a text, written for the editor or through the redirect page. */
+function linksOf(text: string): WrittenLink[] {
+  const direct = [...text.replace(REDIRECT, '').matchAll(EDITOR_LINK)]
+    .filter(([, , id, , placeholder]) => placeholder === undefined && meansSandForge(id))
+    .map(([link, , id]) => asTheEditorReads(link, id));
+  const sentOn = [...text.matchAll(REDIRECT)]
+    .filter(([address]) => meansSandForge(address))
+    .map(([address]) => {
+      // That page takes the link from `url` alone, encoded once.
+      const link = new URL(address).searchParams.get('url') ?? '';
+      const [whole, , id] = [...link.matchAll(EDITOR_LINK)][0] ?? [];
+      return whole !== undefined && whole === link
+        ? asTheEditorReads(link, id)
+        : { link: address, fault: 'redirect' as const };
+    });
+  return [...direct, ...sentOn];
 }
 
 describe('the links that open SandForge, in the pages', () => {
-  it('are found whichever way they are written, and one to nowhere is caught', () => {
-    const id = EXTENSION_ID;
-    const text = `
-      vscode://${id}/<page> and \`vscode://${id}/teleport\`
-      [there](https://vscode.dev/redirect?url=vscode%3A%2F%2F${id}%2Fseed%3Ftemplate%3Dgone)
-      vscode-insiders://${id.toLowerCase()}/seed vscode://other.extension/page https://example.com/x`;
-    const links = linksOf(text);
-    expect(links).toEqual([
-      `vscode://${id}/teleport`,
-      `vscode-insiders://${id.toLowerCase()}/seed`,
-      `vscode://${id}/seed?template=gone`,
-    ]);
-    expect(links.map((link) => landingOfLink(link).unknown)).toEqual([
-      'page',
-      undefined,
+  const id = EXTENSION_ID;
+  const encoded = encodeURIComponent;
+  const seed = `vscode://${id}/seed?template=prebuilt-crm-starter`;
+
+  it.each([
+    ['the direct form', seed],
+    ['the id in lower case, which the editor takes', `vscode-insiders://${id.toLowerCase()}/seed`],
+    ['the redirect page', `[there](https://vscode.dev/redirect?url=${encoded(seed)})`],
+    ['the redirect page of Insiders', `https://insiders.vscode.dev/redirect?url=${encoded(seed)}`],
+    ['the format shown, its page left to fill in', `\`vscode://${id}/<page>\``],
+    ["another extension's", 'vscode://other.extension/page https://vscode.dev/redirect?url=x'],
+  ])('are taken in %s', (_form, text) => {
+    expect(linksOf(text).filter(({ fault }) => fault !== undefined)).toEqual([]);
+  });
+
+  it.each([
+    ['a page there is not', `vscode://${id}/teleport`, 'page'],
+    ['a template there is not', `vscode://${id}/seed?template=gone`, 'template'],
+    [
+      'a template there is not, behind the redirect page',
+      `https://vscode.dev/redirect?url=${encoded(`vscode://${id}/seed?template=gone`)}`,
       'template',
-    ]);
+    ],
+    ['a mistyped publisher', 'vscode://StephanBerthoz.sandforge/seed', 'id'],
+    ['a mistyped extension', `vscode://${MANIFEST.publisher}.sandforg/seed`, 'id'],
+    [
+      'a mistyped publisher behind the redirect page',
+      `https://vscode.dev/redirect?url=${encoded('vscode://StephanBerthoz.sandforge/seed')}`,
+      'id',
+    ],
+    [
+      'a link encoded twice',
+      `https://vscode.dev/redirect?url=${encoded(encoded(seed))}`,
+      'redirect',
+    ],
+    ['another parameter than url', `https://vscode.dev/redirect?uri=${encoded(seed)}`, 'redirect'],
+    ['a link of no editor', `https://vscode.dev/redirect?url=${id}/seed`, 'redirect'],
+  ])('are caught with %s', (_mistake, text, fault) => {
+    expect(linksOf(text).map((found) => found.fault)).toEqual([fault]);
   });
 
   it('each open a page and a template this version has', () => {
     for (const page of PAGES) expect(existsSync(resolve(REPO_ROOT, page)), page).toBe(true);
-    const found = PAGES.flatMap((page) => linksOf(read(page)).map((link) => ({ page, link })));
+    const found = PAGES.flatMap((page) => linksOf(read(page)).map((link) => ({ page, ...link })));
     // Positive control: the walk reaches the page about links and the guide.
     const holding = new Set(found.map(({ page }) => page));
     expect(holding).toContain(join('docs', 'links.md'));
     expect(holding).toContain(join('docs', 'getting-started.md'));
 
-    const broken = found.filter(({ link }) => landingOfLink(link).unknown !== undefined);
-    expect(broken).toEqual([]);
+    expect(found.filter(({ fault }) => fault !== undefined)).toEqual([]);
+  });
+
+  it('are looked for on the page about security too, which shows their format', () => {
+    expect(PAGES).toContain('SECURITY.md');
+    expect(read('SECURITY.md')).toContain(`vscode://${id}/<page>`);
   });
 });
 
