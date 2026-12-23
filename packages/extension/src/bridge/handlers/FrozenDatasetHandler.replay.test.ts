@@ -584,6 +584,21 @@ describe('a checkpoint replayed that DataOps masked or erased its org after', ()
     expect(trail(world)).toMatchObject([{ outcome: 'stopped', module: 'checkpoint' }]);
   });
 
+  it('names a field its owner stopped comparing too: a replay writes it as the checkpoint holds it', async () => {
+    const world = await worldOf();
+    const read = await world.store.read(CHECKPOINT_ID);
+    if (!read?.checkpoint) throw new Error('no checkpoint');
+    await world.store.write({ ...read.checkpoint, ignoredFields: ['Contact.Email'] });
+    await since(world, MASKED);
+
+    const answers = await send(world, 'frozen:load', { replay: replayOf(), maxRecords: 6 });
+
+    const [error] = answers('frozen:load:error');
+    expect(error.payload.code).toBe(REFUSED);
+    expect(error.payload.params).toMatchObject({ fields: 'Contact.Email' });
+    expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
+  });
+
   it('says it in its preview, with the refusal its load would meet, and none once each is accepted', async () => {
     const world = await worldOf();
     await since(world, MASKED, ERASED);

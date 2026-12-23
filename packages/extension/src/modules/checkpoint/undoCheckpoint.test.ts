@@ -244,9 +244,10 @@ const named = {
  * a contact of the checkpoint under an account made since, then deletes that
  * account, the contact with it; then the preview and the rewind that take it
  * all back, making the emptied account and its contact again, and bringing
- * the account made since back for a moment to bring the contact back.
+ * the account made since back for a moment to bring the contact back. Its
+ * owner stopped comparing the fields of `stopped` once it was taken.
  */
-async function rewound(emptied = false, carried = false): Promise<Rewound> {
+async function rewound(emptied = false, carried = false, stopped: string[] = []): Promise<Rewound> {
   const dir = mkdtempSync(join(tmpdir(), 'sandforge-undo-'));
   dirs.push(dir);
   const opened = openCheckpointStore({ root: join(dir, 'store'), locksDir: join(dir, 'locks') });
@@ -286,6 +287,10 @@ async function rewound(emptied = false, carried = false): Promise<Rewound> {
     },
   );
   if (!take.taken) throw new Error(`refused: ${take.refusal.message}`);
+  if (stopped.length > 0) {
+    take.checkpoint.ignoredFields = stopped;
+    await store.write(take.checkpoint);
+  }
   const folder = store.folderOf(ORG_ID, take.checkpoint.checkpointId);
 
   clock = SINCE;
@@ -822,6 +827,17 @@ describe('undoCheckpoint, after a masking or an erasure since the rewind', () =>
     expect(writes()).toEqual({ updates: 0, deletes: 0, undeletes: 0 });
     expect(stateOf(r.org)).toEqual(before);
     expect((await lastRewindOf(r))?.undoneAt).toBeUndefined();
+  });
+
+  it('names a field its owner stopped comparing too: the recycle bin gives it back with the record, compared or not', async () => {
+    const r = await rewound(false, false, ['Contact.LastName']);
+    await kept(r, { kind: 'masked', fields: ['Contact.LastName'] });
+
+    const outcome = await undone(r);
+
+    if (outcome.undone) throw new Error('undone');
+    expect(outcome.refusal.code).toBe('REWIND_PREDATES_ERASURE');
+    expect(outcome.refusal.message).toContain('DataOps masked Contact.LastName in DEV-ED');
   });
 
   it('goes through once the masking is accepted, which an erasure’s acceptance is not', async () => {

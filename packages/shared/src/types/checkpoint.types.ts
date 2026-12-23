@@ -866,8 +866,10 @@ export interface CheckpointReplayRefusal {
  */
 export interface CheckpointReplayChangedSince {
   /**
-   * The fields the replay writes with the values they held before a masking;
-   * `givenBack` once accepted. One the replay masks itself is not among them.
+   * The fields the replay writes with the values they held before a masking,
+   * all in `fields`, those its owner stopped comparing too: a replay writes
+   * them. `givenBack` once accepted. One the replay masks itself is not among
+   * them.
    */
   maskedSince?: RewindMaskedSince;
   /** The objects a person was erased from. */
@@ -927,8 +929,10 @@ export interface CheckpointListEntry {
     until: ISODateString;
     /**
      * The fields a DataOps masking on this machine wrote over since the rewind
-     * began, that its undo would bring back values of: refused unless accepted
-     * (`acceptUnmask`). Absent when there is none, or when it was not read.
+     * began, that its undo would bring back values of, all in `fields`, those
+     * its owner stopped comparing too: the recycle bin gives a record back
+     * whole. Refused unless accepted (`acceptUnmask`). Absent when there is
+     * none, or when it was not read.
      */
     maskedSince?: RewindMaskedSince;
     /**
