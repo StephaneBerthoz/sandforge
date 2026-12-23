@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { changedOnceStopped, landingAfter, withinLanding } from './lateLanding';
+import { changedOnceStopped, landingAfter } from './lateLanding';
 
 const at = (time: string): string => `2026-12-22T${time}.000+0000`;
 const ms = (time: string): number => Date.parse(at(time));
@@ -21,7 +21,7 @@ function org(created: Record<string, string>) {
 describe('when a call a run was killed during landed', () => {
   const cases = [{ objectApiName: 'Case', ids: [id('500', 1), id('500', 2), id('500', 3)] }];
 
-  it('is from the first of its records created to ten seconds after the last', async () => {
+  it('is from the first of its records created to the end of the save of the last, each read against its own', async () => {
     const landing = await landingAfter(
       org({ [cases[0].ids[0]]: at('10:00:43'), [cases[0].ids[1]]: at('10:00:41') }),
       cases,
@@ -30,13 +30,12 @@ describe('when a call a run was killed during landed', () => {
 
     expect(landing).toEqual({
       start: ms('10:00:41'),
-      end: ms('10:00:53'),
-      created: new Set(cases[0].ids.slice(0, 2).map((one) => one.slice(0, 15))),
+      end: ms('10:00:45'),
+      created: new Map([
+        [cases[0].ids[0].slice(0, 15), ms('10:00:45')],
+        [cases[0].ids[1].slice(0, 15), ms('10:00:43')],
+      ]),
     });
-    expect(withinLanding(ms('10:00:41'), landing)).toBe(true);
-    expect(withinLanding(ms('10:00:40'), landing)).toBe(false);
-    expect(withinLanding(ms('10:00:54'), landing)).toBe(false);
-    expect(withinLanding(ms('10:00:43'), undefined)).toBe(false);
   });
 
   it('passes over those created before the part ended, or given the date of their source', async () => {
@@ -49,8 +48,8 @@ describe('when a call a run was killed during landed', () => {
     const last = { ...created, [cases[0].ids[2]]: at('10:01:00') };
     expect(await landingAfter(org(last), cases, ms('10:00:13'))).toEqual({
       start: ms('10:01:00'),
-      end: ms('10:01:10'),
-      created: new Set([cases[0].ids[2].slice(0, 15)]),
+      end: ms('10:01:02'),
+      created: new Map([[cases[0].ids[2].slice(0, 15), ms('10:01:02')]]),
     });
   });
 

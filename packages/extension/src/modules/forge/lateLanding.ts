@@ -10,10 +10,12 @@
  * The part is not ended later for it: what someone changed between its last
  * line and that landing is theirs. The records of the call, found in the
  * target since, say when it landed by when they were created, a date nobody
- * changes. They alone are read against that moment: nobody can have changed
- * them before it. A record that was there already, which the org dated anew
- * as it wrote under it, may have been changed by someone while the clone was
- * stopped, and that date covers theirs: it stays, and the removal says why.
+ * changes. They alone are read so, each against the save that created it:
+ * nobody can have changed them before it, and one changed after it, by hand
+ * as the run's own user, is that person's. A record that was there already,
+ * which the org dated anew as it wrote under it, may have been changed by
+ * someone while the clone was stopped, and that date covers theirs: it stays,
+ * and the removal says why.
  *
  * A clone never taken up is dated from its journal, and does end with that
  * landing. What the org dated in between tells who modified it last: a record
@@ -22,24 +24,18 @@
  */
 import type { ForgeRunObjectRecords } from '@sandforge/shared';
 import { readRecordsById, type OrgSession } from '../dataops/RecordRemoval.js';
+import { SAME_SAVE_MS } from './sweepTies.js';
 
 /** When a call landed, on the org's clock, and what it wrote. */
 export interface Landing {
   start: number;
+  /** The end of the save that created the last of its records. */
   end: number;
-  /** Keys of the records it created, and of those the platform copied from them. */
-  created: Set<string>;
-}
-
-/**
- * How long after the last record of a call was created the org may date the
- * others anew, its automation going on: the leeway a part's end is read with.
- */
-const LANDS_FOR_MS = 10_000;
-
-/** Whether `at` falls within `landing`. */
-export function withinLanding(at: number, landing: Landing | undefined): boolean {
-  return landing !== undefined && at >= landing.start && at <= landing.end;
+  /**
+   * By key, the records it created, and those the platform copied from them,
+   * with the end of the save that did: modified later, one changed since.
+   */
+  created: Map<string, number>;
 }
 
 /**
@@ -54,7 +50,7 @@ export async function landingAfter(
 ): Promise<Landing | undefined> {
   let start = Number.POSITIVE_INFINITY;
   let last = Number.NEGATIVE_INFINITY;
-  const written = new Set<string>();
+  const written = new Map<string, number>();
   for (const { objectApiName, ids } of found ?? []) {
     try {
       for (const row of await readRecordsById(org, objectApiName, ['CreatedDate'], ids)) {
@@ -63,13 +59,13 @@ export async function landingAfter(
         if (!(created > after)) continue;
         start = Math.min(start, created);
         last = Math.max(last, created);
-        if (typeof row.Id === 'string') written.add(row.Id.slice(0, 15));
+        if (typeof row.Id === 'string') written.set(row.Id.slice(0, 15), created + SAME_SAVE_MS);
       }
     } catch {
       // Not told by these: the others may.
     }
   }
-  return start <= last ? { start, end: last + LANDS_FOR_MS, created: written } : undefined;
+  return start <= last ? { start, end: last + SAME_SAVE_MS, created: written } : undefined;
 }
 
 /**

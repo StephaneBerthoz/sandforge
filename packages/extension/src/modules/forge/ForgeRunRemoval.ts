@@ -1815,7 +1815,7 @@ export async function removeRunRecords(
       for (const copy of fresh) {
         const key = recordKey(copy.id);
         partOfCopy.set(key, part);
-        created?.add(key);
+        created?.set(key, end);
       }
       const known = copies.find((object) => object.objectApiName === objectApiName);
       if (known) known.copies.push(...fresh);
@@ -1901,7 +1901,7 @@ export async function removeRunRecords(
             id,
             modified,
             ownEnd,
-            ...(landed?.created.has(key) ? { landed } : {}),
+            landed: landed?.created.get(key),
             later: later[part],
           });
         }
@@ -2910,7 +2910,7 @@ async function unchangedOfOtherParts(
                 id,
                 modified,
                 ownEnd: end,
-                ...(landed?.created.has(key) ? { landed } : {}),
+                landed: landed?.created.get(key),
                 later,
               });
             }

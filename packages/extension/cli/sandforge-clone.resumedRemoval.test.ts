@@ -1049,12 +1049,15 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         expect(left()).toEqual({ Account: 1 });
       });
 
-      it('keeps the price a colleague changed once it had landed', async () => {
+      it.each([
+        ['a colleague', COLLEAGUE],
+        ['the user the run writes as', MEMORY_ORG_USER],
+      ])('keeps the price %s changed seconds after it landed', async (_who, by) => {
         await ordersRun(
           [1],
           {
             betweenTheParts: () =>
-              edited('PricebookEntry', PRICES[0], '10:00:50', { UnitPrice: 2 }, COLLEAGUE),
+              edited('PricebookEntry', PRICES[0], '10:00:48', { UnitPrice: 2 }, by),
           },
           '10:00:43',
         );
@@ -1079,21 +1082,34 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
           { Account: 1, Task: 1 },
         ],
         [
-          'the platform made as it landed and a colleague changed five seconds after',
+          'the platform made as it landed and a colleague changed in the same second',
           '10:00:43',
           MEMORY_ORG_USER,
           { Account: 1, Task: 1 },
-          COLLEAGUE,
+          [COLLEAGUE, '10:00:43'],
         ],
         [
-          'the platform made as it landed and its automation changed five seconds after, as the run’s user',
+          'the platform made as it landed and the run’s own user changed by hand five seconds after',
+          '10:00:43',
+          MEMORY_ORG_USER,
+          { Account: 1, Task: 1 },
+          [MEMORY_ORG_USER, '10:00:48'],
+        ],
+        [
+          'the platform made as it landed and its automation changed in the same save, as the run’s user',
           '10:00:43',
           MEMORY_ORG_USER,
           {},
+          [MEMORY_ORG_USER, '10:00:44'],
+        ],
+        [
+          'the run’s own user made by hand five seconds after it landed',
+          '10:00:48',
           MEMORY_ORG_USER,
+          { Account: 1, Task: 1 },
         ],
       ])('reads the task %s under the account for what it is', async (...made) => {
-        const [, time, by, stays, changedBy] = made;
+        const [, time, by, stays, [changedBy, changedAt] = []] = made;
         const task = copied('00T', 8);
         await ordersRun(
           [1],
@@ -1107,7 +1123,9 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
                 CreatedById: by,
                 LastModifiedById: by,
               });
-              if (changedBy) edited('Task', task, '10:00:48', { Subject: 'Call first' }, changedBy);
+              if (changedBy && changedAt) {
+                edited('Task', task, changedAt, { Subject: 'Call first' }, changedBy);
+              }
             },
           },
           '10:00:43',

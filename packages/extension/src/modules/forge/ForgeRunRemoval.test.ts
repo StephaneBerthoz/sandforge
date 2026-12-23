@@ -3193,6 +3193,37 @@ describe('removeRunRecords', () => {
       expect(resumed.otherPartStamps).toEqual([by === USER ? { [OPPORTUNITY]: restamped } : {}]);
     });
 
+    it.each([
+      ['left as that call made it', 0, true],
+      ['the run’s user changed seconds after', 5, false],
+    ])(
+      'reads the record a call of another part made late, %s, for whose it is',
+      async (...made) => {
+        const [, seconds, left] = made;
+        const org = resumedClone();
+        const opportunity = (org.rows.get('Opportunity') ?? [])[0];
+        const landed = Date.parse(RUN_ENDED) + 60_000;
+        Object.assign(opportunity, {
+          CreatedDate: new Date(landed).toISOString(),
+          LastModifiedDate: new Date(landed + seconds * 1_000).toISOString(),
+        });
+        const foundSince = [{ objectApiName: 'Opportunity', ids: [OPPORTUNITY] }];
+
+        const resumed = await removeRunRecords(
+          org,
+          RESUMED,
+          options({
+            runUserId: USER,
+            otherParts: [{ plan: KILLED, span: { ...KILLED_SPAN, foundSince } }],
+          }),
+        );
+
+        const restamped = String(opportunity.LastModifiedDate);
+        expect(Date.parse(restamped)).toBeGreaterThan(landed + 5_000);
+        expect(resumed.otherPartStamps).toEqual([left ? { [OPPORTUNITY]: restamped } : {}]);
+      },
+    );
+
     it('takes a stamp an earlier removal left on the other part for its own, as that part reads it', async () => {
       const org = resumedClone();
       // An earlier removal of the killed part stamped the opportunity.

@@ -29,7 +29,6 @@
 import type { ForgeFoundAtResume, ForgeStampedAtResume } from '@sandforge/shared';
 import * as z from 'zod';
 import { readRecordsById, type OrgSession } from '../dataops/RecordRemoval.js';
-import { withinLanding, type Landing } from './lateLanding.js';
 
 /** The tag of the line that keeps what a part of 1.93.0 found changed of one object as it began. */
 const FOUND_AT_RESUME_TAG = 'h';
@@ -270,8 +269,8 @@ export interface ModifiedLater {
   modified: number;
   /** When the part that created it ended. */
   ownEnd: number;
-  /** When the call that created it landed, that part killed during it. */
-  landed?: Landing;
+  /** Until when the call that created it can have dated it, landed once that part was killed during it. */
+  landed?: number;
   /** The parts after that one, the first first. */
   later: readonly LaterPart[];
 }
@@ -280,25 +279,19 @@ export interface ModifiedLater {
 interface LeftByTheRun {
   /** The last date its journal says it left. */
   last: number;
-  /** Until when it can have left another, as its user: a write of it never answered. */
+  /** Until when it can have left another, as its user: a write of it never answered, or a call landed late. */
   until: number;
-  /** When the call that created the record landed, the run killed during it. */
-  landed?: Landing;
 }
 
 /** Whether the run can have dated a record `at`, its user the last to modify it. */
 function canHaveLeft(left: LeftByTheRun, at: number): boolean {
-  return at === left.last || at <= left.until || withinLanding(at, left.landed);
+  return at === left.last || at <= left.until;
 }
 
 /** What the later parts left on `record`; nothing once one found a date the run had not left. */
 function leftByTheRun(record: ModifiedLater, user: string): LeftByTheRun | undefined {
   const key = keyOf(record.id);
-  let left: LeftByTheRun = {
-    last: Number.NaN,
-    until: Number.NaN,
-    ...(record.landed ? { landed: record.landed } : {}),
-  };
+  let left: LeftByTheRun = { last: Number.NaN, until: record.landed ?? Number.NaN };
   const known = (at: number, by: string): boolean =>
     at <= record.ownEnd || (by === user && canHaveLeft(left, at));
   for (const { end, lastSent, aheadMs, wrote, found, stamps } of record.later) {

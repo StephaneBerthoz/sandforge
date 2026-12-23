@@ -10,7 +10,6 @@ import {
   WroteToRead,
   type LaterPart,
 } from './changedAtResume';
-import type { Landing } from './lateLanding';
 
 const RUN_USER = '005000000000001AAA';
 const COLLEAGUE = '005000000000002AAA';
@@ -168,7 +167,8 @@ describe('the records of an earlier part a later one wrote to last', () => {
   interface Who {
     by?: string;
     user?: string | null;
-    landed?: Landing;
+    /** Until when the call that created it can have dated it. */
+    landed?: string;
   }
 
   /** What is made of the order, last modified at `modified` by `by`. */
@@ -189,7 +189,7 @@ describe('the records of an earlier part a later one wrote to last', () => {
           id: ORDER,
           modified: ms(modified),
           ownEnd: ms('10:00:05'),
-          ...(landed ? { landed } : {}),
+          ...(landed ? { landed: ms(landed) } : {}),
           later,
         },
       ],
@@ -285,14 +285,14 @@ describe('the records of an earlier part a later one wrote to last', () => {
   });
 
   it('is one the call that created it left as it landed, before any part after read it', async () => {
-    const landed: Landing = { start: ms('10:00:43'), end: ms('10:00:53'), created: new Set() };
+    const landed = '10:00:45';
     const read = part('10:03:00', {
       stamps: stampsOf(finds(1, '10:00:43'), leaves(1, '10:02:30')),
     });
 
     expect(await own([], '10:00:43', { landed })).toBe(true);
     expect(await own([], '10:00:43', { landed, by: COLLEAGUE })).toBe(false);
-    expect(await own([], '10:00:54', { landed })).toBe(false);
+    expect(await own([], '10:00:46', { landed })).toBe(false);
     expect(await own([read], '10:02:30', { landed })).toBe(true);
     // One that call only wrote under: someone may have changed it before.
     expect(await own([], '10:00:43')).toBe(false);
