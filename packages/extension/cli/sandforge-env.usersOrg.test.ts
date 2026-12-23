@@ -332,6 +332,26 @@ describe('destroy puts back what the environment changed of a user, and nothing 
   });
 });
 
+describe('a resource whose kind changes to users', () => {
+  it('counts in its plan the records of its former kind the apply takes back first', async () => {
+    expect((await env('apply', '--file', write('uat', { data: seed(2) }), '--yes')).code).toBe(0);
+    const file = write('uat', { data: users(PAUL) });
+
+    const planned = await env('plan', '--file', file);
+    const applied = await env('apply', '--file', file, '--yes');
+
+    const [data] = planned.answer['actions'] as Array<{ action: string; why: string }>;
+    expect(data?.action).toBe('replace');
+    expect(data?.why).toContain(
+      'its kind changed from seed to users: its runs are taken back first, Account 2 in the org',
+    );
+    expect({ code: applied.code, accounts: world.records('Account').length }).toEqual({
+      code: 0,
+      accounts: 0,
+    });
+  });
+});
+
 describe('output of a users resource', () => {
   it('names the users its last run set up, never one it put back as the file let him go', async () => {
     expect(

@@ -1231,25 +1231,27 @@ export function maskDriftWhy(resource: string, drift: string): string {
  * Why a mask resource that leaves the file, or the org's environment, is
  * deleted, and what of it stays: its records, masked. The line that puts
  * back the values they held before any masking, the person's own act, is
- * given while the snapshot that holds them is still there.
+ * given while the snapshot that holds them is still there. `lead` says why
+ * in place of the verb's words: a kind the file now gives it.
  */
 export function maskDeleteWhy(
   verb: 'apply' | 'destroy',
   resource: string,
   kept: Pick<EnvResourceState, 'runs'>,
   place: MaskPlace,
+  lead?: string,
 ): string {
   const first = firstRunOf(kept)?.snapshotId;
   const none = noSnapshotWords(kept);
   if (none !== undefined) {
     return (
-      `${verb === 'destroy' ? 'taken back by destroy' : 'in the state, gone from the file'}: ` +
+      `${lead ?? (verb === 'destroy' ? 'taken back by destroy' : 'in the state, gone from the file')}: ` +
       `no run of it masked a record (${none}), and its store, ${storeWords(resource, place)}, ` +
       'is deleted from this machine'
     );
   }
   return (
-    `${verb === 'destroy' ? 'taken back by destroy, which never unmasks' : 'in the state, gone from the file'}: ` +
+    `${lead ?? (verb === 'destroy' ? 'taken back by destroy, which never unmasks' : 'in the state, gone from the file')}: ` +
     `its records stay masked, and its store, ${storeWords(resource, place)}, is deleted from ` +
     'this machine with its snapshots, the only copy of the values they held. ' +
     (first !== undefined

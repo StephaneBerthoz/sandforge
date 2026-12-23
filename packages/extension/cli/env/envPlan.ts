@@ -596,10 +596,30 @@ export function classifyResources(
     }
     if (asked.has(resource.name)) reasons.push('--replace asks it');
     // A run of another kind takes back nothing of the one before: its runs
-    // are taken back first, as their removal's preview says it can.
+    // are taken back first, as their removal's preview says it can; a
+    // masking is never unmasked, its store deleted.
     const kindChanged = kept.kind !== kind;
-    if (kindChanged) {
-      reasons.push(`its kind changed from ${kept.kind} to ${kind}: its runs are taken back first`);
+    if (kindChanged && kept.kind === 'mask') {
+      reasons.push(
+        maskDeleteWhy(
+          'apply',
+          resource.name,
+          kept,
+          maskPlaceOf(input, resource.name),
+          `its kind changed from mask to ${kind}`,
+        ),
+      );
+    } else if (kindChanged) {
+      // A masking's or a users resource's objects are its own, said in its
+      // words: what the former kind's runs left is counted here instead.
+      const former =
+        kind === 'mask' || kind === 'users'
+          ? actionCountsOf({ kind: kept.kind, objects: heldObjects(held) })
+          : '';
+      reasons.push(
+        `its kind changed from ${kept.kind} to ${kind}: its runs are taken back first` +
+          (former !== '' ? `, ${former}` : ''),
+      );
     }
     if (kind === 'mask' || kind === 'users') {
       const draft =

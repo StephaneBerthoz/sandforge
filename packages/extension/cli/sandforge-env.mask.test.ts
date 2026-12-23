@@ -986,6 +986,43 @@ describe('a mask resource', () => {
     expect(JSON.stringify(world.records('Contact'))).toBe(masked);
   });
 
+  it('says, as its kind changes, that its store is deleted with its snapshots and its records stay masked', async () => {
+    await apply();
+    const masked = JSON.stringify(world.records('Contact'));
+    writeFile({
+      version: 1,
+      name: ENV,
+      resources: {
+        customers: {
+          kind: 'seed',
+          seed: 1,
+          objects: [
+            {
+              object: 'Account',
+              count: 1,
+              fields: [{ fieldApiName: 'Name', ruleType: 'static', config: { staticValue: 'A' } }],
+            },
+          ],
+        },
+      },
+    });
+
+    const { plan: planned } = await plan();
+    const applied = await apply();
+
+    expect(planned.actions[0]).toMatchObject({ action: 'replace', kind: 'seed' });
+    expect(planned.actions[0]?.why).toContain(
+      'its kind changed from mask to seed: its records stay masked, and its store, ',
+    );
+    expect(planned.actions[0]?.why).toContain(
+      'is deleted from this machine with its snapshots, the only copy of the values they held',
+    );
+    expect(planned.actions[0]?.why).not.toContain('its runs are taken back first');
+    expect(applied.code, applied.said).toBe(0);
+    expect(existsSync(await storeDirOf())).toBe(false);
+    expect(JSON.stringify(world.records('Contact'))).toBe(masked);
+  });
+
   it('applied again after a stopped masking masks what its condition selects, and destroy takes the stopped run’s snapshot too', async () => {
     let heard: ((signal: 'SIGTERM') => void) | undefined;
     world.onUpdate = () => {
