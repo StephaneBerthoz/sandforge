@@ -285,6 +285,63 @@ describe('RealtimeSession', () => {
     ]);
   });
 
+  it('is sent the changes of a quiet channel made before it was first listened to once, not at every start', async () => {
+    const data = new Map<string, unknown>();
+    const store = new ReplayStore(
+      {
+        get: <T>(key: string) => data.get(key) as T | undefined,
+        set: (key: string, value: unknown) => void data.set(key, value),
+        delete: (key: string) => data.delete(key),
+        getByCategory: () => Object.fromEntries(data),
+      },
+      'org-source',
+    );
+    const run = async () => {
+      const transport = fakeTransport();
+      const out = sink();
+      const subject = new RealtimeSession(
+        {
+          sessionId: 's',
+          watchedObjects: ['Contact'],
+          appliers: new Map(),
+          flushIntervalMs: 150,
+          maxBatchSize: 100,
+        },
+        {
+          openTransport: async () => transport.transport,
+          replayStore: store,
+          sink: out.sink,
+          log: vi.fn(),
+        },
+      );
+      await subject.start();
+      return { subject, transport, out };
+    };
+    const dayBefore = Date.now() - 24 * 60 * 60_000;
+
+    const one = await run();
+    await one.subject.stop();
+    // Replayed from what the org holds: two changes made the day before.
+    const two = await run();
+    two.transport.send(
+      '/data/ContactChangeEvent',
+      wire(3, 'Contact', { commitTimestamp: dayBefore }),
+    );
+    two.transport.send(
+      '/data/ContactChangeEvent',
+      wire(4, 'Contact', { commitTimestamp: dayBefore }),
+    );
+    await vi.advanceTimersByTimeAsync(150);
+    await two.subject.stop();
+    const three = await run();
+    await three.subject.stop();
+
+    expect(two.out.batches).toEqual([]);
+    expect(vi.mocked(two.transport.transport.subscribe).mock.calls[0]?.[1]).toBe(-2);
+    // Subscribed again from what the org holds, the backlog came at each start.
+    expect(vi.mocked(three.transport.transport.subscribe).mock.calls[0]?.[1]).toBe(4);
+  });
+
   it('never applies a change its own write caused', async () => {
     const applier = applying(async (events) => ({
       results: events.map(() => ({ outcome: 'applied' as const })),

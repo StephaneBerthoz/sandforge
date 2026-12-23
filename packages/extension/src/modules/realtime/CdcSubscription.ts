@@ -23,7 +23,8 @@ export interface CdcSubscriptionDeps {
   /** The CometD connection to the source org. */
   transport: CometdTransport;
   /** Where each channel was last read to, and when a quiet one was first listened to. */
-  replayStore: Pick<ReplayStore, 'get'> & Partial<Pick<ReplayStore, 'since' | 'markSince'>>;
+  replayStore: Pick<ReplayStore, 'get'> &
+    Partial<Pick<ReplayStore, 'since' | 'markSince' | 'save'>>;
   /** Receives every change event, in the order the org sends them. */
   onEvent: (event: ChangeEvent) => void;
   /** Receives a message on a watched channel that is not a change event. */
@@ -52,6 +53,14 @@ const CLOCK_MARGIN_MS = 10 * 60_000;
  * that answer is kept, word for word, for the page to show.
  */
 export class CdcSubscription {
+  /**
+   * Per quiet channel replayed from what the org holds, the latest change
+   * left out for being older than its first listening, while none was handed
+   * on: stored as its point, so the next start does not ask the org for all
+   * of them again.
+   */
+  private readonly passed = new Map<string, number>();
+
   /** @param deps - Transport, resume points and event sinks. */
   constructor(private readonly deps: CdcSubscriptionDeps) {}
 
@@ -72,6 +81,7 @@ export class CdcSubscription {
       // Started at new events again, what changed while nothing listened was
       // never received.
       const since = stored === undefined ? this.deps.replayStore.since?.(channel) : undefined;
+      let handedOn = false;
       const onMessage = (message: unknown): void => {
         let event: ChangeEvent;
         try {
@@ -80,7 +90,16 @@ export class CdcSubscription {
           this.deps.onUnreadable(channel, extractErrorMessage(err));
           return;
         }
-        if (since !== undefined && event.commitTimestamp < since - CLOCK_MARGIN_MS) return;
+        if (since !== undefined && event.commitTimestamp < since - CLOCK_MARGIN_MS) {
+          if (!handedOn) {
+            this.passed.set(channel, Math.max(this.passed.get(channel) ?? 0, event.replayId));
+          }
+          return;
+        }
+        // Stored before the change is handed on, below its replay id: the
+        // session stores the change's own once it is done with it.
+        if (!handedOn) this.storePassed(channel);
+        handedOn = true;
         this.deps.onEvent(event);
       };
 
@@ -123,7 +142,16 @@ export class CdcSubscription {
 
   /** Close every subscription and the connection under them. */
   close(): void {
+    for (const channel of [...this.passed.keys()]) this.storePassed(channel);
     this.deps.transport.disconnect();
+  }
+
+  /** Store as `channel`'s point the latest change left out on it, once. */
+  private storePassed(channel: string): void {
+    const replayId = this.passed.get(channel);
+    if (replayId === undefined) return;
+    this.passed.delete(channel);
+    this.deps.replayStore.save?.(new Map([[channel, replayId]]));
   }
 }
 

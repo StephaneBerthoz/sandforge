@@ -96,6 +96,47 @@ describe('CdcSubscription', () => {
     expect(onEvent.mock.calls.map(([event]) => (event as ChangeEvent).replayId)).toEqual([4]);
   });
 
+  it('stores as a quiet channel’s point the latest change it left out, before the first it hands on or at its close', async () => {
+    // Nothing handed on stored no point: each start asked the org for every
+    // change it holds again, and left them all out again.
+    const { transport, send } = mockTransport();
+    const steps: string[] = [];
+    const subscription = new CdcSubscription({
+      transport,
+      replayStore: {
+        get: () => undefined,
+        since: () => 1_790_000_000_000,
+        save: (positions) => {
+          for (const [channel, replayId] of positions) steps.push(`save ${channel} ${replayId}`);
+        },
+      },
+      onEvent: (event) => steps.push(`event ${event.channel} ${event.replayId}`),
+      onUnreadable: vi.fn(),
+      now: () => 1_790_000_002_000,
+    });
+    const at = (entityName: string, commitTimestamp: number, replayId: number) => ({
+      event: { replayId },
+      payload: {
+        ...leadUpdate.payload,
+        ChangeEventHeader: { ...leadUpdate.payload.ChangeEventHeader, entityName, commitTimestamp },
+      },
+    });
+    const old = 1_790_000_000_000 - 60 * 60_000;
+
+    await subscription.open(['Lead', 'Contact']);
+    send('/data/LeadChangeEvent', at('Lead', old, 3));
+    send('/data/LeadChangeEvent', at('Lead', old, 4));
+    send('/data/LeadChangeEvent', at('Lead', 1_790_000_001_000, 6));
+    send('/data/ContactChangeEvent', at('Contact', old, 7));
+    subscription.close();
+
+    expect(steps).toEqual([
+      'save /data/LeadChangeEvent 4',
+      'event /data/LeadChangeEvent 6',
+      'save /data/ContactChangeEvent 7',
+    ]);
+  });
+
   it('notes when it first listens to a channel from its next event', async () => {
     const { transport } = mockTransport();
     const markSince = vi.fn();
