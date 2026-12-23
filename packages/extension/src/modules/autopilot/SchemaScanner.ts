@@ -511,10 +511,8 @@ export class SchemaScanner {
      * the Content objects — a real run copied those whole tables.
      */
     const targetGlobal = await targetConn.describeGlobal();
-    const described = excludedByDescribe(
-      targetGlobal.sobjects,
-      await this.toolingObjects(targetConn),
-    );
+    const tooling = await this.toolingObjects(targetConn);
+    const described = excludedByDescribe(targetGlobal.sobjects, tooling);
     const leftOut = (name: ApiName): boolean => isNeverCopied(name, described);
 
     /*
@@ -533,6 +531,18 @@ export class SchemaScanner {
      */
     const neverCopied = rootObjects.filter(leftOut);
     rootObjects = rootObjects.filter((name) => !leftOut(name));
+    // One left out for want of the target user's Create alone, which the
+    // source's user has, is theirs to be given it on.
+    const byAnyUser = excludedByDescribe([], tooling);
+    const inSource = new Map(
+      sourceGlobal.sobjects.map((s) => [s.name.toLowerCase(), s.createable] as const),
+    );
+    const notCreateable = new Set(
+      targetGlobal.sobjects
+        .filter((t) => t.createable === false && inSource.get(t.name.toLowerCase()) === true)
+        .filter((t) => !isNeverCopied(t.name, byAnyUser))
+        .map((t) => t.name.toLowerCase()),
+    );
 
     // Step 2: Describe all root objects on source
     say(`describing ${rootObjects.length} selected object(s)…`);
@@ -543,7 +553,14 @@ export class SchemaScanner {
     // Refused, not dropped: a run of the rest ended in success, and nothing
     // said that an object asked for by name was not in it.
     if (notDescribed.size > 0 || neverCopied.length > 0) {
-      throw selectionRefusal({ notDescribed, neverCopied });
+      const unknown = [...notDescribed.keys()].filter((name) => !inSource.has(name.toLowerCase()));
+      for (const name of unknown) notDescribed.delete(name);
+      throw selectionRefusal({
+        unknown,
+        notDescribed,
+        notCreateable: neverCopied.filter((name) => notCreateable.has(name.toLowerCase())),
+        neverCopied: neverCopied.filter((name) => !notCreateable.has(name.toLowerCase())),
+      });
     }
     const selected = new Set(objectDescribes.keys());
 
@@ -1560,9 +1577,14 @@ export class SchemaScanner {
 
 /**
  * Why a scan makes no plan of a selection: each object it could not take as
- * asked, by name, with the org's own reason, and what to do.
+ * asked, by name, with the org's own reason, and what to do of that reason. A
+ * count that timed out sent the reader to check a name that was right.
  */
 function selectionRefusal(left: {
+  /** Not among the objects the source lists to its user. */
+  unknown?: readonly ApiName[];
+  /** The source's user may create it, the target's may not. */
+  notCreateable?: readonly ApiName[];
   notDescribed?: ReadonlyMap<ApiName, string>;
   notCounted?: ReadonlyMap<ApiName, string>;
   neverCopied?: readonly ApiName[];
@@ -1570,21 +1592,42 @@ function selectionRefusal(left: {
   const named = (objects: ReadonlyMap<ApiName, string>): string =>
     [...objects].map(([name, why]) => `${name} (${why})`).join(', ');
   const said = ['Nothing was planned: part of the selection cannot be copied as asked.'];
+  if (left.unknown?.length) {
+    said.push(
+      `The source org shows its user no object ${left.unknown.join(', ')}: check the name, or ` +
+        'give that user Read on it.',
+    );
+  }
   if (left.notDescribed?.size) {
-    said.push(`The source org did not describe ${named(left.notDescribed)}.`);
+    said.push(
+      `The source org did not describe ${named(left.notDescribed)}: start again, once the source ` +
+        'is reconnected if its session expired.',
+    );
   }
   if (left.notCounted?.size) {
-    said.push(`The source org did not count the records of ${named(left.notCounted)}.`);
+    said.push(
+      `The source org did not count the records of ${named(left.notCounted)}: start again, once ` +
+        'the source is reconnected if its session expired.',
+    );
+  }
+  if (left.notCreateable?.length) {
+    said.push(
+      `The user the target is written as may not create ${left.notCreateable.join(', ')}: give ` +
+        'that user Create on it.',
+    );
   }
   if (left.neverCopied?.length) {
     said.push(
-      `No copy creates ${left.neverCopied.join(', ')} in the target: the platform writes it, ` +
-        'or the target user may not.',
+      `No copy creates ${left.neverCopied.join(', ')} in the target: it is the org's setup, a ` +
+        "package's catalogue, or written by the platform itself.",
     );
   }
+  const refused = [left.unknown, left.notCreateable].some((names) => (names?.length ?? 0) > 0);
+  const failed = [left.notDescribed, left.notCounted].some((names) => (names?.size ?? 0) > 0);
   said.push(
-    'Check the name and the access of the user the source is read as, or leave the object out ' +
-      'of the selection, then start again.',
+    refused || failed
+      ? 'Or leave the object out of the selection, then start again.'
+      : 'Leave it out of the selection, then start again.',
   );
   return new Error(said.join(' '));
 }

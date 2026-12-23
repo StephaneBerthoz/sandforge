@@ -506,10 +506,11 @@ describe('SchemaScanner', () => {
       describes: {
         Account: mockDescribe('Account'),
       },
+      globalSObjects: [mockGlobalSObject('Account'), mockGlobalSObject('Restricted')],
     });
     (source.describe as ReturnType<typeof vi.fn>).mockImplementation((name: string) => {
-      if (name === 'Restricted') {
-        return Promise.reject(new Error('No access'));
+      if (name === 'Restricted' || name === 'Contcat') {
+        return Promise.reject(new Error(name === 'Contcat' ? 'NOT_FOUND' : 'ECONNRESET'));
       }
       return Promise.resolve(mockDescribe(name));
     });
@@ -517,8 +518,16 @@ describe('SchemaScanner', () => {
       globalSObjects: [mockGlobalSObject('Account')],
     });
 
+    // A read that failed is not a name to check, nor a name to check a session to renew.
     await expect(scanner.scan(source, target, ['Account', 'Restricted'], false)).rejects.toThrow(
-      /^Nothing was planned: .* did not describe Restricted \(No access\)\. .* leave the object out/,
+      'Nothing was planned: part of the selection cannot be copied as asked. The source org did ' +
+        'not describe Restricted (ECONNRESET): start again, once the source is reconnected if ' +
+        'its session expired. Or leave the object out of the selection, then start again.',
+    );
+    await expect(scanner.scan(source, target, ['Account', 'Contcat'], false)).rejects.toThrow(
+      'cannot be copied as asked. The source org shows its user no object Contcat: check the ' +
+        'name, or give that user Read on it. Or leave the object out of the selection, then ' +
+        'start again.',
     );
 
     // The way out it names.
@@ -539,7 +548,7 @@ describe('SchemaScanner', () => {
     });
 
     await expect(scanner.scan(source, target, ['Account', 'Product2'], false)).rejects.toThrow(
-      'did not count the records of Product2 (QUERY_TIMEOUT)',
+      'did not count the records of Product2 (QUERY_TIMEOUT): start again',
     );
     // The picker's own counts leave out what the org will not count.
     expect([...(await scanner.countObjects(source, ['Account', 'Product2'])).keys()]).toEqual([
@@ -859,6 +868,28 @@ describe('metadata and what the target will not create', () => {
     const planned = [...result.objectDescribes.keys()];
     expect(planned).toContain('Order');
     for (const name of NOT_CREATEABLE) expect(planned).not.toContain(name);
+  });
+
+  it('sends an object the target user alone may not create to that user’s permissions, never one the platform keeps', async () => {
+    const mine = (createable: boolean): AutopilotConnection =>
+      mockConn({
+        globalSObjects: ['Order', 'Site__c', 'User'].map((name) =>
+          mockGlobalSObject(name, { createable: name === 'Order' || createable }),
+        ),
+        describes: Object.fromEntries(
+          ['Order', 'Site__c', 'User'].map((name) => [name, mockDescribe(name)]),
+        ),
+      });
+
+    await expect(scanner.scan(mine(true), mine(false), ['Order', 'Site__c'], true)).rejects.toThrow(
+      'as asked. The user the target is written as may not create Site__c: give that user ' +
+        'Create on it. Or leave the object out of the selection, then start again.',
+    );
+    await expect(scanner.scan(mine(true), mine(false), ['Order', 'User'], true)).rejects.toThrow(
+      "as asked. No copy creates User in the target: it is the org's setup, a package's " +
+        'catalogue, or written by the platform itself. Leave it out of the selection, then ' +
+        'start again.',
+    );
   });
 
   it('still leaves out the rest when the Tooling API cannot be read', async () => {
