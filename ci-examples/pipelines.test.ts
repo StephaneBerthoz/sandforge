@@ -246,6 +246,21 @@ describe('the pipelines a Salesforce project copies', () => {
       expect(lines.join('\n')).toContain('--duration-days 1 ');
     });
 
+    it('says where a permission set shows the fields the metadata brought, before the data that would go in without them', () => {
+      const steps = source.split('\n');
+      const at = (words: string): number => steps.findIndex((line) => line.includes(words));
+      const assign = at('# - run: sf org assign permset --target-org ci --name ');
+      expect(assign).toBeGreaterThan(at('sf project deploy start'));
+      expect(assign).toBeLessThan(at('env apply --org ci'));
+      expect(steps[assign - 1]).toMatch(/^ {6}# .*field.*hidden.*permission set/);
+      const guide = read('README.md');
+      const recipe = guide.slice(guide.indexOf('### A scratch org for each pull request'));
+      expect(recipe.slice(0, recipe.indexOf('```'))).toContain('`sf org assign permset`');
+      // An app of the new kind is not copied to the org sf signs in to.
+      expect(guide).toContain('SF_SCRATCH_SIGNUP_CONNECTED_APP=PlatformCLI');
+      expect(guide).toContain('SF_SCRATCH_SIGNUP_CALLBACK_URL=http://localhost:1717/OauthRedirect');
+    });
+
     it('keeps the key private and there until the org is deleted: sf reads it again to sign in to the org it creates', () => {
       const key = '"$RUNNER_TEMP/hub.key"';
       const at = (words: string): number => lines.findIndex((line) => line.includes(words));

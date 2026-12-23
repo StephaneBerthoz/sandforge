@@ -8,7 +8,7 @@ Three recipes to copy, and what a step exits with. Your project commits a `sandf
 
 ### A scratch org for each pull request
 
-Nothing to keep from one run to the next: the data goes with the org. Log in to your Dev Hub first, and keep its JWT key file until the org is deleted: `sf` reads it again to sign in to the new org. A pull request from a fork, or from Dependabot, is skipped: GitHub gives it none of the secrets. The whole file, for GitHub Actions: [`scratch-org.yml`](scratch-org.yml).
+Nothing to keep from one run to the next: the data goes with the org. Log in to your Dev Hub first, and keep its JWT key file until the org is deleted: `sf` reads it again to sign in to the new org. A pull request from a fork, or from Dependabot, is skipped: GitHub gives it none of the secrets. A custom field you deploy is hidden from the org's own admin until a permission set shows it: give it with `sf org assign permset` before the data, or the records go in without it, and only the log of the apply says so, which exits 0. The whole file, for GitHub Actions: [`scratch-org.yml`](scratch-org.yml).
 
 ```bash
 sf org create scratch --definition-file config/project-scratch-def.json \
@@ -135,7 +135,7 @@ The pipelines log in to each org with the JWT bearer flow, which is what to use 
 
 #### JWT bearer (recommended for CI)
 
-SandForge's own canary logs in this way (`.github/workflows/canary.yml`), and nothing in it is one person's session. In each org: a connected app, or an External Client App, with OAuth and the JWT bearer flow on, the certificate of a key pair you made, and an integration user the app pre-authorizes (admin-approved users, through a profile or a permission set). Store the private key, the app's consumer key and the username as the variables below; a job logs in with:
+SandForge's own canary logs in this way (`.github/workflows/canary.yml`), and nothing in it is one person's session. In each org: a connected app, or an External Client App, with OAuth and the JWT bearer flow on, the certificate of a key pair you made, and an integration user the app pre-authorizes (admin-approved users, through a profile or a permission set). To create scratch orgs from a Dev Hub reached through an External Client App, which is not copied to the new org, `sf` needs two variables on that step, `SF_SCRATCH_SIGNUP_CONNECTED_APP=PlatformCLI` and `SF_SCRATCH_SIGNUP_CALLBACK_URL=http://localhost:1717/OauthRedirect`; a connected app needs neither. Store the private key, the app's consumer key and the username as the variables below; a job logs in with:
 
 ```bash
 umask 077
