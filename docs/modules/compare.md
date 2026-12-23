@@ -241,8 +241,9 @@ them: `emptyObjects`, `features`, `currencies`, `recordTypes`,
 `customSettings` and their `total`. `--fail-on-drift` exits `3` when that
 total is above zero, as it does when a diff found a difference, or left
 components both orgs hold not compared because they were over the read
-budget or their read failed, and a line says how many: the gate does not pass
-on what it did not read. The unreadable ones, managed or hidden code, which
+budget or their read failed, and a line says how many and what failed the
+reads, in the org's words (`content.readFailures` with `--json`): the gate does
+not pass on what it did not read. The unreadable ones, managed or hidden code, which
 no run reads, do not count. The settings
 `--op drift` reads count only when it is named: then `--fail-on-drift` exits
 `3` on a setting the two orgs hold differently or one lacks, the name of the

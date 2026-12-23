@@ -62,7 +62,11 @@ export class CompareOrchestrator {
   async execute(config: CompareConfig, signal?: AbortSignal): Promise<CompareResult> {
     const startTime = Date.now();
 
-    const { items: diffs, managedLeftOut } = await unlessCancelled(
+    const {
+      items: diffs,
+      managedLeftOut,
+      readFailures,
+    } = await unlessCancelled(
       this.deps.metadataCompare.compare(
         config.sourceOrgId,
         config.targetOrgId,
@@ -78,6 +82,7 @@ export class CompareOrchestrator {
       diffs,
       this.deps.metadataCompare.budget,
       managedLeftOut,
+      readFailures,
     );
     const duration = Date.now() - startTime;
 

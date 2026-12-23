@@ -111,6 +111,11 @@ export interface CompareContentCoverage {
    */
   managedLeftOut?: number;
   /**
+   * Why the `read_failed` were not read, a line a type and an org, five at
+   * most: the org's own words, or that it returned nothing. Absent when none was.
+   */
+  readFailures?: string[];
+  /**
    * The bound one run reads within: at most `components` from each org, and
    * no read started after `seconds`.
    */

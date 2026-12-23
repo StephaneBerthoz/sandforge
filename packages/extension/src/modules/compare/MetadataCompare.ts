@@ -3,6 +3,7 @@ import type { CompareItem, MetadataComponentType, NotComparedReason } from '@san
 import type { DiffEngine } from './DiffEngine';
 import type { ContentReader, ReadContent } from './ContentReader';
 import { DEFAULT_READ_BUDGET, type ReadBudget } from './readBudget';
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { logger } from '../../logger.js';
 
 /**
@@ -25,6 +26,8 @@ export interface MetadataComparison {
   items: CompareItem[];
   /** Components a managed package installed, left out of both listings; 0 when they were compared. */
   managedLeftOut: number;
+  /** Why reads failed, each type and org once: `Flow in the target: <the org's words>`. */
+  readFailures: string[];
 }
 
 /**
@@ -117,7 +120,13 @@ interface TypeContent {
   source: ReadContent;
   target: ReadContent;
   unread: Set<string>;
+  /** Why a read failed, by the name it was for and the org it was sent to (`failureKey`). */
+  failed: Map<string, string>;
 }
+
+type OrgSide = 'source' | 'target';
+
+const failureKey = (side: OrgSide, name: string): string => `${side} ${name}`;
 
 /**
  * Compares metadata components between two Salesforce orgs.
@@ -196,6 +205,7 @@ export class MetadataCompare {
     signal?.throwIfAborted();
 
     const allItems: CompareItem[] = [];
+    const readFailures = new Set<string>();
     for (const { componentType, source, target } of listings) {
       allItems.push(
         ...this.judge(
@@ -205,10 +215,11 @@ export class MetadataCompare {
           plan.toRead.get(componentType) ?? [],
           plan.notCompared.get(componentType) ?? new Map(),
           contents.get(componentType),
+          readFailures,
         ),
       );
     }
-    return { items: allItems, managedLeftOut };
+    return { items: allItems, managedLeftOut, readFailures: [...readFailures] };
   }
 
   /**
@@ -227,7 +238,12 @@ export class MetadataCompare {
     const batches: Array<() => Promise<void>> = [];
 
     for (const [componentType, names] of toRead) {
-      const content: TypeContent = { source: new Map(), target: new Map(), unread: new Set() };
+      const content: TypeContent = {
+        source: new Map(),
+        target: new Map(),
+        unread: new Set(),
+        failed: new Map(),
+      };
       contents.set(componentType, content);
       const size = this.reader.batchSize(componentType) ?? names.length;
       for (let i = 0; i < names.length; i += size) {
@@ -241,8 +257,12 @@ export class MetadataCompare {
             return;
           }
           const [source, target] = await Promise.all([
-            this.readOne(sourceOrgId, componentType, batch, signal),
-            this.readOne(targetOrgId, componentType, batch, signal),
+            this.readOne(sourceOrgId, componentType, batch, signal, (name, why) =>
+              content.failed.set(failureKey('source', name), why),
+            ),
+            this.readOne(targetOrgId, componentType, batch, signal, (name, why) =>
+              content.failed.set(failureKey('target', name), why),
+            ),
           ]);
           for (const [name, value] of source) content.source.set(name, value);
           for (const [name, value] of target) content.target.set(name, value);
@@ -263,22 +283,23 @@ export class MetadataCompare {
   }
 
   /**
-   * One read; a failure leaves its names unread, which the verdict reports. A
-   * read the signal stopped did not fail: the comparison stops with it.
+   * One read; a failure leaves its names unread, which the verdict reports
+   * with why, told to `failed` name by name. A read the signal stopped did not fail: the comparison stops with it.
    */
   private async readOne(
     orgId: string,
     componentType: MetadataComponentType,
     batch: string[],
     signal: AbortSignal | undefined,
+    failed: (name: string, why: string) => void,
   ): Promise<ReadContent> {
     try {
       return await this.reader.read(orgId, componentType, batch);
     } catch (err: unknown) {
       signal?.throwIfAborted();
-      logger.warn(
-        `[compare] reading ${batch.length} ${componentType} failed: ${err instanceof Error ? err.message : String(err)}`,
-      );
+      const why = extractErrorMessage(err);
+      logger.warn(`[compare] reading ${batch.length} ${componentType} failed: ${why}`);
+      for (const name of batch) failed(name, why);
       return new Map();
     }
   }
@@ -291,6 +312,7 @@ export class MetadataCompare {
     planned: string[],
     notCompared: Map<string, NotComparedReason>,
     content: TypeContent | undefined,
+    readFailures: Set<string>,
   ): CompareItem[] {
     const source = new Map(sourceListing);
     const target = new Map(targetListing);
@@ -306,6 +328,11 @@ export class MetadataCompare {
         reasons.set(name, 'unreadable');
       } else if (sourceContent === undefined || targetContent === undefined) {
         reasons.set(name, 'read_failed');
+        for (const side of ['source', 'target'] as const) {
+          if (content?.[side].get(name) !== undefined) continue;
+          const why = content?.failed.get(failureKey(side, name)) ?? 'listed, but not returned';
+          readFailures.add(`${componentType} in the ${side}: ${why}`);
+        }
       } else {
         // The engine compares what it is given: here, the hash of each copy.
         source.set(name, hash(sourceContent));

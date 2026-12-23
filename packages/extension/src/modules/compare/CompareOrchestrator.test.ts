@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { CompareOrchestrator } from './CompareOrchestrator';
 import type { CompareDependencies } from './CompareOrchestrator';
 import { DiffEngine } from './DiffEngine';
+import type { MetadataComparison } from './MetadataCompare';
 import type { CompareConfig, CompareItem, CompareSummary } from '@sandforge/shared';
 
 const BUDGET = { components: 500, seconds: 90 };
@@ -9,7 +10,7 @@ const BUDGET = { components: 500, seconds: 90 };
 function createMockDeps(): CompareDependencies {
   return {
     metadataCompare: {
-      compare: vi.fn().mockResolvedValue({ items: [], managedLeftOut: 0 }),
+      compare: vi.fn().mockResolvedValue({ items: [], managedLeftOut: 0, readFailures: [] }),
       budget: BUDGET,
     } as unknown as CompareDependencies['metadataCompare'],
     diffEngine: new DiffEngine(),
@@ -96,7 +97,7 @@ describe('CompareOrchestrator', () => {
     it('settles at once with the cancellation, not a result, when the signal aborts mid-read', async () => {
       // A read already sent cannot be taken back: the comparison answered once
       // it came back, and answered with a result.
-      let answer: (comparison: { items: CompareItem[]; managedLeftOut: number }) => void = () => {};
+      let answer: (comparison: MetadataComparison) => void = () => {};
       vi.mocked(deps.metadataCompare.compare).mockReturnValue(
         new Promise((resolve) => {
           answer = resolve;
@@ -118,7 +119,7 @@ describe('CompareOrchestrator', () => {
 
       // Settled while the read is still out, with the cancellation.
       expect(settled).toBe(stop.signal.reason);
-      answer({ items: [createItem('Late', 'modified')], managedLeftOut: 0 });
+      answer({ items: [createItem('Late', 'modified')], managedLeftOut: 0, readFailures: [] });
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(settled).toBe(stop.signal.reason);
       expect(orchestrator.getLastResult('stopped')).toBeUndefined();
@@ -128,6 +129,7 @@ describe('CompareOrchestrator', () => {
       vi.mocked(deps.metadataCompare.compare).mockResolvedValue({
         items: [createItem('Same', 'unchanged')],
         managedLeftOut: 8,
+        readFailures: [],
       });
 
       const result = await orchestrator.execute(createConfig({ includeManaged: false }));
@@ -149,6 +151,7 @@ describe('CompareOrchestrator', () => {
           createItem('Late', 'not_compared', 'over_budget'),
         ],
         managedLeftOut: 0,
+        readFailures: [],
       });
 
       const result = await orchestrator.execute(createConfig());
@@ -175,6 +178,7 @@ describe('CompareOrchestrator', () => {
           createItem('Later', 'not_compared', 'over_budget'),
         ],
         managedLeftOut: 0,
+        readFailures: [],
       });
 
       const result = await orchestrator.execute(createConfig());
@@ -188,7 +192,11 @@ describe('CompareOrchestrator', () => {
 
     it('returns the diffs it was given, in order', async () => {
       const items = [createItem('B', 'modified'), createItem('A', 'unchanged')];
-      vi.mocked(deps.metadataCompare.compare).mockResolvedValue({ items, managedLeftOut: 0 });
+      vi.mocked(deps.metadataCompare.compare).mockResolvedValue({
+        items,
+        managedLeftOut: 0,
+        readFailures: [],
+      });
 
       const result = await orchestrator.execute(createConfig());
 

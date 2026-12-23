@@ -164,6 +164,7 @@ describe('MetadataCompare', () => {
 
     const {
       items: [item],
+      readFailures,
     } = await new MetadataCompare(fetchMetadata, diffEngine, {
       batchSize: () => 10,
       read,
@@ -171,6 +172,7 @@ describe('MetadataCompare', () => {
 
     expect(item.status).toBe('not_compared');
     expect(item.notComparedReason).toBe('read_failed');
+    expect(readFailures).toEqual(['Flow in the target: INVALID_SESSION_ID']);
   });
 
   it('does not compare a component an org did not return', async () => {
@@ -183,12 +185,14 @@ describe('MetadataCompare', () => {
 
     const {
       items: [item],
+      readFailures,
     } = await new MetadataCompare(fetchMetadata, diffEngine, reader).compare('src', 'tgt', [
       'CustomField',
     ]);
 
     expect(item.status).toBe('not_compared');
     expect(item.notComparedReason).toBe('read_failed');
+    expect(readFailures).toEqual(['CustomField in the target: listed, but not returned']);
   });
 
   it('does not read a type whose content cannot be read, and calls what both hold unreadable', async () => {

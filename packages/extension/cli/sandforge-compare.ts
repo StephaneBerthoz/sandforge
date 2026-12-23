@@ -993,16 +993,19 @@ export function compareExitCode(
 function uncomparedOf(results: ReadonlyArray<{ op: Sent; answer: PanelAnswer }>): {
   overBudget: number;
   readFailed: number;
+  readFailures: string[];
 } {
   let overBudget = 0;
   let readFailed = 0;
+  const readFailures: string[] = [];
   for (const { op, answer } of results) {
     if (op !== 'execute' || answer.outcome !== 'answered') continue;
     const content = (answer.message?.payload as Partial<CompareResult> | undefined)?.content;
     overBudget += content?.notCompared.over_budget ?? 0;
     readFailed += content?.notCompared.read_failed ?? 0;
+    readFailures.push(...(content?.readFailures ?? []));
   }
-  return { overBudget, readFailed };
+  return { overBudget, readFailed, readFailures };
 }
 
 /**
@@ -1014,11 +1017,15 @@ export function uncomparedGateLine(
   results: ReadonlyArray<{ op: Sent; answer: PanelAnswer }>,
   failOnDrift: boolean,
 ): string | undefined {
-  const { overBudget, readFailed } = uncomparedOf(results);
+  const { overBudget, readFailed, readFailures } = uncomparedOf(results);
   if (!failOnDrift || overBudget + readFailed === 0) return undefined;
   const ways = [
     ...(overBudget > 0 ? ['--read-budget reads more of them'] : []),
-    ...(readFailed > 0 ? ['a read that failed may pass on a run again'] : []),
+    ...(readFailures.length > 0
+      ? [`the reads failed on ${readFailures.join('; ')} — settle that, then run again`]
+      : readFailed > 0
+        ? ['a read that failed may pass on a run again']
+        : []),
   ].join('; ');
   return (
     `  --fail-on-drift: exit 3, ${overBudget + readFailed} component(s) both orgs hold were not ` +

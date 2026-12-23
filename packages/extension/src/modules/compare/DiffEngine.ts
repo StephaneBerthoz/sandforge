@@ -22,6 +22,9 @@ const CRITICAL_TYPES: ReadonlySet<MetadataComponentType> = new Set([
   'CustomField',
 ]);
 
+/** How many reasons of reads that failed a result carries at most. */
+const READ_FAILURES_SAID = 5;
+
 /**
  * Core diffing engine that compares two maps of component content
  * and produces structured CompareItem results with severity assessment.
@@ -150,12 +153,13 @@ export class DiffEngine {
   /**
    * What the items say was compared by content, and what was not and why,
    * beside the budget the reading kept within and, when the run left them out,
-   * how many components a managed package installed.
+   * how many components a managed package installed, and why reads failed.
    */
   computeCoverage(
     items: readonly CompareItem[],
     budget: CompareContentCoverage['budget'],
     managedLeftOut = 0,
+    readFailures: readonly string[] = [],
   ): CompareContentCoverage {
     const notCompared: Record<NotComparedReason, number> = {
       unreadable: 0,
@@ -174,6 +178,9 @@ export class DiffEngine {
       compared,
       notCompared,
       ...(managedLeftOut > 0 ? { managedLeftOut } : {}),
+      ...(readFailures.length > 0
+        ? { readFailures: readFailures.slice(0, READ_FAILURES_SAID) }
+        : {}),
       budget: { ...budget },
     };
   }

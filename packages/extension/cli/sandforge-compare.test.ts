@@ -787,7 +787,10 @@ describe('the exit code of a comparison', () => {
   });
 
   /** A diff that found no difference, `left` of what both orgs hold not compared, by reason. */
-  const alike = (left: Partial<CompareResult['content']['notCompared']>) => [
+  const alike = (
+    left: Partial<CompareResult['content']['notCompared']>,
+    readFailures?: string[],
+  ) => [
     {
       op: 'execute' as const,
       answer: answered('compare:execute:response', {
@@ -796,6 +799,7 @@ describe('the exit code of a comparison', () => {
         content: {
           ...RESULT.content,
           notCompared: { unreadable: 0, read_failed: 0, over_budget: 0, ...left },
+          ...(readFailures ? { readFailures } : {}),
         },
       }),
     },
@@ -827,6 +831,12 @@ describe('the exit code of a comparison', () => {
       '  --fail-on-drift: exit 3, 3 component(s) both orgs hold were not compared (0 over the ' +
         'budget, 3 whose read failed), and the gate does not pass on what it did not read. ' +
         'A read that failed may pass on a run again.',
+    );
+    const refused = alike({ read_failed: 3 }, ['Profile in the target: INSUFFICIENT_ACCESS']);
+    expect(uncomparedGateLine(refused, true)).toBe(
+      '  --fail-on-drift: exit 3, 3 component(s) both orgs hold were not compared (0 over the ' +
+        'budget, 3 whose read failed), and the gate does not pass on what it did not read. ' +
+        'The reads failed on Profile in the target: INSUFFICIENT_ACCESS — settle that, then run again.',
     );
     expect(uncomparedGateLine(alike({ unreadable: 12 }), true)).toBeUndefined();
     expect(uncomparedGateLine(alike({ read_failed: 40 }), false)).toBeUndefined();
