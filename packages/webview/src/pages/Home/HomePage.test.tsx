@@ -503,7 +503,10 @@ describe('HomePage', () => {
       expect(screen.getByTestId('home-after-refresh-progress').textContent).toBe(
         'Refreshed 2 hours ago · 3/9 steps',
       );
-      expect(screen.getByTestId('home-after-refresh-bar').style.width).toBe(`${(3 / 9) * 100}%`);
+      // Read back as a browser writes it, to four decimals.
+      const { width } = screen.getByTestId('home-after-refresh-bar').style;
+      expect(width).toMatch(/%$/);
+      expect(parseFloat(width)).toBeCloseTo((3 / 9) * 100, 3);
       expect(screen.getByTestId('home-after-refresh-next').textContent).toBe(
         'Next step: Mask the data copied from production',
       );
