@@ -7372,7 +7372,7 @@
     },
     "refusal": {
       "selectionMissing": {
-        "explanation": "Es ist keine Auswahl gespeichert, und die Extraktion entnimmt ihre Datensätze einer Auswahl.",
+        "explanation": "Es ist keine Auswahl gespeichert, und dieser Schritt geht von einer aus: Die Extraktion entnimmt ihr die Datensätze, der Regelentwurf die Objekte.",
         "action": "Klicken Sie zuerst auf dem Tab Extrahieren auf Auswahl starten."
       },
       "selectionEmpty": {

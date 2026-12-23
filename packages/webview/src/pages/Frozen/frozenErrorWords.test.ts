@@ -210,7 +210,8 @@ describe('frozenErrorWords', () => {
     const said = (code: string): string | undefined => frozenErrorWords({ code }, t, aliasOf);
 
     expect(said('SELECTION_MISSING')).toBe(
-      'No selection is saved, and the extraction takes its records from one. Click Run ' +
+      'No selection is saved, and this step starts from one: the extraction takes its records ' +
+        'from it, the draft of the rules its objects. Click Run ' +
         'selection on the Extract tab first.',
     );
     expect(said('SELECTION_EMPTY')).toContain('click Run selection again');

@@ -7372,7 +7372,7 @@
     },
     "refusal": {
       "selectionMissing": {
-        "explanation": "No hay ninguna selección guardada, y la extracción toma sus registros de una.",
+        "explanation": "No hay ninguna selección guardada, y este paso parte de una: la extracción toma de ella los registros; el borrador de las reglas, los objetos.",
         "action": "Haga clic primero en Ejecutar selección, en la pestaña Extraer."
       },
       "selectionEmpty": {

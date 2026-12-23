@@ -7372,7 +7372,7 @@
     },
     "refusal": {
       "selectionMissing": {
-        "explanation": "Aucune sélection n'est enregistrée, et l'extraction prend ses enregistrements dans l'une d'elles.",
+        "explanation": "Aucune sélection n'est enregistrée, et cette étape part d'une sélection : l'extraction y prend ses enregistrements, le brouillon des règles ses objets.",
         "action": "Cliquez d'abord sur Lancer la sélection dans l'onglet Extraire."
       },
       "selectionEmpty": {

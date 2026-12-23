@@ -7372,7 +7372,7 @@
     },
     "refusal": {
       "selectionMissing": {
-        "explanation": "Nenhuma seleção está salva, e a extração tira seus registros de uma.",
+        "explanation": "Nenhuma seleção está salva, e esta etapa parte de uma: a extração tira dela os registros; o rascunho das regras, os objetos.",
         "action": "Clique primeiro em Executar seleção, na aba Extrair."
       },
       "selectionEmpty": {

@@ -7372,7 +7372,7 @@
     },
     "refusal": {
       "selectionMissing": {
-        "explanation": "No selection is saved, and the extraction takes its records from one.",
+        "explanation": "No selection is saved, and this step starts from one: the extraction takes its records from it, the draft of the rules its objects.",
         "action": "Click Run selection on the Extract tab first."
       },
       "selectionEmpty": {
