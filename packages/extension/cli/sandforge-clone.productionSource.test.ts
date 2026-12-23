@@ -519,7 +519,7 @@ describe('a forge resource whose anonymize sets no method, or names the fields i
       expect(realDataRefusal(refused, 'the uat org (SRC)', PRODUCTION_ORG)).toContain(
         'its anonymize names the fields it anonymizes on Contact (fields): any other personal ' +
           'field of it would be written as read into an org built for tests. Leave out ' +
-          'fields, which anonymizes every personal field, or, reviewed in the file',
+          'fields, which anonymizes each personal field the clone finds, or, reviewed in the file',
       );
       const [note] = realDataNotes(accepted, { role: 'uat', alias: 'SRC', read: READ });
       expect(note).toContain(
@@ -555,8 +555,8 @@ describe('a forge resource whose anonymize sets no method, or names the fields i
       'and the template tpl-cases of forge-templates.json names the fields it anonymizes on ' +
         'Contact (fields): any other personal field of it would be written as read into an org ' +
         'built for tests. Give the resource its own anonymize, which takes the place of the ' +
-        'template’s — anonymize: { rules: {} } anonymizes every personal field — or, reviewed ' +
-        'in the file, accept: { realData: true }.',
+        'template’s — anonymize: { rules: {} } anonymizes each personal field the clone finds — ' +
+        'or, reviewed in the file, accept: { realData: true }.',
     );
     // Accepted as it is, the note names the template too.
     const [note] = realDataNotes(runOf({ ...byTemplate, accept: { realData: true } }).rest, {

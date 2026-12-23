@@ -38,9 +38,12 @@ import {
   parseVerifyArgs,
 } from '../../sandforge-clone.js';
 import { EnvWorld } from '../../testing/envWorld.js';
+import { anonymizationWords } from '../../anonymizationWords.js';
+import { commandOf } from '../../invocation.js';
 import { rootsSha256 } from '../../../src/modules/forge/stages/QueryRoots.js';
 import { StepAnswerError } from './common.js';
 import {
+  EVERYTHING_BY_TEMPLATE,
   FORGE_SCRIPT,
   forgeAnonymizeOf,
   forgeAnonymizes,
@@ -465,8 +468,8 @@ describe('a forge resource whose source is a production org', () => {
         'IsSandbox false, edition Enterprise Edition): what it clones is real people’s data, ' +
         'and its anonymize names the fields it anonymizes on Contact, Lead (fields): any ' +
         'other personal field of them would be written as read into an org built for tests. ' +
-        'Leave out fields, which anonymizes every personal field, or, reviewed in the file, ' +
-        'accept: { realData: true }. Emails and phone numbers are neutralized either way, ' +
+        'Leave out fields, which anonymizes each personal field the clone finds, or, reviewed ' +
+        'in the file, accept: { realData: true }. Emails and phone numbers are neutralized either way, ' +
         'unless keepContactPoints: true',
     );
     expect(realDataRefusal(accepted, 'the uat org (PROD)', production)).toBeUndefined();
@@ -494,7 +497,7 @@ describe('a forge resource whose source is a production org', () => {
     );
   });
 
-  it('takes an anonymization that sets no method for what the clone makes of it: every personal field anonymized by its category’s default method', () => {
+  it('takes an anonymization that sets no method for what the clone makes of it: each category by its default method, and says what it replaces and leaves', () => {
     // The line says --anonymize, and the clone anonymizes by the defaults
     // (sandforge-clone.productionSource.test.ts): the plan refused it, its
     // way out named this very key, and said "written as read" of it once the
@@ -513,10 +516,11 @@ describe('a forge resource whose source is a production org', () => {
       expect(forgeAnonymizes(empty)).toBe(true);
       expect(forgeAnonymizeOf(empty)).toEqual({ anonymize: true });
       expect(realDataRefusal(empty, 'the uat org (PROD)', production)).toBeUndefined();
-      expect(realDataNotes(empty, { role: 'uat', alias: 'PROD', read })[0]).toBe(
+      expect(realDataNotes(empty, { role: 'uat', alias: 'PROD', read }).slice(0, 2)).toEqual([
         'real data: its source, the uat org (PROD), is a production org; what it clones is ' +
-          'anonymized, every personal field by its category’s default method',
-      );
+          'anonymized, each category by its default method',
+        `personal data: ${anonymizationWords('standard', EVERYTHING_BY_TEMPLATE)}`,
+      ]);
     }
     // A template entry that anonymizes brings its anonymization with it.
     const fromEntry = converted({
@@ -529,6 +533,31 @@ describe('a forge resource whose source is a production org', () => {
       },
     });
     expect(forgeAnonymizes(fromEntry)).toBe(true);
+    // The way to everything those words name: the template of such a run,
+    // its fields set aside by an anonymize of the resource's own.
+    const everything = converted({
+      kind: 'forge',
+      source: 'uat',
+      tables: [{ object: 'Case' }],
+      template: {
+        file: templates([
+          {
+            ...ENTRY,
+            config: { ...ENTRY.config, anonymizePII: true, anonymizationMode: 'everything' },
+            anonymization: {
+              rules: {},
+              fields: [{ objectApiName: 'Case', fieldNames: ['SuppliedEmail'] }],
+            },
+          },
+        ]),
+        id: ENTRY.id,
+      },
+      anonymize: { rules: {} },
+    });
+    expect(everything.template?.config.anonymizationMode).toBe('everything');
+    expect(realDataNotes(everything, { role: 'uat', alias: 'PROD', read })).toContain(
+      `personal data: ${anonymizationWords('everything')}`,
+    );
   });
 
   it('says in the plan that the data is real, what is done to it, and that emails and phone numbers are neutralized unless kept', () => {
@@ -560,6 +589,7 @@ describe('a forge resource whose source is a production org', () => {
     ]);
     expect(realDataNotes(anonymized, source(true))).toEqual([
       'real data: its source, the uat org (PROD), is a production org; what it clones is anonymized as its anonymize says (email fake, phone mask)',
+      `personal data: ${anonymizationWords('standard', EVERYTHING_BY_TEMPLATE)}`,
       'contact points: written as read (keepContactPoints: true)',
     ]);
     expect(realDataNotes(accepted, source(false))).toEqual([]);
@@ -1264,7 +1294,12 @@ describe('a forge resource of depth: all, the whole org', () => {
     expect(forgeAnonymizes(run)).toBe(true);
     expect(realDataNotes(run, { role: 'uat', alias: 'PROD', read })).toEqual([
       'real data: its source, the uat org (PROD), is a production org; what it clones is ' +
-        'anonymized, every personal field by its category’s default method',
+        'anonymized, each category by its default method',
+      'personal data: ' +
+        anonymizationWords(
+          'standard',
+          `On a terminal, ${commandOf('clone')} --depth all … --anonymize-everything`,
+        ),
       'contact points: neutralized before writing (emails under .invalid, phone numbers in a ' +
         'fictional range), as the clone does unless keepContactPoints',
     ]);

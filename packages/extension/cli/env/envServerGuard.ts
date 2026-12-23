@@ -1,9 +1,9 @@
 /**
  * What an environment the MCP server relays may not do, whatever its file
  * says: copy a production org's personal data as read (`accept: { realData:
- * true }` without an anonymization of every personal field), keep the
- * emails and phone numbers it holds (`keepContactPoints: true`), or have a
- * replay keep those a checkpoint holds. The file is written by whoever can
+ * true }` without an anonymization), keep the emails and phone numbers it
+ * holds (`keepContactPoints: true`), or have a replay keep those a
+ * checkpoint holds. The file is written by whoever can
  * write a file, an agent among them, and nothing checks it was reviewed: a
  * person applies it on a terminal, or in CI, where the file is the
  * project's. No setting of the server lifts it, as no tool takes the
@@ -42,8 +42,8 @@ export function serverRelayOf(
 
 /**
  * Why the server refuses a forge resource whose source is a production org,
- * or undefined when it may run: it anonymizes every personal field and
- * neutralizes the contact points.
+ * or undefined when it may run: it anonymizes, and neutralizes the contact
+ * points.
  */
 export function serverRealDataRefusal(
   run: { acceptRealData: boolean; keepsContactPoints: boolean; anonymizes: boolean },
@@ -52,14 +52,14 @@ export function serverRealDataRefusal(
 ): string | undefined {
   const kept = [
     ...(run.acceptRealData && !run.anonymizes
-      ? ['its personal fields as read (accept: { realData: true })']
+      ? ['its personal data as read (accept: { realData: true })']
       : []),
     ...(run.keepsContactPoints ? ['its emails and phone numbers (keepContactPoints: true)'] : []),
   ];
   if (kept.length === 0) return undefined;
   return (
     `its source, ${what}, is a production org, and the file keeps ${kept.join(' and ')}: ` +
-    'the MCP server never copies real people’s data as read, whatever a file says. A person ' +
+    'the MCP server always anonymizes such a source, whatever a file says. A person ' +
     `applies it on a terminal, the file reviewed: ${relay.line}. Or anonymize, and leave ` +
     'contact points neutralized.'
   );

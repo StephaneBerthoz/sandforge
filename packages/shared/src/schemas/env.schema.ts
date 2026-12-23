@@ -918,7 +918,7 @@ export const envForgeResourceSchema = strictObject('a forge resource', {
         code: 'custom',
         path: ['anonymize'],
         message:
-          'depth: all anonymizes every personal field by its category’s default method, the ' +
+          'depth: all anonymizes each personal field the clone finds by its category’s default method, the ' +
           'clone of the whole org taking no other: give anonymize: { rules: {} }',
       });
     }

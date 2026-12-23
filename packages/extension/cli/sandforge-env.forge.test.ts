@@ -864,7 +864,7 @@ describe('a forge resource whose source is a production org', () => {
           refusalCodes: ['REAL_DATA_NOT_ALLOWED'],
         });
         expect(planned.actions[0]?.refusal).toContain(
-          `the MCP server never copies real people’s data as read, whatever a file says. A ` +
+          `the MCP server always anonymizes such a source, whatever a file says. A ` +
             `person applies it on a terminal, the file reviewed: ${commandOf('env')} apply ` +
             `--file ${typedWord(fileOf)} --org TGT.`,
         );

@@ -27,8 +27,8 @@ describe('what an environment the MCP server relays may not do with real data', 
       ),
     ).toBe(
       'its source, the prod org (PROD), is a production org, and the file keeps its personal ' +
-        'fields as read (accept: { realData: true }): the MCP server never copies real people’s ' +
-        'data as read, whatever a file says. A person applies it on a terminal, the file ' +
+        'data as read (accept: { realData: true }): the MCP server always anonymizes such a ' +
+        'source, whatever a file says. A person applies it on a terminal, the file ' +
         'reviewed: sandforge env apply --file sandforge.yaml --org uat. Or anonymize, and leave ' +
         'contact points neutralized.',
     );

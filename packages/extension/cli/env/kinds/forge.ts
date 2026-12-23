@@ -59,6 +59,7 @@ import { join } from 'node:path';
 import type { Connection } from 'jsforce';
 import { z } from 'zod';
 import {
+  ANONYMIZE_EVERYTHING_FLAG,
   forgeTemplateSchema,
   type EnvDocumentPath,
   type EnvForgeFit,
@@ -75,6 +76,8 @@ import {
   typeTarget,
   type TypedTarget,
 } from '../../../src/core/precheck/orgKindLive.js';
+import { anonymizationWords } from '../../anonymizationWords.js';
+import { commandOf } from '../../invocation.js';
 import type { RunnableScript } from '../../scriptRunner.js';
 import {
   REAL_DATA_NOT_ALLOWED,
@@ -493,9 +496,9 @@ export function realDataRefusal(
       `${kept.length === 1 ? 'it' : 'them'} would be written as read into an org built for tests.`;
     const wayOut =
       run.anonymizationOfTemplate === undefined
-        ? 'Leave out fields, which anonymizes every personal field,'
+        ? 'Leave out fields, which anonymizes each personal field the clone finds,'
         : 'Give the resource its own anonymize, which takes the place of the template’s — ' +
-          'anonymize: { rules: {} } anonymizes every personal field —';
+          'anonymize: { rules: {} } anonymizes each personal field the clone finds —';
     return (
       `${head} ${wayOut} or, reviewed in the file, accept: { realData: true }. Emails and phone ` +
       'numbers are neutralized either way, unless keepContactPoints: true'
@@ -511,10 +514,31 @@ export function realDataRefusal(
   );
 }
 
+/** What has a resource of a record, a query or tables replace everything, as its file gives it. */
+export const EVERYTHING_BY_TEMPLATE =
+  'The template of a run that anonymized everything, with anonymize: { rules: {} },';
+
+/**
+ * What a resource that anonymizes replaces and copies as it is, and what
+ * replaces the rest: a template that keeps the mode of the run it was saved
+ * from, the fields it names set aside by the resource's own anonymize; or,
+ * of the whole org, which takes no template, a terminal's clone.
+ */
+function replacedAndLeft(run: Pick<EnvForgeRunOfFile, 'template' | 'wholeOrg'>): string {
+  const everything = run.template?.config.anonymizationMode === 'everything';
+  return anonymizationWords(
+    everything ? 'everything' : 'standard',
+    run.wholeOrg
+      ? `On a terminal, ${commandOf('clone')} --depth all … ${ANONYMIZE_EVERYTHING_FLAG}`
+      : EVERYTHING_BY_TEMPLATE,
+  );
+}
+
 /**
  * What the plan says of a forge resource whose source is a production org:
- * that its data is real, what is done to it, and what the clone does to
- * emails and phone numbers — neutralized unless the resource keeps them.
+ * that its data is real, what is done to it, what of it is copied as it is,
+ * and what the clone does to emails and phone numbers — neutralized unless
+ * the resource keeps them.
  */
 export function realDataNotes(
   run: Pick<
@@ -529,29 +553,29 @@ export function realDataNotes(
     .filter(([, method]) => method !== undefined)
     .map(([category, method]) => `${category} ${String(method)}`);
   const kept = objectsOfItsFields(run);
+  const byDefault = 'anonymized, each category by its default method';
   const asItSays =
     rules.length === 0
-      ? 'anonymized, each category by its default method'
+      ? byDefault
       : `anonymized as ${whoseAnonymization(run)} says (${rules.join(', ')})`;
   // An anonymize that sets no method anonymizes as the whole org's does;
   // one that names fields, those alone on the objects it names them of.
   const data = run.wholeOrg?.anonymize
-    ? 'anonymized, every personal field by its category’s default method'
+    ? byDefault
     : run.template?.config.anonymizePII !== true || run.wholeOrg
       ? 'written as read, as the file accepts (accept: { realData: true })'
       : kept.length > 0
         ? `${asItSays}, on ${objectsWords(kept)} only the fields named under fields: any ` +
           `other personal field of ${kept.length === 1 ? 'it' : 'them'} is written as read, as ` +
           'the file accepts (accept: { realData: true })'
-        : rules.length === 0
-          ? 'anonymized, every personal field by its category’s default method'
-          : asItSays;
+        : asItSays;
   const keeps = run.wholeOrg
     ? run.wholeOrg.keepContactPoints
     : run.template?.config.keepContactPoints === true;
   return [
     `real data: its source, the ${source.role} org (${source.alias}), is a production org; ` +
       `what it clones is ${data}`,
+    ...(forgeAnonymizes(run) ? [`personal data: ${replacedAndLeft(run)}`] : []),
     keeps
       ? 'contact points: written as read (keepContactPoints: true)'
       : 'contact points: neutralized before writing (emails under .invalid, phone numbers in a ' +

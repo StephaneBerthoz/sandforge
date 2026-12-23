@@ -576,7 +576,7 @@ describe('a forge resource', () => {
     expect(
       refusalsOf(withForge({ depth: 'all', anonymize: { rules: { email: 'hash' } } })),
     ).toEqual([
-      'resources.bug-1234.anonymize: depth: all anonymizes every personal field by its category’s default method, the clone of the whole org taking no other: give anonymize: { rules: {} }',
+      'resources.bug-1234.anonymize: depth: all anonymizes each personal field the clone finds by its category’s default method, the clone of the whole org taking no other: give anonymize: { rules: {} }',
     ]);
     // A sample is of the whole org alone.
     expect(refusalsOf(withForge({ tables: [{ object: 'Account' }], fit: 'share' }))).toEqual([
