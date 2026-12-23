@@ -258,6 +258,16 @@ describe('the skill an agent picks SandForge by', () => {
     }
   });
 
+  it('promises to take back what a run of SandForge created, and the rest by a checkpoint taken before', () => {
+    // What a load of another tool or a test run left is in no file of
+    // SandForge: only a checkpoint taken before it brings the org back.
+    expect(description).toContain(
+      'take a checkpoint before tests or a load, and rewind the org to it',
+    );
+    expect(description).toContain('undo what a run of SandForge created');
+    expect(description).not.toMatch(/undo what a load|take any of it back/);
+  });
+
   it('gives no command of its own but the one that prints the guide at its version', () => {
     const commands = [...body.matchAll(/`([^`]*sandforge[^`]*)`/g)].map(([, span]) => span);
     expect(commands).toEqual(['npx -y sandforge agents']);
