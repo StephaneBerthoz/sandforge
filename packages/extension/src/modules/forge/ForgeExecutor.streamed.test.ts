@@ -1460,6 +1460,25 @@ describe('a run of whole tables read page by page', () => {
         },
       );
 
+      it('stops at the first call an org out of API requests refuses, and is taken up the same', async () => {
+        const { schema, graph } = cycle();
+        const whole = await runOver(schema, graph);
+
+        const { orgs, stopped, asked, second } = await lostThenTakenUp(
+          { schema, graph },
+          { object: 'Account', op: 'insert', call: 2 },
+          () =>
+            Object.assign(new Error('TotalRequests Limit exceeded.'), {
+              errorCode: 'REQUEST_LIMIT_EXCEEDED',
+            }),
+        );
+
+        expect(stopped).toMatchObject({ loss: 'requests' });
+        expect(asked).toBe(1);
+        expect(orgs.written()).toEqual(whole.written());
+        expect(finishedRunStatus(second)).toBe('success');
+      });
+
       it('ends the line of the object it stopped at with what it wrote of it', async () => {
         const { said } = await lostThenTakenUp(
           cycle(),

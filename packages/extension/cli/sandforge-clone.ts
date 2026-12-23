@@ -8597,9 +8597,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
           console.log(line);
       }
       say(
-        byTheUser
-          ? interruptedLine(args.summary)
-          : targetLostLine(extractErrorMessage(err), args.target, keptJournal()),
+        byTheUser ? interruptedLine(args.summary) : targetLostLine(err, args.target, keptJournal()),
       );
       process.exit(byTheUser ? stopExitCode(interrupted ?? 'SIGINT') : FAILED_EXIT);
     }

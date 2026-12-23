@@ -57,12 +57,13 @@ describe('ForgeExecutor, a target no update reaches any more', () => {
   beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout'] }));
   afterEach(() => void vi.useRealTimers());
 
-  // Of three calls: sent four times each, they were twelve.
+  // Of three calls, the first goes four times: the next one that goes says
+  // whether the target is back, and nothing is sent after it.
   it.each([
-    ['the lookups are filled in', 'Contact', false, 9],
-    ['the lookups its journal owes are filled in', 'Contact', true, 9],
-    ['the statuses come back', 'Order', false, 9],
-    ['the statuses its journal owes come back, 200 at a time', 'Order', true, 6],
+    ['the lookups are filled in', 'Contact', false, 5],
+    ['the lookups its journal owes are filled in', 'Contact', true, 5],
+    ['the statuses come back', 'Order', false, 5],
+    ['the statuses its journal owes come back, 200 at a time', 'Order', true, 5],
   ] as const)('is given up on as %s', async (_when, child, journal, sent) => {
     const org = orgOf(child);
     let calls = 0;

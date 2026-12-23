@@ -386,13 +386,16 @@ row with one of the external id value it matches on, a file's by its title, its
 size and its checksum, which holds none of it, and the lookups each row goes
 in without; never a value of a record — in the extension's own storage. One that stopped before its end — you cancelled it,
 it failed past its first objects, its target could no longer be written to
-(its session expired, or no call reached it), or VS Code closed under it — offers
+(its session expired, no call reached it, or it had given the API requests of its
+24 hours), or VS Code closed under it — offers
 **Resume where it stopped** on its results, **Resume** under **History**,
 and **Resume** in Live Operations while it is listed there: the clone runs
 again as it was set up — a clone of whole tables reads each object after the
 last record it wrote, a clone of one record reads its records again and
 links to those it wrote — the lookups and statuses it still owed are filled
-in, and nothing it wrote is written again. A call the journal names no answer
+in, and nothing it wrote is written again. A run its target left says what to do
+first: connect to the target org again when its session is over, or wait until it
+answers, or gives API requests, again. A call the journal names no answer
 of — VS Code closed, or the process was killed, while it was under way — is
 looked for in the target first: the records the run's user created as the run
 stopped that the journal does not name, matched to the call's rows by their

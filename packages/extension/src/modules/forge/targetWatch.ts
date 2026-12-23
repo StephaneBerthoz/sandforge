@@ -8,6 +8,11 @@
  * gone: the run stops there, as a cancel stops it, with what it wrote kept,
  * and a resume goes on from the first row that never went.
  *
+ * An org that has given the API requests of its 24 hours is gone the same way:
+ * it refused the first call of every object left, and the run ended with each
+ * of them short of its rows. One that runs too many requests at once
+ * (`ConcurrentRequests`) is not: the next call may well pass.
+ *
  * A call whose answer was lost once it was out (`may-have-written`) says
  * nothing of the next one: the run goes on, as before.
  */
@@ -28,6 +33,20 @@ const WRITES: ReadonlySet<PropertyKey> = new Set([
 /** Calls in a row that never reached the target before it is taken for gone: a call and its resends. */
 const CALLS_BEFORE_GONE = RESENDS_OF_AN_UNREACHED_CALL + 1;
 
+/**
+ * What took the target from the run: its session ended, no call reaches it,
+ * or it has no API request left to give.
+ */
+export type TargetLoss = 'session' | 'unreached' | 'requests';
+
+/** What there is to do about each before the run is taken up. */
+const FIRST: Readonly<Record<TargetLoss, string>> = {
+  session: 'Its session is over: connect to the target org again, then resume the run.',
+  unreached: 'No call reaches it: resume the run once the target org answers again.',
+  requests:
+    'It gives no more API requests until its last 24 hours hold fewer: resume the run once it does.',
+};
+
 /** What a call threw, under the code the org gave it, by which the page and the docs name what to do. */
 function whyOf(cause: unknown): string {
   const message = extractErrorMessage(cause);
@@ -37,13 +56,19 @@ function whyOf(cause: unknown): string {
 
 /** A run stopped part way because its target could no longer be written to. */
 export class ForgeTargetLostError extends Error {
-  constructor(cause: unknown) {
-    super(
+  /** What happened, without what to do about it: a command line says that in its own words. */
+  readonly happened: string;
+
+  constructor(
+    cause: unknown,
+    readonly loss: TargetLoss,
+  ) {
+    const happened =
       `The target could no longer be written to (${whyOf(cause)}), and the run ` +
-        'stopped there: what it wrote is kept, and nothing after it was sent.',
-      { cause },
-    );
+      'stopped there: what it wrote is kept, and nothing after it was sent.';
+    super(`${happened} ${FIRST[loss]}`, { cause });
     this.name = 'ForgeTargetLostError';
+    this.happened = happened;
   }
 }
 
@@ -52,22 +77,30 @@ export class TargetWatch {
   private why: unknown;
   /** The writes in a row the target never had. */
   private unreached = 0;
-  private sessionOver = false;
+  /** What the target said that no call gets past. */
+  private over: 'session' | 'requests' | undefined;
 
   /** Nothing known of the target yet: a run begins. */
   begin(): void {
     this.why = undefined;
     this.unreached = 0;
-    this.sessionOver = false;
+    this.over = undefined;
   }
 
-  /** `deps`, each write of theirs watched. */
+  /**
+   * `deps`, each write of theirs watched. Once the target is gone, a write
+   * still asked fails with what the last one threw, and is not sent: of the
+   * statuses and the lookups left, each call went out once more, to an org
+   * that answered none. The first after calls that never arrived does go, and
+   * finds a target that is back.
+   */
   watching<D extends object>(deps: D): D {
     return new Proxy(deps, {
       get: (target, property, receiver) => {
         const value: unknown = Reflect.get(target, property, receiver);
         if (!WRITES.has(property) || typeof value !== 'function') return value;
         return async (...args: unknown[]): Promise<unknown> => {
+          if (this.over || this.unreached > CALLS_BEFORE_GONE) throw this.why;
           try {
             const answer: unknown = await Reflect.apply(value, target, args);
             this.begin();
@@ -81,14 +114,14 @@ export class TargetWatch {
     });
   }
 
-  /** Whether the run can write nothing more: its session is over, or no call reaches the target. */
+  /** Whether the run can write nothing more: the target said so, or no call reaches it. */
   get gone(): boolean {
-    return this.sessionOver || this.unreached >= CALLS_BEFORE_GONE;
+    return this.over !== undefined || this.unreached >= CALLS_BEFORE_GONE;
   }
 
   /** Stop the run when its target is gone. */
   stopIfGone(): void {
-    if (this.gone) throw new ForgeTargetLostError(this.why);
+    if (this.gone) this.stop();
   }
 
   /**
@@ -97,17 +130,22 @@ export class TargetWatch {
    * run would have ended with it left out.
    */
   stopIfUnreached(): void {
-    if (this.sessionOver || this.unreached > 0) throw new ForgeTargetLostError(this.why);
+    if (this.over || this.unreached > 0) this.stop();
+  }
+
+  private stop(): never {
+    throw new ForgeTargetLostError(this.why, this.over ?? 'unreached');
   }
 
   private note(err: unknown): void {
-    if (isAuthError(err)) {
-      this.sessionOver = true;
-      this.why = err;
-      return;
-    }
     const left = whatTheWriteLeft(err);
-    if (left === 'not-received') {
+    if (isAuthError(err)) {
+      this.over = 'session';
+      this.why = err;
+    } else if (left === 'request-limit' && !/concurrent/i.test(extractErrorMessage(err))) {
+      this.over = 'requests';
+      this.why = err;
+    } else if (left === 'not-received') {
       this.unreached += 1;
       this.why = err;
     } else if (left !== 'may-have-written') {

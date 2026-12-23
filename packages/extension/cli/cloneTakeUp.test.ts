@@ -1,20 +1,35 @@
 import { describe, it, expect } from 'vitest';
 
+import { ForgeTargetLostError } from '../src/modules/forge/targetWatch.js';
 import { cutShortLine, targetLostLine } from './cloneTakeUp.js';
 import { typedWord } from './invocation.js';
 
 describe('how a clone whose rows were not all sent goes on', () => {
   const journal = '/runs/my clones/run-1.ndjson';
 
-  it('names the sign-in and the line that takes up a run its target left', () => {
-    expect(targetLostLine('The target is gone.', 'TGT', journal)).toBe(
-      'The target is gone. If the session of TGT expired, "sf org login web --alias TGT" signs in ' +
-        `again. Then the same line with --resume ${typedWord(journal)} writes what is left, and nothing twice.`,
-    );
-  });
+  const lost = (loss: ForgeTargetLostError['loss']) =>
+    new ForgeTargetLostError(new Error('no'), loss);
+  const happened =
+    'The target could no longer be written to (no), and the run stopped there: what it wrote is ' +
+    'kept, and nothing after it was sent.';
+  const takeUp = `Then the same line with --resume ${typedWord(journal)} writes what is left, and nothing twice.`;
+
+  it.each([
+    ['session', 'The session of TGT is over: "sf org login web --alias TGT" signs in again.'],
+    ['unreached', 'No call reaches TGT: wait until it answers.'],
+    [
+      'requests',
+      'TGT gives no more API requests until its last 24 hours hold fewer: wait until it does.',
+    ],
+  ] as const)(
+    'names what to do first, and the line that takes up a run its target left (%s)',
+    (loss, first) => {
+      expect(targetLostLine(lost(loss), 'TGT', journal)).toBe(`${happened} ${first} ${takeUp}`);
+    },
+  );
 
   it('has a run that wrote nothing run again, which kept no journal', () => {
-    expect(targetLostLine('The target is gone.', 'TGT', undefined)).toMatch(
+    expect(targetLostLine(lost('session'), 'TGT', undefined)).toMatch(
       /signs in again\. Then run the clone again\.$/,
     );
   });
