@@ -221,6 +221,7 @@ describe('sandforge-mcp: no value of a record in an answer', () => {
     requests: (
       previous: Array<Record<string, unknown>>,
     ) => Array<Record<string, unknown> | undefined>,
+    holdMs = 10_000,
   ) {
     const journalDir = mkdtempSync(join(tmpdir(), 'sandforge-mcp-values-'));
     dirs.push(journalDir);
@@ -237,7 +238,7 @@ describe('sandforge-mcp: no value of a record in an answer', () => {
       runCommand,
       log: () => undefined,
       journalDir,
-      holdMs: 10_000,
+      holdMs,
     });
     let id = 0;
     const send = async (method: string, params: unknown) => {
@@ -394,6 +395,79 @@ describe('sandforge-mcp: no value of a record in an answer', () => {
       apply?.structuredContent as { answer?: { users?: Array<{ username: string }> } }
     ).answer?.users?.map((user) => user.username);
     expect(users).toEqual(['jane.qa@acme.com.uat', 'paul.qa@acme.com.dev-sb']);
+  });
+
+  describe('the rest of an answer that keeps the users of a sandforge.yaml', () => {
+    /** A file that names one user, and the environment's run of `lines` lines on it and on another. */
+    const environment = (lines: number, afterMs = 0) => {
+      const folder = mkdtempSync(join(tmpdir(), 'sandforge-mcp-yaml-'));
+      dirs.push(folder);
+      const file = join(folder, 'sandforge.yaml');
+      writeFileSync(
+        file,
+        'version: 1\nresources:\n  testers:\n    kind: users\n    users:\n' +
+          '      - username: jane.qa@acme.com\n',
+      );
+      const run: CommandRunner = () =>
+        new Promise((done) =>
+          setTimeout(
+            () =>
+              done({
+                code: 0,
+                stderr: Array.from(
+                  { length: lines },
+                  (_, i) => `  ${i}: jane.qa@acme.com.uat set up, by boss@acme.com\n`,
+                ).join(''),
+                stdout: '{"tool":"sandforge-env"}',
+              }),
+            afterMs,
+          ),
+        );
+      const call = { name: 'env_apply', arguments: { file, org: 'SB', confirm: 'SB' } };
+      return { run, call };
+    };
+
+    it('names them in answer_read of an answer cut, the others still left out', async () => {
+      const { run, call } = environment(2_000);
+      const [, rest] = await answered(run, (previous) => {
+        const cut = previous[0]?.structuredContent as { cut?: { answer: string } } | undefined;
+        return [
+          call,
+          cut?.cut !== undefined
+            ? {
+                name: 'answer_read',
+                arguments: { answer: cut.cut.answer, path: 'lines', offset: 1_500, limit: 5 },
+              }
+            : undefined,
+        ];
+      });
+
+      const said = JSON.stringify(rest);
+      expect(said).toContain(`jane.qa@acme.com.uat set up, by ${EMAIL_LEFT_OUT}`);
+      expect(said).not.toContain('boss@');
+    });
+
+    it('names them in run_status of a run handed back, once it has ended', async () => {
+      const { run, call } = environment(2, 50);
+      const [handed, ended] = await answered(
+        run,
+        (previous) => {
+          const back = previous[0]?.structuredContent as { running?: { run: string } } | undefined;
+          return [
+            call,
+            back?.running !== undefined
+              ? { name: 'run_status', arguments: { run: back.running.run, waitSeconds: 5 } }
+              : undefined,
+          ];
+        },
+        0,
+      );
+
+      expect(handed?.structuredContent).toHaveProperty('running');
+      const said = JSON.stringify(ended);
+      expect(said).toContain(`jane.qa@acme.com.uat set up, by ${EMAIL_LEFT_OUT}`);
+      expect(said).not.toContain('boss@');
+    });
   });
 
   it("tells the model the file kept for the person is theirs to read, not the model's", () => {

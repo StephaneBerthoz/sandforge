@@ -130,6 +130,11 @@ export interface AnswerKept {
   /** Its structured content, whole. */
   structuredContent: Record<string, unknown>;
   isError: boolean;
+  /**
+   * The addresses and phone numbers its call gave, as `withoutRecordValues.ts`
+   * compares them: what a slice of the answer may name too.
+   */
+  given?: string[];
 }
 
 const answerKeptSchema = z.object({
@@ -139,6 +144,7 @@ const answerKeptSchema = z.object({
   text: z.string(),
   structuredContent: z.record(z.string(), z.unknown()),
   isError: z.boolean(),
+  given: z.array(z.string()).optional(),
 }) satisfies z.ZodType<AnswerKept>;
 
 /** The name of a whole answer's file, its handle first. */

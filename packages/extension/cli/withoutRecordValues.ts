@@ -32,7 +32,7 @@ import {
   WRITTEN_PHONE,
   isWrittenPhone,
 } from '../src/modules/seed/AIDataGenerator.js';
-import { keepAnswer } from './mcpRuns.js';
+import { keepAnswer, readAnswer } from './mcpRuns.js';
 
 /** What stands for a value the platform's own message quotes. */
 export const VALUE_LEFT_OUT = '<value>';
@@ -288,6 +288,49 @@ function usernamesOfTheFile(params: Record<string, unknown>): Set<string> {
 }
 
 /**
+ * What the calls whose answer comes later gave, by the handle of each, for as
+ * long as their server runs: a run handed back is answered by `run_status`,
+ * whose own arguments name nothing but that handle.
+ */
+const GIVEN = new WeakMap<object, Map<string, ReadonlySet<string>>>();
+
+/** The contacts the call `params` is of gave, and those of the call whose answer it reads. */
+async function contactsKept(params: unknown, runs: ValuesKeeping['runs']): Promise<Set<string>> {
+  if (!isObject(params)) return new Set();
+  const kept = contactsGiven(params.arguments);
+  for (const username of usernamesOfTheFile(params)) kept.add(username);
+  const { answer, run } = isObject(params.arguments) ? params.arguments : {};
+  if (typeof run === 'string') for (const each of GIVEN.get(runs)?.get(run) ?? []) kept.add(each);
+  if (params.name === 'answer_read' && typeof answer === 'string') {
+    for (const each of (await readAnswer(runs.dir, answer))?.given ?? []) kept.add(each);
+  }
+  return kept;
+}
+
+/**
+ * Keep what a call gave for the calls that read the rest of its answer: with
+ * the whole of one cut (`answer_read`), under the handle of a run still going
+ * (`run_status`). Left out there, the users an environment's file names were
+ * said in the first lines of an answer and `<email>` in the next.
+ */
+async function keepGiven(
+  structured: Record<string, unknown> | undefined,
+  kept: ReadonlySet<string>,
+  runs: ValuesKeeping['runs'],
+): Promise<void> {
+  if (kept.size === 0 || structured === undefined) return;
+  const { cut, running } = structured;
+  if (isObject(running) && typeof running.run === 'string') {
+    const given = GIVEN.get(runs) ?? new Map<string, ReadonlySet<string>>();
+    GIVEN.set(runs, given.set(running.run, kept));
+  }
+  if (isObject(cut) && typeof cut.answer === 'string') {
+    const whole = await readAnswer(runs.dir, cut.answer);
+    if (whole) await keepAnswer(runs.dir, { ...whole, given: [...kept] });
+  }
+}
+
+/**
  * The outcome of a `tools/call` with the values of records its answer quotes
  * left out; a refusal of the protocol, a call cancelled or an answer that
  * quotes none as it is. When it quotes some, the answer as the scripts gave
@@ -304,8 +347,9 @@ export async function valuesLeftOut<O>(
 ): Promise<O> {
   if (!isObject(outcome) || !isObject(outcome.result)) return outcome;
   const result = outcome.result as CallResult;
-  const kept = contactsGiven(isObject(params) ? params.arguments : undefined);
-  if (isObject(params)) for (const username of usernamesOfTheFile(params)) kept.add(username);
+  const kept = await contactsKept(params, keeping.runs);
+  // Unkept, the rest of the answer leaves more out: nothing is lost by it.
+  await keepGiven(result.structuredContent, kept, keeping.runs).catch(() => undefined);
   const count = { left: 0 };
   const structured = isObject(result.structuredContent)
     ? (deepWithout(result.structuredContent, kept, count) as Record<string, unknown>)
