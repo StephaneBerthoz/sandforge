@@ -549,6 +549,31 @@ describe('ForgeSweepListingView', () => {
     expect((screen.getByTestId('forge-sweep-late-tick') as HTMLInputElement).disabled).toBe(false);
   });
 
+  it('refuses what came late in the extension’s words: the box stays, off, and says why', () => {
+    const lateRefusal = 'A run of this machine whose records nothing here names wrote by then.';
+    render(
+      <ForgeSweepListingView
+        listing={{ ...TOLD, lateRefusal }}
+        ticks={{ sweepLate: true }}
+        onTicksChange={vi.fn()}
+      />,
+    );
+
+    const tick = screen.getByTestId('forge-sweep-late-tick') as HTMLInputElement;
+    expect(tick.disabled).toBe(true);
+    expect(tick.checked).toBe(false);
+    const reason = screen.getByTestId('forge-sweep-late-refused');
+    expect(reason.textContent).toBe(`This cannot be asked for: ${lateRefusal}`);
+    expect(tick.getAttribute('aria-describedby')).toBe(reason.id);
+    // Neither what the sweep takes nor its warning speaks of what stays.
+    expect(screen.getByTestId('forge-sweep-own-work').textContent).toMatch(
+      /under the run's records within a minute of them, read as/,
+    );
+    expect((screen.getByTestId('forge-sweep-untied-tick') as HTMLInputElement).disabled).toBe(
+      false,
+    );
+  });
+
   it('offers no tick for what it does not keep, nor under a sweep refused whole', () => {
     const { rerender } = render(
       <ForgeSweepListingView

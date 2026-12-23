@@ -543,20 +543,22 @@ export function removalStepsWithSweep(
  * The objects a sweep deletes records of, from what it found and what it is
  * asked to take beside what is tied to the run: none for a sweep refused, none
  * of an object past the bound, which has no class and none of whose records
- * goes, and none for what is tied to nothing while that is refused.
+ * goes, and none for what is tied to nothing, or came late, while that is
+ * refused.
  */
 export function sweepTakenObjects(
-  listing: Pick<ForgeSweepListing, 'found' | 'refusal' | 'untied'>,
+  listing: Pick<ForgeSweepListing, 'found' | 'refusal' | 'untied' | 'lateRefusal'>,
   take: { sweepLate?: boolean; sweepUntied?: boolean },
 ): string[] {
   if (listing.refusal !== undefined) return [];
   const untied = take.sweepUntied === true && listing.untied?.refusal === undefined;
+  const late = take.sweepLate === true && listing.lateRefusal === undefined;
   return listing.found
     .filter(
       ({ classes }) =>
         classes !== undefined &&
         (classes.made + classes.madeOver > 0 ||
-          (take.sweepLate === true && classes.late > 0) ||
+          (late && classes.late > 0) ||
           (untied && classes.untied > 0)),
     )
     .map((object) => object.objectApiName);

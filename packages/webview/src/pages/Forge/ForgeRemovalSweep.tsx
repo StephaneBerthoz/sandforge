@@ -284,25 +284,31 @@ interface SweepKeptTicksProps {
 
 /**
  * The ticks that take what a sweep lists and keeps: what came late, and what
- * is tied to nothing of the run. The second is refused, in the extension's
- * words, when hand work or another run of this machine is seen: its box stays
- * on the page, unticked, so that what is kept keeps saying why.
+ * is tied to nothing of the run. Either is refused, in the extension's words:
+ * the first when a run of this machine whose records nothing names wrote by
+ * then, the second when hand work or another run of this machine is seen. Its
+ * box stays on the page, unticked, so that what is kept keeps saying why.
  */
 const SweepKeptTicks: React.FC<SweepKeptTicksProps> = ({ listing, ticks, onTicksChange }) => {
   const { t } = useTranslation();
   const refusalId = useId();
+  const lateRefusalId = useId();
   const late = listing.late ?? [];
   const untied = listing.untied?.objects ?? [];
   const refusal = listing.untied?.refusal;
   const refused = refusal !== undefined;
+  const { lateRefusal } = listing;
+  const lateRefused = lateRefusal !== undefined;
   const { sweepLate, sweepUntied } = ticks;
   return (
     <>
       {late.length > 0 && (
-        <label className="flex items-start gap-2 mt-1 cursor-pointer">
+        <label className={cn('flex items-start gap-2 mt-1', !lateRefused && 'cursor-pointer')}>
           <input
             type="checkbox"
-            checked={sweepLate === true}
+            checked={sweepLate === true && !lateRefused}
+            disabled={lateRefused}
+            {...(lateRefused ? { 'aria-describedby': lateRefusalId } : {})}
             onChange={(e) =>
               onTicksChange({
                 ...(e.target.checked ? { sweepLate: true } : {}),
@@ -315,6 +321,15 @@ const SweepKeptTicks: React.FC<SweepKeptTicksProps> = ({ listing, ticks, onTicks
             {counted(t, 'runRemoval.sweep.tickLate', totalOf(late), { objects: perObject(late) })}
           </span>
         </label>
+      )}
+      {late.length > 0 && lateRefused && (
+        <p
+          id={lateRefusalId}
+          data-testid="forge-sweep-late-refused"
+          className="ml-5 text-status-warning wrap-break-word"
+        >
+          {t('runRemoval.sweep.untiedRefused', { reason: lateRefusal })}
+        </p>
       )}
       {untied.length > 0 && (
         <label className={cn('flex items-start gap-2 mt-1', !refused && 'cursor-pointer')}>
@@ -387,7 +402,7 @@ export const ForgeSweepListingView: React.FC<ForgeSweepListingViewProps> = ({
   const offered =
     ticks !== undefined && onTicksChange !== undefined && listing.refusal === undefined;
   const ownWork = ownWorkKey(listing.found, {
-    late: offered && ticks.sweepLate === true,
+    late: offered && ticks.sweepLate === true && listing.lateRefusal === undefined,
     untied: offered && ticks.sweepUntied === true && listing.untied?.refusal === undefined,
   });
   return (

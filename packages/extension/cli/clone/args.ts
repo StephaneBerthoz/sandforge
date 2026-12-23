@@ -1001,7 +1001,9 @@ Remove what a run created:
                          sweep looks at 300 objects at most
                                                                 (default: off)
   --sweep-late           with --sweep, take too what it lists as made late;
-                         with --sweep-list, say what it would take
+                         with --sweep-list, say what it would take; refused
+                         when a run whose records nothing names (Autopilot,
+                         Frozen, a restore, a rewind) wrote by then
   --sweep-untied         with --sweep, take too what it lists as tied to
                          nothing of the run; with --sweep-list, say what it
                          would take; refused when another run of this

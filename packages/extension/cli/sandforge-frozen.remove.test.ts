@@ -437,6 +437,25 @@ describe('what a removal without --sweep says it left of what the automation mad
     ]);
   });
 
+  it('says that no --sweep-late takes what came late while that is refused', () => {
+    const lines = notSweptLines({
+      ...listing,
+      found: [
+        {
+          objectApiName: 'Task',
+          count: 1,
+          names: [],
+          classes: { made: 0, madeOver: 0, late: 1, untied: 0 },
+        },
+      ],
+      lateRefusal: 'a run whose records nothing names wrote by then',
+    });
+    expect(lines).toContain(
+      '  the 1 made late stay: --sweep-late is refused (a run whose records nothing names wrote by then)',
+    );
+    expect(lines.join('\n')).not.toContain('takes the 1 made late');
+  });
+
   it('says it of a replay in a replay’s words, with the replay’s own --remove', () => {
     // A replay's removal runs the same step: "remove --sweep" is no option of
     // `sandforge checkpoint replay`, and its records are a replay's, not a load's.

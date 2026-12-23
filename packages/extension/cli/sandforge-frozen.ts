@@ -436,7 +436,9 @@ ${checkpointFirstHelp({
                          lists what it would take. One refused, or that did not
                          take all it was asked to, exits 3
   --sweep-late           with --sweep: take too what it lists as made late; with
-                         --sweep-list, say what it would take
+                         --sweep-list, say what it would take; refused when a
+                         run whose records nothing names (Autopilot, a restore,
+                         a rewind, a load from another sas) wrote by then
   --sweep-untied         with --sweep: take too what it lists as tied to nothing of
                          the load; with --sweep-list, say what it would take;
                          refused when another run wrote to the target
@@ -1683,7 +1685,11 @@ export function notSweptLines(
     ...(tied > 0
       ? [`${sweepTakenBy('--sweep', words)} takes the ${tied} tied to the ${words.run}`]
       : []),
-    ...(late > 0 ? [`${sweepTakenBy('--sweep-late', words)} takes the ${late} made late`] : []),
+    ...(late > 0 && listing.lateRefusal !== undefined
+      ? [`the ${late} made late stay: --sweep-late is refused (${listing.lateRefusal})`]
+      : late > 0
+        ? [`${sweepTakenBy('--sweep-late', words)} takes the ${late} made late`]
+        : []),
     ...(untied > 0
       ? [
           listing.untied?.refusal !== undefined

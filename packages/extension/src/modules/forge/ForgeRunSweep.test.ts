@@ -2987,6 +2987,57 @@ describe('what a sweep takes', () => {
     expect(none.untied?.refusal).toBeUndefined();
   });
 
+  it('keeps what came late, asked for or not, while a run whose records nothing names is in reach', async () => {
+    // Written by an Autopilot copy under the cloned contact, ten minutes on:
+    // tied, late, and no work of the target's automation.
+    const org = tiedOrg();
+    const unnamed = { otherRuns: [{ ids: [], idsUntold: true as const }] };
+
+    const listing = await listSweep(org, tiedInput(unnamed));
+    expect(listing.lateRefusal).toMatch(/^A run of this machine whose records nothing here names/);
+    expect(listing.late).toEqual([{ objectApiName: 'Task', count: 2 }]);
+
+    const result = await sweepRunRecords(org, tiedInput(unnamed), { ...NO_SPANS, sweepLate: true });
+    expect(deletedIds(org)).toContain(id('00T', 1));
+    expect(deletedIds(org)).not.toContain(id('00T', 4));
+    expect(deletedIds(org)).not.toContain(id('00T', 5));
+    expect(result.status).toBe('partial');
+    expect(result.left).toContainEqual({
+      class: 'late',
+      objects: [{ objectApiName: 'Task', count: 2 }],
+      option: '--sweep-late',
+      refusal: listing.lateRefusal,
+    });
+    // Unasked, what is kept is no shortfall of the sweep.
+    const unasked = await sweepRunRecords(tiedOrg(), tiedInput(unnamed), NO_SPANS);
+    expect(unasked.status).toBe('success');
+  });
+
+  it('takes what came late beside a run whose records are named, or one that creates none', async () => {
+    for (const other of [
+      { ids: [id('00T', 5)] },
+      { ids: [], idsUntold: true as const, createsNone: true as const },
+    ]) {
+      const org = tiedOrg();
+      const ties = { otherRuns: [other] };
+      expect((await listSweep(org, tiedInput(ties))).lateRefusal).toBeUndefined();
+      await sweepRunRecords(org, tiedInput(ties), { ...NO_SPANS, sweepLate: true });
+      expect(deletedIds(org)).toContain(id('00T', 4));
+    }
+  });
+
+  it('says no refusal of what came late when nothing did', async () => {
+    const org = tiedOrg();
+    const late = [id('00T', 4), id('00T', 5)];
+    org.rows.set('Task', org.rows.get('Task')?.filter((row) => !late.includes(row.Id)) ?? []);
+    const listing = await listSweep(
+      org,
+      tiedInput({ otherRuns: [{ ids: [], idsUntold: true as const }] }),
+    );
+    expect(listing.late).toEqual([]);
+    expect(listing.lateRefusal).toBeUndefined();
+  });
+
   it('takes what the update flows opened under the records a Sync run only wrote over, as made over', async () => {
     const org = tiedOrg();
     const updated = id('003', 5);

@@ -366,10 +366,15 @@ export interface SweepTies {
    * what is tied to nothing is not swept. One that wrote only outside the
    * window, where what came late is still read (`outsideWindow`), made
    * nothing of what is tied to nothing: its records alone are left out.
+   * What came late is not swept either while one whose records could not be
+   * named is there, unless it creates none (`createsNone`): an Autopilot copy
+   * written under the run's records ten minutes later came late too, and
+   * went with it.
    */
   otherRuns?: ReadonlyArray<{
     readonly ids: readonly string[];
     readonly idsUntold?: true;
+    readonly createsNone?: true;
     readonly outsideWindow?: true;
   }>;
   /**
@@ -1365,6 +1370,16 @@ function classify(
     ...(refusals.length > 0 ? { refusal: refusals.join(' ') } : {}),
   };
   listing.late = late;
+  if (
+    late.length > 0 &&
+    (ties.otherRuns ?? []).some((run) => run.idsUntold === true && run.createsNone !== true)
+  ) {
+    listing.lateRefusal =
+      'A run of this machine whose records nothing here names (a Frozen load, an Autopilot copy, ' +
+      'a restore or a rewind) wrote to the target in this run’s window or in the quarter of an ' +
+      'hour after it: what came late may be its, and is left. Delete by hand what the target’s ' +
+      'automation made of it.';
+  }
 }
 
 /**
@@ -1836,8 +1851,9 @@ export interface SweepOptions {
    */
   removalSpans: readonly ForgeRemovalSpan[];
   /**
-   * Take too what the sweep finds tied to the run but made late (`late`):
-   * listed and kept otherwise.
+   * Take too what the sweep finds tied to the run but made late (`late`),
+   * unless that is refused (`ForgeSweepListing.lateRefusal`): listed and kept
+   * otherwise.
    */
   sweepLate?: boolean;
   /**
@@ -1856,8 +1872,8 @@ export interface SweepOptions {
 
 /**
  * What a sweep keeps of what it found, as it was asked, by class: what came
- * late without `sweepLate`, and what is tied to nothing without `sweepUntied`
- * or while that is refused. Said with its result: a `--sweep` ended a success
+ * late without `sweepLate`, and what is tied to nothing without `sweepUntied`,
+ * or either while that is refused. Said with its result: a `--sweep` ended a success
  * with five tasks left, which its line before the first delete alone had named.
  */
 function sweepLeftOf(
@@ -1866,8 +1882,14 @@ function sweepLeftOf(
 ): ForgeSweepLeftClass[] {
   const left: ForgeSweepLeftClass[] = [];
   const late = listing.late ?? [];
-  if (late.length > 0 && options.sweepLate !== true) {
-    left.push({ class: 'late', objects: late, option: '--sweep-late' });
+  const { lateRefusal } = listing;
+  if (late.length > 0 && (options.sweepLate !== true || lateRefusal !== undefined)) {
+    left.push({
+      class: 'late',
+      objects: late,
+      option: '--sweep-late',
+      ...(lateRefusal !== undefined ? { refusal: lateRefusal } : {}),
+    });
   }
   const { objects: untied = [], refusal } = listing.untied ?? {};
   if (untied.length > 0 && (options.sweepUntied !== true || refusal !== undefined)) {
@@ -2262,10 +2284,11 @@ export function sweepParts(org: SweepOrg, input: SweepInput, options: SweepOptio
         return;
       }
       const untiedTaken = options.sweepUntied === true && listing.untied?.refusal === undefined;
+      const lateTaken = options.sweepLate === true && listing.lateRefusal === undefined;
       const taken = (row: SweepRow): boolean =>
         row.class === 'made' ||
         row.class === 'madeOver' ||
-        (row.class === 'late' && options.sweepLate === true) ||
+        (row.class === 'late' && lateTaken) ||
         (row.class === 'untied' && untiedTaken);
       taking = new Map(
         [...findings.rows]
@@ -2509,7 +2532,8 @@ function sweepStatus(
 
 /**
  * Whether a sweep left a class it was asked to take (`sweepLeftOf`): what is
- * tied to nothing, with `--sweep-untied`, while taking it is refused. A class
+ * tied to nothing, with `--sweep-untied`, or what came late, with
+ * `--sweep-late`, while taking it is refused. A class
  * left unasked was no part of what it had to do.
  */
 function askedAndLeft(

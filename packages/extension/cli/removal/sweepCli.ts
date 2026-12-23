@@ -683,12 +683,13 @@ function goingIn(classes: ForgeSweepClasses, name: SweepClassName, take: SweepCl
 /**
  * What a sweep takes of what it found, as it is asked: what is made for the
  * run, what came late with `--sweep-late`, what is tied to nothing with
- * `--sweep-untied` unless that is refused; of each, what changed since the
+ * `--sweep-untied`, each unless that is refused; of each, what changed since the
  * run only with `--include-changed`. A reload's list said "would delete 31"
  * of 31 tasks, and the reload kept the one changed since.
  */
 function takenOf(listing: ForgeSweepListing, take: SweepClassArgs): number {
   const untiedTaken = take.sweepUntied === true && listing.untied?.refusal === undefined;
+  const lateTaken = take.sweepLate === true && listing.lateRefusal === undefined;
   return listing.found.reduce((sum, object) => {
     const classes = object.classes;
     // An object past the bound has no class, and none of its records goes.
@@ -697,7 +698,7 @@ function takenOf(listing: ForgeSweepListing, take: SweepClassArgs): number {
       sum +
       goingIn(classes, 'made', take) +
       goingIn(classes, 'madeOver', take) +
-      (take.sweepLate === true ? goingIn(classes, 'late', take) : 0) +
+      (lateTaken ? goingIn(classes, 'late', take) : 0) +
       (untiedTaken ? goingIn(classes, 'untied', take) : 0)
     );
   }, 0);
@@ -724,7 +725,7 @@ function goingOfClass(
 
 /**
  * What a sweep lists and keeps, said with what it takes: what came late, what
- * is tied to nothing — and why taking it is refused, when it is —, the objects
+ * is tied to nothing — and why taking either is refused, when it is —, the objects
  * past the most it looks at, what the run's mute kept quiet and what still ran,
  * and, to whoever reads the list before a sweep, what it cannot tell from the
  * automation's (`handWorkTakenLines`). A list read before a sweep asked to
@@ -741,11 +742,13 @@ function sweepClassLines(
 ): string[] {
   const lines: string[] = [];
   const late = listing.late ?? [];
-  if (late.length > 0 && take.sweepLate !== true) {
+  if (late.length > 0 && (take.sweepLate !== true || listing.lateRefusal !== undefined)) {
     lines.push(
       `kept, made late — tied to the run but created more than a minute after the record it ` +
         `hangs from, or by the org's Automated Process user: ${countsOfObjects(late)} ` +
-        `(${takenByWords('--sweep-late')})`,
+        (listing.lateRefusal !== undefined
+          ? `— --sweep-late is refused: ${listing.lateRefusal}`
+          : `(${takenByWords('--sweep-late')})`),
     );
   } else if (before && take.sweepLate === true) {
     const going = goingOfClass(listing, 'late', late, take);
@@ -823,7 +826,7 @@ function handWorkTakenLines(listing: ForgeSweepListing, take: SweepClassArgs): s
   const where = [
     made ? MADE_WHERE : '',
     // Said alone, what came late names the records it is made under.
-    take.sweepLate === true && holds('late')
+    take.sweepLate === true && listing.lateRefusal === undefined && holds('late')
       ? `under ${made ? 'them' : "the run's records"} within a quarter of an hour with --sweep-late`
       : '',
     take.sweepUntied === true && listing.untied?.refusal === undefined && holds('untied')
@@ -1544,8 +1547,10 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
   const entries = diskAuditTrail(joinPath(dir, 'audit'), () => undefined)
     .read()
     .filter((entry) => sameOrgId(entry.orgId, input.organizationId));
-  for (const { from, to } of auditedRunsOf(entries, input.own.action)) {
-    if (inReach(from, to)) others.push({ ids: [], idsUntold: true });
+  for (const { from, to, createsNone } of auditedRunsOf(entries, input.own.action)) {
+    if (inReach(from, to)) {
+      others.push({ ids: [], idsUntold: true, ...(createsNone ? { createsNone } : {}) });
+    }
   }
   return others;
 }

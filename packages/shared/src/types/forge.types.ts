@@ -1935,6 +1935,13 @@ export interface ForgeSweepListing {
    */
   late?: ForgeRemovalLeftCount[];
   /**
+   * Why asking for what came late would be refused, when it would: a run of
+   * this machine whose records nothing names — a Frozen load, an Autopilot
+   * copy, a restore, a rewind — wrote to the target by then, and what came
+   * late may be its. Absent when nothing came late.
+   */
+  lateRefusal?: string;
+  /**
    * Of a run cut and taken up, per other part, what the run's user created in
    * the window that points at one of that part's records, per object: that
    * part's — the lines the platform copies under the quote a later part
@@ -2036,7 +2043,10 @@ export interface ForgeSweepLeftClass {
   objects: ForgeRemovalLeftCount[];
   /** The command line's option that takes them; a removal's confirmation has a tick for each. */
   option: '--sweep-late' | '--sweep-untied';
-  /** Why that option takes nothing here, when it does not (`ForgeSweepListing.untied.refusal`). */
+  /**
+   * Why that option takes nothing here, when it does not
+   * (`ForgeSweepListing.untied.refusal`, `ForgeSweepListing.lateRefusal`).
+   */
   refusal?: string;
 }
 

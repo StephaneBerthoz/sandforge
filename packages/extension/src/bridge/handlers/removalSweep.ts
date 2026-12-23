@@ -295,6 +295,8 @@ export interface LocalRun {
    * the sweep, but it counts as a run of the window all the same.
    */
   idsUntold?: true;
+  /** Set for a run that only changed records or deleted some: none of what a sweep finds is its. */
+  createsNone?: true;
   /** Set for a run that wrote only outside the window itself (`SweepTies.otherRuns`). */
   outsideWindow?: true;
 }
@@ -330,12 +332,13 @@ export const OTHER_RUN_LEEWAY_MS = 60_000;
 export function otherRunsInSweep(
   written: ForgeWrittenBetween | undefined,
   runs: readonly LocalRun[],
-): Array<{ ids: string[]; idsUntold?: true; outsideWindow?: true }> {
+): Array<Pick<LocalRun, 'idsUntold' | 'createsNone' | 'outsideWindow'> & { ids: string[] }> {
   return runs
     .filter((run) => (run.ids.length > 0 || run.idsUntold === true) && inSweepWindow(written, run))
     .map((run) => ({
       ids: [...run.ids],
       ...(run.idsUntold ? { idsUntold: true as const } : {}),
+      ...(run.createsNone ? { createsNone: true as const } : {}),
       ...(run.outsideWindow ? { outsideWindow: true as const } : {}),
     }));
 }
@@ -375,6 +378,12 @@ const WRITES_WITH_NO_RUN_FILE: ReadonlySet<AuditAction> = new Set<AuditAction>([
   'frozen_load',
 ]);
 
+/** Of those, the ones that create no record: a masking, and the erasure of a person. */
+const CREATES_NO_RECORD: ReadonlySet<AuditAction> = new Set<AuditAction>([
+  'anonymize_execute',
+  'subject_erase',
+]);
+
 /**
  * The runs the audit trail names of an org that no run file does, as the sweep
  * of a run of another module is told of them, dated by when each ended: what
@@ -396,7 +405,13 @@ export function auditedRunsOf(
     )
     .map((entry) => {
       const at = Date.parse(entry.timestamp);
-      return { ids: [], idsUntold: true, from: at, to: at };
+      return {
+        ids: [],
+        idsUntold: true,
+        ...(CREATES_NO_RECORD.has(entry.action) ? { createsNone: true as const } : {}),
+        from: at,
+        to: at,
+      };
     });
 }
 

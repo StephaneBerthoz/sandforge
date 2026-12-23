@@ -853,12 +853,15 @@ describe('sweepTakenObjects', () => {
     expect(sweepTakenObjects(FOUND, { sweepUntied: true })).toEqual(['Task', 'Asset', 'Note']);
   });
 
-  it('leaves out what is tied to nothing while that is refused, and everything of a sweep refused', () => {
+  it('leaves out what is tied to nothing, or came late, while that is refused, and everything of a sweep refused', () => {
     const untied = { objects: FOUND.untied.objects, refusal: 'Hand work, likely.' };
     expect(sweepTakenObjects({ ...FOUND, untied }, { sweepUntied: true })).toEqual([
       'Task',
       'Asset',
     ]);
+    expect(
+      sweepTakenObjects({ ...FOUND, lateRefusal: 'A run named by none.' }, { sweepLate: true }),
+    ).toEqual(['Task', 'Asset']);
     expect(sweepTakenObjects({ ...FOUND, refusal: 'No window.' }, {})).toEqual([]);
   });
 });

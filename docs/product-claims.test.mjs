@@ -5477,9 +5477,9 @@ test('the Forge reference and the exit codes say a --sweep-list a sweep would be
  * clones, Sync and Seed runs of this machine's command lines. The runs the
  * audit trail alone names come with no ids, so what they wrote under the
  * run's records minutes later is made late all the same, and --sweep-late
- * takes it.
+ * is refused while one of them is in reach.
  */
-test('the Forge reference says --sweep-late leaves the records of the runs it is told the ids of, not those the audit trail alone names', () => {
+test('the Forge reference says --sweep-late leaves the records of the runs it is told the ids of, and is refused beside those the audit trail alone names', () => {
   const removalSweep = read(...EXT, 'src', 'bridge', 'handlers', 'removalSweep.ts');
   for (const action of [
     'autopilot_execute',
@@ -5495,7 +5495,7 @@ test('the Forge reference says --sweep-late leaves the records of the runs it is
   }
   assert.match(
     exportedFunction(removalSweep, 'removalSweep.ts', 'auditedRunsOf'),
-    /ids: \[\], idsUntold: true/,
+    /ids: \[\],\s*idsUntold: true/,
     'the runs the audit trail alone names now come with their ids — re-point this gate',
   );
   const sweep = read('docs', 'forge-reference.md')
@@ -5514,8 +5514,8 @@ test('the Forge reference says --sweep-late leaves the records of the runs it is
   );
   assert.match(
     sweep,
-    /an Autopilot copy, a restore, a rewind or a Frozen load[^.]*the audit trail names them without their records[^.]*takes/,
-    'the Forge reference no longer says --sweep-late takes what the runs the audit trail alone names wrote',
+    /an Autopilot copy, a restore, a rewind or a Frozen load[^.]*the audit trail names them without their records[^.]*`--sweep-late` is refused/,
+    'the Forge reference no longer says --sweep-late is refused beside the runs the audit trail alone names',
   );
 });
 

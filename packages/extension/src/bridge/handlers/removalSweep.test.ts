@@ -523,6 +523,23 @@ describe('the runs of this machine on an org', () => {
     expect(auditedRunsOf([entry('frozen_load')], 'frozen_load')).toEqual([]);
   });
 
+  it('says of a masking, and of the erasure of a person, that it created nothing', () => {
+    const entry = (action: AuditAction) => ({
+      action,
+      outcome: 'success' as const,
+      timestamp: new Date(during).toISOString(),
+    });
+    const runs = auditedRunsOf([entry('anonymize_execute'), entry('subject_erase')]);
+
+    expect(runs.map((run) => run.createsNone)).toEqual([true, true]);
+    expect(otherRunsInSweep(WRITTEN, runs)).toEqual([
+      { ids: [], idsUntold: true, createsNone: true },
+      { ids: [], idsUntold: true, createsNone: true },
+    ]);
+    // One that puts records back creates some.
+    expect(auditedRunsOf([entry('checkpoint_rewind')])[0]?.createsNone).toBeUndefined();
+  });
+
   it('names the kept runs of the org alone, the run swept after left out', () => {
     const runs = [kept('run-1'), kept('run-2'), kept('run-3', { targetOrgId: 'org-2' })];
 

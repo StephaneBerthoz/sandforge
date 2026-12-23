@@ -713,6 +713,22 @@ describe('sweepListingLines', () => {
     );
   });
 
+  it('says that what came late is refused and why, asked for or not, and counts none of it as going', () => {
+    const lateRefusal = 'A run of this machine whose records nothing here names wrote by then.';
+    const refused = { ...TIED, lateRefusal };
+    const kept =
+      "kept, made late — tied to the run but created more than a minute after the record it hangs from, or by the org's Automated Process user: Task: 1 " +
+      `— --sweep-late is refused: ${lateRefusal}`;
+
+    const lines = sweepListingLines(refused, 'TGT', { sweepLate: true }, true);
+    expect(lines).toContain(
+      'it found 5 record(s) and would delete 3 of them, children first; per object, all it found:',
+    );
+    expect(lines).toContain(kept);
+    expect(lines.join('\n')).not.toContain('within a quarter of an hour with --sweep-late');
+    expect(sweepListingLines(refused, 'TGT', {}, true)).toContain(kept);
+  });
+
   it('has the names checked by whoever reads the list before a sweep, not once the sweep began', () => {
     expect(sweepListingLines(TIED, 'TGT').join('\n')).toContain('check the names before a --sweep');
     expect(sweepListingLines(TIED, 'TGT', {}).join('\n')).not.toContain('check the names');

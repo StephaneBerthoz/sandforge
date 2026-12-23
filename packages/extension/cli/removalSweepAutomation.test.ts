@@ -575,6 +575,58 @@ describe.each(COMMANDS)('$name --remove --sweep', ({ name, main, summary }) => {
     });
   });
 
+  describe('told to take what came late beside a run the audit trail names without its records', () => {
+    /** A run of this machine that ended four minutes after this one, as its audit entry says it. */
+    function audited(action: 'autopilot_execute' | 'anonymize_execute'): void {
+      auditCliRun(
+        {
+          action,
+          module: action === 'autopilot_execute' ? 'autopilot' : 'anonymize',
+          operationId: 'beside-1',
+          orgId: ORG_ID,
+          outcome: 'success',
+          objects: [],
+        },
+        new Map([[ORG_ID, { alias: 'TGT', username: '' }]]),
+        new Date('2026-10-01T10:04:00.000Z'),
+      );
+    }
+
+    beforeEach(() => {
+      org.shape('Account', {
+        children: [
+          { childSObject: 'Case', field: 'AccountId', cascadeDelete: true },
+          { childSObject: 'Task', field: 'WhatId' },
+        ],
+      });
+      org.shape('Task', { references: { WhatId: ['Account'] } });
+      const late = '2026-10-01T10:03:30.000+0000';
+      org.add('Task', {
+        ...rec(fakeId('00T', 1), 'Three minutes on', { WhatId: ACCOUNT }),
+        CreatedDate: late,
+        LastModifiedDate: late,
+        SystemModstamp: late,
+      });
+    });
+
+    it('takes none beside an Autopilot run, which may have written it, and says why', async () => {
+      audited('autopilot_execute');
+
+      expect(await remove('--sweep', '--sweep-late', '--mute-automation')).toBe(3);
+
+      expect(org.ids('Task')).toHaveLength(1);
+      expect(stdout).toContain('--sweep-late is refused: A run of this machine whose records');
+    });
+
+    it('takes it beside a masking, which creates nothing', async () => {
+      audited('anonymize_execute');
+
+      expect(await remove('--sweep', '--sweep-late', '--mute-automation')).toBeUndefined();
+
+      expect(org.ids('Task')).toEqual([]);
+    });
+  });
+
   describe('told to take what is tied to nothing while another run of this machine wrote in its window', () => {
     /** A clone that wrote over a record of the target and created none. */
     async function upsertAlone(over: string): Promise<void> {
