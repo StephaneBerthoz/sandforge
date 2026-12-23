@@ -694,11 +694,11 @@ const VARIANTS: ReadonlyArray<{
   // CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY for an insert and for a delete
   // alike; the two other codes are read too. The record is not the cause:
   // the whole call was rolled back. Read before the code's own entry, which
-  // would speak of an automation failing on this record. Forge sends such a
-  // call again in smaller ones (`sendSplittingOnLimits`), so what reaches its
-  // results was refused sent on its own, kept whole, or once the run had
-  // spent the smaller calls it allows itself; every other module reports the
-  // refusal as the org gave it.
+  // would speak of an automation failing on this record. Forge, Sync, Seed, a
+  // CSV import, a Frozen load and the removals send such a call again in
+  // smaller ones (`sendSplittingOnLimits`), so what reaches their results was
+  // refused sent on its own, kept whole, or once the run had spent the smaller
+  // calls it allows itself; a write that does not is refused as it was sent.
   ...['CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY', 'DELETE_FAILED', 'CANNOT_EXECUTE_FLOW_TRIGGER'].map(
     (code) => ({
       code,
