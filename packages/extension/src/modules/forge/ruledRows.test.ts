@@ -1,11 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import type { ForgeGap } from '@sandforge/shared';
+import { SplitAllowance } from '../../core/common/governorLimit.js';
 import {
+  allowanceAnswerOf,
   notSentAloneNote,
   objectsARuleMayBlock,
   refusedWithoutARecord,
   requestsForRuledRows,
   ROWS_SENT_ALONE,
+  RuledRowsSent,
   ruledRowsWords,
 } from './ruledRows.js';
 
@@ -84,11 +87,70 @@ describe('the requests of the rows sent again on their own', () => {
   });
 });
 
+describe('allowanceAnswerOf', () => {
+  it('hands the run the requests counted for those rows apart from its smaller calls', () => {
+    const parts = { run: 100, duplicates: 200 };
+
+    expect(allowanceAnswerOf({ estimate: 300, remaining: 700, parts })).toEqual({
+      splitAllowance: 200,
+      ruledRows: 200,
+    });
+    // Counted against a target that would not say what it has left, too.
+    expect(allowanceAnswerOf({ estimate: 300, parts })).toEqual({ ruledRows: 200 });
+    // Left out of the estimate, or none to count: its smaller calls alone.
+    const without = { estimate: 100, remaining: 200, parts: { run: 100, duplicates: 0 } };
+    expect(allowanceAnswerOf(without)).toEqual({ splitAllowance: 50 });
+    expect(allowanceAnswerOf({ estimate: 1, remaining: 3 })).toEqual({ splitAllowance: 1 });
+  });
+});
+
+describe('RuledRowsSent', () => {
+  const contact = { objectApiName: 'Contact', op: 'insert' } as const;
+  /** How many of `rows` rows were taken, and what the last answer was. */
+  const taken = (sent: RuledRowsSent, rows: number) => {
+    const answers = Array.from({ length: rows }, () => sent.take(contact));
+    return { sent: answers.filter((answer) => answer === true).length, last: answers.at(-1) };
+  };
+
+  it('takes the requests kept for the rows first, then the smaller calls of the run', () => {
+    const allowance = new SplitAllowance(2);
+    const sent = new RuledRowsSent(allowance);
+    sent.keep(3);
+
+    expect(taken(sent, 3)).toEqual({ sent: 3, last: true });
+    expect(allowance.spent).toBe(0);
+    expect(taken(sent, 3)).toEqual({ sent: 2, last: { allowed: 2 } });
+  });
+
+  it('stops at the rows an object may send, whatever is kept, each object on its own', () => {
+    const sent = new RuledRowsSent(new SplitAllowance());
+    sent.keep(1000);
+
+    expect(taken(sent, ROWS_SENT_ALONE + 1)).toEqual({ sent: ROWS_SENT_ALONE, last: 'rows' });
+    expect(sent.take({ objectApiName: 'Lead', op: 'insert' })).toBe(true);
+  });
+
+  it('says which bound stopped it: the share of an object, the run, or what the target has left', () => {
+    const byObject = new RuledRowsSent(new SplitAllowance(2000, 1));
+    const byRun = new RuledRowsSent(new SplitAllowance(2, 500));
+    const byTarget = new RuledRowsSent(new SplitAllowance(0));
+
+    expect(taken(byObject, 2).last).toEqual({ allowed: 1 });
+    expect(taken(byRun, 3).last).toEqual({ allowed: 2 });
+    expect(taken(byTarget, 1).last).toEqual({ allowed: 0 });
+  });
+});
+
 describe('notSentAloneNote', () => {
   it('says why, and the way to have the record written', () => {
     expect(notSentAloneNote('rows')).toContain(`${ROWS_SENT_ALONE} records of an object`);
-    expect(notSentAloneNote('requests')).toContain('the requests the target has left today');
-    for (const why of ['rows', 'requests'] as const) {
+    expect(notSentAloneNote({ allowed: 2000 })).toContain(
+      ': the run had spent the 2000 smaller calls it allows itself. ',
+    );
+    expect(notSentAloneNote({ allowed: 0 })).toContain(
+      ': what the org has left today allowed the run none. ',
+    );
+    for (const why of ['rows', { allowed: 0 }, { allowed: 2000 }] as const) {
       expect(notSentAloneNote(why)).toContain("turn the target's duplicate rule off");
     }
   });

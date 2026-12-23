@@ -456,7 +456,7 @@ export const GOVERNOR_LIMIT_KEPT_WHOLE =
   "Not sent in smaller calls: records of the same object sent on their own were refused for a Salesforce limit too, so a smaller call would not take it — fix the target's automation, or have it honour the bypass Forge's automation mute sets.";
 
 /** Why rows were not sent smaller: the allowance spent, or none to spend. */
-function notSplitWhy(allowed: number, spender: SplitSpender): string {
+export function notSplitWhy(allowed: number, spender: SplitSpender): string {
   return allowed > 0
     ? `the ${spender} had spent the ${allowed} smaller calls it allows itself`
     : `what the org has left today allowed the ${spender} none`;

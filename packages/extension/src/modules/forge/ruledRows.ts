@@ -9,13 +9,21 @@
  * of `duplicateRuleMatch.ts` — or is created, the rule matching it no more.
  *
  * Each costs a request: a run sends {@link ROWS_SENT_ALONE} of an object at
- * most, out of the allowance its smaller calls come out of, and its gate
- * counts them ({@link requestsForRuledRows}) where a rule of the target may
- * block.
+ * most ({@link RuledRowsSent}). Its gate counts them where a rule of the
+ * target may block ({@link requestsForRuledRows}) and hands the run what it
+ * counted ({@link allowanceAnswerOf}); a row it counted none for comes out of
+ * the allowance of the run's smaller calls.
  */
 
 import { isDuplicateRuleError, type ForgeGap } from '@sandforge/shared';
-import type { InsertResult } from './ForgeExecutor.js';
+import {
+  allowedFor,
+  notSplitWhy,
+  splitAllowanceAnswerOf,
+  type CallKey,
+  type SplitAllowance,
+} from '../../core/common/governorLimit.js';
+import type { ForgeWriteGateAnswer, InsertResult } from './ForgeExecutor.js';
 
 /** The write of a run that sends such a row (`insertAlone.ts`). */
 export interface InsertsAlone {
@@ -47,8 +55,11 @@ export function refusedWithoutARecord(result: InsertResult): boolean {
   );
 }
 
-/** Why a row a rule refused was not sent again on its own: past the rows an object may, or the requests the run may. */
-export type NotAlone = 'rows' | 'requests';
+/**
+ * Why a row a rule refused was not sent again on its own: past the rows an
+ * object may, or past the smaller calls the run, or the object, was `allowed`.
+ */
+export type NotAlone = 'rows' | { allowed: number };
 
 /** What the sample of such a row says, and the way to have the record written. */
 export function notSentAloneNote(why: NotAlone): string {
@@ -56,7 +67,7 @@ export function notSentAloneNote(why: NotAlone): string {
     'Not sent again on its own, which says the record the rule matched: ' +
     (why === 'rows'
       ? `a run does so for ${ROWS_SENT_ALONE} records of an object at most. `
-      : 'the requests the target has left today leave the run no room for it. ') +
+      : `${notSplitWhy(why.allowed, 'run')}. `) +
     "To have it written as a new record, turn the target's duplicate rule off while the run writes."
   );
 }
@@ -83,6 +94,50 @@ export function requestsForRuledRows(
   return writes
     .filter(({ objectApiName }) => mayBlock.has(objectApiName))
     .reduce((sum, { rows }) => sum + Math.min(rows, ROWS_SENT_ALONE), 0);
+}
+
+/**
+ * What a gate's check of the target's requests hands the run: the smaller
+ * calls it allows it past its estimate (`splitAllowanceAnswerOf`), and, apart,
+ * the requests that estimate counted for the rows a duplicate rule refuses.
+ * Taken off what the target has left and never given, those requests stopped
+ * the very rows they were counted for: with 300 left for a run of 300, none
+ * of its 200 was sent.
+ */
+export function allowanceAnswerOf(check: {
+  readonly estimate: number;
+  readonly remaining?: number;
+  readonly parts?: { readonly duplicates?: number };
+}): Pick<ForgeWriteGateAnswer, 'splitAllowance' | 'ruledRows'> {
+  const ruledRows = check.parts?.duplicates ?? 0;
+  return { ...splitAllowanceAnswerOf(check), ...(ruledRows > 0 ? { ruledRows } : {}) };
+}
+
+/**
+ * The rows a run sent again on their own, held to {@link ROWS_SENT_ALONE} of
+ * an object and to what pays for them: the requests its gate counted for them,
+ * then its smaller calls.
+ */
+export class RuledRowsSent {
+  private readonly byObject = new Map<string, number>();
+  private kept = 0;
+
+  constructor(private readonly allowance: SplitAllowance) {}
+
+  /** Keep `requests` for these rows: what the gate counted for them, which no smaller call takes. */
+  keep(requests: number): void {
+    this.kept = requests;
+  }
+
+  /** Take the request of one more row of the key's object, or say why there is none. */
+  take(key: CallKey): true | NotAlone {
+    const sent = this.byObject.get(key.objectApiName) ?? 0;
+    if (sent >= ROWS_SENT_ALONE) return 'rows';
+    if (this.kept > 0) this.kept--;
+    else if (this.allowance.take(key, 1) === 0) return { allowed: allowedFor(this.allowance, key) };
+    this.byObject.set(key.objectApiName, sent + 1);
+    return true;
+  }
 }
 
 /** What the line of a run's requests says of those among them, when it counts any. */

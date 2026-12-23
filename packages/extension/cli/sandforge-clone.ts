@@ -220,13 +220,16 @@ import {
   toSaveOutcomes,
 } from '../src/core/common/existingRecordMatch.js';
 import { insertAlone } from '../src/core/common/insertAlone.js';
-import { objectsARuleMayBlock, ruledRowsWords } from '../src/modules/forge/ruledRows.js';
+import {
+  allowanceAnswerOf,
+  objectsARuleMayBlock,
+  ruledRowsWords,
+} from '../src/modules/forge/ruledRows.js';
 import { parseRecordTypeInfos } from '../src/core/metadata/recordTypeAvailability.js';
 import { readRecordTypePicklists } from '../src/core/metadata/recordTypePicklists.js';
 import { readAsNoted } from '../src/core/metadata/readAs.js';
 import { describePicklistChange } from '../src/modules/forge/stages/RecordTypePicklists.js';
 import { describeCurrencyReplaced, orgCurrencyOf } from '../src/core/common/recordCurrencies.js';
-import { splitAllowanceAnswerOf } from '../src/core/common/governorLimit.js';
 import { ForgeFilesRefusedError } from '../src/modules/forge/stages/FileCopier.js';
 import {
   insertFile,
@@ -7255,7 +7258,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   // The smaller calls the run may send when the target's automation refuses
   // a call for a limit, from the requests the gate read of the target; none
   // read, the run keeps its own 2 000.
-  let allowedAtTheGate: Pick<ForgeWriteGateAnswer, 'splitAllowance'> = {};
+  let allowedAtTheGate: Omit<ForgeWriteGateAnswer, 'lease'> = {};
   /**
    * What the gate of a clone of the whole org said: of a dry run, what it
    * would write and take of both orgs and what it leaves out (`dry`); of
@@ -7602,7 +7605,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         ? ForgeRunGateError.of({ ...first.stop, message: words(first.message) })
         : new ForgeRunGateError(first.code as ForgeRunGateErrorCode, words(first.message));
     }
-    allowedAtTheGate = splitAllowanceAnswerOf(priced.api);
+    allowedAtTheGate = allowanceAnswerOf(priced.api);
     await askTheWholeOrg(question, plan, sampled);
   };
   /**
@@ -7723,7 +7726,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       budget,
       target: args.target,
     });
-    allowedAtTheGate = splitAllowanceAnswerOf(gate.api);
+    allowedAtTheGate = allowanceAnswerOf(gate.api);
     pricedAtTheGate = { target: gate.api };
     say(apiRequestsLine(gate.api, args.target));
     if (checkpointPlanned) {

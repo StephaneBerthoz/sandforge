@@ -109,7 +109,6 @@ import { queryWithFieldsFallback } from '../../core/common/soqlQueryHelper.js';
 import { sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
-import { splitAllowanceAnswerOf } from '../../core/common/governorLimit.js';
 import { TimeoutManager, TimeoutError } from '../../core/engine/TimeoutManager.js';
 import { SchemaCache } from '../../core/metadata/SchemaCache.js';
 import {
@@ -125,6 +124,7 @@ import type { ForgeMetadataDiff } from '../../modules/forge/ForgeMetadataDiff.js
 import { reviewComparison } from '../../modules/forge/reviewOrgReads.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
 import type { TargetGapReader } from '../../modules/forge/TargetGapReader.js';
+import { allowanceAnswerOf } from '../../modules/forge/ruledRows.js';
 import type { ForgeTemplateStore } from '../../modules/forge/ForgeTemplateStore.js';
 import type { ForgeRemovalPlanStore } from '../../modules/forge/ForgeRemovalPlanStore.js';
 import type { ForgeRehearser } from '../../modules/forge/rehearsal/ForgeRehearser.js';
@@ -5684,7 +5684,7 @@ export class ForgeHandler implements DomainHandler {
      */
     onSampleOffer?: (offer: WholeOrgSampleBudget) => void;
     onConfirmed: () => void;
-  }): (boundary: ForgeWriteBoundary) => Promise<Pick<ForgeWriteGateAnswer, 'splitAllowance'>> {
+  }): (boundary: ForgeWriteBoundary) => Promise<Omit<ForgeWriteGateAnswer, 'lease'>> {
     const first = run.checkpoint;
     /**
      * The checkpoint's ask, given the objects the rows are of: every one the
@@ -5944,7 +5944,7 @@ export class ForgeHandler implements DomainHandler {
         ...(requests.api.parts ? { parts: requests.api.parts } : {}),
       });
       if (requests.stop) throw ForgeRunGateError.of(requests.stop);
-      const allowed = splitAllowanceAnswerOf(requests.api);
+      const allowed = allowanceAnswerOf(requests.api);
       const wholeOrgQuestion =
         whole && measures && requests.wholeOrg
           ? wholeOrgConfirmationOf({

@@ -21,6 +21,7 @@ import type {
   ForgeWriteBoundary,
 } from '../../modules/forge/ForgeExecutor.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
+import type { TargetGapReader } from '../../modules/forge/TargetGapReader.js';
 import type { ForgeRemovalPlanStore } from '../../modules/forge/ForgeRemovalPlanStore.js';
 import { ForgeRunJournal } from '../../modules/forge/ForgeRunJournal.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
@@ -2481,6 +2482,27 @@ describe('forge:execute, the gate before the first write', () => {
       // 2, and the executor's 4 of the target; the source's 30 apart.
       expect(refusal()).toContain('The run takes about 11 API requests');
       expect(calls).not.toContain('written');
+    });
+
+    it('hands the run, apart from its smaller calls, the requests counted for the rows a duplicate rule may refuse', async () => {
+      // Seven requests for the run, and one for its contact: the ten left
+      // allow it one smaller call, and the contact is sent again all the same.
+      limits = leaving(10);
+      const answers: unknown[] = [];
+      const orchestrator = orchestratorHanding();
+      orchestrator.execute.mockImplementation(async (_graph, _config, options) => {
+        answers.push(await options?.beforeWrite?.(boundaryOf(1)));
+        return RESULT;
+      });
+      const targetGaps = { mayBlock: () => new Set(['Contact']) } as unknown as TargetGapReader;
+      handler.setForgeOrchestrator(orchestrator, {
+        targetAutomation: readerOf(QUIET),
+        targetGaps,
+      });
+
+      await execute();
+
+      expect(answers).toEqual([{ splitAllowance: 1, ruledRows: 1 }]);
     });
 
     it('prices no discovery of another graph', async () => {

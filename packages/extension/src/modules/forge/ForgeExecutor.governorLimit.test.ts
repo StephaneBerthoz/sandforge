@@ -217,6 +217,24 @@ describe('ForgeExecutor, a call the target’s automation refuses for a Salesfor
     ]);
   });
 
+  it('sends again on their own the rows a duplicate rule refused that its gate counted, no smaller call left', async () => {
+    const rows = ledgers(3);
+    const fake = orgs(rows, 200);
+    const refused = 'DUPLICATES_DETECTED: Use one of these records?';
+    fake.deps.insertRecords.mockImplementation(async (_org, _object, list) =>
+      list.map(() => ({ id: '', success: false, errors: [refused] })),
+    );
+    const insertAlone = vi.fn(async () => ({ id: src(9), success: true, errors: [] }));
+    const executor = new ForgeExecutor({ ...fake.deps, insertAlone });
+
+    const summary = await executor.execute(graphOf(rows), 'src', 'tgt', () => {}, {
+      beforeWrite: async () => ({ splitAllowance: 0, ruledRows: 2 }),
+    });
+
+    expect(insertAlone).toHaveBeenCalledTimes(2);
+    expect(summary).toMatchObject({ successCount: 2, failedCount: 1 });
+  });
+
   it('keeps its 2 000 smaller calls when its gate answers nothing of them', async () => {
     const { summary, calls } = await run(ledgers(116), 100, {
       beforeWrite: vi.fn(async () => undefined),

@@ -1290,6 +1290,12 @@ export interface ForgeWriteGateAnswer {
    * run allows itself 2 000.
    */
   splitAllowance?: number;
+  /**
+   * The requests the gate counted for the rows a duplicate rule refuses, sent
+   * again each on its own: theirs, apart from the smaller calls
+   * (`allowanceAnswerOf`). Absent, it counted none.
+   */
+  ruledRows?: number;
 }
 
 /** What a count says of an object a run read page by page will write: see {@link ForgeWriteBoundary.objects}. */
@@ -7169,6 +7175,7 @@ export class ForgeExecutor {
   ): Promise<void> {
     const allowed = answer ? answer.splitAllowance : undefined;
     if (allowed !== undefined) state.splitting.allowance.limitTo(allowed);
+    state.batchWriter.ruledRows.keep((answer && answer.ruledRows) || 0);
     const lease = answer ? answer.lease : undefined;
     if (!lease) return;
     state.lease = lease;

@@ -7,7 +7,8 @@ import { limitSplitting } from '../../../core/common/governorLimit.js';
 import { insertAlone } from '../../../core/common/insertAlone.js';
 import { notLinkedNote } from '../uniquePersonalFields.js';
 import { matchedOnTheRunsOwnNote, uncheckedRuleMatchNote } from '../duplicateRuleMatch.js';
-import { notSentAloneNote, ROWS_SENT_ALONE } from '../ruledRows.js';
+import { allowanceAnswerOf, notSentAloneNote, ROWS_SENT_ALONE } from '../ruledRows.js';
+import { apiBudgetCheckOf } from '../ForgeRunGate.js';
 import { rehearse } from '../rehearsal/rehearse.js';
 import { MATCHING_RULE, duplicateRuleOrg, type SentRow } from '../../../test/duplicateRuleOrg.js';
 import type { CleanedRecord } from './RecordCleaner.js';
@@ -531,15 +532,47 @@ describe('BatchWriter — a row a duplicate rule refused in a call of several re
     expect(org.rest.filter(({ alone }) => alone)).toHaveLength(ROWS_SENT_ALONE);
   });
 
-  it('sends none past the requests the target has left the run', async () => {
+  it('sends none past the requests the target has left the run, and says so', async () => {
     const org = duplicateRuleOrg({ blocks: true, twinOf: ANOTHERS });
     const writer = new BatchWriter(writingTo(org), undefined, undefined, limitSplitting(1));
 
     const result = await writer.writeNode(contacts(['Twin A', 'Twin B']));
 
     expect(result).toMatchObject({ linkedExistingCount: 1, failureCount: 1 });
-    expect(result.errorSamples[0]?.messages).toContain(notSentAloneNote('requests'));
+    expect(result.errorSamples[0]?.messages).toContain(notSentAloneNote({ allowed: 1 }));
   });
+
+  it.each([
+    { remaining: 300, counted: 300, linked: 200 },
+    { remaining: 500, counted: 300, linked: 200 },
+    // Not enough for them all: the estimate leaves them out, and half of what
+    // is left past the run pays for as many as it can.
+    { remaining: 200, counted: 100, linked: 50 },
+  ])(
+    'sends every row its gate counted, with $remaining requests left',
+    async ({ remaining, counted, linked }) => {
+      const org = duplicateRuleOrg({ blocks: true, twinOf: ANOTHERS });
+      const api = apiBudgetCheckOf(
+        { run: 100, duplicates: ROWS_SENT_ALONE },
+        { max: 15_000, remaining },
+      );
+      const answer = allowanceAnswerOf(api);
+      const splitting = limitSplitting(answer.splitAllowance);
+      const writer = new BatchWriter(writingTo(org), undefined, undefined, splitting);
+      writer.ruledRows.keep(answer.ruledRows ?? 0);
+
+      const twins = Array.from({ length: ROWS_SENT_ALONE }, (_, i) => `Twin ${i}`);
+      const result = await writer.writeNode(contacts(twins));
+
+      expect(api.estimate).toBe(counted);
+      expect(result).toMatchObject({
+        linkedExistingCount: linked,
+        failureCount: ROWS_SENT_ALONE - linked,
+      });
+      // Theirs, not taken from what the run may send for a Salesforce limit.
+      expect(splitting.allowance.spent).toBe(counted === 300 ? 0 : linked);
+    },
+  );
 
   it('leaves the rows not sent the failures the target made them when a call throws', async () => {
     const org = duplicateRuleOrg({ blocks: true, twinOf: ANOTHERS });

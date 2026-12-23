@@ -143,7 +143,7 @@ import { MatchingRuleItems } from '../matchingRuleItems.js';
 import {
   notSentAloneNote,
   refusedWithoutARecord,
-  ROWS_SENT_ALONE,
+  RuledRowsSent,
   type NotAlone,
 } from '../ruledRows.js';
 import type { PicklistField } from './RecordTypePicklists.js';
@@ -1184,8 +1184,8 @@ export class BatchWriter {
    */
   private readonly matchingRules: MatchingRuleItems;
 
-  /** The rows of each object the run sent again on their own, or is to: see `ruledRows.ts`. */
-  private readonly sentAlone = new Map<string, number>();
+  /** The rows the run sent again on their own, or is to, and what pays for them: see `ruledRows.ts`. */
+  readonly ruledRows: RuledRowsSent;
 
   /**
    * @param wait - Waits out the delay before a call, or a row, is sent again.
@@ -1209,6 +1209,7 @@ export class BatchWriter {
   ) {
     this.batchStrategy = batchStrategy ?? new ForgeBatchStrategyService();
     this.matchingRules = new MatchingRuleItems(deps.queryRecords);
+    this.ruledRows = new RuledRowsSent(splitting.allowance);
   }
 
   /**
@@ -2639,11 +2640,7 @@ export class BatchWriter {
   ): true | NotAlone | undefined {
     if (!this.deps.insertAlone || write.upsertField || row.sentAlone) return undefined;
     if (!refusedWithoutARecord(result)) return undefined;
-    const sent = this.sentAlone.get(write.objectApiName) ?? 0;
-    if (sent >= ROWS_SENT_ALONE) return 'rows';
-    if (this.splitting.allowance.take(callKeyOf(write), 1) === 0) return 'requests';
-    this.sentAlone.set(write.objectApiName, sent + 1);
-    return true;
+    return this.ruledRows.take(callKeyOf(write));
   }
 
   /**

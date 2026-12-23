@@ -856,9 +856,10 @@ export function runRequestsEstimate(
  *   without, the run goes and the read is skipped (`observeSkipped`);
  * - `duplicates`: the rows a duplicate rule of the target may refuse, each
  *   sent again on its own to learn the record it matched, at most
- *   (`requestsForRuledRows`). Nor does it refuse a run: past what the org has
+ *   (`requestsForRuledRows`), and given to the run for them
+ *   (`allowanceAnswerOf`). Nor does it refuse a run: past what the org has
  *   left with it, the run is judged without it, and sends of them what its
- *   allowance pays for.
+ *   smaller calls pay for.
  *
  * A part a run does not have is absent, or 0. The refusal and the question
  * "near" are judged on their sum ({@link runRequestsTotal}); each idea adds
