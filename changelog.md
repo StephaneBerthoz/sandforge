@@ -5,6 +5,47 @@ All notable changes to SandForge will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.93.0] - 2026-12-23
+
+Take back in one go a clone you stopped and resumed, save a record as an Apex test class, and see what will not go before a run starts. A script or a CI job that runs SandForge: read [what changes for it](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/upgrading.md) first.
+
+### Added
+
+- **Forge**: Save as an Apex test class writes the class that creates a record and what its clone takes, personal fields anonymized.
+- **Seed**: the CSV check names the required fields no column fills and the values given twice to a unique field.
+- **Seed**: template and scenario results offer Verify what this run wrote.
+- **Sync, Seed**: results of a sync or a copy open on one sentence, then the refusals by reason and the next steps.
+- **Sync**: the Quick Sync estimate names the fields the target does not take.
+- **Sync**: results count the records that held other values in the target, and a simulation says when the same sync is running.
+- **SFDMU Import**: an export matched on `RecordType.DeveloperName` keeps that key.
+- **Autopilot**: a dry run counts the records the target would refuse for a required parent the run leaves out.
+- **Command line and MCP**: `clone --as-apex <folder>`; a verdict and the line to run at the end of the dry runs of `cleanup`, `empty`, `users`, `frozen load` and `checkpoint rewind`; `audit --left --sas-dir` for the replays of a checkpoint kept with `--store`; `--json` keys `conflictsSettled`, `runningNow`, `sentAgainAlone`.
+
+### Changed
+
+- **Command line**: a session that has ended is refused as `SESSION_REFUSED`, exit 1. `-h` of `seed`, `clone`, `sync`, `autopilot` and `dataops` prints a short help. `--org`, `--config`, `--template`, `--audit`, `--restore` or `--sweep-user` given two values exits 2.
+- **Forge**: a clone whose target has no API requests left stops, exit 1, not 3: `--resume` writes the rest. `--verify --values` exits 0 when only a field the target lacks is missing.
+- **Forge**: `--map` onto a field the object already has writes the mapped value over it, and `--upsert` matches on a text External ID before a number.
+- **Forge, Sync, Seed, Frozen Dataset**: `--sweep-late` is refused, exit 3, when a restore, a rewind, an Autopilot copy or a Frozen load may have written in the meantime.
+- **Sync**: a record without its External ID is held back alone, `MATCH_KEY_EMPTY`. A weekly schedule saved without a day no longer runs: pick one.
+- **Seed**: under `--json`, remarks on how an object was written move from `errors` to `notes`, and no longer make a run `partial`.
+- **Compare, Environments**: `compare --op drift --fail-on-drift` sets the orgs' names aside, and `env plan --fail-on-drift` exits 3 when what the org holds could not be read.
+- **DataOps**: `anonymize --dry-run` exits 1 on an encrypted field the run would refuse. Redact leaves an amount beside its currency, and `Unknown` or `N/A` typed for a name.
+- **Launcher, Home**: with a Dev Hub alone, they ask for the sandbox to fill.
+
+### Fixed
+
+- **Forge**: removing a clone that was stopped, then resumed, takes back all it wrote in one go, and a record refused as a duplicate among others is linked to its match.
+- **Sync**: after a refresh of the target sandbox, a delta run reads every record again, and a parent account refused once is set by the next run.
+- **Seed**: CSV Upload says why an empty file goes no further, and generated data takes only active picklist values.
+- **DataOps**: resuming a masking masks again the records a restore put back meanwhile, and a full disk no longer spoils a backup.
+- **Checkpoints**: a rewind can make an opportunity product again when its unit price is not compared, and an undo no longer depends on your machine's clock.
+- **Frozen Dataset**: a dataset in several currencies loads into an org that has one, and a reload finds again the records keyed on a price book.
+- **Anonymization**: phone numbers with an extension, card numbers split by slashes and the first names of a couple are redacted.
+- **Organizations**: Cancel while an org is being read adds no org, and a network failure no longer marks an org as expired.
+- **MCP**: answers keep the case and order numbers, dates and counts they took for phone numbers.
+- **VS Code panel**: secondary buttons show under the Dark 2026 and Dark Modern themes.
+
 ## [1.92.0] - 2026-12-23
 
 Fill your first org in two clicks, read what a run did in one sentence, and run an SFDMU export with its own keys. A script or a CI job that runs SandForge: read [what changes for it](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/upgrading.md) first.

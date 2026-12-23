@@ -88,6 +88,38 @@ const CATEGORY_ICONS: Record<FeatureCategory, React.ReactNode> = {
  * name.
  */
 export const WHATS_NEW: Readonly<Record<string, readonly Feature[]>> = {
+  '1.93.0': [
+    {
+      category: 'feature',
+      titleKey: 'onboarding.whatsNew.apexTestClass1930',
+      descKey: 'onboarding.whatsNew.apexTestClass1930Desc',
+      navigateTo: 'forge',
+    },
+    {
+      category: 'fix',
+      titleKey: 'onboarding.whatsNew.resumedClone1930',
+      descKey: 'onboarding.whatsNew.resumedClone1930Desc',
+      navigateTo: 'forge',
+    },
+    {
+      category: 'improvement',
+      titleKey: 'onboarding.whatsNew.csvCheck1930',
+      descKey: 'onboarding.whatsNew.csvCheck1930Desc',
+      navigateTo: 'seed',
+    },
+    {
+      category: 'improvement',
+      titleKey: 'onboarding.whatsNew.syncResults1930',
+      descKey: 'onboarding.whatsNew.syncResults1930Desc',
+      navigateTo: 'sync',
+    },
+    {
+      category: 'improvement',
+      titleKey: 'onboarding.whatsNew.quickEstimate1930',
+      descKey: 'onboarding.whatsNew.quickEstimate1930Desc',
+      navigateTo: 'sync',
+    },
+  ],
   '1.92.0': [
     {
       category: 'feature',
@@ -245,38 +277,6 @@ export const WHATS_NEW: Readonly<Record<string, readonly Feature[]>> = {
       titleKey: 'onboarding.whatsNew.frozenFile1880',
       descKey: 'onboarding.whatsNew.frozenFile1880Desc',
       navigateTo: 'frozen',
-    },
-  ],
-  '1.87.0': [
-    {
-      category: 'feature',
-      titleKey: 'onboarding.whatsNew.proof1870',
-      descKey: 'onboarding.whatsNew.proof1870Desc',
-      navigateTo: 'sync',
-    },
-    {
-      category: 'feature',
-      titleKey: 'onboarding.whatsNew.pseudonyms1870',
-      descKey: 'onboarding.whatsNew.pseudonyms1870Desc',
-      navigateTo: 'sync',
-    },
-    {
-      category: 'feature',
-      titleKey: 'onboarding.whatsNew.asCode1870',
-      descKey: 'onboarding.whatsNew.asCode1870Desc',
-      navigateTo: 'seed',
-    },
-    {
-      category: 'feature',
-      titleKey: 'onboarding.whatsNew.hidden1870',
-      descKey: 'onboarding.whatsNew.hidden1870Desc',
-      navigateTo: 'forge',
-    },
-    {
-      category: 'feature',
-      titleKey: 'onboarding.whatsNew.ownObjects1870',
-      descKey: 'onboarding.whatsNew.ownObjects1870Desc',
-      navigateTo: 'seed',
     },
   ],
 };
