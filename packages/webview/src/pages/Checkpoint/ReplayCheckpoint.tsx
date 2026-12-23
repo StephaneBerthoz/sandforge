@@ -33,7 +33,9 @@ import { FrozenLoadEmails } from '../Frozen/FrozenLoadEmails';
 import { FrozenLoadRemoval } from '../Frozen/FrozenLoadRemoval';
 import { frozenErrorWords } from '../Frozen/frozenErrorWords';
 import { recordsHeld } from './checkpointFacts';
+import { NOTHING_ACCEPTED, sinceAccepted, sinceWaits } from './ChangedSinceBoxes';
 import { CheckpointsLink } from './CheckpointsLink';
+import { ReplayChangedSince, replaySinceLines } from './ReplayChangedSince';
 import {
   defaultReplayChoices,
   plannedRecords,
@@ -106,7 +108,9 @@ interface Simulated {
  * numbers, replacing the last replay — are simulated first: Replay waits for
  * a simulation of the same choices, and any change asks for another. The
  * simulation says what the replay does and does not, line by line; a
- * refusal says what lifts it. Masking is ticked for a checkpoint of a sandbox
+ * refusal says what lifts it. What DataOps masked or erased since the
+ * checkpoint, the simulation names, and Replay waits for the box of each.
+ * Masking is ticked for a checkpoint of a sandbox
  * that may hold real data, and the extension refuses it unticked; for a
  * sandbox's checkpoint that does not say, the person may untick it and
  * declare it holds none, which the audit trail keeps.
@@ -143,6 +147,7 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
   const [acceptAutomation, setAcceptAutomation] = useState(false);
   const [checkpointFirst, setCheckpointFirst] = useState(false);
   const [simulated, setSimulated] = useState<Simulated | null>(null);
+  const [acceptsSince, setAcceptsSince] = useState(NOTHING_ACCEPTED);
   const [confirmingReplace, setConfirmingReplace] = useState(false);
   const [confirmingStaging, setConfirmingStaging] = useState(false);
   const bridge = useReplayBridge();
@@ -180,9 +185,14 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
         plan: previewed.plan,
         ...(previewed.replay ? { replay: previewed.replay } : {}),
       });
+      // Each simulation asks again: DataOps may have masked other fields since.
+      setAcceptsSince(NOTHING_ACCEPTED);
     }
   }, [previewed]);
   const current = simulated !== null && simulated.key === askKey ? simulated : null;
+  // What DataOps masked or erased since the checkpoint, as that simulation said it.
+  const changedSince = current?.replay?.changedSince ?? {};
+  const waitsForSince = sinceWaits(changedSince, acceptsSince);
 
   // A replay that ended changed what the list says of the checkpoint's replays.
   const ended = load.data ?? load.error;
@@ -240,9 +250,11 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
     const asked = requestOf();
     load.run({
       ...asked,
-      ...(intoStaging
-        ? { replay: { ...(asked.replay as object), confirmStaging: targetName } }
-        : {}),
+      replay: {
+        ...(asked.replay as object),
+        ...(intoStaging ? { confirmStaging: targetName } : {}),
+        ...sinceAccepted(changedSince, acceptsSince),
+      },
       maxRecords: plannedRecords(current.plan),
     });
   };
@@ -260,7 +272,9 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
         ? t('checkpoint.replay.changed', { target: targetName })
         : current === null
           ? t('checkpoint.replay.simulateFirst', { target: targetName })
-          : null;
+          : waitsForSince
+            ? t('checkpoint.replay.since.held')
+            : null;
 
   const objects = replayObjectsOf(checkpoint);
   const offeredObjects = objects.filter((object) => !object.fileContent && !object.customSetting);
@@ -575,7 +589,7 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
           icon={<Play className="h-3 w-3" />}
           onClick={askReplay}
           loading={load.loading}
-          disabled={current === null || busy}
+          disabled={current === null || waitsForSince || busy}
           focusableWhenDisabled
           aria-describedby={replayHint !== null ? ids.replayHint : undefined}
           data-testid="checkpoint-replay-run"
@@ -663,6 +677,12 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
               <span>{t('checkpoint.replay.plan.earlier', { target: targetName })}</span>
             </p>
           )}
+          <ReplayChangedSince
+            since={current.replay?.changedSince}
+            accepted={acceptsSince}
+            onAccepted={setAcceptsSince}
+            target={targetName}
+          />
           {current.replay &&
             lineList(replayLines(current.replay, targetName, t), 'checkpoint-replay-plan-line')}
           {current.plan.automation && (
@@ -731,7 +751,13 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
             testId="checkpoint-replay-result-smaller-calls"
           />
           {resultInfo &&
-            lineList(replayLines(resultInfo, targetName, t), 'checkpoint-replay-result-line')}
+            lineList(
+              [
+                ...replaySinceLines(resultInfo.changedSince, targetName, t),
+                ...replayLines(resultInfo, targetName, t),
+              ],
+              'checkpoint-replay-result-line',
+            )}
         </section>
       )}
 

@@ -763,6 +763,24 @@ describe('frozenErrorWords', () => {
       );
     });
 
+    it('says what DataOps masked or erased since the checkpoint, and that a simulation asks for it', () => {
+      const said = (params: Record<string, string>) =>
+        frozenErrorWords({ code: 'REWIND_PREDATES_ERASURE', params }, t, aliasOf, 'replay');
+      const way =
+        'Nothing was written. Simulate again, then tick the box about it under the simulation to replay all the same.';
+      const masked =
+        'DataOps on this machine masked Contact.Email after this checkpoint was taken: the replay would set QA up with the values from before the masking.';
+      const erased =
+        "DataOps on this machine erased a person's records from Case, Contact after this checkpoint was taken: the replay would create them again in QA if it still holds them.";
+      expect(said({ target: 'QA', fields: 'Contact.Email' })).toBe(`${masked} ${way}`);
+      expect(said({ target: 'QA', objects: 'Case, Contact' })).toBe(`${erased} ${way}`);
+      expect(said({ target: 'QA', fields: 'Contact.Email', objects: 'Case, Contact' })).toBe(
+        `${masked} ${erased} ${way}`,
+      );
+      // Naming neither, the host's words say it.
+      expect(said({ target: 'QA' })).toBeUndefined();
+    });
+
     it('says the load’s gates and a removal’s refusals of a replay, in no word of a dataset or a load', () => {
       const said = [
         frozenErrorWords(

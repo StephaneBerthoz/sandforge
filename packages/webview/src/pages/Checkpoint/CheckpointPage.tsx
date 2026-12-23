@@ -44,8 +44,9 @@ import {
   TakeCheckpoint,
 } from './checkpointParts';
 import { undoCannotReasonOf, usableCheckpoints } from './checkpointFacts';
-import { NOTHING_ACCEPTED, UndoChangedSince, undoWaits } from './UndoChangedSince';
-import type { ChangedSinceRewind } from './UndoChangedSince';
+import { NOTHING_ACCEPTED, sinceAccepted, sinceWaits } from './ChangedSinceBoxes';
+import type { ChangedSince } from './ChangedSinceBoxes';
+import { UndoChangedSince } from './UndoChangedSince';
 import type { RewindAcceptances } from './RewindPreview';
 import type { RunShown } from './RewindRun';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
@@ -362,7 +363,7 @@ const OrgCheckpoints: React.FC<OrgCheckpointsProps> = ({ org, arrival }) => {
     setUndoAsked(asked);
     refetchList.current();
   };
-  const undoSince: ChangedSinceRewind =
+  const undoSince: ChangedSince =
     listQuery.data?.checkpoints.find(
       (entry) => entry.undo !== undefined && entry.undo.rewindId === undoAsked?.rewindId,
     )?.undo ?? {};
@@ -373,8 +374,7 @@ const OrgCheckpoints: React.FC<OrgCheckpointsProps> = ({ org, arrival }) => {
       rewindId: undoAsked.rewindId,
       acceptAutomation: undoAcceptsAutomation,
       ...(undoAcceptsEmails ? { acceptEmails: true } : {}),
-      ...(undoSince.maskedSince && undoAcceptsSince.unmask ? { acceptUnmask: true } : {}),
-      ...(undoSince.erasedSince && undoAcceptsSince.erased ? { acceptErased: true } : {}),
+      ...sinceAccepted(undoSince, undoAcceptsSince),
       ...(undoMutesAutomation ? { muteAutomation: true } : {}),
       fromPage: true,
     });
@@ -394,7 +394,7 @@ const OrgCheckpoints: React.FC<OrgCheckpointsProps> = ({ org, arrival }) => {
       title={t('checkpoint.undo.title', { org: orgName })}
       description={t('checkpoint.undo.description', { org: orgName })}
       confirmText={orgName}
-      {...(undoWaits(undoSince, undoAcceptsSince) ? { held: t('checkpoint.undo.sinceHeld') } : {})}
+      {...(sinceWaits(undoSince, undoAcceptsSince) ? { held: t('checkpoint.undo.sinceHeld') } : {})}
     >
       {undoAsked.cannot.length > 0 && (
         <ul className="mb-2 ml-4 list-disc" data-testid="checkpoint-undo-cannot">

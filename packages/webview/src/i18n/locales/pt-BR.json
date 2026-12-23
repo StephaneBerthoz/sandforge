@@ -7743,7 +7743,10 @@
         "emailsNotAccepted": "{{org}} entrega todos os e-mails que o que ainda roda envia quando a reprodução grava, ou não diz se os entrega, e nada foi gravado. Marque “Reproduzir mesmo que {{org}} entregue os e-mails”, marque o silêncio da automação, ou defina a capacidade de entrega da org como System email only.",
         "emailsExceeded": "A reprodução faria {{org}} enviar mais e-mails do que lhe restam hoje ({{limit}}: cerca de {{emails}}, {{remaining}} de {{max}} restantes), e nada foi gravado. Marque o silêncio da automação para calar o que os envia, ou reproduza numa org à qual restem mais e-mails hoje.",
         "automation": "{{org}} executa automações quando a reprodução grava os registros ({{named}}), e nada foi gravado. Marque “Reproduzir mesmo que {{org}} execute automações na entrada dos registros”, marque o silêncio da automação, ou desative essa automação em {{org}}.",
-        "automationUnread": "Não foi possível ler o que {{org}} executa quando a reprodução grava, e nada foi gravado. Marque “Reproduzir mesmo que {{org}} execute automações na entrada dos registros”, ou marque o silêncio da automação."
+        "automationUnread": "Não foi possível ler o que {{org}} executa quando a reprodução grava, e nada foi gravado. Marque “Reproduzir mesmo que {{org}} execute automações na entrada dos registros”, ou marque o silêncio da automação.",
+        "maskedSince": "O DataOps mascarou nesta máquina {{fields}} depois que este ponto de verificação foi feito: a reprodução montaria em {{target}} os valores de antes do mascaramento.",
+        "erasedSince": "O DataOps excluiu nesta máquina os registros de uma pessoa em {{objects}} depois que este ponto de verificação foi feito: a reprodução os criaria de novo em {{target}} se ele ainda os guardar.",
+        "acceptSince": "Nada foi gravado. Simule de novo e marque a caixa correspondente abaixo da simulação para reproduzir mesmo assim."
       }
     }
   },
@@ -9961,7 +9964,19 @@
         "title": "Reproduzir “{{name}}” em {{target}}, marcada como Staging?",
         "description": "{{target}} está marcada como Staging: ela pode conter dados reais. A reprodução cria lá {{records}} registros, com novos Ids, como a simulação os contou; nada do que {{target}} contém é alterado ou excluído, e a reprodução pode ser removida."
       },
-      "stagingUnconfirmed": "{{target}} está marcada como Staging e pode conter dados reais: uma reprodução só entra nela depois que o nome dela é digitado para confirmar. Nada foi lido nem gravado."
+      "stagingUnconfirmed": "{{target}} está marcada como Staging e pode conter dados reais: uma reprodução só entra nela depois que o nome dela é digitado para confirmar. Nada foi lido nem gravado.",
+      "since": {
+        "masked": "O DataOps mascarou nesta máquina {{fields}} depois que este ponto de verificação foi feito (a última vez em {{at}}). A reprodução montaria em {{target}} os valores de antes do mascaramento.",
+        "acceptUnmask": "Reproduzir em {{target}} os valores de antes do mascaramento",
+        "erased": "O DataOps excluiu nesta máquina os registros de uma pessoa em {{objects}} depois que este ponto de verificação foi feito (a última vez em {{at}}). O ponto de verificação ainda pode guardá-los: a reprodução os criaria de novo em {{target}}.",
+        "acceptErased": "Reproduzir em {{target}} as pessoas excluídas desde então",
+        "withoutMask": "Para reproduzir sem esses valores, marque acima Mascarar os dados pessoais e simule de novo.",
+        "withoutObjects": "Para reproduzir sem esses valores, desmarque acima {{objects}} e simule de novo.",
+        "withoutEither": "Para reproduzir sem esses valores, marque acima Mascarar os dados pessoais ou desmarque {{objects}}, e simule de novo.",
+        "held": "A reprodução é recusada até você aceitar o que ela monta de novo: marque abaixo cada caixa sobre o DataOps.",
+        "maskedWent": "O DataOps mascarou {{fields}} depois que este ponto de verificação foi feito: como você aceitou, a reprodução deu aos registros dela em {{target}} os valores de antes do mascaramento.",
+        "erasedWent": "O DataOps excluiu os registros de uma pessoa em {{objects}} depois que este ponto de verificação foi feito: como você aceitou, a reprodução pode tê-los criado de novo em {{target}}."
+      }
     }
   },
   "recovery": {

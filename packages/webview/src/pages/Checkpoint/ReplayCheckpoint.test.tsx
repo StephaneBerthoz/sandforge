@@ -506,6 +506,77 @@ describe('ReplayCheckpoint', () => {
     ]);
   });
 
+  it('holds Replay until each box about what DataOps masked and erased since is ticked, sends them with the replay, and says in its result what went', () => {
+    const maskedSince = { fields: ['Contact.Email'], at: '2026-10-22T14:09:00.000Z' };
+    const erasedSince = { objects: ['Contact'], at: '2026-10-23T08:00:00.000Z' };
+    const answered = planAnswer();
+    answered.replay.changedSince = {
+      maskedSince,
+      erasedSince,
+      refusal: { code: 'REWIND_PREDATES_ERASURE', message: 'refused' },
+    };
+    renderReplay();
+    fireEvent.click(screen.getByTestId('checkpoint-replay-simulate'));
+    answerPlan(answered);
+
+    const run = screen.getByTestId('checkpoint-replay-run');
+    expect(run).toHaveAttribute('aria-disabled', 'true');
+    expect(run).toHaveAccessibleDescription(
+      'The replay is refused until you accept what it sets up again: tick each box about DataOps below.',
+    );
+    fireEvent.click(run);
+    fireEvent.click(screen.getByTestId('checkpoint-replay-accept-unmask'));
+    fireEvent.click(run);
+    expect(host.current?.sent('frozen:load')).toEqual([]);
+    fireEvent.click(screen.getByTestId('checkpoint-replay-accept-erased'));
+    expect(screen.queryByTestId('checkpoint-replay-hint')).toBeNull();
+
+    // Another simulation is another question: its boxes start unticked.
+    fireEvent.click(screen.getByTestId('checkpoint-replay-simulate'));
+    expect(
+      Object.keys(host.current?.lastPayload('frozen:load:preview')?.replay as object),
+    ).not.toContain('acceptUnmask');
+    answerPlan(answered);
+    expect(screen.getByTestId('checkpoint-replay-accept-unmask')).not.toBeChecked();
+    fireEvent.click(screen.getByTestId('checkpoint-replay-accept-unmask'));
+    fireEvent.click(screen.getByTestId('checkpoint-replay-accept-erased'));
+
+    fireEvent.click(run);
+    expect(host.current?.lastPayload('frozen:load')).toMatchObject({
+      replay: { checkpointId: ID, acceptUnmask: true, acceptErased: true },
+      maxRecords: 2412,
+    });
+    const report = reportAnswer();
+    report.replay.changedSince = { maskedSince: { ...maskedSince, givenBack: true }, erasedSince };
+    act(() => host.current?.answer('frozen:load', 'frozen:load:response', report));
+    expect(screen.getByTestId('checkpoint-replay-result-line-masked-since').textContent).toContain(
+      'the replay gave its records in DEV-SB the values from before the masking.',
+    );
+    expect(screen.getByTestId('checkpoint-replay-result-line-erased-since')).toBeInTheDocument();
+  });
+
+  it('says a replay refused for a masking made after its simulation in its own words, and that another simulation asks for it', () => {
+    renderReplay();
+    fireEvent.click(screen.getByTestId('checkpoint-replay-simulate'));
+    answerPlan();
+    expect(screen.queryByTestId('checkpoint-replay-since')).toBeNull();
+    fireEvent.click(screen.getByTestId('checkpoint-replay-run'));
+    expect(Object.keys(host.current?.lastPayload('frozen:load')?.replay as object)).not.toContain(
+      'acceptUnmask',
+    );
+    act(() =>
+      host.current?.answer('frozen:load', 'frozen:load:error', {
+        code: 'REWIND_PREDATES_ERASURE',
+        message: 'host words',
+        retryable: false,
+        params: { target: 'DEV-SB', fields: 'Contact.Email' },
+      }),
+    );
+    expect(screen.getByTestId('checkpoint-replay-error').textContent).toContain(
+      'the replay would set DEV-SB up with the values from before the masking. Nothing was written. Simulate again, then tick the box about it',
+    );
+  });
+
   it('lets a sandbox’s checkpoint that does not say go unmasked on the person’s word, which it sends', () => {
     renderReplay(refreshedEntry(sandboxCheckpoint()));
     expect(screen.getByTestId('checkpoint-replay-mask')).toBeChecked();

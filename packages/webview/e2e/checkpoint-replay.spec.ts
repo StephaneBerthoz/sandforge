@@ -527,6 +527,53 @@ for (const theme of THEMES) {
       expect(await host.sent('frozen:remove')).toHaveLength(1);
     });
 
+    test('names under the simulation what DataOps masked and erased since the checkpoint, and holds Replay until both are ticked, which go with it', async ({
+      page,
+    }) => {
+      const host = await openCheckpoints(page, theme, [refreshedEntry()]);
+      await page.getByTestId('checkpoint-replay-ck-refreshed').click();
+      await page.getByTestId('checkpoint-replay-simulate').click();
+      const answer = planAnswer();
+      await host.answer('frozen:load:preview', {
+        ...answer,
+        replay: {
+          ...replayInfo(),
+          changedSince: {
+            maskedSince: { fields: ['Contact.Description'], at: daysFromNow(-1) },
+            erasedSince: { objects: ['Case', 'Contact'], at: daysFromNow(-1) },
+            refusal: {
+              code: 'REWIND_PREDATES_ERASURE',
+              message: 'Replay refused.',
+              params: { target: ORG, fields: 'Contact.Description', objects: 'Case, Contact' },
+            },
+          },
+        },
+      });
+
+      await expect(page.getByTestId('checkpoint-replay-masked-since')).toContainText(
+        'Contact.Description',
+      );
+      await expect(page.getByTestId('checkpoint-replay-erased-since')).toContainText(
+        'Case and Contact',
+      );
+      const run = page.getByTestId('checkpoint-replay-run');
+      await expect(run).toBeDisabled();
+      await expect(page.getByTestId('checkpoint-replay-hint')).toContainText(
+        'tick each box about DataOps below',
+      );
+      await expectReadable(page, theme, '[data-testid="checkpoint-replay-since"]');
+
+      await page.getByTestId('checkpoint-replay-accept-unmask').check();
+      await expect(run).toBeDisabled();
+      await page.getByTestId('checkpoint-replay-accept-erased').check();
+      await expect(run).toBeEnabled();
+      await run.click();
+      const replay = await host.asked('frozen:load');
+      expect(replay.payload).toMatchObject({
+        replay: { checkpointId: 'ck-refreshed', acceptUnmask: true, acceptErased: true },
+      });
+    });
+
     test('replays into a sandbox marked Staging, offered with its badge, once its name is typed under the simulation, the name sent with the replay', async ({
       page,
     }) => {

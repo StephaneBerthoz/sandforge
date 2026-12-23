@@ -574,7 +574,12 @@ describe('a checkpoint replayed that DataOps masked or erased its org after', ()
     expect(String(error.payload.message)).toMatch(/^DataOps masked Contact\.Email in /);
     expect(String(error.payload.message)).toContain('give --accept-unmask to sandforge');
     expect(String(error.payload.message)).not.toContain('person.1@example.com');
-    expect(error.payload.params).toEqual({ target: 'TARGET', fields: 'Contact.Email' });
+    expect(error.payload.params).toEqual({
+      target: 'TARGET',
+      fields: 'Contact.Email',
+      masks: 1,
+      leaveOut: 'Contact',
+    });
     expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
     expect(trail(world)).toMatchObject([{ outcome: 'stopped', module: 'checkpoint' }]);
   });

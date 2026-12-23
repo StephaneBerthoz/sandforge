@@ -7743,7 +7743,10 @@
         "emailsNotAccepted": "{{org}} délivre tous les e-mails que ce qui tourne encore envoie quand le rejeu écrit, ou ne dit pas s'ils partent, et rien n'a été écrit. Cochez « Rejouer même si {{org}} délivre les e-mails », cochez la coupure de l'automatisation, ou passez la délivrabilité de l'org à System email only.",
         "emailsExceeded": "Le rejeu ferait envoyer à {{org}} plus d'e-mails qu'il ne lui en reste aujourd'hui ({{limit}} : environ {{emails}}, {{remaining}} sur {{max}} restants), et rien n'a été écrit. Cochez la coupure de l'automatisation pour faire taire ce qui les envoie, ou rejouez dans une org à qui il reste plus d'e-mails aujourd'hui.",
         "automation": "{{org}} exécute des automatisations quand le rejeu écrit ses enregistrements ({{named}}), et rien n'a été écrit. Cochez « Rejouer même si {{org}} exécute des automatisations à l'entrée des enregistrements », cochez la coupure de l'automatisation, ou désactivez ces automatisations dans {{org}}.",
-        "automationUnread": "Ce que {{org}} exécute quand le rejeu écrit n'a pas pu être lu, et rien n'a été écrit. Cochez « Rejouer même si {{org}} exécute des automatisations à l'entrée des enregistrements », ou cochez la coupure de l'automatisation."
+        "automationUnread": "Ce que {{org}} exécute quand le rejeu écrit n'a pas pu être lu, et rien n'a été écrit. Cochez « Rejouer même si {{org}} exécute des automatisations à l'entrée des enregistrements », ou cochez la coupure de l'automatisation.",
+        "maskedSince": "DataOps a masqué sur cette machine {{fields}} après la prise de ce point de contrôle : le rejeu remettrait en place dans {{target}} les valeurs d'avant le masquage.",
+        "erasedSince": "DataOps a effacé sur cette machine les enregistrements d'une personne dans {{objects}} après la prise de ce point de contrôle : le rejeu les recréerait dans {{target}} s'il les contient encore.",
+        "acceptSince": "Rien n'a été écrit. Simulez de nouveau, puis cochez la case qui en parle sous la simulation pour rejouer quand même."
       }
     }
   },
@@ -9961,7 +9964,19 @@
         "title": "Rejouer « {{name}} » dans {{target}}, marquée Préproduction ?",
         "description": "{{target}} est marquée Préproduction : elle peut contenir des données réelles. Le rejeu y crée {{records}} enregistrements, avec de nouveaux Id, comme sa simulation les a comptés ; rien de ce que {{target}} contient n'est modifié ni supprimé, et le rejeu se retire."
       },
-      "stagingUnconfirmed": "{{target}} est marquée Préproduction et peut contenir des données réelles : un rejeu n'y va qu'une fois son nom saisi pour le confirmer. Rien n'a été lu ni écrit."
+      "stagingUnconfirmed": "{{target}} est marquée Préproduction et peut contenir des données réelles : un rejeu n'y va qu'une fois son nom saisi pour le confirmer. Rien n'a été lu ni écrit.",
+      "since": {
+        "masked": "DataOps a masqué sur cette machine {{fields}} après la prise de ce point de contrôle (dernière fois le {{at}}). Le rejeu remettrait en place dans {{target}} les valeurs d'avant le masquage.",
+        "acceptUnmask": "Rejouer dans {{target}} les valeurs d'avant le masquage",
+        "erased": "DataOps a effacé sur cette machine les enregistrements d'une personne dans {{objects}} après la prise de ce point de contrôle (dernière fois le {{at}}). Le point de contrôle peut encore les contenir : le rejeu les recréerait dans {{target}}.",
+        "acceptErased": "Rejouer dans {{target}} les personnes effacées depuis",
+        "withoutMask": "Pour rejouer sans ces valeurs, cochez Masquer les données personnelles ci-dessus, puis simulez de nouveau.",
+        "withoutObjects": "Pour rejouer sans ces valeurs, décochez {{objects}} ci-dessus, puis simulez de nouveau.",
+        "withoutEither": "Pour rejouer sans ces valeurs, cochez Masquer les données personnelles ou décochez {{objects}} ci-dessus, puis simulez de nouveau.",
+        "held": "Le rejeu est refusé tant que vous n'acceptez pas ce qu'il remet en place : cochez chaque case sur DataOps ci-dessous.",
+        "maskedWent": "DataOps a masqué {{fields}} après la prise de ce point de contrôle : comme vous l'avez accepté, le rejeu a donné à ses enregistrements dans {{target}} les valeurs d'avant le masquage.",
+        "erasedWent": "DataOps a effacé les enregistrements d'une personne dans {{objects}} après la prise de ce point de contrôle : comme vous l'avez accepté, le rejeu a pu les recréer dans {{target}}."
+      }
     }
   },
   "recovery": {

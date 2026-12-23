@@ -615,6 +615,21 @@ function replayErrorWords(
       return typeof params.records === 'number' && typeof params.max === 'number'
         ? t('frozen.replay.refusal.tooMany', { records: params.records, max: params.max })
         : undefined;
+    case 'REWIND_PREDATES_ERASURE': {
+      const target = nameIn(params.target);
+      const fields = nameIn(params.fields);
+      const objects = nameIn(params.objects);
+      if (target === undefined || (fields === undefined && objects === undefined)) return undefined;
+      return [
+        ...(fields !== undefined
+          ? [t('frozen.replay.refusal.maskedSince', { fields, target })]
+          : []),
+        ...(objects !== undefined
+          ? [t('frozen.replay.refusal.erasedSince', { objects, target })]
+          : []),
+        t('frozen.replay.refusal.acceptSince'),
+      ].join(' ');
+    }
     case 'REPLAY_NOTHING':
       return t('frozen.replay.refusal.nothing');
     case 'REPLAY_CHECKPOINT_UNUSABLE':

@@ -7743,7 +7743,10 @@
         "emailsNotAccepted": "{{org}} entrega todos los correos que envía lo que sigue en marcha cuando la reproducción escribe, o no dice si los entrega, y no se escribió nada. Marque «Reproducir aunque {{org}} entregue los correos», marque el silencio de la automatización, o ponga la entregabilidad de la org en System email only.",
         "emailsExceeded": "La reproducción haría que {{org}} enviara más correos de los que le quedan hoy ({{limit}}: unos {{emails}}, {{remaining}} de {{max}} restantes), y no se escribió nada. Marque el silencio de la automatización para callar lo que los envía, o reproduzca en una org a la que le queden más correos hoy.",
         "automation": "{{org}} ejecuta automatizaciones cuando la reproducción escribe sus registros ({{named}}), y no se escribió nada. Marque «Reproducir aunque {{org}} ejecute automatizaciones al entrar los registros», marque el silencio de la automatización, o desactive esa automatización en {{org}}.",
-        "automationUnread": "No se pudo leer lo que {{org}} ejecuta cuando la reproducción escribe, y no se escribió nada. Marque «Reproducir aunque {{org}} ejecute automatizaciones al entrar los registros», o marque el silencio de la automatización."
+        "automationUnread": "No se pudo leer lo que {{org}} ejecuta cuando la reproducción escribe, y no se escribió nada. Marque «Reproducir aunque {{org}} ejecute automatizaciones al entrar los registros», o marque el silencio de la automatización.",
+        "maskedSince": "DataOps enmascaró en este equipo {{fields}} después de tomar este punto de control: la reproducción montaría en {{target}} los valores de antes del enmascaramiento.",
+        "erasedSince": "DataOps borró en este equipo los registros de una persona en {{objects}} después de tomar este punto de control: la reproducción los crearía de nuevo en {{target}} si aún los guarda.",
+        "acceptSince": "No se escribió nada. Simule de nuevo y marque la casilla correspondiente bajo la simulación para reproducir de todos modos."
       }
     }
   },
@@ -9961,7 +9964,19 @@
         "title": "¿Reproducir «{{name}}» en {{target}}, marcada como Staging?",
         "description": "{{target}} está marcada como Staging: puede contener datos reales. La reproducción crea allí {{records}} registros, con nuevos Id, tal como los contó su simulación; nada de lo que contiene {{target}} se modifica ni se elimina, y la reproducción se puede quitar."
       },
-      "stagingUnconfirmed": "{{target}} está marcada como Staging y puede contener datos reales: una reproducción solo entra en ella una vez escrito su nombre para confirmarla. No se leyó ni se escribió nada."
+      "stagingUnconfirmed": "{{target}} está marcada como Staging y puede contener datos reales: una reproducción solo entra en ella una vez escrito su nombre para confirmarla. No se leyó ni se escribió nada.",
+      "since": {
+        "masked": "DataOps enmascaró en este equipo {{fields}} después de tomar este punto de control (la última vez el {{at}}). La reproducción montaría en {{target}} los valores de antes del enmascaramiento.",
+        "acceptUnmask": "Reproducir en {{target}} los valores de antes del enmascaramiento",
+        "erased": "DataOps borró en este equipo los registros de una persona en {{objects}} después de tomar este punto de control (la última vez el {{at}}). El punto de control puede guardarlos aún: la reproducción los crearía de nuevo en {{target}}.",
+        "acceptErased": "Reproducir en {{target}} a las personas borradas desde entonces",
+        "withoutMask": "Para reproducir sin estos valores, marque arriba Enmascarar los datos personales y simule de nuevo.",
+        "withoutObjects": "Para reproducir sin estos valores, desmarque arriba {{objects}} y simule de nuevo.",
+        "withoutEither": "Para reproducir sin estos valores, marque arriba Enmascarar los datos personales o desmarque {{objects}}, y simule de nuevo.",
+        "held": "La reproducción se rechaza hasta que acepte lo que vuelve a montar: marque abajo cada casilla sobre DataOps.",
+        "maskedWent": "DataOps enmascaró {{fields}} después de tomar este punto de control: como usted aceptó, la reproducción dio a sus registros en {{target}} los valores de antes del enmascaramiento.",
+        "erasedWent": "DataOps borró los registros de una persona en {{objects}} después de tomar este punto de control: como usted aceptó, la reproducción pudo crearlos de nuevo en {{target}}."
+      }
     }
   },
   "recovery": {

@@ -7743,7 +7743,10 @@
         "emailsNotAccepted": "{{org}} stellt jede E-Mail zu, die das noch Laufende beim Schreiben der Wiedergabe sendet, oder sagt nicht, ob sie sie zustellt, und nichts wurde geschrieben. Haken Sie „Wiedergeben, auch wenn {{org}} die E-Mails zustellt“ an, haken Sie das Stummschalten der Automatisierung an, oder stellen Sie die Zustellbarkeit der Org auf System email only.",
         "emailsExceeded": "Die Wiedergabe würde {{org}} mehr E-Mails senden lassen, als ihr heute bleiben ({{limit}}: rund {{emails}}, {{remaining}} von {{max}} übrig), und nichts wurde geschrieben. Haken Sie das Stummschalten der Automatisierung an, um still zu halten, was sie sendet, oder geben Sie in einer Org wieder, der heute mehr E-Mails bleiben.",
         "automation": "{{org}} führt Automatisierungen aus, während die Wiedergabe ihre Datensätze schreibt ({{named}}), und nichts wurde geschrieben. Haken Sie „Wiedergeben, auch wenn {{org}} beim Eingang der Datensätze Automatisierungen ausführt“ an, haken Sie das Stummschalten der Automatisierung an, oder schalten Sie diese Automatisierung in {{org}} ab.",
-        "automationUnread": "Was {{org}} beim Schreiben der Wiedergabe ausführt, konnte nicht gelesen werden, und nichts wurde geschrieben. Haken Sie „Wiedergeben, auch wenn {{org}} beim Eingang der Datensätze Automatisierungen ausführt“ an, oder haken Sie das Stummschalten der Automatisierung an."
+        "automationUnread": "Was {{org}} beim Schreiben der Wiedergabe ausführt, konnte nicht gelesen werden, und nichts wurde geschrieben. Haken Sie „Wiedergeben, auch wenn {{org}} beim Eingang der Datensätze Automatisierungen ausführt“ an, oder haken Sie das Stummschalten der Automatisierung an.",
+        "maskedSince": "DataOps hat auf diesem Rechner {{fields}} nach dem Erstellen dieses Prüfpunkts maskiert: Die Wiedergabe würde in {{target}} die Werte von vor der Maskierung einrichten.",
+        "erasedSince": "DataOps hat auf diesem Rechner die Datensätze einer Person in {{objects}} nach dem Erstellen dieses Prüfpunkts gelöscht: Die Wiedergabe würde sie in {{target}} neu anlegen, falls er sie noch enthält.",
+        "acceptSince": "Nichts wurde geschrieben. Simulieren Sie erneut und setzen Sie dann unter der Simulation das Häkchen dazu, um trotzdem wiederzugeben."
       }
     }
   },
@@ -9961,7 +9964,19 @@
         "title": "„{{name}}“ in {{target}} wiedergeben, als Staging markiert?",
         "description": "{{target}} ist als Staging markiert: Sie kann echte Daten enthalten. Die Wiedergabe legt dort {{records}} Datensätze mit neuen IDs an, wie ihre Simulation sie gezählt hat; nichts, was {{target}} enthält, wird geändert oder gelöscht, und die Wiedergabe lässt sich entfernen."
       },
-      "stagingUnconfirmed": "{{target}} ist als Staging markiert und kann echte Daten enthalten: Eine Wiedergabe geht erst hinein, wenn ihr Name zur Bestätigung eingegeben ist. Nichts wurde gelesen oder geschrieben."
+      "stagingUnconfirmed": "{{target}} ist als Staging markiert und kann echte Daten enthalten: Eine Wiedergabe geht erst hinein, wenn ihr Name zur Bestätigung eingegeben ist. Nichts wurde gelesen oder geschrieben.",
+      "since": {
+        "masked": "DataOps hat auf diesem Rechner {{fields}} nach dem Erstellen dieses Prüfpunkts maskiert (zuletzt am {{at}}). Die Wiedergabe würde in {{target}} die Werte von vor der Maskierung einrichten.",
+        "acceptUnmask": "Die Werte von vor der Maskierung in {{target}} wiedergeben",
+        "erased": "DataOps hat auf diesem Rechner die Datensätze einer Person in {{objects}} nach dem Erstellen dieses Prüfpunkts gelöscht (zuletzt am {{at}}). Der Prüfpunkt kann sie noch enthalten: Die Wiedergabe würde sie in {{target}} neu anlegen.",
+        "acceptErased": "Die seitdem gelöschten Personen in {{target}} wiedergeben",
+        "withoutMask": "Um ohne diese Werte wiederzugeben, haken Sie oben Personenbezogene Daten maskieren an und simulieren Sie erneut.",
+        "withoutObjects": "Um ohne diese Werte wiederzugeben, deaktivieren Sie oben {{objects}} und simulieren Sie erneut.",
+        "withoutEither": "Um ohne diese Werte wiederzugeben, haken Sie oben Personenbezogene Daten maskieren an oder deaktivieren Sie {{objects}}, und simulieren Sie erneut.",
+        "held": "Die Wiedergabe wird abgelehnt, bis Sie akzeptieren, was sie wieder einrichtet: Setzen Sie unten jedes Häkchen zu DataOps.",
+        "maskedWent": "DataOps hat {{fields}} nach dem Erstellen dieses Prüfpunkts maskiert: Wie von Ihnen akzeptiert, hat die Wiedergabe ihren Datensätzen in {{target}} die Werte von vor der Maskierung gegeben.",
+        "erasedWent": "DataOps hat die Datensätze einer Person in {{objects}} nach dem Erstellen dieses Prüfpunkts gelöscht: Wie von Ihnen akzeptiert, hat die Wiedergabe sie möglicherweise in {{target}} neu angelegt."
+      }
     }
   },
   "recovery": {

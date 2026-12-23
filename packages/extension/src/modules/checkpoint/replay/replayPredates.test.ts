@@ -110,7 +110,7 @@ describe('replayChangedSince', () => {
         'masking. Replay refused; accept it under its simulation in the Checkpoint panel, or give ' +
         '--accept-unmask to sandforge checkpoint replay, to replay it all the same; or replay it ' +
         'masked (--mask); or leave contact out (--exclude-object contact). Nothing was written.',
-      params: { target: 'UAT', fields: 'contact.Email' },
+      params: { target: 'UAT', fields: 'contact.Email', masks: 1, leaveOut: 'contact' },
     });
   });
 
@@ -125,6 +125,7 @@ describe('replayChangedSince', () => {
     expect(alone?.refusal?.message).toContain('Replay refused; accept it');
     expect(alone?.refusal?.message).not.toContain('--mask');
     expect(alone?.refusal?.message).not.toContain('--exclude-object');
+    expect(alone?.refusal?.params).toEqual({ target: 'UAT', fields: 'Contact.Code__c' });
   });
 
   it('counts no field the replay masks itself, and still counts a text it only redacts', async () => {

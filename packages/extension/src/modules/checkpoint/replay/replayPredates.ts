@@ -185,7 +185,14 @@ function refusalOf(
     ...(erased ? ['--accept-erased'] : []),
   ].join(' and ');
   // What leaves the masked fields out says nothing of the person erased.
-  const without = masked && !erased ? waysWithout(masked.fields, input, written) : [];
+  const without = masked && !erased ? waysWithout(masked.fields, input, written) : undefined;
+  const leftOut = without?.leaveOut ?? [];
+  const ways =
+    (without?.masks ? '; or replay it masked (--mask)' : '') +
+    (leftOut.length > 0
+      ? `; or leave ${leftOut.join(' and ')} out ` +
+        `(${leftOut.map((object) => `--exclude-object ${object}`).join(' ')})`
+      : '');
   return {
     code: 'REWIND_PREDATES_ERASURE',
     message:
@@ -200,43 +207,38 @@ function refusalOf(
           `them again in ${target.name}. `
         : '') +
       'Replay refused; accept it under its simulation in the Checkpoint panel, or give ' +
-      `${flags} to sandforge checkpoint replay, to replay it all the same${without.join('')}. ` +
+      `${flags} to sandforge checkpoint replay, to replay it all the same${ways}. ` +
       'Nothing was written.',
     params: {
       target: target.name,
       ...(masked ? { fields: masked.fields.join(', ') } : {}),
       ...(erased ? { objects: erased.objects.join(', ') } : {}),
+      ...(without?.masks ? { masks: 1 } : {}),
+      ...(leftOut.length > 0 ? { leaveOut: leftOut.join(', ') } : {}),
     },
   };
 }
 
 /**
- * How the replay goes without the values masked since, each as the refusal
- * ends on it: masked, when the detector names every one of the fields,
- * whatever the org classifies; and without their objects, when it has others
- * to set up.
+ * How the replay goes without the values masked since: `masks`, when the
+ * detector names every one of the fields whatever the org classifies; and
+ * `leaveOut`, their objects, when it has others to set up.
  */
 function waysWithout(
   fields: readonly string[],
   { choices, converted }: ReplayPredatesInput,
   written: ReadonlySet<string>,
-): string[] {
+): { masks: boolean; leaveOut: string[] } {
   const objects = [...new Set(fields.map(objectOf))];
   const named = new Set(objects.map((object) => object.toLowerCase()));
   const others = converted.conversion.dataset.objects.some(
     (object) => object.records.length > 0 && !named.has(object.objectApiName.toLowerCase()),
   );
-  const masks =
-    !choices.mask && objects.every((object) => detectorMasks(object, fields, converted, written));
-  return [
-    ...(masks ? ['; or replay it masked (--mask)'] : []),
-    ...(others
-      ? [
-          `; or leave ${objects.join(' and ')} out ` +
-            `(${objects.map((object) => `--exclude-object ${object}`).join(' ')})`,
-        ]
-      : []),
-  ];
+  return {
+    masks:
+      !choices.mask && objects.every((object) => detectorMasks(object, fields, converted, written)),
+    leaveOut: others ? objects : [],
+  };
 }
 
 /** Whether a replay asked to mask would mask every one of `fields` of `object`, by the detector alone. */

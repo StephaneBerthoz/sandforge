@@ -850,7 +850,12 @@ export type CheckpointReplayRefusalCode =
 export interface CheckpointReplayRefusal {
   code: CheckpointReplayRefusalCode;
   message: string;
-  /** What it names, for a page to word it in its own language: never a value. */
+  /**
+   * What it names, for a page to word it in its own language: never a value.
+   * Of `REWIND_PREDATES_ERASURE`: `target`, the `fields` masked, the `objects`
+   * erased from, and what the replay goes without them by — `masks: 1` when
+   * masking covers them, `leaveOut`, their objects, when it has others.
+   */
   params?: Readonly<Record<string, string | number>>;
 }
 
