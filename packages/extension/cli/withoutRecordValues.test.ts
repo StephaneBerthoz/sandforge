@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
+import { runInNewContext } from 'node:vm';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -156,6 +157,28 @@ describe('withoutRecordValues: the values a message of the org quotes', () => {
       const nested = JSON.stringify({ text: json, more: 1 });
       expect(without(nested)).not.toMatch(/Quokka/);
       expect(JSON.parse(without(nested))).toHaveProperty('more', 1);
+    }
+  });
+
+  it('reads a value of backslashes or of escaped quotes at once, its end on another line', () => {
+    // Read by the server's one thread, a value that takes minutes answers no other call: a
+    // reading past two seconds is stopped, and fails here.
+    const read = (value: string): string =>
+      runInNewContext('read()', { read: () => without(value) }, { timeout: 2_000 }) as string;
+
+    for (const value of [
+      '\\'.repeat(701),
+      'Quokka_Y said \\"yes\\" '.repeat(500),
+      '\\\\\\"'.repeat(500),
+    ]) {
+      const reason = `STRING_TOO_LONG: Name: data value too large: ${value}`;
+      expect(read(`${reason} (max length=80) [Name]`)).toBe(
+        `STRING_TOO_LONG: Name: data value too large: ${VALUE_LEFT_OUT} (max length=80) [Name]`,
+      );
+      expect(read(`${reason}\nplease call me back`)).toMatch(/^STRING_TOO_LONG: Name: /);
+      expect(read(`INVALID_FIELD: invalid date: ${value}\n(max length=80)`)).toBe(
+        `INVALID_FIELD: invalid date: ${VALUE_LEFT_OUT}\n(max length=80)`,
+      );
     }
   });
 

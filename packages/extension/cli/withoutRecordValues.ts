@@ -54,8 +54,12 @@ const JSON_STRING_END = String.raw`"(?=[\r\n:\]}]|,(?! )|$)`;
 /** A line's end or a JSON string's. */
 const TEXT_END = String.raw`(?:\r|\n|${JSON_STRING_END}|$)`;
 
-/** A value or a message a reason quotes, up to its end: its own quotes in it, escaped or not. */
-const QUOTED = String.raw`(?:\\[\\"]|(?!${JSON_STRING_END})[^\n])*?`;
+/**
+ * A value or a message a reason quotes, up to its end: its own quotes in it,
+ * escaped or not. An escaped character is read one way alone: read as one or
+ * as two, a value of sixty backslashes whose end is on another line took hours.
+ */
+const QUOTED = String.raw`(?:\\[\\"]|(?!\\[\\"]|${JSON_STRING_END})[^\n])*?`;
 
 /**
  * Where a quoted value ends: before the fields the reason names (` [Email]`,
