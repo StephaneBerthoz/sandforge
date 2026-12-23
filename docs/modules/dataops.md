@@ -257,6 +257,18 @@ What a restore does, in order:
   with `sandforge backup --restore` and `sandforge dataops anonymize --restore`. A batch
   that cannot be read again is said in the log, its rows not proven. One
   request more per batch of 200
+- Lifts the masking it takes back, once it proved it: a checkpoint read
+  before that masking is rewound to, a rewind undone and a checkpoint
+  replayed without a question about it. Proved means one restore that put
+  back every row the run masked, or every slice of its set, with every field
+  it masked, each read again as the backup holds it. Otherwise the masking
+  counts on, and its box or `--accept-unmask` lets the rewind, the undo or
+  the replay go: after a run that masked records created once its snapshot
+  was read, a run stopped then resumed, a set put back a few slices at a time
+  -- `--restore <set> --rewrite-all` puts it back whole --, a field the
+  restore left out, a value an automation changed again. A backup, a snapshot
+  or a checkpoint read while a masking held has the masked values: put back
+  after that masking was lifted, it makes it count again
 - Reports progress per object, reading the backup 200 records at a time:
   backups taken before records went one to a line, and those kept in extension
   state before files, are read as they were written
@@ -1563,10 +1575,11 @@ number, or several, and **Search**. It looks in the objects the inventory read:
   [What this machine keeps of an org](#what-this-machine-keeps-of-an-org)).
   A checkpoint kept is not rewound to unless the people erased since are
   accepted back (see [Checkpoint](checkpoint.md#the-preview)), nor is it
-  replayed into another org, nor a rewind made before the erasure undone,
-  without that acceptance: every erasure, and every masking run, keeps as it
-  ends its date and the objects or the `Object.Field` it wrote, never a value
-  nor an Id, beside the org's checkpoints
+  replayed into another org, nor any checkpoint into the org the person was
+  erased from, nor a rewind made before the erasure undone, without that
+  acceptance: every erasure, and every masking run, keeps before it writes and
+  as it ends its date and the objects or the `Object.Field` it wrote, never a
+  value nor an Id, beside the org's checkpoints
 
 **Request log.** Each request is logged on this machine: when it was opened,
 what its searches found, when it was exported and how it was erased. Counts

@@ -1024,9 +1024,14 @@ describe('docs/modules/checkpoint.md', () => {
     );
     expect(replayPredates).toContain("'; or replay it masked (--mask)'");
     expect(replayPredates).toContain('`--exclude-object ${object}`');
-    // The refreshed sandbox's own erasures count, its maskings do not.
-    expect(replay).toContain("that sandbox's own erasures count as well, its maskings do not");
-    expect(replayPredates).toContain("refreshed.filter((mark) => mark.kind === 'erased')");
+    // The other org's erasures count, whenever they were made; its maskings do not.
+    expect(replay).toContain('One DataOps made in the other org counts as well');
+    expect(replay).toContain("The other org's maskings never count");
+    expect(replayPredates).toContain('const erasedInTarget = erasedOf(target);');
+    expect(replayPredates).toContain("if (mark.kind !== 'erased') continue;");
+    // What went along outside the checkpoint, which the journal names by its object alone.
+    expect(undo).toContain('It says the undo **may** bring back the others');
+    expect(undoPredates).toContain("its undo ${may ? 'may' : 'would'} bring back");
   });
 
   it('says Undo sends what came back with a record back to the bin with it, never on its own', () => {

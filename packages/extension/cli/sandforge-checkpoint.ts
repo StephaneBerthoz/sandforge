@@ -314,9 +314,10 @@ undo:
   --mute-automation              as for rewind
   --accept-unmask                undo even though a DataOps masking on this machine ended since the
                                  rewind and wrote over fields it brings back values of: a record
-                                 the rewind deleted was in the recycle bin, unmasked, and comes
-                                 back with its values. Without it such an undo writes nothing,
-                                 exit 1 (REWIND_PREDATES_ERASURE)
+                                 the rewind deleted, or one outside the checkpoint that went with
+                                 it, was in the recycle bin, unmasked, and comes back with its
+                                 values. Without it such an undo writes nothing, exit 1
+                                 (REWIND_PREDATES_ERASURE)
   --accept-erased                undo even though a DataOps subject erasure on this machine ended
                                  since the rewind: what it brings back may be the person's. Without
                                  it such an undo writes nothing, exit 1 (REWIND_PREDATES_ERASURE)
@@ -407,9 +408,9 @@ replay:
                                  (REWIND_PREDATES_ERASURE). A field --mask masks, or of an object
                                  left out, asks nothing
   --accept-erased                replay even though a DataOps subject erasure of the checkpoint's
-                                 org ended on this machine since it was read: the checkpoint may
-                                 still hold the person. Without it such a replay writes nothing,
-                                 exit 1 (REWIND_PREDATES_ERASURE)
+                                 org ended on this machine since it was read, or one was made in
+                                 the other org: the checkpoint may still hold the person. Without
+                                 it such a replay writes nothing, exit 1 (REWIND_PREDATES_ERASURE)
   --checkpoint-first             take a checkpoint of what the replay writes in the other org
                                  before its first write: a rewind to it takes the replay back, and
                                  the work of anyone else on those objects since
