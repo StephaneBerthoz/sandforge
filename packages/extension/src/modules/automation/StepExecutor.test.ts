@@ -322,6 +322,33 @@ describe('StepExecutor', () => {
       expect((await promise).error).toBe('Step "Load" was stopped before it finished.');
     });
 
+    it.each(['stopped', 'timed out'] as const)(
+      'names, for a step %s that was to mute its org, the command that gives the automation back',
+      async (how) => {
+        executor.registerHandler('anonymize', () => new Promise<never>(() => {}));
+        const aborter = new AbortController();
+        const promise = executor.execute(
+          createStep({
+            type: 'anonymize',
+            name: 'Mask',
+            config: { muteAutomation: true },
+            ...(how === 'timed out' ? { timeout: 100 } : {}),
+          }),
+          { ...createContext(), signal: aborter.signal },
+        );
+
+        if (how === 'stopped') aborter.abort();
+        await vi.advanceTimersByTimeAsync(STOP_SETTLE_MS);
+
+        expect((await promise).error).toBe(
+          `Step "Mask" ${how === 'stopped' ? 'was stopped before it finished' : 'timed out after 100 ms'}. ` +
+            'It was set to mute the automation of its org, which may still be muted: once the step ' +
+            'has ended, sandforge audit --left --release-mute --org <alias> gives it back, as the ' +
+            'next run that mutes that org does.',
+        );
+      },
+    );
+
     it('waits for a step its run stopped to say what it left, as its handler says it, where the stop ended it with its call unanswered', async () => {
       let release: () => void = () => undefined;
       executor.registerHandler('seed', async (_step, context) => {

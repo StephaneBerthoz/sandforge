@@ -151,6 +151,20 @@ type Attempt =
       output?: Record<string, unknown>;
     };
 
+/**
+ * What a step given up on before its handler ended adds when it was set to
+ * mute its org: the handler gives the automation back as it ends, which
+ * nobody saw it do, and a command line that ends first leaves it muted.
+ */
+function muteLeftWords(step: PipelineStep): string {
+  if (step.config['muteAutomation'] !== true) return '';
+  return (
+    ' It was set to mute the automation of its org, which may still be muted: once the step has ' +
+    'ended, sandforge audit --left --release-mute --org <alias> gives it back, as the next run ' +
+    'that mutes that org does.'
+  );
+}
+
 /** What a try settles with when its signal aborts before the handler answers. */
 const STOPPED: unique symbol = Symbol('stopped');
 
@@ -485,7 +499,11 @@ export class StepExecutor {
       if (outcome !== STOPPED) {
         return { result: outcome };
       }
-      if (timedOut) return { error: `Step "${step.name}" timed out after ${timeout} ms.` };
+      if (timedOut) {
+        return {
+          error: `Step "${step.name}" timed out after ${timeout} ms.${muteLeftWords(step)}`,
+        };
+      }
       return await this.endingOfStopped(step, work);
     } catch (err) {
       if (err instanceof StepCancelledError) {
@@ -517,7 +535,7 @@ export class StepExecutor {
   ): Promise<Attempt> {
     const unsaid = `Step "${step.name}" was stopped before it finished.`;
     const ending = await settledWithin(work, STOP_SETTLE_MS);
-    if (ending === undefined) return { error: unsaid, stopped: true };
+    if (ending === undefined) return { error: `${unsaid}${muteLeftWords(step)}`, stopped: true };
     if ('value' in ending) {
       const result = ending.value;
       return { result: result.status === 'failed' ? { ...result, status: 'stopped' } : result };

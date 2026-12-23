@@ -251,7 +251,9 @@ notification names the step it stopped at: that step reads **Stopped**, neither
 failed nor completed, with what the stop left, and no later step starts. The
 step under way is waited for, up to 30 seconds, to end the call it has sent and
 say what it wrote: a step whose last write came back before the stop reads as
-it ended, with the line that takes its records back. A run
+it ended, with the line that takes its records back. One cut before it could say
+that, by the stop or by its timeout, and set to mute its org, names the command
+that gives the automation back: `sandforge audit --left --release-mute`. A run
 stopped by an error before it returns leaves no entry. The tab shows for each
 run:
 
