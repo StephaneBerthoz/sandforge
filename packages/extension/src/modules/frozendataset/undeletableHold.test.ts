@@ -143,6 +143,52 @@ describe('keptUnderDeactivated', () => {
     ]);
   });
 
+  it('takes out what a record it keeps hangs from too, however far up', async () => {
+    // The region deleted, the org took the account kept under it along, and
+    // with it the contact the account was kept for.
+    const cascades: Record<string, Array<{ childSObject: string; field: string }>> = {
+      Zone__c: [{ childSObject: 'Region__c', field: 'Zone__c' }],
+      Region__c: [{ childSObject: 'Account', field: 'Region__c' }],
+      Account: [{ childSObject: 'Contact', field: 'AccountId' }],
+    };
+    const rows: Record<string, Array<Record<string, unknown>>> = {
+      Contact: [{ Id: CONTACT, AccountId: ACCOUNT_1 }],
+      Account: [
+        { Id: ACCOUNT_1, Region__c: 'a02000000000001AAA' },
+        { Id: ACCOUNT_2, Region__c: 'a02000000000002AAA' },
+      ],
+      Region__c: [
+        { Id: 'a02000000000001AAA', Zone__c: 'a03000000000001AAA' },
+        { Id: 'a02000000000002AAA', Zone__c: 'a03000000000002AAA' },
+      ],
+    };
+    const reads: DeactivatedHoldReads = {
+      describe: async (name) => ({ name, fields: [], cascadeChildren: cascades[name] ?? [] }),
+      query: async (soql) => {
+        const [, object, by, named] = /FROM (\w+) WHERE (\w+) IN \((.*)\)$/.exec(soql) ?? [];
+        return (rows[object] ?? []).filter((row) => named.includes(String(row[by])));
+      },
+    };
+    const residuals = new Map([
+      ['Zone__c', ['a03000000000001AAA', 'a03000000000002AAA']],
+      ['Region__c', ['a02000000000001AAA', 'a02000000000002AAA']],
+      ['Account', [ACCOUNT_1, ACCOUNT_2]],
+      ['Contact', [CONTACT]],
+    ]);
+
+    expect(await keptUnderDeactivated(reads, residuals, DECLARED)).toEqual({
+      Account: 1,
+      Region__c: 1,
+      Zone__c: 1,
+    });
+    expect([...residuals]).toEqual([
+      ['Zone__c', ['a03000000000002AAA']],
+      ['Region__c', ['a02000000000002AAA']],
+      ['Account', [ACCOUNT_2]],
+      ['Contact', [CONTACT]],
+    ]);
+  });
+
   it('keeps every parent whose children could not be read', async () => {
     const residuals = new Map([
       ['Contact', [CONTACT]],

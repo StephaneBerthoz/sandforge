@@ -141,8 +141,32 @@ export function deactivatedHoldReads(
   };
 }
 
-/** Records one statement names by the record they hang from: a list short enough for a URL. */
-const PARENTS_PER_STATEMENT = 200;
+/** Ids one statement names at most: a list short enough for a URL. */
+const IDS_PER_STATEMENT = 200;
+
+/** The rows of `objectApiName` whose `field` holds one of `ids`, with their Id and `columns`. */
+async function rowsBy(
+  reads: DeactivatedHoldReads,
+  objectApiName: string,
+  field: string,
+  ids: readonly string[],
+  columns: readonly string[],
+): Promise<Array<Record<string, unknown>>> {
+  const selected = [...new Set(['Id', ...columns])].map(assertSoqlIdentifier).join(', ');
+  const rows: Array<Record<string, unknown>> = [];
+  for (let at = 0; at < ids.length; at += IDS_PER_STATEMENT) {
+    const named = ids
+      .slice(at, at + IDS_PER_STATEMENT)
+      .map((id) => `'${sanitizeSoqlValue(id)}'`)
+      .join(', ');
+    const page = await reads.query(
+      `SELECT ${selected} FROM ${assertSoqlIdentifier(objectApiName)} ` +
+        `WHERE ${assertSoqlIdentifier(field)} IN (${named})`,
+    );
+    for (const row of page) rows.push(row);
+  }
+  return rows;
+}
 
 /** A record by its first fifteen characters: the same record, whichever length its id is written in. */
 function recordKey(id: string): string {
@@ -185,22 +209,12 @@ async function declaredUnder(
   try {
     for (const { childSObject, field } of children) {
       const flag = declared[childSObject];
-      const columns = [...new Set(['Id', field, flag])].map(assertSoqlIdentifier).join(', ');
-      for (let at = 0; at < ids.length; at += PARENTS_PER_STATEMENT) {
-        const named = ids
-          .slice(at, at + PARENTS_PER_STATEMENT)
-          .map((id) => `'${sanitizeSoqlValue(id)}'`)
-          .join(', ');
-        for (const row of await reads.query(
-          `SELECT ${columns} FROM ${assertSoqlIdentifier(childSObject)} ` +
-            `WHERE ${assertSoqlIdentifier(field)} IN (${named})`,
-        )) {
-          const points = row[field];
-          if (typeof points !== 'string' || typeof row.Id !== 'string') continue;
-          const held = under.get(recordKey(points)) ?? [];
-          held.push({ key: recordKey(row.Id), active: row[flag] !== false });
-          under.set(recordKey(points), held);
-        }
+      for (const row of await rowsBy(reads, childSObject, field, ids, [field, flag])) {
+        const points = row[field];
+        if (typeof points !== 'string' || typeof row.Id !== 'string') continue;
+        const held = under.get(recordKey(points)) ?? [];
+        held.push({ key: recordKey(row.Id), active: row[flag] !== false });
+        under.set(recordKey(points), held);
       }
     }
   } catch {
@@ -215,9 +229,10 @@ async function declaredUnder(
  * (`cascadeChildren`): deleted, it would take with it a record the
  * configuration says to deactivate, not delete (`declared`) — one the purge
  * deactivates, one an earlier reload deactivated and kept under it, or one
- * made by hand since. A parent whose children could not be read is left in
- * place too. Kept so at every reload: each one leaves the parent beside the
- * one it inserts.
+ * made by hand since. What a record so kept hangs from in turn is kept with
+ * it, up to the top: deleted, it takes the one kept along. A parent whose
+ * children could not be read is left in place too. Kept so at every reload:
+ * each one leaves the parent beside the one it inserts.
  *
  * @returns Per object, how many it left in place; empty when none.
  */
@@ -227,18 +242,65 @@ export async function keptUnderDeactivated(
   declared: Readonly<Record<string, string>>,
 ): Promise<Record<string, number>> {
   const kept: Record<string, number> = {};
+  /** Take out of the purge the records of `parent` that hold something; give back their ids. */
+  const keep = (parent: string, holding: ReadonlySet<string> | 'unread'): string[] => {
+    const ids = residuals.get(parent) ?? [];
+    const held = holding === 'unread' ? ids : ids.filter((id) => holding.has(recordKey(id)));
+    if (held.length === 0) return [];
+    const left = ids.filter((id) => !held.includes(id));
+    kept[parent] = (kept[parent] ?? 0) + held.length;
+    if (left.length > 0) residuals.set(parent, left);
+    else residuals.delete(parent);
+    return held;
+  };
+  /** The records kept whose own parents are still to look at, per object. */
+  let justKept = new Map<string, string[]>();
   for (const [parent, ids] of [...residuals]) {
     if (isDeclared(declared, parent) || ids.length === 0) continue;
     const under = await declaredUnder(reads, parent, ids, declared);
     if (under === 'undescribed') continue;
-    const holding = under === 'unread' ? new Set(ids.map(recordKey)) : new Set(under.keys());
-    const left = ids.filter((id) => !holding.has(recordKey(id)));
-    if (left.length === ids.length) continue;
-    kept[parent] = ids.length - left.length;
-    if (left.length > 0) residuals.set(parent, left);
-    else residuals.delete(parent);
+    const held = keep(parent, under === 'unread' ? under : new Set(under.keys()));
+    if (held.length > 0) justKept.set(parent, held);
+  }
+  while (justKept.size > 0) {
+    const next = new Map<string, string[]>();
+    for (const parent of [...residuals.keys()]) {
+      if (isDeclared(declared, parent)) continue;
+      const held = keep(parent, await parentsOf(reads, parent, justKept));
+      if (held.length > 0) next.set(parent, held);
+    }
+    justKept = next;
   }
   return kept;
+}
+
+/**
+ * The keys of the records of `parent` that a record of `children`, per
+ * object, hangs from, through a relationship the target deletes along.
+ * `unread` when a read of those records failed; none when the target does not
+ * describe the parent.
+ */
+async function parentsOf(
+  reads: DeactivatedHoldReads,
+  parent: string,
+  children: ReadonlyMap<string, readonly string[]>,
+): Promise<Set<string> | 'unread'> {
+  const parents = new Set<string>();
+  const described = await reads.describe(parent).catch(() => undefined);
+  try {
+    for (const { childSObject, field } of described?.cascadeChildren ?? []) {
+      const rows = await rowsBy(reads, childSObject, 'Id', children.get(childSObject) ?? [], [
+        field,
+      ]);
+      for (const row of rows) {
+        const points = row[field];
+        if (typeof points === 'string') parents.add(recordKey(points));
+      }
+    }
+  } catch {
+    return 'unread';
+  }
+  return parents;
 }
 
 /**
