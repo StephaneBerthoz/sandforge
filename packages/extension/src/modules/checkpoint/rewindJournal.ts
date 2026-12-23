@@ -520,14 +520,14 @@ export interface RewindJournalRead {
   passes: Array<{ startedAt: string; userId: string }>;
   did: RewindJournalDid;
   /**
-   * When the rewind last wrote, by this machine's clock, as its lines date
-   * it; absent when it wrote nothing.
+   * When the rewind last wrote, by this machine's clock, as the lines of the
+   * last pass that wrote date it; absent when it wrote nothing.
    */
   lastWriteAt?: string;
   /**
-   * How far the org's clock was ahead of this machine's as the rewind wrote,
-   * in milliseconds, by the last line that says it; absent from a journal
-   * none of whose lines does, as of an earlier version.
+   * How far the org's clock was ahead of this machine's in that same pass, in
+   * milliseconds, by the last line that says it; absent when none of its lines
+   * does, as in a journal of an earlier version.
    */
   orgAheadMs?: number;
   /** When it went through, by this machine's clock; absent from one stopped part way. */
@@ -1299,6 +1299,8 @@ class FactsFold {
   private lastWrite = Number.NEGATIVE_INFINITY;
   private endedAt: string | undefined;
   private orgAheadMs: number | undefined;
+  /** Taken up again, and nothing written since. */
+  private takenUp = false;
 
   line(line: Line): void {
     if (this.head === undefined) {
@@ -1312,14 +1314,26 @@ class FactsFold {
       this.passes = [{ startedAt: line.startedAt, userId: line.userId }];
       return;
     }
-    if (WRITE_LINES.has(line.kind)) this.lastWrite = Math.max(this.lastWrite, Date.parse(line.at));
+    if (WRITE_LINES.has(line.kind)) {
+      if (this.takenUp) {
+        // This machine's clock may have been set between two passes: the last
+        // one that wrote dates the last write, by its clock alone.
+        this.lastWrite = Number.NEGATIVE_INFINITY;
+        this.orgAheadMs = undefined;
+        this.takenUp = false;
+      }
+      this.lastWrite = Math.max(this.lastWrite, Date.parse(line.at));
+    }
     if ('step' in line) this.step = Math.max(this.step, line.step);
-    if ('orgAheadMs' in line) this.orgAheadMs = line.orgAheadMs ?? this.orgAheadMs;
+    if ('orgAheadMs' in line && !this.takenUp) {
+      this.orgAheadMs = line.orgAheadMs ?? this.orgAheadMs;
+    }
     switch (line.kind) {
       case 'head':
         throw new CheckpointStoreError('damaged', 'The rewind’s journal has two heads.');
       case 'resumed':
         this.passes.push({ startedAt: line.startedAt, userId: line.userId });
+        this.takenUp = true;
         break;
       case 'removal':
         this.rewindStates.push(stateOf(line.state));
@@ -1962,6 +1976,11 @@ export interface SpooledUndoPlans {
   /** The backup the values from before are kept in. */
   backup: string;
   /**
+   * Whether the journal says how far ahead the org's clock was as the rewind
+   * last wrote: the give-back does not ask for it.
+   */
+  orgClockKept: boolean;
+  /**
    * Of {@link giveBack}, the records whose values records the rewind deleted
    * held in place, by key, and per object how many and the objects whose
    * records held them: given back before those records come back.
@@ -2212,7 +2231,7 @@ function readingOrder(
  */
 export async function spoolUndoPlans(
   journalDir: string,
-  facts: Pick<RewindJournalFacts, 'head' | 'undo'>,
+  facts: Pick<RewindJournalFacts, 'head' | 'undo' | 'orgAheadMs'>,
   objects: ReadonlyArray<Pick<CheckpointObject, 'objectApiName' | 'readOrder'>>,
 ): Promise<SpooledUndoPlans> {
   const journalFile = join(journalDir, JOURNAL_FILE);
@@ -2427,6 +2446,7 @@ export async function spoolUndoPlans(
       giveBack,
       giveBackKeys: given.keys,
       backup: facts.head.backup,
+      orgClockKept: facts.orgAheadMs !== undefined,
       held: {
         keys: held,
         objects: [...heldCounts].map(([objectApiName, count]) => ({

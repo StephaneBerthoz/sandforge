@@ -2151,8 +2151,9 @@ export interface RewoundObject {
 }
 
 /**
- * SOAP calls one call of `restoreOverwrites` sends in an undo, whatever it
- * gives back: the org's clock, which the rewind's last write, dated by this
+ * SOAP calls one call of `restoreOverwrites` sends in an undo of a rewind
+ * whose journal does not say how far ahead the org's clock was, whatever it
+ * gives back: that clock, which the rewind's last write, dated by this
  * machine's, is read on. It says back no stamps, so it reads no user.
  */
 const UNDO_RESTORE_FIXED_REQUESTS = 1;
@@ -2160,16 +2161,16 @@ const UNDO_RESTORE_FIXED_REQUESTS = 1;
 /**
  * What an undo's give-back of `records` records of one object costs, a chunk
  * of {@link SNAPSHOT_CHUNK_IDS} a call of `restoreOverwrites`: per chunk, its
- * clock, the org's values read by id in the object's column groups, the
- * updates.
+ * `fixed` calls, the org's values read by id in the object's column groups,
+ * the updates.
  */
-function undoGiveBackCalls(records: number, fields: readonly string[]): Cost {
+function undoGiveBackCalls(records: number, fields: readonly string[], fixed: number): Cost {
   let cost = NOTHING;
   for (let left = records; left > 0; left -= SNAPSHOT_CHUNK_IDS) {
     const chunk = Math.min(left, SNAPSHOT_CHUNK_IDS);
     cost = sum(
       cost,
-      calls(UNDO_RESTORE_FIXED_REQUESTS, SECONDS_PER_SMALL_CALL),
+      calls(fixed, SECONDS_PER_SMALL_CALL),
       calls(readsById(chunk, fields), SECONDS_PER_READ),
       calls(runRequestsEstimate([{ rows: chunk }]), SECONDS_PER_WRITE),
     );
@@ -2183,7 +2184,7 @@ function undoGiveBackCalls(records: number, fields: readonly string[]): Cost {
  * come back, the rest after (`undoGiveBackCalls`); then every one read again
  * by id, a chunk at a time, once the undo is through.
  */
-function undoRestoreCost(object: RewoundObject, fields: readonly string[]): Cost {
+function undoRestoreCost(object: RewoundObject, fields: readonly string[], fixed: number): Cost {
   const held = Math.min(object.givenBackHeld ?? 0, object.givenBack);
   let reread = NOTHING;
   for (let left = object.givenBack; left > 0; left -= SNAPSHOT_CHUNK_IDS) {
@@ -2193,8 +2194,8 @@ function undoRestoreCost(object: RewoundObject, fields: readonly string[]): Cost
     );
   }
   return sum(
-    undoGiveBackCalls(held, fields),
-    undoGiveBackCalls(object.givenBack - held, fields),
+    undoGiveBackCalls(held, fields, fixed),
+    undoGiveBackCalls(object.givenBack - held, fields, fixed),
     reread,
   );
 }
@@ -2205,9 +2206,6 @@ function undoRestoreCost(object: RewoundObject, fields: readonly string[]): Cost
  * records its undeletes restamp are read by.
  */
 const UNDO_RESTAMPED_FIXED_REQUESTS = 2;
-
-/** The org's clock, read before an undo's first write: what dates the rewind's last one. */
-const UNDO_CLOCK_REQUESTS = 1;
 
 /**
  * What reading what an undo's undeletes restamped of one object's records it
@@ -2240,18 +2238,23 @@ export interface UndoEstimateInput {
    * ({@link readBelowCost}). Absent, nothing is.
    */
   along?: ReadonlyArray<{ objectApiName: string; count: number }>;
+  /**
+   * Whether the rewind's journal says how far ahead the org's clock was
+   * (`SpooledUndoPlans.orgClockKept`): the give-back does not ask for it.
+   */
+  orgClockKept?: boolean;
 }
 
 /**
  * The API requests and time an undo costs, about, from what the rewind's
  * journal says it did (`rewoundObjects`), each brick as `undoRewind` sends
- * it: the guard and the day's limits; the automation read; the org's clock;
- * the removal of what the rewind brought back; what it deleted brought back,
- * saying back no stamps; what its undeletes restamped of what it gives back,
- * read before each give-back; what it wrote over given back, by chunks of
- * 2,000; and one verify, the records it gave back read again by their ids.
- * What it brought back and sent back the bricks read around their own writes,
- * and are not read again. It keeps nothing more on this machine.
+ * it: the guard and the day's limits; the automation read; the removal of
+ * what the rewind brought back; what it deleted brought back, saying back no
+ * stamps; what its undeletes restamped of what it gives back, read before each
+ * give-back; what it wrote over given back, by chunks of 2,000; and one verify,
+ * the records it gave back read again by their ids. What it brought back and
+ * sent back the bricks read around their own writes, and are not read again.
+ * It keeps nothing more on this machine.
  */
 export function undoEstimate(
   input: UndoEstimateInput,
@@ -2286,7 +2289,6 @@ export function undoEstimate(
   const cost = sum(
     fixed,
     calls(input.automationRequests, SECONDS_PER_READ),
-    calls(UNDO_CLOCK_REQUESTS, SECONDS_PER_SMALL_CALL),
     restamped,
     removalCost(
       input.rewound.map((object) => ({
@@ -2301,7 +2303,11 @@ export function undoEstimate(
     // before left — it reads neither the clock nor its user.
     undeleteCost(input.rewound.map((object) => object.deleted)),
     ...input.rewound.map((object) =>
-      undoRestoreCost(object, fieldsOf.get(object.objectApiName) ?? []),
+      undoRestoreCost(
+        object,
+        fieldsOf.get(object.objectApiName) ?? [],
+        input.orgClockKept === true ? 0 : UNDO_RESTORE_FIXED_REQUESTS,
+      ),
     ),
   );
   return { records, apiRequests: cost.apiRequests, seconds: Math.ceil(cost.seconds), bytes: 0 };

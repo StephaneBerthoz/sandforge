@@ -619,6 +619,41 @@ describe('the journal, read back', () => {
     expect(read.orgAheadMs).toBe(1_250);
   });
 
+  it('dates the last write by the clock of the pass that made it, which may have been set right between two passes', async () => {
+    // The first pass on a clock five minutes early; the machine set right, the
+    // second wrote two minutes later, before the first by its dates.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-22T15:05:00.000Z'));
+    const first = await journalOpened();
+    await first.wrote(-300_000);
+    await first.close();
+    vi.setSystemTime(new Date('2026-10-22T15:01:00.000Z'));
+    const second = await journalOpened();
+    expect(await second.facts()).toMatchObject({
+      lastWriteAt: '2026-10-22T15:05:00.000Z',
+      orgAheadMs: -300_000,
+    });
+    vi.setSystemTime(new Date('2026-10-22T15:02:00.000Z'));
+    await second.wrote(0);
+    const wrote = await second.facts();
+    await second.close();
+    expect(wrote).toMatchObject({ lastWriteAt: '2026-10-22T15:02:00.000Z', orgAheadMs: 0 });
+  });
+
+  it('keeps the clock of the last pass that wrote when one taken up after it writes nothing', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-22T15:05:00.000Z'));
+    const first = await journalOpened();
+    await first.wrote(-300_000);
+    await first.close();
+    vi.setSystemTime(new Date('2026-10-22T15:01:00.000Z'));
+    const second = await journalOpened();
+    await second.end(0);
+    const read = await second.facts();
+    await second.close();
+    expect(read).toMatchObject({ lastWriteAt: '2026-10-22T15:05:00.000Z', orgAheadMs: -300_000 });
+  });
+
   it('keeps what the rewind’s removals left on records, stamps merged and spans in turn, for its next pass', async () => {
     const journal = await journalOpened();
     await journal.removal({

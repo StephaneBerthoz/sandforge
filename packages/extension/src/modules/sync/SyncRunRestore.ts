@@ -71,6 +71,12 @@ export interface SyncRestoreInput {
    */
   lastWriteAt?: string;
   /**
+   * How far the org's clock was ahead of this machine's as the run wrote, in
+   * milliseconds, when the run kept it: `lastWriteAt` is read on the org's
+   * clock with it, and the org is not asked.
+   */
+  orgAheadMs?: number;
+  /**
    * When the records are held to instead, on the org's own clock: a record
    * the org cannot date modified before it was changed since. Given,
    * `lastWriteAt` is not read, and no leeway is added — read on the org, the
@@ -242,14 +248,17 @@ export async function orgAheadOf(org: Pick<RemovalOrg, 'serverTime'>): Promise<n
  * the run. Minus infinity when the run's last write is unknown: every record
  * reads as changed since. What a restore of the values a run wrote over —
  * its removal's, or DataOps' of the run's backup — holds each record to.
+ *
+ * @param orgAheadMs - As {@link SyncRestoreInput.orgAheadMs}.
  */
 export async function runEndOnOrgClock(
   org: Pick<RemovalOrg, 'serverTime'>,
   lastWriteAt: string | undefined,
+  orgAheadMs?: number,
 ): Promise<number> {
   const lastWrite = Date.parse(lastWriteAt ?? '');
   return Number.isFinite(lastWrite)
-    ? lastWrite + (await orgAheadOf(org)) + CLOCK_LEEWAY_MS
+    ? lastWrite + (orgAheadMs ?? (await orgAheadOf(org))) + CLOCK_LEEWAY_MS
     : Number.NEGATIVE_INFINITY;
 }
 
@@ -434,7 +443,7 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
   const runEnd =
     input.changedAfter !== undefined
       ? datedBefore(input.changedAfter)
-      : await runEndOnOrgClock(org, input.lastWriteAt);
+      : await runEndOnOrgClock(org, input.lastWriteAt, input.orgAheadMs);
   const stampedBefore = new Map(
     Object.entries(input.stamps ?? {}).map(([id, date]) => [recordKey(id), Date.parse(date)]),
   );

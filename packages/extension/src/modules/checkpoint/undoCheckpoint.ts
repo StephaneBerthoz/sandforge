@@ -605,6 +605,7 @@ export async function undoCheckpoint(
       rewound,
       along,
       automationRequests: 0,
+      orgClockKept: plans.orgClockKept,
     });
     // The read of the deliverability and the lease of its mute named apart
     // from the undo's own requests: the lease, sent through a connection of

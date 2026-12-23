@@ -96,6 +96,7 @@ import { withRestore, withUndelete } from '../sync/SyncRunRemoval.js';
 import {
   orgAheadOf,
   restoreOverwrites,
+  runEndOnOrgClock,
   sameValue,
   stampsWritten,
   writerOnce,
@@ -755,24 +756,6 @@ export async function undoRewind(input: UndoRewindInput): Promise<UndoRewindOutc
   }
 }
 
-/**
- * When the rewind last wrote, by this machine's clock as it runs now. Its
- * journal dates its writes by that clock as it ran then, and what holds a
- * record to them adds how far ahead the org's is now: a clock set right in
- * between — a laptop back from sleep, a virtual machine that drifted — read
- * every record the rewind wrote as changed since, and left it, or read a
- * change made since as the rewind's, and wrote over it. As the journal dates
- * it when no line of it says how far ahead the org was.
- */
-async function lastWriteByTheClockNow(
-  org: Pick<UndoRewindInput['org'], 'serverTime'>,
-  read: Pick<RewindJournalFacts, 'lastWriteAt' | 'orgAheadMs'>,
-): Promise<string | undefined> {
-  if (read.lastWriteAt === undefined || read.orgAheadMs === undefined) return read.lastWriteAt;
-  const setBy = read.orgAheadMs - (await orgAheadOf(org));
-  return new Date(Date.parse(read.lastWriteAt) + setBy).toISOString();
-}
-
 async function undoFrom(
   journal: RewindJournal,
   read: RewindJournalFacts,
@@ -780,7 +763,13 @@ async function undoFrom(
   input: UndoRewindInput,
 ): Promise<UndoRewindOutcome> {
   const { org, signal } = input;
-  const lastWriteAt = await lastWriteByTheClockNow(org, read);
+  // When the rewind last wrote, and how far ahead the org's clock was then, as
+  // its journal says: a record the org dates later was changed since. Asked as
+  // the undo runs, the org's clock is set against a machine's that may have
+  // been set right since, and a read that fails says the two agree: the undo
+  // then wrote over a later change. The org is asked only for a journal of an
+  // earlier version, which does not say it.
+  const { lastWriteAt, orgAheadMs } = read;
   const along = plans.goesWithParent;
   /** The values from before, but those that name a record the undo leaves in the bin. */
   const valuesBefore = withoutCompensated(journal.values, plans.compensated);
@@ -929,6 +918,7 @@ async function undoFrom(
           plan: [{ objectApiName, backup: plans.backup, ids: chunk }],
           backups: valuesBefore,
           ...(lastWriteAt !== undefined ? { lastWriteAt } : {}),
+          ...(orgAheadMs !== undefined ? { orgAheadMs } : {}),
           includeChanged: false,
           ...(Object.keys(held).length > 0 ? { stamps: held } : {}),
           ...(signal ? { signal } : {}),
@@ -947,10 +937,7 @@ async function undoFrom(
     if (plans.bringBack.count > 0 && plans.giveBack.count > 0) {
       const ahead = await orgAheadOf(org);
       undeletesFrom = Date.now() + ahead - CLOCK_LEEWAY_MS;
-      const lastWrite = Date.parse(lastWriteAt ?? '');
-      const rewindEnd = Number.isFinite(lastWrite)
-        ? lastWrite + ahead + CLOCK_LEEWAY_MS
-        : Number.NEGATIVE_INFINITY;
+      const rewindEnd = await runEndOnOrgClock(org, lastWriteAt, orgAheadMs ?? ahead);
       untouched = await unchangedSince(org, plans.giveBack, rewindEnd, stampsBefore, signal);
     }
     // What it deleted first, parents first: a record it wrote over may name
@@ -1034,10 +1021,17 @@ async function undoFrom(
 
   let outcome: RunRemovalOutcome;
   if (plans.remove.spool.count > 0) {
+    let rewindEnded: Pick<RunRemovalOptions, 'runEndedAt' | 'runRecordedAt'> = {};
+    if (lastWriteAt !== undefined) {
+      rewindEnded =
+        orgAheadMs === undefined
+          ? { runRecordedAt: new Date(lastWriteAt) }
+          : { runEndedAt: new Date(await runEndOnOrgClock(org, lastWriteAt, orgAheadMs)) };
+    }
     outcome = await removeRunRecords(org, plans.remove, {
       ...(input.splitting ? { splitting: input.splitting } : {}),
       runStartedAt: new Date(read.head.startedAt),
-      ...(lastWriteAt !== undefined ? { runRecordedAt: new Date(lastWriteAt) } : {}),
+      ...rewindEnded,
       ...(stamps ? { removalStamps: stamps } : {}),
       ...(spansBefore.length > 0 ? { removalSpans: spansBefore } : {}),
       includeChanged: false,

@@ -1438,7 +1438,7 @@ describe('undoEstimate', () => {
     ['Contact', { dependents: 0, cascades: 0 }],
   ]);
 
-  it('counts the guard and the limits, the automation, the org’s clock, the removal of what the rewind brought back, the bring back of what it deleted, the give-back and one verify by id of what it gave back', () => {
+  it('counts the guard and the limits, the automation, the removal of what the rewind brought back, the bring back of what it deleted, the give-back and one verify by id of what it gave back', () => {
     const estimate = undoEstimate({
       objects: CHECKPOINT,
       rewound: [
@@ -1452,8 +1452,6 @@ describe('undoEstimate', () => {
     expect(estimate.apiRequests).toBe(
       4 +
         7 +
-        // The org's clock, before the first write.
-        1 +
         // Back to the bin: the 3 accounts.
         (3 + (1 + 1 + 2 + 1)) +
         // Back from the bin: 4 accounts and 450 contacts, 4 batches of a bin
@@ -1472,6 +1470,23 @@ describe('undoEstimate', () => {
     );
     expect(estimate.records).toBe(20 + 455);
     expect(estimate.bytes).toBe(0);
+  });
+
+  it('counts no read of the org’s clock per give-back of a rewind whose journal says it', () => {
+    const rewound = [
+      { objectApiName: 'Account', deleted: 0, broughtBack: 0, givenBack: 2_001 },
+      { objectApiName: 'Contact', deleted: 0, broughtBack: 0, givenBack: 5 },
+    ];
+    const asked = undoEstimate({ objects: CHECKPOINT, rewound, automationRequests: 0 });
+    const kept = undoEstimate({
+      objects: CHECKPOINT,
+      rewound,
+      automationRequests: 0,
+      orgClockKept: true,
+    });
+
+    // Two chunks of accounts, one of contacts.
+    expect(asked.apiRequests - kept.apiRequests).toBe(3);
   });
 
   it('sends nothing but the guard and the limits for a rewind that wrote nothing', () => {

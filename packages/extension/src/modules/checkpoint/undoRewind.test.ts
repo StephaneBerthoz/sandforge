@@ -670,6 +670,40 @@ describe('undoRewind, on the memory org', () => {
     expect(outcome.status).toBe('partial');
   });
 
+  it.each([
+    ['ahead of', 5 * 60_000],
+    ['behind', -5 * 60_000],
+  ])(
+    'keeps a colleague’s change, and takes back the rest, when a read of a clock that runs five minutes %s this machine’s fails',
+    async (_, ahead) => {
+      for (let failing = 1; failing <= 4; failing++) {
+        const org = orgBeforeTheRewind();
+        const folder = await checkpointFolder();
+        orgAheadMs = ahead;
+        const rewindId = await rewound(folder, org);
+        vi.setSystemTime(TR + 2 * 60_000);
+        org.edit('Account', A1, { Name: 'A1 by the colleague, after the rewind' }, COLLEAGUE);
+
+        vi.setSystemTime(TR + 10 * 60_000);
+        let read = 0;
+        const serverTime = org.serverTime.bind(org);
+        vi.spyOn(org, 'serverTime').mockImplementation(async () => {
+          read++;
+          if (read === failing) throw new Error('read ECONNRESET');
+          return serverTime();
+        });
+        const outcome = await undo(folder, rewindId, org);
+
+        expect(org.all('Account').find((row) => row.Id === A1)?.Name).toBe(
+          'A1 by the colleague, after the rewind',
+        );
+        expect(org.all('Contact').find((row) => row.Id === R)?.ReportsToId).toBe(NC);
+        expect(outcome.restored.map(({ keptChanged }) => keptChanged ?? 0)).toEqual([1, 0]);
+        expect(outcome.status).toBe('partial');
+      }
+    },
+  );
+
   it('takes along to the bin, with what the rewind brought back, what the org created under it in answer while the rewind ran', async () => {
     const org = orgBeforeTheRewind();
     const folder = await checkpointFolder();
@@ -826,6 +860,7 @@ describe('undoRewind, on the memory org', () => {
     const estimate = undoEstimate({
       objects: OBJECTS,
       rewound: rewoundObjects(plans),
+      orgClockKept: plans.orgClockKept,
       automationRequests: 0,
       relationships,
     });
@@ -869,6 +904,7 @@ describe('undoRewind, on the memory org', () => {
     const estimate = undoEstimate({
       objects: OBJECTS,
       rewound: rewoundObjects(plans),
+      orgClockKept: plans.orgClockKept,
       along: plans.goesWithParent.objects,
       automationRequests: 0,
       relationships,
@@ -876,6 +912,7 @@ describe('undoRewind, on the memory org', () => {
     const without = undoEstimate({
       objects: OBJECTS,
       rewound: rewoundObjects(plans),
+      orgClockKept: plans.orgClockKept,
       automationRequests: 0,
       relationships,
     });
@@ -894,52 +931,60 @@ describe('undoRewind, on the memory org', () => {
     expect(estimate.apiRequests - without.apiRequests).toBe(2);
   });
 
-  it('sends no removal for a rewind that brought nothing back, and gives back 2,000 records a call, as its estimate counts', async () => {
-    vi.setSystemTime(LONG_AGO);
-    const org = new MemoryRestoreOrg(CHILDREN, { now: () => Date.now() });
-    const accounts = Array.from({ length: 2_001 }, (_, n) => id('001', 100 + n));
-    for (const account of accounts) org.add('Account', { Id: account, Name: 'Before the rewind' });
-    const folder = await checkpointFolder();
-    vi.setSystemTime(TR);
-    const journal = await openRewindJournal({
-      folder,
-      lock,
-      startedAt: new Date().toISOString(),
-      userId: MEMORY_ORG_USER,
-    });
-    for (let at = 0; at < accounts.length; at += 200) {
-      const batch = accounts.slice(at, at + 200);
-      await journal.keep(
-        'Account',
-        batch.map((account) => ({ Id: account, Name: 'Before the rewind' })),
+  it.each([
+    // The clock, once a chunk.
+    ['does not say the org’s clock', undefined, 2],
+    ['says the org’s clock', 0, 0],
+  ])(
+    'sends no removal for a rewind that brought nothing back, and gives back 2,000 records a call, as its estimate counts, from a journal that %s',
+    async (_, ahead, clockReads) => {
+      vi.setSystemTime(LONG_AGO);
+      const org = new MemoryRestoreOrg(CHILDREN, { now: () => Date.now() });
+      const accounts = Array.from({ length: 2_001 }, (_, n) => id('001', 100 + n));
+      for (const account of accounts)
+        org.add('Account', { Id: account, Name: 'Before the rewind' });
+      const folder = await checkpointFolder();
+      vi.setSystemTime(TR);
+      const journal = await openRewindJournal({
+        folder,
+        lock,
+        startedAt: new Date().toISOString(),
+        userId: MEMORY_ORG_USER,
+      });
+      for (let at = 0; at < accounts.length; at += 200) {
+        const batch = accounts.slice(at, at + 200);
+        await journal.keep(
+          'Account',
+          batch.map((account) => ({ Id: account, Name: 'Before the rewind' })),
+        );
+        for (const account of batch) org.edit('Account', account, { Name: 'At the checkpoint' });
+      }
+      await journal.end(ahead);
+      await journal.close();
+      const plans = await undoPlansOf(folder, journal.rewindId, READ_ORDER);
+      const estimate = undoEstimate({
+        objects: OBJECTS,
+        rewound: rewoundObjects(plans),
+        orgClockKept: plans.orgClockKept,
+        automationRequests: 0,
+      });
+      await plans.dispose();
+      const actFixed = undoEstimate({ objects: OBJECTS, rewound: [], automationRequests: 0 });
+      const sentBefore = org.requests + org.soapCalls;
+      const soapBefore = org.soapCalls;
+
+      vi.setSystemTime(TR + 10 * 60_000);
+      const outcome = await undo(folder, journal.rewindId, org);
+
+      expect(outcome.status).toBe('success');
+      expect(org.all('Account').every((row) => row.Name === 'Before the rewind')).toBe(true);
+      expect(org.requests + org.soapCalls - sentBefore).toBe(
+        estimate.apiRequests - actFixed.apiRequests,
       );
-      for (const account of batch) org.edit('Account', account, { Name: 'At the checkpoint' });
-    }
-    await journal.end(0);
-    await journal.close();
-    const plans = await undoPlansOf(folder, journal.rewindId, READ_ORDER);
-    const estimate = undoEstimate({
-      objects: OBJECTS,
-      rewound: rewoundObjects(plans),
-      automationRequests: 0,
-    });
-    await plans.dispose();
-    const actFixed = undoEstimate({ objects: OBJECTS, rewound: [], automationRequests: 0 });
-    const sentBefore = org.requests + org.soapCalls;
-    const soapBefore = org.soapCalls;
-
-    vi.setSystemTime(TR + 10 * 60_000);
-    const outcome = await undo(folder, journal.rewindId, org);
-
-    expect(outcome.status).toBe('success');
-    expect(org.all('Account').every((row) => row.Name === 'Before the rewind')).toBe(true);
-    expect(org.requests + org.soapCalls - sentBefore).toBe(
-      estimate.apiRequests - actFixed.apiRequests,
-    );
-    // The clock, once before the first write and once a chunk: no removal read
-    // the clock and the user.
-    expect(org.soapCalls - soapBefore).toBe(3);
-  });
+      // No removal read the clock and the user.
+      expect(org.soapCalls - soapBefore).toBe(clockReads);
+    },
+  );
 
   it('gives back the values the records it deleted held in place before those records come back, and sends exactly what its estimate counts', async () => {
     vi.setSystemTime(LONG_AGO);
@@ -991,6 +1036,7 @@ describe('undoRewind, on the memory org', () => {
     const estimate = undoEstimate({
       objects: OBJECTS,
       rewound: rewoundObjects(plans),
+      orgClockKept: plans.orgClockKept,
       automationRequests: 0,
     });
     await plans.dispose();
