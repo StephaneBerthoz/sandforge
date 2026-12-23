@@ -2,7 +2,7 @@
  * What a clone's dry run ends on (`dryRunVerdict.ts`): the records its write
  * gate counted, and the line of the real run — the dry run's, with the plan
  * of ids a sample's dry run drew, so that the run writes the records the dry
- * run counted, and without the files the dry run wrote, which a run refuses
+ * run counted, and without the summary the dry run wrote, which a run refuses
  * to write over.
  *
  * In a module of its own so that the clone only calls it.
@@ -12,8 +12,8 @@ import { existsSync } from 'node:fs';
 import { realRunWords, type DryRunVerdict } from '../dryRunVerdict.js';
 import type { RunRefusal } from '../runRefused.js';
 
-/** The flags whose file a clone refuses to write over, which its dry run writes. */
-const FILES_OF_A_RUN = ['--summary', '--remap-csv'] as const;
+/** The flag whose file a clone refuses to write over, which its dry run writes. */
+const SUMMARY = '--summary';
 
 /** What a clone's dry run ends on is said from. */
 export interface CloneDryRun {
@@ -34,10 +34,8 @@ export interface CloneDryRun {
 /** The verdict of a clone's dry run. */
 export function cloneDryRunVerdict(run: CloneDryRun): DryRunVerdict {
   const exists = run.exists ?? existsSync;
-  const written = FILES_OF_A_RUN.filter((flag) => {
-    const at = run.words.indexOf(flag);
-    return at >= 0 && run.words[at + 1] !== undefined && exists(run.words[at + 1]);
-  });
+  const at = run.words.indexOf(SUMMARY);
+  const wroteSummary = at >= 0 && run.words[at + 1] !== undefined && exists(run.words[at + 1]);
   // A sample drawn again by the run would not be the one the dry run counted.
   const fitPlan =
     run.samplePlan?.drawnBy === 'dryRun' && !run.words.includes('--fit-plan')
@@ -56,14 +54,16 @@ export function cloneDryRunVerdict(run: CloneDryRun): DryRunVerdict {
     refusals: run.refusals,
     realRun: {
       tool: 'clone',
-      words: realRunWords(run.words, { dropValues: written, add: fitPlan }),
+      words: realRunWords(run.words, {
+        dropValues: wroteSummary ? [SUMMARY] : [],
+        add: fitPlan,
+      }),
     },
-    ...(written.length > 0
+    ...(wroteSummary
       ? {
           notes: [
-            `  ${written.join(' and ')} left out: this dry run wrote ${
-              written.length === 1 ? 'its file' : 'their files'
-            }, which a run does not write over. Give another to keep the run's.`,
+            `  ${SUMMARY} left out: this dry run wrote its file, which a run does not write over. ` +
+              "Give another to keep the run's.",
           ],
         }
       : {}),

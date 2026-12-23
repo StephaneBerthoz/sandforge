@@ -523,6 +523,23 @@ describe('sandforge-clone --summary', () => {
       expect(stderr).toContain('--remap-csv refuses to overwrite existing file');
     });
 
+    it('is left to the run by a dry run, whose last line gives it as typed', async () => {
+      // Written empty by the dry run, the file had the run it was for refused.
+      const csv = join(dir, 'remap.csv');
+      vi.spyOn(process, 'cwd').mockReturnValue(dir);
+      withOrgs();
+
+      expect(await run(argv('--remap-csv', csv, '--dry-run'))).toBeUndefined();
+
+      expect(existsSync(csv)).toBe(false);
+      expect(printed.join('\n')).toContain('a dry run gives no id');
+      const toRun = printed.join('\n').split('To run it:')[1];
+      expect(toRun).toContain(`--remap-csv ${typedWord(csv)}`);
+
+      expect(await run(argv('--remap-csv', csv))).toBeUndefined();
+      expect(readFileSync(csv, 'utf8')).toContain(`"${ACCOUNT}","001000000000900AAA"`);
+    });
+
     it('writes the table of the ids the run gave', async () => {
       const csv = join(dir, 'remap.csv');
       vi.spyOn(process, 'cwd').mockReturnValue(dir);

@@ -870,6 +870,7 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
   --remap-csv <file>     write the source→target ID remap table to a CSV
                          file (header: sourceId,targetId). BA reconciliation:
                          "where did source X go on the target sandbox?"
+                         A dry run gives no id, and writes none.
   --files                copy the files of the cloned records   (default: off)
                          Salesforce Files (the latest version of each) and
                          attachments, after the records they hang on. The

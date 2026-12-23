@@ -511,6 +511,7 @@ import { gapDetail } from './clone/gapDetail.js';
 import { objectNamesRead } from './clone/objectNames.js';
 import { linkWords, rehearsalLinks } from './clone/rehearsalLinks.js';
 import { ownerLines } from './clone/ownerLines.js';
+import { keepRemapCsv } from './clone/remapCsv.js';
 import { recordNotThereStop } from '../src/modules/forge/stages/RootsRead.js';
 import { refuseOneOrgBothWays } from './clone/sameAlias.js';
 import { refuseOneOrgTwice } from './oneOrgTwice.js';
@@ -8626,29 +8627,11 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
 
   // BA reconciliation export. Written before the JSON/text summary so a
   // post-execute script can pick it up by tailing the file. Its path was
-  // checked before any org was reached (`remapCsvArg`); written only where no
-  // file is, a file made there since is not overwritten either.
-  let remapRefused: string | undefined;
-  if (args.remapCsv) {
-    const lines = ['sourceId,targetId'];
-    for (const [src, tgt] of Object.entries(summary.remapTable)) {
-      // Both IDs are validated SF IDs (15/18 alphanum) — safe to embed
-      // without quoting. Defense: in case a future source returns
-      // something odd, double-quote both columns to neutralize commas.
-      lines.push(`"${src.replace(/"/g, '""')}","${tgt.replace(/"/g, '""')}"`);
-    }
-    try {
-      writeFileSync(args.remapCsv, lines.join('\n') + '\n', { encoding: 'utf8', flag: 'wx' });
-      say(
-        `remap-csv: wrote ${Object.keys(summary.remapTable).length} mappings to ${args.remapCsv}`,
-      );
-    } catch (err: unknown) {
-      remapRefused =
-        (err as NodeJS.ErrnoException | undefined)?.code === 'EEXIST'
-          ? `--remap-csv refuses to overwrite existing file: "${args.remapCsv}"`
-          : `--remap-csv ${args.remapCsv} could not be written: ${extractErrorMessage(err)}`;
-    }
-  }
+  // checked before any org was reached (`remapCsvArg`).
+  const remapRefused =
+    args.remapCsv !== undefined
+      ? keepRemapCsv(args.remapCsv, summary.remapTable, args.dryRun, say)
+      : undefined;
 
   if (args.json) {
     process.stdout.write(JSON.stringify(document, null, 2) + '\n');
