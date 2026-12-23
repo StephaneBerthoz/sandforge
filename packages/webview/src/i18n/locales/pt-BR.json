@@ -6582,7 +6582,7 @@
   },
   "forgeAsApex": {
     "action": "Salvar como classe de teste Apex",
-    "hint": "Escreve a classe Apex que cria em um teste este registro e o que o clone dele leva. Só a org de origem é lida: nenhuma org de destino é necessária e nada é gravado em uma org. Cada campo pessoal é anonimizado.",
+    "hint": "Escreve uma classe de teste Apex que cria este registro e os registros vinculados a ele. Só a org de origem é lida: nenhuma org de destino é necessária e nada é gravado em uma org. Cada campo pessoal é anonimizado.",
     "needRecord": "Escolha primeiro uma org de origem e cole o ID de um registro.",
     "running": "Lendo o que o clone deste registro leva; uma caixa de diálogo pergunta onde salvar a classe.",
     "cancelled": "Cancelado: nenhuma classe foi escrita.",

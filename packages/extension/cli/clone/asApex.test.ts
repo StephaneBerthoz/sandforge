@@ -149,6 +149,29 @@ describe('clone --as-apex', () => {
     expect(existsSync(classes())).toBe(false);
   });
 
+  it('names the depth its own line takes when a lookup must name a record it does not create', async () => {
+    // The case must name hours of the org, which no clone creates.
+    const conn = recordWrites(sourceConn(rootsSource()), writes) as Connection;
+    const describeOf = conn.sobject.bind(conn);
+    conn.sobject = ((name: string) => ({
+      describe: async () => {
+        const answer = await describeOf(name).describe();
+        if (name !== 'Case') return answer;
+        const hours = { referenceTo: ['BusinessHours'], nillable: false };
+        return {
+          ...answer,
+          fields: answer.fields.map((f) => (f.name === 'AccountId' ? { ...f, ...hours } : f)),
+        };
+      },
+    })) as unknown as Connection['sobject'];
+    vi.mocked(makeConn).mockReturnValue(conn);
+    const run = await play(lineFor(ROWS.caseOfRetail));
+    expect(run.stderr).toMatch(/refused \(APEX_REQUIRED_RECORD\): Case\.AccountId must name/);
+    expect(run.stderr).toContain('On this line: --depth full, or --record <id>');
+    expect(run.code).toBe(1);
+    expect(existsSync(classes())).toBe(false);
+  });
+
   it('refuses a flag it does not read before any org is reached', async () => {
     const run = await play(lineFor(ROWS.caseOfRetail, classes(), '--upsert'));
     expect(run.code).toBe(2);

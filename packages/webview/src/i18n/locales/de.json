@@ -6582,7 +6582,7 @@
   },
   "forgeAsApex": {
     "action": "Als Apex-Testklasse speichern",
-    "hint": "Schreibt die Apex-Klasse, die diesen Datensatz und das, was sein Klon mitnimmt, in einem Test anlegt. Gelesen wird nur die Quell-Org: Eine Ziel-Org ist nicht nötig, und in keine Org wird geschrieben. Jedes personenbezogene Feld wird anonymisiert.",
+    "hint": "Schreibt eine Apex-Testklasse, die diesen Datensatz und die mit ihm verknüpften Datensätze anlegt. Gelesen wird nur die Quell-Org: Eine Ziel-Org ist nicht nötig, und in keine Org wird geschrieben. Jedes personenbezogene Feld wird anonymisiert.",
     "needRecord": "Wählen Sie zuerst eine Quell-Org und fügen Sie eine Datensatz-ID ein.",
     "running": "Es wird gelesen, was der Klon dieses Datensatzes mitnimmt; ein Dialog fragt, wo die Klasse gespeichert wird.",
     "cancelled": "Abgebrochen: Es wurde keine Klasse geschrieben.",

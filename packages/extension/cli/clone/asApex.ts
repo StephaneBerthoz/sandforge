@@ -39,6 +39,7 @@ import {
   apexCheckLine,
   isApexClassName,
   type ApexTestClass,
+  type ApexTestClassRefused,
   type ApexTestClassWritten,
 } from '../../src/modules/forge/apexFixture/apexTestClass.js';
 import {
@@ -69,6 +70,13 @@ export interface AsApexArgs {
   className?: string;
   json: boolean;
 }
+
+/** The flags that do what a refusal says to, in the words of the panel. */
+const ON_THIS_LINE: Partial<Record<ApexTestClassRefused['code'], string>> = {
+  APEX_TOO_MANY_RECORDS: '--depth direct, and --max <n> of each object',
+  APEX_REQUIRED_RECORD: '--depth full, or --record <id> with the Id of the record it names',
+  APEX_NOT_ANONYMIZED: '--depth direct, or --record <id> with the Id of another record',
+};
 
 /** The most levels discovery walks from a record, whatever it is asked for. */
 const MOST_LEVELS = 10;
@@ -335,9 +343,8 @@ export async function asApexMain(argv: string[]): Promise<void> {
   );
   if (!result.ok) {
     process.stderr.write(`${refusedLine(result)}\n`);
-    if (result.code === 'APEX_TOO_MANY_RECORDS') {
-      process.stderr.write('On this line: --depth direct, and --max <n> of each object.\n');
-    }
+    const onThisLine = ON_THIS_LINE[result.code];
+    if (onThisLine !== undefined) process.stderr.write(`On this line: ${onThisLine}.\n`);
     return end(result.code === 'APEX_TOO_MANY_RECORDS' ? 2 : 1, result);
   }
   const files = writeApexFiles(dir, result);

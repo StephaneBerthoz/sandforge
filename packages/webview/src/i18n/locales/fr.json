@@ -6582,7 +6582,7 @@
   },
   "forgeAsApex": {
     "action": "Enregistrer comme classe de test Apex",
-    "hint": "Écrit la classe Apex qui crée cet enregistrement et ce que prend son clone dans un test. Seule l'org source est lue : aucune org cible n'est nécessaire et rien n'est écrit dans une org. Chaque champ personnel est anonymisé.",
+    "hint": "Écrit une classe de test Apex qui crée cet enregistrement et les enregistrements qui lui sont liés. Seule l'org source est lue : aucune org cible n'est nécessaire et rien n'est écrit dans une org. Chaque champ personnel est anonymisé.",
     "needRecord": "Choisissez d'abord une org source et collez l'ID d'un enregistrement.",
     "running": "Lecture de ce que prend le clone de cet enregistrement ; une boîte de dialogue demande où enregistrer la classe.",
     "cancelled": "Annulé : aucune classe n'a été écrite.",

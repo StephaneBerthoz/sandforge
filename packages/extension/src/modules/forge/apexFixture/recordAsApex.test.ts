@@ -201,7 +201,27 @@ describe('the Apex test class of a record of an org', () => {
     const result = await classOf(caseOrg(), { graph: { ...CASE_GRAPH, nodes } });
     expect(result).toMatchObject({ ok: false, code: 'APEX_NOT_ANONYMIZED' });
     expect(!result.ok && result.message).toContain('did not anonymize Contact.Email,');
-    expect(!result.ok && result.message).toMatch(/No class was written\.$/);
+    expect(!result.ok && result.message).toMatch(
+      /Choose a smaller depth .* or start from a record .* No class was written\.$/,
+    );
+  });
+
+  it('refuses a class whose personal number the anonymizer gave back as it was', async () => {
+    const reads = caseHolding({ Credit_Score__c: 712 });
+    const { describeFields } = reads;
+    reads.describeFields = async (org, object) => [
+      ...(await describeFields(org, object)),
+      ...(object === 'Case' ? [field('Credit_Score__c', { type: 'double' })] : []),
+    ];
+    reads.anonymize = ({ records }) => records;
+    const nodes = CASE_GRAPH.nodes.map((n) => ({
+      ...n,
+      anonymizeFields:
+        n.objectApiName === 'Case' ? [...n.anonymizeFields, 'Credit_Score__c'] : n.anonymizeFields,
+    }));
+    const result = await classOf(reads, { graph: { ...CASE_GRAPH, nodes } });
+    expect(result).toMatchObject({ ok: false, code: 'APEX_NOT_ANONYMIZED' });
+    expect(!result.ok && result.message).toContain('did not anonymize Case.Credit_Score__c,');
   });
 
   it('stops when the anonymizer fails, no class made', async () => {

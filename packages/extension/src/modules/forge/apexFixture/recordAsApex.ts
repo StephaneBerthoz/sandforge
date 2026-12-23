@@ -392,7 +392,12 @@ export async function recordAsApexClass(
         (asRead.size > 0
           ? `The clone did not anonymize ${[...asRead].sort().join(', ')}`
           : 'The clone did not anonymize the records') +
-        ', and the class would hold the personal data of the org as read. No class was written.',
+        ', and the class would hold the personal data of the org as read. ' +
+        (asRead.size > 0
+          ? 'Choose a smaller depth to leave a related record out, or start from a record ' +
+            'that leaves the field empty. '
+          : '') +
+        'No class was written.',
     };
   }
 

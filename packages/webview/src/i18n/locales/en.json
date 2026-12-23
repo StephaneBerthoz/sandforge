@@ -6582,7 +6582,7 @@
   },
   "forgeAsApex": {
     "action": "Save as an Apex test class",
-    "hint": "Writes the Apex class that creates this record and what its clone takes in a test. It reads the source org alone: no target org is needed, and no org is written to. Every personal field is anonymized.",
+    "hint": "Writes an Apex test class that creates this record and the records linked to it. It reads the source org alone: no target org is needed, and no org is written to. Every personal field is anonymized.",
     "needRecord": "Pick a source org and paste a record ID first.",
     "running": "Reading what the clone of this record takes; a dialog asks where to save the class.",
     "cancelled": "Cancelled: no class was written.",

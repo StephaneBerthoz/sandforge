@@ -423,6 +423,25 @@ describe('the Apex test class of a clone of one record', () => {
     );
   });
 
+  it('refuses a class whose clone itself emptied a lookup that must be filled', () => {
+    const fields = new Map(FIELDS);
+    fields.set('Contact', [
+      f('LastName', { nillable: false }),
+      lookup('AccountId', 'Account', { nillable: false }),
+    ]);
+    const result = apexTestClassOf(
+      input(rowsOf(['Contact', { LastName: 'Doe' }]), {
+        fieldsOf: fields,
+        leftOutOfRows: [{ objectApiName: 'Contact', field: 'AccountId', why: 'orgRecord' }],
+      }),
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      code: 'APEX_REQUIRED_RECORD',
+      message: expect.stringContaining('Contact.AccountId must name a record'),
+    });
+  });
+
   it('gives a required user lookup the user who runs the test', () => {
     const fields = new Map(FIELDS);
     fields.set('Case', [f('Subject'), lookup('Reviewer__c', 'User', { nillable: false })]);
