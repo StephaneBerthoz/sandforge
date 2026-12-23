@@ -90,6 +90,19 @@ function orgApi(
 
 type OrgApi = ReturnType<typeof orgApi>;
 
+/** `api` as a connection stored at `stored`, whose org serves up to `newest` (`GET /services/data`). */
+function served(api: OrgApi, stored: string, newest: string): OrgApi {
+  return {
+    ...api,
+    version: stored,
+    request: vi.fn((url: string) =>
+      url === '/services/data'
+        ? Promise.resolve([{ version: '62.0' }, { version: newest }])
+        : Promise.reject(new Error(`not served: ${url}`)),
+    ),
+  } as OrgApi;
+}
+
 function createDeps(orgTypes: Record<string, string | undefined>): HandlerDeps {
   let idCounter = 0;
   return {
@@ -196,10 +209,12 @@ describe('CompareHandler deployments', () => {
       });
     });
 
-    it('packs the components in the source at the lower API version of the two orgs, the one the target reads', async () => {
-      // Packed at the source's 67.0, the package named a version the target,
-      // stored at 66.0, would not take.
-      connect({ ...orgApi(), version: '67.0' }, orgApi());
+    it('packs the components in the source at the newest API version both orgs serve, whatever versions they were stored at', async () => {
+      // Packed at the lower of the stored versions, an org added by password
+      // (62.0) beside one imported before the last release (65.0) packed at
+      // 62.0 what both orgs hold at 66.0: what a later version added was not
+      // in the package.
+      connect(served(orgApi(), '62.0', '66.0'), served(orgApi(), '65.0', '66.0'));
 
       await handler.handle(validateRequest());
 
@@ -209,6 +224,18 @@ describe('CompareHandler deployments', () => {
       expect(request.apiVersion).toBe(66);
       expect(request.unpackaged.version).toBe('66.0');
       expect([source.version, target.version]).toEqual(['66.0', '66.0']);
+      expect(report('compare:validate-deployment:response').apiVersion).toBe('66.0');
+    });
+
+    it('packs at the newest version the older org serves, never at a later one of the source', async () => {
+      connect(served(orgApi(), '66.0', '67.0'), served(orgApi(), '66.0', '66.0'));
+
+      await handler.handle(validateRequest());
+
+      const [request] = source.metadata.retrieve.mock.calls[0] as unknown as [
+        { apiVersion: number; unpackaged: { version: string } },
+      ];
+      expect(request.unpackaged.version).toBe('66.0');
     });
 
     it('runs the named tests when asked for them, and only then names them', async () => {
@@ -402,6 +429,36 @@ describe('CompareHandler deployments', () => {
         deployId: '0Af000000000002',
         checkOnly: false,
         success: true,
+      });
+    });
+
+    it('deploys at the version it validated at, where the connection made for the deployment held the one stored for the target', async () => {
+      const src = served(orgApi(), '62.0', '66.0');
+      const tgt = served(orgApi(), '65.0', '66.0');
+      connect(src, tgt);
+      // A new connection for each request, at the stored version, as
+      // getJsforceConnection makes them.
+      const made: OrgApi[] = [];
+      mockGetConn.mockImplementation((orgId: string) => {
+        const conn = { ...(orgId === 'src' ? src : tgt) };
+        made.push(conn);
+        return Promise.resolve(conn as never);
+      });
+      const sendDeploy = tgt.metadata.deploy.getMockImplementation();
+      const sentAt: string[] = [];
+      tgt.metadata.deploy.mockImplementation(() => {
+        sentAt.push((made.at(-1) as OrgApi).version);
+        return (sendDeploy as () => Promise<{ id: string }>)();
+      });
+      const validationId = await validated();
+
+      await handler.handle(deployRequest({ validationId, targetOrgId: 'tgt' }));
+
+      expect(made).toHaveLength(3);
+      expect(sentAt).toEqual(['66.0', '66.0']);
+      expect(report('compare:deploy:response')).toMatchObject({
+        success: true,
+        apiVersion: '66.0',
       });
     });
 

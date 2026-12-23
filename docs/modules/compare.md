@@ -43,9 +43,12 @@ line endings, the order of keys and of entries that state their own order,
 ids, the user a dashboard runs as, the date inside a zip archive, and profile
 or permission set entries that grant nothing. The component is modified (~)
 only when what is left differs, and unchanged (=) when it does not. Both orgs
-are listed and read at one Metadata API version, the lower of the two
-SandForge keeps for them, and a validation packs the source at it: what a
-later version adds to a component is no difference.
+are listed and read at one Metadata API version, the newest both serve, as
+each says when the run starts; the result names it. A validation packs the
+source and checks it in the target at that version, and its deployment sends
+it at the same: what a later version adds to a component is no difference,
+and what both orgs hold at their release is in the package. An org that does
+not say keeps the version SandForge stored when it was added.
 
 A run reads at most 500 components from each org and starts no read after 90
 seconds, those whose listings differ first, shared evenly across the chosen

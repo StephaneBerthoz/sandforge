@@ -150,32 +150,88 @@ describe('compare:execute content', () => {
     expect(result.summary).toMatchObject({ modified: 1, unchanged: 1, notCompared: 1 });
   });
 
-  it('lists and reads both orgs at the lower of their two API versions, where each was read at the version stored when it was imported', async () => {
+  /**
+   * `org` as a connection stored at `stored` whose org serves up to `newest`
+   * (`GET /services/data`); each listing records the version it was sent at.
+   */
+  const atVersion = (
+    versions: string[],
+    org: ReturnType<typeof orgWith>,
+    stored: string,
+    newest: string,
+  ) => {
+    const conn = {
+      ...org,
+      version: stored,
+      request: vi.fn((url: string) =>
+        url === '/services/data'
+          ? Promise.resolve([
+              { version: '62.0', url: '/services/data/v62.0' },
+              { version: newest, url: `/services/data/v${newest}` },
+            ])
+          : Promise.reject(new Error(`not served: ${url}`)),
+      ),
+    };
+    const list = org.metadata.list;
+    conn.metadata = {
+      ...org.metadata,
+      list: vi.fn((...given: unknown[]) => {
+        versions.push(conn.version);
+        return (list as (...a: unknown[]) => ReturnType<typeof list>)(...given);
+      }),
+    };
+    return conn;
+  };
+
+  it('lists and reads both orgs at the newest API version both serve, where each was read at the version stored when it was imported', async () => {
     // Read at 67.0, the source listed and held what 66.0 does not have, and
     // the same class read as modified.
     const versions: string[] = [];
-    const atVersion = (org: ReturnType<typeof orgWith>, version: string) => {
-      const conn = { ...org, version };
-      const list = org.metadata.list;
-      conn.metadata = {
-        ...org.metadata,
-        list: vi.fn((...given: unknown[]) => {
-          versions.push(conn.version);
-          return (list as (...a: unknown[]) => ReturnType<typeof list>)(...given);
-        }),
-      };
-      return conn;
-    };
-    const source = atVersion(orgWith('S', [{ fullName: 'Invoicing', body: 'a' }]), '67.0');
-    const target = atVersion(orgWith('T', [{ fullName: 'Invoicing', body: 'a' }]), '66.0');
+    const source = atVersion(
+      versions,
+      orgWith('S', [{ fullName: 'Invoicing', body: 'a' }]),
+      '67.0',
+      '67.0',
+    );
+    const target = atVersion(
+      versions,
+      orgWith('T', [{ fullName: 'Invoicing', body: 'a' }]),
+      '66.0',
+      '66.0',
+    );
     mockGetConn.mockImplementation((orgId: string) =>
       Promise.resolve((orgId === 'src' ? source : target) as never),
     );
 
-    await compare(['ApexClass']);
+    const result = await compare(['ApexClass']);
 
     expect(versions).toEqual(['66.0', '66.0']);
     expect([source.version, target.version]).toEqual(['66.0', '66.0']);
+    expect(result.content.apiVersion).toBe('66.0');
+  });
+
+  it('reads two orgs that both run 66.0 at 66.0, where one stored at 62.0 when it was added by password read both at 62.0 and hid what later versions add', async () => {
+    const versions: string[] = [];
+    const source = atVersion(
+      versions,
+      orgWith('S', [{ fullName: 'Invoicing', body: 'a' }]),
+      '62.0',
+      '66.0',
+    );
+    const target = atVersion(
+      versions,
+      orgWith('T', [{ fullName: 'Invoicing', body: 'a' }]),
+      '65.0',
+      '66.0',
+    );
+    mockGetConn.mockImplementation((orgId: string) =>
+      Promise.resolve((orgId === 'src' ? source : target) as never),
+    );
+
+    const result = await compare(['ApexClass']);
+
+    expect(versions).toEqual(['66.0', '66.0']);
+    expect(result.content.apiVersion).toBe('66.0');
   });
 
   it('says in the result how many components were compared by content and how many were not', async () => {

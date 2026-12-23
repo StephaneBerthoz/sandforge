@@ -363,6 +363,13 @@ describe('describeDeployment', () => {
       '    unchanged     Layout Order-Order Layout',
     ]);
   });
+
+  it('names the API version the source packed the components at and the target took them at', () => {
+    const lines = describeDeployment({ ...threeComponents(true), apiVersion: '66.0' });
+
+    expect(lines[2]).toBe('  packed in the source and sent to the target at API version 66.0');
+    expect(lines.slice(3, 4)).toEqual(['    would be created CustomField Account.Region__c']);
+  });
 });
 
 /** One component of a diff. */
@@ -450,6 +457,17 @@ describe('describeCoverage', () => {
       content: { ...RESULT.content, budget: { components: 30_000, seconds: 5400 } },
     };
     expect(describeCoverage(widest)).toContain('1 over the budget (30000 per org, 5400 s), ');
+  });
+});
+
+describe('describeCoverage with the API version', () => {
+  it('names the API version both orgs were listed and read at', () => {
+    const read = { ...RESULT, content: { ...RESULT.content, apiVersion: '66.0' } };
+    expect(describeCoverage(read)).toBe(
+      '  content compared for 3 of 5 in both orgs; not compared: 1 over the budget ' +
+        '(500 per org, 90 s; --read-budget raises it, up to 30000, a readMetadata call per ' +
+        '10 more in each org), 1 unreadable, 0 read failed; both orgs read at API version 66.0',
+    );
   });
 });
 

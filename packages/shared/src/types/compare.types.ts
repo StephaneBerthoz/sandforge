@@ -115,6 +115,11 @@ export interface CompareContentCoverage {
    * no read started after `seconds`.
    */
   budget: { components: number; seconds: number };
+  /**
+   * The Metadata API version both orgs were listed and read at: the newest
+   * both serve. Absent from a result that did not say.
+   */
+  apiVersion?: string;
 }
 
 /** A single compared item with its diff */
@@ -305,6 +310,12 @@ export interface DeploymentReport {
   coverageWarnings: string[];
   /** What the source said while packing the components that names none of them. */
   retrieveProblems?: string[];
+  /**
+   * The Metadata API version the source packed the components at and the
+   * target took them at: the newest both orgs serve. Absent from a report
+   * that did not say.
+   */
+  apiVersion?: string;
   startedAt?: ISODateString;
   completedAt?: ISODateString;
 }

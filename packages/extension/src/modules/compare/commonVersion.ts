@@ -1,27 +1,47 @@
+import { newestApiVersion } from '../monitor/OrgInfoFetcher.js';
+
+/** A connection as a comparison sets it: the version it speaks, and a REST call. */
+export interface VersionedConnection {
+  version: string;
+  request(url: string): PromiseLike<unknown>;
+}
+
+/** The newest version an org serves, or the one its connection holds when it does not say. */
+async function servedVersion(conn: VersionedConnection): Promise<string> {
+  try {
+    return newestApiVersion(await conn.request('/services/data'));
+  } catch {
+    return conn.version;
+  }
+}
+
 /**
- * Two orgs read at one Metadata API version: the lower of the two their
- * connections hold.
+ * Two orgs read at one Metadata API version: the newest both serve, as each
+ * says under `GET /services/data`.
  *
- * Each org is stored at the version it was imported or reconnected with,
- * and one added by username and password at 62.0. The same org read at 67.0
- * lists and holds elements 66.0 does not have: a comparison of two orgs
- * stored at different versions called a component modified that differed by
- * nothing but the version, and a validation packed the source's version for
- * a target stored at a lower one.
+ * A connection speaks the version stored when its org was added, never raised
+ * since: the instance's version that day for an import from the Salesforce
+ * CLI, 62.0 for an org added by username and password. Read at two stored
+ * versions, the same component held what one has and the other not, and was
+ * called modified; read at the lower one, both hid what every later version
+ * added, and a validation packed the source without it.
  *
- * Both connections are set: each is made for its call
+ * An org that does not answer keeps its stored version, which it served when
+ * it was added. Both connections are set: each is made for its call
  * (`getJsforceConnection` builds a new one), so nothing else reads them.
  *
  * @returns The version both now read at; the first one's, changed in
  *   neither, when a version does not read as one.
  */
-export function readAtCommonVersion(a: { version: string }, b: { version: string }): string {
-  const first = Number(a.version);
-  const second = Number(b.version);
-  if (!Number.isFinite(first) || !Number.isFinite(second) || a.version === '' || b.version === '') {
+export async function readAtCommonVersion(
+  a: VersionedConnection,
+  b: VersionedConnection,
+): Promise<string> {
+  const [first, second] = await Promise.all([servedVersion(a), servedVersion(b)]);
+  if (first === '' || second === '' || !Number.isFinite(Number(first) + Number(second))) {
     return a.version;
   }
-  const common = first <= second ? a.version : b.version;
+  const common = Number(first) <= Number(second) ? first : second;
   a.version = common;
   b.version = common;
   return common;

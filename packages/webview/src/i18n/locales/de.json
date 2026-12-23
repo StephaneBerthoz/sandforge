@@ -534,6 +534,7 @@
     "changeLegend": "Nur in der Quelle (+): Eine Bereitstellung erstellt es im Ziel. Nur im Ziel (-): Eine Bereitstellung lässt es dort, denn SandForge stellt keine Löschung bereit. Geändert (~): Eine Bereitstellung ersetzt, was das Ziel enthält.",
     "coverage": {
       "compared": "Inhalt verglichen für {{compared}} der {{inBoth}} Komponenten, die beide Orgs enthalten.",
+      "apiVersion": "Beide Orgs wurden mit API-Version {{version}} gelesen.",
       "managedLeftOut": "Von einem verwalteten Paket installiert, wie gewünscht ausgelassen: {{count}}",
       "overBudget": "Mehr, als ein Lauf liest ({{components}} pro Org, {{seconds}} s): {{count}}",
       "unreadable": "Nicht lesbarer Inhalt, etwa Apex aus einem verwalteten Paket: {{count}}",
@@ -629,6 +630,7 @@
         "notRetrieved_other": "Die Quelle hat {{count}} angeforderte Komponenten nicht zurückgegeben: Wählen Sie sie ab und validieren Sie erneut.",
         "stopped": "Als Ganzes angehalten: {{message}}",
         "where": "{{target}} führt sie unter Setup › Bereitstellungsstatus als {{id}}.",
+        "apiVersion": "In der Quelle gepackt und mit API-Version {{version}} an {{target}} gesendet.",
         "counts": "Komponenten: {{deployed}} von {{total}} ohne Fehler, {{errors}} mit Fehler.",
         "tests": "Apex-Tests: {{completed}} von {{total}} bestanden, {{failed}} fehlgeschlagen.",
         "noTests": "Kein Apex-Test wurde ausgeführt.",

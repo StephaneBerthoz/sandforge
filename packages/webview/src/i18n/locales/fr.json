@@ -534,6 +534,7 @@
     "changeLegend": "Seulement dans la source (+) : un déploiement le crée dans la cible. Seulement dans la cible (-) : un déploiement l'y laisse, car SandForge ne déploie aucune suppression. Modifié (~) : un déploiement remplace ce que la cible contient.",
     "coverage": {
       "compared": "Contenu comparé pour {{compared}} des {{inBoth}} composants présents dans les deux orgs.",
+      "apiVersion": "Les deux orgs ont été lues avec la version d'API {{version}}.",
       "managedLeftOut": "Installés par un package géré, laissés de côté comme demandé : {{count}}",
       "overBudget": "Au-delà de ce qu'une exécution lit ({{components}} par org, {{seconds}} s) : {{count}}",
       "unreadable": "Contenu illisible, comme l'Apex d'un package géré : {{count}}",
@@ -629,6 +630,7 @@
         "notRetrieved_other": "La source n'a pas renvoyé {{count}} composants demandés : décochez-les et validez à nouveau.",
         "stopped": "Arrêté dans son ensemble : {{message}}",
         "where": "{{target}} le liste dans Configuration › Statut du déploiement, sous {{id}}.",
+        "apiVersion": "Empaqueté dans la source et envoyé à {{target}} avec la version d'API {{version}}.",
         "counts": "Composants : {{deployed}} sur {{total}} sans erreur, {{errors}} en erreur.",
         "tests": "Tests Apex : {{completed}} sur {{total}} réussis, {{failed}} en échec.",
         "noTests": "Aucun test Apex n'a été exécuté.",

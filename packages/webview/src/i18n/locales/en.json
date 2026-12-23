@@ -534,6 +534,7 @@
     "changeLegend": "Only in the source (+): a deployment creates it in the target. Only in the target (-): a deployment leaves it there, since SandForge deploys no deletion. Modified (~): a deployment replaces what the target holds.",
     "coverage": {
       "compared": "Content compared for {{compared}} of the {{inBoth}} components both orgs hold.",
+      "apiVersion": "Both orgs were read at API version {{version}}.",
       "managedLeftOut": "Installed by a managed package, left out as asked: {{count}}",
       "overBudget": "Beyond what one run reads ({{components}} per org, {{seconds}} s): {{count}}",
       "unreadable": "Content that cannot be read, such as Apex from a managed package: {{count}}",
@@ -629,6 +630,7 @@
         "notRetrieved_other": "The source did not return {{count}} components asked for: untick them and validate again.",
         "stopped": "Stopped as a whole: {{message}}",
         "where": "{{target}} lists it in Setup › Deployment Status, as {{id}}.",
+        "apiVersion": "Packed in the source and sent to {{target}} at API version {{version}}.",
         "counts": "Components: {{deployed}} of {{total}} without an error, {{errors}} with one.",
         "tests": "Apex tests: {{completed}} of {{total}} passed, {{failed}} failed.",
         "noTests": "No Apex test ran.",

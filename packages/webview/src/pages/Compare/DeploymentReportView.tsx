@@ -89,6 +89,14 @@ export const DeploymentReportView: React.FC<DeploymentReportViewProps> = ({
           {t('compare.deployment.report.where', { target: targetLabel, id: report.deployId })}
         </p>
       )}
+      {report.apiVersion !== undefined && (
+        <p className="text-xs text-text-secondary" data-testid={`${testId}-api-version`}>
+          {t('compare.deployment.report.apiVersion', {
+            target: targetLabel,
+            version: report.apiVersion,
+          })}
+        </p>
+      )}
       {!notStarted && (
         <p className="text-xs text-text-secondary" data-testid={`${testId}-counts`}>
           {t('compare.deployment.report.counts', {

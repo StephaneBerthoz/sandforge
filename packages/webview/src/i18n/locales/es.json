@@ -534,6 +534,7 @@
     "changeLegend": "Solo en el origen (+): un despliegue lo crea en el destino. Solo en el destino (-): un despliegue lo deja allí, ya que SandForge no despliega ninguna eliminación. Modificado (~): un despliegue reemplaza lo que contiene el destino.",
     "coverage": {
       "compared": "Contenido comparado en {{compared}} de los {{inBoth}} componentes presentes en ambas orgs.",
+      "apiVersion": "Ambas orgs se leyeron con la versión de API {{version}}.",
       "managedLeftOut": "Instalados por un paquete gestionado, omitidos como se pidió: {{count}}",
       "overBudget": "Más allá de lo que lee una ejecución ({{components}} por org, {{seconds}} s): {{count}}",
       "unreadable": "Contenido que no se puede leer, como el Apex de un paquete gestionado: {{count}}",
@@ -629,6 +630,7 @@
         "notRetrieved_other": "El origen no devolvió {{count}} componentes pedidos: desmárquelos y vuelva a validar.",
         "stopped": "Detenido en su conjunto: {{message}}",
         "where": "{{target}} lo lista en Configuración › Estado de la implementación, como {{id}}.",
+        "apiVersion": "Empaquetado en el origen y enviado a {{target}} con la versión de API {{version}}.",
         "counts": "Componentes: {{deployed}} de {{total}} sin error, {{errors}} con error.",
         "tests": "Pruebas Apex: {{completed}} de {{total}} superadas, {{failed}} fallidas.",
         "noTests": "No se ejecutó ninguna prueba Apex.",

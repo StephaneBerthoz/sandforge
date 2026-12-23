@@ -534,6 +534,7 @@
     "changeLegend": "Só na origem (+): uma implantação o cria no destino. Só no destino (-): uma implantação o deixa lá, pois o SandForge não implanta nenhuma exclusão. Modificado (~): uma implantação substitui o que o destino contém.",
     "coverage": {
       "compared": "Conteúdo comparado em {{compared}} dos {{inBoth}} componentes presentes nas duas orgs.",
+      "apiVersion": "As duas orgs foram lidas com a versão de API {{version}}.",
       "managedLeftOut": "Instalados por um pacote gerenciado, deixados de fora como pedido: {{count}}",
       "overBudget": "Além do que uma execução lê ({{components}} por org, {{seconds}} s): {{count}}",
       "unreadable": "Conteúdo que não pode ser lido, como o Apex de um pacote gerenciado: {{count}}",
@@ -629,6 +630,7 @@
         "notRetrieved_other": "A origem não devolveu {{count}} componentes pedidos: desmarque-os e valide novamente.",
         "stopped": "Interrompida como um todo: {{message}}",
         "where": "{{target}} a exibe em Configuração › Status da implantação, como {{id}}.",
+        "apiVersion": "Empacotado na origem e enviado a {{target}} com a versão de API {{version}}.",
         "counts": "Componentes: {{deployed}} de {{total}} sem erro, {{errors}} com erro.",
         "tests": "Testes Apex: {{completed}} de {{total}} aprovados, {{failed}} com falha.",
         "noTests": "Nenhum teste Apex foi executado.",

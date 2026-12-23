@@ -55,6 +55,20 @@ describe('DeploymentReportView', () => {
     );
   });
 
+  it('names the API version the source packed the components at and the target took them at', () => {
+    view(report({ apiVersion: '66.0' }));
+
+    expect(screen.getByTestId('rep-api-version').textContent).toBe(
+      'Packed in the source and sent to Dev at API version 66.0.',
+    );
+  });
+
+  it('names no API version for a report that does not say one', () => {
+    view(report());
+
+    expect(screen.queryByTestId('rep-api-version')).toBeNull();
+  });
+
   it('says what a deployment did to each component, in the past', () => {
     view(report({ checkOnly: false }));
 

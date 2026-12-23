@@ -62,6 +62,8 @@ interface Validation {
   targetOrgId: string;
   /** The package as the source returned it, byte for byte what the target checked. */
   zipFile: string;
+  /** The Metadata API version it was packed and checked at, which its deployment speaks. */
+  apiVersion: string;
   components: DeploymentComponentRef[];
   testLevel: DeployTestLevel;
   runTests: string[];
@@ -193,8 +195,8 @@ export class CompareHandler implements DomainHandler {
         this.deps.orgRegistry,
         this.deps.orgManager,
       );
-      // Packed at the version the target reads, never at a later one of the source.
-      readAtCommonVersion(sourceConn, targetConn);
+      // Packed at a version both orgs serve, never at a later one of the source.
+      const apiVersion = await readAtCommonVersion(sourceConn, targetConn);
       const deployer = await import('../../modules/compare/MetadataDeployer.js');
       const waiting = this.options.waiting ?? deployer.DEFAULT_WAITING;
       const onProgress = this.progressTo(msg);
@@ -242,18 +244,22 @@ export class CompareHandler implements DomainHandler {
               { waiting, onProgress },
             )
           : undefined;
-      const report = deployer.deploymentReport(status, retrieved, {
-        sourceOrgId: payload.sourceOrgId,
-        targetOrgId: payload.targetOrgId,
-        checkOnly: true,
-        testLevel: payload.testLevel,
-        runTests,
-      });
+      const report = {
+        ...deployer.deploymentReport(status, retrieved, {
+          sourceOrgId: payload.sourceOrgId,
+          targetOrgId: payload.targetOrgId,
+          checkOnly: true,
+          testLevel: payload.testLevel,
+          runTests,
+        }),
+        apiVersion,
+      };
       if (report.success && report.deployId) {
         this.keepValidation(report.deployId, {
           sourceOrgId: payload.sourceOrgId,
           targetOrgId: payload.targetOrgId,
           zipFile: retrieved.zipFile,
+          apiVersion,
           components: retrieved.retrieved,
           testLevel: payload.testLevel,
           runTests,
@@ -331,6 +337,8 @@ export class CompareHandler implements DomainHandler {
         this.deps.orgRegistry,
         this.deps.orgManager,
       );
+      // At the version the target checked the package at, not the one stored for it.
+      targetConn.version = validation.apiVersion;
       const deployer = await import('../../modules/compare/MetadataDeployer.js');
       const status = await deployer.deployPackage(
         deployer.metadataApiOf(targetConn),
@@ -344,17 +352,20 @@ export class CompareHandler implements DomainHandler {
             : {}),
         },
       );
-      const report = deployer.deploymentReport(
-        status,
-        { missing: [], problems: [] },
-        {
-          sourceOrgId: validation.sourceOrgId,
-          targetOrgId: validation.targetOrgId,
-          checkOnly: false,
-          testLevel: validation.testLevel,
-          runTests: validation.runTests,
-        },
-      );
+      const report = {
+        ...deployer.deploymentReport(
+          status,
+          { missing: [], problems: [] },
+          {
+            sourceOrgId: validation.sourceOrgId,
+            targetOrgId: validation.targetOrgId,
+            checkOnly: false,
+            testLevel: validation.testLevel,
+            runTests: validation.runTests,
+          },
+        ),
+        apiVersion: validation.apiVersion,
+      };
       // A deployment is all or nothing: the org rolls back a failed one.
       recordWriteRun(this.deps, {
         action: 'metadata_deploy',
@@ -617,8 +628,9 @@ export class CompareHandler implements DomainHandler {
       this.deps.orgRegistry,
       this.deps.orgManager,
     );
-    // Listed and read at one version: what a later one adds is no difference.
-    readAtCommonVersion(sourceConn, targetConn);
+    signal?.throwIfAborted();
+    // Listed and read at one version both serve: what a later one adds is no difference.
+    const apiVersion = await readAtCommonVersion(sourceConn, targetConn);
 
     const { DiffEngine } = await import('../../modules/compare/DiffEngine.js');
     const { MetadataCompare } = await import('../../modules/compare/MetadataCompare.js');
@@ -687,7 +699,8 @@ export class CompareHandler implements DomainHandler {
       createdAt: new Date().toISOString(),
     };
 
-    return orchestrator.execute(config, signal);
+    const result = await orchestrator.execute(config, signal);
+    return { ...result, content: { ...result.content, apiVersion } };
   }
 
   /**

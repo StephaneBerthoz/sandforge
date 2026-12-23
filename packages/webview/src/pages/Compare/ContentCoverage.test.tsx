@@ -78,6 +78,20 @@ describe('ContentCoverage', () => {
     expect(screen.queryByTestId('compare-coverage-managed-left-out')).toBeNull();
   });
 
+  it('names the API version both orgs were listed and read at, when the result says it', () => {
+    render(<ContentCoverage coverage={{ ...coverage({}, 14), apiVersion: '66.0' }} />);
+
+    expect(screen.getByTestId('compare-coverage-api-version').textContent).toBe(
+      'Both orgs were read at API version 66.0.',
+    );
+  });
+
+  it('names no API version for a result that does not say one', () => {
+    render(<ContentCoverage coverage={coverage({}, 14)} />);
+
+    expect(screen.queryByTestId('compare-coverage-api-version')).toBeNull();
+  });
+
   it('shows nothing for a result that does not say what it read', () => {
     const { container } = render(<ContentCoverage coverage={undefined} />);
 

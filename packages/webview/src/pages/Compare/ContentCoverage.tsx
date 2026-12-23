@@ -37,6 +37,11 @@ export const ContentCoverage: React.FC<ContentCoverageProps> = ({ coverage }) =>
           inBoth: formatNumber(coverage.compared + notCompared),
         })}
       </p>
+      {coverage.apiVersion !== undefined && (
+        <p className="m-0" data-testid="compare-coverage-api-version">
+          {t('compare.coverage.apiVersion', { version: coverage.apiVersion })}
+        </p>
+      )}
       {managedLeftOut > 0 && (
         <p className="m-0" data-testid="compare-coverage-managed-left-out">
           {t('compare.coverage.managedLeftOut', { count: managedLeftOut })}

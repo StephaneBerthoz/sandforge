@@ -634,6 +634,9 @@ export function describeDeployment(report: DeploymentReport): string[] {
       `${report.runTests.length > 0 ? `: ${report.runTests.join(', ')}` : ''}): ` +
       `${counts.testsCompleted} of ${counts.testsTotal} passed, ${counts.testErrors} failed`,
   ];
+  if (report.apiVersion !== undefined) {
+    lines.push(`  packed in the source and sent to the target at API version ${report.apiVersion}`);
+  }
   for (const c of report.components) {
     const at =
       c.line !== undefined
@@ -718,10 +721,13 @@ export function describeCoverage(result: Pick<CompareResult, 'summary' | 'conten
       ? `; --read-budget raises it, up to ${MAX_READ_COMPONENTS}, a readMetadata call per ` +
         '10 more in each org'
       : '';
+  const version =
+    content.apiVersion !== undefined ? `; both orgs read at API version ${content.apiVersion}` : '';
   return (
     `  content compared for ${content.compared} of ${inBoth} in both orgs; not compared: ` +
     `${overBudget} over the budget (${content.budget.components} per org, ` +
-    `${content.budget.seconds} s${more}), ${unreadable} unreadable, ${readFailed} read failed${leftOut}`
+    `${content.budget.seconds} s${more}), ${unreadable} unreadable, ${readFailed} read failed${leftOut}` +
+    version
   );
 }
 

@@ -500,6 +500,7 @@
     "changeLegend": "ソースにのみ存在 (+)：デプロイでターゲットに作成されます。ターゲットにのみ存在 (-)：SandForge は削除をデプロイしないため、ターゲットにそのまま残ります。変更 (~)：デプロイでターゲットの内容が置き換えられます。",
     "coverage": {
       "compared": "両方の組織にある{{inBoth}}件のコンポーネントのうち、{{compared}}件の内容を比較しました。",
+      "apiVersion": "両方の組織を API バージョン {{version}} で読み取りました。",
       "managedLeftOut": "管理パッケージがインストールしたもの（指定どおり除外）: {{count}}",
       "overBudget": "1回の実行で読み取る範囲外（組織ごとに{{components}}件、{{seconds}}秒）: {{count}}",
       "unreadable": "読み取れない内容（管理パッケージの Apex など）: {{count}}",
@@ -589,6 +590,7 @@
         "notRetrieved_other": "要求した {{count}} 件のコンポーネントをソースが返しませんでした。選択を外して再度検証してください。",
         "stopped": "処理全体が停止しました：{{message}}",
         "where": "{{target}} の［設定］›［リリース状況］に {{id}} として表示されます。",
+        "apiVersion": "ソースでパッケージ化し、API バージョン {{version}} で {{target}} に送信しました。",
         "counts": "コンポーネント：{{total}} 件中 {{deployed}} 件がエラーなし、{{errors}} 件がエラー。",
         "tests": "Apex テスト：{{total}} 件中 {{completed}} 件が成功、{{failed}} 件が失敗。",
         "noTests": "Apex テストは実行されませんでした。",
