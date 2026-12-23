@@ -81,6 +81,8 @@ export interface JobLinesContext {
   clock?: { now: number; ahead: number };
   /** Set when the run is swept through its writes whether it ended or not: a Sync run's. */
   byWrites?: true;
+  /** Set where the org takes no delete, a production one: what a job created stays there. */
+  noDelete?: boolean;
 }
 
 /**
@@ -139,7 +141,10 @@ export function jobLines(
       case 'ended':
         return kept
           ? `${of}: the run's file holds no answer of it; it ended in ${target}, and the ` +
-              `${read.created.length} record(s) it created are removed with the rest`
+              `${read.created.length} record(s) it created ` +
+              (context.noDelete
+                ? 'stay, now in that file: no command removes them there'
+                : 'are removed with the rest')
           : `${of}: it ended in ${target} with ${read.created.length} record(s) created, but ` +
               "the run's file could not take them: they stay, and the next --remove of the run " +
               'reads it again';

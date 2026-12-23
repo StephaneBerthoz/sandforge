@@ -33,6 +33,7 @@ import {
   type InFlightCall,
 } from '../src/modules/sync/inFlightCall.js';
 import {
+  syncRemovalPlan,
   syncRestorePlan,
   syncUndeletePlan,
   type SyncRunCreations,
@@ -303,6 +304,15 @@ export async function acceptCalls(
 ): Promise<{ run: SyncRunKept; call: InFlightCall | undefined }> {
   const { runs } = subject;
   if (!runs || !args.acceptUnreadCalls?.length) return { run, call };
+  // A job still open once read back may write records that date the call's
+  // window: the word waits for it, and the line's end names both.
+  if (noDelete && !wordGoesAlone(run)) {
+    say(
+      `  ${ACCEPT_UNREAD_CALL} waits: what a Bulk API job of the run not settled yet creates may ` +
+        "date the call's window",
+    );
+    return { run, call };
+  }
   const accepted = await acceptUnreadCalls({
     accepted: args.acceptUnreadCalls,
     run,
@@ -326,58 +336,82 @@ export function acceptSeedCalls(
 
 /**
  * Whether a removal's line refused where it stands — a production org, where
- * `removalRefusal` turns down every removal — only settles calls at the
- * person's word, and so goes on there: `--accept-unread-call` given, no
- * sweep, no mute, and no Bulk API job of the run to read back
- * (`wordGoesAlone`). The word writes a mark in the run's file alone, behind
- * its own guard (`UNREAD_CALL_READABLE`: no record the run created left in
- * the org or its recycle bin, and of a run that created none, no user its
- * writes tell), and the removal it rides on is not made there
+ * `removalRefusal` turns down every removal — only settles calls or Bulk API
+ * jobs at the person's word, and so goes on there: `--accept-unread-call` or
+ * `--accept-unread-job` given, no sweep, no mute, and no job of the run to
+ * read back but those the line settles (`wordGoesAlone`). The word writes a
+ * mark in the run's file alone, behind its own guard (`UNREAD_CALL_READABLE`:
+ * no record the run created left in the org or its recycle bin, and of a run
+ * that created none, no user its writes tell; `UNREAD_JOB_NOT_ENDED`: a job
+ * the org cannot read, past the time it is priced to end), and the removal it
+ * rides on is not made there
  * ({@link wordAloneEnd}): what the run wrote over keeps its values, and
  * what it deleted stays in the recycle bin, said so. Refused with the rest, a
  * call no sweep could check in a production org had no way out: its listing
- * named the word, and the word met the same refusal.
+ * named the word, and the word met the same refusal. So had a job the org can
+ * no longer read, and the call beside it.
  */
 export function settlesAtAWordAlone(
-  args: AcceptedCallArgs & { sweep: boolean; muteAutomation: boolean },
+  args: AcceptedArgs & { sweep: boolean; muteAutomation: boolean },
   run: Pick<SyncRunKept, 'jobs'>,
 ): boolean {
   return (
-    (args.acceptUnreadCalls?.length ?? 0) > 0 &&
+    (args.acceptUnreadCalls?.length ?? 0) + (args.acceptUnreadJobs?.length ?? 0) > 0 &&
     !args.sweep &&
     !args.muteAutomation &&
-    wordGoesAlone(run)
+    wordGoesAlone(run, args.acceptUnreadJobs)
   );
 }
 
 /**
- * How a removal's line that settled calls at a word alone ends
+ * How a removal's line that settled calls or jobs at a word alone ends
  * ({@link settlesAtAWordAlone}): the removal is not made where it stands,
  * and nothing of the run is taken back there. What the run wrote over and
  * what it deleted, which that removal would have given back and brought
- * back, are counted, theirs to give back or bring back by hand; the status
- * is partial while any is left, or while a call of the run stays named.
+ * back, are counted, theirs to give back or bring back by hand, and so are
+ * the records it created, unless the call's word found none of them left;
+ * the status is partial while any is left, or while a call or a job of the
+ * run stays named.
  *
  * @param target - The org, as the line names it.
  * @param run - The run as its file reads once the word was heard.
+ * @param args - What the line accepts: a call's word reads whether the org
+ *   still holds what the run created, a job's does not.
  */
 export function wordAloneEnd(
   target: string,
   run: Pick<
     SyncRunKept,
-    'end' | 'inFlight' | 'brokenCalls' | 'overwritten' | 'deleted' | 'removal'
+    'end' | 'inFlight' | 'brokenCalls' | 'jobs' | 'created' | 'overwritten' | 'deleted' | 'removal'
   >,
+  args: AcceptedArgs = {},
 ): { lines: string[]; status: 'success' | 'partial' } {
   const open = restCallsOpen(run);
+  const jobs = run.jobs ?? [];
   const count = (objects: ReadonlyArray<{ ids: readonly string[] }>): number =>
     objects.reduce((sum, object) => sum + object.ids.length, 0);
   const back = count(syncRestorePlan(run));
   const bringBack = count(syncUndeletePlan(run));
-  const named =
-    open.length > 0
-      ? `, and ${open.length} call(s) of the run stay named: ${open.map(callWord).join(', ')}`
-      : '';
+  const goneByCallWord = (args.acceptUnreadCalls?.length ?? 0) > 0 && jobs.length === 0;
+  const created = goneByCallWord ? 0 : count(syncRemovalPlan(run));
+  const named = [
+    ...(open.length > 0
+      ? [`${open.length} call(s) of the run stay named: ${open.map(callWord).join(', ')}`]
+      : []),
+    ...(jobs.length > 0
+      ? [
+          `${jobs.length} Bulk API job(s) of the run stay named: ` +
+            jobs.map((job) => job.job ?? job.objectApiName).join(', '),
+        ]
+      : []),
+  ].map((words) => `, and ${words}`);
   const left = [
+    ...(created > 0
+      ? [
+          `  ${created} record(s) the run created are in its file: no command removes them from ` +
+            `${target}, they are yours to delete by hand where they are still there`,
+        ]
+      : []),
     ...(back > 0
       ? [
           `  ${back} record(s) the run wrote over keep its values: no command gives them back in ` +
@@ -394,9 +428,10 @@ export function wordAloneEnd(
   return {
     lines: [
       `${target} takes no delete: the removal is not made there, and nothing of the run is ` +
-        `taken back; ${ACCEPT_UNREAD_CALL} settles at your word the call(s) it names${named}`,
+        `taken back; ${ACCEPT_UNREAD_CALL} settles at your word the call(s) it names, and ` +
+        `${ACCEPT_UNREAD_JOB} the job(s)${named.join('')}`,
       ...left,
     ],
-    status: open.length > 0 || left.length > 0 ? 'partial' : 'success',
+    status: open.length + jobs.length + left.length > 0 ? 'partial' : 'success',
   };
 }

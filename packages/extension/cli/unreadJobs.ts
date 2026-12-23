@@ -267,6 +267,8 @@ export interface JobsReader {
    * its records alone.
    */
   byWrites?: true;
+  /** Set where the org takes no delete: what an ended job created is said to stay. */
+  noDelete?: boolean;
 }
 
 /**
@@ -300,6 +302,7 @@ export async function readJobs(
     run,
     ...(clock ? { clock } : {}),
     ...(reader.byWrites ? { byWrites: true as const } : {}),
+    ...(reader.noDelete ? { noDelete: true } : {}),
   };
   for (const line of jobLines(answered, args.target, context)) say(line);
   const jobs = await acceptUnreadJobs({

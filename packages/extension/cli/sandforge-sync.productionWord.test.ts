@@ -1,5 +1,5 @@
 /**
- * `--accept-unread-call` in a production org, by the commands' own `main`:
+ * `--accept-unread-call` and `--accept-unread-job` in a production org, by the commands' own `main`:
  * the word alone, which writes a mark in the run's file and nothing in the
  * org, goes on where every removal is refused (`settlesAtAWordAlone`), its
  * own guard whole; a line that would write there stays refused. Refused with
@@ -56,12 +56,15 @@ const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padS
 const ORG_ID = '00D000000000001AAA';
 const SOURCE_ID = '00D000000000002AAA';
 const A1 = fakeId('001', 1);
+const JOB = fakeId('750', 1);
 
 describe('--accept-unread-call in a production org', () => {
   let storage: string;
   let org: MemoryRemovalOrg;
   let stdout: string;
   let stderr: string;
+  /** What the org answers of the run's Bulk API job; it holds it no longer unless a test says. */
+  let jobState: string | undefined;
   /** When the run wrote, ten minutes ago, as the org dated what it created. */
   const at = new Date(Date.now() - 10 * 60_000).toISOString();
   const plus = (ms: number): string => new Date(Date.parse(at) + ms).toISOString();
@@ -83,7 +86,18 @@ describe('--accept-unread-call in a production org', () => {
       ),
       queryMore: (url: string) => org.queryMore(url),
       request: (request: Parameters<MemoryRemovalOrg['request']>[0]) => org.request(request),
+      bulk2: {
+        job: () => ({
+          check: async () => {
+            if (jobState === undefined) {
+              throw new Error('NOT_FOUND: The requested resource does not exist');
+            }
+            return { state: jobState };
+          },
+        }),
+      },
     } as unknown as Connection);
+    jobState = undefined;
     stdout = '';
     stderr = '';
     vi.spyOn(process.stdout, 'write').mockImplementation(((chunk: string) => {
@@ -168,7 +182,11 @@ describe('--accept-unread-call in a production org', () => {
       await exitOf(syncMain, '--remove', file, '--target', 'PROD', '--sweep-list', '--json'),
     ).toBe(3);
     expect(JSON.parse(stdout).inFlightCall).toMatchObject({ unchecked: 'userUnknown' });
-    expect(stderr).toContain(`--accept-unread-call ${word}`);
+    expect(stderr).toContain(
+      `--accept-unread-call ${word} of the removal of the run's file settles it at your word, ` +
+        'deleting nothing: the org takes no delete, and nothing of the run is taken back there',
+    );
+    expect(stderr).not.toContain('takes back the rest of the run');
 
     expect(
       await exitOf(
@@ -385,6 +403,102 @@ describe('--accept-unread-call in a production org', () => {
     expect(await nextRunRefusal()).toBeUndefined();
   });
 
+  /** A job of the run no line of its file answers, sent before its call. */
+  const openJob = [
+    { sending: { object: 'Contact', rows: 300, at: plus(-60_000) } },
+    { sending: { object: 'Contact', rows: 300, at: plus(-60_000), job: JOB } },
+  ];
+
+  it('settles at the word a job the org can no longer read, then the call its listing names, writing nothing', async () => {
+    // Both words were named by the listing and refused PRODUCTION_TARGET:
+    // nothing settled that job in a production org.
+    const file = syncRun([...openJob, ...brokenCall]);
+
+    expect(
+      await exitOf(syncMain, '--remove', file, '--target', 'PROD', '--sweep-list', '--json'),
+    ).toBe(3);
+    expect(stderr).toContain(`--accept-unread-job ${JOB} settles it`);
+    // The call's word goes alone only once no job is left to read back.
+    expect(stderr).toContain(
+      `--accept-unread-call ${word} of the removal of the run's file settles it at your word, ` +
+        `once Bulk API job ${JOB} is settled, deleting nothing: the org takes no delete, and ` +
+        'nothing of the run is taken back there',
+    );
+    expect(stderr).not.toContain('takes back the rest of the run');
+    expect(
+      await exitOf(syncMain, '--remove', file, '--target', 'PROD', '--accept-unread-call', word),
+    ).toBe(1);
+    expect(stderr).toContain('refused (PRODUCTION_TARGET)');
+
+    const accept = ['--accept-unread-job', JOB];
+    expect(await exitOf(syncMain, '--remove', file, '--target', 'PROD', ...accept, '--json')).toBe(
+      3,
+    );
+    expect(JSON.parse(stdout).jobsSettled).toMatchObject([{ job: JOB, by: 'accepted' }]);
+    expect(JSON.parse(stdout).result).toMatchObject({ status: 'partial', planned: 0 });
+    expect(stderr).toContain(`1 call(s) of the run stay named: ${word}`);
+
+    accept.splice(0, 2, '--accept-unread-call', word);
+    expect(await exitOf(syncMain, '--remove', file, '--target', 'PROD', ...accept, '--json')).toBe(
+      0,
+    );
+    expect(org.deletes).toEqual([]);
+    expect(await nextRunRefusal()).toBeUndefined();
+  });
+
+  it('settles a job and a call in one line, and no call while the job runs still', async () => {
+    const file = syncRun([...openJob, ...brokenCall]);
+    const both = ['--accept-unread-job', JOB, '--accept-unread-call', word];
+    const before = readFileSync(file, 'utf8');
+
+    // Running still, what it creates may date the call's window yet.
+    jobState = 'InProgress';
+    expect(await exitOf(syncMain, '--remove', file, '--target', 'PROD', ...both, '--json')).toBe(3);
+    expect(readFileSync(file, 'utf8')).toBe(before);
+    expect(stderr).toContain('--accept-unread-call waits: what a Bulk API job of the run');
+    expect(stderr).toContain(`1 Bulk API job(s) of the run stay named: ${JOB}`);
+    expect(stderr).toContain(`1 call(s) of the run stay named: ${word}`);
+
+    jobState = undefined;
+    expect(await exitOf(syncMain, '--remove', file, '--target', 'PROD', ...both, '--json')).toBe(0);
+    expect(JSON.parse(stdout)).toMatchObject({
+      inFlightCall: { settled: true, by: 'accepted' },
+      jobsSettled: [{ job: JOB, by: 'accepted' }],
+      result: { status: 'success', planned: 0 },
+    });
+    expect(org.deletes).toEqual([]);
+  });
+
+  it('says, of a job settled at the word alone, the records the run created that stay', async () => {
+    const file = syncRun([
+      { sending: { object: 'Account', rows: 1, at: plus(-90_000) } },
+      { object: 'Account', created: [A1], at: plus(-90_000) },
+      ...openJob,
+      { end: { at: plus(2_000), status: 'failure' } },
+    ]);
+    org.add('Account', { Id: A1, CreatedById: MEMORY_ORG_USER }, plus(-90_000));
+
+    expect(
+      await exitOf(
+        syncMain,
+        '--remove',
+        file,
+        '--target',
+        'PROD',
+        '--accept-unread-job',
+        JOB,
+        '--json',
+      ),
+    ).toBe(3);
+
+    expect(JSON.parse(stdout).jobsSettled).toMatchObject([{ job: JOB, by: 'accepted' }]);
+    expect(stderr).toContain(
+      '1 record(s) the run created are in its file: no command removes them from PROD, they are ' +
+        'yours to delete by hand where they are still there',
+    );
+    expect(org.deletes).toEqual([]);
+  });
+
   it('says, without --json, that the removal is not made there, and no removal summary after it', async () => {
     const file = syncRun(brokenCall);
 
@@ -396,7 +510,7 @@ describe('--accept-unread-call in a production org', () => {
     expect(stdout).not.toMatch(/removal: SUCCESS/i);
   });
 
-  it('settles at the word a seed’s call into a production org the same way', async () => {
+  it('settles at the word a seed’s call and job into a production org the same way', async () => {
     const dir = join(storage, 'journal', SEED_RUNS_DIR);
     mkdirSync(dir, { recursive: true });
     const file = join(dir, 'sandforge-seed-production.ndjson');
@@ -415,6 +529,7 @@ describe('--accept-unread-call in a production org', () => {
             answersNameJobs: true,
           },
         },
+        ...openJob,
         ...brokenCall,
       ]
         .map((line) => JSON.stringify(line))
@@ -428,12 +543,15 @@ describe('--accept-unread-call in a production org', () => {
         file,
         '--target',
         'PROD',
+        '--accept-unread-job',
+        JOB,
         '--accept-unread-call',
         word,
         '--json',
       ),
     ).toBe(0);
     expect(JSON.parse(stdout).inFlightCall).toMatchObject({ settled: true, by: 'accepted' });
+    expect(JSON.parse(stdout).jobsSettled).toMatchObject([{ job: JOB, by: 'accepted' }]);
     // Its removal is not made: it says so, as Sync's does.
     expect(stderr).toContain('PROD takes no delete: the removal is not made there');
     expect(JSON.parse(stdout).result).toMatchObject({ status: 'success', planned: 0 });

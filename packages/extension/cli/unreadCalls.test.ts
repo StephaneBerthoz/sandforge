@@ -266,9 +266,42 @@ describe('the word alone, where the removal it rides on is refused', () => {
     ).toBe(false);
   });
 
+  it('goes on with a job’s word, for a run whose every open job it names', () => {
+    const job = fakeId('750', 1);
+    const accepts = { acceptUnreadJobs: [job], sweep: false, muteAutomation: false };
+    const run = (...ids: string[]) =>
+      ({
+        ...callOnly,
+        jobs: ids.map((id) => ({
+          objectApiName: 'Account',
+          rows: 2,
+          at: '2026-10-14T08:00:06.000Z',
+          job: id,
+        })),
+      }) as unknown as SyncRunKept;
+
+    expect(settlesAtAWordAlone(accepts, run(job))).toBe(true);
+    expect(settlesAtAWordAlone({ ...accepts, ...word }, run(job))).toBe(true);
+    expect(settlesAtAWordAlone(accepts, run(job, fakeId('750', 2)))).toBe(false);
+    expect(settlesAtAWordAlone({ ...accepts, sweep: true }, run(job))).toBe(false);
+  });
+
+  it('counts the records the run created as left, but once a call’s word found none of them', () => {
+    const run = {
+      created: [{ objectApiName: 'Account', ids: [fakeId('001', 9)] }],
+      end: { at: '2026-10-14T08:00:06.000Z', status: 'failure' },
+    } as unknown as SyncRunKept;
+
+    const byJob = wordAloneEnd('PROD', run, { acceptUnreadJobs: [fakeId('750', 1)] });
+    expect(byJob.status).toBe('partial');
+    expect(byJob.lines.join('\n')).toContain('1 record(s) the run created are in its file');
+    expect(wordAloneEnd('PROD', run, word)).toMatchObject({ status: 'success' });
+  });
+
   it('ends partial, saying them yours to give back and bring back, while values or records are left', () => {
     const at = '2026-10-14T08:00:06.000Z';
     const end = wordAloneEnd('PROD', {
+      created: [],
       end: { at, status: 'partial' },
       overwritten: [{ objectApiName: 'Account', ids: [fakeId('001', 9)], backup: 'bk-1' }],
       deleted: [{ objectApiName: 'Contact', ids: [fakeId('003', 9), fakeId('003', 10)] }],
@@ -287,6 +320,7 @@ describe('the word alone, where the removal it rides on is refused', () => {
   it('ends partial, naming them, while a call of the run stays named; success once none does', () => {
     const at = '2026-10-14T08:00:06.000Z';
     const still = wordAloneEnd('PROD', {
+      created: [],
       brokenCalls: [{ objectApiName: 'Contact', rows: 3, at, brokeAt: at }],
       end: { at, status: 'partial' },
     } as unknown as SyncRunKept);
@@ -294,6 +328,7 @@ describe('the word alone, where the removal it rides on is refused', () => {
     expect(still.lines.join('\n')).toContain(`1 call(s) of the run stay named: Contact@${at}`);
 
     const settled = wordAloneEnd('PROD', {
+      created: [],
       end: { at, status: 'partial' },
     } as unknown as SyncRunKept);
     expect(settled.status).toBe('success');

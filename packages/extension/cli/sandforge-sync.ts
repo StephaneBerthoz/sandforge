@@ -590,8 +590,8 @@ Remove what a run created:
                          settles it.
   --target <alias>       the org the run wrote to, and no other. It must be a
                          sandbox or a Developer Edition org; elsewhere,
-                         --accept-unread-call alone settles a call at your
-                         word, and nothing of the run is taken back there.
+                         --accept-unread-call and --accept-unread-job alone
+                         settle at your word, nothing of the run taken back.
   --preview              say what the removal would do, and do nothing: what it
                          brings back from the recycle bin and gives back of
                          what the run wrote over, at most — which of those
@@ -4352,7 +4352,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   const org = await typeTarget(conn);
   // A listing deletes nothing; a removal and a sweep delete, and are refused
   // before either reads anything outside a sandbox or a Developer Edition.
-  const refusal = args.sweepList ? undefined : removalRefusal(args.target, org);
+  const production = removalRefusal(args.target, org);
+  const refusal = args.sweepList ? undefined : production;
   // There, the word alone, which writes nothing in the org, goes on.
   const wordAlone = refusal !== undefined && settlesAtAWordAlone(args, run);
   if (refusal && !wordAlone) refuseTheRemoval({ code: 'PRODUCTION_TARGET', message: refusal });
@@ -4372,7 +4373,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   // end in the target; read back by its id, what it created goes into the
   // run's file, and is removed with the rest.
   if (jobsUnanswered && subject.runs) {
-    const reader = { command: 'sandforge sync --remove', byWrites: true as const };
+    const command = 'sandforge sync --remove';
+    const reader = { command, byWrites: true as const, noDelete: production !== undefined };
     ({ jobs, run } = await readJobs(subject.runs, run, conn, args, say, refuseTheRemoval, reader));
   }
   ({ run, call } = await acceptCalls(
@@ -4387,7 +4389,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     wordAlone,
   ));
   if (wordAlone) {
-    const end = wordAloneEnd(args.target, run);
+    const end = wordAloneEnd(args.target, run, args);
     for (const line of end.lines) say(line);
     if (args.json) output(end.status, [], 0);
     if (end.status !== 'success') process.exit(RECORDS_LEFT_EXIT);
@@ -4418,6 +4420,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
       listing,
       clock,
       by: 'sweep-list',
+      noDelete: production !== undefined,
       say,
     });
     if (args.json) {

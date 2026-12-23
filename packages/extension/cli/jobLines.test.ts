@@ -43,6 +43,14 @@ describe('jobLines', () => {
     ]);
   });
 
+  it('says what an ended job created stays where the org takes no delete', () => {
+    const ended = { state: 'ended' as const, created: ['00T000000000001AAA'] };
+    expect(jobLines([job(ended, true)], 'PROD', { noDelete: true })).toEqual([
+      `  Bulk API job ${JOB} (Task): the run's file holds no answer of it; it ended in PROD, and ` +
+        'the 1 record(s) it created stay, now in that file: no command removes them there',
+    ]);
+  });
+
   it('says a job never closed wrote nothing, and of one that could not be read back why, and what settles it', () => {
     expect(
       jobLines(

@@ -90,6 +90,20 @@ export const ACCEPT_UNREAD_CALL_DOES =
 export const ACCEPT_UNREAD_CALL_DOES_SYNC = `${ACCEPT_UNREAD_CALL_DOES}: what it wrote over given back, what it deleted brought back`;
 
 /**
+ * {@link ACCEPT_UNREAD_CALL_DOES} where the org takes no delete, a production
+ * one: the word goes alone there, and the removal it rides on is not made.
+ * The call's word goes once no Bulk API job of the run is open (`wordAlone`).
+ */
+function acceptedAlone(jobs: SyncRunKept['jobs']): string {
+  const open = (jobs ?? []).map((job) => job.job ?? job.objectApiName);
+  const once = open.length > 0 ? `once Bulk API job ${open.join(', ')} is settled, ` : '';
+  return (
+    `${once}deleting nothing: the org takes no delete, and nothing of the run is taken back ` +
+    'there'
+  );
+}
+
+/**
  * The flag of a seed's or a sync's removal that settles, at the person's
  * word, a call whose window cannot be checked: `<Object>@<date>`, the call's
  * object and the date its line gives it ({@link callWord}), as
@@ -592,7 +606,10 @@ export interface CallSettled {
  */
 export async function settleCoveredCall(input: {
   store: Pick<SyncRunCreations, 'settleInFlight'>;
-  run: Pick<SyncRunKept, 'runId' | 'created' | 'firstWrittenAt' | 'lastWrittenAt' | 'runUserId'>;
+  run: Pick<
+    SyncRunKept,
+    'runId' | 'created' | 'firstWrittenAt' | 'lastWrittenAt' | 'runUserId' | 'jobs'
+  >;
   call: InFlightCall;
   listing: ForgeSweepListing | undefined;
   sweep?: ForgeSweepResult;
@@ -605,6 +622,8 @@ export async function settleCoveredCall(input: {
    * removal given it settles the call and stops there, taking nothing back.
    */
   acceptWords?: (call: InFlightCall) => string;
+  /** Set where the org takes no delete: what the word does there says so. */
+  noDelete?: boolean;
   by: CallSettledBy;
   now?: () => Date;
 }): Promise<CallSettled> {
@@ -612,7 +631,7 @@ export async function settleCoveredCall(input: {
   const accepting =
     input.acceptWords?.(call) ??
     `${ACCEPT_UNREAD_CALL} ${callWord(call)} of the removal of the run's file settles it at ` +
-      `your word, ${ACCEPT_UNREAD_CALL_DOES}`;
+      `your word, ${input.noDelete ? acceptedAlone(input.run.jobs) : ACCEPT_UNREAD_CALL_DOES}`;
   const named = call.broke
     ? `  the call of ${call.rows} ${call.objectApiName} row(s) that broke once it was out`
     : `  the call of ${call.rows} ${call.objectApiName} row(s) the run stopped during`;
@@ -745,6 +764,7 @@ export async function callAfterSweep(input: {
     | 'inFlight'
     | 'brokenCalls'
     | 'runUserId'
+    | 'jobs'
   >;
   call: InFlightCall | undefined;
   listing: ForgeSweepListing | undefined;
@@ -752,6 +772,8 @@ export async function callAfterSweep(input: {
   clock: Pick<OrgClock, 'ahead' | 'recordsDated'>;
   /** How an option of a sweep is named in the line: as it is unless given. */
   optionWords?: OptionWords;
+  /** Set where the org takes no delete: see {@link settleCoveredCall}. */
+  noDelete?: boolean;
   by: CallSettledBy;
   say: (line: string) => void;
   now?: () => Date;
