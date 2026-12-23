@@ -4643,8 +4643,12 @@ class DependentsCheck {
       const creator = recordKey(row.CreatedById);
       if (creator === runUser || this.creatorsRead.has(creator)) continue;
       const created = epochOf(row.CreatedDate);
-      const { start, end } = this.spanUnder(String(row[field]));
-      if (!(created >= start && created <= end) || runRecords.has(recordKey(row.Id))) continue;
+      const { start, end, linkedLater } = this.spanUnder(String(row[field]));
+      // One a later part linked to is read as made by the run from its dates
+      // alone, whichever part it was made in: who made it is asked too.
+      const asked =
+        (created >= start && created <= end) || linkedLater?.has(recordKey(row.Id)) === true;
+      if (!asked || runRecords.has(recordKey(row.Id))) continue;
       unknown.set(creator, row.CreatedById);
     }
     if (unknown.size === 0) return;
@@ -4779,11 +4783,21 @@ class DependentsCheck {
     const modified = epochOf(dated === 'CreatedDate' ? row.LastModifiedDate : row.SystemModstamp);
     // A date that cannot be read cannot show the record came with the run.
     if (!(created >= runStart)) return true;
+    const creator = typeof row.CreatedById === 'string' ? recordKey(row.CreatedById) : undefined;
+    const madeBySomeoneElse = creator !== undefined && this.someoneElse.has(creator);
     // Made as the run wrote — as this part went, or the later part that
     // linked to it — and last written then: the run's, as the record it hangs
-    // from. One made between the parts is someone's, the run's user's too.
+    // from. One made between the parts is someone's, the run's user's too, and
+    // so is one a colleague or an integration made as a part wrote: a contact
+    // the resume was refused for as a duplicate, and linked to, went with the
+    // account it hung from.
     const linked = linkedLater?.get(key);
-    if (linked && (created <= runEnd || created >= linked.start) && modified <= linked.end) {
+    if (
+      linked &&
+      !madeBySomeoneElse &&
+      (created <= runEnd || created >= linked.start) &&
+      modified <= linked.end
+    ) {
       return false;
     }
     // Created once this removal was under way, by the user it runs as: the
@@ -4796,7 +4810,6 @@ class DependentsCheck {
     // sandbox the next removal kept the opportunity for it. A record someone
     // else created meanwhile — a colleague's task, an integration's contact —
     // is theirs: taken for the removal's, it went with its parent, unreported.
-    const creator = typeof row.CreatedById === 'string' ? recordKey(row.CreatedById) : undefined;
     // Made by the run's user as another part of the run taken with this one
     // wrote, and unchanged since: the run's, as what is made while a run
     // never cut writes is — the task a flow opened on an account for the case
@@ -4810,9 +4823,7 @@ class DependentsCheck {
       if (asked) asked.byRemoval = true;
       return false;
     }
-    if (modified <= runEnd && !(creator !== undefined && this.someoneElse.has(creator))) {
-      return false;
-    }
+    if (modified <= runEnd && !madeBySomeoneElse) return false;
     // Created while the run went and last modified by a removal of it, as
     // its user, while that removal went: the org's answer to what the
     // removal deleted, not a change since the run. Deleting a quote line of

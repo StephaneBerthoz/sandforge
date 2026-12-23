@@ -4398,6 +4398,57 @@ describe('removeRunRecords — what came with the run under its records, and wha
     expect(org.has('OpportunityContactRole', ROLE)).toBe(false);
   });
 
+  it.each([
+    ['the part it stopped in wrote', DURING_RUN],
+    ['the resume wrote', '2026-09-20T10:17:00.000+0000'],
+  ])(
+    'keeps a contact a colleague made under the run’s account as %s, which the resume linked to as a duplicate, and that account',
+    async (_when, made) => {
+      // Sent again alone, the clone's contact is refused as a duplicate of the
+      // colleague's, and linked to it: read as made with the run from its
+      // dates, theirs went with the account.
+      const THEIRS = id('003', 7);
+      const org = new FakeOrg();
+      org.relationships.set('Account', ACCOUNT_CHILDREN);
+      org.add('Account', runRow(ACCOUNT));
+      org.add('User', { Id: COLLEAGUE, UserType: 'Standard' });
+      org.add('Contact', {
+        Id: THEIRS,
+        AccountId: ACCOUNT,
+        CreatedById: COLLEAGUE,
+        LastModifiedById: COLLEAGUE,
+        CreatedDate: made,
+        LastModifiedDate: made,
+      });
+
+      const outcome = await removeRunRecords(
+        org,
+        [{ objectApiName: 'Account', ids: [ACCOUNT] }],
+        options({
+          runUserId: USER,
+          laterParts: [
+            {
+              span: {
+                runStartedAt: new Date('2026-09-20T10:15:00.000Z'),
+                runEndedAt: new Date('2026-09-20T10:25:00.000Z'),
+              },
+              linked: [THEIRS],
+            },
+          ],
+        }),
+      );
+
+      expect(outcome.objects[0]).toMatchObject({
+        objectApiName: 'Account',
+        deleted: 0,
+        keptDependents: 1,
+        heldBy: ['Contact'],
+      });
+      expect(org.has('Contact', THEIRS)).toBe(true);
+      expect(org.has('Account', ACCOUNT)).toBe(true);
+    },
+  );
+
   it('names neither the duplicate rule’s report on a record of the run nor a person account’s own contact among what came along, and both still go', async () => {
     // Each is the record's own other half, which the org deletes with it:
     // named, a removal said that a contact and a report "came along" with
