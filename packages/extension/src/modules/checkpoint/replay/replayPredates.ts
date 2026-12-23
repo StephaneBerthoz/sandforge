@@ -19,7 +19,9 @@
  * would bring a person erased there since back into it: that sandbox's own
  * erasures count too. Its maskings do not: they wrote over the records the
  * refresh copied, never those the checkpoint holds, and a sandbox is masked
- * after a refresh, then given its testers' records back, in that order.
+ * after a refresh, then given its testers' records back, in that order. That
+ * holds of those kept under the Organization Id it had before as well, as they
+ * are while the registry still holds it.
  */
 
 import { dirname, join } from 'node:path';
@@ -30,7 +32,13 @@ import type {
   OrgCheckpoint,
 } from '@sandforge/shared';
 import { PIIDetector } from '../../../core/precheck/PIIDetector.js';
-import { dataChangesOf, latest, minuteOf, type DataChangeMark } from '../dataChangeMarks.js';
+import {
+  dataChangesBeforeRefresh,
+  dataChangesOf,
+  latest,
+  minuteOf,
+  type DataChangeMark,
+} from '../dataChangeMarks.js';
 import { organizationKey, type CheckpointFolder } from '../OrgCheckpointStore.js';
 import { fieldsWrittenAs } from '../undoPredates.js';
 import type { ReplayConversion, ReplayTarget } from './checkpointToDataset.js';
@@ -134,13 +142,16 @@ async function marksOf({
   checkpoint,
   target,
 }: Pick<ReplayPredatesInput, 'folder' | 'checkpoint' | 'target'>): Promise<DataChangeMark[]> {
-  const marks = await dataChangesOf(folder);
-  if (sameSandboxRefreshed(checkpoint.org, target) === undefined) return marks;
+  if (sameSandboxRefreshed(checkpoint.org, target) === undefined) return dataChangesOf(folder);
   const organizationId = organizationKey(target.organizationId);
   // `dir` is that of a checkpoint of the org: its marks are beside it.
   const dir = join(dirname(dirname(folder.dir)), organizationId, 'checkpoint');
-  const refreshed = await dataChangesOf({ dir, organizationId });
-  return [...marks, ...refreshed.filter((mark) => mark.kind === 'erased')];
+  const itself = { dir, organizationId };
+  const refreshed = await dataChangesOf(itself);
+  return [
+    ...(await dataChangesBeforeRefresh(folder, itself)),
+    ...refreshed.filter((mark) => mark.kind === 'erased'),
+  ];
 }
 
 /** The fields a record of the replay holds a value of, `object.field`, lowercased. */

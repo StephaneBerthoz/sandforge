@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { keepDataChange, type DataChangeOrg } from '../../dataops/dataChangesKept.js';
 import { markDataChange, type DataChange } from '../dataChangeMarks.js';
 import { organizationKey } from '../OrgCheckpointStore.js';
 import {
@@ -225,5 +226,33 @@ describe('replayChangedSince', () => {
     );
     expect(refreshed?.maskedSince).toBeUndefined();
     expect(refreshed?.erasedSince).toEqual({ objects: ['Contact'], at: at(15).toISOString() });
+  });
+
+  it('counts no masking of the sandbox its org became, kept under the Organization Id it had too, and still one from before the refresh', async () => {
+    const root = storeRoot();
+    // As the registry names the sandbox until it is connected again: by the
+    // Organization Id it had, beside the one the refresh gave it. A line is
+    // written under each, one after the other.
+    const org: DataChangeOrg = { registered: SOURCE, refreshed: TARGET };
+    let written = 0;
+    const keep = (hour: number) => (id: string, change: DataChange) =>
+      markDataChange(id, change, { root, now: new Date(at(hour).getTime() + 7 * written++) });
+    // The line of 1.93.0, which named no run, then those of a run as they are now.
+    await keepDataChange(org, masked('Contact.Email'), () => undefined, 'dataops', keep(16));
+    for (const kind of ['masking', 'masked'] as const) {
+      const change: DataChange = { kind, fields: ['Contact.LastName'], run: 'run-1' };
+      await keepDataChange(org, change, () => undefined, 'dataops', keep(17));
+    }
+    const target = { formerOrganizationIds: [SOURCE] };
+
+    await expect(replayChangedSince(replayOf(root, { target }))).resolves.toBeUndefined();
+
+    // Masked before the refresh: the sandbox's new Organization Id knows nothing of it.
+    await mark(root, masked('Contact.LastName'), 14);
+    const before = await replayChangedSince(replayOf(root, { target }));
+    expect(before?.maskedSince).toEqual({ fields: ['Contact.LastName'], at: at(14).toISOString() });
+    // Another org replayed into has its own maskings, which say nothing of the checkpoint's.
+    const other = await replayChangedSince(replayOf(root));
+    expect(other?.maskedSince?.fields).toEqual(['Contact.Email', 'Contact.LastName']);
   });
 });

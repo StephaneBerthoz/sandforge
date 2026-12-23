@@ -174,22 +174,59 @@ function unique(names: readonly string[]): string[] {
   return [...new Set(names)];
 }
 
+/** An org's folder in the store a checkpoint of it is kept in. */
+type OrgFolder = Pick<CheckpointFolder, 'dir' | 'organizationId'>;
+
 /**
  * The changes kept for the org of a checkpoint's folder: those of the store
  * it is kept in, and those of the default store when it is kept in another.
  * A file that is not there holds none.
  */
 export async function dataChangesOf(
-  folder: Pick<CheckpointFolder, 'dir' | 'organizationId'>,
+  folder: OrgFolder,
   defaultRoot: string = defaultCheckpointStoreRoot(),
 ): Promise<DataChangeMark[]> {
+  return (await linesOf(folder, defaultRoot)).flatMap((lines) => changesStanding(lines));
+}
+
+/**
+ * The changes kept for the org of `folder` alone, those of the sandbox it
+ * became once refreshed, `refreshed`, left out. A sandbox whose registry entry
+ * still holds the Organization Id it had has each line written under both,
+ * one after the other: what was done once it was refreshed says nothing of
+ * the org a checkpoint of before was read from.
+ */
+export async function dataChangesBeforeRefresh(
+  folder: OrgFolder,
+  refreshed: OrgFolder,
+  defaultRoot: string = defaultCheckpointStoreRoot(),
+): Promise<DataChangeMark[]> {
+  const since = (await linesOf(refreshed, defaultRoot)).flat();
+  return (await linesOf(folder, defaultRoot)).flatMap((lines) =>
+    changesStanding(lines.filter((line) => !since.some((other) => keptTogether(line, other)))),
+  );
+}
+
+/** Two lines of one change, written under the two Organization Ids of an org, are this near at most. */
+const KEPT_TOGETHER_MS = 60_000;
+
+/** Whether two orgs' lines are of one change: all they say but their dates, and those near. */
+function keptTogether(a: DataChangeLine, b: DataChangeLine): boolean {
+  return (
+    Math.abs(Date.parse(a.at) - Date.parse(b.at)) < KEPT_TOGETHER_MS &&
+    JSON.stringify({ ...a, at: '' }) === JSON.stringify({ ...b, at: '' })
+  );
+}
+
+/** The lines kept for the org of `folder`, file by file. */
+async function linesOf(folder: OrgFolder, defaultRoot: string): Promise<DataChangeLine[][]> {
   const files = unique([
     resolve(dirname(folder.dir), DATA_CHANGES_FILE),
     resolve(defaultRoot, folder.organizationId, DATA_CHANGES_FILE),
   ]);
-  const marks: DataChangeMark[] = [];
-  for (const file of files) marks.push(...(await marksIn(file)));
-  return marks;
+  const lines: DataChangeLine[][] = [];
+  for (const file of files) lines.push(await linesIn(file));
+  return lines;
 }
 
 /**
@@ -201,10 +238,10 @@ export async function dataChangesOfOrg(
   organizationId: string,
   root: string = defaultCheckpointStoreRoot(),
 ): Promise<DataChangeMark[]> {
-  return marksIn(dataChangesFileOf(root, organizationId));
+  return changesStanding(await linesIn(dataChangesFileOf(root, organizationId)));
 }
 
-async function marksIn(file: string): Promise<DataChangeMark[]> {
+async function linesIn(file: string): Promise<DataChangeLine[]> {
   let text: string;
   try {
     text = await readFile(file, 'utf8');
@@ -224,7 +261,7 @@ async function marksIn(file: string): Promise<DataChangeMark[]> {
     const line = lineSchema.safeParse(parsed);
     if (line.success) lines.push(line.data);
   }
-  return changesStanding(lines);
+  return lines;
 }
 
 /** What DataOps changed since a checkpoint, as its preview and its rewind say it. */

@@ -19,6 +19,7 @@ import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { markDataChange, type DataChange } from '../../modules/checkpoint/dataChangeMarks.js';
+import { dataChangeOrgOfRegistry, keepDataChange } from '../../modules/dataops/dataChangesKept.js';
 import {
   openCheckpointStore,
   type OrgCheckpointStore,
@@ -651,6 +652,60 @@ describe('a checkpoint replayed that DataOps masked or erased its org after', ()
       replay: ref,
     });
     expect(removed('frozen:remove:error').map((error) => error.payload.message)).toEqual([]);
+    expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
+  });
+
+  it('asks nothing of the sandbox its org became, refreshed then masked while the registry still names it by the Organization Id it had', async () => {
+    const world = await worldOf({ orgType: 'Sandbox' });
+    // The registry as a refresh leaves it: the entry keeps the Organization Id
+    // it was connected with, and the panel notes the one the org answers now.
+    vi.mocked(world.deps.orgManager.getOrg).mockReturnValue({
+      id: REGISTERED,
+      orgType: 'Sandbox',
+      alias: 'TARGET',
+      username: 'replayer@example.com.uat',
+      orgId: SOURCE_ORG_ID,
+      instanceUrl: 'https://example-target.sandbox.my.salesforce.com',
+    } as never);
+    world.deps.sandboxRefreshes = {
+      organizationIdOf: () => TARGET_ORG_ID,
+      refreshesOf: () => [],
+    } as unknown as HandlerDeps['sandboxRefreshes'];
+    const masking = (change: DataChange, minutes: number) =>
+      keepDataChange(
+        dataChangeOrgOfRegistry(world.deps, REGISTERED),
+        change,
+        () => undefined,
+        'dataops:anonymize',
+        (id, kept) =>
+          markDataChange(id, kept, {
+            root: join(world.dir, 'checkpoints'),
+            now: new Date(Date.now() + minutes * 60_000),
+          }),
+      );
+    await masking(MASKED, 60);
+
+    const answers = await send(world, 'frozen:load', { replay: replayOf(), maxRecords: 6 });
+
+    expect(answers('frozen:load:error').map((error) => error.payload.message)).toEqual([]);
+    expect(held(world)).toEqual({ accounts: 2, contacts: 4 });
+  });
+
+  it('is refused all the same when that sandbox was masked before its refresh', async () => {
+    const world = await worldOf({ orgType: 'Sandbox' });
+    vi.mocked(world.deps.orgManager.getOrg).mockReturnValue({
+      id: REGISTERED,
+      orgType: 'Sandbox',
+      alias: 'TARGET',
+      username: 'replayer@example.com.uat',
+      orgId: SOURCE_ORG_ID,
+      instanceUrl: 'https://example-target.sandbox.my.salesforce.com',
+    } as never);
+    await since(world, MASKED);
+
+    const answers = await send(world, 'frozen:load', { replay: replayOf(), maxRecords: 6 });
+
+    expect(answers('frozen:load:error')[0].payload.code).toBe(REFUSED);
     expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
   });
 
